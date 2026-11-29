@@ -92,7 +92,7 @@ light as fake colour bleeding (their hard shadows draw coloured shapes on the ba
   light's emitter, show a uniform sky on a white wall in place of the ambient light, find the ambient light at their
   hits (one bounce: a white plate's form factor), and a red plate bleeds onto a white wall.
 - Found on the way: upsampled white is 1.06 at every wavelength, a reflectance above 1
-  (`rendering-physical-material-model.md`, point 10); the plate test allows for it.
+  (fixed: `DONE/rendering-physical-material-model.md`, section 10); the plate test allowed for it.
 
 ## Key files
 

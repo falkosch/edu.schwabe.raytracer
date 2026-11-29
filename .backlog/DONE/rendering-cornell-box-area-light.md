@@ -120,13 +120,13 @@ Lighting scene's red light).
 ## Open points
 
 - Sphere lights close by, Light mode leaving the emitter behind and the emitter box glowing on all faces moved to
-  `rendering-physical-material-model.md` (points 6 to 8, with the measurements).
+  `DONE/rendering-physical-material-model.md` (sections 6 to 8, with the measurements; all three done).
 - Re-measure the Cornell rough mirror's noise (`DONE/rendering-distribution-noise.md`, current noise).
 
 ### Resolution
 
-- The three light points stay open in `rendering-physical-material-model.md` (6: sphere lights at the horizon, 7: box
-  light emitters, 8: dragging a light).
+- The three light points moved to `DONE/rendering-physical-material-model.md` (6: sphere lights at the horizon, 7:
+  box light emitters, 8: dragging a light, now section 9; all done).
 - The Cornell box's noise (`DONE/rendering-distribution-noise.md`, current noise; crops (55, 340, 200, 485) for the
   rough mirror, (150, 160, 250, 215) for the teapot), full render / preview: 1.51 / 5.91 and 0.70 / 3.19 after MIS,
   rough transmission and adaptive sampling (2026-11-23). After Lambert's 1/pi (`982437d`, the box light's highlights and

@@ -76,7 +76,7 @@ references' noise in brackets:
 
 - The clamp makes most of the full renders' shift: without adaptive sampling, clamped against unclamped, Cornell
   rough mirror -2.6 against -0.8 %, ceiling -2.8 against -1.1 % (it limits the diffuse rays too,
-  `rendering-physical-material-model.md`, point 9).
+  `DONE/rendering-physical-material-model.md`, section 11: it stays, documented).
 - The previews' shift falls with the number of sub-samples, each at hero wavelengths of its own (unclamped, without
   adaptive sampling, ceiling and box side): -6.2 and -7.4 % at 1, -3.7 and -6.6 % at 2 x 2, -1.1 and +0.0 % at 3 x 3.
   Before the diffuse rays the preview was darker too (rough mirror -4.9 %, ceiling -1.8 %).
