@@ -9,7 +9,7 @@
       "horizonRadius": 0.43
     }
   },
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.058},
   "lights": [
     {
       "name": "key",

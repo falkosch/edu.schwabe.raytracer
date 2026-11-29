@@ -27,13 +27,9 @@ const Size2 FAST_PREVIEW_SIZE{64, 64};
 constexpr ASizeT MAX_TRACE_DEPTH = 0;
 #endif
 
-constexpr Float PERSPECTIVE_FOV = 45.f;
-
 const auto PERSPECTIVE_Z_PLANES = Float2(0.01f, 2.0f);
 
 const auto PERSPECTIVE_Z_PLANE_EXTENDS = Float2(2.0f);
-
-const auto CAMERA_INIT_TRANSLATION = Float3(0.0f, 0.0f, -3.2f);
 
 // x => x * x * screen-pixels == image-pixels
 constexpr Float SAMPLING_FACTOR = 1.0f;
@@ -164,9 +160,27 @@ namespace raytracerui
             std::make_unique<WideKDTreeTraverser<SceneIntersection>>(), std::make_unique<BruteForceSAHKDTreeBalancer>()
         };
 
+        // outlives the raytracer, which renders with it until it stops
         Camera camera{};
-        camera.setProjection(PERSPECTIVE_FOV, PERSPECTIVE_Z_PLANE_EXTENDS, PERSPECTIVE_Z_PLANES);
-        camera.translate(CAMERA_INIT_TRANSLATION);
+
+        Raytracer raytracer{};
+
+        // the start scene, compiled before the first render
+        SceneSession session{
+            scene, resources, [&raytracer](std::function<void()> work) { raytracer.enqueueWork(std::move(work)); }
+        };
+        const auto opened = sceneFile.empty()
+                                ? session.open(sceneCatalog()[sceneIndex], static_cast<int>(sceneIndex), true)
+                                : session.openFile(sceneFile, true);
+        if (!opened)
+        {
+            return LRESULT{2};
+        }
+
+        // the view of the start scene's camera
+        const auto& sceneCamera = session.model().camera;
+        camera.setProjection(sceneCamera.fieldOfView, PERSPECTIVE_Z_PLANE_EXTENDS, PERSPECTIVE_Z_PLANES);
+        camera.setViewMatrix(scenemodel::compileCamera(sceneCamera));
 
         RaytraceParameters parameters{};
         parameters.visibilityCutoff = tracing.visibilityCutoff;
@@ -186,27 +200,15 @@ namespace raytracerui
         parameters.sceneShader = &scene;
         parameters.cullingOrientation = CULLING_ORIENTATION;
         parameters.perspectiveZPlanes = PERSPECTIVE_Z_PLANES;
-        parameters.perspectiveFOV = PERSPECTIVE_FOV;
+        parameters.perspectiveFOV = sceneCamera.fieldOfView;
         parameters.samplingFactor = SAMPLING_FACTOR;
         parameters.superSamplingFactor = superSampling;
         parameters.rayPacketSize = RAY_PACKET_SIZE;
         parameters.camera = &camera;
 
-        Raytracer raytracer{};
-
-        // the start scene, compiled before the first render
-        SceneSession session{raytracer, scene, resources};
-        const auto opened = sceneFile.empty()
-                                ? session.open(sceneCatalog()[sceneIndex], static_cast<int>(sceneIndex), true)
-                                : session.openFile(sceneFile, true);
-        if (!opened)
-        {
-            return LRESULT{2};
-        }
-
         // a render that exits shows no window
         auto ui = std::make_unique<
-            OpenGLWindowsRaytracerUI>(raytracer, parameters, FAST_PREVIEW_SIZE, scene, session, exitAfterRender);
+            OpenGLWindowsRaytracerUI>(raytracer, parameters, FAST_PREVIEW_SIZE, session, exitAfterRender);
         ui->setExposure(exposure);
         ui->setFullRenderSuperSamplingFactor(FULL_RENDER_SUPER_SAMPLING_FACTOR);
         ui->setFullRenderDenoise(fullRenderDenoise);

@@ -36,6 +36,8 @@ namespace raytracerui
         scene.description = "Every mesh in data/meshes in a grid, each scaled to the same size by its largest extent and "
             "turned upright, in a light clay material in front of a dark backdrop";
         scene.background.color = Color::grey(Zero<Float>());
+        // the light of the untraced bounces: where a Whitted render matches the default render in mean brightness
+        scene.ambient.brightness = 0.0093f;
         scene.lights.push_back(directional("key", Float{5000.f}, Float{0.4f}, {-2.f, 2.5f, 3.5f}));
         scene.lights.push_back(directional("fill", Float{8000.f}, Float{0.12f}, {2.5f, 0.f, 3.f}));
 

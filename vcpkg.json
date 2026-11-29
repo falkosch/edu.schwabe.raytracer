@@ -10,6 +10,10 @@
     {
       "name": "imgui",
       "features": ["win32-binding", "opengl2-binding"]
+    },
+    {
+      "name": "jsoncons",
+      "version>=": "1.9.0"
     }
   ],
   "overrides": [

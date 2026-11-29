@@ -1,6 +1,13 @@
 #include "scenemodel/scene_json.h"
 #include "../stdafx.h"
 
+// vcpkg builds Boost.JSON with MSVC, whose default memory resource is a union (holder); clang-cl reads the headers with
+// [[clang::no_destroy]] and declares it as the class itself, which the library doesn't define. Without the attribute,
+// clang-cl declares it as the library defines it.
+#include <boost/json/detail/config.hpp>
+#ifdef __clang__
+#undef BOOST_JSON_NO_DESTROY
+#endif
 #include <boost/json.hpp>
 
 #include <algorithm>
@@ -729,6 +736,26 @@ namespace scenemodel
                 return background;
             }
 
+            CameraModel camera(const json::value& value)
+            {
+                CameraModel camera;
+                if (const auto* found = object(value))
+                {
+                    keys(*found, {"position", "lookAt", "fieldOfView"});
+                    field(*found, "position", [&](const auto& v) { camera.position = numbers<3>(v, false); });
+                    field(*found, "lookAt", [&](const auto& v) { camera.lookAt = numbers<3>(v, false); });
+                    field(*found, "fieldOfView", [&](const auto& v)
+                    {
+                        camera.fieldOfView = number(v);
+                        if (!(camera.fieldOfView > Zero<Float>() && camera.fieldOfView < 180.f))
+                        {
+                            fail("expected an angle above 0 and below 180 degrees");
+                        }
+                    });
+                }
+                return camera;
+            }
+
             AmbientLightModel ambient(const json::value& value)
             {
                 AmbientLightModel ambient;
@@ -749,9 +776,10 @@ namespace scenemodel
                 {
                     return scene;
                 }
-                keys(*found, {"$schema", "name", "description", "background", "ambient", "lights", "objects"});
+                keys(*found, {"$schema", "name", "description", "camera", "background", "ambient", "lights", "objects"});
                 field(*found, "name", [&](const auto& v) { scene.name = string(v); });
                 field(*found, "description", [&](const auto& v) { scene.description = string(v); });
+                field(*found, "camera", [&](const auto& v) { scene.camera = camera(v); });
                 field(*found, "background", [&](const auto& v) { scene.background = background(v); });
                 field(*found, "ambient", [&](const auto& v) { scene.ambient = ambient(v); });
                 field(*found, "lights", [&](const auto& v)
@@ -1105,6 +1133,18 @@ namespace scenemodel
             return object;
         }
 
+        json::value camera(const CameraModel& camera)
+        {
+            json::object object;
+            object["position"] = numbers(camera.position);
+            object["lookAt"] = numbers(camera.lookAt);
+            if (camera.fieldOfView != CameraModel{}.fieldOfView)
+            {
+                object["fieldOfView"] = number(camera.fieldOfView);
+            }
+            return object;
+        }
+
         json::value background(const BackgroundModel& background)
         {
             json::object object;
@@ -1245,6 +1285,10 @@ namespace scenemodel
         if (!model.description.empty())
         {
             object["description"] = text(model.description);
+        }
+        if (model.camera != CameraModel{})
+        {
+            object["camera"] = camera(model.camera);
         }
         object["background"] = background(model.background);
         json::object ambient;

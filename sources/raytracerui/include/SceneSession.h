@@ -1,12 +1,15 @@
 #pragma once
 
 #include "SceneSelection.h"
+#include "SceneStatistics.h"
+#include "TreeBalancerChoice.h"
 #include "tests/SceneEntry.h"
 
 #include <raytracing.h>
 #include <scenemodel.h>
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -17,17 +20,21 @@ namespace raytracerui
     using namespace vectorization;
 
     // The scene the UI shows and edits (on the UI thread): its scene model, where it came from (a scene file or a scene
-    // built in code), whether it has unsaved edits, and the selection. Its compiler brings the raytracer's scene to the
-    // model, in work enqueued with Raytracer::enqueueWork: each commit enqueues the whole model, so an enqueue that
-    // replaces another one loses nothing.
+    // built in code), whether it has unsaved edits, the selection, and the KD-tree balancers. Its compiler brings the
+    // raytracer's scene to the model, in work handed to the render thread: each hand-over carries the whole model and
+    // the balancers, so one that replaces another one before it ran loses nothing.
     class SceneSession
     {
     public:
-        SceneSession(raytracer::Raytracer& raytracer, raytracer::Scene& scene, raytracer::Resources& resources);
+        // Hands work to the thread that renders the scene, to run where nothing renders it (Raytracer::enqueueWork); a
+        // later hand-over may replace work that hasn't run yet
+        using WorkQueue = std::function<void(std::function<void()>)>;
+
+        SceneSession(raytracer::Scene& scene, raytracer::Resources& resources, WorkQueue enqueue);
 
         // Opens a scene of the catalog, a scene file or a scene built in code, and compiles it: right away (before
-        // rendering starts) or through the raytracer's work. On a failure (a scene file that doesn't read) the current
-        // scene stays and lastError() says why.
+        // rendering starts) or through the work queue. On a failure (a scene file that doesn't read) the current scene
+        // stays and lastError() says why.
         bool open(const SceneEntry& entry, int catalogIndex, bool immediately = false);
         bool openFile(const std::filesystem::path& path, bool immediately = false);
 
@@ -43,7 +50,7 @@ namespace raytracerui
         // The model to edit: commit() the edits to render them
         scenemodel::SceneModel& edit();
 
-        // Marks the scene edited and compiles the model through the raytracer's work
+        // Marks the scene edited and compiles the model through the work queue
         void commit();
 
         bool isDirty() const;
@@ -55,8 +62,31 @@ namespace raytracerui
 
         const std::string& lastError() const;
 
-        // What the raytracer's scene knows of the model's objects (faces, bounds), as compiled last
+        // Counts the scenes opened and reloaded: where it changes, the UI moves the view to the model's camera
+        ASizeT generation() const;
+
+        // What the raytracer's scene knows of the model's objects (faces, bounds), as compiled last; any thread
         std::vector<scenemodel::CompiledObjectInfo> objectInfos() const;
+
+        // The raytracer's scene in numbers, as compiled last; any thread
+        SceneStatistics statistics() const;
+
+        // The KD-tree balancers of the scene and of its meshes; set, they apply with the model through the work queue
+        const TreeBalancerChoice& sceneBalancer() const;
+        const TreeBalancerChoice& meshBalancer() const;
+        void setTreeBalancers(const TreeBalancerChoice& scene, const TreeBalancerChoice& mesh);
+
+        // Adds the light or object to the model, selects and commits it
+        void addLight(scenemodel::LightModel light);
+        void addObject(scenemodel::ObjectModel object);
+
+        // Puts a copy of the selected light or object (named "<name> copy") after it, selects and commits it; false
+        // without a selection
+        bool duplicateSelection();
+
+        // Removes the selected light or object and commits; the selection moves on to the one after it (before it at
+        // the end of the list). False without a selection.
+        bool removeSelection();
 
         SceneSelection selection{};
 
@@ -67,8 +97,11 @@ namespace raytracerui
         std::optional<ASizeT> draggedObject() const;
 
     private:
-        raytracer::Raytracer* raytracer;
-        std::shared_ptr<scenemodel::SceneCompiler> compiler;
+        // What the work on the render thread owns: the compiler, the balancers it applied and the statistics
+        struct Worker;
+
+        std::shared_ptr<Worker> worker;
+        WorkQueue enqueue;
 
         scenemodel::SceneModel current{};
         std::filesystem::path path{};
@@ -76,8 +109,17 @@ namespace raytracerui
         int entryIndex{-1};
         bool dirty{};
         std::string error{};
+        ASizeT scenes{};
+        TreeBalancerChoice sceneTreeBalancer{};
+        TreeBalancerChoice meshTreeBalancer{1, 5};
 
         // Takes the model as the scene's and compiles it
         void replace(scenemodel::SceneModel model, bool immediately);
+
+        // Hands the model and the balancers to the work queue
+        void submit();
+
+        // Whether the selection names a light or object of the model
+        bool hasSelection() const;
     };
 }

@@ -46,7 +46,6 @@ namespace raytracerui
 
         std::unique_ptr<const Bitmap> output;
 
-        MFloat4x4 initialViewMatrix;
 
         Raytracer* raytracer;
 

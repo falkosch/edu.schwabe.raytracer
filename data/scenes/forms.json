@@ -3,7 +3,7 @@
   "name": "Forms",
   "description": "Every form type with the checker texture: analytic and mesh sphere, ellipsoid, boxes, planes, low-poly mesh; each object (but the planes) in a pair with a twin on its right whose diffuse color is its world-space surface normal",
   "background": {"color": {"linear-srgb": [0.02, 0.025, 0.035]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.044},
   "lights": [
     {"name": "key", "type": "directional", "direction": [-2.5, 3, 3], "color": {"blackbody": 5500}, "brightness": 0.45},
     {

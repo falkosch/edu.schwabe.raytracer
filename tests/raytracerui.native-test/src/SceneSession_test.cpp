@@ -1,0 +1,210 @@
+#include "raytracerui_tests.h"
+
+#include <filesystem>
+#include <functional>
+
+namespace raytracerui::test
+{
+    namespace
+    {
+        // The render thread's single slot (Raytracer::enqueueWork): a later hand-over replaces work that hasn't run
+        struct WorkSlot
+        {
+            std::function<void()> pending;
+            ASizeT handOvers{};
+
+            SceneSession::WorkQueue queue()
+            {
+                return [this](std::function<void()> work)
+                {
+                    pending = std::move(work);
+                    ++handOvers;
+                };
+            }
+
+            void run()
+            {
+                if (pending)
+                {
+                    const auto work = std::move(pending);
+                    pending = nullptr;
+                    work();
+                }
+            }
+        };
+
+        raytracer::Scene makeScene()
+        {
+            return raytracer::Scene{
+                std::make_unique<raytracer::WideKDTreeTraverser<raytracer::SceneIntersection>>(),
+                std::make_unique<raytracer::BruteForceSAHKDTreeBalancer>()
+            };
+        }
+
+        // A scene built in code: a point light and a sphere
+        SceneModel smallScene()
+        {
+            SceneModel scene;
+            scene.name = "small";
+            LightModel key;
+            key.name = "key";
+            key.position = {0.f, 2.f, 0.f};
+            scene.lights.push_back(key);
+            ObjectModel ball;
+            ball.name = "ball";
+            ball.placement.scale = {0.5f, 0.5f, 0.5f};
+            scene.objects.push_back(ball);
+            return scene;
+        }
+
+        constexpr SceneEntry SmallScene{"small", "Small", nullptr, &smallScene};
+    }
+
+    TEST_CLASS (SceneSessionTest)
+    {
+        public
+        :
+        TEST_METHOD(opensScenesRightAwayOrThroughTheWork)
+        {
+            enterDataDirectory();
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            WorkSlot slot;
+            SceneSession session{scene, resources, slot.queue()};
+
+            Assert::IsTrue(session.open(sceneCatalog()[0], 0, true), L"the Cornell box", LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, session.generation(), L"one scene", LINE_INFO());
+            Assert::AreEqual(ASizeT{0}, slot.handOvers, L"compiled right away", LINE_INFO());
+            const auto statistics = session.statistics();
+            Assert::AreEqual(session.model().lights.size(), statistics.lights, L"lights", LINE_INFO());
+            Assert::IsTrue(statistics.objects >= session.model().objects.size(), L"objects", LINE_INFO());
+            Assert::AreEqual(ASizeT{1452}, statistics.faces, L"the teapot's faces (analytic forms have none)", LINE_INFO());
+            Assert::IsTrue(statistics.treeNodes > ASizeT{0}, L"a KD-tree", LINE_INFO());
+
+            Assert::IsTrue(session.open(SmallScene, 1), L"a scene built in code", LINE_INFO());
+            Assert::AreEqual(ASizeT{2}, session.generation(), L"another scene", LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, slot.handOvers, L"through the work", LINE_INFO());
+            slot.run();
+            Assert::AreEqual(ASizeT{1}, session.statistics().lights, L"its light", LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, session.statistics().objects, L"its sphere", LINE_INFO());
+
+            Assert::IsTrue(session.reload(), L"reloaded", LINE_INFO());
+            Assert::AreEqual(ASizeT{3}, session.generation(), L"reloading counts as well", LINE_INFO());
+            Assert::IsFalse(session.openFile("scenes/no_such_scene.json"), L"a missing file", LINE_INFO());
+            Assert::AreEqual(ASizeT{3}, session.generation(), L"the scene stays", LINE_INFO());
+            Assert::IsFalse(session.lastError().empty(), L"why", LINE_INFO());
+        }
+
+        TEST_METHOD(addsDuplicatesAndRemoves)
+        {
+            enterDataDirectory();
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            WorkSlot slot;
+            SceneSession session{scene, resources, slot.queue()};
+            session.open(SmallScene, 0, true);
+
+            LightModel fill;
+            fill.name = "fill";
+            session.addLight(fill);
+            Assert::IsTrue(session.selection == SceneSelection{SelectionKind::Light, 1}, L"the new light", LINE_INFO());
+            Assert::IsTrue(session.isDirty(), L"edited", LINE_INFO());
+
+            Assert::IsTrue(session.duplicateSelection(), L"duplicated", LINE_INFO());
+            Assert::AreEqual(std::string{"fill copy"}, session.model().lights[2].name, L"the copy", LINE_INFO());
+            Assert::AreEqual(ASizeT{2}, session.selection.index, L"selected", LINE_INFO());
+            session.selection = {SelectionKind::Light, 0};
+            session.duplicateSelection();
+            Assert::AreEqual(std::string{"key copy"}, session.model().lights[1].name, L"after the original",
+                             LINE_INFO());
+
+            // key, key copy, fill, fill copy: removing the key's copy selects the fill, removing the last one the one
+            // before it
+            Assert::IsTrue(session.removeSelection(), L"removed", LINE_INFO());
+            Assert::AreEqual(std::string{"fill"}, session.model().lights[session.selection.index].name, L"the next one",
+                             LINE_INFO());
+            session.selection = {SelectionKind::Light, 2};
+            session.removeSelection();
+            Assert::AreEqual(ASizeT{1}, session.selection.index, L"the one before", LINE_INFO());
+            Assert::AreEqual(ASizeT{2}, session.model().lights.size(), L"two lights left", LINE_INFO());
+
+            ObjectModel box;
+            box.form.kind = FormKind::Box;
+            session.addObject(box);
+            Assert::IsTrue(session.selection == SceneSelection{SelectionKind::Object, 1}, L"the new object",
+                           LINE_INFO());
+            session.removeSelection();
+            session.removeSelection();
+            Assert::IsTrue(session.selection == SceneSelection{}, L"nothing left to select", LINE_INFO());
+            Assert::IsFalse(session.removeSelection(), L"nothing to remove", LINE_INFO());
+            Assert::IsFalse(session.duplicateSelection(), L"nothing to duplicate", LINE_INFO());
+
+            slot.run();
+            Assert::AreEqual(ASizeT{2}, session.statistics().lights, L"compiled lights", LINE_INFO());
+            Assert::AreEqual(ASizeT{0}, session.statistics().objects, L"compiled objects", LINE_INFO());
+        }
+
+        // Each hand-over carries the whole model: one that replaces another before it ran loses nothing
+        TEST_METHOD(aHandOverReplacingAnotherOneLosesNothing)
+        {
+            enterDataDirectory();
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            WorkSlot slot;
+            SceneSession session{scene, resources, slot.queue()};
+            session.open(SmallScene, 0, true);
+
+            session.edit().lights[0].position[0] = 1.f;
+            session.commit();
+            session.addObject(ObjectModel{});
+            session.setTreeBalancers({2, 25}, {2, 5});
+            Assert::AreEqual(ASizeT{3}, slot.handOvers, L"three hand-overs", LINE_INFO());
+
+            slot.run();
+            Assert::AreEqual(1.f, x(scene.getLights()[0]->position), L"the moved light", LINE_INFO());
+            Assert::AreEqual(ASizeT{2}, scene.getSceneObjects().size(), L"the added object", LINE_INFO());
+            Assert::AreEqual(2, session.sceneBalancer().kind, L"the balancer", LINE_INFO());
+            Assert::AreEqual(ASizeT{2}, session.statistics().objects, L"the statistics", LINE_INFO());
+        }
+
+        TEST_METHOD(savingKeepsTheModelAndTheEdits)
+        {
+            enterDataDirectory();
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            WorkSlot slot;
+            SceneSession session{scene, resources, slot.queue()};
+            session.open(SmallScene, 1, true);
+            session.edit().camera.position = {1.f, 2.f, 3.f};
+            session.addLight(LightModel{});
+
+            const auto file = std::filesystem::temp_directory_path() / "raytracerui-native-test-scene.json";
+            Assert::IsTrue(session.saveAs(file), L"saved", LINE_INFO());
+            Assert::IsFalse(session.isDirty(), L"no unsaved edits", LINE_INFO());
+            Assert::IsTrue(session.file() == file, L"its file now", LINE_INFO());
+            Assert::AreEqual(-1, session.catalogIndex(), L"no catalog entry", LINE_INFO());
+            const auto saved = loadSceneFile(file);
+            std::filesystem::remove(file);
+            Assert::IsTrue(saved.has_value() && *saved == session.model(), L"the same model", LINE_INFO());
+        }
+
+        TEST_METHOD(dragsTheSelectionElseTheLast)
+        {
+            enterDataDirectory();
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            WorkSlot slot;
+            SceneSession session{scene, resources, slot.queue()};
+            session.open(SmallScene, 0, true);
+            session.addLight(LightModel{});
+            session.addObject(ObjectModel{});
+
+            session.selection = {SelectionKind::Light, 0};
+            Assert::AreEqual(ASizeT{0}, *session.draggedLight(), L"the selected light", LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, *session.draggedObject(), L"the last object", LINE_INFO());
+            session.selection = {SelectionKind::Object, 0};
+            Assert::AreEqual(ASizeT{1}, *session.draggedLight(), L"the last light", LINE_INFO());
+            Assert::AreEqual(ASizeT{0}, *session.draggedObject(), L"the selected object", LINE_INFO());
+        }
+    };
+}

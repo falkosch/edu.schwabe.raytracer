@@ -3,7 +3,7 @@
   "name": "Materials & Noise",
   "description": "Chart of metal roughness, every refraction index, plastics and metals, Perlin and Simplex noise by octaves",
   "background": {"color": {"linear-srgb": [0.02, 0.02, 0.025]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.065},
   "lights": [
     {"name": "key", "type": "point", "position": [-2, 2.5, 3], "color": {"blackbody": 5500}, "brightness": 12.76},
     {

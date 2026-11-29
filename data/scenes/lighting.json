@@ -3,7 +3,7 @@
   "name": "Lighting",
   "description": "Every emitter kind as light pools on a wall, RGB lights with colored shadows, an orange sphere light with soft shadows, a cyan light bar (a box light glowing on all faces)",
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.027},
   "lights": [
     {
       "name": "1900 K pool",

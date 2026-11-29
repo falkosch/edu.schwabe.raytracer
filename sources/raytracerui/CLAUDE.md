@@ -1,6 +1,7 @@
 # Raytracer UI
 
-Win32+OpenGL+ImGui executable. Depends on `scenemodel`, `raytracing` and `logging`.
+Win32+OpenGL+ImGui executable. Depends on `scenemodel`, `raytracing` and `logging`. All but `main.cpp` builds as the
+static library `raytracerui-core`, which the executable and `tests/raytracerui.native-test` link.
 
 ## Class hierarchy
 
@@ -12,16 +13,31 @@ MessageLoopBasedUI (abstract, Windows message loop)
 ```
 
 - `SceneSession` -- the scene the UI shows and edits, on the UI thread: its `scenemodel::SceneModel`, its source (a
-  scene file or a scene built in code), unsaved edits, the explorer's selection. `commit()` enqueues the whole model
-  for its `SceneCompiler` (`Raytracer::enqueueWork`), so a commit that replaces a pending one loses nothing. `main.cpp`
-  owns it (after the `Raytracer`, before the UI) and compiles the start scene before the first render.
-- `SceneExplorer` -- the F5 panel: environment (ambient light, background colour), lights and objects (lists with
-  `ImGuiListClipper`, so the Procedural scene's 343 lights and 8000 objects stay fast), the selected light's editor
-  (name, type, position or direction, colour, brightness, radius, size, rotation, glowing faces) and the selected
-  object's details (form, faces and bounds from `SceneCompiler::objectInfos`, placement, material); Open, Reload
-  (discards edits), Save, Save As. Objects are read-only there; Object mode drags them
-- `colorPicker` (`color_picker.h`) -- a colour in the space it was picked in, with a swatch; picking another space
-  converts it (`scenemodel::convertColor`). A light's colour hides the luminance values (its brightness sets them)
+  scene file or a scene built in code), unsaved edits, the explorer's selection, the KD-tree balancers
+  (`TreeBalancerChoice`, `createBalancer`). `commit()` and `setTreeBalancers()` hand the whole model and both balancers
+  to its work queue (`Raytracer::enqueueWork`, a `std::function` so the tests run the work themselves), so a hand-over
+  that replaces a pending one loses nothing. The work compiles the model (`SceneCompiler`), applies changed balancers
+  and publishes the `SceneStatistics` (the Metrics panel's Scene Info) under a mutex. `addLight`, `addObject`,
+  `duplicateSelection`, `removeSelection` edit, select and commit; `generation()` counts the scenes opened and
+  reloaded (the UI moves the view to the model's camera where it changes). `main.cpp` owns it (after the `Raytracer`,
+  before the camera is set up and the UI) and compiles the start scene before the first render.
+- `SceneExplorer` -- the F5 panel: one tree in a table of two columns (the labels in a resizable column fitted to the
+  longest label at a material's depth, the values filling the rest). Environment (camera: position, look-at point,
+  field of view, *Use current view*, *Back to it*; ambient light; background colour or environment image), then the
+  lights and objects, each a node whose children are its properties: a light's name, type, position or direction,
+  colour, brightness, radius, size, rotation, glowing faces; an object's name, form (the mesh files of `data/meshes`,
+  faces and bounds from `SceneCompiler::objectInfos`), placement, material (type, parameters, channel overrides down to
+  the factors of products, with the images of `data/textures`) and texture transform. A click on a node's label
+  selects and opens it, its arrow opens and closes it; a selection made by *Add light*, *Add object* (in the middle of
+  the view, at the camera's look-at distance), *Duplicate* or *Delete* opens its node and scrolls there. The closed
+  nodes of a list draw through `ImGuiListClipper` (the Procedural scene's 343 lights and 8000 objects stay fast), the
+  open ones in full. Open, Reload (discards edits), Save, Save As. Each object keeps its own open tree nodes; the
+  channels open where the material overrides one. Drawing alone never edits the model (the tests check it)
+- `property_row.h` -- the table's rows (`propertyRow`: the label, then the value's column), combos as wide as their
+  longest entry (`comboWidth`), buttons and checkboxes that wrap where the column ends (`sameLineIfFits`)
+- `colorRows` (`color_picker.h`) -- a colour in the space it was picked in, as rows: the space's combo with the swatch
+  after it, then its values; picking another space converts it (`scenemodel::convertColor`). A light's colour hides
+  the luminance values (its brightness sets them)
 
 ## Configuration (main.cpp)
 
@@ -29,7 +45,6 @@ MessageLoopBasedUI (abstract, Windows message loop)
 |------------------------------|---------------|-------|
 | `FAST_PREVIEW_SIZE`          | 512x512       | 64x64 |
 | `MAX_TRACE_DEPTH`            | 31            | 0     |
-| `PERSPECTIVE_FOV`            | 45            | 45    |
 | `RAY_PACKET_SIZE`            | 15            | 15    |
 | `SUPER_SAMPLING`             | 0             | 0     |
 | `FULL_RENDER_SUPER_SAMPLING` | 2 (3x3)       | 0     |
@@ -72,14 +87,18 @@ any scene as one).
 - `showcase` (`scenes/showcase.json`) -- studio demo: glass dragon, gold bunny, chrome sphere on marble, diamond, lit
   by a round softbox (a sphere light) and a rectangular fill softbox (a box light emitting from its front face)
 
-The scenes are composed for the start camera (the dropdown doesn't move the camera). Their lights' brightness is the
-scene model's (`scenemodel::LightModel`): a point light of brightness 1 lights a white surface facing it at the
-distance 1 to white; sphere and box lights emit as much light as a point light of their brightness, so resizing them
-keeps the light. Point and sphere lights fall off as the inverse square of the distance; the Forms and Meshes scenes'
-key and fill are directional lights (no falloff). No scene sets an ambient light (all 0 since 2026-11-24; the explorer
-edits it, and Save keeps it in the scene file): the stand-in for the interreflection where no diffuse rays gather it
-(everywhere in Whitted ray tracing, at the hits of diffuse rays the further bounces), so without diffuse rays, what no
-light reaches stays black.
+Opening a scene (the dropdown, `--scene`, the explorer's Open and Reload) moves the view to its camera
+(`scenemodel::CameraModel`; the field of view comes with it), R and the Config panel's Reset Camera move it back; scenes
+without a camera in their file have the start camera they were composed for (from [0, 0, 3.2] at the origin, 45
+degrees). Their lights' brightness is the scene model's (`scenemodel::LightModel`): a point light of brightness 1
+lights a white surface facing it at the distance 1 to white; sphere and box lights emit as much light as a point light
+of their brightness, so resizing them keeps the light. Point and sphere lights fall off as the inverse square of the
+distance; the Forms and Meshes scenes' key and fill are directional lights (no falloff). Each scene's ambient light
+(white) is the stand-in for the interreflection where no diffuse rays gather it (everywhere in Whitted ray tracing, at
+the hits of diffuse rays the further bounces), at Ward's fixed point: the brightness where a Whitted render and the
+default render of the scene agree in mean display-linear luminance (2026-11-29: Cornell box 0.066, Forms 0.044,
+Lighting 0.027, Shading 0.058, Materials 0.065, Showcase 0.027, Procedural 0.0012, Meshes 0.0093; the ray counters
+stayed the same). The explorer edits it, Save keeps it.
 
 ## Command line
 
@@ -126,7 +145,7 @@ light reaches stays black.
 ## Controls
 
 - **WASD/Space/C**: camera movement; **right-drag**: rotation
-- **Q**: cycle culling; **E**: cycle display (image/timing/depth); **R**: reset camera
+- **Q**: cycle culling; **E**: cycle display (image/timing/depth); **R**: reset the camera to the scene's
 - **G/H**: ray packet size; **J/K**: super-sampling; **T**: toggle fast preview
 - **1/2/3**: interaction mode (Camera/Object/Light; Object mode's right-drag moves the explorer's selected object, else
   the last one, along z, its left-drag scales it; Light mode's right-drag moves the selected light, else the last one,
@@ -144,6 +163,6 @@ Display modes: tone-mapped image (0), timing heatmap (1), depth map (2).
 
 Render results are marshaled from worker to UI thread via `pendingMutex` + `WM_RENDER_COMPLETE` message.
 Scene mutations use `Raytracer::enqueueWork()` to serialize with rendering. The UI thread reads and edits only the scene
-model (`SceneSession`); the raytracer's scene changes in the worker's `SceneCompiler::apply`, whose object infos (faces,
-bounds) the explorer reads under the compiler's mutex. The Metrics panel's Scene Info and the KD-tree balancer settings
-still read and change the raytracer's scene directly.
+model (`SceneSession`); the raytracer's scene changes in the worker's `SceneCompiler::apply` and balancer changes,
+whose object infos (faces, bounds) and statistics the panels read under mutexes. The UI never touches the raytracer's
+`Scene`.

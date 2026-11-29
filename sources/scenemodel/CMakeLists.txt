@@ -5,6 +5,7 @@ set(SOURCES
         src/scenemodel/Color.cpp
         src/scenemodel/MaterialModel.cpp
         src/scenemodel/SceneCompiler.cpp
+        src/scenemodel/camera_compilation.cpp
         src/scenemodel/color_conversion.cpp
         src/scenemodel/light_compilation.cpp
         src/scenemodel/scene_file.cpp
@@ -17,6 +18,7 @@ set(HEADERS
         include/scenemodel/Anchor.h
         include/scenemodel/BackgroundKind.h
         include/scenemodel/BackgroundModel.h
+        include/scenemodel/CameraModel.h
         include/scenemodel/ChannelKind.h
         include/scenemodel/ChannelModel.h
         include/scenemodel/Color.h
@@ -37,6 +39,7 @@ set(HEADERS
         include/scenemodel/TextureTransformModel.h
         include/scenemodel/Vector2.h
         include/scenemodel/Vector3.h
+        include/scenemodel/camera_compilation.h
         include/scenemodel/color_conversion.h
         include/scenemodel/light_compilation.h
         include/scenemodel/scene_file.h

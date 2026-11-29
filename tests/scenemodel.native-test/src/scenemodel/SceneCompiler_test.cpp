@@ -123,6 +123,50 @@ namespace scenemodel::test
             Assert::AreEqual(0.5f, compiler.objectInfos()[1].boundsMin[0], 1e-5f, L"moved", LINE_INFO());
         }
 
+        TEST_METHOD(changesMaterialsAndTextureTransformsInPlace)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            auto model = litScene();
+            model.objects[1].material.channelOverride(MaterialChannel::Diffusion) = ChannelModel::product({
+                ChannelModel::noiseOf(NoiseKind::Perlin, 2), ChannelModel::noiseOf(NoiseKind::Simplex, 2)
+            });
+            compiler.apply(model);
+            const auto* ball = scene.getSceneObjects()[3].get();
+
+            // another product, then the type's colour: each replaces the shaders sampling the former inner ones
+            model.objects[1].material.channelOverride(MaterialChannel::Diffusion) = ChannelModel::product({
+                ChannelModel::noiseOf(NoiseKind::Simplex, 3), ChannelModel::normals(),
+                ChannelModel::constant(Color::grey(0.5f))
+            });
+            compiler.apply(model);
+            Assert::IsTrue(scene.getSceneObjects()[3].get() == ball, L"the same object", LINE_INFO());
+            Assert::IsNotNull(dynamic_cast<const raytracer::Resources::MultiplyByConstMaterialShader*>(
+                ball->getDiffusionShader()), L"the new product", LINE_INFO());
+
+            model.objects[1].material.channelOverride(MaterialChannel::Diffusion).reset();
+            model.objects[1].material.type = MaterialType::Metal;
+            model.objects[1].material.color = Color::linearSRGB(1.f, 0.5f, 0.25f);
+            model.objects[1].material.ior = 1.5f;
+            model.objects[1].textureTransform.scale = {2.f, 2.f};
+            compiler.apply(model);
+            Assert::IsTrue(scene.getSceneObjects()[3].get() == ball, L"still the same object", LINE_INFO());
+            const auto* specular = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
+                ball->getSpecularShader());
+            Assert::IsNotNull(specular, L"metal F0", LINE_INFO());
+            Assert::AreEqual(0.5f, y(specular->getConstant()), 1e-6f, L"its colour", LINE_INFO());
+            const auto* diffusion = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
+                ball->getDiffusionShader());
+            Assert::AreEqual(0.f, x(diffusion->getConstant()), L"metals don't diffuse", LINE_INFO());
+            const auto* eta = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
+                ball->getRefractionEtaShader());
+            Assert::AreEqual(
+                x(raytracer::RefractionIndices::refractionEta(raytracer::RefractionIndices::Vacuum, 1.5f)),
+                x(eta->getConstant()), L"the ior", LINE_INFO()
+            );
+        }
+
         TEST_METHOD(rebuildsWhereTheStructureChanged)
         {
             auto scene = makeScene();

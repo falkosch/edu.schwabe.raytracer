@@ -36,8 +36,9 @@ namespace raytracerui
     )
         : RaytracerUI(raytracerIn, parametersIn, fastPreviewSizeIn), previousMousePosition(),
           activeDrag(DragTypes::None),
-          hWnd(), session(&sessionIn)
+          hWnd(), session(&sessionIn), cameraGeneration(sessionIn.generation())
     {
+        // main.cpp set the camera up as the start scene's
         InitWindow(hidden);
     }
 
@@ -110,6 +111,17 @@ namespace raytracerui
         InvalidateRect(hWnd, nullptr, false);
     }
 
+    void WindowsRaytracerUI::applySceneCamera()
+    {
+        const auto& camera = session->model().camera;
+        cameraGeneration = session->generation();
+        parameters.perspectiveFOV = camera.fieldOfView;
+        parameters.camera->setProjection(
+            parameters.perspectiveFOV, convert<Float2>(max(screenSize, One<Size2>())), parameters.perspectiveZPlanes
+        );
+        parameters.camera->setViewMatrix(scenemodel::compileCamera(camera));
+    }
+
     void WindowsRaytracerUI::display()
     {
         raytracer->requestUpdate();
@@ -143,7 +155,7 @@ namespace raytracerui
             break;
 
         case 'R':
-            parameters.camera->setViewMatrix(initialViewMatrix);
+            applySceneCamera();
             break;
 
         case 'T':

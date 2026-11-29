@@ -8,7 +8,8 @@ set(SOURCES
         src/SceneSession.cpp
         src/WindowsRaytracerUI.cpp
         src/color_picker.cpp
-        src/main.cpp
+        src/create_balancer.cpp
+        src/property_row.cpp
         src/tests/SceneCatalog.cpp
         src/tests/meshes_scene.cpp
         src/tests/procedural_scene.cpp
@@ -25,9 +26,13 @@ set(HEADERS
         include/SceneExplorer.h
         include/SceneSelection.h
         include/SceneSession.h
+        include/SceneStatistics.h
         include/SelectionKind.h
+        include/TreeBalancerChoice.h
         include/WindowsRaytracerUI.h
         include/color_picker.h
+        include/create_balancer.h
+        include/property_row.h
         include/tests/SceneCatalog.h
         include/tests/SceneEntry.h
         include/tests/meshes_scene.h
@@ -35,17 +40,19 @@ set(HEADERS
         src/stdafx.h
 )
 
-add_executable(${PROJECT_NAME} ${SOURCES} ${HEADERS})
-copy_openmp_runtime(${PROJECT_NAME})
+# Everything but the entry point: the executable links it, and the tests drive its scene session and explorer
+set(CORE ${PROJECT_NAME}-core)
+
+add_library(${CORE} STATIC ${SOURCES} ${HEADERS})
 
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX "Files" REGULAR_EXPRESSION ".+\\.(h|cpp)")
 
-add_dependencies(${PROJECT_NAME} raytracing scenemodel)
+add_dependencies(${CORE} raytracing scenemodel)
 
 find_package(GLEW REQUIRED)
 find_package(imgui CONFIG REQUIRED)
 
-target_link_libraries(${PROJECT_NAME}
+target_link_libraries(${CORE}
         PUBLIC
         raytracing
         scenemodel
@@ -57,7 +64,14 @@ target_link_libraries(${PROJECT_NAME}
         imgui::imgui
 )
 
-target_include_directories(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_include_directories(${CORE} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+
+target_precompile_headers(${CORE} PRIVATE src/stdafx.h)
+
+add_executable(${PROJECT_NAME} src/main.cpp src/stdafx.h)
+copy_openmp_runtime(${PROJECT_NAME})
+
+target_link_libraries(${PROJECT_NAME} PRIVATE ${CORE})
 
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/stdafx.h)
 

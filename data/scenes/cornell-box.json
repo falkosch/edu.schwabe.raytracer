@@ -3,7 +3,7 @@
   "name": "Cornell Box",
   "description": "Cornell box lit by a warm white box light set into the ceiling and its interreflection (diffuse rays; without them the shadows and the ceiling are black), with a mirror and a rough mirror sphere, a noise-textured box and a glass teapot",
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.066},
   "lights": [
     {
       "name": "ceiling light",

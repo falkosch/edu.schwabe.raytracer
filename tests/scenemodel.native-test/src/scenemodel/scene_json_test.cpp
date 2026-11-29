@@ -34,6 +34,7 @@ namespace scenemodel::test
             SceneModel scene;
             scene.name = "rich \"scene\"";
             scene.description = "every kind of thing";
+            scene.camera = {{1.f, 1.5f, 4.f}, {0.f, 0.5f, 0.f}, 35.f};
             scene.background.kind = BackgroundKind::Environment;
             scene.background.texture = "sky";
             scene.background.projection = raytracer::EnvironmentProjection::AllSkyFisheye;
@@ -166,6 +167,19 @@ namespace scenemodel::test
                         "objects[0].placement.scale: expected a scale other than 0");
             assertError(R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"noise": "perlin", "octaves": 9}}}}]})",
                         "objects[0].material.channels.diffusion.octaves: expected a whole number from 1 to 8");
+            assertError(R"({"camera": {"fieldOfView": 180}})",
+                        "camera.fieldOfView: expected an angle above 0 and below 180");
+            assertError(R"({"camera": {"target": [0, 0, 0]}})", "camera: unknown key 'target'");
+        }
+
+        TEST_METHOD(scenesWithoutCameraHaveTheStartCamera)
+        {
+            const auto scene = readOk(R"({"camera": {"position": [0, 1, 5]}})");
+            Assert::AreEqual(5.f, scene.camera.position[2], L"position", LINE_INFO());
+            Assert::IsTrue(scene.camera.lookAt == Vector3{}, L"looking at the origin", LINE_INFO());
+            Assert::AreEqual(45.f, scene.camera.fieldOfView, L"field of view", LINE_INFO());
+            Assert::IsTrue(readOk("{}").camera == CameraModel{}, L"the start camera", LINE_INFO());
+            Assert::IsTrue(writeSceneJson(SceneModel{}).find("camera") == std::string::npos, L"left out", LINE_INFO());
         }
 
         TEST_METHOD(dielectricsDefaultToGlass)

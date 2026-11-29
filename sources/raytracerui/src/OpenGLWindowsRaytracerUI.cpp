@@ -8,14 +8,7 @@
 #include <string>
 #include <vector>
 
-#include <raytracing/geometry/partitioning/treebalancer/ArithmeticMeanKDTreeBalancer.h>
-#include <raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h>
-#include <raytracing/geometry/partitioning/treebalancer/FixedIterationsSAHKDTreeBalancer.h>
-#include <raytracing/geometry/partitioning/treebalancer/MaxAxisKDTreeBalancer.h>
-#include <raytracing/geometry/partitioning/treebalancer/MedianKDTreeBalancer.h>
-#include <raytracing/geometry/partitioning/treebalancer/RotatingAxisKDTreeBalancer.h>
-#include <raytracing/scene/Scene.h>
-
+#include "create_balancer.h"
 #include "tests/SceneCatalog.h"
 
 #include <imgui.h>
@@ -28,20 +21,6 @@ static const auto Log = logging::scope("UI");
 
 namespace raytracerui
 {
-    std::unique_ptr<const KDTreeBalancer> createBalancer(const int index, const int threshold)
-    {
-        switch (index)
-        {
-        case 0: return std::make_unique<FixedIterationsSAHKDTreeBalancer>(static_cast<ASizeT>(threshold));
-        case 1: return std::make_unique<BruteForceSAHKDTreeBalancer>();
-        case 2: return std::make_unique<MedianKDTreeBalancer>();
-        case 3: return std::make_unique<ArithmeticMeanKDTreeBalancer>();
-        case 4: return std::make_unique<MaxAxisKDTreeBalancer>();
-        case 5: return std::make_unique<RotatingAxisKDTreeBalancer>();
-        default: return nullptr;
-        }
-    }
-
     const Float4_32 QUAD_VERTICES[] = {
         Float4_32(0.f, 0.f, 0.f, 1.f),
         Float4_32(0.f, 1.f, 0.f, 1.f),
@@ -52,10 +31,10 @@ namespace raytracerui
     const Float4_32 QUAD_TEX_COORDS[] = {Float4_32(1.f, 1.f, 1.f, 0.f), Float4_32(0.f, 0.f, 0.f, 1.f)};
 
     OpenGLWindowsRaytracerUI::OpenGLWindowsRaytracerUI(
-        Raytracer& raytracer, const RaytraceParameters& parameters, const Size2& fastPreviewSize, Scene& scene,
-        SceneSession& session, const bool hidden)
+        Raytracer& raytracer, const RaytraceParameters& parameters, const Size2& fastPreviewSize, SceneSession& session,
+        const bool hidden)
         : WindowsRaytracerUI(raytracer, parameters, fastPreviewSize, session, hidden), hDC(), hGLRC(), outputSurface(),
-          scene(&scene), explorer(hWnd)
+          explorer(hWnd)
     {
         // set the pixel format for the device context
         hDC = GetDC(hWnd);
@@ -259,9 +238,19 @@ namespace raytracerui
             ImGui::End();
         }
 
-        if (showExplorer && explorer.draw(*session, showExplorer))
+        if (showExplorer)
         {
-            triggerRaytracing(true);
+            const auto changes = explorer.draw(
+                *session, showExplorer, {parameters.camera->getViewMatrix(), parameters.perspectiveFOV}
+            );
+            if (changes.camera)
+            {
+                applySceneCamera();
+            }
+            if (changes.scene || changes.camera)
+            {
+                triggerRaytracing(true);
+            }
         }
 
         if (showMetrics)
@@ -346,33 +335,16 @@ namespace raytracerui
                     }
                 }
 
-                // Scene Info (collapsible)
-                if (scene)
+                // Scene Info (collapsible): the raytracer's scene as compiled last
+                if (ImGui::TreeNode("Scene Info"))
                 {
-                    if (ImGui::TreeNode("Scene Info"))
-                    {
-                        ImGui::Text("Objects: %zu", scene->getSceneObjects().size());
-                        ImGui::Text("Lights:  %zu", scene->getLights().size());
-
-                        ASizeT totalFaces = Zero<ASizeT>();
-                        for (const auto& obj : scene->getSceneObjects())
-                        {
-                            if (const auto* form = obj->getForm())
-                            {
-                                totalFaces += form->getFaceCount();
-                            }
-                        }
-                        ImGui::Text("Faces:   %zu", static_cast<size_t>(totalFaces));
-
-                        if (const auto* graph = scene->getSceneGraph())
-                        {
-                            ImGui::Text("KD-Tree: %zu nodes, depth %zu",
-                                        static_cast<size_t>(graph->nodeCount()),
-                                        static_cast<size_t>(graph->depth()));
-                        }
-
-                        ImGui::TreePop();
-                    }
+                    const auto info = session->statistics();
+                    ImGui::Text("Objects: %zu", static_cast<size_t>(info.objects));
+                    ImGui::Text("Lights:  %zu", static_cast<size_t>(info.lights));
+                    ImGui::Text("Faces:   %zu", static_cast<size_t>(info.faces));
+                    ImGui::Text("KD-Tree: %zu nodes, depth %zu", static_cast<size_t>(info.treeNodes),
+                                static_cast<size_t>(info.treeDepth));
+                    ImGui::TreePop();
                 }
 
                 ImGui::Separator();
@@ -524,37 +496,24 @@ namespace raytracerui
                     changed = true;
                 }
 
-                const char* balancerItems[] = {
-                    "Fixed Iterations SAH", "Brute Force SAH", "Median",
-                    "Arithmetic Mean", "Max Axis", "Rotating Axis"
-                };
-
-                bool sceneBalancerChanged = ImGui::Combo("Scene KD-tree balancer", &balancerIndex, balancerItems, 6);
-                if (balancerIndex == 0)
-                    sceneBalancerChanged |= ImGui::SliderInt("Scene SAH threshold", &sceneBalancerThreshold, 1, 100);
-                if (sceneBalancerChanged && scene)
+                // the balancers apply with the scene model, through the session
+                const auto balancerNames = treeBalancerNames();
+                const auto balancerCount = static_cast<int>(balancerNames.size());
+                auto sceneBalancer = session->sceneBalancer();
+                auto balancersChanged = ImGui::Combo(
+                    "Scene KD-tree balancer", &sceneBalancer.kind, balancerNames.data(), balancerCount
+                );
+                if (sceneBalancer.kind == 0)
+                    balancersChanged |= ImGui::SliderInt("Scene SAH threshold", &sceneBalancer.threshold, 1, 100);
+                auto meshBalancer = session->meshBalancer();
+                balancersChanged |= ImGui::Combo(
+                    "Mesh KD-tree balancer", &meshBalancer.kind, balancerNames.data(), balancerCount
+                );
+                if (meshBalancer.kind == 0)
+                    balancersChanged |= ImGui::SliderInt("Mesh SAH threshold", &meshBalancer.threshold, 1, 100);
+                if (balancersChanged)
                 {
-                    const auto balancer = std::make_shared<std::unique_ptr<const KDTreeBalancer>>(
-                        createBalancer(balancerIndex, sceneBalancerThreshold));
-                    raytracer->enqueueWork([s = scene, balancer]
-                    {
-                        s->setTreeBalancer(std::move(*balancer));
-                    });
-                    changed = true;
-                }
-
-                bool meshBalancerChanged = ImGui::Combo("Mesh KD-tree balancer", &meshBalancerIndex, balancerItems, 6);
-                if (meshBalancerIndex == 0)
-                    meshBalancerChanged |= ImGui::SliderInt("Mesh SAH threshold", &meshBalancerThreshold, 1, 100);
-                if (meshBalancerChanged && scene)
-                {
-                    auto* s = scene;
-                    const auto idx = meshBalancerIndex;
-                    const auto thr = meshBalancerThreshold;
-                    raytracer->enqueueWork([s, idx, thr]
-                    {
-                        s->setMeshTreeBalancer([idx, thr] { return createBalancer(idx, thr); });
-                    });
+                    session->setTreeBalancers(sceneBalancer, meshBalancer);
                     changed = true;
                 }
 
@@ -591,7 +550,7 @@ namespace raytracerui
                 ImGui::Separator();
                 if (ImGui::Button("Reset Camera"))
                 {
-                    parameters.camera->setViewMatrix(initialViewMatrix);
+                    applySceneCamera();
                     changed = true;
                 }
                 ImGui::SameLine();
@@ -631,6 +590,14 @@ namespace raytracerui
                 }
             }
             ImGui::End();
+        }
+
+        // a scene opened or reloaded (the Config panel's dropdown, the explorer's Open and Reload) moves the view to
+        // its camera
+        if (session->generation() != cameraGeneration)
+        {
+            applySceneCamera();
+            triggerRaytracing(true);
         }
 
         if (showLog)

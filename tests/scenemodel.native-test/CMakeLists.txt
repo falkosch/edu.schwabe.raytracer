@@ -3,10 +3,12 @@ project("scenemodel.native-test" LANGUAGES CXX VERSION 1.0.0)
 set(SOURCES
         src/scenemodel/MaterialModel_test.cpp
         src/scenemodel/SceneCompiler_test.cpp
+        src/scenemodel/camera_compilation_test.cpp
         src/scenemodel/color_conversion_test.cpp
         src/scenemodel/light_compilation_test.cpp
         src/scenemodel/scene_file_test.cpp
         src/scenemodel/scene_json_test.cpp
+        src/scenemodel/scene_schema_test.cpp
         src/test_module.cpp
 )
 
@@ -24,7 +26,10 @@ add_dependencies(${PROJECT_NAME} scenemodel)
 
 target_link_directories(${PROJECT_NAME} PRIVATE "$ENV{VCInstallDir}/Auxiliary/VS/UnitTest/lib")
 
-target_link_libraries(${PROJECT_NAME} PRIVATE scenemodel)
+find_package(jsoncons CONFIG REQUIRED)
+
+# jsoncons validates the scene files against data/scenes/scene.schema.json
+target_link_libraries(${PROJECT_NAME} PRIVATE scenemodel jsoncons::jsoncons)
 
 target_include_directories(${PROJECT_NAME}
         PRIVATE

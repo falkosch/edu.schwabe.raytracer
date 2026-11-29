@@ -32,11 +32,11 @@ namespace scenemodel
         SceneCompiler& operator=(const SceneCompiler&) = delete;
 
         // Brings the raytracer's scene to the model. Where the model's structure differs from the one applied last
-        // (other objects, names, forms, materials, texture transforms, light types), it rebuilds the scene; otherwise
-        // it changes the lights, the objects' placements, the ambient light and the background in place, and rebuilds
-        // the scene graph only where something moved. Call it where nothing renders the scene: in work enqueued with
-        // Raytracer::enqueueWork, or before rendering starts. Missing mesh files leave their objects out, missing
-        // textures sample grey; both are logged.
+        // (other objects, names, forms, light types), it rebuilds the scene; otherwise it changes the lights, the
+        // objects' placements, materials and texture transforms, the ambient light and the background in place, and
+        // rebuilds the scene graph only where something moved (the camera is the UI's). Call it where nothing renders
+        // the scene: in work enqueued with Raytracer::enqueueWork, or before rendering starts. Missing mesh files leave
+        // their objects out, missing textures sample grey; both are logged.
         void apply(const SceneModel& model);
 
         // What the scene knows of the model's objects as applied last, by index; safe to call from any thread
@@ -56,9 +56,9 @@ namespace scenemodel
         std::vector<raytracer::LightInfo*> lights;
         std::vector<raytracer::SceneObject*> emitters;
 
-        // Shaders that other shaders sample without owning them (products), and the noise generators of noise shaders:
-        // they live as long as the objects that use them
-        std::vector<std::unique_ptr<const MaterialShader>> innerShaders;
+        // By the model's objects: the shaders that their shaders sample without owning them (products); and the noise
+        // generators of noise shaders. They live as long as the shaders that use them.
+        std::vector<std::vector<std::unique_ptr<const MaterialShader>>> objectShaders;
         std::map<std::pair<NoiseKind, int>, std::unique_ptr<const raytracer::NoiseGenerator>> noiseGenerators;
 
         mutable std::mutex infosMutex;
@@ -69,7 +69,13 @@ namespace scenemodel
         // Updates the light in place; true where its emitter moved or changed its size
         bool updateLight(ASizeT index, const LightModel& previous, const LightModel& light);
 
+        // The object of its form, placed: setMaterial and setTextureTransform shade it
         std::unique_ptr<raytracer::SceneObject> createObject(const ObjectModel& model);
+
+        // Compiles the material into the shaders of the model's object of that index
+        void setMaterial(ASizeT index, const MaterialModel& material);
+
+        static void setTextureTransform(raytracer::SceneObject& object, const TextureTransformModel& transform);
 
         std::unique_ptr<raytracer::SceneObject> createEmitter(const LightModel& light, raytracer::LightInfo& info);
 
@@ -77,7 +83,10 @@ namespace scenemodel
 
         void setBackground(const BackgroundModel& background);
 
-        std::unique_ptr<const MaterialShader> compileChannel(const ChannelModel& channel);
+        // The channel's shader; the shaders it samples without owning them go to inner
+        std::unique_ptr<const MaterialShader> compileChannel(
+            const ChannelModel& channel, std::vector<std::unique_ptr<const MaterialShader>>& inner
+        );
 
         const raytracer::NoiseGenerator& noiseGenerator(NoiseKind kind, int seed);
 

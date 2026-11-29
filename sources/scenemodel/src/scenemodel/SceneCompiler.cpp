@@ -61,11 +61,10 @@ namespace scenemodel
             return light.type == LightType::Sphere || light.type == LightType::Box;
         }
 
-        // Whether the objects differ in more than their placement (and notes)
+        // Whether the objects differ in more than what changes in place: placement, material, texture transform, notes
         bool sameObjectStructure(const ObjectModel& a, const ObjectModel& b)
         {
-            return a.name == b.name && a.form == b.form && a.material == b.material
-                && a.textureTransform == b.textureTransform;
+            return a.name == b.name && a.form == b.form;
         }
 
         bool sameStructure(const SceneModel& a, const SceneModel& b)
@@ -158,10 +157,24 @@ namespace scenemodel
             auto moved = false;
             for (auto index = Zero<ASizeT>(); index < model.objects.size(); ++index)
             {
-                if (objects[index] && model.objects[index].placement != applied->objects[index].placement)
+                if (!objects[index])
                 {
-                    placeObject(*objects[index], model.objects[index]);
+                    continue;
+                }
+                const auto& object = model.objects[index];
+                const auto& previous = applied->objects[index];
+                if (object.placement != previous.placement)
+                {
+                    placeObject(*objects[index], object);
                     moved = true;
+                }
+                if (object.material != previous.material)
+                {
+                    setMaterial(index, object.material);
+                }
+                if (object.textureTransform != previous.textureTransform)
+                {
+                    setTextureTransform(*objects[index], object.textureTransform);
                 }
             }
             for (auto index = Zero<ASizeT>(); index < model.lights.size(); ++index)
@@ -201,7 +214,7 @@ namespace scenemodel
         sceneObjects.clear();
         sceneLights.clear();
         // after the objects that sample them
-        innerShaders.clear();
+        objectShaders.clear();
         objects.clear();
         lights.clear();
         emitters.clear();
@@ -227,13 +240,17 @@ namespace scenemodel
 
         for (auto index = Zero<ASizeT>(); index < model.objects.size(); ++index)
         {
-            auto created = createObject(model.objects[index]);
+            const auto& object = model.objects[index];
+            auto created = createObject(object);
+            objectShaders.emplace_back();
             if (!created)
             {
                 objects.push_back(nullptr);
                 continue;
             }
             objects.push_back(created.get());
+            setMaterial(index, object.material);
+            setTextureTransform(*created, object.textureTransform);
             sceneObjects.push_back(std::move(created));
         }
 
@@ -288,27 +305,36 @@ namespace scenemodel
             }
         }
 
-        const auto& material = model.material;
-        object->setDiffusionShader(compileChannel(material.effectiveChannel(MaterialChannel::Diffusion)));
-        object->setReflectanceShader(compileChannel(material.effectiveChannel(MaterialChannel::Reflectance)));
-        object->setSpecularShader(compileChannel(material.effectiveChannel(MaterialChannel::Specular)));
-        object->setRoughnessShader(compileChannel(material.effectiveChannel(MaterialChannel::Roughness)));
-        object->setTransmittanceShader(compileChannel(material.effectiveChannel(MaterialChannel::Transmittance)));
-        object->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
-            RefractionIndices::refractionEta(RefractionIndices::Vacuum, material.ior)
-        ));
-        object->setEmittanceShader(compileChannel(material.effectiveChannel(MaterialChannel::Emittance)));
-
-        const auto& texture = model.textureTransform;
-        if (texture != TextureTransformModel{})
-        {
-            object->scaleTexture(Float2(texture.scale[0], texture.scale[1]));
-            object->rotateTexture(texture.rotation);
-            object->translateTexture(Float2(texture.translation[0], texture.translation[1]));
-        }
-
         placeObject(*object, model);
         return object;
+    }
+
+    void SceneCompiler::setMaterial(const ASizeT index, const MaterialModel& material)
+    {
+        auto& object = *objects[index];
+        // the old products go as the new shaders replace them, the inner shaders they sample only after them
+        std::vector<std::unique_ptr<const MaterialShader>> inner;
+        object.setDiffusionShader(compileChannel(material.effectiveChannel(MaterialChannel::Diffusion), inner));
+        object.setReflectanceShader(compileChannel(material.effectiveChannel(MaterialChannel::Reflectance), inner));
+        object.setSpecularShader(compileChannel(material.effectiveChannel(MaterialChannel::Specular), inner));
+        object.setRoughnessShader(compileChannel(material.effectiveChannel(MaterialChannel::Roughness), inner));
+        object.setTransmittanceShader(compileChannel(material.effectiveChannel(MaterialChannel::Transmittance), inner));
+        object.setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
+            RefractionIndices::refractionEta(RefractionIndices::Vacuum, material.ior)
+        ));
+        object.setEmittanceShader(compileChannel(material.effectiveChannel(MaterialChannel::Emittance), inner));
+        objectShaders[index] = std::move(inner);
+    }
+
+    void SceneCompiler::setTextureTransform(SceneObject& object, const TextureTransformModel& transform)
+    {
+        object.resetTextureMatrix();
+        if (transform != TextureTransformModel{})
+        {
+            object.scaleTexture(Float2(transform.scale[0], transform.scale[1]));
+            object.rotateTexture(transform.rotation);
+            object.translateTexture(Float2(transform.translation[0], transform.translation[1]));
+        }
     }
 
     std::unique_ptr<SceneObject> SceneCompiler::createEmitter(const LightModel& light, LightInfo& info)
@@ -375,7 +401,9 @@ namespace scenemodel
         scene->setBackgroundShader(std::make_unique<RGBBackgroundShader>(RGBS(constantValue(background.color))));
     }
 
-    std::unique_ptr<const SceneCompiler::MaterialShader> SceneCompiler::compileChannel(const ChannelModel& channel)
+    std::unique_ptr<const SceneCompiler::MaterialShader> SceneCompiler::compileChannel(
+        const ChannelModel& channel, std::vector<std::unique_ptr<const MaterialShader>>& inner
+    )
     {
         switch (channel.kind)
         {
@@ -428,16 +456,16 @@ namespace scenemodel
                         hasConstant = true;
                         continue;
                     }
-                    auto shader = compileChannel(factor);
+                    auto shader = compileChannel(factor, inner);
                     if (!product)
                     {
                         product = std::move(shader);
                         continue;
                     }
-                    innerShaders.push_back(std::move(product));
-                    innerShaders.push_back(std::move(shader));
+                    inner.push_back(std::move(product));
+                    inner.push_back(std::move(shader));
                     product = std::make_unique<MultiplyingMaterialShader>(
-                        std::multiplies<Float4>{}, *innerShaders[innerShaders.size() - 2], *innerShaders.back()
+                        std::multiplies<Float4>{}, *inner[inner.size() - 2], *inner.back()
                     );
                 }
                 if (!product)
@@ -448,8 +476,8 @@ namespace scenemodel
                 {
                     return product;
                 }
-                innerShaders.push_back(std::move(product));
-                return std::make_unique<Resources::MultiplyByConstMaterialShader>(constant, *innerShaders.back());
+                inner.push_back(std::move(product));
+                return std::make_unique<Resources::MultiplyByConstMaterialShader>(constant, *inner.back());
             }
         }
         return std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>());

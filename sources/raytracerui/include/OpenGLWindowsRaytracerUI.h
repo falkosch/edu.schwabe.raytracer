@@ -38,16 +38,6 @@ namespace raytracerui
 
         bool showExplorer{false};
 
-        int balancerIndex{1};
-
-        int sceneBalancerThreshold{25};
-
-        int meshBalancerIndex{1};
-
-        int meshBalancerThreshold{5};
-
-        Scene* scene{};
-
         SceneExplorer explorer;
 
     protected:
@@ -70,7 +60,7 @@ namespace raytracerui
         // A hidden window shows nothing (--exit-after-render)
         OpenGLWindowsRaytracerUI(
             Raytracer& raytracer, const RaytraceParameters& parameters, const Size2& fastPreviewSize,
-            Scene& scene, SceneSession& session, bool hidden
+            SceneSession& session, bool hidden
         );
 
         ~OpenGLWindowsRaytracerUI() override;

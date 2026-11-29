@@ -2,6 +2,7 @@
 #include "stdafx.h"
 
 #include "color_picker.h"
+#include "property_row.h"
 
 #include <commdlg.h>
 
@@ -12,8 +13,11 @@
 #include <array>
 #include <cfloat>
 #include <cmath>
+#include <cstdint>
 #include <format>
 #include <string>
+#include <system_error>
+#include <utility>
 
 namespace raytracerui
 {
@@ -21,16 +25,277 @@ namespace raytracerui
 
     namespace
     {
-        constexpr std::array LightTypeNames{"Point", "Sphere", "Box", "Directional"};
+        template <typename Enum>
+        using Option = std::pair<Enum, const char*>;
+
+        constexpr std::array<Option<LightType>, 4> LightTypes{
+            {{LightType::Point, "Point"}, {LightType::Sphere, "Sphere"}, {LightType::Box, "Box"},
+             {LightType::Directional, "Directional"}}
+        };
+        constexpr std::array<Option<FormKind>, 4> FormKinds{
+            {{FormKind::Sphere, "Sphere"}, {FormKind::Box, "Box"}, {FormKind::Plane, "Plane"}, {FormKind::Mesh, "Mesh"}}
+        };
+        constexpr std::array<Option<BoxTextureMapping>, 2> BoxMappings{
+            {{BoxTextureMapping::PerFace, "Per face"}, {BoxTextureMapping::Spherical, "Spherical"}}
+        };
+        constexpr std::array<Option<Anchor>, 2> Anchors{
+            {{Anchor::Center, "Its center"}, {Anchor::Bottom, "Its bottom"}}
+        };
+        constexpr std::array<Option<MaterialType>, 5> MaterialTypes{
+            {{MaterialType::Matte, "Matte"}, {MaterialType::Plastic, "Plastic"}, {MaterialType::Metal, "Metal"},
+             {MaterialType::Dielectric, "Dielectric"}, {MaterialType::Emissive, "Emissive"}}
+        };
+        constexpr std::array<Option<ChannelKind>, 5> ChannelKinds{
+            {{ChannelKind::Constant, "Constant"}, {ChannelKind::Texture, "Texture"}, {ChannelKind::Noise, "Noise"},
+             {ChannelKind::Normals, "Surface normals"}, {ChannelKind::Product, "Product"}}
+        };
+        constexpr std::array<Option<NoiseKind>, 2> NoiseKinds{
+            {{NoiseKind::Perlin, "Perlin"}, {NoiseKind::Simplex, "Simplex"}}
+        };
+        constexpr std::array<Option<TextureWrap>, 3> TextureWraps{
+            {{TextureWrap::Repeat, "Repeat"}, {TextureWrap::ClampV, "Clamp at the poles"},
+             {TextureWrap::Clamp, "Clamp"}}
+        };
+        constexpr std::array<Option<EnvironmentProjection>, 5> Projections{
+            {{EnvironmentProjection::FisheyeDome, "Fisheye dome"}, {EnvironmentProjection::MirrorBall, "Mirror ball"},
+             {EnvironmentProjection::AngularMap, "Angular map"},
+             {EnvironmentProjection::LatitudeLongitude, "Latitude-longitude"},
+             {EnvironmentProjection::AllSkyFisheye, "All-sky fisheye"}}
+        };
+        constexpr std::array<Option<BackgroundKind>, 2> BackgroundKinds{
+            {{BackgroundKind::Color, "Colour"}, {BackgroundKind::Environment, "Environment image"}}
+        };
+        constexpr std::array ChannelNames{
+            "Diffusion", "Reflectance", "Specular", "Roughness", "Transmittance", "Emittance"
+        };
         constexpr std::array FaceLabels{"-x", "+x", "-y", "+y", "-z", "+z"};
         constexpr float Degrees = 180.f / 3.14159265f;
 
+        // The smallest scale the panel sets: a scale of 0 has no inverse
+        constexpr Float MinScale = 1e-3f;
+
+        // The labels' column fits the longest label this many levels deep (an object's material: Objects, the object,
+        // Material); its border widens it for deeper rows
+        constexpr float LabelDepth = 3.f;
+
         const ImVec4 ErrorColor{1.f, 0.4f, 0.4f, 1.f};
 
-        std::string lightLabel(const LightModel& light, const ASizeT index)
+        template <typename Enum, ASizeT Count>
+        const char* nameOf(const std::array<Option<Enum>, Count>& options, const Enum value)
         {
-            const auto& name = light.name.empty() ? "light " + std::to_string(index) : light.name;
-            return name + "  (" + LightTypeNames[static_cast<ASizeT>(light.type)] + ")";
+            const auto found = std::ranges::find(options, value, &Option<Enum>::first);
+            return found != options.end() ? found->second : "?";
+        }
+
+        // A property row and its widget, which takes "##value" as its label (in the row's own id scope); the help is
+        // the tooltip of both
+        template <typename Widget>
+        bool row(const char* label, const std::string& help, Widget&& widget)
+        {
+            ImGui::PushID(label);
+            propertyRow(label, help);
+            const bool changed = widget();
+            tooltip(help);
+            ImGui::PopID();
+            return changed;
+        }
+
+        // A note in the values' column, wrapped at its width
+        void noteRow(const std::string& text, const ImVec4* color = nullptr)
+        {
+            propertyRow("");
+            ImGui::PushStyleColor(ImGuiCol_Text, color ? *color : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("%s", text.c_str());
+            ImGui::PopStyleColor();
+        }
+
+        // A combo of the options, as wide as the longest; true where another one was picked
+        template <typename Enum, ASizeT Count>
+        bool choiceRow(const char* label, Enum& value, const std::array<Option<Enum>, Count>& options,
+                       const std::string& help = {})
+        {
+            return row(label, help, [&]
+            {
+                std::array<const char*, Count> names{};
+                std::ranges::transform(options, names.begin(), &Option<Enum>::second);
+                ImGui::SetNextItemWidth(comboWidth(names));
+                auto changed = false;
+                if (ImGui::BeginCombo("##value", nameOf(options, value)))
+                {
+                    for (const auto& [option, name] : options)
+                    {
+                        const auto selected = option == value;
+                        if (ImGui::Selectable(name, selected) && !selected)
+                        {
+                            value = option;
+                            changed = true;
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                return changed;
+            });
+        }
+
+        // A combo of file names (of data/meshes, data/textures); a name that isn't among them shows as it is
+        bool fileRow(const char* label, std::string& value, const std::vector<std::string>& names,
+                     const std::string& help = {})
+        {
+            return row(label, help, [&]
+            {
+                ImGui::SetNextItemWidth(comboWidth(names));
+                auto changed = false;
+                if (ImGui::BeginCombo("##value", value.empty() ? "(none)" : value.c_str()))
+                {
+                    for (const auto& name : names)
+                    {
+                        const auto selected = name == value;
+                        if (ImGui::Selectable(name.c_str(), selected) && !selected)
+                        {
+                            value = name;
+                            changed = true;
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                return changed;
+            });
+        }
+
+        bool dragRow(const char* label, Float& value, const float speed, const float minimum, const float maximum,
+                     const char* format, const std::string& help = {})
+        {
+            return row(label, help, [&]
+            {
+                auto shown = static_cast<float>(value);
+                if (!ImGui::DragFloat("##value", &shown, speed, minimum, maximum, format))
+                {
+                    return false;
+                }
+                value = static_cast<Float>(shown);
+                return true;
+            });
+        }
+
+        template <ASizeT Count>
+        bool dragRow(const char* label, std::array<Float, Count>& values, const float speed, const float minimum,
+                     const float maximum, const char* format, const std::string& help = {})
+        {
+            return row(label, help, [&]
+            {
+                std::array<float, Count> shown{};
+                std::ranges::transform(values, shown.begin(), [](const Float v) { return static_cast<float>(v); });
+                if (!ImGui::DragScalarN("##value", ImGuiDataType_Float, shown.data(), static_cast<int>(Count), speed,
+                                        &minimum, &maximum, format))
+                {
+                    return false;
+                }
+                std::ranges::transform(shown, values.begin(), [](const float v) { return static_cast<Float>(v); });
+                return true;
+            });
+        }
+
+        bool sliderRow(const char* label, Float& value, const float minimum, const float maximum, const char* format,
+                       const std::string& help = {})
+        {
+            return row(label, help, [&]
+            {
+                auto shown = static_cast<float>(value);
+                if (!ImGui::SliderFloat("##value", &shown, minimum, maximum, format))
+                {
+                    return false;
+                }
+                value = static_cast<Float>(shown);
+                return true;
+            });
+        }
+
+        // A brightness: the drag speed follows the value, so small and large values both tune finely
+        bool brightnessRow(const char* label, Float& brightness, const std::string& help = {})
+        {
+            const auto speed = std::max(0.0005f, static_cast<float>(brightness) * 0.01f);
+            return dragRow(label, brightness, speed, 0.f, FLT_MAX, "%.4g", help);
+        }
+
+        // A name: Enter takes it (a renamed object rebuilds the scene, so typing doesn't)
+        bool nameRow(std::string& name, const std::string& help)
+        {
+            return row("Name", help, [&]
+            {
+                auto edited = name;
+                if (!ImGui::InputText("##value", &edited, ImGuiInputTextFlags_EnterReturnsTrue) || edited == name)
+                {
+                    return false;
+                }
+                name = edited;
+                return true;
+            });
+        }
+
+        // A tree node of its own row with a summary in the values' column, the row as high as a property's; true where
+        // open (its children follow, then TreePop)
+        bool groupNode(const char* label, const std::string& summary, const ImGuiTreeNodeFlags flags = 0)
+        {
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0);
+            ImGui::AlignTextToFramePadding();
+            const auto open = ImGui::TreeNodeEx(label, flags | ImGuiTreeNodeFlags_SpanAllColumns);
+            if (!summary.empty())
+            {
+                ImGui::TableSetColumnIndex(1);
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled("%s", summary.c_str());
+            }
+            return open;
+        }
+
+        // The id of a light's or object's node in its list
+        const void* nodeId(const ASizeT index)
+        {
+            return reinterpret_cast<const void*>(static_cast<std::uintptr_t>(index));
+        }
+
+        // Draws the list's items: the runs of closed ones through a clipper (only the rows in view, so the Procedural
+        // scene's 343 lights and 8000 objects stay fast), the open ones in full
+        template <typename IsOpen, typename Draw>
+        void drawItems(const ASizeT count, IsOpen&& isOpen, Draw&& draw)
+        {
+            auto start = Zero<ASizeT>();
+            while (start < count)
+            {
+                auto end = start;
+                while (end < count && !isOpen(end))
+                {
+                    ++end;
+                }
+                if (end > start)
+                {
+                    ImGuiListClipper clipper;
+                    clipper.Begin(static_cast<int>(end - start));
+                    while (clipper.Step())
+                    {
+                        for (auto row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
+                        {
+                            draw(start + static_cast<ASizeT>(row));
+                        }
+                    }
+                }
+                if (end < count)
+                {
+                    draw(end);
+                }
+                start = end + One<ASizeT>();
+            }
+        }
+
+        // The name, else the preferred one where it is listed, else the first one listed
+        std::string listedName(const std::vector<std::string>& names, const std::string_view preferred)
+        {
+            if (std::ranges::find(names, preferred) != names.end())
+            {
+                return std::string{preferred};
+            }
+            return names.empty() ? std::string{preferred} : names.front();
         }
 
         std::string formName(const FormModel& form)
@@ -47,16 +312,15 @@ namespace raytracerui
             return {};
         }
 
-        std::string objectLabel(const ObjectModel& object, const ASizeT index)
-        {
-            const auto& name = object.name.empty() ? "object " + std::to_string(index) : object.name;
-            const auto kind = object.form.kind == FormKind::Mesh ? object.form.mesh : formName(object.form);
-            return name + "  (" + kind + ")";
-        }
-
         std::string vector(const Vector3& values)
         {
             return std::format("{:g}, {:g}, {:g}", values[0], values[1], values[2]);
+        }
+
+        // Three decimals each, for the bounds
+        std::string rounded(const Vector3& values)
+        {
+            return std::format("{:.3f}, {:.3f}, {:.3f}", values[0], values[1], values[2]);
         }
 
         std::string colorName(const Color& color)
@@ -75,15 +339,18 @@ namespace raytracerui
             return {};
         }
 
+        bool isGrey(const Color& color)
+        {
+            return color.space == ColorSpace::LinearSRGB && color.values[0] == color.values[1]
+                && color.values[1] == color.values[2];
+        }
+
         std::string channelText(const ChannelModel& channel)
         {
             switch (channel.kind)
             {
             case ChannelKind::Constant:
-                return channel.color.space == ColorSpace::LinearSRGB && channel.color.values[0] == channel.color.values[1]
-                           && channel.color.values[1] == channel.color.values[2]
-                           ? std::format("{:g}", channel.color.values[0])
-                           : colorName(channel.color);
+                return isGrey(channel.color) ? std::format("{:g}", channel.color.values[0]) : colorName(channel.color);
             case ChannelKind::Texture:
                 return "texture " + channel.texture + (channel.linear ? " (linear)" : "")
                     + (channel.wrap == TextureWrap::ClampV ? ", clamped at the poles"
@@ -105,59 +372,6 @@ namespace raytracerui
                 }
             }
             return {};
-        }
-
-        void swatch(const Color& color, const bool chromaticityOnly)
-        {
-            const auto shown = swatchColor(color, chromaticityOnly);
-            ImGui::ColorButton(
-                "##swatch", ImVec4(static_cast<float>(shown[0]), static_cast<float>(shown[1]), static_cast<float>(shown[2]), 1.f),
-                ImGuiColorEditFlags_NoTooltip, ImVec2(ImGui::GetFrameHeight() * 2.f, ImGui::GetTextLineHeight())
-            );
-            ImGui::SameLine();
-        }
-
-        bool dragFloat(const char* label, Float& value, const float speed, const float minimum, const float maximum,
-                       const char* format)
-        {
-            auto shown = static_cast<float>(value);
-            if (!ImGui::DragFloat(label, &shown, speed, minimum, maximum, format))
-            {
-                return false;
-            }
-            value = static_cast<Float>(shown);
-            return true;
-        }
-
-        bool dragFloat3(const char* label, Vector3& values, const float speed, const float minimum, const float maximum,
-                        const char* format)
-        {
-            std::array shown{static_cast<float>(values[0]), static_cast<float>(values[1]), static_cast<float>(values[2])};
-            if (!ImGui::DragFloat3(label, shown.data(), speed, minimum, maximum, format))
-            {
-                return false;
-            }
-            values = {static_cast<Float>(shown[0]), static_cast<Float>(shown[1]), static_cast<Float>(shown[2])};
-            return true;
-        }
-
-        // A brightness: the drag speed follows the value, so small and large values both tune finely
-        bool dragBrightness(const char* label, Float& brightness)
-        {
-            const auto speed = std::max(0.0005f, static_cast<float>(brightness) * 0.01f);
-            return dragFloat(label, brightness, speed, 0.f, FLT_MAX, "%.4g");
-        }
-
-        void tooltip(const std::string& text)
-        {
-            if (!text.empty() && ImGui::IsItemHovered())
-            {
-                ImGui::BeginTooltip();
-                ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.f);
-                ImGui::TextUnformatted(text.c_str());
-                ImGui::PopTextWrapPos();
-                ImGui::EndTooltip();
-            }
         }
 
         // A scene file picked in the file dialog, or none
@@ -208,17 +422,130 @@ namespace raytracerui
                 static_cast<Float>(std::cos(elevation) * std::cos(azimuth))
             };
         }
+
+        // The selected light or object, if the selection names one
+        bool hasSelection(const SceneSession& session)
+        {
+            const auto& [kind, index] = session.selection;
+            return (kind == SelectionKind::Light && index < session.model().lights.size())
+                || (kind == SelectionKind::Object && index < session.model().objects.size());
+        }
+
+        // A new light of the type at the place: a softbox facing down for a box light, a directional light from
+        // above the camera
+        LightModel newLight(const LightType type, const Vector3& place, const CameraModel& camera)
+        {
+            LightModel light;
+            light.type = type;
+            light.position = place;
+            switch (type)
+            {
+            case LightType::Point: light.name = "point light";
+                break;
+            case LightType::Sphere: light.name = "sphere light";
+                break;
+            case LightType::Box:
+                light.name = "softbox";
+                light.size = {0.5f, 0.02f, 0.5f};
+                light.emittingFaces = LightModel::faceBit(1, false);
+                break;
+            case LightType::Directional:
+                {
+                    light.name = "directional light";
+                    const Vector3 back{
+                        camera.position[0] - camera.lookAt[0], camera.position[1] - camera.lookAt[1],
+                        camera.position[2] - camera.lookAt[2]
+                    };
+                    const auto length = std::sqrt(back[0] * back[0] + back[1] * back[1] + back[2] * back[2]);
+                    light.direction = {back[0], back[1] + length, back[2]};
+                    break;
+                }
+            }
+            return light;
+        }
+
+        // A new object of the form at the place: a sphere or box half a unit across, a floor through the place, a mesh
+        // fitted to half a unit
+        ObjectModel newObject(const FormKind kind, const Vector3& place, const std::vector<std::string>& meshes)
+        {
+            ObjectModel object;
+            object.form.kind = kind;
+            object.placement.translation = place;
+            switch (kind)
+            {
+            case FormKind::Sphere: object.name = "sphere";
+                object.placement.scale = {0.25f, 0.25f, 0.25f};
+                break;
+            case FormKind::Box: object.name = "box";
+                object.placement.scale = {0.25f, 0.25f, 0.25f};
+                break;
+            case FormKind::Plane: object.name = "floor";
+                object.placement.rotation = {-90.f, 0.f, 0.f};
+                break;
+            case FormKind::Mesh:
+                object.form.mesh = listedName(meshes, "teapot");
+                object.form.fit = 0.5f;
+                object.name = object.form.mesh;
+                break;
+            }
+            return object;
+        }
+
+        // Keeps each scale away from 0 (with its sign)
+        void keepScale(Vector3& scale)
+        {
+            for (auto& component : scale)
+            {
+                if (std::abs(component) < MinScale)
+                {
+                    component = component < Zero<Float>() ? -MinScale : MinScale;
+                }
+            }
+        }
+
+        // The names of the files with the extension in the directory, without it, sorted
+        std::vector<std::string> listDirectory(const char* directory, const char* extension)
+        {
+            std::vector<std::string> names;
+            std::error_code error;
+            for (std::filesystem::directory_iterator entry{directory, error}, end; !error && entry != end;
+                 entry.increment(error))
+            {
+                if (entry->path().extension() == extension)
+                {
+                    names.push_back(entry->path().stem().string());
+                }
+            }
+            std::ranges::sort(names);
+            return names;
+        }
     }
 
     SceneExplorer::SceneExplorer(const HWND ownerIn) : owner(ownerIn)
     {
     }
 
-    bool SceneExplorer::draw(SceneSession& session, bool& open)
+    void SceneExplorer::listFiles()
     {
-        auto changed = false;
+        if (listed)
+        {
+            return;
+        }
+        listed = true;
+        meshes = listDirectory("meshes", ".off");
+        textures = listDirectory("textures", ".ppm");
+    }
+
+    SceneExplorer::Changes SceneExplorer::draw(SceneSession& session, bool& open, const View& view)
+    {
+        Changes changes;
+        listFiles();
+        // a selection made elsewhere (added, duplicated, deleted) opens its node and scrolls there, once
+        const auto reveal = session.selection != shownSelection;
+        shownSelection = session.selection;
+
         ImGui::SetNextWindowPos(ImVec2(340.f, 10.f), ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowSize(ImVec2(400.f, 640.f), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(480.f, 720.f), ImGuiCond_FirstUseEver);
         if (ImGui::Begin("Scene (F5)", &open))
         {
             const auto& model = session.model();
@@ -232,39 +559,34 @@ namespace raytracerui
             ImGui::TextDisabled(
                 "%s", session.hasFile() ? session.file().generic_string().c_str() : "built in code (Save As writes a file)"
             );
-            changed |= drawFileButtons(session);
+            changes.scene |= drawFileButtons(session);
             if (!session.lastError().empty())
             {
                 ImGui::PushStyleColor(ImGuiCol_Text, ErrorColor);
                 ImGui::TextWrapped("%s", session.lastError().c_str());
                 ImGui::PopStyleColor();
             }
-
             ImGui::Separator();
-            ImGui::BeginChild("tree", ImVec2(0.f, ImGui::GetContentRegionAvail().y * 0.45f), ImGuiChildFlags_Border | ImGuiChildFlags_ResizeY);
-            changed |= drawEnvironment(session);
-            drawLightList(session);
-            drawObjectList(session);
-            ImGui::EndChild();
+            changes.scene |= drawEditButtons(session, view);
 
-            ImGui::BeginChild("properties");
-            const auto& selection = session.selection;
-            if (selection.kind == SelectionKind::Light && selection.index < session.model().lights.size())
+            constexpr auto Flags = ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY;
+            if (ImGui::BeginTable("scene", 2, Flags, ImVec2(0.f, ImGui::GetContentRegionAvail().y)))
             {
-                changed |= drawLight(session, selection.index);
+                const auto& style = ImGui::GetStyle();
+                const auto labelWidth = ImGui::CalcTextSize("Index of refraction").x + LabelDepth * style.IndentSpacing;
+                ImGui::TableSetupColumn("property", ImGuiTableColumnFlags_WidthFixed, labelWidth);
+                ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch);
+
+                const auto environment = drawEnvironment(session, view);
+                changes.scene |= environment.scene;
+                changes.camera |= environment.camera;
+                changes.scene |= drawLights(session, reveal);
+                changes.scene |= drawObjects(session, reveal);
+                ImGui::EndTable();
             }
-            else if (selection.kind == SelectionKind::Object && selection.index < session.model().objects.size())
-            {
-                drawObject(session, selection.index);
-            }
-            else
-            {
-                ImGui::TextDisabled("Select a light or an object");
-            }
-            ImGui::EndChild();
         }
         ImGui::End();
-        return changed;
+        return changes;
     }
 
     bool SceneExplorer::drawFileButtons(SceneSession& session) const
@@ -277,19 +599,20 @@ namespace raytracerui
                 changed |= session.openFile(*file);
             }
         }
-        ImGui::SameLine();
-        if (ImGui::Button(session.isDirty() ? "Reload (discard edits)" : "Reload"))
+        const auto* reload = session.isDirty() ? "Reload (discard edits)" : "Reload";
+        sameLineIfFits(buttonWidth(reload));
+        if (ImGui::Button(reload))
         {
             changed |= session.reload();
         }
-        ImGui::SameLine();
+        sameLineIfFits(buttonWidth("Save"));
         ImGui::BeginDisabled(!session.hasFile());
         if (ImGui::Button("Save"))
         {
             session.save();
         }
         ImGui::EndDisabled();
-        ImGui::SameLine();
+        sameLineIfFits(buttonWidth("Save As..."));
         if (ImGui::Button("Save As..."))
         {
             const auto start = session.hasFile() ? session.file().filename().string() : session.model().name + ".json";
@@ -301,126 +624,270 @@ namespace raytracerui
         return changed;
     }
 
-    bool SceneExplorer::drawEnvironment(SceneSession& session) const
+    bool SceneExplorer::drawEditButtons(SceneSession& session, const View& view) const
     {
         auto changed = false;
-        ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-        if (!ImGui::TreeNode("Environment"))
+        const auto& camera = session.model().camera;
+        // the middle of the view, as far away as the scene camera's look-at point
+        const auto place = cameraOfView(view.matrix, view.fieldOfView, lookAtDistance(camera)).lookAt;
+        if (ImGui::Button("Add light"))
         {
-            return false;
+            ImGui::OpenPopup("add light");
+        }
+        tooltip("A light in the middle of the view");
+        if (ImGui::BeginPopup("add light"))
+        {
+            for (const auto& [type, name] : LightTypes)
+            {
+                if (ImGui::Selectable(name))
+                {
+                    session.addLight(newLight(type, place, camera));
+                    changed = true;
+                }
+            }
+            ImGui::EndPopup();
+        }
+        sameLineIfFits(buttonWidth("Add object"));
+        if (ImGui::Button("Add object"))
+        {
+            ImGui::OpenPopup("add object");
+        }
+        tooltip("An object in the middle of the view");
+        if (ImGui::BeginPopup("add object"))
+        {
+            for (const auto& [kind, name] : FormKinds)
+            {
+                if (ImGui::Selectable(name))
+                {
+                    session.addObject(newObject(kind, place, meshes));
+                    changed = true;
+                }
+            }
+            ImGui::EndPopup();
+        }
+        sameLineIfFits(buttonWidth("Duplicate"));
+        ImGui::BeginDisabled(!hasSelection(session));
+        if (ImGui::Button("Duplicate"))
+        {
+            changed |= session.duplicateSelection();
+        }
+        tooltip("A copy of the selected light or object, after it");
+        sameLineIfFits(buttonWidth("Delete"));
+        if (ImGui::Button("Delete"))
+        {
+            changed |= session.removeSelection();
+        }
+        ImGui::EndDisabled();
+        return changed;
+    }
+
+    SceneExplorer::Changes SceneExplorer::drawEnvironment(SceneSession& session, const View& view) const
+    {
+        Changes changes;
+        if (!groupNode("Environment", "", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            return changes;
         }
         auto& model = session.edit();
 
-        ImGui::SeparatorText("Ambient light");
-        tooltip(
-            "Light from everywhere: the stand-in for the light other surfaces reflect where no diffuse rays gather it "
-            "(Whitted ray tracing, and the further bounces at the hits of diffuse rays). It lights a white surface to its "
-            "brightness."
-        );
-        auto ambientChanged = colorPicker("Ambient colour", model.ambient.color, true);
-        ambientChanged |= dragBrightness("Ambient brightness", model.ambient.brightness);
-
-        ImGui::SeparatorText("Background");
-        auto backgroundChanged = false;
-        if (model.background.kind == BackgroundKind::Color)
+        auto& camera = model.camera;
+        if (groupNode("Camera", "from " + vector(camera.position), ImGuiTreeNodeFlags_DefaultOpen))
         {
-            backgroundChanged = colorPicker("Background colour", model.background.color, false);
+            auto cameraChanged = dragRow(
+                "Position", camera.position, 0.01f, -FLT_MAX, FLT_MAX, "%.3f",
+                "Where the scene is seen from: opening the scene and resetting the camera (R) move the view there, "
+                "Save keeps it"
+            );
+            cameraChanged |= dragRow("Look at", camera.lookAt, 0.01f, -FLT_MAX, FLT_MAX, "%.3f",
+                                     "The point in the middle of the view; the camera stays level with the horizon");
+            cameraChanged |= sliderRow("Field of view", camera.fieldOfView, 10.f, 120.f, "%.0f deg", "Vertical");
+            propertyRow("");
+            if (ImGui::Button("Use current view"))
+            {
+                // the look-at point keeps its distance, straight ahead of the view
+                camera = cameraOfView(view.matrix, view.fieldOfView, lookAtDistance(camera));
+                session.commit();
+            }
+            tooltip("The view (moved with WASD and right-drags) becomes the scene's camera");
+            sameLineIfFits(buttonWidth("Back to it (R)"));
+            if (ImGui::Button("Back to it (R)"))
+            {
+                changes.camera = true;
+            }
+            if (cameraChanged)
+            {
+                session.commit();
+                changes.camera = true;
+            }
+            ImGui::TreePop();
         }
-        else
+
+        auto ambientChanged = false;
+        if (groupNode("Ambient light", std::format("brightness {:g}", model.ambient.brightness),
+                      ImGuiTreeNodeFlags_DefaultOpen))
         {
-            ImGui::Text("Environment image %s", model.background.texture.c_str());
+            ambientChanged = colorRows(
+                "Colour", model.ambient.color, true,
+                "Light from everywhere: the stand-in for the light other surfaces reflect where no diffuse rays gather "
+                "it (Whitted ray tracing, and the further bounces at the hits of diffuse rays)"
+            );
+            ambientChanged |= brightnessRow("Brightness", model.ambient.brightness,
+                                            "It lights a white surface to its brightness");
+            ImGui::TreePop();
+        }
+
+        auto backgroundChanged = false;
+        auto& background = model.background;
+        const auto backgroundSummary = background.kind == BackgroundKind::Color ? colorName(background.color)
+                                                                                : background.texture;
+        if (groupNode("Background", backgroundSummary, ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            backgroundChanged = choiceRow("Kind", background.kind, BackgroundKinds);
+            if (backgroundChanged && background.kind == BackgroundKind::Environment && background.texture.empty())
+            {
+                background.texture = listedName(textures, "distorted_environment");
+            }
+            if (background.kind == BackgroundKind::Color)
+            {
+                backgroundChanged |= colorRows("Colour", background.color, false);
+            }
+            else
+            {
+                backgroundChanged |= fileRow("Image", background.texture, textures);
+                backgroundChanged |= choiceRow(
+                    "Projection", background.projection, Projections,
+                    "How the image maps the directions: env_spherical_* are mirror balls or angular maps, "
+                    "env_eso_bright_night_at_paranal an all-sky fisheye, env_latitude_checker latitude-longitude"
+                );
+                if (background.projection == EnvironmentProjection::AllSkyFisheye)
+                {
+                    backgroundChanged |= dragRow("Horizon radius", background.horizonRadius, 0.002f, 0.01f, 1.f, "%.3f",
+                                                 "The horizon's radius in the image, half its width is 0.5");
+                }
+            }
+            ImGui::TreePop();
         }
 
         if (ambientChanged || backgroundChanged)
         {
             session.commit();
-            changed = true;
+            changes.scene = true;
         }
+        ImGui::TreePop();
+        return changes;
+    }
+
+    bool SceneExplorer::itemNode(SceneSession& session, const SceneSelection& item, const std::string& label,
+                                 const std::string& help, const bool reveal)
+    {
+        ImGui::TableNextRow();
+        ImGui::TableSetColumnIndex(0);
+        ImGui::AlignTextToFramePadding();
+        const auto selected = session.selection == item;
+        auto flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAllColumns;
+        if (selected)
+        {
+            flags |= ImGuiTreeNodeFlags_Selected;
+        }
+        if (selected && reveal)
+        {
+            ImGui::SetNextItemOpen(true);
+        }
+        const auto open = ImGui::TreeNodeEx(nodeId(item.index), flags, "%s", label.c_str());
+        if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
+        {
+            // selected and opened by the click, without scrolling
+            session.selection = item;
+            shownSelection = item;
+            ImGui::GetStateStorage()->SetInt(ImGui::GetItemID(), 1);
+        }
+        tooltip(help);
+        if (selected && reveal)
+        {
+            ImGui::SetScrollHereY(0.25f);
+        }
+        return open;
+    }
+
+    bool SceneExplorer::drawLights(SceneSession& session, const bool reveal)
+    {
+        const auto count = session.model().lights.size();
+        if (!groupNode(std::format("Lights ({})###lights", count).c_str(), "", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            return false;
+        }
+        auto changed = false;
+        const auto isOpen = [&](const ASizeT index)
+        {
+            return (reveal && session.selection == SceneSelection{SelectionKind::Light, index})
+                || ImGui::GetStateStorage()->GetInt(ImGui::GetID(nodeId(index)), 0) != 0;
+        };
+        drawItems(count, isOpen, [&](const ASizeT index)
+        {
+            const auto& light = session.model().lights[index];
+            const auto label = light.name.empty() ? "light " + std::to_string(index) : light.name;
+            const auto help = light.description.empty() ? label : label + "\n\n" + light.description;
+            const auto open = itemNode(session, {SelectionKind::Light, index}, label, help, reveal);
+            ImGui::TableSetColumnIndex(1);
+            swatch(light.color, true);
+            ImGui::SameLine();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("%s", nameOf(LightTypes, light.type));
+            if (open)
+            {
+                changed |= drawLight(session, index);
+                ImGui::TreePop();
+            }
+        });
         ImGui::TreePop();
         return changed;
     }
 
-    void SceneExplorer::drawLightList(SceneSession& session)
+    bool SceneExplorer::drawObjects(SceneSession& session, const bool reveal)
     {
-        const auto& lights = session.model().lights;
-        ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-        if (!ImGui::TreeNode("lights", "Lights (%zu)", lights.size()))
+        const auto count = session.model().objects.size();
+        if (!groupNode(std::format("Objects ({})###objects", count).c_str(), "", ImGuiTreeNodeFlags_DefaultOpen))
         {
-            return;
+            return false;
         }
-        ImGuiListClipper clipper;
-        clipper.Begin(static_cast<int>(lights.size()));
-        while (clipper.Step())
+        auto changed = false;
+        const auto isOpen = [&](const ASizeT index)
         {
-            for (auto row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
+            return (reveal && session.selection == SceneSelection{SelectionKind::Object, index})
+                || ImGui::GetStateStorage()->GetInt(ImGui::GetID(nodeId(index)), 0) != 0;
+        };
+        drawItems(count, isOpen, [&](const ASizeT index)
+        {
+            const auto& object = session.model().objects[index];
+            const auto label = object.name.empty() ? "object " + std::to_string(index) : object.name;
+            const auto help = object.description.empty() ? label : label + "\n\n" + object.description;
+            const auto open = itemNode(session, {SelectionKind::Object, index}, label, help, reveal);
+            ImGui::TableSetColumnIndex(1);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("%s", formName(object.form).c_str());
+            if (open)
             {
-                const auto index = static_cast<ASizeT>(row);
-                const SceneSelection item{SelectionKind::Light, index};
-                ImGui::PushID(row);
-                swatch(lights[index].color, true);
-                if (ImGui::Selectable(lightLabel(lights[index], index).c_str(), session.selection == item))
-                {
-                    session.selection = item;
-                }
-                tooltip(lights[index].description);
-                ImGui::PopID();
+                changed |= drawObject(session, index);
+                ImGui::TreePop();
             }
-        }
+        });
         ImGui::TreePop();
-    }
-
-    void SceneExplorer::drawObjectList(SceneSession& session)
-    {
-        const auto& objects = session.model().objects;
-        ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-        if (!ImGui::TreeNode("objects", "Objects (%zu)", objects.size()))
-        {
-            return;
-        }
-        ImGuiListClipper clipper;
-        clipper.Begin(static_cast<int>(objects.size()));
-        while (clipper.Step())
-        {
-            for (auto row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
-            {
-                const auto index = static_cast<ASizeT>(row);
-                const SceneSelection item{SelectionKind::Object, index};
-                ImGui::PushID(row);
-                if (ImGui::Selectable(objectLabel(objects[index], index).c_str(), session.selection == item))
-                {
-                    session.selection = item;
-                }
-                tooltip(objects[index].description);
-                ImGui::PopID();
-            }
-        }
-        ImGui::TreePop();
+        return changed;
     }
 
     bool SceneExplorer::drawLight(SceneSession& session, const ASizeT index)
     {
         auto& light = session.edit().lights[index];
-        auto changed = false;
-        ImGui::PushID("light");
-
-        auto name = light.name;
-        if (ImGui::InputText("Name", &name, ImGuiInputTextFlags_EnterReturnsTrue))
-        {
-            light.name = name;
-            changed = true;
-        }
-        tooltip("Enter renames the light");
+        auto changed = nameRow(light.name, "Enter renames the light");
         if (!light.description.empty())
         {
-            ImGui::TextWrapped("%s", light.description.c_str());
+            noteRow(light.description);
         }
 
-        auto type = static_cast<int>(light.type);
-        if (ImGui::Combo("Type", &type, LightTypeNames.data(), static_cast<int>(LightTypeNames.size())))
+        const auto previous = light.type;
+        if (choiceRow("Type", light.type, LightTypes))
         {
-            const auto previous = light.type;
-            light.type = static_cast<LightType>(type);
-            // a directional light from where the light was, a light in its place from the direction it came from
+            // a directional light from where the light was
             if (light.type == LightType::Directional && previous != LightType::Directional)
             {
                 light.direction = light.position;
@@ -430,26 +897,31 @@ namespace raytracerui
 
         if (light.type == LightType::Directional)
         {
-            auto angles = azimuthElevation(light.direction);
-            if (ImGui::SliderFloat2("Azimuth, elevation", angles.data(), -180.f, 180.f, "%.1f deg"))
-            {
-                angles[1] = std::clamp(angles[1], -90.f, 90.f);
-                light.direction = directionOf(angles);
-                changed = true;
-            }
-            tooltip("Where the light comes from: the azimuth about the vertical axis (0 from the front, +z), the "
-                "elevation above the horizon");
-            changed |= dragFloat("Angular radius", light.angularRadius, 0.02f, 0.f, 20.f, "%.2f deg");
-            tooltip("The sun's is 0.27 degrees; 0 gives hard shadows");
+            changed |= row(
+                "Direction", "Where the light comes from: the azimuth about the vertical axis (0 from the front, +z) "
+                "and the elevation above the horizon", [&]
+                {
+                    auto angles = azimuthElevation(light.direction);
+                    if (!ImGui::SliderFloat2("##value", angles.data(), -180.f, 180.f, "%.1f deg"))
+                    {
+                        return false;
+                    }
+                    angles[1] = std::clamp(angles[1], -90.f, 90.f);
+                    light.direction = directionOf(angles);
+                    return true;
+                }
+            );
+            changed |= dragRow("Angular radius", light.angularRadius, 0.02f, 0.f, 20.f, "%.2f deg",
+                               "The sun's is 0.27 degrees; 0 gives hard shadows");
         }
         else
         {
-            changed |= dragFloat3("Position", light.position, 0.01f, -FLT_MAX, FLT_MAX, "%.3f");
+            changed |= dragRow("Position", light.position, 0.01f, -FLT_MAX, FLT_MAX, "%.3f");
         }
 
-        changed |= colorPicker("Colour", light.color, true);
-        changed |= dragBrightness("Brightness", light.brightness);
-        tooltip(
+        changed |= colorRows("Colour", light.color, true);
+        changed |= brightnessRow(
+            "Brightness", light.brightness,
             light.type == LightType::Directional
                 ? "How bright it lights a white surface facing it"
                 : "How bright it lights a white surface facing it at the distance 1 (falling off with the square of the "
@@ -459,32 +931,138 @@ namespace raytracerui
 
         if (light.type == LightType::Sphere)
         {
-            changed |= dragFloat("Radius", light.radius, 0.002f, 0.001f, FLT_MAX, "%.3f");
+            changed |= dragRow("Radius", light.radius, 0.002f, 0.001f, FLT_MAX, "%.3f");
         }
         if (light.type == LightType::Box)
         {
-            changed |= dragFloat3("Size", light.size, 0.005f, 0.f, FLT_MAX, "%.3f");
-            changed |= dragFloat3("Rotation", light.rotation, 0.5f, -360.f, 360.f, "%.1f deg");
-            ImGui::TextUnformatted("Glowing faces");
-            for (auto face = Zero<ASizeT>(); face < FaceLabels.size(); ++face)
+            changed |= dragRow("Size", light.size, 0.005f, 0.f, FLT_MAX, "%.3f",
+                               "0 along one axis gives a rectangle glowing from both sides");
+            changed |= dragRow("Rotation (deg)", light.rotation, 0.5f, -360.f, 360.f, "%.1f", "About x, then y, then z");
+            changed |= row("Glowing faces", {}, [&]
             {
-                ImGui::SameLine();
-                const auto bit = 1u << face;
-                auto glows = (light.emittingFaces & bit) != 0u;
-                if (ImGui::Checkbox(FaceLabels[face], &glows))
+                auto toggled = false;
+                for (auto face = Zero<ASizeT>(); face < FaceLabels.size(); ++face)
                 {
-                    light.emittingFaces = glows ? light.emittingFaces | bit : light.emittingFaces & ~bit;
-                    changed = true;
+                    if (face > Zero<ASizeT>())
+                    {
+                        sameLineIfFits(checkboxWidth(FaceLabels[face]));
+                    }
+                    const auto bit = 1u << face;
+                    auto glows = (light.emittingFaces & bit) != 0u;
+                    if (ImGui::Checkbox(FaceLabels[face], &glows))
+                    {
+                        light.emittingFaces = glows ? light.emittingFaces | bit : light.emittingFaces & ~bit;
+                        toggled = true;
+                    }
                 }
-            }
+                return toggled;
+            });
         }
 
-        ImGui::Spacing();
-        ImGui::TextDisabled(
-            light.type == LightType::Directional ? "Directional lights don't move in Light mode"
-                                                 : "Light mode (3): right-drag moves it along z"
-        );
-        ImGui::PopID();
+        noteRow(light.type == LightType::Directional ? "Directional lights don't move in Light mode"
+                                                     : "Light mode (3): right-drag moves it along z");
+        if (changed)
+        {
+            session.commit();
+        }
+        return changed;
+    }
+
+    bool SceneExplorer::drawObject(SceneSession& session, const ASizeT index) const
+    {
+        auto& object = session.edit().objects[index];
+        const auto infos = session.objectInfos();
+        const auto* info = index < infos.size() ? &infos[index] : nullptr;
+
+        auto changed = nameRow(object.name, "Enter renames the object");
+        if (!object.description.empty())
+        {
+            noteRow(object.description);
+        }
+        if (info && !info->compiled)
+        {
+            noteRow("Not in the scene: its mesh wasn't found (see the log)", &ErrorColor);
+        }
+
+        auto& form = object.form;
+        if (groupNode("Form", formName(form), ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            if (choiceRow("Kind", form.kind, FormKinds))
+            {
+                if (form.kind == FormKind::Mesh && form.mesh.empty())
+                {
+                    form.mesh = listedName(meshes, "teapot");
+                    form.fit = One<Float>();
+                }
+                changed = true;
+            }
+            if (form.kind == FormKind::Box)
+            {
+                changed |= choiceRow("Texture mapping", form.boxMapping, BoxMappings);
+            }
+            if (form.kind == FormKind::Mesh)
+            {
+                changed |= fileRow("Mesh", form.mesh, meshes);
+                changed |= dragRow(
+                    "Fitted to", form.fit, 0.005f, 0.f, FLT_MAX, "%.3f",
+                    "The size its largest extent is scaled to before the placement's scale; 0 keeps the mesh's own "
+                    "size (meshes load with their smallest extent as 1)"
+                );
+            }
+            if (info && info->compiled)
+            {
+                if (info->faces > Zero<ASizeT>())
+                {
+                    propertyRow("Faces");
+                    ImGui::TextDisabled("%zu", static_cast<size_t>(info->faces));
+                }
+                propertyRow("Bounds");
+                if (info->infinite)
+                {
+                    ImGui::TextDisabled("infinite");
+                }
+                else
+                {
+                    ImGui::TextDisabled("from %s", rounded(info->boundsMin).c_str());
+                    propertyRow("");
+                    ImGui::TextDisabled("to %s", rounded(info->boundsMax).c_str());
+                }
+            }
+            ImGui::TreePop();
+        }
+
+        auto& placement = object.placement;
+        if (groupNode("Placement", "", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            if (dragRow("Scale", placement.scale, 0.005f, -FLT_MAX, FLT_MAX, "%.3f"))
+            {
+                keepScale(placement.scale);
+                changed = true;
+            }
+            changed |= dragRow("Rotation (deg)", placement.rotation, 0.5f, -360.f, 360.f, "%.1f",
+                               "About x, then y, then z");
+            changed |= dragRow("Translation", placement.translation, 0.01f, -FLT_MAX, FLT_MAX, "%.3f");
+            changed |= choiceRow("Placed by", placement.anchor, Anchors,
+                                 "What the translation places: the object's center, or its bottom (it stands there)");
+            noteRow("Object mode (2): right-drag moves it along z, left-drag scales it");
+            ImGui::TreePop();
+        }
+
+        if (groupNode("Material", nameOf(MaterialTypes, object.material.type), ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            changed |= drawMaterial(object.material);
+            ImGui::TreePop();
+        }
+
+        auto& transform = object.textureTransform;
+        ImGui::SetNextItemOpen(transform != TextureTransformModel{}, ImGuiCond_Once);
+        if (groupNode("Texture transform", ""))
+        {
+            changed |= dragRow("Scale", transform.scale, 0.01f, -FLT_MAX, FLT_MAX, "%.3f");
+            changed |= dragRow("Rotation", transform.rotation, 0.5f, -360.f, 360.f, "%.1f deg");
+            changed |= dragRow("Translation", transform.translation, 0.005f, -FLT_MAX, FLT_MAX, "%.3f");
+            ImGui::TreePop();
+        }
 
         if (changed)
         {
@@ -493,91 +1071,198 @@ namespace raytracerui
         return changed;
     }
 
-    void SceneExplorer::drawObject(const SceneSession& session, const ASizeT index)
+    bool SceneExplorer::drawMaterial(MaterialModel& material) const
     {
-        const auto& object = session.model().objects[index];
-        const auto infos = session.objectInfos();
-        const auto* info = index < infos.size() ? &infos[index] : nullptr;
-
-        ImGui::Text("%s", object.name.c_str());
-        if (!object.description.empty())
+        auto changed = false;
+        if (choiceRow("Type", material.type, MaterialTypes,
+                      "Matte: diffuse only. Plastic: diffuse under a clear coat. Metal: its colour reflects. "
+                      "Dielectric: refracting, as glass, water and gems. Emissive: glowing"))
         {
-            ImGui::TextWrapped("%s", object.description.c_str());
-        }
-        if (info && !info->compiled)
-        {
-            ImGui::PushStyleColor(ImGuiCol_Text, ErrorColor);
-            ImGui::TextWrapped("Not in the scene: its mesh wasn't found (see the log)");
-            ImGui::PopStyleColor();
-        }
-
-        ImGui::SeparatorText("Form");
-        ImGui::Text("%s", formName(object.form).c_str());
-        if (info && info->compiled)
-        {
-            ImGui::Text("%zu faces", static_cast<size_t>(info->faces));
-            if (info->infinite)
+            // dielectrics default to glass
+            if (material.type == MaterialType::Dielectric && material.ior == One<Float>())
             {
-                ImGui::TextUnformatted("infinite");
+                material.ior = 1.5f;
             }
-            else
-            {
-                ImGui::Text("bounds %s", vector(info->boundsMin).c_str());
-                ImGui::Text("    to %s", vector(info->boundsMax).c_str());
-            }
+            changed = true;
         }
-
-        ImGui::SeparatorText("Placement");
-        const auto& placement = object.placement;
-        ImGui::Text("scale        %s", vector(placement.scale).c_str());
-        ImGui::Text("rotation     %s deg", vector(placement.rotation).c_str());
-        ImGui::Text("translation  %s%s", vector(placement.translation).c_str(),
-                    placement.anchor == Anchor::Bottom ? " (its bottom)" : "");
-
-        ImGui::SeparatorText("Material");
-        const auto& material = object.material;
-        constexpr std::array TypeNames{"matte", "plastic", "metal", "dielectric", "emissive"};
-        ImGui::Text("%s", TypeNames[static_cast<ASizeT>(material.type)]);
-        if (material.type != MaterialType::Dielectric)
+        switch (material.type)
         {
-            swatch(material.color, false);
-            ImGui::Text("colour %s", colorName(material.color).c_str());
+        case MaterialType::Matte:
+        case MaterialType::Plastic: changed |= colorRows("Colour", material.color, false);
+            break;
+        case MaterialType::Metal: changed |= colorRows("Reflectance (F0)", material.color, false);
+            break;
+        case MaterialType::Emissive:
+            changed |= colorRows(
+                "Glow", material.color, false,
+                "The radiance it shows; it lights other surfaces only through their diffuse rays and reflections"
+            );
+            break;
+        case MaterialType::Dielectric: break;
         }
         if (material.type == MaterialType::Plastic)
         {
-            ImGui::Text("specular F0 %g", material.specular);
+            changed |= sliderRow("Specular (F0)", material.specular, 0.f, 0.25f, "%.3f",
+                                 "The clear coat's reflectance at normal incidence: 0.04 for most plastics");
         }
         if (material.type == MaterialType::Plastic || material.type == MaterialType::Metal
             || material.type == MaterialType::Dielectric)
         {
-            ImGui::Text("roughness %g", material.roughness);
-        }
-        if (material.type == MaterialType::Dielectric || material.ior != One<Float>())
-        {
-            ImGui::Text("index of refraction %g", material.ior);
+            changed |= sliderRow("Roughness", material.roughness, 0.f, 1.f, "%.3f", "The GGX alpha: 0 for a mirror");
         }
         if (material.type == MaterialType::Dielectric)
         {
-            ImGui::Text("absorption lengths %s", vector(material.absorption).c_str());
+            changed |= dragRow("Index of refraction", material.ior, 0.005f, 1.f, 4.f, "%.3f",
+                               "Water 1.33, glass 1.5, diamond 2.42");
+            changed |= dragRow(
+                "Absorption lengths", material.absorption, 0.05f, 0.001f, FLT_MAX, "%.3f",
+                "Red, green, blue: the distance over which the light falls to 1/e inside (larger: clearer)"
+            );
         }
-        constexpr std::array ChannelNames{"diffusion", "reflectance", "specular", "roughness", "transmittance", "emittance"};
-        for (auto channel = Zero<ASizeT>(); channel < MaterialChannelCount; ++channel)
+
+        // open where the type's channels are overridden
+        const auto hasOverrides = std::ranges::any_of(
+            material.channels, [](const auto& channel) { return channel.has_value(); }
+        );
+        ImGui::SetNextItemOpen(hasOverrides, ImGuiCond_Once);
+        if (groupNode("Channels", hasOverrides ? "overridden" : "the type's"))
         {
-            if (const auto& overridden = material.channels[channel])
+            for (auto index = Zero<ASizeT>(); index < MaterialChannelCount; ++index)
             {
-                ImGui::TextWrapped("%s: %s", ChannelNames[channel], channelText(*overridden).c_str());
+                const auto channel = static_cast<MaterialChannel>(index);
+                auto& overridden = material.channelOverride(channel);
+                const auto summary = channelText(overridden ? *overridden : material.typeChannel(channel));
+                if (!groupNode(ChannelNames[index], overridden ? summary : summary + " (the type's)"))
+                {
+                    continue;
+                }
+                if (overridden)
+                {
+                    changed |= drawChannel(*overridden, channel == MaterialChannel::Roughness);
+                    propertyRow("");
+                    if (ImGui::Button("Use the type's"))
+                    {
+                        overridden.reset();
+                        changed = true;
+                    }
+                }
+                else
+                {
+                    propertyRow("");
+                    if (ImGui::Button("Override"))
+                    {
+                        overridden = material.typeChannel(channel);
+                        changed = true;
+                    }
+                    tooltip("Replace the type's value: by another constant, a texture, noise, the surface normals or "
+                        "a product of them");
+                }
+                ImGui::TreePop();
+            }
+            ImGui::TreePop();
+        }
+        return changed;
+    }
+
+    bool SceneExplorer::drawChannel(ChannelModel& channel, const bool scalar) const
+    {
+        auto changed = false;
+        const auto previous = channel.kind;
+        if (choiceRow("Kind", channel.kind, ChannelKinds))
+        {
+            changed = true;
+            if (channel.kind == ChannelKind::Texture && channel.texture.empty())
+            {
+                channel.texture = listedName(textures, "marble");
+            }
+            if (channel.kind == ChannelKind::Product && channel.factors.empty())
+            {
+                // the channel as it was, times white: a start to multiply
+                auto first = channel;
+                first.kind = previous;
+                channel.factors = {first, ChannelModel::constant(Color::grey(One<Float>()))};
             }
         }
 
-        if (object.textureTransform != TextureTransformModel{})
+        switch (channel.kind)
         {
-            const auto& transform = object.textureTransform;
-            ImGui::SeparatorText("Texture transform");
-            ImGui::Text("scale %g, %g  rotation %g deg  translation %g, %g", transform.scale[0], transform.scale[1],
-                        transform.rotation, transform.translation[0], transform.translation[1]);
-        }
+        case ChannelKind::Constant:
+            if (scalar && isGrey(channel.color))
+            {
+                auto value = channel.color.values[0];
+                if (sliderRow("Value", value, 0.f, 1.f, "%.3f"))
+                {
+                    channel.color = Color::grey(value);
+                    changed = true;
+                }
+            }
+            else
+            {
+                changed |= colorRows("Value", channel.color, false);
+            }
+            break;
 
-        ImGui::Spacing();
-        ImGui::TextDisabled("Object mode (2): right-drag moves it along z, left-drag scales it");
+        case ChannelKind::Texture:
+            changed |= fileRow("Image", channel.texture, textures);
+            changed |= row("Linear", "The image's values as they are, not decoded from sRGB (data: roughness, normals)",
+                           [&] { return ImGui::Checkbox("##value", &channel.linear); });
+            changed |= choiceRow("Wrap", channel.wrap, TextureWraps);
+            break;
+
+        case ChannelKind::Noise:
+            changed |= choiceRow("Noise", channel.noise, NoiseKinds);
+            changed |= row("Octaves", {}, [&] { return ImGui::SliderInt("##value", &channel.octaves, 1, 8); });
+            changed |= row("Seed", {}, [&]
+            {
+                if (!ImGui::InputInt("##value", &channel.seed))
+                {
+                    return false;
+                }
+                channel.seed = std::clamp(channel.seed, 0, 1 << 30);
+                return true;
+            });
+            break;
+
+        case ChannelKind::Normals: noteRow("The surface normal as a colour");
+            break;
+
+        case ChannelKind::Product:
+            {
+                std::optional<ASizeT> removed;
+                for (auto index = Zero<ASizeT>(); index < channel.factors.size(); ++index)
+                {
+                    auto& factor = channel.factors[index];
+                    ImGui::PushID(static_cast<int>(index));
+                    const auto label = "Factor " + std::to_string(index + 1);
+                    if (groupNode(label.c_str(), channelText(factor), ImGuiTreeNodeFlags_DefaultOpen))
+                    {
+                        changed |= drawChannel(factor, scalar);
+                        if (channel.factors.size() > ASizeT{1})
+                        {
+                            propertyRow("");
+                            if (ImGui::Button("Remove factor"))
+                            {
+                                removed = index;
+                            }
+                        }
+                        ImGui::TreePop();
+                    }
+                    ImGui::PopID();
+                }
+                if (removed)
+                {
+                    channel.factors.erase(channel.factors.begin() + static_cast<std::ptrdiff_t>(*removed));
+                    changed = true;
+                }
+                propertyRow("");
+                if (ImGui::Button("Add factor"))
+                {
+                    channel.factors.push_back(ChannelModel::constant(Color::grey(One<Float>())));
+                    changed = true;
+                }
+                break;
+            }
+        }
+        return changed;
     }
 }

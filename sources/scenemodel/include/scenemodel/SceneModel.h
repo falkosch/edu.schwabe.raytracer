@@ -2,6 +2,7 @@
 
 #include "AmbientLightModel.h"
 #include "BackgroundModel.h"
+#include "CameraModel.h"
 #include "LightModel.h"
 #include "ObjectModel.h"
 
@@ -16,6 +17,7 @@ namespace scenemodel
     {
         std::string name;
         std::string description;
+        CameraModel camera{};
         BackgroundModel background{};
         AmbientLightModel ambient{};
         std::vector<LightModel> lights;

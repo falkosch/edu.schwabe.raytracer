@@ -62,9 +62,15 @@ namespace raytracerui
         // The scene model the drags and the panels edit
         SceneSession* session;
 
+        // The session's generation whose camera the view took last (SceneSession::generation)
+        ASizeT cameraGeneration{};
+
         InteractionMode interactionMode{InteractionMode::Camera};
 
         void triggerRaytracing(bool fastPreview) override;
+
+        // Moves the view to the scene model's camera (position, look-at point, field of view)
+        void applySceneCamera();
 
         virtual void onTogglePanel(WPARAM key);
 

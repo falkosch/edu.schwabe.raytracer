@@ -3,7 +3,7 @@
   "name": "Showcase",
   "description": "Studio demo: glass dragon, gold bunny, chrome sphere on marble, diamond, lit by a round softbox (a sphere light) and a rectangular fill softbox (a box light glowing from its front face). The lights' inverse-square falloff keeps the far backdrop dark.",
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.027},
   "lights": [
     {
       "name": "softbox",

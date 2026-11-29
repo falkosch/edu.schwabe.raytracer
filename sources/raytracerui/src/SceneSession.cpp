@@ -1,14 +1,75 @@
 #include "SceneSession.h"
 #include "stdafx.h"
 
+#include "create_balancer.h"
+
 #include <logging.h>
+
+#include <algorithm>
+#include <mutex>
 
 static const auto Log = logging::scope("UI");
 
 namespace raytracerui
 {
-    SceneSession::SceneSession(Raytracer& raytracerIn, Scene& scene, Resources& resources)
-        : raytracer(&raytracerIn), compiler(std::make_shared<scenemodel::SceneCompiler>(scene, resources))
+    struct SceneSession::Worker
+    {
+        Scene* scene;
+        scenemodel::SceneCompiler compiler;
+
+        // The balancers of the scene as main.cpp builds it (Scene) and of the meshes as Resources loads them
+        TreeBalancerChoice sceneBalancer{};
+        TreeBalancerChoice meshBalancer{1, 5};
+
+        mutable std::mutex mutex;
+        SceneStatistics statistics{};
+
+        Worker(Scene& sceneIn, Resources& resources) : scene(&sceneIn), compiler(sceneIn, resources)
+        {
+        }
+
+        // On the render thread, or before rendering starts
+        void run(const scenemodel::SceneModel& model, const TreeBalancerChoice& sceneChoice,
+                 const TreeBalancerChoice& meshChoice)
+        {
+            compiler.apply(model);
+            if (sceneChoice != sceneBalancer)
+            {
+                scene->setTreeBalancer(createBalancer(sceneChoice));
+                sceneBalancer = sceneChoice;
+            }
+            if (meshChoice != meshBalancer)
+            {
+                scene->setMeshTreeBalancer([meshChoice] { return createBalancer(meshChoice); });
+                meshBalancer = meshChoice;
+            }
+            publish();
+        }
+
+        void publish()
+        {
+            SceneStatistics counted;
+            counted.objects = scene->getSceneObjects().size();
+            counted.lights = scene->getLights().size();
+            for (const auto& object : scene->getSceneObjects())
+            {
+                if (const auto* form = object->getForm())
+                {
+                    counted.faces += form->getFaceCount();
+                }
+            }
+            if (const auto* graph = scene->getSceneGraph())
+            {
+                counted.treeNodes = graph->nodeCount();
+                counted.treeDepth = graph->depth();
+            }
+            std::lock_guard lock(mutex);
+            statistics = counted;
+        }
+    };
+
+    SceneSession::SceneSession(Scene& scene, Resources& resources, WorkQueue enqueueIn)
+        : worker(std::make_shared<Worker>(scene, resources)), enqueue(std::move(enqueueIn))
     {
     }
 
@@ -105,10 +166,7 @@ namespace raytracerui
     void SceneSession::commit()
     {
         dirty = true;
-        raytracer->enqueueWork([compilerShared = compiler, model = std::make_shared<const scenemodel::SceneModel>(current)]
-        {
-            compilerShared->apply(*model);
-        });
+        submit();
     }
 
     bool SceneSession::isDirty() const
@@ -136,9 +194,109 @@ namespace raytracerui
         return error;
     }
 
+    ASizeT SceneSession::generation() const
+    {
+        return scenes;
+    }
+
     std::vector<scenemodel::CompiledObjectInfo> SceneSession::objectInfos() const
     {
-        return compiler->objectInfos();
+        return worker->compiler.objectInfos();
+    }
+
+    SceneStatistics SceneSession::statistics() const
+    {
+        std::lock_guard lock(worker->mutex);
+        return worker->statistics;
+    }
+
+    const TreeBalancerChoice& SceneSession::sceneBalancer() const
+    {
+        return sceneTreeBalancer;
+    }
+
+    const TreeBalancerChoice& SceneSession::meshBalancer() const
+    {
+        return meshTreeBalancer;
+    }
+
+    void SceneSession::setTreeBalancers(const TreeBalancerChoice& scene, const TreeBalancerChoice& mesh)
+    {
+        sceneTreeBalancer = scene;
+        meshTreeBalancer = mesh;
+        submit();
+    }
+
+    void SceneSession::addLight(scenemodel::LightModel light)
+    {
+        current.lights.push_back(std::move(light));
+        selection = {SelectionKind::Light, current.lights.size() - One<ASizeT>()};
+        commit();
+    }
+
+    void SceneSession::addObject(scenemodel::ObjectModel object)
+    {
+        current.objects.push_back(std::move(object));
+        selection = {SelectionKind::Object, current.objects.size() - One<ASizeT>()};
+        commit();
+    }
+
+    bool SceneSession::duplicateSelection()
+    {
+        if (!hasSelection())
+        {
+            return false;
+        }
+        const auto copyOf = [](auto item)
+        {
+            if (!item.name.empty())
+            {
+                item.name += " copy";
+            }
+            return item;
+        };
+        const auto at = selection.index + One<ASizeT>();
+        if (selection.kind == SelectionKind::Light)
+        {
+            current.lights.insert(current.lights.begin() + static_cast<std::ptrdiff_t>(at),
+                                  copyOf(current.lights[selection.index]));
+        }
+        else
+        {
+            current.objects.insert(current.objects.begin() + static_cast<std::ptrdiff_t>(at),
+                                   copyOf(current.objects[selection.index]));
+        }
+        selection.index = at;
+        commit();
+        return true;
+    }
+
+    bool SceneSession::removeSelection()
+    {
+        if (!hasSelection())
+        {
+            return false;
+        }
+        const auto removeFrom = [this](auto& items)
+        {
+            items.erase(items.begin() + static_cast<std::ptrdiff_t>(selection.index));
+            if (items.empty())
+            {
+                selection = {};
+                return;
+            }
+            selection.index = std::min(selection.index, items.size() - One<ASizeT>());
+        };
+        if (selection.kind == SelectionKind::Light)
+        {
+            removeFrom(current.lights);
+        }
+        else
+        {
+            removeFrom(current.objects);
+        }
+        commit();
+        return true;
     }
 
     std::optional<ASizeT> SceneSession::draggedLight() const
@@ -173,14 +331,27 @@ namespace raytracerui
         dirty = false;
         error.clear();
         selection = {};
+        ++scenes;
         if (immediately)
         {
-            compiler->apply(current);
+            worker->run(current, sceneTreeBalancer, meshTreeBalancer);
             return;
         }
-        raytracer->enqueueWork([compilerShared = compiler, scene = std::make_shared<const scenemodel::SceneModel>(current)]
+        submit();
+    }
+
+    void SceneSession::submit()
+    {
+        enqueue([workerShared = worker, model = std::make_shared<const scenemodel::SceneModel>(current),
+                    scene = sceneTreeBalancer, mesh = meshTreeBalancer]
         {
-            compilerShared->apply(*scene);
+            workerShared->run(*model, scene, mesh);
         });
+    }
+
+    bool SceneSession::hasSelection() const
+    {
+        return (selection.kind == SelectionKind::Light && selection.index < current.lights.size())
+            || (selection.kind == SelectionKind::Object && selection.index < current.objects.size());
     }
 }

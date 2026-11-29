@@ -9,6 +9,7 @@
     "$schema": {"type": "string"},
     "name": {"type": "string", "description": "What the explorer shows"},
     "description": {"type": "string", "description": "A note on the scene (the explorer's tooltip)"},
+    "camera": {"$ref": "#/$defs/camera"},
     "background": {"$ref": "#/$defs/background"},
     "ambient": {"$ref": "#/$defs/ambient"},
     "lights": {"type": "array", "items": {"$ref": "#/$defs/light"}},
@@ -17,6 +18,7 @@
   "$defs": {
     "vector3": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
     "vector2": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "nonZero": {"type": "number", "not": {"const": 0}},
     "color": {
       "description": "A colour as picked, in one space. A light takes only its chromaticity (its brightness sets the amount); the spectral spaces (blackbody, illuminant) keep their spectrum for lights and stand for luminance 1 elsewhere.",
       "oneOf": [
@@ -112,6 +114,22 @@
           }
         }
       ]
+    },
+    "camera": {
+      "description": "Where the scene is seen from: opening the scene and resetting the camera (R) move the view there. The camera looks from its position at the look-at point, level with the horizon. Left out, the start camera: from [0, 0, 3.2] at the origin, 45 degrees.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 3.2]},
+        "lookAt": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]},
+        "fieldOfView": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 180,
+          "default": 45,
+          "description": "The vertical field of view in degrees"
+        }
+      }
     },
     "ambient": {
       "description": "Light from everywhere, the stand-in for the light other surfaces reflect where no diffuse rays gather it: it lights a white surface to its brightness",
@@ -237,7 +255,14 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "scale": {"oneOf": [{"type": "number"}, {"$ref": "#/$defs/vector3"}], "default": 1},
+        "scale": {
+          "description": "Along x, y and z, or one number for all; not 0 (negative mirrors)",
+          "oneOf": [
+            {"$ref": "#/$defs/nonZero"},
+            {"type": "array", "items": {"$ref": "#/$defs/nonZero"}, "minItems": 3, "maxItems": 3}
+          ],
+          "default": 1
+        },
         "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z", "default": [0, 0, 0]},
         "translation": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]},
         "anchor": {
@@ -308,7 +333,7 @@
           "properties": {
             "noise": {"enum": ["perlin", "simplex"]},
             "octaves": {"type": "integer", "minimum": 1, "maximum": 8, "default": 4},
-            "seed": {"type": "integer", "minimum": 0, "default": 42}
+            "seed": {"type": "integer", "minimum": 0, "maximum": 1073741824, "default": 42}
           }
         },
         {

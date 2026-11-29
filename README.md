@@ -124,6 +124,8 @@ The tests are MS CppUnitTest DLLs, run by Visual Studio's Test Explorer or `vste
 vstest.console.exe build-release/tests/vectorization.native-test/vectorization.native-test.dll
 vstest.console.exe build-release/tests/primitives.native-test/primitives.native-test.dll
 vstest.console.exe build-release/tests/raytracing.native-test/raytracing.native-test.dll
+vstest.console.exe build-release/tests/scenemodel.native-test/scenemodel.native-test.dll
+vstest.console.exe build-release/tests/raytracerui.native-test/raytracerui.native-test.dll
 ```
 
 ## UI
@@ -137,10 +139,13 @@ Most parameters are exposed in ImGui panels. Toggle them with the function keys:
   culling, KD-tree balancers, fast preview, display mode (image / timing map / depth map), field of view, interaction
   mode, *Full Render*, *Save As* PNG/BMP
 * **F4** — Log
-* **F5** — Scene explorer: the scene's lights, objects, background and ambient light. Lights change live (position,
-  colour picked in sRGB, linear sRGB, XYZ, xyY, HSV, a blackbody temperature or a CIE illuminant, brightness, size,
-  rotation, glowing faces); objects show their form, placement and material; *Open*, *Reload* and *Save* scene files
-  (`data/scenes/*.json`). Object and Light mode drag what it selects
+* **F5** — Scene explorer: the scene's camera, background, ambient light, lights and objects, all edited live. Lights:
+  position or direction, colour picked in sRGB, linear sRGB, XYZ, xyY, HSV, a blackbody temperature or a CIE
+  illuminant, brightness, size, rotation, glowing faces. Objects: form (mesh files of `data/meshes`), placement,
+  material type and parameters, channel overrides (constants, textures of `data/textures`, noise, normals, products)
+  and texture transform. *Add light*, *Add object* (in the middle of the view), *Duplicate*, *Delete*; *Use current
+  view* stores the view as the scene's camera; *Open*, *Reload* and *Save* scene files (`data/scenes/*.json`). Object
+  and Light mode drag what it selects
 
 ### Mouse and movement
 
@@ -155,7 +160,7 @@ Most parameters are exposed in ImGui panels. Toggle them with the function keys:
 ### Keyboard shortcuts
 
 * **Enter** — full-quality render (bypasses fast preview)
-* **R** — reset camera
+* **R** — reset the camera to the scene's (opening a scene moves the view there too)
 * **T** — toggle fast preview
 * **E** — cycle display mode (image / timing map / depth map)
 * **Q** — cycle culling orientation (back / none / front)
@@ -166,7 +171,7 @@ The first rendered frame is auto-saved to `ray-traced.png` in the working direct
 
 ## System overview
 
-Seven targets in a layered dependency chain:
+Eight targets in a layered dependency chain:
 
 * **logging** — thread-safe logger with lazy message evaluation and a worker thread; backs the F4 log panel
 * **vectorization** — the SIMD wrapper library (see Performance). Vectorized exp/log come from `sse_mathfun.h` /
@@ -177,7 +182,9 @@ Seven targets in a layered dependency chain:
   irradiance cache, denoiser and PNG export via the Windows Imaging Component
 * **scenemodel** — the scene as the user sees it (named lights and objects, colours as picked, brightness), JSON scene
   files (Boost.JSON) and the compiler that turns it into the raytracer's scene
-* **raytracerui** — the Win32 + OpenGL frontend with the Dear ImGui overlay and the predefined scenes
+* **raytracerui-core** — the Win32 + OpenGL frontend with the Dear ImGui overlay, the scene session and explorer and
+  the predefined scenes, as a static library (its tests link it)
+* **raytracerui** — the executable: its entry point and command line
 * **benchmarks** — RDTSC micro-benchmarks of the intersection tests and of mesh traversal
 
 Rendering runs on a background `std::jthread`; the UI thread triggers renders without blocking and receives
