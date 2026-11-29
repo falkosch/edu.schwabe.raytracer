@@ -1,0 +1,1272 @@
+#include "scenemodel/scene_json.h"
+#include "../stdafx.h"
+
+#include <boost/json.hpp>
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <initializer_list>
+
+namespace scenemodel
+{
+    namespace json = boost::json;
+
+    namespace
+    {
+        std::string_view view(const json::string_view value)
+        {
+            return {value.data(), value.size()};
+        }
+
+        json::string text(const std::string_view value)
+        {
+            return json::string{json::string_view{value.data(), value.size()}};
+        }
+
+        // ---- names of the enumerations in scene files
+
+        template <typename Enum>
+        struct Named
+        {
+            Enum value;
+            std::string_view name;
+        };
+
+        constexpr std::array LightTypes{
+            Named{LightType::Point, "point"}, Named{LightType::Sphere, "sphere"}, Named{LightType::Box, "box"},
+            Named{LightType::Directional, "directional"},
+        };
+
+        constexpr std::array FormKinds{
+            Named{FormKind::Sphere, "sphere"}, Named{FormKind::Box, "box"}, Named{FormKind::Plane, "plane"},
+            Named{FormKind::Mesh, "mesh"},
+        };
+
+        constexpr std::array BoxMappings{
+            Named{raytracer::BoxTextureMapping::PerFace, "per-face"},
+            Named{raytracer::BoxTextureMapping::Spherical, "spherical"},
+        };
+
+        constexpr std::array Anchors{Named{Anchor::Center, "center"}, Named{Anchor::Bottom, "bottom"}};
+
+        constexpr std::array MaterialTypes{
+            Named{MaterialType::Matte, "matte"}, Named{MaterialType::Plastic, "plastic"},
+            Named{MaterialType::Metal, "metal"}, Named{MaterialType::Dielectric, "dielectric"},
+            Named{MaterialType::Emissive, "emissive"},
+        };
+
+        constexpr std::array MaterialChannels{
+            Named{MaterialChannel::Diffusion, "diffusion"}, Named{MaterialChannel::Reflectance, "reflectance"},
+            Named{MaterialChannel::Specular, "specular"}, Named{MaterialChannel::Roughness, "roughness"},
+            Named{MaterialChannel::Transmittance, "transmittance"}, Named{MaterialChannel::Emittance, "emittance"},
+        };
+
+        constexpr std::array NoiseKinds{Named{NoiseKind::Perlin, "perlin"}, Named{NoiseKind::Simplex, "simplex"}};
+
+        constexpr std::array TextureWraps{
+            Named{raytracer::TextureWrap::Repeat, "repeat"}, Named{raytracer::TextureWrap::ClampV, "clamp-v"},
+            Named{raytracer::TextureWrap::Clamp, "clamp"},
+        };
+
+        constexpr std::array Projections{
+            Named{raytracer::EnvironmentProjection::FisheyeDome, "fisheye-dome"},
+            Named{raytracer::EnvironmentProjection::MirrorBall, "mirror-ball"},
+            Named{raytracer::EnvironmentProjection::AngularMap, "angular-map"},
+            Named{raytracer::EnvironmentProjection::LatitudeLongitude, "latitude-longitude"},
+            Named{raytracer::EnvironmentProjection::AllSkyFisheye, "all-sky-fisheye"},
+        };
+
+        constexpr std::array Illuminants{Named{ColorSpace::D65, "D65"}, Named{ColorSpace::IlluminantA, "A"}};
+
+        // The faces of box lights: axis and side, in LightModel::faceBit's order
+        constexpr std::array<std::string_view, 6> FaceNames{"-x", "+x", "-y", "+y", "-z", "+z"};
+
+        template <typename Enum, ASizeT Count>
+        json::string nameOf(const std::array<Named<Enum>, Count>& names, const Enum value)
+        {
+            const auto found = std::ranges::find(names, value, &Named<Enum>::value);
+            return text(found != names.end() ? found->name : names.front().name);
+        }
+
+        std::string listed(std::initializer_list<std::string_view> names)
+        {
+            std::string text;
+            auto index = Zero<ASizeT>();
+            for (const auto name : names)
+            {
+                if (index > Zero<ASizeT>())
+                {
+                    text += index + One<ASizeT>() == names.size() ? " or " : ", ";
+                }
+                text += "'" + std::string{name} + "'";
+                ++index;
+            }
+            return text;
+        }
+
+        template <typename Enum, ASizeT Count>
+        std::string listed(const std::array<Named<Enum>, Count>& names)
+        {
+            std::vector<std::string_view> list;
+            for (const auto& named : names)
+            {
+                list.push_back(named.name);
+            }
+            std::string text;
+            for (auto index = Zero<ASizeT>(); index < list.size(); ++index)
+            {
+                if (index > Zero<ASizeT>())
+                {
+                    text += index + One<ASizeT>() == list.size() ? " or " : ", ";
+                }
+                text += "'" + std::string{list[index]} + "'";
+            }
+            return text;
+        }
+
+        // ---- reading
+
+        // Reads the model from parsed JSON. It keeps the first error with its place (the path of keys and indices to
+        // it) and carries on with defaults, so that readers need not check every step.
+        class Reader
+        {
+            std::vector<std::string> path;
+
+            class Scope
+            {
+                Reader& reader;
+
+            public:
+                Scope(Reader& readerIn, std::string segment) : reader(readerIn)
+                {
+                    reader.path.push_back(std::move(segment));
+                }
+
+                ~Scope()
+                {
+                    reader.path.pop_back();
+                }
+
+                Scope(const Scope&) = delete;
+                Scope& operator=(const Scope&) = delete;
+            };
+
+            std::string location() const
+            {
+                std::string text;
+                for (const auto& segment : path)
+                {
+                    if (!text.empty() && !segment.starts_with('['))
+                    {
+                        text += '.';
+                    }
+                    text += segment;
+                }
+                return text.empty() ? text : text + ": ";
+            }
+
+            template <typename Read>
+            void field(const json::object& object, const std::string_view key, Read&& read)
+            {
+                if (const auto* value = object.if_contains(key))
+                {
+                    Scope scope{*this, std::string{key}};
+                    read(*value);
+                }
+            }
+
+            template <typename Read>
+            void elements(const json::array& array, Read&& read)
+            {
+                for (auto index = Zero<ASizeT>(); index < array.size(); ++index)
+                {
+                    Scope scope{*this, "[" + std::to_string(index) + "]"};
+                    read(array[index]);
+                }
+            }
+
+            void keys(const json::object& object, std::initializer_list<std::string_view> allowed)
+            {
+                for (const auto& member : object)
+                {
+                    if (std::ranges::find(allowed, view(member.key())) == allowed.end())
+                    {
+                        fail("unknown key '" + std::string{view(member.key())} + "' (expected " + listed(allowed) + ")");
+                    }
+                }
+            }
+
+            const json::object* object(const json::value& value)
+            {
+                if (const auto* found = value.if_object())
+                {
+                    return found;
+                }
+                fail("expected an object");
+                return nullptr;
+            }
+
+            const json::array* array(const json::value& value)
+            {
+                if (const auto* found = value.if_array())
+                {
+                    return found;
+                }
+                fail("expected an array");
+                return nullptr;
+            }
+
+            std::string string(const json::value& value)
+            {
+                if (const auto* found = value.if_string())
+                {
+                    return std::string{found->data(), found->size()};
+                }
+                fail("expected a string");
+                return {};
+            }
+
+            static std::optional<Float> maybeNumber(const json::value& value)
+            {
+                if (const auto* real = value.if_double())
+                {
+                    return static_cast<Float>(*real);
+                }
+                if (const auto* integer = value.if_int64())
+                {
+                    return static_cast<Float>(*integer);
+                }
+                if (const auto* unsignedInteger = value.if_uint64())
+                {
+                    return static_cast<Float>(*unsignedInteger);
+                }
+                return std::nullopt;
+            }
+
+            Float number(const json::value& value)
+            {
+                if (const auto found = maybeNumber(value))
+                {
+                    return *found;
+                }
+                fail("expected a number");
+                return Zero<Float>();
+            }
+
+            Float positive(const json::value& value)
+            {
+                const auto found = number(value);
+                if (!(found > Zero<Float>()))
+                {
+                    fail("expected a number above 0");
+                }
+                return found;
+            }
+
+            Float nonNegative(const json::value& value)
+            {
+                const auto found = number(value);
+                if (!(found >= Zero<Float>()))
+                {
+                    fail("expected a number of at least 0");
+                }
+                return found;
+            }
+
+            int integer(const json::value& value, const int minimum, const int maximum)
+            {
+                const auto* found = value.if_int64();
+                if (!found || *found < minimum || *found > maximum)
+                {
+                    fail("expected a whole number from " + std::to_string(minimum) + " to " + std::to_string(maximum));
+                    return minimum;
+                }
+                return static_cast<int>(*found);
+            }
+
+            bool boolean(const json::value& value)
+            {
+                if (const auto* found = value.if_bool())
+                {
+                    return *found;
+                }
+                fail("expected true or false");
+                return false;
+            }
+
+            template <ASizeT Count>
+            std::array<Float, Count> numbers(const json::value& value, const bool broadcast)
+            {
+                std::array<Float, Count> result{};
+                if (const auto single = maybeNumber(value); single && broadcast)
+                {
+                    result.fill(*single);
+                    return result;
+                }
+                const auto* found = value.if_array();
+                if (!found || found->size() != Count)
+                {
+                    fail(
+                        "expected an array of " + std::to_string(Count) + " numbers"
+                        + (broadcast ? std::string{" or one number for all"} : std::string{})
+                    );
+                    return result;
+                }
+                for (auto index = Zero<ASizeT>(); index < Count; ++index)
+                {
+                    Scope scope{*this, "[" + std::to_string(index) + "]"};
+                    result[index] = number((*found)[index]);
+                }
+                return result;
+            }
+
+            template <typename Enum, ASizeT Count>
+            Enum enumeration(const json::value& value, const std::array<Named<Enum>, Count>& names)
+            {
+                const auto name = string(value);
+                const auto found = std::ranges::find(names, std::string_view{name}, &Named<Enum>::name);
+                if (found == names.end())
+                {
+                    if (ok())
+                    {
+                        fail("unknown value '" + name + "' (expected " + listed(names) + ")");
+                    }
+                    return names.front().value;
+                }
+                return found->value;
+            }
+
+            Vector3 hex(const std::string& text)
+            {
+                const auto digits = text.starts_with('#') ? std::string_view{text}.substr(1) : std::string_view{text};
+                unsigned value{};
+                const auto [end, status] = std::from_chars(digits.data(), digits.data() + digits.size(), value, 16);
+                if (digits.size() != 6 || status != std::errc{} || end != digits.data() + digits.size())
+                {
+                    fail("expected a colour as #rrggbb");
+                    return {};
+                }
+                return {
+                    static_cast<Float>((value >> 16u) & 0xffu) / Float{255.f},
+                    static_cast<Float>((value >> 8u) & 0xffu) / Float{255.f},
+                    static_cast<Float>(value & 0xffu) / Float{255.f}
+                };
+            }
+
+        public:
+            std::string error;
+
+            bool ok() const
+            {
+                return error.empty();
+            }
+
+            void fail(const std::string& message)
+            {
+                if (ok())
+                {
+                    error = location() + message;
+                }
+            }
+
+            Color color(const json::value& value)
+            {
+                const auto* found = object(value);
+                const std::initializer_list<std::string_view> spaces{
+                    "srgb", "linear-srgb", "xyz", "xyY", "hsv", "blackbody", "illuminant"
+                };
+                if (!found || found->size() != 1)
+                {
+                    if (found)
+                    {
+                        fail("expected a colour: an object of one of " + listed(spaces));
+                    }
+                    return {};
+                }
+                const auto& member = *found->begin();
+                const auto key = view(member.key());
+                Scope scope{*this, std::string{key}};
+                const auto& values = member.value();
+                if (key == "srgb")
+                {
+                    if (values.is_string())
+                    {
+                        return {ColorSpace::SRGB, hex(string(values))};
+                    }
+                    return {ColorSpace::SRGB, numbers<3>(values, false)};
+                }
+                if (key == "linear-srgb")
+                {
+                    return {ColorSpace::LinearSRGB, numbers<3>(values, false)};
+                }
+                if (key == "xyz")
+                {
+                    return {ColorSpace::XYZ, numbers<3>(values, false)};
+                }
+                if (key == "xyY")
+                {
+                    return {ColorSpace::XyY, numbers<3>(values, false)};
+                }
+                if (key == "hsv")
+                {
+                    return {ColorSpace::HSV, numbers<3>(values, false)};
+                }
+                if (key == "blackbody")
+                {
+                    return Color::blackbody(positive(values));
+                }
+                if (key == "illuminant")
+                {
+                    return Color::illuminant(enumeration(values, Illuminants));
+                }
+                fail("unknown colour space (expected " + listed(spaces) + ")");
+                return {};
+            }
+
+            ChannelModel channel(const json::value& value)
+            {
+                if (const auto single = maybeNumber(value))
+                {
+                    return ChannelModel::constant(Color::grey(*single));
+                }
+                if (value.is_string())
+                {
+                    if (string(value) != "normals")
+                    {
+                        fail("expected 'normals', a number, a colour or an object of 'texture', 'noise' or 'product'");
+                    }
+                    return ChannelModel::normals();
+                }
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return {};
+                }
+                if (found->contains("texture"))
+                {
+                    keys(*found, {"texture", "linear", "wrap"});
+                    ChannelModel channel;
+                    channel.kind = ChannelKind::Texture;
+                    field(*found, "texture", [&](const auto& v) { channel.texture = string(v); });
+                    field(*found, "linear", [&](const auto& v) { channel.linear = boolean(v); });
+                    field(*found, "wrap", [&](const auto& v) { channel.wrap = enumeration(v, TextureWraps); });
+                    return channel;
+                }
+                if (found->contains("noise"))
+                {
+                    keys(*found, {"noise", "octaves", "seed"});
+                    ChannelModel channel;
+                    channel.kind = ChannelKind::Noise;
+                    field(*found, "noise", [&](const auto& v) { channel.noise = enumeration(v, NoiseKinds); });
+                    field(*found, "octaves", [&](const auto& v) { channel.octaves = integer(v, 1, 8); });
+                    field(*found, "seed", [&](const auto& v) { channel.seed = integer(v, 0, 1 << 30); });
+                    return channel;
+                }
+                if (found->contains("product"))
+                {
+                    keys(*found, {"product"});
+                    ChannelModel channel;
+                    channel.kind = ChannelKind::Product;
+                    field(*found, "product", [&](const auto& v)
+                    {
+                        if (const auto* factors = array(v))
+                        {
+                            elements(*factors, [&](const auto& factor) { channel.factors.push_back(this->channel(factor)); });
+                        }
+                    });
+                    return channel;
+                }
+                return ChannelModel::constant(color(value));
+            }
+
+            MaterialModel material(const json::value& value)
+            {
+                MaterialModel material;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return material;
+                }
+                keys(*found, {"type", "color", "specular", "roughness", "ior", "absorption", "channels"});
+                field(*found, "type", [&](const auto& v) { material.type = enumeration(v, MaterialTypes); });
+                if (material.type == MaterialType::Dielectric)
+                {
+                    material.ior = Float{1.5f};
+                }
+                field(*found, "color", [&](const auto& v) { material.color = color(v); });
+                field(*found, "specular", [&](const auto& v) { material.specular = nonNegative(v); });
+                field(*found, "roughness", [&](const auto& v) { material.roughness = nonNegative(v); });
+                field(*found, "ior", [&](const auto& v) { material.ior = positive(v); });
+                field(*found, "absorption", [&](const auto& v) { material.absorption = numbers<3>(v, true); });
+                field(*found, "channels", [&](const auto& v)
+                {
+                    const auto* channels = object(v);
+                    if (!channels)
+                    {
+                        return;
+                    }
+                    keys(*channels, {"diffusion", "reflectance", "specular", "roughness", "transmittance", "emittance"});
+                    for (const auto& [channel, name] : MaterialChannels)
+                    {
+                        field(*channels, name, [&](const auto& c) { material.channelOverride(channel) = this->channel(c); });
+                    }
+                });
+                return material;
+            }
+
+            FormModel form(const json::value& value)
+            {
+                FormModel form;
+                if (value.is_string())
+                {
+                    form.kind = enumeration(value, FormKinds);
+                    if (form.kind == FormKind::Mesh)
+                    {
+                        fail("a mesh needs an object: {\"type\": \"mesh\", \"name\": ...}");
+                    }
+                    return form;
+                }
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return form;
+                }
+                if (!found->contains("type"))
+                {
+                    fail("missing key 'type'");
+                    return form;
+                }
+                field(*found, "type", [&](const auto& v) { form.kind = enumeration(v, FormKinds); });
+                switch (form.kind)
+                {
+                case FormKind::Box:
+                    keys(*found, {"type", "mapping"});
+                    field(*found, "mapping", [&](const auto& v) { form.boxMapping = enumeration(v, BoxMappings); });
+                    break;
+                case FormKind::Mesh:
+                    keys(*found, {"type", "name", "fit"});
+                    if (!found->contains("name"))
+                    {
+                        fail("missing key 'name' (the mesh file in data/meshes, without .off)");
+                    }
+                    field(*found, "name", [&](const auto& v) { form.mesh = string(v); });
+                    field(*found, "fit", [&](const auto& v) { form.fit = positive(v); });
+                    break;
+                default:
+                    keys(*found, {"type"});
+                    break;
+                }
+                return form;
+            }
+
+            PlacementModel placement(const json::value& value)
+            {
+                PlacementModel placement;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return placement;
+                }
+                keys(*found, {"scale", "rotation", "translation", "anchor"});
+                field(*found, "scale", [&](const auto& v)
+                {
+                    placement.scale = numbers<3>(v, true);
+                    if (std::ranges::find(placement.scale, Zero<Float>()) != placement.scale.end())
+                    {
+                        fail("expected a scale other than 0 (an object needs some size along every axis)");
+                    }
+                });
+                field(*found, "rotation", [&](const auto& v) { placement.rotation = numbers<3>(v, false); });
+                field(*found, "translation", [&](const auto& v) { placement.translation = numbers<3>(v, false); });
+                field(*found, "anchor", [&](const auto& v) { placement.anchor = enumeration(v, Anchors); });
+                return placement;
+            }
+
+            TextureTransformModel textureTransform(const json::value& value)
+            {
+                TextureTransformModel transform;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return transform;
+                }
+                keys(*found, {"scale", "rotation", "translation"});
+                field(*found, "scale", [&](const auto& v) { transform.scale = numbers<2>(v, true); });
+                field(*found, "rotation", [&](const auto& v) { transform.rotation = number(v); });
+                field(*found, "translation", [&](const auto& v) { transform.translation = numbers<2>(v, false); });
+                return transform;
+            }
+
+            ObjectModel sceneObject(const json::value& value)
+            {
+                ObjectModel model;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return model;
+                }
+                keys(*found, {"name", "description", "form", "placement", "material", "textureTransform"});
+                if (!found->contains("form"))
+                {
+                    fail("missing key 'form'");
+                }
+                field(*found, "name", [&](const auto& v) { model.name = string(v); });
+                field(*found, "description", [&](const auto& v) { model.description = string(v); });
+                field(*found, "form", [&](const auto& v) { model.form = form(v); });
+                field(*found, "placement", [&](const auto& v) { model.placement = placement(v); });
+                field(*found, "material", [&](const auto& v) { model.material = material(v); });
+                field(*found, "textureTransform", [&](const auto& v) { model.textureTransform = textureTransform(v); });
+                return model;
+            }
+
+            UInt_32 faces(const json::value& value)
+            {
+                if (value.is_string())
+                {
+                    if (string(value) != "all")
+                    {
+                        fail("expected 'all' or an array of faces");
+                    }
+                    return LightModel::AllFaces;
+                }
+                auto mask = 0u;
+                if (const auto* found = array(value))
+                {
+                    elements(*found, [&](const auto& face)
+                    {
+                        const auto name = string(face);
+                        const auto known = std::ranges::find(FaceNames, std::string_view{name});
+                        if (known == FaceNames.end())
+                        {
+                            fail("unknown face '" + name + "' (expected '-x', '+x', '-y', '+y', '-z' or '+z')");
+                            return;
+                        }
+                        mask |= 1u << static_cast<unsigned>(known - FaceNames.begin());
+                    });
+                }
+                return mask;
+            }
+
+            LightModel light(const json::value& value)
+            {
+                LightModel light;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return light;
+                }
+                if (!found->contains("type"))
+                {
+                    fail("missing key 'type'");
+                    return light;
+                }
+                field(*found, "type", [&](const auto& v) { light.type = enumeration(v, LightTypes); });
+                switch (light.type)
+                {
+                case LightType::Point:
+                    keys(*found, {"name", "description", "type", "position", "color", "brightness"});
+                    break;
+                case LightType::Sphere:
+                    keys(*found, {"name", "description", "type", "position", "color", "brightness", "radius"});
+                    break;
+                case LightType::Box:
+                    keys(
+                        *found,
+                        {"name", "description", "type", "position", "color", "brightness", "size", "rotation", "faces"}
+                    );
+                    break;
+                case LightType::Directional:
+                    keys(*found, {"name", "description", "type", "direction", "angularRadius", "color", "brightness"});
+                    break;
+                }
+                field(*found, "name", [&](const auto& v) { light.name = string(v); });
+                field(*found, "description", [&](const auto& v) { light.description = string(v); });
+                field(*found, "position", [&](const auto& v) { light.position = numbers<3>(v, false); });
+                field(*found, "direction", [&](const auto& v) { light.direction = numbers<3>(v, false); });
+                field(*found, "angularRadius", [&](const auto& v) { light.angularRadius = nonNegative(v); });
+                field(*found, "color", [&](const auto& v) { light.color = color(v); });
+                field(*found, "brightness", [&](const auto& v) { light.brightness = nonNegative(v); });
+                field(*found, "radius", [&](const auto& v) { light.radius = positive(v); });
+                field(*found, "size", [&](const auto& v) { light.size = numbers<3>(v, true); });
+                field(*found, "rotation", [&](const auto& v) { light.rotation = numbers<3>(v, false); });
+                field(*found, "faces", [&](const auto& v) { light.emittingFaces = faces(v); });
+                return light;
+            }
+
+            BackgroundModel background(const json::value& value)
+            {
+                BackgroundModel background;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return background;
+                }
+                keys(*found, {"color", "environment"});
+                if (found->size() != 1)
+                {
+                    fail("expected one of 'color' or 'environment'");
+                    return background;
+                }
+                field(*found, "color", [&](const auto& v) { background.color = color(v); });
+                field(*found, "environment", [&](const auto& v)
+                {
+                    background.kind = BackgroundKind::Environment;
+                    const auto* environment = object(v);
+                    if (!environment)
+                    {
+                        return;
+                    }
+                    keys(*environment, {"texture", "projection", "horizonRadius"});
+                    if (!environment->contains("texture"))
+                    {
+                        fail("missing key 'texture'");
+                    }
+                    field(*environment, "texture", [&](const auto& t) { background.texture = string(t); });
+                    field(*environment, "projection", [&](const auto& p) { background.projection = enumeration(p, Projections); });
+                    field(*environment, "horizonRadius", [&](const auto& r) { background.horizonRadius = positive(r); });
+                });
+                return background;
+            }
+
+            AmbientLightModel ambient(const json::value& value)
+            {
+                AmbientLightModel ambient;
+                if (const auto* found = object(value))
+                {
+                    keys(*found, {"color", "brightness"});
+                    field(*found, "color", [&](const auto& v) { ambient.color = color(v); });
+                    field(*found, "brightness", [&](const auto& v) { ambient.brightness = nonNegative(v); });
+                }
+                return ambient;
+            }
+
+            SceneModel scene(const json::value& value)
+            {
+                SceneModel scene;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return scene;
+                }
+                keys(*found, {"$schema", "name", "description", "background", "ambient", "lights", "objects"});
+                field(*found, "name", [&](const auto& v) { scene.name = string(v); });
+                field(*found, "description", [&](const auto& v) { scene.description = string(v); });
+                field(*found, "background", [&](const auto& v) { scene.background = background(v); });
+                field(*found, "ambient", [&](const auto& v) { scene.ambient = ambient(v); });
+                field(*found, "lights", [&](const auto& v)
+                {
+                    if (const auto* lights = array(v))
+                    {
+                        elements(*lights, [&](const auto& l) { scene.lights.push_back(light(l)); });
+                    }
+                });
+                field(*found, "objects", [&](const auto& v)
+                {
+                    if (const auto* objects = array(v))
+                    {
+                        elements(*objects, [&](const auto& o) { scene.objects.push_back(sceneObject(o)); });
+                    }
+                });
+                return scene;
+            }
+        };
+
+        // ---- writing
+
+        // The float as the double of its shortest decimal: printed shortest again, it reads back as the same float
+        json::value number(const Float value)
+        {
+            if (!std::isfinite(value))
+            {
+                return Zero<double>();
+            }
+            std::array<char, 64> buffer{};
+            const auto [end, error] = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
+            auto result = Zero<double>();
+            std::from_chars(buffer.data(), end, result);
+            return result;
+        }
+
+        template <ASizeT Count>
+        json::value numbers(const std::array<Float, Count>& values)
+        {
+            json::array array;
+            for (const auto value : values)
+            {
+                array.push_back(number(value));
+            }
+            return array;
+        }
+
+        template <ASizeT Count>
+        bool allEqual(const std::array<Float, Count>& values)
+        {
+            return std::ranges::all_of(values, [&values](const Float value) { return value == values.front(); });
+        }
+
+        // Uniform values as one number, others as an array
+        template <ASizeT Count>
+        json::value broadcastNumbers(const std::array<Float, Count>& values)
+        {
+            return allEqual(values) ? number(values.front()) : numbers(values);
+        }
+
+        // #rrggbb where each channel is an 8-bit step
+        std::optional<std::string> hex(const Vector3& values)
+        {
+            std::string text = "#";
+            for (const auto value : values)
+            {
+                const auto step = std::round(value * Float{255.f});
+                if (step < Zero<Float>() || step > Float{255.f} || static_cast<Float>(step) / Float{255.f} != value)
+                {
+                    return std::nullopt;
+                }
+                constexpr std::string_view Digits = "0123456789abcdef";
+                const auto byte = static_cast<unsigned>(step);
+                text += Digits[byte >> 4u];
+                text += Digits[byte & 0xfu];
+            }
+            return text;
+        }
+
+        json::value color(const Color& color)
+        {
+            json::object object;
+            switch (color.space)
+            {
+            case ColorSpace::SRGB:
+                if (const auto encoded = hex(color.values))
+                {
+                    object["srgb"] = text(*encoded);
+                }
+                else
+                {
+                    object["srgb"] = numbers(color.values);
+                }
+                break;
+            case ColorSpace::LinearSRGB: object["linear-srgb"] = numbers(color.values);
+                break;
+            case ColorSpace::XYZ: object["xyz"] = numbers(color.values);
+                break;
+            case ColorSpace::XyY: object["xyY"] = numbers(color.values);
+                break;
+            case ColorSpace::HSV: object["hsv"] = numbers(color.values);
+                break;
+            case ColorSpace::Blackbody: object["blackbody"] = number(color.values[0]);
+                break;
+            case ColorSpace::D65:
+            case ColorSpace::IlluminantA: object["illuminant"] = nameOf(Illuminants, color.space);
+                break;
+            }
+            return object;
+        }
+
+        json::value channel(const ChannelModel& channel)
+        {
+            switch (channel.kind)
+            {
+            case ChannelKind::Constant:
+                if (channel.color.space == ColorSpace::LinearSRGB && allEqual(channel.color.values))
+                {
+                    return number(channel.color.values[0]);
+                }
+                return color(channel.color);
+            case ChannelKind::Texture:
+                {
+                    json::object object;
+                    object["texture"] = text(channel.texture);
+                    if (channel.linear)
+                    {
+                        object["linear"] = true;
+                    }
+                    if (channel.wrap != raytracer::TextureWrap::Repeat)
+                    {
+                        object["wrap"] = nameOf(TextureWraps, channel.wrap);
+                    }
+                    return object;
+                }
+            case ChannelKind::Noise:
+                {
+                    json::object object;
+                    object["noise"] = nameOf(NoiseKinds, channel.noise);
+                    object["octaves"] = channel.octaves;
+                    if (channel.seed != ChannelModel{}.seed)
+                    {
+                        object["seed"] = channel.seed;
+                    }
+                    return object;
+                }
+            case ChannelKind::Normals: return "normals";
+            case ChannelKind::Product:
+                {
+                    json::array factors;
+                    for (const auto& factor : channel.factors)
+                    {
+                        factors.push_back(scenemodel::channel(factor));
+                    }
+                    json::object object;
+                    object["product"] = std::move(factors);
+                    return object;
+                }
+            }
+            return Zero<double>();
+        }
+
+        json::value material(const MaterialModel& material)
+        {
+            json::object object;
+            object["type"] = nameOf(MaterialTypes, material.type);
+            if (material.type != MaterialType::Dielectric)
+            {
+                object["color"] = color(material.color);
+            }
+            if (material.type == MaterialType::Plastic)
+            {
+                object["specular"] = number(material.specular);
+            }
+            if (material.type == MaterialType::Plastic || material.type == MaterialType::Metal
+                || material.type == MaterialType::Dielectric)
+            {
+                object["roughness"] = number(material.roughness);
+            }
+            if (material.type == MaterialType::Dielectric || material.ior != One<Float>())
+            {
+                object["ior"] = number(material.ior);
+            }
+            if (material.type == MaterialType::Dielectric)
+            {
+                object["absorption"] = broadcastNumbers(material.absorption);
+            }
+            json::object channels;
+            for (const auto& [kind, name] : MaterialChannels)
+            {
+                if (const auto& overridden = material.channelOverride(kind))
+                {
+                    channels[name] = channel(*overridden);
+                }
+            }
+            if (!channels.empty())
+            {
+                object["channels"] = std::move(channels);
+            }
+            return object;
+        }
+
+        json::value form(const FormModel& form)
+        {
+            if (form.kind == FormKind::Mesh)
+            {
+                json::object object;
+                object["type"] = "mesh";
+                object["name"] = text(form.mesh);
+                if (form.fit > Zero<Float>())
+                {
+                    object["fit"] = number(form.fit);
+                }
+                return object;
+            }
+            if (form.kind == FormKind::Box && form.boxMapping != raytracer::BoxTextureMapping::PerFace)
+            {
+                json::object object;
+                object["type"] = "box";
+                object["mapping"] = nameOf(BoxMappings, form.boxMapping);
+                return object;
+            }
+            return nameOf(FormKinds, form.kind);
+        }
+
+        json::value placement(const PlacementModel& placement)
+        {
+            const PlacementModel defaults;
+            json::object object;
+            if (placement.scale != defaults.scale)
+            {
+                object["scale"] = broadcastNumbers(placement.scale);
+            }
+            if (placement.rotation != defaults.rotation)
+            {
+                object["rotation"] = numbers(placement.rotation);
+            }
+            if (placement.translation != defaults.translation)
+            {
+                object["translation"] = numbers(placement.translation);
+            }
+            if (placement.anchor != defaults.anchor)
+            {
+                object["anchor"] = nameOf(Anchors, placement.anchor);
+            }
+            return object;
+        }
+
+        json::value textureTransform(const TextureTransformModel& transform)
+        {
+            const TextureTransformModel defaults;
+            json::object object;
+            if (transform.scale != defaults.scale)
+            {
+                object["scale"] = broadcastNumbers(transform.scale);
+            }
+            if (transform.rotation != defaults.rotation)
+            {
+                object["rotation"] = number(transform.rotation);
+            }
+            if (transform.translation != defaults.translation)
+            {
+                object["translation"] = numbers(transform.translation);
+            }
+            return object;
+        }
+
+        json::value sceneObject(const ObjectModel& model)
+        {
+            json::object object;
+            if (!model.name.empty())
+            {
+                object["name"] = text(model.name);
+            }
+            if (!model.description.empty())
+            {
+                object["description"] = text(model.description);
+            }
+            object["form"] = form(model.form);
+            if (auto placed = placement(model.placement); !placed.as_object().empty())
+            {
+                object["placement"] = std::move(placed);
+            }
+            object["material"] = material(model.material);
+            if (auto transform = textureTransform(model.textureTransform); !transform.as_object().empty())
+            {
+                object["textureTransform"] = std::move(transform);
+            }
+            return object;
+        }
+
+        json::value faces(const UInt_32 mask)
+        {
+            if ((mask & LightModel::AllFaces) == LightModel::AllFaces)
+            {
+                return "all";
+            }
+            json::array array;
+            for (auto bit = Zero<ASizeT>(); bit < FaceNames.size(); ++bit)
+            {
+                if ((mask & (1u << bit)) != 0u)
+                {
+                    array.push_back(text(FaceNames[bit]));
+                }
+            }
+            return array;
+        }
+
+        json::value light(const LightModel& light)
+        {
+            json::object object;
+            if (!light.name.empty())
+            {
+                object["name"] = text(light.name);
+            }
+            if (!light.description.empty())
+            {
+                object["description"] = text(light.description);
+            }
+            object["type"] = nameOf(LightTypes, light.type);
+            if (light.type == LightType::Directional)
+            {
+                object["direction"] = numbers(light.direction);
+                if (light.angularRadius != Zero<Float>())
+                {
+                    object["angularRadius"] = number(light.angularRadius);
+                }
+            }
+            else
+            {
+                object["position"] = numbers(light.position);
+            }
+            if (light.type == LightType::Sphere)
+            {
+                object["radius"] = number(light.radius);
+            }
+            if (light.type == LightType::Box)
+            {
+                object["size"] = numbers(light.size);
+                if (light.rotation != Vector3{})
+                {
+                    object["rotation"] = numbers(light.rotation);
+                }
+                if ((light.emittingFaces & LightModel::AllFaces) != LightModel::AllFaces)
+                {
+                    object["faces"] = faces(light.emittingFaces);
+                }
+            }
+            object["color"] = color(light.color);
+            object["brightness"] = number(light.brightness);
+            return object;
+        }
+
+        json::value background(const BackgroundModel& background)
+        {
+            json::object object;
+            if (background.kind == BackgroundKind::Color)
+            {
+                object["color"] = color(background.color);
+                return object;
+            }
+            json::object environment;
+            environment["texture"] = text(background.texture);
+            environment["projection"] = nameOf(Projections, background.projection);
+            if (background.horizonRadius != BackgroundModel{}.horizonRadius)
+            {
+                environment["horizonRadius"] = number(background.horizonRadius);
+            }
+            object["environment"] = std::move(environment);
+            return object;
+        }
+
+        // ---- printing
+
+        void appendNumber(std::string& text, const double value)
+        {
+            std::array<char, 64> buffer{};
+            const auto [end, error] = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
+            text.append(buffer.data(), end);
+        }
+
+        // The value on one line, with a space after commas and colons
+        void appendCompact(std::string& text, const json::value& value)
+        {
+            switch (value.kind())
+            {
+            case json::kind::object:
+                {
+                    text += '{';
+                    auto first = true;
+                    for (const auto& member : value.get_object())
+                    {
+                        text += first ? "" : ", ";
+                        first = false;
+                        text += json::serialize(json::string{member.key()});
+                        text += ": ";
+                        appendCompact(text, member.value());
+                    }
+                    text += '}';
+                    break;
+                }
+            case json::kind::array:
+                {
+                    text += '[';
+                    auto first = true;
+                    for (const auto& element : value.get_array())
+                    {
+                        text += first ? "" : ", ";
+                        first = false;
+                        appendCompact(text, element);
+                    }
+                    text += ']';
+                    break;
+                }
+            case json::kind::double_: appendNumber(text, value.get_double());
+                break;
+            default: text += json::serialize(value);
+                break;
+            }
+        }
+
+        constexpr ASizeT LineWidth = 120;
+        constexpr ASizeT IndentWidth = 2;
+
+        // The value starting at the column: on one line where it fits, otherwise its members or elements one per line
+        void appendPretty(std::string& text, const json::value& value, const ASizeT indent, const ASizeT column)
+        {
+            std::string compact;
+            appendCompact(compact, value);
+            const auto container = value.is_object() || value.is_array();
+            if (!container || column + compact.size() + 1 <= LineWidth)
+            {
+                text += compact;
+                return;
+            }
+            const std::string inner(indent + IndentWidth, ' ');
+            if (value.is_object())
+            {
+                text += "{\n";
+                auto first = true;
+                for (const auto& member : value.get_object())
+                {
+                    text += first ? "" : ",\n";
+                    first = false;
+                    const auto key = json::serialize(json::string{member.key()});
+                    text += inner + key + ": ";
+                    appendPretty(text, member.value(), indent + IndentWidth, inner.size() + key.size() + 2);
+                }
+                text += "\n" + std::string(indent, ' ') + "}";
+                return;
+            }
+            text += "[\n";
+            auto first = true;
+            for (const auto& element : value.get_array())
+            {
+                text += first ? "" : ",\n";
+                first = false;
+                text += inner;
+                appendPretty(text, element, indent + IndentWidth, inner.size());
+            }
+            text += "\n" + std::string(indent, ' ') + "]";
+        }
+    }
+
+    std::expected<SceneModel, std::string> readSceneJson(const std::string_view text)
+    {
+        json::parse_options options;
+        options.allow_comments = true;
+        options.allow_trailing_commas = true;
+        options.numbers = json::number_precision::precise;
+        boost::system::error_code error;
+        const auto parsed = json::parse(json::string_view{text.data(), text.size()}, error, {}, options);
+        if (error)
+        {
+            return std::unexpected("not valid JSON: " + error.message());
+        }
+        Reader reader;
+        auto scene = reader.scene(parsed);
+        if (!reader.ok())
+        {
+            return std::unexpected(reader.error);
+        }
+        return scene;
+    }
+
+    std::string writeSceneJson(const SceneModel& model)
+    {
+        json::object object;
+        object["$schema"] = "scene.schema.json";
+        object["name"] = text(model.name);
+        if (!model.description.empty())
+        {
+            object["description"] = text(model.description);
+        }
+        object["background"] = background(model.background);
+        json::object ambient;
+        ambient["color"] = color(model.ambient.color);
+        ambient["brightness"] = number(model.ambient.brightness);
+        object["ambient"] = std::move(ambient);
+        json::array lights;
+        for (const auto& lightModel : model.lights)
+        {
+            lights.push_back(light(lightModel));
+        }
+        object["lights"] = std::move(lights);
+        json::array objects;
+        for (const auto& objectModel : model.objects)
+        {
+            objects.push_back(sceneObject(objectModel));
+        }
+        object["objects"] = std::move(objects);
+
+        std::string text;
+        appendPretty(text, object, 0, 0);
+        text += '\n';
+        return text;
+    }
+}

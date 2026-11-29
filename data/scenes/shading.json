@@ -1,0 +1,150 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Shading",
+  "description": "The shader classes and texture transforms (ESO's Paranal night sky as all-sky fisheye, sRGB vs. linear texture, normals as colors, tinted texture, checker times marble), lit by a point key light (hard shadows), a rectangular softbox opposite it (soft shadows), a sphere light on the floor and a fill light",
+  "background": {
+    "environment": {
+      "texture": "env_eso_bright_night_at_paranal",
+      "projection": "all-sky-fisheye",
+      "horizonRadius": 0.43
+    }
+  },
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0},
+  "lights": [
+    {
+      "name": "key",
+      "description": "From the upper left, falling off as the inverse square (0.81 at the middle of the scene, 5.7 away): hard shadows and a small round highlight",
+      "type": "point",
+      "position": [-2.5, 3, 3],
+      "color": {"blackbody": 6000},
+      "brightness": 7.14
+    },
+    {
+      "name": "softbox",
+      "description": "2.4 x 1.6 from the upper right, about 6000 K, whose front face (its local -y) turns towards the step: soft shadows, and its rectangle in the mirror sphere and the highlights next to the key's",
+      "type": "box",
+      "position": [1.8, 2.2, 2],
+      "size": [2.4, 0.04, 1.6],
+      "rotation": [49.2, 33.7, 0],
+      "faces": ["-y"],
+      "color": {"linear-srgb": [1.087, 0.979, 0.952]},
+      "brightness": 0.6528131
+    },
+    {
+      "name": "sphere light",
+      "description": "Warm white on the floor in front of the cubes (about 4000 K): its glowing sphere, a warm pool on the floor and soft shadows behind the cubes",
+      "type": "sphere",
+      "position": [0.62, -0.88, 0.3],
+      "radius": 0.12,
+      "color": {"linear-srgb": [1.406, 0.927, 0.532]},
+      "brightness": 0.1538679
+    },
+    {
+      "name": "fill",
+      "description": "From the right, falling off as the inverse square (0.16 at the middle of the scene, 4.7 away)",
+      "type": "point",
+      "position": [3, 1, 2.5],
+      "color": {"illuminant": "D65"},
+      "brightness": 0.935
+    }
+  ],
+  "objects": [
+    {
+      "name": "floor, transformed checker",
+      "form": "plane",
+      "placement": {"rotation": [-90, 0, 0], "translation": [0, -1, 0]},
+      "material": {
+        "type": "matte",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "channels": {"diffusion": {"texture": "checker"}}
+      },
+      "textureTransform": {"scale": 0.5, "rotation": 30, "translation": [0.1, 0.2]}
+    },
+    {
+      "name": "step",
+      "form": "box",
+      "placement": {"scale": [1.4, 0.275, 0.35], "translation": [0, -0.725, -1.2]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "earth, sRGB",
+      "description": "The map spans the sphere once: its rows end at the poles",
+      "form": "sphere",
+      "placement": {"scale": 0.25, "translation": [-0.96, -0.2, -1.2]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.3,
+        "channels": {"diffusion": {"texture": "earth_ice_free", "wrap": "clamp-v"}}
+      }
+    },
+    {
+      "name": "earth, linear",
+      "form": "sphere",
+      "placement": {"scale": 0.25, "translation": [-0.32, -0.2, -1.2]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.3,
+        "channels": {"diffusion": {"texture": "earth_ice_free", "linear": true, "wrap": "clamp-v"}}
+      }
+    },
+    {
+      "name": "mirror sphere",
+      "form": "sphere",
+      "placement": {"scale": 0.25, "translation": [0.32, -0.2, -1.2]},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.95, 0.95]}, "roughness": 0.05}
+    },
+    {
+      "name": "teapot, normals as colors",
+      "form": {"type": "mesh", "name": "teapot", "fit": 0.6},
+      "placement": {"rotation": [0, -30, 0], "translation": [0.96, -0.28, -1.2]},
+      "material": {"type": "emissive", "color": {"linear-srgb": [0, 0, 0]}, "channels": {"emittance": "normals"}}
+    },
+    {
+      "name": "constant color",
+      "form": "sphere",
+      "placement": {"scale": 0.25, "translation": [-0.96, -0.75, -0.2]},
+      "material": {"type": "plastic", "color": {"linear-srgb": [0.7, 0.15, 0.1]}, "specular": 0.04, "roughness": 0.3}
+    },
+    {
+      "name": "marble times blue",
+      "form": "box",
+      "placement": {"scale": 0.2, "rotation": [0, 25, 0], "translation": [-0.32, -0.8, -0.2]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.3,
+        "channels": {"diffusion": {"product": [{"texture": "marble"}, {"linear-srgb": [0.4, 0.6, 1]}]}}
+      }
+    },
+    {
+      "name": "checker times marble",
+      "form": "box",
+      "placement": {"scale": 0.2, "rotation": [0, -25, 0], "translation": [0.32, -0.8, -0.2]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.3,
+        "channels": {"diffusion": {"product": [{"texture": "checker"}, {"texture": "marble"}]}}
+      }
+    },
+    {
+      "name": "box, transformed checker",
+      "form": "box",
+      "placement": {"scale": 0.2, "rotation": [0, 40, 0], "translation": [0.96, -0.8, -0.2]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.3,
+        "channels": {"diffusion": {"texture": "checker"}}
+      },
+      "textureTransform": {"scale": 2, "rotation": 45, "translation": [0.25, 0]}
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SceneExplorer.h"
 #include "WindowsRaytracerUI.h"
 
 #include <GL/glew.h>
@@ -35,6 +36,8 @@ namespace raytracerui
 
         bool showLog{false};
 
+        bool showExplorer{false};
+
         int balancerIndex{1};
 
         int sceneBalancerThreshold{25};
@@ -43,11 +46,9 @@ namespace raytracerui
 
         int meshBalancerThreshold{5};
 
-        int sceneIndex{0};
-
         Scene* scene{};
 
-        Resources* resources{};
+        SceneExplorer explorer;
 
     protected:
         void reshape(const Size2& newSize) override;
@@ -69,13 +70,10 @@ namespace raytracerui
         // A hidden window shows nothing (--exit-after-render)
         OpenGLWindowsRaytracerUI(
             Raytracer& raytracer, const RaytraceParameters& parameters, const Size2& fastPreviewSize,
-            Scene& scene, Resources& resources, bool hidden
+            Scene& scene, SceneSession& session, bool hidden
         );
 
         ~OpenGLWindowsRaytracerUI() override;
-
-        // Selects the entry of the scene dropdown that matches the scene set up before the UI starts.
-        void setSceneIndex(int index);
 
         void notifyUpdate(const RaytraceConfiguration& configuration) override;
     };

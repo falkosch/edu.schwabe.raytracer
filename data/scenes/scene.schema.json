@@ -1,0 +1,323 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "scene.schema.json",
+  "title": "Raytracer scene",
+  "description": "A scene of the raytracer as the scene explorer (F5) shows it: lights, objects, background and ambient light. The scene files allow comments and trailing commas; the explorer's Save writes them without, values left out where they are the defaults.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {"type": "string"},
+    "name": {"type": "string", "description": "What the explorer shows"},
+    "description": {"type": "string", "description": "A note on the scene (the explorer's tooltip)"},
+    "background": {"$ref": "#/$defs/background"},
+    "ambient": {"$ref": "#/$defs/ambient"},
+    "lights": {"type": "array", "items": {"$ref": "#/$defs/light"}},
+    "objects": {"type": "array", "items": {"$ref": "#/$defs/object"}}
+  },
+  "$defs": {
+    "vector3": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+    "vector2": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "color": {
+      "description": "A colour as picked, in one space. A light takes only its chromaticity (its brightness sets the amount); the spectral spaces (blackbody, illuminant) keep their spectrum for lights and stand for luminance 1 elsewhere.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["srgb"],
+          "properties": {
+            "srgb": {
+              "description": "Display-encoded sRGB: #rrggbb, or three values from 0 to 1",
+              "oneOf": [{"type": "string", "pattern": "^#?[0-9a-fA-F]{6}$"}, {"$ref": "#/$defs/vector3"}]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["linear-srgb"],
+          "properties": {"linear-srgb": {"$ref": "#/$defs/vector3", "description": "Scene-linear sRGB (Rec. 709, D65)"}}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["xyz"],
+          "properties": {"xyz": {"$ref": "#/$defs/vector3", "description": "CIE 1931 XYZ"}}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["xyY"],
+          "properties": {"xyY": {"$ref": "#/$defs/vector3", "description": "CIE xy chromaticity and luminance Y"}}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["hsv"],
+          "properties": {
+            "hsv": {"$ref": "#/$defs/vector3", "description": "Hue in degrees, saturation 0 to 1, value of linear sRGB"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["blackbody"],
+          "properties": {
+            "blackbody": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "A Planck radiator of this temperature in Kelvin (clamped to 1000 to 40000)"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["illuminant"],
+          "properties": {"illuminant": {"enum": ["D65", "A"], "description": "CIE standard illuminant D65 or A"}}
+        }
+      ]
+    },
+    "background": {
+      "description": "What rays that leave the scene see: one colour (a radiance, not normalized) or an environment image",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["color"],
+          "properties": {"color": {"$ref": "#/$defs/color"}}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["environment"],
+          "properties": {
+            "environment": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["texture"],
+              "properties": {
+                "texture": {"type": "string", "description": "An image of data/textures, without .ppm"},
+                "projection": {
+                  "enum": ["fisheye-dome", "mirror-ball", "angular-map", "latitude-longitude", "all-sky-fisheye"],
+                  "default": "fisheye-dome"
+                },
+                "horizonRadius": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "default": 0.5,
+                  "description": "all-sky-fisheye: where the horizon lies in the image (half its width is 0.5)"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ambient": {
+      "description": "Light from everywhere, the stand-in for the light other surfaces reflect where no diffuse rays gather it: it lights a white surface to its brightness",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "color": {"$ref": "#/$defs/color"},
+        "brightness": {"type": "number", "minimum": 0, "default": 0}
+      }
+    },
+    "light": {
+      "description": "A light. Its brightness is how bright it lights a white surface: a point or sphere light of brightness 1 lights a white surface facing it at the distance 1 to white, falling off with the square of the distance; a directional light lights a white surface facing it to its brightness everywhere; a box light emits the light of a point light of its brightness, spread over its glowing faces. Resizing a sphere or box light keeps the light it gives.",
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "name": {"type": "string"},
+        "description": {"type": "string"},
+        "type": {"enum": ["point", "sphere", "box", "directional"]},
+        "color": {"$ref": "#/$defs/color"},
+        "brightness": {"type": "number", "minimum": 0, "default": 1}
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "name": true, "description": true, "color": true, "brightness": true,
+            "type": {"const": "point"},
+            "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]}
+          },
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "name": true, "description": true, "color": true, "brightness": true,
+            "type": {"const": "sphere"},
+            "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]},
+            "radius": {"type": "number", "exclusiveMinimum": 0, "default": 0.1}
+          },
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "name": true, "description": true, "color": true, "brightness": true,
+            "type": {"const": "box"},
+            "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]},
+            "size": {
+              "description": "The full size along its axes, or one number for all; 0 along one axis for a rectangle glowing from both sides",
+              "oneOf": [{"type": "number", "minimum": 0}, {"$ref": "#/$defs/vector3"}],
+              "default": [1, 1, 1]
+            },
+            "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z, as objects rotate", "default": [0, 0, 0]},
+            "faces": {
+              "description": "The faces that glow",
+              "oneOf": [
+                {"const": "all"},
+                {"type": "array", "items": {"enum": ["-x", "+x", "-y", "+y", "-z", "+z"]}, "uniqueItems": true}
+              ],
+              "default": "all"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "name": true, "description": true, "color": true, "brightness": true,
+            "type": {"const": "directional"},
+            "direction": {"$ref": "#/$defs/vector3", "description": "Towards the light, any length", "default": [0, 1, 0]},
+            "angularRadius": {"type": "number", "minimum": 0, "default": 0, "description": "Degrees; 0 for hard shadows"}
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "object": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["form"],
+      "properties": {
+        "name": {"type": "string"},
+        "description": {"type": "string"},
+        "form": {"$ref": "#/$defs/form"},
+        "placement": {"$ref": "#/$defs/placement"},
+        "material": {"$ref": "#/$defs/material"},
+        "textureTransform": {"$ref": "#/$defs/textureTransform"}
+      }
+    },
+    "form": {
+      "description": "The unit sphere, the box from -1 to 1, the plane z = 0 facing +z, or a mesh of data/meshes",
+      "oneOf": [
+        {"enum": ["sphere", "box", "plane"]},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {"type": {"enum": ["sphere", "plane"]}}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "box"},
+            "mapping": {"enum": ["per-face", "spherical"], "default": "per-face", "description": "How its faces map textures"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "name"],
+          "properties": {
+            "type": {"const": "mesh"},
+            "name": {"type": "string", "description": "The file in data/meshes, without .off"},
+            "fit": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "The size its largest extent is scaled to, before the placement's scale"
+            }
+          }
+        }
+      ]
+    },
+    "placement": {
+      "description": "Applied in this order: scale, rotation, translation",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scale": {"oneOf": [{"type": "number"}, {"$ref": "#/$defs/vector3"}], "default": 1},
+        "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z", "default": [0, 0, 0]},
+        "translation": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]},
+        "anchor": {
+          "enum": ["center", "bottom"],
+          "default": "center",
+          "description": "What the translation places: the form's center, or the middle of its bottom (to stand it on a floor)"
+        }
+      }
+    },
+    "textureTransform": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scale": {"oneOf": [{"type": "number"}, {"$ref": "#/$defs/vector2"}], "default": 1},
+        "rotation": {"type": "number", "description": "Degrees", "default": 0},
+        "translation": {"$ref": "#/$defs/vector2", "default": [0, 0]}
+      }
+    },
+    "material": {
+      "description": "The type sets the channels from the parameters that apply to it; channels can override them. matte: diffuse colour. plastic: diffuse colour under a clear coat of the specular F0 and the roughness. metal: the colour as F0. dielectric: refracting by the ior, absorbing along the absorption lengths. emissive: glowing in the colour.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {"enum": ["matte", "plastic", "metal", "dielectric", "emissive"], "default": "matte"},
+        "color": {"$ref": "#/$defs/color"},
+        "specular": {"type": "number", "minimum": 0, "default": 0.04},
+        "roughness": {"type": "number", "minimum": 0, "default": 0.2},
+        "ior": {"type": "number", "exclusiveMinimum": 0, "description": "1.5 for dielectrics, 1 for the others by default"},
+        "absorption": {
+          "description": "Absorption lengths per linear sRGB channel, or one number for all",
+          "oneOf": [{"type": "number", "minimum": 0}, {"$ref": "#/$defs/vector3"}],
+          "default": 10
+        },
+        "channels": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "diffusion": {"$ref": "#/$defs/channel"},
+            "reflectance": {"$ref": "#/$defs/channel"},
+            "specular": {"$ref": "#/$defs/channel"},
+            "roughness": {"$ref": "#/$defs/channel"},
+            "transmittance": {"$ref": "#/$defs/channel"},
+            "emittance": {"$ref": "#/$defs/channel"}
+          }
+        }
+      }
+    },
+    "channel": {
+      "description": "A material channel's values: a number (a grey), a colour, the surface normals, a texture, noise or a product",
+      "oneOf": [
+        {"type": "number"},
+        {"const": "normals"},
+        {"$ref": "#/$defs/color"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["texture"],
+          "properties": {
+            "texture": {"type": "string", "description": "An image of data/textures, without .ppm"},
+            "linear": {"type": "boolean", "default": false, "description": "Not decoded from sRGB"},
+            "wrap": {"enum": ["repeat", "clamp-v", "clamp"], "default": "repeat"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["noise"],
+          "properties": {
+            "noise": {"enum": ["perlin", "simplex"]},
+            "octaves": {"type": "integer", "minimum": 1, "maximum": 8, "default": 4},
+            "seed": {"type": "integer", "minimum": 0, "default": 42}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["product"],
+          "properties": {"product": {"type": "array", "items": {"$ref": "#/$defs/channel"}}}
+        }
+      ]
+    }
+  }
+}

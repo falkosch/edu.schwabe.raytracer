@@ -1,0 +1,104 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Lighting",
+  "description": "Every emitter kind as light pools on a wall, RGB lights with colored shadows, an orange sphere light with soft shadows, a cyan light bar (a box light glowing on all faces)",
+  "background": {"color": {"linear-srgb": [0, 0, 0]}},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0},
+  "lights": [
+    {
+      "name": "1900 K pool",
+      "type": "point",
+      "position": [-1.2, 0.55, -1.35],
+      "color": {"blackbody": 1900},
+      "brightness": 0.0102
+    },
+    {
+      "name": "illuminant A pool",
+      "type": "point",
+      "position": [-0.6, 0.55, -1.35],
+      "color": {"illuminant": "A"},
+      "brightness": 0.0102
+    },
+    {
+      "name": "4000 K pool",
+      "type": "point",
+      "position": [0, 0.55, -1.35],
+      "color": {"blackbody": 4000},
+      "brightness": 0.0102
+    },
+    {
+      "name": "D65 pool",
+      "type": "point",
+      "position": [0.6, 0.55, -1.35],
+      "color": {"illuminant": "D65"},
+      "brightness": 0.0102
+    },
+    {
+      "name": "10000 K pool",
+      "type": "point",
+      "position": [1.2, 0.55, -1.35],
+      "color": {"blackbody": 10000},
+      "brightness": 0.0102
+    },
+    {
+      "name": "red",
+      "type": "point",
+      "position": [-0.8, -0.45, 0.2],
+      "color": {"linear-srgb": [1, 0, 0]},
+      "brightness": 0.03253895
+    },
+    {
+      "name": "green",
+      "type": "point",
+      "position": [0, -0.1, 0.4],
+      "color": {"linear-srgb": [0, 1, 0]},
+      "brightness": 0.1094183
+    },
+    {
+      "name": "blue",
+      "type": "point",
+      "position": [0.8, -0.45, 0.2],
+      "color": {"linear-srgb": [0, 0, 1]},
+      "brightness": 0.01104278
+    },
+    {
+      "name": "cyan light bar",
+      "description": "Leaning in the back on the left, glowing on all faces: a pool on the wall and cyan on the sphere. Its box casts thin shadows of the colored lights on the wall right behind it; further to the front it would shade the scene from them.",
+      "type": "box",
+      "position": [-1, -0.68, -0.9],
+      "size": [0.05, 0.6, 0.05],
+      "rotation": [0, 0, -15],
+      "color": {"linear-srgb": [0.45, 3.3, 7.5]},
+      "brightness": 0.07960828
+    },
+    {
+      "name": "orange sphere light",
+      "description": "On the floor: its glowing sphere, and soft shadows",
+      "type": "sphere",
+      "position": [0.95, -0.88, 0.2],
+      "radius": 0.12,
+      "color": {"linear-srgb": [3, 1, 0.12]},
+      "brightness": 0.05236665
+    }
+  ],
+  "objects": [
+    {
+      "name": "floor",
+      "form": "plane",
+      "placement": {"rotation": [-90, 0, 0], "translation": [0, -1, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "back wall",
+      "form": "plane",
+      "placement": {"translation": [0, 0, -1.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "white sphere",
+      "form": "sphere",
+      "placement": {"scale": 0.3, "translation": [0, -0.7, -0.6]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    }
+  ]
+}

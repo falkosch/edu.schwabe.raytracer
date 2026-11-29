@@ -4,19 +4,14 @@ set(SOURCES
         src/MessageLoopBasedUI.cpp
         src/OpenGLWindowsRaytracerUI.cpp
         src/RaytracerUI.cpp
+        src/SceneExplorer.cpp
+        src/SceneSession.cpp
         src/WindowsRaytracerUI.cpp
+        src/color_picker.cpp
         src/main.cpp
-        src/tests/CornellBoxScene.cpp
-        src/tests/FormsScene.cpp
-        src/tests/LightingScene.cpp
-        src/tests/MaterialsScene.cpp
-        src/tests/MeshesScene.cpp
         src/tests/SceneCatalog.cpp
-        src/tests/SceneMaterial.cpp
-        src/tests/SceneObjects.cpp
-        src/tests/ShadingScene.cpp
-        src/tests/ShowcaseScene.cpp
-        src/tests/TestResources.cpp
+        src/tests/meshes_scene.cpp
+        src/tests/procedural_scene.cpp
 )
 
 set(HEADERS
@@ -27,21 +22,16 @@ set(HEADERS
         include/MouseButtons.h
         include/OpenGLWindowsRaytracerUI.h
         include/RaytracerUI.h
+        include/SceneExplorer.h
+        include/SceneSelection.h
+        include/SceneSession.h
+        include/SelectionKind.h
         include/WindowsRaytracerUI.h
-        include/tests/CornellBoxScene.h
-        include/tests/FormsScene.h
-        include/tests/LightingScene.h
-        include/tests/MaterialsScene.h
-        include/tests/MeshesScene.h
-        include/tests/Placement.h
-        include/tests/ProceduralScene.h
+        include/color_picker.h
         include/tests/SceneCatalog.h
         include/tests/SceneEntry.h
-        include/tests/SceneMaterial.h
-        include/tests/SceneObjects.h
-        include/tests/ShadingScene.h
-        include/tests/ShowcaseScene.h
-        include/tests/TestResources.h
+        include/tests/meshes_scene.h
+        include/tests/procedural_scene.h
         src/stdafx.h
 )
 
@@ -50,7 +40,7 @@ copy_openmp_runtime(${PROJECT_NAME})
 
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX "Files" REGULAR_EXPRESSION ".+\\.(h|cpp)")
 
-add_dependencies(${PROJECT_NAME} raytracing)
+add_dependencies(${PROJECT_NAME} raytracing scenemodel)
 
 find_package(GLEW REQUIRED)
 find_package(imgui CONFIG REQUIRED)
@@ -58,6 +48,7 @@ find_package(imgui CONFIG REQUIRED)
 target_link_libraries(${PROJECT_NAME}
         PUBLIC
         raytracing
+        scenemodel
         gdi32
         opengl32
         glu32

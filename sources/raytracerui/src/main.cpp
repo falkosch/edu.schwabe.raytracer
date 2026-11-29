@@ -91,7 +91,8 @@ const Float VISIBILITY_CUTOFF = reciprocal(512.0f);
 // n => (n+1)x(n+1) image-pixels/packet
 constexpr ASizeT RAY_PACKET_SIZE = 15;
 
-// Command-line options: --scene=<id> picks the start scene (ids in tests/SceneCatalog.cpp), --exposure=<stops> scales
+// Command-line options: --scene=<id> picks the start scene (ids in tests/SceneCatalog.cpp; or a scene file, a path
+// ending in .json), --exposure=<stops> scales
 // the displayed image by 2^stops, --max-trace-depth=<n>, --glossy-samples=<n>, --sphere-light-samples=<n>,
 // --diffuse-samples=<n>, --many-light-samples=<n> and --super-sampling=<n> replace MAX_TRACE_DEPTH, GLOSSY_SAMPLES,
 // SPHERE_LIGHT_SAMPLES, DIFFUSE_SAMPLES, MANY_LIGHT_SAMPLES and SUPER_SAMPLING_FACTOR,
@@ -153,18 +154,15 @@ namespace raytracerui
     }
 
     LRESULT runRaytracerUI(
-        const ASizeT sceneIndex, const Float exposure, const RaytraceBaseParameters& tracing,
-        const ASizeT superSampling, const bool fullRender, const bool fullRenderDenoise, const bool exitAfterRender
+        const ASizeT sceneIndex, const std::string& sceneFile, const Float exposure,
+        const RaytraceBaseParameters& tracing, const ASizeT superSampling, const bool fullRender,
+        const bool fullRenderDenoise, const bool exitAfterRender
     )
     {
         Resources resources{};
         Scene scene{
             std::make_unique<WideKDTreeTraverser<SceneIntersection>>(), std::make_unique<BruteForceSAHKDTreeBalancer>()
         };
-
-        sceneCatalog()[sceneIndex].setup(scene, resources);
-
-        scene.buildSceneGraph();
 
         Camera camera{};
         camera.setProjection(PERSPECTIVE_FOV, PERSPECTIVE_Z_PLANE_EXTENDS, PERSPECTIVE_Z_PLANES);
@@ -196,10 +194,19 @@ namespace raytracerui
 
         Raytracer raytracer{};
 
+        // the start scene, compiled before the first render
+        SceneSession session{raytracer, scene, resources};
+        const auto opened = sceneFile.empty()
+                                ? session.open(sceneCatalog()[sceneIndex], static_cast<int>(sceneIndex), true)
+                                : session.openFile(sceneFile, true);
+        if (!opened)
+        {
+            return LRESULT{2};
+        }
+
         // a render that exits shows no window
         auto ui = std::make_unique<
-            OpenGLWindowsRaytracerUI>(raytracer, parameters, FAST_PREVIEW_SIZE, scene, resources, exitAfterRender);
-        ui->setSceneIndex(static_cast<int>(sceneIndex));
+            OpenGLWindowsRaytracerUI>(raytracer, parameters, FAST_PREVIEW_SIZE, scene, session, exitAfterRender);
         ui->setExposure(exposure);
         ui->setFullRenderSuperSamplingFactor(FULL_RENDER_SUPER_SAMPLING_FACTOR);
         ui->setFullRenderDenoise(fullRenderDenoise);
@@ -241,6 +248,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     Log.info([path] { return "Working directory: " + path; });
 
     auto sceneIndex = Zero<ASizeT>();
+    std::string sceneFile;
     auto exposure = Zero<Float>();
     // the options for the ray tracing, the rest of the parameters is set up in runRaytracerUI
     RaytraceBaseParameters tracing{};
@@ -268,6 +276,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
             if (const auto found = raytracerui::findScene(id))
             {
                 sceneIndex = *found;
+            }
+            else if (id.ends_with(".json"))
+            {
+                sceneFile = id;
             }
             else
             {
@@ -355,7 +367,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
             Log.warn([argument] { return "Ignoring unknown argument '" + argument + "'"; });
         }
     }
-    Log.info([sceneIndex] { return std::string{"Scene: "} + raytracerui::sceneCatalog()[sceneIndex].label; });
+    Log.info([sceneIndex, sceneFile]
+    {
+        return std::string{"Scene: "} + (sceneFile.empty() ? raytracerui::sceneCatalog()[sceneIndex].label : sceneFile);
+    });
     if (exitAfterRender)
     {
         raytracerui::reportFailuresWithoutDialogs();
@@ -363,7 +378,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
 
     const auto result = static_cast<int>(
         raytracerui::runRaytracerUI(
-            sceneIndex, exposure, tracing, superSampling, fullRender, fullRenderDenoise, exitAfterRender
+            sceneIndex, sceneFile, exposure, tracing, superSampling, fullRender, fullRenderDenoise, exitAfterRender
         )
     );
     logging::Logger::instance().stop();

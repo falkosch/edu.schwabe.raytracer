@@ -6,8 +6,7 @@
 #include "MessageLoopBasedUI.h"
 #include "MouseButtons.h"
 #include "RaytracerUI.h"
-
-#include <memory>
+#include "SceneSession.h"
 
 namespace raytracerui
 {
@@ -27,13 +26,6 @@ namespace raytracerui
         Int2 previousMousePosition;
 
         DragTypes activeDrag;
-
-        // The light drags' offset over the UI's lifetime, and the part of it the worker has moved the last light by
-        // (written by the worker only): enqueued work replaces work still pending, so each drag step's work moves
-        // the light by the rest
-        Float3 lightDragOffset{Zero<Float3>()};
-
-        std::shared_ptr<Float3> appliedLightDragOffset{std::make_shared<Float3>(Zero<Float3>())};
 
         bool movementTimerActive{false};
 
@@ -67,6 +59,9 @@ namespace raytracerui
 
         HWND hWnd;
 
+        // The scene model the drags and the panels edit
+        SceneSession* session;
+
         InteractionMode interactionMode{InteractionMode::Camera};
 
         void triggerRaytracing(bool fastPreview) override;
@@ -84,7 +79,8 @@ namespace raytracerui
     public:
         // A hidden window shows nothing (--exit-after-render: a render for a script)
         WindowsRaytracerUI(
-            Raytracer& raytracer, const RaytraceParameters& parameters, const Size2& fastPreviewSize, bool hidden
+            Raytracer& raytracer, const RaytraceParameters& parameters, const Size2& fastPreviewSize,
+            SceneSession& session, bool hidden
         );
 
         ~WindowsRaytracerUI() override;

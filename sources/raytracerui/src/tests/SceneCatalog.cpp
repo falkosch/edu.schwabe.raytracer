@@ -1,14 +1,8 @@
 #include "tests/SceneCatalog.h"
 #include "../stdafx.h"
 
-#include "tests/CornellBoxScene.h"
-#include "tests/FormsScene.h"
-#include "tests/LightingScene.h"
-#include "tests/MaterialsScene.h"
-#include "tests/MeshesScene.h"
-#include "tests/ProceduralScene.h"
-#include "tests/ShadingScene.h"
-#include "tests/ShowcaseScene.h"
+#include "tests/meshes_scene.h"
+#include "tests/procedural_scene.h"
 
 #include <array>
 
@@ -17,14 +11,14 @@ namespace raytracerui
     namespace
     {
         constexpr std::array scenes{
-            SceneEntry{"cornell-box", "Cornell Box", &CornellBoxScene::setup},
-            SceneEntry{"procedural", "Procedural", &ProceduralScene<>::setup},
-            SceneEntry{"forms", "Forms", &FormsScene::setup},
-            SceneEntry{"lighting", "Lighting", &LightingScene::setup},
-            SceneEntry{"shading", "Shading", &ShadingScene::setup},
-            SceneEntry{"materials", "Materials & Noise", &MaterialsScene::setup},
-            SceneEntry{"meshes", "Meshes", &MeshesScene::setup},
-            SceneEntry{"showcase", "Showcase", &ShowcaseScene::setup},
+            SceneEntry{"cornell-box", "Cornell Box", "scenes/cornell-box.json", nullptr},
+            SceneEntry{"procedural", "Procedural", nullptr, &proceduralScene},
+            SceneEntry{"forms", "Forms", "scenes/forms.json", nullptr},
+            SceneEntry{"lighting", "Lighting", "scenes/lighting.json", nullptr},
+            SceneEntry{"shading", "Shading", "scenes/shading.json", nullptr},
+            SceneEntry{"materials", "Materials & Noise", "scenes/materials.json", nullptr},
+            SceneEntry{"meshes", "Meshes", nullptr, &meshesScene},
+            SceneEntry{"showcase", "Showcase", "scenes/showcase.json", nullptr},
         };
     }
 

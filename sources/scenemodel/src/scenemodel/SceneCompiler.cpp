@@ -1,0 +1,499 @@
+#include "scenemodel/SceneCompiler.h"
+#include "../stdafx.h"
+
+#include "scenemodel/color_conversion.h"
+#include "scenemodel/light_compilation.h"
+
+#include <raytracing/common/noise/PerlinNoiseGenerator.h>
+#include <raytracing/common/noise/SimplexNoiseGenerator.h>
+#include <raytracing/shading/shaders/ConcatenatingShader.h>
+#include <raytracing/shading/shaders/IntersectionNormalShader.h>
+#include <raytracing/shading/shaders/NoiseGeneratorMap.h>
+
+#include <logging.h>
+
+#include <functional>
+#include <string>
+
+static const auto Log = logging::scope("Scene");
+
+namespace scenemodel
+{
+    using namespace raytracer;
+
+    namespace
+    {
+        using MaterialShader = ObjectShader::MaterialShader;
+        using MultiplyingMaterialShader = ConcatenatingShader<
+            ObjectShader, FacetIntersection, Float4, std::multiplies<Float4>, MaterialShader, MaterialShader>;
+
+        // The housing of a box light where its faces don't glow: a light grey matte
+        const Float4 HousingDiffusion{0.6f, 0.6f, 0.6f, 0.f};
+
+        Float3 toFloat3(const Vector3& values)
+        {
+            return Float3(values[0], values[1], values[2]);
+        }
+
+        Float4 constantValue(const Color& color)
+        {
+            const auto rgb = toLinearSRGB(color);
+            return Float4(rgb[0], rgb[1], rgb[2], Zero<Float>());
+        }
+
+        Vector3 toVector3(const Float4& values)
+        {
+            return {x(values), y(values), z(values)};
+        }
+
+        std::string objectId(const ObjectModel& model, const ASizeT index)
+        {
+            return model.name.empty() ? "object " + std::to_string(index) : model.name;
+        }
+
+        std::string lightId(const LightModel& light, const ASizeT index)
+        {
+            return light.name.empty() ? "light " + std::to_string(index) : light.name;
+        }
+
+        bool hasEmitter(const LightModel& light)
+        {
+            return light.type == LightType::Sphere || light.type == LightType::Box;
+        }
+
+        // Whether the objects differ in more than their placement (and notes)
+        bool sameObjectStructure(const ObjectModel& a, const ObjectModel& b)
+        {
+            return a.name == b.name && a.form == b.form && a.material == b.material
+                && a.textureTransform == b.textureTransform;
+        }
+
+        bool sameStructure(const SceneModel& a, const SceneModel& b)
+        {
+            if (a.objects.size() != b.objects.size() || a.lights.size() != b.lights.size())
+            {
+                return false;
+            }
+            for (auto index = Zero<ASizeT>(); index < a.objects.size(); ++index)
+            {
+                if (!sameObjectStructure(a.objects[index], b.objects[index]))
+                {
+                    return false;
+                }
+            }
+            for (auto index = Zero<ASizeT>(); index < a.lights.size(); ++index)
+            {
+                if (a.lights[index].type != b.lights[index].type || a.lights[index].name != b.lights[index].name)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // The placement of a light's glowing object: a sphere of its radius or a box of its size and rotation
+        bool sameEmitterPlacement(const LightModel& a, const LightModel& b)
+        {
+            return a.position == b.position && a.radius == b.radius && a.size == b.size && a.rotation == b.rotation;
+        }
+
+        // The thinnest a glowing object gets (half its size): a rectangle light (a zero size) glows from a thin box, as
+        // an object of no thickness has no inverse model matrix
+        constexpr Float MinEmitterExtent = 1e-4f;
+
+        void placeEmitter(SceneObject& emitter, const LightModel& light)
+        {
+            emitter.resetModelMatrix();
+            if (light.type == LightType::Sphere)
+            {
+                const auto radius = std::max(light.radius, MinEmitterExtent);
+                emitter.scale(Float3(radius, radius, radius));
+            }
+            else
+            {
+                emitter.scale(max(toFloat3(light.size) * Float3(Half<Float>()), Float3(MinEmitterExtent)));
+                emitter.rotate(toFloat3(light.rotation));
+            }
+            emitter.translate(toFloat3(light.position));
+        }
+
+        // Places the object as the model says: the mesh fitted to its size, scaled, rotated, translated to its anchor
+        void placeObject(SceneObject& object, const ObjectModel& model)
+        {
+            const auto& placement = model.placement;
+            auto scale = toFloat3(placement.scale);
+            const auto* form = object.getForm();
+            if (model.form.kind == FormKind::Mesh && model.form.fit > Zero<Float>())
+            {
+                scale = scale * Float3(model.form.fit / max3(extents(form->getBounding())));
+            }
+            auto translation = toFloat3(placement.translation);
+            if (placement.anchor == Anchor::Bottom && !form->isInfinite())
+            {
+                // forms are centered on their origin: half their height lifts the bottom to the translation
+                const auto halfHeight = Half<Float>() * y(scale) * y(extents(form->getBounding()));
+                translation = Float3(x(translation), y(translation) + halfHeight, z(translation));
+            }
+            object.resetModelMatrix();
+            object.scale(scale);
+            object.rotate(toFloat3(placement.rotation));
+            object.translate(translation);
+        }
+    }
+
+    SceneCompiler::SceneCompiler(Scene& sceneIn, Resources& resourcesIn) : scene(&sceneIn), resources(&resourcesIn)
+    {
+    }
+
+    SceneCompiler::~SceneCompiler() = default;
+
+    void SceneCompiler::apply(const SceneModel& model)
+    {
+        if (!applied || !sameStructure(*applied, model))
+        {
+            rebuild(model);
+        }
+        else
+        {
+            auto moved = false;
+            for (auto index = Zero<ASizeT>(); index < model.objects.size(); ++index)
+            {
+                if (objects[index] && model.objects[index].placement != applied->objects[index].placement)
+                {
+                    placeObject(*objects[index], model.objects[index]);
+                    moved = true;
+                }
+            }
+            for (auto index = Zero<ASizeT>(); index < model.lights.size(); ++index)
+            {
+                if (model.lights[index] != applied->lights[index])
+                {
+                    moved |= updateLight(index, applied->lights[index], model.lights[index]);
+                }
+            }
+            if (model.ambient != applied->ambient)
+            {
+                scene->setAmbientLight(RGBS(ambientRadiance(model.ambient)));
+            }
+            if (model.background != applied->background)
+            {
+                setBackground(model.background);
+            }
+            if (moved)
+            {
+                scene->buildSceneGraph();
+            }
+        }
+        applied = model;
+        publishInfos();
+    }
+
+    std::vector<CompiledObjectInfo> SceneCompiler::objectInfos() const
+    {
+        std::lock_guard lock(infosMutex);
+        return infos;
+    }
+
+    void SceneCompiler::rebuild(const SceneModel& model)
+    {
+        auto& sceneObjects = scene->getSceneObjects();
+        auto& sceneLights = scene->getLights();
+        sceneObjects.clear();
+        sceneLights.clear();
+        // after the objects that sample them
+        innerShaders.clear();
+        objects.clear();
+        lights.clear();
+        emitters.clear();
+
+        setBackground(model.background);
+        scene->setAmbientLight(RGBS(ambientRadiance(model.ambient)));
+
+        for (auto index = Zero<ASizeT>(); index < model.lights.size(); ++index)
+        {
+            const auto& light = model.lights[index];
+            auto info = std::make_unique<LightInfo>(compileLight(light));
+            SceneObject* emitter = nullptr;
+            if (hasEmitter(light))
+            {
+                auto created = createEmitter(light, *info);
+                emitter = created.get();
+                sceneObjects.push_back(std::move(created));
+            }
+            lights.push_back(info.get());
+            emitters.push_back(emitter);
+            sceneLights.push_back(std::move(info));
+        }
+
+        for (auto index = Zero<ASizeT>(); index < model.objects.size(); ++index)
+        {
+            auto created = createObject(model.objects[index]);
+            if (!created)
+            {
+                objects.push_back(nullptr);
+                continue;
+            }
+            objects.push_back(created.get());
+            sceneObjects.push_back(std::move(created));
+        }
+
+        scene->buildSceneGraph();
+    }
+
+    bool SceneCompiler::updateLight(const ASizeT index, const LightModel& previous, const LightModel& light)
+    {
+        // assigned in place: the emitter keeps pointing at the light
+        *lights[index] = compileLight(light);
+        auto* emitter = emitters[index];
+        if (!emitter)
+        {
+            return false;
+        }
+        setEmitterMaterial(*emitter, light);
+        if (sameEmitterPlacement(previous, light))
+        {
+            return false;
+        }
+        placeEmitter(*emitter, light);
+        return true;
+    }
+
+    std::unique_ptr<SceneObject> SceneCompiler::createObject(const ObjectModel& model)
+    {
+        auto object = std::make_unique<SceneObject>(objectId(model, objects.size()));
+        switch (model.form.kind)
+        {
+        case FormKind::Sphere:
+            object->setForm(std::make_unique<Sphere>());
+            break;
+        case FormKind::Box:
+            object->setForm(std::make_unique<Box>(model.form.boxMapping));
+            break;
+        case FormKind::Plane:
+            object->setForm(std::make_unique<Plane>());
+            break;
+        case FormKind::Mesh:
+            {
+                const auto* mesh = resources->getMesh(model.form.mesh);
+                if (!mesh || mesh->getFaceCount() == Zero<ASizeT>())
+                {
+                    Log.error([name = model.name, mesh = model.form.mesh]
+                    {
+                        return "Object '" + name + "': mesh '" + mesh + "' not found in data/meshes";
+                    });
+                    return nullptr;
+                }
+                object->setForm(mesh);
+                break;
+            }
+        }
+
+        const auto& material = model.material;
+        object->setDiffusionShader(compileChannel(material.effectiveChannel(MaterialChannel::Diffusion)));
+        object->setReflectanceShader(compileChannel(material.effectiveChannel(MaterialChannel::Reflectance)));
+        object->setSpecularShader(compileChannel(material.effectiveChannel(MaterialChannel::Specular)));
+        object->setRoughnessShader(compileChannel(material.effectiveChannel(MaterialChannel::Roughness)));
+        object->setTransmittanceShader(compileChannel(material.effectiveChannel(MaterialChannel::Transmittance)));
+        object->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
+            RefractionIndices::refractionEta(RefractionIndices::Vacuum, material.ior)
+        ));
+        object->setEmittanceShader(compileChannel(material.effectiveChannel(MaterialChannel::Emittance)));
+
+        const auto& texture = model.textureTransform;
+        if (texture != TextureTransformModel{})
+        {
+            object->scaleTexture(Float2(texture.scale[0], texture.scale[1]));
+            object->rotateTexture(texture.rotation);
+            object->translateTexture(Float2(texture.translation[0], texture.translation[1]));
+        }
+
+        placeObject(*object, model);
+        return object;
+    }
+
+    std::unique_ptr<SceneObject> SceneCompiler::createEmitter(const LightModel& light, LightInfo& info)
+    {
+        auto emitter = std::make_unique<SceneObject>(lightId(light, lights.size()));
+        if (light.type == LightType::Sphere)
+        {
+            emitter->setForm(std::make_unique<Sphere>());
+        }
+        else
+        {
+            emitter->setForm(std::make_unique<Box>());
+        }
+        emitter->setReflectanceShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+        emitter->setSpecularShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+        emitter->setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(Float4(1.f, 1.f, 1.f, 0.f)));
+        emitter->setTransmittanceShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+        emitter->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
+            RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Vacuum)
+        ));
+        setEmitterMaterial(*emitter, light);
+        placeEmitter(*emitter, light);
+        emitter->setLightEmitter(&info);
+        return emitter;
+    }
+
+    void SceneCompiler::setEmitterMaterial(SceneObject& emitter, const LightModel& light) const
+    {
+        const auto radiance = emitterRadiance(light);
+        if (light.type == LightType::Box)
+        {
+            // the box glows from the light's emitting faces only; the others are the housing
+            const auto faces = light.emittingFaces & LightModel::AllFaces;
+            emitter.setEmittanceShader(
+                std::make_unique<Resources::BoxFacesMaterialShader>(faces, radiance, Zero<Float4>())
+            );
+            emitter.setDiffusionShader(
+                std::make_unique<Resources::BoxFacesMaterialShader>(faces, Zero<Float4>(), HousingDiffusion)
+            );
+            return;
+        }
+        emitter.setEmittanceShader(std::make_unique<Resources::ConstMaterialShader>(radiance));
+        emitter.setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+    }
+
+    void SceneCompiler::setBackground(const BackgroundModel& background)
+    {
+        if (background.kind == BackgroundKind::Environment)
+        {
+            if (const auto* image = resources->getPPM(background.texture))
+            {
+                scene->setBackgroundShader(
+                    std::make_unique<EnvironmentShader>(*image, background.projection, background.horizonRadius)
+                );
+                return;
+            }
+            Log.error([texture = background.texture]
+            {
+                return "Background: texture '" + texture + "' not found in data/textures";
+            });
+            scene->setBackgroundShader(std::make_unique<RGBBackgroundShader>(RGBS::black()));
+            return;
+        }
+        scene->setBackgroundShader(std::make_unique<RGBBackgroundShader>(RGBS(constantValue(background.color))));
+    }
+
+    std::unique_ptr<const SceneCompiler::MaterialShader> SceneCompiler::compileChannel(const ChannelModel& channel)
+    {
+        switch (channel.kind)
+        {
+        case ChannelKind::Constant: return std::make_unique<Resources::ConstMaterialShader>(constantValue(channel.color));
+
+        case ChannelKind::Texture:
+            {
+                const auto* image = channel.linear ? resources->getLinearPPM(channel.texture)
+                                                   : resources->getPPM(channel.texture);
+                if (!image)
+                {
+                    Log.error([texture = channel.texture]
+                    {
+                        return "Texture '" + texture + "' not found in data/textures, sampling grey instead";
+                    });
+                    return std::make_unique<Resources::ConstMaterialShader>(Float4(0.5f, 0.5f, 0.5f, 0.f));
+                }
+                return std::make_unique<HDRImageShader>(*image, channel.wrap);
+            }
+
+        case ChannelKind::Noise:
+            {
+                const auto& generator = noiseGenerator(channel.noise, channel.seed);
+                switch (std::clamp(channel.octaves, 1, 8))
+                {
+                case 1: return std::make_unique<NoiseGeneratorMap<1>>(generator);
+                case 2: return std::make_unique<NoiseGeneratorMap<2>>(generator);
+                case 3: return std::make_unique<NoiseGeneratorMap<3>>(generator);
+                case 4: return std::make_unique<NoiseGeneratorMap<4>>(generator);
+                case 5: return std::make_unique<NoiseGeneratorMap<5>>(generator);
+                case 6: return std::make_unique<NoiseGeneratorMap<6>>(generator);
+                case 7: return std::make_unique<NoiseGeneratorMap<7>>(generator);
+                default: return std::make_unique<NoiseGeneratorMap<8>>(generator);
+                }
+            }
+
+        case ChannelKind::Normals: return std::make_unique<IntersectionNormalShader>();
+
+        case ChannelKind::Product:
+            {
+                // the constant factors multiply into one, the others multiply pairwise; the inner shaders live here
+                auto constant = Float4(1.f, 1.f, 1.f, 0.f);
+                auto hasConstant = false;
+                std::unique_ptr<const MaterialShader> product;
+                for (const auto& factor : channel.factors)
+                {
+                    if (factor.kind == ChannelKind::Constant)
+                    {
+                        constant = constant * constantValue(factor.color);
+                        hasConstant = true;
+                        continue;
+                    }
+                    auto shader = compileChannel(factor);
+                    if (!product)
+                    {
+                        product = std::move(shader);
+                        continue;
+                    }
+                    innerShaders.push_back(std::move(product));
+                    innerShaders.push_back(std::move(shader));
+                    product = std::make_unique<MultiplyingMaterialShader>(
+                        std::multiplies<Float4>{}, *innerShaders[innerShaders.size() - 2], *innerShaders.back()
+                    );
+                }
+                if (!product)
+                {
+                    return std::make_unique<Resources::ConstMaterialShader>(constant);
+                }
+                if (!hasConstant)
+                {
+                    return product;
+                }
+                innerShaders.push_back(std::move(product));
+                return std::make_unique<Resources::MultiplyByConstMaterialShader>(constant, *innerShaders.back());
+            }
+        }
+        return std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>());
+    }
+
+    const NoiseGenerator& SceneCompiler::noiseGenerator(const NoiseKind kind, const int seed)
+    {
+        auto& generator = noiseGenerators[{kind, seed}];
+        if (!generator)
+        {
+            if (kind == NoiseKind::Perlin)
+            {
+                generator = std::make_unique<PerlinNoiseGenerator>(static_cast<UInt_64>(seed));
+            }
+            else
+            {
+                generator = std::make_unique<SimplexNoiseGenerator>(static_cast<unsigned>(seed));
+            }
+        }
+        return *generator;
+    }
+
+    void SceneCompiler::publishInfos()
+    {
+        std::vector<CompiledObjectInfo> compiled(objects.size());
+        for (auto index = Zero<ASizeT>(); index < objects.size(); ++index)
+        {
+            const auto* object = objects[index];
+            if (!object)
+            {
+                continue;
+            }
+            auto& info = compiled[index];
+            info.compiled = true;
+            info.faces = object->getForm()->getFaceCount();
+            info.infinite = object->getForm()->isInfinite();
+            if (!info.infinite)
+            {
+                const auto bounds = static_cast<const GeometryNode&>(*object).includeInBounding(AxisAlignedBoundingBox{});
+                info.boundsMin = toVector3(bounds.minimum);
+                info.boundsMax = toVector3(bounds.maximum);
+            }
+        }
+        std::lock_guard lock(infosMutex);
+        infos = std::move(compiled);
+    }
+}

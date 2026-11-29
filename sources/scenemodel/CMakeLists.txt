@@ -1,0 +1,79 @@
+project(scenemodel LANGUAGES CXX VERSION 1.0.0)
+
+set(SOURCES
+        src/scenemodel/ChannelModel.cpp
+        src/scenemodel/Color.cpp
+        src/scenemodel/MaterialModel.cpp
+        src/scenemodel/SceneCompiler.cpp
+        src/scenemodel/color_conversion.cpp
+        src/scenemodel/light_compilation.cpp
+        src/scenemodel/scene_file.cpp
+        src/scenemodel/scene_json.cpp
+)
+
+set(HEADERS
+        include/scenemodel.h
+        include/scenemodel/AmbientLightModel.h
+        include/scenemodel/Anchor.h
+        include/scenemodel/BackgroundKind.h
+        include/scenemodel/BackgroundModel.h
+        include/scenemodel/ChannelKind.h
+        include/scenemodel/ChannelModel.h
+        include/scenemodel/Color.h
+        include/scenemodel/ColorSpace.h
+        include/scenemodel/CompiledObjectInfo.h
+        include/scenemodel/FormKind.h
+        include/scenemodel/FormModel.h
+        include/scenemodel/LightModel.h
+        include/scenemodel/LightType.h
+        include/scenemodel/MaterialChannel.h
+        include/scenemodel/MaterialModel.h
+        include/scenemodel/MaterialType.h
+        include/scenemodel/NoiseKind.h
+        include/scenemodel/ObjectModel.h
+        include/scenemodel/PlacementModel.h
+        include/scenemodel/SceneCompiler.h
+        include/scenemodel/SceneModel.h
+        include/scenemodel/TextureTransformModel.h
+        include/scenemodel/Vector2.h
+        include/scenemodel/Vector3.h
+        include/scenemodel/color_conversion.h
+        include/scenemodel/light_compilation.h
+        include/scenemodel/scene_file.h
+        include/scenemodel/scene_json.h
+        src/stdafx.h
+)
+
+add_library(${PROJECT_NAME} STATIC ${SOURCES} ${HEADERS})
+
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX "Files" REGULAR_EXPRESSION ".+\\.(h|cpp)")
+
+find_package(boost_json CONFIG REQUIRED)
+
+target_link_libraries(${PROJECT_NAME} PUBLIC raytracing logging PRIVATE Boost::json)
+
+target_include_directories(${PROJECT_NAME} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+
+target_precompile_headers(${PROJECT_NAME} PRIVATE src/stdafx.h)
+
+target_compile_definitions(${PROJECT_NAME} PRIVATE _LIB)
+
+# Boost.JSON throws where its non-throwing overloads aren't used (and on bad_alloc): the scene files' reader opts in to
+# exceptions, as the test DLLs do
+if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(${PROJECT_NAME} PRIVATE -fexceptions)
+
+elseif (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+    target_compile_options(${PROJECT_NAME} PRIVATE /EHsc)
+
+elseif (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    if (CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+        target_compile_options(${PROJECT_NAME} PRIVATE /EHsc)
+    else ()
+        target_compile_options(${PROJECT_NAME} PRIVATE -fexceptions)
+    endif ()
+
+else ()
+    message(FATAL_ERROR "no configuration for compiler ${CMAKE_CXX_COMPILER_ID}")
+
+endif ()

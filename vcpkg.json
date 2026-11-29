@@ -2,10 +2,28 @@
   "version": "0",
   "name": "edu-schwabe-raytracer",
   "dependencies": [
+    {
+      "name": "boost-json",
+      "version>=": "1.92.0"
+    },
     "glew",
     {
       "name": "imgui",
       "features": ["win32-binding", "opengl2-binding"]
+    }
+  ],
+  "overrides": [
+    {
+      "name": "boost-cmake",
+      "version": "1.92.0"
+    },
+    {
+      "name": "boost-headers",
+      "version": "1.92.0"
+    },
+    {
+      "name": "vcpkg-boost",
+      "version-date": "2026-08-21"
     }
   ]
 }

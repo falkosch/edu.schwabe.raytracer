@@ -14,9 +14,10 @@ The vectorization library auto-bumps its intrinsics level when the compiler defi
 
 ## Build Commands
 
-All configurations live in `CMakePresets.json` (CMake ≥ 4.0, Ninja generator, vcpkg manifest mode for GLEW and
-ImGui). The `VCPKG_DIR` environment variable must point to the directory containing `vcpkg.exe`, which should also be
-on `PATH`. Visual Studio and CLion both read the presets.
+All configurations live in `CMakePresets.json` (CMake ≥ 4.0, Ninja generator, vcpkg manifest mode for GLEW, ImGui
+and Boost.JSON). The `VCPKG_DIR` environment variable must point to the directory containing `vcpkg.exe`, which should
+also be on `PATH`. Visual Studio and CLion both read the presets. `vcpkg.json` requires Boost.JSON 1.92 or later (with
+overrides for the Boost ports the baseline predates): the baseline's Boost 1.84 doesn't build with MSVC 19.52.
 
 | Preset          | Compiler | Build directory       |
 |-----------------|----------|-----------------------|
@@ -46,6 +47,7 @@ cmake --build --preset release --target raytracerui   # or: benchmarks, sources 
 vstest.console.exe build-release/tests/vectorization.native-test/vectorization.native-test.dll
 vstest.console.exe build-release/tests/primitives.native-test/primitives.native-test.dll
 vstest.console.exe build-release/tests/raytracing.native-test/raytracing.native-test.dll
+vstest.console.exe build-release/tests/scenemodel.native-test/scenemodel.native-test.dll
 ```
 
 **Intrinsics levels:** the presets build the AVX2 level. Code that uses AVX2 instructions must guard them and come with
@@ -54,10 +56,12 @@ levels isn't required.
 
 ## Architecture
 
-Six libraries with dependency chain:
+Seven targets with dependency chain:
 
 ```
 raytracerui (executable, Win32+OpenGL+ImGui)
+    ├── scenemodel (static lib, Boost.JSON)
+    │       └── raytracing
     └── raytracing (static lib)
             ├── primitives (static lib)
             │       └── vectorization (static lib)
@@ -107,14 +111,25 @@ spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB encoding).
 - **Color**: sRGB/Rec.2020 primaries, Bradford chromatic adaptation, AgX and ACES filmic view transforms
 - **Utilities**: RGBS color type, Bitmap, HDRImage, Perlin/Simplex noise, StatisticsCookie, RaytracerPackets
 
+### scenemodel (`sources/scenemodel/`)
+
+The UX-centric scene model, separate from the raytracer's technical model: named lights and objects, colours as picked
+in a colour space (sRGB, linear sRGB, XYZ, xyY, HSV, blackbody, D65, A), Euler angles, brightness in units a user
+tunes. Scene files are JSON (`data/scenes/*.json`, `data/scenes/scene.schema.json`, read and written with Boost.JSON);
+`SceneCompiler` turns the model into the raytracer's `Scene` and keeps it in step with edits. UX data never goes into
+`LightInfo`, `SceneObject` or the shaders. See `sources/scenemodel/CLAUDE.md`.
+
 ### raytracerui (`sources/raytracerui/`)
 
-Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`): CornellBox (default), Procedural, and
-the test scenes Forms, Lighting, Shading, Materials & Noise, Meshes and the Showcase.
+Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; `--scene=<file>.json` opens a scene
+file): CornellBox (default), Procedural, and the test scenes Forms, Lighting, Shading, Materials & Noise, Meshes and the
+Showcase; all but Procedural and Meshes (built in code) are scene files in `data/scenes`.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;
 `--full-render`, `--exposure=<stops>` and `--max-trace-depth=<n>` are listed in `sources/raytracerui/CLAUDE.md`.
 Runtime-configurable: KD-tree balancer, trace depth, super-sampling, ray packet size, FOV, interaction mode
-(Camera/Object/Light), display mode (image/timing/depth). ImGui panels toggled via F1-F4.
+(Camera/Object/Light), display mode (image/timing/depth). ImGui panels toggled via F1-F5; F5 is the scene explorer
+(lights edited live, objects shown, scene files opened, reloaded and saved; its selection is what Light and Object mode
+drag).
 
 ### logging (`sources/logging/`)
 
@@ -222,8 +237,8 @@ cd data
   --glossy-clamp=0 --adaptive-rounds=0 --irradiance-caching=0` serves as a reference.
   `.backlog/DONE/rendering-distribution-noise.md` has the method and the measurements.
 - Scene ids are listed in `sources/raytracerui/src/tests/SceneCatalog.cpp` (`cornell-box`, `forms`, `lighting`,
-  `shading`, `materials`, `meshes`, `showcase`, ...). The test scenes cover forms, lights, shaders, materials and
-  meshes; render the ones beyond the three checks only when asked.
+  `shading`, `materials`, `meshes`, `showcase`, ...); most are scene files in `data/scenes`. The test scenes cover
+  forms, lights, shaders, materials and meshes; render the ones beyond the three checks only when asked.
 - The logger writes `raytracer.log` only when the app exits, so wait for the process to end before reading it. Each
   start overwrites both files.
 - To compare against a commit, build that commit's `raytracerui` in a throwaway worktree with a short build directory

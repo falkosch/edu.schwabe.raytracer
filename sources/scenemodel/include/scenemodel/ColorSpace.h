@@ -1,0 +1,25 @@
+#pragma once
+
+namespace scenemodel
+{
+    // The space a colour was picked in (Color::values)
+    enum class ColorSpace
+    {
+        // Display-encoded sRGB, 0 to 1 per channel (#rrggbb in scene files)
+        SRGB,
+        // Scene-linear sRGB: the Rec. 709 primaries and D65 white the raytracer works in
+        LinearSRGB,
+        // CIE 1931 XYZ tristimulus values
+        XYZ,
+        // CIE xy chromaticity and luminance Y
+        XyY,
+        // Hue in degrees, saturation (0 to 1) and value of linear sRGB
+        HSV,
+        // A Planck radiator: its temperature in Kelvin in values[0]
+        Blackbody,
+        // CIE standard illuminant D65 (daylight)
+        D65,
+        // CIE standard illuminant A (tungsten)
+        IlluminantA,
+    };
+}

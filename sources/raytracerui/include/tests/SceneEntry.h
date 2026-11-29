@@ -1,14 +1,14 @@
 #pragma once
 
-#include <raytracing.h>
+#include <scenemodel.h>
 
 namespace raytracerui {
-  using namespace raytracer;
-
-  // A selectable scene: its command-line id (--scene=<id>), its label in the scene dropdown and its setup function.
+  // A selectable scene: its command-line id (--scene=<id>), its label in the scene dropdown, and its scene file in data/
+  // (data/scenes/scene.schema.json describes them) or, for a scene built in code, the function that builds it
   struct SceneEntry {
     const char *id;
     const char *label;
-    void (*setup)(Scene &scene, Resources &resources);
+    const char *file;
+    scenemodel::SceneModel (*generate)();
   };
 }

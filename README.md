@@ -105,7 +105,7 @@ cd data
 
 | Option                                                                 | Effect                                                                                                                           |
 |------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------|
-| `--scene=<id>`                                                         | start with a scene: `cornell-box` (default), `procedural`, `forms`, `lighting`, `shading`, `materials`, `meshes`, `showcase`     |
+| `--scene=<id>`                                                         | start with a scene: `cornell-box` (default), `procedural`, `forms`, `lighting`, `shading`, `materials`, `meshes`, `showcase`, or a scene file `<path>.json` |
 | `--full-render`                                                        | render the first image in full quality instead of as a fast preview                                                              |
 | `--exit-after-render`                                                  | render without a window, save `ray-traced.png` and exit                                                                          |
 | `--exposure=<stops>`                                                   | brighten or darken the image                                                                                                     |
@@ -137,6 +137,10 @@ Most parameters are exposed in ImGui panels. Toggle them with the function keys:
   culling, KD-tree balancers, fast preview, display mode (image / timing map / depth map), field of view, interaction
   mode, *Full Render*, *Save As* PNG/BMP
 * **F4** — Log
+* **F5** — Scene explorer: the scene's lights, objects, background and ambient light. Lights change live (position,
+  colour picked in sRGB, linear sRGB, XYZ, xyY, HSV, a blackbody temperature or a CIE illuminant, brightness, size,
+  rotation, glowing faces); objects show their form, placement and material; *Open*, *Reload* and *Save* scene files
+  (`data/scenes/*.json`). Object and Light mode drag what it selects
 
 ### Mouse and movement
 
@@ -144,9 +148,9 @@ Most parameters are exposed in ImGui panels. Toggle them with the function keys:
 * **Space / C** — move up / down
 * **Right-mouse drag** — depends on interaction mode (set in F3 or via `1`/`2`/`3`):
     * `1` Camera — rotate view
-    * `2` Object — translate last-added object on Z
-    * `3` Light — translate last-added light on Z, with its emitter (an area light's glowing sphere or box)
-* **Left-mouse drag** (Object mode only) — scale last-added object
+    * `2` Object — translate the object selected in the scene explorer (F5), else the last one, on Z
+    * `3` Light — translate the selected light, else the last one, on Z, with its glowing sphere or box
+* **Left-mouse drag** (Object mode only) — scale the selected object, else the last one
 
 ### Keyboard shortcuts
 
@@ -162,7 +166,7 @@ The first rendered frame is auto-saved to `ray-traced.png` in the working direct
 
 ## System overview
 
-Six targets in a layered dependency chain:
+Seven targets in a layered dependency chain:
 
 * **logging** — thread-safe logger with lazy message evaluation and a worker thread; backs the F4 log panel
 * **vectorization** — the SIMD wrapper library (see Performance). Vectorized exp/log come from `sse_mathfun.h` /
@@ -171,6 +175,8 @@ Six targets in a layered dependency chain:
   and the eight-facet block test
 * **raytracing** — scenes, forms, KD-trees (several balancers and traversers), shading, lights, the spectral pipeline,
   irradiance cache, denoiser and PNG export via the Windows Imaging Component
+* **scenemodel** — the scene as the user sees it (named lights and objects, colours as picked, brightness), JSON scene
+  files (Boost.JSON) and the compiler that turns it into the raytracer's scene
 * **raytracerui** — the Win32 + OpenGL frontend with the Dear ImGui overlay and the predefined scenes
 * **benchmarks** — RDTSC micro-benchmarks of the intersection tests and of mesh traversal
 

@@ -53,9 +53,9 @@ namespace raytracerui
 
     OpenGLWindowsRaytracerUI::OpenGLWindowsRaytracerUI(
         Raytracer& raytracer, const RaytraceParameters& parameters, const Size2& fastPreviewSize, Scene& scene,
-        Resources& resources, const bool hidden)
-        : WindowsRaytracerUI(raytracer, parameters, fastPreviewSize, hidden), hDC(), hGLRC(), outputSurface(),
-          scene(&scene), resources(&resources)
+        SceneSession& session, const bool hidden)
+        : WindowsRaytracerUI(raytracer, parameters, fastPreviewSize, session, hidden), hDC(), hGLRC(), outputSurface(),
+          scene(&scene), explorer(hWnd)
     {
         // set the pixel format for the device context
         hDC = GetDC(hWnd);
@@ -114,11 +114,6 @@ namespace raytracerui
         ImGui_ImplOpenGL2_Init();
         ImGui::StyleColorsDark();
         ImGui::GetStyle().Alpha = 0.9f;
-    }
-
-    void OpenGLWindowsRaytracerUI::setSceneIndex(const int index)
-    {
-        sceneIndex = index;
     }
 
     OpenGLWindowsRaytracerUI::~OpenGLWindowsRaytracerUI()
@@ -187,6 +182,8 @@ namespace raytracerui
             break;
         case VK_F4: showLog = !showLog;
             break;
+        case VK_F5: showExplorer = !showExplorer;
+            break;
         default: return;
         }
         repaint();
@@ -199,7 +196,7 @@ namespace raytracerui
 
         // Repaint after input when ImGui panels are visible so hover/focus state stays fresh.
         const auto& io = ImGui::GetIO();
-        const auto hasVisiblePanels = showControls || showMetrics || showConfig || showLog;
+        const auto hasVisiblePanels = showControls || showMetrics || showConfig || showLog || showExplorer;
         switch (msg)
         {
         case WM_LBUTTONDOWN:
@@ -242,6 +239,8 @@ namespace raytracerui
                 ImGui::BulletText("2: Object (right-drag moves,");
                 ImGui::BulletText("   left-drag scales)");
                 ImGui::BulletText("3: Light (right-drag moves)");
+                ImGui::BulletText("Object and Light mode drag what the");
+                ImGui::BulletText("   Scene panel selects, else the last");
 
                 ImGui::SeparatorText("Rendering");
                 ImGui::BulletText("Enter: Full quality render (super-sampled)");
@@ -255,8 +254,14 @@ namespace raytracerui
                 ImGui::BulletText("F2: Metrics");
                 ImGui::BulletText("F3: Configuration");
                 ImGui::BulletText("F4: Log");
+                ImGui::BulletText("F5: Scene (lights, objects, files)");
             }
             ImGui::End();
+        }
+
+        if (showExplorer && explorer.draw(*session, showExplorer))
+        {
+            triggerRaytracing(true);
         }
 
         if (showMetrics)
@@ -502,21 +507,11 @@ namespace raytracerui
                     }
                     return labels;
                 }();
+                // scene files opened in the Scene panel show no entry
+                auto sceneIndex = session->catalogIndex();
                 if (ImGui::Combo("Scene", &sceneIndex, sceneLabels.data(), static_cast<int>(sceneLabels.size())))
                 {
-                    const auto setup = sceneCatalog()[static_cast<ASizeT>(sceneIndex)].setup;
-                    auto* s = scene;
-                    auto* r = resources;
-                    raytracer->enqueueWork([s, r, setup]
-                    {
-                        s->getSceneObjects().clear();
-                        s->getLights().clear();
-                        s->setBackgroundShader(nullptr);
-                        s->setAmbientLight(RGBS::black());
-                        setup(*s, *r);
-                        s->buildSceneGraph();
-                    });
-                    changed = true;
+                    changed |= session->open(sceneCatalog()[static_cast<ASizeT>(sceneIndex)], sceneIndex);
                 }
 
                 ImGui::Separator();
@@ -615,7 +610,8 @@ namespace raytracerui
                     ofn.lpstrFile = filename;
                     ofn.nMaxFile = MAX_PATH;
                     ofn.lpstrInitialDir = "data";
-                    ofn.Flags = OFN_OVERWRITEPROMPT;
+                    // the working directory (data/) stays: scenes, meshes and textures load from it
+                    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
                     ofn.lpstrDefExt = "png";
 
                     if (GetSaveFileNameA(&ofn))

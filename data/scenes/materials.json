@@ -1,0 +1,257 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Materials & Noise",
+  "description": "Chart of metal roughness, every refraction index, plastics and metals, Perlin and Simplex noise by octaves",
+  "background": {"color": {"linear-srgb": [0.02, 0.02, 0.025]}},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0},
+  "lights": [
+    {"name": "key", "type": "point", "position": [-2, 2.5, 3], "color": {"blackbody": 5500}, "brightness": 12.76},
+    {
+      "name": "fill",
+      "type": "point",
+      "position": [2.5, -0.5, 2.5],
+      "color": {"illuminant": "D65"},
+      "brightness": 2.415
+    }
+  ],
+  "objects": [
+    {
+      "name": "backdrop",
+      "form": "plane",
+      "placement": {"translation": [0, 0, -2]},
+      "material": {
+        "type": "matte",
+        "color": {"linear-srgb": [0.7, 0.7, 0.7]},
+        "channels": {"diffusion": {"texture": "checker"}}
+      },
+      "textureTransform": {"scale": 0.5}
+    },
+    {
+      "name": "wall behind the camera",
+      "form": "plane",
+      "placement": {"rotation": [0, 180, 0], "translation": [0, 0, 4]},
+      "material": {
+        "type": "matte",
+        "color": {"linear-srgb": [0.6, 0.6, 0.6]},
+        "channels": {"diffusion": {"texture": "seamless_floor_concrete"}}
+      },
+      "textureTransform": {"scale": 0.5}
+    },
+    {
+      "name": "metal, roughness 0",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [-1.2, 0.72, -0.6]},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.93, 0.88]}, "roughness": 0}
+    },
+    {
+      "name": "metal, roughness 0.05",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [-0.8, 0.72, -0.6]},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.93, 0.88]}, "roughness": 0.05}
+    },
+    {
+      "name": "metal, roughness 0.1",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [-0.4, 0.72, -0.6]},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.93, 0.88]}, "roughness": 0.1}
+    },
+    {
+      "name": "metal, roughness 0.2",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [0, 0.72, -0.6]},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.93, 0.88]}, "roughness": 0.2}
+    },
+    {
+      "name": "metal, roughness 0.4",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [0.4, 0.72, -0.6]},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.93, 0.88]}, "roughness": 0.4}
+    },
+    {
+      "name": "metal, roughness 0.7",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [0.8, 0.72, -0.6]},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.93, 0.88]}, "roughness": 0.7}
+    },
+    {
+      "name": "metal, roughness 1",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [1.2, 0.72, -0.6]},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.93, 0.88]}, "roughness": 1}
+    },
+    {
+      "name": "dielectric, index 0.345 (caesium)",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [-1.2, 0.24, -0.6]},
+      "material": {"type": "dielectric", "roughness": 0.05, "ior": 0.345, "absorption": 10}
+    },
+    {
+      "name": "dielectric, index 1.000292 (air)",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [-0.8, 0.24, -0.6]},
+      "material": {"type": "dielectric", "roughness": 0.05, "ior": 1.000292, "absorption": 10}
+    },
+    {
+      "name": "dielectric, index 1.0972 (aluminium)",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [-0.4, 0.24, -0.6]},
+      "material": {"type": "dielectric", "roughness": 0.05, "ior": 1.0972, "absorption": 10}
+    },
+    {
+      "name": "dielectric, index 1.15 (tabaxir)",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [0, 0.24, -0.6]},
+      "material": {"type": "dielectric", "roughness": 0.05, "ior": 1.15, "absorption": 10}
+    },
+    {
+      "name": "dielectric, index 1.333 (water)",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [0.4, 0.24, -0.6]},
+      "material": {"type": "dielectric", "roughness": 0.05, "ior": 1.333, "absorption": 10}
+    },
+    {
+      "name": "dielectric, index 1.5 (glass)",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [0.8, 0.24, -0.6]},
+      "material": {"type": "dielectric", "roughness": 0.05, "ior": 1.5, "absorption": 10}
+    },
+    {
+      "name": "dielectric, index 2.42 (diamond)",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [1.2, 0.24, -0.6]},
+      "material": {"type": "dielectric", "roughness": 0.05, "ior": 2.42, "absorption": 10}
+    },
+    {
+      "name": "matte red",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [-1.2, -0.24, -0.6]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.7, 0.12, 0.08]}}
+    },
+    {
+      "name": "rough red plastic",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [-0.8, -0.24, -0.6]},
+      "material": {"type": "plastic", "color": {"linear-srgb": [0.7, 0.12, 0.08]}, "specular": 0.04, "roughness": 0.5}
+    },
+    {
+      "name": "glossy red plastic",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [-0.4, -0.24, -0.6]},
+      "material": {"type": "plastic", "color": {"linear-srgb": [0.7, 0.12, 0.08]}, "specular": 0.04, "roughness": 0.05}
+    },
+    {
+      "name": "gold",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [0, -0.24, -0.6]},
+      "material": {"type": "metal", "color": {"linear-srgb": [1, 0.78, 0.34]}, "roughness": 0.15}
+    },
+    {
+      "name": "copper",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [0.4, -0.24, -0.6]},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.64, 0.54]}, "roughness": 0.15}
+    },
+    {
+      "name": "blue absorbing glass",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [0.8, -0.24, -0.6]},
+      "material": {"type": "dielectric", "roughness": 0.05, "ior": 1.5, "absorption": [0.1, 0.25, 0.8]}
+    },
+    {
+      "name": "emitter",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [1.2, -0.24, -0.6]},
+      "material": {"type": "emissive", "color": {"linear-srgb": [0.05, 0.25, 0.3]}}
+    },
+    {
+      "name": "Perlin, 1 octave",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [-1.2, -0.72, -0.6]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [1, 1, 1]},
+        "specular": 0.04,
+        "roughness": 0.4,
+        "channels": {"diffusion": {"noise": "perlin", "octaves": 1}}
+      },
+      "textureTransform": {"scale": [8, 4]}
+    },
+    {
+      "name": "Perlin, 4 octaves",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [-0.8, -0.72, -0.6]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [1, 1, 1]},
+        "specular": 0.04,
+        "roughness": 0.4,
+        "channels": {"diffusion": {"noise": "perlin", "octaves": 4}}
+      },
+      "textureTransform": {"scale": [8, 4]}
+    },
+    {
+      "name": "Perlin, 8 octaves",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [-0.4, -0.72, -0.6]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [1, 1, 1]},
+        "specular": 0.04,
+        "roughness": 0.4,
+        "channels": {"diffusion": {"noise": "perlin", "octaves": 8}}
+      },
+      "textureTransform": {"scale": [8, 4]}
+    },
+    {
+      "name": "Simplex, 1 octave",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [0, -0.72, -0.6]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [1, 1, 1]},
+        "specular": 0.04,
+        "roughness": 0.4,
+        "channels": {"diffusion": {"noise": "simplex", "octaves": 1}}
+      },
+      "textureTransform": {"scale": [8, 4]}
+    },
+    {
+      "name": "Simplex, 4 octaves",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [0.4, -0.72, -0.6]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [1, 1, 1]},
+        "specular": 0.04,
+        "roughness": 0.4,
+        "channels": {"diffusion": {"noise": "simplex", "octaves": 4}}
+      },
+      "textureTransform": {"scale": [8, 4]}
+    },
+    {
+      "name": "Simplex, 8 octaves",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [0.8, -0.72, -0.6]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [1, 1, 1]},
+        "specular": 0.04,
+        "roughness": 0.4,
+        "channels": {"diffusion": {"noise": "simplex", "octaves": 8}}
+      },
+      "textureTransform": {"scale": [8, 4]}
+    },
+    {
+      "name": "metal, Simplex roughness",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [1.2, -0.72, -0.6]},
+      "material": {
+        "type": "metal",
+        "color": {"linear-srgb": [0.95, 0.93, 0.88]},
+        "roughness": 0,
+        "channels": {"roughness": {"noise": "simplex", "octaves": 8}}
+      },
+      "textureTransform": {"scale": [8, 4]}
+    }
+  ]
+}

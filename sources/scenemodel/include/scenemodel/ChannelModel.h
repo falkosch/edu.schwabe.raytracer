@@ -1,0 +1,49 @@
+#pragma once
+
+#include "ChannelKind.h"
+#include "Color.h"
+#include "NoiseKind.h"
+
+#include <raytracing/common/TextureWrap.h>
+
+#include <string>
+#include <vector>
+
+namespace scenemodel
+{
+    using namespace vectorization;
+
+    // The values of one material channel over an object's surface: the fields of its kind apply
+    struct ChannelModel
+    {
+        ChannelKind kind{ChannelKind::Constant};
+
+        // Constant
+        Color color{};
+
+        // Texture: the image in data/textures (without .ppm), decoded from sRGB unless linear, and its wrapping
+        std::string texture;
+        bool linear{};
+        raytracer::TextureWrap wrap{raytracer::TextureWrap::Repeat};
+
+        // Noise: the generator, its seed and octaves (1 to 8)
+        NoiseKind noise{NoiseKind::Perlin};
+        int seed{42};
+        int octaves{4};
+
+        // Product: the factors
+        std::vector<ChannelModel> factors;
+
+        bool operator==(const ChannelModel&) const = default;
+
+        static ChannelModel constant(const Color& color);
+
+        static ChannelModel image(std::string texture);
+
+        static ChannelModel noiseOf(NoiseKind noise, int octaves);
+
+        static ChannelModel normals();
+
+        static ChannelModel product(std::vector<ChannelModel> factors);
+    };
+}

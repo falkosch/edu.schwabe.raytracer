@@ -1,0 +1,82 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Cornell Box",
+  "description": "Cornell box lit by a warm white box light set into the ceiling and its interreflection (diffuse rays; without them the shadows and the ceiling are black), with a mirror and a rough mirror sphere, a noise-textured box and a glass teapot",
+  "background": {"color": {"linear-srgb": [0, 0, 0]}},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0},
+  "lights": [
+    {
+      "name": "ceiling light",
+      "description": "Set into the ceiling, glowing from its bottom face in warm white (about 4000 K): the light the camera sees is nearly white, the floor below gets an irradiance of about 0.47",
+      "type": "box",
+      "position": [0, 0.994, 0],
+      "size": [0.5, 0.01, 0.4],
+      "faces": ["-y"],
+      "color": {"linear-srgb": [1.406, 0.927, 0.532]},
+      "brightness": 0.1500542
+    }
+  ],
+  "objects": [
+    {
+      "name": "ceiling, white",
+      "form": "box",
+      "placement": {"scale": [1, 0.001, 1], "translation": [0, 1, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [1, 1, 1]}}
+    },
+    {
+      "name": "floor, white",
+      "form": "box",
+      "placement": {"scale": [1, 0.001, 1], "translation": [0, -1, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [1, 1, 1]}}
+    },
+    {
+      "name": "back wall, white",
+      "form": "box",
+      "placement": {"scale": [1, 1, 0.001], "translation": [0, 0, -1]},
+      "material": {"type": "matte", "color": {"linear-srgb": [1, 1, 1]}}
+    },
+    {
+      "name": "right wall, green",
+      "form": "box",
+      "placement": {"scale": [0.001, 1, 1], "translation": [1, 0, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0, 1, 0]}}
+    },
+    {
+      "name": "left wall, red",
+      "form": "box",
+      "placement": {"scale": [0.001, 1, 1], "translation": [-1, 0, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [1, 0, 0]}}
+    },
+    {
+      "name": "mirror sphere",
+      "form": "sphere",
+      "placement": {"scale": 0.35, "translation": [0.35, -0.64, 0.35]},
+      "material": {"type": "metal", "color": {"linear-srgb": [1, 1, 1]}, "roughness": 0}
+    },
+    {
+      "name": "rough mirror sphere",
+      "form": "sphere",
+      "placement": {"scale": 0.3, "translation": [-0.55, -0.69, 0.5]},
+      "material": {"type": "plastic", "color": {"linear-srgb": [0.05, 0.05, 0.05]}, "specular": 0.9, "roughness": 0.45}
+    },
+    {
+      "name": "large box, diffuse perlin noise",
+      "description": "Spherical texture coordinates: the noise continues around the edges",
+      "form": {"type": "box", "mapping": "spherical"},
+      "placement": {"scale": [0.35, 0.6, 0.35], "rotation": [0, 20, 0], "translation": [-0.35, -0.39, -0.35]},
+      "material": {
+        "type": "matte",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "channels": {"diffusion": {"noise": "perlin", "octaves": 8}, "roughness": 0.5}
+      },
+      "textureTransform": {"scale": 4}
+    },
+    {
+      "name": "glass teapot",
+      "description": "Slightly rough glass, absorbing a little (absorption length 0.95)",
+      "form": {"type": "mesh", "name": "teapot"},
+      "placement": {"scale": 0.3, "translation": [-0.35, 0.375, -0.35]},
+      "material": {"type": "dielectric", "roughness": 0.05, "ior": 1.5, "absorption": 0.95}
+    }
+  ]
+}

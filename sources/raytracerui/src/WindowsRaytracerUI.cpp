@@ -32,11 +32,11 @@ namespace raytracerui
 
     WindowsRaytracerUI::WindowsRaytracerUI(
         Raytracer& raytracerIn, const RaytraceParameters& parametersIn, const Size2& fastPreviewSizeIn,
-        const bool hidden
+        SceneSession& sessionIn, const bool hidden
     )
         : RaytracerUI(raytracerIn, parametersIn, fastPreviewSizeIn), previousMousePosition(),
           activeDrag(DragTypes::None),
-          hWnd()
+          hWnd(), session(&sessionIn)
     {
         InitWindow(hidden);
     }
@@ -264,39 +264,46 @@ namespace raytracerui
 
         case DragTypes::Scale:
             {
-                const auto scene = dynamic_cast<Scene*const>(parameters.sceneShader);
-                const auto& sceneObjects = scene->getSceneObjects();
-                const auto& lastSceneObject = sceneObjects.back();
-                lastSceneObject->scale(Float3((x(delta) + y(delta)) * MOUSE_SENSITIVITY) + One<Float3>());
-                triggerRaytracing(true);
+                // the explorer's selected object, else the last one, scaled in the scene model
+                if (const auto index = session->draggedObject())
+                {
+                    // never down to nothing: a scale of 0 has no inverse
+                    const auto factor = std::max((x(delta) + y(delta)) * MOUSE_SENSITIVITY + One<Float>(), Float{0.1f});
+                    for (auto& component : session->edit().objects[*index].placement.scale)
+                    {
+                        component *= factor;
+                    }
+                    session->commit();
+                    triggerRaytracing(true);
+                }
                 break;
             }
 
         case DragTypes::Light:
             {
-                // the worker moves the last light with its emitter before the next render
-                lightDragOffset += Float3(0.0f, 0.0f, x(delta) - y(delta)) * MOUSE_SENSITIVITY;
-                const auto scene = dynamic_cast<Scene*const>(parameters.sceneShader);
-                raytracer->enqueueWork([scene, offset = lightDragOffset, applied = appliedLightDragOffset]
+                // the explorer's selected light, else the last one, moved along z with its glowing object
+                if (const auto index = session->draggedLight())
                 {
-                    auto& lights = scene->getLights();
-                    if (!lights.empty())
+                    auto& light = session->edit().lights[*index];
+                    if (light.type != scenemodel::LightType::Directional)
                     {
-                        scene->translateLight(*lights.back(), offset - *applied);
+                        light.position[2] += (x(delta) - y(delta)) * MOUSE_SENSITIVITY;
+                        session->commit();
+                        triggerRaytracing(true);
                     }
-                    *applied = offset;
-                });
-                triggerRaytracing(true);
+                }
                 break;
             }
 
         case DragTypes::Object:
             {
-                const auto scene = dynamic_cast<Scene*const>(parameters.sceneShader);
-                const auto& sceneObjects = scene->getSceneObjects();
-                const auto& lastSceneObject = sceneObjects.back();
-                lastSceneObject->translate(Float3(0.0f, 0.0f, x(delta) - y(delta)) * MOUSE_SENSITIVITY);
-                triggerRaytracing(true);
+                // the explorer's selected object, else the last one, moved along z
+                if (const auto index = session->draggedObject())
+                {
+                    session->edit().objects[*index].placement.translation[2] += (x(delta) - y(delta)) * MOUSE_SENSITIVITY;
+                    session->commit();
+                    triggerRaytracing(true);
+                }
                 break;
             }
 
@@ -355,7 +362,8 @@ namespace raytracerui
 
         case WM_KEYDOWN:
             keyDown[wParam & 0xFF] = true;
-            if ((wParam == VK_F1 || wParam == VK_F2 || wParam == VK_F3 || wParam == VK_F4) && !(lParam & 0x40000000))
+            if ((wParam == VK_F1 || wParam == VK_F2 || wParam == VK_F3 || wParam == VK_F4 || wParam == VK_F5)
+                && !(lParam & 0x40000000))
             {
                 onTogglePanel(wParam);
             }

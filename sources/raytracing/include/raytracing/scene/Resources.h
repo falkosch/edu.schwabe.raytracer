@@ -32,8 +32,11 @@ namespace raytracer
 
         std::map<std::string, std::unique_ptr<HDRImage>> textures;
 
+        // The mesh meshes/<identifier>.off, loaded once; a file that doesn't load gives a mesh without faces
         Mesh* getMesh(const std::string& identifier);
 
+        // The image textures/<identifier>.ppm, loaded once, decoded from sRGB (getPPM) or as it is (getLinearPPM);
+        // nullptr where the file doesn't load
         HDRImage* getPPM(const std::string& identifier);
 
         HDRImage* getLinearPPM(const std::string& identifier);

@@ -1,0 +1,56 @@
+#pragma once
+
+#include "Color.h"
+#include "LightType.h"
+#include "Vector3.h"
+
+#include <string>
+
+namespace scenemodel
+{
+    using namespace vectorization;
+
+    // A light as the user sees it: the fields of its type apply. Sphere and box lights show as glowing objects.
+    //
+    // Its brightness is how bright it lights a white surface: a point or sphere light of brightness 1 lights a white
+    // surface facing it at the distance 1 to white (1.0 before exposure), falling off with the square of the distance;
+    // a directional light of brightness 1 lights a white surface facing it to white everywhere. A box light emits the
+    // same light in all as a point light of its brightness, spread over its emitting faces. So resizing a sphere or box
+    // light keeps the light it gives: only its shadows soften and its glow dims or brightens.
+    struct LightModel
+    {
+        std::string name;
+        std::string description;
+        LightType type{LightType::Point};
+
+        // Point, sphere and box lights
+        Vector3 position{};
+
+        // Directional lights: towards the light (any length), and the angular radius in degrees (0 for hard shadows)
+        Vector3 direction{0.f, 1.f, 0.f};
+        Float angularRadius{};
+
+        // Its chromaticity (the colour's own luminance doesn't count) and brightness
+        Color color{};
+        Float brightness{1.f};
+
+        // Sphere lights
+        Float radius{0.1f};
+
+        // Box lights: the full size along its axes (0 along one axis for a rectangle glowing from both sides), the
+        // rotation in degrees about x, y and z (as objects rotate) and the faces that glow, faceBit for each
+        Vector3 size{1.f, 1.f, 1.f};
+        Vector3 rotation{};
+        UInt_32 emittingFaces{AllFaces};
+
+        static constexpr UInt_32 AllFaces = 0x3fu;
+
+        // The bit of a box light's face: axis 0, 1, 2 (x, y, z), the positive or the negative side
+        static constexpr UInt_32 faceBit(const ASizeT axis, const bool positive) noexcept
+        {
+            return 1u << (2u * static_cast<UInt_32>(axis) + (positive ? 1u : 0u));
+        }
+
+        bool operator==(const LightModel&) const = default;
+    };
+}

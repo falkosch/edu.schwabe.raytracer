@@ -1,6 +1,6 @@
 # Raytracer UI
 
-Win32+OpenGL+ImGui executable. Depends on `raytracing` and `logging`.
+Win32+OpenGL+ImGui executable. Depends on `scenemodel`, `raytracing` and `logging`.
 
 ## Class hierarchy
 
@@ -10,6 +10,18 @@ MessageLoopBasedUI (abstract, Windows message loop)
             └── WindowsRaytracerUI (Win32 window, keyboard/mouse input)
                     └── OpenGLWindowsRaytracerUI (OpenGL texture display, ImGui overlay)
 ```
+
+- `SceneSession` -- the scene the UI shows and edits, on the UI thread: its `scenemodel::SceneModel`, its source (a
+  scene file or a scene built in code), unsaved edits, the explorer's selection. `commit()` enqueues the whole model
+  for its `SceneCompiler` (`Raytracer::enqueueWork`), so a commit that replaces a pending one loses nothing. `main.cpp`
+  owns it (after the `Raytracer`, before the UI) and compiles the start scene before the first render.
+- `SceneExplorer` -- the F5 panel: environment (ambient light, background colour), lights and objects (lists with
+  `ImGuiListClipper`, so the Procedural scene's 343 lights and 8000 objects stay fast), the selected light's editor
+  (name, type, position or direction, colour, brightness, radius, size, rotation, glowing faces) and the selected
+  object's details (form, faces and bounds from `SceneCompiler::objectInfos`, placement, material); Open, Reload
+  (discards edits), Save, Save As. Objects are read-only there; Object mode drags them
+- `colorPicker` (`color_picker.h`) -- a colour in the space it was picked in, with a swatch; picking another space
+  converts it (`scenemodel::convertColor`). A light's colour hides the luminance values (its brightness sets them)
 
 ## Configuration (main.cpp)
 
@@ -35,41 +47,44 @@ MessageLoopBasedUI (abstract, Windows message loop)
 
 ## Scenes (`include/tests/`, `src/tests/`)
 
-`SceneCatalog.cpp` lists every scene with its command-line id and dropdown label; the dropdown and `--scene=<id>`
-both use it. Append new scenes there (and keep the order, the dropdown index follows it).
+`SceneCatalog.cpp` lists every scene with its command-line id, dropdown label and source: a scene file in `data/`
+(`data/scenes/<id>.json`, described by `data/scenes/scene.schema.json`) or a function that builds the scene model in
+code. The dropdown and `--scene=<id>` both use it. Append new scenes there (and keep the order, the dropdown index
+follows it). Scenes are scene files unless they are generated: write new ones as JSON (the explorer's Save As writes
+any scene as one).
 
-- `CornellBoxScene` (`cornell-box`) -- default; Cornell box lit by a warm white box light set into the ceiling (bottom
-  face only, luminance 3 pi) and its interreflection (diffuse rays; without them the shadows and the ceiling are
-  black), with a mirror and a rough mirror sphere, a noise-textured box and a glass teapot
-- `ProceduralScene<L,O>` (`procedural`) -- parametric grid of lights and objects
-- `FormsScene` (`forms`) -- every form type with the checker texture: analytic and mesh sphere, ellipsoid, boxes,
-  planes, low-poly mesh; each object (but the planes) in a pair with a twin on its right whose diffuse color is its
-  world-space surface normal (`IntersectionNormalShader`)
-- `LightingScene` (`lighting`) -- every emitter kind as light pools on a wall, RGB lights with colored shadows, an
-  orange sphere light with soft shadows, a cyan light bar (a box light glowing on all faces)
-- `ShadingScene` (`shading`) -- the shader classes and texture transforms (ESO's Paranal night sky as all-sky fisheye,
-  sRGB vs. linear texture, normals as colors, tinted texture, checker times marble), lit by a point key light (hard
-  shadows), a rectangular softbox opposite it (a box light: soft shadows), a sphere light on the floor and a fill light
-- `MaterialsScene` (`materials`) -- chart of metal roughness, every refraction index, plastics and metals, Perlin and
-  Simplex noise by octaves
-- `MeshesScene` (`meshes`) -- all meshes of `data/meshes` in a grid; loading takes about 10 s
-- `ShowcaseScene` (`showcase`) -- studio demo: glass dragon, gold bunny, chrome sphere on marble, diamond, lit by a
-  round softbox (a sphere light) and a rectangular fill softbox (a box light emitting from its front face)
+- `cornell-box` (`scenes/cornell-box.json`) -- default; Cornell box lit by a warm white box light set into the ceiling
+  (bottom face only) and its interreflection (diffuse rays; without them the shadows and the ceiling are black), with
+  a mirror and a rough mirror sphere, a noise-textured box and a glass teapot
+- `procedural` (`proceduralScene`, code) -- parametric grid of 343 point lights and 8000 marble spheres and boxes
+- `forms` (`scenes/forms.json`) -- every form type with the checker texture: analytic and mesh sphere, ellipsoid,
+  boxes, planes, low-poly mesh; each object (but the planes) in a pair with a twin on its right whose diffuse color is
+  its world-space surface normal (the `normals` channel)
+- `lighting` (`scenes/lighting.json`) -- every emitter kind as light pools on a wall, RGB lights with colored shadows,
+  an orange sphere light with soft shadows, a cyan light bar (a box light glowing on all faces)
+- `shading` (`scenes/shading.json`) -- the shader classes and texture transforms (ESO's Paranal night sky as all-sky
+  fisheye, sRGB vs. linear texture, normals as colors, tinted texture, checker times marble), lit by a point key light
+  (hard shadows), a rectangular softbox opposite it (a box light: soft shadows), a sphere light on the floor and a
+  fill light
+- `materials` (`scenes/materials.json`) -- chart of metal roughness, every refraction index, plastics and metals,
+  Perlin and Simplex noise by octaves
+- `meshes` (`meshesScene`, code) -- all meshes of `data/meshes` in a grid; loading takes about 10 s
+- `showcase` (`scenes/showcase.json`) -- studio demo: glass dragon, gold bunny, chrome sphere on marble, diamond, lit
+  by a round softbox (a sphere light) and a rectangular fill softbox (a box light emitting from its front face)
 
-The new scenes are composed for the start camera (the dropdown doesn't move the camera) and build on `SceneMaterial`
-(the seven material channels as constants, with factories), `createSceneObject`, `addSphereLight` (an emissive sphere
-with its sphere light) and `addBoxLight` (a box emitting from its box light's emitting faces, a grey matte housing
-elsewhere, with its box light). Their lights' intensities and radiances carry a factor pi: a white surface facing a
-light reflects its irradiance / pi (Lambert), so a light of pi lights it to 1. Point and sphere lights fall off as the
-inverse square of the distance; the Forms and Meshes scenes' key and fill are directional lights
-(`LightInfo::direction`, no falloff). No scene sets an ambient light (all 0 since 2026-11-24, until the object explorer
-sets it per scene, `.backlog/object-explorer.md`): the library's stand-in for the interreflection where no diffuse rays
-gather it (everywhere in Whitted ray tracing, at the hits of diffuse rays the further bounces), so without diffuse rays,
-what no light reaches stays black.
+The scenes are composed for the start camera (the dropdown doesn't move the camera). Their lights' brightness is the
+scene model's (`scenemodel::LightModel`): a point light of brightness 1 lights a white surface facing it at the
+distance 1 to white; sphere and box lights emit as much light as a point light of their brightness, so resizing them
+keeps the light. Point and sphere lights fall off as the inverse square of the distance; the Forms and Meshes scenes'
+key and fill are directional lights (no falloff). No scene sets an ambient light (all 0 since 2026-11-24; the explorer
+edits it, and Save keeps it in the scene file): the stand-in for the interreflection where no diffuse rays gather it
+(everywhere in Whitted ray tracing, at the hits of diffuse rays the further bounces), so without diffuse rays, what no
+light reaches stays black.
 
 ## Command line
 
-- `--scene=<id>` -- start with that scene instead of the Cornell box
+- `--scene=<id>` -- start with that scene instead of the Cornell box; `--scene=<path>.json` opens a scene file (the
+  app exits with code 2 when the start scene doesn't read, the log says why)
 - `--exit-after-render` -- render without showing the window (it stays hidden) and exit once the first image is
   saved as `ray-traced.png`, e.g. `raytracerui.exe --scene=showcase --exit-after-render` from `data/` to render a
   scene without interaction. Failed asserts then print to stderr instead of opening a dialog
@@ -113,10 +128,11 @@ what no light reaches stays black.
 - **WASD/Space/C**: camera movement; **right-drag**: rotation
 - **Q**: cycle culling; **E**: cycle display (image/timing/depth); **R**: reset camera
 - **G/H**: ray packet size; **J/K**: super-sampling; **T**: toggle fast preview
-- **1/2/3**: interaction mode (Camera/Object/Light; right-drag in Light mode moves the last light along z with its
-  emitter, `Scene::translateLight`, through `Raytracer::enqueueWork`); **Enter**: full-quality render (at least
-  `FULL_RENDER_SUPER_SAMPLING`)
-- **F1-F4**: toggle ImGui panels (Controls, Metrics, Config, Log)
+- **1/2/3**: interaction mode (Camera/Object/Light; Object mode's right-drag moves the explorer's selected object, else
+  the last one, along z, its left-drag scales it; Light mode's right-drag moves the selected light, else the last one,
+  along z with its glowing object; all three edit the scene model and commit it, `SceneSession`); **Enter**:
+  full-quality render (at least `FULL_RENDER_SUPER_SAMPLING`)
+- **F1-F5**: toggle ImGui panels (Controls, Metrics, Config, Log, Scene explorer)
 
 ## Image pipeline
 
@@ -127,4 +143,7 @@ Display modes: tone-mapped image (0), timing heatmap (1), depth map (2).
 ## Thread safety
 
 Render results are marshaled from worker to UI thread via `pendingMutex` + `WM_RENDER_COMPLETE` message.
-Scene mutations use `Raytracer::enqueueWork()` to serialize with rendering.
+Scene mutations use `Raytracer::enqueueWork()` to serialize with rendering. The UI thread reads and edits only the scene
+model (`SceneSession`); the raytracer's scene changes in the worker's `SceneCompiler::apply`, whose object infos (faces,
+bounds) the explorer reads under the compiler's mutex. The Metrics panel's Scene Info and the KD-tree balancer settings
+still read and change the raytracer's scene directly.

@@ -13,7 +13,6 @@
 #include "raytracing/geometry/partitioning/treetraverser/VoxelizationKDTreeTraverser.h"
 
 #include <algorithm>
-#include <cassert>
 
 namespace raytracer
 {
@@ -77,7 +76,11 @@ namespace raytracer
             if (found == textures.end())
             {
                 const auto loadedBitmap = Bitmap::loadPPM(file);
-                assert(loadedBitmap);
+                if (!loadedBitmap)
+                {
+                    // a texture named in a scene file that doesn't exist: the caller decides
+                    return nullptr;
+                }
 
                 auto image = std::make_unique<HDRImage>(*loadedBitmap, srgbColorConversion);
                 auto* ptr = image.get();

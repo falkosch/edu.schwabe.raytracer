@@ -1,0 +1,45 @@
+#pragma once
+
+#include "ChannelModel.h"
+#include "MaterialChannel.h"
+#include "MaterialType.h"
+
+#include <array>
+#include <optional>
+
+namespace scenemodel
+{
+    using namespace vectorization;
+
+    // A material: its type sets the channels from the parameters that apply to it, and channels can be overridden,
+    // e.g. the diffusion by a texture. The type's channels (the raytracer combines them per hit, brdf::applyBRDF):
+    //   Matte:      diffusion color, roughness 1
+    //   Plastic:    diffusion color, reflectance 1, specular F0 `specular` (grey), roughness
+    //   Metal:      reflectance 1, specular F0 color, roughness
+    //   Dielectric: reflectance 1, specular F0 of the ior, roughness, transmittance `absorption` (lengths per channel)
+    //   Emissive:   emittance color, roughness 1
+    // and zero elsewhere. The refraction indices go from vacuum into the ior (1: vacuum, opaque materials ignore it).
+    struct MaterialModel
+    {
+        MaterialType type{MaterialType::Matte};
+        Color color{Color::grey(0.8f)};
+        Float specular{0.04f};
+        Float roughness{0.2f};
+        Float ior{1.f};
+        Vector3 absorption{10.f, 10.f, 10.f};
+
+        // Overrides of the type's channels, by MaterialChannel
+        std::array<std::optional<ChannelModel>, MaterialChannelCount> channels{};
+
+        bool operator==(const MaterialModel&) const = default;
+
+        // The channel's override, or the type's constant
+        ChannelModel effectiveChannel(MaterialChannel channel) const;
+
+        // The type's constant for the channel
+        ChannelModel typeChannel(MaterialChannel channel) const;
+
+        std::optional<ChannelModel>& channelOverride(MaterialChannel channel);
+        const std::optional<ChannelModel>& channelOverride(MaterialChannel channel) const;
+    };
+}
