@@ -56,7 +56,7 @@ the image re-rendering as they change.
 
 - Copy a light as scene code (`ImGui::SetClipboardText`), to paste a tuned light into the scene file.
 - Select in the explorer, and let Light and Object mode drag the selection instead of the last light or object
-  (`object-picking.md` covers selecting by clicking into the image).
+  (`DONE/object-picking.md` covers selecting by clicking into the image).
 - Reset a light to the scene's values.
 
 ## Decisions (2026-11-29, the user's)
@@ -209,7 +209,7 @@ the image re-rendering as they change.
 
 ## Related backlog items
 
-- `object-picking.md`: selecting objects and lights by clicking into the image
+- `DONE/object-picking.md`: selecting objects and lights by clicking into the image
 - `DONE/rendering-physical-material-model.md`: Light mode moves area lights with their emitters (section 9)
 
 ## Key files
