@@ -26,6 +26,9 @@ namespace raytracerui
 
         RaytraceConfiguration pendingConfig{};
 
+        // The layout of the scene model the pending image shows (SceneSession::compiledLayout), for picking in it
+        ASizeT pendingLayout{};
+
         bool hasPendingResult{false};
 
         bool showControls{false};
@@ -55,6 +58,9 @@ namespace raytracerui
 
     private:
         void renderUI();
+
+        // The Metrics panel's Selection: what the compiled scene knows of the selected light or object
+        void drawSelectionMetrics() const;
 
     public:
         // A hidden window shows nothing (--exit-after-render)

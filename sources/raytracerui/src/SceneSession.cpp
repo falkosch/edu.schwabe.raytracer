@@ -24,6 +24,7 @@ namespace raytracerui
 
         mutable std::mutex mutex;
         SceneStatistics statistics{};
+        ASizeT layout{};
 
         Worker(Scene& sceneIn, Resources& resourcesIn)
             : scene(&sceneIn), resources(&resourcesIn), compiler(sceneIn, resourcesIn)
@@ -31,7 +32,7 @@ namespace raytracerui
         }
 
         // On the render thread, or before rendering starts
-        void run(const scenemodel::SceneModel& model, const TreeBalancerChoice& sceneChoice,
+        void run(const scenemodel::SceneModel& model, const ASizeT modelLayout, const TreeBalancerChoice& sceneChoice,
                  const TreeBalancerChoice& meshChoice)
         {
             // before the model: the meshes it loads get the balancer right away
@@ -46,10 +47,10 @@ namespace raytracerui
                 scene->setTreeBalancer(createBalancer(sceneChoice));
                 sceneBalancer = sceneChoice;
             }
-            publish();
+            publish(modelLayout);
         }
 
-        void publish()
+        void publish(const ASizeT modelLayout)
         {
             SceneStatistics counted;
             counted.objects = scene->getSceneObjects().size();
@@ -68,6 +69,7 @@ namespace raytracerui
             }
             std::lock_guard lock(mutex);
             statistics = counted;
+            layout = modelLayout;
         }
     };
 
@@ -207,9 +209,35 @@ namespace raytracerui
         return scenes;
     }
 
+    ASizeT SceneSession::layout() const
+    {
+        return layouts;
+    }
+
+    ASizeT SceneSession::compiledLayout() const
+    {
+        std::lock_guard lock(worker->mutex);
+        return worker->layout;
+    }
+
     std::vector<scenemodel::CompiledObjectInfo> SceneSession::objectInfos() const
     {
         return worker->compiler.objectInfos();
+    }
+
+    scenemodel::CompiledObjectInfo SceneSession::objectInfo(const ASizeT index) const
+    {
+        return worker->compiler.objectInfo(index);
+    }
+
+    std::vector<scenemodel::CompiledObjectInfo> SceneSession::lightInfos() const
+    {
+        return worker->compiler.lightInfos();
+    }
+
+    scenemodel::CompiledObjectInfo SceneSession::lightInfo(const ASizeT index) const
+    {
+        return worker->compiler.lightInfo(index);
     }
 
     SceneStatistics SceneSession::statistics() const
@@ -239,6 +267,7 @@ namespace raytracerui
     {
         current.lights.push_back(std::move(light));
         selection = {SelectionKind::Light, current.lights.size() - One<ASizeT>()};
+        ++layouts;
         commit();
     }
 
@@ -246,6 +275,7 @@ namespace raytracerui
     {
         current.objects.push_back(std::move(object));
         selection = {SelectionKind::Object, current.objects.size() - One<ASizeT>()};
+        ++layouts;
         commit();
     }
 
@@ -275,6 +305,7 @@ namespace raytracerui
                                    copyOf(current.objects[selection.index]));
         }
         selection.index = at;
+        ++layouts;
         commit();
         return true;
     }
@@ -303,6 +334,7 @@ namespace raytracerui
         {
             removeFrom(current.objects);
         }
+        ++layouts;
         commit();
         return true;
     }
@@ -340,9 +372,10 @@ namespace raytracerui
         error.clear();
         selection = {};
         ++scenes;
+        ++layouts;
         if (immediately)
         {
-            worker->run(current, sceneTreeBalancer, meshTreeBalancer);
+            worker->run(current, layouts, sceneTreeBalancer, meshTreeBalancer);
             return;
         }
         submit();
@@ -351,9 +384,9 @@ namespace raytracerui
     void SceneSession::submit()
     {
         enqueue([workerShared = worker, model = std::make_shared<const scenemodel::SceneModel>(current),
-                    scene = sceneTreeBalancer, mesh = meshTreeBalancer]
+                    modelLayout = layouts, scene = sceneTreeBalancer, mesh = meshTreeBalancer]
         {
-            workerShared->run(*model, scene, mesh);
+            workerShared->run(*model, modelLayout, scene, mesh);
         });
     }
 

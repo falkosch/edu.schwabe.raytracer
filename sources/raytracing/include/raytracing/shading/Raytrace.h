@@ -59,6 +59,10 @@ namespace raytracer
         // hit a smooth mirror or glass reflects or refracts; nullptr for other rays
         PixelFeatures* features;
 
+        // Where a primary ray leaves the pass index of the object it hits (SceneObject::getPassIndex): the pixel's in
+        // the pass index map (RaytraceOutput::passIndexMap), for one of its sub-samples; nullptr for other rays
+        UInt_32* passIndex;
+
         Raytrace();
 
         explicit Raytrace(

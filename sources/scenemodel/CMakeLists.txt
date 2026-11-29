@@ -8,6 +8,7 @@ set(SOURCES
         src/scenemodel/camera_compilation.cpp
         src/scenemodel/color_conversion.cpp
         src/scenemodel/light_compilation.cpp
+        src/scenemodel/pass_index.cpp
         src/scenemodel/scene_file.cpp
         src/scenemodel/scene_json.cpp
 )
@@ -42,6 +43,7 @@ set(HEADERS
         include/scenemodel/camera_compilation.h
         include/scenemodel/color_conversion.h
         include/scenemodel/light_compilation.h
+        include/scenemodel/pass_index.h
         include/scenemodel/scene_file.h
         include/scenemodel/scene_json.h
         src/stdafx.h

@@ -2,7 +2,11 @@ project("raytracerui.native-test" LANGUAGES CXX VERSION 1.0.0)
 
 set(SOURCES
         src/SceneExplorer_test.cpp
+        src/ScenePicker_test.cpp
         src/SceneSession_test.cpp
+        src/ScreenProjection_test.cpp
+        src/WindowsRaytracerUI_test.cpp
+        src/selection_overlay_test.cpp
         src/test_module.cpp
 )
 

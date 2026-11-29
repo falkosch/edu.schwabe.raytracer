@@ -80,6 +80,52 @@ namespace scenemodel::test
             Assert::AreEqual(0.f, infos[1].boundsMax[1], 1e-5f, L"its top", LINE_INFO());
         }
 
+        TEST_METHOD(passIndicesNameTheModelsObjectsAndLights)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            compiler.apply(litScene());
+
+            const auto& objects = scene.getSceneObjects();
+            Assert::AreEqual(ASizeT{1}, lightOfPassIndex(objects[0]->getPassIndex()).value_or(9), L"sphere light",
+                             LINE_INFO());
+            Assert::AreEqual(ASizeT{2}, lightOfPassIndex(objects[1]->getPassIndex()).value_or(9), L"box light",
+                             LINE_INFO());
+            Assert::AreEqual(ASizeT{0}, objectOfPassIndex(objects[2]->getPassIndex()).value_or(9), L"floor",
+                             LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, objectOfPassIndex(objects[3]->getPassIndex()).value_or(9), L"ball",
+                             LINE_INFO());
+            Assert::IsFalse(objectOfPassIndex(objects[0]->getPassIndex()).has_value(), L"no object", LINE_INFO());
+            Assert::IsFalse(lightOfPassIndex(objects[3]->getPassIndex()).has_value(), L"no light", LINE_INFO());
+            Assert::IsFalse(objectOfPassIndex(0).has_value(), L"the background: no object", LINE_INFO());
+            Assert::IsFalse(lightOfPassIndex(0).has_value(), L"the background: no light", LINE_INFO());
+        }
+
+        TEST_METHOD(publishesTheBoundsOfLightsGlowingObjects)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            auto model = litScene();
+            compiler.apply(model);
+
+            const auto infos = compiler.lightInfos();
+            Assert::AreEqual(ASizeT{3}, infos.size(), L"infos per light", LINE_INFO());
+            Assert::IsFalse(infos[0].compiled, L"a point light glows from nothing", LINE_INFO());
+            Assert::IsTrue(infos[1].compiled && !infos[1].infinite, L"the sphere light's sphere", LINE_INFO());
+            Assert::AreEqual(0.9f, infos[1].boundsMin[0], 1e-5f, L"its radius around its position", LINE_INFO());
+            Assert::AreEqual(1.1f, infos[1].boundsMax[2], 1e-5f, L"its radius around its position", LINE_INFO());
+            Assert::AreEqual(-1.5f, infos[2].boundsMin[0], 1e-5f, L"the softbox's half size", LINE_INFO());
+            Assert::AreEqual(1.01f, infos[2].boundsMax[1], 1e-5f, L"the softbox's half thickness", LINE_INFO());
+            Assert::IsFalse(compiler.lightInfo(3).compiled, L"no such light", LINE_INFO());
+
+            model.lights[1].position = {2.f, 1.f, 1.f};
+            compiler.apply(model);
+            Assert::AreEqual(1.9f, compiler.lightInfo(1).boundsMin[0], 1e-5f, L"moved in place", LINE_INFO());
+            Assert::AreEqual(-1.f, compiler.objectInfo(1).boundsMin[1], 1e-5f, L"one object's", LINE_INFO());
+        }
+
         TEST_METHOD(updatesLightsInPlace)
         {
             auto scene = makeScene();

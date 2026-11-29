@@ -1,0 +1,19 @@
+#pragma once
+
+#include "InteractionMode.h"
+#include "SceneSelection.h"
+#include "SceneSession.h"
+#include "ScreenProjection.h"
+
+struct ImDrawList;
+
+namespace raytracerui
+{
+    // Draws the edges of the boxes (selectionBox) of the mode's objects (Object mode) or lights (Light mode) over the
+    // image: every one faintly (the nearest first, as many as the draw list takes; point lights don't show in the image
+    // otherwise), the hovered one in the hover colour, the selected one in the active colour. Camera mode draws none.
+    void drawSelectionOverlay(
+        ImDrawList& drawList, const SceneSession& session, const SceneSelection& hovered, InteractionMode mode,
+        const ScreenProjection& projection
+    );
+}

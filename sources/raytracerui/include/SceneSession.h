@@ -69,8 +69,22 @@ namespace raytracerui
         // Counts the scenes opened and reloaded: where it changes, the UI moves the view to the model's camera
         ASizeT generation() const;
 
-        // What the raytracer's scene knows of the model's objects (faces, bounds), as compiled last; any thread
+        // Counts the edits that number the model's lights or objects anew (scenes opened and reloaded, lights and
+        // objects added, duplicated and removed): an image rendered from another layout names other ones by its pass
+        // indices (scenemodel::pass_index.h)
+        ASizeT layout() const;
+
+        // The layout of the model compiled last (the one the image rendered next shows); any thread
+        ASizeT compiledLayout() const;
+
+        // What the raytracer's scene knows of the model's objects (faces, bounds, a mesh's KD-tree), as compiled last;
+        // any thread
         std::vector<scenemodel::CompiledObjectInfo> objectInfos() const;
+        scenemodel::CompiledObjectInfo objectInfo(ASizeT index) const;
+
+        // The same of the glowing objects of the model's lights (none for point and directional lights); any thread
+        std::vector<scenemodel::CompiledObjectInfo> lightInfos() const;
+        scenemodel::CompiledObjectInfo lightInfo(ASizeT index) const;
 
         // The raytracer's scene in numbers, as compiled last; any thread
         SceneStatistics statistics() const;
@@ -114,6 +128,7 @@ namespace raytracerui
         bool dirty{};
         std::string error{};
         ASizeT scenes{};
+        ASizeT layouts{};
         TreeBalancerChoice sceneTreeBalancer{};
         TreeBalancerChoice meshTreeBalancer{1, 5};
 

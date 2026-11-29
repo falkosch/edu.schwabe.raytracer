@@ -6,8 +6,10 @@ namespace scenemodel
 {
     using namespace vectorization;
 
-    // What the raytracer's scene knows of an object of the model, for the explorer: whether it was compiled (a mesh
-    // file may be missing), the faces of its form and its bounds in the world (infinite for planes)
+    // What the raytracer's scene knows of an object of the model (or of a light's glowing object), for the explorer,
+    // the Metrics panel and picking: whether it was compiled (a mesh file may be missing; point and directional lights
+    // have no glowing object), the faces of its form, its bounds in the world (infinite for planes) and a mesh's
+    // KD-tree (its nodes and depth, 0 for other forms)
     struct CompiledObjectInfo
     {
         bool compiled{};
@@ -15,5 +17,7 @@ namespace scenemodel
         bool infinite{};
         Vector3 boundsMin{};
         Vector3 boundsMax{};
+        ASizeT treeNodes{};
+        ASizeT treeDepth{};
     };
 }

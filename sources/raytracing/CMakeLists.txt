@@ -18,6 +18,7 @@ set(SOURCES
         src/raytracing/SubSampleSpread.cpp
         src/raytracing/common/Bitmap.cpp
         src/raytracing/common/HDRImage.cpp
+        src/raytracing/common/PassIndexMap.cpp
         src/raytracing/common/RGBS.cpp
         src/raytracing/common/RefractionIndices.cpp
         src/raytracing/common/StatisticsCookie.cpp
@@ -123,6 +124,7 @@ set(HEADERS
         include/raytracing/common/Bitmap.h
         include/raytracing/common/HDRImage.h
         include/raytracing/common/Image.h
+        include/raytracing/common/PassIndexMap.h
         include/raytracing/common/RGBS.h
         include/raytracing/common/RefractionIndices.h
         include/raytracing/common/TextureWrap.h

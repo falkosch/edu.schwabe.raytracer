@@ -28,5 +28,6 @@
 #include "scenemodel/camera_compilation.h"
 #include "scenemodel/color_conversion.h"
 #include "scenemodel/light_compilation.h"
+#include "scenemodel/pass_index.h"
 #include "scenemodel/scene_file.h"
 #include "scenemodel/scene_json.h"

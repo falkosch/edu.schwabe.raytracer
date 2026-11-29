@@ -6,7 +6,7 @@ namespace raytracer
     Raytrace::Raytrace()
         : rayCast(), originIntersection(), traceDepth(), visibilityIndex(), importance(), spectralContext(), seed(),
           strataSeed(),
-          stratum(), glossy(), diffuseBounce(), weighsEmitters(), features()
+          stratum(), glossy(), diffuseBounce(), weighsEmitters(), features(), passIndex()
     {
     }
 
@@ -17,7 +17,7 @@ namespace raytracer
         : rayCast(rayCast), originIntersection(originIntersection), traceDepth(traceDepth),
           visibilityIndex(visibilityIndex), importance(visibilityIndex), spectralContext(spectralContext), seed(seed),
           strataSeed(seed), stratum(),
-          glossy(), diffuseBounce(), weighsEmitters(), features()
+          glossy(), diffuseBounce(), weighsEmitters(), features(), passIndex()
     {
     }
 }

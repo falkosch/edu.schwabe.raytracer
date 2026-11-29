@@ -48,12 +48,17 @@ objects (as the former code scenes did, so their KD-trees and ray counts stayed 
 transforms, the ambient light and the background, and rebuilds the scene graph only where something moved. The inner
 shaders of products live in the compiler per object (replaced after the shaders that sample them), the noise
 generators by kind and seed. `compileLight` and `emitterRadiance` turn a `LightModel` into a `LightInfo` (spectral
-colours keep their `EmitterKind`) and the radiance its emitter shows.
+colours keep their `EmitterKind`) and the radiance its emitter shows. A rebuild gives each object its pass index
+(`pass_index.h`: 1 + the model object's index, `LightPassIndexFlag` with the light's index for a glowing object), which
+the render writes per pixel, so the UI picks the model's object or light a pixel shows. `objectInfos()` and
+`lightInfos()` publish what the scene knows of the objects and the lights' glowing objects (`CompiledObjectInfo`:
+faces, bounds, a mesh's KD-tree nodes and depth), under a mutex for any thread.
 
 ## Tests
 
 `tests/scenemodel.native-test`: colour conversions, light compilation (units, power kept on resize), the camera's view
 matrix (the start camera, round trips), material types, reading, writing and round trips (also of every file in
-`data/scenes`), the compiler's rebuilds and in-place updates (lights, placements, materials). `scene_schema_test`
+`data/scenes`), the compiler's rebuilds and in-place updates (lights, placements, materials), its pass indices and the
+glowing objects' bounds. `scene_schema_test`
 validates with jsoncons (vcpkg, a test-only dependency): `scene.schema.json` against the draft 2020-12 meta-schema,
 every scene file and the writer's output against the schema, and that what the reader rejects the schema rejects too.

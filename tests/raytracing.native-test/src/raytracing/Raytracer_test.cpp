@@ -20,15 +20,17 @@
 
 namespace raytracer::test {
   TEST_CLASS(RaytracerTest) {
-    // Keeps the image of the first render
+    // Keeps the image and the pass index map of the first render
     struct ImageObserver final : RaytraceObserver {
       std::mutex mutex;
       std::condition_variable rendered;
       std::shared_ptr<HDRImage> image;
+      std::shared_ptr<PassIndexMap> passIndexMap;
 
       void notifyUpdate(const RaytraceConfiguration &configuration) override {
         std::lock_guard lock(mutex);
         image = configuration.image;
+        passIndexMap = configuration.passIndexMap;
         rendered.notify_all();
       }
     };
@@ -575,6 +577,55 @@ namespace raytracer::test {
       const auto bled = render(64);
       Assert::IsTrue(x(bled) / y(bled) > 1.1f * x(direct) / y(direct), L"redder with diffuse rays", LINE_INFO());
       Assert::AreEqual(y(direct), y(bled), 0.02f * y(direct), L"the red plate adds no green", LINE_INFO());
+    }
+
+    TEST_METHOD(passIndexMapNamesTheObjectThatEachPixelSees) {
+      // a square of half size 0.1 on the wall's plane fills the middle of a 10 degree view from z = 3.2 (its half
+      // height there is 0.37), nothing behind it: an 8 x 8 image of 2 x 2 sub-samples per pixel
+      Scene scene{};
+      setUpEmpty(scene);
+      auto square = panel(Float3(0.1f, 0.1f, 0.001f), Float3(0.0f, 0.0f, -1.0f), Float4(1.0f, 1.0f, 1.0f, 0.0f));
+      square->setPassIndex(5);
+      scene.getSceneObjects().push_back(std::move(square));
+      scene.buildSceneGraph();
+
+      constexpr Float FieldOfView = 10.0f;
+      const auto zPlanes = Float2(0.01f, 10.0f);
+      Camera camera{};
+      camera.setProjection(FieldOfView, Float2(8.0f), zPlanes);
+      camera.translate(Float3(0.0f, 0.0f, -3.2f));
+
+      ImageObserver observer{};
+      RaytraceParameters parameters{};
+      parameters.visibilityCutoff = 1.0f / 512.0f;
+      parameters.sceneShader = &scene;
+      parameters.cullingOrientation = -1;
+      parameters.resolution = Size2(8, 8);
+      parameters.perspectiveZPlanes = zPlanes;
+      parameters.perspectiveFOV = FieldOfView;
+      parameters.samplingFactor = 1.0f;
+      parameters.superSamplingFactor = 1;
+      parameters.observer = &observer;
+      parameters.camera = &camera;
+
+      Raytracer raytracer{};
+      std::unique_lock lock(observer.mutex);
+      raytracer.trigger(parameters);
+      observer.rendered.wait(lock, [&] { return observer.image != nullptr; });
+
+      const auto &map = *observer.passIndexMap;
+      Assert::AreEqual(ASizeT{8}, static_cast<ASizeT>(x(map.getResolution())), L"the image's width", LINE_INFO());
+      Assert::AreEqual(ASizeT{8}, static_cast<ASizeT>(y(map.getResolution())), L"the image's height", LINE_INFO());
+      for (const auto column : {ASizeT{3}, ASizeT{4}}) {
+        for (const auto row : {ASizeT{3}, ASizeT{4}}) {
+          Assert::AreEqual(UInt_32{5}, map.at(column, row), L"the square in the middle", LINE_INFO());
+        }
+      }
+      for (const auto corner : {ASizeT{0}, ASizeT{7}}) {
+        Assert::AreEqual(UInt_32{0}, map.at(corner, ASizeT{0}), L"nothing at the bottom corners", LINE_INFO());
+        Assert::AreEqual(UInt_32{0}, map.at(corner, ASizeT{7}), L"nothing at the top corners", LINE_INFO());
+      }
+      Assert::AreEqual(UInt_32{0}, map.at(ASizeT{8}, ASizeT{0}), L"0 outside the map", LINE_INFO());
     }
   };
 }

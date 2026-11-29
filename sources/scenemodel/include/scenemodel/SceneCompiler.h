@@ -42,6 +42,15 @@ namespace scenemodel
         // What the scene knows of the model's objects as applied last, by index; safe to call from any thread
         std::vector<CompiledObjectInfo> objectInfos() const;
 
+        // The same of one object (not compiled where the index is out of range); safe to call from any thread
+        CompiledObjectInfo objectInfo(ASizeT index) const;
+
+        // What the scene knows of the glowing objects of the model's lights as applied last, by the lights' index (not
+        // compiled for point and directional lights, which have none); safe to call from any thread
+        std::vector<CompiledObjectInfo> lightInfos() const;
+
+        CompiledObjectInfo lightInfo(ASizeT index) const;
+
     private:
         using MaterialShader = raytracer::ObjectShader::MaterialShader;
 
@@ -63,6 +72,7 @@ namespace scenemodel
 
         mutable std::mutex infosMutex;
         std::vector<CompiledObjectInfo> infos;
+        std::vector<CompiledObjectInfo> emitterInfos;
 
         void rebuild(const SceneModel& model);
 

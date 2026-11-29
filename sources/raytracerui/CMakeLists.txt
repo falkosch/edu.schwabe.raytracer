@@ -5,11 +5,15 @@ set(SOURCES
         src/OpenGLWindowsRaytracerUI.cpp
         src/RaytracerUI.cpp
         src/SceneExplorer.cpp
+        src/ScenePicker.cpp
         src/SceneSession.cpp
+        src/ScreenProjection.cpp
         src/WindowsRaytracerUI.cpp
         src/color_picker.cpp
         src/create_balancer.cpp
         src/property_row.cpp
+        src/selection_box.cpp
+        src/selection_overlay.cpp
         src/tests/SceneCatalog.cpp
         src/tests/meshes_scene.cpp
         src/tests/procedural_scene.cpp
@@ -24,15 +28,19 @@ set(HEADERS
         include/OpenGLWindowsRaytracerUI.h
         include/RaytracerUI.h
         include/SceneExplorer.h
+        include/ScenePicker.h
         include/SceneSelection.h
         include/SceneSession.h
         include/SceneStatistics.h
+        include/ScreenProjection.h
         include/SelectionKind.h
         include/TreeBalancerChoice.h
         include/WindowsRaytracerUI.h
         include/color_picker.h
         include/create_balancer.h
         include/property_row.h
+        include/selection_box.h
+        include/selection_overlay.h
         include/tests/SceneCatalog.h
         include/tests/SceneEntry.h
         include/tests/meshes_scene.h

@@ -17,6 +17,16 @@ namespace raytracer
     return id;
   }
 
+  UInt_32 SceneObject::getPassIndex() const
+  {
+    return passIndex;
+  }
+
+  void SceneObject::setPassIndex(const UInt_32 value)
+  {
+    passIndex = value;
+  }
+
   const Form* SceneObject::getForm() const
   {
     return form;

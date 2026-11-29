@@ -17,6 +17,13 @@ namespace raytracer {
 
     const std::string &getId() const;
 
+    // The index the pixels whose primary rays hit the object first get in the render's pass index map
+    // (RaytraceOutput::passIndexMap), as an object index pass identifies objects; 0 (the default) is none, as where
+    // rays leave the scene
+    UInt_32 getPassIndex() const;
+
+    void setPassIndex(UInt_32 value);
+
     const Form *getForm() const;
 
     Form *getForm();
@@ -42,6 +49,7 @@ namespace raytracer {
     std::unique_ptr<const Form> ownedForm;
     const Form *form;
     std::string id;
+    UInt_32 passIndex{};
 
     void updateBounding() override;
 

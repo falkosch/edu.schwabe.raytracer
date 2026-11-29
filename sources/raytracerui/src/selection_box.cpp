@@ -1,0 +1,66 @@
+#include "selection_box.h"
+#include "stdafx.h"
+
+namespace raytracerui
+{
+    namespace
+    {
+        Float4 toPoint(const scenemodel::Vector3& values)
+        {
+            return Float4(values[0], values[1], values[2], One<Float>());
+        }
+    }
+
+    std::optional<primitives::AxisAlignedBoundingBox> objectBox(const scenemodel::CompiledObjectInfo& object)
+    {
+        if (!object.compiled || object.infinite)
+        {
+            return std::nullopt;
+        }
+        return primitives::AxisAlignedBoundingBox(toPoint(object.boundsMin), toPoint(object.boundsMax));
+    }
+
+    std::optional<primitives::AxisAlignedBoundingBox> lightBox(
+        const scenemodel::LightModel& light, const scenemodel::CompiledObjectInfo& glowingObject,
+        const ScreenProjection& projection
+    )
+    {
+        switch (light.type)
+        {
+        case scenemodel::LightType::Point:
+            {
+                const auto center = toPoint(light.position);
+                const auto depth = projection.depth(center);
+                if (!(depth > Zero<Float>()))
+                {
+                    return std::nullopt;
+                }
+                const auto half = Half<Float>() * PointLightBoxPixels * projection.pixelSize(depth);
+                const auto extent = Float4(half, half, half, Zero<Float>());
+                return primitives::AxisAlignedBoundingBox(center - extent, center + extent);
+            }
+        case scenemodel::LightType::Sphere:
+        case scenemodel::LightType::Box:
+            return objectBox(glowingObject);
+        case scenemodel::LightType::Directional:
+        default:
+            return std::nullopt;
+        }
+    }
+
+    std::optional<primitives::AxisAlignedBoundingBox> selectionBox(
+        const SceneSession& session, const SceneSelection& item, const ScreenProjection& projection
+    )
+    {
+        const auto& model = session.model();
+        if (item.kind == SelectionKind::Object && item.index < model.objects.size())
+        {
+            return objectBox(session.objectInfo(item.index));
+        }
+        if (item.kind == SelectionKind::Light && item.index < model.lights.size())
+        {
+            return lightBox(model.lights[item.index], session.lightInfo(item.index), projection);
+        }
+        return std::nullopt;
+    }
+}

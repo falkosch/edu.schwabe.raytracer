@@ -1,5 +1,6 @@
 #include "raytracerui_tests.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <functional>
 
@@ -142,6 +143,66 @@ namespace raytracerui::test
             slot.run();
             Assert::AreEqual(ASizeT{2}, session.statistics().lights, L"compiled lights", LINE_INFO());
             Assert::AreEqual(ASizeT{0}, session.statistics().objects, L"compiled objects", LINE_INFO());
+        }
+
+        // The layout counts the edits that number lights or objects anew; the compiled one follows with the work
+        TEST_METHOD(layoutCountsTheEditsThatNumberLightsOrObjectsAnew)
+        {
+            enterDataDirectory();
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            WorkSlot slot;
+            SceneSession session{scene, resources, slot.queue()};
+            session.open(SmallScene, 0, true);
+            const auto opened = session.layout();
+            Assert::AreEqual(opened, session.compiledLayout(), L"compiled right away", LINE_INFO());
+
+            session.edit().lights[0].position[0] = 1.f;
+            session.commit();
+            session.selection = {SelectionKind::Light, 0};
+            session.edit().lights[0].type = LightType::Sphere;
+            session.commit();
+            Assert::AreEqual(opened, session.layout(), L"edits keep the numbers", LINE_INFO());
+
+            session.addObject(ObjectModel{});
+            Assert::AreEqual(opened + 1, session.layout(), L"added", LINE_INFO());
+            Assert::AreEqual(opened, session.compiledLayout(), L"not compiled yet", LINE_INFO());
+            slot.run();
+            Assert::AreEqual(opened + 1, session.compiledLayout(), L"compiled", LINE_INFO());
+
+            session.duplicateSelection();
+            session.removeSelection();
+            Assert::AreEqual(opened + 3, session.layout(), L"duplicated and removed", LINE_INFO());
+            session.reload();
+            Assert::AreEqual(opened + 4, session.layout(), L"reloaded", LINE_INFO());
+            slot.run();
+            Assert::AreEqual(opened + 4, session.compiledLayout(), L"the reloaded scene compiled", LINE_INFO());
+        }
+
+        // The Metrics panel's Selection shows what the compiled scene knows of a light or object: a mesh's KD-tree, a
+        // sphere light's glowing object
+        TEST_METHOD(compiledInfosOfOneObjectOrLight)
+        {
+            enterDataDirectory();
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            WorkSlot slot;
+            SceneSession session{scene, resources, slot.queue()};
+            Assert::IsTrue(session.open(sceneCatalog()[0], 0, true), L"the Cornell box", LINE_INFO());
+
+            const auto& objects = session.model().objects;
+            const auto teapot = std::ranges::find_if(objects, [](const ObjectModel& object)
+            {
+                return object.form.kind == FormKind::Mesh;
+            });
+            Assert::IsTrue(teapot != objects.end(), L"the teapot", LINE_INFO());
+            const auto info = session.objectInfo(static_cast<ASizeT>(teapot - objects.begin()));
+            Assert::AreEqual(ASizeT{1452}, info.faces, L"its faces", LINE_INFO());
+            Assert::IsTrue(info.treeNodes > ASizeT{0} && info.treeDepth > ASizeT{0}, L"its KD-tree", LINE_INFO());
+            Assert::IsFalse(session.objectInfo(objects.size()).compiled, L"no such object", LINE_INFO());
+
+            Assert::AreEqual(session.model().lights.size(), session.lightInfos().size(), L"per light", LINE_INFO());
+            Assert::IsTrue(session.lightInfo(0).compiled, L"the ceiling's box light glows", LINE_INFO());
         }
 
         // Each hand-over carries the whole model: one that replaces another before it ran loses nothing

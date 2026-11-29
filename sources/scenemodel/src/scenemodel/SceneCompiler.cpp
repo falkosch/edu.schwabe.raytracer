@@ -3,6 +3,7 @@
 
 #include "scenemodel/color_conversion.h"
 #include "scenemodel/light_compilation.h"
+#include "scenemodel/pass_index.h"
 
 #include <raytracing/common/noise/PerlinNoiseGenerator.h>
 #include <raytracing/common/noise/SimplexNoiseGenerator.h>
@@ -207,6 +208,24 @@ namespace scenemodel
         return infos;
     }
 
+    CompiledObjectInfo SceneCompiler::objectInfo(const ASizeT index) const
+    {
+        std::lock_guard lock(infosMutex);
+        return index < infos.size() ? infos[index] : CompiledObjectInfo{};
+    }
+
+    std::vector<CompiledObjectInfo> SceneCompiler::lightInfos() const
+    {
+        std::lock_guard lock(infosMutex);
+        return emitterInfos;
+    }
+
+    CompiledObjectInfo SceneCompiler::lightInfo(const ASizeT index) const
+    {
+        std::lock_guard lock(infosMutex);
+        return index < emitterInfos.size() ? emitterInfos[index] : CompiledObjectInfo{};
+    }
+
     void SceneCompiler::rebuild(const SceneModel& model)
     {
         auto& sceneObjects = scene->getSceneObjects();
@@ -230,6 +249,7 @@ namespace scenemodel
             if (hasEmitter(light))
             {
                 auto created = createEmitter(light, *info);
+                created->setPassIndex(lightPassIndex(index));
                 emitter = created.get();
                 sceneObjects.push_back(std::move(created));
             }
@@ -248,6 +268,7 @@ namespace scenemodel
                 objects.push_back(nullptr);
                 continue;
             }
+            created->setPassIndex(objectPassIndex(index));
             objects.push_back(created.get());
             setMaterial(index, object.material);
             setTextureTransform(*created, object.textureTransform);
@@ -502,26 +523,43 @@ namespace scenemodel
 
     void SceneCompiler::publishInfos()
     {
-        std::vector<CompiledObjectInfo> compiled(objects.size());
-        for (auto index = Zero<ASizeT>(); index < objects.size(); ++index)
+        const auto infosOf = [](const std::vector<SceneObject*>& compiledObjects)
         {
-            const auto* object = objects[index];
-            if (!object)
+            std::vector<CompiledObjectInfo> compiled(compiledObjects.size());
+            for (auto index = Zero<ASizeT>(); index < compiledObjects.size(); ++index)
             {
-                continue;
+                const auto* object = compiledObjects[index];
+                if (!object)
+                {
+                    continue;
+                }
+                auto& info = compiled[index];
+                const auto* form = object->getForm();
+                info.compiled = true;
+                info.faces = form->getFaceCount();
+                info.infinite = form->isInfinite();
+                if (!info.infinite)
+                {
+                    const auto bounds =
+                        static_cast<const GeometryNode&>(*object).includeInBounding(AxisAlignedBoundingBox{});
+                    info.boundsMin = toVector3(bounds.minimum);
+                    info.boundsMax = toVector3(bounds.maximum);
+                }
+                if (const auto* mesh = dynamic_cast<const Mesh*>(form))
+                {
+                    if (const auto* graph = mesh->getGraph())
+                    {
+                        info.treeNodes = graph->nodeCount();
+                        info.treeDepth = graph->depth();
+                    }
+                }
             }
-            auto& info = compiled[index];
-            info.compiled = true;
-            info.faces = object->getForm()->getFaceCount();
-            info.infinite = object->getForm()->isInfinite();
-            if (!info.infinite)
-            {
-                const auto bounds = static_cast<const GeometryNode&>(*object).includeInBounding(AxisAlignedBoundingBox{});
-                info.boundsMin = toVector3(bounds.minimum);
-                info.boundsMax = toVector3(bounds.maximum);
-            }
-        }
+            return compiled;
+        };
+        auto compiled = infosOf(objects);
+        auto compiledEmitters = infosOf(emitters);
         std::lock_guard lock(infosMutex);
         infos = std::move(compiled);
+        emitterInfos = std::move(compiledEmitters);
     }
 }

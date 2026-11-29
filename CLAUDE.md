@@ -136,6 +136,10 @@ Runtime-configurable: KD-tree balancer, trace depth, super-sampling, ray packet 
 (Camera/Object/Light), display mode (image/timing/depth). ImGui panels toggled via F1-F5; F5 is the scene explorer
 (camera, background, ambient light, lights and objects with their materials edited live, lights and objects added,
 duplicated and deleted, scene files opened, reloaded and saved; its selection is what Light and Object mode drag).
+Object and Light mode outline every object's or light's box over the image, the hovered one and the selection
+highlighted; a left click selects the object or light under the cursor, by the render's pass index map (point lights by
+a box of 20 pixels around them). Camera mode leaves objects and lights alone. The Metrics panel shows the selection's
+faces, bounds and KD-tree.
 
 ### logging (`sources/logging/`)
 
@@ -162,16 +166,19 @@ The `Raytracer` class runs rendering on a background `std::jthread` worker threa
 **Enqueue work pattern**: `Raytracer::enqueueWork(std::function<void()>)` stores a callback under the mutex. The worker
 thread executes pending work *before* each trace, on the same thread. This serializes scene modifications (e.g. KD-tree
 rebuilds) with rendering — no concurrent access, no UI blocking. Rapid enqueues overwrite previous pending work, so
-only the last one takes effect. Use this pattern for any scene mutation that must not race with rendering.
+only the last one takes effect. Use this pattern for any scene mutation that must not race with rendering. The worker
+takes the pending work and the render request under one lock, so work enqueued after that comes with a later request
+(trigger after enqueueing) and runs before its render.
 
 ## Testing
 
 - Tests live in `tests/vectorization.native-test/` — covers all vectorization operations
 - `tests/raytracerui.native-test` draws the scene explorer in an ImGui context without a window or renderer (every
   catalog scene but Meshes, each light and object selected) and drives `SceneSession`; Dear ImGui Test Engine clicks,
-  drags and types into the panel (`PanelDriver`; its checks are `IM_CHECK`s on the engine's coroutine). The executor
-  resets the working directory before each test, so each test starts with `enterDataDirectory()` (`data/`, where the
-  scenes load from)
+  drags and types into the panel (`PanelDriver`; its checks are `IM_CHECK`s on the engine's coroutine). It picks in a
+  rendered pass index map (`ScenePicker`, `ScreenProjection`, the overlay's boxes) and sends mouse messages to a hidden
+  `WindowsRaytracerUI` (hover, click, drag). The executor resets the working directory before each test, so each test
+  starts with `enterDataDirectory()` (`data/`, where the scenes load from)
 - **Windows/VS**: Uses MS CppUnitTest (`<CppUnitTest.h>`). Tests build as a shared library (.dll) for VS Test Explorer.
   Uses `TEST_CLASS(NameTest)` / `TEST_METHOD(camelCaseAction)` macros, assertions via `Assert::AreEqual()` etc.
 - Test file naming mirrors source: `component_128d.cpp` -> `component_128d_test.cpp`

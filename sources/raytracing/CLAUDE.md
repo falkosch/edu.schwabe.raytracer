@@ -92,7 +92,9 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
    bias it dark where rare bright rays dominate), on the grid shifted by Roberts' R2 sequence, at hero wavelengths of
    their own (one set of `SpectralContext`s per round), continuing the pixel's sample sequence
 9. Output: `spectrumToXYZ` (with the context's XYZ context) `→ xyzToDisplayRGB` per pixel → HDRImage
-   (sRGB-linear) + depth map + timing map
+   (sRGB-linear) + depth map + timing map + pass index map (`PassIndexMap`: the `SceneObject::getPassIndex` of the
+   object each pixel's middle sub-sample of the first round hits first, 0 for the background; `Raytrace::passIndex`
+   points into it for that primary ray only), which the UI picks objects in
 10. Denoising (`denoise`, off in the library and for Whitted ray tracing): the primary rays leave their guides
     (`PixelFeatures` via `Raytrace::features`: the normal, albedo and path length of the first hit that isn't a
     smooth mirror or glass; the albedo is the diffusion's RGB, `ObjectShader::sampleDiffusion`, the same at every hero
@@ -106,7 +108,8 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
 ### Scene (`scene/`)
 
 - `Scene` -- owns SceneObjects, builds scene-level KD-tree via `buildSceneGraph()`
-- `SceneObject` -- Form + ObjectShader + transform + ID string
+- `SceneObject` -- Form + ObjectShader + transform + ID string + pass index (an object index pass's id, set by its
+  owner: `SceneCompiler` numbers the model's objects and lights' glowing objects, `scenemodel/pass_index.h`)
 - `Camera` -- perspective projection, view/model matrices, frustum plane computation. Its header documents the
   conventions: the frustum's "top left" is image row 0, the bottom of the view; `translate(v)` moves the camera by
   -v; `rotate` takes yaw, pitch and roll

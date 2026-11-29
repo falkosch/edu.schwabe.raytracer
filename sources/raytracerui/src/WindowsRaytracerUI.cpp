@@ -2,6 +2,7 @@
 #include "stdafx.h"
 
 #include <logging.h>
+#include <cstdlib>
 #include <map>
 #include <string>
 
@@ -122,6 +123,47 @@ namespace raytracerui
         parameters.camera->setViewMatrix(scenemodel::compileCamera(camera));
     }
 
+    ScreenProjection WindowsRaytracerUI::screenProjection() const
+    {
+        return {*parameters.camera, screenSize};
+    }
+
+    void WindowsRaytracerUI::updateHover(const Int2& position)
+    {
+        cursorPosition = position;
+        cursorOverImage = true;
+        // the cursor at the center of its pixel
+        const auto window = convert<Float2>(position) + Float2(Half<Float>());
+        const auto picked = picker.pick(window, interactionMode, *session, screenProjection());
+        if (picked != hovered)
+        {
+            hovered = picked;
+            InvalidateRect(hWnd, nullptr, FALSE);
+        }
+    }
+
+    void WindowsRaytracerUI::refreshHover()
+    {
+        if (cursorOverImage)
+        {
+            updateHover(cursorPosition);
+        }
+        else
+        {
+            clearHover();
+        }
+    }
+
+    void WindowsRaytracerUI::clearHover()
+    {
+        cursorOverImage = false;
+        if (hovered != SceneSelection{})
+        {
+            hovered = {};
+            InvalidateRect(hWnd, nullptr, FALSE);
+        }
+    }
+
     void WindowsRaytracerUI::display()
     {
         raytracer->requestUpdate();
@@ -185,14 +227,20 @@ namespace raytracerui
 
         case '1':
             interactionMode = InteractionMode::Camera;
+            refreshHover();
+            InvalidateRect(hWnd, nullptr, FALSE);
             return;
 
         case '2':
             interactionMode = InteractionMode::Object;
+            refreshHover();
+            InvalidateRect(hWnd, nullptr, FALSE);
             return;
 
         case '3':
             interactionMode = InteractionMode::Light;
+            refreshHover();
+            InvalidateRect(hWnd, nullptr, FALSE);
             return;
 
         case VK_RETURN:
@@ -234,13 +282,27 @@ namespace raytracerui
 
         if (state == ButtonStates::Up)
         {
+            if (button == MouseButtons::Left && leftClickPending)
+            {
+                // a click: selects what it picks in Object or Light mode, or nothing; Camera mode leaves the selection
+                leftClickPending = false;
+                if (interactionMode != InteractionMode::Camera)
+                {
+                    const auto window = convert<Float2>(position) + Float2(Half<Float>());
+                    session->selection = picker.pick(window, interactionMode, *session, screenProjection());
+                    InvalidateRect(hWnd, nullptr, FALSE);
+                }
+            }
             activeDrag = DragTypes::None;
+            updateHover(position);
             return;
         }
 
         switch (button)
         {
         case MouseButtons::Left:
+            pressPosition = position;
+            leftClickPending = true;
             if (interactionMode == InteractionMode::Object)
                 activeDrag = DragTypes::Scale;
             break;
@@ -264,6 +326,25 @@ namespace raytracerui
 
     void WindowsRaytracerUI::mouseDragged(const Int2& position)
     {
+        if (leftClickPending)
+        {
+            // a click until the cursor moves further away: then a drag from where the button went down
+            const auto moved = position - pressPosition;
+            if (std::abs(x(moved)) <= CLICK_TOLERANCE && std::abs(y(moved)) <= CLICK_TOLERANCE)
+            {
+                return;
+            }
+            leftClickPending = false;
+        }
+        if (activeDrag == DragTypes::None)
+        {
+            updateHover(position);
+            previousMousePosition = position;
+            return;
+        }
+        // the image moves under the cursor while it drags
+        clearHover();
+
         const auto delta = convert<Float2>(position - previousMousePosition);
         previousMousePosition = position;
 
@@ -370,6 +451,10 @@ namespace raytracerui
 
         case WM_MOUSEMOVE:
             mouseDragged(getXY(lParam));
+            break;
+
+        case WM_MOUSELEAVE:
+            clearHover();
             break;
 
         case WM_KEYDOWN:

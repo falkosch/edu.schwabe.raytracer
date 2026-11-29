@@ -1,0 +1,202 @@
+#include "raytracerui_tests.h"
+
+#include <ScenePicker.h>
+#include <ScreenProjection.h>
+
+#include <condition_variable>
+#include <functional>
+#include <memory>
+#include <mutex>
+
+namespace raytracerui::test
+{
+    namespace
+    {
+        raytracer::Scene makeScene()
+        {
+            return raytracer::Scene{
+                std::make_unique<raytracer::WideKDTreeTraverser<raytracer::SceneIntersection>>(),
+                std::make_unique<raytracer::BruteForceSAHKDTreeBalancer>()
+            };
+        }
+
+        // Seen from the start camera ([0, 0, 3.2] towards the origin): a point light at the upper right, a sphere
+        // light at the upper left, a ball below the middle, a directional light; nothing behind them
+        SceneModel pickingScene()
+        {
+            SceneModel scene;
+            scene.name = "picking";
+            LightModel point;
+            point.name = "point";
+            point.position = {0.6f, 0.4f, 0.f};
+            scene.lights.push_back(point);
+            LightModel sphere;
+            sphere.name = "sphere";
+            sphere.type = LightType::Sphere;
+            sphere.position = {-0.6f, 0.4f, 0.f};
+            sphere.radius = 0.15f;
+            scene.lights.push_back(sphere);
+            LightModel sun;
+            sun.name = "sun";
+            sun.type = LightType::Directional;
+            scene.lights.push_back(sun);
+            ObjectModel ball;
+            ball.name = "ball";
+            ball.placement.scale = {0.3f, 0.3f, 0.3f};
+            ball.placement.translation = {0.f, -0.3f, 0.f};
+            scene.objects.push_back(ball);
+            return scene;
+        }
+
+        SceneModel generatePickingScene()
+        {
+            return pickingScene();
+        }
+
+        constexpr SceneEntry PickingScene{"picking", "Picking", nullptr, &generatePickingScene};
+
+        // Keeps the pass index map of the first render
+        struct MapObserver final : raytracer::RaytraceObserver
+        {
+            std::mutex mutex;
+            std::condition_variable rendered;
+            std::shared_ptr<raytracer::PassIndexMap> map;
+
+            void notifyUpdate(const raytracer::RaytraceConfiguration& configuration) override
+            {
+                std::lock_guard lock(mutex);
+                map = configuration.passIndexMap;
+                rendered.notify_all();
+            }
+        };
+
+        // The window of 200 x 200 pixels the start camera shows the scene in, its image rendered at 100 x 100 (a fast
+        // preview stretched over the window), Whitted ray tracing without reflections
+        struct PickingFixture
+        {
+            raytracer::Scene scene = makeScene();
+            raytracer::Resources resources;
+            std::function<void()> pending;
+            SceneSession session{scene, resources, [this](std::function<void()> work) { pending = std::move(work); }};
+            raytracer::Camera camera;
+            ScenePicker picker;
+
+            PickingFixture()
+            {
+                session.open(PickingScene, 0, true);
+                camera.setProjection(45.f, Float2(200.f, 200.f), Float2(0.01f, 2.f));
+                camera.setViewMatrix(compileCamera(session.model().camera));
+
+                MapObserver observer;
+                raytracer::RaytraceParameters parameters{};
+                parameters.visibilityCutoff = 1.0f / 512.0f;
+                parameters.sceneShader = &scene;
+                parameters.cullingOrientation = -1;
+                parameters.resolution = Size2(100, 100);
+                parameters.perspectiveZPlanes = Float2(0.01f, 2.f);
+                parameters.perspectiveFOV = 45.f;
+                parameters.samplingFactor = 1.0f;
+                parameters.observer = &observer;
+                parameters.camera = &camera;
+                raytracer::Raytracer raytracer;
+                std::unique_lock lock(observer.mutex);
+                raytracer.trigger(parameters);
+                observer.rendered.wait(lock, [&] { return observer.map != nullptr; });
+                picker.setImage(observer.map, session.compiledLayout());
+            }
+
+            ScreenProjection projection() const
+            {
+                return {camera, Size2(200, 200)};
+            }
+
+            // Where the point of the world shows in the window
+            Float2 windowOf(const Vector3& point) const
+            {
+                return *projection().toWindow(Float4(point[0], point[1], point[2], 1.f));
+            }
+
+            SceneSelection pick(const Float2& window, const InteractionMode mode) const
+            {
+                return picker.pick(window, mode, session, projection());
+            }
+        };
+
+        const SceneSelection Nothing{};
+        const SceneSelection PointLight{SelectionKind::Light, 0};
+        const SceneSelection SphereLight{SelectionKind::Light, 1};
+        const SceneSelection Ball{SelectionKind::Object, 0};
+    }
+
+    TEST_CLASS (ScenePickerTest)
+    {
+        public
+        :
+        // Object mode picks the objects the image shows, Light mode the lights (a sphere light by its glowing object,
+        // a point light by its box), Camera mode nothing
+        TEST_METHOD(picksWhatTheImageShowsByTheMode)
+        {
+            enterDataDirectory();
+            const PickingFixture fixture;
+            const auto ball = fixture.windowOf({0.f, -0.3f, 0.f});
+            const auto sphereLight = fixture.windowOf({-0.6f, 0.4f, 0.f});
+            const auto pointLight = fixture.windowOf({0.6f, 0.4f, 0.f});
+            const auto corner = Float2(5.f, 5.f);
+
+            Assert::IsTrue(fixture.pick(ball, InteractionMode::Object) == Ball, L"Object mode: the ball", LINE_INFO());
+            Assert::IsTrue(fixture.pick(sphereLight, InteractionMode::Object) == Nothing, L"Object mode: no light",
+                           LINE_INFO());
+            Assert::IsTrue(fixture.pick(pointLight, InteractionMode::Object) == Nothing, L"Object mode: no light",
+                           LINE_INFO());
+
+            Assert::IsTrue(fixture.pick(ball, InteractionMode::Light) == Nothing, L"Light mode: no object",
+                           LINE_INFO());
+            Assert::IsTrue(fixture.pick(sphereLight, InteractionMode::Light) == SphereLight,
+                           L"Light mode: the sphere light's sphere", LINE_INFO());
+            Assert::IsTrue(fixture.pick(pointLight, InteractionMode::Light) == PointLight,
+                           L"Light mode: the point light's box", LINE_INFO());
+
+            for (const auto& window : {ball, sphereLight, pointLight})
+            {
+                Assert::IsTrue(fixture.pick(window, InteractionMode::Camera) == Nothing, L"Camera mode: nothing",
+                               LINE_INFO());
+            }
+
+            for (const auto mode : {InteractionMode::Camera, InteractionMode::Object, InteractionMode::Light})
+            {
+                Assert::IsTrue(fixture.pick(corner, mode) == Nothing, L"nothing in the corner", LINE_INFO());
+            }
+        }
+
+        // A point light's box shows PointLightBoxPixels wide: the cursor picks it up to half that from the light
+        TEST_METHOD(pointLightsPickByTheirBoxes)
+        {
+            enterDataDirectory();
+            const PickingFixture fixture;
+            const auto pointLight = fixture.windowOf({0.6f, 0.4f, 0.f});
+            const auto beside = [&](const Float offset) { return pointLight + Float2(offset, 0.f); };
+            Assert::IsTrue(fixture.pick(beside(9.f), InteractionMode::Light) == PointLight, L"within the box",
+                           LINE_INFO());
+            Assert::IsTrue(fixture.pick(beside(-9.f), InteractionMode::Light) == PointLight, L"within the box",
+                           LINE_INFO());
+            Assert::IsTrue(fixture.pick(beside(14.f), InteractionMode::Light) == Nothing, L"beside the box",
+                           LINE_INFO());
+        }
+
+        // An image rendered before lights or objects were numbered anew names others: it picks nothing until the
+        // next image, while the point lights' boxes (from the model) still pick
+        TEST_METHOD(imagesOfAnotherLayoutPickNothing)
+        {
+            enterDataDirectory();
+            PickingFixture fixture;
+            const auto ball = fixture.windowOf({0.f, -0.3f, 0.f});
+            const auto pointLight = fixture.windowOf({0.6f, 0.4f, 0.f});
+
+            fixture.session.selection = {SelectionKind::Object, 0};
+            fixture.session.duplicateSelection();
+            Assert::IsTrue(fixture.pick(ball, InteractionMode::Object) == Nothing, L"the old image", LINE_INFO());
+            Assert::IsTrue(fixture.pick(pointLight, InteractionMode::Light) == PointLight, L"the point light's box",
+                           LINE_INFO());
+        }
+    };
+}

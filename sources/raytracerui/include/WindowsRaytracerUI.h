@@ -6,7 +6,9 @@
 #include "MessageLoopBasedUI.h"
 #include "MouseButtons.h"
 #include "RaytracerUI.h"
+#include "ScenePicker.h"
 #include "SceneSession.h"
+#include "ScreenProjection.h"
 
 namespace raytracerui
 {
@@ -21,11 +23,23 @@ namespace raytracerui
 
         static constexpr UINT_PTR MOVEMENT_TIMER_ID = 1;
 
+        // How far the cursor may move between a left button's press and release for a click (pixels per axis)
+        static constexpr Int_32 CLICK_TOLERANCE = 3;
+
         static WNDCLASSEX windowClass;
 
         Int2 previousMousePosition;
 
         DragTypes activeDrag;
+
+        // Where the left button went down, and whether its release is still a click (the cursor stayed there): a
+        // click selects what it picks, a drag from the press on scales in Object mode
+        Int2 pressPosition{};
+        bool leftClickPending{false};
+
+        // Where the cursor was last over the window's image (not over a panel), for the hover after a new image or mode
+        Int2 cursorPosition{};
+        bool cursorOverImage{false};
 
         bool movementTimerActive{false};
 
@@ -44,6 +58,9 @@ namespace raytracerui
         void mouseDragged(const Int2& position);
 
         void updateMovement();
+
+        // Sets the hovered light or object to what the cursor at the position picks, and repaints where that changes
+        void updateHover(const Int2& position);
 
         // Creates the window and shows it, or with hidden starts the first render as its WM_SIZE would
         void InitWindow(bool hidden);
@@ -67,10 +84,26 @@ namespace raytracerui
 
         InteractionMode interactionMode{InteractionMode::Camera};
 
+        // Picks lights and objects in the image shown, by the mode (Object: objects, Light: lights, Camera: none)
+        ScenePicker picker;
+
+        // The light or object under the cursor, which the overlay outlines in the hover colour
+        SceneSelection hovered{};
+
         void triggerRaytracing(bool fastPreview) override;
 
         // Moves the view to the scene model's camera (position, look-at point, field of view)
         void applySceneCamera();
+
+        // The window's view of the world, as the camera shows it now
+        ScreenProjection screenProjection() const;
+
+        // Picks again at the cursor's last position (a new image, another mode), or nothing where the cursor isn't over
+        // the image
+        void refreshHover();
+
+        // Hovers nothing: the cursor left the image (the window, or onto a panel, which takes precedence)
+        void clearHover();
 
         virtual void onTogglePanel(WPARAM key);
 

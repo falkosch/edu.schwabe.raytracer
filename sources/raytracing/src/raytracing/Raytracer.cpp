@@ -8,6 +8,7 @@
 #include "raytracing/RaytracerPackets.h"
 #include "raytracing/SubSampleSpread.h"
 
+#include "raytracing/scene/SceneObject.h"
 #include "raytracing/shading/LightInfo.h"
 #include "raytracing/shading/ObjectShader.h"
 #include "raytracing/shading/SpectralContext.h"
@@ -249,22 +250,21 @@ namespace raytracer
             if (stopToken.stop_requested()) break;
 
             {
+                // the work and the render request together: work enqueued after them comes with a later request,
+                // which runs it (taken apart, a request made during the work would run without it and leave it pending)
                 std::function<void()> work;
                 {
                     std::lock_guard lock(mutex);
                     work = std::move(pendingWork);
                     pendingWork = nullptr;
+                    running = current;
                 }
                 if (work) work();
-            }
-
-            {
-                std::lock_guard lock(mutex);
-                running = current;
             }
             running.image = std::make_shared<HDRImage>(running.resolution);
             running.depthMap = std::make_shared<HDRImage>(running.resolution);
             running.timingMap = std::make_shared<HDRImage>(running.resolution);
+            running.passIndexMap = std::make_shared<PassIndexMap>(running.resolution);
 
             LARGE_INTEGER frequency, start, stop;
             QueryPerformanceFrequency(&frequency);
@@ -474,6 +474,9 @@ namespace raytracer
         const auto perSubSample = contextsPerSubSample(subSamplesCount, denoising);
         const auto spectralContexts =
             createSpectralContexts(*running.sceneShader, subSamplesCount, perSubSample, adaptiveRounds);
+        // the sub-sample whose hit names the pixel's object in the pass index map: the middle one (the center one for
+        // an odd number of sub-samples per row)
+        const auto passIndexSubSample = static_cast<UInt_32>(subSamplesCount / 2);
 
         // Irradiance caching: the records of each sub-sample of the first round (a set of its contexts), on grids from
         // coarse to fine, at the pixels where the coarser grids' records don't cover the hit yet. A level's rays see
@@ -676,11 +679,17 @@ namespace raytracer
                     // Timing for each pixel: Read start-time
                     const auto start = perPixelTiming();
 
+                    const auto imagePtrIndex = packedRaytrace.outputPixel - cache.configuration.image->getData();
+
                     auto features = PixelFeatures();
                     auto raytrace = packedRaytrace.raytrace;
                     if (denoising)
                     {
                         raytrace.features = &features;
+                    }
+                    if (raytrace.stratum == passIndexSubSample)
+                    {
+                        raytrace.passIndex = &(*cache.configuration.passIndexMap)[static_cast<ASizeT>(imagePtrIndex)];
                     }
                     const auto hit = trace(raytrace, cache);
                     cache.statistics.missedPrimaryRays +=
@@ -690,8 +699,6 @@ namespace raytracer
                     const auto displayRGB = spectral::xyzToDisplayRGB(xyz);
                     // Sample colour into output
                     packets.samplePixel(packedRaytrace.outputPixel, displayRGB.value);
-
-                    const auto imagePtrIndex = packedRaytrace.outputPixel - cache.configuration.image->getData();
 
                     // Fill depth information and store it in depthMap
                     const auto pixelDepthMask = x_yzw(Infinity<Float4>(), NegativeInfinity<Float4>());
@@ -820,6 +827,13 @@ namespace raytracer
 
         assert(brdf.intersection.object);
         const auto& objectShader = *dynamic_cast<const ObjectShader*const>(brdf.intersection.object);
+        if (raytrace.passIndex)
+        {
+            if (const auto* const sceneObject = dynamic_cast<const SceneObject*>(&objectShader))
+            {
+                *raytrace.passIndex = sceneObject->getPassIndex();
+            }
+        }
 
         // a glossy reflection gets an area light by its highlight: the light's emissive object would add it twice,
         // unless the reflection weighs it against the highlight's shadow rays. Where the emitter doesn't emit (a box

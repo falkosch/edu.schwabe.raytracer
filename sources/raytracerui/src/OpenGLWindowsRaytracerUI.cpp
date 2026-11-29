@@ -4,11 +4,13 @@
 #include <commdlg.h>
 
 #include <algorithm>
+#include <array>
 #include <logging.h>
 #include <string>
 #include <vector>
 
 #include "create_balancer.h"
+#include "selection_overlay.h"
 #include "tests/SceneCatalog.h"
 
 #include <imgui.h>
@@ -185,7 +187,12 @@ namespace raytracerui
         case WM_MOUSEMOVE:
         case WM_MOUSEWHEEL:
             if (hasVisiblePanels) InvalidateRect(hwnd, nullptr, FALSE);
-            if (io.WantCaptureMouse) return 1;
+            if (io.WantCaptureMouse)
+            {
+                // a panel over the image takes precedence: nothing behind it is hovered
+                if (msg == WM_MOUSEMOVE) clearHover();
+                return 1;
+            }
             break;
         case WM_KEYDOWN:
         case WM_KEYUP:
@@ -201,6 +208,13 @@ namespace raytracerui
 
     void OpenGLWindowsRaytracerUI::renderUI()
     {
+        // the boxes of the selected and the hovered light or object behind the panels; none hovered where the cursor
+        // is over a panel
+        drawSelectionOverlay(
+            *ImGui::GetBackgroundDrawList(), *session, ImGui::GetIO().WantCaptureMouse ? SceneSelection{} : hovered,
+            interactionMode, screenProjection()
+        );
+
         if (showControls)
         {
             ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
@@ -218,8 +232,11 @@ namespace raytracerui
                 ImGui::BulletText("2: Object (right-drag moves,");
                 ImGui::BulletText("   left-drag scales)");
                 ImGui::BulletText("3: Light (right-drag moves)");
-                ImGui::BulletText("Object and Light mode drag what the");
-                ImGui::BulletText("   Scene panel selects, else the last");
+                ImGui::BulletText("2/3 show the objects' or lights' boxes;");
+                ImGui::BulletText("   left click selects the one under");
+                ImGui::BulletText("   the cursor, or nothing");
+                ImGui::BulletText("Object and Light mode drag the");
+                ImGui::BulletText("   selection, else the last one");
 
                 ImGui::SeparatorText("Rendering");
                 ImGui::BulletText("Enter: Full quality render (super-sampled)");
@@ -334,6 +351,8 @@ namespace raytracerui
                         ImGui::TreePop();
                     }
                 }
+
+                drawSelectionMetrics();
 
                 // Scene Info (collapsible): the raytracer's scene as compiled last
                 if (ImGui::TreeNode("Scene Info"))
@@ -643,13 +662,91 @@ namespace raytracerui
         }
     }
 
+    void OpenGLWindowsRaytracerUI::drawSelectionMetrics() const
+    {
+        ImGui::SeparatorText("Selection");
+        const auto& model = session->model();
+        const auto& [kind, index] = session->selection;
+        const auto nameOf = [](const std::string& name) { return name.empty() ? "(unnamed)" : name.c_str(); };
+        // the size and center of the bounds in the world
+        const auto boundsRows = [](const scenemodel::CompiledObjectInfo& info)
+        {
+            if (info.infinite)
+            {
+                ImGui::Text("Size:   infinite");
+                return;
+            }
+            const auto& low = info.boundsMin;
+            const auto& high = info.boundsMax;
+            ImGui::Text("Size:   %.3f x %.3f x %.3f", high[0] - low[0], high[1] - low[1], high[2] - low[2]);
+            ImGui::Text("Center: %.3f  %.3f  %.3f", 0.5f * (low[0] + high[0]), 0.5f * (low[1] + high[1]),
+                        0.5f * (low[2] + high[2]));
+        };
+
+        if (kind == SelectionKind::Object && index < model.objects.size())
+        {
+            constexpr std::array FormNames{"sphere", "box", "plane", "mesh"};
+            const auto& object = model.objects[index];
+            const auto info = session->objectInfo(index);
+            ImGui::Text("Object: %s", nameOf(object.name));
+            if (object.form.kind == scenemodel::FormKind::Mesh)
+            {
+                ImGui::Text("Form:   mesh %s", object.form.mesh.c_str());
+            }
+            else
+            {
+                ImGui::Text("Form:   %s", FormNames.at(static_cast<size_t>(object.form.kind)));
+            }
+            if (!info.compiled)
+            {
+                ImGui::TextDisabled("Not in the scene (its mesh file is missing)");
+                return;
+            }
+            ImGui::Text("Faces:  %zu", static_cast<size_t>(info.faces));
+            boundsRows(info);
+            if (info.treeNodes > Zero<ASizeT>())
+            {
+                ImGui::Text("KD-Tree: %zu nodes, depth %zu", static_cast<size_t>(info.treeNodes),
+                            static_cast<size_t>(info.treeDepth));
+            }
+            return;
+        }
+
+        if (kind == SelectionKind::Light && index < model.lights.size())
+        {
+            constexpr std::array TypeNames{"point", "sphere", "box", "directional"};
+            const auto& light = model.lights[index];
+            ImGui::Text("Light:  %s", nameOf(light.name));
+            ImGui::Text("Type:   %s", TypeNames.at(static_cast<size_t>(light.type)));
+            if (light.type == scenemodel::LightType::Directional)
+            {
+                ImGui::Text("Toward: %.3f  %.3f  %.3f", light.direction[0], light.direction[1], light.direction[2]);
+            }
+            else
+            {
+                ImGui::Text("Pos:    %.3f  %.3f  %.3f", light.position[0], light.position[1], light.position[2]);
+            }
+            if (const auto info = session->lightInfo(index); info.compiled)
+            {
+                ImGui::Text("Glowing object: %zu faces", static_cast<size_t>(info.faces));
+                boundsRows(info);
+            }
+            return;
+        }
+
+        ImGui::TextDisabled("Nothing: click into the image (2/3)");
+    }
+
     void OpenGLWindowsRaytracerUI::notifyUpdate(const RaytraceConfiguration& configuration)
     {
         // Called from the worker thread — do not call OpenGL here.
-        // Store the completed configuration and marshal to the UI thread.
+        // Store the completed configuration and marshal to the UI thread. The model compiled last is the image's: the
+        // worker compiles the next one only after this.
+        const auto layout = session->compiledLayout();
         {
             std::lock_guard lock(pendingMutex);
             pendingConfig = configuration;
+            pendingLayout = layout;
             hasPendingResult = true;
         }
         PostMessage(hWnd, WM_RENDER_COMPLETE, 0, 0);
@@ -658,15 +755,21 @@ namespace raytracerui
     void OpenGLWindowsRaytracerUI::onRenderComplete()
     {
         RaytraceConfiguration config;
+        ASizeT layout{};
         {
             std::lock_guard lock(pendingMutex);
             if (!hasPendingResult) return;
             config = pendingConfig;
+            layout = pendingLayout;
             hasPendingResult = false;
         }
 
         // Process on UI thread: stats, image selection, bitmap conversion
         RaytracerUI::notifyUpdate(config);
+
+        // the cursor picks in the new image
+        picker.setImage(config.passIndexMap, layout);
+        refreshHover();
 
         // Upload texture to OpenGL (must happen on the UI thread that owns the GL context)
         if (this->outputHDR)

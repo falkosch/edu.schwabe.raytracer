@@ -1,0 +1,230 @@
+#include "raytracerui_tests.h"
+
+#include <WindowsRaytracerUI.h>
+
+#include <functional>
+#include <memory>
+
+namespace raytracerui::test
+{
+    namespace
+    {
+        raytracer::Scene makeScene()
+        {
+            return raytracer::Scene{
+                std::make_unique<raytracer::WideKDTreeTraverser<raytracer::SceneIntersection>>(),
+                std::make_unique<raytracer::BruteForceSAHKDTreeBalancer>()
+            };
+        }
+
+        // A ball (scale 0.5) and a point light above the view
+        SceneModel ballScene()
+        {
+            SceneModel scene;
+            scene.name = "ball";
+            LightModel key;
+            key.position = {0.f, 2.f, 0.f};
+            scene.lights.push_back(key);
+            ObjectModel ball;
+            ball.name = "ball";
+            ball.placement.scale = {0.5f, 0.5f, 0.5f};
+            scene.objects.push_back(ball);
+            return scene;
+        }
+
+        SceneModel generateBallScene()
+        {
+            return ballScene();
+        }
+
+        constexpr SceneEntry BallScene{"ball", "Ball", nullptr, &generateBallScene};
+
+        // The window without OpenGL and ImGui (hidden): the images it renders don't matter, the test shows it one of
+        // its own; it exposes the mode, the picker and the hovered light or object
+        class HiddenUI final : public WindowsRaytracerUI
+        {
+        public:
+            using WindowsRaytracerUI::WindowsRaytracerUI;
+
+            void notifyUpdate(const raytracer::RaytraceConfiguration&) override
+            {
+            }
+
+            void showImage(std::shared_ptr<const raytracer::PassIndexMap> map, const ASizeT layout)
+            {
+                picker.setImage(std::move(map), layout);
+            }
+
+            void setMode(const InteractionMode mode)
+            {
+                interactionMode = mode;
+            }
+
+            const SceneSelection& hoveredItem() const
+            {
+                return hovered;
+            }
+
+            HWND window() const
+            {
+                return hWnd;
+            }
+        };
+
+        // The hidden window over the ball scene from the start camera, with an image whose left half shows the ball and
+        // whose right half shows nothing
+        struct WindowFixture
+        {
+            raytracer::Scene scene = makeScene();
+            raytracer::Resources resources;
+            std::function<void()> pending;
+            SceneSession session{scene, resources, [this](std::function<void()> work) { pending = std::move(work); }};
+            raytracer::Camera camera;
+            raytracer::Raytracer raytracer;
+            std::unique_ptr<HiddenUI> ui;
+            LONG width{};
+            LONG height{};
+
+            WindowFixture()
+            {
+                session.open(BallScene, 0, true);
+                camera.setViewMatrix(compileCamera(session.model().camera));
+                raytracer::RaytraceParameters parameters{};
+                parameters.visibilityCutoff = 1.0f / 512.0f;
+                parameters.sceneShader = &scene;
+                parameters.cullingOrientation = -1;
+                parameters.perspectiveZPlanes = Float2(0.01f, 2.f);
+                parameters.perspectiveFOV = 45.f;
+                parameters.samplingFactor = 1.0f;
+                parameters.camera = &camera;
+                ui = std::make_unique<HiddenUI>(raytracer, parameters, Size2(64, 64), session, true);
+
+                RECT client{};
+                GetClientRect(ui->window(), &client);
+                width = client.right - client.left;
+                height = client.bottom - client.top;
+                auto map = std::make_shared<raytracer::PassIndexMap>(Size2(2, 1));
+                (*map)[0] = objectPassIndex(0);
+                ui->showImage(map, session.compiledLayout());
+            }
+
+            ~WindowFixture()
+            {
+                // no image arrives at a window that's gone
+                raytracer.stop();
+                ui.reset();
+            }
+
+            WindowFixture(const WindowFixture&) = delete;
+            WindowFixture& operator=(const WindowFixture&) = delete;
+
+            void send(const UINT message, const LONG x, const LONG y) const
+            {
+                SendMessage(ui->window(), message, 0, MAKELPARAM(x, y));
+            }
+
+            // The middle of the window's left (the ball) or right half (nothing)
+            LONG leftX() const
+            {
+                return width / 4;
+            }
+
+            LONG rightX() const
+            {
+                return 3 * width / 4;
+            }
+
+            LONG middleY() const
+            {
+                return height / 2;
+            }
+        };
+
+        const SceneSelection Ball{SelectionKind::Object, 0};
+    }
+
+    TEST_CLASS (WindowsRaytracerUITest)
+    {
+        public
+        :
+        // The cursor hovers what the mode picks; a left click selects it, or nothing
+        TEST_METHOD(hoversAndClicksSelect)
+        {
+            enterDataDirectory();
+            WindowFixture fixture;
+            Assert::IsTrue(fixture.width > 8 && fixture.height > 8, L"a window", LINE_INFO());
+            fixture.ui->setMode(InteractionMode::Object);
+
+            fixture.send(WM_MOUSEMOVE, fixture.leftX(), fixture.middleY());
+            Assert::IsTrue(fixture.ui->hoveredItem() == Ball, L"hovers the ball", LINE_INFO());
+            Assert::IsTrue(fixture.session.selection == SceneSelection{}, L"hovering selects nothing", LINE_INFO());
+
+            fixture.send(WM_LBUTTONDOWN, fixture.leftX(), fixture.middleY());
+            fixture.send(WM_MOUSEMOVE, fixture.leftX() + 2, fixture.middleY() + 1);
+            fixture.send(WM_LBUTTONUP, fixture.leftX() + 2, fixture.middleY() + 1);
+            Assert::IsTrue(fixture.session.selection == Ball, L"a click selects the ball", LINE_INFO());
+            Assert::AreEqual(0.5f, fixture.session.model().objects[0].placement.scale[0], L"not scaled", LINE_INFO());
+
+            fixture.send(WM_MOUSEMOVE, fixture.rightX(), fixture.middleY());
+            Assert::IsTrue(fixture.ui->hoveredItem() == SceneSelection{}, L"hovers nothing", LINE_INFO());
+            fixture.send(WM_LBUTTONDOWN, fixture.rightX(), fixture.middleY());
+            fixture.send(WM_LBUTTONUP, fixture.rightX(), fixture.middleY());
+            Assert::IsTrue(fixture.session.selection == SceneSelection{}, L"a click on nothing selects nothing",
+                           LINE_INFO());
+
+            fixture.ui->setMode(InteractionMode::Light);
+            fixture.send(WM_LBUTTONDOWN, fixture.leftX(), fixture.middleY());
+            fixture.send(WM_LBUTTONUP, fixture.leftX(), fixture.middleY());
+            Assert::IsTrue(fixture.session.selection == SceneSelection{}, L"Light mode doesn't pick the ball",
+                           LINE_INFO());
+
+            fixture.send(WM_MOUSELEAVE, 0, 0);
+            Assert::IsTrue(fixture.ui->hoveredItem() == SceneSelection{}, L"left the window", LINE_INFO());
+        }
+
+        // Camera mode leaves the lights and objects alone: it hovers nothing, and a click keeps the selection
+        TEST_METHOD(cameraModeNeitherHoversNorSelects)
+        {
+            enterDataDirectory();
+            WindowFixture fixture;
+            fixture.ui->setMode(InteractionMode::Object);
+            fixture.send(WM_MOUSEMOVE, fixture.leftX(), fixture.middleY());
+            Assert::IsTrue(fixture.ui->hoveredItem() == Ball, L"Object mode hovers the ball", LINE_INFO());
+
+            SendMessage(fixture.ui->window(), WM_KEYUP, '1', 0);
+            Assert::IsTrue(fixture.ui->hoveredItem() == SceneSelection{}, L"switched to Camera mode", LINE_INFO());
+            fixture.send(WM_MOUSEMOVE, fixture.leftX() + 1, fixture.middleY());
+            Assert::IsTrue(fixture.ui->hoveredItem() == SceneSelection{}, L"hovers nothing", LINE_INFO());
+
+            fixture.session.selection = {SelectionKind::Light, 0};
+            fixture.send(WM_LBUTTONDOWN, fixture.leftX(), fixture.middleY());
+            fixture.send(WM_LBUTTONUP, fixture.leftX(), fixture.middleY());
+            Assert::IsTrue(fixture.session.selection == SceneSelection{SelectionKind::Light, 0},
+                           L"a click over the ball keeps the selection", LINE_INFO());
+            fixture.send(WM_LBUTTONDOWN, fixture.rightX(), fixture.middleY());
+            fixture.send(WM_LBUTTONUP, fixture.rightX(), fixture.middleY());
+            Assert::IsTrue(fixture.session.selection == SceneSelection{SelectionKind::Light, 0},
+                           L"so does a click on nothing", LINE_INFO());
+        }
+
+        // A left drag further than the click's tolerance scales the selection in Object mode and keeps it selected
+        TEST_METHOD(dragsScaleInsteadOfClicking)
+        {
+            enterDataDirectory();
+            WindowFixture fixture;
+            fixture.ui->setMode(InteractionMode::Object);
+            fixture.session.selection = Ball;
+
+            fixture.send(WM_LBUTTONDOWN, fixture.rightX() - 10, fixture.middleY());
+            fixture.send(WM_MOUSEMOVE, fixture.rightX(), fixture.middleY());
+            Assert::IsTrue(fixture.ui->hoveredItem() == SceneSelection{}, L"nothing hovered while dragging",
+                           LINE_INFO());
+            fixture.send(WM_LBUTTONUP, fixture.rightX(), fixture.middleY());
+            Assert::IsTrue(fixture.session.selection == Ball, L"still the ball", LINE_INFO());
+            // 10 pixels to the right: 1 + 10 * 0.02
+            Assert::AreEqual(0.6f, fixture.session.model().objects[0].placement.scale[0], 1e-5f,
+                             L"scaled from the press", LINE_INFO());
+            Assert::IsTrue(static_cast<bool>(fixture.pending), L"committed", LINE_INFO());
+        }
+    };
+}

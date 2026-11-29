@@ -21,8 +21,21 @@ MessageLoopBasedUI (abstract, Windows message loop)
   publishes the `SceneStatistics` (the Metrics panel's Scene Info) under a mutex. `markEdited()` marks edits the image
   doesn't show (notes) without handing anything over. `addLight`, `addObject`, `duplicateSelection`, `removeSelection`
   edit, select and commit; `generation()` counts the scenes opened and reloaded (the UI moves the view to the model's
-  camera where it changes). `main.cpp` owns it (after the `Raytracer`, before the camera is set up and the UI) and
-  compiles the start scene before the first render.
+  camera where it changes), `layout()` the edits that number lights or objects anew (opened, reloaded, added,
+  duplicated, removed), `compiledLayout()` the layout compiled last (each hand-over carries it). `objectInfo`,
+  `lightInfo(s)` pass the compiler's infos on (faces, bounds, a mesh's KD-tree; a light's glowing object). `main.cpp`
+  owns it (after the `Raytracer`, before the camera is set up and the UI) and compiles the start scene before the first
+  render.
+- Picking: `ScenePicker` maps the cursor to what the image shows there (the frame's `PassIndexMap`, decoded by
+  `scenemodel/pass_index.h`, used only while the model keeps the frame's layout) or to a point light's box (the nearest
+  first, before the image), by the mode: Object mode objects, Light mode lights, Camera mode none. `ScreenProjection`
+  projects the world onto the window with the camera's frustum, as the raytracer casts its rays (the image stretched
+  over the window, row 0 at the bottom), cuts edges off at the near plane and finds the image pixel under the cursor.
+  `selection_box.h` gives an object's box (its compiled bounds; none for planes), a light's (its glowing object's
+  bounds, or a cube that shows `PointLightBoxPixels` = 20 pixels wide around a point light; none for directional
+  lights), `drawSelectionOverlay` draws the edges of the mode's objects or lights into ImGui's background draw list
+  (behind the panels): every one faintly (the nearest first, up to 60000 vertices: the OpenGL 2 backend doesn't split
+  draw lists beyond 16-bit indices), the hovered one light blue, the selection orange; nothing in Camera mode
 - `SceneExplorer` -- the F5 panel: one tree in a table of two columns (the labels in a resizable column fitted to the
   longest label at a material's depth, the values filling the rest). The scene's notes, environment (camera: position,
   look-at point, field of view, *Use current view*, *Back to it*; ambient light; background colour or environment
@@ -156,6 +169,11 @@ stayed the same). The explorer edits it, Save keeps it.
   the last one, along z, its left-drag scales it; Light mode's right-drag moves the selected light, else the last one,
   along z with its glowing object; all three edit the scene model and commit it, `SceneSession`); **Enter**:
   full-quality render (at least `FULL_RENDER_SUPER_SAMPLING`)
+- **Hover / left click**: Object mode outlines every object's box, Light mode every light's; the one under the cursor
+  is highlighted, a click (the cursor moved at most 3 pixels, `CLICK_TOLERANCE`; further, Object mode's left-drag
+  scales) selects it, or nothing, as the explorer's selection (its node opens). Camera mode neither outlines, hovers nor
+  selects. Panels in front take precedence: nothing behind them is hovered or picked. The Metrics panel's Selection
+  shows the selected one's form, faces, bounds and a mesh's KD-tree, or a light's type and position
 - **F1-F5**: toggle ImGui panels (Controls, Metrics, Config, Log, Scene explorer)
 
 ## Image pipeline
@@ -166,7 +184,9 @@ Display modes: tone-mapped image (0), timing heatmap (1), depth map (2).
 
 ## Thread safety
 
-Render results are marshaled from worker to UI thread via `pendingMutex` + `WM_RENDER_COMPLETE` message.
+Render results are marshaled from worker to UI thread via `pendingMutex` + `WM_RENDER_COMPLETE` message. The worker's
+`notifyUpdate` also takes the session's `compiledLayout()` (the model it rendered: it compiles the next one only
+after), so that the picker uses the frame's pass index map only while the model keeps that layout.
 Scene mutations use `Raytracer::enqueueWork()` to serialize with rendering. The UI thread reads and edits only the scene
 model (`SceneSession`); the raytracer's scene changes in the worker's `SceneCompiler::apply` and balancer changes,
 whose object infos (faces, bounds) and statistics the panels read under mutexes. The UI never touches the raytracer's

@@ -1,0 +1,86 @@
+#include "ScenePicker.h"
+#include "stdafx.h"
+
+#include "selection_box.h"
+
+#include <limits>
+
+namespace raytracerui
+{
+    void ScenePicker::setImage(std::shared_ptr<const raytracer::PassIndexMap> passIndexMap, const ASizeT layout)
+    {
+        map = std::move(passIndexMap);
+        mapLayout = layout;
+    }
+
+    SceneSelection ScenePicker::pick(
+        const Float2& window, const InteractionMode mode, const SceneSession& session,
+        const ScreenProjection& projection
+    ) const
+    {
+        // Camera mode leaves the lights and objects alone
+        if (mode == InteractionMode::Camera)
+        {
+            return {};
+        }
+        const auto& model = session.model();
+        const auto picksLights = mode == InteractionMode::Light;
+        const auto picksObjects = mode == InteractionMode::Object;
+
+        if (picksLights)
+        {
+            // the boxes of point lights, the nearest one under the cursor
+            auto nearest = std::numeric_limits<Float>::max();
+            auto picked = SceneSelection{};
+            for (auto index = Zero<ASizeT>(); index < model.lights.size(); ++index)
+            {
+                const auto& light = model.lights[index];
+                if (light.type != scenemodel::LightType::Point)
+                {
+                    continue;
+                }
+                const auto box = lightBox(light, {}, projection);
+                const auto bounds = box ? projection.windowBounds(*box) : std::nullopt;
+                if (!bounds || x(window) < x(bounds->first) || x(window) > x(bounds->second)
+                    || y(window) < y(bounds->first) || y(window) > y(bounds->second))
+                {
+                    continue;
+                }
+                const auto depth = projection.depth(Float4(light.position[0], light.position[1], light.position[2],
+                                                           One<Float>()));
+                if (depth < nearest)
+                {
+                    nearest = depth;
+                    picked = {SelectionKind::Light, index};
+                }
+            }
+            if (picked.kind != SelectionKind::None)
+            {
+                return picked;
+            }
+        }
+
+        // what the image shows at the cursor, while the model numbers its lights and objects as it did for the image
+        if (!map || mapLayout != session.layout())
+        {
+            return {};
+        }
+        const auto pixel = projection.imagePixel(window, map->getResolution());
+        if (!pixel)
+        {
+            return {};
+        }
+        const auto passIndex = map->at(static_cast<ASizeT>(x(*pixel)), static_cast<ASizeT>(y(*pixel)));
+        if (const auto object = scenemodel::objectOfPassIndex(passIndex);
+            picksObjects && object && *object < model.objects.size())
+        {
+            return {SelectionKind::Object, *object};
+        }
+        if (const auto light = scenemodel::lightOfPassIndex(passIndex);
+            picksLights && light && *light < model.lights.size())
+        {
+            return {SelectionKind::Light, *light};
+        }
+        return {};
+    }
+}
