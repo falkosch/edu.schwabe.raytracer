@@ -15,6 +15,7 @@ namespace raytracerui
     struct SceneSession::Worker
     {
         Scene* scene;
+        Resources* resources;
         scenemodel::SceneCompiler compiler;
 
         // The balancers of the scene as main.cpp builds it (Scene) and of the meshes as Resources loads them
@@ -24,7 +25,8 @@ namespace raytracerui
         mutable std::mutex mutex;
         SceneStatistics statistics{};
 
-        Worker(Scene& sceneIn, Resources& resources) : scene(&sceneIn), compiler(sceneIn, resources)
+        Worker(Scene& sceneIn, Resources& resourcesIn)
+            : scene(&sceneIn), resources(&resourcesIn), compiler(sceneIn, resourcesIn)
         {
         }
 
@@ -32,16 +34,17 @@ namespace raytracerui
         void run(const scenemodel::SceneModel& model, const TreeBalancerChoice& sceneChoice,
                  const TreeBalancerChoice& meshChoice)
         {
+            // before the model: the meshes it loads get the balancer right away
+            if (meshChoice != meshBalancer)
+            {
+                resources->setMeshTreeBalancer([meshChoice] { return createBalancer(meshChoice); });
+                meshBalancer = meshChoice;
+            }
             compiler.apply(model);
             if (sceneChoice != sceneBalancer)
             {
                 scene->setTreeBalancer(createBalancer(sceneChoice));
                 sceneBalancer = sceneChoice;
-            }
-            if (meshChoice != meshBalancer)
-            {
-                scene->setMeshTreeBalancer([meshChoice] { return createBalancer(meshChoice); });
-                meshBalancer = meshChoice;
             }
             publish();
         }
@@ -167,6 +170,11 @@ namespace raytracerui
     {
         dirty = true;
         submit();
+    }
+
+    void SceneSession::markEdited()
+    {
+        dirty = true;
     }
 
     bool SceneSession::isDirty() const

@@ -588,7 +588,7 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(setTreeBalancerWithoutTraverserKeepsTestingEveryFacet) {
-      // Scene::setMeshTreeBalancer also reaches meshes built without a traverser
+      // Resources::setMeshTreeBalancer also reaches the built-in meshes, built without a traverser
       const auto bruteForce = makeCubeMesh();
       const auto balanced = makeCubeMesh();
       balanced->setTreeBalancer(std::make_unique<BruteForceSAHKDTreeBalancer>());

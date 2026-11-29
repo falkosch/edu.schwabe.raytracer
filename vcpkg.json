@@ -9,25 +9,11 @@
     "glew",
     {
       "name": "imgui",
-      "features": ["win32-binding", "opengl2-binding"]
+      "features": ["win32-binding", "opengl2-binding", "test-engine"]
     },
     {
       "name": "jsoncons",
       "version>=": "1.9.0"
-    }
-  ],
-  "overrides": [
-    {
-      "name": "boost-cmake",
-      "version": "1.92.0"
-    },
-    {
-      "name": "boost-headers",
-      "version": "1.92.0"
-    },
-    {
-      "name": "vcpkg-boost",
-      "version-date": "2026-08-21"
     }
   ]
 }

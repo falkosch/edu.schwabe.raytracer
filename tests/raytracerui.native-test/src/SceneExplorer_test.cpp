@@ -3,10 +3,12 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <functional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace raytracerui::test
@@ -70,6 +72,104 @@ namespace raytracerui::test
 
         private:
             SceneExplorer::View view{compileCamera(CameraModel{}), 45.f};
+        };
+
+        // Dear ImGui Test Engine on the context of ImGuiFrames: a test drives the panel as a user does (it moves the
+        // mouse to a widget, clicks, drags and types), the panel drawn each frame until the test is done. Tests run on
+        // the engine's coroutine, between the frames: they check with IM_CHECK (which ends the test), not Assert.
+        class PanelDriver
+        {
+        public:
+            using Test = std::function<void(ImGuiTestContext*)>;
+
+            // What the panel reported changed while the tests ran
+            SceneExplorer::Changes changes{};
+
+            PanelDriver(SceneExplorer& explorerIn, SceneSession& sessionIn) : explorer(&explorerIn), session(&sessionIn)
+            {
+                // room for the panel to show a whole scene: the engine finds widgets by their labels where they show
+                ImGui::GetIO().DisplaySize = ImVec2(1280.f, 2000.f);
+                engine = ImGuiTestEngine_CreateContext();
+                auto& io = ImGuiTestEngine_GetIO(engine);
+                io.ConfigRunSpeed = ImGuiTestRunSpeed_Fast;
+                io.ConfigNoThrottle = true;
+                // destroyed before the ImGui context, without settings to save
+                io.ConfigSavedSettings = false;
+                io.ConfigCaptureEnabled = false;
+                io.ConfigMouseDrawCursor = false;
+                ImGuiTestEngine_Start(engine, ImGui::GetCurrentContext());
+            }
+
+            ~PanelDriver()
+            {
+                ImGuiTestEngine_Stop(engine);
+                ImGuiTestEngine_DestroyContext(engine);
+            }
+
+            PanelDriver(const PanelDriver&) = delete;
+            PanelDriver& operator=(const PanelDriver&) = delete;
+
+            // Runs the test (the panel as tall as the display); empty where it passed, else its log
+            std::wstring run(const char* name, Test test)
+            {
+                current = std::move(test);
+                auto* registered = IM_REGISTER_TEST(engine, "explorer", name);
+                registered->UserData = this;
+                registered->GuiFunc = [](ImGuiTestContext* ctx)
+                {
+                    static_cast<PanelDriver*>(ctx->Test->UserData)->drawPanel();
+                };
+                registered->TestFunc = [](ImGuiTestContext* ctx)
+                {
+                    ctx->WindowMove("//Scene (F5)", ImVec2(340.f, 10.f));
+                    ctx->WindowResize("//Scene (F5)", ImVec2(480.f, 1980.f));
+                    static_cast<PanelDriver*>(ctx->Test->UserData)->current(ctx);
+                };
+                ImGuiTestEngine_QueueTest(engine, registered);
+                for (auto frame = 0; frame < MaxFrames && !ImGuiTestEngine_IsTestQueueEmpty(engine); ++frame)
+                {
+                    ImGui::GetIO().DeltaTime = 1.f / 60.f;
+                    ImGui::NewFrame();
+                    ImGui::Render();
+                    ImGuiTestEngine_PostSwap(engine);
+                }
+                if (registered->Output.Status == ImGuiTestStatus_Success)
+                {
+                    return {};
+                }
+                const std::string_view log{registered->Output.Log.GetText()};
+                return wide(name) + L" failed: " + (log.empty() ? std::wstring{L"it didn't finish"} : wide(log));
+            }
+
+        private:
+            static constexpr auto MaxFrames = 100000;
+
+            SceneExplorer* explorer;
+            SceneSession* session;
+            SceneExplorer::View view{compileCamera(CameraModel{}), 45.f};
+            ImGuiTestEngine* engine{};
+            Test current;
+
+            void drawPanel()
+            {
+                auto open = true;
+                const auto drawn = explorer->draw(*session, open, view);
+                changes.scene |= drawn.scene;
+                changes.camera |= drawn.camera;
+            }
+        };
+
+        // A session whose work runs right away, counting the hand-overs
+        struct CountedSession
+        {
+            raytracer::Scene scene = makeScene();
+            raytracer::Resources resources;
+            ASizeT handOvers{};
+            SceneSession session{scene, resources, [this](const std::function<void()>& work)
+            {
+                ++handOvers;
+                work();
+            }};
         };
 
         // What to select of a list: all of a short one, the first and last ten of a long one (the Procedural scene's)
@@ -194,6 +294,177 @@ namespace raytracerui::test
             frames.draw(explorer, session);
             Assert::IsFalse(session.isDirty(), L"the edits discarded", LINE_INFO());
             Assert::IsTrue(session.model() == original, L"the Cornell box as it was", LINE_INFO());
+        }
+
+        // The buttons: Add light and Add object with their menus, Duplicate, Delete
+        TEST_METHOD(clicksTheEditButtons)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            const auto lights = session.model().lights.size();
+            const auto objects = session.model().objects.size();
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("edit buttons", [&](ImGuiTestContext* ctx)
+            {
+                ctx->SetRef("Scene (F5)");
+                ctx->ItemClick("Add light");
+                ctx->ItemClick("//$FOCUSED/Sphere");
+                IM_CHECK(session.model().lights.size() == lights + 1);
+                IM_CHECK(session.model().lights.back().type == LightType::Sphere);
+                IM_CHECK((session.selection == SceneSelection{SelectionKind::Light, lights}));
+
+                ctx->ItemClick("Duplicate");
+                IM_CHECK(session.model().lights.size() == lights + 2);
+                IM_CHECK(session.model().lights.back().name == "sphere light copy");
+                ctx->ItemClick("Delete");
+                ctx->ItemClick("Delete");
+                IM_CHECK(session.model().lights.size() == lights);
+
+                ctx->ItemClick("Add object");
+                ctx->ItemClick("//$FOCUSED/Mesh");
+                IM_CHECK(session.model().objects.size() == objects + 1);
+                IM_CHECK(session.model().objects.back().form.kind == FormKind::Mesh);
+                IM_CHECK(session.model().objects.back().form.mesh == "teapot");
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+            Assert::IsTrue(driver.changes.scene, L"changes reported", LINE_INFO());
+            Assert::IsTrue(session.isDirty(), L"edited", LINE_INFO());
+            Assert::AreEqual(lights, session.statistics().lights, L"compiled lights", LINE_INFO());
+            Assert::AreEqual(objects + 1, session.objectInfos().size(), L"compiled objects", LINE_INFO());
+        }
+
+        // A light's editors: its name typed, a drag, a value typed into a drag, the colour space's and the type's
+        // combos, a slider, a checkbox
+        TEST_METHOD(editsALightThroughItsWidgets)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            const auto index = session.model().lights.size();
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("light editors", [&](ImGuiTestContext* ctx)
+            {
+                const auto light = [&]() -> const LightModel& { return session.model().lights[index]; };
+                ctx->SetRef("Scene (F5)");
+                ctx->ItemClick("Add light");
+                ctx->ItemClick("//$FOCUSED/Sphere");
+                IM_CHECK(session.model().lights.size() == index + 1);
+                // the new light's node, open: its rows are its children
+                const auto node = ctx->ItemInfo("**/sphere light").ID;
+                IM_CHECK(node != 0);
+
+                ctx->ItemInputValue(ctx->GetID("Name/##value", node), "probe");
+                IM_CHECK(light().name == "probe");
+
+                const auto radius = light().radius;
+                ctx->ItemDragWithDelta(ctx->GetID("Radius/##value", node), ImVec2(50.f, 0.f));
+                IM_CHECK(light().radius > radius);
+
+                ctx->ItemInputValue(ctx->GetID("Brightness/##value", node), 2.5f);
+                IM_CHECK(light().brightness == 2.5f);
+
+                ctx->ItemClick(ctx->GetID("Colour/##space", node));
+                ctx->ItemClick("//$FOCUSED/$$5/Blackbody");
+                IM_CHECK(light().color.space == ColorSpace::Blackbody);
+                ctx->ItemInputValue(ctx->GetID("Colour/##temperature", node), 3200.f);
+                IM_CHECK(std::abs(light().color.values[0] - 3200.f) < 1.f);
+
+                ctx->ItemClick(ctx->GetID("Type/##value", node));
+                ctx->ItemClick("//$FOCUSED/Box");
+                IM_CHECK(light().type == LightType::Box);
+                const auto faces = light().emittingFaces;
+                ctx->ItemClick(ctx->GetID("Glowing faces/+y", node));
+                IM_CHECK((light().emittingFaces ^ faces) == LightModel::faceBit(1, true));
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+            Assert::AreEqual(std::string{"probe"}, session.model().lights[index].name, L"the name", LINE_INFO());
+            Assert::AreEqual(index + 1, session.statistics().lights, L"compiled", LINE_INFO());
+        }
+
+        // An object selected by a click on its node, its editors: a drag, the form's and the material's combos
+        TEST_METHOD(editsAnObjectThroughItsWidgets)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            const auto& objects = session.model().objects;
+            const auto found = std::ranges::find(objects, std::string{"glass teapot"}, &ObjectModel::name);
+            Assert::IsTrue(found != objects.end(), L"the Cornell box's teapot", LINE_INFO());
+            const auto index = static_cast<ASizeT>(found - objects.begin());
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("object editors", [&](ImGuiTestContext* ctx)
+            {
+                const auto object = [&]() -> const ObjectModel& { return session.model().objects[index]; };
+                ctx->SetRef("Scene (F5)");
+                ctx->ItemClick("**/glass teapot");
+                IM_CHECK((session.selection == SceneSelection{SelectionKind::Object, index}));
+                const auto node = ctx->ItemInfo("**/glass teapot").ID;
+                IM_CHECK(node != 0);
+
+                const auto fit = object().form.fit;
+                ctx->ItemDragWithDelta(ctx->GetID("Form/Fitted to/##value", node), ImVec2(40.f, 0.f));
+                IM_CHECK(object().form.fit > fit);
+
+                ctx->ItemClick(ctx->GetID("Material/Type/##value", node));
+                ctx->ItemClick("//$FOCUSED/Metal");
+                IM_CHECK(object().material.type == MaterialType::Metal);
+
+                ctx->ItemClick(ctx->GetID("Form/Kind/##value", node));
+                ctx->ItemClick("//$FOCUSED/Sphere");
+                IM_CHECK(object().form.kind == FormKind::Sphere);
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+            Assert::AreEqual(ASizeT{0}, session.statistics().faces, L"no mesh left in the scene", LINE_INFO());
+        }
+
+        // Notes typed into the panel (the scene's, a light's) edit the model and mark it edited, but the image doesn't
+        // show them: nothing is handed over to render
+        TEST_METHOD(typesNotesWithoutRendering)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            const auto description = session.model().description;
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("notes", [&](ImGuiTestContext* ctx)
+            {
+                ctx->SetRef("Scene (F5)");
+                // the scene's notes, the first row
+                ctx->ItemClick("**/Notes/##value");
+                ctx->KeyPress(ImGuiMod_Ctrl | ImGuiKey_End);
+                ctx->KeyChars(" Edited.");
+                ctx->MouseClickOnVoid();
+                IM_CHECK(session.model().description == description + " Edited.");
+
+                ctx->ItemClick("**/ceiling light");
+                const auto node = ctx->ItemInfo("**/ceiling light").ID;
+                IM_CHECK(node != 0);
+                ctx->ItemClick(ctx->GetID("Notes/##value", node));
+                ctx->KeyCharsReplace("Tuned by hand");
+                ctx->MouseClickOnVoid();
+                IM_CHECK(session.model().lights[0].description == "Tuned by hand");
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+            Assert::IsTrue(session.isDirty(), L"edited", LINE_INFO());
+            Assert::AreEqual(ASizeT{0}, counted.handOvers, L"nothing handed over", LINE_INFO());
+            Assert::IsFalse(driver.changes.scene, L"no render", LINE_INFO());
         }
     };
 }

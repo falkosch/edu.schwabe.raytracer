@@ -5,8 +5,6 @@
 #include "../shading/SceneShader.h"
 #include "SceneObject.h"
 
-#include <functional>
-
 namespace raytracer
 {
     using namespace vectorization;
@@ -33,8 +31,6 @@ namespace raytracer
         void buildSceneGraph() override;
 
         void setTreeBalancer(std::unique_ptr<const KDTreeBalancer> balancer);
-
-        void setMeshTreeBalancer(const std::function<std::unique_ptr<const KDTreeBalancer>()>& balancerFactory) const;
 
     protected:
         SceneList sceneObjects;

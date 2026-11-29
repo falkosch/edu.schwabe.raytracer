@@ -16,23 +16,28 @@ MessageLoopBasedUI (abstract, Windows message loop)
   scene file or a scene built in code), unsaved edits, the explorer's selection, the KD-tree balancers
   (`TreeBalancerChoice`, `createBalancer`). `commit()` and `setTreeBalancers()` hand the whole model and both balancers
   to its work queue (`Raytracer::enqueueWork`, a `std::function` so the tests run the work themselves), so a hand-over
-  that replaces a pending one loses nothing. The work compiles the model (`SceneCompiler`), applies changed balancers
-  and publishes the `SceneStatistics` (the Metrics panel's Scene Info) under a mutex. `addLight`, `addObject`,
-  `duplicateSelection`, `removeSelection` edit, select and commit; `generation()` counts the scenes opened and
-  reloaded (the UI moves the view to the model's camera where it changes). `main.cpp` owns it (after the `Raytracer`,
-  before the camera is set up and the UI) and compiles the start scene before the first render.
+  that replaces a pending one loses nothing. The work applies a changed mesh balancer (`Resources::setMeshTreeBalancer`:
+  the meshes loaded so far and later), compiles the model (`SceneCompiler`), applies a changed scene balancer and
+  publishes the `SceneStatistics` (the Metrics panel's Scene Info) under a mutex. `markEdited()` marks edits the image
+  doesn't show (notes) without handing anything over. `addLight`, `addObject`, `duplicateSelection`, `removeSelection`
+  edit, select and commit; `generation()` counts the scenes opened and reloaded (the UI moves the view to the model's
+  camera where it changes). `main.cpp` owns it (after the `Raytracer`, before the camera is set up and the UI) and
+  compiles the start scene before the first render.
 - `SceneExplorer` -- the F5 panel: one tree in a table of two columns (the labels in a resizable column fitted to the
-  longest label at a material's depth, the values filling the rest). Environment (camera: position, look-at point,
-  field of view, *Use current view*, *Back to it*; ambient light; background colour or environment image), then the
-  lights and objects, each a node whose children are its properties: a light's name, type, position or direction,
-  colour, brightness, radius, size, rotation, glowing faces; an object's name, form (the mesh files of `data/meshes`,
-  faces and bounds from `SceneCompiler::objectInfos`), placement, material (type, parameters, channel overrides down to
-  the factors of products, with the images of `data/textures`) and texture transform. A click on a node's label
-  selects and opens it, its arrow opens and closes it; a selection made by *Add light*, *Add object* (in the middle of
-  the view, at the camera's look-at distance), *Duplicate* or *Delete* opens its node and scrolls there. The closed
-  nodes of a list draw through `ImGuiListClipper` (the Procedural scene's 343 lights and 8000 objects stay fast), the
-  open ones in full. Open, Reload (discards edits), Save, Save As. Each object keeps its own open tree nodes; the
-  channels open where the material overrides one. Drawing alone never edits the model (the tests check it)
+  longest label at a material's depth, the values filling the rest). The scene's notes, environment (camera: position,
+  look-at point, field of view, *Use current view*, *Back to it*; ambient light; background colour or environment
+  image), then the lights and objects, each a node whose children are its properties: a light's name, notes, type,
+  position or direction, colour, brightness, radius, size, rotation, glowing faces; an object's name, notes, form (the
+  mesh files of `data/meshes`, faces and bounds from `SceneCompiler::objectInfos`), placement, material (type,
+  parameters, channel overrides down to the factors of products, with the images of `data/textures`) and texture
+  transform. A click on a node's label selects and opens it, its arrow opens and closes it; a selection made by *Add
+  light*, *Add object* (in the middle of the view, at the camera's look-at distance), *Duplicate* or *Delete* opens its
+  node and scrolls there. The closed nodes of a list draw through `ImGuiListClipper` (the Procedural scene's 343 lights
+  and 8000 objects stay fast), the open ones in full. Open, Reload (discards edits), Save, Save As. Each object keeps
+  its own open tree nodes; the channels open where the material overrides one. Notes are word-wrapped boxes as high as
+  their text (up to eight lines); typing marks the scene edited without rendering it. Drawing alone never edits the
+  model (the tests check it; Dear ImGui Test Engine drives its buttons, combos, drags, sliders, checkboxes and text
+  fields there)
 - `property_row.h` -- the table's rows (`propertyRow`: the label, then the value's column), combos as wide as their
   longest entry (`comboWidth`), buttons and checkboxes that wrap where the column ends (`sameLineIfFits`)
 - `colorRows` (`color_picker.h`) -- a colour in the space it was picked in, as rows: the space's combo with the swatch

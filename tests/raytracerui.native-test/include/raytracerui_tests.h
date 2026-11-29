@@ -3,6 +3,11 @@
 #include <CppUnitTest.h>
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
+// Dear ImGui Test Engine, before the using directives below: imgui_internal.h calls pow, log and sqrt, which
+// vectorization overloads
+#include <imgui_te_context.h>
+#include <imgui_te_engine.h>
+
 #include <SceneExplorer.h>
 #include <SceneSession.h>
 #include <tests/SceneCatalog.h>

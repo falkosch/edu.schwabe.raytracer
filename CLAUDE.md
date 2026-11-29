@@ -17,8 +17,9 @@ The vectorization library auto-bumps its intrinsics level when the compiler defi
 All configurations live in `CMakePresets.json` (CMake ≥ 4.0, Ninja generator, vcpkg manifest mode for GLEW, ImGui,
 Boost.JSON and jsoncons, the scene schema's validator in the tests). The `VCPKG_DIR` environment variable must point
 to the directory containing `vcpkg.exe`, which should also be on `PATH`. Visual Studio and CLion both read the presets.
-`vcpkg.json` requires Boost.JSON 1.92 or later (with overrides for the Boost ports the baseline predates): the
-baseline's Boost 1.84 doesn't build with MSVC 19.52.
+`vcpkg.json` requires Boost.JSON 1.92 or later (Boost 1.84 doesn't build with MSVC 19.52) and builds ImGui with Dear
+ImGui Test Engine (the `test-engine` feature, under its own license: free for individuals, education and open source),
+whose hooks are then in the app's ImGui too, idle without an engine.
 
 | Preset          | Compiler | Build directory       |
 |-----------------|----------|-----------------------|
@@ -167,8 +168,10 @@ only the last one takes effect. Use this pattern for any scene mutation that mus
 
 - Tests live in `tests/vectorization.native-test/` — covers all vectorization operations
 - `tests/raytracerui.native-test` draws the scene explorer in an ImGui context without a window or renderer (every
-  catalog scene but Meshes, each light and object selected) and drives `SceneSession`. The executor resets the working
-  directory before each test, so each test starts with `enterDataDirectory()` (`data/`, where the scenes load from)
+  catalog scene but Meshes, each light and object selected) and drives `SceneSession`; Dear ImGui Test Engine clicks,
+  drags and types into the panel (`PanelDriver`; its checks are `IM_CHECK`s on the engine's coroutine). The executor
+  resets the working directory before each test, so each test starts with `enterDataDirectory()` (`data/`, where the
+  scenes load from)
 - **Windows/VS**: Uses MS CppUnitTest (`<CppUnitTest.h>`). Tests build as a shared library (.dll) for VS Test Explorer.
   Uses `TEST_CLASS(NameTest)` / `TEST_METHOD(camelCaseAction)` macros, assertions via `Assert::AreEqual()` etc.
 - Test file naming mirrors source: `component_128d.cpp` -> `component_128d_test.cpp`

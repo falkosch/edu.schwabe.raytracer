@@ -13,10 +13,20 @@
 #include "raytracing/geometry/partitioning/treetraverser/VoxelizationKDTreeTraverser.h"
 
 #include <algorithm>
+#include <ranges>
 
 namespace raytracer
 {
-    Resources::Resources() : meshes(), textures(), revertedNormalsCheckList()
+    Resources::Resources()
+        : meshes(), textures(), meshTreeBalancer([]
+        {
+            // return std::make_unique<RotatingAxisKDTreeBalancer>();
+            // return std::make_unique<MaxAxisKDTreeBalancer>();
+            // return std::make_unique<MedianKDTreeBalancer>();
+            // return std::make_unique<ArithmeticMeanKDTreeBalancer>();
+            // return std::make_unique<FixedIterationsSAHKDTreeBalancer>(5);
+            return std::make_unique<BruteForceSAHKDTreeBalancer>();
+        }), revertedNormalsCheckList()
     {
         meshes["triangle"] = Mesh::buildTriangleMesh();
         meshes["plane"] = Mesh::buildPlaneMesh();
@@ -47,21 +57,27 @@ namespace raytracer
                 // auto traverser = std::make_unique<NaiveKDTreeTraverser<FacetIntersection>>();
                 // auto traverser = std::make_unique<VoxelizationKDTreeTraverser<FacetIntersection>>();
 
-                // auto balancer = std::make_unique<RotatingAxisKDTreeBalancer>();
-                // auto balancer = std::make_unique<MaxAxisKDTreeBalancer>();
-                // auto balancer = std::make_unique<MedianKDTreeBalancer>();
-                // auto balancer = std::make_unique<ArithmeticMeanKDTreeBalancer>();
-                // auto balancer = std::make_unique<FixedIterationsSAHKDTreeBalancer>(5);
-                auto balancer = std::make_unique<BruteForceSAHKDTreeBalancer>();
-
                 auto newMesh = Mesh::loadFromOffFile(file, hasRevertedNormals(file), std::move(traverser),
-                                                     std::move(balancer));
+                                                     meshTreeBalancer());
                 auto* ptr = newMesh.get();
                 meshes[file] = std::move(newMesh);
                 return ptr;
             }
         }
         return found->second.get();
+    }
+
+    void Resources::setMeshTreeBalancer(std::function<std::unique_ptr<const KDTreeBalancer>()> balancerFactory)
+    {
+        meshTreeBalancer = std::move(balancerFactory);
+        for (const auto& mesh : meshes | std::views::values)
+        {
+            // a file that didn't load has no facets to build a tree over
+            if (mesh->getFaceCount() > Zero<ASizeT>())
+            {
+                mesh->setTreeBalancer(meshTreeBalancer());
+            }
+        }
     }
 
     HDRImage* Resources::loadPPM(const std::string& identifier, const std::string& cacheKey,

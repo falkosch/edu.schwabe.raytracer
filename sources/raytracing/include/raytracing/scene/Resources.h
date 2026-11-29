@@ -7,6 +7,7 @@
 #include "../shading/shaders/ConstShader.h"
 #include "../shading/shaders/MultiplyByConstShader.h"
 
+#include <functional>
 #include <map>
 #include <memory>
 
@@ -32,8 +33,13 @@ namespace raytracer
 
         std::map<std::string, std::unique_ptr<HDRImage>> textures;
 
-        // The mesh meshes/<identifier>.off, loaded once; a file that doesn't load gives a mesh without faces
+        // The mesh meshes/<identifier>.off, loaded once with a KD-tree of the mesh balancer; a file that doesn't load
+        // gives a mesh without faces
         Mesh* getMesh(const std::string& identifier);
+
+        // The KD-tree balancer of the meshes (brute-force SAH to start with): the meshes loaded so far rebuild their
+        // trees with one of their own, those loaded later get one
+        void setMeshTreeBalancer(std::function<std::unique_ptr<const KDTreeBalancer>()> balancerFactory);
 
         // The image textures/<identifier>.ppm, loaded once, decoded from sRGB (getPPM) or as it is (getLinearPPM);
         // nullptr where the file doesn't load
@@ -42,6 +48,8 @@ namespace raytracer
         HDRImage* getLinearPPM(const std::string& identifier);
 
     private:
+        std::function<std::unique_ptr<const KDTreeBalancer>()> meshTreeBalancer;
+
         HDRImage* loadPPM(const std::string& identifier, const std::string& cacheKey, bool srgbColorConversion);
 
     protected:

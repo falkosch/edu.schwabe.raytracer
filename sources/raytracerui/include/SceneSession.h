@@ -53,6 +53,10 @@ namespace raytracerui
         // Marks the scene edited and compiles the model through the work queue
         void commit();
 
+        // Marks the scene edited without compiling the model: for edits the raytracer's scene doesn't show (notes);
+        // the next commit carries them
+        void markEdited();
+
         bool isDirty() const;
         bool hasFile() const;
         const std::filesystem::path& file() const;

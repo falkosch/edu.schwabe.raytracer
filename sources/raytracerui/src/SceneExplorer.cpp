@@ -232,6 +232,26 @@ namespace raytracerui
             });
         }
 
+        // Notes, saved with the scene: wrapped at the column's width, the box as high as they are (up to eight lines,
+        // then they scroll). The image doesn't show them, so typing marks the scene edited without rendering it.
+        void notesRow(SceneSession& session, std::string& notes, const std::string& help)
+        {
+            row("Notes", help, [&]
+            {
+                const auto& style = ImGui::GetStyle();
+                const auto lineHeight = ImGui::GetTextLineHeight();
+                const auto wrapWidth = ImGui::GetContentRegionAvail().x - 2.f * style.FramePadding.x;
+                const auto textHeight = std::clamp(ImGui::CalcTextSize(notes.c_str(), nullptr, false, wrapWidth).y,
+                                                   lineHeight, 8.f * lineHeight);
+                const ImVec2 size{-FLT_MIN, textHeight + 2.f * style.FramePadding.y};
+                if (ImGui::InputTextMultiline("##value", &notes, size, ImGuiInputTextFlags_WordWrap))
+                {
+                    session.markEdited();
+                }
+                return false;
+            });
+        }
+
         // A tree node of its own row with a summary in the values' column, the row as high as a property's; true where
         // open (its children follow, then TreePop)
         bool groupNode(const char* label, const std::string& summary, const ImGuiTreeNodeFlags flags = 0)
@@ -577,6 +597,7 @@ namespace raytracerui
                 ImGui::TableSetupColumn("property", ImGuiTableColumnFlags_WidthFixed, labelWidth);
                 ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch);
 
+                notesRow(session, session.edit().description, "The scene's, shown as its name's tooltip");
                 const auto environment = drawEnvironment(session, view);
                 changes.scene |= environment.scene;
                 changes.camera |= environment.camera;
@@ -879,10 +900,7 @@ namespace raytracerui
     {
         auto& light = session.edit().lights[index];
         auto changed = nameRow(light.name, "Enter renames the light");
-        if (!light.description.empty())
-        {
-            noteRow(light.description);
-        }
+        notesRow(session, light.description, "Saved with the scene, shown as the light's tooltip");
 
         const auto previous = light.type;
         if (choiceRow("Type", light.type, LightTypes))
@@ -975,10 +993,7 @@ namespace raytracerui
         const auto* info = index < infos.size() ? &infos[index] : nullptr;
 
         auto changed = nameRow(object.name, "Enter renames the object");
-        if (!object.description.empty())
-        {
-            noteRow(object.description);
-        }
+        notesRow(session, object.description, "Saved with the scene, shown as the object's tooltip");
         if (info && !info->compiled)
         {
             noteRow("Not in the scene: its mesh wasn't found (see the log)", &ErrorColor);

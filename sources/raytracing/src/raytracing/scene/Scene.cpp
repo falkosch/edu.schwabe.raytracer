@@ -1,8 +1,6 @@
 #include "raytracing/scene/Scene.h"
 #include "../../stdafx.h"
 
-#include "raytracing/geometry/forms/meshes/Mesh.h"
-
 #include <logging.h>
 
 #include <sstream>
@@ -42,17 +40,6 @@ namespace raytracer
     {
         treeBalancer = std::move(balancer);
         buildSceneGraph();
-    }
-
-    void Scene::setMeshTreeBalancer(const std::function<std::unique_ptr<const KDTreeBalancer>()>& balancerFactory) const
-    {
-        for (const auto& sceneObject : sceneObjects)
-        {
-            if (auto* mesh = dynamic_cast<Mesh*>(sceneObject->getForm()))
-            {
-                mesh->setTreeBalancer(balancerFactory());
-            }
-        }
     }
 
     void Scene::buildSceneGraph()

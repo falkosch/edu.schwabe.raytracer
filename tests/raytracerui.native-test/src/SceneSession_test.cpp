@@ -167,6 +167,60 @@ namespace raytracerui::test
             Assert::AreEqual(ASizeT{2}, session.statistics().objects, L"the statistics", LINE_INFO());
         }
 
+        // A mesh balancer picked in the Config panel reaches the meshes loaded before (also one the scene no longer
+        // shows) and those loaded later
+        TEST_METHOD(theMeshBalancerReachesMeshesLoadedLater)
+        {
+            enterDataDirectory();
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            WorkSlot slot;
+            SceneSession session{scene, resources, slot.queue()};
+            session.open(SmallScene, 0, true);
+
+            // a KD-tree's node count and depth tell its balancer
+            using Shape = std::pair<ASizeT, ASizeT>;
+            const auto shapeOf = [](const raytracer::Mesh& mesh)
+            {
+                return Shape{mesh.getGraph()->nodeCount(), mesh.getGraph()->depth()};
+            };
+            const auto builtBy = [&](const std::string& name, std::unique_ptr<const raytracer::KDTreeBalancer> balancer)
+            {
+                return shapeOf(*raytracer::Mesh::loadFromOffFile("meshes/" + name + ".off", false, nullptr,
+                                                                std::move(balancer)));
+            };
+            const auto median = [] { return std::make_unique<raytracer::MedianKDTreeBalancer>(); };
+            const auto bruteForce = [] { return std::make_unique<raytracer::BruteForceSAHKDTreeBalancer>(); };
+            const auto meshObject = [](const std::string& name)
+            {
+                ObjectModel object;
+                object.form.kind = FormKind::Mesh;
+                object.form.mesh = name;
+                return object;
+            };
+
+            session.addObject(meshObject("sphere_low"));
+            slot.run();
+            const auto* sphere = resources.getMesh("sphere_low");
+            Assert::IsTrue(shapeOf(*sphere) == builtBy("sphere_low", bruteForce()), L"loaded with the default balancer",
+                           LINE_INFO());
+            Assert::IsFalse(shapeOf(*sphere) == builtBy("sphere_low", median()),
+                            L"another tree than the median balancer's", LINE_INFO());
+
+            session.removeSelection();
+            session.setTreeBalancers(session.sceneBalancer(), {2, 5});
+            slot.run();
+            Assert::IsTrue(shapeOf(*sphere) == builtBy("sphere_low", median()), L"rebuilt, also out of the scene",
+                           LINE_INFO());
+
+            session.addObject(meshObject("teapot"));
+            slot.run();
+            const auto teapot = shapeOf(*resources.getMesh("teapot"));
+            Assert::IsTrue(teapot == builtBy("teapot", median()), L"loaded later with the picked balancer",
+                           LINE_INFO());
+            Assert::IsFalse(teapot == builtBy("teapot", bruteForce()), L"not with the default one", LINE_INFO());
+        }
+
         TEST_METHOD(savingKeepsTheModelAndTheEdits)
         {
             enterDataDirectory();
