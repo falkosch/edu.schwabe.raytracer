@@ -1,7 +1,15 @@
-# Object explorer (done parts)
+# Object explorer
 
-Carved out of `.backlog/object-explorer.md`. A test that clicks the panel's widgets, editing notes in the panel and the
-mesh balancer of meshes loaded later stay open there.
+## Motivation
+
+The UI shows only counts of a scene's content (Metrics panel, "Scene Info": objects, lights, faces, KD-tree). Lights
+are tuned by editing the scene files and rebuilding: the light and shading scenes' balance (key, softbox, sphere light,
+fill, ambient, `LIGHT_SCALE`) took many such rounds. The only way to change a light at runtime is Light mode (key 3),
+which moves the last light along z with its emitter (`Scene::translateLight`,
+`DONE/rendering-physical-material-model.md`, section 9).
+
+Goal: an explorer panel that lists the scene's objects and lights and lets the user change the lights' properties, with
+the image re-rendering as they change.
 
 ## Scope
 
@@ -154,7 +162,73 @@ mesh balancer of meshes loaded later stay open there.
 - clang-cl: linking Boost.JSON (built with MSVC by vcpkg) failed since `5c721b0`; `scene_json.cpp` undefines
   `BOOST_JSON_NO_DESTROY` so clang-cl declares the default memory resource as the library defines it.
 
+## Last follow-ups (open points, moved 2026-11-29)
+
+- No test clicks the panel's widgets: `tests/raytracerui.native-test` draws it in every catalog scene but Meshes with
+  each light and object selected, checks that drawing alone edits nothing, and follows the session's edits between
+  frames; the editors' drags, combos and buttons are tried by hand only. vcpkg's imgui port has a `test-engine`
+  feature in versions after the baseline's 1.90.2 (Dear ImGui Test Engine, under its own license).
+- Notes (`description`) show in the panel but are edited in the scene files only.
+- A mesh KD-tree balancer picked in the Config panel rebuilds the meshes loaded at the time; meshes loaded later
+  (another scene opened, a mesh object added) keep the default balancer.
+
+### Resolution
+
+- Decisions (2026-11-29, the user's): upgrade all dependencies, not only ImGui; add Dear ImGui Test Engine (its
+  license is free for individuals, education and open source).
+- Dependencies: the vcpkg baseline moved from `7f9f0e4` (2024-03) to `ba33ef1` (2026-11-27), whose versions meet
+  `vcpkg.json` without the Boost overrides: ImGui 1.90.2 -> 1.93.0 (with the `test-engine` feature, which needs stb),
+  GLEW 2.2.0 -> 2.3.1, Boost.JSON 1.92 and jsoncons 1.9.0 as before (overridden or required already). The sources built
+  against ImGui 1.93 unchanged, warning-free in Release, Debug and clang-release. The feature compiles the engine's
+  hooks into the app's ImGui too (`IMGUI_ENABLE_TEST_ENGINE` in `imconfig.h`), idle without an engine.
+- `PanelDriver` (`SceneExplorer_test.cpp`) runs the engine on the tests' ImGui context without a window: the panel is
+  drawn each frame, a test moves the mouse to widgets, clicks, drags and types at the engine's fast speed and checks
+  with `IM_CHECK` on the engine's coroutine (a `std::thread`); a failure comes back as the test's log in the Assert.
+  Widgets are found by their label paths over the node of their light or object (`GetID("Material/Type/##value",
+  node)`, the node by `**/<its label>`). Four tests: the edit buttons (Add light and Add object with their menus,
+  Duplicate, Delete), a light's editors (the name typed, the radius dragged, the brightness typed into its drag, the
+  colour space's combo and the temperature's slider, the type's combo, a glowing face's checkbox), an object's
+  (selected by a click on its node; the fit dragged, the material type's and the form kind's combos) and the notes.
+  The engine's headers come before the tests' `using namespace vectorization` (`raytracerui_tests.h`): its
+  `imgui_internal.h` calls `pow`, `log` and `sqrt`. Not driven: the file dialogs (native Win32), the components of
+  vector drags (`DragScalarN`), the channels' texture, noise and product editors.
+- Notes: the scene's (the tree's first row), each light's and each object's in a word-wrapped box
+  (`ImGuiInputTextFlags_WordWrap`, ImGui 1.92.3 and later) as high as the text, up to eight lines. Typing marks the
+  scene edited (`SceneSession::markEdited`) without handing work over, so the image doesn't render again; the next
+  commit carries them, Save writes them. The nodes' tooltips show them as before.
+- `Resources` keeps the mesh KD-tree balancer (`Resources::setMeshTreeBalancer`, brute-force SAH to start with): a
+  change rebuilds every loaded mesh with faces, also those no scene shows any more and once for a mesh several objects
+  share, and meshes loaded later get it. `SceneSession`'s work applies it before it compiles the model, so the meshes
+  the model loads get it right away. `Scene::setMeshTreeBalancer` is gone.
+- Tests: `SceneExplorerTest` (`clicksTheEditButtons`, `editsALightThroughItsWidgets`, `editsAnObjectThroughItsWidgets`,
+  `typesNotesWithoutRendering`), `SceneSessionTest::theMeshBalancerReachesMeshesLoadedLater` (the trees' node counts
+  and depths against meshes built by the balancers directly). All tests pass in Release, Debug (`raytracerui`,
+  `scenemodel`) and clang-release (but `EnvironmentCoordinatesTest::allSkyFisheyeRadiusIsLinearInTheAngleToTheZenith`,
+  open in `msvc-14-52-toolchain-modernization.md`). The Cornell box's ray counters and irradiance records match the
+  baseline.
+
+## Related backlog items
+
+- `object-picking.md`: selecting objects and lights by clicking into the image
+- `DONE/rendering-physical-material-model.md`: Light mode moves area lights with their emitters (section 9)
+
+## Key files
+
+- `sources/raytracerui/src/OpenGLWindowsRaytracerUI.cpp` (panels, "Scene Info"), `WindowsRaytracerUI.cpp` (keys, drag
+  modes)
+- `sources/raytracing/include/raytracing/shading/LightInfo.h`, `src/raytracing/shading/LightInfo.cpp`
+- `sources/raytracing/include/raytracing/scene/SceneObject.h`, `geometry/ObjectGeometry.h`, `geometry/TransformInfo.h`
+- `sources/raytracing/include/raytracing/scene/Resources.h` (the meshes' KD-tree balancer)
+- `sources/raytracing/src/raytracing/Raytracer.cpp` (`enqueueWork`, spectral contexts per frame)
+- `sources/scenemodel/` (UX model, `scene_json.cpp`, `SceneCompiler.cpp`, `light_compilation.cpp`,
+  `color_conversion.cpp`), `data/scenes/`
+- `sources/raytracerui/src/SceneSession.cpp`, `SceneExplorer.cpp`, `color_picker.cpp`
+- `tests/raytracerui.native-test/` (the panel without a window, `PanelDriver` over Dear ImGui Test Engine),
+  `tests/scenemodel.native-test/src/scenemodel/scene_schema_test.cpp` (jsoncons)
+- `vcpkg.json`, `vcpkg-configuration.json` (the baseline)
+
 ## Commits
 
 - `5c721b0` feat: scene explorer (F5) over a UX scene model and JSON scene files
 - `c2e52ac` feat: edit objects, materials and the camera in the scene explorer (F5)
+- `d166d32` feat: edit notes in the scene explorer, click its widgets in tests

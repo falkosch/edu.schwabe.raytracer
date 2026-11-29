@@ -79,4 +79,4 @@ decision which of the other operations fit a raytracer that doesn't march rays.
 ## Related backlog items
 
 - `geometry-analytic-forms.md`: the forms that serve as operands; cut spheres and the death star are listed there.
-- `object-explorer.md`: could show a CSG object's tree of operands.
+- `DONE/object-explorer.md`: could show a CSG object's tree of operands.

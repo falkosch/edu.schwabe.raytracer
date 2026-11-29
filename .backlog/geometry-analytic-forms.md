@@ -82,4 +82,4 @@ ray than a mesh of the same shape.
 
 - `geometry-csg-modeling.md`: combinations of forms; cut spheres and the death star.
 - `rendering-texture-minification.md`: ray differentials need dP/du and dP/dv per form, the new ones included.
-- `object-explorer.md`: lists the form of each object; the new forms need their names there.
+- `DONE/object-explorer.md`: lists the form of each object; the new forms need their names there.
