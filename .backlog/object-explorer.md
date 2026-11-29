@@ -11,21 +11,20 @@ which moves the last light along z with its emitter (`Scene::translateLight`,
 Goal: an explorer panel that lists the scene's objects and lights and lets the user change the lights' properties, with
 the image re-rendering as they change.
 
-The panel (F5) over the scene model and the JSON scene files is done: `DONE/object-explorer.md` (scope, decisions,
-resolution). What stays open:
+The panel (F5) over the scene model and the JSON scene files is done, and so are its follow-ups (objects and materials
+edited, lights and objects added and removed, the camera in scene files, the ambient light per scene, Scene Info and
+the balancers through the session, the schema validated): `DONE/object-explorer.md` (scope, decisions, resolution).
+What stays open:
 
 ## Open points
 
-- No automated test drives the panel (renders run hidden, without ImGui).
-- Objects are read-only in the panel (Object mode drags still move and scale them); materials aren't editable.
-- Adding and removing lights and objects: the compiler rebuilds the scene for any other light count, the panel has no
-  buttons for it.
-- The ambient light per scene: the explorer edits it and Save keeps it, the scenes' values are still to be tuned.
-- Scene files hold no camera (the dropdown doesn't move it).
-- The Metrics panel's Scene Info and the KD-tree balancer settings still read and change the raytracer's scene from
-  the UI thread; a balancer change enqueued over a pending model commit delays that commit to the next one.
-- `Scene::translateLight` has no caller in the UI anymore (Light mode edits the model).
-- `scene.schema.json` hasn't been checked with a JSON Schema validator; the reader enforces the same rules.
+- No test clicks the panel's widgets: `tests/raytracerui.native-test` draws it in every catalog scene but Meshes with
+  each light and object selected, checks that drawing alone edits nothing, and follows the session's edits between
+  frames; the editors' drags, combos and buttons are tried by hand only. vcpkg's imgui port has a `test-engine`
+  feature in versions after the baseline's 1.90.2 (Dear ImGui Test Engine, under its own license).
+- Notes (`description`) show in the panel but are edited in the scene files only.
+- A mesh KD-tree balancer picked in the Config panel rebuilds the meshes loaded at the time; meshes loaded later
+  (another scene opened, a mesh object added) keep the default balancer.
 
 ## Key files
 
@@ -37,6 +36,8 @@ resolution). What stays open:
 - `sources/scenemodel/` (UX model, `scene_json.cpp`, `SceneCompiler.cpp`, `light_compilation.cpp`,
   `color_conversion.cpp`), `data/scenes/`
 - `sources/raytracerui/src/SceneSession.cpp`, `SceneExplorer.cpp`, `color_picker.cpp`
+- `tests/raytracerui.native-test/` (the panel without a window), `tests/scenemodel.native-test/src/scenemodel/
+  scene_schema_test.cpp` (jsoncons)
 
 ## Related backlog items
 

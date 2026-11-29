@@ -1,7 +1,7 @@
 # Object explorer (done parts)
 
-Carved out of `.backlog/object-explorer.md`. Editing objects and materials, adding and removing lights and objects,
-and the follow-ups listed there stay open.
+Carved out of `.backlog/object-explorer.md`. A test that clicks the panel's widgets, editing notes in the panel and the
+mesh balancer of meshes loaded later stay open there.
 
 ## Scope
 
@@ -89,6 +89,72 @@ and the follow-ups listed there stay open.
 - Tests: `tests/scenemodel.native-test` (colour conversions, light units and power kept on resize, material types,
   scene files read and written, round trips of every file in `data/scenes`, the compiler's rebuilds and updates).
 
+## Follow-ups (open points, moved 2026-11-29)
+
+- No automated test drives the panel (renders run hidden, without ImGui).
+- Objects are read-only in the panel (Object mode drags still move and scale them); materials aren't editable.
+- Adding and removing lights and objects: the compiler rebuilds the scene for any other light count, the panel has no
+  buttons for it.
+- The ambient light per scene: the explorer edits it and Save keeps it, the scenes' values are still to be tuned.
+- Scene files hold no camera (the dropdown doesn't move it).
+- The Metrics panel's Scene Info and the KD-tree balancer settings still read and change the raytracer's scene from
+  the UI thread; a balancer change enqueued over a pending model commit delays that commit to the next one.
+- `Scene::translateLight` has no caller in the UI anymore (Light mode edits the model).
+- `scene.schema.json` hasn't been checked with a JSON Schema validator; the reader enforces the same rules.
+
+### Resolution
+
+- Decisions (2026-11-29, the user's): scene files have a camera, opening a scene moves the view to it and a button
+  stores the view; the explorer edits materials down to the channels; the ambient light is tuned by comparing renders;
+  a test draws the panel without a window; the schema is checked with jsoncons (pure C++; Apache Avro, suggested
+  first, validates Avro schemas, not JSON Schema).
+- Objects: name, form (sphere, box and its texture mapping, plane, mesh of `data/meshes` and its fit), placement
+  (scale kept away from 0, rotation, translation, anchor), material type and its parameters, channel overrides
+  (constant, a texture of `data/textures` with its decoding and wrap, noise with its kind, octaves and seed, normals,
+  products with their factors; the roughness's constants as one value), texture transform. Each object keeps its own
+  open tree nodes, the channels open where the material overrides one. `SceneCompiler` changes materials and texture
+  transforms in place (the object's shaders recompiled, the inner shaders of products per object, replaced after the
+  shaders that sample them); names and forms still rebuild.
+- *Add light* (point, sphere, a softbox facing down, a directional light from above the camera) and *Add object*
+  (sphere, box, a floor, a mesh) in the middle of the view at the camera's look-at distance, *Duplicate* (after the
+  original, "<name> copy"), *Delete* (the selection moves on): `SceneSession::addLight`, `addObject`,
+  `duplicateSelection`, `removeSelection`.
+- The camera (`scenemodel::CameraModel`: position, look-at point, field of view; no roll): `"camera"` in the scene
+  files (left out at the start camera, from [0, 0, 3.2] at the origin, 45 degrees), `compileCamera` gives the view
+  matrix (the start camera's exactly: renders byte-identical), `cameraOfView` stores a view. `main.cpp` sets the view
+  up from the start scene; opening and reloading a scene (`SceneSession::generation`) and R move the view there. The
+  explorer edits it, *Use current view* stores the view, *Back to it* returns. `PERSPECTIVE_FOV` and
+  `CAMERA_INIT_TRANSLATION` are gone.
+- The ambient light (white) at Ward's fixed point per scene: the brightness where a Whitted render
+  (`--glossy-samples=0 --sphere-light-samples=0 --diffuse-samples=0`, all indirect light the ambient's) and the default
+  render (one bounce of diffuse rays, the ambient at their hits) agree in mean display-linear luminance, found from
+  renders at 0 and 0.05 and checked at the value (the means within 0.15 %, Procedural 0.8 %): Cornell box 0.066, Forms
+  0.044, Lighting 0.027, Shading 0.058, Materials 0.065, Showcase 0.027, Procedural 0.0012, Meshes 0.0093 (the last
+  two in code). The Cornell box's mean display-linear luminance 0.094 -> 0.124; the ray counters and the irradiance
+  records stayed the same in all three check renders.
+- `SceneSession` hands its work to a `WorkQueue` (`Raytracer::enqueueWork` in the app, the tests run it themselves):
+  each hand-over carries the model and both KD-tree balancers (`TreeBalancerChoice`, `createBalancer`), the work
+  applies the balancers that changed and publishes `SceneStatistics` under a mutex. The Metrics panel's Scene Info
+  shows them; the UI no longer holds the raytracer's `Scene`.
+- `Scene::translateLight` and its three tests (`Scene_test.cpp`) are gone; `SceneCompilerTest::updatesLightsInPlace`
+  covers an emitter moving with its light.
+- `scene_schema_test` (jsoncons 1.9, test-only): `scene.schema.json` passes the draft 2020-12 meta-schema and
+  compiles, every scene file and the writer's output of one of each kind pass the schema, and 24 inputs the reader
+  rejects fail the schema too. It found two gaps, now closed in the schema: a scale of 0 and noise seeds above 2^30.
+- `raytracerui` builds as `raytracerui-core` (all but `main.cpp`) and the executable; `tests/raytracerui.native-test`
+  draws the panel in an ImGui context without a window (every catalog scene but Meshes, each light and object
+  selected; drawing alone edits nothing) and follows `SceneSession`'s edits between frames, also in the Debug build
+  (ImGui's asserts on).
+- Layout (the user's review, 2026-11-29: labels cut off at the right, swatches before the colour combos, combos wider
+  than their entries, the properties below the tree): one tree in a two-column table, the labels left in a resizable
+  column fitted to the longest label at a material's depth, the values filling the rest; each light and object a node
+  whose children are its properties (a click on its label selects and opens it); combos as wide as their longest entry;
+  the swatch after the colour space's combo; buttons and checkboxes wrap where the column ends. Checked at 360 to 700
+  pixels wide by rasterizing the panel's draw data in software (a test removed again).
+- clang-cl: linking Boost.JSON (built with MSVC by vcpkg) failed since `5c721b0`; `scene_json.cpp` undefines
+  `BOOST_JSON_NO_DESTROY` so clang-cl declares the default memory resource as the library defines it.
+
 ## Commits
 
 - `5c721b0` feat: scene explorer (F5) over a UX scene model and JSON scene files
+- `c2e52ac` feat: edit objects, materials and the camera in the scene explorer (F5)

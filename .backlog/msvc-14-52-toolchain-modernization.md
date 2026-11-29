@@ -108,6 +108,8 @@ MSVC is the focus. For clang-cl, keep it compiling and spot-check performance, w
 
 - The test DLLs and `raytracerui.exe` still need `libomp.dll` (`VC/Tools/Llvm/x64/bin`) on `PATH`.
 - The render differs from MSVC in about 0.12 % of the pixels (floor/right-wall seam, silhouettes).
+- Open (found 2026-11-29): `EnvironmentCoordinatesTest::allSkyFisheyeRadiusIsLinearInTheAngleToTheZenith` fails under
+  `clang-release` ("zenith in the center: v", 0.499912 for 0.5); MSVC passes. Not analyzed.
 - `BlackbodyTest::hotterObjectPeaksAtShorterWavelength` failed only when every input was a compile-time constant,
   and passed as soon as any value was observed or the temperatures came in at runtime. The root cause in clang's
   folding was not analyzed. `LightInfo::blackbody(3000.f, …)` in the Cornell box also passed a constant

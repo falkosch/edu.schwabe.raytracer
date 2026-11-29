@@ -66,7 +66,7 @@ light as fake colour bleeding (their hard shadows draw coloured shapes on the ba
   `--diffuse-samples=0`) leaves its shadows and the ceiling black (mean -32 %).
 - Restored on 2026-11-24 (the user found the black ceiling and shadows of `--diffuse-samples=0` a regression), then
   set to 0 in every scene the same day (the user's decision): the object explorer is to set the ambient light per
-  scene (`object-explorer.md`). With the Cornell box's 0.03, it stood in for the interreflection where no diffuse rays
+  scene (`DONE/object-explorer.md`). With the Cornell box's 0.03, it stood in for the interreflection where no diffuse rays
   are traced, and for the further bounces at their hits: the default preview's mean display value 70.3 -> 77.0, the
   ceiling's 72 -> 81.
 - Renders of all test scenes against `922c489`: before the Cornell box dropped its ambient light,
