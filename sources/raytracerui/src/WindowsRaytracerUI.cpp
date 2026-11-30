@@ -206,13 +206,13 @@ namespace raytracerui
             break;
 
         case 'G':
-            parameters.rayPacketSize -= select(parameters.rayPacketSize > ASizeT{0}, ASizeT{1}, ASizeT{0});
-            Log.info([v = parameters.rayPacketSize] { return "Ray packet size: " + std::to_string(v); });
+            parameters.tileSize = max(parameters.tileSize / ASizeT{2}, MIN_TILE_SIZE);
+            Log.info([v = parameters.tileSize] { return "Tile size: " + std::to_string(v); });
             break;
 
         case 'H':
-            parameters.rayPacketSize += ASizeT{1};
-            Log.info([v = parameters.rayPacketSize] { return "Ray packet size: " + std::to_string(v); });
+            parameters.tileSize = min(max(parameters.tileSize, MIN_TILE_SIZE) * ASizeT{2}, MAX_TILE_SIZE);
+            Log.info([v = parameters.tileSize] { return "Tile size: " + std::to_string(v); });
             break;
 
         case 'J':

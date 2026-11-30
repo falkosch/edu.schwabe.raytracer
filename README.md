@@ -51,8 +51,8 @@ are noisy).
 * **KD-trees** built by the surface area heuristic (sweep-based), stored as flat arrays and traversed eight children
   at a time: one SIMD test covers three tree levels, for the scene and for each mesh
 * **Triangle tests** by Havel and Herout's method, in the mesh leaves for eight facets at once
-* **OpenMP** over ray packets; rendering runs on a background thread, so the UI stays responsive, with fast previews
-  while the camera moves
+* **OpenMP** over image tiles, each to the next free thread; rendering runs on a background thread, so the UI stays
+  responsive, with fast previews while the camera moves; renders that take longer show their tiles while they run
 
 ### Geometry and shaders
 
@@ -135,7 +135,7 @@ Most parameters are exposed in ImGui panels. Toggle them with the function keys:
 * **F1** — Controls reference
 * **F2** — Metrics (timing, MRays/s, ray statistics, KD-tree info)
 * **F3** — Configuration: sampling (trace depth, glossy, area light and diffuse rays, many-light picks, glossy clamp,
-  super-sampling, adaptive rounds and threshold, denoising, irradiance caching), ray packet size, exposure, scene,
+  super-sampling, adaptive rounds and threshold, denoising, irradiance caching), tile size, exposure, scene,
   culling, KD-tree balancers, fast preview, display mode (image / timing map / depth map), field of view, interaction
   mode, *Full Render*, *Save As* PNG/BMP
 * **F4** — Log
@@ -165,7 +165,7 @@ Most parameters are exposed in ImGui panels. Toggle them with the function keys:
 * **E** — cycle display mode (image / timing map / depth map)
 * **Q** — cycle culling orientation (back / none / front)
 * **J / K** — decrease / increase super-sampling factor
-* **G / H** — decrease / increase ray packet size
+* **G / H** — halve / double the tile size
 
 The first rendered frame is auto-saved to `ray-traced.png` in the working directory.
 

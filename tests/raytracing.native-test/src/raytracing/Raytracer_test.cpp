@@ -3,6 +3,7 @@
 #include <raytracing/RaytraceConfiguration.h>
 #include <raytracing/RaytraceObserver.h>
 #include <raytracing/Raytracer.h>
+#include <raytracing/RenderProgress.h>
 #include <raytracing/common/RefractionIndices.h>
 #include <raytracing/geometry/forms/Box.h>
 #include <raytracing/geometry/forms/Plane.h>
@@ -17,6 +18,8 @@
 #include <condition_variable>
 #include <memory>
 #include <mutex>
+#include <thread>
+#include <vector>
 
 namespace raytracer::test {
   TEST_CLASS(RaytracerTest) {
@@ -199,6 +202,87 @@ namespace raytracer::test {
       }
       redSpread = highest - lowest;
       return sum / Float4(static_cast<Float>(resolution * resolution));
+    }
+
+    // Keeps the runs it gets, in their order
+    struct RunObserver final : RaytraceObserver {
+      std::mutex mutex;
+      std::condition_variable rendered;
+      std::vector<ASizeT> runs;
+
+      void notifyUpdate(const RaytraceConfiguration &configuration) override {
+        std::lock_guard lock(mutex);
+        runs.push_back(configuration.runId);
+        rendered.notify_all();
+      }
+    };
+
+    // Waits until the run's tiles are being traced (or it is done) and returns its progress
+    static std::shared_ptr<const RenderProgress> waitForTiles(Raytracer &raytracer, const ASizeT run) {
+      for (;;) {
+        const auto progress = raytracer.getProgress();
+        if (progress && progress->runId() == run && progress->pass() >= RenderProgress::Pass::FirstRound) {
+          return progress;
+        }
+        std::this_thread::yield();
+      }
+    }
+
+    // Requests a render of the wall under the square light at the resolution (many shadow rays per pixel: slow at
+    // 512 pixels), waits until its tiles are being traced or done, requests a small second render and waits for it.
+    // Returns the runs the observer got. With aThirdBetween, a second slow cancellable render comes between the two
+    // (it follows a cancelled one); tilesBetween then gets how many tiles it rendered and how many it has.
+    static std::vector<ASizeT> renderTwice(
+        const ASizeT resolution, const bool cancellable, const bool aThirdBetween = false,
+        Size2 *const tilesBetween = nullptr
+    ) {
+      Scene scene{};
+      setUpEmpty(scene);
+      scene.getSceneObjects().push_back(wall());
+      scene.getLights().push_back(squareLight());
+      scene.buildSceneGraph();
+
+      constexpr Float FieldOfView = 10.0f;
+      const auto zPlanes = Float2(0.01f, 10.0f);
+      Camera camera{};
+      camera.setProjection(FieldOfView, Float2(8.0f), zPlanes);
+      camera.translate(Float3(0.0f, 0.0f, -3.2f));
+
+      RunObserver observer{};
+      RaytraceParameters parameters{};
+      parameters.visibilityCutoff = 1.0f / 512.0f;
+      parameters.sceneShader = &scene;
+      parameters.cullingOrientation = -1;
+      parameters.resolution = Size2(resolution, resolution);
+      parameters.perspectiveZPlanes = zPlanes;
+      parameters.perspectiveFOV = FieldOfView;
+      parameters.samplingFactor = 1.0f;
+      parameters.superSamplingFactor = 3;
+      parameters.sphereLightSamples = 64;
+      parameters.tileSize = 8;
+      parameters.cancellable = cancellable;
+      parameters.centerFirst = true;
+      parameters.observer = &observer;
+      parameters.camera = &camera;
+
+      Raytracer raytracer{};
+      waitForTiles(raytracer, raytracer.trigger(parameters));
+      auto between = std::shared_ptr<const RenderProgress>();
+      if (aThirdBetween) {
+        between = waitForTiles(raytracer, raytracer.trigger(parameters));
+      }
+
+      parameters.resolution = Size2(8, 8);
+      parameters.cancellable = false;
+      {
+        std::unique_lock lock(observer.mutex);
+        const auto last = raytracer.trigger(parameters);
+        observer.rendered.wait(lock, [&] { return !observer.runs.empty() && observer.runs.back() == last; });
+      }
+      if (between && tilesBetween) {
+        *tilesBetween = Size2(between->tilesRendered(), static_cast<ASizeT>(between->tiles().count()));
+      }
+      return observer.runs;
     }
 
     static Float rgbSum(const Float4 &rgb) {
@@ -577,6 +661,32 @@ namespace raytracer::test {
       const auto bled = render(64);
       Assert::IsTrue(x(bled) / y(bled) > 1.1f * x(direct) / y(direct), L"redder with diffuse rays", LINE_INFO());
       Assert::AreEqual(y(direct), y(bled), 0.02f * y(direct), L"the red plate adds no green", LINE_INFO());
+    }
+
+    TEST_METHOD(aNewerRequestStopsACancellableRender) {
+      // 512 x 512 pixels of 16 sub-samples with 64 shadow rays each take seconds; the second request comes while
+      // its first tiles are traced
+      const auto runs = renderTwice(512, true);
+      Assert::AreEqual(size_t{1}, runs.size(), L"only the second render is delivered", LINE_INFO());
+      Assert::AreEqual(ASizeT{2}, runs[0], L"the second run", LINE_INFO());
+    }
+
+    TEST_METHOD(aRenderAfterACancelledOneRendersTheMiddleBeforeItStops) {
+      // three requests in a row, each stopping the one before it: the second renders a quarter of its tiles first
+      // (the first tiles of the spiral), then stops for the third
+      auto tiles = Zero<Size2>();
+      const auto runs = renderTwice(512, true, true, &tiles);
+      Assert::AreEqual(size_t{1}, runs.size(), L"only the last render is delivered", LINE_INFO());
+      Assert::AreEqual(ASizeT{3}, runs[0], L"the third run", LINE_INFO());
+      Assert::IsTrue(x(tiles) >= (y(tiles) + 3) / 4, L"at least a quarter of the second run's tiles", LINE_INFO());
+      Assert::IsTrue(x(tiles) < y(tiles), L"not all of them", LINE_INFO());
+    }
+
+    TEST_METHOD(aRenderThatIsNotCancellableFinishesBeforeTheNewerOne) {
+      const auto runs = renderTwice(32, false);
+      Assert::AreEqual(size_t{2}, runs.size(), L"both renders are delivered", LINE_INFO());
+      Assert::AreEqual(ASizeT{1}, runs[0], L"the first run", LINE_INFO());
+      Assert::AreEqual(ASizeT{2}, runs[1], L"the second run", LINE_INFO());
     }
 
     TEST_METHOD(passIndexMapNamesTheObjectThatEachPixelSees) {

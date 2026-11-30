@@ -2,14 +2,14 @@
 
 namespace raytracer::test {
   // The Camera does not generate primary rays itself; it exposes the view-frustum corners that
-  // RaytracerPackets uses to build per-pixel rays. These tests pin the frustum invariants and
-  // mirror the per-pixel arithmetic from RaytracerPackets to exercise the camera-as-ray-source.
+  // PixelRays uses to build per-pixel rays. These tests pin the frustum invariants and
+  // mirror the per-pixel arithmetic from PixelRays to exercise the camera-as-ray-source.
   namespace {
     Float4 pixelNearTopLeft(const Camera& camera, const Size2& resolution, const Float4& pixelCoords) {
       const auto inverseResolution = reciprocal(convert<Float4>(resolution));
       const auto nearRightDir = camera.getVFNearRightDirection() * xxxx(inverseResolution);
       const auto nearBottomDir = camera.getVFNearBottomDirection() * yyyy(inverseResolution);
-      // RaytracerPackets shifts the top-left by half a sub-sample step. With ssLength=1 (no super
+      // PixelRays shifts the top-left by half a sub-sample step. With ssLength=1 (no super
       // sampling), the half-step equals half a pixel — which is the pixel center.
       const auto topLeft = camera.getVFNearTopLeft() + Half<Float4>() * (nearRightDir + nearBottomDir);
       return topLeft + nearRightDir * xxxx(pixelCoords) + nearBottomDir * yyyy(pixelCoords);

@@ -21,7 +21,7 @@ namespace raytracerui::test
             return camera;
         }
 
-        // The ray through the center of the image pixel, as the raytracer casts it (RaytracerPackets, one sub-sample)
+        // The ray through the center of the image pixel, as the raytracer casts it (PixelRays, one sub-sample)
         std::pair<Float4, Float4> pixelRay(
             const raytracer::Camera& camera, const Size2& resolution, const ASizeT column, const ASizeT row
         )

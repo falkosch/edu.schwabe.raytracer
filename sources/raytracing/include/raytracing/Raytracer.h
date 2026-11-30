@@ -7,14 +7,18 @@
 #include "RaytracerCache.h"
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <thread>
 
 namespace raytracer
 {
     using namespace vectorization;
+
+    class RenderProgress;
 
     class Raytracer final
     {
@@ -35,6 +39,10 @@ namespace raytracer
 
         void enqueueWork(std::function<void()> work);
 
+        // The progress of the render that runs, or of the last one (nullptr before the first): its pass and which
+        // image tiles are rendered, for showing them while it runs
+        std::shared_ptr<const RenderProgress> getProgress();
+
     private:
         std::atomic<ASizeT> runId;
 
@@ -48,11 +56,43 @@ namespace raytracer
 
         std::function<void()> pendingWork;
 
+        // the running render's, replaced (under the mutex) when the next one starts
+        std::shared_ptr<RenderProgress> progress;
+
+        // whether a newer request stopped the render before the running one (worker thread only): the running one then
+        // renders the middle of its image before it can be stopped
+        bool previousCancelled{false};
+
+        // when the newest request came (under the mutex): a cancelled render logs how long it took to stop
+        std::chrono::steady_clock::time_point requested;
+
         std::jthread workerThread;
 
         void workerLoop(const std::stop_token& stopToken);
 
-        void trace();
+        // what the passes of a frame share
+        struct Frame;
+
+        // Renders the running configuration's image: its passes one after the other. Whether it finished: a newer
+        // request stops a cancellable render (RaytraceParameters::cancellable)
+        bool trace();
+
+        void traceIrradianceRecords(Frame& frame);
+
+        // every pixel's first round, then the further rounds of adaptive sampling
+        void tracePixels(Frame& frame);
+
+        static void traceFirstRound(
+            Frame& frame, const Size2& tileStart, const Size2& tileExtent, RaytracerCache& cache
+        );
+
+        static bool traceFurtherRounds(
+            Frame& frame, const Size2& tileStart, const Size2& tileExtent, RaytracerCache& cache
+        );
+
+        static void refinePixel(Frame& frame, const Size2& pixel, ASizeT rounds, RaytracerCache& cache);
+
+        void denoise(Frame& frame);
 
         static IlluminatedIntersection trace(const Raytrace& raytrace, RaytracerCache& cache);
 

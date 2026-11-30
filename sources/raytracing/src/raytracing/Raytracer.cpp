@@ -3,9 +3,12 @@
 
 #include "raytracing/ATrousDenoiser.h"
 #include "raytracing/AdaptiveRounds.h"
+#include "raytracing/ImageTiles.h"
 #include "raytracing/IrradianceCache.h"
+#include "raytracing/PassLoad.h"
 #include "raytracing/PixelFeatures.h"
-#include "raytracing/RaytracerPackets.h"
+#include "raytracing/PixelRays.h"
+#include "raytracing/RenderProgress.h"
 #include "raytracing/SubSampleSpread.h"
 
 #include "raytracing/scene/SceneObject.h"
@@ -27,6 +30,7 @@
 #include "raytracing/common/StatisticsCookie.h"
 
 #include <cassert>
+#include <chrono>
 #include <limits>
 #include <logging.h>
 #include <profileapi.h>
@@ -51,6 +55,9 @@ namespace raytracer
 
         // The hash of an irradiance record's pixel that picks its spectral context
         constexpr UInt_32 RecordContextSeed = 0x5000u;
+
+        // The irradiance records one thread takes at a time, each chunk with a fresh shadow cache
+        constexpr int RecordsChunk = 16;
 
         // Irradiance caching: Ward's accuracy a, the coverage from which the records alone give a hit's irradiance (a
         // single record within 2/3 of its validity radius; less blends them with the hit's own rays), the grids of the
@@ -225,6 +232,12 @@ namespace raytracer
         pendingWork = std::move(work);
     }
 
+    std::shared_ptr<const RenderProgress> Raytracer::getProgress()
+    {
+        std::lock_guard lock(mutex);
+        return progress;
+    }
+
     RaytraceConfiguration Raytracer::getRunning() const
     {
         return running;
@@ -265,6 +278,14 @@ namespace raytracer
             running.depthMap = std::make_shared<HDRImage>(running.resolution);
             running.timingMap = std::make_shared<HDRImage>(running.resolution);
             running.passIndexMap = std::make_shared<PassIndexMap>(running.resolution);
+            {
+                auto runProgress = std::make_shared<RenderProgress>(
+                    running.runId, running.image, ImageTiles(running.resolution, running.tileSize),
+                    running.cancellable
+                );
+                std::lock_guard lock(mutex);
+                progress = std::move(runProgress);
+            }
 
             LARGE_INTEGER frequency, start, stop;
             QueryPerformanceFrequency(&frequency);
@@ -275,12 +296,30 @@ namespace raytracer
             });
 
             QueryPerformanceCounter(&start);
-            trace();
+            const auto completed = trace();
             QueryPerformanceCounter(&stop);
+            previousCancelled = !completed;
 
             const auto timeDuration = static_cast<Int_64>(stop.QuadPart - start.QuadPart);
             const auto timeFrequency = static_cast<Int_64>(frequency.QuadPart);
             running.durationSeconds = convert<Float_64>(timeDuration) / convert<Float_64>(timeFrequency);
+            if (!completed)
+            {
+                // a newer request stopped it: its image is unfinished, nobody gets it; the newer one is next
+                auto newest = std::chrono::steady_clock::time_point();
+                {
+                    std::lock_guard lock(mutex);
+                    newest = requested;
+                }
+                const auto reaction =
+                    std::chrono::duration<Float_64>(std::chrono::steady_clock::now() - newest).count();
+                Log.info([id = running.runId, d = running.durationSeconds, reaction]
+                {
+                    return "Raytrace " + std::to_string(id) + " cancelled after " + std::to_string(d) + "s, "
+                        + std::to_string(reaction) + "s after the newer request";
+                });
+                continue;
+            }
             Log.info([d = running.durationSeconds] { return "Duration: " + std::to_string(d) + "s"; });
 
             running.observer->notifyUpdate(running);
@@ -307,6 +346,7 @@ namespace raytracer
             current.resolution = max(One<Size2>(), samplingResolution);
             current.state = false;
             current.runId = newRunId;
+            requested = std::chrono::steady_clock::now();
         }
         workAvailable.notify_one();
         return newRunId;
@@ -327,23 +367,6 @@ namespace raytracer
         const auto timeStop = static_cast<Int_64>(stop.QuadPart);
         return Float4(vectorization::log(convert<Float4::ValueType>(timeStop - start + Int_64{1})));
     }
-
-    struct PackedRaytrace
-    {
-        typedef std::vector<PackedRaytrace, AlignedAllocator<PackedRaytrace>> ListType;
-
-        Raytrace raytrace;
-        Float4* outputPixel;
-
-        PackedRaytrace() : raytrace(), outputPixel()
-        {
-        }
-
-        PackedRaytrace(const Raytrace& raytraceIn, Float4* const outputPixelIn)
-            : raytrace(raytraceIn), outputPixel(outputPixelIn)
-        {
-        }
-    };
 
     using SpectralContexts = std::vector<SpectralContext, AlignedAllocator<SpectralContext>>;
 
@@ -400,372 +423,363 @@ namespace raytracer
         return contexts;
     }
 
-    PackedRaytrace::ListType constructPackedRaytracesList(
-        const int packetIndex, const RaytracerPackets& packets, const RaytraceConfiguration& configuration,
-        const SpectralContexts& spectralContexts, const ASizeT perSubSample
-    )
+    namespace
     {
-        const auto nearPlanePixel = packets.packetStartOf(packetIndex);
-        const auto minPacketLength = packets.clampPacketLength(configuration.resolution, nearPlanePixel);
+        // adaptive sampling judges a pixel by the spread of its sub-samples, which needs a few of them
+        constexpr Size2::ValueType AdaptiveSubSamples = 4;
 
-        // iterate over camera-pixels cp in packet
-        const auto pixelsCount = RaytracerPackets::packetPixelsCount(minPacketLength);
-        const auto subSamplesCount = packets.pixelSubSamplesCount();
+        // A render after a cancelled one renders one of this many tiles before a newer request can stop it
+        constexpr ASizeT ProtectedTilesShare = 4;
 
-        auto list = PackedRaytrace::ListType();
-        list.reserve(pixelsCount * subSamplesCount);
-
-        for (auto cp = Zero<Size2::ValueType>(); cp < pixelsCount; cp++)
+        // Distribution ray tracing samples (glossy reflections, area lights, diffuse rays); Whitted ray tracing
+        // doesn't: nothing to sample adaptively, nothing to denoise
+        bool isDistributed(const RaytraceConfiguration& configuration)
         {
-            // address camera-point cp to output pixel
-            const auto cpXY = RaytracerPackets::coordsOfPixel(cp, nearPlanePixel, minPacketLength);
-            const auto cpXYf = convert<Float4>(cpXY);
-            const auto nearTL = packets.pixelNearTopLeft(cpXYf);
-            const auto farTL = packets.pixelFarTopLeft(cpXYf);
-            const auto imageIndex = RaytracerPackets::imageIndexOfPixel(cpXY, configuration.image->getResolution());
-            const auto outputPixel = &configuration.image->getData()[imageIndex];
-            const auto context = pixelContext(cpXY, perSubSample);
-
-            // generate super sampling rays
-            for (auto s = Zero<Size2::ValueType>(); s < subSamplesCount; ++s)
-            {
-                // interpolate the camera-point's top-left on the view-plane
-                const auto newRay = packets.setupRayOfSampleInPixel(s, nearTL, farTL);
-                const auto newRayCast = RayCast(
-                    newRay, cullingOrientationToMask(configuration.cullingOrientation), Zero<Size2>(),
-                    configuration.maxDistance
-                );
-                auto newRaytrace = Raytrace(
-                    newRayCast, nullptr, Zero<ASizeT>(), One<Float>(), &spectralContexts[s * perSubSample + context],
-                    primarySeed(imageIndex, s, configuration.seedOffset)
-                );
-                // the sub-samples of a pixel continue one sample sequence, the one of its first sub-sample
-                newRaytrace.strataSeed = primarySeed(imageIndex, Zero<ASizeT>(), configuration.seedOffset);
-                newRaytrace.stratum = static_cast<UInt_32>(s);
-                list.emplace_back(newRaytrace, outputPixel);
-            }
+            return configuration.glossySamples > Zero<ASizeT>() || configuration.sphereLightSamples > Zero<ASizeT>()
+                || configuration.diffuseSamples > Zero<ASizeT>();
         }
 
-        return list;
+        // The tiles of the image in the order of a spiral from its center, each to the next free thread of the
+        // enclosing parallel region (their cost is uneven) and with a fresh shadow cache, so that a tile traces the
+        // same way whichever thread takes it. traceTile tells whether it wrote the tile's pixels (the progress then
+        // counts the tile as rendered once more). A thread that finds no tile left doesn't wait for the others. Once
+        // cancelled() holds (a newer request stopped the render), the threads leave the remaining tiles.
+        template <typename Cancelled, typename TraceTile>
+        void forEachTile(
+            const ImageTiles& tiles, RaytracerCache& cache, RenderProgress& progress, const Cancelled& cancelled,
+            const TraceTile& traceTile
+        )
+        {
+#pragma omp for schedule(dynamic, 1) nowait
+            for (int position = Zero<int>(); position < tiles.count(); ++position)
+            {
+                if (cancelled())
+                {
+                    continue;
+                }
+                cache.resetShadowCache();
+                const auto tile = tiles.spiralTile(position);
+                const auto start = tiles.startOf(tile);
+                if (traceTile(start, tiles.extentOf(start)))
+                {
+                    progress.tileRendered(tile);
+                }
+                else
+                {
+                    progress.advance(One<ASizeT>());
+                }
+            }
+        }
     }
+
+    // What the passes of a frame share: the pixels' rays and tiles, the hero wavelengths, the irradiance cache, the
+    // adaptive sampling's errors and the denoiser's guides, and the run's progress
+    struct Raytracer::Frame
+    {
+        RenderProgress& progress;
+        // the run of the newest request, where a newer one stops this run (RaytraceParameters::cancellable)
+        const std::atomic<ASizeT>* newestRunId;
+        ASizeT runId;
+        // the tiles the run renders before a newer request can stop it: none, or after a cancelled run and where
+        // the parameters ask for it (RaytraceParameters::centerFirst) the first quarter of the spiral (the middle of
+        // the image), so that requests in a row, each stopping the one before it (a camera key held), don't keep
+        // every render from showing anything
+        ASizeT protectedTiles;
+        PixelRays rays;
+        ImageTiles tiles;
+        Size2::ValueType subSamplesCount;
+        // the further rounds of adaptive sampling a pixel takes at most; 0 for Whitted ray tracing and with too few
+        // sub-samples to judge a pixel by their spread (against the noise of the distribution ray tracing)
+        ASizeT adaptiveRounds;
+        bool denoising;
+        ASizeT perSubSample;
+        SpectralContexts spectralContexts;
+        // the sub-sample whose hit names the pixel's object in the pass index map: the middle one (the center one for
+        // an odd number of sub-samples per row)
+        UInt_32 passIndexSubSample;
+        std::unique_ptr<IrradianceCache> irradianceCache;
+        AdaptiveRounds adaptive;
+        // the denoiser's guides per pixel, summed over the hits of its first round's sub-samples: normal (x, y, z) and
+        // depth (w), albedo (x, y, z) and the number of hits (w); and with several sub-samples, the moments of their
+        // compressed luminance for the variance of the pixel's mean (count, sum, sum of squares), every round's
+        HDRImage guides;
+        HDRImage albedos;
+        bool subSampleMoments;
+        HDRImage moments;
+
+        Frame(
+            const RaytraceConfiguration& configuration, RenderProgress& progressIn,
+            const std::atomic<ASizeT>& requestedRunId, const bool afterCancelledRun
+        )
+            : progress(progressIn), newestRunId(configuration.cancellable ? &requestedRunId : nullptr),
+              runId(configuration.runId),
+              protectedTiles(
+                  afterCancelledRun && configuration.centerFirst
+                      ? (static_cast<ASizeT>(progressIn.tiles().count()) + ProtectedTilesShare - One<ASizeT>())
+                          / ProtectedTilesShare
+                      : Zero<ASizeT>()
+              ),
+              rays(configuration), tiles(configuration.resolution, configuration.tileSize),
+              subSamplesCount(rays.pixelSubSamplesCount()),
+              adaptiveRounds(
+                  subSamplesCount >= AdaptiveSubSamples && isDistributed(configuration)
+                      ? configuration.adaptiveRounds
+                      : Zero<ASizeT>()
+              ),
+              denoising(configuration.denoise && isDistributed(configuration)),
+              perSubSample(contextsPerSubSample(subSamplesCount, denoising)),
+              spectralContexts(
+                  createSpectralContexts(*configuration.sceneShader, subSamplesCount, perSubSample, adaptiveRounds)
+              ),
+              passIndexSubSample(static_cast<UInt_32>(subSamplesCount / 2)), irradianceCache(),
+              adaptive(adaptiveRounds > Zero<ASizeT>() ? configuration.image->getResolution() : Zero<Size2>()),
+              guides(denoising ? configuration.image->getResolution() : Zero<Size2>()),
+              albedos(denoising ? configuration.image->getResolution() : Zero<Size2>()),
+              subSampleMoments(denoising && subSamplesCount > One<Size2::ValueType>()),
+              moments(subSampleMoments ? configuration.image->getResolution() : Zero<Size2>())
+        {
+        }
+
+        // Whether a newer request stopped the render: its threads then leave the remaining records and tiles
+        bool cancelled() const
+        {
+            return newestRunId && newestRunId->load(std::memory_order_relaxed) != runId
+                && progress.tilesRendered() >= protectedTiles;
+        }
+
+        void addMoments(const ASizeT imageIndex, const Float4& rgb)
+        {
+            const auto l = ATrousDenoiser::compressedLuminance(rgb);
+            moments[imageIndex] += Float4(One<Float>(), l, l * l, Zero<Float>());
+        }
+    };
 
     /**
      * Shoots the primary rays. It's better to not unproject every camera-pixel, but only the four corners. So we only
      * have to bi-linear interpolate between the corner directions while iterating. This eliminates many expensive
      * transformations and other calculations.
+     *
+     * The frame's passes, each done before the next begins: the irradiance records (level by level: a level sees only
+     * the coarser ones), every pixel's first round, the further rounds where the pixels' neighbours spread (they need
+     * the neighbours' first round), the denoising. A newer request stops a cancellable render between two tiles or
+     * records: the rest of its passes is left, and it returns false (its image is unfinished).
      */
-    void Raytracer::trace()
+    bool Raytracer::trace()
     {
         // the specular lobes' albedo tables, computed in parallel on their first use: not inside the parallel regions
         brdf::SpecularAlbedo::tables();
+        auto traceLoad = PassLoad("trace", running.logPassLoad);
 
-        const auto packets = RaytracerPackets(running);
-        const auto subSamplesCount = packets.pixelSubSamplesCount();
-        const auto& sceneResolution = running.image->getResolution();
-        // adaptive sampling judges a pixel by the spread of its sub-samples, which needs a few of them, against the
-        // noise of the distribution ray tracing: Whitted ray tracing doesn't sample adaptively
-        constexpr Size2::ValueType AdaptiveSubSamples = 4;
-        const auto distributed = running.glossySamples > Zero<ASizeT>()
-            || running.sphereLightSamples > Zero<ASizeT>() || running.diffuseSamples > Zero<ASizeT>();
-        const auto adaptiveRounds =
-            subSamplesCount >= AdaptiveSubSamples && distributed ? running.adaptiveRounds : Zero<ASizeT>();
-        // Whitted ray tracing doesn't sample: nothing to denoise
-        const auto denoising = running.denoise && distributed;
-        const auto perSubSample = contextsPerSubSample(subSamplesCount, denoising);
-        const auto spectralContexts =
-            createSpectralContexts(*running.sceneShader, subSamplesCount, perSubSample, adaptiveRounds);
-        // the sub-sample whose hit names the pixel's object in the pass index map: the middle one (the center one for
-        // an odd number of sub-samples per row)
-        const auto passIndexSubSample = static_cast<UInt_32>(subSamplesCount / 2);
-
-        // Irradiance caching: the records of each sub-sample of the first round (a set of its contexts), on grids from
-        // coarse to fine, at the pixels where the coarser grids' records don't cover the hit yet. A level's rays see
-        // only the records of the coarser levels, so that the records don't depend on the threads' order. A record
-        // takes one of its sub-sample's contexts by a hash of its pixel (the pixels' turns would give a grid's pixels
-        // the same few), so that its neighbours have the irradiance at other wavelengths.
-        auto irradianceCache = std::unique_ptr<IrradianceCache>();
-        if (running.irradianceCaching && running.diffuseSamples > Zero<ASizeT>())
+        auto frame = Frame(running, *progress, runId, previousCancelled);
+        traceIrradianceRecords(frame);
+        if (!frame.cancelled())
         {
-            irradianceCache = std::make_unique<IrradianceCache>(
-                spectralContexts.data(), subSamplesCount * perSubSample, perSubSample, IrradianceAccuracy
-            );
-            const auto width = static_cast<int>(x(sceneResolution));
-            const auto height = static_cast<int>(y(sceneResolution));
-            const auto cullingMask = cullingOrientationToMask(running.cullingOrientation);
-            // the angle between neighbouring pixels' rays at the image's center, for the radii in pixels
-            const auto centerXYf = convert<Float4>(Size2(x(sceneResolution) / 2, y(sceneResolution) / 2));
-            const auto rightXYf = centerXYf + Float4(One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>());
-            const auto rightRay = packets.setupRayOfSampleInPixel(
-                0, packets.pixelNearTopLeft(rightXYf), packets.pixelFarTopLeft(rightXYf)
-            );
-            const auto centerRay = packets.setupRayOfSampleInPixel(
-                0, packets.pixelNearTopLeft(centerXYf), packets.pixelFarTopLeft(centerXYf)
-            );
-            const auto pixelAngle = length3(rightRay.direction - centerRay.direction);
-            const auto sets = static_cast<ASizeT>(subSamplesCount);
-            for (auto grid = CoarsestRecordGrid; grid >= FinestRecordGrid; grid /= 2)
-            {
-                auto pixels = std::vector<Size2>();
-                for (auto py = 0; py < height; py += grid)
-                {
-                    for (auto px = 0; px < width; px += grid)
-                    {
-                        if (grid == CoarsestRecordGrid || px % (2 * grid) != 0 || py % (2 * grid) != 0)
-                        {
-                            pixels.emplace_back(static_cast<ASizeT>(px), static_cast<ASizeT>(py));
-                        }
-                    }
-                }
-                auto slots =
-                    std::vector<IrradianceRecord, AlignedAllocator<IrradianceRecord>>(pixels.size() * sets);
-                auto origins = std::vector<Float4, AlignedAllocator<Float4>>(slots.size());
-#pragma omp parallel
-                {
-                    auto cache = RaytracerCache(running);
-                    cache.irradianceCache = irradianceCache.get();
-                    StatisticsCookie::current = &cache.statistics;
-#pragma omp for schedule(static, 16)
-                    for (int i = 0; i < static_cast<int>(slots.size()); ++i)
-                    {
-                        const auto slot = static_cast<ASizeT>(i);
-                        const auto s = slot % sets;
-                        const auto& pixel = pixels[slot / sets];
-                        const auto imageIndex = RaytracerPackets::imageIndexOfPixel(pixel, sceneResolution);
-                        const auto context = s * perSubSample
-                            + deriveSeed(static_cast<UInt_32>(imageIndex), RecordContextSeed) % perSubSample;
-                        const auto pixelXYf = convert<Float4>(pixel);
-                        const auto ray = packets.setupRayOfSampleInPixel(
-                            static_cast<Size2::ValueType>(s), packets.pixelNearTopLeft(pixelXYf),
-                            packets.pixelFarTopLeft(pixelXYf)
-                        );
-                        auto raytrace = Raytrace(
-                            RayCast(ray, cullingMask, Zero<Size2>(), running.maxDistance), nullptr, Zero<ASizeT>(),
-                            One<Float>(), &spectralContexts[context], primarySeed(imageIndex, s, running.seedOffset)
-                        );
-                        raytrace.strataSeed = primarySeed(imageIndex, Zero<ASizeT>(), running.seedOffset);
-                        raytrace.stratum = static_cast<UInt_32>(s);
-                        cache.recording = &slots[slot];
-                        trace(raytrace, cache);
-                        cache.recording = nullptr;
-                        origins[slot] = ray.origin;
-                    }
-#pragma omp critical
-                    {
-                        running.statistics.merge(cache.statistics);
-                    }
-                    StatisticsCookie::current = nullptr;
-                }
+            tracePixels(frame);
+        }
+        if (!frame.cancelled())
+        {
+            denoise(frame);
+        }
+        const auto completed = !frame.cancelled();
 
-                // the validity radii from MinRecordPixels to twice the grid, in pixels at the record's distance: the
-                // radius from MinRecordPixels on, the grid's cap apart (it bounds the record's validity, but not its
-                // neighbours': they would shrink to the cap plus their distance, after the finer levels' candidates
-                // took them as covering)
-                auto levelRecords = std::vector<std::vector<IrradianceRecord>>(sets);
-                for (auto slot = Zero<ASizeT>(); slot < slots.size(); ++slot)
+        running.state = (running.runId == runId.load());
+        running.timingMap->normalizeEachChannel();
+        running.depthMap->normalizeEachChannel();
+        frame.progress.finish();
+        traceLoad.finish();
+        return completed;
+    }
+
+    // Irradiance caching: the records of each sub-sample of the first round (a set of its contexts), on grids from
+    // coarse to fine, at the pixels where the coarser grids' records don't cover the hit yet. A level's rays see
+    // only the records of the coarser levels, so that the records don't depend on the threads' order. A record
+    // takes one of its sub-sample's contexts by a hash of its pixel (the pixels' turns would give a grid's pixels
+    // the same few), so that its neighbours have the irradiance at other wavelengths.
+    void Raytracer::traceIrradianceRecords(Frame& frame)
+    {
+        if (!running.irradianceCaching || running.diffuseSamples == Zero<ASizeT>())
+        {
+            return;
+        }
+        const auto& rays = frame.rays;
+        const auto& spectralContexts = frame.spectralContexts;
+        const auto subSamplesCount = frame.subSamplesCount;
+        const auto perSubSample = frame.perSubSample;
+        const auto& sceneResolution = running.image->getResolution();
+
+        frame.irradianceCache = std::make_unique<IrradianceCache>(
+            spectralContexts.data(), subSamplesCount * perSubSample, perSubSample, IrradianceAccuracy
+        );
+        const auto width = static_cast<int>(x(sceneResolution));
+        const auto height = static_cast<int>(y(sceneResolution));
+        const auto cullingMask = cullingOrientationToMask(running.cullingOrientation);
+        // the angle between neighbouring pixels' rays at the image's center, for the radii in pixels
+        const auto centerXYf = convert<Float4>(Size2(x(sceneResolution) / 2, y(sceneResolution) / 2));
+        const auto rightXYf = centerXYf + Float4(One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>());
+        const auto rightRay =
+            rays.setupRayOfSampleInPixel(0, rays.pixelNearTopLeft(rightXYf), rays.pixelFarTopLeft(rightXYf));
+        const auto centerRay =
+            rays.setupRayOfSampleInPixel(0, rays.pixelNearTopLeft(centerXYf), rays.pixelFarTopLeft(centerXYf));
+        const auto pixelAngle = length3(rightRay.direction - centerRay.direction);
+        const auto sets = static_cast<ASizeT>(subSamplesCount);
+        // the pixels of a level's grid that the coarser grids don't have
+        const auto pixelsOfLevel = [width, height](const int grid)
+        {
+            auto pixels = std::vector<Size2>();
+            for (auto py = 0; py < height; py += grid)
+            {
+                for (auto px = 0; px < width; px += grid)
                 {
-                    auto record = slots[slot];
-                    if (!(record.radius > Zero<Float>()))
+                    if (grid == CoarsestRecordGrid || px % (2 * grid) != 0 || py % (2 * grid) != 0)
+                    {
+                        pixels.emplace_back(static_cast<ASizeT>(px), static_cast<ASizeT>(py));
+                    }
+                }
+            }
+            return pixels;
+        };
+        auto candidates = Zero<ASizeT>();
+        for (auto grid = CoarsestRecordGrid; grid >= FinestRecordGrid; grid /= 2)
+        {
+            candidates += pixelsOfLevel(grid).size() * sets;
+        }
+        frame.progress.beginPass(RenderProgress::Pass::IrradianceRecords, candidates);
+        for (auto grid = CoarsestRecordGrid; grid >= FinestRecordGrid; grid /= 2)
+        {
+            const auto pixels = pixelsOfLevel(grid);
+            auto slots = std::vector<IrradianceRecord, AlignedAllocator<IrradianceRecord>>(pixels.size() * sets);
+            auto origins = std::vector<Float4, AlignedAllocator<Float4>>(slots.size());
+            const auto levelName = "records " + std::to_string(grid);
+            auto levelLoad = PassLoad(levelName.c_str(), running.logPassLoad);
+#pragma omp parallel
+            {
+                auto cache = RaytracerCache(running);
+                cache.irradianceCache = frame.irradianceCache.get();
+                StatisticsCookie::current = &cache.statistics;
+                // chunks of records, each to the next free thread and with a fresh shadow cache, as the tiles
+#pragma omp for schedule(dynamic, RecordsChunk) nowait
+                for (int i = 0; i < static_cast<int>(slots.size()); ++i)
+                {
+                    const auto slot = static_cast<ASizeT>(i);
+                    if (frame.cancelled())
                     {
                         continue;
                     }
-                    const auto pixelSize = length3(record.position - origins[slot]) * pixelAngle / IrradianceAccuracy;
-                    record.radius = max(record.radius, MinRecordPixels * pixelSize);
-                    record.maxRadius = static_cast<Float>(2 * grid) * pixelSize;
-                    levelRecords[slot % sets].push_back(record);
-                }
-                irradianceCache->addLevel(levelRecords);
-            }
-            Log.info([records = irradianceCache->size()]
-            {
-                return "Irradiance cache: " + std::to_string(records) + " records";
-            });
-        }
-
-        // Adaptive sampling: every pixel takes its first round of sub-samples, then the further rounds its neighbours'
-        // spread asks for (AdaptiveRounds), each round on the grid shifted within the sub-samples' cells (Roberts' R2
-        // sequence) and at its own hero wavelengths. Its sub-samples continue the pixel's sample sequence
-        // (Raytrace::stratum).
-        auto adaptive =
-            AdaptiveRounds(adaptiveRounds > Zero<ASizeT>() ? running.image->getResolution() : Zero<Size2>());
-
-        // the denoiser's guides per pixel, summed over the hits of its first round's sub-samples: normal (x, y, z) and
-        // depth (w), albedo (x, y, z) and the number of hits (w); and with several sub-samples, the moments of their
-        // compressed luminance for the variance of the pixel's mean (count, sum, sum of squares), every round's
-        const auto guidesResolution = denoising ? running.image->getResolution() : Zero<Size2>();
-        auto guides = HDRImage(guidesResolution);
-        auto albedos = HDRImage(guidesResolution);
-        const auto subSampleMoments = denoising && subSamplesCount > One<Size2::ValueType>();
-        auto moments = HDRImage(subSampleMoments ? guidesResolution : Zero<Size2>());
-        const auto addMoments = [&moments](const ASizeT imageIndex, const Float4& rgb)
-        {
-            const auto l = ATrousDenoiser::compressedLuminance(rgb);
-            moments[imageIndex] += Float4(One<Float>(), l, l * l, Zero<Float>());
-        };
-        const auto refinePixel = [&](Float4* const outputPixel, const ASizeT rounds, RaytracerCache& cache)
-        {
-            const auto& configuration = cache.configuration;
-            const auto imageIndex = static_cast<ASizeT>(outputPixel - configuration.image->getData());
-            const auto width = x(configuration.image->getResolution());
-            const auto pixelXYf = convert<Float4>(Size2(imageIndex % width, imageIndex / width));
-            const auto nearTL = packets.pixelNearTopLeft(pixelXYf);
-            const auto farTL = packets.pixelFarTopLeft(pixelXYf);
-            const auto cullingMask = cullingOrientationToMask(configuration.cullingOrientation);
-            const auto strataSeed = primarySeed(imageIndex, Zero<ASizeT>(), configuration.seedOffset);
-            const auto context = pixelContext(Size2(imageIndex % width, imageIndex / width), perSubSample);
-
-            auto sum = Zero<Float4>();
-            for (auto round = One<ASizeT>(); round <= rounds; ++round)
-            {
-                const auto shift =
-                    sequencePoint2D(Zero<Float4>(), round) - Float4(Half<Float>(), Half<Float>(), Zero<Float>(),
-                                                                    Zero<Float>());
-                const auto shiftedNearTL =
-                    nearTL + packets.ssNearRightDir * x(shift) + packets.ssNearBottomDir * y(shift);
-                const auto shiftedFarTL = farTL + packets.ssFarRightDir * x(shift) + packets.ssFarBottomDir * y(shift);
-                for (auto s = Zero<Size2::ValueType>(); s < subSamplesCount; ++s)
-                {
-                    const auto subSample = round * subSamplesCount + s;
-                    const auto rayCast = RayCast(
-                        packets.setupRayOfSampleInPixel(s, shiftedNearTL, shiftedFarTL), cullingMask, Zero<Size2>(),
-                        configuration.maxDistance
+                    if (i % RecordsChunk == 0)
+                    {
+                        cache.resetShadowCache();
+                    }
+                    const auto s = slot % sets;
+                    const auto& pixel = pixels[slot / sets];
+                    const auto imageIndex = PixelRays::imageIndexOfPixel(pixel, sceneResolution);
+                    const auto context = s * perSubSample
+                        + deriveSeed(static_cast<UInt_32>(imageIndex), RecordContextSeed) % perSubSample;
+                    const auto pixelXYf = convert<Float4>(pixel);
+                    const auto ray = rays.setupRayOfSampleInPixel(
+                        static_cast<Size2::ValueType>(s), rays.pixelNearTopLeft(pixelXYf),
+                        rays.pixelFarTopLeft(pixelXYf)
                     );
                     auto raytrace = Raytrace(
-                        rayCast, nullptr, Zero<ASizeT>(), One<Float>(),
-                        &spectralContexts[subSample * perSubSample + context],
-                        primarySeed(imageIndex, subSample, configuration.seedOffset)
+                        RayCast(ray, cullingMask, Zero<Size2>(), running.maxDistance), nullptr, Zero<ASizeT>(),
+                        One<Float>(), &spectralContexts[context], primarySeed(imageIndex, s, running.seedOffset)
                     );
-                    raytrace.strataSeed = strataSeed;
-                    raytrace.stratum = static_cast<UInt_32>(subSample);
-
-                    const auto hit = Raytracer::trace(raytrace, cache);
-                    cache.statistics.primaryRays += One<ASizeT>();
-                    cache.statistics.missedPrimaryRays += static_cast<ASizeT>(outOfReach(rayCast, x(hit.depth)));
-                    const auto xyz = spectral::spectrumToXYZ(hit.color, raytrace.spectralContext->xyz);
-                    const auto displayRGB = spectral::xyzToDisplayRGB(xyz);
-                    sum += displayRGB.value;
-                    if (subSampleMoments)
-                    {
-                        addMoments(imageIndex, displayRGB.value);
-                    }
+                    raytrace.strataSeed = primarySeed(imageIndex, Zero<ASizeT>(), running.seedOffset);
+                    raytrace.stratum = static_cast<UInt_32>(s);
+                    cache.recording = &slots[slot];
+                    trace(raytrace, cache);
+                    cache.recording = nullptr;
+                    origins[slot] = ray.origin;
+                    frame.progress.advance(One<ASizeT>());
                 }
+                levelLoad.threadDone();
+#pragma omp barrier
+#pragma omp critical
+                {
+                    running.statistics.merge(cache.statistics);
+                }
+                StatisticsCookie::current = nullptr;
             }
-            // the pixel holds the mean of the first round
-            const auto mean =
-                (Float4(outputPixel) + sum * packets.ssAvg) / Float4(static_cast<Float>(rounds + One<ASizeT>()));
-            store(mean, outputPixel);
-        };
+            levelLoad.finish();
+            if (frame.cancelled())
+            {
+                return;
+            }
 
+            // the validity radii from MinRecordPixels to twice the grid, in pixels at the record's distance: the
+            // radius from MinRecordPixels on, the grid's cap apart (it bounds the record's validity, but not its
+            // neighbours': they would shrink to the cap plus their distance, after the finer levels' candidates
+            // took them as covering)
+            auto levelRecords = std::vector<std::vector<IrradianceRecord>>(sets);
+            for (auto slot = Zero<ASizeT>(); slot < slots.size(); ++slot)
+            {
+                auto record = slots[slot];
+                if (!(record.radius > Zero<Float>()))
+                {
+                    continue;
+                }
+                const auto pixelSize = length3(record.position - origins[slot]) * pixelAngle / IrradianceAccuracy;
+                record.radius = max(record.radius, MinRecordPixels * pixelSize);
+                record.maxRadius = static_cast<Float>(2 * grid) * pixelSize;
+                levelRecords[slot % sets].push_back(record);
+            }
+            frame.irradianceCache->addLevel(levelRecords);
+        }
+        Log.info([records = frame.irradianceCache->size()]
+        {
+            return "Irradiance cache: " + std::to_string(records) + " records";
+        });
+    }
+
+    // Adaptive sampling: every pixel takes its first round of sub-samples, then the further rounds its neighbours'
+    // spread asks for (AdaptiveRounds), each round on the grid shifted within the sub-samples' cells (Roberts' R2
+    // sequence) and at its own hero wavelengths. Its sub-samples continue the pixel's sample sequence
+    // (Raytrace::stratum). Both passes go over the image's tiles, every tile's first round before any further one.
+    void Raytracer::tracePixels(Frame& frame)
+    {
+        const auto tilesCount = static_cast<ASizeT>(frame.tiles.count());
+        frame.progress.beginPass(RenderProgress::Pass::FirstRound, tilesCount);
+        auto firstRoundLoad = PassLoad("first round", running.logPassLoad);
+        auto adaptiveLoad = PassLoad("adaptive rounds", running.logPassLoad);
 #pragma omp parallel
         {
             // per worker states
             auto cache = RaytracerCache(running);
-            cache.irradianceCache = irradianceCache.get();
+            cache.irradianceCache = frame.irradianceCache.get();
             StatisticsCookie::current = &cache.statistics;
 
-            // iterate over packets; with adaptive sampling, every pixel's first round before any further one
-#pragma omp for schedule(static, 1)
-            for (int p = Zero<int>(); p < packets.getPacketCount(); ++p)
-            {
-                const auto packedRaytraces = constructPackedRaytracesList(
-                    p, packets, cache.configuration, spectralContexts, perSubSample
-                );
-                cache.statistics.primaryRays += packedRaytraces.size();
-
-                // a pixel's sub-samples follow each other in the list
-                auto spread = SubSampleSpread();
-                for (auto i = Zero<ASizeT>(); i < packedRaytraces.size(); ++i)
+            const auto cancelled = [&frame] { return frame.cancelled(); };
+            forEachTile(
+                frame.tiles, cache, frame.progress, cancelled,
+                [&frame, &cache](const Size2& tileStart, const Size2& tileExtent)
                 {
-                    const auto& packedRaytrace = packedRaytraces[i];
-                    // Timing for each pixel: Read start-time
-                    const auto start = perPixelTiming();
-
-                    const auto imagePtrIndex = packedRaytrace.outputPixel - cache.configuration.image->getData();
-
-                    auto features = PixelFeatures();
-                    auto raytrace = packedRaytrace.raytrace;
-                    if (denoising)
-                    {
-                        raytrace.features = &features;
-                    }
-                    if (raytrace.stratum == passIndexSubSample)
-                    {
-                        raytrace.passIndex = &(*cache.configuration.passIndexMap)[static_cast<ASizeT>(imagePtrIndex)];
-                    }
-                    const auto hit = trace(raytrace, cache);
-                    cache.statistics.missedPrimaryRays +=
-                        static_cast<ASizeT>(outOfReach(packedRaytrace.raytrace.rayCast, x(hit.depth)));
-
-                    const auto xyz = spectral::spectrumToXYZ(hit.color, packedRaytrace.raytrace.spectralContext->xyz);
-                    const auto displayRGB = spectral::xyzToDisplayRGB(xyz);
-                    // Sample colour into output
-                    packets.samplePixel(packedRaytrace.outputPixel, displayRGB.value);
-
-                    // Fill depth information and store it in depthMap
-                    const auto pixelDepthMask = x_yzw(Infinity<Float4>(), NegativeInfinity<Float4>());
-                    const auto depth = packets.superSampledPixelDepth(
-                        RaytracerPackets::samplePixelDepth(pixelDepthMask, hit.depth));
-                    store(depth, cache.configuration.depthMap->getData() + imagePtrIndex);
-
-                    // Store timings
-                    store(perPixelTiming(start), cache.configuration.timingMap->getData() + imagePtrIndex);
-
-                    if (subSampleMoments)
-                    {
-                        addMoments(static_cast<ASizeT>(imagePtrIndex), displayRGB.value);
-                    }
-                    if (denoising && features.depth > Zero<Float>())
-                    {
-                        guides[static_cast<ASizeT>(imagePtrIndex)] += blend<false, false, false, true>(
-                            features.normal, Float4(features.depth)
-                        );
-                        albedos[static_cast<ASizeT>(imagePtrIndex)] += blend<false, false, false, true>(
-                            features.albedo, One<Float4>()
-                        );
-                    }
-
-                    if (adaptiveRounds > Zero<ASizeT>())
-                    {
-                        spread.add(displayRGB.value);
-                        if ((i + One<ASizeT>()) % subSamplesCount == Zero<ASizeT>())
-                        {
-                            adaptive.setFirstRoundError(static_cast<ASizeT>(imagePtrIndex), spread.error());
-                            spread = SubSampleSpread();
-                        }
-                    }
+                    traceFirstRound(frame, tileStart, tileExtent, cache);
+                    return true;
                 }
-            } // p
+            );
+            firstRoundLoad.threadDone();
+#pragma omp barrier
+#pragma omp single
+            {
+                firstRoundLoad.finish();
+                if (frame.adaptiveRounds > Zero<ASizeT>())
+                {
+                    frame.progress.beginPass(RenderProgress::Pass::FurtherRounds, tilesCount);
+                }
+                adaptiveLoad.start();
+            }
 
             // the further rounds, where the pixels' neighbours spread
-            if (adaptiveRounds > Zero<ASizeT>())
+            if (frame.adaptiveRounds > Zero<ASizeT>())
             {
-                const auto& configuration = cache.configuration;
-#pragma omp for schedule(dynamic, 1) nowait
-                for (int p = Zero<int>(); p < packets.getPacketCount(); ++p)
-                {
-                    const auto packetStart = packets.packetStartOf(p);
-                    const auto packetLength = packets.clampPacketLength(configuration.resolution, packetStart);
-                    const auto pixelsCount = RaytracerPackets::packetPixelsCount(packetLength);
-                    for (auto cp = Zero<Size2::ValueType>(); cp < pixelsCount; ++cp)
+                forEachTile(
+                    frame.tiles, cache, frame.progress, cancelled,
+                    [&frame, &cache](const Size2& tileStart, const Size2& tileExtent)
                     {
-                        const auto pixel = RaytracerPackets::coordsOfPixel(cp, packetStart, packetLength);
-                        const auto rounds = adaptive.roundsOf(pixel, adaptiveRounds, configuration.adaptiveThreshold);
-                        if (rounds == Zero<ASizeT>())
-                        {
-                            continue;
-                        }
-                        const auto imageIndex =
-                            RaytracerPackets::imageIndexOfPixel(pixel, configuration.image->getResolution());
-                        const auto start = perPixelTiming();
-                        refinePixel(&configuration.image->getData()[imageIndex], rounds, cache);
-
-                        // the timing of the pixel's last sub-sample and of its further rounds (log(ticks + 1) each)
-                        const auto timing = configuration.timingMap->getData() + imageIndex;
-                        const auto ticks =
-                            vectorization::exp(Float4(timing)) + vectorization::exp(perPixelTiming(start));
-                        store(vectorization::log(ticks - One<Float4>()), timing);
+                        return traceFurtherRounds(frame, tileStart, tileExtent, cache);
                     }
-                }
+                );
             }
+            adaptiveLoad.threadDone();
 
 #pragma omp critical
             {
@@ -774,30 +788,225 @@ namespace raytracer
             }
             StatisticsCookie::current = nullptr;
         }
-
-        if (denoising)
+        if (frame.adaptiveRounds > Zero<ASizeT>())
         {
-            // the guides' means over the hits; pixels without any keep depth 0
-            const auto count = static_cast<int>(x(guidesResolution) * y(guidesResolution));
-#pragma omp parallel for
-            for (int i = 0; i < count; ++i)
+            adaptiveLoad.finish();
+        }
+    }
+
+    // The first round of a tile's pixels: each pixel's primary rays are generated where they are traced
+    void Raytracer::traceFirstRound(
+        Frame& frame, const Size2& tileStart, const Size2& tileExtent, RaytracerCache& cache
+    )
+    {
+        const auto& configuration = cache.configuration;
+        const auto& rays = frame.rays;
+        const auto subSamplesCount = frame.subSamplesCount;
+        const auto perSubSample = frame.perSubSample;
+        const auto cullingMask = cullingOrientationToMask(configuration.cullingOrientation);
+        const auto& resolution = configuration.image->getResolution();
+        cache.statistics.primaryRays += x(tileExtent) * y(tileExtent) * subSamplesCount;
+
+        for (auto row = Zero<Size2::ValueType>(); row < y(tileExtent); ++row)
+        {
+            for (auto column = Zero<Size2::ValueType>(); column < x(tileExtent); ++column)
             {
-                const auto index = static_cast<ASizeT>(i);
-                const auto hits = wwww(albedos[index]);
-                if (!(x(hits) > Zero<Float>()))
+                const auto pixel = tileStart + Size2(column, row);
+                const auto pixelXYf = convert<Float4>(pixel);
+                const auto nearTL = rays.pixelNearTopLeft(pixelXYf);
+                const auto farTL = rays.pixelFarTopLeft(pixelXYf);
+                const auto imageIndex = PixelRays::imageIndexOfPixel(pixel, resolution);
+                const auto outputPixel = configuration.image->getData() + imageIndex;
+                const auto context = pixelContext(pixel, perSubSample);
+                // the sub-samples of a pixel continue one sample sequence, the one of its first sub-sample
+                const auto strataSeed = primarySeed(imageIndex, Zero<ASizeT>(), configuration.seedOffset);
+
+                auto spread = SubSampleSpread();
+                for (auto s = Zero<Size2::ValueType>(); s < subSamplesCount; ++s)
+                {
+                    // Timing for each pixel: Read start-time
+                    const auto start = perPixelTiming();
+
+                    // interpolate the camera-point's top-left on the view-plane
+                    const auto rayCast = RayCast(
+                        rays.setupRayOfSampleInPixel(s, nearTL, farTL), cullingMask, Zero<Size2>(),
+                        configuration.maxDistance
+                    );
+                    auto raytrace = Raytrace(
+                        rayCast, nullptr, Zero<ASizeT>(), One<Float>(),
+                        &frame.spectralContexts[s * perSubSample + context],
+                        primarySeed(imageIndex, s, configuration.seedOffset)
+                    );
+                    raytrace.strataSeed = strataSeed;
+                    raytrace.stratum = static_cast<UInt_32>(s);
+
+                    auto features = PixelFeatures();
+                    if (frame.denoising)
+                    {
+                        raytrace.features = &features;
+                    }
+                    if (raytrace.stratum == frame.passIndexSubSample)
+                    {
+                        raytrace.passIndex = &(*configuration.passIndexMap)[imageIndex];
+                    }
+                    const auto hit = trace(raytrace, cache);
+                    cache.statistics.missedPrimaryRays += static_cast<ASizeT>(outOfReach(rayCast, x(hit.depth)));
+
+                    const auto xyz = spectral::spectrumToXYZ(hit.color, raytrace.spectralContext->xyz);
+                    const auto displayRGB = spectral::xyzToDisplayRGB(xyz);
+                    // Sample colour into output
+                    rays.samplePixel(outputPixel, displayRGB.value);
+
+                    // Fill depth information and store it in depthMap
+                    const auto pixelDepthMask = x_yzw(Infinity<Float4>(), NegativeInfinity<Float4>());
+                    const auto depth =
+                        rays.superSampledPixelDepth(PixelRays::samplePixelDepth(pixelDepthMask, hit.depth));
+                    store(depth, configuration.depthMap->getData() + imageIndex);
+
+                    // Store timings
+                    store(perPixelTiming(start), configuration.timingMap->getData() + imageIndex);
+
+                    if (frame.subSampleMoments)
+                    {
+                        frame.addMoments(imageIndex, displayRGB.value);
+                    }
+                    if (frame.denoising && features.depth > Zero<Float>())
+                    {
+                        frame.guides[imageIndex] += blend<false, false, false, true>(
+                            features.normal, Float4(features.depth)
+                        );
+                        frame.albedos[imageIndex] += blend<false, false, false, true>(
+                            features.albedo, One<Float4>()
+                        );
+                    }
+                    if (frame.adaptiveRounds > Zero<ASizeT>())
+                    {
+                        spread.add(displayRGB.value);
+                    }
+                }
+                if (frame.adaptiveRounds > Zero<ASizeT>())
+                {
+                    frame.adaptive.setFirstRoundError(imageIndex, spread.error());
+                }
+            }
+        }
+    }
+
+    // The further rounds of a tile's pixels, where their neighbours' first round spreads; whether any pixel took one
+    bool Raytracer::traceFurtherRounds(
+        Frame& frame, const Size2& tileStart, const Size2& tileExtent, RaytracerCache& cache
+    )
+    {
+        const auto& configuration = cache.configuration;
+        auto refined = false;
+        for (auto row = Zero<Size2::ValueType>(); row < y(tileExtent); ++row)
+        {
+            for (auto column = Zero<Size2::ValueType>(); column < x(tileExtent); ++column)
+            {
+                const auto pixel = tileStart + Size2(column, row);
+                const auto rounds =
+                    frame.adaptive.roundsOf(pixel, frame.adaptiveRounds, configuration.adaptiveThreshold);
+                if (rounds == Zero<ASizeT>())
                 {
                     continue;
                 }
-                const auto depth = w(guides[index]) / x(hits);
-                guides[index] = blend<false, false, false, true>(normalize3(zeroW(guides[index])), Float4(depth));
-                albedos[index] = zeroW(albedos[index] / hits);
-            }
-            ATrousDenoiser(guides, albedos).denoise(*running.image, subSampleMoments ? &moments : nullptr);
-        }
+                const auto imageIndex = PixelRays::imageIndexOfPixel(pixel, configuration.image->getResolution());
+                const auto start = perPixelTiming();
+                refinePixel(frame, pixel, rounds, cache);
+                refined = true;
 
-        running.state = (running.runId == runId.load());
-        running.timingMap->normalizeEachChannel();
-        running.depthMap->normalizeEachChannel();
+                // the timing of the pixel's last sub-sample and of its further rounds (log(ticks + 1) each)
+                const auto timing = configuration.timingMap->getData() + imageIndex;
+                const auto ticks = vectorization::exp(Float4(timing)) + vectorization::exp(perPixelTiming(start));
+                store(vectorization::log(ticks - One<Float4>()), timing);
+            }
+        }
+        return refined;
+    }
+
+    // A pixel's further rounds of sub-samples: its mean over the first round and these
+    void Raytracer::refinePixel(Frame& frame, const Size2& pixel, const ASizeT rounds, RaytracerCache& cache)
+    {
+        const auto& configuration = cache.configuration;
+        const auto& rays = frame.rays;
+        const auto subSamplesCount = frame.subSamplesCount;
+        const auto perSubSample = frame.perSubSample;
+        const auto imageIndex = PixelRays::imageIndexOfPixel(pixel, configuration.image->getResolution());
+        const auto outputPixel = configuration.image->getData() + imageIndex;
+        const auto pixelXYf = convert<Float4>(pixel);
+        const auto nearTL = rays.pixelNearTopLeft(pixelXYf);
+        const auto farTL = rays.pixelFarTopLeft(pixelXYf);
+        const auto cullingMask = cullingOrientationToMask(configuration.cullingOrientation);
+        const auto strataSeed = primarySeed(imageIndex, Zero<ASizeT>(), configuration.seedOffset);
+        const auto context = pixelContext(pixel, perSubSample);
+
+        auto sum = Zero<Float4>();
+        for (auto round = One<ASizeT>(); round <= rounds; ++round)
+        {
+            const auto shift = sequencePoint2D(Zero<Float4>(), round)
+                - Float4(Half<Float>(), Half<Float>(), Zero<Float>(), Zero<Float>());
+            const auto shiftedNearTL = nearTL + rays.ssNearRightDir * x(shift) + rays.ssNearBottomDir * y(shift);
+            const auto shiftedFarTL = farTL + rays.ssFarRightDir * x(shift) + rays.ssFarBottomDir * y(shift);
+            for (auto s = Zero<Size2::ValueType>(); s < subSamplesCount; ++s)
+            {
+                const auto subSample = round * subSamplesCount + s;
+                const auto rayCast = RayCast(
+                    rays.setupRayOfSampleInPixel(s, shiftedNearTL, shiftedFarTL), cullingMask, Zero<Size2>(),
+                    configuration.maxDistance
+                );
+                auto raytrace = Raytrace(
+                    rayCast, nullptr, Zero<ASizeT>(), One<Float>(),
+                    &frame.spectralContexts[subSample * perSubSample + context],
+                    primarySeed(imageIndex, subSample, configuration.seedOffset)
+                );
+                raytrace.strataSeed = strataSeed;
+                raytrace.stratum = static_cast<UInt_32>(subSample);
+
+                const auto hit = trace(raytrace, cache);
+                cache.statistics.primaryRays += One<ASizeT>();
+                cache.statistics.missedPrimaryRays += static_cast<ASizeT>(outOfReach(rayCast, x(hit.depth)));
+                const auto xyz = spectral::spectrumToXYZ(hit.color, raytrace.spectralContext->xyz);
+                const auto displayRGB = spectral::xyzToDisplayRGB(xyz);
+                sum += displayRGB.value;
+                if (frame.subSampleMoments)
+                {
+                    frame.addMoments(imageIndex, displayRGB.value);
+                }
+            }
+        }
+        // the pixel holds the mean of the first round
+        const auto mean = (Float4(outputPixel) + sum * rays.ssAvg) / Float4(static_cast<Float>(rounds + One<ASizeT>()));
+        store(mean, outputPixel);
+    }
+
+    // Denoises the image by the guides the first round left (RaytraceBaseParameters::denoise)
+    void Raytracer::denoise(Frame& frame)
+    {
+        if (!frame.denoising)
+        {
+            return;
+        }
+        frame.progress.beginPass(RenderProgress::Pass::Denoising, Zero<ASizeT>());
+        auto denoisingLoad = PassLoad("denoising", running.logPassLoad);
+        auto& guides = frame.guides;
+        auto& albedos = frame.albedos;
+        // the guides' means over the hits; pixels without any keep depth 0
+        const auto count = static_cast<int>(x(guides.getResolution()) * y(guides.getResolution()));
+#pragma omp parallel for
+        for (int i = 0; i < count; ++i)
+        {
+            const auto index = static_cast<ASizeT>(i);
+            const auto hits = wwww(albedos[index]);
+            if (!(x(hits) > Zero<Float>()))
+            {
+                continue;
+            }
+            const auto depth = w(guides[index]) / x(hits);
+            guides[index] = blend<false, false, false, true>(normalize3(zeroW(guides[index])), Float4(depth));
+            albedos[index] = zeroW(albedos[index] / hits);
+        }
+        ATrousDenoiser(guides, albedos).denoise(*running.image, frame.subSampleMoments ? &frame.moments : nullptr);
+        denoisingLoad.finish();
     }
 
     // checks intersections, applies lighting and texturing and shoots secondary rays

@@ -1,0 +1,82 @@
+#pragma once
+
+#include "ImageTiles.h"
+
+#include "common/HDRImage.h"
+
+#include <atomic>
+#include <memory>
+#include <vector>
+
+namespace raytracer
+{
+    using namespace vectorization;
+
+    // How far a render is, written by the render's threads and read by the UI while it runs: the pass and the share
+    // of its work done, and per image tile how often it was rendered (once by the first round, again by the further
+    // rounds of adaptive sampling). A tile's count changes after its pixels are written: the UI may read the pixels
+    // of a tile whose count it has seen, while other tiles are still being rendered (a tile the further rounds are
+    // refining holds whole pixels of either round).
+    class RenderProgress
+    {
+    public:
+        enum class Pass : UInt_32
+        {
+            Pending,
+            IrradianceRecords,
+            FirstRound,
+            FurtherRounds,
+            Denoising,
+            Done
+        };
+
+        RenderProgress(
+            ASizeT runId, std::shared_ptr<const HDRImage> image, const ImageTiles& tiles, bool cancellable
+        );
+
+        // The render's threads: a pass of that many items (records, tiles) begins
+        void beginPass(Pass pass, ASizeT items);
+
+        // Items of the pass that aren't tiles are done
+        void advance(ASizeT items);
+
+        // The tile's pixels are written, for the pass
+        void tileRendered(int tile);
+
+        // The render is over
+        void finish();
+
+        // RaytraceConfiguration::runId of the render
+        ASizeT runId() const;
+
+        // The image the render writes to
+        const std::shared_ptr<const HDRImage>& image() const;
+
+        const ImageTiles& tiles() const;
+
+        // RaytraceParameters::cancellable of the render: a newer request stops it
+        bool cancellable() const;
+
+        // How many tiles had their pixels written so far (each once per pass that wrote it)
+        ASizeT tilesRendered() const;
+
+        Pass pass() const;
+
+        // The share of the pass's items done, in [0, 1]
+        Float fraction() const;
+
+        // How often the tile was rendered so far
+        UInt_32 tileRenders(int tile) const;
+
+    private:
+        ASizeT run;
+        std::shared_ptr<const HDRImage> renderedImage;
+        ImageTiles imageTiles;
+        bool stoppable;
+        std::atomic<ASizeT> renderedTiles;
+        std::atomic<Pass> currentPass;
+        std::atomic<ASizeT> passItems;
+        std::atomic<ASizeT> doneItems;
+        std::vector<std::atomic<UInt_32>> renders;
+    };
+}

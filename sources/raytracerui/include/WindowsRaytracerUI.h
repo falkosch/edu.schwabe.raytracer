@@ -81,6 +81,11 @@ namespace raytracerui
 
         // The session's generation whose camera the view took last (SceneSession::generation)
         ASizeT cameraGeneration{};
+        // the range of the tile size (RaytraceParameters::tileSize): G halves it, H doubles it, the Config panel's
+        // slider spans it
+        static constexpr ASizeT MIN_TILE_SIZE = 1;
+        static constexpr ASizeT MAX_TILE_SIZE = 128;
+
 
         InteractionMode interactionMode{InteractionMode::Camera};
 

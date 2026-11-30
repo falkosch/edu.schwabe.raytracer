@@ -461,6 +461,9 @@ namespace raytracerui
                     changed = true;
                 }
 
+                // the threads' load per pass of the following renders, in the log
+                ImGui::Checkbox("Log Pass Load", &parameters.logPassLoad);
+
                 // denoising guided by the normals, depths and albedos of the pixels' surfaces, of fast previews and of
                 // full renders (Enter)
                 if (ImGui::Checkbox("Denoise Previews", &parameters.denoise))
@@ -475,10 +478,13 @@ namespace raytracerui
                     changed = true;
                 }
 
-                auto rayPacketSize = static_cast<int>(parameters.rayPacketSize);
-                if (ImGui::SliderInt("Ray Packet Size", &rayPacketSize, 0, 31))
+                // the pixels per side of the image tiles the threads take
+                auto tileSize = static_cast<int>(parameters.tileSize);
+                if (ImGui::SliderInt(
+                        "Tile Size", &tileSize, static_cast<int>(MIN_TILE_SIZE), static_cast<int>(MAX_TILE_SIZE)
+                    ))
                 {
-                    parameters.rayPacketSize = static_cast<ASizeT>(rayPacketSize);
+                    parameters.tileSize = static_cast<ASizeT>(tileSize);
                     changed = true;
                 }
 

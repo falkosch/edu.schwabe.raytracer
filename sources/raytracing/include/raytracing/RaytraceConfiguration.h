@@ -27,6 +27,7 @@ namespace raytracer {
       this->seedOffset = parameters.seedOffset;
       this->glossyClamp = parameters.glossyClamp;
       this->regularizePaths = parameters.regularizePaths;
+      this->logPassLoad = parameters.logPassLoad;
       this->adaptiveRounds = parameters.adaptiveRounds;
       this->adaptiveThreshold = parameters.adaptiveThreshold;
       this->denoise = parameters.denoise;
@@ -37,7 +38,9 @@ namespace raytracer {
       this->perspectiveFOV = parameters.perspectiveFOV;
       this->samplingFactor = parameters.samplingFactor;
       this->superSamplingFactor = parameters.superSamplingFactor;
-      this->rayPacketSize = parameters.rayPacketSize;
+      this->tileSize = parameters.tileSize;
+      this->cancellable = parameters.cancellable;
+      this->centerFirst = parameters.centerFirst;
       this->observer = parameters.observer;
       this->camera = parameters.camera;
 

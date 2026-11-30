@@ -53,6 +53,10 @@ namespace raytracer {
     // biases: the light along them goes missing.
     bool regularizePaths;
 
+    // Logs how busy the threads were in each pass of a render (PassLoad: a "Pass ..." line per pass), for checking
+    // the CPU load of a change
+    bool logPassLoad;
+
     // Adaptive sampling: after every pixel's first round of sub-samples, a pixel whose neighbours' sub-samples spread
     // so much that the standard error of a mean of theirs exceeds adaptiveThreshold takes further rounds, as many as
     // bring that error below it (k rounds divide it by sqrt(k + 1)), up to adaptiveRounds; each on the grid shifted

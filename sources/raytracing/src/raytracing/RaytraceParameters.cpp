@@ -5,7 +5,7 @@ namespace raytracer
 {
     RaytraceParameters::RaytraceParameters()
         : RaytraceBaseParameters(), resolution(), perspectiveZPlanes(), perspectiveFOV(), samplingFactor(),
-          superSamplingFactor(), rayPacketSize(), observer(), camera()
+          superSamplingFactor(), tileSize(), cancellable(), centerFirst(), observer(), camera()
     {
     }
 }

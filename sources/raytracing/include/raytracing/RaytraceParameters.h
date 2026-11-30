@@ -29,12 +29,19 @@ namespace raytracer {
     // ...
     ASizeT superSamplingFactor;
 
-    // rectangular patches of primary rays are packed together
-    // is 0 == "1x1 packets"
-    // is 1 == "2x2 packets"
-    // is 2 == "3x3 packets"
-    // ...
-    ASizeT rayPacketSize;
+    // The image is rendered in square tiles of this many pixels per side (at least 1), whatever the super-sampling:
+    // each tile goes to the next free thread
+    ASizeT tileSize;
+
+    // A newer request (Raytracer::trigger) stops this render at its next tile or irradiance record: its image is
+    // then never finished and the observer doesn't get it. Without it, the render finishes and the observer gets
+    // it, also when a newer request waits (RaytraceOutput::state then tells that it is stale)
+    bool cancellable;
+
+    // A cancellable render that follows a stopped one renders the first quarter of its tiles (the middle of the
+    // image) before a newer request can stop it: of requests in a row (a camera key held), every render shows that
+    // much
+    bool centerFirst;
 
     RaytraceObserver *observer;
 

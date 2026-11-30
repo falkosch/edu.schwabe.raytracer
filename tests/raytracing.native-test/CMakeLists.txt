@@ -14,6 +14,8 @@ set(SOURCES
         src/raytracing/geometry/partitioning/Traverser_test.cpp
         src/raytracing/scene/Camera_test.cpp
         src/raytracing/AdaptiveRounds_test.cpp
+        src/raytracing/ImageTiles_test.cpp
+        src/raytracing/RenderProgress_test.cpp
         src/raytracing/ATrousDenoiser_test.cpp
         src/raytracing/IrradianceCache_test.cpp
         src/raytracing/Raytracer_test.cpp

@@ -84,8 +84,8 @@ constexpr Int CULLING_ORIENTATION = -1;
 
 const Float VISIBILITY_CUTOFF = reciprocal(512.0f);
 
-// n => (n+1)x(n+1) image-pixels/packet
-constexpr ASizeT RAY_PACKET_SIZE = 15;
+// the pixels per side of the image tiles the threads take (G/H, --tile-size=<n>)
+constexpr ASizeT TILE_SIZE = 8;
 
 // Command-line options: --scene=<id> picks the start scene (ids in tests/SceneCatalog.cpp; or a scene file, a path
 // ending in .json), --exposure=<stops> scales
@@ -96,8 +96,8 @@ constexpr ASizeT RAY_PACKET_SIZE = 15;
 // another sample pattern of the distribution ray tracing (0 is the default), --adaptive-rounds=<n> and
 // --adaptive-threshold=<x> replace ADAPTIVE_ROUNDS and ADAPTIVE_THRESHOLD, --denoise=<0|1>,
 // --full-render-denoise=<0|1> and --irradiance-caching=<0|1> replace DENOISE, FULL_RENDER_DENOISE and
-// IRRADIANCE_CACHING, --exit-after-render renders without showing the window and exits once the first image is saved
-// as ray-traced.png.
+// IRRADIANCE_CACHING, --pass-load logs the threads' load per pass, --tile-size=<n> replaces TILE_SIZE,
+// --exit-after-render renders without showing the window and exits once the first image is saved as ray-traced.png.
 constexpr std::string_view SCENE_OPTION = "--scene=";
 constexpr std::string_view EXPOSURE_OPTION = "--exposure=";
 constexpr std::string_view MAX_TRACE_DEPTH_OPTION = "--max-trace-depth=";
@@ -109,12 +109,14 @@ constexpr std::string_view SEED_OPTION = "--seed=";
 constexpr std::string_view SUPER_SAMPLING_OPTION = "--super-sampling=";
 constexpr std::string_view GLOSSY_CLAMP_OPTION = "--glossy-clamp=";
 constexpr std::string_view REGULARIZE_PATHS_OPTION = "--regularize-paths";
+constexpr std::string_view PASS_LOAD_OPTION = "--pass-load";
 constexpr std::string_view VISIBILITY_CUTOFF_OPTION = "--visibility-cutoff=";
 constexpr std::string_view ADAPTIVE_ROUNDS_OPTION = "--adaptive-rounds=";
 constexpr std::string_view ADAPTIVE_THRESHOLD_OPTION = "--adaptive-threshold=";
 constexpr std::string_view DENOISE_OPTION = "--denoise=";
 constexpr std::string_view FULL_RENDER_DENOISE_OPTION = "--full-render-denoise=";
 constexpr std::string_view IRRADIANCE_CACHING_OPTION = "--irradiance-caching=";
+constexpr std::string_view TILE_SIZE_OPTION = "--tile-size=";
 constexpr std::string_view FULL_RENDER_OPTION = "--full-render";
 constexpr std::string_view EXIT_AFTER_RENDER_OPTION = "--exit-after-render";
 
@@ -151,7 +153,8 @@ namespace raytracerui
 
     LRESULT runRaytracerUI(
         const ASizeT sceneIndex, const std::string& sceneFile, const Float exposure,
-        const RaytraceBaseParameters& tracing, const ASizeT superSampling, const bool fullRender,
+        const RaytraceBaseParameters& tracing, const ASizeT superSampling, const ASizeT tileSize,
+        const bool fullRender,
         const bool fullRenderDenoise, const bool exitAfterRender
     )
     {
@@ -193,6 +196,7 @@ namespace raytracerui
         parameters.seedOffset = tracing.seedOffset;
         parameters.glossyClamp = tracing.glossyClamp;
         parameters.regularizePaths = tracing.regularizePaths;
+        parameters.logPassLoad = tracing.logPassLoad;
         parameters.adaptiveRounds = tracing.adaptiveRounds;
         parameters.adaptiveThreshold = tracing.adaptiveThreshold;
         parameters.denoise = tracing.denoise;
@@ -203,7 +207,7 @@ namespace raytracerui
         parameters.perspectiveFOV = sceneCamera.fieldOfView;
         parameters.samplingFactor = SAMPLING_FACTOR;
         parameters.superSamplingFactor = superSampling;
-        parameters.rayPacketSize = RAY_PACKET_SIZE;
+        parameters.tileSize = tileSize;
         parameters.camera = &camera;
 
         // a render that exits shows no window
@@ -236,10 +240,24 @@ namespace raytracerui
     }
 }
 
+// Windows throttles a process it takes for background work (no window in the foreground, as with
+// --exit-after-render or behind another window): on the i9-14900KF its threads then crowd on the 16 efficiency cores
+// while the performance cores idle. The render is the app's purpose: opt out of the throttling (high QoS), whatever
+// the window's state. The process priority still orders it against other processes.
+void keepFullExecutionSpeed()
+{
+    PROCESS_POWER_THROTTLING_STATE throttling{};
+    throttling.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+    throttling.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+    throttling.StateMask = 0;
+    SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &throttling, sizeof(throttling));
+}
+
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
 {
     logging::Logger::instance().setLogFile("raytracer.log");
     logging::Logger::instance().start();
+    keepFullExecutionSpeed();
 
     std::array<TCHAR, MAX_PATH + 1> currentPath{0};
     GetCurrentDirectory(MAX_PATH, currentPath.data());
@@ -266,6 +284,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     tracing.denoise = DENOISE;
     tracing.irradianceCaching = IRRADIANCE_CACHING;
     auto superSampling = SUPER_SAMPLING_FACTOR;
+    auto tileSize = TILE_SIZE;
     auto fullRender = false;
     auto fullRenderDenoise = FULL_RENDER_DENOISE;
     auto exitAfterRender = false;
@@ -331,6 +350,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
         {
             tracing.regularizePaths = true;
         }
+        else if (argument == PASS_LOAD_OPTION)
+        {
+            tracing.logPassLoad = true;
+        }
         else if (argument.starts_with(DENOISE_OPTION))
         {
             tracing.denoise = parseCount(argument, DENOISE_OPTION) != Zero<ASizeT>();
@@ -356,6 +379,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
         {
             superSampling = parseCount(argument, SUPER_SAMPLING_OPTION);
         }
+        else if (argument.starts_with(TILE_SIZE_OPTION))
+        {
+            tileSize = parseCount(argument, TILE_SIZE_OPTION);
+        }
         else if (argument == FULL_RENDER_OPTION)
         {
             fullRender = true;
@@ -380,7 +407,8 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
 
     const auto result = static_cast<int>(
         raytracerui::runRaytracerUI(
-            sceneIndex, sceneFile, exposure, tracing, superSampling, fullRender, fullRenderDenoise, exitAfterRender
+            sceneIndex, sceneFile, exposure, tracing, superSampling, tileSize, fullRender, fullRenderDenoise,
+            exitAfterRender
         )
     );
     logging::Logger::instance().stop();

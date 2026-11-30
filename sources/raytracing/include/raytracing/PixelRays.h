@@ -1,0 +1,52 @@
+#pragma once
+
+#include "RaytraceConfiguration.h"
+
+#include <primitives/Ray.h>
+#include <vectorization.h>
+
+namespace raytracer
+{
+    using namespace vectorization;
+    using namespace primitives;
+
+    // The primary rays of a frame's pixels and their sub-samples: the camera's near and far plane divided by the
+    // resolution and the super-sampling, so that a ray is interpolated instead of unprojected
+    struct PixelRays
+    {
+        // x: sub-samples per row of a pixel, y: sub-samples of a pixel
+        Size2 ssLength;
+
+        // top left origin of camera planes
+        Float4 nearTopLeft, farTopLeft;
+        // a pixel's step on the camera's near and far plane, to the right
+        Float4 nearRightDir, farRightDir;
+        // a pixel's step on the camera's near and far plane, to the bottom
+        Float4 nearBottomDir, farBottomDir;
+        // a sub-sample's steps
+        Float4 ssNearRightDir, ssFarRightDir;
+        Float4 ssNearBottomDir, ssFarBottomDir;
+        // super sample weight
+        Float4 ssAvg;
+
+        explicit PixelRays(const RaytraceConfiguration& configuration);
+
+        Float4 pixelNearTopLeft(const Float4& pixelCoordinates) const;
+
+        Float4 pixelFarTopLeft(const Float4& pixelCoordinates) const;
+
+        Ray setupRayOfSampleInPixel(
+            Size2::ValueType sample, const Float4& pixelNearTopLeft, const Float4& pixelFarTopLeft
+        ) const;
+
+        void samplePixel(Float4* pixel, const Float4& sample) const;
+
+        Float4 superSampledPixelDepth(const Float4& sampledDepth) const;
+
+        Size2::ValueType pixelSubSamplesCount() const;
+
+        static Size2::ValueType imageIndexOfPixel(const Size2& coordsOfPixel, const Size2& resolution);
+
+        static Float4 samplePixelDepth(const Float4& sampledPixelDepth, const Float4& depth);
+    };
+}

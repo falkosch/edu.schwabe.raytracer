@@ -63,7 +63,7 @@ MessageLoopBasedUI (abstract, Windows message loop)
 |------------------------------|---------------|-------|
 | `FAST_PREVIEW_SIZE`          | 512x512       | 64x64 |
 | `MAX_TRACE_DEPTH`            | 31            | 0     |
-| `RAY_PACKET_SIZE`            | 15            | 15    |
+| `TILE_SIZE`                  | 8             | 8     |
 | `SUPER_SAMPLING`             | 0             | 0     |
 | `FULL_RENDER_SUPER_SAMPLING` | 2 (3x3)       | 0     |
 | `GLOSSY_SAMPLES`             | 16            | 16    |
@@ -152,11 +152,17 @@ stayed the same; 2026-11-30 the Cornell box 0.063 with Goral's enclosure, light 
   (against fireflies; 0 for no limit; a Config slider). Biased: 4 halves the noise and darkens caustics and glossy
   reflections of lights (measured 2026-11-25: up to 6 percentage points more than unclamped, the Showcase's glass
   dragon; `.backlog/DONE/rendering-physical-material-model.md`, section 11); without it they speckle
+- `--pass-load` -- log how busy the threads were in each pass of a render (`PassLoad`'s `Pass ...` lines: the
+  threads' busy times, imbalance, tail, cores busy by CPU time), for the CPU load check of a change; also a Config
+  checkbox (Log Pass Load)
 - `--regularize-paths` -- after a glossy reflection or a diffuse ray, mirrors and glass don't show area lights' emissive
   objects either (less glitter and fewer caustic speckles, but that light goes missing; a Config checkbox)
 - `--super-sampling=<n>` -- replace `SUPER_SAMPLING_FACTOR`, (n+1)x(n+1) samples per pixel (a full render takes at
   least `FULL_RENDER_SUPER_SAMPLING`), e.g. `--full-render --super-sampling=7 --irradiance-caching=0` for a reference
   image
+- `--tile-size=<n>` -- replace `TILE_SIZE`, the pixels per side of the image tiles the threads take one at a time
+  (also a slider in the Config panel; 8 measured best, `.backlog/rendering-image-tiles.md`). The image doesn't depend
+  on it, the shadow cache's counters do (each tile starts with a fresh one)
 - `--seed=<n>` -- another sample pattern of the distribution ray tracing (0 is the default): renders with two seeds
   measure the noise
 - `--visibility-cutoff=<x>` -- replace `VISIBILITY_CUTOFF` (1/512), the least share of the pixel for which rays and
@@ -171,7 +177,7 @@ stayed the same; 2026-11-30 the Cornell box 0.063 with Goral's enclosure, light 
 
 - **WASD/Space/C**: camera movement; **right-drag**: rotation
 - **Q**: cycle culling; **E**: cycle display (image/timing/depth); **R**: reset the camera to the scene's
-- **G/H**: ray packet size; **J/K**: super-sampling; **T**: toggle fast preview
+- **G/H**: halve / double the tile size (1 to 128 pixels); **J/K**: super-sampling; **T**: toggle fast preview
 - **1/2/3**: interaction mode (Camera/Object/Light; Object mode's right-drag moves the explorer's selected object, else
   the last one, along z, its left-drag scales it; Light mode's right-drag moves the selected light, else the last one,
   along z with its glowing object; all three edit the scene model and commit it, `SceneSession`); **Enter**:

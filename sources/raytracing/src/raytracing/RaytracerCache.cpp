@@ -10,4 +10,9 @@ namespace raytracer
           irradianceCache(), recording()
     {
     }
+
+    void RaytracerCache::resetShadowCache()
+    {
+        std::fill(shadowCache.begin(), shadowCache.end(), PerLightShadowCache());
+    }
 }

@@ -5,16 +5,19 @@ set(SOURCES
         src/raytracing/ATrousDenoiser.cpp
         src/raytracing/BRDFParameters.cpp
         src/raytracing/IlluminatedIntersection.cpp
+        src/raytracing/ImageTiles.cpp
         src/raytracing/IrradianceCache.cpp
         src/raytracing/IrradianceRecord.cpp
+        src/raytracing/PassLoad.cpp
         src/raytracing/PixelFeatures.cpp
+        src/raytracing/PixelRays.cpp
         src/raytracing/RaytraceConfiguration.cpp
         src/raytracing/RaytraceObserver.cpp
         src/raytracing/RaytraceOutput.cpp
         src/raytracing/RaytraceParameters.cpp
         src/raytracing/Raytracer.cpp
         src/raytracing/RaytracerCache.cpp
-        src/raytracing/RaytracerPackets.cpp
+        src/raytracing/RenderProgress.cpp
         src/raytracing/SubSampleSpread.cpp
         src/raytracing/common/Bitmap.cpp
         src/raytracing/common/HDRImage.cpp
@@ -110,16 +113,19 @@ set(HEADERS
         include/raytracing/ATrousDenoiser.h
         include/raytracing/BRDFParameters.h
         include/raytracing/IlluminatedIntersection.h
+        include/raytracing/ImageTiles.h
         include/raytracing/IrradianceCache.h
         include/raytracing/IrradianceRecord.h
+        include/raytracing/PassLoad.h
         include/raytracing/PixelFeatures.h
+        include/raytracing/PixelRays.h
         include/raytracing/RaytraceConfiguration.h
         include/raytracing/RaytraceObserver.h
         include/raytracing/RaytraceOutput.h
         include/raytracing/RaytraceParameters.h
         include/raytracing/Raytracer.h
         include/raytracing/RaytracerCache.h
-        include/raytracing/RaytracerPackets.h
+        include/raytracing/RenderProgress.h
         include/raytracing/SubSampleSpread.h
         include/raytracing/common/Bitmap.h
         include/raytracing/common/HDRImage.h
@@ -245,7 +251,8 @@ target_link_libraries(${PROJECT_NAME} PUBLIC vectorization primitives ole32 wind
 target_include_directories(${PROJECT_NAME} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
 set_source_files_properties(
-        src/raytracing/common/load_png.cpp src/raytracing/common/save_png.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON
+        src/raytracing/common/load_png.cpp src/raytracing/common/save_png.cpp src/raytracing/PassLoad.cpp
+        PROPERTIES SKIP_PRECOMPILE_HEADERS ON
 )
 
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/stdafx.h)

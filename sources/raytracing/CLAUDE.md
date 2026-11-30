@@ -5,7 +5,22 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
 ## Rendering pipeline
 
 1. `Raytracer::trigger()` starts a render on the worker thread
-2. `RaytracerPackets` tiles the image into configurable ray packets with optional super-sampling
+2. `Raytracer::trace()` runs the frame's passes one after the other (`Raytracer::Frame` holds what they share): the
+   irradiance records level by level, every pixel's first round, the further rounds of adaptive sampling, the
+   denoising. The two pixel passes go over the image's tiles (`ImageTiles`: squares of `RaytraceParameters::tileSize`
+   pixels per side, whatever the super-sampling), each tile to the next free thread (`schedule(dynamic, 1)`: their
+   cost is uneven), in the order of a spiral from the image's center (`ImageTiles::spiralTile`), and with a fresh
+   shadow cache (`RaytracerCache::resetShadowCache`), as the records in chunks of 16: a tile traces the same way
+   whichever thread takes it, so the counters don't depend on the scheduling. `PixelRays` interpolates the pixels' and
+   sub-samples' primary rays on the camera's planes, where they are traced. With `logPassLoad`, `PassLoad` logs how
+   busy the threads were in each pass (a `Pass ...` line: the threads' busy times, the imbalance, the tail, the cores
+   busy by CPU time). `RenderProgress` (`Raytracer::getProgress()`, one per run) tells a UI how far the run is while
+   it runs: the pass, the share of its items done, and per tile how often it was rendered (counted after its pixels
+   are written, so a reader that has seen the count may read the tile's pixels in the run's image). A newer request
+   stops a render whose parameters say `cancellable` at its next tile or record: its observer doesn't get the
+   unfinished image (other renders finish and are delivered, `RaytraceOutput::state` telling that a newer request
+   waits). A render after a cancelled one whose parameters say `centerFirst` renders a quarter of its tiles first
+   (`ProtectedTilesShare`), so that requests in a row don't keep every render from showing anything
 3. Primary rays are generated from `Camera` frustum parameters; each sub-sample gets a stratified
    `heroLambda` for hero-wavelength spectral sampling (Wilkie 2014), the strata dividing one wavelength step
    (`DELTA_LAMBDA`: a context's 8 wavelengths lie a step apart, so strata of the whole range would repeat the same 8

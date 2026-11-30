@@ -113,7 +113,8 @@ spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB encoding).
   HDRImage, Environment with five projections, IntersectionNormal, MultiplyByConst, Concatenating, NoiseGeneratorMap,
   BoxFaces)
 - **Color**: sRGB/Rec.2020 primaries, Bradford chromatic adaptation, AgX and ACES filmic view transforms
-- **Utilities**: RGBS color type, Bitmap, HDRImage, Perlin/Simplex noise, StatisticsCookie, RaytracerPackets
+- **Utilities**: RGBS color type, Bitmap, HDRImage, Perlin/Simplex noise, StatisticsCookie, PixelRays, ImageTiles,
+  PassLoad, RenderProgress
 
 ### scenemodel (`sources/scenemodel/`)
 
@@ -132,7 +133,7 @@ Showcase; all but Procedural and Meshes (built in code) are scene files in `data
 view to its camera, R resets it there.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;
 `--full-render`, `--exposure=<stops>` and `--max-trace-depth=<n>` are listed in `sources/raytracerui/CLAUDE.md`.
-Runtime-configurable: KD-tree balancer, trace depth, super-sampling, ray packet size, FOV, interaction mode
+Runtime-configurable: KD-tree balancer, trace depth, super-sampling, tile size, FOV, interaction mode
 (Camera/Object/Light), display mode (image/timing/depth). ImGui panels toggled via F1-F5; F5 is the scene explorer
 (camera, background, ambient light, lights and objects with their materials edited live, lights and objects added,
 duplicated and deleted, scene files opened, reloaded and saved; its selection is what Light and Object mode drag).
@@ -168,7 +169,8 @@ thread executes pending work *before* each trace, on the same thread. This seria
 rebuilds) with rendering — no concurrent access, no UI blocking. Rapid enqueues overwrite previous pending work, so
 only the last one takes effect. Use this pattern for any scene mutation that must not race with rendering. The worker
 takes the pending work and the render request under one lock, so work enqueued after that comes with a later request
-(trigger after enqueueing) and runs before its render.
+(trigger after enqueueing) and runs before its render. A render triggered as `cancellable` (the UI's slow ones) stops
+at its next image tile when a newer request comes, and its observer isn't notified; the others finish first.
 
 ## Testing
 
@@ -190,7 +192,7 @@ takes the pending work and the render request under one lock, so work enqueued a
 
 ### Regression Tests
 
-Normal logs right after start:
+Normal logs right after start (the `Pass` lines only with `--pass-load`):
 
 ```
 [0.000] - INFO Epsilon : Machine epsilon for float is 1.19209e-07
@@ -206,19 +208,32 @@ Normal logs right after start:
 [0.018] - INFO Scene : done
 [0.024] - INFO UI : Resizing output to 512x512
 [0.027] - INFO Raytracer : Raytrace 1 (512x512):
-[0.622] - INFO Raytracer : Irradiance cache: 9146 records
-[1.353] - INFO Raytracer : Duration: 1.326202s
-[1.353] - INFO UI : primaryRays 262144/0
-[1.353] - INFO UI : secondaryRays 4386228/453615
-[1.353] - INFO UI : shadowRays 12154801/11072451
-[1.353] - INFO UI : objectShadowRays 13516718/12046176
-[1.353] - INFO UI : kdTree nodesVisited=26034803 rootOverlapMisses=14550641
-[1.355] - INFO UI : Saving ray-traced image ...
-[1.376] - INFO UI : ray-traced.png saved: 1
+[0.085] - INFO Raytracer : Pass records 32: 0.0191s, 32 threads busy 0.0000/0.0063/0.0191s (min/mean/max), imbalance 3.02, tail 0.0191s, 22.9 cores busy (0.438s CPU)
+[0.120] - INFO Raytracer : Pass records 16: 0.0355s, 32 threads busy 0.0157/0.0253/0.0354s (min/mean/max), imbalance 1.40, tail 0.0198s, 28.2 cores busy (1.000s CPU)
+[0.216] - INFO Raytracer : Pass records 8: 0.0942s, 32 threads busy 0.0788/0.0864/0.0942s (min/mean/max), imbalance 1.09, tail 0.0154s, 24.5 cores busy (2.312s CPU)
+[0.444] - INFO Raytracer : Pass records 4: 0.2242s, 32 threads busy 0.2084/0.2154/0.2242s (min/mean/max), imbalance 1.04, tail 0.0158s, 26.1 cores busy (5.844s CPU)
+[0.459] - INFO Raytracer : Irradiance cache: 9146 records
+[0.903] - INFO Raytracer : Pass first round: 0.4437s, 32 threads busy 0.4398/0.4409/0.4437s (min/mean/max), imbalance 1.01, tail 0.0039s, 26.8 cores busy (11.875s CPU)
+[0.986] - INFO Raytracer : Pass denoising: 0.0828s, 25.5 cores busy (2.109s CPU)
+[0.986] - INFO Raytracer : Pass trace: 0.9220s, 26.0 cores busy (23.984s CPU)
+[0.988] - INFO Raytracer : Duration: 0.954171s
+[0.988] - INFO UI : primaryRays 262144/0
+[0.988] - INFO UI : secondaryRays 4386324/453600
+[0.988] - INFO UI : shadowRays 12159040/11072454
+[0.988] - INFO UI : objectShadowRays 10908690/9442401
+[0.988] - INFO UI : kdTree nodesVisited=26040222 rootOverlapMisses=14550608
+[0.990] - INFO UI : Saving ray-traced image ...
+[1.010] - INFO UI : ray-traced.png saved: 1
 ```
 
 The ray counters and the number of irradiance records are deterministic for a build (glossy reflections, diffuse rays
-and area lights sample by integer hashes of the pixel and sub-sample; the records come level by level); timings vary.
+and area lights sample by integer hashes of the pixel and sub-sample; the records come level by level; each image
+tile and chunk of records starts with a fresh shadow cache, so the threads' scheduling doesn't show); timings vary.
+The shadow cache's counters (shadowRays, objectShadowRays, nodesVisited) change with the tile size (`--tile-size`);
+image and counters don't depend on the number of threads (`OMP_NUM_THREADS`).
+The `Pass` lines (`PassLoad`, with `--pass-load`) show how busy the threads were in each pass: the time each thread
+worked until its loop ended (min/mean/max), the imbalance (max over mean), the tail (first thread done to last) and
+the cores busy by the process's CPU time over the pass's wall time; `Pass trace` is the whole render.
 The diffuse rays (256 per irradiance record, up to 16 per hit where the records don't cover it fully, one bounce) make
 up most of the secondary rays, the two box lights (the ceiling's and the front wall's, up to 16 shadow rays per hit
 each, fewer at the hits of diffuse rays) most of the shadow rays. The duration includes the records (until the
@@ -241,10 +256,10 @@ cd data
 
 A change to an algorithm or another improvement (sampling, shading, traversal, scheduling, performance) gets a quick,
 rough check of four things with these renders, against the state before: the render time (the `Duration` lines), the
-metrics (ray and KD-tree counters, irradiance records), the CPU load (how busy the cores are during the render, e.g.
-the process's CPU time over the wall time) and the render result. No sweep over configurations, scenes, object types or
-shading variants; changes that don't touch the rendering itself (a new scene, an output format) don't need it. A
-backlog item may ask for more (e.g. `.backlog/rendering-image-tiles.md`).
+metrics (ray and KD-tree counters, irradiance records), the CPU load (how busy the cores are during the render: add
+`--pass-load` for the log's `Pass` lines, their cores busy, imbalance and tail) and the render result. No sweep over
+configurations, scenes, object types or shading variants; changes that don't touch the rendering itself (a new scene,
+an output format) don't need it. A backlog item may ask for more (e.g. `.backlog/rendering-image-tiles.md`).
 
 - The app renders the scene once at the fast-preview size (512x512 in release) without showing its window, saves
   `data/ray-traced.png`, logs the ray counters and exits. Read the PNG to judge it; compare `data/raytracer.log` with
