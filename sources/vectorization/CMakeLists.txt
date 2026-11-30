@@ -136,6 +136,17 @@ set(SOURCES
         src/vectorization/swizzles/swizzle_256d.cpp
         src/vectorization/swizzles/swizzle_256i.cpp
         src/vectorization/swizzles/swizzle_256s.cpp
+        src/vectorization/v_f32_3/accessors.cpp
+        src/vectorization/v_f32_3/blends.cpp
+        src/vectorization/v_f32_3/constants.cpp
+        src/vectorization/v_f32_3/conversions.cpp
+        src/vectorization/v_f32_3/functions.cpp
+        src/vectorization/v_f32_3/functions_trigonometry.cpp
+        src/vectorization/v_f32_3/operators.cpp
+        src/vectorization/v_f32_3/selects.cpp
+        src/vectorization/v_f32_3/swizzled_blends.cpp
+        src/vectorization/v_f32_3/swizzles.cpp
+        src/vectorization/v_f32_3/type.cpp
         src/vectorization/v_f32_4/accessors.cpp
         src/vectorization/v_f32_4/blends.cpp
         src/vectorization/v_f32_4/constants.cpp
@@ -147,6 +158,11 @@ set(SOURCES
         src/vectorization/v_f32_4/swizzled_blends.cpp
         src/vectorization/v_f32_4/swizzles.cpp
         src/vectorization/v_f32_4/type.cpp
+        src/vectorization/v_f32_3x8/accessors.cpp
+        src/vectorization/v_f32_3x8/constants.cpp
+        src/vectorization/v_f32_3x8/functions.cpp
+        src/vectorization/v_f32_3x8/operators.cpp
+        src/vectorization/v_f32_3x8/type.cpp
         src/vectorization/v_f32_4x4/accessors.cpp
         src/vectorization/v_f32_4x4/constants.cpp
         src/vectorization/v_f32_4x4/functions.cpp
@@ -419,7 +435,20 @@ set(HEADERS
         include/vectorization/swizzles/swizzle_256d.h
         include/vectorization/swizzles/swizzle_256i.h
         include/vectorization/swizzles/swizzle_256s.h
+        include/vectorization/v_f32_3.h
         include/vectorization/v_f32_4.h
+        include/vectorization/v_f32_3/accessors.h
+        include/vectorization/v_f32_3/api.h
+        include/vectorization/v_f32_3/blends.h
+        include/vectorization/v_f32_3/constants.h
+        include/vectorization/v_f32_3/conversions.h
+        include/vectorization/v_f32_3/functions.h
+        include/vectorization/v_f32_3/functions_trigonometry.h
+        include/vectorization/v_f32_3/operators.h
+        include/vectorization/v_f32_3/selects.h
+        include/vectorization/v_f32_3/swizzled_blends.h
+        include/vectorization/v_f32_3/swizzles.h
+        include/vectorization/v_f32_3/type.h
         include/vectorization/v_f32_4/accessors.h
         include/vectorization/v_f32_4/api.h
         include/vectorization/v_f32_4/blends.h
@@ -432,6 +461,13 @@ set(HEADERS
         include/vectorization/v_f32_4/swizzled_blends.h
         include/vectorization/v_f32_4/swizzles.h
         include/vectorization/v_f32_4/type.h
+        include/vectorization/v_f32_3x8.h
+        include/vectorization/v_f32_3x8/accessors.h
+        include/vectorization/v_f32_3x8/api.h
+        include/vectorization/v_f32_3x8/constants.h
+        include/vectorization/v_f32_3x8/functions.h
+        include/vectorization/v_f32_3x8/operators.h
+        include/vectorization/v_f32_3x8/type.h
         include/vectorization/v_f32_4x4.h
         include/vectorization/v_f32_4x4/accessors.h
         include/vectorization/v_f32_4x4/api.h

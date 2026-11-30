@@ -114,6 +114,18 @@ set(SOURCES
         src/vectorization/swizzles/swizzle_128s_test.cpp
         src/vectorization/swizzles/swizzle_256d_test.cpp
         src/vectorization/swizzles/swizzle_256s_test.cpp
+        src/vectorization/v_f32_3/accessors_test.cpp
+        src/vectorization/v_f32_3/blends_test.cpp
+        src/vectorization/v_f32_3/constants_test.cpp
+        src/vectorization/v_f32_3/conversions_test.cpp
+        src/vectorization/v_f32_3/functions_test.cpp
+        src/vectorization/v_f32_3/functions_trigonometry_test.cpp
+        src/vectorization/v_f32_3/operators_test.cpp
+        src/vectorization/v_f32_3/selects_test.cpp
+        src/vectorization/v_f32_3/special_values_test.cpp
+        src/vectorization/v_f32_3/swizzled_blends_test.cpp
+        src/vectorization/v_f32_3/swizzles_test.cpp
+        src/vectorization/v_f32_3/type_test.cpp
         src/vectorization/v_f32_4/accessors_test.cpp
         src/vectorization/v_f32_4/blends_test.cpp
         src/vectorization/v_f32_4/constants_test.cpp
@@ -127,9 +139,15 @@ set(SOURCES
         src/vectorization/v_f32_4/swizzled_blends_test.cpp
         src/vectorization/v_f32_4/swizzles_test.cpp
         src/vectorization/v_f32_4/type_test.cpp
+        src/vectorization/v_f32_3x8/accessors_test.cpp
+        src/vectorization/v_f32_3x8/constants_test.cpp
+        src/vectorization/v_f32_3x8/functions_test.cpp
+        src/vectorization/v_f32_3x8/operators_test.cpp
+        src/vectorization/v_f32_3x8/type_test.cpp
         src/vectorization/v_f32_4x4/accessors_test.cpp
         src/vectorization/v_f32_4x4/constants_test.cpp
         src/vectorization/v_f32_4x4/functions_test.cpp
+        src/vectorization/v_f32_4x4/lane_functions_test.cpp
         src/vectorization/v_f32_4x4/operators_test.cpp
         src/vectorization/v_f32_4x4/type_test.cpp
         src/vectorization/v_f32_8/accessors_test.cpp

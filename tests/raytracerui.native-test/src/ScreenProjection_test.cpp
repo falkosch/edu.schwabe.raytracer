@@ -14,8 +14,8 @@ namespace raytracerui::test
             raytracer::Camera camera;
             camera.setProjection(50.f, Float2(320.f, 200.f), Float2(0.01f, 2.f));
             CameraModel model;
-            model.position = {1.f, 0.5f, 3.f};
-            model.lookAt = {0.f, 0.f, 0.f};
+            model.position = Float3(1.f, 0.5f, 3.f);
+            model.lookAt = Float3(0.f, 0.f, 0.f);
             model.fieldOfView = 50.f;
             camera.setViewMatrix(compileCamera(model));
             return camera;

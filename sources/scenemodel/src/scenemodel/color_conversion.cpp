@@ -21,16 +21,6 @@ namespace scenemodel
         constexpr Float D65X = 0.3127f;
         constexpr Float D65Y = 0.3290f;
 
-        Float4 toFloat4(const Vector3& values)
-        {
-            return Float4(values[0], values[1], values[2], Zero<Float>());
-        }
-
-        Vector3 toVector3(const Float4& values)
-        {
-            return {x(values), y(values), z(values)};
-        }
-
         Float decode(const Float encoded)
         {
             const auto magnitude = std::abs(encoded);
@@ -63,32 +53,32 @@ namespace scenemodel
         }
 
         // CIE 1960 uv of XYZ
-        std::array<Float, 2> uv(const Vector3& xyz)
+        std::array<Float, 2> uv(const Float3& xyz)
         {
-            const auto denominator = xyz[0] + Float{15.f} * xyz[1] + Float{3.f} * xyz[2];
+            const auto denominator = x(xyz) + Float{15.f} * y(xyz) + Float{3.f} * z(xyz);
             if (!(denominator > Zero<Float>()))
             {
                 return {Zero<Float>(), Zero<Float>()};
             }
-            return {Float{4.f} * xyz[0] / denominator, Float{6.f} * xyz[1] / denominator};
+            return {Float{4.f} * x(xyz) / denominator, Float{6.f} * y(xyz) / denominator};
         }
     }
 
-    Vector3 srgbToLinear(const Vector3& encoded)
+    Float3 srgbToLinear(const Float3& encoded)
     {
-        return {decode(encoded[0]), decode(encoded[1]), decode(encoded[2])};
+        return Float3(decode(x(encoded)), decode(y(encoded)), decode(z(encoded)));
     }
 
-    Vector3 linearToSRGB(const Vector3& linear)
+    Float3 linearToSRGB(const Float3& linear)
     {
-        return {encode(linear[0]), encode(linear[1]), encode(linear[2])};
+        return Float3(encode(x(linear)), encode(y(linear)), encode(z(linear)));
     }
 
-    Vector3 hsvToRGB(const Vector3& hsv)
+    Float3 hsvToRGB(const Float3& hsv)
     {
-        const auto hue = hsv[0] - Float{360.f} * std::floor(hsv[0] / Float{360.f});
-        const auto saturation = std::clamp(hsv[1], Zero<Float>(), One<Float>());
-        const auto value = hsv[2];
+        const auto hue = x(hsv) - Float{360.f} * std::floor(x(hsv) / Float{360.f});
+        const auto saturation = std::clamp(y(hsv), Zero<Float>(), One<Float>());
+        const auto value = z(hsv);
         const auto sector = hue / Float{60.f};
         const auto index = std::min(static_cast<int>(std::floor(sector)), 5);
         const auto fraction = sector - static_cast<Float>(index);
@@ -97,18 +87,20 @@ namespace scenemodel
         const auto t = value * (One<Float>() - saturation * (One<Float>() - fraction));
         switch (index)
         {
-        case 0: return {value, t, p};
-        case 1: return {q, value, p};
-        case 2: return {p, value, t};
-        case 3: return {p, q, value};
-        case 4: return {t, p, value};
-        default: return {value, p, q};
+        case 0: return Float3(value, t, p);
+        case 1: return Float3(q, value, p);
+        case 2: return Float3(p, value, t);
+        case 3: return Float3(p, q, value);
+        case 4: return Float3(t, p, value);
+        default: return Float3(value, p, q);
         }
     }
 
-    Vector3 rgbToHSV(const Vector3& rgb)
+    Float3 rgbToHSV(const Float3& rgb)
     {
-        const auto [red, green, blue] = rgb;
+        const auto red = x(rgb);
+        const auto green = y(rgb);
+        const auto blue = z(rgb);
         const auto maximum = std::max({red, green, blue});
         const auto minimum = std::min({red, green, blue});
         const auto delta = maximum - minimum;
@@ -133,37 +125,41 @@ namespace scenemodel
                 hue += Float{360.f};
             }
         }
-        return {hue, saturation, maximum};
+        return Float3(hue, saturation, maximum);
     }
 
-    Vector3 linearSRGBToXYZ(const Vector3& rgb)
+    Float3 linearSRGBToXYZ(const Float3& rgb)
     {
-        return toVector3(raytracer::color::sRGBLinearToXYZ() * toFloat4(rgb));
+        return convert<Float3>(raytracer::color::sRGBLinearToXYZ() * convert<Float4>(rgb));
     }
 
-    Vector3 xyzToLinearSRGB(const Vector3& xyz)
+    Float3 xyzToLinearSRGB(const Float3& xyz)
     {
-        return toVector3(raytracer::color::XYZToSRGBLinear() * toFloat4(xyz));
+        return convert<Float3>(raytracer::color::XYZToSRGBLinear() * convert<Float4>(xyz));
     }
 
-    Vector3 xyzToXyY(const Vector3& xyz)
+    Float3 xyzToXyY(const Float3& xyz)
     {
-        const auto sum = xyz[0] + xyz[1] + xyz[2];
+        const auto sum = x(xyz) + y(xyz) + z(xyz);
         if (!(sum > Zero<Float>()))
         {
-            return {D65X, D65Y, Zero<Float>()};
+            return Float3(D65X, D65Y, Zero<Float>());
         }
-        return {xyz[0] / sum, xyz[1] / sum, xyz[1]};
+        return Float3(x(xyz) / sum, y(xyz) / sum, y(xyz));
     }
 
-    Vector3 xyYToXYZ(const Vector3& xyY)
+    Float3 xyYToXYZ(const Float3& xyY)
     {
-        const auto [chromaX, chromaY, luminanceY] = xyY;
+        const auto chromaX = x(xyY);
+        const auto chromaY = y(xyY);
+        const auto luminanceY = z(xyY);
         if (!(chromaY > Zero<Float>()))
         {
-            return {Zero<Float>(), Zero<Float>(), Zero<Float>()};
+            return Zero<Float3>();
         }
-        return {chromaX * luminanceY / chromaY, luminanceY, (One<Float>() - chromaX - chromaY) * luminanceY / chromaY};
+        return Float3(
+            chromaX * luminanceY / chromaY, luminanceY, (One<Float>() - chromaX - chromaY) * luminanceY / chromaY
+        );
     }
 
     bool isSpectral(const ColorSpace space)
@@ -171,7 +167,7 @@ namespace scenemodel
         return space == ColorSpace::Blackbody || space == ColorSpace::D65 || space == ColorSpace::IlluminantA;
     }
 
-    Vector3 illuminantXYZ(const ColorSpace space, const Float kelvin)
+    Float3 illuminantXYZ(const ColorSpace space, const Float kelvin)
     {
         const auto temperature = std::clamp(kelvin, MinKelvin, MaxKelvin);
         const auto step = raytracer::spectral::DELTA_LAMBDA / static_cast<Float>(IntegrationSteps);
@@ -190,12 +186,12 @@ namespace scenemodel
         }
         if (!(y(sums) > Zero<Float>()))
         {
-            return {Zero<Float>(), Zero<Float>(), Zero<Float>()};
+            return Zero<Float3>();
         }
-        return toVector3(sums / yyyy(sums));
+        return convert<Float3>(sums / yyyy(sums));
     }
 
-    Float correlatedColorTemperature(const Vector3& xyz)
+    Float correlatedColorTemperature(const Float3& xyz)
     {
         // the nearest blackbody on the mired scale (1e6 / K), where equal steps look about equally apart: a coarse scan,
         // then a golden-section search around its best step
@@ -240,12 +236,12 @@ namespace scenemodel
         return std::clamp(Float{1e6f} / (Half<Float>() * (low + high)), MinKelvin, MaxKelvin);
     }
 
-    Float luminance(const Vector3& linearSRGB)
+    Float luminance(const Float3& linearSRGB)
     {
-        return y(raytracer::color::sRGBLinearToXYZ() * toFloat4(linearSRGB));
+        return y(raytracer::color::sRGBLinearToXYZ() * convert<Float4>(linearSRGB));
     }
 
-    Vector3 toXYZ(const Color& color)
+    Float3 toXYZ(const Color& color)
     {
         switch (color.space)
         {
@@ -256,12 +252,12 @@ namespace scenemodel
         case ColorSpace::HSV: return linearSRGBToXYZ(hsvToRGB(color.values));
         case ColorSpace::Blackbody:
         case ColorSpace::D65:
-        case ColorSpace::IlluminantA: return illuminantXYZ(color.space, color.values[0]);
+        case ColorSpace::IlluminantA: return illuminantXYZ(color.space, x(color.values));
         }
-        return {Zero<Float>(), Zero<Float>(), Zero<Float>()};
+        return Zero<Float3>();
     }
 
-    Vector3 toLinearSRGB(const Color& color)
+    Float3 toLinearSRGB(const Color& color)
     {
         switch (color.space)
         {

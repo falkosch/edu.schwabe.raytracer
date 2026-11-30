@@ -72,6 +72,42 @@ namespace vectorization::test {
       Assert::AreEqual(30.0f, z(actual), L"translated z mismatch", LINE_INFO());
     }
 
+    static void assertSameMatrix(const m_f32_4x4 &expected, const m_f32_4x4 &actual) {
+      Assert::IsTrue(allTrue(expected.row0 == actual.row0), L"row0 mismatch", LINE_INFO());
+      Assert::IsTrue(allTrue(expected.row1 == actual.row1), L"row1 mismatch", LINE_INFO());
+      Assert::IsTrue(allTrue(expected.row2 == actual.row2), L"row2 mismatch", LINE_INFO());
+      Assert::IsTrue(allTrue(expected.row3 == actual.row3), L"row3 mismatch", LINE_INFO());
+    }
+
+    // a matrix that is neither the identity nor symmetric
+    static m_f32_4x4 givenTransformation() {
+      return rotate(
+          translate(Identity<m_f32_4x4>(), v_f32_4{1.0f, -2.0f, 3.0f, 0.0f}), 30.0f, v_f32_4{1.0f, 2.0f, 3.0f, 0.0f}
+      );
+    }
+
+    TEST_METHOD(translateByThreeComponentsMatchesFourComponents) {
+      const auto expected = translate(givenTransformation(), v_f32_4{2.0f, 3.0f, 4.0f, 0.0f});
+      assertSameMatrix(expected, translate(givenTransformation(), v_f32_3{2.0f, 3.0f, 4.0f}));
+      // the fourth lane of the register doesn't count
+      const v_f32_3 withNaN{_mm_set_ps(NotANumber<Float_32>(), 4.0f, 3.0f, 2.0f)};
+      assertSameMatrix(expected, translate(givenTransformation(), withNaN));
+    }
+
+    TEST_METHOD(scaleByThreeComponentsMatchesFourComponents) {
+      const auto expected = scale(givenTransformation(), v_f32_4{2.0f, 3.0f, 4.0f, 0.0f});
+      assertSameMatrix(expected, scale(givenTransformation(), v_f32_3{2.0f, 3.0f, 4.0f}));
+      const v_f32_3 withNaN{_mm_set_ps(NotANumber<Float_32>(), 4.0f, 3.0f, 2.0f)};
+      assertSameMatrix(expected, scale(givenTransformation(), withNaN));
+    }
+
+    TEST_METHOD(rotateAroundThreeComponentAxisMatchesFourComponents) {
+      const auto expected = rotate(givenTransformation(), 50.0f, v_f32_4{2.0f, 3.0f, 4.0f, 0.0f});
+      assertSameMatrix(expected, rotate(givenTransformation(), 50.0f, v_f32_3{2.0f, 3.0f, 4.0f}));
+      const v_f32_3 withNaN{_mm_set_ps(NotANumber<Float_32>(), 4.0f, 3.0f, 2.0f)};
+      assertSameMatrix(expected, rotate(givenTransformation(), 50.0f, withNaN));
+    }
+
     TEST_METHOD(scaleMultipliesDiagonalComponents) {
       const auto actual = scale(Identity<m_f32_4x4>(), v_f32_4{2.0f, 3.0f, 4.0f, 1.0f});
 

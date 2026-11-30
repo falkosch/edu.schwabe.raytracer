@@ -2,7 +2,8 @@
 
 #include "Color.h"
 #include "LightType.h"
-#include "Vector3.h"
+
+#include <vectorization.h>
 
 #include <string>
 
@@ -24,10 +25,10 @@ namespace scenemodel
         LightType type{LightType::Point};
 
         // Point, sphere and box lights
-        Vector3 position{};
+        Float3 position{};
 
         // Directional lights: towards the light (any length), and the angular radius in degrees (0 for hard shadows)
-        Vector3 direction{0.f, 1.f, 0.f};
+        Float3 direction{0.f, 1.f, 0.f};
         Float angularRadius{};
 
         // Its chromaticity (the colour's own luminance doesn't count) and brightness
@@ -39,8 +40,8 @@ namespace scenemodel
 
         // Box lights: the full size along its axes (0 along one axis for a rectangle glowing from both sides), the
         // rotation in degrees about x, y and z (as objects rotate) and the faces that glow, faceBit for each
-        Vector3 size{1.f, 1.f, 1.f};
-        Vector3 rotation{};
+        Float3 size{1.f, 1.f, 1.f};
+        Float3 rotation{};
         UInt_32 emittingFaces{AllFaces};
 
         static constexpr UInt_32 AllFaces = 0x3fu;
@@ -51,6 +52,7 @@ namespace scenemodel
             return 1u << (2u * static_cast<UInt_32>(axis) + (positive ? 1u : 0u));
         }
 
-        bool operator==(const LightModel&) const = default;
+        // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
+        bool operator==(const LightModel& other) const;
     };
 }

@@ -4,8 +4,10 @@
 #include "v_ui32_4.h"
 #include "v_ui64_2.h"
 
+#include "v_f32_3.h"
 #include "v_f32_4.h"
 #include "v_f32_8.h"
+#include "v_f32_3x8.h"
 #include "v_f32_4x4.h"
 
 #include "m_f32_4x4.h"
@@ -54,9 +56,13 @@ namespace vectorization
 
     using Float1_32 = v_f32_4;
     using Float2_32 = v_f32_4;
-    using Float3_32 = v_f32_4;
+    using Float3_32 = v_f32_3;
     using Float4_32 = v_f32_4;
     using Float8_32 = v_f32_8;
+
+    // Structures of arrays: the components of a vector times the vectors (lanes)
+    using Float3x8_32 = v_f32_3x8;
+    using Float4x4_32 = v_f32_4x4;
 
     using Float1_64 = v_f64_2;
     using Float2_64 = v_f64_2;
@@ -128,6 +134,9 @@ namespace vectorization
     using Float4 = Float4_32;
 
     using Float8 = Float8_32;
+
+    using Float3x8 = Float3x8_32;
+    using Float4x4 = Float4x4_32;
 
     // using MUInt4x4 = m_ui32_4x4;
     // using MInt4x4 = m_i32_4x4;

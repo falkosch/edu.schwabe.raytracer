@@ -195,6 +195,24 @@ namespace raytracerui
             });
         }
 
+        bool dragRow(const char* label, Float3& values, const float speed, const float minimum, const float maximum,
+                     const char* format, const std::string& help = {})
+        {
+            return row(label, help, [&]
+            {
+                std::array shown{static_cast<float>(x(values)), static_cast<float>(y(values)),
+                                 static_cast<float>(z(values))};
+                if (!ImGui::DragFloat3("##value", shown.data(), speed, minimum, maximum, format))
+                {
+                    return false;
+                }
+                values = Float3(
+                    static_cast<Float>(shown[0]), static_cast<Float>(shown[1]), static_cast<Float>(shown[2])
+                );
+                return true;
+            });
+        }
+
         bool sliderRow(const char* label, Float& value, const float minimum, const float maximum, const char* format,
                        const std::string& help = {})
         {
@@ -332,15 +350,15 @@ namespace raytracerui
             return {};
         }
 
-        std::string vector(const Vector3& values)
+        std::string vector(const Float3& values)
         {
-            return std::format("{:g}, {:g}, {:g}", values[0], values[1], values[2]);
+            return std::format("{:g}, {:g}, {:g}", x(values), y(values), z(values));
         }
 
         // Three decimals each, for the bounds
-        std::string rounded(const Vector3& values)
+        std::string rounded(const Float3& values)
         {
-            return std::format("{:.3f}, {:.3f}, {:.3f}", values[0], values[1], values[2]);
+            return std::format("{:.3f}, {:.3f}, {:.3f}", x(values), y(values), z(values));
         }
 
         std::string colorName(const Color& color)
@@ -352,7 +370,7 @@ namespace raytracerui
             case ColorSpace::XYZ: return "XYZ " + vector(color.values);
             case ColorSpace::XyY: return "xyY " + vector(color.values);
             case ColorSpace::HSV: return "HSV " + vector(color.values);
-            case ColorSpace::Blackbody: return std::format("blackbody {:g} K", color.values[0]);
+            case ColorSpace::Blackbody: return std::format("blackbody {:g} K", x(color.values));
             case ColorSpace::D65: return "illuminant D65";
             case ColorSpace::IlluminantA: return "illuminant A";
             }
@@ -361,8 +379,7 @@ namespace raytracerui
 
         bool isGrey(const Color& color)
         {
-            return color.space == ColorSpace::LinearSRGB && color.values[0] == color.values[1]
-                && color.values[1] == color.values[2];
+            return color.space == ColorSpace::LinearSRGB && allTrue3(color.values == xxx(color.values));
         }
 
         std::string channelText(const ChannelModel& channel)
@@ -370,7 +387,7 @@ namespace raytracerui
             switch (channel.kind)
             {
             case ChannelKind::Constant:
-                return isGrey(channel.color) ? std::format("{:g}", channel.color.values[0]) : colorName(channel.color);
+                return isGrey(channel.color) ? std::format("{:g}", x(channel.color.values)) : colorName(channel.color);
             case ChannelKind::Texture:
                 return "texture " + channel.texture + (channel.linear ? " (linear)" : "")
                     + (channel.wrap == TextureWrap::ClampV ? ", clamped at the poles"
@@ -418,29 +435,28 @@ namespace raytracerui
         }
 
         // The direction as azimuth (about y, 0 towards +z) and elevation in degrees, and back
-        std::array<float, 2> azimuthElevation(const Vector3& direction)
+        std::array<float, 2> azimuthElevation(const Float3& direction)
         {
-            const auto length = std::sqrt(
-                direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2]
-            );
-            if (!(length > Zero<Float>()))
+            const auto distance = length(direction);
+            if (!(distance > Zero<Float>()))
             {
                 return {0.f, 90.f};
             }
             return {
-                static_cast<float>(std::atan2(direction[0], direction[2])) * Degrees,
-                static_cast<float>(std::asin(std::clamp(direction[1] / length, -One<Float>(), One<Float>()))) * Degrees
+                static_cast<float>(std::atan2(x(direction), z(direction))) * Degrees,
+                static_cast<float>(std::asin(std::clamp(y(direction) / distance, -One<Float>(), One<Float>())))
+                    * Degrees
             };
         }
 
-        Vector3 directionOf(const std::array<float, 2>& angles)
+        Float3 directionOf(const std::array<float, 2>& angles)
         {
             const auto azimuth = angles[0] / Degrees;
             const auto elevation = angles[1] / Degrees;
-            return {
+            return Float3(
                 static_cast<Float>(std::cos(elevation) * std::sin(azimuth)), static_cast<Float>(std::sin(elevation)),
                 static_cast<Float>(std::cos(elevation) * std::cos(azimuth))
-            };
+            );
         }
 
         // The selected light or object, if the selection names one
@@ -453,7 +469,7 @@ namespace raytracerui
 
         // A new light of the type at the place: a softbox facing down for a box light, a directional light from
         // above the camera
-        LightModel newLight(const LightType type, const Vector3& place, const CameraModel& camera)
+        LightModel newLight(const LightType type, const Float3& place, const CameraModel& camera)
         {
             LightModel light;
             light.type = type;
@@ -466,18 +482,14 @@ namespace raytracerui
                 break;
             case LightType::Box:
                 light.name = "softbox";
-                light.size = {0.5f, 0.02f, 0.5f};
+                light.size = Float3(0.5f, 0.02f, 0.5f);
                 light.emittingFaces = LightModel::faceBit(1, false);
                 break;
             case LightType::Directional:
                 {
                     light.name = "directional light";
-                    const Vector3 back{
-                        camera.position[0] - camera.lookAt[0], camera.position[1] - camera.lookAt[1],
-                        camera.position[2] - camera.lookAt[2]
-                    };
-                    const auto length = std::sqrt(back[0] * back[0] + back[1] * back[1] + back[2] * back[2]);
-                    light.direction = {back[0], back[1] + length, back[2]};
+                    const auto back = camera.position - camera.lookAt;
+                    light.direction = back + OneY<Float3>() * lengthv(back);
                     break;
                 }
             }
@@ -486,7 +498,7 @@ namespace raytracerui
 
         // A new object of the form at the place: a sphere or box half a unit across, a floor through the place, a mesh
         // fitted to half a unit
-        ObjectModel newObject(const FormKind kind, const Vector3& place, const std::vector<std::string>& meshes)
+        ObjectModel newObject(const FormKind kind, const Float3& place, const std::vector<std::string>& meshes)
         {
             ObjectModel object;
             object.form.kind = kind;
@@ -494,13 +506,13 @@ namespace raytracerui
             switch (kind)
             {
             case FormKind::Sphere: object.name = "sphere";
-                object.placement.scale = {0.25f, 0.25f, 0.25f};
+                object.placement.scale = Float3(0.25f);
                 break;
             case FormKind::Box: object.name = "box";
-                object.placement.scale = {0.25f, 0.25f, 0.25f};
+                object.placement.scale = Float3(0.25f);
                 break;
             case FormKind::Plane: object.name = "floor";
-                object.placement.rotation = {-90.f, 0.f, 0.f};
+                object.placement.rotation = Float3(-90.f, 0.f, 0.f);
                 break;
             case FormKind::Mesh:
                 object.form.mesh = listedName(meshes, "teapot");
@@ -512,15 +524,10 @@ namespace raytracerui
         }
 
         // Keeps each scale away from 0 (with its sign)
-        void keepScale(Vector3& scale)
+        void keepScale(Float3& scale)
         {
-            for (auto& component : scale)
-            {
-                if (std::abs(component) < MinScale)
-                {
-                    component = component < Zero<Float>() ? -MinScale : MinScale;
-                }
-            }
+            const auto minimum = select(scale < Zero<Float3>(), Float3(-MinScale), Float3(MinScale));
+            scale = select(abs(scale) < Float3(MinScale), minimum, scale);
         }
 
         // The names of the files with the extension in the directory, without it, sorted

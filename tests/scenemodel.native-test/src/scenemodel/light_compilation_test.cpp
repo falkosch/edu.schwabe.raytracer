@@ -8,7 +8,7 @@ namespace scenemodel::test
         {
             LightModel model;
             model.type = type;
-            model.position = {1.f, 2.f, 3.f};
+            model.position = Float3(1.f, 2.f, 3.f);
             model.color = Color::linearSRGB(1.f, 0.5f, 0.25f);
             model.brightness = 2.f;
             return model;
@@ -16,7 +16,7 @@ namespace scenemodel::test
 
         Float rgbLuminance(const Float4& rgb)
         {
-            return luminance({x(rgb), y(rgb), z(rgb)});
+            return luminance(convert<Float3>(rgb));
         }
     }
 
@@ -35,7 +35,7 @@ namespace scenemodel::test
 
         TEST_METHOD(emittingAreaSumsTheGlowingFaces)
         {
-            const Vector3 size{2.f, 3.f, 4.f};
+            const Float3 size{2.f, 3.f, 4.f};
             Assert::AreEqual(2.f * (12.f + 8.f + 6.f), emittingArea(size, LightModel::AllFaces), 1e-5f, L"all",
                              LINE_INFO());
             Assert::AreEqual(8.f, emittingArea(size, LightModel::faceBit(1, false)), 1e-5f, L"-y: x by z", LINE_INFO());
@@ -86,8 +86,8 @@ namespace scenemodel::test
         TEST_METHOD(boxLightsSpreadAPointLightsLightOverTheirFaces)
         {
             auto model = light(LightType::Box);
-            model.size = {2.f, 0.5f, 1.f};
-            model.rotation = {0.f, 0.f, 90.f};
+            model.size = Float3(2.f, 0.5f, 1.f);
+            model.rotation = Float3(0.f, 0.f, 90.f);
             model.emittingFaces = LightModel::faceBit(1, false);
             const auto info = compileLight(model);
             Assert::IsTrue(info.isBox(), L"a box", LINE_INFO());
@@ -106,7 +106,7 @@ namespace scenemodel::test
             Assert::AreEqual(radiance, rgbLuminance(emitterRadiance(model)), 1e-4f, L"its glow", LINE_INFO());
 
             // resizing keeps the power
-            model.size = {4.f, 0.5f, 2.f};
+            model.size = Float3(4.f, 0.5f, 2.f);
             const auto resized = rgbLuminance(compileLight(model).emittance.rgb());
             Assert::AreEqual(radiance * area, resized * emittingArea(model.size, model.emittingFaces), 1e-3f,
                              L"power kept", LINE_INFO());
@@ -115,7 +115,7 @@ namespace scenemodel::test
         TEST_METHOD(directionalLightsNormalizeTheirDirection)
         {
             auto model = light(LightType::Directional);
-            model.direction = {0.f, 3.f, 4.f};
+            model.direction = Float3(0.f, 3.f, 4.f);
             model.angularRadius = 180.f;
             const auto info = compileLight(model);
             Assert::IsTrue(info.isDirectional(), L"directional", LINE_INFO());

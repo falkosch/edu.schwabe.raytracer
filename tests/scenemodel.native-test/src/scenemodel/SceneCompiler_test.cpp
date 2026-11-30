@@ -13,32 +13,32 @@ namespace scenemodel::test
             LightModel key;
             key.name = "key";
             key.type = LightType::Point;
-            key.position = {0.f, 2.f, 0.f};
+            key.position = Float3(0.f, 2.f, 0.f);
             scene.lights.push_back(key);
             LightModel sphere;
             sphere.name = "sphere light";
             sphere.type = LightType::Sphere;
-            sphere.position = {1.f, 1.f, 1.f};
+            sphere.position = Float3(1.f, 1.f, 1.f);
             sphere.radius = 0.1f;
             scene.lights.push_back(sphere);
             LightModel box;
             box.name = "softbox";
             box.type = LightType::Box;
-            box.position = {-1.f, 1.f, 0.f};
-            box.size = {1.f, 0.02f, 0.5f};
+            box.position = Float3(-1.f, 1.f, 0.f);
+            box.size = Float3(1.f, 0.02f, 0.5f);
             box.emittingFaces = LightModel::faceBit(1, false);
             scene.lights.push_back(box);
 
             ObjectModel floor;
             floor.name = "floor";
             floor.form.kind = FormKind::Plane;
-            floor.placement.rotation = {-90.f, 0.f, 0.f};
+            floor.placement.rotation = Float3(-90.f, 0.f, 0.f);
             scene.objects.push_back(floor);
             ObjectModel ball;
             ball.name = "ball";
             ball.form.kind = FormKind::Sphere;
-            ball.placement.scale = {0.5f, 0.5f, 0.5f};
-            ball.placement.translation = {0.f, -1.f, 0.f};
+            ball.placement.scale = Float3(0.5f, 0.5f, 0.5f);
+            ball.placement.translation = Float3(0.f, -1.f, 0.f);
             ball.placement.anchor = Anchor::Bottom;
             scene.objects.push_back(ball);
             return scene;
@@ -120,7 +120,7 @@ namespace scenemodel::test
             Assert::AreEqual(1.01f, infos[2].boundsMax[1], 1e-5f, L"the softbox's half thickness", LINE_INFO());
             Assert::IsFalse(compiler.lightInfo(3).compiled, L"no such light", LINE_INFO());
 
-            model.lights[1].position = {2.f, 1.f, 1.f};
+            model.lights[1].position = Float3(2.f, 1.f, 1.f);
             compiler.apply(model);
             Assert::AreEqual(1.9f, compiler.lightInfo(1).boundsMin[0], 1e-5f, L"moved in place", LINE_INFO());
             Assert::AreEqual(-1.f, compiler.objectInfo(1).boundsMin[1], 1e-5f, L"one object's", LINE_INFO());
@@ -136,7 +136,7 @@ namespace scenemodel::test
             const auto* sphereLight = scene.getLights()[1].get();
             const auto* emitter = scene.getSceneObjects()[0].get();
 
-            model.lights[1].position = {2.f, 1.f, 1.f};
+            model.lights[1].position = Float3(2.f, 1.f, 1.f);
             model.lights[1].brightness = 3.f;
             model.ambient.brightness = 0.25f;
             compiler.apply(model);
@@ -144,9 +144,8 @@ namespace scenemodel::test
             Assert::IsTrue(scene.getLights()[1].get() == sphereLight, L"the same light", LINE_INFO());
             Assert::IsTrue(scene.getSceneObjects()[0].get() == emitter, L"the same emitter", LINE_INFO());
             Assert::AreEqual(2.f, x(sphereLight->position), L"moved", LINE_INFO());
-            Assert::AreEqual(3.f * Pi<Float>(), luminance({
-                x(sphereLight->emittance.rgb()), y(sphereLight->emittance.rgb()), z(sphereLight->emittance.rgb())
-            }), 1e-4f, L"brighter", LINE_INFO());
+            Assert::AreEqual(3.f * Pi<Float>(), luminance(convert<Float3>(sphereLight->emittance.rgb())), 1e-4f,
+                             L"brighter", LINE_INFO());
             Assert::AreEqual(0.25f, x(scene.getAmbientLight().rgb()), 1e-5f, L"ambient", LINE_INFO());
             // the emitter moved with its light: its bounds are around x = 2
             const auto bounds = static_cast<const raytracer::GeometryNode&>(*emitter)
@@ -274,7 +273,7 @@ namespace scenemodel::test
             SceneModel model;
             LightModel panel;
             panel.type = LightType::Box;
-            panel.size = {1.f, 0.f, 1.f};
+            panel.size = Float3(1.f, 0.f, 1.f);
             model.lights.push_back(panel);
             compiler.apply(model);
             const auto bounds = static_cast<const raytracer::GeometryNode&>(*scene.getSceneObjects()[0])

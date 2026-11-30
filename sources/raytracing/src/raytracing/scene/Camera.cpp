@@ -58,7 +58,7 @@ namespace raytracer
 
   void Camera::scale(const Float3& scaleIn)
   {
-    const MFloat4x4 scaleMatrix = vectorization::scale(Identity<MFloat4x4>(), convert<Float4>(scaleIn));
+    const MFloat4x4 scaleMatrix = vectorization::scale(Identity<MFloat4x4>(), scaleIn);
     this->viewMatrix = this->viewMatrix * scaleMatrix;
     updateView();
   }

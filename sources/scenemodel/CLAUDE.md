@@ -4,8 +4,11 @@ Static library: the scene as the user sees and edits it (the UX model), its scen
 raytracer's scene (the technical model). Depends on `raytracing` and Boost.JSON (vcpkg). Namespace `scenemodel`.
 
 Keep the two models apart: names, colours as picked, Euler angles, brightness units and notes live here, never in
-`LightInfo`, `SceneObject` or the shaders. The model is plain data (`std::array` vectors, defaulted `operator==`), so
-the compiler can diff two models.
+`LightInfo`, `SceneObject` or the shaders. The model is plain data with `operator==`, so the compiler can diff two
+models. Its three-component vectors (positions, scales, angles, colour values) are `Float3`, whose `==` yields a mask
+per component: the structs that hold one (`CameraModel`, `Color`, `LightModel`, `PlacementModel`, `MaterialModel`)
+compare every member by hand in their `.cpp` (`allTrue3(a == b)` for the vectors), through structured bindings that
+stop compiling when a member is added, and each has a test that changes every member. The other structs default it.
 
 ## Model (`include/scenemodel/`)
 

@@ -145,6 +145,22 @@ namespace vectorization {
   // view matrix separately but requires precomputed inverse of the
   // view-projection-matrix. Also assumes that in viewport.z is "one over
   // viewport-width" and in viewport.w is "one over viewport-height" stored.
+  // The four-component functions set or ignore w, so the fourth lane of the three-component vectors doesn't count
+
+  m_f32_4x4 translate(const m_f32_4x4 &matrix, const v_f32_3 &translation) noexcept {
+    return translate(matrix, m_f32_4x4::RowVectorType(translation.components));
+  }
+
+  m_f32_4x4 scale(const m_f32_4x4 &matrix, const v_f32_3 &scale) noexcept {
+    return vectorization::scale(matrix, m_f32_4x4::RowVectorType(scale.components));
+  }
+
+  m_f32_4x4 rotate(
+      const m_f32_4x4 &matrix, const m_f32_4x4::ValueType angleInDegree, const v_f32_3 &rotationAxis
+  ) noexcept {
+    return rotate(matrix, angleInDegree, m_f32_4x4::RowVectorType(rotationAxis.components));
+  }
+
   m_f32_4x4::RowVectorType unproject(
       const m_f32_4x4::RowVectorType &screenPosition, const m_f32_4x4 &inverseViewProjectionMatrix,
       const m_f32_4x4::RowVectorType &viewport

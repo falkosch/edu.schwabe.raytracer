@@ -19,32 +19,29 @@ namespace raytracerui
             "sRGB", "Linear sRGB", "CIE XYZ", "CIE xyY", "HSV", "Blackbody", "Illuminant D65", "Illuminant A"
         };
 
-        std::array<float, 3> toFloats(const Vector3& values)
+        // The values as ImGui edits them
+        std::array<float, 3> toFloats(const Float3& values)
         {
-            return {static_cast<float>(values[0]), static_cast<float>(values[1]), static_cast<float>(values[2])};
+            return {static_cast<float>(x(values)), static_cast<float>(y(values)), static_cast<float>(z(values))};
         }
 
-        Vector3 fromFloats(const std::array<float, 3>& values)
+        Float3 fromFloats(const std::array<float, 3>& values)
         {
-            return {static_cast<Float>(values[0]), static_cast<Float>(values[1]), static_cast<Float>(values[2])};
+            return Float3(static_cast<Float>(values[0]), static_cast<Float>(values[1]), static_cast<Float>(values[2]));
         }
     }
 
-    Vector3 swatchColor(const Color& color, const bool chromaticityOnly)
+    Float3 swatchColor(const Color& color, const bool chromaticityOnly)
     {
         auto rgb = chromaticityOnly ? unitLuminanceColor(color) : toLinearSRGB(color);
         if (chromaticityOnly)
         {
-            if (const auto maximum = std::max({rgb[0], rgb[1], rgb[2]}); maximum > Zero<Float>())
+            if (const auto maximum = max(rgb); maximum > Zero<Float>())
             {
-                rgb = {rgb[0] / maximum, rgb[1] / maximum, rgb[2] / maximum};
+                rgb = rgb / maximum;
             }
         }
-        for (auto& channel : rgb)
-        {
-            channel = std::clamp(channel, Zero<Float>(), One<Float>());
-        }
-        return linearToSRGB(rgb);
+        return linearToSRGB(clamp(rgb, Zero<Float3>(), One<Float3>()));
     }
 
     void swatch(const Color& color, const bool chromaticityOnly)

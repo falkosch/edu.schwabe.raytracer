@@ -42,11 +42,11 @@ namespace raytracerui
                     LightModel light;
                     light.name = "light " + triple(x, y, z);
                     light.type = LightType::Point;
-                    light.position = {
+                    light.position = Float3(
                         static_cast<Float>(x) * Float{4.f}, static_cast<Float>(y) * Float{4.f},
                         static_cast<Float>(z) * Float{4.f}
-                    };
-                    const Vector3 emittance{
+                    );
+                    const Float3 emittance{
                         std::abs(static_cast<Float>(x) * emittanceScale) + emittanceScale,
                         std::abs(static_cast<Float>(y) * emittanceScale) + emittanceScale,
                         std::abs(static_cast<Float>(z) * emittanceScale) + emittanceScale
@@ -76,14 +76,10 @@ namespace raytracerui
                     ObjectModel object;
                     object.name = triple(z, y, x);
                     object.form.kind = ((x + y + z) & 1) != 0 ? FormKind::Box : FormKind::Sphere;
-                    const Vector3 position{static_cast<Float>(x), static_cast<Float>(y), static_cast<Float>(z)};
-                    object.placement.scale = {Float{0.25f}, Float{0.25f}, Float{0.25f}};
-                    object.placement.rotation = {
-                        position[2] * Float{30.f}, position[0] * Float{30.f}, position[1] * Float{30.f}
-                    };
-                    object.placement.translation = {
-                        position[0] + Half<Float>(), position[1] + Half<Float>(), position[2] + Half<Float>()
-                    };
+                    const Float3 position{static_cast<Float>(x), static_cast<Float>(y), static_cast<Float>(z)};
+                    object.placement.scale = Float3(Float{0.25f});
+                    object.placement.rotation = zxy(position) * Float3(Float{30.f});
+                    object.placement.translation = position + Half<Float3>();
                     object.material = marble;
                     scene.objects.push_back(std::move(object));
                 }

@@ -36,6 +36,11 @@ namespace vectorization {
     ) noexcept;
     // broadcasting aos vector into its soa vectors
     explicit v_f32_4x4(const AOSVectorType &aos) noexcept;
+    // SIZE_SOA aos vectors, vectors[i] into lane i
+    explicit v_f32_4x4(const AOSVectorType *vectors) noexcept;
     explicit v_f32_4x4(const ValueType *values) noexcept;
   };
+
+  // Stores the lanes as SIZE_SOA aos vectors, lane i into dst[i]
+  void store(const v_f32_4x4 &src, v_f32_4x4::AOSVectorType *dst) noexcept;
 }

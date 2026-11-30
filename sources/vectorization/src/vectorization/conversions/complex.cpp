@@ -61,6 +61,26 @@ namespace vectorization {
   }
 
   template <>
+  v_f32_3 convert<v_f32_3>(const v_f32_4 &v) noexcept {
+    return v.components;
+  }
+
+  template <>
+  v_f32_3 convert<v_f32_3>(const v_f32_3 &v) noexcept {
+    return v;
+  }
+
+  template <>
+  v_f32_4 convert<v_f32_4>(const v_f32_3 &v) noexcept {
+    return zeroW(v_f32_4(v.components));
+  }
+
+  template <>
+  v_f32_4 convert<v_f32_4>(const v_f32_3 &v, const v_f32_3::ValueType w) noexcept {
+    return replaceW(v_f32_4(v.components), w);
+  }
+
+  template <>
   v_f32_4 convert<v_f32_4>(const v_ui64_2 &v) noexcept {
     return v_f32_4(convert<Float_32>(x(v)), convert<Float_32>(y(v)));
   }

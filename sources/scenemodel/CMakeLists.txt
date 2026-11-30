@@ -1,9 +1,12 @@
 project(scenemodel LANGUAGES CXX VERSION 1.0.0)
 
 set(SOURCES
+        src/scenemodel/CameraModel.cpp
         src/scenemodel/ChannelModel.cpp
         src/scenemodel/Color.cpp
+        src/scenemodel/LightModel.cpp
         src/scenemodel/MaterialModel.cpp
+        src/scenemodel/PlacementModel.cpp
         src/scenemodel/SceneCompiler.cpp
         src/scenemodel/camera_compilation.cpp
         src/scenemodel/color_conversion.cpp
@@ -39,7 +42,6 @@ set(HEADERS
         include/scenemodel/SceneModel.h
         include/scenemodel/TextureTransformModel.h
         include/scenemodel/Vector2.h
-        include/scenemodel/Vector3.h
         include/scenemodel/camera_compilation.h
         include/scenemodel/color_conversion.h
         include/scenemodel/light_compilation.h

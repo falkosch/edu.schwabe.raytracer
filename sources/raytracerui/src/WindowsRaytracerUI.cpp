@@ -378,10 +378,7 @@ namespace raytracerui
                 {
                     // never down to nothing: a scale of 0 has no inverse
                     const auto factor = std::max((x(delta) + y(delta)) * MOUSE_SENSITIVITY + One<Float>(), Float{0.1f});
-                    for (auto& component : session->edit().objects[*index].placement.scale)
-                    {
-                        component *= factor;
-                    }
+                    session->edit().objects[*index].placement.scale *= Float3(factor);
                     session->commit();
                     triggerRaytracing(true);
                 }

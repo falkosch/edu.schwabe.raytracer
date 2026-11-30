@@ -14,7 +14,7 @@ namespace scenemodel::test
             }
         }
 
-        void assertNear(const Vector3& expected, const Vector3& actual, const wchar_t* message)
+        void assertNear(const Float3& expected, const Float3& actual, const wchar_t* message)
         {
             for (auto index = Zero<ASizeT>(); index < 3; ++index)
             {
@@ -38,8 +38,8 @@ namespace scenemodel::test
         TEST_METHOD(looksFromThePositionAtTheLookAtPoint)
         {
             CameraModel model;
-            model.position = {2.f, 1.f, 2.f};
-            model.lookAt = {0.f, 1.f, 0.f};
+            model.position = Float3(2.f, 1.f, 2.f);
+            model.lookAt = Float3(0.f, 1.f, 0.f);
             raytracer::Camera camera;
             camera.setViewMatrix(compileCamera(model));
             const auto position = camera.getWorldPosition();
@@ -56,8 +56,8 @@ namespace scenemodel::test
         TEST_METHOD(viewsRoundTrip)
         {
             CameraModel model;
-            model.position = {-1.f, 0.5f, 4.f};
-            model.lookAt = {0.5f, -0.25f, 0.f};
+            model.position = Float3(-1.f, 0.5f, 4.f);
+            model.lookAt = Float3(0.5f, -0.25f, 0.f);
             model.fieldOfView = 30.f;
             const auto back = cameraOfView(compileCamera(model), model.fieldOfView, lookAtDistance(model));
             assertNear(model.position, back.position, L"position");
@@ -82,8 +82,8 @@ namespace scenemodel::test
         TEST_METHOD(straightDownAndNowhereStayFinite)
         {
             CameraModel down;
-            down.position = {0.f, 3.f, 0.f};
-            for (const auto& model : {down, CameraModel{{1.f, 1.f, 1.f}, {1.f, 1.f, 1.f}, 45.f}})
+            down.position = Float3(0.f, 3.f, 0.f);
+            for (const auto& model : {down, CameraModel{Float3(1.f, 1.f, 1.f), Float3(1.f, 1.f, 1.f), 45.f}})
             {
                 const auto view = compileCamera(model);
                 for (auto index = 0; index < 16; ++index)

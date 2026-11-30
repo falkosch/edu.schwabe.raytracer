@@ -15,6 +15,7 @@
 #include "vectorization/v_i32_4.h"
 // #include "vectorization/v_i32_8.h"
 // #include "vectorization/m_i32_4x4.h"
+#include "vectorization/v_f32_3.h"
 #include "vectorization/v_f32_4.h"
 #include "vectorization/v_f32_8.h"
 // #include "vectorization/v_f32_4x4.h"
@@ -65,6 +66,27 @@ namespace vectorization {
 
   template <>
   v_ui64_2 convert<v_ui64_2>(const v_f32_4 &v) noexcept;
+
+  // x, y and z of the vector: drops w
+  template <>
+  v_f32_3 convert<v_f32_3>(const v_f32_4 &v) noexcept;
+
+  template <typename U>
+  U convert(const v_f32_3 &v) noexcept;
+
+  template <>
+  v_f32_3 convert<v_f32_3>(const v_f32_3 &v) noexcept;
+
+  // the vector with w = 0
+  template <>
+  v_f32_4 convert<v_f32_4>(const v_f32_3 &v) noexcept;
+
+  template <typename U>
+  U convert(const v_f32_3 &v, v_f32_3::ValueType w) noexcept;
+
+  // the vector with the given w
+  template <>
+  v_f32_4 convert<v_f32_4>(const v_f32_3 &v, v_f32_3::ValueType w) noexcept;
 
   template <typename U>
   U convert(const v_ui64_2 &v) noexcept;

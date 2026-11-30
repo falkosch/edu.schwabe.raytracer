@@ -9,6 +9,22 @@ namespace scenemodel
         {
             return ChannelModel::constant(Color::grey(value));
         }
+
+        bool sameMembers(const MaterialModel& a, const MaterialModel& b)
+        {
+            // the bindings name every member: a new one doesn't compile until it is compared here
+            const auto& [type, color, specular, roughness, ior, absorption, channels] = a;
+            const auto& [otherType, otherColor, otherSpecular, otherRoughness, otherIor, otherAbsorption,
+                         otherChannels] = b;
+            return type == otherType && color == otherColor && specular == otherSpecular
+                && roughness == otherRoughness && ior == otherIor && allTrue3(absorption == otherAbsorption)
+                && channels == otherChannels;
+        }
+    }
+
+    bool MaterialModel::operator==(const MaterialModel& other) const
+    {
+        return sameMembers(*this, other);
     }
 
     ChannelModel MaterialModel::effectiveChannel(const MaterialChannel channel) const

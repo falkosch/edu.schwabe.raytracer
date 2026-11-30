@@ -11,10 +11,10 @@ namespace scenemodel
 
     // The colour in linear sRGB at luminance 1: what a light's brightness scales. Zero for a colour without luminance
     // (black).
-    Vector3 unitLuminanceColor(const Color& color);
+    Float3 unitLuminanceColor(const Color& color);
 
     // The area of a box light's emitting faces (LightModel::faceBit) at the full size
-    Float emittingArea(const Vector3& size, UInt_32 emittingFaces);
+    Float emittingArea(const Float3& size, UInt_32 emittingFaces);
 
     // The luminance the raytracer's light emits for the model's brightness (LightModel): the intensity of a point or
     // sphere light (pi times the brightness), the radiance of a box light's faces (pi times the brightness times 4 over

@@ -49,11 +49,11 @@ namespace raytracerui::test
             scene.name = "small";
             LightModel key;
             key.name = "key";
-            key.position = {0.f, 2.f, 0.f};
+            key.position = Float3(0.f, 2.f, 0.f);
             scene.lights.push_back(key);
             ObjectModel ball;
             ball.name = "ball";
-            ball.placement.scale = {0.5f, 0.5f, 0.5f};
+            ball.placement.scale = Float3(0.5f, 0.5f, 0.5f);
             scene.objects.push_back(ball);
             return scene;
         }
@@ -290,7 +290,7 @@ namespace raytracerui::test
             WorkSlot slot;
             SceneSession session{scene, resources, slot.queue()};
             session.open(SmallScene, 1, true);
-            session.edit().camera.position = {1.f, 2.f, 3.f};
+            session.edit().camera.position = Float3(1.f, 2.f, 3.f);
             session.addLight(LightModel{});
 
             const auto file = std::filesystem::temp_directory_path() / "raytracerui-native-test-scene.json";

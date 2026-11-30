@@ -34,7 +34,7 @@ namespace scenemodel::test
             SceneModel scene;
             scene.name = "rich \"scene\"";
             scene.description = "every kind of thing";
-            scene.camera = {{1.f, 1.5f, 4.f}, {0.f, 0.5f, 0.f}, 35.f};
+            scene.camera = {Float3(1.f, 1.5f, 4.f), Float3(0.f, 0.5f, 0.f), 35.f};
             scene.background.kind = BackgroundKind::Environment;
             scene.background.texture = "sky";
             scene.background.projection = raytracer::EnvironmentProjection::AllSkyFisheye;
@@ -45,16 +45,16 @@ namespace scenemodel::test
             box.name = "softbox";
             box.description = "a note";
             box.type = LightType::Box;
-            box.position = {1.8f, 2.2f, 2.f};
-            box.size = {2.4f, 0.04f, 1.6f};
-            box.rotation = {49.2f, 33.7f, 0.f};
+            box.position = Float3(1.8f, 2.2f, 2.f);
+            box.size = Float3(2.4f, 0.04f, 1.6f);
+            box.rotation = Float3(49.2f, 33.7f, 0.f);
             box.emittingFaces = LightModel::faceBit(1, false) | LightModel::faceBit(0, true);
-            box.color = {ColorSpace::SRGB, {1.f, 128.f / 255.f, 0.f}};
+            box.color = {ColorSpace::SRGB, Float3(1.f, 128.f / 255.f, 0.f)};
             box.brightness = 0.6528131f;
             scene.lights.push_back(box);
             LightModel sun;
             sun.type = LightType::Directional;
-            sun.direction = {-2.5f, 3.f, 3.f};
+            sun.direction = Float3(-2.5f, 3.f, 3.f);
             sun.angularRadius = 0.27f;
             sun.color = Color::illuminant(ColorSpace::D65);
             sun.brightness = 0.45f;
@@ -63,29 +63,31 @@ namespace scenemodel::test
             sphere.name = "sphere";
             sphere.type = LightType::Sphere;
             sphere.radius = 0.12f;
-            sphere.color = {ColorSpace::XyY, {0.4f, 0.4f, 1.f}};
+            sphere.color = {ColorSpace::XyY, Float3(0.4f, 0.4f, 1.f)};
             scene.lights.push_back(sphere);
             LightModel point;
             point.name = "point";
-            point.color = {ColorSpace::HSV, {30.f, 0.5f, 1.f}};
+            point.color = {ColorSpace::HSV, Float3(30.f, 0.5f, 1.f)};
             scene.lights.push_back(point);
 
             ObjectModel teapot;
             teapot.name = "teapot";
             teapot.form = {FormKind::Mesh, raytracer::BoxTextureMapping::PerFace, "teapot", 0.6f};
-            teapot.placement = {{1.f, 1.f, 1.f}, {0.f, -30.f, 0.f}, {0.96f, -0.28f, -1.2f}, Anchor::Bottom};
+            teapot.placement = {
+                Float3(1.f, 1.f, 1.f), Float3(0.f, -30.f, 0.f), Float3(0.96f, -0.28f, -1.2f), Anchor::Bottom
+            };
             teapot.material.type = MaterialType::Dielectric;
             teapot.material.ior = 1.5f;
             teapot.material.roughness = 0.05f;
-            teapot.material.absorption = {0.9f, 0.35f, 0.1f};
+            teapot.material.absorption = Float3(0.9f, 0.35f, 0.1f);
             scene.objects.push_back(teapot);
 
             ObjectModel box2;
             box2.name = "noisy box";
             box2.form = {FormKind::Box, raytracer::BoxTextureMapping::Spherical, "", 0.f};
-            box2.placement.scale = {0.35f, 0.6f, 0.35f};
+            box2.placement.scale = Float3(0.35f, 0.6f, 0.35f);
             box2.material.type = MaterialType::Plastic;
-            box2.material.color = {ColorSpace::XYZ, {0.2f, 0.3f, 0.4f}};
+            box2.material.color = {ColorSpace::XYZ, Float3(0.2f, 0.3f, 0.4f)};
             box2.material.channelOverride(MaterialChannel::Diffusion) = ChannelModel::product(
                 {ChannelModel::image("marble"), ChannelModel::constant(Color::linearSRGB(0.4f, 0.6f, 1.f))}
             );
@@ -176,7 +178,7 @@ namespace scenemodel::test
         {
             const auto scene = readOk(R"({"camera": {"position": [0, 1, 5]}})");
             Assert::AreEqual(5.f, scene.camera.position[2], L"position", LINE_INFO());
-            Assert::IsTrue(scene.camera.lookAt == Vector3{}, L"looking at the origin", LINE_INFO());
+            Assert::IsTrue(allTrue3(scene.camera.lookAt == Zero<Float3>()), L"looking at the origin", LINE_INFO());
             Assert::AreEqual(45.f, scene.camera.fieldOfView, L"field of view", LINE_INFO());
             Assert::IsTrue(readOk("{}").camera == CameraModel{}, L"the start camera", LINE_INFO());
             Assert::IsTrue(writeSceneJson(SceneModel{}).find("camera") == std::string::npos, L"left out", LINE_INFO());

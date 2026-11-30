@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Vector3.h"
+#include <vectorization.h>
 
 namespace scenemodel
 {
@@ -15,8 +15,8 @@ namespace scenemodel
         bool compiled{};
         ASizeT faces{};
         bool infinite{};
-        Vector3 boundsMin{};
-        Vector3 boundsMax{};
+        Float3 boundsMin{};
+        Float3 boundsMax{};
         ASizeT treeNodes{};
         ASizeT treeDepth{};
     };

@@ -59,7 +59,7 @@ namespace scenemodel::test
             SceneModel scene;
             scene.name = "every kind";
             scene.description = "a note";
-            scene.camera = {{1.f, 1.5f, 4.f}, {0.f, 0.5f, 0.f}, 35.f};
+            scene.camera = {Float3(1.f, 1.5f, 4.f), Float3(0.f, 0.5f, 0.f), 35.f};
             scene.background.kind = BackgroundKind::Environment;
             scene.background.texture = "env_eso_bright_night_at_paranal";
             scene.background.projection = raytracer::EnvironmentProjection::AllSkyFisheye;
@@ -71,20 +71,20 @@ namespace scenemodel::test
                 LightModel light;
                 light.name = "light";
                 light.type = type;
-                light.position = {1.f, 2.f, 3.f};
-                light.direction = {-1.f, 2.f, 1.f};
+                light.position = Float3(1.f, 2.f, 3.f);
+                light.direction = Float3(-1.f, 2.f, 1.f);
                 light.angularRadius = 0.27f;
                 light.radius = 0.2f;
-                light.size = {1.f, 0.f, 0.5f};
-                light.rotation = {10.f, 20.f, 30.f};
+                light.size = Float3(1.f, 0.f, 0.5f);
+                light.rotation = Float3(10.f, 20.f, 30.f);
                 light.emittingFaces = LightModel::faceBit(1, false) | LightModel::faceBit(2, true);
-                light.color = Color{ColorSpace::XyY, {0.4f, 0.4f, 1.f}};
+                light.color = Color{ColorSpace::XyY, Float3(0.4f, 0.4f, 1.f)};
                 light.brightness = 0.5f;
                 scene.lights.push_back(light);
             }
-            scene.lights[0].color = Color{ColorSpace::SRGB, {1.f, 128.f / 255.f, 0.f}};
+            scene.lights[0].color = Color{ColorSpace::SRGB, Float3(1.f, 128.f / 255.f, 0.f)};
             scene.lights[1].color = Color::illuminant(ColorSpace::D65);
-            scene.lights[2].color = Color{ColorSpace::HSV, {30.f, 0.5f, 1.f}};
+            scene.lights[2].color = Color{ColorSpace::HSV, Float3(30.f, 0.5f, 1.f)};
 
             for (const auto kind : {FormKind::Sphere, FormKind::Box, FormKind::Plane, FormKind::Mesh})
             {
@@ -94,13 +94,15 @@ namespace scenemodel::test
                 object.form.boxMapping = raytracer::BoxTextureMapping::Spherical;
                 object.form.mesh = kind == FormKind::Mesh ? "teapot" : "";
                 object.form.fit = kind == FormKind::Mesh ? 0.6f : 0.f;
-                object.placement = {{0.5f, -1.f, 0.5f}, {0.f, -30.f, 0.f}, {0.96f, -0.28f, -1.2f}, Anchor::Bottom};
+                object.placement = {
+                    Float3(0.5f, -1.f, 0.5f), Float3(0.f, -30.f, 0.f), Float3(0.96f, -0.28f, -1.2f), Anchor::Bottom
+                };
                 object.textureTransform = {{0.5f, 2.f}, 30.f, {0.1f, 0.2f}};
                 scene.objects.push_back(object);
             }
             auto& material = scene.objects[0].material;
             material.type = MaterialType::Plastic;
-            material.color = Color{ColorSpace::XYZ, {0.2f, 0.3f, 0.4f}};
+            material.color = Color{ColorSpace::XYZ, Float3(0.2f, 0.3f, 0.4f)};
             material.specular = 0.05f;
             material.roughness = 0.3f;
             material.ior = 1.2f;
@@ -118,7 +120,7 @@ namespace scenemodel::test
             material.channelOverride(MaterialChannel::Reflectance) = ChannelModel::constant(Color::grey(0.5f));
             scene.objects[1].material.type = MaterialType::Dielectric;
             scene.objects[1].material.ior = 2.42f;
-            scene.objects[1].material.absorption = {0.9f, 0.35f, 0.1f};
+            scene.objects[1].material.absorption = Float3(0.9f, 0.35f, 0.1f);
             scene.objects[2].material.type = MaterialType::Emissive;
             scene.objects[3].material.type = MaterialType::Metal;
             return scene;

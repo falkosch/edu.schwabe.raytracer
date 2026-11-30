@@ -40,14 +40,14 @@ namespace raytracer
             vectorization::rotate(
                 vectorization::rotate(
                     vectorization::rotate(
-                        vectorization::translate(Identity<MFloat4x4>(), convert<Float4>(transformInfo.translation)),
+                        vectorization::translate(Identity<MFloat4x4>(), transformInfo.translation),
                         z(transformInfo.rotation), OneZ<Float4>()
                     ),
                     y(transformInfo.rotation), OneY<Float4>()
                 ),
                 x(transformInfo.rotation), OneX<Float4>()
             ),
-            convert<Float4>(transformInfo.scale)
+            transformInfo.scale
         );
         this->modelMatrix = tModelMatrix;
         this->transposeInverseModelMatrix = transpose(inverse(tModelMatrix));

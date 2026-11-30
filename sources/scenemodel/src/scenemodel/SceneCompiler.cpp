@@ -31,20 +31,9 @@ namespace scenemodel
         // The housing of a box light where its faces don't glow: a light grey matte
         const Float4 HousingDiffusion{0.6f, 0.6f, 0.6f, 0.f};
 
-        Float3 toFloat3(const Vector3& values)
-        {
-            return Float3(values[0], values[1], values[2]);
-        }
-
         Float4 constantValue(const Color& color)
         {
-            const auto rgb = toLinearSRGB(color);
-            return Float4(rgb[0], rgb[1], rgb[2], Zero<Float>());
-        }
-
-        Vector3 toVector3(const Float4& values)
-        {
-            return {x(values), y(values), z(values)};
+            return convert<Float4>(toLinearSRGB(color));
         }
 
         std::string objectId(const ObjectModel& model, const ASizeT index)
@@ -94,7 +83,8 @@ namespace scenemodel
         // The placement of a light's glowing object: a sphere of its radius or a box of its size and rotation
         bool sameEmitterPlacement(const LightModel& a, const LightModel& b)
         {
-            return a.position == b.position && a.radius == b.radius && a.size == b.size && a.rotation == b.rotation;
+            return allTrue3(a.position == b.position) && a.radius == b.radius && allTrue3(a.size == b.size)
+                && allTrue3(a.rotation == b.rotation);
         }
 
         // The thinnest a glowing object gets (half its size): a rectangle light (a zero size) glows from a thin box, as
@@ -111,23 +101,23 @@ namespace scenemodel
             }
             else
             {
-                emitter.scale(max(toFloat3(light.size) * Float3(Half<Float>()), Float3(MinEmitterExtent)));
-                emitter.rotate(toFloat3(light.rotation));
+                emitter.scale(max(light.size * Half<Float3>(), Float3(MinEmitterExtent)));
+                emitter.rotate(light.rotation);
             }
-            emitter.translate(toFloat3(light.position));
+            emitter.translate(light.position);
         }
 
         // Places the object as the model says: the mesh fitted to its size, scaled, rotated, translated to its anchor
         void placeObject(SceneObject& object, const ObjectModel& model)
         {
             const auto& placement = model.placement;
-            auto scale = toFloat3(placement.scale);
+            auto scale = placement.scale;
             const auto* form = object.getForm();
             if (model.form.kind == FormKind::Mesh && model.form.fit > Zero<Float>())
             {
                 scale = scale * Float3(model.form.fit / max3(extents(form->getBounding())));
             }
-            auto translation = toFloat3(placement.translation);
+            auto translation = placement.translation;
             if (placement.anchor == Anchor::Bottom && !form->isInfinite())
             {
                 // forms are centered on their origin: half their height lifts the bottom to the translation
@@ -136,7 +126,7 @@ namespace scenemodel
             }
             object.resetModelMatrix();
             object.scale(scale);
-            object.rotate(toFloat3(placement.rotation));
+            object.rotate(placement.rotation);
             object.translate(translation);
         }
     }
@@ -542,8 +532,8 @@ namespace scenemodel
                 {
                     const auto bounds =
                         static_cast<const GeometryNode&>(*object).includeInBounding(AxisAlignedBoundingBox{});
-                    info.boundsMin = toVector3(bounds.minimum);
-                    info.boundsMax = toVector3(bounds.maximum);
+                    info.boundsMin = convert<Float3>(bounds.minimum);
+                    info.boundsMax = convert<Float3>(bounds.maximum);
                 }
                 if (const auto* mesh = dynamic_cast<const Mesh*>(form))
                 {

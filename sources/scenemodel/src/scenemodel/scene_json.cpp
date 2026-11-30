@@ -328,6 +328,13 @@ namespace scenemodel
                 return result;
             }
 
+            // Three numbers as the model's vector
+            Float3 vector3(const json::value& value, const bool broadcast)
+            {
+                const auto values = numbers<3>(value, broadcast);
+                return Float3(values.data());
+            }
+
             template <typename Enum, ASizeT Count>
             Enum enumeration(const json::value& value, const std::array<Named<Enum>, Count>& names)
             {
@@ -344,7 +351,7 @@ namespace scenemodel
                 return found->value;
             }
 
-            Vector3 hex(const std::string& text)
+            Float3 hex(const std::string& text)
             {
                 const auto digits = text.starts_with('#') ? std::string_view{text}.substr(1) : std::string_view{text};
                 unsigned value{};
@@ -352,13 +359,13 @@ namespace scenemodel
                 if (digits.size() != 6 || status != std::errc{} || end != digits.data() + digits.size())
                 {
                     fail("expected a colour as #rrggbb");
-                    return {};
+                    return Zero<Float3>();
                 }
-                return {
+                return Float3(
                     static_cast<Float>((value >> 16u) & 0xffu) / Float{255.f},
                     static_cast<Float>((value >> 8u) & 0xffu) / Float{255.f},
                     static_cast<Float>(value & 0xffu) / Float{255.f}
-                };
+                );
             }
 
         public:
@@ -401,23 +408,23 @@ namespace scenemodel
                     {
                         return {ColorSpace::SRGB, hex(string(values))};
                     }
-                    return {ColorSpace::SRGB, numbers<3>(values, false)};
+                    return {ColorSpace::SRGB, vector3(values, false)};
                 }
                 if (key == "linear-srgb")
                 {
-                    return {ColorSpace::LinearSRGB, numbers<3>(values, false)};
+                    return {ColorSpace::LinearSRGB, vector3(values, false)};
                 }
                 if (key == "xyz")
                 {
-                    return {ColorSpace::XYZ, numbers<3>(values, false)};
+                    return {ColorSpace::XYZ, vector3(values, false)};
                 }
                 if (key == "xyY")
                 {
-                    return {ColorSpace::XyY, numbers<3>(values, false)};
+                    return {ColorSpace::XyY, vector3(values, false)};
                 }
                 if (key == "hsv")
                 {
-                    return {ColorSpace::HSV, numbers<3>(values, false)};
+                    return {ColorSpace::HSV, vector3(values, false)};
                 }
                 if (key == "blackbody")
                 {
@@ -505,7 +512,7 @@ namespace scenemodel
                 field(*found, "specular", [&](const auto& v) { material.specular = nonNegative(v); });
                 field(*found, "roughness", [&](const auto& v) { material.roughness = nonNegative(v); });
                 field(*found, "ior", [&](const auto& v) { material.ior = positive(v); });
-                field(*found, "absorption", [&](const auto& v) { material.absorption = numbers<3>(v, true); });
+                field(*found, "absorption", [&](const auto& v) { material.absorption = vector3(v, true); });
                 field(*found, "channels", [&](const auto& v)
                 {
                     const auto* channels = object(v);
@@ -578,14 +585,14 @@ namespace scenemodel
                 keys(*found, {"scale", "rotation", "translation", "anchor"});
                 field(*found, "scale", [&](const auto& v)
                 {
-                    placement.scale = numbers<3>(v, true);
-                    if (std::ranges::find(placement.scale, Zero<Float>()) != placement.scale.end())
+                    placement.scale = vector3(v, true);
+                    if (anyTrue3(placement.scale == Zero<Float3>()))
                     {
                         fail("expected a scale other than 0 (an object needs some size along every axis)");
                     }
                 });
-                field(*found, "rotation", [&](const auto& v) { placement.rotation = numbers<3>(v, false); });
-                field(*found, "translation", [&](const auto& v) { placement.translation = numbers<3>(v, false); });
+                field(*found, "rotation", [&](const auto& v) { placement.rotation = vector3(v, false); });
+                field(*found, "translation", [&](const auto& v) { placement.translation = vector3(v, false); });
                 field(*found, "anchor", [&](const auto& v) { placement.anchor = enumeration(v, Anchors); });
                 return placement;
             }
@@ -689,14 +696,14 @@ namespace scenemodel
                 }
                 field(*found, "name", [&](const auto& v) { light.name = string(v); });
                 field(*found, "description", [&](const auto& v) { light.description = string(v); });
-                field(*found, "position", [&](const auto& v) { light.position = numbers<3>(v, false); });
-                field(*found, "direction", [&](const auto& v) { light.direction = numbers<3>(v, false); });
+                field(*found, "position", [&](const auto& v) { light.position = vector3(v, false); });
+                field(*found, "direction", [&](const auto& v) { light.direction = vector3(v, false); });
                 field(*found, "angularRadius", [&](const auto& v) { light.angularRadius = nonNegative(v); });
                 field(*found, "color", [&](const auto& v) { light.color = color(v); });
                 field(*found, "brightness", [&](const auto& v) { light.brightness = nonNegative(v); });
                 field(*found, "radius", [&](const auto& v) { light.radius = positive(v); });
-                field(*found, "size", [&](const auto& v) { light.size = numbers<3>(v, true); });
-                field(*found, "rotation", [&](const auto& v) { light.rotation = numbers<3>(v, false); });
+                field(*found, "size", [&](const auto& v) { light.size = vector3(v, true); });
+                field(*found, "rotation", [&](const auto& v) { light.rotation = vector3(v, false); });
                 field(*found, "faces", [&](const auto& v) { light.emittingFaces = faces(v); });
                 return light;
             }
@@ -742,8 +749,8 @@ namespace scenemodel
                 if (const auto* found = object(value))
                 {
                     keys(*found, {"position", "lookAt", "fieldOfView"});
-                    field(*found, "position", [&](const auto& v) { camera.position = numbers<3>(v, false); });
-                    field(*found, "lookAt", [&](const auto& v) { camera.lookAt = numbers<3>(v, false); });
+                    field(*found, "position", [&](const auto& v) { camera.position = vector3(v, false); });
+                    field(*found, "lookAt", [&](const auto& v) { camera.lookAt = vector3(v, false); });
                     field(*found, "fieldOfView", [&](const auto& v)
                     {
                         camera.fieldOfView = number(v);
@@ -840,11 +847,34 @@ namespace scenemodel
             return allEqual(values) ? number(values.front()) : numbers(values);
         }
 
+        // The components of the model's vector as the numbers above take them
+        std::array<Float, 3> components(const Float3& values)
+        {
+            std::array<Float, 3> result{};
+            store(values, result.data());
+            return result;
+        }
+
+        json::value numbers(const Float3& values)
+        {
+            return numbers(components(values));
+        }
+
+        bool allEqual(const Float3& values)
+        {
+            return allEqual(components(values));
+        }
+
+        json::value broadcastNumbers(const Float3& values)
+        {
+            return broadcastNumbers(components(values));
+        }
+
         // #rrggbb where each channel is an 8-bit step
-        std::optional<std::string> hex(const Vector3& values)
+        std::optional<std::string> hex(const Float3& values)
         {
             std::string text = "#";
-            for (const auto value : values)
+            for (const auto value : components(values))
             {
                 const auto step = std::round(value * Float{255.f});
                 if (step < Zero<Float>() || step > Float{255.f} || static_cast<Float>(step) / Float{255.f} != value)
@@ -882,7 +912,7 @@ namespace scenemodel
                 break;
             case ColorSpace::HSV: object["hsv"] = numbers(color.values);
                 break;
-            case ColorSpace::Blackbody: object["blackbody"] = number(color.values[0]);
+            case ColorSpace::Blackbody: object["blackbody"] = number(x(color.values));
                 break;
             case ColorSpace::D65:
             case ColorSpace::IlluminantA: object["illuminant"] = nameOf(Illuminants, color.space);
@@ -898,7 +928,7 @@ namespace scenemodel
             case ChannelKind::Constant:
                 if (channel.color.space == ColorSpace::LinearSRGB && allEqual(channel.color.values))
                 {
-                    return number(channel.color.values[0]);
+                    return number(x(channel.color.values));
                 }
                 return color(channel.color);
             case ChannelKind::Texture:
@@ -1009,15 +1039,15 @@ namespace scenemodel
         {
             const PlacementModel defaults;
             json::object object;
-            if (placement.scale != defaults.scale)
+            if (anyTrue3(placement.scale != defaults.scale))
             {
                 object["scale"] = broadcastNumbers(placement.scale);
             }
-            if (placement.rotation != defaults.rotation)
+            if (anyTrue3(placement.rotation != defaults.rotation))
             {
                 object["rotation"] = numbers(placement.rotation);
             }
-            if (placement.translation != defaults.translation)
+            if (anyTrue3(placement.translation != defaults.translation))
             {
                 object["translation"] = numbers(placement.translation);
             }
@@ -1119,7 +1149,7 @@ namespace scenemodel
             if (light.type == LightType::Box)
             {
                 object["size"] = numbers(light.size);
-                if (light.rotation != Vector3{})
+                if (anyTrue3(light.rotation != Zero<Float3>()))
                 {
                     object["rotation"] = numbers(light.rotation);
                 }

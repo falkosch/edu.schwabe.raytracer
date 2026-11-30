@@ -26,12 +26,13 @@ namespace scenemodel
         Float specular{0.04f};
         Float roughness{0.2f};
         Float ior{1.f};
-        Vector3 absorption{10.f, 10.f, 10.f};
+        Float3 absorption{10.f, 10.f, 10.f};
 
         // Overrides of the type's channels, by MaterialChannel
         std::array<std::optional<ChannelModel>, MaterialChannelCount> channels{};
 
-        bool operator==(const MaterialModel&) const = default;
+        // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
+        bool operator==(const MaterialModel& other) const;
 
         // The channel's override, or the type's constant
         ChannelModel effectiveChannel(MaterialChannel channel) const;

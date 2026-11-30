@@ -33,7 +33,7 @@ namespace raytracer {
     const auto lo2 = select(y(uvw) < z(uvw), One<Int>(), Two<Int>());
     const auto lo = select(x(uvw) < z(uvw), lo1, lo2);
     // K() walks the simplex's corners by advancing A, so the calls must run in this order
-    auto A = Zero<Float3>();
+    auto A = Zero<Float4>();
     auto sum = K(hi, ijk, uvw, A);
     sum += K(3 - hi - lo, ijk, uvw, A);
     sum += K(lo, ijk, uvw, A);

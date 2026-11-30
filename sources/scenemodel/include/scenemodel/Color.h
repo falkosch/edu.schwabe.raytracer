@@ -1,7 +1,8 @@
 #pragma once
 
 #include "ColorSpace.h"
-#include "Vector3.h"
+
+#include <vectorization.h>
 
 namespace scenemodel
 {
@@ -13,9 +14,10 @@ namespace scenemodel
     struct Color
     {
         ColorSpace space{ColorSpace::LinearSRGB};
-        Vector3 values{1.f, 1.f, 1.f};
+        Float3 values{1.f, 1.f, 1.f};
 
-        bool operator==(const Color&) const = default;
+        // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
+        bool operator==(const Color& other) const;
 
         static Color linearSRGB(Float red, Float green, Float blue);
 

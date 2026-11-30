@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Vector3.h"
+#include <vectorization.h>
 
 namespace scenemodel
 {
@@ -11,10 +11,11 @@ namespace scenemodel
     // view there. The defaults are the start camera the scenes were composed for.
     struct CameraModel
     {
-        Vector3 position{0.f, 0.f, 3.2f};
-        Vector3 lookAt{};
+        Float3 position{0.f, 0.f, 3.2f};
+        Float3 lookAt{};
         Float fieldOfView{45.f};
 
-        bool operator==(const CameraModel&) const = default;
+        // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
+        bool operator==(const CameraModel& other) const;
     };
 }

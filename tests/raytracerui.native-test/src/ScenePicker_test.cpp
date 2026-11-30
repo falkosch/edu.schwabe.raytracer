@@ -28,12 +28,12 @@ namespace raytracerui::test
             scene.name = "picking";
             LightModel point;
             point.name = "point";
-            point.position = {0.6f, 0.4f, 0.f};
+            point.position = Float3(0.6f, 0.4f, 0.f);
             scene.lights.push_back(point);
             LightModel sphere;
             sphere.name = "sphere";
             sphere.type = LightType::Sphere;
-            sphere.position = {-0.6f, 0.4f, 0.f};
+            sphere.position = Float3(-0.6f, 0.4f, 0.f);
             sphere.radius = 0.15f;
             scene.lights.push_back(sphere);
             LightModel sun;
@@ -42,8 +42,8 @@ namespace raytracerui::test
             scene.lights.push_back(sun);
             ObjectModel ball;
             ball.name = "ball";
-            ball.placement.scale = {0.3f, 0.3f, 0.3f};
-            ball.placement.translation = {0.f, -0.3f, 0.f};
+            ball.placement.scale = Float3(0.3f, 0.3f, 0.3f);
+            ball.placement.translation = Float3(0.f, -0.3f, 0.f);
             scene.objects.push_back(ball);
             return scene;
         }
@@ -111,7 +111,7 @@ namespace raytracerui::test
             }
 
             // Where the point of the world shows in the window
-            Float2 windowOf(const Vector3& point) const
+            Float2 windowOf(const Float3& point) const
             {
                 return *projection().toWindow(Float4(point[0], point[1], point[2], 1.f));
             }
@@ -138,9 +138,9 @@ namespace raytracerui::test
         {
             enterDataDirectory();
             const PickingFixture fixture;
-            const auto ball = fixture.windowOf({0.f, -0.3f, 0.f});
-            const auto sphereLight = fixture.windowOf({-0.6f, 0.4f, 0.f});
-            const auto pointLight = fixture.windowOf({0.6f, 0.4f, 0.f});
+            const auto ball = fixture.windowOf(Float3(0.f, -0.3f, 0.f));
+            const auto sphereLight = fixture.windowOf(Float3(-0.6f, 0.4f, 0.f));
+            const auto pointLight = fixture.windowOf(Float3(0.6f, 0.4f, 0.f));
             const auto corner = Float2(5.f, 5.f);
 
             Assert::IsTrue(fixture.pick(ball, InteractionMode::Object) == Ball, L"Object mode: the ball", LINE_INFO());
@@ -173,7 +173,7 @@ namespace raytracerui::test
         {
             enterDataDirectory();
             const PickingFixture fixture;
-            const auto pointLight = fixture.windowOf({0.6f, 0.4f, 0.f});
+            const auto pointLight = fixture.windowOf(Float3(0.6f, 0.4f, 0.f));
             const auto beside = [&](const Float offset) { return pointLight + Float2(offset, 0.f); };
             Assert::IsTrue(fixture.pick(beside(9.f), InteractionMode::Light) == PointLight, L"within the box",
                            LINE_INFO());
@@ -189,8 +189,8 @@ namespace raytracerui::test
         {
             enterDataDirectory();
             PickingFixture fixture;
-            const auto ball = fixture.windowOf({0.f, -0.3f, 0.f});
-            const auto pointLight = fixture.windowOf({0.6f, 0.4f, 0.f});
+            const auto ball = fixture.windowOf(Float3(0.f, -0.3f, 0.f));
+            const auto pointLight = fixture.windowOf(Float3(0.6f, 0.4f, 0.f));
 
             fixture.session.selection = {SelectionKind::Object, 0};
             fixture.session.duplicateSelection();

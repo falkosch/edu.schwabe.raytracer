@@ -26,13 +26,13 @@ namespace raytracerui::test
             SceneModel scene;
             scene.name = "overlay";
             LightModel point;
-            point.position = {0.6f, 0.4f, 0.f};
+            point.position = Float3(0.6f, 0.4f, 0.f);
             scene.lights.push_back(point);
             LightModel sun;
             sun.type = LightType::Directional;
             scene.lights.push_back(sun);
             ObjectModel ball;
-            ball.placement.scale = {0.3f, 0.3f, 0.3f};
+            ball.placement.scale = Float3(0.3f, 0.3f, 0.3f);
             scene.objects.push_back(ball);
             ObjectModel floor;
             floor.form.kind = FormKind::Plane;
@@ -144,7 +144,7 @@ namespace raytracerui::test
                 for (auto column = 0; column < 50; ++column)
                 {
                     ObjectModel small;
-                    small.placement.scale = {0.01f, 0.01f, 0.01f};
+                    small.placement.scale = Float3(0.01f, 0.01f, 0.01f);
                     small.placement.translation = {-1.f + 0.04f * static_cast<Float>(column),
                                                    -0.8f + 0.04f * static_cast<Float>(row), 0.f};
                     objects.push_back(small);
@@ -183,7 +183,7 @@ namespace raytracerui::test
                                LINE_INFO());
             }
             LightModel behind;
-            behind.position = {0.f, 0.f, 5.f};
+            behind.position = Float3(0.f, 0.f, 5.f);
             Assert::IsFalse(lightBox(behind, {}, projection).has_value(), L"behind the camera", LINE_INFO());
         }
     };

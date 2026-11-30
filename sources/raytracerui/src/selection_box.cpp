@@ -5,9 +5,9 @@ namespace raytracerui
 {
     namespace
     {
-        Float4 toPoint(const scenemodel::Vector3& values)
+        Float4 toPoint(const Float3& values)
         {
-            return Float4(values[0], values[1], values[2], One<Float>());
+            return convert<Float4>(values, One<Float>());
         }
     }
 

@@ -1,7 +1,11 @@
 project("scenemodel.native-test" LANGUAGES CXX VERSION 1.0.0)
 
 set(SOURCES
+        src/scenemodel/CameraModel_test.cpp
+        src/scenemodel/Color_test.cpp
+        src/scenemodel/LightModel_test.cpp
         src/scenemodel/MaterialModel_test.cpp
+        src/scenemodel/PlacementModel_test.cpp
         src/scenemodel/SceneCompiler_test.cpp
         src/scenemodel/camera_compilation_test.cpp
         src/scenemodel/color_conversion_test.cpp

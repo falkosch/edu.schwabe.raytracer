@@ -4,7 +4,7 @@ namespace scenemodel::test
 {
     namespace
     {
-        void assertNear(const Vector3& expected, const Vector3& actual, const Float tolerance, const wchar_t* message)
+        void assertNear(const Float3& expected, const Float3& actual, const Float tolerance, const wchar_t* message)
         {
             for (auto index = Zero<ASizeT>(); index < 3; ++index)
             {
@@ -19,35 +19,35 @@ namespace scenemodel::test
         :
         TEST_METHOD(srgbTransferRoundTrips)
         {
-            const Vector3 encoded{0.f, 0.5f, 1.f};
+            const Float3 encoded{0.f, 0.5f, 1.f};
             assertNear(encoded, linearToSRGB(srgbToLinear(encoded)), 1e-5f, L"round trip");
             // the middle grey of the display is about 21.4 % linear
             Assert::AreEqual(0.2140f, srgbToLinear(encoded)[1], 1e-3f, L"0.5 decoded", LINE_INFO());
-            Assert::AreEqual(-srgbToLinear({0.5f, 0.f, 0.f})[0], srgbToLinear({-0.5f, 0.f, 0.f})[0], 1e-7f,
+            Assert::AreEqual(-srgbToLinear(Float3(0.5f, 0.f, 0.f))[0], srgbToLinear(Float3(-0.5f, 0.f, 0.f))[0], 1e-7f,
                              L"mirrored for negative values", LINE_INFO());
         }
 
         TEST_METHOD(hsvRoundTripsAndKnowsThePrimaries)
         {
-            assertNear({1.f, 0.f, 0.f}, hsvToRGB({0.f, 1.f, 1.f}), 1e-6f, L"red");
-            assertNear({0.f, 1.f, 0.f}, hsvToRGB({120.f, 1.f, 1.f}), 1e-6f, L"green");
-            assertNear({0.f, 0.f, 1.f}, hsvToRGB({240.f, 1.f, 1.f}), 1e-6f, L"blue");
-            assertNear({1.f, 0.f, 0.f}, hsvToRGB({360.f, 1.f, 1.f}), 1e-6f, L"hue wraps");
-            const Vector3 rgb{0.2f, 0.7f, 0.4f};
+            assertNear(Float3(1.f, 0.f, 0.f), hsvToRGB(Float3(0.f, 1.f, 1.f)), 1e-6f, L"red");
+            assertNear(Float3(0.f, 1.f, 0.f), hsvToRGB(Float3(120.f, 1.f, 1.f)), 1e-6f, L"green");
+            assertNear(Float3(0.f, 0.f, 1.f), hsvToRGB(Float3(240.f, 1.f, 1.f)), 1e-6f, L"blue");
+            assertNear(Float3(1.f, 0.f, 0.f), hsvToRGB(Float3(360.f, 1.f, 1.f)), 1e-6f, L"hue wraps");
+            const Float3 rgb{0.2f, 0.7f, 0.4f};
             assertNear(rgb, hsvToRGB(rgbToHSV(rgb)), 1e-5f, L"round trip");
         }
 
         TEST_METHOD(whiteHasLuminanceOneAndTheChromaticityOfD65)
         {
-            Assert::AreEqual(1.f, luminance({1.f, 1.f, 1.f}), 1e-5f, L"luminance", LINE_INFO());
-            const auto xyY = xyzToXyY(linearSRGBToXYZ({1.f, 1.f, 1.f}));
+            Assert::AreEqual(1.f, luminance(Float3(1.f, 1.f, 1.f)), 1e-5f, L"luminance", LINE_INFO());
+            const auto xyY = xyzToXyY(linearSRGBToXYZ(Float3(1.f, 1.f, 1.f)));
             Assert::AreEqual(0.3127f, xyY[0], 1e-3f, L"x", LINE_INFO());
             Assert::AreEqual(0.3290f, xyY[1], 1e-3f, L"y", LINE_INFO());
         }
 
         TEST_METHOD(xyzAndXyYRoundTrip)
         {
-            const Vector3 rgb{0.3f, 0.6f, 0.1f};
+            const Float3 rgb{0.3f, 0.6f, 0.1f};
             assertNear(rgb, xyzToLinearSRGB(linearSRGBToXYZ(rgb)), 1e-4f, L"linear sRGB through XYZ");
             const auto xyz = linearSRGBToXYZ(rgb);
             assertNear(xyz, xyYToXYZ(xyzToXyY(xyz)), 1e-5f, L"XYZ through xyY");
@@ -82,7 +82,7 @@ namespace scenemodel::test
 
         TEST_METHOD(convertColorKeepsTheColour)
         {
-            const Color picked{ColorSpace::SRGB, {1.f, 0.5f, 0.25f}};
+            const Color picked{ColorSpace::SRGB, Float3(1.f, 0.5f, 0.25f)};
             const auto linear = toLinearSRGB(picked);
             for (const auto space : {ColorSpace::LinearSRGB, ColorSpace::XYZ, ColorSpace::XyY, ColorSpace::HSV})
             {

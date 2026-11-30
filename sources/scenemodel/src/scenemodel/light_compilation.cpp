@@ -12,29 +12,25 @@ namespace scenemodel
         static_assert(LightModel::AllFaces == raytracer::LightInfo::AllFaces);
         static_assert(LightModel::faceBit(1, false) == raytracer::LightInfo::faceBit(1, false));
 
-        Float4 toFloat4(const Vector3& values)
+        // The point at the position: w is 1
+        Float4 position(const Float3& values)
         {
-            return Float4(values[0], values[1], values[2], Zero<Float>());
-        }
-
-        Float4 position(const Vector3& values)
-        {
-            return Float4(values[0], values[1], values[2], One<Float>());
+            return convert<Float4>(values, One<Float>());
         }
     }
 
-    Vector3 unitLuminanceColor(const Color& color)
+    Float3 unitLuminanceColor(const Color& color)
     {
         const auto rgb = toLinearSRGB(color);
         const auto y = luminance(rgb);
         if (!(y > Zero<Float>()))
         {
-            return {Zero<Float>(), Zero<Float>(), Zero<Float>()};
+            return Zero<Float3>();
         }
-        return {rgb[0] / y, rgb[1] / y, rgb[2] / y};
+        return rgb / y;
     }
 
-    Float emittingArea(const Vector3& size, const UInt_32 emittingFaces)
+    Float emittingArea(const Float3& size, const UInt_32 emittingFaces)
     {
         auto area = Zero<Float>();
         for (auto axis = Zero<ASizeT>(); axis < 3; ++axis)
@@ -70,7 +66,7 @@ namespace scenemodel
         switch (light.color.space)
         {
         case ColorSpace::Blackbody:
-            info = raytracer::LightInfo::blackbody(std::clamp(light.color.values[0], MinKelvin, MaxKelvin), emitted);
+            info = raytracer::LightInfo::blackbody(std::clamp(x(light.color.values), MinKelvin, MaxKelvin), emitted);
             break;
         case ColorSpace::D65:
             info = raytracer::LightInfo::d65(emitted);
@@ -79,7 +75,7 @@ namespace scenemodel
             info = raytracer::LightInfo::illuminantA(emitted);
             break;
         default:
-            info.emittance = raytracer::RGBS(toFloat4(unitLuminanceColor(light.color)) * Float4(emitted));
+            info.emittance = raytracer::RGBS(convert<Float4>(unitLuminanceColor(light.color)) * Float4(emitted));
             break;
         }
 
@@ -94,24 +90,22 @@ namespace scenemodel
             break;
         case LightType::Box:
             info.position = position(light.position);
-            info.halfExtents = Float4(
-                std::max(light.size[0], Zero<Float>()) * Half<Float>(),
-                std::max(light.size[1], Zero<Float>()) * Half<Float>(),
-                std::max(light.size[2], Zero<Float>()) * Half<Float>(), Zero<Float>()
-            );
+            info.halfExtents = convert<Float4>(max(light.size, Zero<Float3>()) * Half<Float3>());
             // the rotation in the order ObjectGeometry applies it to the light's glowing box
             info.orientation = rotate(
                 rotate(
-                    rotate(Identity<MFloat4x4>(), light.rotation[2], OneZ<Float4>()), light.rotation[1], OneY<Float4>()
+                    rotate(Identity<MFloat4x4>(), z(light.rotation), OneZ<Float4>()), y(light.rotation),
+                    OneY<Float4>()
                 ),
-                light.rotation[0], OneX<Float4>()
+                x(light.rotation), OneX<Float4>()
             );
             info.emittingFaces = light.emittingFaces & LightModel::AllFaces;
             break;
         case LightType::Directional:
             {
-                const auto direction = toFloat4(light.direction);
-                info.direction = anyTrue3(direction != Zero<Float4>()) ? normalize3(direction) : OneY<Float4>();
+                info.direction = anyTrue3(light.direction != Zero<Float3>())
+                                     ? convert<Float4>(normalize(light.direction))
+                                     : OneY<Float4>();
                 info.angularRadius = std::max(light.angularRadius, Zero<Float>()) * Pi<Float>() / Float{180.f};
                 break;
             }
@@ -121,7 +115,7 @@ namespace scenemodel
 
     Float4 emitterRadiance(const LightModel& light)
     {
-        const auto color = toFloat4(unitLuminanceColor(light.color));
+        const auto color = convert<Float4>(unitLuminanceColor(light.color));
         switch (light.type)
         {
         case LightType::Sphere:
@@ -138,6 +132,6 @@ namespace scenemodel
 
     Float4 ambientRadiance(const AmbientLightModel& ambient)
     {
-        return toFloat4(unitLuminanceColor(ambient.color)) * Float4(std::max(ambient.brightness, Zero<Float>()));
+        return convert<Float4>(unitLuminanceColor(ambient.color)) * Float4(std::max(ambient.brightness, Zero<Float>()));
     }
 }

@@ -26,9 +26,11 @@
 #include "vectorization/v_f64_2.h"
 #include "vectorization/v_f64_4.h"
 
+#include "vectorization/v_f32_3.h"
 #include "vectorization/v_f32_4.h"
 #include "vectorization/v_f32_8.h"
 
+#include "vectorization/v_f32_3x8.h"
 #include "vectorization/v_f32_4x4.h"
 
 #include "vectorization/m_f32_4x4.h"

@@ -11,38 +11,38 @@ namespace scenemodel
     inline constexpr Float MaxKelvin = 40000.f;
 
     // The sRGB transfer function (IEC 61966-2-1) per channel, mirrored for negative values
-    Vector3 srgbToLinear(const Vector3& encoded);
-    Vector3 linearToSRGB(const Vector3& linear);
+    Float3 srgbToLinear(const Float3& encoded);
+    Float3 linearToSRGB(const Float3& linear);
 
     // Hue in degrees, saturation and value of RGB values, and back
-    Vector3 hsvToRGB(const Vector3& hsv);
-    Vector3 rgbToHSV(const Vector3& rgb);
+    Float3 hsvToRGB(const Float3& hsv);
+    Float3 rgbToHSV(const Float3& rgb);
 
     // Linear sRGB (Rec. 709 primaries, D65 white) and CIE XYZ, by the raytracer's matrices (color/primaries.h)
-    Vector3 linearSRGBToXYZ(const Vector3& rgb);
-    Vector3 xyzToLinearSRGB(const Vector3& xyz);
+    Float3 linearSRGBToXYZ(const Float3& rgb);
+    Float3 xyzToLinearSRGB(const Float3& xyz);
 
     // CIE XYZ and xyY (chromaticity, luminance); black has the chromaticity of D65
-    Vector3 xyzToXyY(const Vector3& xyz);
-    Vector3 xyYToXYZ(const Vector3& xyY);
+    Float3 xyzToXyY(const Float3& xyz);
+    Float3 xyYToXYZ(const Float3& xyY);
 
     // Blackbody, D65 or IlluminantA: colours of a spectrum rather than of values
     bool isSpectral(ColorSpace space);
 
     // The XYZ of a spectral space's spectrum at luminance 1 (Blackbody at the temperature, clamped to MinKelvin to
     // MaxKelvin), integrated over the visible range against the CIE 1931 colour matching functions
-    Vector3 illuminantXYZ(ColorSpace space, Float kelvin);
+    Float3 illuminantXYZ(ColorSpace space, Float kelvin);
 
     // The temperature of the blackbody whose chromaticity is nearest to the colour's (in CIE 1960 uv), MinKelvin to
     // MaxKelvin
-    Float correlatedColorTemperature(const Vector3& xyz);
+    Float correlatedColorTemperature(const Float3& xyz);
 
     // The luminance (Y) of linear sRGB values
-    Float luminance(const Vector3& linearSRGB);
+    Float luminance(const Float3& linearSRGB);
 
     // The colour's XYZ and linear sRGB: a spectral colour at luminance 1
-    Vector3 toXYZ(const Color& color);
-    Vector3 toLinearSRGB(const Color& color);
+    Float3 toXYZ(const Color& color);
+    Float3 toLinearSRGB(const Color& color);
 
     // The colour picked in another space: the same colour where the space can show it (Blackbody: the correlated
     // temperature; D65 and IlluminantA: their own colour), at luminance 1 when coming from a spectral space

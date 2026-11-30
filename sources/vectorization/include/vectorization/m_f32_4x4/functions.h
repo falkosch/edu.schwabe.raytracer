@@ -2,6 +2,8 @@
 
 #include "type.h"
 
+#include "vectorization/v_f32_3/type.h"
+
 namespace vectorization {
 
   m_f32_4x4 inverse(const m_f32_4x4 &invertible) noexcept;
@@ -16,6 +18,14 @@ namespace vectorization {
   m_f32_4x4 rotate(
       const m_f32_4x4 &matrix, m_f32_4x4::ValueType angleInDegree, const m_f32_4x4::RowVectorType &rotationAxis
   ) noexcept;
+
+  // The same transformations by three-component vectors
+  m_f32_4x4 translate(const m_f32_4x4 &matrix, const v_f32_3 &translation) noexcept;
+
+  m_f32_4x4 scale(const m_f32_4x4 &matrix, const v_f32_3 &scale) noexcept;
+
+  m_f32_4x4
+  rotate(const m_f32_4x4 &matrix, m_f32_4x4::ValueType angleInDegree, const v_f32_3 &rotationAxis) noexcept;
 
   m_f32_4x4::RowVectorType unproject(
       const m_f32_4x4::RowVectorType &screenPosition, const m_f32_4x4 &inverseViewProjectionMatrix,

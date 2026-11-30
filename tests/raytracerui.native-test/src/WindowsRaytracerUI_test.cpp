@@ -23,11 +23,11 @@ namespace raytracerui::test
             SceneModel scene;
             scene.name = "ball";
             LightModel key;
-            key.position = {0.f, 2.f, 0.f};
+            key.position = Float3(0.f, 2.f, 0.f);
             scene.lights.push_back(key);
             ObjectModel ball;
             ball.name = "ball";
-            ball.placement.scale = {0.5f, 0.5f, 0.5f};
+            ball.placement.scale = Float3(0.5f, 0.5f, 0.5f);
             scene.objects.push_back(ball);
             return scene;
         }

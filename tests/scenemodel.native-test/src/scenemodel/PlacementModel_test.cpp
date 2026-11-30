@@ -1,0 +1,101 @@
+#include "scenemodel_tests.h"
+
+namespace scenemodel::test
+{
+    // Every member counts in ==, and every component of the vectors
+    TEST_CLASS (PlacementModelTest)
+    {
+        public
+        :
+        static PlacementModel given()
+        {
+            return PlacementModel{
+                Float3(1.f, 2.f, 3.f), Float3(10.f, 20.f, 30.f), Float3(4.f, 5.f, 6.f), Anchor::Center
+            };
+        }
+
+        TEST_METHOD(equalsItsCopy)
+        {
+            const auto copy = given();
+            Assert::IsTrue(copy == given(), L"equal", LINE_INFO());
+            Assert::IsFalse(copy != given(), L"not unequal", LINE_INFO());
+            Assert::IsTrue(PlacementModel{} == PlacementModel{}, L"defaults", LINE_INFO());
+        }
+
+        TEST_METHOD(differsByScale)
+        {
+            {
+                auto changed = given();
+                changed.scale[0] += 1.f;
+                Assert::IsFalse(changed == given(), L"changed.scale[0] += 1.f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.scale[0] += 1.f;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.scale[1] += 1.f;
+                Assert::IsFalse(changed == given(), L"changed.scale[1] += 1.f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.scale[1] += 1.f;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.scale[2] += 1.f;
+                Assert::IsFalse(changed == given(), L"changed.scale[2] += 1.f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.scale[2] += 1.f;", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(differsByRotation)
+        {
+            {
+                auto changed = given();
+                changed.rotation[0] += 1.f;
+                Assert::IsFalse(changed == given(), L"changed.rotation[0] += 1.f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.rotation[0] += 1.f;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.rotation[1] += 1.f;
+                Assert::IsFalse(changed == given(), L"changed.rotation[1] += 1.f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.rotation[1] += 1.f;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.rotation[2] += 1.f;
+                Assert::IsFalse(changed == given(), L"changed.rotation[2] += 1.f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.rotation[2] += 1.f;", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(differsByTranslation)
+        {
+            {
+                auto changed = given();
+                changed.translation[0] += 1.f;
+                Assert::IsFalse(changed == given(), L"changed.translation[0] += 1.f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.translation[0] += 1.f;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.translation[1] += 1.f;
+                Assert::IsFalse(changed == given(), L"changed.translation[1] += 1.f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.translation[1] += 1.f;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.translation[2] += 1.f;
+                Assert::IsFalse(changed == given(), L"changed.translation[2] += 1.f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.translation[2] += 1.f;", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(differsByAnchor)
+        {
+            {
+                auto changed = given();
+                changed.anchor = Anchor::Bottom;
+                Assert::IsFalse(changed == given(), L"changed.anchor = Anchor::Bottom;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.anchor = Anchor::Bottom;", LINE_INFO());
+            }
+        }
+    };
+}

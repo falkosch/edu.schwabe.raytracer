@@ -1,6 +1,7 @@
 #include "vectorization/v_f32_4x4.h"
 
 #include "vectorization/v_f32_4/swizzles.h"
+#include "vectorization/v_f32_4x4/functions.h"
 
 namespace vectorization {
   v_f32_4x4::v_f32_4x4() noexcept = default;
@@ -27,8 +28,21 @@ namespace vectorization {
     soaW = yyww(pairZWZW);
   }
 
+  v_f32_4x4::v_f32_4x4(const AOSVectorType *const vectors) noexcept {
+    // the vectors as soa vectors, transposed: lane i of the soa vectors is vectors[i]
+    *this = transpose(v_f32_4x4(vectors[0], vectors[1], vectors[2], vectors[3]));
+  }
+
   v_f32_4x4::v_f32_4x4(const ValueType *const values) noexcept
       : soaX(values + VectorIndices::X * SIZE_SOA), soaY(values + VectorIndices::Y * SIZE_SOA),
         soaZ(values + VectorIndices::Z * SIZE_SOA), soaW(values + VectorIndices::W * SIZE_SOA) {
+  }
+
+  void store(const v_f32_4x4 &src, v_f32_4x4::AOSVectorType *const dst) noexcept {
+    const auto vectors = transpose(src);
+    dst[0] = vectors.soaX;
+    dst[1] = vectors.soaY;
+    dst[2] = vectors.soaZ;
+    dst[3] = vectors.soaW;
   }
 }

@@ -26,7 +26,7 @@ namespace raytracer {
 
     Int simplex(const Int3 &ijk, Int B) const;
 
-    Float K(Int a, const Float3 &ijk, const Float3 &uvw, Float3 &A) const;
+    Float K(Int a, const Float4 &ijk, const Float4 &uvw, Float4 &A) const;
 
     Int shuffle(const Int3 &ijk) const;
   };
