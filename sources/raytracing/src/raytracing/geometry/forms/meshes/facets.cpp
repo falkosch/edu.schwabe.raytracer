@@ -3,7 +3,6 @@
 
 #include "raytracing/geometry/forms/meshes/MeshGeometryNode.h"
 
-#include <omp.h>
 
 namespace raytracer
 {
@@ -53,8 +52,8 @@ namespace raytracer
         planeNormals.resize(facetsCount);
         facetEdges.resize(facetsCount);
 
-        auto numThreads = omp_get_max_threads();
-        std::vector<std::vector<Float4>> threadNormals(numThreads, std::vector<Float4>(vertexCount, Zero<Float4>()));
+        // each facet's weighted normal at its three vertices
+        std::vector<FacetNormals> weightedNormals(facetsCount);
 
 #pragma omp parallel for
         for (auto i = int{0}; i < static_cast<int>(facets.size()); i++)
@@ -85,26 +84,19 @@ namespace raytracer
             auto l0 = length3v(edge1);
             auto l1 = length3v(facet.v1 - facet.v2);
             auto l2 = length3v(edge2);
-            const FacetNormals normalsWeighted{flatNormal / (l0 * l2), flatNormal / (l1 * l0), flatNormal / (l2 * l1)};
-
-            auto& localNormals = threadNormals[omp_get_thread_num()];
-            auto& indices = facetIndices[index];
-            localNormals[x(indices)] += normalsWeighted.v0;
-            localNormals[y(indices)] += normalsWeighted.v1;
-            localNormals[z(indices)] += normalsWeighted.v2;
+            weightedNormals[index] =
+                FacetNormals{flatNormal / (l0 * l2), flatNormal / (l1 * l0), flatNormal / (l2 * l1)};
         }
 
-        // merge per-thread normal buffers
-#pragma omp parallel for
-        for (auto i = int{0}; i < static_cast<int>(vertexCount); i++)
+        // The vertices' sums in the facets' order, on one thread: sums per thread would add in an order that changes
+        // with the number of threads, and the normals (and with them the image) in their last bits
+        std::fill(vertexNormals.begin(), vertexNormals.end(), Zero<Float4>());
+        for (auto index = Zero<ASizeT>(); index < facetsCount; ++index)
         {
-            auto index = static_cast<ASizeT>(i);
-            auto accumulated = Zero<Float4>();
-            for (auto t = 0; t < numThreads; t++)
-            {
-                accumulated += threadNormals[t][index];
-            }
-            vertexNormals[index] = accumulated;
+            auto& indices = facetIndices[index];
+            vertexNormals[x(indices)] += weightedNormals[index].v0;
+            vertexNormals[y(indices)] += weightedNormals[index].v1;
+            vertexNormals[z(indices)] += weightedNormals[index].v2;
         }
 
         // normalize vertex-normals; a vertex of no facet keeps a zero normal, and so does one whose facet normals cancel
