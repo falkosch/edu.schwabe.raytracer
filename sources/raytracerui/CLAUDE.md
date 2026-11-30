@@ -87,8 +87,14 @@ follows it). Scenes are scene files unless they are generated: write new ones as
 any scene as one).
 
 - `cornell-box` (`scenes/cornell-box.json`) -- default; Cornell box lit by a warm white box light set into the ceiling
-  (bottom face only) and its interreflection (diffuse rays; without them the shadows and the ceiling are black), with
-  a mirror and a rough mirror sphere, a noise-textured box and a glass teapot
+  (bottom face only), the glowing front wall of Goral et al. 1984 and their interreflection (diffuse rays), with a
+  mirror and a rough mirror sphere, a noise-textured box and a glass teapot; ceiling and back wall reflect 0.84, the
+  floor 0.54 (the side walls fully saturated red and green). Open towards the camera, which looks through the front
+  wall of a white paper enclosure (6 high, top and bottom wings of reflectance 0.8 reaching to the box): a box light
+  glowing white from its inner face (it reflects nothing, as every light's glowing box). Both lights 0.8 stops below
+  their own tuning (the ceiling light's alone, Goral's emission 1.27 as the radiance), so that together they light
+  the box as brightly as the front wall alone. The start camera sees through the wall from inside its thickness, back
+  faces culled
 - `procedural` (`proceduralScene`, code) -- parametric grid of 343 point lights and 8000 marble spheres and boxes
 - `forms` (`scenes/forms.json`) -- every form type with the checker texture: analytic and mesh sphere, ellipsoid,
   boxes, planes, low-poly mesh; each object (but the planes) in a pair with a twin on its right whose diffuse color is
@@ -116,7 +122,8 @@ distance; the Forms and Meshes scenes' key and fill are directional lights (no f
 the hits of diffuse rays the further bounces), at Ward's fixed point: the brightness where a Whitted render and the
 default render of the scene agree in mean display-linear luminance (2026-11-29: Cornell box 0.066, Forms 0.044,
 Lighting 0.027, Shading 0.058, Materials 0.065, Showcase 0.027, Procedural 0.0012, Meshes 0.0093; the ray counters
-stayed the same). The explorer edits it, Save keeps it.
+stayed the same; 2026-11-30 the Cornell box 0.063 with Goral's enclosure, light and reflectances, the means within
+0.15 %). The explorer edits it, Save keeps it.
 
 ## Command line
 

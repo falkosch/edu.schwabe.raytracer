@@ -198,31 +198,31 @@ Normal logs right after start:
 [0.000] - INFO Main : Working directory: D:\edu.schwabe.raytracer\data
 [0.000] - INFO Main : Scene: Cornell Box
 [0.003] - INFO Mesh : Loaded 36961 bytes from file meshes/teapot.off
-[0.019] - INFO KDTree : Built KD-tree for 1452 nodes in 39234146 cycles
-[0.019] - INFO Mesh : loaded meshes/teapot.off: 726 vertices, 1452 faces
-[0.019] - INFO Scene : Building culling tree for scene with 10 finite scene objects
-[0.019] - INFO KDTree : Built KD-tree for 10 nodes in 3975 cycles
-[0.019] - INFO Scene : Tree depth=1 nodes=1
-[0.019] - INFO Scene : done
-[0.023] - INFO UI : Resizing output to 512x512
-[0.025] - INFO Raytracer : Raytrace 1 (512x512):
-[0.361] - INFO Raytracer : Irradiance cache: 9229 records
-[0.778] - INFO Raytracer : Duration: 0.753196s
-[0.779] - INFO UI : primaryRays 262144/0
-[0.779] - INFO UI : secondaryRays 4628115/823018
-[0.779] - INFO UI : shadowRays 5271098/5091371
-[0.779] - INFO UI : objectShadowRays 5951330/5244898
-[0.779] - INFO UI : kdTree nodesVisited=17865567 rootOverlapMisses=8946509
-[0.780] - INFO UI : Saving ray-traced image ...
-[0.800] - INFO UI : ray-traced.png saved: 1
+[0.018] - INFO KDTree : Built KD-tree for 1452 nodes in 36252551 cycles
+[0.018] - INFO Mesh : loaded meshes/teapot.off: 726 vertices, 1452 faces
+[0.018] - INFO Scene : Building culling tree for scene with 13 finite scene objects
+[0.018] - INFO KDTree : Built KD-tree for 13 nodes in 2620 cycles
+[0.018] - INFO Scene : Tree depth=1 nodes=1
+[0.018] - INFO Scene : done
+[0.024] - INFO UI : Resizing output to 512x512
+[0.027] - INFO Raytracer : Raytrace 1 (512x512):
+[0.622] - INFO Raytracer : Irradiance cache: 9146 records
+[1.353] - INFO Raytracer : Duration: 1.326202s
+[1.353] - INFO UI : primaryRays 262144/0
+[1.353] - INFO UI : secondaryRays 4386228/453615
+[1.353] - INFO UI : shadowRays 12154801/11072451
+[1.353] - INFO UI : objectShadowRays 13516718/12046176
+[1.353] - INFO UI : kdTree nodesVisited=26034803 rootOverlapMisses=14550641
+[1.355] - INFO UI : Saving ray-traced image ...
+[1.376] - INFO UI : ray-traced.png saved: 1
 ```
 
 The ray counters and the number of irradiance records are deterministic for a build (glossy reflections, diffuse rays
 and area lights sample by integer hashes of the pixel and sub-sample; the records come level by level); timings vary.
 The diffuse rays (256 per irradiance record, up to 16 per hit where the records don't cover it fully, one bounce) make
-up most of the secondary rays, the ceiling's box light (up to 16 shadow rays per hit, fewer at the hits of diffuse
-rays) most of the shadow rays. The duration includes the records (until the `Irradiance cache` line) and the preview's
-denoising.
+up most of the secondary rays, the two box lights (the ceiling's and the front wall's, up to 16 shadow rays per hit
+each, fewer at the hits of diffuse rays) most of the shadow rays. The duration includes the records (until the
+`Irradiance cache` line) and the preview's denoising.
 
 Baseline numbers incorporate: CMake Unity compilation, LTCG, FMA3 intrinsics, BruteForceSAH default balancer,
 sweep-based SAH partitioning, RGBS color type, precompiled headers.
@@ -238,6 +238,13 @@ change. No other scenes, resolutions or options for these checks:
 cd data
 ../build-release/sources/raytracerui/raytracerui.exe --scene=<id> --exit-after-render
 ```
+
+A change to an algorithm or another improvement (sampling, shading, traversal, scheduling, performance) gets a quick,
+rough check of four things with these renders, against the state before: the render time (the `Duration` lines), the
+metrics (ray and KD-tree counters, irradiance records), the CPU load (how busy the cores are during the render, e.g.
+the process's CPU time over the wall time) and the render result. No sweep over configurations, scenes, object types or
+shading variants; changes that don't touch the rendering itself (a new scene, an output format) don't need it. A
+backlog item may ask for more (e.g. `.backlog/rendering-image-tiles.md`).
 
 - The app renders the scene once at the fast-preview size (512x512 in release) without showing its window, saves
   `data/ray-traced.png`, logs the ray counters and exits. Read the PNG to judge it; compare `data/raytracer.log` with

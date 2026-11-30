@@ -1,19 +1,29 @@
 {
   "$schema": "scene.schema.json",
   "name": "Cornell Box",
-  "description": "Cornell box lit by a warm white box light set into the ceiling and its interreflection (diffuse rays; without them the shadows and the ceiling are black), with a mirror and a rough mirror sphere, a noise-textured box and a glass teapot",
+  "description": "Cornell box lit by a warm white box light set into the ceiling and, as by Goral et al. 1984, the front wall of the white paper enclosure the camera looks through, glowing towards the box (the enclosure's top and bottom wings reach to the box); and their interreflection (diffuse rays), with a mirror and a rough mirror sphere, a noise-textured box and a glass teapot",
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.066},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.063},
   "lights": [
     {
       "name": "ceiling light",
-      "description": "Set into the ceiling, glowing from its bottom face in warm white (about 4000 K): the light the camera sees is nearly white, the floor below gets an irradiance of about 0.47",
+      "description": "Set into the ceiling, glowing from its bottom face in warm white (about 4000 K): the light the camera sees is nearly white, the floor below gets an irradiance of about 0.27",
       "type": "box",
       "position": [0, 0.994, 0],
       "size": [0.5, 0.01, 0.4],
       "faces": ["-y"],
       "color": {"linear-srgb": [1.406, 0.927, 0.532]},
-      "brightness": 0.1500542
+      "brightness": 0.086183
+    },
+    {
+      "name": "front wall, white paper",
+      "description": "Goral et al. 1984's light: the front wall of the white paper enclosure the camera looks through, glowing evenly towards the box (white, 6 high for the 2 of the box; their emission 1.27 as the radiance, 0.8 stops down with the ceiling light, to 0.73), at the start camera: the camera's rays leave it through back faces, which are culled",
+      "type": "box",
+      "position": [0, 0, 3.2],
+      "size": [2, 6, 0.002],
+      "faces": ["-z"],
+      "color": {"linear-srgb": [1, 1, 1]},
+      "brightness": 0.696571
     }
   ],
   "objects": [
@@ -21,19 +31,19 @@
       "name": "ceiling, white",
       "form": "box",
       "placement": {"scale": [1, 0.001, 1], "translation": [0, 1, 0]},
-      "material": {"type": "matte", "color": {"linear-srgb": [1, 1, 1]}}
+      "material": {"type": "matte", "color": {"linear-srgb": [0.84, 0.84, 0.84]}}
     },
     {
-      "name": "floor, white",
+      "name": "floor, grey",
       "form": "box",
       "placement": {"scale": [1, 0.001, 1], "translation": [0, -1, 0]},
-      "material": {"type": "matte", "color": {"linear-srgb": [1, 1, 1]}}
+      "material": {"type": "matte", "color": {"linear-srgb": [0.54, 0.54, 0.54]}}
     },
     {
       "name": "back wall, white",
       "form": "box",
       "placement": {"scale": [1, 1, 0.001], "translation": [0, 0, -1]},
-      "material": {"type": "matte", "color": {"linear-srgb": [1, 1, 1]}}
+      "material": {"type": "matte", "color": {"linear-srgb": [0.84, 0.84, 0.84]}}
     },
     {
       "name": "right wall, green",
@@ -46,6 +56,20 @@
       "form": "box",
       "placement": {"scale": [0.001, 1, 1], "translation": [-1, 0, 0]},
       "material": {"type": "matte", "color": {"linear-srgb": [1, 0, 0]}}
+    },
+    {
+      "name": "top wing, white paper",
+      "description": "The enclosure's top, from the front wall to the box's open side",
+      "form": "box",
+      "placement": {"scale": [1, 0.001, 1.1], "translation": [0, 3, 2.1]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "bottom wing, white paper",
+      "description": "The enclosure's bottom, from the front wall to the box's open side",
+      "form": "box",
+      "placement": {"scale": [1, 0.001, 1.1], "translation": [0, -3, 2.1]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
     },
     {
       "name": "mirror sphere",

@@ -11,7 +11,7 @@ under Creative Commons CC-BY-NC-SA.
 
 | ![Showcase](./docs/screenshots/showcase.png)                                                                                          | ![Cornell box](./docs/screenshots/cornell-box.png)                                                                                           |
 |---------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------|
-| **Showcase**: an amber glass dragon, a gold bunny, a chrome sphere on a marble pedestal and a diamond on black lacquer, lit by two softboxes | **Cornell box**: lit only by the box light in the ceiling and the light the walls throw back; mirror and rough mirror spheres, a glass teapot |
+| **Showcase**: an amber glass dragon, a gold bunny, a chrome sphere on a marble pedestal and a diamond on black lacquer, lit by two softboxes | **Cornell box**: lit only by the box light in the ceiling, the glowing front wall the camera looks through (Goral et al. 1984) and the light the walls throw back; mirror and rough mirror spheres, a glass teapot |
 
 ## Gallery
 
