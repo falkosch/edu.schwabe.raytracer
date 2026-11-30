@@ -108,6 +108,25 @@ namespace raytracer
         return luminance / (One<Float>() + luminance);
     }
 
+    void ATrousDenoiser::meanGuides(Float4& guide, Float4& albedo) noexcept
+    {
+        const auto hits = wwww(albedo);
+        if (!(x(hits) > Zero<Float>()))
+        {
+            return;
+        }
+        const auto normalSum = zeroW(guide);
+        const auto lengthSquared = dot3v(normalSum, normalSum);
+        if (!(x(lengthSquared) > Zero<Float>()))
+        {
+            guide = Zero<Float4>();
+            albedo = Zero<Float4>();
+            return;
+        }
+        guide = blend<false, false, false, true>(normalSum / vectorization::sqrt(lengthSquared), guide / hits);
+        albedo = zeroW(albedo / hits);
+    }
+
     void ATrousDenoiser::denoise(HDRImage& image, const HDRImage* const moments) const
     {
         const auto count = static_cast<ASizeT>(width) * static_cast<ASizeT>(height);

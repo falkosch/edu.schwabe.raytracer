@@ -997,14 +997,7 @@ namespace raytracer
         for (int i = 0; i < count; ++i)
         {
             const auto index = static_cast<ASizeT>(i);
-            const auto hits = wwww(albedos[index]);
-            if (!(x(hits) > Zero<Float>()))
-            {
-                continue;
-            }
-            const auto depth = w(guides[index]) / x(hits);
-            guides[index] = blend<false, false, false, true>(normalize3(zeroW(guides[index])), Float4(depth));
-            albedos[index] = zeroW(albedos[index] / hits);
+            ATrousDenoiser::meanGuides(guides[index], albedos[index]);
         }
         ATrousDenoiser(guides, albedos).denoise(*running.image, frame.subSampleMoments ? &frame.moments : nullptr);
         denoisingLoad.finish();

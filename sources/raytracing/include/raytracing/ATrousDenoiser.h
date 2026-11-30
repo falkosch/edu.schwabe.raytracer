@@ -29,6 +29,14 @@ namespace raytracer
         // that bright pixels don't dominate the differences
         static Float compressedLuminance(const Float4& rgb) noexcept;
 
+        // A pixel's guides from the sums over its sub-samples' hits: guide holds the normals' sum (x, y, z) and the
+        // depths' sum (w), albedo the albedos' sum and the number of hits (w). They become the unit mean normal with
+        // the mean depth, and the mean albedo (w = 0). A pixel without hits keeps depth 0 (it sees no surface: the
+        // filter leaves it alone), and so does one whose normals cancel: sub-samples that see opposite surfaces (in
+        // a mirror, the walls before and behind it) have no mean normal, and normalizing their sum would give NaN,
+        // which the filter's passes spread over the pixels around.
+        static void meanGuides(Float4& guide, Float4& albedo) noexcept;
+
     private:
         using Pixels = std::vector<Float4, AlignedAllocator<Float4>>;
 

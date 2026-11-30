@@ -107,5 +107,38 @@ namespace raytracer::test {
       Assert::IsTrue(allTrue(scene.image[static_cast<ASizeT>(Size / 2)] == before), L"background", LINE_INFO());
       Assert::AreEqual(0.2f, columns(scene.image, Size / 2 - 2, Size / 2).first, 0.02f, L"surface", LINE_INFO());
     }
+
+    TEST_METHOD(guidesAreTheMeansOverAPixelsHits) {
+      // two hits: normals a quarter turn apart, depths 2 and 4, albedos (0.2, 0.4, 0.6) and (0.4, 0.8, 1)
+      auto guide = Float4(1.0f, 1.0f, 0.0f, 6.0f);
+      auto albedo = Float4(0.6f, 1.2f, 1.6f, 2.0f);
+      ATrousDenoiser::meanGuides(guide, albedo);
+      const auto diagonal = std::sqrt(0.5f);
+      Assert::AreEqual(diagonal, x(guide), 1e-6f, L"unit mean normal, x", LINE_INFO());
+      Assert::AreEqual(diagonal, y(guide), 1e-6f, L"unit mean normal, y", LINE_INFO());
+      Assert::AreEqual(0.0f, z(guide), 1e-6f, L"unit mean normal, z", LINE_INFO());
+      Assert::AreEqual(3.0f, w(guide), 1e-6f, L"mean depth", LINE_INFO());
+      Assert::AreEqual(0.3f, x(albedo), 1e-6f, L"mean albedo, r", LINE_INFO());
+      Assert::AreEqual(0.6f, y(albedo), 1e-6f, L"mean albedo, g", LINE_INFO());
+      Assert::AreEqual(0.8f, z(albedo), 1e-6f, L"mean albedo, b", LINE_INFO());
+      Assert::AreEqual(0.0f, w(albedo), L"no hits left in the albedo", LINE_INFO());
+    }
+
+    TEST_METHOD(pixelWithoutHitsKeepsNoSurface) {
+      auto guide = Zero<Float4>();
+      auto albedo = Zero<Float4>();
+      ATrousDenoiser::meanGuides(guide, albedo);
+      Assert::IsTrue(allTrue(guide == Zero<Float4>()), L"depth 0, no NaN", LINE_INFO());
+      Assert::IsTrue(allTrue(albedo == Zero<Float4>()), L"no albedo, no NaN", LINE_INFO());
+    }
+
+    TEST_METHOD(pixelWhoseNormalsCancelSeesNoSurface) {
+      // two sub-samples that see opposite walls (in a mirror): their normals' sum is 0, which has no direction
+      auto guide = Float4(0.0f, 0.0f, 1.0f, 2.0f) + Float4(0.0f, 0.0f, -1.0f, 4.0f);
+      auto albedo = Float4(0.5f, 0.5f, 0.5f, 1.0f) + Float4(0.5f, 0.5f, 0.5f, 1.0f);
+      ATrousDenoiser::meanGuides(guide, albedo);
+      Assert::IsTrue(allTrue(guide == Zero<Float4>()), L"depth 0 instead of a NaN normal", LINE_INFO());
+      Assert::IsTrue(allTrue(albedo == Zero<Float4>()), L"no albedo", LINE_INFO());
+    }
   };
 }
