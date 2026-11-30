@@ -161,8 +161,8 @@ stayed the same; 2026-11-30 the Cornell box 0.063 with Goral's enclosure, light 
   least `FULL_RENDER_SUPER_SAMPLING`), e.g. `--full-render --super-sampling=7 --irradiance-caching=0` for a reference
   image
 - `--tile-size=<n>` -- replace `TILE_SIZE`, the pixels per side of the image tiles the threads take one at a time
-  (also a slider in the Config panel; 8 measured best, `.backlog/rendering-image-tiles.md`). The image doesn't depend
-  on it, the shadow cache's counters do (each tile starts with a fresh one)
+  (also a slider in the Config panel; 8 measured best, `.backlog/DONE/rendering-image-tiles.md`). The image doesn't
+  depend on it, the shadow cache's counters do (each tile starts with a fresh one)
 - `--seed=<n>` -- another sample pattern of the distribution ray tracing (0 is the default): renders with two seeds
   measure the noise
 - `--visibility-cutoff=<x>` -- replace `VISIBILITY_CUTOFF` (1/512), the least share of the pixel for which rays and

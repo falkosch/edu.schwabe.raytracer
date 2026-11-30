@@ -260,7 +260,7 @@ rough check of four things with these renders, against the state before: the ren
 metrics (ray and KD-tree counters, irradiance records), the CPU load (how busy the cores are during the render: add
 `--pass-load` for the log's `Pass` lines, their cores busy, imbalance and tail) and the render result. No sweep over
 configurations, scenes, object types or shading variants; changes that don't touch the rendering itself (a new scene,
-an output format) don't need it. A backlog item may ask for more (e.g. `.backlog/rendering-image-tiles.md`).
+an output format) don't need it. A backlog item may ask for more (e.g. `.backlog/DONE/rendering-image-tiles.md`).
 
 - The app renders the scene once at the fast-preview size (512x512 in release) without showing its window, saves
   `data/ray-traced.png`, logs the ray counters and exits. Read the PNG to judge it; compare `data/raytracer.log` with

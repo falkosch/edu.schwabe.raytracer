@@ -184,7 +184,7 @@ namespace raytracer
 
         // Shadow caching: test last known occluding object second. It hits in few of its tries (3 to 16 %), but
         // rendering without it, or dropping an entry that misses, measured 1 to 3 % slower
-        // (.backlog/rendering-image-tiles.md)
+        // (.backlog/DONE/rendering-image-tiles.md)
         if (const auto lastShadowedByObject = shadowCache[lightIndex].lastShadowedByObject)
         {
             statistics.objectShadowRays += One<ASizeT>();
