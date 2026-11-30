@@ -61,9 +61,9 @@ time, counters, CPU load with `--pass-load`, render result of the three scenes).
 
 ### 2. Area lights' shadow rays
 
-- The same rays cheaper: their directions, half vectors, cosines, `evaluateGGX_DG`, `glossyRayPdf` and the power
-  heuristic 8 at a time in `Float8` lanes, the rays themselves one by one (`simd-scalar-hot-paths.md`, point 2).
-  Image identical within rounding: also for full renders.
+- The same rays cheaper: done (`DONE/simd-scalar-hot-paths.md`): their points, directions, cosines, densities and
+  BRDF terms come 8 at a time in `Float8` lanes, 6 times faster per sample, and the render times didn't move: the
+  rays' traversal is what costs.
 - Fewer rays, previews only: an adaptive count (a few rays first, the rest only where they disagree: penumbrae),
   or fewer at the hits of diffuse and glossy rays. Changes the noise: compare it.
 
@@ -79,15 +79,16 @@ time, counters, CPU load with `--pass-load`, render result of the three scenes).
 
 ### 4. Denoiser
 
-- Its taps in lanes: per pixel and pass 25 taps with scalar weights and an `exp` each; 4 or 8 taps' weights per
-  `exp` (`simd-scalar-hot-paths.md`, point 9). Image identical within rounding.
+- Its taps in lanes: done (`DONE/simd-scalar-hot-paths.md`): 8 taps' weights per `exp`, the pass takes 35 to 38 %
+  less (0.05 to 0.06 s of a preview).
 - It weighs most where previews are fast already (20 % of the Lighting scene's).
 
 ## Related backlog items
 
 - `DONE/rendering-image-tiles.md`: the scheduling, `PassLoad` and `--pass-load`, the method for comparing builds
   (medians of alternating runs in one batch)
-- `simd-scalar-hot-paths.md`: scalar chains in the shading and the denoiser, with the lesson of `sampleGGXNormal`
-  (rewriting a dependent chain gains little, lanes of independent work do)
+- `simd-scalar-hot-paths.md`, `DONE/simd-scalar-hot-paths.md`: scalar chains in the shading and the denoiser, with
+  the lesson of `sampleGGXNormal` (rewriting a dependent chain gains little, lanes of independent work do) and the
+  measurements of the samples in lanes
 - `DONE/rendering-distribution-noise.md`: the noise measurements for sampling changes
 - `DONE/mesh-traversal-benchmark.md`: the traversal's own benchmark

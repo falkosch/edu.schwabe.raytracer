@@ -20,62 +20,115 @@ long-latency operations does, and real throughput needs independent work in lane
 `deriveSeeds` hashes 8 seeds at once). Later fused multiply-adds (`negativeMultiplyAdd`) and a folded constant
 (`Two * Pi`) changed nothing measurable. The style goal stays: no scalar fallbacks where vector operations exist.
 
+The samples of a hit in lanes (glossy, diffuse and shadow rays), the tangent frame, the denoiser's taps and the
+smaller revisits are done: `DONE/simd-scalar-hot-paths.md`, with the types to build on (`Float3x8`,
+`VisibleNormalSampler`, `tangentFrame`, the `Float8` overloads of the BRDF terms) and the measurements: 5 to 7
+times faster per sample, the denoising pass a third faster, the render times unchanged (the rays' traversal
+dominates them).
+
 ## Scope
 
 ### 1. Survey
 
-- Search the libraries for:
-    - components extracted and put back into a vector (`Float4{x(a), ...}`, `Float4{dot3(...), ...}`)
-    - scalar conditions choosing vectors (`cond ? vectorA : vectorB`) where `select` or a blend fits
-    - scalar transcendentals and square roots in loops (`vectorization::sqrt`, `cos`, `sin`, `atan2`, `pow` on
-      `Float`)
-    - loops over independent samples, rays, lights, faces or edges that could fill 4 or 8 lanes (structure of arrays)
-- Where: `raytracing` (shading, `Raytracer.cpp`, `RaytracerPackets.cpp`, the forms' intersection tests, the KD-tree
-  traversers), `primitives` (`Facet`, `FacetEdges`, `AxisAlignedBoundingBox`, `BoundingSphere`, `SplittingPlane`) and
-  `raytracerui`'s per-pixel code (display, tone mapping).
-- Rank by how often the code runs: per sample before per ray, per ray before per hit and light, per frame last. Record
-  per finding the pattern, the frequency and the kind of gain expected (style only, a shorter chain, throughput in
-  lanes).
+Surveyed 2026-11-30 (`raytracing`, `primitives`, `raytracerui`'s per-pixel code) for components extracted and put
+back into a vector, scalar conditions choosing vectors, scalar transcendentals and square roots, and loops over
+independent items that could fill lanes. The findings by how often they run, with the gain to expect; they are a
+reading of the code, not measured: check each before acting on it. The library has no vector `acos`, `asin`, `atan`
+or `atan2`, so `Sphere`'s `mapSpherical`, the angular environment projections and `sphereIrradiance`'s angles stay
+scalar without new library functions. Clean: `Facet` (Havel), the facet block test, the boxes' ray tests,
+`SplittingPlane`.
+
+Per sample:
+
+- `SpecularFresnel::directionalAlbedo` (opaque) looks up `tables.schlick` twice with the same arguments (once
+  through `multipleScattering`); per shadow sample through `diffuseShare`. A shorter chain.
+- `SpecularAlbedo`'s lookups (`schlick`, `dielectric`): scalar grid positions per axis and call; roughness and index
+  are fixed per hit, the 8 cosines of a block are in a `Float8` already. Lanes with gathers.
+- `SpecularFresnel::reflectance` / `fresnelReflectance`: one cosine broadcast to every lane; a `Float8` overload for
+  the 8 cosines the loops have (`halfVectorCosines`, `microfacetCosines`). Lanes for the angular part (the spectral
+  part is 8 wavelengths wide already).
+- `spectral::limitPeak`: a scalar compare and branch per glossy and diffuse ray; a `select`.
+- `SceneShader::lightPointDensity` rebuilds a `SphereLightCap` or a whole `BoxLightFaces` and `pointLightIncidence`
+  per glossy ray that finds an emitter, and `weighedEmitterHighlight` recomputes the caller's `viewMasking` and
+  `compensation`: hoist per hit and light.
+
+Per shadow ray:
+
+- `interfaceTransmission` / `transmitShadowRay`: take `x()` of a broadcast cosine and broadcast it again. Style.
+
+Per ray or hit:
+
+- `WideKDTreeTraverser::findNearestIntersection`: a scalar insertion sort of the hit lanes per wide node (1 to 3
+  lanes hit as a rule). Fewer branches; measure with the mesh benchmarks.
+- `Mesh::nearestHitInBlocks` with `texCoordsAndDistance` (`FacetBlockTest.cpp`): a division and five lane
+  extractions per hit lane; the distances of a block in one `Float8` division, u and v for the nearest lane only.
+- `primitives::outOfReach(const RayCast&, Float)`: a scalar test through broadcasts and a movemask, out of line, at
+  every intersection test.
+- `BoundingSphere::nearestIntersection`: scalar compares extracted one at a time.
+- `spectral::rgbToSpectrum` (Smits): a branch tree on the extracted r, g, b, five times per hit; min, mid and max by
+  vector `min` and `max`, the bases by `select`.
+- `PerlinNoiseGenerator::noise3`, `SimplexNoiseGenerator::noise3`, `NoiseGeneratorMap::sample`: a `Float4` rebuilt
+  per corner, scalar mixes, one virtual call per octave; the 8 corners (Perlin) or the octaves in lanes.
+- `Box::faceCoordinates`, `BoxFacesShader::sample`, the environment projections' non-angular parts
+  (`environment_coordinates.cpp`), `spectral::shiftWavelengths` (lanes stored and rebuilt: a permute),
+  `spectrumToXYZ` (three horizontal sums and scalar products): selects, swizzles and blends. Style, shorter chains.
+- `Raytracer.cpp`: `traceGlossyReflection`'s and `traceRoughTransmission`'s side by a scalar ternary
+  (`traceDiffuseReflection` has the `select`); a scalar `log` of the timing per sub-sample of which the last one is
+  kept; `traceTransmission`'s `exp(-min / spectralMax(...))`, in effect a step function (check the intent).
+
+Per hit and light:
+
+- `SceneShader::sampleLighting`'s light loops: one light at a time, twice when picking; 8 lights' directions,
+  distances and cosines in lanes from positions kept component-wise (the many-light scenes: Procedural's 343).
+- `pointLightIncidence` (a square root that is a `min`, a broadcast distance taken as a scalar; called up to four
+  times per hit and light), the directional lights' `std::sin` and `std::cos` of the angular radius per hit
+  (constants of the light), `SphereLightCap`'s constructor (`rlength3v` once), `BoxLightFaces`' constructor (the
+  three heights as one matrix product, the axes constant per light), `computeLitSphereFraction` (two `asin`, `cos`,
+  `sin`: on Whitted's path), the box lights' highlight without samples (`representativePoint`, `nearestOnFace`: the
+  3 faces in lanes; on Whitted's path).
+
+Per pixel and frame:
+
+- `Bitmap(const Image&)` (three scalar conversions per pixel through a virtual `operator[]`) and the display's
+  `color::agx` per pixel (two pixels per `Float8`; its sigmoid in Horner form).
+- `Raytracer::denoise`'s depth (`w / x` of a broadcast), `refinePixel`'s shift, `AdaptiveRounds::roundsOf` (3 x 3
+  neighbours with a branch each). Style.
+- `IrradianceCache::clampByNeighbours`: O(n^2) over the records, a minimum that fits 8 neighbours per step.
 
 ### 2. Definitive revisits
 
-Found while rewriting `sampleGGXNormal`:
+Left of the revisits found while rewriting `sampleGGXNormal`:
 
-1. **Glossy samples in lanes**: `Raytracer::traceGlossyReflection` takes its VNDF samples one after another, each
-   through `sampleGGXNormal`, the masking (`smithG1`), the microfacet's Fresnel and the direction checks; 8 at a time
-   in `Float8` lanes would be the throughput gain (the rays themselves stay one by one).
-   `traceRoughTransmission` and `traceDiffuseReflection` (the diffuse rays) the same.
-2. **Shadow rays' highlights in lanes**: `SceneShader::sampleSphereLight` and `sampleBoxLight` evaluate per shadow ray
-   the direction, half vector, cosines, `evaluateGGX_DG`, `glossyRayPdf` and `powerHeuristic` as scalars. The points
-   (`SphereLightCap::samplePoint`, `BoxLightFaces::samplePoint`) and the BRDF terms could go 8 at a time, the shadow
-   rays one by one.
-3. **`SphereLightCap::samplePoint`**: scalar radius, angle, `cos` and `sin`, then `u * (r cos) + v * (r sin)`; a vector
-   `sincos` and a frame product as in `sampleGGXNormal`. `computeLitSphereFraction` (the Whitted path) calls it with
-   xi = 0: changed rounding there breaks Whitted's byte-identity, so give the cap's center (center - w * radius) its
-   own path. `solidAnglePdf` is a `dot3` chain with a scalar result, low priority.
-4. **`sampleGGXNormal`'s tangent frame** (Duff et al. 2017, "Building an Orthonormal Basis, Revisited"): branch-free,
-   one division instead of `normalize3(cross3(...))`, a shorter chain. It turns the frame about the normal, so default
-   renders get other sample patterns (the same distribution): compare the noise, not the bytes.
-5. **`BoxLightFaces`**: per hit and box light, `clipAtHorizon` (a `dot3` per corner) and
+1. **`BoxLightFaces`**: per hit and box light, `clipAtHorizon` (a `dot3` per corner) and
    `polygonProjectedSolidAngle` (`normalize3`, `cross3`, `length3` and a scalar `atan2` per edge); the 4 edges of a
    face fit 4 lanes per component. `SceneShader::lightPointDensity`'s face matching (`dot3` per face) likewise.
-6. **Scalar BRDF chains**: `glossyRayPdf`, `weighedEmitterHighlight` and the point light highlight in
-   `SceneShader::sampleLighting` feed scalar BRDF terms from `dot3` chains; with 1. and 2. they move into lanes.
-7. **`SubSampleSpread::displayValue`**: the luminance as three scalar products (one `dotv` with a constant) and a scalar
-   `pow` per sub-sample (the library has no vector `pow` yet).
-8. **`RaytracerPackets::setupRayOfSampleInPixel`**: an integer division and modulo per sub-sample for its grid offset,
-   which could be computed once per sub-sample index and frame.
-9. **`ATrousDenoiser`'s taps and `IrradianceCache::interpolate`** (`DONE/rendering-distribution-noise.md`, section
-   8): per pixel and pass, 25 taps each with a scalar weight (`dot3`, `max3`, divisions and the normals' power) and an
-   `exp` of a broadcast `Float4`; 4 taps' exponents in one `Float4` would take one `exp` per 4 taps. The cache's
-   error estimates per record likewise, 4 records in lanes. The denoiser takes about 0.1 s of a 512 x 512 preview.
+    - The corners' heights could be one matrix product (`MFloat4x4(corners) * normal`), the up to 15 edges of the
+      three faces two blocks of `Float3x8`.
+    - The form factor is on Whitted's path (`sampleBoxLight` without samples), and the library has only a scalar
+      `atan2`: a vector one (both tiers, `sources/vectorization/CLAUDE.md`) rounds differently, so Whitted's
+      byte-identity has to be given up for it (compare within rounding instead), or the edges' angles stay scalar.
+    - `BoxLightFaces::samplePoints` walks to each lane's triangle one by one (`triangleAt`): prefix sums of the
+      triangles' areas and compares in lanes would replace the walk.
+2. **Scalar BRDF chains**: `weighedEmitterHighlight` (per glossy ray that finds an emitter) and the point light
+   highlight in `SceneShader::sampleLighting` (per hit and light) feed scalar BRDF terms from `dot3` chains. The
+   `Float8` overloads of the terms exist now; lanes need several emitters or lights per hit (the lights of a hit 8 at
+   a time, their shadow rays one by one).
+3. **`SubSampleSpread::displayValue`**: a scalar `pow` per sub-sample. The library's `pow(Float4)` calls the scalar
+   one per component: a real one (`exp(exponent * log(v))` on the third-party `exp` and `log`, both tiers, with the
+   edge cases 0 and negative bases) would also serve `pow3` and the view transforms.
+4. **`IrradianceCache::interpolate`** (`DONE/rendering-distribution-noise.md`, section 8): the error estimate per
+   record (`dot3`, two square roots, a division), 8 records of a cell in lanes (their positions, normals and radii
+   component-wise per cell, or gathered into `Float3x8`). The default renders change within rounding.
+5. **`Raytracer::traceRoughTransmission`**: its microfacet normals come in lanes, the refraction (`refractEta`), its
+   cosines and the masking still per ray; `Float3x8` versions of the refraction and the checks would take them along.
 
 ### 3. Constraints
 
 - Only the vectorization library's operations, which carry their SSE 4.2, AVX and AVX2 versions; new operations go into
   the library at both tiers (`sources/vectorization/CLAUDE.md`).
-- `--glossy-samples=0 --sphere-light-samples=0` (Whitted) stays byte-identical where the rewritten code is on its path;
-  compare the renders of all test scenes, Whitted and default (Cornell box ray counters too).
+- `--glossy-samples=0 --sphere-light-samples=0 --diffuse-samples=0` (Whitted) stays byte-identical where the
+  rewritten code is on its path; compare the renders of all test scenes, Whitted and default (Cornell box ray counters
+  too). Without `--diffuse-samples=0`, the diffuse rays and the denoiser are on the path.
 - Measure each rewrite: a temporary micro-benchmark in the test DLL (removed afterwards) and the render times. A
   rewrite that gains nothing can still stay for the style; note it.
 - Benchmark the variants as local copies in one translation unit (a library call adds about 1 ns), take the best of
@@ -85,8 +138,10 @@ Found while rewriting `sampleGGXNormal`:
 
 ## Key files
 
-- `sources/raytracing/src/raytracing/shading/brdf/ggx.cpp` (`sampleGGXNormal`, the done example)
-- `sources/raytracing/src/raytracing/Raytracer.cpp` (`traceGlossyReflection`, `traceRoughTransmission`)
-- `sources/raytracing/src/raytracing/shading/SceneShader.cpp`, `SphereLightCap.cpp`, `BoxLightFaces.cpp`
-- `sources/raytracing/src/raytracing/SubSampleSpread.cpp`, `RaytracerPackets.cpp`
+- `sources/raytracing/src/raytracing/shading/brdf/VisibleNormalSampler.cpp`,
+  `sources/vectorization/src/vectorization/v_f32_3x8/` (the done examples)
+- `sources/raytracing/src/raytracing/shading/BoxLightFaces.cpp`, `SceneShader.cpp` (`sampleLighting`,
+  `lightPointDensity`)
+- `sources/raytracing/src/raytracing/Raytracer.cpp` (`weighedEmitterHighlight`, `traceRoughTransmission`)
+- `sources/raytracing/src/raytracing/IrradianceCache.cpp`, `SubSampleSpread.cpp`
 - `sources/primitives/src/primitives/`
