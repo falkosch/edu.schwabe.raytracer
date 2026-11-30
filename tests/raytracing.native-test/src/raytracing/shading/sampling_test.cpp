@@ -132,5 +132,21 @@ namespace raytracer::test {
       Assert::IsTrue(smooth > 0.95f, L"a smooth surface reflects nearly straight back", LINE_INFO());
       Assert::IsTrue(rough < smooth - 0.2f, L"a rough surface spreads the reflections", LINE_INFO());
     }
+
+    TEST_METHOD(sequencePointsInLanesAreTheSequencesPoints) {
+      const auto offset = sequenceOffset2D(11u);
+      for (const ASizeT first : {ASizeT{0}, ASizeT{5}, ASizeT{1000}}) {
+        Float8 xiX, xiY;
+        sequencePoints2D(offset, first, xiX, xiY);
+        alignas(YMM_ALIGNMENT) Float xs[8], ys[8];
+        store(xiX, xs);
+        store(xiY, ys);
+        for (ASizeT lane = 0; lane < 8; ++lane) {
+          const auto point = sequencePoint2D(offset, first + lane);
+          Assert::AreEqual(x(point), xs[lane], 1e-6f, L"x", LINE_INFO());
+          Assert::AreEqual(y(point), ys[lane], 1e-6f, L"y", LINE_INFO());
+        }
+      }
+    }
   };
 }

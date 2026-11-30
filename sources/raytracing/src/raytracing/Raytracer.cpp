@@ -28,6 +28,7 @@
 #include "raytracing/shading/spectral/wavelengths.h"
 
 #include "raytracing/common/StatisticsCookie.h"
+#include "raytracing/shading/brdf/VisibleNormalSampler.h"
 
 #include <cassert>
 #include <chrono>
@@ -1261,6 +1262,14 @@ namespace raytracer
         // all hashed in SIMD lanes
         const auto sequenceOffset = sequenceOffset2D(incidentRaytrace.strataSeed);
         alignas(YMM_ALIGNMENT) UInt_32 reflectionSeeds[UInt8_32::SIZE];
+        // the samples 8 at a time too: their microfacet normals, directions, cosines (to the normal, the geometric
+        // normal and between the view direction and the microfacet) and masking in SIMD lanes; the rays one by one
+        const auto sampler = brdf::VisibleNormalSampler(N, V, roughness);
+        Float3 directions[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float NoLs[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float geometricCosines[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float microfacetCosines[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float maskings[Float3x8::SIZE_SOA];
 
         auto reflected = spectral::Spectrum::zero();
         auto highlight = Zero<spectral::SpectralVector>();
@@ -1271,16 +1280,32 @@ namespace raytracer
             {
                 const auto firstValue = static_cast<UInt_32>(sample) + One<UInt_32>();
                 store(deriveSeeds(incidentRaytrace.seed, firstValue), reflectionSeeds);
+
+                Float8 xiX, xiY;
+                sequencePoints2D(
+                    sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample), xiX, xiY
+                );
+                const auto microfacetNormals = sampler.sample(xiX, xiY);
+                // V mirrored at the microfacets: 2 (V . m) m - V
+                const auto VoM = dot(microfacetNormals, convert<Float3>(V));
+                const auto reflectedDirections = microfacetNormals * (VoM + VoM) - Float3x8(convert<Float3>(V));
+                const auto NoL = dot(reflectedDirections, convert<Float3>(N));
+                store(reflectedDirections, directions);
+                store(NoL, NoLs);
+                store(dot(reflectedDirections, convert<Float3>(geometricNormal)), geometricCosines);
+                store(VoM, microfacetCosines);
+                store(
+                    viewMasking > Zero<Float>()
+                        ? brdf::ggxG_smith(NoV, NoL, roughness) / Float8(viewMasking)
+                        : brdf::smithG1(NoL, roughness),
+                    maskings
+                );
             }
-            const auto xi =
-                sequencePoint2D(sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample));
-            const auto microfacetNormal = brdf::sampleGGXNormal(N, V, xi, roughness);
-            const auto direction = reflect(V * -One<Float>(), microfacetNormal);
-            const auto NoL = dot3(N, direction);
-            if (NoL <= Zero<Float>() || dot3(geometricNormal, direction) <= Zero<Float>())
+            if (NoLs[lane] <= Zero<Float>() || geometricCosines[lane] <= Zero<Float>())
             {
                 continue;
             }
+            const auto direction = convert<Float4>(directions[lane]);
 
             const auto reflectedRayCast = RayCast(
                 Ray(intersection.vertex, direction), incidentRaytrace.rayCast.cullingMask,
@@ -1313,13 +1338,11 @@ namespace raytracer
                 continue;
             }
             // the clamp against fireflies scales the whole spectrum, so that the colour stays
-            const auto fresnel =
-                perMicrofacet ? brdf.fresnel.reflectance(dot3v(V, microfacetNormal)) : brdf.reflectanceCoefficient;
-            const auto masking = viewMasking > Zero<Float>()
-                                     ? brdf::ggxG_smith(NoV, NoL, roughness) / viewMasking
-                                     : brdf::smithG1(NoL, roughness);
+            const auto fresnel = perMicrofacet
+                                     ? brdf.fresnel.reflectance(Float4(microfacetCosines[lane]))
+                                     : brdf.reflectanceCoefficient;
             reflected += spectral::limitPeak(reflectedHit.color, cache.configuration.glossyClamp)
-                * (fresnel * compensation * spectral::SpectralVector(masking));
+                * (fresnel * compensation * spectral::SpectralVector(maskings[lane]));
         }
         const auto perSample = One<Float>() / static_cast<Float>(samples);
         brdf.lighting.reflected = reflected * perSample;
@@ -1391,6 +1414,9 @@ namespace raytracer
         const auto sampleVisibilityIndex = diffuseVisibilityIndex / static_cast<Float>(samples);
         const auto sequenceOffset = sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, DiffuseSequenceSeed));
         alignas(YMM_ALIGNMENT) UInt_32 diffuseSeeds[UInt8_32::SIZE];
+        // the directions 8 at a time in SIMD lanes, with their cosines to the geometric normal; the rays one by one
+        Float3 directions[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float geometricCosines[Float3x8::SIZE_SOA];
 
         auto gathered = spectral::Spectrum::zero();
         // the reciprocal distances of the rays' hits, for a record's harmonic mean distance (rays that leave the scene
@@ -1409,14 +1435,20 @@ namespace raytracer
             if (lane == Zero<ASizeT>())
             {
                 store(deriveSeeds(incidentRaytrace.seed, DiffuseSeeds + static_cast<UInt_32>(sample)), diffuseSeeds);
+
+                Float8 xiX, xiY;
+                sequencePoints2D(
+                    sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample), xiX, xiY
+                );
+                const auto diffuseDirections = brdf::sampleLambert(N, xiX, xiY);
+                store(diffuseDirections, directions);
+                store(dot(diffuseDirections, convert<Float3>(geometricNormal)), geometricCosines);
             }
-            const auto xi =
-                sequencePoint2D(sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample));
-            const auto direction = brdf::sampleLambert(N, xi);
-            if (dot3(geometricNormal, direction) <= Zero<Float>())
+            if (geometricCosines[lane] <= Zero<Float>())
             {
                 continue;
             }
+            const auto direction = convert<Float4>(directions[lane]);
 
             const auto diffuseRayCast = RayCast(
                 Ray(intersection.vertex, direction), incidentRaytrace.rayCast.cullingMask,
@@ -1611,12 +1643,25 @@ namespace raytracer
             sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, TransmissionSequenceSeed));
         const auto culling = cullingOrientationToMask(-cullingOrientation(incidentRaytrace.rayCast));
 
+        // the microfacet normals 8 at a time in SIMD lanes; the refractions and their rays one by one
+        const auto sampler = brdf::VisibleNormalSampler(N, V, roughness);
+        Float3 microfacetNormals[Float3x8::SIZE_SOA];
+
         auto transmitted = spectral::Spectrum::zero();
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
         {
-            const auto xi =
-                sequencePoint2D(sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample));
-            const auto microfacetNormal = NoV > Zero<Float>() ? brdf::sampleGGXNormal(N, V, xi, roughness) : N;
+            const auto lane = sample % Float3x8::SIZE_SOA;
+            if (lane == Zero<ASizeT>())
+            {
+                Float8 xiX, xiY;
+                sequencePoints2D(
+                    sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample), xiX, xiY
+                );
+                store(
+                    NoV > Zero<Float>() ? sampler.sample(xiX, xiY) : Float3x8(convert<Float3>(N)), microfacetNormals
+                );
+            }
+            const auto microfacetNormal = convert<Float4>(microfacetNormals[lane]);
             const auto refracted = refractEta(direction, microfacetNormal, dotv(microfacetNormal, direction), eta);
             const auto NoT = -dot3(N, refracted);
             if (allTrue3(!refracted) || !(NoT > Zero<Float>()) || !(dot3(geometricNormal, refracted) < Zero<Float>()))

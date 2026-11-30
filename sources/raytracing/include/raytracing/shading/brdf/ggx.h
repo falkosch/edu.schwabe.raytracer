@@ -51,4 +51,14 @@ namespace raytracer::brdf
     // The density per solid angle of the directions sampleGGX returns: G1(V) * D(H) / (4 * NoV) for the half vector H
     // of V and the direction. NoV must be positive; directions below the surface have a density too.
     Float pdfGGX(Float NoV, Float NoH, Float alpha) noexcept;
+
+    // The same terms for 8 directions at once, one per SIMD lane (the samples of a hit: its NoV and alpha are the same
+    // in every lane), apart from the scalar ones by rounding. evaluateGGX_DG is 0 in the lanes whose NoL isn't
+    // positive; the others are undefined in the lanes whose cosines aren't.
+    Float8 ggxD(const Float8& NoH, Float alpha) noexcept;
+    Float8 ggxG_smith(Float NoV, const Float8& NoL, Float alpha) noexcept;
+    Float8 ggxV_smith(Float NoV, const Float8& NoL, Float alpha) noexcept;
+    Float8 evaluateGGX_DG(Float NoV, const Float8& NoL, const Float8& NoH, Float alpha) noexcept;
+    Float8 smithG1(const Float8& cosine, Float alpha) noexcept;
+    Float8 pdfGGX(Float NoV, const Float8& NoH, Float alpha) noexcept;
 }

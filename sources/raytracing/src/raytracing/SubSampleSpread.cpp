@@ -28,7 +28,8 @@ namespace raytracer
 
     Float SubSampleSpread::displayValue(const Float4& rgb) noexcept
     {
-        const auto luminance = max(Zero<Float>(), 0.2126f * x(rgb) + 0.7152f * y(rgb) + 0.0722f * z(rgb));
+        // Rec. 709's luminance weights
+        const auto luminance = max(Zero<Float>(), dot3(rgb, Float4(0.2126f, 0.7152f, 0.0722f, 0.0f)));
         return vectorization::pow(luminance / (One<Float>() + luminance), 1.0f / 2.2f);
     }
 }

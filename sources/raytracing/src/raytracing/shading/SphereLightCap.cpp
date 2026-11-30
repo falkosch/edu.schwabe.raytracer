@@ -2,6 +2,7 @@
 #include "../../stdafx.h"
 
 #include "raytracing/shading/LightInfo.h"
+#include "raytracing/shading/tangent_frame.h"
 
 namespace raytracer
 {
@@ -11,20 +12,43 @@ namespace raytracer
         const auto toCenter = light.position - point;
         centerDistance = length3(toCenter);
         w = toCenter / centerDistance;
-        const auto up = vectorization::abs(y(w)) < 0.999f ? OneY<Float4>() : OneX<Float4>();
-        u = normalize3(cross3(up, w));
-        v = cross3(w, u);
+        const auto frame = tangentFrame(w);
+        u = frame.row0;
+        v = frame.row1;
         visibleCap = vectorization::sqrt(max(Zero<Float>(), One<Float>() - sqr(light.radius / centerDistance)));
     }
 
     Float4 SphereLightCap::samplePoint(const Float4& xi) const noexcept
     {
-        const auto r = vectorization::sqrt(x(xi)) * visibleCap;
-        const auto phi = Two<Float>() * Pi<Float>() * y(xi);
-        const auto lift = vectorization::sqrt(max(Zero<Float>(), One<Float>() - sqr(r)));
-        const auto onDisk = u * (r * vectorization::cos(phi)) + v * (r * vectorization::sin(phi));
-        const auto onSphere = center + (onDisk - w * lift) * radius;
-        return onSphere - origin;
+        // the basis as the rows of a matrix: v * frame takes v out of it (as in brdf::sampleGGXNormal)
+        const auto frame = MFloat4x4(u, v, w, Zero<Float4>());
+
+        // a point of the cap's disk (r cos phi, r sin phi), lifted onto the unit sphere towards the point (-w)
+        Float4 sinPhi, cosPhi;
+        sincos(yyyy(xi) * (Two<Float4>() * Pi<Float4>()), sinPhi, cosPhi);
+        const auto r = vectorization::sqrt(xxxx(xi)) * Float4(visibleCap);
+        const auto disk = r * blend<false, true, false, false>(cosPhi, sinPhi);
+        const auto lift = vectorization::sqrt(max(Zero<Float4>(), negativeMultiplyAdd(r, r, One<Float4>())));
+        const auto onUnitSphere = blend<false, false, true, true>(disk, zeroW(-lift)) * frame;
+        return multiplyAdd(onUnitSphere, Float4(radius), center) - origin;
+    }
+
+    Float3x8 SphereLightCap::samplePoints(const Float8& xiX, const Float8& xiY) const noexcept
+    {
+        const auto frame = MFloat4x4(u, v, w, Zero<Float4>());
+
+        Float8 sinPhi, cosPhi;
+        sincos(xiY * (Two<Float8>() * Pi<Float8>()), sinPhi, cosPhi);
+        const auto r = vectorization::sqrt(xiX) * Float8(visibleCap);
+        const auto lift = vectorization::sqrt(max(Zero<Float8>(), negativeMultiplyAdd(r, r, One<Float8>())));
+        const auto onUnitSphere = Float3x8(r * cosPhi, r * sinPhi, -lift) * frame;
+        return multiplyAdd(onUnitSphere, Float8(radius), Float3x8(convert<Float3>(center)))
+            - Float3x8(convert<Float3>(origin));
+    }
+
+    Float4 SphereLightCap::centerPoint() const noexcept
+    {
+        return center - w * radius - origin;
     }
 
     Float SphereLightCap::solidAnglePdf(const Float4& toPoint) const noexcept
@@ -44,5 +68,21 @@ namespace raytracer
         const auto distance = vectorization::sqrt(distanceSquared);
         const auto cosine = max(-dot3(normal, toPoint) / distance, Float{1e-4f});
         return areaPdf * distanceSquared / cosine;
+    }
+
+    Float8 SphereLightCap::solidAnglePdf(const Float3x8& toPoints) const noexcept
+    {
+        if (!(visibleCap > Zero<Float>()))
+        {
+            return Zero<Float8>();
+        }
+        // the density on the disk per area of the sphere, then per solid angle, as for one point
+        const auto normal =
+            (Float3x8(convert<Float3>(origin)) + toPoints - Float3x8(convert<Float3>(center))) / Float8(radius);
+        const auto lift = -dot(normal, convert<Float3>(w));
+        const auto areaPdf = lift / Float8(Pi<Float>() * sqr(visibleCap * radius));
+        const auto distanceSquared = dot(toPoints, toPoints);
+        const auto cosine = max(-dot(normal, toPoints) / vectorization::sqrt(distanceSquared), Float8(1e-4f));
+        return select(lift > Zero<Float8>(), areaPdf * distanceSquared / cosine, Zero<Float8>());
     }
 }

@@ -283,5 +283,55 @@ namespace raytracer::test
 
             Assert::AreEqual(1.0f, x1(result), 1e-5f, L"F(90°) = 1", LINE_INFO());
         }
+
+        TEST_METHOD(laneTermsMatchTheScalarOnes)
+        {
+            // 8 cosines in lanes against the scalar functions, for a smooth and a rough lobe
+            alignas(YMM_ALIGNMENT) const Float cosines[8] = {0.05f, 0.2f, 0.35f, 0.5f, 0.65f, 0.8f, 0.95f, 1.0f};
+            alignas(YMM_ALIGNMENT) const Float halfCosines[8] = {1.0f, 0.99f, 0.9f, 0.7f, 0.5f, 0.3f, 0.1f, 0.0f};
+            for (const auto alpha : {0.05f, 0.4f, 1.0f})
+            {
+                const auto NoV = 0.6f;
+                alignas(YMM_ALIGNMENT) Float D[8], G[8], Vis[8], DG[8], G1[8], pdf[8];
+                store(ggxD(Float8(halfCosines), alpha), D);
+                store(ggxG_smith(NoV, Float8(cosines), alpha), G);
+                store(ggxV_smith(NoV, Float8(cosines), alpha), Vis);
+                store(evaluateGGX_DG(NoV, Float8(cosines), Float8(halfCosines), alpha), DG);
+                store(smithG1(Float8(cosines), alpha), G1);
+                store(pdfGGX(NoV, Float8(halfCosines), alpha), pdf);
+                for (auto lane = 0; lane < 8; ++lane)
+                {
+                    const auto tolerance = [](const Float expected) { return 1e-5f * (1.0f + std::abs(expected)); };
+                    const auto expectedD = ggxD(halfCosines[lane], alpha);
+                    Assert::AreEqual(expectedD, D[lane], tolerance(expectedD), L"D", LINE_INFO());
+                    const auto expectedG = ggxG_smith(NoV, cosines[lane], alpha);
+                    Assert::AreEqual(expectedG, G[lane], tolerance(expectedG), L"G2", LINE_INFO());
+                    const auto expectedVis = ggxV_smith(NoV, cosines[lane], alpha);
+                    Assert::AreEqual(expectedVis, Vis[lane], tolerance(expectedVis), L"V", LINE_INFO());
+                    const auto expectedDG = evaluateGGX_DG(NoV, cosines[lane], halfCosines[lane], alpha);
+                    Assert::AreEqual(expectedDG, DG[lane], tolerance(expectedDG), L"D G", LINE_INFO());
+                    const auto expectedG1 = smithG1(cosines[lane], alpha);
+                    Assert::AreEqual(expectedG1, G1[lane], tolerance(expectedG1), L"G1", LINE_INFO());
+                    const auto expectedPdf = pdfGGX(NoV, halfCosines[lane], alpha);
+                    Assert::AreEqual(expectedPdf, pdf[lane], tolerance(expectedPdf), L"pdf", LINE_INFO());
+                }
+            }
+        }
+
+        TEST_METHOD(laneBrdfIsZeroBelowTheSurface)
+        {
+            alignas(YMM_ALIGNMENT) Float DG[8];
+            store(evaluateGGX_DG(0.6f, Float8(-0.5f, 0.0f, 0.5f, -1.0f, 1.0f, 0.2f, -0.1f, 0.9f), Float8(0.8f), 0.3f), DG);
+            for (const auto lane : {0, 1, 3, 6})
+            {
+                Assert::AreEqual(0.0f, DG[lane], L"no light from below", LINE_INFO());
+            }
+            for (const auto lane : {2, 4, 5, 7})
+            {
+                Assert::IsTrue(DG[lane] > 0.0f, L"light from above", LINE_INFO());
+            }
+            store(evaluateGGX_DG(0.0f, Float8(0.5f), Float8(0.8f), 0.3f), DG);
+            Assert::AreEqual(0.0f, DG[0], L"seen edge-on", LINE_INFO());
+        }
     };
 }

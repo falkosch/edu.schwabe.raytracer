@@ -87,5 +87,46 @@ namespace raytracer::test {
       const auto farSide = toCenter + normalize3(toCenter) * sphere.radius;
       Assert::AreEqual(0.0f, cap.solidAnglePdf(farSide), L"not sampled", LINE_INFO());
     }
+
+    TEST_METHOD(centerPointIsTheSamplePointOfZero) {
+      const auto sphere = light();
+      const auto cap = SphereLightCap(sphere, Float4(0.0f, 0.0f, 0.0f, 1.0f));
+      const auto center = cap.centerPoint();
+      Assert::AreEqual(0.0f, length3(center - cap.samplePoint(Zero<Float4>())), 1e-6f, L"xi = 0", LINE_INFO());
+      Assert::AreEqual(cap.centerDistance - sphere.radius, length3(center), 1e-6f, L"the closest point", LINE_INFO());
+    }
+
+    TEST_METHOD(lanePointsAndDensitiesMatchTheSingleOnes) {
+      const auto sphere = light();
+      const auto cap = SphereLightCap(sphere, Float4(0.0f, 0.0f, 0.0f, 1.0f));
+      const auto offset = sequenceOffset2D(3u);
+      for (ASizeT first = 0; first < 64; first += 8) {
+        Float8 xiX, xiY;
+        sequencePoints2D(offset, first, xiX, xiY);
+        const auto toPoints = cap.samplePoints(xiX, xiY);
+        Float3 pointsLanes[Float3x8::SIZE_SOA];
+        store(toPoints, pointsLanes);
+        Float4 points[Float3x8::SIZE_SOA];
+        for (ASizeT lane = 0; lane < Float3x8::SIZE_SOA; ++lane) {
+          points[lane] = convert<Float4>(pointsLanes[lane]);
+        }
+        alignas(YMM_ALIGNMENT) Float pdfs[8];
+        store(cap.solidAnglePdf(toPoints), pdfs);
+        for (ASizeT lane = 0; lane < 8; ++lane) {
+          const auto expected = cap.samplePoint(sequencePoint2D(offset, first + lane));
+          Assert::AreEqual(0.0f, length3(points[lane] - expected), 1e-5f, L"point", LINE_INFO());
+          const auto expectedPdf = cap.solidAnglePdf(expected);
+          Assert::AreEqual(expectedPdf, pdfs[lane], 1e-3f * expectedPdf, L"density", LINE_INFO());
+        }
+      }
+    }
+
+    TEST_METHOD(laneDensityIsZeroOffTheCap) {
+      const auto sphere = light();
+      const auto cap = SphereLightCap(sphere, Float4(0.0f, 0.0f, 0.0f, 1.0f));
+      const auto toCenter = sphere.position - Float4(0.0f, 0.0f, 0.0f, 1.0f);
+      const auto farSide = toCenter + normalize3(toCenter) * sphere.radius;
+      Assert::AreEqual(0.0f, x1(cap.solidAnglePdf(Float3x8(convert<Float3>(farSide)))), L"not sampled", LINE_INFO());
+    }
   };
 }

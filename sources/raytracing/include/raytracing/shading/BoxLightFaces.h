@@ -56,11 +56,29 @@ namespace raytracer
         // polygons get equal areas of xi, the faces and their triangles side by side along x. face is set to its face.
         Float4 samplePoint(const Float4& xi, ASizeT& face) const noexcept;
 
+        // The points for the xi of 8 samples, one per lane, and the outward normals of their faces: samplePoint's steps
+        // with the square roots and weights lane-wise, apart from it by rounding
+        Float3x8 samplePoints(const Float8& xiX, const Float8& xiY, Float3x8& faceNormals) const noexcept;
+
         // The point of the faces' polygons closest to the point, relative to it. face is set to its face.
         Float4 nearestPoint(ASizeT& face) const noexcept;
 
         // The representative point of a face for a highlight (Karis 2013), relative to the point: the point of the
         // whole face closest to the ray from the point in the reflected direction
         Float4 representativePoint(ASizeT face, const Float4& reflectedDirection) const noexcept;
+
+    private:
+        // a triangle of a face's polygon (vertices[0], vertices[index + 1], vertices[index + 2]) and a share x of its
+        // area
+        struct Triangle
+        {
+            ASizeT face;
+            ASizeT index;
+            Float x;
+        };
+
+        // The triangle that covers the share x of the faces' total area, the faces and their triangles side by side,
+        // and the share of the triangle's own area where x falls
+        Triangle triangleAt(Float x) const noexcept;
     };
 }

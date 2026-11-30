@@ -230,5 +230,39 @@ namespace raytracer::test {
           0.0f, length3(away - Float4(0.5f, 2.0f, 0.0f, 0.0f)), 1e-5f, L"the edge it heads for", LINE_INFO()
       );
     }
+
+    TEST_METHOD(lanePointsMatchTheSingleOnes) {
+      // a box seen from a point off three of its faces, so that the samples spread over several faces
+      LightInfo light;
+      light.position = Float4(0.0f, 2.0f, 0.0f, 1.0f);
+      light.halfExtents = Float4(0.5f, 0.25f, 0.75f, 0.0f);
+      const BoxLightFaces faces(light, Float4(2.0f, 0.0f, 1.5f, 1.0f), Float4(0.0f, 1.0f, 0.0f, 0.0f));
+      Assert::IsTrue(faces.faceCount > 1, L"several faces", LINE_INFO());
+      const auto offset = sequenceOffset2D(5u);
+      for (ASizeT first = 0; first < 64; first += 8) {
+        Float8 xiX, xiY;
+        sequencePoints2D(offset, first, xiX, xiY);
+        Float3x8 faceNormals;
+        const auto pointLanes = faces.samplePoints(xiX, xiY, faceNormals);
+        Float3 pointsLanes[Float3x8::SIZE_SOA];
+        store(pointLanes, pointsLanes);
+        Float4 points[Float3x8::SIZE_SOA];
+        for (ASizeT lane = 0; lane < Float3x8::SIZE_SOA; ++lane) {
+          points[lane] = convert<Float4>(pointsLanes[lane]);
+        }
+        Float3 normalsLanes[Float3x8::SIZE_SOA];
+        store(faceNormals, normalsLanes);
+        Float4 normals[Float3x8::SIZE_SOA];
+        for (ASizeT lane = 0; lane < Float3x8::SIZE_SOA; ++lane) {
+          normals[lane] = convert<Float4>(normalsLanes[lane]);
+        }
+        for (ASizeT lane = 0; lane < 8; ++lane) {
+          ASizeT face;
+          const auto expected = faces.samplePoint(sequencePoint2D(offset, first + lane), face);
+          Assert::AreEqual(0.0f, length3(points[lane] - expected), 1e-5f, L"point", LINE_INFO());
+          Assert::AreEqual(0.0f, length3(normals[lane] - faces.faces[face].normal), 1e-6f, L"its face", LINE_INFO());
+        }
+      }
+    }
   };
 }

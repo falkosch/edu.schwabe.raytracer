@@ -87,10 +87,12 @@ set(SOURCES
         src/raytracing/shading/brdf/sample_lambert.cpp
         src/raytracing/shading/brdf/SpecularAlbedo.cpp
         src/raytracing/shading/brdf/SpecularFresnel.cpp
+        src/raytracing/shading/brdf/VisibleNormalSampler.cpp
         src/raytracing/shading/color/primaries.cpp
         src/raytracing/shading/color/view_transform.cpp
         src/raytracing/shading/power_heuristic.cpp
         src/raytracing/shading/sampling.cpp
+        src/raytracing/shading/tangent_frame.cpp
         src/raytracing/shading/shaders/EnvironmentShader.cpp
         src/raytracing/shading/shaders/environment_coordinates.cpp
         src/raytracing/shading/shaders/HDRImageShader.cpp
@@ -211,6 +213,7 @@ set(HEADERS
         include/raytracing/shading/brdf/sample_lambert.h
         include/raytracing/shading/brdf/SpecularAlbedo.h
         include/raytracing/shading/brdf/SpecularFresnel.h
+        include/raytracing/shading/brdf/VisibleNormalSampler.h
         include/raytracing/shading/color/primaries.h
         include/raytracing/shading/color/view_transform.h
         include/raytracing/shading/spectral/blackbody.h
@@ -229,6 +232,7 @@ set(HEADERS
         include/raytracing/shading/shaders/ConstShader.h
         include/raytracing/shading/power_heuristic.h
         include/raytracing/shading/sampling.h
+        include/raytracing/shading/tangent_frame.h
         include/raytracing/shading/shaders/EnvironmentProjection.h
         include/raytracing/shading/shaders/EnvironmentShader.h
         include/raytracing/shading/shaders/environment_coordinates.h

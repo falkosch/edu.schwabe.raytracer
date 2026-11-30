@@ -78,8 +78,9 @@ benchmarks (executable) ─── raytracing, logging
 
 SIMD wrapper library over SSE4.2/AVX2/FMA intrinsics. See `sources/vectorization/CLAUDE.md` for full details.
 
-Mid-tier vector types: `v_f32_4`, `v_f32_8`, `v_f64_2`, `v_f64_4`, `v_i32_4`, `v_i32_8`, `v_i64_2`, `v_i64_4`,
-`v_ui32_4`, `v_ui32_8`, `v_ui64_2`, `v_ui64_4`, `m_f32_4x4`.
+Mid-tier vector types: `v_f32_3` (three components, `Float3`), `v_f32_4`, `v_f32_8`, `v_f64_2`, `v_f64_4`, `v_i32_4`,
+`v_i32_8`, `v_i64_2`, `v_i64_4`, `v_ui32_4`, `v_ui32_8`, `v_ui64_2`, `v_ui64_4`, `m_f32_4x4`, and the structures of
+arrays `v_f32_3x8`, `v_f32_4x4` (`Float3x8`, `Float4x4`).
 
 API tier aliases (`Float4`, `MFloat4x4`, etc.) default to single precision; define
 `VECTORIZATION_HIGH_PRECISION` to switch to double.
@@ -213,16 +214,16 @@ Normal logs right after start (the `Pass` lines only with `--pass-load`):
 [0.120] - INFO Raytracer : Pass records 16: 0.0355s, 32 threads busy 0.0157/0.0253/0.0354s (min/mean/max), imbalance 1.40, tail 0.0198s, 28.2 cores busy (1.000s CPU)
 [0.216] - INFO Raytracer : Pass records 8: 0.0942s, 32 threads busy 0.0788/0.0864/0.0942s (min/mean/max), imbalance 1.09, tail 0.0154s, 24.5 cores busy (2.312s CPU)
 [0.444] - INFO Raytracer : Pass records 4: 0.2242s, 32 threads busy 0.2084/0.2154/0.2242s (min/mean/max), imbalance 1.04, tail 0.0158s, 26.1 cores busy (5.844s CPU)
-[0.459] - INFO Raytracer : Irradiance cache: 9146 records
+[0.459] - INFO Raytracer : Irradiance cache: 9145 records
 [0.903] - INFO Raytracer : Pass first round: 0.4437s, 32 threads busy 0.4398/0.4409/0.4437s (min/mean/max), imbalance 1.01, tail 0.0039s, 26.8 cores busy (11.875s CPU)
 [0.986] - INFO Raytracer : Pass denoising: 0.0828s, 25.5 cores busy (2.109s CPU)
 [0.986] - INFO Raytracer : Pass trace: 0.9220s, 26.0 cores busy (23.984s CPU)
 [0.988] - INFO Raytracer : Duration: 0.954171s
 [0.988] - INFO UI : primaryRays 262144/0
-[0.988] - INFO UI : secondaryRays 4386324/453600
-[0.988] - INFO UI : shadowRays 12159040/11072454
-[0.988] - INFO UI : objectShadowRays 10908690/9442401
-[0.988] - INFO UI : kdTree nodesVisited=26040222 rootOverlapMisses=14550608
+[0.988] - INFO UI : secondaryRays 4385495/453859
+[0.988] - INFO UI : shadowRays 12157360/11071090
+[0.988] - INFO UI : objectShadowRays 10908539/9441492
+[0.988] - INFO UI : kdTree nodesVisited=26026680 rootOverlapMisses=14550023
 [0.990] - INFO UI : Saving ray-traced image ...
 [1.010] - INFO UI : ray-traced.png saved: 1
 ```

@@ -3,6 +3,7 @@
 #include "RaytraceConfiguration.h"
 
 #include <primitives/Ray.h>
+#include <vector>
 #include <vectorization.h>
 
 namespace raytracer
@@ -28,6 +29,8 @@ namespace raytracer
         Float4 ssNearBottomDir, ssFarBottomDir;
         // super sample weight
         Float4 ssAvg;
+        // a sub-sample's column and row in its pixel's grid (x, y), by its index
+        std::vector<Float4, AlignedAllocator<Float4>> sampleCoordinates;
 
         explicit PixelRays(const RaytraceConfiguration& configuration);
 

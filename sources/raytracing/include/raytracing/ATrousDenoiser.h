@@ -47,9 +47,13 @@ namespace raytracer
         bool seesSurface(ASizeT index) const noexcept;
         Float oneSidedDifference(int px, int py, int dx, int dy) const noexcept;
 
-        // The exponent of the guides' weight of the neighbour q at the offset (dx, dy) in pixels from p (depth and
-        // albedo), and the normals' factor
-        Float guidesExponent(ASizeT p, ASizeT q, int dx, int dy, Float& normalFactor) const noexcept;
+        // The taps of a pixel's window, gathered so that their weights are computed 8 at a time in SIMD lanes
+        struct Taps;
+
+        // Adds the neighbour q at the offset (dx, dy) in pixels from p to the taps: the terms of its guides' weight
+        // (normals, depth and albedo), its kernel weight and its luminance difference to p (0 without that weight)
+        void addTap(Taps& taps, ASizeT p, ASizeT q, int dx, int dy, Float kernel, Float luminanceDifference)
+            const noexcept;
 
         // The variance of the compressed luminance around each pixel (w of colors), among its neighbours (7 x 7) of
         // the same surface by the guides' weights

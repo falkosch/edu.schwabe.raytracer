@@ -34,6 +34,14 @@ namespace raytracer
         ssNearBottomDir = nearBottomDir * ssInverseFactor;
         ssFarBottomDir = farBottomDir * ssInverseFactor;
 
+        // each sub-sample's column and row in its pixel's grid, once per frame instead of a division per ray
+        const auto xSSLength = x(ssLength);
+        sampleCoordinates.reserve(y(ssLength));
+        for (auto sample = Zero<Size2::ValueType>(); sample < y(ssLength); ++sample)
+        {
+            sampleCoordinates.push_back(convert<Float4>(Size2(sample % xSSLength, sample / xSSLength)));
+        }
+
         // add an offset to the top-left-point to correct sample-positioning
         nearTopLeft =
             multiplyAdd(Half<Float4>(), ssNearRightDir + ssNearBottomDir, configuration.camera->getVFNearTopLeft());
@@ -59,8 +67,7 @@ namespace raytracer
         const Size2::ValueType sample, const Float4& pixelNearTopLeft, const Float4& pixelFarTopLeft
     ) const
     {
-        const auto xSSLength = x(ssLength);
-        const auto sampleCoords = convert<Float4>(Size2(sample % xSSLength, sample / xSSLength));
+        const auto& sampleCoords = sampleCoordinates[sample];
         const auto origin = multiplyAdd(
             ssNearBottomDir, yyyy(sampleCoords), multiplyAdd(ssNearRightDir, xxxx(sampleCoords), pixelNearTopLeft)
         );

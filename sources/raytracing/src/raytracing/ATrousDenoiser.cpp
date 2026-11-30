@@ -28,17 +28,6 @@ namespace raytracer
         // keeps the luminance weight finite where the variance is 0
         constexpr Float LuminanceEpsilon = 1e-4f;
 
-        // max(0, cosine)^128
-        Float normalWeight(const Float cosine)
-        {
-            auto weight = max(Zero<Float>(), cosine);
-            for (auto squaring = 0; squaring < NormalPowerSquarings; ++squaring)
-            {
-                weight *= weight;
-            }
-            return weight;
-        }
-
         template <typename Values>
         void computeLuminance(const Values& colors, std::vector<Float>& luminance)
         {
@@ -50,6 +39,51 @@ namespace raytracer
             }
         }
     }
+
+    struct ATrousDenoiser::Taps
+    {
+        // the variance window's 49 taps, rounded up to whole lanes
+        static constexpr ASizeT Capacity = 56;
+
+        ASizeT indices[Capacity];
+        alignas(YMM_ALIGNMENT) Float cosines[Capacity];
+        alignas(YMM_ALIGNMENT) Float depthDifferences[Capacity];
+        alignas(YMM_ALIGNMENT) Float expectedDepthDifferences[Capacity];
+        alignas(YMM_ALIGNMENT) Float albedoDifferences[Capacity];
+        alignas(YMM_ALIGNMENT) Float luminanceDifferences[Capacity];
+        alignas(YMM_ALIGNMENT) Float kernels[Capacity];
+        alignas(YMM_ALIGNMENT) Float weights[Capacity];
+        ASizeT count = Zero<ASizeT>();
+
+        // The taps' weights: the kernel times max(0, cosine)^128 (the normals) times the exponential of the depth
+        // difference per the expected one, the albedo difference per AlbedoSigma and the luminance difference per
+        // luminanceScale, one exp per 8 taps
+        void computeWeights(const Float luminanceScale) noexcept
+        {
+            // the last lanes' unused taps weigh nothing and divide nothing by 0
+            for (auto i = count; i % Float8::SIZE != Zero<ASizeT>(); ++i)
+            {
+                cosines[i] = depthDifferences[i] = albedoDifferences[i] = luminanceDifferences[i] = kernels[i] =
+                    Zero<Float>();
+                expectedDepthDifferences[i] = One<Float>();
+            }
+            const auto perLuminanceScale = Float8(luminanceScale);
+            const auto perAlbedoSigma = Float8(One<Float>() / AlbedoSigma);
+            for (auto i = Zero<ASizeT>(); i < count; i += Float8::SIZE)
+            {
+                auto normalFactor = max(Zero<Float8>(), Float8(cosines + i));
+                for (auto squaring = 0; squaring < NormalPowerSquarings; ++squaring)
+                {
+                    normalFactor *= normalFactor;
+                }
+                const auto depthTerm = Float8(depthDifferences + i) / Float8(expectedDepthDifferences + i);
+                const auto luminanceTerm = Float8(luminanceDifferences + i) / perLuminanceScale;
+                const auto exponent =
+                    multiplyAdd(Float8(albedoDifferences + i), perAlbedoSigma, depthTerm) + luminanceTerm;
+                store(Float8(kernels + i) * normalFactor * exp(-exponent), weights + i);
+            }
+        }
+    };
 
     ATrousDenoiser::ATrousDenoiser(const HDRImage& guides, const HDRImage& albedos)
         : normalDepth(guides.getData()), albedo(albedos.getData()),
@@ -141,19 +175,23 @@ namespace raytracer
         return difference < std::numeric_limits<Float>::max() ? difference : Zero<Float>();
     }
 
-    Float ATrousDenoiser::guidesExponent(
-        const ASizeT p, const ASizeT q, const int dx, const int dy, Float& normalFactor
+    void ATrousDenoiser::addTap(
+        Taps& taps, const ASizeT p, const ASizeT q, const int dx, const int dy, const Float kernel,
+        const Float luminanceDifference
     ) const noexcept
     {
-        normalFactor = normalWeight(dot3(normalDepth[p], normalDepth[q]));
+        const auto i = taps.count++;
         const auto depthP = w(normalDepth[p]);
-        const auto expectedDepthDifference =
+        taps.indices[i] = q;
+        taps.cosines[i] = dot3(normalDepth[p], normalDepth[q]);
+        taps.depthDifferences[i] = vectorization::abs(w(normalDepth[q]) - depthP);
+        taps.expectedDepthDifferences[i] =
             DepthSigma * (gradientX[p] * static_cast<Float>(dx < 0 ? -dx : dx)
                 + gradientY[p] * static_cast<Float>(dy < 0 ? -dy : dy))
             + DepthTolerance * depthP;
-        const auto depthTerm = vectorization::abs(w(normalDepth[q]) - depthP) / expectedDepthDifference;
-        const auto albedoTerm = max3(vectorization::abs(albedo[q] - albedo[p])) / AlbedoSigma;
-        return depthTerm + albedoTerm;
+        taps.albedoDifferences[i] = max3(vectorization::abs(albedo[q] - albedo[p]));
+        taps.luminanceDifferences[i] = luminanceDifference;
+        taps.kernels[i] = kernel;
     }
 
     void ATrousDenoiser::estimateVariance(const std::vector<Float>& luminance, Pixels& colors) const
@@ -168,23 +206,26 @@ namespace raytracer
                 {
                     continue;
                 }
-                // weight, weight * l, weight * l^2
-                auto moments = Zero<Float4>();
+                Taps taps;
                 for (auto dy = -VarianceRadius; dy <= VarianceRadius; ++dy)
                 {
                     for (auto dx = -VarianceRadius; dx <= VarianceRadius; ++dx)
                     {
-                        if (!inside(px + dx, py + dy) || !seesSurface(indexOf(px + dx, py + dy)))
+                        if (inside(px + dx, py + dy) && seesSurface(indexOf(px + dx, py + dy)))
                         {
-                            continue;
+                            addTap(taps, p, indexOf(px + dx, py + dy), dx, dy, One<Float>(), Zero<Float>());
                         }
-                        const auto q = indexOf(px + dx, py + dy);
-                        Float normalFactor;
-                        const auto exponent = guidesExponent(p, q, dx, dy, normalFactor);
-                        const auto weight = Float4(normalFactor) * vectorization::exp(Float4(-exponent));
-                        const auto l = luminance[q];
-                        moments = multiplyAdd(weight, Float4(One<Float>(), l, l * l, Zero<Float>()), moments);
                     }
+                }
+                taps.computeWeights(One<Float>());
+                // weight, weight * l, weight * l^2
+                auto moments = Zero<Float4>();
+                for (auto tap = Zero<ASizeT>(); tap < taps.count; ++tap)
+                {
+                    const auto l = luminance[taps.indices[tap]];
+                    moments = multiplyAdd(
+                        Float4(taps.weights[tap]), Float4(One<Float>(), l, l * l, Zero<Float>()), moments
+                    );
                 }
                 const auto mean = moments / xxxx(moments);
                 const auto variance = max(Zero<Float>(), z(mean) - sqr(y(mean)));
@@ -240,29 +281,34 @@ namespace raytracer
                 const auto luminanceScale =
                     LuminanceSigma * vectorization::sqrt(y(smoothed) / x(smoothed)) + LuminanceEpsilon;
 
-                // colour sum (x, y, z), and weight sum (x), squared weights' variance sum (y)
-                auto sum = Zero<Float4>();
-                auto weights = Zero<Float4>();
+                Taps taps;
                 for (auto ky = 0; ky < 5; ++ky)
                 {
                     for (auto kx = 0; kx < 5; ++kx)
                     {
                         const auto dx = (kx - 2) * step;
                         const auto dy = (ky - 2) * step;
-                        if (!inside(px + dx, py + dy) || !seesSurface(indexOf(px + dx, py + dy)))
+                        if (inside(px + dx, py + dy) && seesSurface(indexOf(px + dx, py + dy)))
                         {
-                            continue;
+                            const auto q = indexOf(px + dx, py + dy);
+                            addTap(
+                                taps, p, q, dx, dy, Kernel[kx] * Kernel[ky],
+                                vectorization::abs(luminance[q] - luminance[p])
+                            );
                         }
-                        const auto q = indexOf(px + dx, py + dy);
-                        Float normalFactor;
-                        const auto exponent = guidesExponent(p, q, dx, dy, normalFactor)
-                            + vectorization::abs(luminance[q] - luminance[p]) / luminanceScale;
-                        const auto weight = Float4(Kernel[kx] * Kernel[ky] * normalFactor)
-                            * vectorization::exp(Float4(-exponent));
-                        sum = multiplyAdd(weight, in[q], sum);
-                        const auto varianceTerm = Float4(One<Float>(), x(weight) * w(in[q]), 0.0f, 0.0f);
-                        weights = multiplyAdd(weight, varianceTerm, weights);
                     }
+                }
+                taps.computeWeights(luminanceScale);
+                // colour sum (x, y, z), and weight sum (x), squared weights' variance sum (y)
+                auto sum = Zero<Float4>();
+                auto weights = Zero<Float4>();
+                for (auto tap = Zero<ASizeT>(); tap < taps.count; ++tap)
+                {
+                    const auto& color = in[taps.indices[tap]];
+                    const auto weight = Float4(taps.weights[tap]);
+                    sum = multiplyAdd(weight, color, sum);
+                    const auto varianceTerm = Float4(One<Float>(), taps.weights[tap] * w(color), 0.0f, 0.0f);
+                    weights = multiplyAdd(weight, varianceTerm, weights);
                 }
                 // p itself weighs 9/64: the weight sum isn't 0
                 const auto variance = y(weights) / sqr(x(weights));

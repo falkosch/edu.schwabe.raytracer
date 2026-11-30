@@ -24,6 +24,10 @@ namespace raytracer
             return x;
         }
 
+        // Roberts' R2 sequence: 1 / g and 1 / g^2 for the plastic number g, the solution of x^3 = x + 1
+        constexpr Float R2X = 0.7548776662466927f;
+        constexpr Float R2Y = 0.5698402909980532f;
+
         // 2^-24: the upper 24 bits of a hash as a float in [0, 1)
         constexpr Float UnitScale = 1.0f / static_cast<Float>(1u << 24);
     }
@@ -49,11 +53,16 @@ namespace raytracer
 
     Float4 sequencePoint2D(const Float4& offset, const ASizeT index) noexcept
     {
-        // 1 / g and 1 / g^2 for the plastic number g, the solution of x^3 = x + 1
-        constexpr Float R2X = 0.7548776662466927f;
-        constexpr Float R2Y = 0.5698402909980532f;
         const auto step = Float4(R2X, R2Y, Zero<Float>(), Zero<Float>()) * static_cast<Float>(index);
         return fract(offset + step);
+    }
+
+    void sequencePoints2D(const Float4& offset, const ASizeT firstIndex, Float8& x, Float8& y) noexcept
+    {
+        const auto indices =
+            Float8(static_cast<Float>(firstIndex)) + Float8(0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f);
+        x = fract(Float8(xxxx(offset)) + Float8(R2X) * indices);
+        y = fract(Float8(yyyy(offset)) + Float8(R2Y) * indices);
     }
 
     Float4 sequencePoint2D(const UInt_32 seed, const ASizeT index) noexcept

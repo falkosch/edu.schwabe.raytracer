@@ -25,6 +25,10 @@ namespace raytracer
     // sequencePoint2D(seed, index)
     Float4 sequencePoint2D(const Float4& offset, ASizeT index) noexcept;
 
+    // The points firstIndex to firstIndex + 7 of the sequence with that shift, one per lane (x and y apart): the
+    // samples of a hit 8 at a time
+    void sequencePoints2D(const Float4& offset, ASizeT firstIndex, Float8& x, Float8& y) noexcept;
+
     // The sequence index of a ray's sample when the rays of several strata (the sub-samples of a pixel) share one
     // sequence: stratum s takes the points s * samples to (s + 1) * samples - 1. samples must be the number of
     // samples the hit takes, not their maximum: a fixed stride would spread few samples per hit along a line.

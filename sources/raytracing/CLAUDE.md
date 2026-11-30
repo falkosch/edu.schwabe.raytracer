@@ -52,8 +52,13 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
    `shading/sampling.h`) makes the sampling deterministic. `RaytraceBaseParameters::glossySamples` and
    `sphereLightSamples` cap the rays of this distribution ray tracing (default 16; the latter for sphere and box
    lights); 0 is Whitted ray tracing (mirror reflections, hard shadows). The seeds and sequence shifts hash in SIMD
-   lanes (`deriveSeeds`, 8 at a time; `sequenceOffset2D`, once per hit). The sub-samples of a pixel share one sample
-   sequence (`Raytrace::strataSeed`, `stratum`, `stratifiedIndex`); `seedOffset` picks another sample pattern. Against
+   lanes (`deriveSeeds`, 8 at a time; `sequenceOffset2D`, once per hit), and the samples of a hit are computed 8 at a
+   time in `Float8` lanes (`Float3x8`, the vectorization library's SoA type; `sequencePoints2D`,
+   `brdf::VisibleNormalSampler`, `brdf::sampleLambert`, the
+   area lights' `samplePoints` and the `Float8` overloads of the BRDF terms and `powerHeuristic`: directions, cosines,
+   densities, masking and weights of the glossy, diffuse and shadow rays), their rays traced one by one. The
+   sub-samples of a pixel share one sample sequence (`Raytrace::strataSeed`, `stratum`, `stratifiedIndex`);
+   `seedOffset` picks another sample pattern. Against
    fireflies, `glossyClamp` limits the radiance of one glossy ray (`spectral::limitPeak`), and `regularizePaths` keeps
    `Raytrace::glossy` along mirror and refraction chains (both biased, off by default in the library). The sample
    budgets shrink with `Raytrace::visibilityIndex` (divided among a glossy reflection's rays), the cutoffs of dim rays
@@ -114,7 +119,8 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
     (`PixelFeatures` via `Raytrace::features`: the normal, albedo and path length of the first hit that isn't a
     smooth mirror or glass; the albedo is the diffusion's RGB, `ObjectShader::sampleDiffusion`, the same at every hero
     wavelength), summed per pixel; `ATrousDenoiser` filters the image with them (edge-avoiding a-trous
-    wavelets, Dammertz et al. 2010, with SVGF's edge-stopping weights, Schied et al. 2017). The luminance weight
+    wavelets, Dammertz et al. 2010, with SVGF's edge-stopping weights, Schied et al. 2017; a pixel's taps are gathered
+    and their weights computed 8 at a time, one `exp` per 8 taps). The luminance weight
     compares against the variance of each pixel's mean from its sub-samples, or with one sub-sample against the
     variance around it among pixels of the same surface
 
@@ -204,6 +210,9 @@ Traversers (template on intersection type):
   built once per sub-sample (and pixel context, with fewer than 8 sub-samples) and frame
   (`SceneShader::createSpectralContext()`)
 - `Shader<C, I, O>` -- template base for all shaders (Containment, Intersection -> Output)
+- `tangentFrame()` (`tangent_frame.h`) -- the orthonormal frame around a normal as the rows of an `MFloat4x4`
+  (branch-free, Duff et al. 2017), for the samplers (`VisibleNormalSampler`, `sampleLambert`, `SphereLightCap`, the
+  directional lights' cone)
 - `beerLambertTransmittance()` (`beer_lambert_transmittance.h`) -- the absorption along a path through a
   transmissive material, for transmitted rays (`traceTransmission`) and shadow rays (`transmitShadowRay`)
 - Concrete shaders: `ConstShader`, `HDRImageShader`, `EnvironmentShader`, `IntersectionNormalShader`,
@@ -256,6 +265,11 @@ Traversers (template on intersection type):
   mapping), for the diffuse rays
 - `sampleGGX()` -- VNDF importance sampling (Heitz 2018), for the glossy reflections; `sampleGGXNormal()` its
   microfacet normal, for rough refraction; `pdfGGX()` the density of its directions, `smithG1()` Smith's masking
+- `VisibleNormalSampler` -- what `sampleGGXNormal()` computes from N, V and alpha alone (the tangent frame, the
+  stretched view direction and the frame around it), once per hit; `sample()` gives the microfacet normal of one xi
+  or of 8 in lanes
+- `ggxD()`, `ggxG_smith()`, `ggxV_smith()`, `evaluateGGX_DG()`, `smithG1()`, `pdfGGX()` and `sampleLambert()` have
+  `Float8` overloads for 8 directions of one hit at once (results apart from the scalar ones by rounding)
 - The roughness channel is the GGX alpha itself (highlights and glossy reflections), not its square root
 
 ### Color (`shading/color/`)

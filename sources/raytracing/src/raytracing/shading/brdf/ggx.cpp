@@ -1,5 +1,7 @@
 #include "raytracing/shading/brdf/ggx.h"
 
+#include "raytracing/shading/brdf/VisibleNormalSampler.h"
+
 namespace raytracer::brdf
 {
     using vectorization::abs;
@@ -11,6 +13,13 @@ namespace raytracer::brdf
         const auto a2 = sqr(alpha);
         const auto denominator = multiplyAdd(sqr(NoH), a2 - One<Float>(), One<Float>());
         return divide(a2, Pi<Float>() * sqr(denominator));
+    }
+
+    Float8 ggxD(const Float8& NoH, const Float alpha) noexcept
+    {
+        const auto a2 = sqr(alpha);
+        const auto denominator = multiplyAdd(sqr(NoH), Float8(a2 - One<Float>()), One<Float8>());
+        return Float8(a2) / (Pi<Float8>() * sqr(denominator));
     }
 
     Float ggxG_smith(const Float NoV, const Float NoL, const Float alpha) noexcept
@@ -25,6 +34,18 @@ namespace raytracer::brdf
         return divide(Two<Float>() * NoV * NoL, denominator);
     }
 
+    Float8 ggxG_smith(const Float NoV, const Float8& NoL, const Float alpha) noexcept
+    {
+        const auto a2 = sqr(alpha);
+        const auto oneMinusA2 = One<Float>() - a2;
+        const auto ggxV = NoL * Float8(sqrt(multiplyAdd(sqr(NoV), oneMinusA2, a2)));
+        const auto ggxL = Float8(NoV) * sqrt(multiplyAdd(sqr(NoL), Float8(oneMinusA2), Float8(a2)));
+        const auto denominator = ggxV + ggxL;
+        return select(
+            denominator < Epsilon<Float8>(), Zero<Float8>(), Float8(Two<Float>() * NoV) * NoL / denominator
+        );
+    }
+
     Float ggxV_smith(const Float NoV, const Float NoL, const Float alpha) noexcept
     {
         const auto a2 = sqr(alpha);
@@ -32,6 +53,15 @@ namespace raytracer::brdf
         const auto ggxV = NoL * sqrt(multiplyAdd(sqr(NoV), oneMinusA2, a2));
         const auto ggxL = NoV * sqrt(multiplyAdd(sqr(NoL), oneMinusA2, a2));
         return divide(Half<Float>(), ggxV + ggxL);
+    }
+
+    Float8 ggxV_smith(const Float NoV, const Float8& NoL, const Float alpha) noexcept
+    {
+        const auto a2 = sqr(alpha);
+        const auto oneMinusA2 = One<Float>() - a2;
+        const auto ggxV = NoL * Float8(sqrt(multiplyAdd(sqr(NoV), oneMinusA2, a2)));
+        const auto ggxL = Float8(NoV) * sqrt(multiplyAdd(sqr(NoL), Float8(oneMinusA2), Float8(a2)));
+        return Half<Float8>() / (ggxV + ggxL);
     }
 
     static Float4 schlickFresnel(const Float4& F0, const Float4& cosTheta) noexcept
@@ -66,6 +96,15 @@ namespace raytracer::brdf
         return ggxD(NoH, alpha) * ggxV_smith(NoV, NoL, alpha);
     }
 
+    Float8 evaluateGGX_DG(const Float NoV, const Float8& NoL, const Float8& NoH, const Float alpha) noexcept
+    {
+        if (NoV < Epsilon<Float>())
+        {
+            return Zero<Float8>();
+        }
+        return select(NoL < Epsilon<Float8>(), Zero<Float8>(), ggxD(NoH, alpha) * ggxV_smith(NoV, NoL, alpha));
+    }
+
     spectral::SpectralVector schlickFresnelSpectral(const spectral::SpectralVector& F0,
                                                     const spectral::SpectralVector& cosTheta) noexcept
     {
@@ -81,41 +120,7 @@ namespace raytracer::brdf
 
     Float4 sampleGGXNormal(const Float4& N, const Float4& V, const Float4& xi, const Float alpha) noexcept
     {
-        // the tangent frame around N as the rows of a matrix: frame * v takes v into it (dot products with the rows),
-        // v * frame back out (the rows weighed by the components)
-        const auto upCandidate = select(abs(yyyy(N)) < Float4(0.999f), OneY<Float4>(), OneX<Float4>());
-        const auto T = normalize3(cross3(upCandidate, N));
-        const auto frame = MFloat4x4(T, cross3(N, T), N, Zero<Float4>());
-
-        // the view direction in the frame, stretched by alpha in the tangent plane: (alpha, alpha, 1, 0)
-        const auto alphaStretch = xy_zw(Float4(alpha), OneZ<Float4>());
-        const auto Vh = normalize3((frame * V) * alphaStretch);
-
-        // the frame around Vh: T1 = (-y, x, 0, 0) / length in the tangent plane, or x where Vh is the normal
-        const auto VhSquared = sqr(Vh);
-        const auto lengthSquared = xxxx(VhSquared) + yyyy(VhSquared);
-        const auto perpendicular = yxwz(Vh) * (OneY<Float4>() - OneX<Float4>());
-        const auto T1 = select(lengthSquared > Epsilon<Float4>(), perpendicular / sqrt(lengthSquared), OneX<Float4>());
-        const auto hemisphereFrame = MFloat4x4(T1, cross3(Vh, T1), Vh, Zero<Float4>());
-
-        // a point of the unit disk (r cos phi, r sin phi), its y warped towards the hemisphere's projection
-        Float4 sinPhi, cosPhi;
-        sincos(yyyy(xi) * (Two<Float4>() * Pi<Float4>()), sinPhi, cosPhi);
-        const auto disk = sqrt(xxxx(xi)) * blend<false, true, false, false>(cosPhi, sinPhi);
-        const auto s = multiplyAdd(zzzz(Vh), Half<Float4>(), Half<Float4>());
-        const auto lower = sqrt(max(Zero<Float4>(), xxxx(negativeMultiplyAdd(disk, disk, One<Float4>()))));
-        const auto warped = blend<false, true, false, false>(
-            disk, multiplyAdd(s, disk, negativeMultiplyAdd(s, lower, lower)));
-
-        // lifted onto the hemisphere: (t1, t2, sqrt(1 - t1^2 - t2^2), 0) in the frame around Vh
-        const auto warpedSquared = sqr(warped);
-        const auto lift = sqrt(max(Zero<Float4>(), One<Float4>() - (xxxx(warpedSquared) + yyyy(warpedSquared))));
-        const auto Nh = blend<false, false, true, true>(warped, zeroW(lift)) * hemisphereFrame;
-
-        // unstretched, clamped to the upper half, back out of the tangent frame (orthonormal: the length stays 1)
-        const auto unstretched = Nh * alphaStretch;
-        const auto Ht = normalize3(blend<false, false, true, false>(unstretched, max(unstretched, Zero<Float4>())));
-        return Ht * frame;
+        return VisibleNormalSampler(N, V, alpha).sample(xi);
     }
 
     Float smithG1(const Float cosine, const Float alpha) noexcept
@@ -125,8 +130,20 @@ namespace raytracer::brdf
         return Two<Float>() * cosine / (cosine + root);
     }
 
+    Float8 smithG1(const Float8& cosine, const Float alpha) noexcept
+    {
+        const auto a2 = Float8(sqr(alpha));
+        const auto root = sqrt(multiplyAdd(One<Float8>() - a2, sqr(cosine), a2));
+        return (cosine + cosine) / (cosine + root);
+    }
+
     Float pdfGGX(const Float NoV, const Float NoH, const Float alpha) noexcept
     {
         return smithG1(NoV, alpha) * ggxD(NoH, alpha) / (Two<Float>() * Two<Float>() * NoV);
+    }
+
+    Float8 pdfGGX(const Float NoV, const Float8& NoH, const Float alpha) noexcept
+    {
+        return ggxD(NoH, alpha) * Float8(smithG1(NoV, alpha) / (Two<Float>() * Two<Float>() * NoV));
     }
 }

@@ -31,5 +31,15 @@ namespace raytracer::test {
       Assert::AreEqual(0.0f, powerHeuristic(16, 0.0f, 4, 1.0f), L"doesn't sample there", LINE_INFO());
       Assert::AreEqual(0.0f, powerHeuristic(16, 0.0f, 4, 0.0f), L"neither does", LINE_INFO());
     }
+
+    TEST_METHOD(laneWeightsMatchTheScalarOnes) {
+      alignas(YMM_ALIGNMENT) const Float pdfs[8] = {0.0f, 0.1f, 1.0f, 3.0f, 0.0f, 20.0f, 0.5f, 2.0f};
+      alignas(YMM_ALIGNMENT) const Float otherPdfs[8] = {1.0f, 0.2f, 1.0f, 0.0f, 0.0f, 0.3f, 8.0f, 2.0f};
+      alignas(YMM_ALIGNMENT) Float weights[8];
+      store(powerHeuristic(16, Float8(pdfs), 4, Float8(otherPdfs)), weights);
+      for (auto lane = 0; lane < 8; ++lane) {
+        Assert::AreEqual(powerHeuristic(16, pdfs[lane], 4, otherPdfs[lane]), weights[lane], 1e-6f, L"weight", LINE_INFO());
+      }
+    }
   };
 }

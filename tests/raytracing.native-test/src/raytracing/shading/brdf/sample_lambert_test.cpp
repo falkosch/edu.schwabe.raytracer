@@ -1,5 +1,6 @@
 #include "raytracing_tests.h"
 
+#include <raytracing/shading/sampling.h>
 #include <raytracing/shading/brdf/sample_lambert.h>
 
 #include <cmath>
@@ -68,6 +69,28 @@ namespace raytracer::test {
       });
       for (const auto count : quadrants) {
         Assert::AreEqual(n * n / 4, count, L"a quarter per quadrant", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(laneDirectionsMatchTheSingleOnes) {
+      for (const auto &N : {normalize3(Float4(1.0f, 2.0f, 3.0f, 0.0f)), Float4(0.0f, 1.0f, 0.0f, 0.0f),
+                            Float4(0.0f, -1.0f, 0.0f, 0.0f)}) {
+        const auto offset = sequenceOffset2D(9u);
+        for (ASizeT first = 0; first < 64; first += 8) {
+          Float8 xiX, xiY;
+          sequencePoints2D(offset, first, xiX, xiY);
+          Float3 directionsLanes[Float3x8::SIZE_SOA];
+          store(brdf::sampleLambert(N, xiX, xiY), directionsLanes);
+          Float4 directions[Float3x8::SIZE_SOA];
+          for (ASizeT lane = 0; lane < Float3x8::SIZE_SOA; ++lane) {
+            directions[lane] = convert<Float4>(directionsLanes[lane]);
+          }
+          for (ASizeT lane = 0; lane < 8; ++lane) {
+            const auto expected = brdf::sampleLambert(N, sequencePoint2D(offset, first + lane));
+            Assert::AreEqual(0.0f, length3(directions[lane] - expected), 1e-5f, L"direction", LINE_INFO());
+            Assert::AreEqual(0.0f, w(directions[lane]), L"a direction", LINE_INFO());
+          }
+        }
       }
     }
   };

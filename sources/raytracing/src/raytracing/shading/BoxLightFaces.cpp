@@ -172,37 +172,73 @@ namespace raytracer
         }
     }
 
-    Float4 BoxLightFaces::samplePoint(const Float4& xi, ASizeT& face) const noexcept
+    BoxLightFaces::Triangle BoxLightFaces::triangleAt(const Float x) const noexcept
     {
-        // walk the triangles to the one that covers x(xi) of the total area, the last one if rounding runs past it
-        auto remaining = x(xi) * area;
-        face = faceCount - One<ASizeT>();
-        auto triangle = faces[face].vertexCount - Two<ASizeT>() - One<ASizeT>();
-        auto triangleX = One<Float>();
-        auto found = false;
-        for (auto f = Zero<ASizeT>(); f < faceCount && !found; ++f)
+        // walk the triangles to the one that covers x of the total area, the last one if rounding runs past it
+        auto remaining = x * area;
+        for (auto f = Zero<ASizeT>(); f < faceCount; ++f)
         {
             for (auto i = Zero<ASizeT>(); i + Two<ASizeT>() < faces[f].vertexCount; ++i)
             {
                 const auto triangleArea = faces[f].triangleAreas[i];
                 if (remaining < triangleArea)
                 {
-                    face = f;
-                    triangle = i;
-                    triangleX = remaining / triangleArea;
-                    found = true;
-                    break;
+                    return {f, i, remaining / triangleArea};
                 }
                 remaining -= triangleArea;
             }
         }
+        const auto last = faceCount - One<ASizeT>();
+        return {last, faces[last].vertexCount - Two<ASizeT>() - One<ASizeT>(), One<Float>()};
+    }
+
+    Float4 BoxLightFaces::samplePoint(const Float4& xi, ASizeT& face) const noexcept
+    {
+        const auto triangle = triangleAt(x(xi));
+        face = triangle.face;
 
         // equal areas of the triangle by the square root of x
         const auto& vertices = faces[face].vertices;
         const auto& a = vertices[0];
-        const auto s = vectorization::sqrt(triangleX);
-        return a + (vertices[triangle + One<ASizeT>()] - a) * (s * (One<Float>() - y(xi)))
-            + (vertices[triangle + Two<ASizeT>()] - a) * (s * y(xi));
+        const auto s = vectorization::sqrt(triangle.x);
+        return a + (vertices[triangle.index + One<ASizeT>()] - a) * (s * (One<Float>() - y(xi)))
+            + (vertices[triangle.index + Two<ASizeT>()] - a) * (s * y(xi));
+    }
+
+    Float3x8 BoxLightFaces::samplePoints(const Float8& xiX, const Float8& xiY, Float3x8& faceNormals) const noexcept
+    {
+        // each lane's triangle by the walk, then the square roots and the weights of its edges in lanes
+        alignas(YMM_ALIGNMENT) Float xs[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float triangleXs[Float3x8::SIZE_SOA];
+        store(xiX, xs);
+        Triangle triangles[Float3x8::SIZE_SOA];
+        for (auto lane = Zero<ASizeT>(); lane < Float3x8::SIZE_SOA; ++lane)
+        {
+            triangles[lane] = triangleAt(xs[lane]);
+            triangleXs[lane] = triangles[lane].x;
+        }
+        const auto s = vectorization::sqrt(Float8(triangleXs));
+        const auto alongSecond = s * xiY;
+        alignas(YMM_ALIGNMENT) Float firstWeights[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float secondWeights[Float3x8::SIZE_SOA];
+        store(s - alongSecond, firstWeights);
+        store(alongSecond, secondWeights);
+
+        Float3 points[Float3x8::SIZE_SOA];
+        Float3 normals[Float3x8::SIZE_SOA];
+        for (auto lane = Zero<ASizeT>(); lane < Float3x8::SIZE_SOA; ++lane)
+        {
+            const auto& face = faces[triangles[lane].face];
+            const auto& a = face.vertices[0];
+            const auto index = triangles[lane].index;
+            points[lane] = convert<Float3>(multiplyAdd(
+                face.vertices[index + Two<ASizeT>()] - a, Float4(secondWeights[lane]),
+                multiplyAdd(face.vertices[index + One<ASizeT>()] - a, Float4(firstWeights[lane]), a)
+            ));
+            normals[lane] = convert<Float3>(face.normal);
+        }
+        faceNormals = Float3x8(normals);
+        return Float3x8(points);
     }
 
     Float4 BoxLightFaces::nearestPoint(ASizeT& face) const noexcept
