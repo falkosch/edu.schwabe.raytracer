@@ -46,15 +46,26 @@ namespace raytracerui
             parameters.resolution = clampedScreenSize;
         }
 
+        // a render whose kind was slow lately shows its tiles while it runs, and a newer request stops it: the view
+        // doesn't wait for an image nobody looks at any more. Quick renders finish and show, so that the view follows
+        // a camera move
+        parameters.cancellable = renderDurations.expectsSlowRender(!fastPreview);
+        // while the camera moves (requests in a row), each preview shows the middle of the view before the next one
+        // stops it; a full render stops at once
+        parameters.centerFirst = fastPreview;
         if (fastPreview)
         {
-            raytracer->trigger(parameters);
-            return;
+            lastRunId = raytracer->trigger(parameters);
         }
-        auto fullRender = parameters;
-        fullRender.superSamplingFactor = max(parameters.superSamplingFactor, fullRenderSuperSamplingFactor);
-        fullRender.denoise = fullRenderDenoise;
-        lastFullRenderRunId = raytracer->trigger(fullRender);
+        else
+        {
+            auto fullRender = parameters;
+            fullRender.superSamplingFactor = max(parameters.superSamplingFactor, fullRenderSuperSamplingFactor);
+            fullRender.denoise = fullRenderDenoise;
+            lastRunId = raytracer->trigger(fullRender);
+            lastFullRenderRunId = lastRunId;
+            fullRenderRunIds.push_back(lastRunId);
+        }
     }
 
     void RaytracerUI::setExposure(const Float stops)
@@ -88,6 +99,10 @@ namespace raytracerui
 
         lastStatistics = configuration.statistics;
         lastRenderDuration = configuration.durationSeconds;
+        // the kind of the render (requests that a later one replaced before they ran never come)
+        const auto fullRender = std::erase(fullRenderRunIds, configuration.runId) > 0;
+        std::erase_if(fullRenderRunIds, [&configuration](const ASizeT id) { return id < configuration.runId; });
+        renderDurations.add(fullRender, configuration.durationSeconds);
 
         const auto& s = configuration.statistics;
         Log.info([pr = s.primaryRays, mr = s.missedPrimaryRays]

@@ -23,6 +23,15 @@ namespace raytracerui
 
         static constexpr UINT_PTR MOVEMENT_TIMER_ID = 1;
 
+        // While a render runs, the window looks at its progress this often (milliseconds: 30 times a second)
+        static constexpr UINT_PTR PROGRESS_TIMER_ID = 2;
+        static constexpr UINT PROGRESS_TIMER_INTERVAL = 33;
+
+        // a hidden window shows no progress
+        bool windowHidden{false};
+
+        bool progressTimerActive{false};
+
         // How far the cursor may move between a left button's press and release for a click (pixels per axis)
         static constexpr Int_32 CLICK_TOLERANCE = 3;
 
@@ -72,6 +81,11 @@ namespace raytracerui
         static Int2 getXY(LPARAM lParam);
 
     protected:
+        // the range of the tile size (RaytraceParameters::tileSize): G halves it, H doubles it, the Config panel's
+        // slider spans it
+        static constexpr ASizeT MIN_TILE_SIZE = 1;
+        static constexpr ASizeT MAX_TILE_SIZE = 128;
+
         static constexpr UINT WM_RENDER_COMPLETE = WM_APP + 1;
 
         HWND hWnd;
@@ -81,11 +95,6 @@ namespace raytracerui
 
         // The session's generation whose camera the view took last (SceneSession::generation)
         ASizeT cameraGeneration{};
-        // the range of the tile size (RaytraceParameters::tileSize): G halves it, H doubles it, the Config panel's
-        // slider spans it
-        static constexpr ASizeT MIN_TILE_SIZE = 1;
-        static constexpr ASizeT MAX_TILE_SIZE = 128;
-
 
         InteractionMode interactionMode{InteractionMode::Camera};
 
@@ -117,6 +126,11 @@ namespace raytracerui
         virtual void repaint();
 
         virtual void onRenderComplete();
+
+        // A tick of the progress timer, which runs from a render's request until stopProgressTimer()
+        virtual void onRenderProgress();
+
+        void stopProgressTimer();
 
         virtual LRESULT forwardInputMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 

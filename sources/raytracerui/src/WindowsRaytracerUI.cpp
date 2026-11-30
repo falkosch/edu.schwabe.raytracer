@@ -39,6 +39,7 @@ namespace raytracerui
           activeDrag(DragTypes::None),
           hWnd(), session(&sessionIn), cameraGeneration(sessionIn.generation())
     {
+        windowHidden = hidden;
         // main.cpp set the camera up as the start scene's
         InitWindow(hidden);
     }
@@ -46,6 +47,7 @@ namespace raytracerui
     WindowsRaytracerUI::~WindowsRaytracerUI()
     {
         if (movementTimerActive) KillTimer(hWnd, MOVEMENT_TIMER_ID);
+        stopProgressTimer();
         createUIs.erase(this->hWnd);
         DestroyWindow(hWnd);
     }
@@ -109,7 +111,21 @@ namespace raytracerui
     void WindowsRaytracerUI::triggerRaytracing(const bool fastPreview)
     {
         RaytracerUI::triggerRaytracing(fastPreview);
+        if (!windowHidden && !progressTimerActive)
+        {
+            SetTimer(hWnd, PROGRESS_TIMER_ID, PROGRESS_TIMER_INTERVAL, nullptr);
+            progressTimerActive = true;
+        }
         InvalidateRect(hWnd, nullptr, false);
+    }
+
+    void WindowsRaytracerUI::stopProgressTimer()
+    {
+        if (progressTimerActive)
+        {
+            KillTimer(hWnd, PROGRESS_TIMER_ID);
+            progressTimerActive = false;
+        }
     }
 
     void WindowsRaytracerUI::applySceneCamera()
@@ -479,6 +495,7 @@ namespace raytracerui
 
         case WM_TIMER:
             if (wParam == MOVEMENT_TIMER_ID) updateMovement();
+            if (wParam == PROGRESS_TIMER_ID) onRenderProgress();
             break;
 
         case WM_RENDER_COMPLETE:
@@ -505,6 +522,10 @@ namespace raytracerui
     }
 
     void WindowsRaytracerUI::onRenderComplete()
+    {
+    }
+
+    void WindowsRaytracerUI::onRenderProgress()
     {
     }
 

@@ -1,6 +1,7 @@
 project("raytracerui.native-test" LANGUAGES CXX VERSION 1.0.0)
 
 set(SOURCES
+        src/RenderDurations_test.cpp
         src/SceneExplorer_test.cpp
         src/ScenePicker_test.cpp
         src/SceneSession_test.cpp

@@ -1,8 +1,11 @@
 #pragma once
 
+#include "RenderDurations.h"
+
 #include <raytracing.h>
 
 #include <memory>
+#include <vector>
 
 namespace raytracerui
 {
@@ -37,6 +40,15 @@ namespace raytracerui
         ASizeT firstImageRunId{};
 
         ASizeT lastFullRenderRunId{};
+
+        // the full renders requested and not done yet (the other runs are fast previews)
+        std::vector<ASizeT> fullRenderRunIds;
+
+        // the render times of the last fast previews and full renders: a kind that was slow shows its tiles
+        RenderDurations renderDurations;
+
+        // the run requested last
+        ASizeT lastRunId{};
 
         StatisticsCookie lastStatistics;
 

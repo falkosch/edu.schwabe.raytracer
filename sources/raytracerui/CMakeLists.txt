@@ -4,6 +4,7 @@ set(SOURCES
         src/MessageLoopBasedUI.cpp
         src/OpenGLWindowsRaytracerUI.cpp
         src/RaytracerUI.cpp
+        src/RenderDurations.cpp
         src/SceneExplorer.cpp
         src/ScenePicker.cpp
         src/SceneSession.cpp
@@ -27,6 +28,7 @@ set(HEADERS
         include/MouseButtons.h
         include/OpenGLWindowsRaytracerUI.h
         include/RaytracerUI.h
+        include/RenderDurations.h
         include/SceneExplorer.h
         include/ScenePicker.h
         include/SceneSelection.h

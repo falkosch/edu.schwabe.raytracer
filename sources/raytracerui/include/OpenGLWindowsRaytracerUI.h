@@ -31,6 +31,21 @@ namespace raytracerui
 
         bool hasPendingResult{false};
 
+        // The image a running render's finished tiles are shown in (as displayed: exposed and view-transformed), over
+        // the image shown before, dimmed; the run it belongs to (0: none) and how often it took each tile so far
+        // (RenderProgress::tileRenders)
+        std::unique_ptr<HDRImage> progressImage;
+
+        // What the window shows of the renders so far, not dimmed: the image shown before with the tiles that a
+        // running or cancelled render finished over it. The next render that shows its tiles starts over this one
+        // (dimmed), so that a cancelled render's tiles stay instead of the last finished image coming back. A
+        // finished image replaces it (nullptr then).
+        std::unique_ptr<HDRImage> mergedImage;
+
+        ASizeT progressImageRunId{};
+
+        std::vector<UInt_32> progressTileRenders;
+
         bool showControls{false};
 
         bool showMetrics{false};
@@ -52,11 +67,19 @@ namespace raytracerui
 
         void onRenderComplete() override;
 
+        void onRenderProgress() override;
+
         void onTogglePanel(WPARAM key) override;
 
         LRESULT forwardInputMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) override;
 
     private:
+        // What the unfinished tiles of a running render keep of the image shown before
+        static constexpr Float UNFINISHED_DIM = 0.8f;
+
+        // Uploads the tiles the render finished or refined since the last look; whether any did
+        bool showRenderedTiles(const RenderProgress& progress);
+
         void renderUI();
 
         // The Metrics panel's Selection: what the compiled scene knows of the selected light or object

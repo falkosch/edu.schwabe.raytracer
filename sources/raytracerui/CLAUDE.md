@@ -195,9 +195,41 @@ HDR output (sRGB-linear from the spectral pipeline, denoised by the raytracer wh
 tone map (its output is already encoded for the display) → OpenGL texture.
 Display modes: tone-mapped image (0), timing heatmap (1), depth map (2).
 
+## Process
+
+`main.cpp` opts the process out of Windows' power throttling (`keepFullExecutionSpeed`): without a foreground window
+(`--exit-after-render`, or the app behind another window) Windows otherwise confines the render's threads to the
+efficiency cores after about two seconds, and the performance cores idle (full renders took 1.2 to 1.8 times as long).
+
+## Progressive display
+
+A render shows its tiles while it runs when the last renders of its kind were slow: `RenderDurations` averages the
+render times of the fast previews and of the full renders (each render weighs half as much as the one after it), and
+a kind whose average exceeds 0.5 s (`SlowRenderSeconds`) is progressive; without a render of the kind so far a full
+render is, a preview isn't. Quick previews keep appearing whole, so that they don't flicker while the camera moves.
+`RaytracerUI::triggerRaytracing` decides it per request (it makes the render `cancellable`, which its
+`RenderProgress` tells the window; only the image view shows tiles, not the maps). `WindowsRaytracerUI` runs a timer
+from a request until that run is done (`PROGRESS_TIMER_ID`, 30 times a second, none for a hidden window);
+`OpenGLWindowsRaytracerUI::onRenderProgress`
+reads `Raytracer::getProgress()` and `showRenderedTiles` uploads the tiles rendered or refined since the last tick
+(tone-mapped as the finished image will be) over the image shown before, stretched and dimmed to 80 %
+(`UNFINISHED_DIM`). The tiles come in a spiral from the center; a preview's are not denoised yet. The finished image
+replaces the texture as before. The Metrics panel shows the running render's pass and its share done.
+
+The same slow kinds of renders are cancellable (`RaytraceParameters::cancellable`): a newer request stops them at
+their next tile. Their finished tiles stay: `mergedImage` holds what the window shows so far, undimmed (the last
+finished image with the tiles of running and cancelled renders over it), and the next render that shows its tiles
+starts over it, dimmed, until a finished image replaces it. A fast preview that follows a cancelled render renders
+the middle of its image (a quarter of its tiles, `RaytraceParameters::centerFirst`) before a newer request can stop
+it, and the window shows those tiles: while a camera key is held and the previews are slow, the middle of the view
+follows, the rest when the movement stops. Full renders stop at once. Quick previews always finish, so the whole
+view follows a held camera key.
+
 ## Thread safety
 
-Render results are marshaled from worker to UI thread via `pendingMutex` + `WM_RENDER_COMPLETE` message. The worker's
+Render results are marshaled from worker to UI thread via `pendingMutex` + `WM_RENDER_COMPLETE` message. While a
+render runs, the UI thread reads its `RenderProgress` (atomics) and, in the image the worker still writes to, only the
+pixels of tiles counted as rendered. The worker's
 `notifyUpdate` also takes the session's `compiledLayout()` (the model it rendered: it compiles the next one only
 after), so that the picker uses the frame's pass index map only while the model keeps that layout.
 Scene mutations use `Raytracer::enqueueWork()` to serialize with rendering. The UI thread reads and edits only the scene

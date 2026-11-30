@@ -140,7 +140,8 @@ duplicated and deleted, scene files opened, reloaded and saved; its selection is
 Object and Light mode outline every object's or light's box over the image, the hovered one and the selection
 highlighted; a left click selects the object or light under the cursor, by the render's pass index map (point lights by
 a box of 20 pixels around them). Camera mode leaves objects and lights alone. The Metrics panel shows the selection's
-faces, bounds and KD-tree.
+faces, bounds and KD-tree. Renders that take longer than half a second (by the average of the last ones) show their
+tiles while they run, over the dimmed previous image (Progressive display in `sources/raytracerui/CLAUDE.md`).
 
 ### logging (`sources/logging/`)
 

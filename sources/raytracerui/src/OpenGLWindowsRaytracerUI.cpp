@@ -5,7 +5,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <logging.h>
+#include <raytracing/RenderProgress.h>
+#include <raytracing/shading/color/view_transform.h>
 #include <string>
 #include <vector>
 
@@ -293,6 +296,26 @@ namespace raytracerui
                     ImGui::Text("Duration: %.4f s", lastRenderDuration);
                 }
 
+                // the render that runs: its pass and the share of it done
+                if (const auto progress = raytracer->getProgress())
+                {
+                    static constexpr const char* PASS_NAMES[] = {
+                        "starting", "irradiance records", "first round", "adaptive rounds", "denoising"
+                    };
+                    const auto pass = progress->pass();
+                    if (pass == RenderProgress::Pass::Done)
+                    {
+                        ImGui::TextUnformatted("Rendering: done");
+                    }
+                    else
+                    {
+                        ImGui::Text(
+                            "Rendering: %s %.0f %%", PASS_NAMES[static_cast<size_t>(pass)],
+                            static_cast<double>(progress->fraction()) * 100.0
+                        );
+                    }
+                }
+
                 ImGui::Text("Resolution: %zu x %zu",
                             static_cast<size_t>(x(parameters.resolution)),
                             static_cast<size_t>(y(parameters.resolution)));
@@ -438,6 +461,9 @@ namespace raytracerui
                     changed = true;
                 }
 
+                // the threads' load per pass of the following renders, in the log
+                ImGui::Checkbox("Log Pass Load", &parameters.logPassLoad);
+
                 auto superSampling = static_cast<int>(parameters.superSamplingFactor);
                 if (ImGui::SliderInt("Super Sampling", &superSampling, 0, 4))
                 {
@@ -460,9 +486,6 @@ namespace raytracerui
                     parameters.adaptiveThreshold = static_cast<Float>(adaptiveThreshold) / 255.0f;
                     changed = true;
                 }
-
-                // the threads' load per pass of the following renders, in the log
-                ImGui::Checkbox("Log Pass Load", &parameters.logPassLoad);
 
                 // denoising guided by the normals, depths and albedos of the pixels' surfaces, of fast previews and of
                 // full renders (Enter)
@@ -773,6 +796,11 @@ namespace raytracerui
         // Process on UI thread: stats, image selection, bitmap conversion
         RaytracerUI::notifyUpdate(config);
 
+        // the whole image replaces the texture and what cancelled renders left: a render that still runs shows its
+        // tiles over this one from anew
+        progressImageRunId = Zero<ASizeT>();
+        mergedImage.reset();
+
         // the cursor picks in the new image
         picker.setImage(config.passIndexMap, layout);
         refreshHover();
@@ -787,5 +815,121 @@ namespace raytracerui
         }
 
         InvalidateRect(hWnd, nullptr, FALSE);
+    }
+
+    void OpenGLWindowsRaytracerUI::onRenderProgress()
+    {
+        const auto progress = raytracer->getProgress();
+        if (!progress)
+        {
+            return;
+        }
+        const auto pass = progress->pass();
+        // the render requested last is done: nothing to watch until the next request
+        if (progress->runId() == lastRunId && pass == RenderProgress::Pass::Done)
+        {
+            stopProgressTimer();
+        }
+        // the Metrics panel shows the pass and its share done
+        auto changed = showMetrics;
+        // The tiles of slow renders (the cancellable ones), in the image view (not the maps), also of a render that
+        // a newer request waits behind (after a cancelled one it renders the middle of its image first); only while
+        // it writes them: the denoiser rewrites the image, and the finished image comes whole (onRenderComplete)
+        if (progress->cancellable() && showMapIndex == 0 && pass >= RenderProgress::Pass::IrradianceRecords
+            && pass <= RenderProgress::Pass::FurtherRounds)
+        {
+            changed = showRenderedTiles(*progress) || changed;
+        }
+        if (changed)
+        {
+            InvalidateRect(hWnd, nullptr, FALSE);
+        }
+    }
+
+    bool OpenGLWindowsRaytracerUI::showRenderedTiles(const RenderProgress& progress)
+    {
+        const auto& rendered = *progress.image();
+        const auto& tiles = progress.tiles();
+        const auto resolution = rendered.getResolution();
+        const auto width = x(resolution);
+        const auto height = y(resolution);
+        auto changed = false;
+
+        glBindTexture(GL_TEXTURE_2D, outputSurface);
+        if (progressImageRunId != progress.runId())
+        {
+            // What the window shows so far, stretched to the render's resolution (black without an image): the last
+            // finished image, or what a cancelled render left over it. The render's tiles go over it, the rest of it
+            // dimmed.
+            auto merged = std::make_unique<HDRImage>(resolution);
+            progressImage = std::make_unique<HDRImage>(resolution);
+            if (const auto* const shown = mergedImage ? mergedImage.get() : outputHDR.get())
+            {
+                const auto inverseResolution = reciprocal(convert<Float4>(resolution));
+                const auto rows = static_cast<int>(height);
+#pragma omp parallel for
+                for (int row = 0; row < rows; ++row)
+                {
+                    for (auto column = Zero<ASizeT>(); column < width; ++column)
+                    {
+                        const auto pixel = convert<Float4>(Size2(column, static_cast<ASizeT>(row)));
+                        const auto texCoords = (pixel + Half<Float4>()) * inverseResolution;
+                        const auto index = static_cast<ASizeT>(row) * width + column;
+                        const auto color = shown->sampleBilinear(texCoords, TextureWrap::Clamp);
+                        merged->getData()[index] = color;
+                        progressImage->getData()[index] = color * Float4(UNFINISHED_DIM);
+                    }
+                }
+            }
+            mergedImage = std::move(merged);
+            progressTileRenders.assign(static_cast<size_t>(tiles.count()), Zero<UInt_32>());
+            progressImageRunId = progress.runId();
+            glTexImage2D(
+                GL_TEXTURE_2D, 0, GL_RGBA32F, static_cast<GLsizei>(width), static_cast<GLsizei>(height), 0, GL_RGBA,
+                GL_FLOAT, progressImage->getData()
+            );
+            changed = true;
+        }
+
+        // the tiles rendered or refined since the last look, as the finished image will show them; one upload of
+        // the rows and columns they span
+        const auto exposureScale = Float4(std::exp2(exposure));
+        auto lower = resolution;
+        auto upper = Zero<Size2>();
+        for (auto tile = 0; tile < tiles.count(); ++tile)
+        {
+            const auto renders = progress.tileRenders(tile);
+            if (renders == progressTileRenders[static_cast<size_t>(tile)])
+            {
+                continue;
+            }
+            progressTileRenders[static_cast<size_t>(tile)] = renders;
+            const auto start = tiles.startOf(tile);
+            const auto extent = tiles.extentOf(start);
+            for (auto row = y(start); row < y(start) + y(extent); ++row)
+            {
+                for (auto column = x(start); column < x(start) + x(extent); ++column)
+                {
+                    const auto index = row * width + column;
+                    const auto color = color::agx(rendered[index] * exposureScale);
+                    progressImage->getData()[index] = color;
+                    mergedImage->getData()[index] = color;
+                }
+            }
+            lower = min(lower, start);
+            upper = max(upper, start + extent);
+        }
+        if (x(upper) > x(lower) && y(upper) > y(lower))
+        {
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, static_cast<GLint>(width));
+            glTexSubImage2D(
+                GL_TEXTURE_2D, 0, static_cast<GLint>(x(lower)), static_cast<GLint>(y(lower)),
+                static_cast<GLsizei>(x(upper) - x(lower)), static_cast<GLsizei>(y(upper) - y(lower)), GL_RGBA,
+                GL_FLOAT, progressImage->getData() + (y(lower) * width + x(lower))
+            );
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+            changed = true;
+        }
+        return changed;
     }
 }
