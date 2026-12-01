@@ -42,7 +42,13 @@ namespace scenemodel
 
         constexpr std::array LightTypes{
             Named{LightType::Point, "point"}, Named{LightType::Sphere, "sphere"}, Named{LightType::Box, "box"},
-            Named{LightType::Directional, "directional"},
+            Named{LightType::Directional, "directional"}, Named{LightType::Spot, "spot"},
+        };
+
+        constexpr std::array SpotShapes{Named{SpotOutlineShape::Disc, "disc"}, Named{SpotOutlineShape::Rectangle, "rectangle"}};
+
+        constexpr std::array SpotFilters{
+            Named{SpotFilter::Passthrough, "passthrough"}, Named{SpotFilter::Honeycomb, "honeycomb"},
         };
 
         constexpr std::array FormKinds{
@@ -662,6 +668,65 @@ namespace scenemodel
                 return mask;
             }
 
+            // A spot light's emitter or shutter, from the outline's defaults: a disc's radius or a rectangle's size
+            SpotOutlineModel spotOutline(const json::value& value, SpotOutlineModel outline)
+            {
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return outline;
+                }
+                field(*found, "shape", [&](const auto& v) { outline.shape = enumeration(v, SpotShapes); });
+                if (outline.shape == SpotOutlineShape::Disc)
+                {
+                    keys(*found, {"shape", "radius"});
+                    field(*found, "radius", [&](const auto& v) { outline.radius = nonNegative(v); });
+                }
+                else
+                {
+                    keys(*found, {"shape", "size"});
+                    field(*found, "size", [&](const auto& v)
+                    {
+                        outline.size = numbers<2>(v, true);
+                        if (!(outline.size[0] >= Zero<Float>() && outline.size[1] >= Zero<Float>()))
+                        {
+                            fail("expected sizes of at least 0");
+                        }
+                    });
+                }
+                return outline;
+            }
+
+            // A spot light's filter: its name, or a honeycomb with its cut-off angle
+            void spotFilter(const json::value& value, SpotModel& spot)
+            {
+                if (value.is_string())
+                {
+                    spot.filter = enumeration(value, SpotFilters);
+                    return;
+                }
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return;
+                }
+                keys(*found, {"type", "cutoffAngle"});
+                if (!found->contains("type"))
+                {
+                    fail("missing key 'type'");
+                    return;
+                }
+                field(*found, "type", [&](const auto& v) { spot.filter = enumeration(v, SpotFilters); });
+                field(*found, "cutoffAngle", [&](const auto& v)
+                {
+                    spot.cutoffAngle = positive(v);
+                    if (!(spot.cutoffAngle < Float{90.f}))
+                    {
+                        fail("expected an angle below 90 degrees");
+                    }
+                });
+            }
+
             LightModel light(const json::value& value)
             {
                 LightModel light;
@@ -693,6 +758,13 @@ namespace scenemodel
                 case LightType::Directional:
                     keys(*found, {"name", "description", "type", "direction", "angularRadius", "color", "brightness"});
                     break;
+                case LightType::Spot:
+                    keys(
+                        *found,
+                        {"name", "description", "type", "position", "target", "roll", "emitter", "shutter", "length",
+                         "filter", "color", "brightness"}
+                    );
+                    break;
                 }
                 field(*found, "name", [&](const auto& v) { light.name = string(v); });
                 field(*found, "description", [&](const auto& v) { light.description = string(v); });
@@ -705,6 +777,12 @@ namespace scenemodel
                 field(*found, "size", [&](const auto& v) { light.size = vector3(v, true); });
                 field(*found, "rotation", [&](const auto& v) { light.rotation = vector3(v, false); });
                 field(*found, "faces", [&](const auto& v) { light.emittingFaces = faces(v); });
+                field(*found, "target", [&](const auto& v) { light.target = vector3(v, false); });
+                field(*found, "roll", [&](const auto& v) { light.roll = number(v); });
+                field(*found, "emitter", [&](const auto& v) { light.spot.emitter = spotOutline(v, light.spot.emitter); });
+                field(*found, "shutter", [&](const auto& v) { light.spot.shutter = spotOutline(v, light.spot.shutter); });
+                field(*found, "length", [&](const auto& v) { light.spot.length = nonNegative(v); });
+                field(*found, "filter", [&](const auto& v) { spotFilter(v, light.spot); });
                 return light;
             }
 
@@ -1118,6 +1196,33 @@ namespace scenemodel
             return array;
         }
 
+        json::value spotOutline(const SpotOutlineModel& outline)
+        {
+            json::object object;
+            object["shape"] = nameOf(SpotShapes, outline.shape);
+            if (outline.shape == SpotOutlineShape::Disc)
+            {
+                object["radius"] = number(outline.radius);
+            }
+            else
+            {
+                object["size"] = numbers(outline.size);
+            }
+            return object;
+        }
+
+        json::value spotFilter(const SpotModel& spot)
+        {
+            if (spot.cutoffAngle == SpotModel{}.cutoffAngle)
+            {
+                return nameOf(SpotFilters, spot.filter);
+            }
+            json::object object;
+            object["type"] = nameOf(SpotFilters, spot.filter);
+            object["cutoffAngle"] = number(spot.cutoffAngle);
+            return object;
+        }
+
         json::value light(const LightModel& light)
         {
             json::object object;
@@ -1156,6 +1261,21 @@ namespace scenemodel
                 if ((light.emittingFaces & LightModel::AllFaces) != LightModel::AllFaces)
                 {
                     object["faces"] = faces(light.emittingFaces);
+                }
+            }
+            if (light.type == LightType::Spot)
+            {
+                object["target"] = numbers(light.target);
+                if (light.roll != Zero<Float>())
+                {
+                    object["roll"] = number(light.roll);
+                }
+                object["emitter"] = spotOutline(light.spot.emitter);
+                object["shutter"] = spotOutline(light.spot.shutter);
+                object["length"] = number(light.spot.length);
+                if (light.spot.filter != SpotFilter::Passthrough)
+                {
+                    object["filter"] = spotFilter(light.spot);
                 }
             }
             object["color"] = color(light.color);

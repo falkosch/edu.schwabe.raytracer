@@ -34,6 +34,8 @@ set(SOURCES
         src/raytracing/shading/tangent_frame_test.cpp
         src/raytracing/shading/SpectralContext_test.cpp
         src/raytracing/shading/SphereLightCap_test.cpp
+        src/raytracing/shading/SpotLightGeometry_test.cpp
+        src/raytracing/shading/SpotLightPatch_test.cpp
         src/raytracing/shading/brdf/apply_brdf_test.cpp
         src/raytracing/shading/brdf/fresnel_reflectance_test.cpp
         src/raytracing/shading/brdf/ggx_test.cpp

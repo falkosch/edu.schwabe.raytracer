@@ -21,8 +21,8 @@ namespace raytracerui
     std::optional<primitives::AxisAlignedBoundingBox> objectBox(const scenemodel::CompiledObjectInfo& object);
 
     // The box of a light: its glowing object's bounds (sphere and box lights, as compiled last), or a cube around a
-    // point light that shows PointLightBoxPixels wide in the window (its stand-in, which the cursor picks it by);
-    // nullopt for directional lights (no position) and point lights behind the camera
+    // point or spot light that shows PointLightBoxPixels wide in the window (its stand-in, which the cursor picks it
+    // by); nullopt for directional lights (no position) and point and spot lights behind the camera
     std::optional<primitives::AxisAlignedBoundingBox> lightBox(
         const scenemodel::LightModel& light, const scenemodel::CompiledObjectInfo& glowingObject,
         const ScreenProjection& projection

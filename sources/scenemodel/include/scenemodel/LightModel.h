@@ -2,6 +2,7 @@
 
 #include "Color.h"
 #include "LightType.h"
+#include "SpotModel.h"
 
 #include <vectorization.h>
 
@@ -17,14 +18,16 @@ namespace scenemodel
     // surface facing it at the distance 1 to white (1.0 before exposure), falling off with the square of the distance;
     // a directional light of brightness 1 lights a white surface facing it to white everywhere. A box light emits the
     // same light in all as a point light of its brightness, spread over its emitting faces. So resizing a sphere or box
-    // light keeps the light it gives: only its shadows soften and its glow dims or brightens.
+    // light keeps the light it gives: only its shadows soften and its glow dims or brightens. A spot light's bare emitter
+    // (without hull) lights a white surface facing it on its axis at the distance 1 to white, like a point light of its
+    // brightness; hull and shutter only take light away, and resizing the emitter keeps its light.
     struct LightModel
     {
         std::string name;
         std::string description;
         LightType type{LightType::Point};
 
-        // Point, sphere and box lights
+        // Point, sphere, box and spot lights (a spot's shutter's center)
         Float3 position{};
 
         // Directional lights: towards the light (any length), and the angular radius in degrees (0 for hard shadows)
@@ -43,6 +46,12 @@ namespace scenemodel
         Float3 size{1.f, 1.f, 1.f};
         Float3 rotation{};
         UInt_32 emittingFaces{AllFaces};
+
+        // Spot lights: the point it aims at (it stays when the light moves), the roll in degrees about its axis (the
+        // rectangles' sides) and the luminaire
+        Float3 target{};
+        Float roll{};
+        SpotModel spot{};
 
         static constexpr UInt_32 AllFaces = 0x3fu;
 

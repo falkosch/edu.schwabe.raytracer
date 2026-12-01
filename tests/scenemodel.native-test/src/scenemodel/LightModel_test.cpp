@@ -22,6 +22,13 @@ namespace scenemodel::test
             light.size = Float3(1.f, 0.5f, 2.f);
             light.rotation = Float3(10.f, 20.f, 30.f);
             light.emittingFaces = LightModel::faceBit(1, false);
+            light.target = Float3(0.f, 0.5f, -1.f);
+            light.roll = 20.f;
+            light.spot.emitter = {SpotOutlineShape::Rectangle, 0.03f, {0.1f, 0.05f}};
+            light.spot.shutter = {SpotOutlineShape::Disc, 0.12f, {0.3f, 0.2f}};
+            light.spot.length = 0.25f;
+            light.spot.filter = SpotFilter::Honeycomb;
+            light.spot.cutoffAngle = 35.f;
             return light;
         }
 
@@ -204,6 +211,108 @@ namespace scenemodel::test
                 changed.emittingFaces = LightModel::AllFaces;
                 Assert::IsFalse(changed == given(), L"changed.emittingFaces = LightModel::AllFaces;", LINE_INFO());
                 Assert::IsTrue(changed != given(), L"changed.emittingFaces = LightModel::AllFaces;", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(differsByTarget)
+        {
+            {
+                auto changed = given();
+                changed.target[0] += 1.f;
+                Assert::IsFalse(changed == given(), L"changed.target[0] += 1.f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.target[0] += 1.f;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.target[1] += 1.f;
+                Assert::IsFalse(changed == given(), L"changed.target[1] += 1.f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.target[1] += 1.f;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.target[2] += 1.f;
+                Assert::IsFalse(changed == given(), L"changed.target[2] += 1.f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.target[2] += 1.f;", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(differsByRoll)
+        {
+            {
+                auto changed = given();
+                changed.roll += 1.f;
+                Assert::IsFalse(changed == given(), L"changed.roll += 1.f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.roll += 1.f;", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(differsBySpot)
+        {
+            {
+                auto changed = given();
+                changed.spot.emitter.shape = SpotOutlineShape::Disc;
+                Assert::IsFalse(changed == given(), L"changed.spot.emitter.shape = SpotOutlineShape::Disc;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.spot.emitter.shape = SpotOutlineShape::Disc;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.spot.emitter.radius += 0.01f;
+                Assert::IsFalse(changed == given(), L"changed.spot.emitter.radius += 0.01f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.spot.emitter.radius += 0.01f;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.spot.emitter.size[0] += 0.01f;
+                Assert::IsFalse(changed == given(), L"changed.spot.emitter.size[0] += 0.01f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.spot.emitter.size[0] += 0.01f;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.spot.emitter.size[1] += 0.01f;
+                Assert::IsFalse(changed == given(), L"changed.spot.emitter.size[1] += 0.01f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.spot.emitter.size[1] += 0.01f;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.spot.shutter.shape = SpotOutlineShape::Rectangle;
+                Assert::IsFalse(changed == given(), L"changed.spot.shutter.shape = SpotOutlineShape::Rectangle;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.spot.shutter.shape = SpotOutlineShape::Rectangle;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.spot.shutter.radius += 0.01f;
+                Assert::IsFalse(changed == given(), L"changed.spot.shutter.radius += 0.01f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.spot.shutter.radius += 0.01f;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.spot.shutter.size[0] += 0.01f;
+                Assert::IsFalse(changed == given(), L"changed.spot.shutter.size[0] += 0.01f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.spot.shutter.size[0] += 0.01f;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.spot.shutter.size[1] += 0.01f;
+                Assert::IsFalse(changed == given(), L"changed.spot.shutter.size[1] += 0.01f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.spot.shutter.size[1] += 0.01f;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.spot.length += 0.1f;
+                Assert::IsFalse(changed == given(), L"changed.spot.length += 0.1f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.spot.length += 0.1f;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.spot.filter = SpotFilter::Passthrough;
+                Assert::IsFalse(changed == given(), L"changed.spot.filter = SpotFilter::Passthrough;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.spot.filter = SpotFilter::Passthrough;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.spot.cutoffAngle += 1.f;
+                Assert::IsFalse(changed == given(), L"changed.spot.cutoffAngle += 1.f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.spot.cutoffAngle += 1.f;", LINE_INFO());
             }
         }
     };

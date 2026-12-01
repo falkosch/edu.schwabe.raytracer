@@ -743,7 +743,7 @@ namespace raytracerui
 
         if (kind == SelectionKind::Light && index < model.lights.size())
         {
-            constexpr std::array TypeNames{"point", "sphere", "box", "directional"};
+            constexpr std::array TypeNames{"point", "sphere", "box", "directional", "spot"};
             const auto& light = model.lights[index];
             ImGui::Text("Light:  %s", nameOf(light.name));
             ImGui::Text("Type:   %s", TypeNames.at(static_cast<size_t>(light.type)));
@@ -754,6 +754,10 @@ namespace raytracerui
             else
             {
                 ImGui::Text("Pos:    %.3f  %.3f  %.3f", light.position[0], light.position[1], light.position[2]);
+            }
+            if (light.type == scenemodel::LightType::Spot)
+            {
+                ImGui::Text("Target: %.3f  %.3f  %.3f", light.target[0], light.target[1], light.target[2]);
             }
             if (const auto info = session->lightInfo(index); info.compiled)
             {

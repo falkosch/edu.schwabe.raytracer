@@ -11,6 +11,7 @@
 #include "Shader.h"
 #include "SpectralContext.h"
 #include "SphereLightCap.h"
+#include "SpotLightPatch.h"
 #include "brdf/SpecularFresnel.h"
 
 #include <optional>
@@ -118,15 +119,18 @@ namespace raytracer
         static LightPointDensity lightPointDensity(const LightPointSampler& sampler, const Float4& toPoint);
 
     private:
-        // The unshadowed light of a point light (or of a sphere light, or of a directional light) at an intersection:
-        // the direction and distance to the light (a sphere light's center; infinite for a directional light),
+        // The unshadowed light of a point light (or of a sphere light, a directional light or a spot's point emitter)
+        // at an intersection: the direction and distance to the light (a sphere light's center, a spot's emitter;
+        // infinite for a directional light), where its shadow ray ends (at the light, a spot's at its shutter),
         // Lambert's cosine and the cosine attenuated over the distance (a directional light's isn't; a sphere light's
-        // is its exact form factor where the horizon cuts it, Snyder 1996). lit is false where sampleLighting skips
-        // the light: behind the surface (all of a sphere light), or below the cutoff.
+        // is its exact form factor where the horizon cuts it, Snyder 1996; a spot's is its cone's share). lit is false
+        // where sampleLighting skips the light: behind the surface (all of a sphere light), outside a spot's cone, or
+        // below the cutoff.
         struct PointLightIncidence
         {
             Float4 direction;
             Float4 distance;
+            Float4 shadowDistance;
             Float4 diffuseIntensity;
             Float4 attenuatedDiffuseIntensity;
             bool lit;
@@ -215,6 +219,21 @@ namespace raytracer
             const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,
             const LightInfo& light, ASizeT maxSamples, ASizeT glossyRays,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
+        ) const;
+
+        // Adds the lighting of a spot light with an emitter of an area (LightInfo::spot) to lighting: the exact
+        // irradiance of the part of its emitter the intersection sees through the shutter (SpotLightPatch) times its lit
+        // fraction, from up to maxSamples shadow rays to points spread evenly over that part, fewer the less the
+        // intersection adds to the pixel, ending at the shutter. The lit fraction weighs each ray by the irradiance from
+        // its point (the ratio estimator of Heitz et al. 2018) and takes the honeycomb's transmission along it. Rough
+        // surfaces get the light's highlight from the same rays (light sampling); the glossy rays don't see spots yet.
+        // With 0, one ray to the part's centroid (a hard shadow), and the highlight from its representative point
+        // (Karis 2013), the lobe widened by the part's size, as a box light's face.
+        void sampleSpotLight(
+            const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
+            const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,
+            const LightInfo& light, ASizeT maxSamples, PerLightShadowCache::ShadowCacheType& shadowCache,
+            StatisticsCookie& statistics, LightShading& lighting
         ) const;
 
         // Follows a shadow ray through transmissive objects up to the light: each object lets the Fresnel transmission

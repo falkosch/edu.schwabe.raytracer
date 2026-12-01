@@ -118,6 +118,78 @@ namespace raytracer::test {
       }
     }
 
+    TEST_METHOD(pointEmitterSpotsHaveALaneLitInsideTheirCone) {
+      // a point light, spots with point emitters 2 above the floor point (aimed at it, aimed away, with a honeycomb and
+      // a rectangle shutter, a closed shutter) and a spot with an emitter disc
+      Scene scene{};
+      const auto intersection = floor();
+      const auto spotAbove = [&intersection](const Float4 &axis) {
+        auto light = std::make_unique<LightInfo>();
+        light->position = intersection.vertex + Float4(0.3f, 2.0f, 0.1f, 0.0f);
+        light->emittance = RGBS(1.0f, 0.8f, 0.6f);
+        SpotLightGeometry spot{};
+        spot.axis = normalize3(axis);
+        spot.tangentU = normalize3(cross3(spot.axis, Float4(0.0f, 0.0f, 1.0f, 0.0f)));
+        spot.tangentV = cross3(spot.axis, spot.tangentU);
+        spot.length = 0.4f;
+        spot.shutterHalfSize = Float4(0.2f, 0.1f, 0.0f, 0.0f);
+        light->spot = spot;
+        return light;
+      };
+      auto point = std::make_unique<LightInfo>();
+      point->position = Float4(1.0f, 2.0f, 0.0f, 1.0f);
+      point->emittance = RGBS(1.0f, 1.0f, 1.0f);
+      scene.getLights().push_back(std::move(point));
+      const auto aim = Float4(-0.3f, -2.0f, -0.1f, 0.0f);
+      scene.getLights().push_back(spotAbove(aim));
+      scene.getLights().push_back(spotAbove(Float4(1.0f, -0.2f, 0.0f, 0.0f)));
+      auto filtered = spotAbove(aim + Float4(0.2f, 0.0f, 0.0f, 0.0f));
+      filtered->spot->shutterShape = SpotShape::Rectangle;
+      filtered->spot->honeycombSlope = 1.5f;
+      scene.getLights().push_back(std::move(filtered));
+      auto closed = spotAbove(aim);
+      closed->spot->shutterHalfSize = Zero<Float4>();
+      scene.getLights().push_back(std::move(closed));
+      auto disc = spotAbove(aim);
+      disc->spot->emitterHalfSize = Float4(0.05f, 0.05f, 0.0f, 0.0f);
+      scene.getLights().push_back(std::move(disc));
+
+      const auto context = scene.createSpectralContext(spectral::LAMBDA_MIN + 0.5f * spectral::LAMBDA_RANGE);
+      for (ASizeT i = 0; i < 5; ++i) {
+        Assert::IsTrue(context.pointLights.isPlain(i), L"a lane", LINE_INFO());
+      }
+      Assert::IsFalse(context.pointLights.isPlain(5), L"an emitter of an area has none", LINE_INFO());
+
+      const auto incidences = context.pointLights.incidence(0, intersection, Float4(Cutoff));
+      Assert::AreEqual(UInt_32{0b1011u}, incidences.lit, L"the point light and the spots aimed at the point",
+                       LINE_INFO());
+      Float3 directions[PointLightLanes::BlockSize];
+      alignas(YMM_ALIGNMENT) Float distances[PointLightLanes::BlockSize];
+      alignas(YMM_ALIGNMENT) Float shadowDistances[PointLightLanes::BlockSize];
+      alignas(YMM_ALIGNMENT) Float attenuated[PointLightLanes::BlockSize];
+      store(incidences.directions, directions);
+      store(incidences.distances, distances);
+      store(incidences.shadowDistances, shadowDistances);
+      store(incidences.attenuatedDiffuseIntensities, attenuated);
+      for (const ASizeT lane : {0, 1, 3}) {
+        const auto &light = *scene.getLights()[lane];
+        const auto emitter = light.isSpot() ? light.position + light.spot->emitterOffset() : light.position;
+        const auto toLight = emitter - intersection.vertex;
+        const auto distance = length3(toLight);
+        const auto cosine = dot3(toLight, intersection.smoothedNormal) / distance;
+        const auto factor = light.isSpot() ? light.spot->pointEmitterFactor(intersection.vertex - light.position) : 1.0f;
+        Assert::IsTrue(factor > 0.0f && factor <= 1.0f, L"inside the cone", LINE_INFO());
+        Assert::AreEqual(distance, distances[lane], 1e-5f, L"to the emitter", LINE_INFO());
+        Assert::AreEqual(cosine / (distance * distance) * factor, attenuated[lane], 1e-6f, L"attenuated",
+                         LINE_INFO());
+        // the shadow ray ends at the shutter
+        const auto end = intersection.vertex + convert<Float4>(directions[lane]) * shadowDistances[lane];
+        const auto expected =
+            light.isSpot() ? dot3(end - light.position, light.spot->axis) : shadowDistances[lane] - distances[lane];
+        Assert::AreEqual(0.0f, expected, 1e-5f, L"where the shadow ray ends", LINE_INFO());
+      }
+    }
+
     TEST_METHOD(aContextWithoutLightsHasNoLanes) {
       const auto scene = Scene();
       const auto context = scene.createSpectralContext(spectral::LAMBDA_MIN);

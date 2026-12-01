@@ -27,7 +27,9 @@ namespace raytracerui
     {
         switch (light.type)
         {
+        // a spot light's has no glowing object yet: a box around its shutter as a point light's
         case scenemodel::LightType::Point:
+        case scenemodel::LightType::Spot:
             {
                 const auto center = toPoint(light.position);
                 const auto depth = projection.depth(center);

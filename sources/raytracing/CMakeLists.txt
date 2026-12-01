@@ -79,6 +79,8 @@ set(SOURCES
         src/raytracing/shading/PointLightLanes.cpp
         src/raytracing/shading/SpectralContext.cpp
         src/raytracing/shading/SphereLightCap.cpp
+        src/raytracing/shading/SpotLightGeometry.cpp
+        src/raytracing/shading/SpotLightPatch.cpp
         src/raytracing/shading/SurfaceShading.cpp
         src/raytracing/shading/TextureTransformInfo.cpp
         src/raytracing/shading/beer_lambert_transmittance.cpp

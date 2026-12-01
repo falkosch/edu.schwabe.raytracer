@@ -3,7 +3,11 @@
 
 #include "scenemodel/color_conversion.h"
 
+#include <raytracing/shading/SpotLightPatch.h>
+#include <raytracing/shading/sampling.h>
+
 #include <algorithm>
+#include <cmath>
 
 namespace scenemodel
 {
@@ -16,6 +20,37 @@ namespace scenemodel
         Float4 position(const Float3& values)
         {
             return convert<Float4>(values, One<Float>());
+        }
+
+        // The narrowest and the widest cut-off angles of a honeycomb, in degrees
+        constexpr Float MinCutoffAngle = 0.1f;
+        constexpr Float MaxCutoffAngle = 89.9f;
+
+        // The samples of the emitter that spotAxisBrightness weighs a honeycomb's transmission by
+        constexpr ASizeT AxisSamples = 1024;
+
+        Float radians(const Float degrees)
+        {
+            return degrees * Pi<Float>() / Float{180.f};
+        }
+
+        raytracer::SpotShape spotShape(const SpotOutlineShape shape)
+        {
+            return shape == SpotOutlineShape::Disc ? raytracer::SpotShape::Disc : raytracer::SpotShape::Rectangle;
+        }
+
+        // A disc's radius in both, or half a rectangle's size
+        Float4 halfSize(const SpotOutlineModel& outline)
+        {
+            if (outline.shape == SpotOutlineShape::Disc)
+            {
+                const auto radius = std::max(outline.radius, Zero<Float>());
+                return Float4(radius, radius, Zero<Float>(), Zero<Float>());
+            }
+            return Float4(
+                std::max(outline.size[0], Zero<Float>()) * Half<Float>(),
+                std::max(outline.size[1], Zero<Float>()) * Half<Float>(), Zero<Float>(), Zero<Float>()
+            );
         }
     }
 
@@ -56,7 +91,86 @@ namespace scenemodel
             const auto area = emittingArea(light.size, light.emittingFaces);
             return area > Zero<Float>() ? Pi<Float>() * brightness * Float{4.f} / area : Zero<Float>();
         }
+        if (light.type == LightType::Spot)
+        {
+            const auto area = compileSpot(light).emitterArea();
+            return area > Zero<Float>() ? Pi<Float>() * brightness / area : Pi<Float>() * brightness;
+        }
         return Pi<Float>() * brightness;
+    }
+
+    raytracer::SpotLightGeometry compileSpot(const LightModel& light)
+    {
+        raytracer::SpotLightGeometry spot;
+        const auto toTarget = light.target - light.position;
+        spot.axis = anyTrue3(toTarget != Zero<Float3>()) ? convert<Float4>(normalize(toTarget)) : -OneY<Float4>();
+        const auto level = cross3(OneY<Float4>(), spot.axis);
+        const auto levelLength = length3(level);
+        const auto u = levelLength > Float{1e-6f} ? level / levelLength : -OneX<Float4>();
+        const auto v = cross3(spot.axis, u);
+        const auto roll = radians(light.roll);
+        const auto cosine = std::cos(roll);
+        const auto sine = std::sin(roll);
+        spot.tangentU = u * cosine + v * sine;
+        spot.tangentV = v * cosine - u * sine;
+        spot.emitterShape = spotShape(light.spot.emitter.shape);
+        spot.emitterHalfSize = halfSize(light.spot.emitter);
+        spot.shutterShape = spotShape(light.spot.shutter.shape);
+        spot.shutterHalfSize = halfSize(light.spot.shutter);
+        spot.length = std::max(light.spot.length, Zero<Float>());
+        spot.honeycombSlope =
+            light.spot.filter == SpotFilter::Honeycomb
+                ? One<Float>() / std::tan(radians(std::clamp(light.spot.cutoffAngle, MinCutoffAngle, MaxCutoffAngle)))
+                : Zero<Float>();
+        return spot;
+    }
+
+    Float spotAxisBrightness(const LightModel& light)
+    {
+        raytracer::LightInfo info;
+        info.position = position(light.position);
+        info.spot = compileSpot(light);
+        const auto& spot = *info.spot;
+        const auto brightness = std::max(light.brightness, Zero<Float>());
+        // a point emitter's intensity falls off over its distance, 1 + length
+        if (spot.pointEmitter())
+        {
+            const auto distance = One<Float>() + spot.length;
+            const auto factor = spot.pointEmitterFactor(spot.axis);
+            return brightness * factor / (distance * distance);
+        }
+
+        // the irradiance of the emitter's radiance pi * brightness / area over pi, times the honeycomb's transmission
+        // weighed by the irradiance of the emitter's points
+        const auto point = info.position + spot.axis;
+        const raytracer::SpotLightPatch patch(info, point, -spot.axis);
+        const auto emitterArea = spot.emitterArea();
+        if (patch.vertexCount == Zero<ASizeT>() || !(emitterArea > Zero<Float>()))
+        {
+            return Zero<Float>();
+        }
+        auto transmission = One<Float>();
+        if (spot.honeycombSlope > Zero<Float>())
+        {
+            auto weighed = Zero<Float>();
+            auto weights = Zero<Float>();
+            const auto offset = raytracer::sequenceOffset2D(Zero<UInt_32>());
+            for (auto first = Zero<ASizeT>(); first < AxisSamples; first += Float8::SIZE)
+            {
+                Float8 xiX, xiY;
+                raytracer::sequencePoints2D(offset, first, xiX, xiY);
+                const auto toPoints = patch.samplePoints(xiX, xiY);
+                const auto distancesSquared = dot(toPoints, toPoints);
+                const auto directions = toPoints / vectorization::sqrt(distancesSquared);
+                const auto pointWeights =
+                    -dot(directions, convert<Float3>(spot.axis)) * dot(directions, convert<Float3>(-spot.axis))
+                    / distancesSquared;
+                weighed += horizontalSum(pointWeights * spot.transmission(-directions));
+                weights += horizontalSum(pointWeights);
+            }
+            transmission = weights > Zero<Float>() ? weighed / weights : Zero<Float>();
+        }
+        return brightness * patch.projectedSolidAngle * transmission / emitterArea;
     }
 
     raytracer::LightInfo compileLight(const LightModel& light)
@@ -100,6 +214,10 @@ namespace scenemodel
                 x(light.rotation), OneX<Float4>()
             );
             info.emittingFaces = light.emittingFaces & LightModel::AllFaces;
+            break;
+        case LightType::Spot:
+            info.position = position(light.position);
+            info.spot = compileSpot(light);
             break;
         case LightType::Directional:
             {

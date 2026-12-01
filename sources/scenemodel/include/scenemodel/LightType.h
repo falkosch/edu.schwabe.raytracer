@@ -13,5 +13,8 @@ namespace scenemodel
         Box,
         // A distant light like the sun, from its direction: no falloff, soft shadows by its angular radius
         Directional,
+        // A luminaire at its position aimed at its target: an emitter behind a shutter in a black hull (SpotModel), a
+        // beam with a soft edge from their sizes, soft shadows by the emitter's size
+        Spot,
     };
 }

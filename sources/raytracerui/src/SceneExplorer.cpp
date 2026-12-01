@@ -28,9 +28,15 @@ namespace raytracerui
         template <typename Enum>
         using Option = std::pair<Enum, const char*>;
 
-        constexpr std::array<Option<LightType>, 4> LightTypes{
+        constexpr std::array<Option<LightType>, 5> LightTypes{
             {{LightType::Point, "Point"}, {LightType::Sphere, "Sphere"}, {LightType::Box, "Box"},
-             {LightType::Directional, "Directional"}}
+             {LightType::Directional, "Directional"}, {LightType::Spot, "Spot"}}
+        };
+        constexpr std::array<Option<SpotOutlineShape>, 2> SpotShapes{
+            {{SpotOutlineShape::Disc, "Disc"}, {SpotOutlineShape::Rectangle, "Rectangle"}}
+        };
+        constexpr std::array<Option<SpotFilter>, 2> SpotFilters{
+            {{SpotFilter::Passthrough, "Passthrough"}, {SpotFilter::Honeycomb, "Honeycomb"}}
         };
         constexpr std::array<Option<FormKind>, 4> FormKinds{
             {{FormKind::Sphere, "Sphere"}, {FormKind::Box, "Box"}, {FormKind::Plane, "Plane"}, {FormKind::Mesh, "Mesh"}}
@@ -492,8 +498,150 @@ namespace raytracerui
                     light.direction = back + OneY<Float3>() * lengthv(back);
                     break;
                 }
+            case LightType::Spot:
+                // above the place, aimed down at it
+                light.name = "spot light";
+                light.position = place + OneY<Float3>();
+                light.target = place;
+                break;
             }
             return light;
+        }
+
+        Float degrees(const Float angle)
+        {
+            return angle * Float{180.f} / Pi<Float>();
+        }
+
+        Float radians(const Float angle)
+        {
+            return angle * Pi<Float>() / Float{180.f};
+        }
+
+        // A spot's emitter or shutter: its shape, then its radius or size
+        bool spotOutlineRows(
+            const char* shapeLabel, const char* radiusLabel, const char* sizeLabel, SpotOutlineModel& outline,
+            const std::string& help, const std::string& radiusHelp
+        )
+        {
+            auto changed = choiceRow(shapeLabel, outline.shape, SpotShapes, help);
+            if (outline.shape == SpotOutlineShape::Disc)
+            {
+                changed |= dragRow(radiusLabel, outline.radius, 0.0005f, 0.f, FLT_MAX, "%.4f", radiusHelp);
+            }
+            else
+            {
+                changed |= dragRow(sizeLabel, outline.size, 0.001f, 0.f, FLT_MAX, "%.4f",
+                                   "Along its sides u and v (0 along one for a point emitter)");
+            }
+            return changed;
+        }
+
+        // A spot's half size along its side u or v (a disc's radius along both)
+        Float spotHalfSize(const SpotOutlineModel& outline, const ASizeT side)
+        {
+            return outline.shape == SpotOutlineShape::Disc ? outline.radius : outline.size[side] * Half<Float>();
+        }
+
+        // The full beam and field angles in degrees of a spot along one side from its emitter's and its shutter's half
+        // sizes there: full light within the beam, none beyond the field (negative beams: no core in full light)
+        std::array<Float, 2> beamAndField(const Float emitterHalf, const Float shutterHalf, const Float length)
+        {
+            return {
+                Two<Float>() * degrees(std::atan((shutterHalf - emitterHalf) / length)),
+                Two<Float>() * degrees(std::atan((shutterHalf + emitterHalf) / length))
+            };
+        }
+
+        // The beam and field angles of a spot along its sides, editable where both outlines have one shape (a disc's
+        // radius, a rectangle's sizes follow them at the length), shown otherwise
+        bool spotAngleRows(SpotModel& spot)
+        {
+            constexpr auto help = "The full angles: all of the emitter shows within the beam, none of it beyond the "
+                                  "field; in between the soft edge. Editing them sets the emitter's and the shutter's "
+                                  "sizes at the length";
+            if (!(spot.length > Zero<Float>()))
+            {
+                noteRow("At the length 0 the shutter only clips the emitter: it lights its half space");
+                return false;
+            }
+            const auto edit = [&spot](const char* label, const ASizeT side)
+            {
+                return row(label, help, [&]
+                {
+                    auto angles = beamAndField(
+                        spotHalfSize(spot.emitter, side), spotHalfSize(spot.shutter, side), spot.length
+                    );
+                    std::array shown{static_cast<float>(angles[0]), static_cast<float>(angles[1])};
+                    if (!ImGui::DragFloat2("##value", shown.data(), 0.1f, -179.f, 179.f, "%.1f deg"))
+                    {
+                        return false;
+                    }
+                    const auto field = std::clamp(static_cast<Float>(shown[1]), Float{0.01f}, Float{179.f});
+                    const auto beam = std::clamp(static_cast<Float>(shown[0]), -field, field);
+                    const auto tanBeam = std::tan(radians(beam) * Half<Float>());
+                    const auto tanField = std::tan(radians(field) * Half<Float>());
+                    const auto emitterHalf = spot.length * (tanField - tanBeam) * Half<Float>();
+                    const auto shutterHalf = spot.length * (tanField + tanBeam) * Half<Float>();
+                    if (spot.emitter.shape == SpotOutlineShape::Disc)
+                    {
+                        spot.emitter.radius = emitterHalf;
+                        spot.shutter.radius = shutterHalf;
+                    }
+                    else
+                    {
+                        spot.emitter.size[side] = Two<Float>() * emitterHalf;
+                        spot.shutter.size[side] = Two<Float>() * shutterHalf;
+                    }
+                    return true;
+                });
+            };
+            if (spot.emitter.shape == SpotOutlineShape::Disc && spot.shutter.shape == SpotOutlineShape::Disc)
+            {
+                return edit("Beam, field", 0);
+            }
+            if (spot.emitter.shape == SpotOutlineShape::Rectangle && spot.shutter.shape == SpotOutlineShape::Rectangle)
+            {
+                auto changed = edit("Beam, field (u)", 0);
+                changed |= edit("Beam, field (v)", 1);
+                return changed;
+            }
+            const auto alongU = beamAndField(spotHalfSize(spot.emitter, 0), spotHalfSize(spot.shutter, 0), spot.length);
+            const auto alongV = beamAndField(spotHalfSize(spot.emitter, 1), spotHalfSize(spot.shutter, 1), spot.length);
+            noteRow(std::format("Beam {:.1f} / {:.1f} deg, field {:.1f} / {:.1f} deg along u / v", alongU[0], alongV[0],
+                                alongU[1], alongV[1]));
+            return false;
+        }
+
+        // A spot light's target, roll and luminaire
+        bool spotRows(LightModel& light)
+        {
+            auto changed = dragRow("Target", light.target, 0.01f, -FLT_MAX, FLT_MAX, "%.3f",
+                                   "The point it aims at: it stays where it is when the light moves");
+            auto& spot = light.spot;
+            changed |= spotOutlineRows("Emitter", "Emitter radius", "Emitter size", spot.emitter,
+                                       "Lambertian, facing the shutter", "0 for a point: a hard-edged cone");
+            changed |= spotOutlineRows("Shutter", "Shutter radius", "Shutter size", spot.shutter,
+                                       "The hull's only opening", "0 closes it");
+            if (spot.emitter.shape == SpotOutlineShape::Rectangle || spot.shutter.shape == SpotOutlineShape::Rectangle)
+            {
+                changed |= dragRow("Roll (deg)", light.roll, 0.5f, -360.f, 360.f, "%.1f",
+                                   "About its axis: turns the rectangles' sides");
+            }
+            changed |= dragRow("Length", spot.length, 0.001f, 0.f, FLT_MAX, "%.3f",
+                               "From the emitter to the shutter, inside the black hull");
+            changed |= spotAngleRows(spot);
+            changed |= choiceRow("Filter", spot.filter, SpotFilters,
+                                 "What the shutter does to the light: a honeycomb lets less of it pass the farther off "
+                                 "the axis it leaves");
+            if (spot.filter == SpotFilter::Honeycomb)
+            {
+                changed |= dragRow("Cut-off angle", spot.cutoffAngle, 0.1f, 0.1f, 89.9f, "%.1f deg",
+                                   "From the axis: the honeycomb's cells let no light pass beyond it");
+            }
+            noteRow(std::format("On its axis at the distance 1 from the shutter it lights a white surface to {:.4g}",
+                                spotAxisBrightness(light)));
+            return changed;
         }
 
         // A new object of the form at the place: a sphere or box half a unit across, a floor through the place, a mesh
@@ -917,6 +1065,11 @@ namespace raytracerui
             {
                 light.direction = light.position;
             }
+            // a spot aimed down from where the light was, unless it has a target
+            if (light.type == LightType::Spot && allTrue3(light.target == light.position))
+            {
+                light.target = light.position - OneY<Float3>();
+            }
             changed = true;
         }
 
@@ -941,14 +1094,22 @@ namespace raytracerui
         }
         else
         {
-            changed |= dragRow("Position", light.position, 0.01f, -FLT_MAX, FLT_MAX, "%.3f");
+            changed |= dragRow("Position", light.position, 0.01f, -FLT_MAX, FLT_MAX, "%.3f",
+                               light.type == LightType::Spot ? "The shutter's center" : "");
+        }
+        if (light.type == LightType::Spot)
+        {
+            changed |= spotRows(light);
         }
 
         changed |= colorRows("Colour", light.color, true);
         changed |= brightnessRow(
             "Brightness", light.brightness,
-            light.type == LightType::Directional
-                ? "How bright it lights a white surface facing it"
+            light.type == LightType::Directional ? "How bright it lights a white surface facing it"
+            : light.type == LightType::Spot
+                ? "How bright its bare emitter lights a white surface facing it on its axis at the distance 1 (falling "
+                  "off with the square of the distance); the hull and the shutter only take light away, resizing the "
+                  "emitter keeps its light"
                 : "How bright it lights a white surface facing it at the distance 1 (falling off with the square of the "
                   "distance). Sphere and box lights keep the light they give when resized: only their shadows soften "
                   "and their glow dims"
@@ -985,6 +1146,7 @@ namespace raytracerui
         }
 
         noteRow(light.type == LightType::Directional ? "Directional lights don't move in Light mode"
+                : light.type == LightType::Spot      ? "Light mode (3): right-drag moves it along z, its target stays"
                                                      : "Light mode (3): right-drag moves it along z");
         if (changed)
         {

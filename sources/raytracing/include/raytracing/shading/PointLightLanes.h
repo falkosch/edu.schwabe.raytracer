@@ -12,11 +12,13 @@ namespace raytracer
     struct LightInfo;
     struct SceneIntersection;
 
-    // The scene's plain point lights (no radius, no box, not directional) component-wise in blocks of 8, in
-    // SceneShader::getLights() order: light i is lane i % 8 of block i / 8. SceneShader::sampleLighting takes the
-    // lights' directions, distances and cosines at a hit from them, 8 lights at a time in SIMD lanes: for the lights it
-    // shades and for its picks among many point lights by their unshadowed diffuse light. Lights of the other kinds
-    // have no lane (isPlain) and go one by one.
+    // The scene's plain point lights (no radius, no box, not directional, or a spot light with a point emitter)
+    // component-wise in blocks of 8, in SceneShader::getLights() order: light i is lane i % 8 of block i / 8.
+    // SceneShader::sampleLighting takes the lights' directions, distances and cosines at a hit from them, 8 lights at a
+    // time in SIMD lanes: for the lights it shades and for its picks among many point lights by their unshadowed
+    // diffuse light. A spot's lane is its emitter's, its light a hard-edged cone (SpotLightGeometry::
+    // pointEmitterFactor); blocks without spots skip that. Lights of the other kinds have no lane (isPlain) and go one
+    // by one.
     class PointLightLanes
     {
     public:
@@ -24,15 +26,17 @@ namespace raytracer
 
         static constexpr ASizeT BlockSize = Float3x8::SIZE_SOA;
 
-        // How 8 lights light an intersection, one light per lane: the unit directions to them, their distances,
-        // Lambert's cosines to the smoothed normal, the cosines attenuated over the squared distances, and these times
-        // the lights' emittance summed over the wavelengths (the weights of the picks among them). Bit i of lit is set
-        // where lane i holds a plain point light that lights the intersection: not behind the surface, not below the
-        // cutoff. The other lanes' values mean nothing.
+        // How 8 lights light an intersection, one light per lane: the unit directions to them, their distances, the
+        // distances where their shadow rays end (a spot's at its shutter, the others' at the light), Lambert's cosines
+        // to the smoothed normal, the cosines attenuated over the squared distances (a spot's times its cone's share),
+        // and these times the lights' emittance summed over the wavelengths (the weights of the picks among them). Bit
+        // i of lit is set where lane i holds a plain point light that lights the intersection: not behind the surface,
+        // inside a spot's cone, not below the cutoff. The other lanes' values mean nothing.
         struct Incidence
         {
             Float3x8 directions;
             Float8 distances;
+            Float8 shadowDistances;
             Float8 diffuseIntensities;
             Float8 attenuatedDiffuseIntensities;
             Float8 pickWeights;
@@ -65,13 +69,26 @@ namespace raytracer
         ) const noexcept;
 
     private:
-        // 8 lights: their positions, the sums of their emittance over the wavelengths, and a bit per lane that holds
-        // a plain point light
+        // 8 lights: their positions (a spot's emitter's), the sums of their emittance over the wavelengths, and a bit
+        // per lane that holds a plain point light. The spots among them: their axes and tangents, lengths, the half
+        // sizes of their shutters (a disc's radius in both) and their honeycombs' slopes, 1 in spotFlags and, for a disc
+        // shutter, in discFlags, and a bit per lane that holds a spot.
         struct Block
         {
             Float3x8 positions;
             Float8 emittanceSums;
             UInt_32 plain;
+
+            Float3x8 axes;
+            Float3x8 tangentsU;
+            Float3x8 tangentsV;
+            Float8 lengths;
+            Float8 shutterHalfU;
+            Float8 shutterHalfV;
+            Float8 honeycombSlopes;
+            Float8 spotFlags;
+            Float8 discFlags;
+            UInt_32 spots;
 
             Block();
         };

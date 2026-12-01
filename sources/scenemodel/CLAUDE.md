@@ -22,9 +22,15 @@ stop compiling when a member is added, and each has a test that changes every me
   there. `color_conversion.h` converts between them (the raytracer's sRGB/XYZ matrices; the spectral spaces integrate
   their spectrum against the CIE 1931 colour matching functions, at luminance 1; `correlatedColorTemperature` finds the
   nearest blackbody in CIE 1960 uv)
-- `LightModel` -- point, sphere, box or directional light; colour (only its chromaticity counts) and brightness: a
+- `LightModel` -- point, sphere, box, directional or spot light; colour (only its chromaticity counts) and brightness: a
   point or sphere light of brightness 1 lights a white surface facing it at the distance 1 to white, a directional one
-  everywhere, a box light emits a point light's light spread over its glowing faces. Resizing keeps the light
+  everywhere, a box light emits a point light's light spread over its glowing faces, a spot's bare emitter lights a
+  white surface on its axis like a point light (its hull and shutter only take light away). Resizing keeps the light.
+  A spot light has a target (it stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter
+  (`SpotOutlineModel`: a disc's radius or a rectangle's size, `SpotOutlineShape`), the length between them and the
+  filter (`SpotFilter`: passthrough or a honeycomb with its cut-off angle). `compileSpot` turns it into the raytracer's
+  `SpotLightGeometry` (the axis towards the target, the side u level with the horizon, rolled), `spotAxisBrightness`
+  tells how bright it lights a white surface on its axis 1 from the shutter
 - `ObjectModel` -- `FormModel` (sphere, box with its texture mapping, plane, mesh fitted to a size), `PlacementModel`
   (scale, rotation in degrees, translation of the center or of the bottom: `Anchor`), `MaterialModel`,
   `TextureTransformModel`

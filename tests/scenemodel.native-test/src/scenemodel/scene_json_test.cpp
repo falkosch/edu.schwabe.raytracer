@@ -69,6 +69,22 @@ namespace scenemodel::test
             point.name = "point";
             point.color = {ColorSpace::HSV, Float3(30.f, 0.5f, 1.f)};
             scene.lights.push_back(point);
+            LightModel spot;
+            spot.name = "spot";
+            spot.type = LightType::Spot;
+            spot.position = Float3(0.5f, 2.5f, 1.f);
+            spot.target = Float3(0.f, 0.f, -0.5f);
+            spot.roll = 15.f;
+            spot.spot.emitter = {SpotOutlineShape::Rectangle, 0.02f, {0.1f, 0.05f}};
+            spot.spot.shutter = {SpotOutlineShape::Disc, 0.08f, {0.2f, 0.2f}};
+            spot.spot.length = 0.3f;
+            spot.spot.filter = SpotFilter::Honeycomb;
+            spot.spot.cutoffAngle = 25.f;
+            scene.lights.push_back(spot);
+            LightModel honeycomb;
+            honeycomb.type = LightType::Spot;
+            honeycomb.spot.filter = SpotFilter::Honeycomb;
+            scene.lights.push_back(honeycomb);
 
             ObjectModel teapot;
             teapot.name = "teapot";

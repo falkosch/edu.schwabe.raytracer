@@ -19,6 +19,7 @@ namespace raytracerui
             SceneEntry{"materials", "Materials & Noise", "scenes/materials.json", nullptr},
             SceneEntry{"meshes", "Meshes", nullptr, &meshesScene},
             SceneEntry{"showcase", "Showcase", "scenes/showcase.json", nullptr},
+            SceneEntry{"spots", "Spots", "scenes/spots.json", nullptr},
         };
     }
 

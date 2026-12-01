@@ -32,15 +32,19 @@ MessageLoopBasedUI (abstract, Windows message loop)
   projects the world onto the window with the camera's frustum, as the raytracer casts its rays (the image stretched
   over the window, row 0 at the bottom), cuts edges off at the near plane and finds the image pixel under the cursor.
   `selection_box.h` gives an object's box (its compiled bounds; none for planes), a light's (its glowing object's
-  bounds, or a cube that shows `PointLightBoxPixels` = 20 pixels wide around a point light; none for directional
-  lights), `drawSelectionOverlay` draws the edges of the mode's objects or lights into ImGui's background draw list
-  (behind the panels): every one faintly (the nearest first, up to 60000 vertices: the OpenGL 2 backend doesn't split
-  draw lists beyond 16-bit indices), the hovered one light blue, the selection orange; nothing in Camera mode
+  bounds, or a cube that shows `PointLightBoxPixels` = 20 pixels wide around a point or spot light; none for
+  directional lights), `drawSelectionOverlay` draws the edges of the mode's objects or lights into ImGui's background
+  draw list (behind the panels): every one faintly (the nearest first, up to 60000 vertices: the OpenGL 2 backend
+  doesn't split draw lists beyond 16-bit indices), the hovered one light blue, the selection orange, a hovered or
+  selected spot light with its beam (the shutter, and at the target's distance the outlines of the field and the
+  beam); nothing in Camera mode
 - `SceneExplorer` -- the F5 panel: one tree in a table of two columns (the labels in a resizable column fitted to the
   longest label at a material's depth, the values filling the rest). The scene's notes, environment (camera: position,
   look-at point, field of view, *Use current view*, *Back to it*; ambient light; background colour or environment
   image), then the lights and objects, each a node whose children are its properties: a light's name, notes, type,
-  position or direction, colour, brightness, radius, size, rotation, glowing faces; an object's name, notes, form (the
+  position or direction, a spot's target, emitter, shutter, roll, length, beam and field angles (editable where both
+  outlines have one shape: they set the sizes at the length), filter and its on-axis brightness, colour, brightness,
+  radius, size, rotation, glowing faces; an object's name, notes, form (the
   mesh files of `data/meshes`, faces and bounds from `SceneCompiler::objectInfos`), placement, material (type,
   parameters, channel overrides down to the factors of products, with the images of `data/textures`) and texture
   transform. A click on a node's label selects and opens it, its arrow opens and closes it; a selection made by *Add
@@ -110,6 +114,9 @@ any scene as one).
 - `meshes` (`meshesScene`, code) -- all meshes of `data/meshes` in a grid; loading takes about 10 s
 - `showcase` (`scenes/showcase.json`) -- studio demo: glass dragon, gold bunny, chrome sphere on marble, diamond, lit
   by a round softbox (a sphere light) and a rectangular fill softbox (a box light emitting from its front face)
+- `spots` (`scenes/spots.json`) -- spot lights as pools on a wall: a point emitter (a hard edge), a disc emitter (a
+  soft edge), rolled rectangles and a honeycomb; a wash on the floor (an emitter wider than its shutter) and a warm
+  key spot on a sphere with its shadow. Its ambient light (0.02) isn't tuned to Ward's fixed point
 
 Opening a scene (the dropdown, `--scene`, the explorer's Open and Reload) moves the view to its camera
 (`scenemodel::CameraModel`; the field of view comes with it), R and the Config panel's Reset Camera move it back; scenes

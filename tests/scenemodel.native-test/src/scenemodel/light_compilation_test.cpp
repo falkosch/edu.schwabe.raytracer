@@ -133,5 +133,107 @@ namespace scenemodel::test
             Assert::AreEqual(0.5f, rgbLuminance(radiance), 1e-5f, L"luminance", LINE_INFO());
             Assert::AreEqual(0.f, y(radiance), L"red only", LINE_INFO());
         }
+
+        TEST_METHOD(spotLightEmitsItsBrightnessOverItsEmittersArea)
+        {
+            auto model = light(LightType::Spot);
+            model.target = Float3(1.f, 0.f, 3.f);
+            model.spot.emitter = {SpotOutlineShape::Disc, 0.1f, {0.2f, 0.2f}};
+            const auto info = compileLight(model);
+            Assert::IsTrue(info.isSpot(), L"a spot", LINE_INFO());
+            Assert::IsFalse(info.isBox() || info.isDirectional() || info.radius > 0.f, L"nothing else", LINE_INFO());
+            // its intensity along the axis, radiance times area, is a point light's of its brightness
+            const auto area = Pi<Float>() * 0.01f;
+            Assert::AreEqual(2.f * Pi<Float>(), rgbLuminance(info.emittance.rgb()) * area, 1e-3f, L"radiance",
+                             LINE_INFO());
+            Assert::AreEqual(2.f, y(info.position), L"the shutter's center", LINE_INFO());
+            Assert::AreEqual(1.f, w(info.position), L"a point", LINE_INFO());
+            Assert::AreEqual(0.f, length3(info.spot->axis + OneY<Float4>()), 1e-6f, L"aimed down", LINE_INFO());
+
+            model.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, {0.2f, 0.f}};
+            Assert::AreEqual(2.f * Pi<Float>(), rgbLuminance(compileLight(model).emittance.rgb()), 1e-4f,
+                             L"a point emitter's intensity", LINE_INFO());
+        }
+
+        TEST_METHOD(spotFrameAimsAtTheTargetLevelWithTheHorizonAndRolls)
+        {
+            auto model = light(LightType::Spot);
+            model.position = Float3(0.f, 1.f, 0.f);
+            model.target = Float3(0.f, 1.f, -2.f);
+            auto spot = compileSpot(model);
+            Assert::AreEqual(0.f, length3(spot.axis + OneZ<Float4>()), 1e-6f, L"towards the target", LINE_INFO());
+            Assert::AreEqual(0.f, length3(spot.tangentU + OneX<Float4>()), 1e-6f, L"u level", LINE_INFO());
+            Assert::AreEqual(0.f, length3(spot.tangentV - OneY<Float4>()), 1e-6f, L"v up", LINE_INFO());
+            Assert::AreEqual(0.f, length3(cross3(spot.tangentU, spot.tangentV) - spot.axis), 1e-6f, L"u x v",
+                             LINE_INFO());
+
+            model.roll = 90.f;
+            spot = compileSpot(model);
+            Assert::AreEqual(0.f, length3(spot.tangentU - OneY<Float4>()), 1e-6f, L"u rolled up", LINE_INFO());
+            Assert::AreEqual(0.f, length3(spot.tangentV - OneX<Float4>()), 1e-6f, L"v rolled", LINE_INFO());
+
+            model.roll = 0.f;
+            model.target = Float3(0.f, -1.f, 0.f);
+            spot = compileSpot(model);
+            Assert::AreEqual(0.f, length3(spot.tangentU + OneX<Float4>()), 1e-6f, L"straight down: u along -x",
+                             LINE_INFO());
+            model.target = model.position;
+            Assert::AreEqual(0.f, length3(compileSpot(model).axis + OneY<Float4>()), 1e-6f, L"no target: down",
+                             LINE_INFO());
+        }
+
+        TEST_METHOD(spotSizesAreHalved)
+        {
+            auto model = light(LightType::Spot);
+            model.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, {0.2f, 0.1f}};
+            model.spot.shutter = {SpotOutlineShape::Disc, 0.15f, {1.f, 1.f}};
+            model.spot.length = 0.3f;
+            const auto spot = compileSpot(model);
+            Assert::IsTrue(spot.emitterShape == raytracer::SpotShape::Rectangle, L"a rectangle", LINE_INFO());
+            Assert::AreEqual(0.1f, x(spot.emitterHalfSize), L"half its u", LINE_INFO());
+            Assert::AreEqual(0.05f, y(spot.emitterHalfSize), L"half its v", LINE_INFO());
+            Assert::IsTrue(spot.shutterShape == raytracer::SpotShape::Disc, L"a disc", LINE_INFO());
+            Assert::AreEqual(0.15f, x(spot.shutterHalfSize), L"its radius", LINE_INFO());
+            Assert::AreEqual(0.3f, spot.length, L"length", LINE_INFO());
+        }
+
+        TEST_METHOD(honeycombSlopeIsTheCotangentOfItsCutoff)
+        {
+            auto model = light(LightType::Spot);
+            Assert::AreEqual(0.f, compileSpot(model).honeycombSlope, L"passthrough", LINE_INFO());
+            model.spot.filter = SpotFilter::Honeycomb;
+            model.spot.cutoffAngle = 30.f;
+            Assert::AreEqual(std::sqrt(3.f), compileSpot(model).honeycombSlope, 1e-5f, L"1 / tan 30", LINE_INFO());
+            model.spot.cutoffAngle = 90.f;
+            Assert::IsTrue(compileSpot(model).honeycombSlope > 0.f, L"a cut-off below 90 degrees", LINE_INFO());
+        }
+
+        TEST_METHOD(spotAxisBrightnessIsWhatTheShutterLetsThrough)
+        {
+            // a small emitter all seen through the shutter: its light from 1 + length away
+            auto model = light(LightType::Spot);
+            model.position = Float3(0.f, 2.f, 0.f);
+            model.target = Float3(0.f, 0.f, 0.f);
+            model.spot.emitter = {SpotOutlineShape::Disc, 0.01f, {}};
+            model.spot.shutter = {SpotOutlineShape::Disc, 0.1f, {}};
+            model.spot.length = 0.2f;
+            const auto expected = 2.f / (1.2f * 1.2f);
+            Assert::AreEqual(expected, spotAxisBrightness(model), 1e-3f * expected, L"a small emitter", LINE_INFO());
+            model.spot.emitter.radius = 0.f;
+            Assert::AreEqual(expected, spotAxisBrightness(model), 1e-5f * expected, L"a point emitter", LINE_INFO());
+            model.spot.emitter.radius = 1e-4f;
+            Assert::AreEqual(expected, spotAxisBrightness(model), 1e-3f * expected, L"a tiny emitter", LINE_INFO());
+
+            model.spot.emitter.radius = 0.01f;
+            model.spot.filter = SpotFilter::Honeycomb;
+            model.spot.cutoffAngle = 1.f;
+            const auto filtered = spotAxisBrightness(model);
+            Assert::IsTrue(filtered > 0.3f * expected && filtered < 0.9f * expected, L"a honeycomb dims it",
+                           LINE_INFO());
+
+            model.spot.filter = SpotFilter::Passthrough;
+            model.spot.shutter.radius = 0.f;
+            Assert::AreEqual(0.f, spotAxisBrightness(model), L"a closed shutter", LINE_INFO());
+        }
     };
 }

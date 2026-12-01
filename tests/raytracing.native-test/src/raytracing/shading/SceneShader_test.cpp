@@ -10,6 +10,7 @@
 #include <raytracing/shading/Raytrace.h>
 #include <raytracing/shading/SceneShaderContainment.h>
 #include <raytracing/shading/SphereLightCap.h>
+#include <raytracing/shading/SpotLightPatch.h>
 #include <raytracing/shading/brdf/apply_brdf.h>
 #include <raytracing/shading/brdf/SpecularFresnel.h>
 #include <raytracing/shading/brdf/ggx.h>
@@ -339,6 +340,28 @@ namespace raytracer::test {
       return sum * maxAngle / Steps * 2.0 * Pi<double>() / Steps;
     }
 
+    // A white spot light at the height aimed down at floorLighting's point: an emitter disc of the radius (radiance 1;
+    // a point emitter of intensity 1 for radius 0) 0.5 behind a disc shutter of radius 0.3, with a honeycomb of the slope
+    static std::unique_ptr<LightInfo> spotLight(
+        const Float height, const Float emitterRadius = 0.2f, const Float honeycombSlope = 0.0f
+    ) {
+      auto light = std::make_unique<LightInfo>();
+      light->position = Float4(0.0f, height, 0.0f, 1.0f);
+      light->emittance = RGBS(1.0f, 1.0f, 1.0f);
+      SpotLightGeometry spot{};
+      spot.emitterHalfSize = Float4(emitterRadius, emitterRadius, 0.0f, 0.0f);
+      spot.shutterHalfSize = Float4(0.3f, 0.3f, 0.0f, 0.0f);
+      spot.length = 0.5f;
+      spot.honeycombSlope = honeycombSlope;
+      light->spot = spot;
+      return light;
+    }
+
+    // The irradiance per radiance of the spot light at the floor point, without shadows
+    static Float spotLightIrradiance(const LightInfo &light) {
+      return SpotLightPatch(light, Float4(0.0f, -1.0f, 0.0f, 1.0f), Float4(0, 1, 0, 0)).projectedSolidAngle;
+    }
+
     // The irradiance per radiance of the square light at the floor point, without shadows
     static Float squareLightIrradiance(const Float halfSize, const Float height) {
       return BoxLightFaces(*squareLight(halfSize, height), Float4(0.0f, -1.0f, 0.0f, 1.0f), Float4(0, 1, 0, 0))
@@ -549,6 +572,91 @@ namespace raytracer::test {
       const auto shadowed = floorLighting(sphereOccluder(0.25f), squareLight(1.0f, 2.0f), 0).diffuse;
       Assert::AreEqual(squareLightIrradiance(1.0f, 2.0f), lit, 1e-3f * lit, L"irradiance", LINE_INFO());
       Assert::AreEqual(0.0f, shadowed, 1e-6f, L"a hard shadow", LINE_INFO());
+    }
+
+    TEST_METHOD(spotLightIrradianceIsItsFormFactor) {
+      // unshadowed, every shadow ray reaches the emitter: the exact irradiance of the part seen through the shutter
+      // (SpotLightPatch_test checks it), with and without samples
+      for (const ASizeT samples : {ASizeT{16}, ASizeT{0}}) {
+        const auto lit = floorLighting(nothing(), spotLight(2.0f), samples);
+        Assert::AreEqual(spotLightIrradiance(*spotLight(2.0f)), lit.diffuse, 1e-3f * lit.diffuse, L"irradiance",
+                         LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(pointEmitterSpotLightsLikeAPointLightInsideItsCone) {
+      // on the axis, the emitter 3.5 above the floor point: a point light there
+      const auto spot = floorLighting(nothing(), spotLight(3.0f, 0.0f));
+      auto point = std::make_unique<LightInfo>();
+      point->position = Float4(0.0f, 3.0f + 0.5f, 0.0f, 1.0f);
+      point->emittance = RGBS(1.0f, 1.0f, 1.0f);
+      const auto pointLit = floorLighting(nothing(), std::move(point));
+      Assert::AreEqual(pointLit.diffuse, spot.diffuse, 1e-5f * pointLit.diffuse, L"inside the cone", LINE_INFO());
+      Assert::AreEqual(pointLit.specular, spot.specular, 1e-5f * pointLit.specular, L"its highlight", LINE_INFO());
+
+      // 3 to the side, the line from the emitter crosses the shutter's plane 0.33 off the axis, beyond its 0.3
+      auto aside = spotLight(3.0f, 0.0f);
+      aside->position = Float4(3.0f, 3.0f, 0.0f, 1.0f);
+      Assert::AreEqual(0.0f, floorLighting(nothing(), std::move(aside)).diffuse, 0.0f, L"outside the cone",
+                       LINE_INFO());
+    }
+
+    TEST_METHOD(tinyEmitterSpotLightsAsAPointEmitter) {
+      // an emitter a ten-thousandth of its distance across: the point emitter's light, off the axis too (the floor
+      // point 0.3 aside of it, inside the cone)
+      for (const auto aside : {0.0f, 0.3f}) {
+        auto tiny = spotLight(2.0f, 1e-4f);
+        tiny->position = Float4(aside, 2.0f, 0.0f, 1.0f);
+        tiny->emittance = RGBS(1e8f / Pi<Float>(), 1e8f / Pi<Float>(), 1e8f / Pi<Float>());
+        auto point = spotLight(2.0f, 0.0f);
+        point->position = tiny->position;
+        const auto tinyLit = floorLighting(nothing(), std::move(tiny)).diffuse;
+        const auto pointLit = floorLighting(nothing(), std::move(point)).diffuse;
+        Assert::AreEqual(pointLit, tinyLit, 1e-3f * pointLit, L"the point emitter's light", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(spotLightShadowRaysEndAtTheShutter) {
+      // a sphere inside the hull, between the emitter and the shutter, doesn't shadow; one below the shutter does
+      const auto inside = [] {
+        return occluder(std::make_unique<Sphere>(), Float3(0.1f, 0.1f, 0.1f), Float3(0.0f, 2.25f, 0.0f));
+      };
+      for (const auto emitterRadius : {0.2f, 0.0f}) {
+        const auto lit = floorLighting(nothing(), spotLight(2.0f, emitterRadius)).diffuse;
+        Assert::IsTrue(lit > 0.0f, L"lit", LINE_INFO());
+        Assert::AreEqual(lit, floorLighting(inside(), spotLight(2.0f, emitterRadius)).diffuse, 1e-6f * lit,
+                         L"inside the hull", LINE_INFO());
+        Assert::AreEqual(0.0f, floorLighting(sphereOccluder(0.25f), spotLight(2.0f, emitterRadius)).diffuse, 0.0f,
+                         L"below the shutter", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(spotLightCastsSoftShadows) {
+      // from the floor point, the emitter of radius 0.2 at 3.5 covers 3.3 degrees around the vertical; a sphere of
+      // radius 0.03 at the distance 1 covers 1.7 degrees
+      const auto lit = floorLighting(nothing(), spotLight(2.0f)).diffuse;
+      const auto penumbra = floorLighting(sphereOccluder(0.03f), spotLight(2.0f)).diffuse;
+      Assert::IsTrue(penumbra > 0.1f * lit && penumbra < 0.9f * lit, L"the emitter is partly hidden", LINE_INFO());
+      // without samples, the one ray to the centroid is hidden: a hard shadow
+      Assert::AreEqual(0.0f, floorLighting(sphereOccluder(0.03f), spotLight(2.0f), 0).diffuse, 0.0f, L"hard shadow",
+                       LINE_INFO());
+    }
+
+    TEST_METHOD(honeycombDimsTheSpotLightTowardsItsCutoff) {
+      // the emitter's rim lies 3.3 degrees off the vertical: a cutoff of 5 degrees passes 35 % there along the cells'
+      // sides, all of it at the center, about half of the light in all
+      const auto lit = floorLighting(nothing(), spotLight(2.0f)).diffuse;
+      const auto honeycomb = floorLighting(nothing(), spotLight(2.0f, 0.2f, 1.0f / std::tan(0.0873f))).diffuse;
+      Assert::IsTrue(honeycomb > 0.3f * lit && honeycomb < 0.8f * lit, L"dimmed", LINE_INFO());
+      const auto wide = floorLighting(nothing(), spotLight(2.0f, 0.2f, 1e-6f)).diffuse;
+      Assert::AreEqual(lit, wide, 1e-4f * lit, L"a cutoff near 90 degrees passes all", LINE_INFO());
+    }
+
+    TEST_METHOD(roughSurfacesGetTheSpotLightsHighlight) {
+      const auto rough = floorLighting(nothing(), spotLight(2.0f), 16, 0.3f, 0.04f);
+      const auto single = floorLighting(nothing(), spotLight(2.0f), 0, 0.3f, 0.04f);
+      Assert::IsTrue(rough.specular > 0.0f, L"a rough surface gets a highlight", LINE_INFO());
+      Assert::IsTrue(single.specular > 0.0f, L"also without samples", LINE_INFO());
     }
 
     TEST_METHOD(roughSurfacesGetTheBoxLightsHighlight) {

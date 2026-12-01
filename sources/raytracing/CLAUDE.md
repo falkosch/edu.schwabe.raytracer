@@ -43,10 +43,11 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
    of diffuse rays (`Raytrace::diffuseBounce`), `manyLightSamples` (0 in the library) bounds the shadow rays to point
    lights: with more of them, systematic sampling picks that many by their unshadowed diffuse light, each picked light
    weighed by its picks per their expected number (unbiased; exact for the diffuse light without shadows). The plain
-   point lights (no radius, no box, not directional) come 8 lights at a time (`PointLightLanes`, in the
-   `SpectralContext`: their positions component-wise and their emittance summed over the wavelengths): their
-   directions, distances and cosines, the weights of the picks and the terms of their highlights in lanes, their
-   shadow rays one by one (`addPointLight`); the other lights go through `pointLightIncidence`
+   point lights (no radius, no box, not directional, and spot lights with a point emitter) come 8 lights at a time
+   (`PointLightLanes`, in the `SpectralContext`: their positions component-wise and their emittance summed over the
+   wavelengths): their directions, distances and cosines, the weights of the picks and the terms of their highlights
+   in lanes, a spot's cone (its shutter, cosine and honeycomb) in blocks that hold one, their shadow rays one by one
+   (`addPointLight`); the other lights go through `pointLightIncidence`
 7. `brdf::applyBRDF()` composites: Lambert's diffusion / pi, the highlights, the reflected and transmitted light
    (weighed by the specular lobe's Fresnel reflectance, `brdf::SpecularFresnel`, and what it leaves), Beer-Lambert
    absorption
@@ -210,6 +211,20 @@ Traversers (template on intersection type):
     - a directional light (`LightInfo::direction`, a distant light like the sun: its emittance is its irradiance,
       without falloff) into its cone (`angularRadius`, uniform in solid angle), lighting from its direction; its
       highlight is the lobe widened by the cone (Karis 2013), and it has no emitter
+    - a spot light (`LightInfo::spot`, `SpotLightGeometry`: a Lambertian emitter, a disc or a rectangle, in a closed
+      black hull whose only opening is the shutter, a disc or a rectangle `length` in front of it, parallel and
+      coaxial; the light's position is the shutter's center; optionally a honeycomb in the shutter, `honeycombSlope`,
+      averaged over its cells) to the part of its emitter the hit sees through the shutter (`SpotLightPatch`: the
+      shutter projects onto the emitter's plane scaled and shifted, so the part is a 2D intersection there, rectangles
+      exactly, discs as polygons of 32 edges and their area, two discs' lens from its arcs, clipped at the horizon; its
+      edges' products around its centroid, a part less than a hundredth of its distance across by its far field, as
+      the box lights' faces: a tiny emitter otherwise lit up to ten times too bright, in rounding noise).
+      It lights by the part's exact form factor times the lit fraction of the rays (ratio estimator, with the
+      honeycomb's transmission along each), which end at the shutter: inside the hull the light's way is known.
+      Rough surfaces get the highlight from the same rays, or from a representative point without samples. The beam's
+      soft edge comes from the sizes alone. A point emitter (no area) lights a hard-edged cone, its intensity along
+      the axis times the cosine to it (`pointEmitterFactor`), in the point lights' lanes. Spots have no emitter yet:
+      mirrors and glossy rays don't see them (`.backlog/illumination-light-types.md`)
 
   Point and sphere lights fall off as the inverse square of the distance (their emittance is an intensity). The light's
   emissive object (`setLightEmitter`, which takes the light; only where it emits, `ObjectShader::emitsAt`: a box light's

@@ -250,7 +250,8 @@ namespace raytracerui::test
             const auto original = session.model();
             frames.draw(explorer, session);
 
-            for (const auto type : {LightType::Point, LightType::Sphere, LightType::Box, LightType::Directional})
+            for (const auto type :
+                 {LightType::Point, LightType::Sphere, LightType::Box, LightType::Directional, LightType::Spot})
             {
                 LightModel light;
                 light.type = type;

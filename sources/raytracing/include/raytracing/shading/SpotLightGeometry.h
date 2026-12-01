@@ -1,0 +1,68 @@
+#pragma once
+
+#include "SpotShape.h"
+
+#include <vectorization.h>
+
+namespace raytracer
+{
+    using namespace vectorization;
+
+    // The luminaire of a spot light (LightInfo::spot): a Lambertian emitter inside a closed black hull whose only
+    // opening is the shutter, length in front of the emitter. The light's position is the shutter's center, the
+    // emitter's center lies length behind it along the axis. Both are parallel and coaxial, the rectangles' sides run
+    // along tangentU and tangentV. The emitter emits towards the shutter only, and the light leaves through the shutter
+    // only, so the beam and its soft edge follow from the sizes: in the far field all of the emitter shows up to the
+    // beam angle, tan = (a - e) / length, none of it beyond the field angle, tan = (a + e) / length (e and a the
+    // emitter's and the shutter's radius or half size).
+    //
+    // The light's emittance is the emitter's radiance, or the intensity along the axis of a point emitter (one without
+    // area: a disc of radius 0 or a rectangle with a side 0, at the emitter's center), which falls off with the cosine
+    // to the axis (the limit of a disc).
+    struct SpotLightGeometry
+    {
+        // the unit axis out of the shutter (the aim) and the unit directions of the rectangles' sides: u x v = axis
+        Float4 axis;
+        Float4 tangentU;
+        Float4 tangentV;
+
+        // a disc of the radius x, or a rectangle of the half sizes x along tangentU and y along tangentV
+        SpotShape emitterShape;
+        Float4 emitterHalfSize;
+        SpotShape shutterShape;
+        Float4 shutterHalfSize;
+
+        // the distance between the emitter's and the shutter's planes
+        Float length;
+
+        // A honeycomb filter in the shutter (anti-glare): 1 / tan of its cut-off angle, 0 for none (passthrough). Its
+        // square cells along the tangents, averaged over the cells, let light of a direction pass by
+        // max(0, 1 - slope |tan_u|) * max(0, 1 - slope |tan_v|), tan_u and tan_v the direction's slopes along the
+        // tangents (its components along them per its cosine to the axis).
+        Float honeycombSlope;
+
+        // A point emitter aimed down (-y), behind a disc shutter of radius 0.05 at the length 0.1, without honeycomb
+        SpotLightGeometry();
+
+        Float emitterArea() const noexcept;
+        Float shutterArea() const noexcept;
+
+        // Whether the emitter is a point (it has no area)
+        bool pointEmitter() const noexcept;
+
+        // The emitter's center relative to the shutter's (the light's position): length behind it along the axis
+        Float4 emitterOffset() const noexcept;
+
+        // The share of light in the unit direction (out of the shutter) that the honeycomb lets pass, 1 without one; 0
+        // for a direction that doesn't leave through the shutter's plane
+        Float transmission(const Float4& direction) const noexcept;
+
+        // The transmission of 8 directions, one per lane
+        Float8 transmission(const Float3x8& directions) const noexcept;
+
+        // The share of a point emitter's intensity along the axis that reaches a point (relative to the shutter's
+        // center): the cosine to the axis times the honeycomb's transmission where the line from the emitter through
+        // the point passes the shutter and the point lies in front of the shutter, 0 elsewhere
+        Float pointEmitterFactor(const Float4& fromShutter) const noexcept;
+    };
+}

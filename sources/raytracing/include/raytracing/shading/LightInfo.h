@@ -1,9 +1,12 @@
 #pragma once
 
 #include "EmitterKind.h"
+#include "SpotLightGeometry.h"
 
 #include "../common/RGBS.h"
 #include "../geometry/ObjectGeometry.h"
+
+#include <optional>
 
 namespace raytracer
 {
@@ -45,6 +48,13 @@ namespace raytracer
         Float4 direction;
         Float angularRadius;
 
+        // Empty for the other lights. Otherwise a spot light (no radius, box or direction): its position is the
+        // shutter's center, its emittance the emitter's radiance, or a point emitter's intensity along the axis. Its
+        // light is the part of the emitter seen through the shutter (SpotLightPatch, soft shadows by up to
+        // sphereLightSamples shadow rays), a point emitter's a hard-edged cone. It has no emitter that mirrors could
+        // show yet.
+        std::optional<SpotLightGeometry> spot;
+
         EmitterKind kind;
         Float temperatureKelvin; // used when kind == Blackbody
         Float intensity; // raw multiplier on the SPD (pre-normalized by factories)
@@ -64,6 +74,9 @@ namespace raytracer
 
         // A directional light (direction)
         bool isDirectional() const noexcept;
+
+        // A spot light (spot)
+        bool isSpot() const noexcept;
 
         // `brightness` is calibrated against the same Y convention as spectrumToXYZ:
         // brightness=X produces a spectrum whose Y component is X, equivalent in

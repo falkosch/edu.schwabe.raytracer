@@ -6,6 +6,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cmath>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -22,6 +23,9 @@ namespace raytracerui
 
         constexpr float HighlightThickness = 2.f;
         constexpr float FaintThickness = 1.f;
+
+        // a disc's outline as a polygon of this many edges
+        constexpr ASizeT DiscSegments = 48;
 
         // The faint boxes stop at this many vertices in the draw list: its 16-bit indices reach 65536 vertices, and
         // the OpenGL 2 backend doesn't split larger lists (the Procedural scene's 8000 objects would take 380000); the
@@ -57,6 +61,109 @@ namespace raytracerui
                                          ImVec2(x(edge->second), y(edge->second)), color, thickness);
                     }
                 }
+            }
+        }
+    }
+
+    namespace
+    {
+        void drawLine(
+            ImDrawList& drawList, const Float4& from, const Float4& to, const ScreenProjection& projection,
+            const ImU32 color, const float thickness
+        )
+        {
+            if (const auto edge = projection.segment(from, to))
+            {
+                drawList.AddLine(ImVec2(x(edge->first), y(edge->first)), ImVec2(x(edge->second), y(edge->second)), color,
+                                 thickness);
+            }
+        }
+
+        // An outline across a spot's axis around the center: an ellipse of the half sizes along u and v (a disc's
+        // circle), or a rectangle
+        void drawOutline(
+            ImDrawList& drawList, const Float4& center, const Float4& u, const Float4& v, const Float halfU,
+            const Float halfV, const bool disc, const ScreenProjection& projection, const ImU32 color,
+            const float thickness
+        )
+        {
+            const auto count = disc ? DiscSegments : ASizeT{4};
+            const auto point = [&](const ASizeT i)
+            {
+                if (disc)
+                {
+                    const auto angle = Two<Float>() * Pi<Float>() * static_cast<Float>(i) / static_cast<Float>(count);
+                    return center + u * (halfU * std::cos(angle)) + v * (halfV * std::sin(angle));
+                }
+                const auto signU = i == 1 || i == 2 ? One<Float>() : NegativeOne<Float>();
+                const auto signV = i >= 2 ? One<Float>() : NegativeOne<Float>();
+                return center + u * (halfU * signU) + v * (halfV * signV);
+            };
+            for (auto i = Zero<ASizeT>(); i < count; ++i)
+            {
+                drawLine(drawList, point(i), point((i + One<ASizeT>()) % count), projection, color, thickness);
+            }
+        }
+
+        // A spot light's beam: its shutter, and at the target's distance the outlines of its field (where its light
+        // ends) and of its beam (where its full light ends), the field joined to the shutter along the spot's sides
+        void drawSpotCone(
+            ImDrawList& drawList, const scenemodel::LightModel& light, const ScreenProjection& projection,
+            const ImU32 color
+        )
+        {
+            const auto spot = scenemodel::compileSpot(light);
+            const auto origin = convert<Float4>(light.position, One<Float>());
+            const auto targetDistance = length3(convert<Float4>(light.target - light.position, Zero<Float>()));
+            const auto distance = targetDistance > Zero<Float>() ? targetDistance : One<Float>();
+            const auto shutterDisc = spot.shutterShape == raytracer::SpotShape::Disc;
+            const auto emitterDisc = spot.emitterShape == raytracer::SpotShape::Disc;
+            const auto shutterU = x(spot.shutterHalfSize);
+            const auto shutterV = shutterDisc ? shutterU : y(spot.shutterHalfSize);
+            const auto emitterU = x(spot.emitterHalfSize);
+            const auto emitterV = emitterDisc ? emitterU : y(spot.emitterHalfSize);
+            const auto& u = spot.tangentU;
+            const auto& v = spot.tangentV;
+            drawOutline(drawList, origin, u, v, shutterU, shutterV, shutterDisc, projection, color, FaintThickness);
+            if (!(spot.length > Zero<Float>()))
+            {
+                return;
+            }
+
+            // the field's edge runs from the emitter's one side through the shutter's other, the beam's through the
+            // same side
+            const auto end = origin + spot.axis * distance;
+            const auto perLength = distance / spot.length;
+            const auto fieldU = shutterU + (shutterU + emitterU) * perLength;
+            const auto fieldV = shutterV + (shutterV + emitterV) * perLength;
+            const auto beamU = shutterU + (shutterU - emitterU) * perLength;
+            const auto beamV = shutterV + (shutterV - emitterV) * perLength;
+            drawOutline(drawList, end, u, v, fieldU, fieldV, shutterDisc, projection, color, FaintThickness);
+            if (beamU > Zero<Float>() && beamV > Zero<Float>())
+            {
+                drawOutline(drawList, end, u, v, beamU, beamV, shutterDisc, projection, color & 0x80ffffffu,
+                            FaintThickness);
+            }
+            for (const auto side : {One<Float>(), NegativeOne<Float>()})
+            {
+                drawLine(drawList, origin + u * (shutterU * side), end + u * (fieldU * side), projection, color,
+                         FaintThickness);
+                drawLine(drawList, origin + v * (shutterV * side), end + v * (fieldV * side), projection, color,
+                         FaintThickness);
+            }
+        }
+
+        // The cone of the light, if it's a spot light
+        void drawLightCone(
+            ImDrawList& drawList, const SceneSession& session, const SceneSelection& item,
+            const ScreenProjection& projection, const ImU32 color
+        )
+        {
+            const auto& lights = session.model().lights;
+            if (item.kind == SelectionKind::Light && item.index < lights.size()
+                && lights[item.index].type == scenemodel::LightType::Spot)
+            {
+                drawSpotCone(drawList, lights[item.index], projection, color);
             }
         }
     }
@@ -118,6 +225,7 @@ namespace raytracerui
             {
                 drawBox(drawList, *box, projection, HoverColor, HighlightThickness);
             }
+            drawLightCone(drawList, session, hovered, projection, HoverColor);
         }
         if (session.selection.kind == kind)
         {
@@ -125,6 +233,7 @@ namespace raytracerui
             {
                 drawBox(drawList, *box, projection, ActiveColor, HighlightThickness);
             }
+            drawLightCone(drawList, session, session.selection, projection, ActiveColor);
         }
     }
 }

@@ -66,7 +66,8 @@ namespace scenemodel::test
             scene.background.horizonRadius = 0.43f;
             scene.ambient = {Color::blackbody(4000.f), 0.05f};
 
-            for (const auto type : {LightType::Point, LightType::Sphere, LightType::Box, LightType::Directional})
+            for (const auto type :
+                 {LightType::Point, LightType::Sphere, LightType::Box, LightType::Directional, LightType::Spot})
             {
                 LightModel light;
                 light.name = "light";
@@ -78,6 +79,11 @@ namespace scenemodel::test
                 light.size = Float3(1.f, 0.f, 0.5f);
                 light.rotation = Float3(10.f, 20.f, 30.f);
                 light.emittingFaces = LightModel::faceBit(1, false) | LightModel::faceBit(2, true);
+                light.target = Float3(0.f, 0.f, 1.f);
+                light.roll = 10.f;
+                light.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, {0.1f, 0.05f}};
+                light.spot.filter = SpotFilter::Honeycomb;
+                light.spot.cutoffAngle = 40.f;
                 light.color = Color{ColorSpace::XyY, Float3(0.4f, 0.4f, 1.f)};
                 light.brightness = 0.5f;
                 scene.lights.push_back(light);
@@ -186,6 +192,14 @@ namespace scenemodel::test
                      R"({"lights": [{"type": "point", "color": {"rgb": [1, 1, 1]}}]})",
                      R"({"lights": [{"type": "point", "color": {"srgb": "#ff80"}}]})",
                      R"({"lights": [{"type": "point", "color": {"illuminant": "F2"}}]})",
+                     R"({"lights": [{"type": "spot", "radius": 1}]})",
+                     R"({"lights": [{"type": "spot", "emitter": {"shape": "disc", "size": 1}}]})",
+                     R"({"lights": [{"type": "spot", "shutter": {"shape": "oval"}}]})",
+                     R"({"lights": [{"type": "spot", "shutter": {"shape": "rectangle", "size": [1, -1]}}]})",
+                     R"({"lights": [{"type": "spot", "length": -0.1}]})",
+                     R"({"lights": [{"type": "spot", "filter": "grid"}]})",
+                     R"({"lights": [{"type": "spot", "filter": {"type": "honeycomb", "cutoffAngle": 90}}]})",
+                     R"({"lights": [{"type": "spot", "filter": {"cutoffAngle": 30}}]})",
                      R"({"objects": [{"name": "x"}]})",
                      R"({"objects": [{"form": "sphere", "colour": 1}]})",
                      R"({"objects": [{"form": {"type": "mesh"}}]})",

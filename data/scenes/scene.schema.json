@@ -140,14 +140,37 @@
         "brightness": {"type": "number", "minimum": 0, "default": 0}
       }
     },
+    "spotOutline": {
+      "description": "A spot light's emitter or shutter: a disc of a radius, or a rectangle of a size along the spot's sides u and v (one number for both)",
+      "type": "object",
+      "oneOf": [
+        {
+          "properties": {"shape": {"const": "disc"}, "radius": {"type": "number", "minimum": 0}},
+          "additionalProperties": false
+        },
+        {
+          "required": ["shape"],
+          "properties": {
+            "shape": {"const": "rectangle"},
+            "size": {
+              "oneOf": [
+                {"type": "number", "minimum": 0},
+                {"type": "array", "items": {"type": "number", "minimum": 0}, "minItems": 2, "maxItems": 2}
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "light": {
-      "description": "A light. Its brightness is how bright it lights a white surface: a point or sphere light of brightness 1 lights a white surface facing it at the distance 1 to white, falling off with the square of the distance; a directional light lights a white surface facing it to its brightness everywhere; a box light emits the light of a point light of its brightness, spread over its glowing faces. Resizing a sphere or box light keeps the light it gives.",
+      "description": "A light. Its brightness is how bright it lights a white surface: a point or sphere light of brightness 1 lights a white surface facing it at the distance 1 to white, falling off with the square of the distance; a directional light lights a white surface facing it to its brightness everywhere; a box light emits the light of a point light of its brightness, spread over its glowing faces; a spot light's bare emitter lights a white surface facing it on its axis at the distance 1 to white, its hull and shutter only take light away. Resizing a sphere, box or spot light's emitter keeps the light it gives.",
       "type": "object",
       "required": ["type"],
       "properties": {
         "name": {"type": "string"},
         "description": {"type": "string"},
-        "type": {"enum": ["point", "sphere", "box", "directional"]},
+        "type": {"enum": ["point", "sphere", "box", "directional", "spot"]},
         "color": {"$ref": "#/$defs/color"},
         "brightness": {"type": "number", "minimum": 0, "default": 1}
       },
@@ -197,6 +220,40 @@
             "type": {"const": "directional"},
             "direction": {"$ref": "#/$defs/vector3", "description": "Towards the light, any length", "default": [0, 1, 0]},
             "angularRadius": {"type": "number", "minimum": 0, "default": 0, "description": "Degrees; 0 for hard shadows"}
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "A luminaire: an emitter inside a closed black hull whose only opening is the shutter, the length in front of it, both facing the target. The beam's soft edge follows from the sizes: all of the emitter shows up to the beam angle, tan = (shutter - emitter) / length, none beyond the field angle, tan = (shutter + emitter) / length (radii or half sizes).",
+          "properties": {
+            "name": true, "description": true, "color": true, "brightness": true,
+            "type": {"const": "spot"},
+            "position": {"$ref": "#/$defs/vector3", "description": "The shutter's center", "default": [0, 0, 0]},
+            "target": {"$ref": "#/$defs/vector3", "description": "The point it aims at", "default": [0, 0, 0]},
+            "roll": {"type": "number", "description": "Degrees about its axis, which turn the rectangles' sides", "default": 0},
+            "emitter": {
+              "$ref": "#/$defs/spotOutline",
+              "description": "Lambertian, facing the shutter; radius 0 (or a side 0) for a point: a hard-edged cone",
+              "default": {"shape": "disc", "radius": 0.02}
+            },
+            "shutter": {"$ref": "#/$defs/spotOutline", "description": "The opening", "default": {"shape": "disc", "radius": 0.1}},
+            "length": {"type": "number", "minimum": 0, "description": "From the emitter to the shutter", "default": 0.2},
+            "filter": {
+              "description": "What the shutter does to the light: nothing, or a honeycomb that lets less pass the farther off the axis, none beyond its cut-off angle (degrees from the axis)",
+              "oneOf": [
+                {"enum": ["passthrough", "honeycomb"]},
+                {
+                  "type": "object",
+                  "required": ["type"],
+                  "properties": {
+                    "type": {"enum": ["passthrough", "honeycomb"]},
+                    "cutoffAngle": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 90, "default": 30}
+                  },
+                  "additionalProperties": false
+                }
+              ],
+              "default": "passthrough"
+            }
           },
           "additionalProperties": false
         }

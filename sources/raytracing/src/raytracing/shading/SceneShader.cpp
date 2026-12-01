@@ -5,6 +5,7 @@
 #include "raytracing/shading/BoxLightFaces.h"
 #include "raytracing/shading/ObjectShader.h"
 #include "raytracing/shading/SphereLightCap.h"
+#include "raytracing/shading/SpotLightPatch.h"
 #include "raytracing/shading/tangent_frame.h"
 #include "raytracing/shading/beer_lambert_transmittance.h"
 #include "raytracing/shading/brdf/fresnel_reflectance.h"
@@ -88,6 +89,15 @@ namespace raytracer
 
         // The largest squared sine of a sphere light's angular radius: from inside the sphere, nearly all directions
         constexpr Float MaxSphereSinSqr = 0.9999f;
+
+        // the smallest cosine to a spot's axis divided by: a direction along its shutter's plane
+        constexpr Float MinAxisCosine = 1e-12f;
+
+        // A spot light with an emitter of an area, which sampleSpotLight lights
+        bool isAreaSpot(const LightInfo& light)
+        {
+            return light.isSpot() && !light.spot->pointEmitter();
+        }
 
         // The irradiance from a sphere of radiance 1 cut by the horizon, its exact form factor times pi (Snyder 1996,
         // "Area light sources for real-time graphics"; Lagarde and de Rousiers 2014, "Moving Frostbite to PBR"), from
@@ -533,7 +543,8 @@ namespace raytracer
         // area lights with shadow rays of their own sample their light themselves
         const auto sampledArea = [sphereLightSamples](const LightInfo& light)
         {
-            return light.isBox() || (light.radius > Zero<Float>() && sphereLightSamples > Zero<ASizeT>());
+            return light.isBox() || isAreaSpot(light)
+                || (light.radius > Zero<Float>() && sphereLightSamples > Zero<ASizeT>());
         };
         // a point light's share of the picks: its unshadowed diffuse light
         const auto pickWeight = [&spectralContext](const PointLightIncidence& incidence, const ASizeT lightIndex)
@@ -609,6 +620,7 @@ namespace raytracer
         const auto NoV = max(dot(N, V), Zero<Float>());
         Float3 laneDirections[PointLightLanes::BlockSize];
         alignas(YMM_ALIGNMENT) Float laneDistances[PointLightLanes::BlockSize];
+        alignas(YMM_ALIGNMENT) Float laneShadowDistances[PointLightLanes::BlockSize];
         alignas(YMM_ALIGNMENT) Float laneDiffuseIntensities[PointLightLanes::BlockSize];
         alignas(YMM_ALIGNMENT) Float laneAttenuatedIntensities[PointLightLanes::BlockSize];
         alignas(YMM_ALIGNMENT) Float laneDGs[PointLightLanes::BlockSize];
@@ -629,6 +641,7 @@ namespace raytracer
                     store(incidences.pickWeights, laneWeights);
                     store(incidences.directions, laneDirections);
                     store(incidences.distances, laneDistances);
+                    store(incidences.shadowDistances, laneShadowDistances);
                     store(incidences.diffuseIntensities, laneDiffuseIntensities);
                     store(incidences.attenuatedDiffuseIntensities, laneAttenuatedIntensities);
                     if (reflects && lanesLit != Zero<UInt_32>())
@@ -648,6 +661,15 @@ namespace raytracer
                 sampleBoxLight(
                     incidentRay, adaptedVisibilityCutoff, roughness, fresnel, intersection, lightIndex, light,
                     sphereLightSamples, glossyRays, shadowCache, statistics, lighting
+                );
+                continue;
+            }
+            // a spot light's emitter of an area: the part of it seen through the shutter
+            if (isAreaSpot(light))
+            {
+                sampleSpotLight(
+                    incidentRay, adaptedVisibilityCutoff, roughness, fresnel, intersection, lightIndex, light,
+                    sphereLightSamples, shadowCache, statistics, lighting
                 );
                 continue;
             }
@@ -673,6 +695,7 @@ namespace raytracer
                 }
                 incidence.direction = convert<Float4>(laneDirections[lane]);
                 incidence.distance = Float4(laneDistances[lane]);
+                incidence.shadowDistance = Float4(laneShadowDistances[lane]);
                 incidence.diffuseIntensity = Float4(laneDiffuseIntensities[lane]);
                 incidence.attenuatedDiffuseIntensity = Float4(laneAttenuatedIntensities[lane]);
                 incidence.lit = true;
@@ -722,8 +745,11 @@ namespace raytracer
         auto incidence = PointLightIncidence();
         // a directional light comes from the same direction everywhere, from infinitely far
         const auto directional = light.isDirectional();
-        const Float4 lightDirection = light.position - intersection.vertex;
+        // a spot's point emitter lies its length behind its position
+        const auto emitter = light.isSpot() ? light.position + light.spot->emitterOffset() : light.position;
+        const Float4 lightDirection = emitter - intersection.vertex;
         incidence.distance = directional ? Float4(std::numeric_limits<Float>::max()) : lengthv(lightDirection);
+        incidence.shadowDistance = incidence.distance;
         incidence.direction = directional ? light.direction : lightDirection / incidence.distance;
         incidence.lit = false;
 
@@ -759,6 +785,20 @@ namespace raytracer
         incidence.attenuatedDiffuseIntensity =
             directional ? incidence.diffuseIntensity
                         : inverseSquareIntensity(incidence.distance, incidence.diffuseIntensity);
+        if (light.isSpot())
+        {
+            // the share of the spot's cone, its shadow ray ending at the shutter: its length per the cosine to the axis
+            // before the emitter
+            const auto& spot = *light.spot;
+            const auto factor = spot.pointEmitterFactor(intersection.vertex - light.position);
+            if (!(factor > Zero<Float>()))
+            {
+                return incidence;
+            }
+            incidence.attenuatedDiffuseIntensity = incidence.attenuatedDiffuseIntensity * Float4(factor);
+            incidence.shadowDistance = incidence.distance
+                - Float4(spot.length / max(-dot3(incidence.direction, spot.axis), MinAxisCosine));
+        }
         incidence.lit = !allTrue(incidence.attenuatedDiffuseIntensity < adaptedVisibilityCutoff);
         return incidence;
     }
@@ -777,7 +817,7 @@ namespace raytracer
         const auto litAreaFraction = One<spectral::SpectralVector>();
 #else
         shadowRay.ray.setDirection(incidence.direction);
-        shadowRay.maxDistance = x(incidence.distance);
+        shadowRay.maxDistance = x(incidence.shadowDistance);
         auto litAreaFraction = Zero<spectral::SpectralVector>();
         if (directional && light.angularRadius > Zero<Float>() && coneSamples > Zero<ASizeT>())
         {
@@ -1034,6 +1074,180 @@ namespace raytracer
         }
         const auto coupledLitFraction = coupledLit * spectral::SpectralVector(One<Float>() / weights);
         lighting.diffuse += radiance * (coupledLitFraction * spectral::SpectralVector(faces.projectedSolidAngle));
+    }
+
+    void SceneShader::sampleSpotLight(
+        const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
+        const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT lightIndex,
+        const LightInfo& light, const ASizeT maxSamples, PerLightShadowCache::ShadowCacheType& shadowCache,
+        StatisticsCookie& statistics, LightShading& lighting
+    ) const
+    {
+        constexpr UInt_32 SeedOffset = 0x1000u;
+
+        const auto& spectralContext = *incidentRay.spectralContext;
+        const auto& spot = *light.spot;
+        const auto N = intersection.smoothedNormal;
+        const SpotLightPatch patch(light, intersection.vertex, N);
+        const auto& radiance = spectralContext.lightEmittance[lightIndex];
+        // the diffuse reflection without shadows and honeycomb (Lambert: the irradiance / pi) bounds what the light adds
+        const auto radianceMax = spectral::spectralMax(radiance.data);
+        if (patch.vertexCount == Zero<ASizeT>()
+            || patch.projectedSolidAngle * ReciprocalPi<Float>() * radianceMax < x(adaptedVisibilityCutoff))
+        {
+            return;
+        }
+
+        // the highlight of light from the direction L: the GGX BRDF of the lobe width alpha with its Fresnel and the
+        // compensation of the multiple scattering between the microfacets
+        const auto glossy = fresnel.reflects() && roughness > brdf::MirrorRoughness;
+        const auto V = -incidentRay.rayCast.ray.direction;
+        const auto NoV = max(dot3(N, V), Zero<Float>());
+        const auto compensation =
+            glossy ? fresnel.multipleScattering(NoV, roughness) : One<spectral::SpectralVector>();
+        const auto brdfFrom = [&](const Float4& L, const Float alpha)
+        {
+            const auto H = normalize3(V + L);
+            const auto NoH = max(dot3(N, H), Zero<Float>());
+            const auto DG = brdf::evaluateGGX_DG(NoV, max(dot3(N, L), Zero<Float>()), NoH, alpha);
+            return fresnel.reflectance(dot3v(V, H)) * compensation * spectral::SpectralVector(DG);
+        };
+
+#ifndef DISABLE_SHADOWING
+        auto shadowRay = RayCast(
+            Ray(intersection.vertex), incidentRay.rayCast.cullingMask,
+            Size2(reinterpret_cast<ASizeT>(intersection.object), reinterpret_cast<ASizeT>(intersection.node)),
+            Zero<Float>()
+        );
+#endif
+        // ending just before the shutter: inside the hull the light's way is known
+        const auto traceTo = [&](const Float4& direction, const Float shutterDistance)
+        {
+#ifdef DISABLE_SHADOWING
+            return One<spectral::SpectralVector>();
+#else
+            shadowRay.ray.setDirection(direction);
+            shadowRay.maxDistance = shutterDistance - shutterDistance * 1e-3f;
+            return computeLitAreaFraction(
+                shadowRay, intersection, lightIndex, spectralContext, shadowCache, statistics
+            );
+#endif
+        };
+        const auto shutterDistanceAlong = [&](const Float4& direction)
+        {
+            return patch.height / max(-dot3(direction, patch.normal), MinAxisCosine);
+        };
+
+        if (maxSamples == Zero<ASizeT>())
+        {
+            // one ray to the centroid, the honeycomb's transmission along it
+            const auto centroidDistance = length3(patch.centroid);
+            const auto toCentroid = patch.centroid / centroidDistance;
+            const auto litFraction = traceTo(toCentroid, shutterDistanceAlong(toCentroid))
+                * spectral::SpectralVector(spot.transmission(-toCentroid));
+            const auto share = diffuseShare(fresnel, roughness, dot3(N, toCentroid));
+            lighting.diffuse += radiance * (litFraction * share * spectral::SpectralVector(patch.projectedSolidAngle));
+            if (!glossy)
+            {
+                return;
+            }
+
+            // the highlight from the representative point, with the part as a sphere of the same solid angle (seen from
+            // its centroid) widening the lobe as a sphere light does and the normalization keeping the energy
+            const auto L = normalize3(patch.representativePoint(intersection.reflectedDirection));
+            const auto solidAngle = patch.area * vectorization::abs(dot3(patch.normal, patch.centroid))
+                / (sqr(centroidDistance) * centroidDistance);
+            const auto alpha = min(One<Float>(), roughness + Half<Float>() * vectorization::sqrt(solidAngle / Pi<Float>()));
+            const auto normalization = spectral::SpectralVector(sqr(roughness / alpha) * patch.projectedSolidAngle);
+            lighting.specular += radiance * (litFraction * normalization * brdfFrom(L, alpha));
+            return;
+        }
+
+        const auto samples = areaLightSamples(maxSamples, incidentRay.visibilityIndex);
+        const auto seed = deriveSeed(incidentRay.strataSeed, SeedOffset + static_cast<UInt_32>(lightIndex));
+        const auto sequenceOffset = sequenceOffset2D(seed);
+
+        // the rays weighed by the irradiance from their points and the honeycomb's transmission along them: the lit
+        // share of the irradiance. The highlight is their mean BRDF times that irradiance (light sampling, unbiased,
+        // exact shadows).
+        auto lit = Zero<spectral::SpectralVector>();
+        auto coupledLit = Zero<spectral::SpectralVector>();
+        auto weights = Zero<Float>();
+        auto highlight = Zero<spectral::SpectralVector>();
+        // the samples 8 at a time: the part's points, their directions, cosines, weights and transmissions, and the
+        // highlight's BRDF terms in SIMD lanes; the shadow rays one by one
+        Float3 directions[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float shutterDistances[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float NoLs[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float irradianceWeights[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float transmissions[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float fresnelTerms[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float highlightWeights[Float3x8::SIZE_SOA];
+        for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
+        {
+            const auto lane = sample % Float3x8::SIZE_SOA;
+            if (lane == Zero<ASizeT>())
+            {
+                Float8 xiX, xiY;
+                sequencePoints2D(sequenceOffset, stratifiedIndex(incidentRay.stratum, samples, sample), xiX, xiY);
+                const auto toPoints = patch.samplePoints(xiX, xiY);
+                const auto distancesSquared = dot(toPoints, toPoints);
+                const auto pointDistances = vectorization::sqrt(distancesSquared);
+                const auto pointDirections = toPoints / pointDistances;
+                const auto emitterCosines = -dot(pointDirections, convert<Float3>(patch.normal));
+                const auto pointNoL = dot(pointDirections, convert<Float3>(N));
+                store(pointDirections, directions);
+                store(patch.shutterDistances(pointDirections), shutterDistances);
+                store(pointNoL, NoLs);
+                store(pointNoL * emitterCosines / distancesSquared, irradianceWeights);
+                store(spot.transmission(-pointDirections), transmissions);
+                if (glossy)
+                {
+                    // the BRDF from the points' directions (without its Fresnel term and the compensation)
+                    const auto H = normalize(pointDirections + Float3x8(convert<Float3>(V)));
+                    const auto NoH = max(dot(H, convert<Float3>(N)), Zero<Float8>());
+                    store(fresnel.angularTerms(dot(H, convert<Float3>(V))), fresnelTerms);
+                    store(brdf::evaluateGGX_DG(NoV, max(pointNoL, Zero<Float8>()), NoH, roughness), highlightWeights);
+                }
+            }
+            const auto weight = irradianceWeights[lane];
+            if (!(weight > Zero<Float>()))
+            {
+                continue;
+            }
+            weights += weight;
+            if (!(transmissions[lane] > Zero<Float>()))
+            {
+                continue;
+            }
+            const auto litWeight = traceTo(convert<Float4>(directions[lane]), shutterDistances[lane])
+                * spectral::SpectralVector(weight * transmissions[lane]);
+            lit += litWeight;
+            coupledLit += litWeight * diffuseShare(fresnel, roughness, NoLs[lane]);
+            if (glossy)
+            {
+                highlight += litWeight * fresnel.reflectanceOf(fresnelTerms[lane]) * compensation
+                    * spectral::SpectralVector(highlightWeights[lane]);
+            }
+        }
+        if (!(weights > Zero<Float>()))
+        {
+            return;
+        }
+
+        if (glossy)
+        {
+            const auto perSample = spectral::SpectralVector(patch.area / static_cast<Float>(samples));
+            lighting.specular += radiance * (highlight * perSample);
+        }
+        const auto litFraction = lit * spectral::SpectralVector(One<Float>() / weights);
+        if (spectral::spectralMax(litFraction) * patch.projectedSolidAngle * ReciprocalPi<Float>() * radianceMax
+            < x(adaptedVisibilityCutoff))
+        {
+            return;
+        }
+        const auto coupledLitFraction = coupledLit * spectral::SpectralVector(One<Float>() / weights);
+        lighting.diffuse += radiance * (coupledLitFraction * spectral::SpectralVector(patch.projectedSolidAngle));
     }
 
     Float4 SceneShader::adaptedVisibilityCutoff(const Float visibilityCutoff, const Float importance)
