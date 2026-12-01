@@ -225,8 +225,8 @@ Traversers (template on intersection type):
       coaxial; the light's position is the shutter's center; optionally a honeycomb in the shutter, `honeycombSlope`,
       averaged over its cells) to the part of its emitter the hit sees through the shutter (`SpotLightPatch`: the
       shutter projects onto the emitter's plane scaled and shifted, so the part is a 2D intersection there, rectangles
-      exactly, discs as polygons of 32 edges and their area, two discs' lens from its arcs, clipped at the horizon; its
-      edges' products around its centroid, a part less than a hundredth of its distance across by its far field, as
+      exactly, discs as polygons of 32 edges and their area, two discs' lens from its arcs, clipped at the horizon: its
+      corners, crossings, arcs and triangles 8 at a time in `Float8` lanes; its edges' products around its centroid, a part less than a hundredth of its distance across by its far field, as
       the box lights' faces: a tiny emitter otherwise lit up to ten times too bright, in rounding noise).
       It lights by the part's exact form factor times the lit fraction of the rays (ratio estimator, with the
       honeycomb's transmission along each), which end at the shutter: inside the hull the light's way is known.

@@ -51,15 +51,15 @@ namespace raytracer
 
     Float SpotLightGeometry::transmission(const Float4& direction) const noexcept
     {
-        const auto cosine = dot3(direction, axis);
-        if (!(cosine > Zero<Float>()))
+        // the direction along the tangents and the axis: its slopes along the tangents, the cells' share each
+        const auto inFrame = frameCoordinates(direction);
+        const auto cosines = zzzz(inFrame);
+        if (!(x(cosines) > Zero<Float>()))
         {
             return Zero<Float>();
         }
-        const auto slopeU = vectorization::abs(dot3(direction, tangentU)) / cosine;
-        const auto slopeV = vectorization::abs(dot3(direction, tangentV)) / cosine;
-        return max(One<Float>() - honeycombSlope * slopeU, Zero<Float>())
-            * max(One<Float>() - honeycombSlope * slopeV, Zero<Float>());
+        const auto passed = max(One<Float4>() - Float4(honeycombSlope) * abs(inFrame) / cosines, Zero<Float4>());
+        return x(passed * yyyy(passed));
     }
 
     Float8 SpotLightGeometry::transmission(const Float3x8& directions) const noexcept
@@ -109,28 +109,19 @@ namespace raytracer
 
     Float SpotLightGeometry::pointEmitterFactor(const Float4& fromShutter) const noexcept
     {
-        // in front of the shutter
-        const auto height = dot3(fromShutter, axis);
-        if (!(height > Zero<Float>()))
+        // in front of the shutter, and the shutter open
+        const auto fromEmitter = fromShutter - emitterOffset();
+        const auto inFrame = frameCoordinates(fromEmitter);
+        if (!(z(inFrame) > length) || !(shutterArea() > Zero<Float>()))
         {
             return Zero<Float>();
         }
         // the line from the emitter through the point meets the shutter's plane at length times its slopes
-        const auto fromEmitter = fromShutter - emitterOffset();
-        const auto axial = height + length;
-        const auto crossingU = length * dot3(fromEmitter, tangentU) / axial;
-        const auto crossingV = length * dot3(fromEmitter, tangentV) / axial;
-        const auto halfU = x(shutterHalfSize);
-        const auto halfV = y(shutterHalfSize);
-        const auto passes = shutterShape == SpotShape::Disc
-                                ? halfU > Zero<Float>() && sqr(crossingU) + sqr(crossingV) <= sqr(halfU)
-                                : halfU > Zero<Float>() && halfV > Zero<Float>()
-                                    && vectorization::abs(crossingU) <= halfU && vectorization::abs(crossingV) <= halfV;
-        if (!passes)
+        if (!withinShutter(inFrame * (Float4(length) / zzzz(inFrame)), Zero<Float>()))
         {
             return Zero<Float>();
         }
-        const auto direction = fromEmitter / length3(fromEmitter);
+        const auto direction = normalize3(fromEmitter);
         return dot3(direction, axis) * transmission(direction);
     }
 }

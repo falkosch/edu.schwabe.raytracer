@@ -39,18 +39,12 @@ namespace scenemodel
             return shape == SpotOutlineShape::Disc ? raytracer::SpotShape::Disc : raytracer::SpotShape::Rectangle;
         }
 
-        // A disc's radius in both, or half a rectangle's size
+        // A disc's radius in both, or half a rectangle's size (z and w 0)
         Float4 halfSize(const SpotOutlineModel& outline)
         {
-            if (outline.shape == SpotOutlineShape::Disc)
-            {
-                const auto radius = std::max(outline.radius, Zero<Float>());
-                return Float4(radius, radius, Zero<Float>(), Zero<Float>());
-            }
-            return Float4(
-                std::max(outline.size[0], Zero<Float>()) * Half<Float>(),
-                std::max(outline.size[1], Zero<Float>()) * Half<Float>(), Zero<Float>(), Zero<Float>()
-            );
+            const auto sizes = Float4(outline.size[0], outline.size[1], Zero<Float>(), Zero<Float>()) * Half<Float4>();
+            const auto radii = Float4(outline.radius, outline.radius, Zero<Float>(), Zero<Float>());
+            return max(select(outline.shape == SpotOutlineShape::Disc, radii, sizes), Zero<Float4>());
         }
     }
 
@@ -102,26 +96,30 @@ namespace scenemodel
     raytracer::SpotLightGeometry compileSpot(const LightModel& light)
     {
         raytracer::SpotLightGeometry spot;
-        const auto toTarget = light.target - light.position;
-        spot.axis = anyTrue3(toTarget != Zero<Float3>()) ? convert<Float4>(normalize(toTarget)) : -OneY<Float4>();
+        // towards the target, down without one; u level with the horizon, -x for an axis straight up or down
+        const auto toTarget = convert<Float4>(light.target - light.position, Zero<Float>());
+        const auto targetLengths = length3v(toTarget);
+        spot.axis = select(x(targetLengths) > Zero<Float>(), toTarget / targetLengths, -OneY<Float4>());
         const auto level = cross3(OneY<Float4>(), spot.axis);
-        const auto levelLength = length3(level);
-        const auto u = levelLength > Float{1e-6f} ? level / levelLength : -OneX<Float4>();
+        const auto levelLengths = length3v(level);
+        const auto u = select(x(levelLengths) > Float{1e-6f}, level / levelLengths, -OneX<Float4>());
         const auto v = cross3(spot.axis, u);
-        const auto roll = radians(light.roll);
-        const auto cosine = std::cos(roll);
-        const auto sine = std::sin(roll);
-        spot.tangentU = u * cosine + v * sine;
-        spot.tangentV = v * cosine - u * sine;
+        // rolled about the axis
+        Float4 sines, cosines;
+        sincos(Float4(radians(light.roll)), sines, cosines);
+        spot.tangentU = multiplyAdd(u, cosines, v * sines);
+        spot.tangentV = v * cosines - u * sines;
         spot.emitterShape = spotShape(light.spot.emitter.shape);
         spot.emitterHalfSize = halfSize(light.spot.emitter);
         spot.shutterShape = spotShape(light.spot.shutter.shape);
         spot.shutterHalfSize = halfSize(light.spot.shutter);
         spot.length = std::max(light.spot.length, Zero<Float>());
+        // 1 / tan of the cut-off angle: its cosine per its sine
+        Float4 cutoffSines, cutoffCosines;
+        sincos(Float4(radians(std::clamp(light.spot.cutoffAngle, MinCutoffAngle, MaxCutoffAngle))), cutoffSines,
+               cutoffCosines);
         spot.honeycombSlope =
-            light.spot.filter == SpotFilter::Honeycomb
-                ? One<Float>() / std::tan(radians(std::clamp(light.spot.cutoffAngle, MinCutoffAngle, MaxCutoffAngle)))
-                : Zero<Float>();
+            x(select(light.spot.filter == SpotFilter::Honeycomb, cutoffCosines / cutoffSines, Zero<Float4>()));
         return spot;
     }
 
@@ -136,8 +134,10 @@ namespace scenemodel
         const auto third = cross3(u, axis);
         const auto level = u * Float4(One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
         const auto levelLength = sqrt(dot3v(level, level));
-        const auto pointsX = blend<false, true, true, false>(zzzz(third), blend<false, false, true, false>(levelLength, xxxx(u)));
-        const auto pointsY = blend<false, true, true, false>(zzzz(axis), blend<false, false, true, false>(-zzzz(u), yyyy(u)));
+        const auto pointsX =
+            blend<false, true, true, false>(zzzz(third), blend<false, false, true, false>(levelLength, xxxx(u)));
+        const auto pointsY =
+            blend<false, true, true, false>(zzzz(axis), blend<false, false, true, false>(-zzzz(u), yyyy(u)));
         // u along z (cos beta 0): gamma and alpha turn about the same axis; gamma 0 (the angle of (1, 0)) leaves the
         // axis's column (sin alpha sin beta, cos alpha, ...): alpha of (axis y, axis x sin beta)
         const auto gimbalX = blend<false, true, true, false>(

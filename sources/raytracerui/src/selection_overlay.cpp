@@ -79,29 +79,52 @@ namespace raytracerui
             }
         }
 
-        // An outline across a spot's axis around the center: an ellipse of the half sizes along u and v (a disc's
-        // circle), or a rectangle
+        // An outline across a spot's axis around the center: an ellipse of the half sizes along u and v (x and y of
+        // halves; a disc's circle), its points 8 at a time, or a rectangle
         void drawOutline(
-            ImDrawList& drawList, const Float4& center, const Float4& u, const Float4& v, const Float halfU,
-            const Float halfV, const bool disc, const ScreenProjection& projection, const ImU32 color,
-            const float thickness
+            ImDrawList& drawList, const Float4& center, const Float4& u, const Float4& v, const Float4& halves,
+            const bool disc, const ScreenProjection& projection, const ImU32 color, const float thickness
         )
         {
-            const auto count = disc ? DiscSegments : ASizeT{4};
-            const auto point = [&](const ASizeT i)
+            static_assert(DiscSegments % Float8::SIZE == 0);
+            Float4 points[DiscSegments];
+            auto count = ASizeT{4};
+            if (disc)
             {
-                if (disc)
+                count = DiscSegments;
+                alignas(YMM_ALIGNMENT) static constexpr Float Indices[Float8::SIZE] = {0, 1, 2, 3, 4, 5, 6, 7};
+                const auto step = Float8(Two<Float>() * Pi<Float>() / static_cast<Float>(DiscSegments));
+                for (auto first = ASizeT{}; first < DiscSegments; first += Float8::SIZE)
                 {
-                    const auto angle = Two<Float>() * Pi<Float>() * static_cast<Float>(i) / static_cast<Float>(count);
-                    return center + u * (halfU * std::cos(angle)) + v * (halfV * std::sin(angle));
+                    Float8 sines, cosines;
+                    sincos((Float8(Indices) + Float8(static_cast<Float>(first))) * step, sines, cosines);
+                    alignas(YMM_ALIGNMENT) Float alongU[Float8::SIZE];
+                    alignas(YMM_ALIGNMENT) Float alongV[Float8::SIZE];
+                    store(cosines * Float8(x(halves)), alongU);
+                    store(sines * Float8(y(halves)), alongV);
+                    for (auto lane = ASizeT{}; lane < Float8::SIZE; ++lane)
+                    {
+                        points[first + lane] =
+                            multiplyAdd(u, Float4(alongU[lane]), multiplyAdd(v, Float4(alongV[lane]), center));
+                    }
                 }
-                const auto signU = i == 1 || i == 2 ? One<Float>() : NegativeOne<Float>();
-                const auto signV = i >= 2 ? One<Float>() : NegativeOne<Float>();
-                return center + u * (halfU * signU) + v * (halfV * signV);
-            };
-            for (auto i = Zero<ASizeT>(); i < count; ++i)
+            }
+            else
             {
-                drawLine(drawList, point(i), point((i + One<ASizeT>()) % count), projection, color, thickness);
+                // the corners counterclockwise from (-u, -v)
+                const Float4 signs[4] = {
+                    Float4(-1.f, -1.f, 0.f, 0.f), Float4(1.f, -1.f, 0.f, 0.f), Float4(1.f, 1.f, 0.f, 0.f),
+                    Float4(-1.f, 1.f, 0.f, 0.f)
+                };
+                for (auto corner = ASizeT{}; corner < count; ++corner)
+                {
+                    const auto offsets = halves * signs[corner];
+                    points[corner] = multiplyAdd(u, xxxx(offsets), multiplyAdd(v, yyyy(offsets), center));
+                }
+            }
+            for (auto i = ASizeT{}; i < count; ++i)
+            {
+                drawLine(drawList, points[i], points[(i + 1) % count], projection, color, thickness);
             }
         }
 
@@ -118,13 +141,12 @@ namespace raytracerui
             const auto distance = targetDistance > Zero<Float>() ? targetDistance : One<Float>();
             const auto shutterDisc = spot.shutterShape == raytracer::SpotShape::Disc;
             const auto emitterDisc = spot.emitterShape == raytracer::SpotShape::Disc;
-            const auto shutterU = x(spot.shutterHalfSize);
-            const auto shutterV = shutterDisc ? shutterU : y(spot.shutterHalfSize);
-            const auto emitterU = x(spot.emitterHalfSize);
-            const auto emitterV = emitterDisc ? emitterU : y(spot.emitterHalfSize);
+            // the half sizes along u and v (a disc's radius along both)
+            const auto shutter = select(shutterDisc, xxxx(spot.shutterHalfSize), spot.shutterHalfSize);
+            const auto emitter = select(emitterDisc, xxxx(spot.emitterHalfSize), spot.emitterHalfSize);
             const auto& u = spot.tangentU;
             const auto& v = spot.tangentV;
-            drawOutline(drawList, origin, u, v, shutterU, shutterV, shutterDisc, projection, color, FaintThickness);
+            drawOutline(drawList, origin, u, v, shutter, shutterDisc, projection, color, FaintThickness);
             if (!(spot.length > Zero<Float>()))
             {
                 return;
@@ -133,23 +155,22 @@ namespace raytracerui
             // the field's edge runs from the emitter's one side through the shutter's other, the beam's through the
             // same side
             const auto end = origin + spot.axis * distance;
-            const auto perLength = distance / spot.length;
-            const auto fieldU = shutterU + (shutterU + emitterU) * perLength;
-            const auto fieldV = shutterV + (shutterV + emitterV) * perLength;
-            const auto beamU = shutterU + (shutterU - emitterU) * perLength;
-            const auto beamV = shutterV + (shutterV - emitterV) * perLength;
-            drawOutline(drawList, end, u, v, fieldU, fieldV, shutterDisc, projection, color, FaintThickness);
-            if (beamU > Zero<Float>() && beamV > Zero<Float>())
+            const auto perLength = Float4(distance / spot.length);
+            const auto field = multiplyAdd(shutter + emitter, perLength, shutter);
+            const auto beam = multiplyAdd(shutter - emitter, perLength, shutter);
+            drawOutline(drawList, end, u, v, field, shutterDisc, projection, color, FaintThickness);
+            if (x(beam) > Zero<Float>() && y(beam) > Zero<Float>())
             {
-                drawOutline(drawList, end, u, v, beamU, beamV, shutterDisc, projection, color & 0x80ffffffu,
-                            FaintThickness);
+                drawOutline(drawList, end, u, v, beam, shutterDisc, projection, color & 0x80ffffffu, FaintThickness);
             }
             for (const auto side : {One<Float>(), NegativeOne<Float>()})
             {
-                drawLine(drawList, origin + u * (shutterU * side), end + u * (fieldU * side), projection, color,
-                         FaintThickness);
-                drawLine(drawList, origin + v * (shutterV * side), end + v * (fieldV * side), projection, color,
-                         FaintThickness);
+                const auto shutterSides = shutter * Float4(side);
+                const auto fieldSides = field * Float4(side);
+                drawLine(drawList, multiplyAdd(u, xxxx(shutterSides), origin), multiplyAdd(u, xxxx(fieldSides), end),
+                         projection, color, FaintThickness);
+                drawLine(drawList, multiplyAdd(v, yyyy(shutterSides), origin), multiplyAdd(v, yyyy(fieldSides), end),
+                         projection, color, FaintThickness);
             }
         }
 

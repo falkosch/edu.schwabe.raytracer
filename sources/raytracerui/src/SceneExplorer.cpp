@@ -549,10 +549,10 @@ namespace raytracerui
         // sizes there: full light within the beam, none beyond the field (negative beams: no core in full light)
         std::array<Float, 2> beamAndField(const Float emitterHalf, const Float shutterHalf, const Float length)
         {
-            return {
-                Two<Float>() * degrees(std::atan((shutterHalf - emitterHalf) / length)),
-                Two<Float>() * degrees(std::atan((shutterHalf + emitterHalf) / length))
-            };
+            // both as the angles of the points (length, shutter -+ emitter), at once
+            const auto offsets = Float4(shutterHalf) + Float4(-emitterHalf, emitterHalf, Zero<Float>(), Zero<Float>());
+            const auto angles = atan2(Float4(length), offsets) * Float4(Two<Float>() * Float{180.f} / Pi<Float>());
+            return {x(angles), y(angles)};
         }
 
         // The beam and field angles of a spot along its sides, editable where both outlines have one shape (a disc's
@@ -581,10 +581,18 @@ namespace raytracerui
                     }
                     const auto field = std::clamp(static_cast<Float>(shown[1]), Float{0.01f}, Float{179.f});
                     const auto beam = std::clamp(static_cast<Float>(shown[0]), -field, field);
-                    const auto tanBeam = std::tan(radians(beam) * Half<Float>());
-                    const auto tanField = std::tan(radians(field) * Half<Float>());
-                    const auto emitterHalf = spot.length * (tanField - tanBeam) * Half<Float>();
-                    const auto shutterHalf = spot.length * (tanField + tanBeam) * Half<Float>();
+                    // the tangents of the half angles (beam, field) at once, and the half sizes from them: the
+                    // emitter's L (tan field - tan beam) / 2, the shutter's L (tan field + tan beam) / 2
+                    const auto halfAngles =
+                        Float4(beam, field, Zero<Float>(), Zero<Float>()) * Float4(radians(Half<Float>()));
+                    Float4 sines, cosines;
+                    sincos(halfAngles, sines, cosines);
+                    const auto tangents = sines / cosines;
+                    const auto signs = Float4(NegativeOne<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
+                    const auto halves =
+                        multiplyAdd(xxxx(tangents), signs, yyyy(tangents)) * Float4(spot.length * Half<Float>());
+                    const auto emitterHalf = x(halves);
+                    const auto shutterHalf = y(halves);
                     if (spot.emitter.shape == SpotOutlineShape::Disc)
                     {
                         spot.emitter.radius = emitterHalf;

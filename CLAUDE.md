@@ -339,3 +339,11 @@ headers (e.g. `save_png.cpp`) must be excluded via `SKIP_PRECOMPILE_HEADERS` to 
   `#include <vectorization.h>`).
 - Tests should include only the barrel header (`#include <vectorization.h>`), not narrow
   vectorization includes.
+- MUST vectorize computations by default using the types from the vectorization library; fall back to scalar
+  computations only where evidence shows it is of advantage in terms of performance. NEVER use scalar computations by
+  default or with the reasoning that it would result in cleaner code.
+- Ternary conditional selects of the form `f(x) = cond(x) ? g(x) : h(x)` MUST use the `select` and/or `blend`
+  functions from the vectorization library by default; a scalar fallback must be reasonable and founded in evidence.
+- Swizzle-like conversions of the form `v2 = VectorType(v.[xyzw], ...)`, reading vectors by accessing their scalar
+  components individually, MUST use the swizzle functions from the vectorization library by default; a scalar
+  fallback must be reasonable and founded in evidence.

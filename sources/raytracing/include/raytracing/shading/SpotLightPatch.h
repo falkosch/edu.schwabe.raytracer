@@ -17,6 +17,11 @@ namespace raytracer
     // irradiance without shadows (its projected solid angle, Lambert's form factor, the edges 8 at a time in SIMD lanes)
     // and the area the shadow rays spread over. Empty for a point in front of the shutter's plane that sees nothing of
     // the emitter, and for a point behind it.
+    // Its corner and triangle lists are aligned for SIMD lanes: MSVC reports the padding that takes (C4324)
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 4324)
+#endif
     struct SpotLightPatch
     {
         static constexpr ASizeT DiscEdges = 32;
@@ -25,9 +30,9 @@ namespace raytracer
         static constexpr ASizeT MaxVertices = 2 * DiscEdges + 8;
 
         // the polygon in the emitter's plane: its corners in order, at origin + u * tangentU + v * tangentV relative to
-        // the point
-        Float u[MaxVertices];
-        Float v[MaxVertices];
+        // the point (aligned for SIMD lanes, 8 corners at a time; finite values beyond vertexCount)
+        alignas(YMM_ALIGNMENT) Float u[MaxVertices];
+        alignas(YMM_ALIGNMENT) Float v[MaxVertices];
         ASizeT vertexCount;
 
         // the emitter's center relative to the point, the spot's tangents and its axis, the emitter's normal (towards
@@ -66,12 +71,16 @@ namespace raytracer
         Float4 representativePoint(const Float4& reflectedDirection) const noexcept;
 
     private:
-        // the polygon's triangles (0, i + 1, i + 2): where each begins in the total area, and its area
-        Float triangleStarts[MaxVertices - 2];
-        Float triangleAreas[MaxVertices - 2];
+        // the polygon's triangles (0, i + 1, i + 2): where each begins in the total area, and its area (in lanes: as
+        // many as the corners)
+        alignas(YMM_ALIGNMENT) Float triangleStarts[MaxVertices];
+        alignas(YMM_ALIGNMENT) Float triangleAreas[MaxVertices];
         ASizeT triangleCount;
 
         // The polygon's point at u, v relative to the point
         Float4 at(Float pointU, Float pointV) const noexcept;
     };
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
 }
