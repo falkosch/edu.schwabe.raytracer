@@ -145,8 +145,8 @@ namespace raytracerui::test
                 {
                     ObjectModel small;
                     small.placement.scale = Float3(0.01f, 0.01f, 0.01f);
-                    small.placement.translation = {-1.f + 0.04f * static_cast<Float>(column),
-                                                   -0.8f + 0.04f * static_cast<Float>(row), 0.f};
+                    small.placement.translation = Float3(-1.f + 0.04f * static_cast<Float>(column),
+                                                         -0.8f + 0.04f * static_cast<Float>(row), 0.f);
                     objects.push_back(small);
                 }
             }
@@ -174,7 +174,7 @@ namespace raytracerui::test
             for (const auto z : {2.f, -5.f, -50.f})
             {
                 LightModel light;
-                light.position = {0.2f, 0.f, z};
+                light.position = Float3(0.2f, 0.f, z);
                 const auto box = lightBox(light, {}, projection);
                 Assert::IsTrue(box.has_value(), L"in front of the camera", LINE_INFO());
                 const auto bounds = projection.windowBounds(*box);

@@ -111,6 +111,10 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
         add_compile_options(/W4 /wd4514 /wd4710 /wd4711 /wd4820 /wd4068 /wd4530)
         add_compile_options(/arch:AVX2 /openmp /GS- /Zp16 /sdl-)
         add_compile_options(/clang:-ffp-contract=fast /clang:-fassociative-math /clang:-freciprocal-math /clang:-fno-signed-zeros)
+        # -freciprocal-math lets LLVM turn a division by a square root into an rsqrt estimate with one Newton step,
+        # off in the last bit (normalize3 of a unit axis gave 0.99999994): no estimates, like MSVC, the vectorization
+        # library's approximations are opt-in (VECTORIZATION_APPROXIMATIONS)
+        add_compile_options(/clang:-mrecip=none)
 
         # LTO: clang-cl ignores /GL; CMake uses ThinLTO (-flto=thin) and links with lld-link instead
         set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
@@ -136,6 +140,8 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
 
         add_compile_options(-Wall -Wextra -pedantic -Wno-ignored-qualifiers -Wno-unknown-pragmas)
         add_compile_options(-march=native -fopenmp -fno-exceptions -ffp-contract=fast -fassociative-math -freciprocal-math -fno-signed-zeros)
+        # no rsqrt/rcp estimates for divisions, as with clang-cl above
+        add_compile_options(-mrecip=none)
 
         add_link_options(-fopenmp)
 
