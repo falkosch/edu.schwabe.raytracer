@@ -29,7 +29,7 @@ namespace raytracer::test {
           for (auto px = 0; px < Size; ++px) {
             const auto index = static_cast<ASizeT>(py * Size + px);
             const auto &half = px < Size / 2 ? left : right;
-            const auto noise = x(sequenceOffset2D(deriveSeed(17u, static_cast<UInt_32>(index)))) * 2.0f - 1.0f;
+            const auto noise = x(sequencePoint2D(deriveSeed(17u, static_cast<UInt_32>(index)), 0)) * 2.0f - 1.0f;
             image[index] = zeroW(Float4(half.brightness + amplitude * noise));
             guides[index] = Float4(x(half.normal), y(half.normal), z(half.normal), half.depth);
             albedos[index] = zeroW(Float4(half.albedo));

@@ -56,7 +56,8 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
    `shading/sampling.h`) makes the sampling deterministic. `RaytraceBaseParameters::glossySamples` and
    `sphereLightSamples` cap the rays of this distribution ray tracing (default 16; the latter for sphere and box
    lights); 0 is Whitted ray tracing (mirror reflections, hard shadows). The seeds and sequence shifts hash in SIMD
-   lanes (`deriveSeeds`, 8 at a time; `sequenceOffset2D`, once per hit), and the samples of a hit are computed 8 at a
+   lanes (`deriveSeeds`, 8 at a time; `sequenceOffset2D`, once per hit; the sequence sums in 0.32 fixed point, so
+   its points are the same in lanes and on every compiler), and the samples of a hit are computed 8 at a
    time in `Float8` lanes (`Float3x8`, the vectorization library's SoA type; `sequencePoints2D`,
    `brdf::VisibleNormalSampler`, `brdf::sampleLambert`, the
    area lights' `samplePoints` and the `Float8` overloads of the BRDF terms and `powerHeuristic`: directions, cosines,

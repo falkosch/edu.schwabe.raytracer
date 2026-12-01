@@ -588,9 +588,10 @@ namespace raytracer
                 pickStride = weightSum / static_cast<Float>(pointLightSamples);
             }
         }
-        const auto pickOffset = pickStride > Zero<Float>()
-                                    ? x(sequenceOffset2D(deriveSeed(incidentRay.seed, PointLightPicksSeed)))
-                                    : Zero<Float>();
+        const auto pickOffset =
+            pickStride > Zero<Float>()
+                ? x(sequencePoint2D(deriveSeed(incidentRay.seed, PointLightPicksSeed), Zero<ASizeT>()))
+                : Zero<Float>();
         auto runningWeight = Zero<Float>();
         auto nextPick = Zero<ASizeT>();
 

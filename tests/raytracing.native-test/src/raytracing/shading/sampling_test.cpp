@@ -98,10 +98,16 @@ namespace raytracer::test {
       for (const auto &e : {Expected{0u, 0u, 8072180u}, Expected{7u, 9735073u, 15274982u},
                             Expected{0xdeadbeefu, 15083718u, 12088960u}}) {
         const auto offset = sequenceOffset2D(e.seed);
-        Assert::AreEqual(static_cast<Float>(e.x) / 16777216.0f, x(offset), L"x", LINE_INFO());
-        Assert::AreEqual(static_cast<Float>(e.y) / 16777216.0f, y(offset), L"y", LINE_INFO());
-        Assert::AreEqual(0.0f, z(offset), L"z is 0", LINE_INFO());
-        Assert::AreEqual(0.0f, w(offset), L"w is 0", LINE_INFO());
+        Assert::AreEqual(e.x, x(offset) >> 8u, L"x", LINE_INFO());
+        Assert::AreEqual(e.y, y(offset) >> 8u, L"y", LINE_INFO());
+        Assert::AreEqual(0u, z(offset), L"z is 0", LINE_INFO());
+        Assert::AreEqual(0u, w(offset), L"w is 0", LINE_INFO());
+        // the point at the index 0 is the shift as a float, as the offset was before the fixed point
+        const auto first = sequencePoint2D(e.seed, 0);
+        Assert::AreEqual(static_cast<Float>(e.x) / 16777216.0f, x(first), L"x at 0", LINE_INFO());
+        Assert::AreEqual(static_cast<Float>(e.y) / 16777216.0f, y(first), L"y at 0", LINE_INFO());
+        Assert::AreEqual(0.0f, z(first), L"z at 0", LINE_INFO());
+        Assert::AreEqual(0.0f, w(first), L"w at 0", LINE_INFO());
         for (ASizeT i = 0; i < 32; ++i) {
           Assert::AreEqual(x(sequencePoint2D(e.seed, i)), x(sequencePoint2D(offset, i)), L"x", LINE_INFO());
           Assert::AreEqual(y(sequencePoint2D(e.seed, i)), y(sequencePoint2D(offset, i)), L"y", LINE_INFO());
@@ -134,8 +140,9 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(sequencePointsInLanesAreTheSequencesPoints) {
+      // exactly, on every compiler (integer sums), also where the index wraps around at 2^32
       const auto offset = sequenceOffset2D(11u);
-      for (const ASizeT first : {ASizeT{0}, ASizeT{5}, ASizeT{1000}}) {
+      for (const ASizeT first : {ASizeT{0}, ASizeT{5}, ASizeT{1000}, ASizeT{1} << 20, ASizeT{0xfffffffc}}) {
         Float8 xiX, xiY;
         sequencePoints2D(offset, first, xiX, xiY);
         alignas(YMM_ALIGNMENT) Float xs[8], ys[8];
@@ -143,9 +150,27 @@ namespace raytracer::test {
         store(xiY, ys);
         for (ASizeT lane = 0; lane < 8; ++lane) {
           const auto point = sequencePoint2D(offset, first + lane);
-          Assert::AreEqual(x(point), xs[lane], 1e-6f, L"x", LINE_INFO());
-          Assert::AreEqual(y(point), ys[lane], 1e-6f, L"y", LINE_INFO());
+          Assert::AreEqual(x(point), xs[lane], L"x", LINE_INFO());
+          Assert::AreEqual(y(point), ys[lane], L"y", LINE_INFO());
         }
+      }
+    }
+
+    TEST_METHOD(sequencePointsKeepTheirStepAtLargeIndices) {
+      // consecutive points lie R2 apart (on the torus) to the last of their 24 bits at any index; float sums kept 11
+      // bits at the index 9000 and none at 2^24
+      constexpr double R2X = 0.7548776662466927;
+      constexpr double R2Y = 0.5698402909980532;
+      const auto offset = sequenceOffset2D(3u);
+      const auto torusStep = [](const Float a, const Float b) {
+        const auto step = static_cast<double>(b) - static_cast<double>(a);
+        return step < 0.0 ? step + 1.0 : step;
+      };
+      for (const ASizeT index : {ASizeT{9000}, ASizeT{1} << 20, ASizeT{1} << 24, ASizeT{0xfffffffe}}) {
+        const auto point = sequencePoint2D(offset, index);
+        const auto next = sequencePoint2D(offset, index + 1);
+        Assert::AreEqual(R2X, torusStep(x(point), x(next)), 1e-7, L"x step", LINE_INFO());
+        Assert::AreEqual(R2Y, torusStep(y(point), y(next)), 1e-7, L"y step", LINE_INFO());
       }
     }
   };

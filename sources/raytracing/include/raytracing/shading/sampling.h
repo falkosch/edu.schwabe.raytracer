@@ -14,20 +14,22 @@ namespace raytracer
     UInt8_32 deriveSeeds(UInt_32 seed, UInt_32 firstValue) noexcept;
 
     // The point index of a low-discrepancy sequence in [0, 1)^2 (x, y; Roberts' R2), shifted by the seed
-    // (Cranley-Patterson rotation): the first n points spread evenly for any n, and every seed gives its own pattern
+    // (Cranley-Patterson rotation): the first n points spread evenly for any n, and every seed gives its own pattern.
+    // The sums are integers in 0.32 fixed point: the points are the same in the SIMD lanes and on every compiler, with
+    // 24 bits at any index (the index wraps around at 2^32). sequencePoint2D(seed, 0) is a uniform value per seed.
     Float4 sequencePoint2D(UInt_32 seed, ASizeT index) noexcept;
 
-    // The shift of the seed's sequence (x, y; z and w are 0), both components hashed in SIMD lanes at once: loops over
-    // the points of one seed compute it once and pass it to sequencePoint2D(offset, index)
-    Float4 sequenceOffset2D(UInt_32 seed) noexcept;
+    // The shift of the seed's sequence in 0.32 fixed point (x, y; z and w are 0), both components hashed in SIMD lanes
+    // at once: loops over the points of one seed compute it once and pass it to sequencePoint2D(offset, index)
+    UInt4_32 sequenceOffset2D(UInt_32 seed) noexcept;
 
     // The point index of the sequence with that shift: sequencePoint2D(sequenceOffset2D(seed), index) is
     // sequencePoint2D(seed, index)
-    Float4 sequencePoint2D(const Float4& offset, ASizeT index) noexcept;
+    Float4 sequencePoint2D(const UInt4_32& offset, ASizeT index) noexcept;
 
     // The points firstIndex to firstIndex + 7 of the sequence with that shift, one per lane (x and y apart): the
-    // samples of a hit 8 at a time
-    void sequencePoints2D(const Float4& offset, ASizeT firstIndex, Float8& x, Float8& y) noexcept;
+    // samples of a hit 8 at a time, lane i exactly sequencePoint2D(offset, firstIndex + i)
+    void sequencePoints2D(const UInt4_32& offset, ASizeT firstIndex, Float8& x, Float8& y) noexcept;
 
     // The sequence index of a ray's sample when the rays of several strata (the sub-samples of a pixel) share one
     // sequence: stratum s takes the points s * samples to (s + 1) * samples - 1. samples must be the number of

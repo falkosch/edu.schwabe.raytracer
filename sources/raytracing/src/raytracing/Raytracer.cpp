@@ -931,7 +931,7 @@ namespace raytracer
         auto sum = Zero<Float4>();
         for (auto round = One<ASizeT>(); round <= rounds; ++round)
         {
-            const auto shift = sequencePoint2D(Zero<Float4>(), round)
+            const auto shift = sequencePoint2D(Zero<UInt4_32>(), round)
                 - Float4(Half<Float>(), Half<Float>(), Zero<Float>(), Zero<Float>());
             const auto shiftedNearTL = nearTL + rays.ssNearRightDir * x(shift) + rays.ssNearBottomDir * y(shift);
             const auto shiftedFarTL = farTL + rays.ssFarRightDir * x(shift) + rays.ssFarBottomDir * y(shift);

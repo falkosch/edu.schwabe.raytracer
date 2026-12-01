@@ -24,9 +24,12 @@ namespace raytracer
             return x;
         }
 
-        // Roberts' R2 sequence: 1 / g and 1 / g^2 for the plastic number g, the solution of x^3 = x + 1
-        constexpr Float R2X = 0.7548776662466927f;
-        constexpr Float R2Y = 0.5698402909980532f;
+        // Roberts' R2 sequence: 1 / g and 1 / g^2 for the plastic number g, the solution of x^3 = x + 1, in 0.32 fixed
+        // point (0.7548776662 and 0.5698402910; both odd, so 2^32 indices take every value once). The integer sums
+        // wrap around at 1 exactly, in the same order wherever they are computed, and keep 24 bits at any index: a
+        // float sum keeps one bit less per doubling of the index (11 at the index 9000, a full render's)
+        constexpr UInt_32 R2X = 0xc13fa9a9u;
+        constexpr UInt_32 R2Y = 0x91e10da5u;
 
         // 2^-24: the upper 24 bits of a hash as a float in [0, 1)
         constexpr Float UnitScale = 1.0f / static_cast<Float>(1u << 24);
@@ -43,26 +46,26 @@ namespace raytracer
         return hash(UInt8_32(seed) ^ hash(values + UInt8_32(ValueSpread)));
     }
 
-    Float4 sequenceOffset2D(const UInt_32 seed) noexcept
+    UInt4_32 sequenceOffset2D(const UInt_32 seed) noexcept
     {
-        // the upper 24 bits convert exactly, and scale exactly by a power of two; z and w scale to 0
-        const auto hashes = hash(UInt4(seed, seed ^ OffsetYBits, Zero<UInt_32>(), Zero<UInt_32>()));
-        const auto scale = Float4(UnitScale, UnitScale, Zero<Float>(), Zero<Float>());
-        return convert<Float4>(hashes >> 8u) * scale;
+        // lowbias32 of 0 is 0: z and w stay 0
+        return hash(UInt4_32(seed, seed ^ OffsetYBits, Zero<UInt_32>(), Zero<UInt_32>()));
     }
 
-    Float4 sequencePoint2D(const Float4& offset, const ASizeT index) noexcept
+    Float4 sequencePoint2D(const UInt4_32& offset, const ASizeT index) noexcept
     {
-        const auto step = Float4(R2X, R2Y, Zero<Float>(), Zero<Float>()) * static_cast<Float>(index);
-        return fract(offset + step);
+        // the sums wrap around at 2^32 like the index; their upper 24 bits convert exactly, and scale exactly by a
+        // power of two (z and w are 0)
+        const auto steps = UInt4_32(R2X, R2Y, Zero<UInt_32>(), Zero<UInt_32>()) * UInt4_32(static_cast<UInt_32>(index));
+        return convert<Float4>((offset + steps) >> 8u) * Float4(UnitScale);
     }
 
-    void sequencePoints2D(const Float4& offset, const ASizeT firstIndex, Float8& x, Float8& y) noexcept
+    void sequencePoints2D(const UInt4_32& offset, const ASizeT firstIndex, Float8& x, Float8& y) noexcept
     {
-        const auto indices =
-            Float8(static_cast<Float>(firstIndex)) + Float8(0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f);
-        x = fract(Float8(xxxx(offset)) + Float8(R2X) * indices);
-        y = fract(Float8(yyyy(offset)) + Float8(R2Y) * indices);
+        const auto indices = UInt8_32(static_cast<UInt_32>(firstIndex)) + UInt8_32(0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u);
+        const auto scale = Float8(UnitScale);
+        x = convert<Float8>((UInt8_32(xxxx(offset)) + UInt8_32(R2X) * indices) >> 8u) * scale;
+        y = convert<Float8>((UInt8_32(yyyy(offset)) + UInt8_32(R2Y) * indices) >> 8u) * scale;
     }
 
     Float4 sequencePoint2D(const UInt_32 seed, const ASizeT index) noexcept
