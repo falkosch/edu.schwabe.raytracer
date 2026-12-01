@@ -25,7 +25,7 @@ Steps 0 to 6 are implemented and measured, each with its result below, and the t
 settled (the thread-count dependence fixed, the shadow cache measured and kept). The held camera key with slow
 previews was judged good enough (2026-11-30): no further work on how slow renders feel; the render time itself is
 `rendering-performance.md`. The two exact-comparison tests that fail in the `clang-release` build (below) are
-`tests-clang-release-exact-comparisons.md`. The unmodified build against the result of steps 0 to 4, medians of 5
+`DONE/tests-clang-release-exact-comparisons.md`. The unmodified build against the result of steps 0 to 4, medians of 5
 alternating runs in one batch (below-normal priority, no window), images byte-identical:
 
 | Scene       | Preview          | Full render        |
@@ -51,7 +51,7 @@ Checked after the steps (2026-11-30):
   tests fail in code this item doesn't touch, both exact comparisons: `rotateByQuarterTurnsIsExact`
   (vectorization, `m_f32_4x4`: "Expected 1, Actual 1", a last bit) and
   `allSkyFisheyeRadiusIsLinearInTheAngleToTheZenith` (raytracing, `environment_coordinates`: 0.499912 for 0.5).
-  Not compared with a clang build of the commit before: `tests-clang-release-exact-comparisons.md`.
+  Not compared with a clang build of the commit before: `DONE/tests-clang-release-exact-comparisons.md`.
 - In the window, 784 x 1141 pixels (Cornell box): the Metrics panel shows "Rendering: first round 48 %" while the
   full render runs and "Rendering: done" after it; the full render's tiles show at that size; a right-drag (camera
   rotation) with slow previews stops the first preview 3 ms after the next request, the following one shows the
@@ -396,7 +396,7 @@ the eight-wide KD-tree traversal).
 ## Related backlog items
 
 - `rendering-performance.md`: where the render time goes now, and the candidates to cut it
-- `tests-clang-release-exact-comparisons.md`: the two tests that fail in the `clang-release` build
+- `DONE/tests-clang-release-exact-comparisons.md`: the two tests that fail in the `clang-release` build
 - `DONE/rendering-diffuse-interreflection.md`: the irradiance cache's levels and the adaptive rounds
 - `DONE/mesh-traversal-benchmark.md`: the method for comparing render variants and their noise
 
