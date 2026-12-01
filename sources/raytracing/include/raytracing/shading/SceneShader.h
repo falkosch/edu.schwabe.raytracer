@@ -77,12 +77,13 @@ namespace raytracer
 
         // How sampleLighting's shadow rays estimate the highlight of an area light towards one of its points (toPoint,
         // relative to the intersection), for a glossy reflection ray that found the light's emitter there:
-        // - emits: whether the point is the light's, on its sphere or on one of its faces that emit towards the
-        //   intersection (an emitter that doesn't match its light is no light)
+        // - emits: whether the point is the light's, on its sphere, on one of its faces that emit towards the
+        //   intersection or on a spot's opening (an emitter that doesn't match its light is no light)
         // - pdf: the density per solid angle of the shadow rays' directions there, 0 where sampleLighting doesn't
         //   sample the light's highlight (a sphere whose center is below the horizon, a light below the cutoff, an
         //   intersection seen from inside its object, which gets no highlight)
-        // - radiance: the light's radiance as the shadow rays take it
+        // - radiance: the light's radiance as the shadow rays take it (a spot's along the ray through its opening:
+        //   the emitter's times the honeycomb's transmission, black where the ray meets the hull)
         struct LightPointDensity
         {
             bool emits;
@@ -108,6 +109,7 @@ namespace raytracer
             bool sampled;
             std::optional<SphereLightCap> cap;
             std::optional<BoxLightFaces> faces;
+            std::optional<SpotLightPatch> patch;
         };
 
         LightPointSampler lightPointSampler(
@@ -117,6 +119,11 @@ namespace raytracer
 
         // lightPointDensity towards a point of the sampler's light
         static LightPointDensity lightPointDensity(const LightPointSampler& sampler, const Float4& toPoint);
+
+        // lightPointDensity towards a point of a spot light's opening (the sampler's patch): the emitter seen through it
+        // (SpotLightGeometry::openingFactor as the shadow rays take it: on the part of the emitter they spread over, with
+        // the honeycomb's transmission), the black hull elsewhere
+        static LightPointDensity spotPointDensity(const LightPointSampler& sampler, const Float4& toPoint);
 
     private:
         // The unshadowed light of a point light (or of a sphere light, a directional light or a spot's point emitter)
@@ -226,14 +233,15 @@ namespace raytracer
         // fraction, from up to maxSamples shadow rays to points spread evenly over that part, fewer the less the
         // intersection adds to the pixel, ending at the shutter. The lit fraction weighs each ray by the irradiance from
         // its point (the ratio estimator of Heitz et al. 2018) and takes the honeycomb's transmission along it. Rough
-        // surfaces get the light's highlight from the same rays (light sampling); the glossy rays don't see spots yet.
-        // With 0, one ray to the part's centroid (a hard shadow), and the highlight from its representative point
-        // (Karis 2013), the lobe widened by the part's size, as a box light's face.
+        // surfaces get the light's highlight from the same rays (light sampling), weighed against the glossyRays, which
+        // see the emitter through the opening, by the power heuristic. With 0, one ray to the part's centroid (a hard
+        // shadow), and the highlight from its representative point (Karis 2013), the lobe widened by the part's size,
+        // as a box light's face.
         void sampleSpotLight(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
             const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,
-            const LightInfo& light, ASizeT maxSamples, PerLightShadowCache::ShadowCacheType& shadowCache,
-            StatisticsCookie& statistics, LightShading& lighting
+            const LightInfo& light, ASizeT maxSamples, ASizeT glossyRays,
+            PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
         ) const;
 
         // Follows a shadow ray through transmissive objects up to the light: each object lets the Fresnel transmission

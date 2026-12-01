@@ -282,5 +282,19 @@ namespace raytracer::test {
                                   std::abs(dot3(onEmitter, light.spot->tangentV)) / 0.15f);
       Assert::AreEqual(1.0f, reach, 1e-4f, L"on the edge", LINE_INFO());
     }
+
+    TEST_METHOD(containsThePointsOfThePart) {
+      // from 2 below the shutter all of the rectangle emitter shows: its points along the tangents, 8 edges at a time
+      // also for a disc's 32 (rounding in or out of the circle by the polygon)
+      const auto point = Float4(0.0f, 0.0f, 0.0f, 1.0f);
+      const auto rectangle = SpotLightPatch(spotLight(Rectangle, Rectangle), point, Float4(0.0f, 1.0f, 0.0f, 0.0f));
+      Assert::IsTrue(rectangle.contains(0.19f, 0.14f), L"inside, near a corner", LINE_INFO());
+      Assert::IsFalse(rectangle.contains(0.21f, 0.0f), L"beyond u", LINE_INFO());
+      Assert::IsFalse(rectangle.contains(0.0f, -0.16f), L"beyond v", LINE_INFO());
+      const auto disc = SpotLightPatch(spotLight(Disc, Disc), point, Float4(0.0f, 1.0f, 0.0f, 0.0f));
+      Assert::AreEqual(ASizeT{SpotLightPatch::DiscEdges}, disc.vertexCount, L"the whole disc", LINE_INFO());
+      Assert::IsTrue(disc.contains(0.0f, 0.19f), L"inside the disc", LINE_INFO());
+      Assert::IsFalse(disc.contains(0.15f, 0.15f), L"outside it", LINE_INFO());
+    }
   };
 }

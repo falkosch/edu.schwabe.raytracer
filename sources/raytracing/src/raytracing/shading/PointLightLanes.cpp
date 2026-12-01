@@ -111,6 +111,12 @@ namespace raytracer
         return blocks[firstLight / BlockSize].plain != Zero<UInt_32>();
     }
 
+    UInt_32 PointLightLanes::spotLanes(const ASizeT firstLight) const noexcept
+    {
+        assert(firstLight % BlockSize == Zero<ASizeT>());
+        return blocks[firstLight / BlockSize].spots;
+    }
+
     PointLightLanes::Incidence PointLightLanes::incidence(
         const ASizeT firstLight, const SceneIntersection& intersection, const Float4& adaptedVisibilityCutoff
     ) const noexcept

@@ -5,6 +5,9 @@
 #include <logging.h>
 #include <string>
 
+#include <raytracing/geometry/forms/CappedCone.h>
+#include <raytracing/geometry/forms/Disc.h>
+#include <raytracing/geometry/forms/TruncatedPyramid.h>
 #include <raytracing/geometry/forms/meshes/Mesh.h>
 
 static const auto Log = logging::scope("Benchmark");
@@ -80,6 +83,57 @@ namespace benchmarks
     return dummy;
   }
 
+  // The forms' closed-form tests, each varied per iteration (as the primitives above) so that nothing is hoisted
+  ARCH_NOINLINE Float benchmarkDisc(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
+  {
+    auto casts = rayCasts;
+    auto dummy = Zero<Float>();
+    for (auto i{VectorIndices::X}; i < iterations; ++i)
+    {
+      casts[0].ray.origin = replaceY(casts[0].ray.origin, -y(casts[0].ray.origin));
+      dummy += discIntersection(casts[0], MaskAll<Size2::ValueType>());
+      dummy += discIntersection(casts[1], MaskAll<Size2::ValueType>());
+      dummy += discIntersection(casts[2], MaskAll<Size2::ValueType>());
+      dummy += discIntersection(casts[3], MaskAll<Size2::ValueType>());
+    }
+    return dummy;
+  }
+
+  ARCH_NOINLINE Float benchmarkCappedCone(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
+  {
+    auto topRadius = 0.5f;
+    auto dummy = Zero<Float>();
+    for (auto i{VectorIndices::X}; i < iterations; ++i)
+    {
+      topRadius = 1.1f - topRadius;
+      dummy += cappedConeIntersection(rayCasts[0], 1.f, topRadius, MaskAll<Size2::ValueType>()).distance;
+      dummy += cappedConeIntersection(rayCasts[1], 1.f, topRadius, MaskAll<Size2::ValueType>()).distance;
+      dummy += cappedConeIntersection(rayCasts[2], 1.f, topRadius, MaskAll<Size2::ValueType>()).distance;
+      dummy += cappedConeIntersection(rayCasts[3], 1.f, topRadius, MaskAll<Size2::ValueType>()).distance;
+    }
+    return dummy;
+  }
+
+  ARCH_NOINLINE Float benchmarkTruncatedPyramid(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
+  {
+    const TruncatedPyramid pyramid(Float2(1.f, 0.8f), Float2(0.5f, 0.4f));
+    auto distances = pyramid.laneDistances;
+    auto dummy = Zero<Float>();
+    for (auto i{VectorIndices::X}; i < iterations; ++i)
+    {
+      distances = Float8(2.f) - distances;
+      dummy += convexPolyhedronIntersection(rayCasts[0], pyramid.laneNormals, distances, MaskAll<Size2::ValueType>())
+                 .distance;
+      dummy += convexPolyhedronIntersection(rayCasts[1], pyramid.laneNormals, distances, MaskAll<Size2::ValueType>())
+                 .distance;
+      dummy += convexPolyhedronIntersection(rayCasts[2], pyramid.laneNormals, distances, MaskAll<Size2::ValueType>())
+                 .distance;
+      dummy += convexPolyhedronIntersection(rayCasts[3], pyramid.laneNormals, distances, MaskAll<Size2::ValueType>())
+                 .distance;
+    }
+    return dummy;
+  }
+
   ARCH_NOINLINE Float benchmarkMeshFacet(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
   {
     auto mesh = Mesh::buildTriangleMesh();
@@ -122,6 +176,9 @@ namespace benchmarks
     benchmark(benchmarkAABB, "Ray-AABB nearest intersection");
     benchmark(benchmarkSphere, "Ray-BoundingSphere nearest intersection");
     benchmark(benchmarkPlane, "Ray-SplittingPlane nearest intersection");
+    benchmark(benchmarkDisc, "Ray-Disc nearest intersection");
+    benchmark(benchmarkCappedCone, "Ray-CappedCone nearest intersection");
+    benchmark(benchmarkTruncatedPyramid, "Ray-TruncatedPyramid nearest intersection");
     benchmark(benchmarkMeshFacet, "Ray-Triangle (Mesh Facet) nearest intersection");
   }
 }

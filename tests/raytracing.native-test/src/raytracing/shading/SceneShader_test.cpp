@@ -357,6 +357,62 @@ namespace raytracer::test {
       return light;
     }
 
+    // A white spot light of radiance 1 with its shutter the distance along floorLighting's reflection (by default at
+    // (0, 2, 6)), aimed back at the floor point: an emitter disc of the radius the length behind a disc shutter
+    static std::unique_ptr<LightInfo> spotLightInReflection(
+        const Float distance = std::sqrt(45.0f), const Float emitterRadius = 0.2f, const Float shutterRadius = 0.3f,
+        const Float length = 0.5f
+    ) {
+      const auto reflection = normalize3(Float4(0.0f, 1.0f, 2.0f, 0.0f));
+      auto light = spotLight(2.0f, emitterRadius);
+      light->position = floorPoint().vertex + reflection * distance;
+      auto &spot = *light->spot;
+      spot.shutterHalfSize = Float4(shutterRadius, shutterRadius, 0.0f, 0.0f);
+      spot.length = length;
+      spot.axis = -reflection;
+      spot.tangentU = normalize3(cross3(OneY<Float4>(), spot.axis));
+      spot.tangentV = cross3(spot.axis, spot.tangentU);
+      return light;
+    }
+
+    // Where a ray from floorLighting's point in the unit direction meets the spot's opening, -1 where it misses it
+    static Float distanceToOpening(const LightInfo &light, const Float4 &L) {
+      const auto &spot = *light.spot;
+      const auto toShutter = light.position - floorPoint().vertex;
+      const auto distance = dot3(toShutter, spot.axis) / dot3(L, spot.axis);
+      if (!(distance > 0.0f)) {
+        return -1.0f;
+      }
+      return spot.withinShutter(spot.frameCoordinates(L * distance - toShutter), 0.0f) ? distance : -1.0f;
+    }
+
+    // The highlight of the spot light (radiance 1, F = 1) at floorLighting's point: the GGX BRDF integrated over the
+    // part of its emitter seen through the shutter, from many points spread evenly over it
+    static double spotLightHighlightReference(const LightInfo &light, const Float roughness) {
+      const auto floor = floorPoint();
+      const SpotLightPatch patch(light, floor.vertex, floor.smoothedNormal);
+      const auto V = -normalize3(Float4(0.0f, -1.0f, 2.0f, 0.0f));
+      const auto offset = sequenceOffset2D(Zero<UInt_32>());
+      constexpr ASizeT Samples = 1 << 16;
+      auto sum = 0.0;
+      for (ASizeT first = 0; first < Samples; first += Float8::SIZE) {
+        Float8 xiX, xiY;
+        sequencePoints2D(offset, first, xiX, xiY);
+        Float3 toPoints[Float8::SIZE];
+        store(patch.samplePoints(xiX, xiY), toPoints);
+        for (const auto &point : toPoints) {
+          const auto toPoint = convert<Float4>(point);
+          const auto distanceSquared = dot3(toPoint, toPoint);
+          const auto L = toPoint / std::sqrt(distanceSquared);
+          const auto NoL = y(L);
+          const auto emitterCosine = -dot3(L, patch.normal);
+          sum += static_cast<double>(brdf::evaluateGGX_DG(y(V), NoL, y(normalize3(V + L)), roughness) * NoL
+                                     * emitterCosine / distanceSquared);
+        }
+      }
+      return sum * static_cast<double>(patch.area) / static_cast<double>(Samples);
+    }
+
     // The irradiance per radiance of the spot light at the floor point, without shadows
     static Float spotLightIrradiance(const LightInfo &light) {
       return SpotLightPatch(light, Float4(0.0f, -1.0f, 0.0f, 1.0f), Float4(0, 1, 0, 0)).projectedSolidAngle;
@@ -631,6 +687,47 @@ namespace raytracer::test {
       }
     }
 
+    TEST_METHOD(spotLightsDontLightTheirOwnLuminaire) {
+      // the back of the opening, in the shutter's plane, faces the emitter: lit as a surface, unlit as the spot's own
+      // glowing object (its light leaves through the opening only); a point emitter's in the lanes as well
+      for (const auto emitterRadius : {0.2f, 0.0f}) {
+        Scene scene{};
+        auto opening = std::make_unique<SceneObject>("opening");
+        opening->setForm(std::make_unique<Sphere>());
+        opening->translate(Float3(5.0f, 5.0f, 5.0f));
+        const auto *openingObject = opening.get();
+        scene.getSceneObjects().push_back(std::move(opening));
+        scene.buildSceneGraph();
+        scene.getLights().push_back(spotLight(2.0f, emitterRadius));
+        const auto *light = scene.getLights().front().get();
+
+        const auto context = scene.createSpectralContext(spectral::LAMBDA_MIN + 0.5f * spectral::LAMBDA_RANGE);
+        SceneIntersection back{};
+        back.vertex = light->position + light->spot->axis * 1e-6f;
+        back.surfaceNormal = -light->spot->axis;
+        back.smoothedNormal = back.surfaceNormal;
+        const auto direction = normalize3(Float4(0.3f, 1.0f, 0.2f, 0.0f));
+        back.smoothedNdotI = Float4(dot3(back.smoothedNormal, direction));
+        const Raytrace incident{
+            RayCast{Ray{back.vertex - direction, direction}, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f},
+            nullptr, 0, 1.0f, &context
+        };
+        PerLightShadowCache::ShadowCacheType shadowCache(1);
+        StatisticsCookie statistics{};
+        const auto lit = [&] {
+          return horizontalSum(scene.sampleLighting(incident, Float4(1e-6f), 0.5f, brdf::SpecularFresnel(), back, 16,
+                                                    0, 0, shadowCache, statistics)
+                                   .diffuse.data);
+        };
+        back.object = openingObject;
+        const auto asASurface = lit();
+        dynamic_cast<SceneObject &>(*scene.getSceneObjects().front()).setLightEmitter(light);
+        const auto asItsOwn = lit();
+        Assert::IsTrue(asASurface > 0.0f, L"another object there is lit", LINE_INFO());
+        Assert::AreEqual(0.0f, asItsOwn, L"its own opening isn't", LINE_INFO());
+      }
+    }
+
     TEST_METHOD(spotLightCastsSoftShadows) {
       // from the floor point, the emitter of radius 0.2 at 3.5 covers 3.3 degrees around the vertical; a sphere of
       // radius 0.03 at the distance 1 covers 1.7 degrees
@@ -657,6 +754,28 @@ namespace raytracer::test {
       const auto single = floorLighting(nothing(), spotLight(2.0f), 0, 0.3f, 0.04f);
       Assert::IsTrue(rough.specular > 0.0f, L"a rough surface gets a highlight", LINE_INFO());
       Assert::IsTrue(single.specular > 0.0f, L"also without samples", LINE_INFO());
+    }
+
+    TEST_METHOD(spotLightHighlightWithGlossyRaysIsTheIntegratedBRDF) {
+      // an emitter of radius 0.6 2.2 along the reflection, behind a shutter of radius 0.7 (0.23 sr): the shadow rays'
+      // highlight alone, and weighed against 16 glossy rays that see the emitter through the opening plus their part,
+      // integrate the BRDF over the part of the emitter seen through the shutter
+      for (const auto roughness : {0.05f, 0.3f}) {
+        constexpr ASizeT GlossyRays = 16;
+        constexpr ASizeT ShadowRays = 1024;
+        const auto light = [] { return spotLightInReflection(2.0f, 0.6f, 0.7f, 0.2f); };
+        const auto compensation = multipleScattering(1.0f / std::sqrt(5.0f), roughness);
+        const auto reference = spotLightHighlightReference(*light(), roughness) * compensation;
+        const auto alone = floorLighting(nothing(), light(), ShadowRays, roughness, 1.0f).specular;
+        const auto shadowPart = floorLighting(nothing(), light(), ShadowRays, roughness, 1.0f, GlossyRays).specular;
+        const auto lightInfo = light();
+        const auto glossy = glossyPart(*lightInfo, roughness, GlossyRays, ShadowRays, [&lightInfo](const Float4 &L) {
+          return distanceToOpening(*lightInfo, L);
+        });
+        Assert::AreEqual(reference, static_cast<double>(alone), 0.03 * reference, L"shadow rays alone", LINE_INFO());
+        Assert::IsTrue(shadowPart < alone, L"the glossy rays take a part", LINE_INFO());
+        Assert::AreEqual(reference, shadowPart + glossy * compensation, 0.03 * reference, L"both parts", LINE_INFO());
+      }
     }
 
     TEST_METHOD(roughSurfacesGetTheBoxLightsHighlight) {
@@ -828,6 +947,38 @@ namespace raytracer::test {
       const auto hidden = densityAt(*below, floor, onBelow - floor.vertex).density;
       Assert::IsTrue(hidden.emits, L"the sphere below still emits", LINE_INFO());
       Assert::AreEqual(0.0f, hidden.pdf, L"but isn't sampled", LINE_INFO());
+    }
+
+    TEST_METHOD(lightPointDensityOfASpotsOpeningIsItsEmitterSeenThroughIt) {
+      // through the opening's center the emitter's center, 0.5 further along the axis: the density over the part's
+      // area per solid angle; through its rim (0.29 off the center) the black hull, the emitter's radius 0.2 lying
+      // within 0.31 there
+      const auto light = spotLightInReflection();
+      const auto floor = floorPoint();
+      const auto &spot = *light->spot;
+      const auto toCenter = light->position - floor.vertex;
+      const auto [density, radiance] = densityAt(*light, floor, toCenter);
+      const SpotLightPatch patch(*light, floor.vertex, floor.smoothedNormal);
+      const auto toEmitter = length3(toCenter) + 0.5f;
+      Assert::IsTrue(density.emits, L"the opening emits", LINE_INFO());
+      Assert::AreEqual(toEmitter * toEmitter / patch.area, density.pdf, 1e-4f * density.pdf, L"density", LINE_INFO());
+      Assert::AreEqual(1.0f, radiance, 1e-3f, L"the emitter's radiance", LINE_INFO());
+
+      const auto [rim, rimRadiance] = densityAt(*light, floor, toCenter + spot.tangentU * 0.29f);
+      Assert::IsTrue(rim.emits, L"the rim is the opening's", LINE_INFO());
+      Assert::AreEqual(0.0f, rim.pdf, L"not sampled", LINE_INFO());
+      Assert::AreEqual(0.0f, rimRadiance, L"black", LINE_INFO());
+
+      Assert::IsFalse(densityAt(*light, floor, toCenter + spot.tangentU * 0.5f).density.emits, L"beside the opening",
+                      LINE_INFO());
+      Assert::IsFalse(densityAt(*light, floor, toCenter * 0.9f).density.emits, L"in front of it", LINE_INFO());
+
+      auto honeycomb = spotLightInReflection();
+      honeycomb->spot->honeycombSlope = 2.0f;
+      const auto toSide = toCenter + spot.tangentV * 0.1f;
+      Assert::AreEqual(honeycomb->spot->transmission(-normalize3(toSide)) * densityAt(*light, floor, toSide).radiance,
+                       densityAt(*honeycomb, floor, toSide).radiance, 1e-5f, L"the honeycomb's transmission",
+                       LINE_INFO());
     }
 
     TEST_METHOD(lightPointDensityOfAPointOffTheLightIsNoLight) {

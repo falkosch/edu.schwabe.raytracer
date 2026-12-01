@@ -491,6 +491,185 @@ namespace raytracer
     return false;
   }
 
+  std::unique_ptr<Mesh> Mesh::buildLoftMesh(
+    std::vector<Float2> bottom, std::vector<Float2> top,
+    std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
+    std::unique_ptr<const KDTreeBalancer> balancer
+  )
+  {
+    assert(bottom.size() >= 3 && top.size() >= 3);
+    // 8 points of an outline from the first (x and z in the lanes' x and y) and the 8 points after them, zeros past its
+    // end
+    const auto outlineLanes = [](const std::vector<Float2>& outline, const ASizeT first, Float3x8& points,
+                                 Float3x8& nexts)
+    {
+      const auto count = outline.size();
+      Float3 at[Float8::SIZE];
+      Float3 after[Float8::SIZE];
+      for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
+      {
+        const auto index = first + lane;
+        at[lane] = convert<Float3>(select(index < count, outline[index % count], Zero<Float4>()));
+        after[lane] = convert<Float3>(select(index < count, outline[(index + 1) % count], Zero<Float4>()));
+      }
+      points = Float3x8(at);
+      nexts = Float3x8(after);
+    };
+
+    // both counterclockwise in (x, z): a positive signed area, the sum of the edges' cross products 8 at a time
+    const auto counterclockwise = [&outlineLanes](std::vector<Float2>& outline)
+    {
+      auto doubleAreas = Zero<Float8>();
+      for (auto first = Zero<ASizeT>(); first < outline.size(); first += Float8::SIZE)
+      {
+        Float3x8 points, nexts;
+        outlineLanes(outline, first, points, nexts);
+        doubleAreas += points.soaX * nexts.soaY - nexts.soaX * points.soaY;
+      }
+      if (horizontalSum(doubleAreas) < Zero<Float>())
+      {
+        std::reverse(outline.begin(), outline.end());
+      }
+    };
+    counterclockwise(bottom);
+    counterclockwise(top);
+
+    // the angles of the edges' outward normals (each edge's direction turned clockwise: (z, -x)), relative to the
+    // bottom's first edge's in [0, 2 pi), 8 edges at a time
+    const auto normalAngles = [&outlineLanes](const std::vector<Float2>& outline)
+    {
+      const auto count = outline.size();
+      std::vector<Float> angles(count);
+      for (auto first = Zero<ASizeT>(); first < count; first += Float8::SIZE)
+      {
+        Float3x8 points, nexts;
+        outlineLanes(outline, first, points, nexts);
+        alignas(YMM_ALIGNMENT) Float blockAngles[Float8::SIZE];
+        // the angle of the point (x, z) lane-wise
+        store(vectorization::atan2(nexts.soaY - points.soaY, points.soaX - nexts.soaX), blockAngles);
+        std::copy_n(blockAngles, std::min(Float8::SIZE, count - first), angles.begin() + static_cast<std::ptrdiff_t>(first));
+      }
+      return angles;
+    };
+    auto bottomAngles = normalAngles(bottom);
+    auto topAngles = normalAngles(top);
+    const auto firstAngle = bottomAngles[0];
+    const auto toRelative = [firstAngle](std::vector<Float>& angles)
+    {
+      const auto fullTurn = Float8(Two<Float>() * Pi<Float>());
+      for (auto first = Zero<ASizeT>(); first < angles.size(); first += Float8::SIZE)
+      {
+        alignas(YMM_ALIGNMENT) Float block[Float8::SIZE] = {};
+        const auto lanes = std::min(Float8::SIZE, angles.size() - first);
+        std::copy_n(angles.begin() + static_cast<std::ptrdiff_t>(first), lanes, block);
+        const auto relative = Float8(block) - Float8(firstAngle);
+        store(select(relative < Zero<Float8>(), relative + fullTurn, relative), block);
+        std::copy_n(block, lanes, angles.begin() + static_cast<std::ptrdiff_t>(first));
+      }
+    };
+    toRelative(bottomAngles);
+    toRelative(topAngles);
+    // the first edge's own angle is 0, whatever the rounding
+    bottomAngles[0] = Zero<Float>();
+
+    auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
+    const auto bottomCount = bottom.size();
+    const auto topCount = top.size();
+    // the side's points (the bottom's, then the top's), then the caps' own
+    // an outline's point (x, z) at the height
+    const auto pointAt = [](const Float2& point, const Float height)
+    {
+      return swizzle<0, 2, 1, 3>(point) + Float4(Zero<Float>(), height, Zero<Float>(), One<Float>());
+    };
+    for (const auto& point : bottom)
+    {
+      mesh->vertices.push_back(pointAt(point, NegativeOne<Float>()));
+    }
+    for (const auto& point : top)
+    {
+      mesh->vertices.push_back(pointAt(point, One<Float>()));
+    }
+    const auto bottomCap = static_cast<UInt_32>(mesh->vertices.size());
+    for (const auto& point : bottom)
+    {
+      mesh->vertices.push_back(pointAt(point, NegativeOne<Float>()));
+    }
+    const auto topCap = static_cast<UInt_32>(mesh->vertices.size());
+    for (const auto& point : top)
+    {
+      mesh->vertices.push_back(pointAt(point, One<Float>()));
+    }
+
+    // the top's edge with the smallest relative angle starts at its point farthest out along the bottom's first edge's
+    // normal; from there, the edges of both outlines in the order of their normals' angles: each edge with the current
+    // point of the other outline is a facet of the hull
+    auto firstTopEdge = Zero<ASizeT>();
+    for (auto edge = One<ASizeT>(); edge < topCount; ++edge)
+    {
+      if (topAngles[edge] < topAngles[firstTopEdge])
+      {
+        firstTopEdge = edge;
+      }
+    }
+    const auto bottomIndex = [&](const ASizeT i) { return static_cast<UInt_32>(i % bottomCount); };
+    const auto topIndex = [&](const ASizeT j)
+    {
+      return static_cast<UInt_32>(bottomCount + (firstTopEdge + j) % topCount);
+    };
+    auto i = Zero<ASizeT>();
+    auto j = Zero<ASizeT>();
+    while (i < bottomCount || j < topCount)
+    {
+      const auto bottomNext = j >= topCount
+        || (i < bottomCount && bottomAngles[i] <= topAngles[(firstTopEdge + j) % topCount]);
+      if (bottomNext)
+      {
+        mesh->facetIndices.push_back(UInt3(bottomIndex(i), bottomIndex(i + 1), topIndex(j)));
+        ++i;
+      }
+      else
+      {
+        mesh->facetIndices.push_back(UInt3(bottomIndex(i), topIndex(j + 1), topIndex(j)));
+        ++j;
+      }
+    }
+    // the caps as fans
+    for (auto k = One<UInt_32>(); k + 1 < static_cast<UInt_32>(bottomCount); ++k)
+    {
+      mesh->facetIndices.push_back(UInt3(bottomCap, bottomCap + k, bottomCap + k + 1));
+    }
+    for (auto k = One<UInt_32>(); k + 1 < static_cast<UInt_32>(topCount); ++k)
+    {
+      mesh->facetIndices.push_back(UInt3(topCap, topCap + k, topCap + k + 1));
+    }
+
+    // each facet counterclockwise seen from outside: its normal away from a point inside the convex hull
+    auto inside = Zero<Float4>();
+    for (const auto& vertex : mesh->vertices)
+    {
+      inside += vertex;
+    }
+    inside = inside / static_cast<Float>(mesh->vertices.size());
+    for (auto& indices : mesh->facetIndices)
+    {
+      const auto& v0 = mesh->vertices[x(indices)];
+      const auto& v1 = mesh->vertices[y(indices)];
+      const auto& v2 = mesh->vertices[z(indices)];
+      const auto normal = cross3(v1 - v0, v2 - v0);
+      if (dot3(normal, (v0 + v1 + v2) / 3.0f - inside) < Zero<Float>())
+      {
+        indices = UInt3(x(indices), z(indices), y(indices));
+      }
+    }
+
+    mesh->setupMesh(false);
+    computeTexCoordsOrtho(
+      mesh->facetIndices, mesh->facets, Float4{0.5f, 0.0f, 0.0f, 0.5f}, Float4{0.0f, 0.0f, -0.5f, 0.5f},
+      mesh->texCoords
+    );
+    return mesh;
+  }
+
   std::unique_ptr<Mesh> Mesh::loadFromOffFile(
     const std::string& filename, const bool flipNormals,
     std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
@@ -658,9 +837,9 @@ namespace raytracer
     leafFacetIndices.clear();
   }
 
-  void Mesh::setupMesh()
+  void Mesh::setupMesh(const bool standardize)
   {
-    bounding = computeStandardMesh(vertices);
+    bounding = standardize ? computeStandardMesh(vertices) : computeBounding(vertices);
     if (const auto removed = removeDegenerateFacets(vertices, facetIndices))
     {
       Log.warn([removed] { return "Removed " + std::to_string(removed) + " facets without area"; });

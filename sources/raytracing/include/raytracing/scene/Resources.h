@@ -6,6 +6,7 @@
 #include "../shading/shaders/BoxFacesShader.h"
 #include "../shading/shaders/ConstShader.h"
 #include "../shading/shaders/MultiplyByConstShader.h"
+#include "../shading/shaders/TopCapShader.h"
 
 #include <functional>
 #include <map>
@@ -21,6 +22,8 @@ namespace raytracer
         typedef ConstShader<ObjectShader, FacetIntersection, Float4> ConstMaterialShader;
 
         typedef BoxFacesShader<ObjectShader, FacetIntersection, Float4> BoxFacesMaterialShader;
+
+        typedef TopCapShader<ObjectShader, FacetIntersection, Float4> TopCapMaterialShader;
 
         typedef MultiplyByConstShader<ObjectShader, FacetIntersection, Float4, ObjectShader::MaterialShader>
         MultiplyByConstMaterialShader;

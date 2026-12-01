@@ -73,6 +73,18 @@ namespace raytracer {
         std::unique_ptr<const KDTreeBalancer> balancer = nullptr
     );
 
+    // The convex loft between two convex outlines in the planes y = -1 (bottom) and y = 1 (top), their points as
+    // (x, z) in either order around the y axis: their convex hull, the side's facets from each edge of one outline to
+    // the other outline's point that lies farthest out along the edge's outward normal (so that a rectangle and a disc
+    // join by flat triangles and curved patches), and the caps as flat fans. Each outline needs 3 points or more. The
+    // mesh keeps its coordinates (unlike a loaded one, which is centered and scaled); the side's facets share their
+    // points (smooth normals), the caps have points of their own (flat normals, +y and -y).
+    static std::unique_ptr<Mesh> buildLoftMesh(
+        std::vector<Float2> bottom, std::vector<Float2> top,
+        std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser = nullptr,
+        std::unique_ptr<const KDTreeBalancer> balancer = nullptr
+    );
+
     static std::unique_ptr<Mesh> loadFromOffFile(
         const std::string &filename, bool flipNormals, std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
         std::unique_ptr<const KDTreeBalancer> balancer
@@ -110,7 +122,9 @@ namespace raytracer {
 
     void clear();
 
-    void setupMesh();
+    // The facets, normals and KD-tree of the vertices and facet indices; standardize centers and scales the vertices
+    // first (a loaded mesh's bounds), else they stay as they are
+    void setupMesh(bool standardize = true);
 
     void packLeafFacets();
   };

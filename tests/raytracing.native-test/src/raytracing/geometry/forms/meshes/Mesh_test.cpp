@@ -9,6 +9,7 @@
 #include "raytracing/geometry/partitioning/treetraverser/NaiveKDTreeTraverser.h"
 #include "raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h"
 
+#include <cmath>
 #include <fstream>
 #include <random>
 #include <utility>
@@ -617,6 +618,49 @@ namespace raytracer::test {
       Assert::AreEqual(0.0f, x(intersection.smoothedNormal), 0.001f, L"smoothed normal x", LINE_INFO());
       Assert::AreEqual(0.0f, y(intersection.smoothedNormal), 0.001f, L"smoothed normal y", LINE_INFO());
       Assert::AreEqual(1.0f, z(intersection.smoothedNormal), 0.001f, L"smoothed normal z", LINE_INFO());
+    }
+
+    TEST_METHOD(loftOfADiscAndASquareIsTheirConvexHull) {
+      // a disc of radius 0.5 below (16 corners, clockwise: the builder turns it) and a square of half size 1 above
+      std::vector<Float2> disc;
+      for (auto corner = 0; corner < 16; ++corner) {
+        const auto angle = -2.0f * Pi<Float>() * static_cast<Float>(corner) / 16.0f;
+        disc.emplace_back(0.5f * std::cos(angle), 0.5f * std::sin(angle));
+      }
+      const std::vector square{Float2(-1.0f, -1.0f), Float2(1.0f, -1.0f), Float2(1.0f, 1.0f), Float2(-1.0f, 1.0f)};
+      const auto mesh = Mesh::buildLoftMesh(
+          disc, square, std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
+          std::make_unique<BruteForceSAHKDTreeBalancer>()
+      );
+      // a side facet per edge of each, the caps' fans
+      Assert::AreEqual(ASizeT{16 + 4 + 14 + 2}, mesh->getFaceCount(), L"facets", LINE_INFO());
+      const auto bounding = mesh->getBounding();
+      Assert::AreEqual(-1.0f, y(bounding.minimum), L"kept its coordinates: the bottom", LINE_INFO());
+      Assert::AreEqual(1.0f, x(bounding.maximum), L"the square's reach", LINE_INFO());
+
+      // from above, the top cap; from the side a little above halfway, the hull between the radii 0.5 and 1 (the
+      // square's side and the disc's corner on the x axis: x = 0.75 + 0.25 y; off the axes, so that the ray doesn't
+      // lie in a split plane of the KD-tree)
+      const auto cast = [&mesh](const Float4 &origin, const Float4 &direction, FacetIntersection &hit) {
+        return mesh->findNearestIntersection(
+            RayCast{Ray{origin, direction}, cullingOrientationToMask(-1), Size2(0, 0), 100.0f}, nullptr, hit
+        );
+      };
+      FacetIntersection top{};
+      Assert::AreEqual(2.0f, cast(Float4(0.3f, 3.0f, -0.6f, 1.0f), -OneY<Float4>(), top), 1e-5f, L"the top",
+                       LINE_INFO());
+      Assert::AreEqual(1.0f, y(top.msSurfaceNormal), 1e-6f, L"flat, up", LINE_INFO());
+      FacetIntersection side{};
+      Assert::AreEqual(2.225f, cast(Float4(3.0f, 0.1f, 0.05f, 1.0f), -OneX<Float4>(), side), 1e-4f, L"the side",
+                       LINE_INFO());
+      Assert::IsTrue(x(side.msSurfaceNormal) > 0.9f, L"outward", LINE_INFO());
+      FacetIntersection bottom{};
+      Assert::AreEqual(1.0f, cast(Float4(0.1f, -2.0f, 0.1f, 1.0f), OneY<Float4>(), bottom), 1e-5f, L"the bottom",
+                       LINE_INFO());
+      Assert::AreEqual(-1.0f, y(bottom.msSurfaceNormal), 1e-6f, L"flat, down", LINE_INFO());
+      FacetIntersection beside{};
+      Assert::AreEqual(100.0f, cast(Float4(3.0f, -0.9f, 0.9f, 1.0f), -OneX<Float4>(), beside), L"outside the hull",
+                       LINE_INFO());
     }
   };
 }

@@ -60,6 +60,21 @@ namespace raytracer
         // The transmission of 8 directions, one per lane
         Float8 transmission(const Float3x8& directions) const noexcept;
 
+        // An offset's coordinates in the spot's frame: along tangentU, tangentV and the axis (x, y, z; w 0)
+        Float4 frameCoordinates(const Float4& offset) const noexcept;
+
+        // Whether a point at the coordinates along the tangents (x and y of frameCoordinates, from the emitter's or the
+        // shutter's center; z is left out) lies within the emitter's or the shutter's outline, widened by the margin
+        bool withinEmitter(const Float4& coordinates) const noexcept;
+        bool withinShutter(const Float4& coordinates, Float margin) const noexcept;
+
+        // The share of the emitter's radiance that a ray in the direction (of any length, into the shutter's opening)
+        // sees at a point of the opening (relative to the shutter's center): the honeycomb's transmission back along the
+        // ray where the ray, traced on into the hull, meets the emitter; 0 where it meets the black hull, for a ray from
+        // behind the shutter's plane, and for a point emitter (no radiance to see). The opening glows by it: a spot's
+        // emitter object (ObjectShader::setLightEmitter) is its opening, the same in every direction, times this.
+        Float openingFactor(const Float4& fromShutter, const Float4& direction) const noexcept;
+
         // The share of a point emitter's intensity along the axis that reaches a point (relative to the shutter's
         // center): the cosine to the axis times the honeycomb's transmission where the line from the emitter through
         // the point passes the shutter and the point lies in front of the shutter, 0 elsewhere

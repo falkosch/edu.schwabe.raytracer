@@ -58,6 +58,9 @@ namespace raytracer
         // shadow rays end
         Float8 shutterDistances(const Float3x8& directions) const noexcept;
 
+        // Whether the polygon holds the point of its plane at u, v (around the emitter's center, along the tangents)
+        bool contains(Float pointU, Float pointV) const noexcept;
+
         // The point of the polygon for a highlight (Karis 2013), relative to the point: the polygon's point closest to
         // where the ray from the point in the reflected direction meets the emitter's plane
         Float4 representativePoint(const Float4& reflectedDirection) const noexcept;

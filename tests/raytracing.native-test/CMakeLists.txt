@@ -7,8 +7,11 @@ set(SOURCES
         src/raytracing/common/noise/PerlinNoiseGenerator_test.cpp
         src/raytracing/common/noise/SimplexNoiseGenerator_test.cpp
         src/raytracing/geometry/forms/Box_test.cpp
+        src/raytracing/geometry/forms/CappedCone_test.cpp
+        src/raytracing/geometry/forms/Disc_test.cpp
         src/raytracing/geometry/forms/Plane_test.cpp
         src/raytracing/geometry/forms/Sphere_test.cpp
+        src/raytracing/geometry/forms/TruncatedPyramid_test.cpp
         src/raytracing/geometry/forms/meshes/Mesh_test.cpp
         src/raytracing/geometry/partitioning/Balancer_test.cpp
         src/raytracing/geometry/partitioning/Traverser_test.cpp
@@ -44,6 +47,7 @@ set(SOURCES
         src/raytracing/shading/brdf/SpecularFresnel_test.cpp
         src/raytracing/shading/brdf/VisibleNormalSampler_test.cpp
         src/raytracing/shading/shaders/BoxFacesShader_test.cpp
+        src/raytracing/shading/shaders/TopCapShader_test.cpp
         src/raytracing/shading/shaders/environment_coordinates_test.cpp
         src/raytracing/shading/shaders/NoiseGeneratorMap_test.cpp
         src/raytracing/shading/color/primaries_test.cpp

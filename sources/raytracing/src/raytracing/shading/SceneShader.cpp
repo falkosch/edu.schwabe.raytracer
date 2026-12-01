@@ -559,6 +559,37 @@ namespace raytracer
         // exceeds the stride is always picked. A stride of 0 takes every light. The weights of the plain point lights
         // come 8 lights at a time in SIMD lanes (PointLightLanes), in both passes over the lights.
         const auto& lightLanes = spectralContext.pointLights;
+        // A spot lights nothing of its own luminaire (its opening and housing): its light leaves through the opening
+        // only, and the opening's back, in the shutter's plane, faces the emitter. The index of the light whose glowing
+        // object the intersection lies on (the lights' count for none), looked up where a spot comes up first.
+        auto ownLightIndex = std::optional<ASizeT>();
+        const auto ownLight = [&]
+        {
+            if (!ownLightIndex)
+            {
+                const auto* const shader = dynamic_cast<const ObjectShader*>(intersection.object);
+                const auto* const emitted = shader ? shader->getEmittedLight() : nullptr;
+                auto index = Zero<ASizeT>();
+                while (index < lights.size() && lights[index].get() != emitted)
+                {
+                    ++index;
+                }
+                ownLightIndex = index;
+            }
+            return *ownLightIndex;
+        };
+        // the lane of the lights from firstLight that holds the intersection's own spot, as a bit
+        const auto ownSpotLane = [&](const ASizeT firstLight)
+        {
+            const auto spots = lightLanes.spotLanes(firstLight);
+            if (spots == Zero<UInt_32>())
+            {
+                return Zero<UInt_32>();
+            }
+            const auto own = ownLight();
+            const auto inBlock = own >= firstLight && own - firstLight < PointLightLanes::BlockSize;
+            return inBlock ? (One<UInt_32>() << static_cast<UInt_32>(own - firstLight)) & spots : Zero<UInt_32>();
+        };
         alignas(YMM_ALIGNMENT) Float laneWeights[PointLightLanes::BlockSize];
         auto lanesLit = Zero<UInt_32>();
         auto pickStride = Zero<Float>();
@@ -571,7 +602,8 @@ namespace raytracer
                 const auto lane = lightIndex % PointLightLanes::BlockSize;
                 if (lane == Zero<ASizeT>())
                 {
-                    lanesLit = lightLanes.pickWeights(lightIndex, intersection, adaptedVisibilityCutoff, laneWeights);
+                    lanesLit = lightLanes.pickWeights(lightIndex, intersection, adaptedVisibilityCutoff, laneWeights)
+                        & ~ownSpotLane(lightIndex);
                 }
                 if (lightLanes.isPlain(lightIndex))
                 {
@@ -637,7 +669,7 @@ namespace raytracer
                 if (lightLanes.anyPlain(lightIndex))
                 {
                     const auto incidences = lightLanes.incidence(lightIndex, intersection, adaptedVisibilityCutoff);
-                    lanesLit = incidences.lit;
+                    lanesLit = incidences.lit & ~ownSpotLane(lightIndex);
                     store(incidences.pickWeights, laneWeights);
                     store(incidences.directions, laneDirections);
                     store(incidences.distances, laneDistances);
@@ -664,12 +696,16 @@ namespace raytracer
                 );
                 continue;
             }
-            // a spot light's emitter of an area: the part of it seen through the shutter
+            // a spot light's emitter of an area: the part of it seen through the shutter (none of its own luminaire)
             if (isAreaSpot(light))
             {
+                if (ownLight() == lightIndex)
+                {
+                    continue;
+                }
                 sampleSpotLight(
                     incidentRay, adaptedVisibilityCutoff, roughness, fresnel, intersection, lightIndex, light,
-                    sphereLightSamples, shadowCache, statistics, lighting
+                    sphereLightSamples, glossyRays, shadowCache, statistics, lighting
                 );
                 continue;
             }
@@ -1079,8 +1115,8 @@ namespace raytracer
     void SceneShader::sampleSpotLight(
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
         const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT lightIndex,
-        const LightInfo& light, const ASizeT maxSamples, PerLightShadowCache::ShadowCacheType& shadowCache,
-        StatisticsCookie& statistics, LightShading& lighting
+        const LightInfo& light, const ASizeT maxSamples, const ASizeT glossyRays,
+        PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
     ) const
     {
         constexpr UInt_32 SeedOffset = 0x1000u;
@@ -1169,7 +1205,8 @@ namespace raytracer
 
         // the rays weighed by the irradiance from their points and the honeycomb's transmission along them: the lit
         // share of the irradiance. The highlight is their mean BRDF times that irradiance (light sampling, unbiased,
-        // exact shadows).
+        // exact shadows), each weighed against the glossy rays, which see the emitter through the opening, by the
+        // density of its direction: the distance squared per cosine at the emitter and visible area.
         auto lit = Zero<spectral::SpectralVector>();
         auto coupledLit = Zero<spectral::SpectralVector>();
         auto weights = Zero<Float>();
@@ -1203,11 +1240,24 @@ namespace raytracer
                 store(spot.transmission(-pointDirections), transmissions);
                 if (glossy)
                 {
-                    // the BRDF from the points' directions (without its Fresnel term and the compensation)
+                    // the BRDF from the points' directions (without its Fresnel term and the compensation), weighed
+                    // against the glossy rays
                     const auto H = normalize(pointDirections + Float3x8(convert<Float3>(V)));
                     const auto NoH = max(dot(H, convert<Float3>(N)), Zero<Float8>());
+                    const auto DG = brdf::evaluateGGX_DG(NoV, max(pointNoL, Zero<Float8>()), NoH, roughness);
+                    const auto misWeights =
+                        glossyRays > Zero<ASizeT>()
+                            ? powerHeuristic(
+                                static_cast<Float>(samples), distancesSquared / (emitterCosines * Float8(patch.area)),
+                                static_cast<Float>(glossyRays),
+                                glossyRayPdf(
+                                    intersection, NoV, pointNoL,
+                                    dot(pointDirections, convert<Float3>(intersection.surfaceNormal)), NoH, roughness
+                                )
+                            )
+                            : One<Float8>();
                     store(fresnel.angularTerms(dot(H, convert<Float3>(V))), fresnelTerms);
-                    store(brdf::evaluateGGX_DG(NoV, max(pointNoL, Zero<Float8>()), NoH, roughness), highlightWeights);
+                    store(DG * misWeights, highlightWeights);
                 }
             }
             const auto weight = irradianceWeights[lane];
@@ -1235,6 +1285,8 @@ namespace raytracer
             return;
         }
 
+        // the highlight stays even where the cutoff drops the diffuse light: the glossy rays left this light's share
+        // to it (lightPointDensity)
         if (glossy)
         {
             const auto perSample = spectral::SpectralVector(patch.area / static_cast<Float>(samples));
@@ -1279,15 +1331,15 @@ namespace raytracer
     ) const
     {
         auto sampler = LightPointSampler{
-            nullptr, intersection.vertex, spectral::Spectrum::zero(), false, std::nullopt, std::nullopt
+            nullptr, intersection.vertex, spectral::Spectrum::zero(), false, std::nullopt, std::nullopt, std::nullopt
         };
         auto lightIndex = Zero<ASizeT>();
         while (lightIndex < lights.size() && lights[lightIndex].get() != &light)
         {
             ++lightIndex;
         }
-        // a point light has no emitter that lights
-        if (lightIndex == lights.size() || !(light.isBox() || light.radius > Zero<Float>()))
+        // a point light has no emitter that lights, nor a spot's point emitter
+        if (lightIndex == lights.size() || !(light.isBox() || isAreaSpot(light) || light.radius > Zero<Float>()))
         {
             return sampler;
         }
@@ -1295,6 +1347,18 @@ namespace raytracer
         const auto& emittance = incidentRay.spectralContext->lightEmittance[lightIndex];
         // seen from inside its object, the intersection gets no highlight (its normal faces away from the viewer)
         const auto seenFromOutside = x(intersection.smoothedNdotI) < Zero<Float>();
+
+        if (isAreaSpot(light))
+        {
+            sampler.patch.emplace(light, intersection.vertex, intersection.smoothedNormal);
+            sampler.radiance = emittance;
+            // sampleSpotLight's test whether to sample the light
+            const auto& patch = *sampler.patch;
+            sampler.sampled = seenFromOutside && patch.vertexCount > Zero<ASizeT>()
+                && !(patch.projectedSolidAngle * ReciprocalPi<Float>() * spectral::spectralMax(emittance.data)
+                     < x(adaptedVisibilityCutoff));
+            return sampler;
+        }
 
         if (!light.isBox())
         {
@@ -1337,6 +1401,11 @@ namespace raytracer
             return {true, sampler.sampled ? sampler.cap->solidAnglePdf(toPoint) : Zero<Float>(), sampler.radiance};
         }
 
+        if (sampler.patch)
+        {
+            return spotPointDensity(sampler, toPoint);
+        }
+
         // the face of the point among those that emit towards the intersection: on its plane, inside its rectangle
         const auto& faces = *sampler.faces;
         const auto distanceSquared = dot3(toPoint, toPoint);
@@ -1364,6 +1433,45 @@ namespace raytracer
             return {true, distanceSquared / (cosine * faces.area), sampler.radiance};
         }
         return noLight;
+    }
+
+    SceneShader::LightPointDensity SceneShader::spotPointDensity(
+        const LightPointSampler& sampler, const Float4& toPoint
+    )
+    {
+        const auto& light = *sampler.light;
+        const auto& spot = *light.spot;
+        const auto& patch = *sampler.patch;
+        // on the opening: in the shutter's plane, inside its outline (an emitter moved away from its light isn't)
+        const auto distance = length3(toPoint);
+        const auto tolerance = 1e-3f * max(distance, One<Float>());
+        const auto onOpening = spot.frameCoordinates(sampler.vertex + toPoint - light.position);
+        if (vectorization::abs(z(onOpening)) > tolerance || !spot.withinShutter(onOpening, tolerance))
+        {
+            return {false, Zero<Float>(), spectral::Spectrum::zero()};
+        }
+
+        // through the opening on into the hull: where the ray meets the emitter's plane, the black hull unless it is
+        // the part of the emitter the shadow rays spread over
+        const auto black = LightPointDensity{true, Zero<Float>(), spectral::Spectrum::zero()};
+        const auto direction = toPoint / distance;
+        const auto cosines = -dot3v(direction, patch.normal);
+        if (!(x(cosines) > Zero<Float>()))
+        {
+            return black;
+        }
+        const auto toEmitter = dot3v(patch.origin, patch.normal) / -cosines;
+        const auto onPlane = spot.frameCoordinates(direction * toEmitter - patch.origin);
+        if (!patch.contains(x(onPlane), y(onPlane)))
+        {
+            return black;
+        }
+        const auto radiance = sampler.radiance * spot.transmission(-direction);
+        if (!sampler.sampled)
+        {
+            return {true, Zero<Float>(), radiance};
+        }
+        return {true, x(toEmitter * toEmitter / (cosines * Float4(patch.area))), radiance};
     }
 
     Float4 SceneShader::lambertDiffuseIntensity(const Float4& lightDirection, const Float4& normal)

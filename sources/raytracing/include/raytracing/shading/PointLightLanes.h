@@ -55,6 +55,10 @@ namespace raytracer
         // Whether any of the lights firstLight to firstLight + 7 is one (firstLight a multiple of BlockSize)
         bool anyPlain(ASizeT firstLight) const noexcept;
 
+        // A bit per lane of the lights firstLight to firstLight + 7 that holds a spot (firstLight a multiple of
+        // BlockSize)
+        UInt_32 spotLanes(ASizeT firstLight) const noexcept;
+
         // The incidence of the lights firstLight to firstLight + 7 (firstLight a multiple of BlockSize) at the
         // intersection, as SceneShader::pointLightIncidence tells it for one light, apart from it by rounding
         Incidence incidence(

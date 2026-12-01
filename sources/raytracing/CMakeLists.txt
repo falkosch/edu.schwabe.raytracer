@@ -36,9 +36,12 @@ set(SOURCES
         src/raytracing/geometry/SceneIntersection.cpp
         src/raytracing/geometry/TransformInfo.cpp
         src/raytracing/geometry/forms/Box.cpp
+        src/raytracing/geometry/forms/CappedCone.cpp
+        src/raytracing/geometry/forms/Disc.cpp
         src/raytracing/geometry/forms/Form.cpp
         src/raytracing/geometry/forms/Plane.cpp
         src/raytracing/geometry/forms/Sphere.cpp
+        src/raytracing/geometry/forms/TruncatedPyramid.cpp
         src/raytracing/geometry/forms/meshes/Mesh.cpp
         src/raytracing/geometry/forms/meshes/MeshGeometryNode.cpp
         src/raytracing/geometry/forms/meshes/facets.cpp
@@ -152,9 +155,12 @@ set(HEADERS
         include/raytracing/geometry/TransformInfo.h
         include/raytracing/geometry/forms/Box.h
         include/raytracing/geometry/forms/BoxTextureMapping.h
+        include/raytracing/geometry/forms/CappedCone.h
+        include/raytracing/geometry/forms/Disc.h
         include/raytracing/geometry/forms/Form.h
         include/raytracing/geometry/forms/Plane.h
         include/raytracing/geometry/forms/Sphere.h
+        include/raytracing/geometry/forms/TruncatedPyramid.h
         include/raytracing/geometry/forms/meshes/Mesh.h
         include/raytracing/geometry/forms/meshes/MeshGeometryNode.h
         include/raytracing/geometry/forms/meshes/facets.h
@@ -244,6 +250,7 @@ set(HEADERS
         include/raytracing/shading/shaders/IntersectionNormalShader.h
         include/raytracing/shading/shaders/MultiplyByConstShader.h
         include/raytracing/shading/shaders/RGBBackgroundShader.h
+        include/raytracing/shading/shaders/TopCapShader.h
         include/raytracing/shading/shaders/NoiseGeneratorMap.h
         src/stdafx.h
 )

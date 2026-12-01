@@ -149,13 +149,22 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
 
 ### Geometry (`geometry/`)
 
-- `Form` (base) -> `Sphere`, `Box`, `Plane`, `Mesh`
+- `Form` (base) -> `Sphere`, `Box`, `Plane`, `Disc`, `CappedCone`, `TruncatedPyramid`, `Mesh`. The disc (radius 1 in
+  y = 0, both sides: the face the ray comes from, a back face where front faces are culled), the capped cone (radii at
+  y = -1 and 1) and the truncated pyramid (rectangles of half sizes at y = -1 and 1, a convex polyhedron of 6 planes)
+  have closed-form tests as free functions (`discIntersection`, `cappedConeIntersection`: its 4 candidates, the side's
+  roots and the caps, in `Float4` lanes; `convexPolyhedronIntersection`: up to 8 planes in `Float8` lanes, Haines
+  1991) and costs measured by the benchmarks (6.9, 53 and 19.7 cycles per test; the sphere's 17.8); they make spot
+  lights' openings and housings
 - `Mesh` loads `.off` files, builds per-mesh KD-tree, stores vertices/facets/normals/texcoords. Its leaf loops read
   the plane normals in `leafGeometry` order, component-wise in blocks of 8 (primitives' `FacetLanes`,
   `FacetNormalsBlock`), and test a block at once with `intersectionsHavel` (`nearestIntersectionHavel`'s steps
   lane-wise). Its dot products are explicit FMA chains, so results can differ from the single-facet test in the last
   bits. `buildCubeMesh`, `buildPlaneMesh` and `buildTriangleMesh` take a traverser and a balancer like
-  `loadFromOffFile`; without them the mesh has no KD-tree and tests every facet (also after `setTreeBalancer`)
+  `loadFromOffFile`; without them the mesh has no KD-tree and tests every facet (also after `setTreeBalancer`).
+  `buildLoftMesh` is the convex hull of two convex outlines at y = -1 and 1 (each edge with the other outline's point
+  farthest out along its normal, the edges merged by their normals' angles; caps as flat fans), kept in its
+  coordinates: a spot's housing between a disc and a rectangle
 - `FacetIntersection` -- model-space intersection data (position, geometric normal, tex coords)
 - `SceneIntersection` -- world-space data (smoothed normal, reflection direction, parent object ref)
 
@@ -221,15 +230,22 @@ Traversers (template on intersection type):
       the box lights' faces: a tiny emitter otherwise lit up to ten times too bright, in rounding noise).
       It lights by the part's exact form factor times the lit fraction of the rays (ratio estimator, with the
       honeycomb's transmission along each), which end at the shutter: inside the hull the light's way is known.
-      Rough surfaces get the highlight from the same rays, or from a representative point without samples. The beam's
-      soft edge comes from the sizes alone. A point emitter (no area) lights a hard-edged cone, its intensity along
-      the axis times the cosine to it (`pointEmitterFactor`), in the point lights' lanes. Spots have no emitter yet:
-      mirrors and glossy rays don't see them (`.backlog/illumination-light-types.md`)
+      Rough surfaces get the highlight from the same rays, weighed against the glossy rays (multiple importance
+      sampling), or from a representative point without samples. The beam's soft edge comes from the sizes alone. A
+      point emitter (no area) lights a hard-edged cone, its intensity along the axis times the cosine to it
+      (`pointEmitterFactor`), in the point lights' lanes. The spot's emitter object is its opening (a disc, or a flat
+      box's top face) or its housing (a capped cone, a truncated pyramid or a loft mesh from the emitter's outline to
+      the shutter's), glowing from its top cap (`TopCapShader`): its radiance depends on the direction, the emitter's
+      where the ray traced on into the hull meets it, black elsewhere and from behind, times the honeycomb's
+      transmission (`SpotLightGeometry::openingFactor`, applied in `Raytracer::trace`; `lightPointDensity` takes the
+      same on the part of the emitter the shadow rays spread over). A spot lights nothing of its own luminaire (the
+      opening's back faces the emitter): `sampleLighting` skips it there, the lanes' own spot by its lane
 
   Point and sphere lights fall off as the inverse square of the distance (their emittance is an intensity). The light's
   emissive object (`setLightEmitter`, which takes the light; only where it emits, `ObjectShader::emitsAt`: a box light's
-  emitter emits from the light's emitting faces, `BoxFacesShader`) shows in mirrors; the glossy rays of rough surfaces
-  see it weighed against the shadow rays (multiple importance sampling), and skip it without shadow rays. Only these
+  emitter emits from the light's emitting faces, `BoxFacesShader`, a spot's from its opening) shows in mirrors; the
+  glossy rays of rough surfaces see it weighed against the shadow rays (multiple importance sampling), and skip it
+  without shadow rays. Only these
   `LightInfo`s light the scene by light sampling: the emittance of any other object (meshes, emissive textures, boxes
   without a box light) makes it glow where it is seen, and it lights other surfaces only through their diffuse rays
   (`diffuseSamples`) and reflections
@@ -246,7 +262,8 @@ Traversers (template on intersection type):
   transmissive material, for transmitted rays (`traceTransmission`) and shadow rays (`transmitShadowRay`)
 - Concrete shaders: `ConstShader`, `HDRImageShader`, `EnvironmentShader`, `IntersectionNormalShader`,
   `MultiplyByConstShader`, `ConcatenatingShader`, `NoiseGeneratorMap<Octaves>`, `BoxFacesShader` (one value on a
-  box's faces of a mask, another elsewhere)
+  box's faces of a mask, another elsewhere), `TopCapShader` (one value where the model-space normal points along +y,
+  a form's top cap, another elsewhere)
 - `EnvironmentShader` maps the ray direction into its image by an `EnvironmentProjection`
   (`environment_coordinates.h`; the image center faces the start camera's view direction -z; latitude-longitude maps
   sample with `TextureWrap::ClampV`, the disc projections with `Clamp`). The projections of `data/textures`:

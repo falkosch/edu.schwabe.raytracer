@@ -480,6 +480,37 @@ namespace raytracer
         return Float8(height) / max(-dot(directions, convert<Float3>(normal)), Float8(Tiny));
     }
 
+    bool SpotLightPatch::contains(const Float pointU, const Float pointV) const noexcept
+    {
+        // the edges from each corner to the next, the lanes beyond them zeros
+        alignas(YMM_ALIGNMENT) Float startsU[MaxVertices];
+        alignas(YMM_ALIGNMENT) Float startsV[MaxVertices];
+        alignas(YMM_ALIGNMENT) Float edgesU[MaxVertices];
+        alignas(YMM_ALIGNMENT) Float edgesV[MaxVertices];
+        const auto laneCount = (vertexCount + Float8::SIZE - One<ASizeT>()) / Float8::SIZE * Float8::SIZE;
+        for (auto i = Zero<ASizeT>(); i < laneCount; ++i)
+        {
+            const auto corner = i < vertexCount;
+            const auto next = corner ? (i + One<ASizeT>()) % vertexCount : i;
+            startsU[i] = corner ? u[i] : Zero<Float>();
+            startsV[i] = corner ? v[i] : Zero<Float>();
+            edgesU[i] = corner ? u[next] - u[i] : Zero<Float>();
+            edgesV[i] = corner ? v[next] - v[i] : Zero<Float>();
+        }
+
+        // inside: on the same side of every edge (whichever way the polygon runs), 8 edges at a time
+        auto highest = Zero<Float8>();
+        auto lowest = Zero<Float8>();
+        for (auto first = Zero<ASizeT>(); first < laneCount; first += Float8::SIZE)
+        {
+            const auto sides = Float8(edgesU + first) * (Float8(pointV) - Float8(startsV + first))
+                - Float8(edgesV + first) * (Float8(pointU) - Float8(startsU + first));
+            highest = max(highest, sides);
+            lowest = min(lowest, sides);
+        }
+        return vertexCount >= 3 && !(max(highest) > Zero<Float>() && min(lowest) < Zero<Float>());
+    }
+
     Float4 SpotLightPatch::representativePoint(const Float4& reflectedDirection) const noexcept
     {
         assert(vertexCount >= 3);
@@ -502,17 +533,7 @@ namespace raytracer
         const auto pointU = dot3(offset, tangentU);
         const auto pointV = dot3(offset, tangentV);
 
-        // inside the polygon: on the same side of all edges
-        auto inFront = false;
-        auto behind = false;
-        for (auto i = Zero<ASizeT>(); i < vertexCount; ++i)
-        {
-            const auto next = (i + One<ASizeT>()) % vertexCount;
-            const auto side = (u[next] - u[i]) * (pointV - v[i]) - (v[next] - v[i]) * (pointU - u[i]);
-            inFront = inFront || side > Zero<Float>();
-            behind = behind || side < Zero<Float>();
-        }
-        if (!(inFront && behind))
+        if (contains(pointU, pointV))
         {
             return at(pointU, pointV);
         }

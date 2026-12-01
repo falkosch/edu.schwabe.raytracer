@@ -1027,7 +1027,7 @@ namespace raytracer
 
         // a glossy reflection gets an area light by its highlight: the light's emissive object would add it twice,
         // unless the reflection weighs it against the highlight's shadow rays. Where the emitter doesn't emit (a box
-        // light's faces that don't), it is a surface like any other.
+        // light's faces that don't, a spot's housing around its opening), it is a surface like any other.
         if (raytrace.glossy && objectShader.isLightEmitter() && objectShader.emitsAt(brdf.intersection))
         {
             if (raytrace.weighsEmitters)
@@ -1037,6 +1037,14 @@ namespace raytracer
             return {brdf.viewDistance, spectral::Spectrum::zero()};
         }
         brdf.surface = objectShader.shade(brdf.intersection, *raytrace.spectralContext);
+        // a spot light's opening glows by the direction: the emitter where the ray, traced on into the hull, meets it
+        if (const auto* const emittedLight = objectShader.getEmittedLight(); emittedLight && emittedLight->isSpot())
+        {
+            brdf.surface.emittance = brdf.surface.emittance
+                * emittedLight->spot->openingFactor(
+                    brdf.intersection.vertex - emittedLight->position, raytrace.rayCast.ray.direction
+                );
+        }
 
         // Whitted raytracing part, reflection and transmission
         const auto transmittedDirection = refract(

@@ -115,5 +115,60 @@ namespace raytracer::test {
                          L"lane", LINE_INFO());
       }
     }
+
+    TEST_METHOD(frameCoordinatesRunAlongTheTangentsAndTheAxis) {
+      const auto spot = pointSpot();
+      const auto coordinates = spot.frameCoordinates(Float4(0.3f, -2.0f, 0.4f, 1.0f));
+      Assert::AreEqual(0.3f, x(coordinates), 1e-6f, L"along u (x)", LINE_INFO());
+      Assert::AreEqual(0.4f, y(coordinates), 1e-6f, L"along v (z)", LINE_INFO());
+      Assert::AreEqual(2.0f, z(coordinates), 1e-6f, L"along the axis (down)", LINE_INFO());
+      Assert::AreEqual(0.0f, w(coordinates), L"w", LINE_INFO());
+    }
+
+    TEST_METHOD(outlinesHoldTheirPoints) {
+      auto spot = pointSpot();
+      Assert::IsTrue(spot.withinShutter(Float4(0.3f, 0.39f, 7.0f, 0.0f), 0.0f), L"inside the disc", LINE_INFO());
+      Assert::IsFalse(spot.withinShutter(Float4(0.3f, 0.41f, 0.0f, 0.0f), 0.0f), L"outside it", LINE_INFO());
+      Assert::IsTrue(spot.withinShutter(Float4(0.3f, 0.41f, 0.0f, 0.0f), 0.02f), L"within the margin", LINE_INFO());
+      spot.shutterShape = SpotShape::Rectangle;
+      spot.shutterHalfSize = Float4(0.5f, 0.25f, 0.0f, 0.0f);
+      Assert::IsTrue(spot.withinShutter(Float4(-0.45f, 0.24f, 0.0f, 0.0f), 0.0f), L"inside the rectangle", LINE_INFO());
+      Assert::IsFalse(spot.withinShutter(Float4(0.1f, -0.26f, 0.0f, 0.0f), 0.0f), L"beyond v", LINE_INFO());
+      spot.emitterHalfSize = Float4(0.2f, 0.2f, 0.0f, 0.0f);
+      Assert::IsTrue(spot.withinEmitter(Float4(0.1f, 0.1f, 0.0f, 0.0f)), L"inside the emitter's disc", LINE_INFO());
+      Assert::IsFalse(spot.withinEmitter(Float4(0.2f, 0.1f, 0.0f, 0.0f)), L"outside it", LINE_INFO());
+    }
+
+    TEST_METHOD(theOpeningShowsTheEmitterBehindIt) {
+      // a disc emitter of radius 0.2 1 above the shutter, the spot aimed down: rays up into the opening
+      auto spot = pointSpot();
+      spot.emitterHalfSize = Float4(0.2f, 0.2f, 0.0f, 0.0f);
+      const auto atCenter = [&spot](const Float4 &direction) {
+        return spot.openingFactor(Zero<Float4>(), direction);
+      };
+      Assert::AreEqual(1.0f, atCenter(OneY<Float4>()), 1e-6f, L"along the axis", LINE_INFO());
+      Assert::AreEqual(1.0f, atCenter(normalize3(Float4(0.15f, 1.0f, 0.0f, 0.0f))), 1e-6f, L"the emitter's side",
+                       LINE_INFO());
+      Assert::AreEqual(0.0f, atCenter(normalize3(Float4(0.25f, 1.0f, 0.0f, 0.0f))), 1e-6f, L"the black hull",
+                       LINE_INFO());
+      Assert::AreEqual(0.0f, atCenter(-OneY<Float4>()), 1e-6f, L"from behind the shutter", LINE_INFO());
+      // from the opening's rim, the direction towards the emitter's center
+      Assert::AreEqual(1.0f, spot.openingFactor(Float4(0.4f, 0.0f, 0.0f, 0.0f), Float4(-0.4f, 1.0f, 0.0f, 0.0f)), 1e-6f,
+                       L"a direction of any length", LINE_INFO());
+
+      spot.honeycombSlope = 2.0f;
+      Assert::AreEqual(spot.transmission(normalize3(Float4(-0.15f, -1.0f, 0.0f, 0.0f))),
+                       atCenter(normalize3(Float4(0.15f, 1.0f, 0.0f, 0.0f))), 1e-6f, L"the honeycomb's transmission",
+                       LINE_INFO());
+
+      spot.emitterShape = SpotShape::Rectangle;
+      spot.emitterHalfSize = Float4(0.2f, 0.1f, 0.0f, 0.0f);
+      spot.honeycombSlope = 0.0f;
+      Assert::AreEqual(1.0f, atCenter(Float4(0.15f, 1.0f, 0.05f, 0.0f)), 1e-6f, L"inside the rectangle", LINE_INFO());
+      Assert::AreEqual(0.0f, atCenter(Float4(0.15f, 1.0f, 0.15f, 0.0f)), 1e-6f, L"beyond v", LINE_INFO());
+
+      Assert::AreEqual(0.0f, pointSpot().openingFactor(Zero<Float4>(), OneY<Float4>()), L"a point emitter: no radiance",
+                       LINE_INFO());
+    }
   };
 }
