@@ -80,8 +80,8 @@ Done in single precision (2026-11-30): `v_f32_3x8` (eight `v_f32_3` in three `v_
   operators that `v_f32_3x8` leaves out, and no scale per lane (its soa and aos vector types are the same type, so
   the overloads would be ambiguous in meaning). Align the two once a caller of `v_f32_4x4` shows which way.
 - **Masks:** the SoA types have no comparisons or `select` yet; the samples' code compares the soa vectors it gets
-  from `dot`. Lane-wise `select(mask, a, b)` on the types would serve the refraction in lanes
-  (`simd-scalar-hot-paths.md`, `traceRoughTransmission`).
+  from `dot`. Lane-wise `select(mask, a, b)` on the types would shorten `v_f32_3x8`'s `refractEta`, which selects
+  per soa vector (`DONE/simd-scalar-hot-paths.md`, `traceRoughTransmission`).
 - **`conversions/complex.h`** still has `v_f32_4x4.h` commented out.
 
 ## Key files

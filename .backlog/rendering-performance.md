@@ -87,7 +87,7 @@ time, counters, CPU load with `--pass-load`, render result of the three scenes).
 
 - `DONE/rendering-image-tiles.md`: the scheduling, `PassLoad` and `--pass-load`, the method for comparing builds
   (medians of alternating runs in one batch)
-- `simd-scalar-hot-paths.md`, `DONE/simd-scalar-hot-paths.md`: scalar chains in the shading and the denoiser, with
+- `DONE/simd-scalar-hot-paths.md`, `simd-scalar-style-cleanups.md`: scalar chains in the shading and the denoiser, with
   the lesson of `sampleGGXNormal` (rewriting a dependent chain gains little, lanes of independent work do) and the
   measurements of the samples in lanes
 - `DONE/rendering-distribution-noise.md`: the noise measurements for sampling changes

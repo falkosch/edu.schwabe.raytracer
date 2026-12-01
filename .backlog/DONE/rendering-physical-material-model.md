@@ -413,7 +413,7 @@ Near-physical and documented, not part of this item:
 - Whitted renders may change where a fix changes the model (see Motivation). Images stay deterministic.
 - One commit per point, each with renders of all test scenes before and after (Whitted and default), and the
   change explained.
-- New code follows `simd-scalar-hot-paths.md`: vector operations, no scalar fallbacks.
+- New code follows `DONE/simd-scalar-hot-paths.md`: vector operations, no scalar fallbacks.
 
 ## Related backlog items
 
