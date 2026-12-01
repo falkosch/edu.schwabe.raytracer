@@ -201,7 +201,9 @@ Traversers (template on intersection type):
     - a box light (`LightInfo::halfExtents`, `orientation`, `emittingFaces`; a zero extent gives a rectangle) to the
       area of its emitting faces that the hit sees, clipped at its horizon (`BoxLightFaces`: the box's corners, the
       polygons' triangles and the form factor's edges 8 at a time in lanes, the edges' angles by the library's vector
-      `atan2`). Their radiance lights
+      `atan2`; the triangles and edges in the faces' own coordinates, so that they stay precise for faces far away for
+      their size, and a face less than a hundredth of its distance across by its far field, its area at its centroid,
+      where Lambert's terms would cancel into rounding). Their radiance lights
       by the exact form factor (Lambert's polygon formula) times the lit fraction of the rays, each weighed by its
       irradiance (ratio estimator, Heitz et al. 2018); rough surfaces get the highlight from the same rays (light
       sampling), or from a representative point per face without samples (Karis 2013)

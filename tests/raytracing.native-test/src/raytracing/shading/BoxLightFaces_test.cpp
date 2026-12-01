@@ -124,6 +124,42 @@ namespace raytracer::test {
       assertRelative(Pi<Float>(), huge.projectedSolidAngle, 1e-3, L"a huge light covers the hemisphere: pi");
     }
 
+    TEST_METHOD(tinyFacesLightAsTheirFarField) {
+      // squares from a hundredth to a millionth of their distance across, seen from a point whose normal leans: their
+      // area times the cosines per squared distance, in double, without rounding noise
+      const auto point = Float4(0.3f, 0.0f, 0.1f, 1.0f);
+      const auto normal = normalize3(Float4(0.5f, 1.0f, 0.2f, 0.0f));
+      for (const auto halfSize : {0.01f, 1e-3f, 1e-4f, 1e-6f}) {
+        const auto light = rectangle(Float4(0.0f, 2.0f, 0.0f, 1.0f), halfSize, 0.7f * halfSize);
+        const auto faces = BoxLightFaces(light, point, normal);
+        const auto toCenter = toVector(light.position - point);
+        const auto distanceSquared = dot(toCenter, toCenter);
+        const auto distance = std::sqrt(distanceSquared);
+        const auto area = 4.0 * static_cast<double>(halfSize) * static_cast<double>(0.7f * halfSize);
+        const auto expected = area * dot(toCenter, toVector(normal)) / distance * (toCenter[1] / distance)
+            / distanceSquared;
+        Assert::AreEqual(expected, static_cast<double>(faces.projectedSolidAngle), 1e-3 * expected, L"the far field",
+                         LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(farFieldAndContourIntegralMeet) {
+      // just below and just above the size where the far field takes over (a hundredth of the distance across the
+      // half diagonal): the irradiance per area hardly differs
+      const auto point = Float4(0.3f, 0.0f, 0.1f, 1.0f);
+      const auto normal = normalize3(Float4(0.5f, 1.0f, 0.2f, 0.0f));
+      const auto center = Float4(0.0f, 2.0f, 0.0f, 1.0f);
+      const auto distance = static_cast<double>(length3(center - point));
+      const auto perArea = [&](const double reach) {
+        const auto halfSize = static_cast<Float>(reach * distance / std::sqrt(2.0));
+        const auto faces = BoxLightFaces(rectangle(center, halfSize, halfSize), point, normal);
+        return static_cast<double>(faces.projectedSolidAngle) / static_cast<double>(faces.area);
+      };
+      const auto below = perArea(0.0099);
+      const auto above = perArea(0.0101);
+      Assert::AreEqual(below, above, 1e-3 * below, L"continuous", LINE_INFO());
+    }
+
     TEST_METHOD(horizonClipsTheLight) {
       // the horizon x = -0.1 y crosses the light at y = 1
       const auto light = rectangle(Float4(0.3f, 1.0f, 0.2f, 1.0f), 0.5f, 0.4f);

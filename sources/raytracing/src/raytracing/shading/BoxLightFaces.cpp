@@ -7,16 +7,31 @@ namespace raytracer
 {
     namespace
     {
+        // A face's clipped polygon in the face's own coordinates: along its tangents U and V, from -1 to 1 between
+        // its sides
+        struct LocalPolygon
+        {
+            Float x[BoxLightFaces::MaxVertices];
+            Float y[BoxLightFaces::MaxVertices];
+        };
+
+        // the corners center - U - V, center + U - V, center + U + V, center - U + V in the face's own coordinates
+        constexpr Float CornerX[4] = {-1.0f, 1.0f, 1.0f, -1.0f};
+        constexpr Float CornerY[4] = {-1.0f, -1.0f, 1.0f, 1.0f};
+
         // Sutherland-Hodgman: the part of the quadrilateral above the plane through the origin, from the corners'
-        // heights over it. A convex polygon crosses the plane twice at most; the guard only keeps rounding from
-        // writing past the end.
+        // heights over it, also in the face's own coordinates (local). A convex polygon crosses the plane twice at
+        // most; the guard only keeps rounding from writing past the end.
         ASizeT clipAtHorizon(
-            const Float4 (&corners)[4], const Float (&heights)[4], Float4 (&clipped)[BoxLightFaces::MaxVertices]
+            const Float4 (&corners)[4], const Float (&heights)[4], Float4 (&clipped)[BoxLightFaces::MaxVertices],
+            LocalPolygon& local
         ) noexcept
         {
             auto count = Zero<ASizeT>();
             auto previous = corners[3];
             auto previousHeight = heights[3];
+            auto previousX = CornerX[3];
+            auto previousY = CornerY[3];
             for (auto i = Zero<ASizeT>(); i < 4; ++i)
             {
                 const auto& corner = corners[i];
@@ -24,17 +39,30 @@ namespace raytracer
                 if ((height >= Zero<Float>()) != (previousHeight >= Zero<Float>())
                     && count < BoxLightFaces::MaxVertices)
                 {
-                    clipped[count++] = previous + (corner - previous) * (previousHeight / (previousHeight - height));
+                    const auto t = previousHeight / (previousHeight - height);
+                    clipped[count] = previous + (corner - previous) * t;
+                    local.x[count] = previousX + (CornerX[i] - previousX) * t;
+                    local.y[count] = previousY + (CornerY[i] - previousY) * t;
+                    ++count;
                 }
                 if (height >= Zero<Float>() && count < BoxLightFaces::MaxVertices)
                 {
-                    clipped[count++] = corner;
+                    clipped[count] = corner;
+                    local.x[count] = CornerX[i];
+                    local.y[count] = CornerY[i];
+                    ++count;
                 }
                 previous = corner;
                 previousHeight = height;
+                previousX = CornerX[i];
+                previousY = CornerY[i];
             }
             return count;
         }
+
+        // A face whose corners reach less than this share of its center's distance lights by the far field (its area at
+        // its polygon's centroid): an error below 1e-4, where Lambert's formula would lose more to rounding
+        constexpr Float FarFieldReach = 1e-2f;
 
         // the corners of a box, one per lane: lane i lies on the positive side of the axis a where its bit a is set
         constexpr ASizeT BoxCorners = Float3x8::SIZE_SOA;
@@ -162,7 +190,8 @@ namespace raytracer
         store(corners, boxCorners);
         store(dot(corners, normal3), cornerHeights);
 
-        // the faces' rectangles clipped at the horizon
+        // the faces' rectangles clipped at the horizon, also in their own coordinates
+        LocalPolygon locals[MaxFaces];
         const auto candidates = faceCount;
         faceCount = Zero<ASizeT>();
         for (auto candidate = Zero<ASizeT>(); candidate < candidates; ++candidate)
@@ -189,7 +218,7 @@ namespace raytracer
                 faceCorners[i] = convert<Float4>(boxCorners[cornerLanes[i]]);
                 faceHeights[i] = cornerHeights[cornerLanes[i]];
             }
-            face.vertexCount = clipAtHorizon(faceCorners, faceHeights, face.vertices);
+            face.vertexCount = clipAtHorizon(faceCorners, faceHeights, face.vertices, locals[faceCount]);
             if (face.vertexCount >= 3)
             {
                 ++faceCount;
@@ -200,58 +229,108 @@ namespace raytracer
             return;
         }
 
-        // the polygons' triangles (vertices[0], vertices[i + 1], vertices[i + 2]) and edges (from the vertex before
-        // to each vertex), those of all faces side by side; the lanes beyond them hold zero vectors
-        Float3 triangleOrigins[MaxTriangleLanes];
-        Float3 triangleFirsts[MaxTriangleLanes];
-        Float3 triangleSeconds[MaxTriangleLanes];
-        Float3 edgeStarts[MaxEdgeLanes];
-        Float3 edgeEnds[MaxEdgeLanes];
+        // the polygons' triangles (0, i + 1, i + 2) and edges (from the corner before to each corner) in the faces' own
+        // coordinates, with each face's scale |U| |V| (the triangles' areas) and the products its edges' terms take,
+        // those of all faces side by side; the lanes beyond them hold zeros
+        alignas(YMM_ALIGNMENT) Float firstsX[MaxTriangleLanes]{};
+        alignas(YMM_ALIGNMENT) Float firstsY[MaxTriangleLanes]{};
+        alignas(YMM_ALIGNMENT) Float secondsX[MaxTriangleLanes]{};
+        alignas(YMM_ALIGNMENT) Float secondsY[MaxTriangleLanes]{};
+        alignas(YMM_ALIGNMENT) Float thirdsX[MaxTriangleLanes]{};
+        alignas(YMM_ALIGNMENT) Float thirdsY[MaxTriangleLanes]{};
+        alignas(YMM_ALIGNMENT) Float triangleScales[MaxTriangleLanes]{};
+        alignas(YMM_ALIGNMENT) Float startsX[MaxEdgeLanes]{};
+        alignas(YMM_ALIGNMENT) Float startsY[MaxEdgeLanes]{};
+        alignas(YMM_ALIGNMENT) Float endsX[MaxEdgeLanes]{};
+        alignas(YMM_ALIGNMENT) Float endsY[MaxEdgeLanes]{};
+        alignas(YMM_ALIGNMENT) Float centerDotCenters[MaxEdgeLanes]{};
+        alignas(YMM_ALIGNMENT) Float centerDotUs[MaxEdgeLanes]{};
+        alignas(YMM_ALIGNMENT) Float centerDotVs[MaxEdgeLanes]{};
+        alignas(YMM_ALIGNMENT) Float uDotUs[MaxEdgeLanes]{};
+        alignas(YMM_ALIGNMENT) Float vDotVs[MaxEdgeLanes]{};
+        Float3 centerCrossUs[MaxEdgeLanes];
+        Float3 centerCrossVs[MaxEdgeLanes];
+        Float3 planeNormals[MaxEdgeLanes];
         auto triangles = Zero<ASizeT>();
         auto edges = Zero<ASizeT>();
         for (auto f = Zero<ASizeT>(); f < faceCount; ++f)
         {
             const auto& face = faces[f];
+            const auto& local = locals[f];
+            const auto scale = length3(face.tangentU) * length3(face.tangentV);
             for (auto i = Zero<ASizeT>(); i + Two<ASizeT>() < face.vertexCount; ++i, ++triangles)
             {
-                triangleOrigins[triangles] = convert<Float3>(face.vertices[0]);
-                triangleFirsts[triangles] = convert<Float3>(face.vertices[i + One<ASizeT>()]);
-                triangleSeconds[triangles] = convert<Float3>(face.vertices[i + Two<ASizeT>()]);
+                firstsX[triangles] = local.x[0];
+                firstsY[triangles] = local.y[0];
+                secondsX[triangles] = local.x[i + One<ASizeT>()];
+                secondsY[triangles] = local.y[i + One<ASizeT>()];
+                thirdsX[triangles] = local.x[i + Two<ASizeT>()];
+                thirdsY[triangles] = local.y[i + Two<ASizeT>()];
+                triangleScales[triangles] = scale;
             }
-            auto previous = convert<Float3>(face.vertices[face.vertexCount - One<ASizeT>()]);
+            const auto centerCrossU = convert<Float3>(cross3(face.center, face.tangentU));
+            const auto centerCrossV = convert<Float3>(cross3(face.center, face.tangentV));
+            const auto planeNormal = convert<Float3>(cross3(face.tangentU, face.tangentV));
+            const auto centerDotCenter = dot3(face.center, face.center);
+            const auto centerDotU = dot3(face.center, face.tangentU);
+            const auto centerDotV = dot3(face.center, face.tangentV);
+            const auto uDotU = dot3(face.tangentU, face.tangentU);
+            const auto vDotV = dot3(face.tangentV, face.tangentV);
+            auto previous = face.vertexCount - One<ASizeT>();
             for (auto i = Zero<ASizeT>(); i < face.vertexCount; ++i, ++edges)
             {
-                edgeStarts[edges] = previous;
-                previous = convert<Float3>(face.vertices[i]);
-                edgeEnds[edges] = previous;
+                startsX[edges] = local.x[previous];
+                startsY[edges] = local.y[previous];
+                endsX[edges] = local.x[i];
+                endsY[edges] = local.y[i];
+                centerCrossUs[edges] = centerCrossU;
+                centerCrossVs[edges] = centerCrossV;
+                planeNormals[edges] = planeNormal;
+                centerDotCenters[edges] = centerDotCenter;
+                centerDotUs[edges] = centerDotU;
+                centerDotVs[edges] = centerDotV;
+                uDotUs[edges] = uDotU;
+                vDotVs[edges] = vDotV;
+                previous = i;
             }
         }
 
-        // the triangles' areas, 8 at a time
+        // the triangles' areas from their own coordinates, 8 at a time
         alignas(YMM_ALIGNMENT) Float areas[MaxTriangleLanes];
         for (auto first = Zero<ASizeT>(); first < triangles; first += Float3x8::SIZE_SOA)
         {
-            const auto origins = Float3x8(triangleOrigins + first);
-            store(
-                Float8(Half<Float>())
-                    * length(cross(Float3x8(triangleFirsts + first) - origins, Float3x8(triangleSeconds + first) - origins)),
-                areas + first
-            );
+            const auto x0 = Float8(firstsX + first);
+            const auto y0 = Float8(firstsY + first);
+            const auto doubled = (Float8(secondsX + first) - x0) * (Float8(thirdsY + first) - y0)
+                - (Float8(secondsY + first) - y0) * (Float8(thirdsX + first) - x0);
+            store(Float8(Half<Float>()) * vectorization::abs(doubled) * Float8(triangleScales + first), areas + first);
         }
         // The projected solid angle of a convex polygon above the horizon of the normal, seen from the origin
         // (Lambert's contour integral): half the sum over the edges of the angle they span times the cosine between the
         // normal and the normal of the plane through the edge and the origin. The edges' terms 8 at a time: the cross
         // product of an edge's ends is that plane's normal times the sine of the angle and the ends' lengths, their dot
         // product the cosine times the lengths. atan2 of both stays accurate for the short edges of a distant light,
-        // acos doesn't.
+        // acos doesn't. Both products of the ends c + a and c + b (c the face's center, a and b along its tangents U
+        // and V) come from the edge in the face's own coordinates, so that they don't cancel for a face far away for its
+        // size, as the products of its corners relative to the origin would: (c + a) x (c + b) = (b - a)_x c x U +
+        // (b - a)_y c x V + (a_x b_y - a_y b_x) U x V, and (c + a) . (c + b) = c . c + (a + b)_x c . U + (a + b)_y c . V
+        // + a_x b_x U . U + a_y b_y V . V (U and V orthogonal).
         alignas(YMM_ALIGNMENT) Float edgeTerms[MaxEdgeLanes];
         for (auto first = Zero<ASizeT>(); first < edges; first += Float3x8::SIZE_SOA)
         {
-            const auto starts = Float3x8(edgeStarts + first);
-            const auto ends = Float3x8(edgeEnds + first);
-            const auto edgeNormals = cross(starts, ends);
+            const auto aX = Float8(startsX + first);
+            const auto aY = Float8(startsY + first);
+            const auto bX = Float8(endsX + first);
+            const auto bY = Float8(endsY + first);
+            const auto edgeNormals = multiplyAdd(
+                Float3x8(centerCrossUs + first), bX - aX,
+                multiplyAdd(Float3x8(centerCrossVs + first), bY - aY, Float3x8(planeNormals + first) * (aX * bY - aY * bX))
+            );
+            const auto cosines = Float8(centerDotCenters + first) + (aX + bX) * Float8(centerDotUs + first)
+                + (aY + bY) * Float8(centerDotVs + first) + aX * bX * Float8(uDotUs + first)
+                + aY * bY * Float8(vDotVs + first);
             const auto sines = length(edgeNormals);
-            const auto angles = vectorization::atan2(dot(starts, ends), sines);
+            const auto angles = vectorization::atan2(cosines, sines);
             store(
                 select(sines > Zero<Float8>(), angles * dot(edgeNormals, normal3) / sines, Zero<Float8>()),
                 edgeTerms + first
@@ -266,11 +345,16 @@ namespace raytracer
         for (auto f = Zero<ASizeT>(); f < clipped; ++f)
         {
             auto& face = faces[f];
+            const auto& local = locals[f];
             face.area = Zero<Float>();
+            auto centroidX = Zero<Float>();
+            auto centroidY = Zero<Float>();
             for (auto i = Zero<ASizeT>(); i + Two<ASizeT>() < face.vertexCount; ++i, ++triangle)
             {
                 face.triangleAreas[i] = areas[triangle];
                 face.area += areas[triangle];
+                centroidX += areas[triangle] * (local.x[0] + local.x[i + One<ASizeT>()] + local.x[i + Two<ASizeT>()]);
+                centroidY += areas[triangle] * (local.y[0] + local.y[i + One<ASizeT>()] + local.y[i + Two<ASizeT>()]);
             }
             auto sum = Zero<Float>();
             for (auto i = Zero<ASizeT>(); i < face.vertexCount; ++i, ++edge)
@@ -281,6 +365,22 @@ namespace raytracer
             if (!(face.area > Zero<Float>()))
             {
                 continue;
+            }
+
+            // a face small for its distance lights by the far field: Lambert's terms cancel to first order around it,
+            // which rounding would dominate
+            const auto centerDistanceSquared = dot3(face.center, face.center);
+            if (dot3(face.tangentU, face.tangentU) + dot3(face.tangentV, face.tangentV)
+                < sqr(FarFieldReach) * centerDistanceSquared)
+            {
+                const auto perThirdArea = One<Float>() / (Float{3.0f} * face.area);
+                const auto toCentroid =
+                    face.center + face.tangentU * (centroidX * perThirdArea) + face.tangentV * (centroidY * perThirdArea);
+                const auto distanceSquared = dot3(toCentroid, toCentroid);
+                const auto distance = vectorization::sqrt(distanceSquared);
+                const auto cosine = max(dot3(toCentroid, normal) / distance, Zero<Float>());
+                const auto faceCosine = max(-dot3(toCentroid, face.normal) / distance, Zero<Float>());
+                face.projectedSolidAngle = face.area * cosine * faceCosine / distanceSquared;
             }
 
             // where the face's triangles lie in the total area

@@ -10,9 +10,11 @@ namespace raytracer
 
     // The emitting faces of a box light (LightInfo::halfExtents) that a point sees, clipped at the point's horizon:
     // convex polygons relative to the point, at most one face per axis of the box. They give the light's exact
-    // irradiance without shadows (the polygons' projected solid angle, Lambert's form factor) and the area its shadow
-    // rays spread over. The box's corners, the polygons' triangles and the form factor's edges are computed 8 at a
-    // time in SIMD lanes.
+    // irradiance without shadows (the polygons' projected solid angle, Lambert's form factor; a face less than a
+    // hundredth of its distance across by its far field, its area at its centroid, where the formula's terms would
+    // cancel into rounding) and the area its shadow rays spread over. The box's corners, the polygons' triangles and the
+    // form factor's edges are computed 8 at a time in SIMD lanes, the triangles and edges in the faces' own coordinates
+    // so that they stay precise for faces far away for their size.
     struct BoxLightFaces
     {
         static constexpr ASizeT MaxFaces = 3;
