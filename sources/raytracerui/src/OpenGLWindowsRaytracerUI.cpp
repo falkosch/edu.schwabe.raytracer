@@ -750,6 +750,11 @@ namespace raytracerui
             if (light.type == scenemodel::LightType::Directional)
             {
                 ImGui::Text("Toward: %.3f  %.3f  %.3f", light.direction[0], light.direction[1], light.direction[2]);
+                if (light.anchor)
+                {
+                    const auto& anchor = *light.anchor;
+                    ImGui::Text("Anchor: %.3f  %.3f  %.3f", anchor[0], anchor[1], anchor[2]);
+                }
             }
             else
             {

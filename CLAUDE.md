@@ -98,14 +98,16 @@ reflections by VNDF importance sampling (Heitz 2018), rough refraction (Walter e
 reflectance for highlights and reflections, multiple scattering compensation (Turquin 2019), a diffuse base coupled to
 the specular lobe above it, Beer-Lambert absorption, point, sphere and box lights (soft shadows; box lights by their
 exact form factor; their highlights on rough surfaces by multiple importance sampling of shadow and glossy rays),
-spot lights (an emitter behind a shutter in a black hull, the beam's soft edge from their sizes, a honeycomb),
+spot lights (an emitter behind a shutter in a black hull, the beam's soft edge from their sizes, a honeycomb; their
+opening glowing by the direction, their housing optional),
 shadows through transmissive objects, one bounce of diffuse interreflection (cosine-weighted rays in place of the
 ambient light, or interpolated from an irradiance cache), many-light sampling at the hits of diffuse rays, adaptive
 sampling of noisy pixels, an edge-avoiding a-trous denoiser guided by normals, depths and albedos. View transform:
 spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB encoding).
 
 - **Scene**: Scene, SceneObject, Camera, Resources (OFF mesh loading, HDR/PPM textures)
-- **Forms**: Sphere, Box, Plane, Mesh (triangle mesh with KD-tree acceleration)
+- **Forms**: Sphere, Box, Plane, Disc, CappedCone, TruncatedPyramid, Mesh (triangle mesh with KD-tree acceleration; a
+  loft between two outlines)
 - **KD-Tree**: Balancers (BruteForceSAH, FixedIterationsSAH, Median, ArithmeticMean, MaxAxis, RotatingAxis) and
   traversers (Naive with an explicit stack, Wide over the tree's eight-wide view for meshes and the scene,
   Voxelization debug view) over a flat-array tree (`KDTreeRoot`)
@@ -131,8 +133,8 @@ See `sources/scenemodel/CLAUDE.md`.
 
 Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; `--scene=<file>.json` opens a scene
 file): CornellBox (default), Procedural, and the test scenes Forms, Lighting, Shading, Materials & Noise, Meshes, the
-Showcase and Spots; all but Procedural and Meshes (built in code) are scene files in `data/scenes`. Opening a scene moves the
-view to its camera, R resets it there.
+Showcase and Spots; all but Procedural and Meshes (built in code) are scene files in `data/scenes`. Opening a scene
+moves the view to its camera, R resets it there.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;
 `--full-render`, `--exposure=<stops>` and `--max-trace-depth=<n>` are listed in `sources/raytracerui/CLAUDE.md`.
 Runtime-configurable: KD-tree balancer, trace depth, super-sampling, tile size, FOV, interaction mode
@@ -140,10 +142,11 @@ Runtime-configurable: KD-tree balancer, trace depth, super-sampling, tile size, 
 (camera, background, ambient light, lights and objects with their materials edited live, lights and objects added,
 duplicated and deleted, scene files opened, reloaded and saved; its selection is what Light and Object mode drag).
 Object and Light mode outline every object's or light's box over the image, the hovered one and the selection
-highlighted; a left click selects the object or light under the cursor, by the render's pass index map (point lights by
-a box of 20 pixels around them). Camera mode leaves objects and lights alone. The Metrics panel shows the selection's
-faces, bounds and KD-tree. Renders that take longer than half a second (by the average of the last ones) show their
-tiles while they run, over the dimmed previous image (Progressive display in `sources/raytracerui/CLAUDE.md`).
+highlighted; a left click selects the object or light under the cursor, by the render's pass index map (point lights and
+directional lights' anchors by a box of 20 pixels around them). Camera mode leaves objects and lights alone. The
+Metrics panel shows the selection's faces, bounds and KD-tree. Renders that take longer than half a second (by the
+average of the last ones) show their tiles while they run, over the dimmed previous image (Progressive display in
+`sources/raytracerui/CLAUDE.md`).
 
 ### logging (`sources/logging/`)
 

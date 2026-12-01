@@ -6,6 +6,11 @@
 #include "scenemodel/pass_index.h"
 
 #include <raytracing/common/noise/PerlinNoiseGenerator.h>
+#include <raytracing/geometry/forms/CappedCone.h>
+#include <raytracing/geometry/forms/Disc.h>
+#include <raytracing/geometry/forms/TruncatedPyramid.h>
+#include <raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h>
+#include <raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h>
 #include <raytracing/common/noise/SimplexNoiseGenerator.h>
 #include <raytracing/shading/shaders/ConcatenatingShader.h>
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
@@ -31,6 +36,12 @@ namespace scenemodel
         // The housing of a box light where its faces don't glow: a light grey matte
         const Float4 HousingDiffusion{0.6f, 0.6f, 0.6f, 0.f};
 
+        // A spot light's housing and the back of its opening: black paint
+        const Float4 SpotHousingDiffusion{0.04f, 0.04f, 0.04f, 0.f};
+
+        // The corners of a disc's outline in the mesh of a spot's housing between a disc and a rectangle
+        constexpr ASizeT HousingDiscCorners = 64;
+
         Float4 constantValue(const Color& color)
         {
             return convert<Float4>(toLinearSRGB(color));
@@ -48,7 +59,7 @@ namespace scenemodel
 
         bool hasEmitter(const LightModel& light)
         {
-            return light.type == LightType::Sphere || light.type == LightType::Box;
+            return light.type == LightType::Sphere || light.type == LightType::Box || light.type == LightType::Spot;
         }
 
         // Whether the objects differ in more than what changes in place: placement, material, texture transform, notes
@@ -91,8 +102,152 @@ namespace scenemodel
         // an object of no thickness has no inverse model matrix
         constexpr Float MinEmitterExtent = 1e-4f;
 
+        // The form of a spot's emitter object and its placement depend on its whole luminaire: where, how large, the
+        // shapes, the housing
+        bool sameSpotEmitter(const LightModel& a, const LightModel& b)
+        {
+            return allTrue3(a.position == b.position) && allTrue3(a.target == b.target) && a.roll == b.roll
+                && a.spot == b.spot;
+        }
+
+        // A spot's outlines in its housing, across the axis (u in x, v in y): the shutter's half sizes (a disc's radius
+        // in both, at least MinEmitterExtent), the emitter's (a point emitter's are 0, its shape the shutter's), and the
+        // reach of both, which the housing's form is scaled by (1 in z and w)
+        struct SpotOutlines
+        {
+            SpotShape emitterShape;
+            Float4 emitter;
+            Float4 shutter;
+            Float4 reach;
+        };
+
+        SpotOutlines spotOutlines(const SpotLightGeometry& spot)
+        {
+            const auto pointEmitter = spot.pointEmitter();
+            const auto across = Float4(One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
+            const auto emitter = select(pointEmitter, Zero<Float4>(), spot.emitterHalfSize * across);
+            const auto shutter = max(spot.shutterHalfSize, Float4(MinEmitterExtent)) * across;
+            const auto reach = blend<false, false, true, true>(max(emitter, shutter), One<Float4>());
+            return {pointEmitter ? spot.shutterShape : spot.emitterShape, emitter, shutter, reach};
+        }
+
+        // An outline in the housing's unit (its reach) as points (x, z): a rectangle's corners, a disc's
+        // HousingDiscCorners points on its circle, 8 at a time
+        std::vector<Float2> housingOutline(const SpotShape shape, const Float4& halfSize, const Float4& reach)
+        {
+            const auto half = halfSize / reach;
+            if (shape == SpotShape::Rectangle)
+            {
+                const auto corner = [&half](const Float signU, const Float signV)
+                {
+                    return half * Float4(signU, signV, Zero<Float>(), Zero<Float>());
+                };
+                return {
+                    corner(NegativeOne<Float>(), NegativeOne<Float>()), corner(One<Float>(), NegativeOne<Float>()),
+                    corner(One<Float>(), One<Float>()), corner(NegativeOne<Float>(), One<Float>())
+                };
+            }
+            std::vector<Float2> points;
+            points.reserve(HousingDiscCorners);
+            const auto step = Two<Float>() * Pi<Float>() / static_cast<Float>(HousingDiscCorners);
+            alignas(YMM_ALIGNMENT) Float laneIndices[Float8::SIZE];
+            for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
+            {
+                laneIndices[lane] = static_cast<Float>(lane);
+            }
+            const auto radiusU = Float8(x(half));
+            const auto radiusV = Float8(y(half));
+            for (auto first = Zero<ASizeT>(); first < HousingDiscCorners; first += Float8::SIZE)
+            {
+                const auto angles = (Float8(laneIndices) + Float8(static_cast<Float>(first))) * Float8(step);
+                Float8 sines, cosines;
+                sincos(angles, sines, cosines);
+                alignas(YMM_ALIGNMENT) Float pointsU[Float8::SIZE];
+                alignas(YMM_ALIGNMENT) Float pointsV[Float8::SIZE];
+                store(cosines * radiusU, pointsU);
+                store(sines * radiusV, pointsV);
+                for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
+                {
+                    points.emplace_back(pointsU[lane], pointsV[lane]);
+                }
+            }
+            return points;
+        }
+
+        // A spot's emitter object: its opening alone (a disc, or a flat box whose top face is a rectangle), or its
+        // housing from the emitter's outline at y = -1 to the shutter's at y = 1, scaled to its reach (a capped cone
+        // between discs, a truncated pyramid between rectangles, a loft mesh between a disc and a rectangle)
+        std::unique_ptr<const Form> spotEmitterForm(const LightModel& light)
+        {
+            const auto spot = compileSpot(light);
+            if (!light.spot.housing)
+            {
+                if (spot.shutterShape == SpotShape::Disc)
+                {
+                    return std::make_unique<Disc>();
+                }
+                return std::make_unique<Box>();
+            }
+            const auto outlines = spotOutlines(spot);
+            const auto emitter = outlines.emitter / outlines.reach;
+            const auto shutter = outlines.shutter / outlines.reach;
+            if (outlines.emitterShape == spot.shutterShape)
+            {
+                if (spot.shutterShape == SpotShape::Disc)
+                {
+                    return std::make_unique<CappedCone>(x(emitter), x(shutter));
+                }
+                return std::make_unique<TruncatedPyramid>(emitter, shutter);
+            }
+            return Mesh::buildLoftMesh(
+                housingOutline(outlines.emitterShape, outlines.emitter, outlines.reach),
+                housingOutline(spot.shutterShape, outlines.shutter, outlines.reach),
+                std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
+                std::make_unique<BruteForceSAHKDTreeBalancer>()
+            );
+        }
+
+        // Places a spot's emitter object in its frame: the opening at the shutter (a flat box's top face in the
+        // shutter's plane), the housing from the emitter's plane to the shutter's. The scale's x and z are the
+        // outline's half sizes along u and v, its y the half height along the axis.
+        void placeSpotEmitter(SceneObject& emitter, const LightModel& light)
+        {
+            const auto spot = compileSpot(light);
+            const auto alongAxis = [](const Float4& across, const Float halfHeight)
+            {
+                return convert<Float3>(blend<false, true, false, false>(swizzle<0, 2, 1, 3>(across), Float4(halfHeight)));
+            };
+            const auto shutter = max(spot.shutterHalfSize, Float4(MinEmitterExtent));
+            // how far behind the shutter's plane the object's center lies
+            auto behind = MinEmitterExtent;
+            Float3 scale;
+            if (light.spot.housing)
+            {
+                behind = std::max(Half<Float>() * spot.length, MinEmitterExtent);
+                scale = alongAxis(spotOutlines(spot).reach, behind);
+            }
+            else if (spot.shutterShape == SpotShape::Disc)
+            {
+                behind = Zero<Float>();
+                scale = convert<Float3>(xxxx(shutter));
+            }
+            else
+            {
+                scale = alongAxis(shutter, MinEmitterExtent);
+            }
+            emitter.resetModelMatrix();
+            emitter.scale(scale);
+            emitter.rotate(spotRotation(spot));
+            emitter.translate(light.position - convert<Float3>(spot.axis * Float4(behind)));
+        }
+
         void placeEmitter(SceneObject& emitter, const LightModel& light)
         {
+            if (light.type == LightType::Spot)
+            {
+                placeSpotEmitter(emitter, light);
+                return;
+            }
             emitter.resetModelMatrix();
             if (light.type == LightType::Sphere)
             {
@@ -278,6 +433,17 @@ namespace scenemodel
             return false;
         }
         setEmitterMaterial(*emitter, light);
+        if (light.type == LightType::Spot)
+        {
+            // its form depends on its sizes, shapes and housing
+            if (sameSpotEmitter(previous, light))
+            {
+                return false;
+            }
+            emitter->setForm(spotEmitterForm(light));
+            placeEmitter(*emitter, light);
+            return true;
+        }
         if (sameEmitterPlacement(previous, light))
         {
             return false;
@@ -355,6 +521,10 @@ namespace scenemodel
         {
             emitter->setForm(std::make_unique<Sphere>());
         }
+        else if (light.type == LightType::Spot)
+        {
+            emitter->setForm(spotEmitterForm(light));
+        }
         else
         {
             emitter->setForm(std::make_unique<Box>());
@@ -384,6 +554,16 @@ namespace scenemodel
             );
             emitter.setDiffusionShader(
                 std::make_unique<Resources::BoxFacesMaterialShader>(faces, Zero<Float4>(), HousingDiffusion)
+            );
+            return;
+        }
+        if (light.type == LightType::Spot)
+        {
+            // the opening glows (Raytracer::trace: by the direction, SpotLightGeometry::openingFactor); the housing and
+            // the opening's back are black
+            emitter.setEmittanceShader(std::make_unique<Resources::TopCapMaterialShader>(radiance, Zero<Float4>()));
+            emitter.setDiffusionShader(
+                std::make_unique<Resources::TopCapMaterialShader>(Zero<Float4>(), SpotHousingDiffusion)
             );
             return;
         }

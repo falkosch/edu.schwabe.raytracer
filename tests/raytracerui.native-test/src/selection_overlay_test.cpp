@@ -186,5 +186,31 @@ namespace raytracerui::test
             behind.position = Float3(0.f, 0.f, 5.f);
             Assert::IsFalse(lightBox(behind, {}, projection).has_value(), L"behind the camera", LINE_INFO());
         }
+
+        // A directional light with an anchor shows its box there, faintly in Light mode, hovered with its direction
+        TEST_METHOD(anchoredDirectionalLightsShowTheirBoxAndDirection)
+        {
+            enterDataDirectory();
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            std::function<void()> pending;
+            SceneSession session{scene, resources, [&](std::function<void()> work) { pending = std::move(work); }};
+            session.open(OverlayScene, 0, true);
+            raytracer::Camera camera;
+            camera.setProjection(45.f, Float2(200.f, 200.f), Float2(0.01f, 2.f));
+            camera.setViewMatrix(compileCamera(session.model().camera));
+            const auto projection = ScreenProjection{camera, Size2(200, 200)};
+            const SceneSelection sun{SelectionKind::Light, 1};
+
+            const auto withoutAnchor = overlayVertices(session, {}, InteractionMode::Light, projection);
+            session.edit().lights[1].anchor = Float3(-0.4f, -0.2f, 0.f);
+            const auto anchored = overlayVertices(session, {}, InteractionMode::Light, projection);
+            Assert::IsTrue(anchored > withoutAnchor, L"its box, faintly", LINE_INFO());
+            Assert::IsTrue(selectionBox(session, sun, projection).has_value(), L"the box at its anchor", LINE_INFO());
+            const auto hovered = overlayVertices(session, sun, InteractionMode::Light, projection);
+            const auto point = overlayVertices(session, {SelectionKind::Light, 0}, InteractionMode::Light, projection);
+            Assert::IsTrue(hovered > point, L"hovered, its box and its direction: more than a point light's box",
+                           LINE_INFO());
+        }
     };
 }

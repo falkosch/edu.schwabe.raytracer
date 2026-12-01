@@ -25,26 +25,29 @@ namespace raytracerui
         const ScreenProjection& projection
     )
     {
+        // a cube around the point that shows PointLightBoxPixels wide
+        const auto standIn = [&](const Float3& point) -> std::optional<primitives::AxisAlignedBoundingBox>
+        {
+            const auto center = toPoint(point);
+            const auto depth = projection.depth(center);
+            if (!(depth > Zero<Float>()))
+            {
+                return std::nullopt;
+            }
+            const auto half = Half<Float>() * PointLightBoxPixels * projection.pixelSize(depth);
+            const auto extent = Float4(half, half, half, Zero<Float>());
+            return primitives::AxisAlignedBoundingBox(center - extent, center + extent);
+        };
         switch (light.type)
         {
-        // a spot light's has no glowing object yet: a box around its shutter as a point light's
         case scenemodel::LightType::Point:
-        case scenemodel::LightType::Spot:
-            {
-                const auto center = toPoint(light.position);
-                const auto depth = projection.depth(center);
-                if (!(depth > Zero<Float>()))
-                {
-                    return std::nullopt;
-                }
-                const auto half = Half<Float>() * PointLightBoxPixels * projection.pixelSize(depth);
-                const auto extent = Float4(half, half, half, Zero<Float>());
-                return primitives::AxisAlignedBoundingBox(center - extent, center + extent);
-            }
+            return standIn(light.position);
+        case scenemodel::LightType::Directional:
+            return light.anchor ? standIn(*light.anchor) : std::nullopt;
         case scenemodel::LightType::Sphere:
         case scenemodel::LightType::Box:
+        case scenemodel::LightType::Spot:
             return objectBox(glowingObject);
-        case scenemodel::LightType::Directional:
         default:
             return std::nullopt;
         }

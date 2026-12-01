@@ -756,13 +756,16 @@ namespace scenemodel
                     );
                     break;
                 case LightType::Directional:
-                    keys(*found, {"name", "description", "type", "direction", "angularRadius", "color", "brightness"});
+                    keys(
+                        *found,
+                        {"name", "description", "type", "direction", "angularRadius", "anchor", "color", "brightness"}
+                    );
                     break;
                 case LightType::Spot:
                     keys(
                         *found,
                         {"name", "description", "type", "position", "target", "roll", "emitter", "shutter", "length",
-                         "filter", "color", "brightness"}
+                         "filter", "housing", "color", "brightness"}
                     );
                     break;
                 }
@@ -771,6 +774,7 @@ namespace scenemodel
                 field(*found, "position", [&](const auto& v) { light.position = vector3(v, false); });
                 field(*found, "direction", [&](const auto& v) { light.direction = vector3(v, false); });
                 field(*found, "angularRadius", [&](const auto& v) { light.angularRadius = nonNegative(v); });
+                field(*found, "anchor", [&](const auto& v) { light.anchor = vector3(v, false); });
                 field(*found, "color", [&](const auto& v) { light.color = color(v); });
                 field(*found, "brightness", [&](const auto& v) { light.brightness = nonNegative(v); });
                 field(*found, "radius", [&](const auto& v) { light.radius = positive(v); });
@@ -783,6 +787,7 @@ namespace scenemodel
                 field(*found, "shutter", [&](const auto& v) { light.spot.shutter = spotOutline(v, light.spot.shutter); });
                 field(*found, "length", [&](const auto& v) { light.spot.length = nonNegative(v); });
                 field(*found, "filter", [&](const auto& v) { spotFilter(v, light.spot); });
+                field(*found, "housing", [&](const auto& v) { light.spot.housing = boolean(v); });
                 return light;
             }
 
@@ -1242,6 +1247,10 @@ namespace scenemodel
                 {
                     object["angularRadius"] = number(light.angularRadius);
                 }
+                if (light.anchor)
+                {
+                    object["anchor"] = numbers(*light.anchor);
+                }
             }
             else
             {
@@ -1276,6 +1285,10 @@ namespace scenemodel
                 if (light.spot.filter != SpotFilter::Passthrough)
                 {
                     object["filter"] = spotFilter(light.spot);
+                }
+                if (light.spot.housing)
+                {
+                    object["housing"] = true;
                 }
             }
             object["color"] = color(light.color);

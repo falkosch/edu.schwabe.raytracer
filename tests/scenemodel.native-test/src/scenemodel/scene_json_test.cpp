@@ -58,6 +58,7 @@ namespace scenemodel::test
             sun.angularRadius = 0.27f;
             sun.color = Color::illuminant(ColorSpace::D65);
             sun.brightness = 0.45f;
+            sun.anchor = Float3(1.f, 2.f, -0.5f);
             scene.lights.push_back(sun);
             LightModel sphere;
             sphere.name = "sphere";
@@ -80,6 +81,7 @@ namespace scenemodel::test
             spot.spot.length = 0.3f;
             spot.spot.filter = SpotFilter::Honeycomb;
             spot.spot.cutoffAngle = 25.f;
+            spot.spot.housing = true;
             scene.lights.push_back(spot);
             LightModel honeycomb;
             honeycomb.type = LightType::Spot;

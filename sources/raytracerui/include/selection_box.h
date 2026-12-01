@@ -13,16 +13,16 @@ namespace raytracerui
 {
     using namespace vectorization;
 
-    // How wide a point light's box shows in the window, wherever the light is
+    // How wide a point light's box (and a directional light's at its anchor) shows in the window, wherever it is
     constexpr Float PointLightBoxPixels = 20.f;
 
     // The box of an object (its bounds in the world, as compiled last); nullopt for planes (infinite) and objects that
     // weren't compiled
     std::optional<primitives::AxisAlignedBoundingBox> objectBox(const scenemodel::CompiledObjectInfo& object);
 
-    // The box of a light: its glowing object's bounds (sphere and box lights, as compiled last), or a cube around a
-    // point or spot light that shows PointLightBoxPixels wide in the window (its stand-in, which the cursor picks it
-    // by); nullopt for directional lights (no position) and point and spot lights behind the camera
+    // The box of a light: its glowing object's bounds (sphere, box and spot lights, as compiled last), or a cube that
+    // shows PointLightBoxPixels wide in the window around a point light or a directional light's anchor (its stand-in,
+    // which the cursor picks it by); nullopt for directional lights without an anchor and stand-ins behind the camera
     std::optional<primitives::AxisAlignedBoundingBox> lightBox(
         const scenemodel::LightModel& light, const scenemodel::CompiledObjectInfo& glowingObject,
         const ScreenProjection& projection

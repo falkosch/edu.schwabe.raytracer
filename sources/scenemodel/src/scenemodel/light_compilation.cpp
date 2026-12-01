@@ -125,6 +125,32 @@ namespace scenemodel
         return spot;
     }
 
+    Float3 spotRotation(const raytracer::SpotLightGeometry& spot)
+    {
+        // R = Rz(gamma) Ry(beta) Rx(alpha) has the columns u, axis and u x axis: its first column is
+        // (cos beta cos gamma, cos beta sin gamma, -sin beta), its last row (-sin beta, sin alpha cos beta,
+        // cos alpha cos beta). The three angles at once, as the angles of the points (x, y) lane-wise:
+        // alpha of (third z, axis z), beta of (|u's x and y|, -u z), gamma of (u x, u y).
+        const auto& u = spot.tangentU;
+        const auto& axis = spot.axis;
+        const auto third = cross3(u, axis);
+        const auto level = u * Float4(One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
+        const auto levelLength = sqrt(dot3v(level, level));
+        const auto pointsX = blend<false, true, true, false>(zzzz(third), blend<false, false, true, false>(levelLength, xxxx(u)));
+        const auto pointsY = blend<false, true, true, false>(zzzz(axis), blend<false, false, true, false>(-zzzz(u), yyyy(u)));
+        // u along z (cos beta 0): gamma and alpha turn about the same axis; gamma 0 (the angle of (1, 0)) leaves the
+        // axis's column (sin alpha sin beta, cos alpha, ...): alpha of (axis y, axis x sin beta)
+        const auto gimbalX = blend<false, true, true, false>(
+            yyyy(axis), blend<false, false, true, false>(levelLength, One<Float4>())
+        );
+        const auto gimbalY = blend<false, true, true, false>(
+            -xxxx(axis) * zzzz(u), blend<false, false, true, false>(-zzzz(u), Zero<Float4>())
+        );
+        const auto locked = abs(zzzz(u)) >= Float4(0.9999f);
+        const auto angles = atan2(select(locked, gimbalX, pointsX), select(locked, gimbalY, pointsY));
+        return convert<Float3>(zeroW(angles) * Float4(Float{180.f} / Pi<Float>()));
+    }
+
     Float spotAxisBrightness(const LightModel& light)
     {
         raytracer::LightInfo info;
@@ -244,6 +270,8 @@ namespace scenemodel
                                                     : Zero<Float4>();
             }
         case LightType::Box: return color * Float4(emittedLuminance(light));
+        case LightType::Spot:
+            return compileSpot(light).pointEmitter() ? Zero<Float4>() : color * Float4(emittedLuminance(light));
         default: return Zero<Float4>();
         }
     }

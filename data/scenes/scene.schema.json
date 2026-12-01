@@ -219,7 +219,11 @@
             "name": true, "description": true, "color": true, "brightness": true,
             "type": {"const": "directional"},
             "direction": {"$ref": "#/$defs/vector3", "description": "Towards the light, any length", "default": [0, 1, 0]},
-            "angularRadius": {"type": "number", "minimum": 0, "default": 0, "description": "Degrees; 0 for hard shadows"}
+            "angularRadius": {"type": "number", "minimum": 0, "default": 0, "description": "Degrees; 0 for hard shadows"},
+            "anchor": {
+              "$ref": "#/$defs/vector3",
+              "description": "Where it shows in the scene: the overlay draws its box and direction there, a click on the box picks it; without one only the explorer selects it. It lights from its direction everywhere."
+            }
           },
           "additionalProperties": false
         },
@@ -253,6 +257,11 @@
                 }
               ],
               "default": "passthrough"
+            },
+            "housing": {
+              "type": "boolean",
+              "description": "Whether its black housing shows (from the emitter's outline to the shutter's, seen by the camera and in mirrors, casting shadows of other lights) or only its glowing opening",
+              "default": false
             }
           },
           "additionalProperties": false

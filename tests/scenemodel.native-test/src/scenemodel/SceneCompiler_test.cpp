@@ -44,6 +44,38 @@ namespace scenemodel::test
             return scene;
         }
 
+        // A spot 2 above the origin aimed down at it: the default luminaire (an emitter disc of radius 0.02 0.2 behind
+        // a shutter disc of radius 0.1), or of the shapes
+        LightModel spotLight(
+            const SpotOutlineShape emitter = SpotOutlineShape::Disc, const SpotOutlineShape shutter = SpotOutlineShape::Disc,
+            const bool housing = false
+        )
+        {
+            LightModel spot;
+            spot.name = "spot";
+            spot.type = LightType::Spot;
+            spot.position = Float3(0.f, 2.f, 0.f);
+            spot.target = Float3(0.f, 0.f, 0.f);
+            spot.spot.emitter.shape = emitter;
+            spot.spot.shutter.shape = shutter;
+            spot.spot.housing = housing;
+            return spot;
+        }
+
+        // Where a ray from the point in the direction meets the object (the ray's reach 100 where it misses)
+        Float hitDistance(
+            const raytracer::SceneObject& object, const Float4& point, const Float4& direction,
+            raytracer::FacetIntersection& hit
+        )
+        {
+            return object.findNearestIntersection(
+                primitives::RayCast{
+                    primitives::Ray{point, direction}, primitives::cullingOrientationToMask(-1), Size2(0, 0), 100.f
+                },
+                nullptr, hit
+            );
+        }
+
         raytracer::Scene makeScene()
         {
             return raytracer::Scene{
@@ -308,6 +340,122 @@ namespace scenemodel::test
                 compiled.getSpecularShader());
             Assert::IsNotNull(specular, L"the type's constant", LINE_INFO());
             Assert::AreEqual(0.04f, x(specular->getConstant()), 1e-6f, L"plastic F0", LINE_INFO());
+        }
+
+        TEST_METHOD(spotLightsGlowFromTheirOpening)
+        {
+            for (const auto shutter : {SpotOutlineShape::Disc, SpotOutlineShape::Rectangle})
+            {
+                auto scene = makeScene();
+                raytracer::Resources resources;
+                SceneCompiler compiler{scene, resources};
+                SceneModel model;
+                model.lights.push_back(spotLight(SpotOutlineShape::Disc, shutter));
+                compiler.apply(model);
+
+                const auto& emitter = *scene.getSceneObjects().at(0);
+                Assert::IsTrue(emitter.getEmittedLight() == scene.getLights()[0].get(), L"the spot's", LINE_INFO());
+                Assert::AreEqual(ASizeT{0}, lightOfPassIndex(emitter.getPassIndex()).value_or(9), L"picked as the spot",
+                                 LINE_INFO());
+                const auto* form = emitter.getForm();
+                Assert::IsTrue(shutter == SpotOutlineShape::Disc ? dynamic_cast<const raytracer::Disc*>(form) != nullptr
+                                                                 : dynamic_cast<const raytracer::Box*>(form) != nullptr,
+                               L"a disc or a flat box", LINE_INFO());
+
+                // from the target up the axis, the opening at the shutter glows; it faces the target
+                raytracer::FacetIntersection hit{};
+                Assert::AreEqual(2.f, hitDistance(emitter, Float4(0.03f, 0.f, 0.02f, 1.f), OneY<Float4>(), hit), 1e-4f,
+                                 L"at the shutter", LINE_INFO());
+                Assert::IsTrue(emitter.emitsAt(hit), L"glows", LINE_INFO());
+                Assert::AreEqual(-1.f, y(hit.surfaceNormal), 1e-5f, L"towards the target", LINE_INFO());
+                // its back doesn't
+                Assert::IsTrue(hitDistance(emitter, Float4(0.03f, 4.f, 0.02f, 1.f), -OneY<Float4>(), hit) < 100.f,
+                               L"the back", LINE_INFO());
+                Assert::IsFalse(emitter.emitsAt(hit), L"is black", LINE_INFO());
+
+                const auto info = compiler.lightInfo(0);
+                Assert::IsTrue(info.compiled, L"a glowing object", LINE_INFO());
+                Assert::AreEqual(-0.1f, info.boundsMin[0], 1e-4f, L"the shutter's half size", LINE_INFO());
+                Assert::AreEqual(2.f, info.boundsMin[1], 1e-3f, L"in the shutter's plane", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(spotHousingsLoftTheEmittersOutlineToTheShutters)
+        {
+            using Shape = SpotOutlineShape;
+            const auto check = [](const LightModel& light, const auto isForm, const wchar_t* message, const bool glows = true)
+            {
+                auto scene = makeScene();
+                raytracer::Resources resources;
+                SceneCompiler compiler{scene, resources};
+                SceneModel model;
+                model.lights.push_back(light);
+                compiler.apply(model);
+                const auto& emitter = *scene.getSceneObjects().at(0);
+                Assert::IsTrue(isForm(emitter.getForm()), message, LINE_INFO());
+
+                // from the emitter's plane (2.2) to the shutter's (2), the shutter's reach across
+                const auto info = compiler.lightInfo(0);
+                Assert::AreEqual(2.f, info.boundsMin[1], 1e-3f, message, LINE_INFO());
+                Assert::AreEqual(2.2f, info.boundsMax[1], 1e-3f, message, LINE_INFO());
+                Assert::AreEqual(0.1f, info.boundsMax[0], 1e-3f, message, LINE_INFO());
+
+                // the opening glows (a point emitter's shows nothing to see), the housing's side doesn't
+                raytracer::FacetIntersection hit{};
+                Assert::AreEqual(2.f, hitDistance(emitter, Float4(0.03f, 0.f, 0.02f, 1.f), OneY<Float4>(), hit), 1e-4f,
+                                 message, LINE_INFO());
+                Assert::AreEqual(glows, emitter.emitsAt(hit), message, LINE_INFO());
+                Assert::IsTrue(hitDistance(emitter, Float4(3.f, 2.15f, 0.003f, 1.f), -OneX<Float4>(), hit) < 100.f,
+                               message, LINE_INFO());
+                Assert::IsFalse(emitter.emitsAt(hit), message, LINE_INFO());
+            };
+            check(spotLight(Shape::Disc, Shape::Disc, true),
+                  [](const raytracer::Form* form) { return dynamic_cast<const raytracer::CappedCone*>(form) != nullptr; },
+                  L"discs: a capped cone");
+            check(spotLight(Shape::Rectangle, Shape::Rectangle, true),
+                  [](const raytracer::Form* form)
+                  {
+                      return dynamic_cast<const raytracer::TruncatedPyramid*>(form) != nullptr;
+                  },
+                  L"rectangles: a truncated pyramid");
+            check(spotLight(Shape::Disc, Shape::Rectangle, true),
+                  [](const raytracer::Form* form) { return dynamic_cast<const raytracer::Mesh*>(form) != nullptr; },
+                  L"a disc and a rectangle: a loft mesh");
+            auto point = spotLight(Shape::Disc, Shape::Disc, true);
+            point.spot.emitter.radius = 0.f;
+            check(point,
+                  [](const raytracer::Form* form) { return dynamic_cast<const raytracer::CappedCone*>(form) != nullptr; },
+                  L"a point emitter: a cone from its center", false);
+        }
+
+        TEST_METHOD(spotEmittersFollowTheirLuminaire)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            model.lights.push_back(spotLight());
+            compiler.apply(model);
+            const auto* emitter = scene.getSceneObjects().at(0).get();
+
+            // the housing shown: the same object, another form
+            model.lights[0].spot.housing = true;
+            compiler.apply(model);
+            Assert::IsTrue(scene.getSceneObjects().at(0).get() == emitter, L"the same emitter", LINE_INFO());
+            Assert::IsTrue(dynamic_cast<const raytracer::CappedCone*>(emitter->getForm()) != nullptr, L"its housing",
+                           LINE_INFO());
+
+            // aimed along -x from (2, 0, 0): its opening faces the target
+            model.lights[0].position = Float3(2.f, 0.f, 0.f);
+            compiler.apply(model);
+            raytracer::FacetIntersection hit{};
+            Assert::AreEqual(2.f, hitDistance(*emitter, Float4(0.f, 0.01f, 0.02f, 1.f), OneX<Float4>(), hit), 1e-4f,
+                             L"at the shutter", LINE_INFO());
+            Assert::IsTrue(emitter->emitsAt(hit), L"the opening", LINE_INFO());
+            const auto info = compiler.lightInfo(0);
+            Assert::AreEqual(2.f, info.boundsMin[0], 1e-3f, L"from the shutter's plane", LINE_INFO());
+            Assert::AreEqual(2.2f, info.boundsMax[0], 1e-3f, L"to the emitter's", LINE_INFO());
+            Assert::AreEqual(-0.1f, info.boundsMin[2], 1e-3f, L"the shutter's reach", LINE_INFO());
         }
     };
 }

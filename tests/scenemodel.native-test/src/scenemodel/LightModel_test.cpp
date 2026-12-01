@@ -16,6 +16,7 @@ namespace scenemodel::test
             light.position = Float3(1.f, 2.f, 3.f);
             light.direction = Float3(0.f, 1.f, 1.f);
             light.angularRadius = 0.5f;
+            light.anchor = Float3(-1.f, 0.5f, 2.f);
             light.color = Color::blackbody(3000.f);
             light.brightness = 2.f;
             light.radius = 0.25f;
@@ -29,6 +30,7 @@ namespace scenemodel::test
             light.spot.length = 0.25f;
             light.spot.filter = SpotFilter::Honeycomb;
             light.spot.cutoffAngle = 35.f;
+            light.spot.housing = true;
             return light;
         }
 
@@ -121,6 +123,23 @@ namespace scenemodel::test
                 changed.angularRadius += 1.f;
                 Assert::IsFalse(changed == given(), L"changed.angularRadius += 1.f;", LINE_INFO());
                 Assert::IsTrue(changed != given(), L"changed.angularRadius += 1.f;", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(differsByAnchor)
+        {
+            for (auto component = 0; component < 3; ++component)
+            {
+                auto changed = given();
+                (*changed.anchor)[component] += 1.f;
+                Assert::IsFalse(changed == given(), L"(*changed.anchor)[component] += 1.f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"(*changed.anchor)[component] += 1.f;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.anchor.reset();
+                Assert::IsFalse(changed == given(), L"changed.anchor.reset();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.anchor.reset();", LINE_INFO());
             }
         }
 
@@ -313,6 +332,12 @@ namespace scenemodel::test
                 changed.spot.cutoffAngle += 1.f;
                 Assert::IsFalse(changed == given(), L"changed.spot.cutoffAngle += 1.f;", LINE_INFO());
                 Assert::IsTrue(changed != given(), L"changed.spot.cutoffAngle += 1.f;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.spot.housing = false;
+                Assert::IsFalse(changed == given(), L"changed.spot.housing = false;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.spot.housing = false;", LINE_INFO());
             }
         }
     };

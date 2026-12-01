@@ -28,6 +28,11 @@ namespace scenemodel
     // the emitter's and the shutter's half sizes, the length, the honeycomb's slope
     raytracer::SpotLightGeometry compileSpot(const LightModel& light);
 
+    // The rotation in degrees about x, y and z (in the order ObjectGeometry::rotate applies them) that turns the model's
+    // axes into a spot's frame: x along tangentU, y along the axis (out of the shutter), z along -tangentV (x cross y),
+    // so that a form around the y axis lines up with the spot's emitter and shutter
+    Float3 spotRotation(const raytracer::SpotLightGeometry& spot);
+
     // How bright a spot light lights a white surface facing it on its axis at the distance 1 from the shutter, in the
     // units of its brightness: the part of the emitter seen through the shutter there and the honeycomb's transmission
     Float spotAxisBrightness(const LightModel& light);
@@ -36,7 +41,8 @@ namespace scenemodel
     // emit linear sRGB
     raytracer::LightInfo compileLight(const LightModel& light);
 
-    // The radiance (linear sRGB, w 0) the glowing object of a sphere or box light shows; zero for other lights
+    // The radiance (linear sRGB, w 0) the glowing object of a sphere, box or spot light shows (a spot's opening: its
+    // emitter's, seen through it by the direction; none for a point emitter); zero for other lights
     Float4 emitterRadiance(const LightModel& light);
 
     // The radiance (linear sRGB, w 0) of the ambient light

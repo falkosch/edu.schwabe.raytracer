@@ -29,13 +29,14 @@ namespace raytracerui
 
         if (picksLights)
         {
-            // the boxes of point and spot lights, the nearest one under the cursor
+            // the boxes of point lights and of directional lights' anchors, the nearest one under the cursor
             auto nearest = std::numeric_limits<Float>::max();
             auto picked = SceneSelection{};
             for (auto index = Zero<ASizeT>(); index < model.lights.size(); ++index)
             {
                 const auto& light = model.lights[index];
-                if (light.type != scenemodel::LightType::Point && light.type != scenemodel::LightType::Spot)
+                const auto anchored = light.type == scenemodel::LightType::Directional && light.anchor;
+                if (light.type != scenemodel::LightType::Point && !anchored)
                 {
                     continue;
                 }
@@ -46,8 +47,8 @@ namespace raytracerui
                 {
                     continue;
                 }
-                const auto depth = projection.depth(Float4(light.position[0], light.position[1], light.position[2],
-                                                           One<Float>()));
+                const auto& center = anchored ? *light.anchor : light.position;
+                const auto depth = projection.depth(Float4(center[0], center[1], center[2], One<Float>()));
                 if (depth < nearest)
                 {
                     nearest = depth;

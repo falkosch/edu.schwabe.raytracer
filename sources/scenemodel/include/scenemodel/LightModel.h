@@ -6,13 +6,14 @@
 
 #include <vectorization.h>
 
+#include <optional>
 #include <string>
 
 namespace scenemodel
 {
     using namespace vectorization;
 
-    // A light as the user sees it: the fields of its type apply. Sphere and box lights show as glowing objects.
+    // A light as the user sees it: the fields of its type apply. Sphere, box and spot lights show as glowing objects.
     //
     // Its brightness is how bright it lights a white surface: a point or sphere light of brightness 1 lights a white
     // surface facing it at the distance 1 to white (1.0 before exposure), falling off with the square of the distance;
@@ -30,9 +31,13 @@ namespace scenemodel
         // Point, sphere, box and spot lights (a spot's shutter's center)
         Float3 position{};
 
-        // Directional lights: towards the light (any length), and the angular radius in degrees (0 for hard shadows)
+        // Directional lights: towards the light (any length), and the angular radius in degrees (0 for hard shadows);
+        // where the light shows in the scene (UX only, it lights from its direction everywhere): an anchor that the
+        // overlay draws its box and direction at and that picks it as a point light's box, or none (only the explorer
+        // selects it)
         Float3 direction{0.f, 1.f, 0.f};
         Float angularRadius{};
+        std::optional<Float3> anchor{};
 
         // Its chromaticity (the colour's own luminance doesn't count) and brightness
         Color color{};
@@ -48,7 +53,7 @@ namespace scenemodel
         UInt_32 emittingFaces{AllFaces};
 
         // Spot lights: the point it aims at (it stays when the light moves), the roll in degrees about its axis (the
-        // rectangles' sides) and the luminaire
+        // rectangles' sides) and the luminaire, which shows as its glowing opening or its housing
         Float3 target{};
         Float roll{};
         SpotModel spot{};

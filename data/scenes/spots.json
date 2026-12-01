@@ -1,7 +1,7 @@
 {
   "$schema": "scene.schema.json",
   "name": "Spots",
-  "description": "Spot lights as pools on the wall: a point emitter (a hard edge), a disc emitter (a soft edge), rectangles (rolled) and a honeycomb; a wash on the floor (an emitter wider than its shutter: no core) and a warm key spot on the sphere, its shadow on the floor",
+  "description": "Spot lights as pools on the wall: a point emitter (a hard edge), a disc emitter (a soft edge), rectangles (rolled) and a honeycomb; a wash on the floor (an emitter wider than its shutter: no core) with a chrome ball in it that mirrors its glowing opening, and a warm key spot on the sphere, its shadow on the floor. Three of them show their housings: a capped cone, a truncated pyramid, and the wash's loft from a disc to a square",
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
   "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
   "lights": [
@@ -19,19 +19,20 @@
     },
     {
       "name": "soft edge",
-      "description": "A disc emitter behind a disc shutter: full light to 4 degrees, its edge to 10 degrees",
+      "description": "A disc emitter behind a disc shutter: full light to 4 degrees, its edge to 10 degrees; its housing a capped cone",
       "type": "spot",
       "position": [-0.35, 0.9, 0.2],
       "target": [-0.35, 0.3, -1.5],
       "emitter": {"shape": "disc", "radius": 0.0053},
       "shutter": {"shape": "disc", "radius": 0.0123},
       "length": 0.1,
+      "housing": true,
       "color": {"blackbody": 3200},
       "brightness": 1.2
     },
     {
       "name": "rectangle",
-      "description": "A rectangle emitter behind a rectangle shutter, rolled by 20 degrees: soft edges along both sides",
+      "description": "A rectangle emitter behind a rectangle shutter, rolled by 20 degrees: soft edges along both sides; its housing a truncated pyramid",
       "type": "spot",
       "position": [0.35, 0.9, 0.2],
       "target": [0.35, 0.3, -1.5],
@@ -39,6 +40,7 @@
       "emitter": {"shape": "rectangle", "size": [0.01, 0.006]},
       "shutter": {"shape": "rectangle", "size": [0.03, 0.018]},
       "length": 0.1,
+      "housing": true,
       "color": {"blackbody": 3200},
       "brightness": 1.2
     },
@@ -57,13 +59,14 @@
     },
     {
       "name": "wash",
-      "description": "An emitter wider than its shutter: no core in full light, a soft bell on the floor",
+      "description": "An emitter wider than its square shutter: no core in full light, a soft bell on the floor; its housing a loft from the disc to the square, its opening mirrored by the chrome ball",
       "type": "spot",
       "position": [0.75, 0.6, 0.5],
       "target": [0.75, -1, 0.1],
       "emitter": {"shape": "disc", "radius": 0.03},
-      "shutter": {"shape": "disc", "radius": 0.015},
+      "shutter": {"shape": "rectangle", "size": [0.03, 0.03]},
       "length": 0.05,
+      "housing": true,
       "color": {"illuminant": "D65"},
       "brightness": 0.6
     },
@@ -92,6 +95,13 @@
       "form": "plane",
       "placement": {"translation": [0, 0, -1.5]},
       "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball",
+      "description": "In the wash: it mirrors the wash's opening, glowing where the emitter shows through it",
+      "form": "sphere",
+      "placement": {"scale": 0.12, "translation": [0.75, -1, 0.1], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.95, 0.95]}, "roughness": 0.02}
     },
     {
       "name": "white sphere",

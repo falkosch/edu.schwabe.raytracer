@@ -474,7 +474,7 @@ namespace raytracerui
         }
 
         // A new light of the type at the place: a softbox facing down for a box light, a directional light from
-        // above the camera
+        // above the camera, anchored at the place
         LightModel newLight(const LightType type, const Float3& place, const CameraModel& camera)
         {
             LightModel light;
@@ -493,9 +493,11 @@ namespace raytracerui
                 break;
             case LightType::Directional:
                 {
+                    // shown at the place
                     light.name = "directional light";
                     const auto back = camera.position - camera.lookAt;
                     light.direction = back + OneY<Float3>() * lengthv(back);
+                    light.anchor = place;
                     break;
                 }
             case LightType::Spot:
@@ -639,6 +641,10 @@ namespace raytracerui
                 changed |= dragRow("Cut-off angle", spot.cutoffAngle, 0.1f, 0.1f, 89.9f, "%.1f deg",
                                    "From the axis: the honeycomb's cells let no light pass beyond it");
             }
+            changed |= row("Housing",
+                           "Whether its black housing shows (from the emitter's outline to the shutter's, seen by the "
+                           "camera and in mirrors, casting shadows of other lights) or only its glowing opening",
+                           [&] { return ImGui::Checkbox("##value", &spot.housing); });
             noteRow(std::format("On its axis at the distance 1 from the shutter it lights a white surface to {:.4g}",
                                 spotAxisBrightness(light)));
             return changed;
@@ -1060,10 +1066,14 @@ namespace raytracerui
         const auto previous = light.type;
         if (choiceRow("Type", light.type, LightTypes))
         {
-            // a directional light from where the light was
+            // a directional light from where the light was, shown there
             if (light.type == LightType::Directional && previous != LightType::Directional)
             {
                 light.direction = light.position;
+                if (!light.anchor)
+                {
+                    light.anchor = light.position;
+                }
             }
             // a spot aimed down from where the light was, unless it has a target
             if (light.type == LightType::Spot && allTrue3(light.target == light.position))
@@ -1091,6 +1101,23 @@ namespace raytracerui
             );
             changed |= dragRow("Angular radius", light.angularRadius, 0.02f, 0.f, 20.f, "%.2f deg",
                                "The sun's is 0.27 degrees; 0 gives hard shadows");
+            constexpr auto anchorHelp = "Where it shows in the scene: Light mode draws its box and direction there, a "
+                                        "click on the box picks it. It lights from its direction everywhere";
+            changed |= row("Anchor", anchorHelp, [&]
+            {
+                auto anchored = light.anchor.has_value();
+                if (!ImGui::Checkbox("##value", &anchored))
+                {
+                    return false;
+                }
+                // where the light was
+                light.anchor = anchored ? std::optional<Float3>(light.position) : std::nullopt;
+                return true;
+            });
+            if (light.anchor)
+            {
+                changed |= dragRow("Anchor position", *light.anchor, 0.01f, -FLT_MAX, FLT_MAX, "%.3f", anchorHelp);
+            }
         }
         else
         {
@@ -1145,9 +1172,11 @@ namespace raytracerui
             });
         }
 
-        noteRow(light.type == LightType::Directional ? "Directional lights don't move in Light mode"
-                : light.type == LightType::Spot      ? "Light mode (3): right-drag moves it along z, its target stays"
-                                                     : "Light mode (3): right-drag moves it along z");
+        noteRow(light.type == LightType::Directional
+                    ? light.anchor ? "Light mode (3): right-drag moves its anchor along z"
+                                   : "Directional lights without an anchor don't move in Light mode"
+                : light.type == LightType::Spot ? "Light mode (3): right-drag moves it along z, its target stays"
+                                                : "Light mode (3): right-drag moves it along z");
         if (changed)
         {
             session.commit();

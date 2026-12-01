@@ -226,5 +226,36 @@ namespace raytracerui::test
                              L"scaled from the press", LINE_INFO());
             Assert::IsTrue(static_cast<bool>(fixture.pending), L"committed", LINE_INFO());
         }
+
+        // Light mode's right-drag moves a directional light's anchor along z (its direction stays); without an anchor
+        // the light stays
+        TEST_METHOD(rightDragMovesADirectionalLightsAnchor)
+        {
+            enterDataDirectory();
+            WindowFixture fixture;
+            fixture.ui->setMode(InteractionMode::Light);
+            auto& sun = fixture.session.edit().lights[0];
+            sun.type = LightType::Directional;
+            sun.direction = Float3(0.f, 1.f, 1.f);
+            sun.anchor = Float3(0.5f, 0.5f, 0.f);
+            fixture.session.selection = {SelectionKind::Light, 0};
+
+            const auto drag = [&fixture]
+            {
+                fixture.send(WM_RBUTTONDOWN, fixture.rightX() - 10, fixture.middleY());
+                fixture.send(WM_MOUSEMOVE, fixture.rightX(), fixture.middleY());
+                fixture.send(WM_RBUTTONUP, fixture.rightX(), fixture.middleY());
+            };
+            drag();
+            const auto& light = fixture.session.model().lights[0];
+            // 10 pixels to the right: 10 * 0.02
+            Assert::AreEqual(0.2f, (*light.anchor)[2], 1e-5f, L"the anchor moved", LINE_INFO());
+            Assert::AreEqual(1.f, light.direction[2], L"the direction stays", LINE_INFO());
+
+            fixture.session.edit().lights[0].anchor.reset();
+            drag();
+            Assert::IsFalse(fixture.session.model().lights[0].anchor.has_value(), L"no anchor, nothing moves",
+                            LINE_INFO());
+        }
     };
 }

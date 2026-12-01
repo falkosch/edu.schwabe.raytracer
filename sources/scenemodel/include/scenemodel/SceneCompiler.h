@@ -20,7 +20,9 @@ namespace scenemodel
     using namespace vectorization;
 
     // Turns the scene model into the raytracer's scene and keeps it in step with the model's edits. The scene holds
-    // the glowing objects of the sphere and box lights first (in the lights' order), then the model's objects.
+    // the glowing objects of the sphere, box and spot lights first (in the lights' order), then the model's objects. A
+    // spot's is its opening (a disc or a flat box) or its housing (a capped cone, a truncated pyramid or a loft mesh),
+    // glowing from its top cap.
     class SceneCompiler
     {
     public:

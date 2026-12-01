@@ -27,10 +27,12 @@ stop compiling when a member is added, and each has a test that changes every me
   everywhere, a box light emits a point light's light spread over its glowing faces, a spot's bare emitter lights a
   white surface on its axis like a point light (its hull and shutter only take light away). Resizing keeps the light.
   A spot light has a target (it stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter
-  (`SpotOutlineModel`: a disc's radius or a rectangle's size, `SpotOutlineShape`), the length between them and the
-  filter (`SpotFilter`: passthrough or a honeycomb with its cut-off angle). `compileSpot` turns it into the raytracer's
-  `SpotLightGeometry` (the axis towards the target, the side u level with the horizon, rolled), `spotAxisBrightness`
-  tells how bright it lights a white surface on its axis 1 from the shutter
+  (`SpotOutlineModel`: a disc's radius or a rectangle's size, `SpotOutlineShape`), the length between them, the
+  filter (`SpotFilter`: passthrough or a honeycomb with its cut-off angle) and whether its housing shows.
+  `compileSpot` turns it into the raytracer's `SpotLightGeometry` (the axis towards the target, the side u level with
+  the horizon, rolled), `spotRotation` into the Euler angles that turn a form around the y axis into its frame,
+  `spotAxisBrightness` tells how bright it lights a white surface on its axis 1 from the shutter. A directional light
+  may have an anchor, where the UI shows it (UX only: it doesn't compile)
 - `ObjectModel` -- `FormModel` (sphere, box with its texture mapping, plane, mesh fitted to a size), `PlacementModel`
   (scale, rotation in degrees, translation of the center or of the bottom: `Anchor`), `MaterialModel`,
   `TextureTransformModel`
@@ -51,8 +53,13 @@ they declare the default memory resource as the library defines it (else clang-c
 
 `SceneCompiler::apply(model)` brings the raytracer's `Scene` to the model on the worker thread (`Raytracer::
 enqueueWork`) or before rendering starts. A model whose structure differs from the last one (objects, names, forms,
-light types) rebuilds the scene: the glowing objects of sphere and box lights first, in the lights' order, then the
-objects (as the former code scenes did, so their KD-trees and ray counts stayed the same). Otherwise it updates lights
+light types) rebuilds the scene: the glowing objects of sphere, box and spot lights first, in the lights' order, then
+the objects (as the former code scenes did, so their KD-trees and ray counts stayed the same). A spot's is its opening
+(a `Disc`, or a flat `Box` whose top face lies in the shutter's plane) or with its housing the loft from the emitter's
+outline (a point emitter's center) to the shutter's (a `CappedCone` between discs, a `TruncatedPyramid` between
+rectangles, `Mesh::buildLoftMesh` between a disc and a rectangle), black paint (0.04) glowing from its top cap
+(`TopCapShader`, the emitter's radiance: the raytracer makes it depend on the direction); a change of its placement or
+luminaire replaces its form. Otherwise it updates lights
 (in place: the emitters keep pointing at them), placements, materials (the object's shaders recompiled), texture
 transforms, the ambient light and the background, and rebuilds the scene graph only where something moved. The inner
 shaders of products live in the compiler per object (replaced after the shaders that sample them), the noise

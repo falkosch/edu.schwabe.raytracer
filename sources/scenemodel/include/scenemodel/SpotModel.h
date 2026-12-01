@@ -22,6 +22,10 @@ namespace scenemodel
         SpotFilter filter{SpotFilter::Passthrough};
         Float cutoffAngle{30.f};
 
+        // Whether its housing shows (a black body from the emitter's outline to the shutter's, seen by the camera and
+        // in mirrors, casting shadows of other lights) or only its glowing opening
+        bool housing{false};
+
         bool operator==(const SpotModel& other) const = default;
     };
 }

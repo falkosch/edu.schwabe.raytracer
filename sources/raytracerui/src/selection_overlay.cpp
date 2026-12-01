@@ -153,17 +153,69 @@ namespace raytracerui
             }
         }
 
-        // The cone of the light, if it's a spot light
-        void drawLightCone(
+        // How long a directional light's direction shows from its anchor, and its arrowhead's sides, in pixels
+        constexpr Float DirectionPixels = 80.f;
+        constexpr Float ArrowheadPixels = 8.f;
+
+        // A directional light's direction at its anchor: a line from where the light comes from to the anchor, the
+        // arrowhead there
+        void drawDirection(
+            ImDrawList& drawList, const scenemodel::LightModel& light, const ScreenProjection& projection,
+            const ImU32 color
+        )
+        {
+            const auto anchor = convert<Float4>(*light.anchor, One<Float>());
+            const auto depth = projection.depth(anchor);
+            if (!(depth > Zero<Float>()) || !anyTrue3(light.direction != Zero<Float3>()))
+            {
+                return;
+            }
+            const auto towardsLight = convert<Float4>(normalize(light.direction), Zero<Float>());
+            const auto from = anchor + towardsLight * (DirectionPixels * projection.pixelSize(depth));
+            const auto edge = projection.segment(from, anchor);
+            if (!edge)
+            {
+                return;
+            }
+            const auto start = ImVec2(x(edge->first), y(edge->first));
+            const auto tip = ImVec2(x(edge->second), y(edge->second));
+            drawList.AddLine(start, tip, color, HighlightThickness);
+            // the arrowhead along the line as the window shows it
+            const auto alongX = tip.x - start.x;
+            const auto alongY = tip.y - start.y;
+            const auto length = std::sqrt(alongX * alongX + alongY * alongY);
+            if (!(length > ArrowheadPixels))
+            {
+                return;
+            }
+            const auto backX = -alongX / length * ArrowheadPixels;
+            const auto backY = -alongY / length * ArrowheadPixels;
+            for (const auto side : {Half<Float>(), -Half<Float>()})
+            {
+                drawList.AddLine(tip, ImVec2(tip.x + backX - backY * side, tip.y + backY + backX * side), color,
+                                 HighlightThickness);
+            }
+        }
+
+        // The beam of the light: a spot light's cone, a directional light's direction at its anchor
+        void drawLightBeam(
             ImDrawList& drawList, const SceneSession& session, const SceneSelection& item,
             const ScreenProjection& projection, const ImU32 color
         )
         {
             const auto& lights = session.model().lights;
-            if (item.kind == SelectionKind::Light && item.index < lights.size()
-                && lights[item.index].type == scenemodel::LightType::Spot)
+            if (item.kind != SelectionKind::Light || item.index >= lights.size())
             {
-                drawSpotCone(drawList, lights[item.index], projection, color);
+                return;
+            }
+            const auto& light = lights[item.index];
+            if (light.type == scenemodel::LightType::Spot)
+            {
+                drawSpotCone(drawList, light, projection, color);
+            }
+            else if (light.type == scenemodel::LightType::Directional && light.anchor)
+            {
+                drawDirection(drawList, light, projection, color);
             }
         }
     }
@@ -225,7 +277,7 @@ namespace raytracerui
             {
                 drawBox(drawList, *box, projection, HoverColor, HighlightThickness);
             }
-            drawLightCone(drawList, session, hovered, projection, HoverColor);
+            drawLightBeam(drawList, session, hovered, projection, HoverColor);
         }
         if (session.selection.kind == kind)
         {
@@ -233,7 +285,7 @@ namespace raytracerui
             {
                 drawBox(drawList, *box, projection, ActiveColor, HighlightThickness);
             }
-            drawLightCone(drawList, session, session.selection, projection, ActiveColor);
+            drawLightBeam(drawList, session, session.selection, projection, ActiveColor);
         }
     }
 }

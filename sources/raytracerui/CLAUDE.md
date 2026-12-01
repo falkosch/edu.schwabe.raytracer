@@ -27,24 +27,26 @@ MessageLoopBasedUI (abstract, Windows message loop)
   owns it (after the `Raytracer`, before the camera is set up and the UI) and compiles the start scene before the first
   render.
 - Picking: `ScenePicker` maps the cursor to what the image shows there (the frame's `PassIndexMap`, decoded by
-  `scenemodel/pass_index.h`, used only while the model keeps the frame's layout) or to a point light's box (the nearest
-  first, before the image), by the mode: Object mode objects, Light mode lights, Camera mode none. `ScreenProjection`
+  `scenemodel/pass_index.h`, used only while the model keeps the frame's layout; sphere, box and spot lights by their
+  glowing objects) or to the box of a point light or of a directional light's anchor (the nearest first, before the
+  image), by the mode: Object mode objects, Light mode lights, Camera mode none. `ScreenProjection`
   projects the world onto the window with the camera's frustum, as the raytracer casts its rays (the image stretched
   over the window, row 0 at the bottom), cuts edges off at the near plane and finds the image pixel under the cursor.
   `selection_box.h` gives an object's box (its compiled bounds; none for planes), a light's (its glowing object's
-  bounds, or a cube that shows `PointLightBoxPixels` = 20 pixels wide around a point or spot light; none for
-  directional lights), `drawSelectionOverlay` draws the edges of the mode's objects or lights into ImGui's background
-  draw list (behind the panels): every one faintly (the nearest first, up to 60000 vertices: the OpenGL 2 backend
-  doesn't split draw lists beyond 16-bit indices), the hovered one light blue, the selection orange, a hovered or
-  selected spot light with its beam (the shutter, and at the target's distance the outlines of the field and the
-  beam); nothing in Camera mode
+  bounds, or a cube that shows `PointLightBoxPixels` = 20 pixels wide around a point light or a directional light's
+  anchor; none for directional lights without one), `drawSelectionOverlay` draws the edges of the mode's objects or
+  lights into ImGui's background draw list (behind the panels): every one faintly (the nearest first, up to 60000
+  vertices: the OpenGL 2 backend doesn't split draw lists beyond 16-bit indices), the hovered one light blue, the
+  selection orange, a hovered or selected spot light with its beam (the shutter, and at the target's distance the
+  outlines of the field and the beam), a directional light with its direction (an arrow of 80 pixels from where the
+  light comes from to its anchor); nothing in Camera mode
 - `SceneExplorer` -- the F5 panel: one tree in a table of two columns (the labels in a resizable column fitted to the
   longest label at a material's depth, the values filling the rest). The scene's notes, environment (camera: position,
   look-at point, field of view, *Use current view*, *Back to it*; ambient light; background colour or environment
   image), then the lights and objects, each a node whose children are its properties: a light's name, notes, type,
-  position or direction, a spot's target, emitter, shutter, roll, length, beam and field angles (editable where both
-  outlines have one shape: they set the sizes at the length), filter and its on-axis brightness, colour, brightness,
-  radius, size, rotation, glowing faces; an object's name, notes, form (the
+  position or direction (and a directional light's anchor), a spot's target, emitter, shutter, roll, length, beam and
+  field angles (editable where both outlines have one shape: they set the sizes at the length), filter, housing and
+  its on-axis brightness, colour, brightness, radius, size, rotation, glowing faces; an object's name, notes, form (the
   mesh files of `data/meshes`, faces and bounds from `SceneCompiler::objectInfos`), placement, material (type,
   parameters, channel overrides down to the factors of products, with the images of `data/textures`) and texture
   transform. A click on a node's label selects and opens it, its arrow opens and closes it; a selection made by *Add
@@ -115,8 +117,10 @@ any scene as one).
 - `showcase` (`scenes/showcase.json`) -- studio demo: glass dragon, gold bunny, chrome sphere on marble, diamond, lit
   by a round softbox (a sphere light) and a rectangular fill softbox (a box light emitting from its front face)
 - `spots` (`scenes/spots.json`) -- spot lights as pools on a wall: a point emitter (a hard edge), a disc emitter (a
-  soft edge), rolled rectangles and a honeycomb; a wash on the floor (an emitter wider than its shutter) and a warm
-  key spot on a sphere with its shadow. Its ambient light (0.02) isn't tuned to Ward's fixed point
+  soft edge), rolled rectangles and a honeycomb; a wash on the floor (a disc emitter wider than its square shutter)
+  with a chrome ball in it that mirrors its glowing opening, and a warm key spot on a sphere with its shadow. The soft
+  edge, the rectangles and the wash show their housings (a capped cone, a truncated pyramid, a loft mesh). Its ambient
+  light (0.02) isn't tuned to Ward's fixed point
 
 Opening a scene (the dropdown, `--scene`, the explorer's Open and Reload) moves the view to its camera
 (`scenemodel::CameraModel`; the field of view comes with it), R and the Config panel's Reset Camera move it back; scenes
@@ -189,13 +193,14 @@ edits it, Save keeps it.
 - **G/H**: halve / double the tile size (1 to 128 pixels); **J/K**: super-sampling; **T**: toggle fast preview
 - **1/2/3**: interaction mode (Camera/Object/Light; Object mode's right-drag moves the explorer's selected object, else
   the last one, along z, its left-drag scales it; Light mode's right-drag moves the selected light, else the last one,
-  along z with its glowing object; all three edit the scene model and commit it, `SceneSession`); **Enter**:
-  full-quality render (at least `FULL_RENDER_SUPER_SAMPLING`)
+  along z with its glowing object, a directional light's anchor; all three edit the scene model and commit it,
+  `SceneSession`); **Enter**: full-quality render (at least `FULL_RENDER_SUPER_SAMPLING`)
 - **Hover / left click**: Object mode outlines every object's box, Light mode every light's; the one under the cursor
   is highlighted, a click (the cursor moved at most 3 pixels, `CLICK_TOLERANCE`; further, Object mode's left-drag
   scales) selects it, or nothing, as the explorer's selection (its node opens). Camera mode neither outlines, hovers nor
   selects. Panels in front take precedence: nothing behind them is hovered or picked. The Metrics panel's Selection
-  shows the selected one's form, faces, bounds and a mesh's KD-tree, or a light's type and position
+  shows the selected one's form, faces, bounds and a mesh's KD-tree, or a light's type and position (a spot's target,
+  a directional light's anchor) and its glowing object's faces and bounds
 - **F1-F5**: toggle ImGui panels (Controls, Metrics, Config, Log, Scene explorer)
 
 ## Image pipeline

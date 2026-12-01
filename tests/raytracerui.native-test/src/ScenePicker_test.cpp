@@ -21,7 +21,8 @@ namespace raytracerui::test
         }
 
         // Seen from the start camera ([0, 0, 3.2] towards the origin): a point light at the upper right, a sphere
-        // light at the upper left, a ball below the middle, a directional light; nothing behind them
+        // light at the upper left, a ball below the middle, a directional light anchored at the lower left, a spot's
+        // opening above the middle facing the camera; nothing behind them
         SceneModel pickingScene()
         {
             SceneModel scene;
@@ -39,7 +40,14 @@ namespace raytracerui::test
             LightModel sun;
             sun.name = "sun";
             sun.type = LightType::Directional;
+            sun.anchor = Float3(-0.6f, -0.5f, 0.f);
             scene.lights.push_back(sun);
+            LightModel spot;
+            spot.name = "spot";
+            spot.type = LightType::Spot;
+            spot.position = Float3(0.f, 0.6f, 0.f);
+            spot.target = Float3(0.f, 0.6f, 3.2f);
+            scene.lights.push_back(spot);
             ObjectModel ball;
             ball.name = "ball";
             ball.placement.scale = Float3(0.3f, 0.3f, 0.3f);
@@ -125,6 +133,8 @@ namespace raytracerui::test
         const SceneSelection Nothing{};
         const SceneSelection PointLight{SelectionKind::Light, 0};
         const SceneSelection SphereLight{SelectionKind::Light, 1};
+        const SceneSelection Sun{SelectionKind::Light, 2};
+        const SceneSelection Spot{SelectionKind::Light, 3};
         const SceneSelection Ball{SelectionKind::Object, 0};
     }
 
@@ -197,6 +207,28 @@ namespace raytracerui::test
             Assert::IsTrue(fixture.pick(ball, InteractionMode::Object) == Nothing, L"the old image", LINE_INFO());
             Assert::IsTrue(fixture.pick(pointLight, InteractionMode::Light) == PointLight, L"the point light's box",
                            LINE_INFO());
+        }
+
+        // A spot light picks by its glowing opening (radius 0.1: about 7.5 pixels), a directional light by the box at its
+        // anchor; neither in Object mode
+        TEST_METHOD(spotsPickByTheirOpeningsAndDirectionalLightsByTheirAnchors)
+        {
+            enterDataDirectory();
+            const PickingFixture fixture;
+            const auto opening = fixture.windowOf(Float3(0.f, 0.6f, 0.f));
+            const auto anchor = fixture.windowOf(Float3(-0.6f, -0.5f, 0.f));
+            Assert::IsTrue(fixture.pick(opening, InteractionMode::Light) == Spot, L"the spot's opening", LINE_INFO());
+            Assert::IsTrue(fixture.pick(opening + Float2(12.f, 0.f), InteractionMode::Light) == Nothing,
+                           L"beside the opening", LINE_INFO());
+            Assert::IsTrue(fixture.pick(anchor + Float2(8.f, 0.f), InteractionMode::Light) == Sun,
+                           L"the anchor's box", LINE_INFO());
+            Assert::IsTrue(fixture.pick(anchor + Float2(14.f, 0.f), InteractionMode::Light) == Nothing,
+                           L"beside the box", LINE_INFO());
+            for (const auto& window : {opening, anchor})
+            {
+                Assert::IsTrue(fixture.pick(window, InteractionMode::Object) == Nothing, L"Object mode: no light",
+                               LINE_INFO());
+            }
         }
     };
 }

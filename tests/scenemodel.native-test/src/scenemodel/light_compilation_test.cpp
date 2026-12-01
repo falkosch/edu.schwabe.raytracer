@@ -235,5 +235,45 @@ namespace scenemodel::test
             model.spot.shutter.radius = 0.f;
             Assert::AreEqual(0.f, spotAxisBrightness(model), L"a closed shutter", LINE_INFO());
         }
+
+        TEST_METHOD(spotRotationTurnsTheModelAxesIntoTheSpotsFrame)
+        {
+            // straight down, oblique, level along +x (u along -z: beta at 90 degrees) and along -z, straight up; rolled
+            for (const auto& target : {Float3(0.f, -1.f, 0.f), Float3(1.f, -1.f, 0.5f), Float3(2.f, 0.f, 0.f),
+                                       Float3(0.f, 0.f, -2.f), Float3(0.f, 3.f, 0.f)})
+            {
+                for (const auto roll : {0.f, 30.f})
+                {
+                    auto model = light(LightType::Spot);
+                    model.position = Float3(0.f, 0.f, 0.f);
+                    model.target = target;
+                    model.roll = roll;
+                    const auto spot = compileSpot(model);
+                    const auto rotation = spotRotation(spot);
+                    // as ObjectGeometry applies it: about z, then y, then x, each in degrees
+                    const auto matrix = rotate(
+                        rotate(rotate(Identity<MFloat4x4>(), z(rotation), OneZ<Float4>()), y(rotation), OneY<Float4>()),
+                        x(rotation), OneX<Float4>()
+                    );
+                    Assert::AreEqual(0.f, length3(matrix * OneX<Float4>() - spot.tangentU), 1e-5f, L"x along u",
+                                     LINE_INFO());
+                    Assert::AreEqual(0.f, length3(matrix * OneY<Float4>() - spot.axis), 1e-5f, L"y along the axis",
+                                     LINE_INFO());
+                    Assert::AreEqual(0.f, length3(matrix * OneZ<Float4>() + spot.tangentV), 1e-5f, L"z along -v",
+                                     LINE_INFO());
+                }
+            }
+        }
+
+        TEST_METHOD(spotsOpeningGlowsWithItsEmittersRadiance)
+        {
+            auto model = light(LightType::Spot);
+            model.target = Float3(1.f, 0.f, 3.f);
+            model.spot.emitter = {SpotOutlineShape::Disc, 0.1f, {0.2f, 0.2f}};
+            Assert::AreEqual(rgbLuminance(compileLight(model).emittance.rgb()), rgbLuminance(emitterRadiance(model)),
+                             1e-4f, L"the emitter's radiance", LINE_INFO());
+            model.spot.emitter.radius = 0.f;
+            Assert::AreEqual(0.f, rgbLuminance(emitterRadiance(model)), L"a point emitter shows nothing", LINE_INFO());
+        }
     };
 }
