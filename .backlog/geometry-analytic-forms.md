@@ -16,6 +16,13 @@ is his ray intersector article (https://iquilezles.org/articles/intersectors/).
 Goal: analytic forms for the common curved shapes, with exact normals and texture coordinates, at a lower cost per
 ray than a mesh of the same shape.
 
+Status (2026-12-02): the spot lights' openings and housings brought the disc (#9) and the capped cone (#2) as
+raytracing forms (`Disc`, `CappedCone`, and `TruncatedPyramid` for rectangles), with their free-function tests in SIMD
+lanes, unit tests and measured costs (`DONE/illumination-light-types.md`). Still open for them: model forms
+(`FormKind`, scene files, the explorer), the Forms scene, replacing `cone.off`, and the capped cone's cost (53 cycles
+per test against the sphere's 17.8, measured in stages: its coefficients 16, the root and the division 20, the
+candidates' tests 20; the latency of the square root, the division and the lane selection is what remains).
+
 ## Scope
 
 ### 1. What every new form provides
