@@ -121,9 +121,11 @@ distance; the Forms and Meshes scenes' key and fill are directional lights (no f
 (white) is the stand-in for the interreflection where no diffuse rays gather it (everywhere in Whitted ray tracing, at
 the hits of diffuse rays the further bounces), at Ward's fixed point: the brightness where a Whitted render and the
 default render of the scene agree in mean display-linear luminance (2026-11-29: Cornell box 0.066, Forms 0.044,
-Lighting 0.027, Shading 0.058, Materials 0.065, Showcase 0.027, Procedural 0.0012, Meshes 0.0093; the ray counters
+Lighting 0.027, Shading 0.058, Materials 0.065, Showcase 0.027, Meshes 0.0093; the ray counters
 stayed the same; 2026-11-30 the Cornell box 0.063 with Goral's enclosure, light and reflectances, the means within
-0.15 %). The explorer edits it, Save keeps it.
+0.15 %; 2026-12-01 Procedural 0.015, its lights back at the brightness it was composed with, 12 times the 0.0012
+measured with the lights the move to the scene model had dimmed by mistake; its means within 0.5 %). The explorer
+edits it, Save keeps it.
 
 ## Command line
 

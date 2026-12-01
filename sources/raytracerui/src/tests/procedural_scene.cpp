@@ -26,13 +26,14 @@ namespace raytracerui
         scene.description = "A parametric grid of point lights and marble spheres and boxes";
         scene.background.color = Color::grey(Zero<Float>());
         // the light of the untraced bounces: where a Whitted render matches the default render in mean brightness
-        scene.ambient.brightness = 0.0012f;
+        scene.ambient.brightness = 0.015f;
 
         // each light's emittance grows with its distance from the center, in all lights about as bright as the former
         // linear falloff 1 / (1 + d) lit the objects (times pi: a white surface facing a light reflects its
-        // irradiance / pi, Lambert; times 4 for the inverse square falloff)
-        constexpr auto LightCount = (2 * LightsPerAxis + 1) * (2 * LightsPerAxis + 1) * (2 * LightsPerAxis + 1);
-        const auto emittanceScale = Float{4.f} * Pi<Float>() / (static_cast<Float>(LightCount) + One<Float>());
+        // irradiance / pi, Lambert; times 4 for the inverse square falloff). The divisor is LightsPerAxis^3 + 1 = 28,
+        // the brightness the scene was composed with, not the number of lights plus 1: 344 made it 12 times darker.
+        constexpr auto ComposedDivisor = LightsPerAxis * LightsPerAxis * LightsPerAxis + 1;
+        const auto emittanceScale = Float{4.f} * Pi<Float>() / static_cast<Float>(ComposedDivisor);
         for (auto z = -LightsPerAxis; z <= LightsPerAxis; ++z)
         {
             for (auto y = -LightsPerAxis; y <= LightsPerAxis; ++y)
