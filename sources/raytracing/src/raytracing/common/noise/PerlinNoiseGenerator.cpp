@@ -100,28 +100,36 @@ namespace raytracer {
   }
 
   Float PerlinNoiseGenerator::noise3(const Float4 &v) const {
-    Int4 bx, by, bz;
-    Float4 rx, ry, rz;
-    setup(x(v), bx, rx);
-    setup(y(v), by, ry);
-    setup(z(v), bz, rz);
-    const auto ij = Int4(permutations[x(bx)], permutations[y(bx)]);
-    const auto b0 = Int4(permutations[x(ij) + x(by)], permutations[x(ij) + y(by)]);
-    const auto b1 = Int4(permutations[y(ij) + x(by)], permutations[y(ij) + y(by)]);
-    const Float4 s = splineCurve(Float4(x(rx), x(ry), x(rz)));
-    const Float a =
-        mix(dot3(Float4(x(rx), x(ry), x(rz)), gradients3[x(b0) + x(bz)]),
-            dot3(Float4(y(rx), x(ry), x(rz)), gradients3[x(b1) + x(bz)]), x(s));
-    const Float b =
-        mix(dot3(Float4(x(rx), y(ry), x(rz)), gradients3[y(b0) + x(bz)]),
-            dot3(Float4(y(rx), y(ry), x(rz)), gradients3[y(b1) + x(bz)]), x(s));
-    const Float c =
-        mix(dot3(Float4(x(rx), x(ry), y(rz)), gradients3[x(b0) + y(bz)]),
-            dot3(Float4(y(rx), x(ry), y(rz)), gradients3[x(b1) + y(bz)]), x(s));
-    const Float d =
-        mix(dot3(Float4(x(rx), y(ry), y(rz)), gradients3[y(b0) + y(bz)]),
-            dot3(Float4(y(rx), y(ry), y(rz)), gradients3[y(b1) + y(bz)]), x(s));
-    return mix(mix(a, b, y(s)), mix(c, d, y(s)), z(s));
+    // the cell below v, also for negative v, and the offsets from its lower and its upper corner
+    const auto cell = floor(v);
+    const auto lower = v - cell;
+    const auto upper = lower - One<Float4>();
+    const auto wrap = Int4(iPermutationsCount - One<Int>());
+    const auto cells = convert<Int4>(cell);
+    const auto lowerCell = cells & wrap;
+    const auto upperCell = (cells + One<Int4>()) & wrap;
+    const Int by[2] = {y(lowerCell), y(upperCell)};
+    const Int bz[2] = {z(lowerCell), z(upperCell)};
+    const Int bx[2] = {permutations[x(lowerCell)], permutations[x(upperCell)]};
+
+    // The corners (i, j, k) of the cell, i to k being 0 for the lower and 1 for the upper bound: the four corners of
+    // each i in the lanes 2 j + k. Their offsets from v are (rx[i], ry[j], rz[k]), and the gradients come
+    // component-wise by a transpose, so that a group's four dot products are one chain.
+    const auto ry = blend<false, false, true, true>(yyyy(lower), yyyy(upper));
+    const auto rz = blend<false, true, false, true>(zzzz(lower), zzzz(upper));
+    const auto corners = [&](const ASizeT i, const Float4 &rx) {
+      const Int b0 = permutations[bx[i] + by[0]];
+      const Int b1 = permutations[bx[i] + by[1]];
+      const auto gradients = transpose(Float4x4(
+          gradients3[b0 + bz[0]], gradients3[b0 + bz[1]], gradients3[b1 + bz[0]], gradients3[b1 + bz[1]]
+      ));
+      return multiplyAdd(rx, gradients.soaX, multiplyAdd(ry, gradients.soaY, rz * gradients.soaZ));
+    };
+    const auto s = splineCurve(lower);
+    // along x between the two groups, then along y between the lanes' halves, then along z
+    const auto alongX = mix(corners(0, xxxx(lower)), corners(1, xxxx(upper)), xxxx(s));
+    const auto alongY = mix(xyxy(alongX), zwzw(alongX), yyyy(s));
+    return mix(x(alongY), y(alongY), z(s));
   }
 
   Float PerlinNoiseGenerator::noise4(const Float4 &v) const {

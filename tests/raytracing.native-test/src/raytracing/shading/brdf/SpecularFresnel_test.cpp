@@ -83,5 +83,28 @@ namespace raytracer::test {
       Assert::IsTrue(brdf::SpecularFresnel::dielectricInterface(constant(1.0f), glass).isDielectric(),
                      L"dielectric", LINE_INFO());
     }
+
+    TEST_METHOD(angularTermsOfEightCosinesGiveTheirReflectances) {
+      // an opaque and a dielectric lobe (out of glass: some cosines beyond the critical angle), cosines beyond [0, 1]
+      // among them
+      const auto cosines = Float8(-0.2f, 0.0f, 0.1f, 0.35f, 0.6f, 0.8f, 1.0f, 1.3f);
+      alignas(YMM_ALIGNMENT) Float lanes[8];
+      store(cosines, lanes);
+      const auto leaving = RefractionIndices::refractionEta(RefractionIndices::Glass, RefractionIndices::Vacuum);
+      const brdf::SpecularFresnel lobes[2] = {
+          brdf::SpecularFresnel::opaque(constant(0.5f), Float8(0.04f, 0.1f, 0.2f, 0.3f, 0.5f, 0.7f, 0.9f, 1.0f)),
+          brdf::SpecularFresnel::dielectricInterface(constant(0.8f), leaving)
+      };
+      for (const auto &lobe : lobes) {
+        alignas(YMM_ALIGNMENT) Float terms[8];
+        store(lobe.angularTerms(cosines), terms);
+        for (auto lane = 0; lane < 8; ++lane) {
+          const auto expected = lobe.reflectance(Float4(lanes[lane]));
+          const auto actual = lobe.reflectanceOf(terms[lane]);
+          Assert::AreEqual(x1(expected), x1(actual), 1e-6f, L"first wavelength", LINE_INFO());
+          Assert::AreEqual(x8(expected), x8(actual), 1e-6f, L"last wavelength", LINE_INFO());
+        }
+      }
+    }
   };
 }

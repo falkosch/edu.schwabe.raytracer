@@ -10,28 +10,33 @@ namespace raytracer::brdf
     {
         // ((a - b) / (a + b))^2, 0 where both are 0 (equal indices at a grazing angle, the limit of the interface that
         // reflects nothing)
-        Float4 squaredRatio(const Float4& a, const Float4& b)
+        template <typename Vector>
+        Vector squaredRatio(const Vector& a, const Vector& b)
         {
             const auto sum = a + b;
-            return select(sum > Zero<Float4>(), sqr((a - b) / sum), Zero<Float4>());
+            return select(sum > Zero<Vector>(), sqr((a - b) / sum), Zero<Vector>());
         }
 
         // The exact Fresnel equations for unpolarized light, the mean of the s- and p-polarized reflectances
         //   Rs = ((n1 cos_i - n2 cos_t) / (n1 cos_i + n2 cos_t))^2
         //   Rp = ((n1 cos_t - n2 cos_i) / (n1 cos_t + n2 cos_i))^2
         // divided by n1 (eta's x is n1 / n2, y is n2 / n1), cos_t from Snell's law; 1 beyond the critical angle, where
-        // cos_t^2 is negative
-        Float4 exactFresnel(const Float4& cosI, const Float4& eta)
+        // cos_t^2 is negative. Lane-wise, for the cosines of a Float4 or of a Float8.
+        template <typename Vector>
+        Vector exactFresnel(const Vector& cosI, const Vector& etaItoT, const Vector& etaTtoI)
         {
-            const auto etaItoT = xxxx(eta);
-            const auto etaTtoI = yyyy(eta);
             const auto etaItoTMulCosI = etaItoT * cosI;
-            const auto cosSqrT = One<Float4>() - multiplySub(etaItoT, etaItoT, etaItoTMulCosI * etaItoTMulCosI);
-            const auto cosT = sqrt(max(cosSqrT, Zero<Float4>()));
+            const auto cosSqrT = One<Vector>() - multiplySub(etaItoT, etaItoT, etaItoTMulCosI * etaItoTMulCosI);
+            const auto cosT = sqrt(max(cosSqrT, Zero<Vector>()));
             const auto rs = squaredRatio(cosI, etaTtoI * cosT);
             const auto rp = squaredRatio(cosT, etaTtoI * cosI);
-            const auto reflectance = Half<Float4>() * (rs + rp);
-            return select(cosSqrT < Zero<Float4>(), One<Float4>(), reflectance);
+            const auto reflectance = Half<Vector>() * (rs + rp);
+            return select(cosSqrT < Zero<Vector>(), One<Vector>(), reflectance);
+        }
+
+        Float4 exactFresnel(const Float4& cosI, const Float4& eta)
+        {
+            return exactFresnel(cosI, xxxx(eta), yyyy(eta));
         }
     }
 
@@ -56,5 +61,10 @@ namespace raytracer::brdf
     Float4 fresnelReflectance(const Float4& negNdotI, const Float4& eta)
     {
         return exactFresnel(min(max(negNdotI, Zero<Float4>()), One<Float4>()), eta);
+    }
+
+    Float8 fresnelReflectance(const Float8& negNdotI, const Float4& eta)
+    {
+        return exactFresnel(min(max(negNdotI, Zero<Float8>()), One<Float8>()), Float8(xxxx(eta)), Float8(yyyy(eta)));
     }
 }

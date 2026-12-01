@@ -42,7 +42,11 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
    GGX highlights with the specular lobe's Fresnel, inverse-square falloff, shadow rays with caching). At the hits
    of diffuse rays (`Raytrace::diffuseBounce`), `manyLightSamples` (0 in the library) bounds the shadow rays to point
    lights: with more of them, systematic sampling picks that many by their unshadowed diffuse light, each picked light
-   weighed by its picks per their expected number (unbiased; exact for the diffuse light without shadows)
+   weighed by its picks per their expected number (unbiased; exact for the diffuse light without shadows). The plain
+   point lights (no radius, no box, not directional) come 8 lights at a time (`PointLightLanes`, in the
+   `SpectralContext`: their positions component-wise and their emittance summed over the wavelengths): their
+   directions, distances and cosines, the weights of the picks and the terms of their highlights in lanes, their
+   shadow rays one by one (`addPointLight`); the other lights go through `pointLightIncidence`
 7. `brdf::applyBRDF()` composites: Lambert's diffusion / pi, the highlights, the reflected and transmitted light
    (weighed by the specular lobe's Fresnel reflectance, `brdf::SpecularFresnel`, and what it leaves), Beer-Lambert
    absorption
@@ -56,7 +60,10 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
    time in `Float8` lanes (`Float3x8`, the vectorization library's SoA type; `sequencePoints2D`,
    `brdf::VisibleNormalSampler`, `brdf::sampleLambert`, the
    area lights' `samplePoints` and the `Float8` overloads of the BRDF terms and `powerHeuristic`: directions, cosines,
-   densities, masking and weights of the glossy, diffuse and shadow rays), their rays traced one by one. The
+   densities, masking and weights of the glossy, diffuse and shadow rays, the refractions of rough transmission),
+   their rays traced one by one, with the angular part of each ray's Fresnel reflectance from its block
+   (`SpecularFresnel::angularTerms`, `reflectanceOf`). A glossy ray that finds an emitter takes its terms from its
+   block's lanes, and the light as the hit sees it once per hit (`SceneShader::lightPointSampler`). The
    sub-samples of a pixel share one sample sequence (`Raytrace::strataSeed`, `stratum`, `stratifiedIndex`);
    `seedOffset` picks another sample pattern. Against
    fireflies, `glossyClamp` limits the radiance of one glossy ray (`spectral::limitPeak`), and `regularizePaths` keeps
@@ -95,14 +102,16 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
    1.5 pixels, valid by at most twice the grid: `maxRadius`) at the primary hits of each first-round
    sub-sample, on grids of 32 down to 4 pixels where the coarser grids' records don't cover the hit fully
    (`RaytracerCache::recording`); a level's rays see only the coarser levels' records, so the records don't depend on
-   the threads. Each level clamps the radii by the neighbours' (R_i <= R_j + |x_i - x_j|, Krivanek et al. 2006), so
+   the threads. Each level clamps the radii by the neighbours' (R_i <= R_j + |x_i - x_j|, Krivanek et al. 2006; 8
+   neighbours per step), so
    that a record in a seam, whose rays pass through the other surface, can't spread; the clamp takes the radii
    without their caps (a fine grid's cap would shrink the coarser records it was placed between, and open holes that
    no level fills). Each sub-sample has records of its own, each record at one of the sub-sample's contexts (by a
    hash of its pixel). Diffuse hits of the same sub-sample interpolate the records valid there, those of its other
    contexts at their own wavelengths (`IrradianceCache`, `spectral::shiftWavelengths`: linear between the record's
    wavelengths, 50 nm apart; accuracy 0.1, the normals' term at half Ward's weight, so valid up to 16 degrees from a
-   record's normal; weights 1 / eps - 1 / a, one grid per level): where their coverage (the weight sum times a)
+   record's normal; weights 1 / eps - 1 / a, one grid per level, whose cells keep their records' points, normals and
+   radii component-wise so that a query tests 8 records at once): where their coverage (the weight sum times a)
    reaches 0.5 instead of tracing diffuse rays, below it blended with the rays by the coverage, so that no seam shows
    between the two.
    Adaptive sampling (`adaptiveRounds`, `adaptiveThreshold`, off in the library and for Whitted ray
@@ -189,7 +198,9 @@ Traversers (template on intersection type):
       surfaces get its highlight from the same rays with the sphere's radiance (the intensity over its cross
       section), or without samples from its center with the lobe widened by its size (Karis 2013)
     - a box light (`LightInfo::halfExtents`, `orientation`, `emittingFaces`; a zero extent gives a rectangle) to the
-      area of its emitting faces that the hit sees, clipped at its horizon (`BoxLightFaces`). Their radiance lights
+      area of its emitting faces that the hit sees, clipped at its horizon (`BoxLightFaces`: the box's corners, the
+      polygons' triangles and the form factor's edges 8 at a time in lanes, the edges' angles by the library's vector
+      `atan2`). Their radiance lights
       by the exact form factor (Lambert's polygon formula) times the lit fraction of the rays, each weighed by its
       irradiance (ratio estimator, Heitz et al. 2018); rough surfaces get the highlight from the same rays (light
       sampling), or from a representative point per face without samples (Karis 2013)
@@ -292,7 +303,9 @@ Traversers (template on intersection type):
 - `savePNG()` (`save_png.h`), `loadPNG()` (`load_png.h`) -- PNG file output and input (WIC)
 - `PerlinNoiseGenerator`, `SimplexNoiseGenerator` -- procedural noise (Simplex follows Ken Perlin's reference, but
   with a seeded hash table; `deviation()` is the measured standard deviation of `noise3`: 0.18 Perlin, 0.11
-  Simplex). `NoiseGeneratorMap` sums octaves of `noise3`, octave i at frequency 2^i weighing `Gain`^i (0.6, so the
+  Simplex). `noise3` takes a cell's corners in SIMD lanes (Perlin's 8 in two groups of 4, the simplex's 4 and the 8
+  bits of each corner's hash). `NoiseGeneratorMap` sums octaves of `noise3`, octave i at frequency 2^i weighing
+  `Gain`^i (0.6, so the
   finer octaves show), and maps the sum per the generator's deviation and the octaves' summed deviation (the root of
   their squared weights) around the middle grey: two deviations reach 0 and 1 (`Contrast` 0.25), alike for every
   generator and octave count

@@ -7,18 +7,20 @@ namespace raytracer
 {
     namespace
     {
-        // Sutherland-Hodgman: the part of the quadrilateral above the plane through the origin with the normal. A
-        // convex polygon crosses the plane twice at most; the guard only keeps rounding from writing past the end.
+        // Sutherland-Hodgman: the part of the quadrilateral above the plane through the origin, from the corners'
+        // heights over it. A convex polygon crosses the plane twice at most; the guard only keeps rounding from
+        // writing past the end.
         ASizeT clipAtHorizon(
-            const Float4 (&corners)[4], const Float4& normal, Float4 (&clipped)[BoxLightFaces::MaxVertices]
+            const Float4 (&corners)[4], const Float (&heights)[4], Float4 (&clipped)[BoxLightFaces::MaxVertices]
         ) noexcept
         {
             auto count = Zero<ASizeT>();
             auto previous = corners[3];
-            auto previousHeight = dot3(normal, previous);
-            for (const auto& corner : corners)
+            auto previousHeight = heights[3];
+            for (auto i = Zero<ASizeT>(); i < 4; ++i)
             {
-                const auto height = dot3(normal, corner);
+                const auto& corner = corners[i];
+                const auto height = heights[i];
                 if ((height >= Zero<Float>()) != (previousHeight >= Zero<Float>())
                     && count < BoxLightFaces::MaxVertices)
                 {
@@ -34,28 +36,27 @@ namespace raytracer
             return count;
         }
 
-        // The projected solid angle of a convex polygon above the horizon of the normal, seen from the origin
-        // (Lambert's contour integral): half the sum over the edges of the angle they span times the cosine between the
-        // normal and the normal of the plane through the edge and the origin
-        Float polygonProjectedSolidAngle(const BoxLightFaces::Face& face, const Float4& normal) noexcept
+        // the corners of a box, one per lane: lane i lies on the positive side of the axis a where its bit a is set
+        constexpr ASizeT BoxCorners = Float3x8::SIZE_SOA;
+
+        Float8 cornerSigns(const ASizeT axis) noexcept
         {
-            auto sum = Zero<Float>();
-            auto previous = normalize3(face.vertices[face.vertexCount - One<ASizeT>()]);
-            for (auto i = Zero<ASizeT>(); i < face.vertexCount; ++i)
+            switch (axis)
             {
-                const auto current = normalize3(face.vertices[i]);
-                const auto edgeNormal = cross3(previous, current);
-                // atan2 of the sine and cosine stays accurate for the short edges of a distant light, acos doesn't
-                const auto sine = length3(edgeNormal);
-                if (sine > Zero<Float>())
-                {
-                    const auto angle = vectorization::atan2(dot3(previous, current), sine);
-                    sum += angle / sine * dot3(normal, edgeNormal);
-                }
-                previous = current;
+            case 0:
+                return Float8(-1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f);
+            case 1:
+                return Float8(-1.0f, -1.0f, 1.0f, 1.0f, -1.0f, -1.0f, 1.0f, 1.0f);
+            default:
+                return Float8(-1.0f, -1.0f, -1.0f, -1.0f, 1.0f, 1.0f, 1.0f, 1.0f);
             }
-            return Half<Float>() * vectorization::abs(sum);
         }
+
+        // the triangles and edges of the faces' polygons, padded to blocks of 8 lanes
+        constexpr ASizeT MaxTriangleLanes = 2 * Float3x8::SIZE_SOA;
+        constexpr ASizeT MaxEdgeLanes = 2 * Float3x8::SIZE_SOA;
+        static_assert(BoxLightFaces::MaxFaces * (BoxLightFaces::MaxVertices - 2) <= MaxTriangleLanes);
+        static_assert(BoxLightFaces::MaxFaces * BoxLightFaces::MaxVertices <= MaxEdgeLanes);
 
         // The point of the segment from a to b closest to the origin
         Float4 nearestOnSegment(const Float4& a, const Float4& b) noexcept
@@ -114,60 +115,188 @@ namespace raytracer
     }
 
     BoxLightFaces::BoxLightFaces(const LightInfo& light, const Float4& point, const Float4& normal) noexcept
-        : faces(), faceCount(), area(), projectedSolidAngle()
+        : faces(), faceCount(), area(), projectedSolidAngle(), triangleStarts(), triangleAreas(), triangleFaces(),
+          triangleIndices(), triangleCount()
     {
-        const Float4 axes[3] = {
-            light.orientation * OneX<Float4>(), light.orientation * OneY<Float4>(), light.orientation * OneZ<Float4>()
-        };
-        const Float halfExtents[3] = {x(light.halfExtents), y(light.halfExtents), z(light.halfExtents)};
+        // the box's axes as rows: the columns of the orientation
+        const auto axes = transpose(light.orientation);
+        const Float4 axisDirections[3] = {axes.row0, axes.row1, axes.row2};
         const auto toCenter = zeroW(light.position - point);
+        // the point's heights over the box's center along the three axes at once
+        alignas(XMM_ALIGNMENT) Float heights[Float4::SIZE];
+        store(-(axes * toCenter), heights);
+        alignas(XMM_ALIGNMENT) Float halfExtents[Float4::SIZE];
+        store(light.halfExtents, halfExtents);
 
+        // the face on the point's side along an axis emits towards it if the point lies beyond its plane
+        ASizeT faceAxes[MaxFaces];
         for (auto axis = Zero<ASizeT>(); axis < 3; ++axis)
         {
-            // the face on the point's side along the axis emits towards it if the point lies beyond its plane
-            const auto height = -dot3(toCenter, axes[axis]);
-            const auto positive = height > Zero<Float>();
+            const auto positive = heights[axis] > Zero<Float>();
             const auto u = (axis + One<ASizeT>()) % 3;
             const auto v = (axis + Two<ASizeT>()) % 3;
-            if (vectorization::abs(height) <= halfExtents[axis]
+            if (vectorization::abs(heights[axis]) <= halfExtents[axis]
                 || !(light.emittingFaces & LightInfo::faceBit(axis, positive))
                 || !(halfExtents[u] > Zero<Float>() && halfExtents[v] > Zero<Float>()))
             {
                 continue;
             }
+            faceAxes[faceCount++] = axis;
+        }
+        if (faceCount == Zero<ASizeT>())
+        {
+            return;
+        }
+
+        // the box's 8 corners relative to the point and their heights over the point's horizon, in lanes
+        const auto normal3 = convert<Float3>(normal);
+        auto corners = Float3x8(convert<Float3>(toCenter));
+        for (auto axis = Zero<ASizeT>(); axis < 3; ++axis)
+        {
+            corners = multiplyAdd(
+                Float3x8(convert<Float3>(axisDirections[axis])), cornerSigns(axis) * Float8(halfExtents[axis]), corners
+            );
+        }
+        Float3 boxCorners[BoxCorners];
+        alignas(YMM_ALIGNMENT) Float cornerHeights[BoxCorners];
+        store(corners, boxCorners);
+        store(dot(corners, normal3), cornerHeights);
+
+        // the faces' rectangles clipped at the horizon
+        const auto candidates = faceCount;
+        faceCount = Zero<ASizeT>();
+        for (auto candidate = Zero<ASizeT>(); candidate < candidates; ++candidate)
+        {
+            const auto axis = faceAxes[candidate];
+            const auto positive = heights[axis] > Zero<Float>();
+            const auto u = (axis + One<ASizeT>()) % 3;
+            const auto v = (axis + Two<ASizeT>()) % 3;
 
             auto& face = faces[faceCount];
-            face.normal = positive ? axes[axis] : -axes[axis];
+            face.normal = positive ? axisDirections[axis] : -axisDirections[axis];
             face.center = toCenter + face.normal * halfExtents[axis];
-            face.tangentU = axes[u] * halfExtents[u];
-            face.tangentV = axes[v] * halfExtents[v];
-            const auto& c = face.center;
-            const auto& U = face.tangentU;
-            const auto& V = face.tangentV;
-            const Float4 corners[4] = {c - U - V, c + U - V, c + U + V, c - U + V};
-            face.vertexCount = clipAtHorizon(corners, normal, face.vertices);
-            if (face.vertexCount < 3)
+            face.tangentU = axisDirections[u] * halfExtents[u];
+            face.tangentV = axisDirections[v] * halfExtents[v];
+            // center - U - V, center + U - V, center + U + V, center - U + V among the box's corners
+            const auto side = positive ? One<ASizeT>() << axis : Zero<ASizeT>();
+            const auto alongU = One<ASizeT>() << u;
+            const auto alongV = One<ASizeT>() << v;
+            const ASizeT cornerLanes[4] = {side, side | alongU, side | alongU | alongV, side | alongV};
+            Float4 faceCorners[4];
+            Float faceHeights[4];
+            for (auto i = Zero<ASizeT>(); i < 4; ++i)
             {
-                continue;
+                faceCorners[i] = convert<Float4>(boxCorners[cornerLanes[i]]);
+                faceHeights[i] = cornerHeights[cornerLanes[i]];
             }
+            face.vertexCount = clipAtHorizon(faceCorners, faceHeights, face.vertices);
+            if (face.vertexCount >= 3)
+            {
+                ++faceCount;
+            }
+        }
+        if (faceCount == Zero<ASizeT>())
+        {
+            return;
+        }
 
-            face.area = Zero<Float>();
-            for (auto i = Zero<ASizeT>(); i + Two<ASizeT>() < face.vertexCount; ++i)
+        // the polygons' triangles (vertices[0], vertices[i + 1], vertices[i + 2]) and edges (from the vertex before
+        // to each vertex), those of all faces side by side; the lanes beyond them hold zero vectors
+        Float3 triangleOrigins[MaxTriangleLanes];
+        Float3 triangleFirsts[MaxTriangleLanes];
+        Float3 triangleSeconds[MaxTriangleLanes];
+        Float3 edgeStarts[MaxEdgeLanes];
+        Float3 edgeEnds[MaxEdgeLanes];
+        auto triangles = Zero<ASizeT>();
+        auto edges = Zero<ASizeT>();
+        for (auto f = Zero<ASizeT>(); f < faceCount; ++f)
+        {
+            const auto& face = faces[f];
+            for (auto i = Zero<ASizeT>(); i + Two<ASizeT>() < face.vertexCount; ++i, ++triangles)
             {
-                const auto& origin = face.vertices[0];
-                face.triangleAreas[i] = Half<Float>() * length3(cross3(
-                    face.vertices[i + One<ASizeT>()] - origin, face.vertices[i + Two<ASizeT>()] - origin
-                ));
-                face.area += face.triangleAreas[i];
+                triangleOrigins[triangles] = convert<Float3>(face.vertices[0]);
+                triangleFirsts[triangles] = convert<Float3>(face.vertices[i + One<ASizeT>()]);
+                triangleSeconds[triangles] = convert<Float3>(face.vertices[i + Two<ASizeT>()]);
             }
-            face.projectedSolidAngle = polygonProjectedSolidAngle(face, normal);
+            auto previous = convert<Float3>(face.vertices[face.vertexCount - One<ASizeT>()]);
+            for (auto i = Zero<ASizeT>(); i < face.vertexCount; ++i, ++edges)
+            {
+                edgeStarts[edges] = previous;
+                previous = convert<Float3>(face.vertices[i]);
+                edgeEnds[edges] = previous;
+            }
+        }
+
+        // the triangles' areas, 8 at a time
+        alignas(YMM_ALIGNMENT) Float areas[MaxTriangleLanes];
+        for (auto first = Zero<ASizeT>(); first < triangles; first += Float3x8::SIZE_SOA)
+        {
+            const auto origins = Float3x8(triangleOrigins + first);
+            store(
+                Float8(Half<Float>())
+                    * length(cross(Float3x8(triangleFirsts + first) - origins, Float3x8(triangleSeconds + first) - origins)),
+                areas + first
+            );
+        }
+        // The projected solid angle of a convex polygon above the horizon of the normal, seen from the origin
+        // (Lambert's contour integral): half the sum over the edges of the angle they span times the cosine between the
+        // normal and the normal of the plane through the edge and the origin. The edges' terms 8 at a time: the cross
+        // product of an edge's ends is that plane's normal times the sine of the angle and the ends' lengths, their dot
+        // product the cosine times the lengths. atan2 of both stays accurate for the short edges of a distant light,
+        // acos doesn't.
+        alignas(YMM_ALIGNMENT) Float edgeTerms[MaxEdgeLanes];
+        for (auto first = Zero<ASizeT>(); first < edges; first += Float3x8::SIZE_SOA)
+        {
+            const auto starts = Float3x8(edgeStarts + first);
+            const auto ends = Float3x8(edgeEnds + first);
+            const auto edgeNormals = cross(starts, ends);
+            const auto sines = length(edgeNormals);
+            const auto angles = vectorization::atan2(dot(starts, ends), sines);
+            store(
+                select(sines > Zero<Float8>(), angles * dot(edgeNormals, normal3) / sines, Zero<Float8>()),
+                edgeTerms + first
+            );
+        }
+
+        // per face, without the faces that have no area
+        const auto clipped = faceCount;
+        faceCount = Zero<ASizeT>();
+        auto triangle = Zero<ASizeT>();
+        auto edge = Zero<ASizeT>();
+        for (auto f = Zero<ASizeT>(); f < clipped; ++f)
+        {
+            auto& face = faces[f];
+            face.area = Zero<Float>();
+            for (auto i = Zero<ASizeT>(); i + Two<ASizeT>() < face.vertexCount; ++i, ++triangle)
+            {
+                face.triangleAreas[i] = areas[triangle];
+                face.area += areas[triangle];
+            }
+            auto sum = Zero<Float>();
+            for (auto i = Zero<ASizeT>(); i < face.vertexCount; ++i, ++edge)
+            {
+                sum += edgeTerms[edge];
+            }
+            face.projectedSolidAngle = Half<Float>() * vectorization::abs(sum);
             if (!(face.area > Zero<Float>()))
             {
                 continue;
             }
 
-            area += face.area;
+            // where the face's triangles lie in the total area
+            for (auto i = Zero<ASizeT>(); i + Two<ASizeT>() < face.vertexCount; ++i, ++triangleCount)
+            {
+                triangleStarts[triangleCount] = area;
+                triangleAreas[triangleCount] = face.triangleAreas[i];
+                triangleFaces[triangleCount] = static_cast<UInt_32>(faceCount);
+                triangleIndices[triangleCount] = static_cast<UInt_32>(i);
+                area += face.triangleAreas[i];
+            }
             projectedSolidAngle += face.projectedSolidAngle;
+            if (faceCount != f)
+            {
+                faces[faceCount] = face;
+            }
             ++faceCount;
         }
     }
@@ -207,38 +336,46 @@ namespace raytracer
 
     Float3x8 BoxLightFaces::samplePoints(const Float8& xiX, const Float8& xiY, Float3x8& faceNormals) const noexcept
     {
-        // each lane's triangle by the walk, then the square roots and the weights of its edges in lanes
-        alignas(YMM_ALIGNMENT) Float xs[Float3x8::SIZE_SOA];
-        alignas(YMM_ALIGNMENT) Float triangleXs[Float3x8::SIZE_SOA];
-        store(xiX, xs);
-        Triangle triangles[Float3x8::SIZE_SOA];
-        for (auto lane = Zero<ASizeT>(); lane < Float3x8::SIZE_SOA; ++lane)
+        // each lane's triangle: the number of triangles that end before its share of the total area (the last one if
+        // rounding runs past it)
+        const auto shares = xiX * Float8(area);
+        auto passed = Zero<Float8>();
+        for (auto triangle = One<ASizeT>(); triangle < triangleCount; ++triangle)
         {
-            triangles[lane] = triangleAt(xs[lane]);
-            triangleXs[lane] = triangles[lane].x;
+            passed += select(shares >= Float8(triangleStarts[triangle]), One<Float8>(), Zero<Float8>());
         }
-        const auto s = vectorization::sqrt(Float8(triangleXs));
-        const auto alongSecond = s * xiY;
-        alignas(YMM_ALIGNMENT) Float firstWeights[Float3x8::SIZE_SOA];
-        alignas(YMM_ALIGNMENT) Float secondWeights[Float3x8::SIZE_SOA];
-        store(s - alongSecond, firstWeights);
-        store(alongSecond, secondWeights);
+        alignas(YMM_ALIGNMENT) Float lanesPassed[Float3x8::SIZE_SOA];
+        store(passed, lanesPassed);
 
-        Float3 points[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float starts[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float areas[Float3x8::SIZE_SOA];
+        Float3 origins[Float3x8::SIZE_SOA];
+        Float3 firsts[Float3x8::SIZE_SOA];
+        Float3 seconds[Float3x8::SIZE_SOA];
         Float3 normals[Float3x8::SIZE_SOA];
         for (auto lane = Zero<ASizeT>(); lane < Float3x8::SIZE_SOA; ++lane)
         {
-            const auto& face = faces[triangles[lane].face];
-            const auto& a = face.vertices[0];
-            const auto index = triangles[lane].index;
-            points[lane] = convert<Float3>(multiplyAdd(
-                face.vertices[index + Two<ASizeT>()] - a, Float4(secondWeights[lane]),
-                multiplyAdd(face.vertices[index + One<ASizeT>()] - a, Float4(firstWeights[lane]), a)
-            ));
+            const auto triangle = static_cast<ASizeT>(lanesPassed[lane]);
+            const auto& face = faces[triangleFaces[triangle]];
+            const auto index = triangleIndices[triangle];
+            starts[lane] = triangleStarts[triangle];
+            areas[lane] = triangleAreas[triangle];
+            origins[lane] = convert<Float3>(face.vertices[0]);
+            firsts[lane] = convert<Float3>(face.vertices[index + One<UInt_32>()]);
+            seconds[lane] = convert<Float3>(face.vertices[index + Two<UInt_32>()]);
             normals[lane] = convert<Float3>(face.normal);
         }
         faceNormals = Float3x8(normals);
-        return Float3x8(points);
+
+        // equal areas of the triangles by the square root of the share of their own area
+        const auto s = vectorization::sqrt(
+            clamp((shares - Float8(starts)) / Float8(areas), Zero<Float8>(), One<Float8>())
+        );
+        const auto alongSecond = s * xiY;
+        const auto a = Float3x8(origins);
+        return multiplyAdd(
+            Float3x8(seconds) - a, alongSecond, multiplyAdd(Float3x8(firsts) - a, s - alongSecond, a)
+        );
     }
 
     Float4 BoxLightFaces::nearestPoint(ASizeT& face) const noexcept

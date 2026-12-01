@@ -169,40 +169,27 @@ namespace raytracer
             return max(One<spectral::SpectralVector>() - brdf.surface.diffusion.data, Zero<spectral::SpectralVector>());
         }
 
-        // The highlight of an area light that a glossy ray (direction L) found at its emitter, against the light's
-        // shadow rays (multiple importance sampling): the light's radiance as the shadow rays take it times the BRDF
-        // per density of the VNDF samples, F * G2 / G1(V), weighed by the power heuristic. F is the specular lobe's
-        // Fresnel reflectance, as for the shadow rays' part: a lobe that doesn't reflect (F0 = 0, equal indices)
-        // reflects no light, as sampleLighting has it.
+        // The highlight of an area light that a glossy ray found at its emitter (toPoint from the intersection),
+        // against the light's shadow rays (multiple importance sampling): the light's radiance as the shadow rays
+        // take it times the BRDF per density of the VNDF samples, F * G2 / G1(V), weighed by the power heuristic. The
+        // ray's terms come from the lanes of its block: reflectance is F, its microfacet's Fresnel reflectance of the
+        // specular lobe (as for the shadow rays' part) with the multiple scattering between the microfacets
+        // compensated, masking is G2 / G1(V) and glossyPdf the density of its direction.
         spectral::SpectralVector weighedEmitterHighlight(
-            const SceneShader& sceneShader, const LightInfo& light, const Raytrace& incidentRaytrace,
-            const Float4& adaptedVisibilityCutoff, const SceneIntersection& intersection, const Float4& toPoint,
-            const Float4& N, const Float4& V, const Float4& L, const Float roughness,
-            const brdf::SpecularFresnel& fresnel, const ASizeT glossyRays, const ASizeT lightSamples
+            const SceneShader::LightPointSampler& lightSampler, const Float4& toPoint,
+            const spectral::SpectralVector& reflectance, const Float masking, const Float glossyPdf,
+            const ASizeT glossyRays, const ASizeT lightSamples
         )
         {
-            if (!fresnel.reflects())
-            {
-                return Zero<spectral::SpectralVector>();
-            }
-            const auto density =
-                sceneShader.lightPointDensity(light, incidentRaytrace, adaptedVisibilityCutoff, intersection, toPoint);
+            const auto density = SceneShader::lightPointDensity(lightSampler, toPoint);
             if (!density.emits)
             {
                 return Zero<spectral::SpectralVector>();
             }
-            const auto NoV = dot3(N, V);
-            const auto NoL = dot3(N, L);
-            const auto H = normalize3(V + L);
-            const auto NoH = max(dot3(N, H), Zero<Float>());
-            const auto glossyPdf = brdf::pdfGGX(NoV, NoH, roughness);
             const auto weight = powerHeuristic(
                 static_cast<Float>(glossyRays), glossyPdf, static_cast<Float>(lightSamples), density.pdf
             );
-            const auto G2 = brdf::ggxG_smith(NoV, NoL, roughness);
-            // with the multiple scattering between the microfacets compensated
-            const auto F = fresnel.reflectance(dot3v(V, H)) * fresnel.multipleScattering(NoV, roughness);
-            return density.radiance.data * F * spectral::SpectralVector(G2 / brdf::smithG1(NoV, roughness) * weight);
+            return density.radiance.data * reflectance * spectral::SpectralVector(masking * weight);
         }
     }
 
@@ -1255,14 +1242,22 @@ namespace raytracer
         // all hashed in SIMD lanes
         const auto sequenceOffset = sequenceOffset2D(incidentRaytrace.strataSeed);
         alignas(YMM_ALIGNMENT) UInt_32 reflectionSeeds[UInt8_32::SIZE];
-        // the samples 8 at a time too: their microfacet normals, directions, cosines (to the normal, the geometric
-        // normal and between the view direction and the microfacet) and masking in SIMD lanes; the rays one by one
+        // the samples 8 at a time too: their microfacet normals, directions, cosines (to the normal and the geometric
+        // normal), the angular part of their microfacets' Fresnel reflectance and their masking in SIMD lanes; the
+        // rays one by one
         const auto sampler = brdf::VisibleNormalSampler(N, V, roughness);
         Float3 directions[Float3x8::SIZE_SOA];
         alignas(YMM_ALIGNMENT) Float NoLs[Float3x8::SIZE_SOA];
         alignas(YMM_ALIGNMENT) Float geometricCosines[Float3x8::SIZE_SOA];
-        alignas(YMM_ALIGNMENT) Float microfacetCosines[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float fresnelTerms[Float3x8::SIZE_SOA];
         alignas(YMM_ALIGNMENT) Float maskings[Float3x8::SIZE_SOA];
+        // and their densities, for the emitters they find. A lobe that doesn't reflect (F0 = 0, equal indices)
+        // reflects no light of them, as sampleLighting has it.
+        alignas(YMM_ALIGNMENT) Float densities[Float3x8::SIZE_SOA];
+        const auto reflectsEmitters = weighsEmitters && brdf.fresnel.reflects();
+
+        // the light whose emitter the rays found last, as this hit sees it: most rays of a hit find the same one
+        std::optional<SceneShader::LightPointSampler> emitterSampler;
 
         auto reflected = spectral::Spectrum::zero();
         auto highlight = Zero<spectral::SpectralVector>();
@@ -1286,13 +1281,18 @@ namespace raytracer
                 store(reflectedDirections, directions);
                 store(NoL, NoLs);
                 store(dot(reflectedDirections, convert<Float3>(geometricNormal)), geometricCosines);
-                store(VoM, microfacetCosines);
+                store(brdf.fresnel.angularTerms(VoM), fresnelTerms);
                 store(
                     viewMasking > Zero<Float>()
                         ? brdf::ggxG_smith(NoV, NoL, roughness) / Float8(viewMasking)
                         : brdf::smithG1(NoL, roughness),
                     maskings
                 );
+                if (reflectsEmitters)
+                {
+                    const auto NoH = max(dot(microfacetNormals, convert<Float3>(N)), Zero<Float8>());
+                    store(brdf::pdfGGX(NoV, NoH, roughness), densities);
+                }
             }
             if (NoLs[lane] <= Zero<Float>() || geometricCosines[lane] <= Zero<Float>())
             {
@@ -1323,16 +1323,25 @@ namespace raytracer
             if (reflectedHit.emitterLight)
             {
                 // the light's own estimate, weighed, needs no clamp
-                highlight += weighedEmitterHighlight(
-                    *cache.configuration.sceneShader, *reflectedHit.emitterLight, incidentRaytrace, lightCutoff,
-                    intersection, direction * x(reflectedHit.depth), N, V, direction, roughness, brdf.fresnel,
-                    samples, lightSamples
-                );
+                if (reflectsEmitters)
+                {
+                    if (!emitterSampler || emitterSampler->light != reflectedHit.emitterLight)
+                    {
+                        emitterSampler.emplace(cache.configuration.sceneShader->lightPointSampler(
+                            *reflectedHit.emitterLight, incidentRaytrace, lightCutoff, intersection
+                        ));
+                    }
+                    highlight += weighedEmitterHighlight(
+                        *emitterSampler, direction * x(reflectedHit.depth),
+                        brdf.fresnel.reflectanceOf(fresnelTerms[lane]) * compensation, maskings[lane],
+                        densities[lane], samples, lightSamples
+                    );
+                }
                 continue;
             }
             // the clamp against fireflies scales the whole spectrum, so that the colour stays
             const auto fresnel = perMicrofacet
-                                     ? brdf.fresnel.reflectance(Float4(microfacetCosines[lane]))
+                                     ? brdf.fresnel.reflectanceOf(fresnelTerms[lane])
                                      : brdf.reflectanceCoefficient;
             reflected += spectral::limitPeak(reflectedHit.color, cache.configuration.glossyClamp)
                 * (fresnel * compensation * spectral::SpectralVector(maskings[lane]));
@@ -1636,9 +1645,13 @@ namespace raytracer
             sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, TransmissionSequenceSeed));
         const auto culling = cullingOrientationToMask(-cullingOrientation(incidentRaytrace.rayCast));
 
-        // the microfacet normals 8 at a time in SIMD lanes; the refractions and their rays one by one
+        // the samples 8 at a time in SIMD lanes: their microfacet normals, refracted directions, cosines and masking,
+        // and whether they transmit; the rays one by one
         const auto sampler = brdf::VisibleNormalSampler(N, V, roughness);
-        Float3 microfacetNormals[Float3x8::SIZE_SOA];
+        Float3 directions[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float fresnelTerms[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float maskings[Float3x8::SIZE_SOA];
+        auto transmitting = Zero<Int_32>();
 
         auto transmitted = spectral::Spectrum::zero();
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
@@ -1650,22 +1663,31 @@ namespace raytracer
                 sequencePoints2D(
                     sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample), xiX, xiY
                 );
+                const auto microfacetNormals =
+                    NoV > Zero<Float>() ? sampler.sample(xiX, xiY) : Float3x8(convert<Float3>(N));
+                const auto NoI = dot(microfacetNormals, convert<Float3>(direction));
+                const auto refractedDirections =
+                    refractEta(Float3x8(convert<Float3>(direction)), microfacetNormals, NoI, Float8(x(eta)));
+                // a microfacet that reflects totally refracts into the zero vector: its cosine isn't positive
+                const auto NoT = -dot(refractedDirections, convert<Float3>(N));
+                const auto crosses = dot(refractedDirections, convert<Float3>(geometricNormal)) < Zero<Float8>();
+                transmitting = isNegative((NoT > Zero<Float8>()) & crosses);
+                store(refractedDirections, directions);
+                store(brdf.fresnel.angularTerms(-NoI), fresnelTerms);
                 store(
-                    NoV > Zero<Float>() ? sampler.sample(xiX, xiY) : Float3x8(convert<Float3>(N)), microfacetNormals
+                    viewMasking > Zero<Float>()
+                        ? brdf::ggxG_smith(NoV, NoT, roughness) / Float8(viewMasking)
+                        : brdf::smithG1(NoT, roughness),
+                    maskings
                 );
             }
-            const auto microfacetNormal = convert<Float4>(microfacetNormals[lane]);
-            const auto refracted = refractEta(direction, microfacetNormal, dotv(microfacetNormal, direction), eta);
-            const auto NoT = -dot3(N, refracted);
-            if (allTrue3(!refracted) || !(NoT > Zero<Float>()) || !(dot3(geometricNormal, refracted) < Zero<Float>()))
+            if ((transmitting & (One<Int_32>() << lane)) == Zero<Int_32>())
             {
                 continue;
             }
-            const auto masking = viewMasking > Zero<Float>()
-                                     ? brdf::ggxG_smith(NoV, NoT, roughness) / viewMasking
-                                     : brdf::smithG1(NoT, roughness);
-            const auto weight = spectral::SpectralVector(masking) * undiffused * compensation
-                * (One<spectral::SpectralVector>() - brdf.fresnel.reflectance(dot3v(V, microfacetNormal)));
+            const auto refracted = convert<Float4>(directions[lane]);
+            const auto weight = spectral::SpectralVector(maskings[lane]) * undiffused * compensation
+                * (One<spectral::SpectralVector>() - brdf.fresnel.reflectanceOf(fresnelTerms[lane]));
 
             const auto refractedRayCast = RayCast(
                 Ray(intersection.vertex, refracted), culling,

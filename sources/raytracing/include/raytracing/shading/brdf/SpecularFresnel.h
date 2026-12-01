@@ -35,6 +35,12 @@ namespace raytracer::brdf
         // [0, 1]: the weight where a dielectric interface reflects totally
         spectral::SpectralVector reflectance(const Float4& cosine) const noexcept;
 
+        // The reflectance's angular part for 8 cosines at once, one per SIMD lane (the samples of a hit), the same at
+        // every wavelength: Schlick's (1 - cos)^5 or the dielectric interface's Fresnel reflectance. reflectanceOf
+        // gives the reflectance per wavelength for one of them, as reflectance does for its cosine.
+        Float8 angularTerms(const Float8& cosines) const noexcept;
+        spectral::SpectralVector reflectanceOf(Float angularTerm) const noexcept;
+
         // The lobe's directional albedo per wavelength (SpecularAlbedo), multiple scattering compensated: what it
         // reflects of light from the direction at the cosine to the normal (or towards it, by reciprocity), for the
         // roughness (the GGX alpha)

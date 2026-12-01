@@ -32,12 +32,21 @@ namespace raytracer {
     const auto lo1 = select(x(uvw) < y(uvw), Zero<Int>(), One<Int>());
     const auto lo2 = select(y(uvw) < z(uvw), One<Int>(), Two<Int>());
     const auto lo = select(x(uvw) < z(uvw), lo1, lo2);
-    // K() walks the simplex's corners by advancing A, so the calls must run in this order
-    auto A = Zero<Float4>();
-    auto sum = K(hi, ijk, uvw, A);
-    sum += K(3 - hi - lo, ijk, uvw, A);
-    sum += K(lo, ijk, uvw, A);
-    return sum + K(Zero<Int>(), ijk, uvw, A);
+    // The simplex's four corners in the reference's order: the origin, then a step along the axis of the highest
+    // offset, along the middle one and along the lowest. Corner c lies c / 6 nearer in every unskewed coordinate.
+    const Float4 axes[3] = {OneX<Float4>(), OneY<Float4>(), OneZ<Float4>()};
+    const Float4 corners[4] = {
+        Zero<Float4>(), axes[hi], axes[hi] + axes[3 - hi - lo], axes[0] + axes[1] + axes[2]
+    };
+    Float4 offsets[4];
+    Int hashes[4];
+    for (auto c = Zero<ASizeT>(); c < 4; ++c) {
+      offsets[c] = uvw - corners[c] + Float4(static_cast<Float>(c) / static_cast<Float>(6));
+      hashes[c] = shuffle(convert<Int3>(ijk + corners[c]));
+    }
+    return kernels(
+        Float4x4(offsets[0], offsets[1], offsets[2], offsets[3]), Int4(hashes[0], hashes[1], hashes[2], hashes[3])
+    );
   }
 
   Float SimplexNoiseGenerator::noise4(const Float4 &v) const {
@@ -50,47 +59,58 @@ namespace raytracer {
   }
 
   Int SimplexNoiseGenerator::shuffle(const Int3 &ijk) const {
-    const auto jki = Int3(y(ijk), z(ijk), x(ijk));
-    const auto kij = Int3(z(ijk), x(ijk), y(ijk));
-    return simplex(ijk, Zero<Int>()) + simplex(jki, One<Int>()) + simplex(kij, Two<Int>()) + simplex(ijk, 3)
-           + simplex(jki, 4) + simplex(kij, 5) + simplex(ijk, 6) + simplex(jki, 7);
-  }
-
-  Int SimplexNoiseGenerator::simplex(const Int3 &ijk, const Int b) const {
-    const auto skew = ((ijk >> Int3(b)) & One<Int3>()) << Int3(Two<Int>(), One<Int>(), Zero<Int>());
-    return simplexGrid[x(skew) | y(skew) | z(skew)];
-  }
-
-  Float SimplexNoiseGenerator::K(const Int a, const Float4 &ijk, const Float4 &uvw, Float4 &A) const {
-    // the corner A of the simplex, hashed before A advances to the next corner (Perlin's reference order)
-    const auto xyz = uvw - A + Half<Float>() * staticAverage<3, Float4::ValueType>(&A[0]);
-    const auto h = shuffle(convert<Int3>(ijk + A));
-    A = replaceComponent(A, A + One<Float4>(), a);
-
-    // only x, y and z: the w lanes of uvw and A hold leftovers of the skewing. The squared kernel radius 0.6 is the
-    // reference's; it reaches slightly beyond the simplex (0.5 would end at its faces), which leaves steps of up to
-    // about 1e-3 at the faces, small against the output range of about +-0.3.
-    auto t = static_cast<Float>(0.6) - dot3(xyz, xyz);
-    if (t < Zero<Float>()) {
-      return Zero<Float>();
+    // The sum over the bits b = 0 to 7 of the grid's entry at the bits b of i, j and k (as the entry's bits 2, 1 and
+    // 0), i, j and k rotated by b % 3 (ijk, jki, kij, ijk, ...): the 8 bits in lanes
+    const auto i = static_cast<UInt_32>(x(ijk));
+    const auto j = static_cast<UInt_32>(y(ijk));
+    const auto k = static_cast<UInt_32>(z(ijk));
+    const auto bits = UInt8_32(0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u);
+    const auto one = One<UInt8_32>();
+    const auto first = (UInt8_32(i, j, k, i, j, k, i, j) >> bits) & one;
+    const auto second = (UInt8_32(j, k, i, j, k, i, j, k) >> bits) & one;
+    const auto third = (UInt8_32(k, i, j, k, i, j, k, i) >> bits) & one;
+    alignas(YMM_ALIGNMENT) UInt_32 skews[UInt8_32::SIZE];
+    store((first << Two<Int>()) | (second << One<Int>()) | third, skews);
+    auto sum = Zero<Int>();
+    for (const auto skew : skews) {
+      sum += simplexGrid[skew];
     }
+    return sum;
+  }
 
-    const auto b5 = (h >> 5) & One<Int>();
-    const auto b4 = (h >> 4) & One<Int>();
-    const auto b3 = (h >> 3) & One<Int>();
-    const auto b2 = h & 4;
-    const auto b1 = h & 3;
+  Float SimplexNoiseGenerator::kernels(const Float4x4 &offsets, const Int4 &hashes) const {
+    // one corner per lane: only x, y and z of the offsets (their w lanes hold leftovers of the skewing). The squared
+    // kernel radius 0.6 is the reference's; it reaches slightly beyond the simplex (0.5 would end at its faces), which
+    // leaves steps of up to about 1e-3 at the faces, small against the output range of about +-0.3. A corner farther
+    // away adds nothing.
+    const auto xyz = transpose(offsets);
+    const auto &X = xyz.soaX;
+    const auto &Y = xyz.soaY;
+    const auto &Z = xyz.soaZ;
+    const auto t = max(
+        Float4(static_cast<Float>(0.6)) - multiplyAdd(X, X, multiplyAdd(Y, Y, Z * Z)), Zero<Float4>()
+    );
 
-    const auto b1eq0 = b1 == Zero<Int>();
-    const auto b1eq1 = b1 == One<Int>();
-    const auto b1eq2 = b1 == Two<Int>();
-    auto p = select(b1eq1, x(xyz), select(b1eq2, y(xyz), z(xyz)));
-    auto q = select(b1eq1, y(xyz), select(b1eq2, z(xyz), x(xyz)));
-    auto r = select(b1eq1, z(xyz), select(b1eq2, x(xyz), y(xyz)));
+    // the gradient of each corner by the bits of its hash
+    const auto one = One<Int4>();
+    const auto b5 = (hashes >> 5) & one;
+    const auto b4 = (hashes >> 4) & one;
+    const auto b3 = (hashes >> 3) & one;
+    const auto b2 = hashes & Int4(4);
+    const auto b1 = hashes & Int4(3);
+
+    const auto b1eq0 = b1 == Zero<Int4>();
+    const auto b1eq1 = b1 == one;
+    const auto b1eq2 = b1 == Two<Int4>();
+    auto p = select(b1eq1, X, select(b1eq2, Y, Z));
+    auto q = select(b1eq1, Y, select(b1eq2, Z, X));
+    auto r = select(b1eq1, Z, select(b1eq2, X, Y));
     p = select(b5 == b3, -p, p);
     q = select(b5 == b4, -q, q);
-    r = select(b5 != (b4 ^ b3), -r, r);
-    t *= t;
-    return static_cast<Float>(8) * t * t * (p + select(b1eq0, q + r, select(b2 == Zero<Int>(), q, r)));
+    r = select(b5 == (b4 ^ b3), r, -r);
+    const auto tt = t * t;
+    return horizontalSum(
+        Float4(static_cast<Float>(8)) * tt * tt * (p + select(b1eq0, q + r, select(b2 == Zero<Int4>(), q, r)))
+    );
   }
 }

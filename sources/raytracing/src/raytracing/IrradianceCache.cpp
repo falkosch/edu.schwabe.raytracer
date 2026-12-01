@@ -23,6 +23,37 @@ namespace raytracer
         // the bits per axis of a cell key, and the offset that keeps the cell coordinates positive
         constexpr UInt_64 KeyBits = 21;
         constexpr Int_32 KeyOffset = 1 << 20;
+
+        // where the lanes without a record lie: beyond every scene, and its square is still a number
+        constexpr Float NoRecordPosition = 1e18f;
+    }
+
+    IrradianceCache::RecordLanes::RecordLanes()
+        : positions(Float3(NoRecordPosition)), normals(Zero<Float3>()), radii(One<Float8>()), indices(), count()
+    {
+    }
+
+    void IrradianceCache::RecordLanes::read(const std::vector<IrradianceRecord>& setRecords) noexcept
+    {
+        Float3 lanePositions[Size];
+        Float3 laneNormals[Size];
+        alignas(YMM_ALIGNMENT) Float laneRadii[Size];
+        for (auto lane = Zero<ASizeT>(); lane < Size; ++lane)
+        {
+            lanePositions[lane] = Float3(NoRecordPosition);
+            laneNormals[lane] = Zero<Float3>();
+            laneRadii[lane] = One<Float>();
+        }
+        for (auto lane = Zero<ASizeT>(); lane < count; ++lane)
+        {
+            const auto& record = setRecords[indices[lane]];
+            lanePositions[lane] = convert<Float3>(record.position);
+            laneNormals[lane] = convert<Float3>(record.normal);
+            laneRadii[lane] = record.validRadius();
+        }
+        positions = Float3x8(lanePositions);
+        normals = Float3x8(laneNormals);
+        radii = Float8(laneRadii);
     }
 
     IrradianceCache::IrradianceCache(
@@ -93,6 +124,8 @@ namespace raytracer
         }
         auto summed = Zero<UInt_32>();
         auto weightSum = Zero<Float>();
+        const auto queryPosition = Float3x8(convert<Float3>(position));
+        const auto queryNormal = Float3x8(convert<Float3>(normal));
         for (const auto& level : levels[set])
         {
             const auto cell = level.cells.find(cellKey(convert<Int4>(floor(position / Float4(level.cellSize)))));
@@ -100,29 +133,37 @@ namespace raytracer
             {
                 continue;
             }
-            for (const auto index : cell->second)
+            for (const auto& lanes : cell->second)
             {
-                const auto& record = setRecords[index];
-                const auto radius = record.validRadius();
-                const auto offset = position - record.position;
+                // the error estimates of 8 records at once
+                const auto offsets = queryPosition - lanes.positions;
                 // a record in front of the point (it lies behind the record's surface) doesn't apply
-                if (dot3(offset, normal + record.normal) < -Two<Float>() * BehindTolerance * radius)
+                const auto inFront = dot(offsets, lanes.normals + queryNormal)
+                    < Float8(-Two<Float>() * BehindTolerance) * lanes.radii;
+                const auto normalErrors =
+                    vectorization::sqrt(max(Zero<Float8>(), One<Float8>() - dot(lanes.normals, queryNormal)));
+                const auto errors = length(offsets) / lanes.radii + Float8(NormalWeight) * normalErrors;
+                auto valid = isNegative(andnot(inFront, errors < Float8(accuracy)));
+                if (valid == 0)
                 {
                     continue;
                 }
-                const auto normalError =
-                    vectorization::sqrt(max(Zero<Float>(), One<Float>() - dot3(normal, record.normal)));
-                const auto error = length3(offset) / radius + NormalWeight * normalError;
-                if (!(error < accuracy))
+                alignas(YMM_ALIGNMENT) Float weights[RecordLanes::Size];
+                store(reciprocal(max(errors, Float8(LeastError))) - Float8(inverseAccuracy), weights);
+                for (auto lane = Zero<ASizeT>(); valid != 0; ++lane, valid >>= 1)
                 {
-                    continue;
+                    if ((valid & 1) == 0)
+                    {
+                        continue;
+                    }
+                    const auto& record = setRecords[lanes.indices[lane]];
+                    const auto weight = weights[lane];
+                    const auto recordContext = record.context - first;
+                    sums[recordContext] =
+                        multiplyAdd(record.irradiance.data, spectral::SpectralVector(weight), sums[recordContext]);
+                    summed |= One<UInt_32>() << recordContext;
+                    weightSum += weight;
                 }
-                const auto weight = reciprocal(max(error, LeastError)) - inverseAccuracy;
-                const auto recordContext = record.context - first;
-                sums[recordContext] =
-                    multiplyAdd(record.irradiance.data, spectral::SpectralVector(weight), sums[recordContext]);
-                summed |= One<UInt_32>() << recordContext;
-                weightSum += weight;
             }
         }
         if (!(weightSum > Zero<Float>()))
@@ -147,23 +188,43 @@ namespace raytracer
 
     void IrradianceCache::clampByNeighbours(std::vector<IrradianceRecord>& setRecords)
     {
+        // the records' points and radii component-wise in blocks of 8: R_i is the least R_j + |x_i - x_j| over all
+        // records j (itself among them), 8 neighbours per step. The lanes beyond the records have a radius that never
+        // is the least.
+        constexpr auto Lanes = Float3x8::SIZE_SOA;
+        const auto blockCount = (setRecords.size() + Lanes - One<ASizeT>()) / Lanes;
+        auto positions = std::vector<Float3x8, AlignedAllocator<Float3x8>>(blockCount);
+        auto blockRadii = std::vector<Float8, AlignedAllocator<Float8>>(blockCount);
+        for (auto block = Zero<ASizeT>(); block < blockCount; ++block)
+        {
+            Float3 lanePositions[Lanes];
+            alignas(YMM_ALIGNMENT) Float laneRadii[Lanes];
+            for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
+            {
+                const auto index = block * Lanes + lane;
+                laneRadii[lane] = std::numeric_limits<Float>::max();
+                if (index < setRecords.size())
+                {
+                    lanePositions[lane] = convert<Float3>(setRecords[index].position);
+                    laneRadii[lane] = setRecords[index].radius;
+                }
+            }
+            positions[block] = Float3x8(lanePositions);
+            blockRadii[block] = Float8(laneRadii);
+        }
+
         auto radii = std::vector<Float>(setRecords.size());
 #pragma omp parallel for schedule(dynamic, 64)
         for (int i = 0; i < static_cast<int>(setRecords.size()); ++i)
         {
             const auto& record = setRecords[static_cast<ASizeT>(i)];
-            auto radius = record.radius;
-            for (const auto& neighbour : setRecords)
+            const auto position = Float3x8(convert<Float3>(record.position));
+            auto reach = Float8(record.radius);
+            for (auto block = Zero<ASizeT>(); block < blockCount; ++block)
             {
-                // only a smaller neighbour nearer than the difference of the radii shrinks it: no square root for the
-                // others
-                const auto offset = record.position - neighbour.position;
-                if (neighbour.radius < radius && dot3(offset, offset) < sqr(radius - neighbour.radius))
-                {
-                    radius = neighbour.radius + length3(offset);
-                }
+                reach = min(reach, blockRadii[block] + distance(position, positions[block]));
             }
-            radii[static_cast<ASizeT>(i)] = radius;
+            radii[static_cast<ASizeT>(i)] = min(reach);
         }
         for (auto i = Zero<ASizeT>(); i < setRecords.size(); ++i)
         {
@@ -189,8 +250,19 @@ namespace raytracer
             {
                 continue;
             }
-            // the radii only shrink: the cells of the earlier levels still hold every record that reaches into them
+            // the radii only shrink: the cells of the earlier levels still hold every record that reaches into them,
+            // and read their radii again
             clampByNeighbours(setRecords);
+            for (auto& earlier : levels[set])
+            {
+                for (auto& cell : earlier.cells)
+                {
+                    for (auto& lanes : cell.second)
+                    {
+                        lanes.read(setRecords);
+                    }
+                }
+            }
             auto cellSize = Zero<Float>();
             for (auto index = first; index < setRecords.size(); ++index)
             {
@@ -209,9 +281,22 @@ namespace raytracer
                     {
                         for (auto cx = x(lower); cx <= x(upper); ++cx)
                         {
-                            level.cells[cellKey(Int4(cx, cy, cz, 0))].push_back(static_cast<UInt_32>(index));
+                            auto& cell = level.cells[cellKey(Int4(cx, cy, cz, 0))];
+                            if (cell.empty() || cell.back().count == RecordLanes::Size)
+                            {
+                                cell.emplace_back();
+                            }
+                            auto& lanes = cell.back();
+                            lanes.indices[lanes.count++] = static_cast<UInt_32>(index);
                         }
                     }
+                }
+            }
+            for (auto& cell : level.cells)
+            {
+                for (auto& lanes : cell.second)
+                {
+                    lanes.read(setRecords);
                 }
             }
             levels[set].push_back(std::move(level));

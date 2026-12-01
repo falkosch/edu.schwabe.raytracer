@@ -21,4 +21,7 @@ namespace raytracer::brdf
     // The same from the cosine negNdotI alone (in all lanes, from 0 to 1), which decides on the total internal
     // reflection by Snell's law
     Float4 fresnelReflectance(const Float4& negNdotI, const Float4& eta);
+
+    // The same for 8 cosines at once, one per SIMD lane
+    Float8 fresnelReflectance(const Float8& negNdotI, const Float4& eta);
 }

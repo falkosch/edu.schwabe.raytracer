@@ -24,9 +24,9 @@ namespace raytracer {
 
     Int simplexGrid[N];
 
-    Int simplex(const Int3 &ijk, Int B) const;
-
-    Float K(Int a, const Float4 &ijk, const Float4 &uvw, Float4 &A) const;
+    // The sum of the kernels of the simplex's four corners, one per lane: their offsets from the point (the
+    // corners' vectors) and their hashes
+    Float kernels(const Float4x4 &offsets, const Int4 &hashes) const;
 
     Int shuffle(const Int3 &ijk) const;
   };

@@ -50,6 +50,27 @@ namespace raytracer::brdf
         return weight * schlickFresnelSpectral(f0, spectral::SpectralVector(clamped));
     }
 
+    Float8 SpecularFresnel::angularTerms(const Float8& cosines) const noexcept
+    {
+        const auto clamped = min(max(cosines, Zero<Float8>()), One<Float8>());
+        if (dielectric)
+        {
+            return fresnelReflectance(clamped, eta);
+        }
+        const auto oneMinusCos = One<Float8>() - clamped;
+        return sqr(sqr(oneMinusCos)) * oneMinusCos;
+    }
+
+    spectral::SpectralVector SpecularFresnel::reflectanceOf(const Float angularTerm) const noexcept
+    {
+        const auto term = spectral::SpectralVector(angularTerm);
+        if (dielectric)
+        {
+            return weight * term;
+        }
+        return weight * multiplyAdd(One<spectral::SpectralVector>() - f0, term, f0);
+    }
+
     spectral::SpectralVector SpecularFresnel::directionalAlbedo(
         const Float cosine, const Float roughness
     ) const noexcept
@@ -62,12 +83,15 @@ namespace raytracer::brdf
             const auto sum = xxxx(lobes) + yyyy(lobes);
             return weight * spectral::SpectralVector(select(sum > Zero<Float4>(), xxxx(lobes) / sum, Zero<Float4>()));
         }
-        // (F0 E_1 + (1 - F0) E_5) (1 + F0 (1 - E_1) / E_1)
+        // (F0 E_1 + (1 - F0) E_5) (1 + F0 (1 - E_1) / E_1), from one lookup
         const auto schlick = tables.schlick(cosine, roughness);
         const auto schlickTerm = spectral::SpectralVector(yyyy(schlick));
         const auto singleScattering =
             multiplyAdd(f0, spectral::SpectralVector(xxxx(schlick)) - schlickTerm, schlickTerm);
-        return weight * singleScattering * multipleScattering(cosine, roughness);
+        const auto E1 = xxxx(schlick);
+        const auto lost = select(E1 > Zero<Float4>(), (One<Float4>() - E1) / E1, Zero<Float4>());
+        return weight * singleScattering
+            * multiplyAdd(f0, spectral::SpectralVector(lost), One<spectral::SpectralVector>());
     }
 
     spectral::SpectralVector SpecularFresnel::multipleScattering(

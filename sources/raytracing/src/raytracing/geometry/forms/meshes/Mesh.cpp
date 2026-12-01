@@ -160,22 +160,29 @@ namespace raytracer
           blocks[first / BlockWidth], ray, FacetLanes{zzzz(nearestTexCoordsAndDistance)},
           candidateLanes(first, begin, end, originEntry), cullBack, cullFront
         );
+        if (test.hits == 0)
+        {
+          continue;
+        }
+        // the distances of the block's lanes in one division; the nearest of the hit lanes, the first of equal ones
+        alignas(YMM_ALIGNMENT) Float distances[BlockWidth];
+        store(test.detT / test.determinant, distances);
+        auto nearestDistance = z(nearestTexCoordsAndDistance);
+        auto nearestLane = -1;
         for (auto hits = test.hits; hits != 0; hits &= hits - 1)
         {
           const auto lane = std::countr_zero(hits);
-          // a hit in an earlier lane may have moved the nearest distance below this lane's: test it again
-          const auto determinant = Float4{test.determinant[lane]};
-          const auto detT = Float4{test.detT[lane]};
-          if (isNegative(detT ^ multiplySub(determinant, zzzz(nearestTexCoordsAndDistance), detT)))
+          if (distances[lane] < nearestDistance)
           {
-            continue;
+            nearestDistance = distances[lane];
+            nearestLane = lane;
           }
-          const auto facetTexCoordsAndDistance = texCoordsAndDistance(test, lane);
-          if (z(facetTexCoordsAndDistance < nearestTexCoordsAndDistance))
-          {
-            nearestTexCoordsAndDistance = facetTexCoordsAndDistance;
-            nearestEntry = first + static_cast<ASizeT>(lane);
-          }
+        }
+        // u and v of that lane only
+        if (nearestLane >= 0)
+        {
+          nearestTexCoordsAndDistance = texCoordsAndDistance(test, nearestLane);
+          nearestEntry = first + static_cast<ASizeT>(nearestLane);
         }
       }
       return nearestTexCoordsAndDistance;

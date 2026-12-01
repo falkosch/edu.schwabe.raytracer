@@ -10,7 +10,7 @@ namespace raytracer
     SpectralContext::SpectralContext(const Float heroLambdaIn)
         : heroLambda(heroLambdaIn), wavelengths(spectral::wavelengthsAt(heroLambdaIn)),
           smitsBasis(spectral::smitsBasisAt(wavelengths)), xyz(spectral::makeXYZContext(heroLambdaIn)),
-          ambient(spectral::Spectrum::zero()), lightEmittance()
+          ambient(spectral::Spectrum::zero()), lightEmittance(), pointLights()
     {
     }
 
@@ -25,6 +25,7 @@ namespace raytracer
         {
             lightEmittance.push_back(sampleEmitter(*light, wavelengths));
         }
+        pointLights = PointLightLanes(lights, lightEmittance);
     }
 
     spectral::Spectrum SpectralContext::fromRGB(const Float4& rgb) const noexcept

@@ -20,7 +20,8 @@ namespace raytracer
     // of another context of the set takes it at its own wavelengths, interpolated between the record's
     // (spectral::shiftWavelengths, a step of 50 nm apart). The records come in levels: each level has its own grid of
     // cells as large as the level's largest validity radius a R_i, so that a record lies in at most 8 cells and a query
-    // reads one cell per level. Each level clamps the radii by the neighbours' (Krivanek et al. 2006):
+    // reads one cell per level, 8 of its records at a time: a cell keeps their points, normals and radii component-wise
+    // in lanes (RecordLanes). Each level clamps the radii by the neighbours' (Krivanek et al. 2006):
     // R_i <= R_j + |x_i - x_j| for every record j of the set, so that a record whose rays misjudge its surroundings (a
     // point in a seam whose rays pass through the other surface) can't spread far beyond its neighbours. The clamp
     // takes the radii uncapped: a cap bounds its own record only. Adding records isn't thread-safe; interpolating is.
@@ -55,11 +56,31 @@ namespace raytracer
         void addLevel(const std::vector<std::vector<IrradianceRecord>>& levelRecords);
 
     private:
-        // A level's grid: the cell size and the records (indices into the context's records) in each cell
+        // 8 records of a cell, one per lane: their points, normals and valid radii, and their indices into the set's
+        // records. Lanes without a record lie too far away to be valid anywhere.
+        struct RecordLanes
+        {
+            static constexpr ASizeT Size = Float3x8::SIZE_SOA;
+
+            Float3x8 positions;
+            Float3x8 normals;
+            Float8 radii;
+            UInt_32 indices[Size];
+            UInt_32 count;
+
+            RecordLanes();
+
+            // Reads the lanes' records again (their radii shrink with each level)
+            void read(const std::vector<IrradianceRecord>& setRecords) noexcept;
+        };
+
+        using CellRecords = std::vector<RecordLanes, AlignedAllocator<RecordLanes>>;
+
+        // A level's grid: the cell size and the records in each cell
         struct Level
         {
             Float cellSize;
-            std::unordered_map<UInt_64, std::vector<UInt_32>> cells;
+            std::unordered_map<UInt_64, CellRecords> cells;
         };
 
         const SpectralContext* contexts;

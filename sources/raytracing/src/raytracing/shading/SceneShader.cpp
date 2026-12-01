@@ -351,7 +351,7 @@ namespace raytracer
         alignas(YMM_ALIGNMENT) Float distances[Float3x8::SIZE_SOA];
         alignas(YMM_ALIGNMENT) Float NoLs[Float3x8::SIZE_SOA];
         alignas(YMM_ALIGNMENT) Float lightPdfs[Float3x8::SIZE_SOA];
-        alignas(YMM_ALIGNMENT) Float halfVectorCosines[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float fresnelTerms[Float3x8::SIZE_SOA];
         alignas(YMM_ALIGNMENT) Float highlightWeights[Float3x8::SIZE_SOA];
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
         {
@@ -386,7 +386,7 @@ namespace raytracer
                                 )
                             )
                             : One<Float8>();
-                    store(dot(H, convert<Float3>(V)), halfVectorCosines);
+                    store(fresnel.angularTerms(dot(H, convert<Float3>(V))), fresnelTerms);
                     store(DG * sampleNoL * misWeights / samplePdfs, highlightWeights);
                 }
             }
@@ -417,7 +417,7 @@ namespace raytracer
             {
                 continue;
             }
-            highlight += sampleFraction * fresnel.reflectance(Float4(halfVectorCosines[lane]))
+            highlight += sampleFraction * fresnel.reflectanceOf(fresnelTerms[lane])
                 * spectral::SpectralVector(highlightWeights[lane]);
         }
         const auto& emittance = spectralContext.lightEmittance[lightIndex];
@@ -545,7 +545,11 @@ namespace raytracer
         // With more point lights than pointLightSamples, that many picks among them: systematic sampling of their
         // weights (picks at the offset and every stride after it along their running sum, one random offset per
         // intersection). A picked light gets its picks per their expected number as its weight; one whose weight
-        // exceeds the stride is always picked. A stride of 0 takes every light.
+        // exceeds the stride is always picked. A stride of 0 takes every light. The weights of the plain point lights
+        // come 8 lights at a time in SIMD lanes (PointLightLanes), in both passes over the lights.
+        const auto& lightLanes = spectralContext.pointLights;
+        alignas(YMM_ALIGNMENT) Float laneWeights[PointLightLanes::BlockSize];
+        auto lanesLit = Zero<UInt_32>();
         auto pickStride = Zero<Float>();
         if (pointLightSamples > Zero<ASizeT>())
         {
@@ -553,6 +557,20 @@ namespace raytracer
             auto weightSum = Zero<Float>();
             for (auto lightIndex = Zero<ASizeT>(); lightIndex < lights.size(); ++lightIndex)
             {
+                const auto lane = lightIndex % PointLightLanes::BlockSize;
+                if (lane == Zero<ASizeT>())
+                {
+                    lanesLit = lightLanes.pickWeights(lightIndex, intersection, adaptedVisibilityCutoff, laneWeights);
+                }
+                if (lightLanes.isPlain(lightIndex))
+                {
+                    ++pointLights;
+                    if ((lanesLit >> lane) & One<UInt_32>())
+                    {
+                        weightSum += laneWeights[lane];
+                    }
+                    continue;
+                }
                 const LightInfo& light = *lights[lightIndex];
                 if (sampledArea(light))
                 {
@@ -581,8 +599,47 @@ namespace raytracer
                                       ? One<spectral::SpectralVector>() - fresnel.averageAlbedo(roughness)
                                       : One<spectral::SpectralVector>();
         auto lighting = LightShading(spectralContext.ambient * ambientShare);
+        const auto picking = pickStride > Zero<Float>();
+        // the plain point lights' incidence and the terms of their highlights 8 lights at a time in SIMD lanes; their
+        // shadow rays one by one
+        const auto reflects = fresnel.reflects();
+        const auto V = convert<Float3>(-incidentRay.rayCast.ray.direction);
+        const auto N = convert<Float3>(intersection.smoothedNormal);
+        const auto NoV = max(dot(N, V), Zero<Float>());
+        Float3 laneDirections[PointLightLanes::BlockSize];
+        alignas(YMM_ALIGNMENT) Float laneDistances[PointLightLanes::BlockSize];
+        alignas(YMM_ALIGNMENT) Float laneDiffuseIntensities[PointLightLanes::BlockSize];
+        alignas(YMM_ALIGNMENT) Float laneAttenuatedIntensities[PointLightLanes::BlockSize];
+        alignas(YMM_ALIGNMENT) Float laneDGs[PointLightLanes::BlockSize];
+        alignas(YMM_ALIGNMENT) Float laneFresnelTerms[PointLightLanes::BlockSize];
+        // the compensation of the multiple scattering between the microfacets, the same for every light
+        const auto compensation =
+            reflects ? fresnel.multipleScattering(NoV, roughness) : One<spectral::SpectralVector>();
         for (auto lightIndex = Zero<ASizeT>(); lightIndex < lights.size(); ++lightIndex)
         {
+            const auto lane = lightIndex % PointLightLanes::BlockSize;
+            if (lane == Zero<ASizeT>())
+            {
+                lanesLit = Zero<UInt_32>();
+                if (lightLanes.anyPlain(lightIndex))
+                {
+                    const auto incidences = lightLanes.incidence(lightIndex, intersection, adaptedVisibilityCutoff);
+                    lanesLit = incidences.lit;
+                    store(incidences.pickWeights, laneWeights);
+                    store(incidences.directions, laneDirections);
+                    store(incidences.distances, laneDistances);
+                    store(incidences.diffuseIntensities, laneDiffuseIntensities);
+                    store(incidences.attenuatedDiffuseIntensities, laneAttenuatedIntensities);
+                    if (reflects && lanesLit != Zero<UInt_32>())
+                    {
+                        const auto H = normalize(incidences.directions + Float3x8(V));
+                        const auto NoL = max(incidences.diffuseIntensities, Zero<Float8>());
+                        const auto NoH = max(dot(H, N), Zero<Float8>());
+                        store(brdf::evaluateGGX_DG(NoV, NoL, NoH, roughness), laneDGs);
+                        store(fresnel.angularTerms(dot(H, V)), laneFresnelTerms);
+                    }
+                }
+            }
             const LightInfo& light = *lights[lightIndex];
             // the light's center and its attenuation don't describe a box light up close
             if (light.isBox())
@@ -603,15 +660,36 @@ namespace raytracer
                 continue;
             }
 
-            const auto incidence = pointLightIncidence(light, intersection, adaptedVisibilityCutoff);
-            if (!incidence.lit)
+            // a plain point light's incidence, pick weight and highlight come from the lanes
+            const auto inLanes = lightLanes.isPlain(lightIndex);
+            auto incidence = PointLightIncidence();
+            auto highlight = PointLightHighlight();
+            if (inLanes)
             {
-                continue;
+                if (!((lanesLit >> lane) & One<UInt_32>()))
+                {
+                    continue;
+                }
+                incidence.direction = convert<Float4>(laneDirections[lane]);
+                incidence.distance = Float4(laneDistances[lane]);
+                incidence.diffuseIntensity = Float4(laneDiffuseIntensities[lane]);
+                incidence.attenuatedDiffuseIntensity = Float4(laneAttenuatedIntensities[lane]);
+                incidence.lit = true;
+                highlight.DG = laneDGs[lane];
+                highlight.fresnelTerm = laneFresnelTerms[lane];
+            }
+            else
+            {
+                incidence = pointLightIncidence(light, intersection, adaptedVisibilityCutoff);
+                if (!incidence.lit)
+                {
+                    continue;
+                }
             }
             auto weight = One<Float>();
-            if (pickStride > Zero<Float>())
+            if (picking)
             {
-                const auto lightWeight = pickWeight(incidence, lightIndex);
+                const auto lightWeight = inLanes ? laneWeights[lane] : pickWeight(incidence, lightIndex);
                 runningWeight += lightWeight;
                 auto picks = Zero<ASizeT>();
                 while (nextPick < pointLightSamples
@@ -628,7 +706,8 @@ namespace raytracer
             }
             addPointLight(
                 incidentRay, adaptedVisibilityCutoff, roughness, fresnel, intersection, lightIndex, light, incidence,
-                weight, sphereLightSamples, shadowRay, shadowCache, statistics, lighting
+                inLanes ? &highlight : nullptr, compensation, weight, sphereLightSamples, shadowRay, shadowCache,
+                statistics, lighting
             );
         }
 
@@ -686,9 +765,9 @@ namespace raytracer
     void SceneShader::addPointLight(
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
         const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT lightIndex,
-        const LightInfo& light, const PointLightIncidence& incidence, const Float weight, const ASizeT coneSamples,
-        RayCast& shadowRay, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics,
-        LightShading& lighting
+        const LightInfo& light, const PointLightIncidence& incidence, const PointLightHighlight* const highlight,
+        const spectral::SpectralVector& compensation, const Float weight, const ASizeT coneSamples, RayCast& shadowRay,
+        PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
     ) const
     {
         const auto& spectralContext = *incidentRay.spectralContext;
@@ -734,6 +813,13 @@ namespace raytracer
             const auto V = -incidentRay.rayCast.ray.direction;
             const auto N = intersection.smoothedNormal;
             const auto NoV = max(dot3(N, V), Zero<Float>());
+            if (highlight)
+            {
+                // with the multiple scattering between the microfacets compensated
+                const auto F = fresnel.reflectanceOf(highlight->fresnelTerm) * compensation;
+                lighting.specular += lightContribution * (F * highlight->DG);
+                return;
+            }
             const auto H = normalize3(V + incidence.direction);
             const auto NoL = max(x(incidence.diffuseIntensity), Zero<Float>());
             const auto NoH = max(dot3(N, H), Zero<Float>());
@@ -749,7 +835,7 @@ namespace raytracer
             const auto normalization = isSphereLight ? sqr(roughness / alpha) : One<Float>();
             const auto DG = brdf::evaluateGGX_DG(NoV, NoL, NoH, alpha) * normalization;
             // with the multiple scattering between the microfacets compensated
-            const auto F = fresnel.reflectance(dot3v(V, H)) * fresnel.multipleScattering(NoV, roughness);
+            const auto F = fresnel.reflectance(dot3v(V, H)) * compensation;
             lighting.specular += lightContribution * (F * DG);
         }
     }
@@ -868,7 +954,7 @@ namespace raytracer
         alignas(YMM_ALIGNMENT) Float distances[Float3x8::SIZE_SOA];
         alignas(YMM_ALIGNMENT) Float NoLs[Float3x8::SIZE_SOA];
         alignas(YMM_ALIGNMENT) Float irradianceWeights[Float3x8::SIZE_SOA];
-        alignas(YMM_ALIGNMENT) Float halfVectorCosines[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float fresnelTerms[Float3x8::SIZE_SOA];
         alignas(YMM_ALIGNMENT) Float highlightWeights[Float3x8::SIZE_SOA];
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
         {
@@ -907,7 +993,7 @@ namespace raytracer
                                 )
                             )
                             : One<Float8>();
-                    store(dot(H, convert<Float3>(V)), halfVectorCosines);
+                    store(fresnel.angularTerms(dot(H, convert<Float3>(V))), fresnelTerms);
                     store(DG * misWeights, highlightWeights);
                 }
             }
@@ -923,7 +1009,7 @@ namespace raytracer
             weights += weight;
             if (glossy)
             {
-                highlight += litWeight * fresnel.reflectance(Float4(halfVectorCosines[lane])) * compensation
+                highlight += litWeight * fresnel.reflectanceOf(fresnelTerms[lane]) * compensation
                     * spectral::SpectralVector(highlightWeights[lane]);
             }
         }
@@ -967,7 +1053,19 @@ namespace raytracer
         const SceneIntersection& intersection, const Float4& toPoint
     ) const
     {
-        const auto noLight = LightPointDensity{false, Zero<Float>(), spectral::Spectrum::zero()};
+        return lightPointDensity(
+            lightPointSampler(light, incidentRay, adaptedVisibilityCutoff, intersection), toPoint
+        );
+    }
+
+    SceneShader::LightPointSampler SceneShader::lightPointSampler(
+        const LightInfo& light, const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff,
+        const SceneIntersection& intersection
+    ) const
+    {
+        auto sampler = LightPointSampler{
+            nullptr, intersection.vertex, spectral::Spectrum::zero(), false, std::nullopt, std::nullopt
+        };
         auto lightIndex = Zero<ASizeT>();
         while (lightIndex < lights.size() && lights[lightIndex].get() != &light)
         {
@@ -976,57 +1074,79 @@ namespace raytracer
         // a point light has no emitter that lights
         if (lightIndex == lights.size() || !(light.isBox() || light.radius > Zero<Float>()))
         {
-            return noLight;
+            return sampler;
         }
+        sampler.light = &light;
         const auto& emittance = incidentRay.spectralContext->lightEmittance[lightIndex];
         // seen from inside its object, the intersection gets no highlight (its normal faces away from the viewer)
-        const auto sampled = x(intersection.smoothedNdotI) < Zero<Float>();
+        const auto seenFromOutside = x(intersection.smoothedNdotI) < Zero<Float>();
 
         if (!light.isBox())
         {
+            sampler.cap.emplace(light, intersection.vertex);
+            sampler.radiance = emittance * sphereLightRadianceScale(light);
+            // sampleSphereLight's test whether to sample the light
+            sampler.sampled =
+                seenFromOutside && pointLightIncidence(light, intersection, adaptedVisibilityCutoff).lit;
+            return sampler;
+        }
+
+        sampler.faces.emplace(light, intersection.vertex, intersection.smoothedNormal);
+        sampler.radiance = emittance;
+        // sampleBoxLight's test whether to sample the light
+        const auto& faces = *sampler.faces;
+        sampler.sampled = seenFromOutside && faces.area > Zero<Float>()
+            && !(faces.projectedSolidAngle * ReciprocalPi<Float>() * spectral::spectralMax(emittance.data)
+                 < x(adaptedVisibilityCutoff));
+        return sampler;
+    }
+
+    SceneShader::LightPointDensity SceneShader::lightPointDensity(
+        const LightPointSampler& sampler, const Float4& toPoint
+    )
+    {
+        const auto noLight = LightPointDensity{false, Zero<Float>(), spectral::Spectrum::zero()};
+        if (!sampler.light)
+        {
+            return noLight;
+        }
+        const auto& light = *sampler.light;
+        if (sampler.cap)
+        {
             // on the sphere, which an emitter moved away from its light isn't
-            const auto cap = SphereLightCap(light, intersection.vertex);
-            const auto fromCenter = length3(intersection.vertex + toPoint - light.position);
+            const auto fromCenter = length3(sampler.vertex + toPoint - light.position);
             if (vectorization::abs(fromCenter - light.radius) > 1e-3f * light.radius + 1e-4f)
             {
                 return noLight;
             }
-            const auto radiance = emittance * sphereLightRadianceScale(light);
-
-            // sampleSphereLight's test whether to sample the light
-            if (!sampled || !pointLightIncidence(light, intersection, adaptedVisibilityCutoff).lit)
-            {
-                return {true, Zero<Float>(), radiance};
-            }
-            return {true, cap.solidAnglePdf(toPoint), radiance};
+            return {true, sampler.sampled ? sampler.cap->solidAnglePdf(toPoint) : Zero<Float>(), sampler.radiance};
         }
 
         // the face of the point among those that emit towards the intersection: on its plane, inside its rectangle
-        const BoxLightFaces faces(light, intersection.vertex, intersection.smoothedNormal);
+        const auto& faces = *sampler.faces;
         const auto distanceSquared = dot3(toPoint, toPoint);
         const auto distance = vectorization::sqrt(distanceSquared);
         const auto tolerance = 1e-3f * max(distance, One<Float>());
         for (auto face = Zero<ASizeT>(); face < faces.faceCount; ++face)
         {
             const auto& f = faces.faces[face];
-            const auto offset = toPoint - f.center;
-            const auto uLength = length3(f.tangentU);
-            const auto vLength = length3(f.tangentV);
-            if (vectorization::abs(dot3(offset, f.normal)) > tolerance
-                || vectorization::abs(dot3(offset, f.tangentU)) > uLength * (uLength + tolerance)
-                || vectorization::abs(dot3(offset, f.tangentV)) > vLength * (vLength + tolerance))
+            // the offset from the face's center along its normal and its tangents at once (the face's frame as the
+            // rows of a matrix), against the tolerance and the tangents' lengths with it
+            const auto frame = MFloat4x4(f.normal, f.tangentU, f.tangentV, Zero<Float4>());
+            const auto lengths = vectorization::sqrt(frame * f.tangentU + frame * f.tangentV);
+            const auto reach = blend<true, false, false, false>(
+                lengths * (lengths + Float4(tolerance)), Float4(tolerance)
+            );
+            if (anyTrue3(abs(frame * (toPoint - f.center)) > reach))
             {
                 continue;
             }
-            // sampleBoxLight's test whether to sample the light
             const auto cosine = -dot3(f.normal, toPoint) / distance;
-            if (!sampled || !(cosine > Zero<Float>()) || !(faces.area > Zero<Float>())
-                || faces.projectedSolidAngle * ReciprocalPi<Float>() * spectral::spectralMax(emittance.data)
-                       < x(adaptedVisibilityCutoff))
+            if (!sampler.sampled || !(cosine > Zero<Float>()))
             {
-                return {true, Zero<Float>(), emittance};
+                return {true, Zero<Float>(), sampler.radiance};
             }
-            return {true, distanceSquared / (cosine * faces.area), emittance};
+            return {true, distanceSquared / (cosine * faces.area), sampler.radiance};
         }
         return noLight;
     }

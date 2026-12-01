@@ -324,5 +324,20 @@ namespace raytracer::test {
       Assert::AreEqual(0.0f, x(reflected), 1e-6f, L"x stays zero", LINE_INFO());
       Assert::AreEqual(1.0f, y(reflected), 1e-6f, L"y fully reversed", LINE_INFO());
     }
+
+    TEST_METHOD(eightCosinesReflectAsEachAlone) {
+      const auto cosines = Float8(0.0f, 0.05f, 0.2f, 0.4f, 0.6f, 0.75f, 0.9f, 1.0f);
+      alignas(YMM_ALIGNMENT) Float lanes[8];
+      store(cosines, lanes);
+      for (const auto &eta : {RefractionIndices::refractionEta(1.0f, 1.5f), RefractionIndices::refractionEta(1.5f, 1.0f),
+                              RefractionIndices::refractionEta(1.33f, 1.33f)}) {
+        alignas(YMM_ALIGNMENT) Float reflectances[8];
+        store(brdf::fresnelReflectance(cosines, eta), reflectances);
+        for (auto lane = 0; lane < 8; ++lane) {
+          Assert::AreEqual(x(brdf::fresnelReflectance(Float4(lanes[lane]), eta)), reflectances[lane], 1e-7f, L"lane",
+                           LINE_INFO());
+        }
+      }
+    }
   };
 }

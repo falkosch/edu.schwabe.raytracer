@@ -126,6 +126,32 @@ namespace raytracer::test {
                        LINE_INFO());
     }
 
+    TEST_METHOD(aCellsRecordsBeyondEightLanesCount) {
+      // 19 records in a row 0.01 apart (three blocks of lanes, the last with 3 records), irradiance 0 to 18: a query
+      // at the 13th gets the mean by the weights 1 / eps - 1 / a of those valid there
+      const auto contexts = Contexts();
+      auto records = std::vector<IrradianceRecord>();
+      for (auto i = 0; i < 19; ++i) {
+        records.push_back(floorRecord(Float4(0.01f * static_cast<Float>(i), 0.0f, 0.0f, 1.0f), static_cast<Float>(i)));
+      }
+      const auto cache = cacheOf(contexts, records);
+      auto weighed = 0.0;
+      auto weights = 0.0;
+      for (auto i = 0; i < 19; ++i) {
+        const auto error = std::max(0.01 * std::abs(i - 12), 1e-3);
+        const auto weight = 1.0 / error - 1.0 / static_cast<double>(Accuracy);
+        weighed += weight * i;
+        weights += weight;
+      }
+      auto irradiance = spectral::Spectrum::zero();
+      const auto coverage = cache.interpolate(0, Float4(0.12f, 0.0f, 0.0f, 1.0f), up(), irradiance);
+      Assert::AreEqual(weights * static_cast<double>(Accuracy), static_cast<double>(coverage), 1e-2, L"coverage",
+                       LINE_INFO());
+      Assert::AreEqual(weighed / weights, static_cast<double>(x1(irradiance.data)), 1e-3, L"mean", LINE_INFO());
+      // the last block's lanes without a record add nothing far from the records
+      Assert::AreEqual(-1.0f, irradianceAt(cache, Float4(5.0f, 0.0f, 0.0f, 1.0f), up()), L"far away", LINE_INFO());
+    }
+
     TEST_METHOD(neighboursClampTheRadius) {
       // a record far too large for its neighbourhood (R 10, the small one 0.5 away has R 0.1) reaches only its
       // neighbour's radius plus their distance: R 0.6, valid up to 0.12

@@ -3,14 +3,17 @@
 #include "../geometry/SceneGeometry.h"
 
 #include "BackgroundQuery.h"
+#include "BoxLightFaces.h"
 #include "LightInfo.h"
 #include "LightShading.h"
 #include "PerLightShadowCache.h"
 #include "SceneShaderContainment.h"
 #include "Shader.h"
 #include "SpectralContext.h"
+#include "SphereLightCap.h"
 #include "brdf/SpecularFresnel.h"
 
+#include <optional>
 #include <vector>
 
 namespace raytracer
@@ -91,6 +94,29 @@ namespace raytracer
             const SceneIntersection& intersection, const Float4& toPoint
         ) const;
 
+        // What lightPointDensity takes from the light and the intersection alone, for the glossy rays of one hit that
+        // find the same light's emitter: the light's cap or faces as the intersection sees them and whether
+        // sampleLighting samples the light there. light is null for a light without an emitter that lights (a point
+        // light, a light that isn't the scene's).
+        struct LightPointSampler
+        {
+            const LightInfo* light;
+            Float4 vertex;
+            spectral::Spectrum radiance;
+            // whether the shadow rays sample the light's highlight at the intersection
+            bool sampled;
+            std::optional<SphereLightCap> cap;
+            std::optional<BoxLightFaces> faces;
+        };
+
+        LightPointSampler lightPointSampler(
+            const LightInfo& light, const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff,
+            const SceneIntersection& intersection
+        ) const;
+
+        // lightPointDensity towards a point of the sampler's light
+        static LightPointDensity lightPointDensity(const LightPointSampler& sampler, const Float4& toPoint);
+
     private:
         // The unshadowed light of a point light (or of a sphere light, or of a directional light) at an intersection:
         // the direction and distance to the light (a sphere light's center; infinite for a directional light),
@@ -111,6 +137,14 @@ namespace raytracer
         RGBS ambientLight;
         LightsCollection lights;
 
+        // The terms of a light's highlight that come from the lanes of its block (PointLightLanes): D * G / 4NoVNoL
+        // and the angular part of the Fresnel reflectance at the half vector (SpecularFresnel::angularTerms)
+        struct PointLightHighlight
+        {
+            Float DG;
+            Float fresnelTerm;
+        };
+
         static PointLightIncidence pointLightIncidence(
             const LightInfo& light, const SceneIntersection& intersection, const Float4& adaptedVisibilityCutoff
         );
@@ -119,13 +153,14 @@ namespace raytracer
         // light) to lighting, times the weight of its pick (1 where every light is taken): its diffuse light and its
         // highlight (a sphere light's with the lobe widened by its size, Karis 2013, a mirror reflects its emissive
         // sphere instead; a directional light's widened by its angular radius, whose cone takes up to coneSamples
-        // shadow rays)
+        // shadow rays). highlight has the highlight's terms of a plain point light, or is null: then they are derived
+        // from the incidence here. compensation is the lobe's SpecularFresnel::multipleScattering at the view direction.
         void addPointLight(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
             const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,
-            const LightInfo& light, const PointLightIncidence& incidence, Float weight, ASizeT coneSamples,
-            RayCast& shadowRay, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics,
-            LightShading& lighting
+            const LightInfo& light, const PointLightIncidence& incidence, const PointLightHighlight* highlight,
+            const spectral::SpectralVector& compensation, Float weight, ASizeT coneSamples, RayCast& shadowRay,
+            PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
         ) const;
 
         // The fraction of the light that reaches the intersection along the shadow ray, per wavelength

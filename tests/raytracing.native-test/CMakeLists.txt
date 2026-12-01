@@ -27,6 +27,7 @@ set(SOURCES
         src/raytracing/shading/HDRImageShader_test.cpp
         src/raytracing/shading/IntersectionNormalShader_test.cpp
         src/raytracing/shading/LightInfo_test.cpp
+        src/raytracing/shading/PointLightLanes_test.cpp
         src/raytracing/shading/SceneShader_test.cpp
         src/raytracing/shading/power_heuristic_test.cpp
         src/raytracing/shading/sampling_test.cpp

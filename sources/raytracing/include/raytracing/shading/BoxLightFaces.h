@@ -11,7 +11,8 @@ namespace raytracer
     // The emitting faces of a box light (LightInfo::halfExtents) that a point sees, clipped at the point's horizon:
     // convex polygons relative to the point, at most one face per axis of the box. They give the light's exact
     // irradiance without shadows (the polygons' projected solid angle, Lambert's form factor) and the area its shadow
-    // rays spread over.
+    // rays spread over. The box's corners, the polygons' triangles and the form factor's edges are computed 8 at a
+    // time in SIMD lanes.
     struct BoxLightFaces
     {
         static constexpr ASizeT MaxFaces = 3;
@@ -56,8 +57,9 @@ namespace raytracer
         // polygons get equal areas of xi, the faces and their triangles side by side along x. face is set to its face.
         Float4 samplePoint(const Float4& xi, ASizeT& face) const noexcept;
 
-        // The points for the xi of 8 samples, one per lane, and the outward normals of their faces: samplePoint's steps
-        // with the square roots and weights lane-wise, apart from it by rounding
+        // The points for the xi of 8 samples, one per lane, and the outward normals of their faces: samplePoint's
+        // points, apart from them by rounding. The lanes find their triangles by comparing with where each triangle
+        // begins in the total area, instead of walking them.
         Float3x8 samplePoints(const Float8& xiX, const Float8& xiY, Float3x8& faceNormals) const noexcept;
 
         // The point of the faces' polygons closest to the point, relative to it. face is set to its face.
@@ -80,5 +82,14 @@ namespace raytracer
         // The triangle that covers the share x of the faces' total area, the faces and their triangles side by side,
         // and the share of the triangle's own area where x falls
         Triangle triangleAt(Float x) const noexcept;
+
+        // the triangles of all faces side by side, for samplePoints: where each begins in the total area, its area,
+        // its face and its index in the face's polygon
+        static constexpr ASizeT MaxTriangles = MaxFaces * (MaxVertices - 2);
+        Float triangleStarts[MaxTriangles];
+        Float triangleAreas[MaxTriangles];
+        UInt_32 triangleFaces[MaxTriangles];
+        UInt_32 triangleIndices[MaxTriangles];
+        ASizeT triangleCount;
     };
 }

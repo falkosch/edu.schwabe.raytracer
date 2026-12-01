@@ -2,6 +2,7 @@
 
 #include "../common/RGBS.h"
 
+#include "PointLightLanes.h"
 #include "spectral/conversion.h"
 #include "spectral/smits.h"
 #include "spectral/spectrum.h"
@@ -39,6 +40,10 @@ namespace raytracer
 
         // Emitted spectrum of each light, in SceneShader::getLights() order; empty for a context without scene lighting
         SpectrumList lightEmittance;
+
+        // The plain point lights among them in lanes of 8, with their emittance summed over the wavelengths: for the
+        // picks among many point lights
+        PointLightLanes pointLights;
 
         // Wavelength-dependent data only, without scene lighting.
         explicit SpectralContext(Float heroLambda);
