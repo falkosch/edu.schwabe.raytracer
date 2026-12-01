@@ -30,6 +30,15 @@ namespace vectorization {
   }
 
   template <>
+  v_f32_8 convert<v_f32_8>(const v_ui32_8 &v) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return vectorization::_mm256_cvtepu32_ps(v.components);
+#else
+    return {{vectorization::_mm_cvtepu32_ps(v.components.lo), vectorization::_mm_cvtepu32_ps(v.components.hi)}};
+#endif
+  }
+
+  template <>
   v_f32_4 convert<v_f32_4>(const v_i32_4 &v) noexcept {
     return _mm_cvtepi32_ps(v.components);
   }

@@ -221,6 +221,7 @@ set(SOURCES
         src/vectorization/v_ui32_8/accessors_test.cpp
         src/vectorization/v_ui32_8/blends_test.cpp
         src/vectorization/v_ui32_8/constants_test.cpp
+        src/vectorization/v_ui32_8/conversions_test.cpp
         src/vectorization/v_ui32_8/functions_test.cpp
         src/vectorization/v_ui32_8/operators_test.cpp
         src/vectorization/v_ui32_8/swizzled_blends_test.cpp

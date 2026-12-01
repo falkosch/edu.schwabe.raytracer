@@ -1,5 +1,7 @@
 #pragma once
 
+#include "vectorization/v_ui32_4/type.h"
+
 #include "vectorization/architecture.h"
 
 namespace vectorization {
@@ -9,6 +11,7 @@ namespace vectorization {
     using ValueType = UInt_32;
     using BoolType = ValueType;
     using VectorType = v_ui32_8;
+    using HalfVectorType = v_ui32_4;
     using VectorBoolType = VectorType;
     using HalfPackedType = PackedTypes<ValueType, HALF_SIZE>::Type;
 
@@ -25,6 +28,9 @@ namespace vectorization {
 
     v_ui32_8() noexcept;
     v_ui32_8(const PackedType &vector) noexcept;
+    // Broadcast a 128-bit half into both halves (low 4 and high 4 lanes)
+    explicit v_ui32_8(const HalfPackedType &half_to_broadcast) noexcept;
+    explicit v_ui32_8(const HalfVectorType &half_to_broadcast) noexcept;
     explicit v_ui32_8(ValueType scalar) noexcept;
     explicit v_ui32_8(ValueType x1, ValueType x2, ValueType x3, ValueType x4) noexcept;
     explicit v_ui32_8(

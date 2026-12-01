@@ -8,6 +8,7 @@ namespace vectorization::test {
       Assert::IsTrue(std::is_same_v<UInt_32, v_ui32_8::ValueType>, L"Value type mismatch", LINE_INFO());
       Assert::IsTrue(std::is_same_v<UInt_32, v_ui32_8::BoolType>, L"Bool type mismatch", LINE_INFO());
       Assert::IsTrue(std::is_same_v<v_ui32_8, v_ui32_8::VectorType>, L"Vector type mismatch", LINE_INFO());
+      Assert::IsTrue(std::is_same_v<v_ui32_4, v_ui32_8::HalfVectorType>, L"Half vector type mismatch", LINE_INFO());
       Assert::IsTrue(std::is_same_v<v_ui32_8, v_ui32_8::VectorBoolType>, L"Vector bool type mismatch", LINE_INFO());
     }
 
@@ -41,6 +42,20 @@ namespace vectorization::test {
       Assert::AreEqual(UInt_32{42}, x1(actual), L"X1 mismatch", LINE_INFO());
       Assert::AreEqual(UInt_32{42}, x5(actual), L"X5 mismatch", LINE_INFO());
       Assert::AreEqual(UInt_32{42}, x8(actual), L"X8 mismatch", LINE_INFO());
+    }
+
+    TEST_METHOD(constructsFromHalfPackedTypeBroadcastsToBothHalves) {
+      const v_ui32_4 half{11u, 22u, 33u, 0xffffffffu};
+      const v_ui32_8 expected{11u, 22u, 33u, 0xffffffffu, 11u, 22u, 33u, 0xffffffffu};
+      const v_ui32_8 actual{half.components};
+      Assert::IsTrue(allTrue(expected == actual));
+    }
+
+    TEST_METHOD(constructsFromHalfVectorTypeBroadcastsToBothHalves) {
+      const v_ui32_4 half{5u, 6u, 7u, 8u};
+      const v_ui32_8 expected{5u, 6u, 7u, 8u, 5u, 6u, 7u, 8u};
+      const v_ui32_8 actual{half};
+      Assert::IsTrue(allTrue(expected == actual));
     }
 
     TEST_METHOD(constructsCopy) {

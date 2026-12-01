@@ -16,6 +16,18 @@ namespace vectorization {
   v_ui32_8::v_ui32_8(const PackedType &vector) noexcept : components(vector) {
   }
 
+  v_ui32_8::v_ui32_8(const HalfPackedType &half_to_broadcast) noexcept
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+      : components(_mm256_set_m128i(half_to_broadcast, half_to_broadcast))
+#else
+      : components{half_to_broadcast, half_to_broadcast}
+#endif
+  {
+  }
+
+  v_ui32_8::v_ui32_8(const HalfVectorType &half_to_broadcast) noexcept : v_ui32_8(half_to_broadcast.components) {
+  }
+
   v_ui32_8::v_ui32_8(const ValueType scalar) noexcept
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
       : components(_mm256_set1_epi32(static_cast<int>(scalar)))

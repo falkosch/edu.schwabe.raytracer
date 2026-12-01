@@ -115,5 +115,27 @@ namespace vectorization::test {
 
       Assert::AreEqual(expected, actual, L"conversion mismatch", LINE_INFO());
     }
+
+    TEST_METHOD(convertsPacked8UInt_32ToFloat32LikeTheHalves) {
+      // the high bit set (0x80000000 and above) as well as small and 24-bit values, in lane order
+      alignas(YMM_ALIGNMENT) constexpr std::array<UInt_32, VectorSizes::X8> given{
+          0u, 1u, 0x00ffffffu, 0x7fffffffu, 0x80000000u, 0x80000001u, 0xc13fa9a9u, 0xffffffffu
+      };
+      const auto givenPacked = _mm256_load_si256(reinterpret_cast<const PackedInts_256 *>(given.data()));
+
+      alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::X8> actual{};
+      _mm256_store_ps(actual.data(), vectorization::_mm256_cvtepu32_ps(givenPacked));
+
+      alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::X8> halves{};
+      _mm_store_ps(halves.data(), vectorization::_mm_cvtepu32_ps(_mm_load_si128(given.data())));
+      _mm_store_ps(halves.data() + 4, vectorization::_mm_cvtepu32_ps(_mm_load_si128(given.data() + 4)));
+
+      Assert::AreEqual(halves, actual, L"each lane as the 128-bit conversion", LINE_INFO());
+      Assert::AreEqual(0.0f, actual[0], L"0", LINE_INFO());
+      Assert::AreEqual(1.0f, actual[1], L"1", LINE_INFO());
+      Assert::AreEqual(16777215.0f, actual[2], L"2^24 - 1 exactly", LINE_INFO());
+      Assert::AreEqual(2147483648.0f, actual[4], L"2^31", LINE_INFO());
+      Assert::AreEqual(4294967296.0f, actual[7], L"2^32 - 1 rounds to 2^32", LINE_INFO());
+    }
   };
 }

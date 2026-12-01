@@ -27,6 +27,23 @@ namespace vectorization {
     return _mm_add_ps(_mm_cvtepi32_ps(low31), _mm_and_ps(hadHighBit, highBitFloat));
   }
 
+  PackedFloat8_256 _mm256_cvtepu32_ps(const PackedInts_256 &values) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    // the steps of _mm_cvtepu32_ps in 256 bits, so that every lane rounds the same
+    const auto allOnes = _mm256_cmpeq_epi32(_mm256_setzero_si256(), _mm256_setzero_si256());
+    const auto highBit = _mm256_slli_epi32(allOnes, 31);
+    const auto low31 = _mm256_andnot_si256(highBit, values);
+    const auto highBitFloat = _mm256_andnot_ps(_mm256_castsi256_ps(highBit), _mm256_cvtepi32_ps(highBit));
+    const auto hadHighBit = _mm256_castsi256_ps(_mm256_cmpeq_epi32(_mm256_and_si256(values, highBit), highBit));
+    return _mm256_add_ps(_mm256_cvtepi32_ps(low31), _mm256_and_ps(hadHighBit, highBitFloat));
+#else
+    // AVX has no 256-bit integer operations: by halves
+    const auto lo = vectorization::_mm_cvtepu32_ps(_mm256_castsi256_si128(values));
+    const auto hi = vectorization::_mm_cvtepu32_ps(_mm256_extractf128_si256(values, 1));
+    return _mm256_set_m128(hi, lo);
+#endif
+  }
+
   Int_64 _mm_popcnt_u64(const UInt_64 value) noexcept {
     // see https://stackoverflow.com/a/17355341
 #ifdef ARCH_X64

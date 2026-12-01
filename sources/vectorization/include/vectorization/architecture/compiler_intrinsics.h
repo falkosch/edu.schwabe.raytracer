@@ -71,6 +71,14 @@ namespace vectorization {
    */
   PackedFloat4_128 _mm_cvtepu32_ps(const PackedInts_128 &values) noexcept;
 
+  /**
+   * @brief converts 8 unsigned ints to floats, each lane as _mm_cvtepu32_ps() converts it (AVX2 in 256 bits, AVX by
+   * halves); _mm256_cvtepu32_ps() is first supported in AVX512.
+   * @param values unsigned ints to convert
+   * @return float representation of v
+   */
+  PackedFloat8_256 _mm256_cvtepu32_ps(const PackedInts_256 &values) noexcept;
+
   Int_64 _mm_popcnt_u64(UInt_64 value) noexcept;
 
   Int_64 _mm_popcnt_si128(const PackedInts_128 &values) noexcept;
