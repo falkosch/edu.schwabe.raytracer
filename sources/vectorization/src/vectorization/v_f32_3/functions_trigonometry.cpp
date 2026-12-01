@@ -5,8 +5,6 @@
 #include "vectorization/v_f32_4/functions_trigonometry.h"
 #include "vectorization/v_f32_4/type.h"
 
-#include "vectorization/functions/pow.h"
-
 // The lane-wise functions are the ones of v_f32_4: whatever the fourth lane holds stays in the fourth lane.
 namespace vectorization {
   v_f32_3 log(const v_f32_3 &v) noexcept {
@@ -18,11 +16,15 @@ namespace vectorization {
   }
 
   v_f32_3 pow(const v_f32_3 &v, const v_f32_3 &exponent) noexcept {
-    return v_f32_3(pow(x(v), x(exponent)), pow(y(v), y(exponent)), pow(z(v), z(exponent)));
+    return pow(v_f32_4(v.components), v_f32_4(exponent.components)).components;
   }
 
   v_f32_3 pow(const v_f32_3 &v, const v_f32_3::ValueType exponent) noexcept {
-    return v_f32_3(pow(x(v), exponent), pow(y(v), exponent), pow(z(v), exponent));
+    return pow(v_f32_4(v.components), exponent).components;
+  }
+
+  v_f32_3 atan2(const v_f32_3 &x, const v_f32_3 &y) noexcept {
+    return atan2(v_f32_4(x.components), v_f32_4(y.components)).components;
   }
 
   v_f32_3 sin(const v_f32_3 &v) noexcept {

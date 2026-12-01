@@ -1,11 +1,14 @@
 #include "vectorization/v_f32_8/functions_trigonometry.h"
 
 #include "vectorization/v_f32_8/accessors.h"
+#include "vectorization/v_f32_8/constants.h"
+#include "vectorization/v_f32_8/functions.h"
+#include "vectorization/v_f32_8/operators.h"
+#include "vectorization/v_f32_8/selects.h"
 
 #include "vectorization/functions/cos.h"
 #include "vectorization/functions/exp.h"
 #include "vectorization/functions/log.h"
-#include "vectorization/functions/pow.h"
 #include "vectorization/functions/sin.h"
 
 #define USE_THIRD_PARTY 1
@@ -50,21 +53,40 @@ namespace vectorization {
   }
 
   v_f32_8 pow(const v_f32_8 &v, const v_f32_8 &exponent) noexcept {
-    return v_f32_8(
-        pow(x1(v), x1(exponent)), pow(x2(v), x2(exponent)),
-        pow(x3(v), x3(exponent)), pow(x4(v), x4(exponent)),
-        pow(x5(v), x5(exponent)), pow(x6(v), x6(exponent)),
-        pow(x7(v), x7(exponent)), pow(x8(v), x8(exponent))
-    );
+    // exp(exponent * log(v)), lane-wise. The logarithm has no value at 0: there the power is 0 for a positive
+    // exponent, 1 for the exponent 0 and infinite for a negative one. A negative base gives NaN, whatever the exponent.
+    const auto zero = Zero<v_f32_8>();
+    const auto atZero =
+        select(exponent > zero, zero, select(exponent < zero, Infinity<v_f32_8>(), One<v_f32_8>()));
+    return select(v > zero, exp(exponent * log(v)), select(v == zero, atZero, NotANumber<v_f32_8>()));
   }
 
   v_f32_8 pow(const v_f32_8 &v, const v_f32_8::ValueType exponent) noexcept {
-    return v_f32_8(
-        pow(x1(v), exponent), pow(x2(v), exponent),
-        pow(x3(v), exponent), pow(x4(v), exponent),
-        pow(x5(v), exponent), pow(x6(v), exponent),
-        pow(x7(v), exponent), pow(x8(v), exponent)
-    );
+    return pow(v, v_f32_8(exponent));
+  }
+
+  v_f32_8 atan2(const v_f32_8 &x, const v_f32_8 &y) noexcept {
+    const auto zero = Zero<v_f32_8>();
+    const auto absX = abs(x);
+    const auto absY = abs(y);
+    // the angle of (larger, smaller) lies within 45 degrees: the arc tangent of a ratio t in [0, 1]. Above 22.5
+    // degrees, atan(t) = pi / 4 + atan((t - 1) / (t + 1)), which leaves ratios within tan(pi / 8) for the polynomial
+    // (Cephes' atanf) and takes one division for either case.
+    const auto smaller = min(absX, absY);
+    const auto larger = max(absX, absY);
+    const auto beyondEighth = smaller > larger * v_f32_8(0.4142135623730950f);
+    const auto numerator = select(beyondEighth, smaller - larger, smaller);
+    const auto denominator = select(beyondEighth, smaller + larger, larger);
+    const auto t = select(denominator > zero, numerator / denominator, zero);
+    const auto tt = t * t;
+    auto polynomial = multiplyAdd(v_f32_8(8.05374449538e-2f), tt, v_f32_8(-1.38776856032e-1f));
+    polynomial = multiplyAdd(polynomial, tt, v_f32_8(1.99777106478e-1f));
+    polynomial = multiplyAdd(polynomial, tt, v_f32_8(-3.33329491539e-1f));
+    auto angle = multiplyAdd(polynomial * tt, t, t) + select(beyondEighth, v_f32_8(0.7853981633974483f), zero);
+    // back from the first octant: mirrored at 45 degrees, at the y axis and at the x axis
+    angle = select(absY > absX, v_f32_8(1.5707963267948966f) - angle, angle);
+    angle = select(x < zero, v_f32_8(3.1415926535897932f) - angle, angle);
+    return select(y < zero, -angle, angle);
   }
 
   v_f32_8 sin(const v_f32_8 &v) noexcept {

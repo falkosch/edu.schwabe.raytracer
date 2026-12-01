@@ -69,6 +69,69 @@ namespace vectorization::test {
       Assert::AreEqual(256.0f, x8(r), 1e-1f, L"2^8", LINE_INFO());
     }
 
+    TEST_METHOD(powMatchesStdPowLaneWise) {
+      const v_f32_8 base(1e-3f, 0.02f, 0.18f, 0.5f, 1.0f, 2.0f, 37.0f, 4096.0f);
+      for (const auto exponent : {-1.5f, 0.0f, 1.0f / 2.4f, 0.5f, 2.4f}) {
+        const auto r = pow(base, exponent);
+        alignas(YMM_ALIGNMENT) Float_32 bases[8];
+        alignas(YMM_ALIGNMENT) Float_32 results[8];
+        store(base, bases);
+        store(r, results);
+        for (auto lane = Zero<ASizeT>(); lane < 8; ++lane) {
+          const auto expected = std::pow(bases[lane], exponent);
+          Assert::AreEqual(expected, results[lane], 1e-5f * expected, L"pow lane", LINE_INFO());
+        }
+      }
+    }
+
+    TEST_METHOD(powOfZeroFollowsTheExponentsSign) {
+      const auto r = pow(Zero<v_f32_8>(), v_f32_8(2.0f, 0.0f, -1.0f, 0.5f, 1.0f, -0.5f, 0.0f, 3.0f));
+      Assert::AreEqual(0.0f, x1(r), L"0^2", LINE_INFO());
+      Assert::AreEqual(1.0f, x2(r), L"0^0", LINE_INFO());
+      Assert::AreEqual(Infinity<Float_32>(), x3(r), L"0^-1", LINE_INFO());
+      Assert::AreEqual(0.0f, x4(r), L"0^0.5", LINE_INFO());
+      Assert::AreEqual(Infinity<Float_32>(), x6(r), L"0^-0.5", LINE_INFO());
+      Assert::AreEqual(1.0f, x7(r), L"0^0", LINE_INFO());
+      Assert::AreEqual(0.0f, x8(r), L"0^3", LINE_INFO());
+    }
+
+    TEST_METHOD(atan2MatchesStdAtan2AroundTheCircle) {
+      // every 1.5 degrees at several radii, the axes and the diagonals among them
+      for (const auto radius : {1e-3f, 1.0f, 250.0f}) {
+        for (auto step = -120; step <= 120; ++step) {
+          const auto angle = static_cast<Float_32>(step) * (Pi<Float_32>() / 120.0f);
+          const auto px = radius * std::cos(angle);
+          const auto py = radius * std::sin(angle);
+          const auto actual = atan2(v_f32_8(px), v_f32_8(py));
+          auto message = MessageFormat::forFunction(0, angle, "atan2 mismatch ", x1(actual), " !~~ ", std::atan2(py, px));
+          Assert::AreEqual(std::atan2(py, px), x1(actual), 1e-6f, message.c_str(), LINE_INFO());
+          Assert::AreEqual(x1(actual), x8(actual), L"every lane alike", LINE_INFO());
+        }
+      }
+    }
+
+    TEST_METHOD(atan2OfTheAxesAndTheOrigin) {
+      Assert::AreEqual(0.0f, x1(atan2(v_f32_8(2.0f), v_f32_8(0.0f))), L"+x", LINE_INFO());
+      Assert::AreEqual(Pi<Float_32>() * 0.5f, x1(atan2(v_f32_8(0.0f), v_f32_8(3.0f))), 1e-7f, L"+y", LINE_INFO());
+      Assert::AreEqual(Pi<Float_32>(), x1(atan2(v_f32_8(-2.0f), v_f32_8(0.0f))), 1e-7f, L"-x", LINE_INFO());
+      Assert::AreEqual(-Pi<Float_32>() * 0.5f, x1(atan2(v_f32_8(0.0f), v_f32_8(-3.0f))), 1e-7f, L"-y", LINE_INFO());
+      Assert::AreEqual(0.0f, x1(atan2(v_f32_8(0.0f), v_f32_8(0.0f))), L"the origin", LINE_INFO());
+    }
+
+    TEST_METHOD(atan2TakesEachLanesPoint) {
+      const v_f32_8 px(1.0f, 0.0f, -1.0f, 0.0f, 1.0f, -1.0f, -3.0f, 2.0f);
+      const v_f32_8 py(0.0f, 1.0f, 0.0f, -1.0f, 1.0f, 1.0f, -3.0f, -0.5f);
+      alignas(YMM_ALIGNMENT) Float_32 xs[8];
+      alignas(YMM_ALIGNMENT) Float_32 ys[8];
+      alignas(YMM_ALIGNMENT) Float_32 angles[8];
+      store(px, xs);
+      store(py, ys);
+      store(atan2(px, py), angles);
+      for (auto lane = Zero<ASizeT>(); lane < 8; ++lane) {
+        Assert::AreEqual(std::atan2(ys[lane], xs[lane]), angles[lane], 1e-6f, L"lane", LINE_INFO());
+      }
+    }
+
     TEST_METHOD(sincosOutputCorrectness) {
       const v_f32_8 v(0.0f, 0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f, 3.5f);
       v_f32_8 s, c;

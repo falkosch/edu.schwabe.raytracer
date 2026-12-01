@@ -101,6 +101,41 @@ namespace vectorization::test {
       });
     }
 
+    TEST_METHOD(refractEtaRefractsEachLanesVector) {
+      // into the denser medium (eta 1 / 1.5): every lane refracts, as its single vector does
+      const auto incident = normalize(sample());
+      const auto normals = normalize(other());
+      const auto single = [](const ASizeT lane) {
+        return refractEta(normalize(sampleVector(lane)), normalize(otherVector(lane)), v_f32_3(1.0f / 1.5f));
+      };
+      forEachLane(refractEta(incident, normals, v_f32_8(1.0f / 1.5f)), 1e-5f, single);
+      forEachLane(refractEta(incident, normals, dot(normals, incident), v_f32_8(1.0f / 1.5f)), 1e-5f, single);
+    }
+
+    TEST_METHOD(refractEtaTakesEachLanesEtaAndReflectsTotally) {
+      // 60 degrees off the normal: out of glass (eta 1.5) the lanes reflect totally (zero vectors), the others refract
+      const auto incident = v_f32_3x8(v_f32_3(std::sqrt(0.75f), -0.5f, 0.0f));
+      const auto normal = v_f32_3x8(v_f32_3(0.0f, 1.0f, 0.0f));
+      const auto etas = v_f32_8(1.0f, 1.5f, 1.0f / 1.5f, 1.5f, 1.1f, 2.4f, 1.0f / 2.4f, 1.0f);
+      const auto refracted = refractEta(incident, normal, etas);
+      v_f32_3 vectors[8];
+      store(refracted, vectors);
+      alignas(YMM_ALIGNMENT) Float_32 laneEtas[8];
+      store(etas, laneEtas);
+      for (auto lane = Zero<ASizeT>(); lane < 8; ++lane) {
+        const auto expected =
+            refractEta(v_f32_3(std::sqrt(0.75f), -0.5f, 0.0f), v_f32_3(0.0f, 1.0f, 0.0f), v_f32_3(laneEtas[lane]));
+        Assert::AreEqual(x(expected), x(vectors[lane]), 1e-6f, L"x", LINE_INFO());
+        Assert::AreEqual(y(expected), y(vectors[lane]), 1e-6f, L"y", LINE_INFO());
+        Assert::AreEqual(z(expected), z(vectors[lane]), 1e-6f, L"z", LINE_INFO());
+        const auto total = laneEtas[lane] * std::sqrt(0.75f) > 1.0f;
+        Assert::AreEqual(total, x(vectors[lane]) == 0.0f && y(vectors[lane]) == 0.0f, L"total reflection", LINE_INFO());
+      }
+      // unchanged direction without a change of the index
+      Assert::AreEqual(std::sqrt(0.75f), x(vectors[0]), 1e-6f, L"eta 1, x", LINE_INFO());
+      Assert::AreEqual(-0.5f, y(vectors[0]), 1e-6f, L"eta 1, y", LINE_INFO());
+    }
+
     TEST_METHOD(multiplyAddIsComponentWise) {
       forEachLane(multiplyAdd(sample(), other(), other()), 1e-4f, [](const ASizeT lane) {
         return sampleVector(lane) * otherVector(lane) + otherVector(lane);

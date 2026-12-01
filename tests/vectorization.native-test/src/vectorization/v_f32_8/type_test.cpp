@@ -58,6 +58,18 @@ namespace vectorization::test {
       Assert::IsTrue(allTrue(given == actual), L"packed type round-trip", LINE_INFO());
     }
 
+    TEST_METHOD(constructsFromTwoHalves) {
+      const v_f32_8 v(v_f32_4(1.0f, 2.0f, 3.0f, 4.0f), v_f32_4(5.0f, 6.0f, 7.0f, 8.0f));
+      Assert::AreEqual(1.0f, x1(v), L"x1", LINE_INFO());
+      Assert::AreEqual(2.0f, x2(v), L"x2", LINE_INFO());
+      Assert::AreEqual(3.0f, x3(v), L"x3", LINE_INFO());
+      Assert::AreEqual(4.0f, x4(v), L"x4", LINE_INFO());
+      Assert::AreEqual(5.0f, x5(v), L"x5", LINE_INFO());
+      Assert::AreEqual(6.0f, x6(v), L"x6", LINE_INFO());
+      Assert::AreEqual(7.0f, x7(v), L"x7", LINE_INFO());
+      Assert::AreEqual(8.0f, x8(v), L"x8", LINE_INFO());
+    }
+
     TEST_METHOD(constructsFromHalfPackedTypeBroadcastsToBothHalves) {
       const v_f32_4 half(11.0f, 22.0f, 33.0f, 44.0f);
       const v_f32_8 actual(half.components);

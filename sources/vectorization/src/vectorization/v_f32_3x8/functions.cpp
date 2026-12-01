@@ -1,7 +1,9 @@
 #include "vectorization/v_f32_3x8.h"
 
+#include "vectorization/v_f32_8/constants.h"
 #include "vectorization/v_f32_8/functions.h"
 #include "vectorization/v_f32_8/operators.h"
+#include "vectorization/v_f32_8/selects.h"
 
 namespace vectorization {
   v_f32_3x8::SOAVectorType dot(const v_f32_3x8 &a, const v_f32_3x8 &b) noexcept {
@@ -46,6 +48,32 @@ namespace vectorization {
     return v_f32_3x8(
         negativeMultiplyAdd(normal.soaX, twice, incident.soaX), negativeMultiplyAdd(normal.soaY, twice, incident.soaY),
         negativeMultiplyAdd(normal.soaZ, twice, incident.soaZ)
+    );
+  }
+
+  v_f32_3x8 refractEta(
+      const v_f32_3x8 &incident, const v_f32_3x8 &normal, const v_f32_3x8::SOAVectorType &eta
+  ) noexcept {
+    return refractEta(incident, normal, dot(normal, incident), eta);
+  }
+
+  v_f32_3x8 refractEta(
+      const v_f32_3x8 &incident, const v_f32_3x8 &normal, const v_f32_3x8::SOAVectorType &NdotI,
+      const v_f32_3x8::SOAVectorType &eta
+  ) noexcept {
+    using SOAVectorType = v_f32_3x8::SOAVectorType;
+    // By Snell's law: https://en.wikipedia.org/wiki/Snell%27s_law#Vector_form
+    const auto etaNdotI = eta * NdotI;
+    const auto sinSqrPhiT = multiplySub(eta, eta, etaNdotI * etaNdotI);
+    const auto cosSqrPhiT = One<SOAVectorType>() - sinSqrPhiT;
+    // a negative square of the cosine is a total internal reflection
+    const auto zero = Zero<SOAVectorType>();
+    const auto reflectsTotally = cosSqrPhiT < zero;
+    const auto alongNormal = etaNdotI + sqrt(max(cosSqrPhiT, zero));
+    return v_f32_3x8(
+        select(reflectsTotally, zero, multiplySub(eta, incident.soaX, alongNormal * normal.soaX)),
+        select(reflectsTotally, zero, multiplySub(eta, incident.soaY, alongNormal * normal.soaY)),
+        select(reflectsTotally, zero, multiplySub(eta, incident.soaZ, alongNormal * normal.soaZ))
     );
   }
 

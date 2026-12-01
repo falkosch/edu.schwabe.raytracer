@@ -26,6 +26,17 @@ namespace vectorization {
       const v_f32_3x8 &incident, const v_f32_3x8 &normal, const v_f32_3x8::SOAVectorType &NdotI
   ) noexcept;
 
+  // Each lane's incident direction refracted at its normal by Snell's law, with the lane's ratio of the refraction
+  // indices eta: eta * incident - (eta * NdotI + sqrt(1 - eta^2 * (1 - NdotI^2))) * normal. A lane that reflects
+  // totally gets the zero vector.
+  v_f32_3x8 refractEta(
+      const v_f32_3x8 &incident, const v_f32_3x8 &normal, const v_f32_3x8::SOAVectorType &eta
+  ) noexcept;
+  v_f32_3x8 refractEta(
+      const v_f32_3x8 &incident, const v_f32_3x8 &normal, const v_f32_3x8::SOAVectorType &NdotI,
+      const v_f32_3x8::SOAVectorType &eta
+  ) noexcept;
+
   // a * b + c per component
   v_f32_3x8 multiplyAdd(const v_f32_3x8 &a, const v_f32_3x8 &b, const v_f32_3x8 &c) noexcept;
   // a * b + c with each lane's scale b

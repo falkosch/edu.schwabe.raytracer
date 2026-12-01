@@ -164,6 +164,63 @@ namespace vectorization::test {
       Assert::AreEqual(999.0f, w(result), L"W should be preserved from input", LINE_INFO());
     }
 
+    TEST_METHOD(powMatchesStdPowOverBasesAndExponents) {
+      // exp(exponent * log(base)): the relative error grows with |exponent * log(base)|
+      for (const auto exponent : {-2.5f, -1.0f, -0.25f, 0.0f, 1.0f / 2.4f, 1.0f / 2.2f, 0.5f, 1.0f, 2.4f, 5.0f}) {
+        for (auto base = 1e-4f; base < 1e4f; base *= 1.37f) {
+          const auto actual = pow(v_f32_4(base), v_f32_4(exponent));
+          const auto expected = std::pow(base, exponent);
+          const auto tolerance = 1e-5f * expected;
+          auto message = MessageFormat::forFunction(0, base, "pow mismatch ", x(actual), " !~~ ", expected);
+          Assert::AreEqual(expected, x(actual), tolerance, message.c_str(), LINE_INFO());
+          Assert::AreEqual(x(actual), w(actual), L"every lane alike", LINE_INFO());
+          Assert::AreEqual(
+              x(actual), x(pow(v_f32_4(base), exponent)), L"scalar exponent as its broadcast", LINE_INFO()
+          );
+        }
+      }
+    }
+
+    TEST_METHOD(powOfZeroFollowsTheExponentsSign) {
+      const auto result = pow(Zero<v_f32_4>(), v_f32_4(2.0f, 0.0f, -1.0f, 0.5f));
+      Assert::AreEqual(0.0f, x(result), L"0^2", LINE_INFO());
+      Assert::AreEqual(1.0f, y(result), L"0^0", LINE_INFO());
+      Assert::AreEqual(Infinity<Float_32>(), z(result), L"0^-1", LINE_INFO());
+      Assert::AreEqual(0.0f, w(result), L"0^0.5", LINE_INFO());
+    }
+
+    TEST_METHOD(powOfANegativeBaseIsNotANumber) {
+      // unlike std::pow, also for integer exponents
+      const auto result = pow(v_f32_4(-2.0f, -0.5f, 2.0f, -1.0f), v_f32_4(2.0f, 0.5f, 2.0f, 3.0f));
+      Assert::IsTrue(vectorization::isNaN(x(result)), L"(-2)^2", LINE_INFO());
+      Assert::IsTrue(vectorization::isNaN(y(result)), L"(-0.5)^0.5", LINE_INFO());
+      Assert::AreEqual(4.0f, z(result), 1e-5f, L"2^2 next to them", LINE_INFO());
+      Assert::IsTrue(vectorization::isNaN(w(result)), L"(-1)^3", LINE_INFO());
+    }
+
+    TEST_METHOD(atan2MatchesStdAtan2AroundTheCircle) {
+      // every 1.5 degrees at several radii, the axes and the diagonals among them
+      for (const auto radius : {1e-3f, 1.0f, 250.0f}) {
+        for (auto step = -120; step <= 120; ++step) {
+          const auto angle = static_cast<Float_32>(step) * (Pi<Float_32>() / 120.0f);
+          const auto px = radius * std::cos(angle);
+          const auto py = radius * std::sin(angle);
+          const auto actual = atan2(v_f32_4(px), v_f32_4(py));
+          auto message = MessageFormat::forFunction(0, angle, "atan2 mismatch ", x(actual), " !~~ ", std::atan2(py, px));
+          Assert::AreEqual(std::atan2(py, px), x(actual), 1e-6f, message.c_str(), LINE_INFO());
+          Assert::AreEqual(x(actual), w(actual), L"every lane alike", LINE_INFO());
+        }
+      }
+    }
+
+    TEST_METHOD(atan2OfTheAxesAndTheOrigin) {
+      Assert::AreEqual(0.0f, x(atan2(v_f32_4(2.0f), v_f32_4(0.0f))), L"+x", LINE_INFO());
+      Assert::AreEqual(Pi<Float_32>() * 0.5f, x(atan2(v_f32_4(0.0f), v_f32_4(3.0f))), 1e-7f, L"+y", LINE_INFO());
+      Assert::AreEqual(Pi<Float_32>(), x(atan2(v_f32_4(-2.0f), v_f32_4(0.0f))), 1e-7f, L"-x", LINE_INFO());
+      Assert::AreEqual(-Pi<Float_32>() * 0.5f, x(atan2(v_f32_4(0.0f), v_f32_4(-3.0f))), 1e-7f, L"-y", LINE_INFO());
+      Assert::AreEqual(0.0f, x(atan2(v_f32_4(0.0f), v_f32_4(0.0f))), L"the origin", LINE_INFO());
+    }
+
     TEST_METHOD(computesPow3) {
       const v_f32_4 base{2.0f, 3.0f, 4.0f, 999.0f};
       const v_f32_4 exponent{3.0f, 2.0f, 0.5f, 999.0f};

@@ -87,7 +87,12 @@ influence a result, and no code or test may rely on it.
   back as aos vectors. The conversions go through `v_f32_4x4`'s `transpose`, without scalar construction.
 - **Accessors:** `aos<Index>` reads or writes a lane's vector, `soa<Index>` a component's soa vector.
 - **Functions** take each lane's aos vector as one vector: `dot`, `length`, `rlength`, `distance` return a soa
-  vector (one value per lane), `normalize`, `reflect`, `multiplyAdd`, `mix` (and `v_f32_3x8`'s `cross`) the type.
+  vector (one value per lane), `normalize`, `reflect`, `multiplyAdd`, `mix` (and `v_f32_3x8`'s `cross` and
+  `refractEta`, with the ratio of the refraction indices per lane and the zero vector in the lanes that reflect
+  totally) the type.
+- Don't fill a soa vector through memory in smaller pieces than it is read in (floats or halves stored, the whole
+  vector loaded): the store can't be forwarded to the load, and the stall costs more than the lanes gain. Build it
+  in registers: `v_f32_8(lower, upper)` joins two `v_f32_4` halves.
 - **Operators** are component-wise. `v_f32_3x8` also takes a soa vector as a scale per lane (`v * scale`,
   `v / divisor` with one reciprocal per lane, `multiplyAdd(a, scale, c)`, `mix(a, b, factor)`, `dot(a, aosVector)`)
   and multiplies each lane's row vector (x, y, z, 0) with an `m_f32_4x4` (`v * matrix`). `v_f32_4x4` has no such
@@ -99,6 +104,13 @@ influence a result, and no code or test may rely on it.
 
 - `3rdparty/sse_mathfun.h` — SSE float32 transcendentals (sin, cos, exp, log)
 - `3rdparty/avx_mathfun.h` — AVX float32 transcendentals (8-lane variants)
+- On top of them in the mid tier (`functions_trigonometry.h` of `v_f32_3`, `v_f32_4`, `v_f32_8`; written with the
+  types' own operations, so they have no code per intrinsics level):
+    - `pow(v, exponent)` is `exp(exponent * log(v))` lane-wise: 0 to a positive power is 0, to the power 0 it is 1,
+      to a negative one infinite; a negative base gives NaN whatever the exponent (unlike `std::pow`). For a single
+      value the scalar `pow` is twice as fast: the vector one pays with three or more lanes in use.
+    - `atan2(x, y)` is the angle of the point (x, y) in (-pi, pi], in the scalar `atan2`'s argument order (Cephes'
+      `atanf` polynomial after one division, within 2e-7); (0, 0) gives 0, a negative zero counts as zero.
 - No SIMD transcendentals for float64; those types fall back to scalar `<cmath>`.
 
 ### File naming and granularity

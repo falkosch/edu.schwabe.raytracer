@@ -36,6 +36,8 @@ namespace vectorization
         explicit v_f32_8(const HalfPackedType& half_to_broadcast) noexcept;
         // Broadcasts half vector type to span the full vector, so that v[i] == v[i+HALF_SIZE].
         explicit v_f32_8(const HalfVectorType& half_to_broadcast) noexcept;
+        // the lanes x1 to x4 from lower, x5 to x8 from upper
+        explicit v_f32_8(const HalfVectorType& lower, const HalfVectorType& upper) noexcept;
         explicit v_f32_8(ValueType scalar) noexcept;
         explicit v_f32_8(ValueType x1, ValueType x2, ValueType x3, ValueType x4) noexcept;
         explicit v_f32_8(

@@ -40,6 +40,19 @@ namespace vectorization::test {
       assertComponents(4.0f, 9.0f, 16.0f, pow(v, 2.0f));
     }
 
+    TEST_METHOD(powOfZeroFollowsTheExponentsSign) {
+      const auto result = pow(Zero<v_f32_3>(), v_f32_3{2.0f, 0.0f, -1.0f});
+      Assert::AreEqual(0.0f, x(result), L"0^2", LINE_INFO());
+      Assert::AreEqual(1.0f, y(result), L"0^0", LINE_INFO());
+      Assert::AreEqual(Infinity<Float_32>(), z(result), L"0^-1", LINE_INFO());
+    }
+
+    TEST_METHOD(computesAtan2) {
+      const v_f32_3 px{1.0f, -1.0f, 0.0f};
+      const v_f32_3 py{1.0f, 1.0f, -2.0f};
+      assertComponents(Pi<Float_32>() * 0.25f, Pi<Float_32>() * 0.75f, -Pi<Float_32>() * 0.5f, atan2(px, py), 1e-6f);
+    }
+
     TEST_METHOD(computesSin) {
       const v_f32_3 v{0.0f, Pi<Float_32>() * 0.5f, -Pi<Float_32>() / 6.0f};
       assertComponents(0.0f, 1.0f, -0.5f, sin(v));

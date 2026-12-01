@@ -35,23 +35,18 @@ namespace vectorization {
   v_f32_3x8::v_f32_3x8(const AOSVectorType *const vectors) noexcept {
     // each half's four vectors as the soa vectors of a v_f32_4x4, transposed: its soa vectors are the components'
     // lanes (the fourth takes the vectors' unspecified lanes and is dropped)
-    alignas(YMM_ALIGNMENT) ValueType lanesX[SIZE_SOA];
-    alignas(YMM_ALIGNMENT) ValueType lanesY[SIZE_SOA];
-    alignas(YMM_ALIGNMENT) ValueType lanesZ[SIZE_SOA];
-    for (ASizeT half = 0; half < SIZE_SOA; half += HALF) {
-      const auto components = transpose(
-          v_f32_4x4(
-              vectors[half].components, vectors[half + 1].components, vectors[half + 2].components,
-              vectors[half + 3].components
-          )
-      );
-      store(components.soaX, lanesX + half);
-      store(components.soaY, lanesY + half);
-      store(components.soaZ, lanesZ + half);
-    }
-    soaX = SOAVectorType(lanesX);
-    soaY = SOAVectorType(lanesY);
-    soaZ = SOAVectorType(lanesZ);
+    const auto lower = transpose(
+        v_f32_4x4(vectors[0].components, vectors[1].components, vectors[2].components, vectors[3].components)
+    );
+    const auto upper = transpose(
+        v_f32_4x4(
+            vectors[HALF].components, vectors[HALF + 1].components, vectors[HALF + 2].components,
+            vectors[HALF + 3].components
+        )
+    );
+    soaX = SOAVectorType(lower.soaX, upper.soaX);
+    soaY = SOAVectorType(lower.soaY, upper.soaY);
+    soaZ = SOAVectorType(lower.soaZ, upper.soaZ);
   }
 
   v_f32_3x8::v_f32_3x8(const ValueType *const values) noexcept
