@@ -497,6 +497,49 @@ namespace scenemodel::test
             Assert::IsTrue(lights.at(1)->spot->gobo == nullptr, L"none where it doesn't load", LINE_INFO());
         }
 
+        TEST_METHOD(discAndTubeLightsGlowFromTheirShapes)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            LightModel disc;
+            disc.name = "disc";
+            disc.type = LightType::Disc;
+            disc.position = Float3(0.f, 2.f, 0.f);
+            disc.rotation = Float3(180.f, 0.f, 0.f);
+            disc.radius = 0.4f;
+            model.lights.push_back(disc);
+            LightModel tube;
+            tube.name = "tube";
+            tube.type = LightType::Tube;
+            tube.position = Float3(0.f, 1.f, -1.f);
+            tube.rotation = Float3(0.f, 0.f, 90.f);
+            tube.radius = 0.05f;
+            tube.length = 1.6f;
+            model.lights.push_back(tube);
+            compiler.apply(model);
+            const auto& discObject = *scene.getSceneObjects().at(0);
+            const auto& tubeObject = *scene.getSceneObjects().at(1);
+            Assert::IsTrue(dynamic_cast<const raytracer::Disc*>(discObject.getForm()) != nullptr, L"a disc", LINE_INFO());
+            Assert::IsTrue(dynamic_cast<const raytracer::CappedCone*>(tubeObject.getForm()) != nullptr, L"a cylinder",
+                           LINE_INFO());
+            // the disc faces down: lit from below, black above
+            raytracer::FacetIntersection hit{};
+            Assert::AreEqual(2.f, hitDistance(discObject, Float4(0.1f, 0.f, 0.1f, 1.f), OneY<Float4>(), hit), 1e-4f,
+                             L"from below", LINE_INFO());
+            Assert::IsTrue(discObject.emitsAt(hit), L"its front glows", LINE_INFO());
+            Assert::AreEqual(1.f, hitDistance(discObject, Float4(0.1f, 3.f, 0.1f, 1.f), -OneY<Float4>(), hit), 1e-4f,
+                             L"from above", LINE_INFO());
+            Assert::IsFalse(discObject.emitsAt(hit), L"its back doesn't", LINE_INFO());
+            // the tube lies along x, 1.6 long
+            const auto info = compiler.lightInfo(1);
+            Assert::AreEqual(-0.8f, info.boundsMin[0], 1e-3f, L"its end", LINE_INFO());
+            Assert::AreEqual(0.8f, info.boundsMax[0], 1e-3f, L"its other end", LINE_INFO());
+            Assert::AreEqual(1.05f, info.boundsMax[1], 1e-3f, L"its radius", LINE_INFO());
+            Assert::IsTrue(scene.getLights().at(1)->isShape(), L"its light", LINE_INFO());
+        }
+
         TEST_METHOD(spotEmittersFollowTheirLuminaire)
         {
             auto scene = makeScene();

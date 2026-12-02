@@ -153,7 +153,30 @@ namespace scenemodel
             const auto area = compileSpot(light).emitterArea();
             return area > Zero<Float>() ? Pi<Float>() * brightness / area : Pi<Float>() * brightness;
         }
+        if (light.type == LightType::Disc || light.type == LightType::Tube)
+        {
+            const auto area = compileShape(light).emittingArea();
+            return area > Zero<Float>() ? Pi<Float>() * brightness * Float{4.f} / area : Zero<Float>();
+        }
         return Pi<Float>() * brightness;
+    }
+
+    raytracer::ShapeLightGeometry compileShape(const LightModel& light)
+    {
+        raytracer::ShapeLightGeometry shape;
+        shape.kind = light.type == LightType::Tube ? raytracer::ShapeLightKind::Tube : raytracer::ShapeLightKind::Disc;
+        // the rotation in the order ObjectGeometry applies it to the light's glowing object: its y axis the shape's
+        const auto orientation = rotate(
+            rotate(rotate(Identity<MFloat4x4>(), z(light.rotation), OneZ<Float4>()), y(light.rotation), OneY<Float4>()),
+            x(light.rotation), OneX<Float4>()
+        );
+        shape.axis = normalize3(zeroW(orientation * OneY<Float4>()));
+        shape.tangentU = normalize3(zeroW(orientation * OneX<Float4>()));
+        shape.tangentV = cross3(shape.axis, shape.tangentU);
+        shape.radius = std::max(light.radius, Zero<Float>());
+        shape.halfLength = std::max(light.length, Zero<Float>()) * Half<Float>();
+        shape.twoSided = light.twoSided;
+        return shape;
     }
 
     raytracer::SpotLightGeometry compileSpot(const LightModel& light)
@@ -353,6 +376,11 @@ namespace scenemodel
             info.position = position(light.position);
             info.spot = compileSpot(light);
             break;
+        case LightType::Disc:
+        case LightType::Tube:
+            info.position = position(light.position);
+            info.shape = compileShape(light);
+            break;
         case LightType::Directional:
             {
                 info.direction = anyTrue3(light.direction != Zero<Float3>())
@@ -377,7 +405,9 @@ namespace scenemodel
                 return crossSection > Zero<Float>() ? color * Float4(emittedLuminance(light) / crossSection)
                                                     : Zero<Float4>();
             }
-        case LightType::Box: return color * Float4(emittedLuminance(light));
+        case LightType::Box:
+        case LightType::Disc:
+        case LightType::Tube: return color * Float4(emittedLuminance(light));
         case LightType::Spot:
             {
                 // the opening shows the gel's colour

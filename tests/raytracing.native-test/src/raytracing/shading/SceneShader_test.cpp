@@ -530,6 +530,35 @@ namespace raytracer::test {
     }
 
   public:
+    TEST_METHOD(discAndTubeLightsLightByTheirOutlines) {
+      // unshadowed, every shadow ray reaches the shape: the exact irradiance of its outline (ShapeLightGeometry_test
+      // checks it), with and without samples; a sphere in between shadows them
+      for (const auto kind : {ShapeLightKind::Disc, ShapeLightKind::Tube}) {
+        const auto shapeLight = [kind] {
+          auto light = std::make_unique<LightInfo>();
+          light->position = Float4(0.3f, 1.0f, 0.0f, 1.0f);
+          light->emittance = RGBS(1.0f, 1.0f, 1.0f);
+          ShapeLightGeometry shape{};
+          shape.kind = kind;
+          shape.radius = kind == ShapeLightKind::Disc ? 0.4f : 0.05f;
+          shape.halfLength = 0.6f;
+          shape.axis = kind == ShapeLightKind::Disc ? -OneY<Float4>() : OneX<Float4>();
+          shape.tangentU = OneZ<Float4>();
+          shape.tangentV = cross3(shape.axis, shape.tangentU);
+          light->shape = shape;
+          return light;
+        };
+        const auto exact =
+            SpotLightPatch(*shapeLight(), Float4(0.0f, -1.0f, 0.0f, 1.0f), Float4(0, 1, 0, 0)).projectedSolidAngle;
+        for (const ASizeT samples : {ASizeT{16}, ASizeT{0}}) {
+          const auto lit = floorLighting(nothing(), shapeLight(), samples);
+          Assert::AreEqual(exact, lit.diffuse, 1e-3f * exact, L"its outline", LINE_INFO());
+        }
+        const auto shadowed = floorLighting(sphereOccluder(0.25f), shapeLight()).diffuse;
+        Assert::IsTrue(shadowed < 0.9f * exact, L"shadowed", LINE_INFO());
+      }
+    }
+
     TEST_METHOD(aMirroredHullAddsTheLightOfItsBounces) {
       // emitter 0.1, shutter 0.3, length 1, a grey mirror of 0.8: a pyramid by its mirror images (exact, up to 3
       // bounces), a cone by samples traced through it (up to 8)

@@ -129,6 +129,10 @@ namespace raytracer
         // don't
         static LightPointDensity spotPointDensity(const LightPointSampler& sampler, const Float4& toPoint);
 
+        // lightPointDensity towards a point of a disc or tube light (the sampler's patch: its outline): its radiance
+        // where it glows towards the ray, the density of the outline's point the direction meets
+        static LightPointDensity shapePointDensity(const LightPointSampler& sampler, const Float4& toPoint);
+
     private:
         // The unshadowed light of a point light (or of a sphere light, a directional light or a spot's point emitter)
         // at an intersection: the direction and distance to the light (a sphere light's center, a spot's emitter;
@@ -232,16 +236,18 @@ namespace raytracer
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
         ) const;
 
-        // Adds the lighting of a spot light with an emitter of an area (LightInfo::spot) to lighting: the exact
-        // irradiance of the part of its emitter the intersection sees through the shutter (SpotLightPatch) times its lit
-        // fraction, from up to maxSamples shadow rays to points spread evenly over that part, fewer the less the
-        // intersection adds to the pixel, ending at the shutter. The lit fraction weighs each ray by the irradiance from
-        // its point (the ratio estimator of Heitz et al. 2018) and takes the honeycomb's transmission along it. Rough
-        // surfaces get the light's highlight from the same rays (light sampling), weighed against the glossyRays, which
-        // see the emitter through the opening, by the power heuristic. With 0, one ray to the part's centroid (a hard
-        // shadow), and the highlight from its representative point (Karis 2013), the lobe widened by the part's size,
-        // as a box light's face.
-        void sampleSpotLight(
+        // Adds the lighting of a light that SpotLightPatch outlines to lighting: a spot light with an emitter of an area
+        // (LightInfo::spot), a disc or tube light (LightInfo::shape). The exact irradiance of the part of its emitter the
+        // intersection sees (through the shutter; a shape's outline) times its lit fraction, from up to maxSamples shadow
+        // rays to points spread evenly over that part, fewer the less the intersection adds to the pixel, ending at the
+        // shutter (at the shape). The lit fraction weighs each ray by the irradiance from its point (the ratio estimator of
+        // Heitz et al. 2018) and takes a spot's honeycomb's and gobo's transmission along it; a mirrored hull's images
+        // count with the reflectance to their bounces, a curved one's bounces come from as many rays again, traced back
+        // from the opening. Rough surfaces get the light's highlight from the same rays (light sampling), weighed against
+        // the glossyRays, which see the emitter through the opening (the shape), by the power heuristic. With 0, one ray
+        // to the part's centroid (a hard shadow), and the highlight from its representative point (Karis 2013), the lobe
+        // widened by the part's size, as a box light's face.
+        void samplePatchLight(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
             const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,
             const LightInfo& light, ASizeT maxSamples, ASizeT glossyRays,

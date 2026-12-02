@@ -260,6 +260,13 @@ Traversers (template on intersection type):
       (`SpotLightGeometry::openingFactor`, applied in `Raytracer::trace` with the ray's origin; `lightPointDensity`
       takes the same on the part of the opening the shadow rays spread over). A spot lights nothing of its own luminaire (the
       opening's back faces the emitter): `sampleLighting` skips it there, the lanes' own spot by its lane
+    - a disc or tube light (`LightInfo::shape`, `ShapeLightGeometry`: a Lambertian disc glowing from its front or both
+      sides, or a closed cylinder glowing from its side and caps) by its outline seen from the hit (`SpotLightPatch`: a
+      uniformly glowing convex shape lights as its silhouette does: the disc's polygon in its plane, the tube's
+      silhouette, the convex hull of its caps' polygons projected onto the plane through its axis facing the hit, or the
+      cap facing a hit beyond it), lit as a spot's part (`samplePatchLight`: the exact form factor times the lit
+      fraction, the highlight from the same rays weighed against the glossy rays, `shapePointDensity`); the shadow rays
+      end at the disc or where they enter the tube (`tubeEntries`). Its emitter object is a `Disc` or a `CappedCone`
 
   Point and sphere lights fall off as the inverse square of the distance (their emittance is an intensity). The light's
   emissive object (`setLightEmitter`, which takes the light; only where it emits, `ObjectShader::emitsAt`: a box light's

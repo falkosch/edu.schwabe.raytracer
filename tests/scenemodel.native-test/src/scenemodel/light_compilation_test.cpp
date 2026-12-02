@@ -297,6 +297,34 @@ namespace scenemodel::test
             Assert::IsFalse(compileSpot(model).hasReflector(), L"a point emitter's walls reflect nothing", LINE_INFO());
         }
 
+        TEST_METHOD(discAndTubeLightsSpreadAPointLightsLightOverTheirArea)
+        {
+            // a disc turned 90 degrees about x: its front along +z; brightness 2 over one side's area
+            auto disc = light(LightType::Disc);
+            disc.radius = 0.5f;
+            disc.rotation = Float3(90.f, 0.f, 0.f);
+            const auto info = compileLight(disc);
+            Assert::IsTrue(info.isShape(), L"a shape", LINE_INFO());
+            Assert::AreEqual(0.f, length3(info.shape->axis - OneZ<Float4>()), 1e-6f, L"its front", LINE_INFO());
+            Assert::AreEqual(0.f, length3(cross3(info.shape->tangentU, info.shape->tangentV) - info.shape->axis), 1e-6f,
+                             L"u x v", LINE_INFO());
+            Assert::AreEqual(Pi<Float>() * 2.f * 4.f / (Pi<Float>() * 0.25f), emittedLuminance(disc), 1e-4f,
+                             L"one side", LINE_INFO());
+            disc.twoSided = true;
+            Assert::AreEqual(16.f, emittedLuminance(disc), 1e-4f, L"both sides", LINE_INFO());
+
+            auto tube = light(LightType::Tube);
+            tube.radius = 0.1f;
+            tube.length = 2.f;
+            const auto shape = compileLight(tube).shape;
+            Assert::IsTrue(shape->kind == raytracer::ShapeLightKind::Tube, L"a tube", LINE_INFO());
+            Assert::AreEqual(1.f, shape->halfLength, L"half its length", LINE_INFO());
+            const auto area = 2.f * Pi<Float>() * 0.1f * 2.1f;
+            Assert::AreEqual(Pi<Float>() * 2.f * 4.f / area, emittedLuminance(tube), 1e-4f, L"side and caps",
+                             LINE_INFO());
+            Assert::IsTrue(x(emitterRadiance(tube)) > 0.f, L"it glows", LINE_INFO());
+        }
+
         TEST_METHOD(honeycombSlopeIsTheCotangentOfItsCutoff)
         {
             auto model = light(LightType::Spot);

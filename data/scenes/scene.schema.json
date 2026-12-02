@@ -170,7 +170,7 @@
       "properties": {
         "name": {"type": "string"},
         "description": {"type": "string"},
-        "type": {"enum": ["point", "sphere", "box", "directional", "spot"]},
+        "type": {"enum": ["point", "sphere", "box", "directional", "spot", "disc", "tube"]},
         "color": {"$ref": "#/$defs/color"},
         "brightness": {"type": "number", "minimum": 0, "default": 1}
       },
@@ -224,6 +224,30 @@
               "$ref": "#/$defs/vector3",
               "description": "Where it shows in the scene: the overlay draws its box and direction there, a click on the box picks it; without one only the explorer selects it. It lights from its direction everywhere."
             }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "A glowing disc around its position, its front along +y turned by the rotation (or both sides): soft shadows; a point light's light spread over its glowing area",
+          "properties": {
+            "name": true, "description": true, "color": true, "brightness": true,
+            "type": {"const": "disc"},
+            "position": {"$ref": "#/$defs/vector3", "description": "Its center", "default": [0, 0, 0]},
+            "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z, as objects rotate", "default": [0, 0, 0]},
+            "radius": {"type": "number", "exclusiveMinimum": 0, "default": 0.1},
+            "twoSided": {"type": "boolean", "description": "Whether both sides glow", "default": false}
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "A glowing cylinder (its caps too) around its position along y turned by the rotation: soft shadows; a point light's light spread over its glowing area",
+          "properties": {
+            "name": true, "description": true, "color": true, "brightness": true,
+            "type": {"const": "tube"},
+            "position": {"$ref": "#/$defs/vector3", "description": "Its center", "default": [0, 0, 0]},
+            "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z, as objects rotate", "default": [0, 0, 0]},
+            "radius": {"type": "number", "exclusiveMinimum": 0, "default": 0.1},
+            "length": {"type": "number", "minimum": 0, "description": "Along its axis", "default": 1}
           },
           "additionalProperties": false
         },

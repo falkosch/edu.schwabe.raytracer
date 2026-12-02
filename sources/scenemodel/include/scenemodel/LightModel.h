@@ -18,7 +18,8 @@ namespace scenemodel
     // Its brightness is how bright it lights a white surface: a point or sphere light of brightness 1 lights a white
     // surface facing it at the distance 1 to white (1.0 before exposure), falling off with the square of the distance;
     // a directional light of brightness 1 lights a white surface facing it to white everywhere. A box light emits the
-    // same light in all as a point light of its brightness, spread over its emitting faces. So resizing a sphere or box
+    // same light in all as a point light of its brightness, spread over its emitting faces (a disc or tube light over
+    // its glowing area). So resizing a sphere or box
     // light keeps the light it gives: only its shadows soften and its glow dims or brightens. A spot light's bare emitter
     // (without hull) lights a white surface facing it on its axis at the distance 1 to white, like a point light of its
     // brightness; hull and shutter only take light away, and resizing the emitter keeps its light.
@@ -43,11 +44,17 @@ namespace scenemodel
         Color color{};
         Float brightness{1.f};
 
-        // Sphere lights
+        // Sphere, disc and tube lights
         Float radius{0.1f};
 
+        // Tube lights: the full length along their axis (y before the rotation); disc lights: whether both sides glow
+        // (else the front, +y before the rotation)
+        Float length{1.f};
+        bool twoSided{false};
+
         // Box lights: the full size along its axes (0 along one axis for a rectangle glowing from both sides), the
-        // rotation in degrees about x, y and z (as objects rotate) and the faces that glow, faceBit for each
+        // rotation in degrees about x, y and z (as objects rotate; also a disc's and a tube's) and the faces that glow,
+        // faceBit for each
         Float3 size{1.f, 1.f, 1.f};
         Float3 rotation{};
         UInt_32 emittingFaces{AllFaces};

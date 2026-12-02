@@ -42,7 +42,8 @@ namespace scenemodel
 
         constexpr std::array LightTypes{
             Named{LightType::Point, "point"}, Named{LightType::Sphere, "sphere"}, Named{LightType::Box, "box"},
-            Named{LightType::Directional, "directional"}, Named{LightType::Spot, "spot"},
+            Named{LightType::Directional, "directional"}, Named{LightType::Spot, "spot"}, Named{LightType::Disc, "disc"},
+            Named{LightType::Tube, "tube"},
         };
 
         constexpr std::array SpotShapes{Named{SpotOutlineShape::Disc, "disc"}, Named{SpotOutlineShape::Rectangle, "rectangle"}};
@@ -805,6 +806,20 @@ namespace scenemodel
                         {"name", "description", "type", "direction", "angularRadius", "anchor", "color", "brightness"}
                     );
                     break;
+                case LightType::Disc:
+                    keys(
+                        *found,
+                        {"name", "description", "type", "position", "rotation", "radius", "twoSided", "color",
+                         "brightness"}
+                    );
+                    break;
+                case LightType::Tube:
+                    keys(
+                        *found,
+                        {"name", "description", "type", "position", "rotation", "radius", "length", "color",
+                         "brightness"}
+                    );
+                    break;
                 case LightType::Spot:
                     keys(
                         *found,
@@ -830,7 +845,11 @@ namespace scenemodel
                 field(*found, "roll", [&](const auto& v) { light.roll = number(v); });
                 field(*found, "emitter", [&](const auto& v) { light.spot.emitter = spotOutline(v, light.spot.emitter); });
                 field(*found, "shutter", [&](const auto& v) { light.spot.shutter = spotOutline(v, light.spot.shutter); });
-                field(*found, "length", [&](const auto& v) { light.spot.length = nonNegative(v); });
+                field(*found, "length", [&](const auto& v)
+                {
+                    (light.type == LightType::Tube ? light.length : light.spot.length) = nonNegative(v);
+                });
+                field(*found, "twoSided", [&](const auto& v) { light.twoSided = boolean(v); });
                 field(*found, "focus", [&](const auto& v) { light.spot.focus = positive(v); });
                 field(*found, "barnDoors", [&](const auto& v) { light.spot.barnDoors = barnDoors(v); });
                 field(*found, "tilt", [&](const auto& v)
@@ -1317,6 +1336,22 @@ namespace scenemodel
             if (light.type == LightType::Sphere)
             {
                 object["radius"] = number(light.radius);
+            }
+            if (light.type == LightType::Disc || light.type == LightType::Tube)
+            {
+                if (anyTrue3(light.rotation != Zero<Float3>()))
+                {
+                    object["rotation"] = numbers(light.rotation);
+                }
+                object["radius"] = number(light.radius);
+                if (light.type == LightType::Tube)
+                {
+                    object["length"] = number(light.length);
+                }
+                else if (light.twoSided)
+                {
+                    object["twoSided"] = true;
+                }
             }
             if (light.type == LightType::Box)
             {

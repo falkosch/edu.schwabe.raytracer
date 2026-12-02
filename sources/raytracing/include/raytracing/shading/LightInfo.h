@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EmitterKind.h"
+#include "ShapeLightGeometry.h"
 #include "SpotLightGeometry.h"
 
 #include "../common/RGBS.h"
@@ -55,6 +56,11 @@ namespace raytracer
         // or housing, which glows by the direction (SpotLightGeometry::openingFactor).
         std::optional<SpotLightGeometry> spot;
 
+        // Empty for the other lights. Otherwise a disc or tube light (no radius, box, direction or spot): its position is
+        // the shape's center, its emittance the shape's radiance. Its light is the shape's outline seen from the point
+        // (SpotLightPatch, soft shadows by up to sphereLightSamples shadow rays); its emitter object is the shape.
+        std::optional<ShapeLightGeometry> shape;
+
         EmitterKind kind;
         Float temperatureKelvin; // used when kind == Blackbody
         Float intensity; // raw multiplier on the SPD (pre-normalized by factories)
@@ -77,6 +83,9 @@ namespace raytracer
 
         // A spot light (spot)
         bool isSpot() const noexcept;
+
+        // A disc or tube light (shape)
+        bool isShape() const noexcept;
 
         // `brightness` is calibrated against the same Y convention as spectrumToXYZ:
         // brightness=X produces a spectrum whose Y component is X, equivalent in

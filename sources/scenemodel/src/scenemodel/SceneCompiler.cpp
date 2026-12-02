@@ -65,7 +65,8 @@ namespace scenemodel
 
         bool hasEmitter(const LightModel& light)
         {
-            return light.type == LightType::Sphere || light.type == LightType::Box || light.type == LightType::Spot;
+            return light.type == LightType::Sphere || light.type == LightType::Box || light.type == LightType::Spot
+                || light.type == LightType::Disc || light.type == LightType::Tube;
         }
 
         // Whether the objects differ in more than what changes in place: placement, material, texture transform, notes
@@ -100,8 +101,8 @@ namespace scenemodel
         // The placement of a light's glowing object: a sphere of its radius or a box of its size and rotation
         bool sameEmitterPlacement(const LightModel& a, const LightModel& b)
         {
-            return allTrue3(a.position == b.position) && a.radius == b.radius && allTrue3(a.size == b.size)
-                && allTrue3(a.rotation == b.rotation);
+            return allTrue3(a.position == b.position) && a.radius == b.radius && a.length == b.length
+                && allTrue3(a.size == b.size) && allTrue3(a.rotation == b.rotation);
         }
 
         // The thinnest a glowing object gets (half its size): a rectangle light (a zero size) glows from a thin box, as
@@ -381,6 +382,17 @@ namespace scenemodel
                 const auto radius = std::max(light.radius, MinEmitterExtent);
                 emitter.scale(Float3(radius, radius, radius));
             }
+            else if (light.type == LightType::Disc || light.type == LightType::Tube)
+            {
+                // a disc of radius 1 in the plane y = 0, a cylinder from y = -1 to 1: the radius across, half the
+                // length along
+                const auto radius = Float4(std::max(light.radius, MinEmitterExtent));
+                const auto halfLength = select(
+                    light.type == LightType::Tube, Float4(std::max(Half<Float>() * light.length, MinEmitterExtent)), radius
+                );
+                emitter.scale(convert<Float3>(blend<false, true, false, false>(radius, halfLength)));
+                emitter.rotate(light.rotation);
+            }
             else
             {
                 emitter.scale(max(light.size * Half<Float3>(), Float3(MinEmitterExtent)));
@@ -652,6 +664,14 @@ namespace scenemodel
         {
             emitter->setForm(spotEmitterForm(light));
         }
+        else if (light.type == LightType::Disc)
+        {
+            emitter->setForm(std::make_unique<Disc>());
+        }
+        else if (light.type == LightType::Tube)
+        {
+            emitter->setForm(std::make_unique<CappedCone>(One<Float>(), One<Float>()));
+        }
         else
         {
             emitter->setForm(std::make_unique<Box>());
@@ -699,6 +719,15 @@ namespace scenemodel
                 );
                 return;
             }
+            emitter.setEmittanceShader(std::make_unique<Resources::TopCapMaterialShader>(radiance, Zero<Float4>()));
+            emitter.setDiffusionShader(
+                std::make_unique<Resources::TopCapMaterialShader>(Zero<Float4>(), SpotHousingDiffusion)
+            );
+            return;
+        }
+        if (light.type == LightType::Disc && !light.twoSided)
+        {
+            // a disc glowing from its front (+y): its back is black paint
             emitter.setEmittanceShader(std::make_unique<Resources::TopCapMaterialShader>(radiance, Zero<Float4>()));
             emitter.setDiffusionShader(
                 std::make_unique<Resources::TopCapMaterialShader>(Zero<Float4>(), SpotHousingDiffusion)

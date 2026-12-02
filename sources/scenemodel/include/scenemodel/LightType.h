@@ -16,5 +16,11 @@ namespace scenemodel
         // A luminaire at its position aimed at its target: an emitter behind a shutter in a black hull (SpotModel), a
         // beam with a soft edge from their sizes, soft shadows by the emitter's size
         Spot,
+        // A glowing disc of its radius at its position, rotated, its front along y (or both sides): soft shadows (a
+        // round panel, a ceiling disc)
+        Disc,
+        // A glowing cylinder of its radius and length at its position along y, rotated: soft shadows (a fluorescent or
+        // LED tube)
+        Tube,
     };
 }

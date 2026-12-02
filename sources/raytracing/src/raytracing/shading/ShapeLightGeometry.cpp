@@ -1,0 +1,64 @@
+#include "raytracing/shading/ShapeLightGeometry.h"
+#include "../../stdafx.h"
+
+namespace raytracer
+{
+    ShapeLightGeometry::ShapeLightGeometry()
+        : kind(ShapeLightKind::Disc), axis(-OneY<Float4>()), tangentU(OneX<Float4>()), tangentV(OneZ<Float4>()),
+          radius(0.1f), halfLength(Zero<Float>()), twoSided(false)
+    {
+    }
+
+    Float ShapeLightGeometry::emittingArea() const noexcept
+    {
+        // (disc, tube) at once: pi r^2 per side, 2 pi r (2 h + r)
+        const auto sides = select(twoSided, Two<Float4>(), One<Float4>());
+        const auto discs = Float4(Pi<Float>() * radius * radius) * sides;
+        const auto tube = Float4(Two<Float>() * Pi<Float>() * radius * (Two<Float>() * halfLength + radius));
+        return x(select(kind == ShapeLightKind::Disc, discs, tube));
+    }
+
+    Float8 ShapeLightGeometry::tubeEntries(const Float4& fromCenter, const Float3x8& directions) const noexcept
+    {
+        // along the axis and across it: the side's quadratic |across + t d_across|^2 = r^2 (its entering root), the
+        // caps' planes at +-halfLength (the one the ray meets first from outside)
+        const auto axis3 = convert<Float3>(axis);
+        const auto alongAxis = dot3v(fromCenter, axis);
+        const auto along = Float8(x(alongAxis));
+        const auto across = Float3x8(convert<Float3>(fromCenter - axis * alongAxis));
+        const auto directionsAlong = dot(directions, axis3);
+        const auto directionsAcross = directions - Float3x8(axis3) * directionsAlong;
+        const auto a = dot(directionsAcross, directionsAcross);
+        const auto b = Two<Float8>() * dot(across, directionsAcross);
+        const auto c = dot(across, across) - Float8(radius * radius);
+        const auto discriminants = b * b - Float8(4.f) * a * c;
+        const auto side = (-b - vectorization::sqrt(max(discriminants, Zero<Float8>()))) / (Two<Float8>() * a);
+        const auto halfLengths = Float8(halfLength);
+        const auto sideHits = (discriminants >= Zero<Float8>()) & (side > Zero<Float8>())
+            & (vectorization::abs(multiplyAdd(directionsAlong, side, along)) <= halfLengths);
+        const auto capHeights = select(along > Zero<Float8>(), halfLengths, -halfLengths);
+        const auto cap = (capHeights - along) / directionsAlong;
+        const auto capPoints = multiplyAdd(directionsAcross, cap, across);
+        const auto capHits = (cap > Zero<Float8>()) & (dot(capPoints, capPoints) <= Float8(radius * radius))
+            & (vectorization::abs(along) >= halfLengths);
+        return min(select(sideHits, side, Infinity<Float8>()), select(capHits, cap, Infinity<Float8>()));
+    }
+
+    bool ShapeLightGeometry::glowsAt(const Float4& fromCenter, const Float4& direction, const Float tolerance) const
+        noexcept
+    {
+        const auto along = dot3(fromCenter, axis);
+        const auto across = length3(fromCenter - axis * Float4(along));
+        if (kind == ShapeLightKind::Disc)
+        {
+            // in its plane, within its radius; from the front unless it glows from both sides
+            return vectorization::abs(along) <= tolerance && across <= radius + tolerance
+                && (twoSided || dot3(direction, axis) < Zero<Float>());
+        }
+        // on the side or on a cap
+        const auto onSide = vectorization::abs(across - radius) <= tolerance && vectorization::abs(along) <= halfLength + tolerance;
+        const auto onCap = vectorization::abs(vectorization::abs(along) - halfLength) <= tolerance
+            && across <= radius + tolerance;
+        return onSide || onCap;
+    }
+}

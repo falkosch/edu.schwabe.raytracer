@@ -22,10 +22,12 @@ stop compiling when a member is added, and each has a test that changes every me
   there. `color_conversion.h` converts between them (the raytracer's sRGB/XYZ matrices; the spectral spaces integrate
   their spectrum against the CIE 1931 colour matching functions, at luminance 1; `correlatedColorTemperature` finds the
   nearest blackbody in CIE 1960 uv)
-- `LightModel` -- point, sphere, box, directional or spot light; colour (only its chromaticity counts) and brightness: a
-  point or sphere light of brightness 1 lights a white surface facing it at the distance 1 to white, a directional one
-  everywhere, a box light emits a point light's light spread over its glowing faces, a spot's bare emitter lights a
-  white surface on its axis like a point light (its hull and shutter only take light away). Resizing keeps the light.
+- `LightModel` -- point, sphere, box, directional, spot, disc or tube light; colour (only its chromaticity counts) and
+  brightness: a point or sphere light of brightness 1 lights a white surface facing it at the distance 1 to white, a
+  directional one everywhere, a box, disc or tube light emits a point light's light spread over its glowing area, a
+  spot's bare emitter lights a white surface on its axis like a point light (its hull and shutter only take light
+  away). Resizing keeps the light. A disc light has a radius, a rotation (its front the rotated +y) and may glow from
+  both sides; a tube light a radius, a length along the rotated y and a rotation (`compileShape`).
   A spot light has a target (it stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter
   (`SpotOutlineModel`: a disc's radius or a rectangle's size, `SpotOutlineShape`), the length between them, a lens's
   focus (optional), barn doors (`SpotBarnDoorsModel`, optional: the opening's size and distance), the shutter's tilt
@@ -58,7 +60,9 @@ they declare the default memory resource as the library defines it (else clang-c
 
 `SceneCompiler::apply(model)` brings the raytracer's `Scene` to the model on the worker thread (`Raytracer::
 enqueueWork`) or before rendering starts. A model whose structure differs from the last one (objects, names, forms,
-light types) rebuilds the scene: the glowing objects of sphere, box and spot lights first, in the lights' order, then
+light types) rebuilds the scene: the glowing objects of sphere, box, spot, disc and tube lights first (a disc light's a
+`Disc`, glowing from its front only unless two-sided; a tube light's a `CappedCone` of equal radii), in the lights'
+order, then
 the objects (as the former code scenes did, so their KD-trees and ray counts stayed the same). A spot's is its opening
 (a `Disc`, or a flat `Box` whose top face lies in the shutter's plane, turned with its tilt) or with its housing the
 loft from the emitter's outline (a point emitter's center) to the shutter's (a `CappedCone` between discs, a

@@ -28,9 +28,10 @@ namespace raytracerui
         template <typename Enum>
         using Option = std::pair<Enum, const char*>;
 
-        constexpr std::array<Option<LightType>, 5> LightTypes{
+        constexpr std::array<Option<LightType>, 7> LightTypes{
             {{LightType::Point, "Point"}, {LightType::Sphere, "Sphere"}, {LightType::Box, "Box"},
-             {LightType::Directional, "Directional"}, {LightType::Spot, "Spot"}}
+             {LightType::Directional, "Directional"}, {LightType::Spot, "Spot"}, {LightType::Disc, "Disc"},
+             {LightType::Tube, "Tube"}}
         };
         constexpr std::array<Option<SpotOutlineShape>, 2> SpotShapes{
             {{SpotOutlineShape::Disc, "Disc"}, {SpotOutlineShape::Rectangle, "Rectangle"}}
@@ -506,6 +507,21 @@ namespace raytracerui
                 light.name = "spot light";
                 light.position = place + OneY<Float3>();
                 light.target = place;
+                break;
+            case LightType::Disc:
+                // a ceiling disc above the place, glowing down
+                light.name = "disc light";
+                light.position = place + OneY<Float3>();
+                light.rotation = Float3(180.f, 0.f, 0.f);
+                light.radius = 0.15f;
+                break;
+            case LightType::Tube:
+                // a tube lying above the place
+                light.name = "tube light";
+                light.position = place + OneY<Float3>() * Half<Float3>();
+                light.rotation = Float3(0.f, 0.f, 90.f);
+                light.radius = 0.02f;
+                light.length = 0.6f;
                 break;
             }
             return light;
@@ -1262,13 +1278,27 @@ namespace raytracerui
                   "off with the square of the distance); the hull and the shutter only take light away, resizing the "
                   "emitter keeps its light"
                 : "How bright it lights a white surface facing it at the distance 1 (falling off with the square of the "
-                  "distance). Sphere and box lights keep the light they give when resized: only their shadows soften "
-                  "and their glow dims"
+                  "distance). Sphere, box, disc and tube lights keep the light they give when resized: only their "
+                  "shadows soften and their glow dims"
         );
 
         if (light.type == LightType::Sphere)
         {
             changed |= dragRow("Radius", light.radius, 0.002f, 0.001f, FLT_MAX, "%.3f");
+        }
+        if (light.type == LightType::Disc || light.type == LightType::Tube)
+        {
+            changed |= dragRow("Radius", light.radius, 0.002f, 0.001f, FLT_MAX, "%.3f");
+            if (light.type == LightType::Tube)
+            {
+                changed |= dragRow("Length", light.length, 0.005f, 0.f, FLT_MAX, "%.3f", "Along its axis, y before the rotation");
+            }
+            else
+            {
+                changed |= row("Two-sided", "Whether both sides glow, else its front: +y before the rotation",
+                               [&] { return ImGui::Checkbox("##value", &light.twoSided); });
+            }
+            changed |= dragRow("Rotation (deg)", light.rotation, 0.5f, -360.f, 360.f, "%.1f", "About x, then y, then z");
         }
         if (light.type == LightType::Box)
         {

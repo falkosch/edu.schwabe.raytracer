@@ -2,6 +2,7 @@
 #include "../../stdafx.h"
 
 #include "raytracing/shading/LightInfo.h"
+#include "raytracing/shading/ShapeLightGeometry.h"
 #include "raytracing/shading/SpotLightGeometry.h"
 
 #include <algorithm>
@@ -595,6 +596,60 @@ namespace raytracer
             );
         }
 
+        // The convex hull of the points (s, t), counterclockwise (Andrew's monotone chain: sorted along s, the lower then
+        // the upper chain), into the polygon; its corners' count
+        ASizeT convexHull(
+            const Float* s, const Float* t, const ASizeT count, Float (&u)[SpotLightPatch::MaxVertices],
+            Float (&v)[SpotLightPatch::MaxVertices]
+        ) noexcept
+        {
+            std::array<ASizeT, 2 * DiscEdges> order{};
+            for (auto index = Zero<ASizeT>(); index < count; ++index)
+            {
+                order[index] = index;
+            }
+            std::sort(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(count), [&](const ASizeT a, const ASizeT b)
+            {
+                return s[a] < s[b] || (s[a] == s[b] && t[a] < t[b]);
+            });
+            std::array<ASizeT, 2 * DiscEdges + 1> hull{};
+            auto size = Zero<ASizeT>();
+            const auto turnsLeft = [&](const ASizeT a, const ASizeT b, const ASizeT c)
+            {
+                return (s[b] - s[a]) * (t[c] - t[a]) - (t[b] - t[a]) * (s[c] - s[a]) > Zero<Float>();
+            };
+            for (auto index = Zero<ASizeT>(); index < count; ++index)
+            {
+                while (size >= 2 && !turnsLeft(hull[size - 2], hull[size - 1], order[index]))
+                {
+                    --size;
+                }
+                hull[size++] = order[index];
+            }
+            const auto lower = size + 1;
+            for (auto index = count - 1; index-- > Zero<ASizeT>();)
+            {
+                while (size >= lower && !turnsLeft(hull[size - 2], hull[size - 1], order[index]))
+                {
+                    --size;
+                }
+                hull[size++] = order[index];
+            }
+            // the last point repeats the first
+            const auto corners = std::min(size - 1, SpotLightPatch::MaxVertices);
+            for (auto index = Zero<ASizeT>(); index < corners; ++index)
+            {
+                u[index] = s[hull[index]];
+                v[index] = t[hull[index]];
+            }
+            for (auto index = corners; index < laneCount(corners); ++index)
+            {
+                u[index] = Zero<Float>();
+                v[index] = Zero<Float>();
+            }
+            return corners < 3 ? Zero<ASizeT>() : corners;
+        }
+
         // A polygon's edges 8 at a time: each corner and the way to the next one, zeros past its corners
         struct EdgeLanes
         {
@@ -623,8 +678,14 @@ namespace raytracer
     SpotLightPatch::SpotLightPatch(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept
         : u(), v(), vertexCount(), origin(), anchor(), tangentU(), tangentV(), normal(), height(), area(),
           projectedSolidAngle(), centroid(), bounces(), images(), totalArea(), triangleStarts(), triangleAreas(),
-          triangleCount()
+          triangleCount(), tube(), tubeCenter()
     {
+        if (light.isShape())
+        {
+            shapeOutline(light, point, pointNormal);
+            totalArea = area;
+            return;
+        }
         assert(light.isSpot());
         const auto& spot = *light.spot;
         tangentU = spot.shutterTangentU();
@@ -703,7 +764,7 @@ namespace raytracer
     ) noexcept
         : vertexCount(count), origin(parent.origin), anchor(parent.anchor), tangentU(parent.tangentU),
           tangentV(parent.tangentV), normal(parent.normal), height(parent.height), area(), projectedSolidAngle(),
-          centroid(), bounces(partBounces), images(), totalArea(), triangleCount()
+          centroid(), bounces(partBounces), images(), totalArea(), triangleCount(), tube(), tubeCenter()
     {
         // around the parent's anchor, 8 corners at a time (the corners' and triangles' lanes are written before they
         // are read: no need to clear them)
@@ -1084,7 +1145,93 @@ namespace raytracer
 
     Float8 SpotLightPatch::shutterDistances(const Float3x8& directions) const noexcept
     {
-        return Float8(height) / max(-dot(directions, convert<Float3>(normal)), Float8(Tiny));
+        const auto toPlane = Float8(height) / max(-dot(directions, convert<Float3>(normal)), Float8(Tiny));
+        // a tube: where the rays enter it, beside it (on the plane through its axis) where they graze its outline
+        if (tube)
+        {
+            return min(tube->tubeEntries(-tubeCenter, directions), toPlane);
+        }
+        return toPlane;
+    }
+
+    Float SpotLightPatch::shutterDistance(const Float4& direction) const noexcept
+    {
+        Float3 lanes[Float3x8::SIZE_SOA];
+        for (auto& lane : lanes)
+        {
+            lane = convert<Float3>(direction);
+        }
+        alignas(YMM_ALIGNMENT) Float distances[Float8::SIZE];
+        store(shutterDistances(Float3x8(lanes)), distances);
+        return distances[0];
+    }
+
+    void SpotLightPatch::shapeOutline(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept
+    {
+        const auto& shape = *light.shape;
+        const auto fromCenter = zeroW(point - light.position);
+        const auto along = dot3v(fromCenter, shape.axis);
+        // a disc, or the cap of a tube that a point beyond it sees (within the tube's radius from its axis): its polygon
+        // in its plane, the side facing the point
+        const auto acrossLength = length3(fromCenter - shape.axis * along);
+        const auto disc = shape.kind == ShapeLightKind::Disc;
+        const auto beyondCap = !disc && acrossLength <= shape.radius * Float{1.0001f};
+        if (disc || beyondCap)
+        {
+            const auto front = x(along) > Zero<Float>();
+            const auto capOffset = select(disc, Zero<Float4>(), Float4(shape.halfLength));
+            height = vectorization::abs(x(along)) - x(capOffset);
+            if (!(height > Zero<Float>()) || (disc && !front && !shape.twoSided))
+            {
+                return;
+            }
+            const auto facing = select(front, One<Float4>(), NegativeOne<Float4>());
+            normal = shape.axis * facing;
+            tangentU = shape.tangentU;
+            tangentV = shape.tangentV * facing;
+            origin = multiplyAdd(normal, capOffset, -fromCenter);
+            vertexCount = discPolygon(Zero<Float>(), Zero<Float>(), shape.radius, u, v);
+            measure(pointNormal);
+            return;
+        }
+
+        // The tube from its side: the plane through its axis facing the point (its normal e from the axis towards the
+        // point, the point the distance from the axis in front of it), the caps' polygons seen from the point on it,
+        // 8 corners at a time, and their convex hull there (along the axis and across it)
+        const auto toward = (fromCenter - shape.axis * along) / Float4(acrossLength);
+        tangentU = shape.axis;
+        tangentV = cross3(toward, shape.axis);
+        normal = toward;
+        origin = -fromCenter;
+        height = acrossLength;
+        tube = &shape;
+        tubeCenter = origin;
+        const auto& corners = discCorners();
+        alignas(YMM_ALIGNMENT) Float alongs[2 * DiscEdges];
+        alignas(YMM_ALIGNMENT) Float acrosses[2 * DiscEdges];
+        const auto e = convert<Float3>(toward);
+        const auto axis3 = convert<Float3>(shape.axis);
+        const auto side3 = convert<Float3>(tangentV);
+        const auto radii = Float8(shape.radius);
+        const auto heights = Float8(-acrossLength);
+        for (auto cap = Zero<ASizeT>(); cap < 2; ++cap)
+        {
+            const auto capOffset = select(cap == Zero<ASizeT>(), Float4(-shape.halfLength), Float4(shape.halfLength));
+            const auto capCenter = Float3x8(convert<Float3>(multiplyAdd(shape.axis, capOffset, origin)));
+            for (auto first = Zero<ASizeT>(); first < DiscEdges; first += Lanes)
+            {
+                const auto corner = multiplyAdd(
+                    Float3x8(convert<Float3>(shape.tangentU)), radii * Float8(corners.u + first),
+                    multiplyAdd(Float3x8(convert<Float3>(shape.tangentV)), radii * Float8(corners.v + first), capCenter)
+                );
+                // where the line from the point to the corner meets the plane, relative to the tube's center
+                const auto onPlane = corner * (heights / dot(corner, e)) - Float3x8(convert<Float3>(origin));
+                store(dot(onPlane, axis3), alongs + cap * DiscEdges + first);
+                store(dot(onPlane, side3), acrosses + cap * DiscEdges + first);
+            }
+        }
+        vertexCount = convexHull(alongs, acrosses, 2 * DiscEdges, u, v);
+        measure(pointNormal);
     }
 
     bool SpotLightPatch::containsAround(const Float pointU, const Float pointV) const noexcept

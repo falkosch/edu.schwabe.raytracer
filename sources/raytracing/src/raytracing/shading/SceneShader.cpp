@@ -94,10 +94,16 @@ namespace raytracer
         // the smallest cosine to a spot's axis divided by: a direction along its shutter's plane
         constexpr Float MinAxisCosine = 1e-12f;
 
-        // A spot light with an emitter of an area, which sampleSpotLight lights
+        // A spot light with an emitter of an area, which samplePatchLight lights
         bool isAreaSpot(const LightInfo& light)
         {
             return light.isSpot() && !light.spot->pointEmitter();
+        }
+
+        // A light that samplePatchLight lights: a spot with an emitter of an area, a disc or tube light
+        bool isPatchLight(const LightInfo& light)
+        {
+            return isAreaSpot(light) || light.isShape();
         }
 
         // The irradiance from a sphere of radiance 1 cut by the horizon, its exact form factor times pi (Snyder 1996,
@@ -697,14 +703,15 @@ namespace raytracer
                 );
                 continue;
             }
-            // a spot light's emitter of an area: the part of it seen through the shutter (none of its own luminaire)
-            if (isAreaSpot(light))
+            // a spot light's emitter of an area: the part of it seen through the shutter (none of its own luminaire); a
+            // disc or tube light's outline
+            if (isPatchLight(light))
             {
-                if (ownLight() == lightIndex)
+                if (light.isSpot() && ownLight() == lightIndex)
                 {
                     continue;
                 }
-                sampleSpotLight(
+                samplePatchLight(
                     incidentRay, adaptedVisibilityCutoff, roughness, fresnel, intersection, lightIndex, light,
                     sphereLightSamples, glossyRays, shadowCache, statistics, lighting
                 );
@@ -1115,7 +1122,7 @@ namespace raytracer
         lighting.diffuse += radiance * (coupledLitFraction * spectral::SpectralVector(faces.projectedSolidAngle));
     }
 
-    void SceneShader::sampleSpotLight(
+    void SceneShader::samplePatchLight(
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
         const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT lightIndex,
         const LightInfo& light, const ASizeT maxSamples, const ASizeT glossyRays,
@@ -1126,7 +1133,8 @@ namespace raytracer
         constexpr UInt_32 ReflectedSeedOffset = 0x6000u;
 
         const auto& spectralContext = *incidentRay.spectralContext;
-        const auto& spot = *light.spot;
+        // a spot's luminaire (its filters, its hull), none for a disc or tube light
+        const auto* const spot = light.isSpot() ? &*light.spot : nullptr;
         const auto N = intersection.smoothedNormal;
         const SpotLightPatch patch(light, intersection.vertex, N);
         const auto fromShutter = zeroW(intersection.vertex - light.position);
@@ -1141,8 +1149,9 @@ namespace raytracer
         // per radiance without shadows is the direct part's and its images' (each times the reflectance to its
         // bounces); a curved hull's bounces bring light that samples gather, at most the reflectance times the
         // opening's irradiance (its far field from the point).
-        const auto reflectance = spot.hasReflector() ? spectralContext.reflectanceFromRGB(spot.hullReflectance).data
-                                                     : Zero<spectral::SpectralVector>();
+        const auto mirrored = spot && spot->hasReflector();
+        const auto reflectance = mirrored ? spectralContext.reflectanceFromRGB(spot->hullReflectance).data
+                                          : Zero<spectral::SpectralVector>();
         spectral::SpectralVector reflectancePowers[SpotLightPatch::MaxHullBounces + 1];
         reflectancePowers[0] = One<spectral::SpectralVector>();
         for (auto power = One<ASizeT>(); power <= SpotLightPatch::MaxHullBounces; ++power)
@@ -1157,13 +1166,13 @@ namespace raytracer
             exact += reflectancePowers[image.bounces] * spectral::SpectralVector(image.projectedSolidAngle);
             exactBound += std::pow(reflectanceMax, static_cast<Float>(image.bounces)) * image.projectedSolidAngle;
         }
-        const auto sampledReflections = spot.hasReflector() && !spot.mirrorImages() && maxSamples > Zero<ASizeT>();
+        const auto sampledReflections = mirrored && !spot->mirrorImages() && maxSamples > Zero<ASizeT>();
         auto reflectedBound = Zero<Float>();
         if (sampledReflections)
         {
             const auto distanceSquared = dot3(fromShutter, fromShutter);
             const auto cosine = max(-dot3(N, fromShutter), Zero<Float>()) / vectorization::sqrt(distanceSquared);
-            reflectedBound = reflectanceMax * spot.shutterArea() * patch.height * cosine
+            reflectedBound = reflectanceMax * spot->shutterArea() * patch.height * cosine
                 / (distanceSquared * vectorization::sqrt(distanceSquared));
         }
         // the diffuse reflection without shadows and honeycomb (Lambert: the irradiance / pi) bounds what the light adds
@@ -1227,10 +1236,11 @@ namespace raytracer
             const auto& part = patch.area > Zero<Float>() ? patch : patch.images.front();
             const auto centroidDistance = length3(part.centroid);
             const auto toCentroid = part.centroid / centroidDistance;
-            const auto litFraction = traceTo(toCentroid, shutterDistanceAlong(toCentroid))
-                * spectral::SpectralVector(
-                    spot.transmission(-toCentroid) * spot.goboAlong(part.centroid + fromShutter, toCentroid)
-                );
+            const auto shadow = patch.shutterDistance(toCentroid);
+            const auto transmission =
+                spot ? spot->transmission(-toCentroid) * spot->goboAlong(part.centroid + fromShutter, toCentroid)
+                     : One<Float>();
+            const auto litFraction = traceTo(toCentroid, shadow) * spectral::SpectralVector(transmission);
             const auto share = diffuseShare(fresnel, roughness, dot3(N, toCentroid));
             lighting.diffuse += radiance * (litFraction * share * exact);
             if (!glossy)
@@ -1311,8 +1321,9 @@ namespace raytracer
                     store(patch.shutterDistances(pointDirections), shutterDistances);
                     store(pointNoL, NoLs);
                     store(pointNoL * openingCosines / distancesSquared, irradianceWeights);
-                    store(spot.transmission(-pointDirections)
-                              * spot.goboAlong(toPoints + Float3x8(convert<Float3>(fromShutter)), pointDirections),
+                    store(spot ? spot->transmission(-pointDirections)
+                                     * spot->goboAlong(toPoints + Float3x8(convert<Float3>(fromShutter)), pointDirections)
+                               : One<Float8>(),
                           transmissions);
                     store(pointBounces, sampleBounces);
                     if (glossy)
@@ -1372,15 +1383,16 @@ namespace raytracer
         // the transmissions), weighed by the irradiance per density (the opening's area per sample count): a plain
         // Monte Carlo estimate, the shadow ray only where they meet it. The highlight's directions are weighed
         // against the glossy rays by their density, the distance squared per cosine at the opening and its area.
-        const auto shutterArea = spot.shutterArea();
-        const auto shutterHalf = spot.shutterHalfSize;
-        const auto shutterDisc = spot.shutterShape == SpotShape::Disc;
-        const auto shutterU3 = Float3x8(convert<Float3>(spot.shutterTangentU()));
-        const auto shutterV3 = Float3x8(convert<Float3>(spot.shutterTangentV()));
+        const auto& luminaire = *spot;
+        const auto shutterArea = luminaire.shutterArea();
+        const auto shutterHalf = luminaire.shutterHalfSize;
+        const auto shutterDisc = luminaire.shutterShape == SpotShape::Disc;
+        const auto shutterU3 = Float3x8(convert<Float3>(luminaire.shutterTangentU()));
+        const auto shutterV3 = Float3x8(convert<Float3>(luminaire.shutterTangentV()));
         const auto toShutter = Float3x8(convert<Float3>(-fromShutter));
-        const auto tangentU3 = convert<Float3>(spot.tangentU);
-        const auto tangentV3 = convert<Float3>(spot.tangentV);
-        const auto axis3 = convert<Float3>(spot.axis);
+        const auto tangentU3 = convert<Float3>(luminaire.tangentU);
+        const auto tangentV3 = convert<Float3>(luminaire.tangentV);
+        const auto axis3 = convert<Float3>(luminaire.axis);
         const auto reflectedSeed =
             deriveSeed(incidentRay.strataSeed, ReflectedSeedOffset + static_cast<UInt_32>(lightIndex));
         const auto reflectedOffset = sequenceOffset2D(reflectedSeed);
@@ -1418,16 +1430,16 @@ namespace raytracer
                 const auto atV = dot(onShutter, tangentV3);
                 const auto atZ = dot(onShutter, axis3);
                 const auto divisors = max(-dot(pointDirections, axis3), Float8(MinAxisCosine));
-                const auto power = Float8(spot.lensPower);
+                const auto power = Float8(luminaire.lensPower);
                 const auto slopesU = negativeMultiplyAdd(atU, power, dot(pointDirections, tangentU3) / divisors);
                 const auto slopesV = negativeMultiplyAdd(atV, power, dot(pointDirections, tangentV3) / divisors);
-                const auto paths = spot.hull->trace(
+                const auto paths = luminaire.hull->trace(
                     Float3x8(atU, atV, atZ), normalize(Float3x8(slopesU, slopesV, NegativeOne<Float8>())),
                     SpotLightGeometry::MaxTracedBounces
                 );
                 // the gobo where the paths meet its plane: the gate where they meet the emitter
-                const auto gate = spot.goboPlane == SpotGoboPlane::Gate;
-                const auto gobo = spot.goboAt(select(gate, paths.emitterU, onU), select(gate, paths.emitterV, onV));
+                const auto gate = luminaire.goboPlane == SpotGoboPlane::Gate;
+                const auto gobo = luminaire.goboAt(select(gate, paths.emitterU, onU), select(gate, paths.emitterV, onV));
                 const auto counted = (pointNoL > Zero<Float8>()) & (openingCosines > Zero<Float8>())
                     & (paths.bounces > Zero<Float8>());
                 hits = paths.hits & static_cast<UInt_32>(isNegative(counted));
@@ -1435,7 +1447,7 @@ namespace raytracer
                 store(patch.shutterDistances(pointDirections), shutterDistances);
                 store(pointNoL, NoLs);
                 store(pointNoL * openingCosines / distancesSquared * Float8(perSample), pathWeights);
-                store(spot.transmission(-pointDirections) * gobo, transmissions);
+                store(luminaire.transmission(-pointDirections) * gobo, transmissions);
                 store(paths.bounces, sampleBounces);
                 if (glossy)
                 {
@@ -1505,7 +1517,7 @@ namespace raytracer
             ++lightIndex;
         }
         // a point light has no emitter that lights, nor a spot's point emitter
-        if (lightIndex == lights.size() || !(light.isBox() || isAreaSpot(light) || light.radius > Zero<Float>()))
+        if (lightIndex == lights.size() || !(light.isBox() || isPatchLight(light) || light.radius > Zero<Float>()))
         {
             return sampler;
         }
@@ -1514,6 +1526,17 @@ namespace raytracer
         // seen from inside its object, the intersection gets no highlight (its normal faces away from the viewer)
         const auto seenFromOutside = x(intersection.smoothedNdotI) < Zero<Float>();
 
+        if (light.isShape())
+        {
+            sampler.patch.emplace(light, intersection.vertex, intersection.smoothedNormal);
+            sampler.radiance = emittance;
+            // samplePatchLight's test whether to sample the light
+            const auto& patch = *sampler.patch;
+            sampler.sampled = seenFromOutside && patch.totalArea > Zero<Float>()
+                && !(patch.projectedSolidAngle * ReciprocalPi<Float>() * spectral::spectralMax(emittance.data)
+                     < x(adaptedVisibilityCutoff));
+            return sampler;
+        }
         if (isAreaSpot(light))
         {
             const auto& spot = *light.spot;
@@ -1581,7 +1604,7 @@ namespace raytracer
 
         if (sampler.patch)
         {
-            return spotPointDensity(sampler, toPoint);
+            return light.isShape() ? shapePointDensity(sampler, toPoint) : spotPointDensity(sampler, toPoint);
         }
 
         // the face of the point among those that emit towards the intersection: on its plane, inside its rectangle
@@ -1611,6 +1634,35 @@ namespace raytracer
             return {true, distanceSquared / (cosine * faces.area), sampler.radiance};
         }
         return noLight;
+    }
+
+    SceneShader::LightPointDensity SceneShader::shapePointDensity(
+        const LightPointSampler& sampler, const Float4& toPoint
+    )
+    {
+        const auto& light = *sampler.light;
+        const auto& patch = *sampler.patch;
+        // on the shape where it glows towards the ray (an emitter moved away from its light isn't)
+        const auto distance = length3(toPoint);
+        const auto direction = toPoint / distance;
+        const auto tolerance = 1e-3f * max(distance, One<Float>());
+        if (!light.shape->glowsAt(sampler.vertex + toPoint - light.position, direction, tolerance))
+        {
+            return {false, Zero<Float>(), spectral::Spectrum::zero()};
+        }
+        // the density of the shadow rays' outline there: where the direction meets the outline's plane
+        const auto cosine = -dot3(direction, patch.normal);
+        if (!sampler.sampled || !(cosine > Zero<Float>()))
+        {
+            return {true, Zero<Float>(), sampler.radiance};
+        }
+        const auto toPlane = patch.height / cosine;
+        const auto onPlane = direction * toPlane - patch.origin;
+        if (!patch.contains(dot3(onPlane, patch.tangentU), dot3(onPlane, patch.tangentV)))
+        {
+            return {true, Zero<Float>(), sampler.radiance};
+        }
+        return {true, sqr(toPlane) / (cosine * patch.totalArea), sampler.radiance};
     }
 
     SceneShader::LightPointDensity SceneShader::spotPointDensity(

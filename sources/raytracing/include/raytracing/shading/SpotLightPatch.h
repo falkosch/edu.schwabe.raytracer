@@ -9,6 +9,7 @@ namespace raytracer
     using namespace vectorization;
 
     struct LightInfo;
+    struct ShapeLightGeometry;
     struct SpotLightGeometry;
 
     // The part of a spot light's opening (LightInfo::spot, not a point emitter) through which a point sees the emitter,
@@ -23,6 +24,11 @@ namespace raytracer
     // angle, Lambert's form factor, the edges 8 at a time in SIMD lanes) and the area the shadow rays spread over, which
     // end at its points. Empty for a point in front of the shutter's plane that sees nothing of the emitter, and for a
     // point behind it.
+    //
+    // A disc or tube light (LightInfo::shape) lights as its outline seen from the point (a uniformly glowing convex
+    // shape): the disc's polygon in its plane (the side facing the point; none behind a one-sided disc), the tube's
+    // silhouette (the convex hull of its caps' polygons seen from the point) on the plane through its axis facing the
+    // point, or the cap facing a point beyond it; the shadow rays end at the disc or where they enter the tube.
     // Its corner and triangle lists are aligned for SIMD lanes: MSVC reports the padding that takes (C4324)
 #ifdef _MSC_VER
 #pragma warning(push)
@@ -79,6 +85,11 @@ namespace raytracer
         // the area of the polygon and its images, which the samples spread over
         Float totalArea;
 
+        // a tube light seen from its side: the tube (whose surface the shadow rays end at), its center relative to the
+        // point; none otherwise
+        const ShapeLightGeometry* tube;
+        Float4 tubeCenter;
+
         SpotLightPatch(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept;
 
         // The points of the polygon and its images for the xi of 8 samples in [0, 1)^2, one per lane, relative to the
@@ -88,8 +99,11 @@ namespace raytracer
         Float3x8 samplePoints(const Float8& xiX, const Float8& xiY, Float8& sampleBounces) const noexcept;
 
         // The distances from the point along 8 unit directions towards the opening to the shutter's plane, where the
-        // shadow rays end
+        // shadow rays end (a tube light's: where they enter the tube)
         Float8 shutterDistances(const Float3x8& directions) const noexcept;
+
+        // The distance along one unit direction
+        Float shutterDistance(const Float4& direction) const noexcept;
 
         // Whether the polygon holds the point of its plane at u, v (around the shutter's center, along its sides)
         bool contains(Float pointU, Float pointV) const noexcept;
@@ -107,6 +121,9 @@ namespace raytracer
         alignas(YMM_ALIGNMENT) Float triangleStarts[MaxVertices];
         alignas(YMM_ALIGNMENT) Float triangleAreas[MaxVertices];
         ASizeT triangleCount;
+
+        // The outline of a disc or tube light
+        void shapeOutline(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept;
 
         // A part of the plane of the parent patch (its frame), the polygon given around the parent's anchor
         SpotLightPatch(

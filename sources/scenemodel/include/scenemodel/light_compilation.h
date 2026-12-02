@@ -26,6 +26,10 @@ namespace scenemodel
     // The raytracer's luminaire of a spot light: its axis towards the target (down without one), its sides u level
     // with the horizon (up x axis; -x for a spot aimed straight up or down) and v = axis x u, rolled about the axis,
     // the emitter's and the shutter's half sizes, the length, the honeycomb's slope
+    // The raytracer's shape of a disc or tube light: its axis the rotated y axis (the disc's front, the tube's
+    // length), u the rotated x axis, its radius and half its length
+    raytracer::ShapeLightGeometry compileShape(const LightModel& light);
+
     raytracer::SpotLightGeometry compileSpot(const LightModel& light);
 
     // The rotation in degrees about x, y and z (in the order ObjectGeometry::rotate applies them) that turns the model's
