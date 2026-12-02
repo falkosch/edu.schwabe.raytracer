@@ -6,6 +6,7 @@
 #include "raytracing/shading/ObjectShader.h"
 #include "raytracing/shading/SphereLightCap.h"
 #include "raytracing/shading/SpotHull.h"
+#include "raytracing/shading/shaders/EnvironmentShader.h"
 #include "raytracing/shading/SpotLightPatch.h"
 #include "raytracing/shading/tangent_frame.h"
 #include "raytracing/shading/beer_lambert_transmittance.h"
@@ -188,7 +189,7 @@ namespace raytracer
             adaptedVisibilityCutoff(containment.visibilityCutoff, containment.incidentRay.importance),
             containment.roughness, containment.fresnel,
             intersection, containment.sphereLightSamples, containment.glossyRays, containment.pointLightSamples,
-            *containment.shadowCache, *containment.statistics
+            *containment.shadowCache, *containment.statistics, containment.diffuseRays
         );
     }
 
@@ -533,7 +534,8 @@ namespace raytracer
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff,
         const Float roughness, const brdf::SpecularFresnel& fresnel,
         const SceneIntersection& intersection, const ASizeT sphereLightSamples, const ASizeT glossyRays,
-        const ASizeT pointLightSamples, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics
+        const ASizeT pointLightSamples, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics,
+        const ASizeT diffuseRays
     ) const
     {
         // the picks among the point lights take the incident ray's seed with this value (the Raytracer derives its
@@ -779,7 +781,144 @@ namespace raytracer
             );
         }
 
+        // an environment background lights as a light too
+        if (const auto* const environmentShader = environment())
+        {
+            sampleEnvironmentLight(
+                *environmentShader, incidentRay, roughness, fresnel, intersection, sphereLightSamples, glossyRays,
+                diffuseRays, shadowCache, statistics, lighting
+            );
+        }
+
         return lighting;
+    }
+
+    const EnvironmentShader* SceneShader::environment() const
+    {
+        return dynamic_cast<const EnvironmentShader*>(backgroundShader.get());
+    }
+
+    Float SceneShader::environmentWeight(
+        const ASizeT lightSamples, const Float lightDensity, const ASizeT rays, const Float rayDensity
+    )
+    {
+        if (lightSamples == Zero<ASizeT>())
+        {
+            return Zero<Float>();
+        }
+        return powerHeuristic(static_cast<Float>(lightSamples), lightDensity, static_cast<Float>(rays), rayDensity);
+    }
+
+    void SceneShader::sampleEnvironmentLight(
+        const EnvironmentShader& environmentShader, const Raytrace& incidentRay, const Float roughness,
+        const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT maxSamples,
+        const ASizeT glossyRays, const ASizeT diffuseRays, PerLightShadowCache::ShadowCacheType& shadowCache,
+        StatisticsCookie& statistics, LightShading& lighting
+    ) const
+    {
+        constexpr UInt_32 EnvironmentSeed = 0x7000u;
+        const auto& sampler = environmentShader.sampler();
+        // seen from inside its object, the intersection gets no light from outside
+        if (maxSamples == Zero<ASizeT>() || sampler.black() || !(x(intersection.smoothedNdotI) < Zero<Float>()))
+        {
+            return;
+        }
+        // the shadow cache's slot after the lights'
+        const auto slot = lights.size();
+        if (shadowCache.size() <= slot)
+        {
+            shadowCache.resize(slot + One<ASizeT>());
+        }
+        const auto& spectralContext = *incidentRay.spectralContext;
+        const auto N = intersection.smoothedNormal;
+        const auto glossy = fresnel.reflects() && roughness > brdf::MirrorRoughness;
+        const auto V = -incidentRay.rayCast.ray.direction;
+        const auto NoV = max(dot3(N, V), Zero<Float>());
+        const auto compensation =
+            glossy ? fresnel.multipleScattering(NoV, roughness) : One<spectral::SpectralVector>();
+        const auto samples = areaLightSamples(maxSamples, incidentRay.visibilityIndex);
+        const auto sequenceOffset = sequenceOffset2D(deriveSeed(incidentRay.strataSeed, EnvironmentSeed));
+
+        auto shadowRay = RayCast(
+            Ray(intersection.vertex), incidentRay.rayCast.cullingMask,
+            Size2(reinterpret_cast<ASizeT>(intersection.object), reinterpret_cast<ASizeT>(intersection.node)),
+            std::numeric_limits<Float>::max()
+        );
+        // the samples 8 at a time: their directions, densities, cosines, MIS weights (the strategies' counts the most
+        // samples, so that the rays that find the background weigh it alike) and the highlight's BRDF terms in SIMD
+        // lanes; the background's radiance and the shadow rays one by one
+        Float3 directions[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float NoLs[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float diffuseWeights[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float fresnelTerms[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float highlightWeights[Float3x8::SIZE_SOA];
+        auto diffuse = Zero<spectral::SpectralVector>();
+        auto highlight = Zero<spectral::SpectralVector>();
+        for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
+        {
+            const auto lane = sample % Float3x8::SIZE_SOA;
+            if (lane == Zero<ASizeT>())
+            {
+                Float8 xiX, xiY, densities;
+                sequencePoints2D(sequenceOffset, stratifiedIndex(incidentRay.stratum, samples, sample), xiX, xiY);
+                const auto sampled = sampler.sample(xiX, xiY, densities);
+                const auto NoL = dot(sampled, convert<Float3>(N));
+                const auto above = (NoL > Zero<Float8>()) & (densities > Zero<Float8>())
+                    & (dot(sampled, convert<Float3>(intersection.surfaceNormal)) > Zero<Float8>());
+                const auto perDensity = select(above, One<Float8>() / densities, Zero<Float8>());
+                store(sampled, directions);
+                store(select(above, NoL, Zero<Float8>()), NoLs);
+                const auto diffuseMis = diffuseRays > Zero<ASizeT>()
+                                            ? powerHeuristic(
+                                                  static_cast<Float>(maxSamples), densities, static_cast<Float>(diffuseRays),
+                                                  max(NoL, Zero<Float8>()) * Float8(ReciprocalPi<Float>())
+                                              )
+                                            : One<Float8>();
+                store(NoL * perDensity * diffuseMis, diffuseWeights);
+                if (glossy)
+                {
+                    const auto H = normalize(sampled + Float3x8(convert<Float3>(V)));
+                    const auto NoH = max(dot(H, convert<Float3>(N)), Zero<Float8>());
+                    const auto DG = brdf::evaluateGGX_DG(NoV, max(NoL, Zero<Float8>()), NoH, roughness);
+                    const auto glossyMis =
+                        glossyRays > Zero<ASizeT>()
+                            ? powerHeuristic(
+                                  static_cast<Float>(maxSamples), densities, static_cast<Float>(glossyRays),
+                                  glossyRayPdf(
+                                      intersection, NoV, NoL, dot(sampled, convert<Float3>(intersection.surfaceNormal)),
+                                      NoH, roughness
+                                  )
+                              )
+                            : One<Float8>();
+                    store(fresnel.angularTerms(dot(H, convert<Float3>(V))), fresnelTerms);
+                    store(DG * NoL * perDensity * glossyMis, highlightWeights);
+                }
+            }
+            if (!(NoLs[lane] > Zero<Float>()))
+            {
+                continue;
+            }
+            const auto direction = convert<Float4>(directions[lane]);
+            shadowRay.ray.setDirection(direction);
+            const auto lit = computeLitAreaFraction(shadowRay, intersection, slot, spectralContext, shadowCache, statistics);
+            if (!(spectral::spectralMax(lit) > Zero<Float>()))
+            {
+                continue;
+            }
+            const auto radiance = sampleBackground(direction, spectralContext).data * lit;
+            diffuse += radiance * spectral::SpectralVector(diffuseWeights[lane]) * diffuseShare(fresnel, roughness, NoLs[lane]);
+            if (glossy)
+            {
+                highlight += radiance * fresnel.reflectanceOf(fresnelTerms[lane]) * compensation
+                    * spectral::SpectralVector(highlightWeights[lane]);
+            }
+        }
+        const auto perSample = spectral::SpectralVector(One<Float>() / static_cast<Float>(samples));
+        lighting.diffuse += spectral::Spectrum{diffuse * perSample};
+        if (glossy)
+        {
+            lighting.specular += spectral::Spectrum{highlight * perSample};
+        }
     }
 
     SceneShader::PointLightIncidence SceneShader::pointLightIncidence(

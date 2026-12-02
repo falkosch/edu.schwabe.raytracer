@@ -22,6 +22,8 @@ namespace raytracer
     using namespace vectorization;
     using namespace primitives;
 
+    class EnvironmentShader;
+
     class SceneShader : public SceneGeometry, public Shader<SceneShaderContainment, SceneIntersection, LightShading>
     {
     public:
@@ -49,6 +51,9 @@ namespace raytracer
         // Samples the lighting of a facet in the scene.
         spectral::Spectrum sampleBackground(const Float4& rayDirection, const SpectralContext& spectralContext) const;
 
+        // The environment image the background shows, which lights the scene as a light too; none for a colour
+        const EnvironmentShader* environment() const;
+
         // Samples the lighting of a facet in the scene.
         LightShading
         sample(const SceneShaderContainment& containment, const SceneIntersection& intersection) const override;
@@ -59,13 +64,23 @@ namespace raytracer
         // sampling, which add the light where they find the emitter (Raytracer::traceGlossyReflection).
         // pointLightSamples bounds the shadow rays to point lights (and to sphere lights without shadow rays of their
         // own): with more of them, the intersection picks that many by their unshadowed diffuse light, each picked
-        // light weighed by its picks per their expected number (unbiased; 0 takes every light).
+        // light weighed by its picks per their expected number (unbiased; 0 takes every light). An environment
+        // background lights as a light too (sampleEnvironmentLight), its diffuse light weighed against the diffuseRays
+        // the intersection gathers its indirect light with (0: none).
         LightShading sampleLighting(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff,
             Float roughness, const brdf::SpecularFresnel& fresnel,
             const SceneIntersection& intersection, ASizeT sphereLightSamples, ASizeT glossyRays,
-            ASizeT pointLightSamples, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics
+            ASizeT pointLightSamples, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics,
+            ASizeT diffuseRays = 0
         ) const;
+
+        // How an environment light (an environment background) and the rays that find the background share its light
+        // in a direction (multiple importance sampling, the power heuristic): the weight of the environment light's
+        // shadow rays (lightSamples of them, the density of the environment's sampler) against the other strategy's
+        // rays (their count and density per solid angle: the diffuse rays' cos / pi, the glossy rays' VNDF); the
+        // other strategy's weight is 1 minus it. Without shadow rays (lightSamples 0) the rays take it all.
+        static Float environmentWeight(ASizeT lightSamples, Float lightDensity, ASizeT rays, Float rayDensity);
 
         // Scale visibilityCutoff by the ray's importance (Raytrace::importance), which allows us to filter out
         // unnecessary lighting that doesn't add visible changes to the scene.
@@ -252,6 +267,18 @@ namespace raytracer
             const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,
             const LightInfo& light, ASizeT maxSamples, ASizeT glossyRays,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
+        ) const;
+
+        // Adds the light of an environment background (its sampler: directions by its brightness) to lighting: up to
+        // maxSamples shadow rays (fewer the less the intersection adds to the pixel) to its directions, unshadowed ones
+        // bringing its radiance there times the cosine per their density, its diffuse light weighed against the
+        // diffuseRays (their density cos / pi) and its highlight against the glossyRays by the power heuristic (those
+        // rays weigh it back where they find the background: Raytracer). The shadow cache's slot after the lights'.
+        void sampleEnvironmentLight(
+            const EnvironmentShader& environmentShader, const Raytrace& incidentRay, Float roughness,
+            const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT maxSamples,
+            ASizeT glossyRays, ASizeT diffuseRays, PerLightShadowCache::ShadowCacheType& shadowCache,
+            StatisticsCookie& statistics, LightShading& lighting
         ) const;
 
         // Follows a shadow ray through transmissive objects up to the light: each object lets the Fresnel transmission

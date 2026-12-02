@@ -82,6 +82,7 @@ set(SOURCES
         src/raytracing/shading/PointLightLanes.cpp
         src/raytracing/shading/SpectralContext.cpp
         src/raytracing/shading/SphereLightCap.cpp
+        src/raytracing/shading/EnvironmentSampler.cpp
         src/raytracing/shading/PhotometricLightGeometry.cpp
         src/raytracing/shading/PhotometricProfile.cpp
         src/raytracing/shading/ShapeLightGeometry.cpp

@@ -24,6 +24,8 @@ namespace raytracer
         ASizeT glossyRays;
         // the most point lights whose shadow rays the intersection traces (0: all)
         ASizeT pointLightSamples;
+        // the diffuse rays against which an environment light weighs its diffuse light (0: none)
+        ASizeT diffuseRays;
         PerLightShadowCache::ShadowCacheType* shadowCache;
         StatisticsCookie* statistics;
 

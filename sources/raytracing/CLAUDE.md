@@ -297,7 +297,15 @@ Traversers (template on intersection type):
   a form's top cap, another elsewhere)
 - `EnvironmentShader` maps the ray direction into its image by an `EnvironmentProjection`
   (`environment_coordinates.h`; the image center faces the start camera's view direction -z; latitude-longitude maps
-  sample with `TextureWrap::ClampV`, the disc projections with `Clamp`). The projections of `data/textures`:
+  sample with `TextureWrap::ClampV`, the disc projections with `Clamp`). It lights the scene as a light too: its
+  `EnvironmentSampler` (a grid of 256 x 128 cells over the azimuth and the height, whatever the projection, each
+  weighed by its mean luminance over 4 x 4 directions; a direction evenly in a cell picked by the weights) gives
+  `SceneShader::sampleEnvironmentLight` up to `sphereLightSamples` shadow rays (to infinity, the shadow cache's slot
+  after the lights'), its diffuse light weighed against the hit's diffuse rays (`diffuseSamples` where it gathers,
+  `diffuseRaysOf`) and its highlight against the glossy rays by the power heuristic (`environmentWeight`: the
+  strategies' counts the most samples, alike for the rays that find the background, which `Raytracer` weighs back).
+  The Shading scene, the only one with an environment: the same image, 8.5 to 10.6 s CPU. The projections of
+  `data/textures`:
     - `FisheyeDome` (default): `distorted_environment`
     - `AllSkyFisheye` (equidistant, the horizon at a radius the shader takes): `env_eso_bright_night_at_paranal`
       (all-sky photo, horizon at 0.43; the walkway around the camera fills the ring beyond)

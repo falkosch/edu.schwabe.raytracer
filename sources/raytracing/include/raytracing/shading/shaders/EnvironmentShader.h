@@ -3,13 +3,15 @@
 #include "EnvironmentProjection.h"
 
 #include "../../common/HDRImage.h"
+#include "../EnvironmentSampler.h"
 #include "../SceneShader.h"
 
 namespace raytracer
 {
     using namespace vectorization;
 
-    // Background from an environment image in the given projection
+    // Background from an environment image in the given projection. It lights the scene as a light too: its sampler
+    // picks directions by the image's brightness (SceneShader::sampleEnvironmentLight).
     class EnvironmentShader final : public Shader<SceneShader, BackgroundQuery, spectral::Spectrum>
     {
         Size2 resolution;
@@ -18,6 +20,7 @@ namespace raytracer
         EnvironmentProjection projection;
         Float horizonRadius;
         TextureWrap wrap;
+        EnvironmentSampler directions;
 
     public:
         // horizonRadius: where the horizon lies in the image (AllSkyFisheye only), half its width by default
@@ -29,5 +32,11 @@ namespace raytracer
         ~EnvironmentShader() override;
 
         spectral::Spectrum sample(const SceneShader& sceneShader, const BackgroundQuery& query) const override;
+
+        // The image's linear sRGB towards a unit direction
+        Float4 rgb(const Float4& direction) const;
+
+        // Directions towards the image by its brightness
+        const EnvironmentSampler& sampler() const;
     };
 }

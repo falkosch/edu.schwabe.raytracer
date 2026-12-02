@@ -101,7 +101,8 @@ exact form factor; their highlights on rough surfaces by multiple importance sam
 spot lights (an emitter behind a shutter in a black hull, the beam's soft edge from their sizes, a honeycomb, a lens,
 barn doors, a tilted shutter, a colour gel, a gobo, a mirrored hull; their opening glowing by the direction, their
 housing optional), disc and tube lights (by their outlines' exact form factor, soft shadows), photometric lights (a
-point's intensity by the direction from an IES profile),
+point's intensity by the direction from an IES profile), an environment background as a light (shadow rays to its
+directions by its brightness, weighed against the diffuse and glossy rays by multiple importance sampling),
 shadows through transmissive objects, one bounce of diffuse interreflection (cosine-weighted rays in place of the
 ambient light, or interpolated from an irradiance cache), many-light sampling at the hits of diffuse rays, adaptive
 sampling of noisy pixels, an edge-avoiding a-trous denoiser guided by normals, depths and albedos. View transform:

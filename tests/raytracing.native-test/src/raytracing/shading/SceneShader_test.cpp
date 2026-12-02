@@ -7,6 +7,7 @@
 #include <raytracing/scene/Resources.h>
 #include <raytracing/scene/Scene.h>
 #include <raytracing/shading/BoxLightFaces.h>
+#include <raytracing/shading/shaders/EnvironmentShader.h>
 #include <raytracing/shading/PhotometricProfile.h>
 #include <raytracing/shading/Raytrace.h>
 #include <raytracing/shading/SceneShaderContainment.h>
@@ -21,6 +22,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace raytracer::test {
   TEST_CLASS(SceneShaderTest) {
@@ -531,6 +533,56 @@ namespace raytracer::test {
     }
 
   public:
+    // The diffuse light of a white environment (latitude-longitude, radiance 1) at floorLighting's point, by up to the
+    // samples of the environment light's shadow rays, weighed against the diffuse rays (0: none), divided by the
+    // average of upsampled white
+    static Float environmentLighting(const ASizeT samples, const ASizeT diffuseRays) {
+      HDRImage image(Size2(8, 4));
+      for (ASizeT index = 0; index < 32; ++index) {
+        image[index] = Float4(1.0f, 1.0f, 1.0f, 0.0f);
+      }
+      Scene scene{};
+      scene.getSceneObjects().push_back(nothing());
+      scene.buildSceneGraph();
+      scene.setBackgroundShader(std::make_unique<EnvironmentShader>(image, EnvironmentProjection::LatitudeLongitude));
+      const auto context = scene.createSpectralContext(spectral::LAMBDA_MIN + 0.5f * spectral::LAMBDA_RANGE);
+      const auto floor = floorPoint();
+      const Raytrace incident{
+          RayCast{Ray{Float4(0.0f, 0.0f, -2.0f, 1.0f), normalize3(Float4(0.0f, -1.0f, 2.0f, 0.0f))},
+                  Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f},
+          nullptr, 0, 1.0f, &context
+      };
+      PerLightShadowCache::ShadowCacheType shadowCache(1);
+      StatisticsCookie statistics{};
+      const auto lighting = scene.sampleLighting(
+          incident, Float4(1e-6f), 0.5f, opaqueLobe(0.0f), floor, samples, 0, 0, shadowCache, statistics, diffuseRays
+      );
+      const auto white = horizontalSum(context.fromRGB(Float4(1.0f, 1.0f, 1.0f, 0.0f)).data);
+      return horizontalSum(lighting.diffuse.data) / white;
+    }
+
+    TEST_METHOD(anEnvironmentLightsAsALight) {
+      // alone, its shadow rays bring all of its irradiance, pi; weighed against as many diffuse rays, their share of
+      // it: the integral of the cosine times the weight over the hemisphere (its density 1 / (4 pi), theirs cos / pi)
+      constexpr ASizeT Samples = 2048;
+      const auto alone = environmentLighting(Samples, 0);
+      Assert::AreEqual(std::numbers::pi_v<Float>, alone, 0.02f * std::numbers::pi_v<Float>, L"alone", LINE_INFO());
+      auto share = 0.0;
+      constexpr int Steps = 2000;
+      for (int step = 0; step < Steps; ++step) {
+        const auto theta = (step + 0.5) * 0.5 * std::numbers::pi / Steps;
+        const auto cosine = std::cos(theta);
+        const auto weight = SceneShader::environmentWeight(
+            Samples, 1.0f / (4.0f * std::numbers::pi_v<Float>), Samples, static_cast<Float>(cosine / std::numbers::pi)
+        );
+        share += 2.0 * std::numbers::pi * std::sin(theta) * cosine * weight * 0.5 * std::numbers::pi / Steps;
+      }
+      const auto weighed = environmentLighting(Samples, Samples);
+      Assert::IsTrue(weighed < 0.9f * alone, L"the diffuse rays take a share", LINE_INFO());
+      Assert::AreEqual(share, static_cast<double>(weighed), 0.02 * share, L"the shadow rays' share", LINE_INFO());
+      Assert::AreEqual(0.0f, environmentLighting(0, Samples), 0.0f, L"without shadow rays", LINE_INFO());
+    }
+
     TEST_METHOD(photometricLightsLightAsPointLightsByTheirProfile) {
       // a profile whose intensity falls from 1 at the nadir to 0.5 at 90 degrees, rotationally symmetric; the light 2
       // above the floor point, aimed down, then turned 45 degrees

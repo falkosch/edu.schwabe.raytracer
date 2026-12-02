@@ -12,7 +12,8 @@ stop compiling when a member is added, and each has a test that changes every me
 
 ## Model (`include/scenemodel/`)
 
-- `SceneModel` -- name, description, `CameraModel`, `BackgroundModel` (a colour or an environment image),
+- `SceneModel` -- name, description, `CameraModel`, `BackgroundModel` (a colour or an environment image, which lights the
+  scene as a light too),
   `AmbientLightModel`, `LightModel`s, `ObjectModel`s
 - `CameraModel` -- position, look-at point (level with the horizon: no roll) and vertical field of view; the defaults
   are the start camera the scenes were composed for. `camera_compilation.h` turns it into the raytracer camera's view

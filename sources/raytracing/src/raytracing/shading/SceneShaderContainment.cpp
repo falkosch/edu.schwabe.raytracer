@@ -7,7 +7,7 @@ namespace raytracer
         PerLightShadowCache::ShadowCacheType& shadowCacheIn, StatisticsCookie& statisticsIn
     )
         : incidentRay(), fresnel(), roughness(), visibilityCutoff(), sphereLightSamples(16), glossyRays(),
-          pointLightSamples(),
+          pointLightSamples(), diffuseRays(),
           shadowCache(&shadowCacheIn), statistics(&statisticsIn)
     {
     }
