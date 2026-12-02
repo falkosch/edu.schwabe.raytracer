@@ -162,8 +162,15 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
   the plane normals in `leafGeometry` order, component-wise in blocks of 8 (primitives' `FacetLanes`,
   `FacetNormalsBlock`), and test a block at once with `intersectionsHavel` (`nearestIntersectionHavel`'s steps
   lane-wise). Its dot products are explicit FMA chains, so results can differ from the single-facet test in the last
-  bits. `buildCubeMesh`, `buildPlaneMesh` and `buildTriangleMesh` take a traverser and a balancer like
-  `loadFromOffFile`; without them the mesh has no KD-tree and tests every facet (also after `setTreeBalancer`).
+  bits. `deform(positions)` moves the vertices and brings the bounds, the normals and the KD-tree along: it refits the
+  tree (`KDTreeRoot::refit()`; all in all about 5 % of a large mesh's build) where each facet lies in one leaf
+  (`ObjectSAHKDTreeBalancer`), and builds it anew where its SAH cost per the root box's area exceeds `RebuildCostRatio`
+  (1.25) times that of the last build, after `MaxRefits` (32) refits, or where planes split the facets. The cost alone
+  isn't enough: a tree built while the mesh was bent can get cheaper as it unbends and still be far worse than a new
+  one. Then comes `Scene::updateSceneGraph` with the objects of the mesh, which takes their bounds anew; both in the
+  work queue, not while rays are traced. A facet that loses its area gets zero planes, which no ray hits.
+  `buildCubeMesh`, `buildPlaneMesh` and `buildTriangleMesh` take a traverser and a balancer like `loadFromOffFile`;
+  without them the mesh has no KD-tree and tests every facet (also after `setTreeBalancer`).
   `buildLoftMesh` is the convex hull of two convex outlines at y = -1 and 1 (each edge with the other outline's point
   farthest out along its normal, the edges merged by their normals' angles; caps as flat fans), kept in its
   coordinates: a spot's housing between a disc and a rectangle, or with a tilted top or barn doors' slabs
@@ -174,10 +181,15 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
 
 Balancers (all extend `KDTreeBalancer`):
 
-- `BruteForceSAHKDTreeBalancer` -- exhaustive SAH, best quality (default)
-- `FixedIterationsSAHKDTreeBalancer` -- bounded SAH iterations
-- `MedianKDTreeBalancer`, `ArithmeticMeanKDTreeBalancer` -- simple split strategies
-- `MaxAxisKDTreeBalancer`, `RotatingAxisKDTreeBalancer` -- axis selection strategies
+- `ObjectSAHKDTreeBalancer` -- splits the geometry at its boxes' centers by exhaustive SAH, a bounding volume hierarchy
+  in the KD-tree's layout: each geometry node whole in one leaf, the children's boxes may overlap (the meshes' default,
+  `Resources`). Where planes split a mesh, its facets lie in about 3 leaves each; so these trees have a third of the
+  nodes, build in a third of the time, can be refitted, and rays take up to 27 % fewer cycles in them
+- `PlaneKDTreeBalancer` -- base of those that split space by a plane; what straddles it goes to both sides:
+    - `BruteForceSAHKDTreeBalancer` -- exhaustive SAH (the scene's default, `main.cpp`)
+    - `FixedIterationsSAHKDTreeBalancer` -- bounded SAH iterations
+    - `MedianKDTreeBalancer`, `ArithmeticMeanKDTreeBalancer` -- simple split strategies
+    - `MaxAxisKDTreeBalancer`, `RotatingAxisKDTreeBalancer` -- axis selection strategies
 
 Balancers build a temporary pointer tree (`KDTreeNode`, `KDTreeNodeChildren`) and flatten it into `KDTreeRoot`:
 inner nodes depth-first in parallel arrays (`childBoundings`, one cache line per node, and `childLinks`), leaves as

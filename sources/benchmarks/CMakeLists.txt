@@ -2,6 +2,7 @@ project(benchmarks LANGUAGES CXX VERSION 1.0.0)
 
 set(SOURCES
         src/counting_leaf_traverser.cpp
+        src/deformation_benchmarks.cpp
         src/intersection_benchmarks.cpp
         src/leaf_statistics.cpp
         src/main.cpp
@@ -15,6 +16,7 @@ set(SOURCES
 
 set(HEADERS
         include/counting_leaf_traverser.h
+        include/deformation_benchmarks.h
         include/intersection_benchmarks.h
         include/leaf_statistics.h
         include/mesh_benchmarks.h

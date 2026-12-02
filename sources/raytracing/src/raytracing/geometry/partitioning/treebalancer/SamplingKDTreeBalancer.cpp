@@ -22,17 +22,6 @@ namespace raytracer
         return geometryNodeBox(node).maximum;
     }
 
-    std::vector<AxisAlignedBoundingBox> SamplingKDTreeBalancer::geometryNodeBoxes(const PGeometryNodeList& geometry)
-    {
-        std::vector<AxisAlignedBoundingBox> boxes;
-        boxes.reserve(geometry.size());
-        for (const auto* node : geometry)
-        {
-            boxes.push_back(geometryNodeBox(*node));
-        }
-        return boxes;
-    }
-
     const PGeometryNodeList
     SamplingKDTreeBalancer::geometrySortByMinimum(const ASizeT axis, const PGeometryNodeList& geometry)
     {

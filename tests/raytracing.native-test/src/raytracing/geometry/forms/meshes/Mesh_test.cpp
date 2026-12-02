@@ -8,12 +8,15 @@
 #include "raytracing/geometry/forms/meshes/MeshGeometryNode.h"
 #include "raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treebalancer/MedianKDTreeBalancer.h"
+#include "raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treetraverser/NaiveKDTreeTraverser.h"
 #include "raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h"
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <random>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -120,6 +123,61 @@ namespace raytracer::test {
         }
       }
       return hits;
+    }
+
+    constexpr int SphereRings = 16;
+    constexpr int SphereSegments = 32;
+    constexpr ASizeT SphereFaces = 2 * (SphereRings - 1) * SphereSegments;
+
+    // Writes a sphere of rings around the y axis, with a vertex at each pole
+    void writeSphere(const TempFile &file) {
+      std::ofstream off{file.path};
+      off << "OFF" << '\n' << (SphereRings - 1) * SphereSegments + 2 << ' ' << SphereFaces << " 0" << '\n';
+      off << "0 1 0" << '\n';
+      for (auto ring = 1; ring < SphereRings; ++ring) {
+        const auto polar = Pi<Float>() * static_cast<Float>(ring) / static_cast<Float>(SphereRings);
+        for (auto segment = 0; segment < SphereSegments; ++segment) {
+          const auto around = 2.0f * Pi<Float>() * static_cast<Float>(segment) / static_cast<Float>(SphereSegments);
+          off << std::sin(polar) * std::cos(around) << ' ' << std::cos(polar) << ' '
+              << std::sin(polar) * std::sin(around) << '\n';
+        }
+      }
+      off << "0 -1 0" << '\n';
+
+      const auto vertex = [](const int ring, const int segment) {
+        return 1 + (ring - 1) * SphereSegments + segment % SphereSegments;
+      };
+      const auto last = (SphereRings - 1) * SphereSegments + 1;
+      for (auto segment = 0; segment < SphereSegments; ++segment) {
+        off << "3 0 " << vertex(1, segment + 1) << ' ' << vertex(1, segment) << '\n';
+        off << "3 " << last << ' ' << vertex(SphereRings - 1, segment) << ' ' << vertex(SphereRings - 1, segment + 1)
+            << '\n';
+        for (auto ring = 1; ring < SphereRings - 1; ++ring) {
+          off << "3 " << vertex(ring, segment) << ' ' << vertex(ring, segment + 1) << ' ' << vertex(ring + 1, segment)
+              << '\n';
+          off << "3 " << vertex(ring + 1, segment) << ' ' << vertex(ring, segment + 1) << ' '
+              << vertex(ring + 1, segment + 1) << '\n';
+        }
+      }
+    }
+
+    template <typename Traverser, typename Balancer>
+    std::unique_ptr<Mesh> loadSphere(const TempFile &file) {
+      return Mesh::loadFromOffFile(
+          file.str(), false, std::make_unique<Traverser>(), std::make_unique<Balancer>()
+      );
+    }
+
+    // The vertices turned about the y axis by an angle that grows with their height, by the turn at y = 1
+    std::vector<Float4> twisted(const std::vector<Float4> &vertices, const Float turn) {
+      std::vector<Float4> positions;
+      for (const auto &vertex : vertices) {
+        const auto sine = std::sin(turn * y(vertex)), cosine = std::cos(turn * y(vertex));
+        positions.emplace_back(
+            cosine * x(vertex) + sine * z(vertex), y(vertex), cosine * z(vertex) - sine * x(vertex), 1.0f
+        );
+      }
+      return positions;
     }
   }
 
@@ -620,6 +678,165 @@ namespace raytracer::test {
       Assert::AreEqual(0.0f, x(intersection.smoothedNormal), 0.001f, L"smoothed normal x", LINE_INFO());
       Assert::AreEqual(0.0f, y(intersection.smoothedNormal), 0.001f, L"smoothed normal y", LINE_INFO());
       Assert::AreEqual(1.0f, z(intersection.smoothedNormal), 0.001f, L"smoothed normal z", LINE_INFO());
+    }
+
+    TEST_METHOD(deformedMeshMatchesBruteForce) {
+      TempFile file{".off"};
+      writeSphere(file);
+      const auto bruteForce = Mesh::loadFromOffFile(file.str(), false, nullptr, nullptr);
+      const auto rest = bruteForce->getVertices();
+
+      using Wide = WideKDTreeTraverser<FacetIntersection>;
+      using Naive = NaiveKDTreeTraverser<FacetIntersection>;
+      const auto wide = loadSphere<Wide, ObjectSAHKDTreeBalancer>(file);
+      const auto naive = loadSphere<Naive, ObjectSAHKDTreeBalancer>(file);
+      const auto splitByPlanes = loadSphere<Wide, BruteForceSAHKDTreeBalancer>(file);
+      Assert::AreEqual(SphereFaces, wide->getFaceCount(), L"facets", LINE_INFO());
+
+      auto random = std::mt19937{11};
+      auto uniform = std::uniform_real_distribution<Float>(-0.1f, 0.1f);
+      for (const auto turn : {0.1f, 0.3f, 1.0f, 3.0f, 0.0f}) {
+        auto positions = twisted(rest, turn);
+        // dents
+        for (auto i = ASizeT{0}; i < positions.size(); i += 7) {
+          const auto dx = uniform(random), dy = uniform(random), dz = uniform(random);
+          positions[i] += Float4(dx, dy, dz, 0.0f);
+        }
+        Assert::IsTrue(bruteForce->deform(positions), L"no tree to build", LINE_INFO());
+        for (auto *mesh : {wide.get(), naive.get(), splitByPlanes.get()}) {
+          mesh->deform(positions);
+          const auto bounding = mesh->getBounding(), expected = bruteForce->getBounding();
+          Assert::IsTrue(
+              allTrue3((bounding.minimum == expected.minimum) & (bounding.maximum == expected.maximum)), L"bounding",
+              LINE_INFO()
+          );
+          Assert::IsTrue(assertSameIntersections(*bruteForce, *mesh) > 100, L"enough hits to compare", LINE_INFO());
+        }
+      }
+    }
+
+    TEST_METHOD(deformingRefitsTheTreeWhileItIsGoodEnough) {
+      TempFile file{".off"};
+      writeSphere(file);
+      const auto mesh = loadSphere<WideKDTreeTraverser<FacetIntersection>, ObjectSAHKDTreeBalancer>(file);
+      const auto rest = mesh->getVertices();
+      const auto leaves = mesh->getGraph()->leafGeometry;
+      Assert::AreEqual(SphereFaces, leaves.size(), L"each facet in one leaf", LINE_INFO());
+
+      // only so often: a tree built in another form stays worse than a new one, whatever its cost
+      for (auto refit = ASizeT{0}; refit < Mesh::MaxRefits; ++refit) {
+        Assert::IsTrue(mesh->deform(twisted(rest, 0.05f * static_cast<Float>(refit % 2))), L"refitted", LINE_INFO());
+        Assert::IsTrue(leaves == mesh->getGraph()->leafGeometry, L"the same leaves", LINE_INFO());
+      }
+      Assert::IsFalse(mesh->deform(twisted(rest, 0.05f)), L"built anew after that", LINE_INFO());
+      Assert::IsTrue(mesh->deform(rest), L"refitted again", LINE_INFO());
+
+      // a larger or smaller mesh isn't a worse tree
+      auto scaled = rest;
+      for (auto &vertex : scaled) {
+        vertex *= Float4(10.0f);
+      }
+      Assert::IsTrue(mesh->deform(scaled), L"scaled up", LINE_INFO());
+      Assert::IsTrue(mesh->deform(rest), L"and down", LINE_INFO());
+
+      // facets that shared nodes end up all over the sphere
+      auto torn = rest;
+      std::ranges::shuffle(torn, std::mt19937{3});
+      Assert::IsFalse(mesh->deform(torn), L"torn up, built anew", LINE_INFO());
+    }
+
+    TEST_METHOD(deformingBuildsPlaneSplitTreesAnew) {
+      TempFile file{".off"};
+      writeSphere(file);
+      const auto mesh = loadSphere<WideKDTreeTraverser<FacetIntersection>, BruteForceSAHKDTreeBalancer>(file);
+      Assert::IsTrue(mesh->getGraph()->leafGeometry.size() > SphereFaces, L"facets in several leaves", LINE_INFO());
+      Assert::IsFalse(mesh->deform(mesh->getVertices()), L"built anew", LINE_INFO());
+    }
+
+    TEST_METHOD(normalsFollowTheDeformation) {
+      TempFile file{".off"};
+      writeSphere(file);
+      const auto mesh = loadSphere<WideKDTreeTraverser<FacetIntersection>, ObjectSAHKDTreeBalancer>(file);
+      const auto rest = mesh->getVertices();
+      const auto cast = [&mesh](const Float4 &origin, const Float4 &direction) {
+        FacetIntersection hit{};
+        const auto distance = mesh->findNearestIntersection(
+            RayCast{Ray{origin, direction}, cullingOrientationToMask(-1), Size2(0, 0), 100.0f}, nullptr, hit
+        );
+        Assert::IsTrue(distance < 100.0f, L"hit", LINE_INFO());
+        return hit;
+      };
+      const auto before = cast(Float4(3.0f, 0.13f, 0.11f, 1.0f), -OneX<Float4>());
+
+      // a quarter turn about the y axis: +x to -z
+      auto turned = rest;
+      for (auto &vertex : turned) {
+        vertex = Float4(z(vertex), y(vertex), -x(vertex), 1.0f);
+      }
+      Assert::IsTrue(mesh->deform(turned), L"refitted", LINE_INFO());
+      const auto after = cast(Float4(0.11f, 0.13f, -3.0f, 1.0f), OneZ<Float4>());
+      const auto turn = [](const Float4 &normal) { return Float4(z(normal), y(normal), -x(normal), 0.0f); };
+      Assert::AreEqual(facetIndexOf(before), facetIndexOf(after), L"the same facet", LINE_INFO());
+      Assert::AreEqual(
+          0.0f, length3(after.msSurfaceNormal - turn(before.msSurfaceNormal)), 1e-5f, L"its normal", LINE_INFO()
+      );
+      Assert::AreEqual(
+          0.0f, length3(after.smoothedNormal - turn(before.smoothedNormal)), 1e-5f, L"the smoothed one", LINE_INFO()
+      );
+
+      Assert::IsTrue(mesh->deform(rest), L"back", LINE_INFO());
+      const auto back = cast(Float4(3.0f, 0.13f, 0.11f, 1.0f), -OneX<Float4>());
+      Assert::IsTrue(allTrue3(before.smoothedNormal == back.smoothedNormal), L"as before", LINE_INFO());
+    }
+
+    TEST_METHOD(facetsThatLoseTheirAreaCantBeHit) {
+      // a square of two facets; the vertex only the second one has moves onto the diagonal and back
+      for (const auto withTree : {false, true}) {
+        const auto mesh = withTree
+            ? Mesh::buildPlaneMesh(
+                std::make_unique<WideKDTreeTraverser<FacetIntersection>>(), std::make_unique<ObjectSAHKDTreeBalancer>()
+            )
+            : Mesh::buildPlaneMesh();
+        const auto rest = mesh->getVertices();
+        Assert::AreEqual(ASizeT{4}, rest.size(), L"vertices", LINE_INFO());
+        const auto hitsAt = [&mesh](const Float4 &corner) {
+          const auto origin = corner * Float4(0.7f, 0.7f, 0.0f, 0.0f) + Float4(0.0f, 0.0f, 5.0f, 1.0f);
+          const RayCast rayCast{
+              Ray{origin, -OneZ<Float4>()}, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f
+          };
+          FacetIntersection hit{};
+          const auto distance = mesh->findNearestIntersection(rayCast, nullptr, hit);
+          if (distance < rayCast.maxDistance) {
+            Assert::AreEqual(1.0f, std::abs(z(hit.smoothedNormal)), 1e-5f, L"a normal along z", LINE_INFO());
+          }
+          return distance < rayCast.maxDistance;
+        };
+        auto corners = 0;
+        for (const auto &corner : rest) {
+          corners += hitsAt(corner) ? 1 : 0;
+        }
+        Assert::AreEqual(4, corners, L"the whole square", LINE_INFO());
+
+        auto lost = 0;
+        for (auto moved = ASizeT{0}; moved < rest.size(); ++moved) {
+          // onto the middle: if it is a vertex of the diagonal, both facets keep some area
+          auto positions = rest;
+          positions[moved] = OneW<Float4>();
+          mesh->deform(positions);
+          lost += hitsAt(rest[moved]) ? 0 : 1;
+          const auto across = std::ranges::find_if(rest, [&](const Float4 &other) {
+            return dot3(other, rest[moved]) < -0.1f;
+          });
+          Assert::IsTrue(across != rest.end(), L"the corner across", LINE_INFO());
+          Assert::IsTrue(hitsAt(*across), L"the other half", LINE_INFO());
+        }
+        Assert::AreEqual(4, lost, L"no square where its corner was", LINE_INFO());
+
+        mesh->deform(rest);
+        for (const auto &corner : rest) {
+          Assert::IsTrue(hitsAt(corner), L"whole again", LINE_INFO());
+        }
+      }
     }
 
     TEST_METHOD(loftOfADiscAndASquareIsTheirConvexHull) {

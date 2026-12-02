@@ -1,3 +1,4 @@
+#include "deformation_benchmarks.h"
 #include "intersection_benchmarks.h"
 #include "mesh_benchmarks.h"
 #include "scene_benchmarks.h"
@@ -69,12 +70,13 @@ namespace
         bool runIntersections = true;
         bool runMeshes = true;
         bool runScenes = true;
+        bool runDeformations = true;
         ASizeT meshRepetitions = 15;
         int core = -1;
         std::vector<std::string> meshFiles;
     };
 
-    constexpr auto Usage = "usage: benchmarks [--data=<dir>] [--only=intersections|meshes|scenes] "
+    constexpr auto Usage = "usage: benchmarks [--data=<dir>] [--only=intersections|meshes|scenes|deformations] "
         "[--repetitions=<n>] [--core=<n>] [--mesh=<file>]...";
 
     template <typename T>
@@ -114,16 +116,25 @@ namespace
             {
                 options.runMeshes = false;
                 options.runScenes = false;
+                options.runDeformations = false;
             }
             else if (argument == "--only=meshes")
             {
                 options.runIntersections = false;
                 options.runScenes = false;
+                options.runDeformations = false;
             }
             else if (argument == "--only=scenes")
             {
                 options.runIntersections = false;
                 options.runMeshes = false;
+                options.runDeformations = false;
+            }
+            else if (argument == "--only=deformations")
+            {
+                options.runIntersections = false;
+                options.runMeshes = false;
+                options.runScenes = false;
             }
             else if (argument.starts_with(repetitionsPrefix))
             {
@@ -180,11 +191,15 @@ int main(const int argc, char* argv[])
     if (options.runScenes)
     {
         benchmarks::runSceneBenchmarks(options.meshRepetitions);
-        if (!options.runIntersections && !options.runMeshes)
-        {
-            logging::Logger::instance().stop();
-            return 0;
-        }
+    }
+    if (options.runDeformations)
+    {
+        benchmarks::runDeformationBenchmarks(options.meshFiles, options.meshRepetitions);
+    }
+    if (!options.runIntersections && !options.runMeshes)
+    {
+        logging::Logger::instance().stop();
+        return 0;
     }
 
     // less preemption and fewer migrations of the timed thread

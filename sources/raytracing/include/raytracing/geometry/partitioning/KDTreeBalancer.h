@@ -6,6 +6,7 @@
 #include "KDTreeRoot.h"
 
 #include <memory>
+#include <vector>
 
 namespace raytracer
 {
@@ -14,33 +15,28 @@ namespace raytracer
 
     class KDTreeBalancer
     {
+    protected:
         // a node to be built down to its leaves: its geometry lies in the node
         struct Subtree
         {
             KDTreeNode* node{};
             AxisAlignedBoundingBox bounding;
             ASizeT treeDepth{};
-            // the split that made the node, unless it is the root
+            // the split that made the node, unless it is the root or split without a plane
             KDTreePlane parentSplitter;
         };
 
+        // the geometry's bounding boxes, in its order
+        static std::vector<AxisAlignedBoundingBox> geometryNodeBoxes(const PGeometryNodeList& geometry);
+
+    private:
         void build(const KDTreeBuildParameters& parameters, const Subtree& root) const;
 
         void buildSubtree(const KDTreeBuildParameters& parameters, const Subtree& subtree) const;
 
         // Grows the subtree's node by two children; false where it stays a leaf.
-        bool split(const KDTreeBuildParameters& parameters, Subtree subtree, Subtree& childA, Subtree& childB) const;
-
-        // the geometry that overlaps the left and the right bounding, in its order
-        static void sort(
-            const PGeometryNodeList& geometry, const AxisAlignedBoundingBox& leftBounding,
-            const AxisAlignedBoundingBox& rightBounding, std::unique_ptr<PGeometryNodeList>& leftGeometry,
-            std::unique_ptr<PGeometryNodeList>& rightGeometry
-        );
-
-        virtual const KDTreePlane findSplitter(
-            const KDTreeBuildParameters& parameters, ASizeT treeDepth, const AxisAlignedBoundingBox& bounding,
-            const PGeometryNodeList& geometry, const KDTreePlane* parentSplitter
+        virtual bool split(
+            const KDTreeBuildParameters& parameters, Subtree subtree, Subtree& childA, Subtree& childB
         ) const = 0;
 
     public:

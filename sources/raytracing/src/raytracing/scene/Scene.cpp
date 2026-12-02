@@ -57,6 +57,8 @@ namespace raytracer
             }
             else
             {
+                // the form may have changed
+                sceneObject->updateBounding();
                 finiteSceneObjectsAsGeometryNodes.push_back(sceneObject.get());
             }
         }
@@ -80,6 +82,11 @@ namespace raytracer
 
     void Scene::updateSceneGraph(const std::span<SceneObject* const> moved)
     {
+        for (auto* const object : moved)
+        {
+            // the form may have changed
+            object->updateBounding();
+        }
         // without a graph, rays test every object where it is
         if (sceneGraph)
         {

@@ -58,12 +58,14 @@ set(SOURCES
         src/raytracing/geometry/partitioning/KDTreeRoot.cpp
         src/raytracing/geometry/partitioning/KDTreeWideNode.cpp
         src/raytracing/geometry/partitioning/KDTreeWideRay.cpp
+        src/raytracing/geometry/partitioning/PlaneKDTreeBalancer.cpp
         src/raytracing/geometry/partitioning/treebalancer/ArithmeticMeanKDTreeBalancer.cpp
         src/raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.cpp
         src/raytracing/geometry/partitioning/treebalancer/FixedIterationsSAHKDTreeBalancer.cpp
         src/raytracing/geometry/partitioning/treebalancer/IndexedValue.cpp
         src/raytracing/geometry/partitioning/treebalancer/MaxAxisKDTreeBalancer.cpp
         src/raytracing/geometry/partitioning/treebalancer/MedianKDTreeBalancer.cpp
+        src/raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.cpp
         src/raytracing/geometry/partitioning/treebalancer/RotatingAxisKDTreeBalancer.cpp
         src/raytracing/geometry/partitioning/treebalancer/SAHKDTreeBalancer.cpp
         src/raytracing/geometry/partitioning/treebalancer/SamplingKDTreeBalancer.cpp
@@ -194,12 +196,14 @@ set(HEADERS
         include/raytracing/geometry/partitioning/KDTreeWideNode.h
         include/raytracing/geometry/partitioning/KDTreeWideRay.h
         include/raytracing/geometry/partitioning/KDTreeTraverser.h
+        include/raytracing/geometry/partitioning/PlaneKDTreeBalancer.h
         include/raytracing/geometry/partitioning/treebalancer/ArithmeticMeanKDTreeBalancer.h
         include/raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h
         include/raytracing/geometry/partitioning/treebalancer/FixedIterationsSAHKDTreeBalancer.h
         include/raytracing/geometry/partitioning/treebalancer/IndexedValue.h
         include/raytracing/geometry/partitioning/treebalancer/MaxAxisKDTreeBalancer.h
         include/raytracing/geometry/partitioning/treebalancer/MedianKDTreeBalancer.h
+        include/raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h
         include/raytracing/geometry/partitioning/treebalancer/RotatingAxisKDTreeBalancer.h
         include/raytracing/geometry/partitioning/treebalancer/SAHKDTreeBalancer.h
         include/raytracing/geometry/partitioning/treebalancer/SamplingKDTreeBalancer.h

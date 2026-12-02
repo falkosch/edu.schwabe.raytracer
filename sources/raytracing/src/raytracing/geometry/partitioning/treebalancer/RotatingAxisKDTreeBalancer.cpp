@@ -3,7 +3,7 @@
 
 namespace raytracer
 {
-    RotatingAxisKDTreeBalancer::RotatingAxisKDTreeBalancer() : KDTreeBalancer()
+    RotatingAxisKDTreeBalancer::RotatingAxisKDTreeBalancer() : PlaneKDTreeBalancer()
     {
     }
 

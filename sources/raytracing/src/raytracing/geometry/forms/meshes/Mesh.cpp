@@ -24,8 +24,8 @@ namespace raytracer
 {
   Mesh::Mesh()
     : bounding(), vertices(), vertexNormals(), facetIndices(), facets(), texCoords(), flatNormals(), smoothNormals(),
-      planeNormals(), facetEdges(), leafPlaneNormalBlocks(), leafFacetIndices(), nodes(), graph(), traverser(),
-      balancer()
+      planeNormals(), facetEdges(), leafPlaneNormalBlocks(), leafFacetIndices(), nodes(), graph(), weightedNormals(),
+      traverser(), balancer()
   {
   }
 
@@ -34,7 +34,7 @@ namespace raytracer
     std::unique_ptr<const KDTreeBalancer> balancer
   )
     : bounding(), vertices(), vertexNormals(), facetIndices(), facets(), texCoords(), flatNormals(), smoothNormals(),
-      planeNormals(), facetEdges(), leafPlaneNormalBlocks(), leafFacetIndices(), nodes(), graph(),
+      planeNormals(), facetEdges(), leafPlaneNormalBlocks(), leafFacetIndices(), nodes(), graph(), weightedNormals(),
       traverser(std::move(traverser)), balancer(std::move(balancer))
   {
   }
@@ -100,6 +100,17 @@ namespace raytracer
         return NoLeafOffset;
       }
       return static_cast<ASizeT>(geometryNodes.data() - begin);
+    }
+
+    // the components of a block's vectors, vector i in lane i
+    std::array<FacetLanes, 4> toLanes(const std::array<Float4, BlockWidth>& vectors) noexcept
+    {
+      const auto lower = Float4x4(vectors.data());
+      const auto upper = Float4x4(vectors.data() + Float4x4::SIZE_SOA);
+      return {
+        FacetLanes{lower.soaX, upper.soaX}, FacetLanes{lower.soaY, upper.soaY}, FacetLanes{lower.soaZ, upper.soaZ},
+        FacetLanes{lower.soaW, upper.soaW}
+      };
     }
 
     // Entry of the origin's facet in the leaf starting at offset, or NoEntry.
@@ -803,41 +814,104 @@ namespace raytracer
     }
     nodes.clear();
     Log.info([n = facets.size()] { return "Building culling tree for mesh (" + std::to_string(n) + " faces) ..."; });
-    graph = computeNodesAndGraph(facets, balancer.get(), nodes);
-    packLeafFacets();
+    computeNodes(facets, nodes);
+    buildGraph();
     Log.info([] { return "done"; });
   }
 
-  void Mesh::packLeafFacets()
+  const std::vector<Float4>& Mesh::getVertices() const
   {
-    leafPlaneNormalBlocks.clear();
-    leafFacetIndices.clear();
+    return vertices;
+  }
+
+  bool Mesh::deform(const std::span<const Float4> positions)
+  {
+    assert(positions.size() == vertices.size());
+
+#pragma omp parallel for
+    for (auto i = int{0}; i < static_cast<int>(vertices.size()); i++)
+    {
+      const auto index = static_cast<ASizeT>(i);
+      vertices[index] = replaceW(positions[index], One<Float>());
+    }
+    bounding = computeBounding(vertices);
+    computeFacets(vertices, facetIndices, facets);
+    computeNormals(
+      vertices, facetIndices, facets, vertexNormals, flatNormals, smoothNormals, planeNormals, facetEdges,
+      weightedNormals
+    );
+
     if (!graph)
     {
-      return;
+      return true;
     }
+    // each facet in one leaf
+    if (graph->leafGeometry.size() == nodes.size() && refits < MaxRefits)
+    {
+      graph->refit();
+      ++refits;
+      const auto cost = graphCost();
+      if (cost <= RebuildCostRatio * builtCost)
+      {
+        packLeafFacets();
+        return true;
+      }
+      Log.info([r = cost / builtCost]
+      {
+        return "Building the KD-tree anew: its SAH cost is " + std::to_string(r) + " times the last build's";
+      });
+    }
+    buildGraph();
+    return false;
+  }
 
-    const auto entries = graph->leafGeometry.size();
-    const auto zero = Zero<FacetLanes>();
-    const auto zeros = std::array<FacetLanes, 4>{zero, zero, zero, zero};
-    leafPlaneNormalBlocks.assign((entries + BlockWidth - 1) / BlockWidth, FacetNormalsBlock{zeros, zeros, zeros});
-    leafFacetIndices.reserve(entries);
+  void Mesh::buildGraph()
+  {
+    graph = balancer ? balancer->build(nodes) : nullptr;
+    builtCost = graph ? graphCost() : Zero<Float>();
+    refits = Zero<ASizeT>();
+
+    const auto entries = graph ? graph->leafGeometry.size() : Zero<ASizeT>();
+    leafFacetIndices.resize(entries);
     for (auto entry = ASizeT{0}; entry < entries; ++entry)
     {
       const auto* node = graph->leafGeometry[entry];
       assert(dynamic_cast<const MeshGeometryNode*>(node));
-      const auto index = static_cast<const MeshGeometryNode*>(node)->index;
-      leafFacetIndices.push_back(static_cast<std::uint32_t>(index));
+      leafFacetIndices[entry] = static_cast<std::uint32_t>(static_cast<const MeshGeometryNode*>(node)->index);
+    }
+    packLeafFacets();
+  }
 
-      const auto& normals = planeNormals[index];
-      auto& block = leafPlaneNormalBlocks[entry / BlockWidth];
-      const auto lane = entry % BlockWidth;
-      for (auto c = ASizeT{0}; c < 4; ++c)
+  Float Mesh::graphCost() const
+  {
+    // without an extent, a tree costs nothing
+    return graph->cost(KDTreeBalancer::buildParameters(nodes.size()))
+      / std::max(surfaceArea(graph->rootBounding), std::numeric_limits<Float>::min());
+  }
+
+  void Mesh::packLeafFacets()
+  {
+    const auto entries = leafFacetIndices.size();
+    const auto blockCount = static_cast<int>((entries + BlockWidth - 1) / BlockWidth);
+    leafPlaneNormalBlocks.resize(static_cast<ASizeT>(blockCount));
+
+#pragma omp parallel for
+    for (auto b = int{0}; b < blockCount; b++)
+    {
+      const auto first = static_cast<ASizeT>(b) * BlockWidth;
+      // the lanes past the last entry stay zero
+      std::array<Float4, BlockWidth> v0, v1, v2;
+      v0.fill(Zero<Float4>());
+      v1.fill(Zero<Float4>());
+      v2.fill(Zero<Float4>());
+      for (auto lane = ASizeT{0}; lane < std::min(BlockWidth, entries - first); ++lane)
       {
-        block.v0[c][lane] = normals.v0[c];
-        block.v1[c][lane] = normals.v1[c];
-        block.v2[c][lane] = normals.v2[c];
+        const auto& normals = planeNormals[leafFacetIndices[first + lane]];
+        v0[lane] = normals.v0;
+        v1[lane] = normals.v1;
+        v2[lane] = normals.v2;
       }
+      leafPlaneNormalBlocks[static_cast<ASizeT>(b)] = FacetNormalsBlock{toLanes(v0), toLanes(v1), toLanes(v2)};
     }
   }
 
@@ -868,6 +942,7 @@ namespace raytracer
     facetEdges.clear();
     leafPlaneNormalBlocks.clear();
     leafFacetIndices.clear();
+    weightedNormals.clear();
   }
 
   void Mesh::setupMesh(const bool standardize)
@@ -878,8 +953,13 @@ namespace raytracer
       Log.warn([removed] { return "Removed " + std::to_string(removed) + " facets without area"; });
     }
     computeFacets(vertices, facetIndices, facets);
-    computeNormals(vertices, facetIndices, facets, vertexNormals, flatNormals, smoothNormals, planeNormals, facetEdges);
-    graph = computeNodesAndGraph(facets, balancer.get(), nodes);
-    packLeafFacets();
+    computeNormals(
+      vertices, facetIndices, facets, vertexNormals, flatNormals, smoothNormals, planeNormals, facetEdges,
+      weightedNormals
+    );
+    // most meshes don't deform
+    weightedNormals = std::vector<FacetNormals>();
+    computeNodes(facets, nodes);
+    buildGraph();
   }
 }

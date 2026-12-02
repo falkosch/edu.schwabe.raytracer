@@ -2,9 +2,11 @@
 
 #include "raytracing/geometry/forms/Box.h"
 #include "raytracing/geometry/forms/Sphere.h"
+#include "raytracing/geometry/forms/meshes/Mesh.h"
 #include "raytracing/geometry/partitioning/DynamicKDTree.h"
 #include "raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treebalancer/MedianKDTreeBalancer.h"
+#include "raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treetraverser/NaiveKDTreeTraverser.h"
 #include "raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h"
 #include "raytracing/scene/Scene.h"
@@ -188,12 +190,76 @@ namespace raytracer::test
         {
             assertRightHitsAfterMoves<Wide, BruteForceSAHKDTreeBalancer>(ASizeT{20}, 2.f);
             assertRightHitsAfterMoves<Wide, MedianKDTreeBalancer>(ASizeT{20}, 2.f);
+            assertRightHitsAfterMoves<Wide, ObjectSAHKDTreeBalancer>(ASizeT{20}, 2.f);
         }
 
         TEST_METHOD(hitsAreRightAfterAllObjectsMove)
         {
             assertRightHitsAfterMoves<Wide, BruteForceSAHKDTreeBalancer>(ASizeT{300}, 0.05f);
             assertRightHitsAfterMoves<Naive, MedianKDTreeBalancer>(ASizeT{300}, 2.f);
+        }
+
+        TEST_METHOD(sceneGraphFollowsADeformedMesh)
+        {
+            Objects objects{300};
+            Scene scene{std::make_unique<Wide>(), std::make_unique<BruteForceSAHKDTreeBalancer>()};
+            for (auto& object : objects.owned)
+            {
+                scene.getSceneObjects().push_back(std::move(object));
+            }
+            // two objects share the mesh, one of them turned and higher (no faces in one plane)
+            const auto mesh = Mesh::buildCubeMesh(
+                std::make_unique<WideKDTreeTraverser<FacetIntersection>>(), std::make_unique<ObjectSAHKDTreeBalancer>()
+            );
+            std::vector<SceneObject*> deformed;
+            for (const auto turn : {0.f, 30.f})
+            {
+                auto object = std::make_unique<SceneObject>("mesh turned by " + std::to_string(turn));
+                object->setForm(mesh.get());
+                object->scale(Float3(0.2f));
+                object->rotate(Float3(0.f, turn, 0.f));
+                object->translate(Float3(-0.5f, 2.f + 0.01f * turn, 0.f));
+                deformed.push_back(object.get());
+                scene.getSceneObjects().push_back(std::move(object));
+            }
+            scene.buildSceneGraph();
+
+            // down past the other objects, onto the meshes where they reach only once deformed
+            const RayCast rayCast{
+                Ray{Float4(1.f, 5.f, 0.01f, 1.f), -OneY<Float4>()}, cullingOrientationToMask(0), Size2(0, 0), 3.5f
+            };
+            auto intersection = SceneIntersection();
+            Assert::AreEqual(
+                3.5f, scene.findNearestIntersection(rayCast, nullptr, intersection), L"beside", LINE_INFO()
+            );
+
+            const auto rest = mesh->getVertices();
+            auto stretched = rest;
+            for (auto& vertex : stretched)
+            {
+                vertex *= Float4(20.f, 1.f, 1.f, 1.f);
+            }
+            for (const auto rebuild : {false, true})
+            {
+                mesh->deform(stretched);
+                if (rebuild)
+                {
+                    scene.buildSceneGraph();
+                }
+                else
+                {
+                    scene.updateSceneGraph(deformed);
+                }
+                Assert::AreEqual(2.9f, scene.findNearestIntersection(rayCast, nullptr, intersection), 1e-4f,
+                                 L"the stretched mesh", LINE_INFO());
+                Assert::IsTrue(intersection.object == deformed[0], L"the one along x", LINE_INFO());
+                assertRightHits(scene, L"with the stretched meshes");
+
+                mesh->deform(rest);
+                scene.updateSceneGraph(deformed);
+                Assert::AreEqual(3.5f, scene.findNearestIntersection(rayCast, nullptr, intersection), L"beside again",
+                                 LINE_INFO());
+            }
         }
 
         TEST_METHOD(splitsFartherThanAMeshsTree)

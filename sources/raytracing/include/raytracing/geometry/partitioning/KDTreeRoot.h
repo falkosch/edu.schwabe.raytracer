@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GeometryNode.h"
+#include "KDTreeBuildParameters.h"
 #include "KDTreeChildBoundings.h"
 #include "KDTreeChildLinks.h"
 #include "KDTreeLeaf.h"
@@ -15,7 +16,8 @@ namespace raytracer
     using namespace primitives;
 
     // KD-tree in flat arrays. Inner nodes are stored depth-first (child A right after its parent), children and leaves
-    // are referenced by index. Built by KDTreeBalancer::build(), kept in step with moving geometry by DynamicKDTree.
+    // are referenced by index. Built by KDTreeBalancer::build(), kept in step with moving geometry by DynamicKDTree,
+    // with deforming meshes by refit().
     struct KDTreeRoot
     {
         static constexpr KDTreeLink LeafFlag = KDTreeLink{1} << 31;
@@ -56,6 +58,16 @@ namespace raytracer
 
         // (Re)builds wideRootLink and wideNodes from rootLink and the inner node arrays.
         void buildWideNodes();
+
+        // Fits the boxes to the geometry where it is now, whole in each of its leaves: the traversers test the boxes,
+        // not the planes that split them, so the tree stays valid however its geometry moved or changed its form. It
+        // stays as good as a new one as long as what shares a node stays together. Only for trees that hold each
+        // geometry node in one leaf (ObjectSAHKDTreeBalancer): the others' boxes would grow from the parts in their
+        // leaves to the whole.
+        void refit();
+
+        // The tree's SAH cost: the costs of its nodes by the surface areas of their boxes
+        Float cost(const KDTreeBuildParameters& parameters) const;
 
         // geometry of the leaf the link points to
         GeometryNodeSpan geometryOf(KDTreeLink leafLink) const noexcept;

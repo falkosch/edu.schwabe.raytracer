@@ -1,13 +1,13 @@
 #pragma once
 
-#include "../KDTreeBalancer.h"
+#include "../PlaneKDTreeBalancer.h"
 
 namespace raytracer
 {
     using namespace vectorization;
     using namespace primitives;
 
-    class RotatingAxisKDTreeBalancer : public KDTreeBalancer
+    class RotatingAxisKDTreeBalancer : public PlaneKDTreeBalancer
     {
     public:
         static constexpr ASizeT D = 3;

@@ -251,7 +251,7 @@ namespace raytracerui::test
                                                                 std::move(balancer)));
             };
             const auto median = [] { return std::make_unique<raytracer::MedianKDTreeBalancer>(); };
-            const auto bruteForce = [] { return std::make_unique<raytracer::BruteForceSAHKDTreeBalancer>(); };
+            const auto objectSAH = [] { return std::make_unique<raytracer::ObjectSAHKDTreeBalancer>(); };
             const auto meshObject = [](const std::string& name)
             {
                 ObjectModel object;
@@ -263,7 +263,7 @@ namespace raytracerui::test
             session.addObject(meshObject("sphere_low"));
             slot.run();
             const auto* sphere = resources.getMesh("sphere_low");
-            Assert::IsTrue(shapeOf(*sphere) == builtBy("sphere_low", bruteForce()), L"loaded with the default balancer",
+            Assert::IsTrue(shapeOf(*sphere) == builtBy("sphere_low", objectSAH()), L"loaded with the default balancer",
                            LINE_INFO());
             Assert::IsFalse(shapeOf(*sphere) == builtBy("sphere_low", median()),
                             L"another tree than the median balancer's", LINE_INFO());
@@ -279,7 +279,7 @@ namespace raytracerui::test
             const auto teapot = shapeOf(*resources.getMesh("teapot"));
             Assert::IsTrue(teapot == builtBy("teapot", median()), L"loaded later with the picked balancer",
                            LINE_INFO());
-            Assert::IsFalse(teapot == builtBy("teapot", bruteForce()), L"not with the default one", LINE_INFO());
+            Assert::IsFalse(teapot == builtBy("teapot", objectSAH()), L"not with the default one", LINE_INFO());
         }
 
         TEST_METHOD(savingKeepsTheModelAndTheEdits)

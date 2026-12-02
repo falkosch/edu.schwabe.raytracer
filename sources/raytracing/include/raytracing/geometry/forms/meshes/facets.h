@@ -20,16 +20,19 @@ namespace raytracer {
       std::vector<primitives::Facet> &facets
   ) noexcept;
 
+  // The facets' and vertices' normals and the planes and edges of the intersection tests. Facets without area
+  // (deformed ones; removeDegenerateFacets takes out a new mesh's) get zeros: they can't be hit and don't count in the
+  // vertices' normals. weightedNormals holds each facet's weighted normals at its vertices, what those are summed of.
   void computeNormals(
       const std::vector<vectorization::Float4> &vertices, const std::vector<vectorization::UInt3> &facetIndices,
       const std::vector<primitives::Facet> &facets, std::vector<vectorization::Float4> &vertexNormals,
       std::vector<vectorization::Float4> &flatNormals, std::vector<primitives::FacetNormals> &smoothNormals,
-      std::vector<primitives::FacetNormals> &planeNormals, std::vector<primitives::FacetEdges> &facetEdges
+      std::vector<primitives::FacetNormals> &planeNormals, std::vector<primitives::FacetEdges> &facetEdges,
+      std::vector<primitives::FacetNormals> &weightedNormals
   ) noexcept;
 
-  std::unique_ptr<KDTreeRoot> computeNodesAndGraph(
-      const std::vector<Facet> &facets, const KDTreeBalancer *const balancer, PGeometryNodeList &nodes
-  ) noexcept;
+  // A geometry node per facet, owned by the caller
+  void computeNodes(const std::vector<primitives::Facet> &facets, PGeometryNodeList &nodes) noexcept;
 
   vectorization::Float computeFacetIntersection(
       const vectorization::ASizeT intersected, const vectorization::Float4 &texCoordsAndDistance,

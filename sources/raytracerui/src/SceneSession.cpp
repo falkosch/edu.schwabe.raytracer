@@ -20,7 +20,7 @@ namespace raytracerui
 
         // The balancers of the scene as main.cpp builds it (Scene) and of the meshes as Resources loads them
         TreeBalancerChoice sceneBalancer{};
-        TreeBalancerChoice meshBalancer{1, 5};
+        TreeBalancerChoice meshBalancer{6, 5};
 
         mutable std::mutex mutex;
         SceneStatistics statistics{};

@@ -46,7 +46,7 @@ namespace raytracer
         // gives a mesh without faces
         Mesh* getMesh(const std::string& identifier);
 
-        // The KD-tree balancer of the meshes (brute-force SAH to start with): the meshes loaded so far rebuild their
+        // The KD-tree balancer of the meshes (object SAH to start with): the meshes loaded so far rebuild their
         // trees with one of their own, those loaded later get one
         void setMeshTreeBalancer(std::function<std::unique_ptr<const KDTreeBalancer>()> balancerFactory);
 

@@ -32,6 +32,9 @@ namespace raytracer {
 
     void setForm(const Form *borrowed);
 
+    // Takes the form's bounding anew, after the form changed (Mesh::deform); Scene::updateSceneGraph does it
+    void updateBounding() override;
+
     Float findNearestIntersection(
         const RayCast &rayCast, const FacetIntersection *originIntersection, FacetIntersection &intersectionOut
     ) const override;
@@ -50,8 +53,6 @@ namespace raytracer {
     const Form *form;
     std::string id;
     UInt_32 passIndex{};
-
-    void updateBounding() override;
 
     AxisAlignedBoundingBox includeInBounding(const AxisAlignedBoundingBox &aabb) const override;
 

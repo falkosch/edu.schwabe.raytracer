@@ -11,6 +11,9 @@ namespace raytracer
 {
     namespace
     {
+        // from how much geometry on the leaves' boxes and costs are worth several threads
+        constexpr ASizeT ParallelSize = 4096;
+
         // Copies the pointer-based tree into the flat arrays of the root, depth-first, so that child A follows its
         // parent directly. Returns the link to the copied node.
         KDTreeLink flatten(const KDTreeNode& node, KDTreeRoot& root)
@@ -144,6 +147,67 @@ namespace raytracer
         wideRootLink = isLeaf(rootLink) ? rootLink : collapse(rootLink, *this);
         // the reserve above is an estimate
         wideNodes.shrink_to_fit();
+    }
+
+    void KDTreeRoot::refit()
+    {
+        const auto leafCount = static_cast<int>(leaves.size());
+        std::vector<AxisAlignedBoundingBox> leafBoundings(leaves.size());
+
+#pragma omp parallel for if (leafGeometry.size() >= ParallelSize)
+        for (int i = Zero<int>(); i < leafCount; ++i)
+        {
+            auto bounding = AxisAlignedBoundingBox();
+            for (const auto* node : geometryOf(static_cast<KDTreeLink>(i) | LeafFlag))
+            {
+                bounding = node->includeInBounding(bounding);
+            }
+            leafBoundings[static_cast<ASizeT>(i)] = bounding;
+        }
+
+        // the children come after their parent
+        const auto boundingOf = [&](const KDTreeLink link)
+        {
+            return isLeaf(link) ? leafBoundings[link & ~LeafFlag]
+                                : extendBy(childBoundings[link].boundingA, childBoundings[link].boundingB);
+        };
+        for (auto inner = childLinks.size(); inner-- > Zero<ASizeT>();)
+        {
+            const auto& links = childLinks[inner];
+            childBoundings[inner] = KDTreeChildBoundings{boundingOf(links.childA), boundingOf(links.childB)};
+        }
+        rootBounding = boundingOf(rootLink);
+        buildWideNodes();
+    }
+
+    Float KDTreeRoot::cost(const KDTreeBuildParameters& parameters) const
+    {
+        const auto leafCount = static_cast<int>(leaves.size());
+        std::vector<Float> leafCosts(leaves.size());
+
+#pragma omp parallel for if (leafGeometry.size() >= ParallelSize)
+        for (int i = Zero<int>(); i < leafCount; ++i)
+        {
+            auto costs = One<Float>();
+            for (const auto* node : geometryOf(static_cast<KDTreeLink>(i) | LeafFlag))
+            {
+                costs += node->getIndividualIntersectionCosts();
+            }
+            leafCosts[static_cast<ASizeT>(i)] = y(parameters.costParameters) * costs;
+        }
+
+        // in the nodes' order: sums per thread would change with their number
+        const auto costOf = [&](const KDTreeLink link, const AxisAlignedBoundingBox& bounding)
+        {
+            return surfaceArea(bounding) * (isLeaf(link) ? leafCosts[link & ~LeafFlag] : x(parameters.costParameters));
+        };
+        auto sum = costOf(rootLink, rootBounding);
+        for (auto inner = Zero<ASizeT>(); inner < childLinks.size(); ++inner)
+        {
+            sum += costOf(childLinks[inner].childA, childBoundings[inner].boundingA)
+                + costOf(childLinks[inner].childB, childBoundings[inner].boundingB);
+        }
+        return sum;
     }
 
     GeometryNodeSpan KDTreeRoot::geometryOf(const KDTreeLink leafLink) const noexcept

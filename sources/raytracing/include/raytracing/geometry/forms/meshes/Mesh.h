@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace raytracer {
@@ -16,6 +17,12 @@ namespace raytracer {
   using namespace primitives;
 
   struct Mesh final : Form, GeometryNodesTraverser<FacetIntersection> {
+    // How far deform() lets the KD-tree's SAH cost, per the surface area of its root's box, grow over that of the last
+    // build, and how often it refits a tree at most. The cost tells where a deformation breaks the tree up, but not how
+    // much better a new one would be, as where the mesh returns from the form its tree was built in.
+    static constexpr Float RebuildCostRatio = 1.25f;
+    static constexpr ASizeT MaxRefits = 32;
+
     Mesh();
 
     Mesh(std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser, std::unique_ptr<const KDTreeBalancer> balancer);
@@ -53,6 +60,17 @@ namespace raytracer {
     ) const override;
 
     void setTreeBalancer(std::unique_ptr<const KDTreeBalancer> balancer);
+
+    // the vertices in the mesh's space, as the facets index them
+    const std::vector<Float4> &getVertices() const;
+
+    // Moves the vertices to the positions in the mesh's space (one per vertex, in their order) and brings the normals
+    // and the KD-tree along; the facets and their texture coordinates stay. A tree that holds each facet in one leaf
+    // (ObjectSAHKDTreeBalancer) is refitted, and built anew where it got too expensive or old (RebuildCostRatio,
+    // MaxRefits); one that splits facets by planes is always built anew. Returns false where it was. A facet without
+    // area can't be hit until it has one again, but those that a loaded mesh had are gone.
+    // Not while rays are traced (Raytracer::enqueueWork); then Scene::updateSceneGraph with the objects of this form.
+    bool deform(std::span<const Float4> positions);
 
     // KD-tree over the facets; nullptr if the mesh was built without a balancer
     const KDTreeRoot *getGraph() const;
@@ -124,6 +142,13 @@ namespace raytracer {
     PGeometryNodeList nodes;
     std::unique_ptr<KDTreeRoot> graph;
 
+    // what a ray through the graph's box cost by the SAH when the graph was built, and how often it was refitted since
+    Float builtCost{};
+    ASizeT refits{};
+
+    // each facet's part in its vertices' normals, kept from deform() to deform(): the memory costs more than the sums
+    std::vector<FacetNormals> weightedNormals;
+
     std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser;
     std::unique_ptr<const KDTreeBalancer> balancer;
 
@@ -133,6 +158,13 @@ namespace raytracer {
     // first (a loaded mesh's bounds), else they stay as they are
     void setupMesh(bool standardize = true);
 
+    // The KD-tree of the nodes, if there is a balancer
+    void buildGraph();
+
+    // what a ray through the graph's box costs by the SAH
+    Float graphCost() const;
+
+    // Fills leafPlaneNormalBlocks from the plane normals, by leafFacetIndices
     void packLeafFacets();
   };
 }

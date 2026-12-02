@@ -10,7 +10,7 @@
 
 #include <raytracing/geometry/forms/meshes/Mesh.h>
 #include <raytracing/geometry/partitioning/KDTreeRoot.h>
-#include <raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h>
+#include <raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h>
 #include <raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h>
 
 #include <array>
@@ -125,7 +125,7 @@ namespace benchmarks
         {
             const auto mesh = Mesh::loadFromOffFile(
                 meshFile, false, std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
-                std::make_unique<BruteForceSAHKDTreeBalancer>()
+                std::make_unique<ObjectSAHKDTreeBalancer>()
             );
             if (!mesh || mesh->getFaceCount() == 0 || !mesh->getGraph())
             {

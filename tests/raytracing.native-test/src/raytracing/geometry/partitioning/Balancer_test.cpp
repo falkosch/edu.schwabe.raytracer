@@ -7,8 +7,10 @@
 #include "raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treebalancer/MaxAxisKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treebalancer/MedianKDTreeBalancer.h"
+#include "raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treetraverser/NaiveKDTreeTraverser.h"
 
+#include <algorithm>
 #include <fstream>
 #include <omp.h>
 #include <random>
@@ -49,6 +51,61 @@ namespace raytracer::test {
       }
       const auto &children = root.childLinks[link];
       return countLeafGeometry(root, children.childA) + countLeafGeometry(root, children.childB);
+    }
+
+    // Random boxes in the unit cube, some large enough to straddle many splits
+    static BoxStorage randomBoxes(const int count, const unsigned seed) {
+      std::mt19937 random{seed};
+      std::uniform_real_distribution<float> unit{0.f, 1.f};
+      BoxStorage storage;
+      for (int i = 0; i < count; ++i) {
+        const auto cx = unit(random), cy = unit(random), cz = unit(random), size = 0.05f * unit(random);
+        const auto center = Float4{cx, cy, cz, 0.0f};
+        const auto halfSize = Float4{size, size, size, 0.0f};
+        storage.add(center - halfSize, center + halfSize);
+      }
+      return storage;
+    }
+
+    static bool sameBox(const AxisAlignedBoundingBox &a, const AxisAlignedBoundingBox &b) {
+      return allTrue3((a.minimum == b.minimum) & (a.maximum == b.maximum));
+    }
+
+    static void assertSameTree(const KDTreeRoot &expected, const KDTreeRoot &actual) {
+      Assert::AreEqual(expected.nodeCount(), actual.nodeCount(), L"as many nodes", LINE_INFO());
+      Assert::IsTrue(expected.leafGeometry == actual.leafGeometry, L"the same leaves", LINE_INFO());
+      Assert::IsTrue(sameBox(expected.rootBounding, actual.rootBounding), L"the same root box", LINE_INFO());
+      for (auto i = Zero<ASizeT>(); i < expected.childLinks.size(); ++i) {
+        Assert::IsTrue(expected.childLinks[i].childA == actual.childLinks[i].childA
+                       && expected.childLinks[i].childB == actual.childLinks[i].childB, L"the same links", LINE_INFO());
+        Assert::IsTrue(sameBox(expected.childBoundings[i].boundingA, actual.childBoundings[i].boundingA)
+                       && sameBox(expected.childBoundings[i].boundingB, actual.childBoundings[i].boundingB),
+                       L"the same boxes", LINE_INFO());
+      }
+    }
+
+    // Each link's box is the smallest around the geometry below it
+    static void assertTightBoxes(const KDTreeRoot &root) {
+      const auto geometryBelow = [&root](const auto &self, const KDTreeLink link, PGeometryNodeList &geometry) -> void {
+        if (KDTreeRoot::isLeaf(link)) {
+          const auto leaf = root.geometryOf(link);
+          geometry.insert(geometry.end(), leaf.begin(), leaf.end());
+          return;
+        }
+        self(self, root.childLinks[link].childA, geometry);
+        self(self, root.childLinks[link].childB, geometry);
+      };
+      const auto isTight = [&](const KDTreeLink link, const AxisAlignedBoundingBox &bounding) {
+        PGeometryNodeList geometry;
+        geometryBelow(geometryBelow, link, geometry);
+        return sameBox(KDTreeBounding::findMinimumBoundingOfGeometry(geometry), bounding);
+      };
+      Assert::IsTrue(isTight(root.rootLink, root.rootBounding), L"the root's box", LINE_INFO());
+      for (auto i = Zero<ASizeT>(); i < root.childLinks.size(); ++i) {
+        Assert::IsTrue(isTight(root.childLinks[i].childA, root.childBoundings[i].boundingA)
+                       && isTight(root.childLinks[i].childB, root.childBoundings[i].boundingB), L"a child's box",
+                       LINE_INFO());
+      }
     }
 
     // Writes an OFF mesh of long, thin, randomly oriented triangles in the unit cube.
@@ -276,34 +333,129 @@ namespace raytracer::test {
 
     TEST_METHOD(threadsBuildTheSameTreeTogether) {
       // enough geometry for the parallel build, some of it straddling the splits
-      std::mt19937 random{5};
-      std::uniform_real_distribution<float> unit{0.f, 1.f};
-      BoxStorage storage;
-      for (int i = 0; i < 6000; ++i) {
-        const auto cx = unit(random), cy = unit(random), cz = unit(random), size = 0.05f * unit(random);
-        const auto center = Float4{cx, cy, cz, 0.0f};
-        const auto halfSize = Float4{size, size, size, 0.0f};
-        storage.add(center - halfSize, center + halfSize);
+      const auto storage = randomBoxes(6000, 5);
+      const auto splitsSpace = BruteForceSAHKDTreeBalancer{};
+      const auto splitsObjects = ObjectSAHKDTreeBalancer{};
+      for (const KDTreeBalancer *balancer : {static_cast<const KDTreeBalancer *>(&splitsSpace),
+                                             static_cast<const KDTreeBalancer *>(&splitsObjects)}) {
+        const auto together = balancer->build(storage.nodes);
+        const auto threads = omp_get_max_threads();
+        omp_set_num_threads(1);
+        const auto alone = balancer->build(storage.nodes);
+        omp_set_num_threads(threads);
+        assertSameTree(*alone, *together);
       }
-      const auto balancer = BruteForceSAHKDTreeBalancer{};
-      const auto together = balancer.build(storage.nodes);
-      const auto threads = omp_get_max_threads();
-      omp_set_num_threads(1);
-      const auto alone = balancer.build(storage.nodes);
-      omp_set_num_threads(threads);
+    }
 
-      Assert::AreEqual(alone->nodeCount(), together->nodeCount(), L"as many nodes", LINE_INFO());
-      Assert::IsTrue(alone->leafGeometry == together->leafGeometry, L"the same leaves", LINE_INFO());
-      for (auto i = Zero<ASizeT>(); i < alone->childLinks.size(); ++i) {
-        Assert::IsTrue(alone->childLinks[i].childA == together->childLinks[i].childA
-                       && alone->childLinks[i].childB == together->childLinks[i].childB, L"the same links", LINE_INFO());
-        const auto &expected = alone->childBoundings[i], &actual = together->childBoundings[i];
-        Assert::IsTrue(allTrue3((expected.boundingA.minimum == actual.boundingA.minimum)
-                                & (expected.boundingA.maximum == actual.boundingA.maximum)
-                                & (expected.boundingB.minimum == actual.boundingB.minimum)
-                                & (expected.boundingB.maximum == actual.boundingB.maximum)),
-                       L"the same boxes", LINE_INFO());
+    TEST_METHOD(objectSAHHoldsEachNodeInOneLeaf) {
+      const auto storage = randomBoxes(3000, 9);
+      const auto root = ObjectSAHKDTreeBalancer{}.build(storage.nodes);
+      auto expected = storage.nodes, actual = root->leafGeometry;
+      std::ranges::sort(expected);
+      std::ranges::sort(actual);
+      Assert::IsTrue(expected == actual, L"each box once", LINE_INFO());
+      for (const auto &leaf : root->leaves) {
+        Assert::IsTrue(leaf.count > 0u && leaf.count <= 16u, L"neither empty nor above maxNodesSize", LINE_INFO());
       }
+      Assert::IsTrue(root->depth() <= KDTreeRoot::MaxDepth, L"fits the traversal stacks", LINE_INFO());
+      assertTightBoxes(*root);
+    }
+
+    TEST_METHOD(objectSAHSplitsFlatGeometry) {
+      // boxes without a volume in a plane across an axis, as a flat mesh's facets
+      BoxStorage storage;
+      for (int i = 0; i < 400; ++i) {
+        const auto corner = Float4{static_cast<Float>(i % 20), 0.0f, static_cast<Float>(i / 20), 0.0f};
+        storage.add(corner, corner + Float4{1.0f, 0.0f, 1.0f, 0.0f});
+      }
+      const auto root = ObjectSAHKDTreeBalancer{}.build(storage.nodes);
+      for (const auto &leaf : root->leaves) {
+        Assert::IsTrue(leaf.count <= 16u, L"no leaf above maxNodesSize", LINE_INFO());
+      }
+      Assert::AreEqual(storage.nodes.size(), root->leafGeometry.size(), L"each box once", LINE_INFO());
+    }
+
+    TEST_METHOD(objectSAHKeepsCoincidentGeometry) {
+      BoxStorage storage;
+      for (int i = 0; i < 2000; ++i) {
+        storage.add(Float4{-0.5f, -0.5f, -0.5f, 0.0f}, Float4{0.5f, 0.5f, 0.5f, 0.0f});
+      }
+      const auto root = ObjectSAHKDTreeBalancer{}.build(storage.nodes);
+      Assert::AreEqual(storage.nodes.size(), root->leafGeometry.size(), L"each box once", LINE_INFO());
+      Assert::IsTrue(root->depth() <= KDTreeRoot::MaxDepth, L"fits the traversal stacks", LINE_INFO());
+    }
+
+    TEST_METHOD(refitFollowsTheGeometry) {
+      // enough geometry for the parallel refit
+      std::vector<std::unique_ptr<SceneObject>> objects;
+      PGeometryNodeList nodes;
+      std::mt19937 random{13};
+      std::uniform_real_distribution<float> unit{0.f, 1.f};
+      const auto vector = [&] {
+        const auto vx = unit(random), vy = unit(random), vz = unit(random);
+        return Float3{vx, vy, vz};
+      };
+      for (int i = 0; i < 5000; ++i) {
+        objects.push_back(std::make_unique<SceneObject>("box " + std::to_string(i)));
+        objects.back()->setForm(std::make_unique<Box>());
+        objects.back()->scale(vector() * Float3(0.05f));
+        objects.back()->translate(vector());
+        nodes.push_back(objects.back().get());
+      }
+      const auto parameters = KDTreeBalancer::buildParameters(nodes.size());
+      const auto root = ObjectSAHKDTreeBalancer{}.build(nodes);
+      const auto fresh = ObjectSAHKDTreeBalancer{}.build(nodes);
+      const auto cost = root->cost(parameters);
+
+      root->refit();
+      assertSameTree(*fresh, *root);
+      Assert::AreEqual(cost, root->cost(parameters), L"as expensive", LINE_INFO());
+
+      for (const auto &object : objects) {
+        object->translate(vector());
+      }
+      root->refit();
+      Assert::IsTrue(fresh->leafGeometry == root->leafGeometry, L"the same leaves", LINE_INFO());
+      assertTightBoxes(*root);
+      Assert::IsTrue(root->cost(parameters) > 1.5f * cost, L"torn up: more expensive", LINE_INFO());
+
+      const auto threads = omp_get_max_threads();
+      const auto together = root->cost(parameters);
+      omp_set_num_threads(1);
+      const auto alone = root->cost(parameters);
+      omp_set_num_threads(threads);
+      Assert::AreEqual(alone, together, L"the same for any number of threads", LINE_INFO());
+    }
+
+    TEST_METHOD(costSumsTheNodesBySurfaceArea) {
+      // a single leaf: its cost by its box's area
+      auto storage = manyBoxesAlongX(2);
+      const auto parameters = KDTreeBalancer::buildParameters(storage.nodes.size());
+      const auto leaf = ObjectSAHKDTreeBalancer{}.build(storage.nodes);
+      const auto leafCost = y(parameters.costParameters)
+        * (1.0f + 2.0f * storage.nodes[0]->getIndividualIntersectionCosts());
+      const auto area = 2.0f * (1.8f * 0.8f + 1.8f * 0.8f + 0.8f * 0.8f);
+      Assert::AreEqual(1.0f, leaf->cost(parameters) / (surfaceArea(leaf->rootBounding) * leafCost), 1e-5f,
+                       L"a leaf's cost", LINE_INFO());
+      Assert::AreEqual(area, surfaceArea(leaf->rootBounding), 1e-4f, L"its area", LINE_INFO());
+
+      // with inner nodes: each box's area times its cost
+      storage = manyBoxesAlongX(64);
+      const auto root = ObjectSAHKDTreeBalancer{}.build(storage.nodes);
+      const auto costOf = [&](const KDTreeLink link, const AxisAlignedBoundingBox &bounding) {
+        const auto costs = KDTreeRoot::isLeaf(link)
+          ? y(parameters.costParameters) * (1.0f + static_cast<Float>(root->geometryOf(link).size())
+                                            * storage.nodes[0]->getIndividualIntersectionCosts())
+          : x(parameters.costParameters);
+        return surfaceArea(bounding) * costs;
+      };
+      auto expected = costOf(root->rootLink, root->rootBounding);
+      for (auto i = Zero<ASizeT>(); i < root->childLinks.size(); ++i) {
+        expected += costOf(root->childLinks[i].childA, root->childBoundings[i].boundingA)
+          + costOf(root->childLinks[i].childB, root->childBoundings[i].boundingB);
+      }
+      Assert::IsTrue(root->childLinks.size() > ASizeT{2}, L"inner nodes", LINE_INFO());
+      Assert::AreEqual(1.0f, root->cost(parameters) / expected, 1e-5f, L"the tree's cost", LINE_INFO());
     }
 
     TEST_METHOD(sahSplitWithEmptySideGrowsNoEmptyLeaf) {

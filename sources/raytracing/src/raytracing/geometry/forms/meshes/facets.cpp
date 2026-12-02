@@ -6,18 +6,26 @@
 
 namespace raytracer
 {
+    namespace
+    {
+        // planeNormal = edge1 x edge2, whose length is |edge1| |edge2| sin(angle): collinear vertices leave a sine near
+        // the rounding error
+        bool hasNoArea(const Float4& edge1, const Float4& edge2, const Float4& planeNormal) noexcept
+        {
+            constexpr Float MaxSineSquared = 1e-12f;
+            return dot3(planeNormal, planeNormal) <= MaxSineSquared * dot3(edge1, edge1) * dot3(edge2, edge2);
+        }
+    }
+
     ASizeT removeDegenerateFacets(const std::vector<Float4>& vertices, std::vector<UInt3>& facetIndices) noexcept
     {
-        // |edge1 x edge2| = |edge1| |edge2| sin(angle): collinear vertices leave a sine near the rounding error
-        constexpr Float MaxSineSquared = 1e-12f;
         const auto count = facetIndices.size();
         std::erase_if(facetIndices, [&vertices](const UInt3& indices)
         {
             const auto& v0 = vertices[x(indices)];
             const auto edge1 = vertices[y(indices)] - v0;
             const auto edge2 = vertices[z(indices)] - v0;
-            const auto planeNormal = cross3(edge1, edge2);
-            return dot3(planeNormal, planeNormal) <= MaxSineSquared * dot3(edge1, edge1) * dot3(edge2, edge2);
+            return hasNoArea(edge1, edge2, cross3(edge1, edge2));
         });
         return count - facetIndices.size();
     }
@@ -40,7 +48,8 @@ namespace raytracer
     void computeNormals(
         const std::vector<Float4>& vertices, const std::vector<UInt3>& facetIndices, const std::vector<Facet>& facets,
         std::vector<Float4>& vertexNormals, std::vector<Float4>& flatNormals, std::vector<FacetNormals>& smoothNormals,
-        std::vector<FacetNormals>& planeNormals, std::vector<FacetEdges>& facetEdges
+        std::vector<FacetNormals>& planeNormals, std::vector<FacetEdges>& facetEdges,
+        std::vector<FacetNormals>& weightedNormals
     ) noexcept
     {
         auto vertexCount = vertices.size();
@@ -51,9 +60,7 @@ namespace raytracer
         smoothNormals.resize(facetsCount);
         planeNormals.resize(facetsCount);
         facetEdges.resize(facetsCount);
-
-        // each facet's weighted normal at its three vertices
-        std::vector<FacetNormals> weightedNormals(facetsCount);
+        weightedNormals.resize(facetsCount);
 
 #pragma omp parallel for
         for (auto i = int{0}; i < static_cast<int>(facets.size()); i++)
@@ -67,6 +74,13 @@ namespace raytracer
             facetEdges[index] = FacetEdges{edge1, edge2};
 
             auto planeNormal0 = cross3(edge1, edge2);
+            if (hasNoArea(edge1, edge2, planeNormal0))
+            {
+                planeNormals[index] = FacetNormals{Zero<Float4>()};
+                flatNormals[index] = Zero<Float4>();
+                weightedNormals[index] = FacetNormals{Zero<Float4>()};
+                continue;
+            }
             auto planeNormal1 = cross3(edge2, planeNormal0);
             auto planeNormal2 = cross3(planeNormal0, edge1);
             planeNormals[index] = FacetNormals{
@@ -131,9 +145,7 @@ namespace raytracer
         }
     }
 
-    std::unique_ptr<KDTreeRoot> computeNodesAndGraph(
-        const std::vector<Facet>& facets, const KDTreeBalancer* const balancer, PGeometryNodeList& nodes
-    ) noexcept
+    void computeNodes(const std::vector<Facet>& facets, PGeometryNodeList& nodes) noexcept
     {
         nodes.resize(facets.size());
 
@@ -143,12 +155,6 @@ namespace raytracer
             const auto index = static_cast<ASizeT>(i);
             nodes[index] = new MeshGeometryNode{index, facets[index]};
         }
-
-        if (balancer)
-        {
-            return balancer->build(nodes);
-        }
-        return nullptr;
     }
 
     Float computeFacetIntersection(

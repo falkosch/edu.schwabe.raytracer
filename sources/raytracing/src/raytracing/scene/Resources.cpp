@@ -7,6 +7,7 @@
 #include "raytracing/geometry/partitioning/treebalancer/FixedIterationsSAHKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treebalancer/MaxAxisKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treebalancer/MedianKDTreeBalancer.h"
+#include "raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treebalancer/RotatingAxisKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treetraverser/NaiveKDTreeTraverser.h"
 #include "raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h"
@@ -32,7 +33,8 @@ namespace raytracer
             // return std::make_unique<MedianKDTreeBalancer>();
             // return std::make_unique<ArithmeticMeanKDTreeBalancer>();
             // return std::make_unique<FixedIterationsSAHKDTreeBalancer>(5);
-            return std::make_unique<BruteForceSAHKDTreeBalancer>();
+            // return std::make_unique<BruteForceSAHKDTreeBalancer>();
+            return std::make_unique<ObjectSAHKDTreeBalancer>();
         }), revertedNormalsCheckList()
     {
         meshes["triangle"] = Mesh::buildTriangleMesh();

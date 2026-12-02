@@ -130,7 +130,7 @@ namespace raytracerui
         ASizeT scenes{};
         ASizeT layouts{};
         TreeBalancerChoice sceneTreeBalancer{};
-        TreeBalancerChoice meshTreeBalancer{1, 5};
+        TreeBalancerChoice meshTreeBalancer{6, 5};
 
         // Takes the model as the scene's and compiles it
         void replace(scenemodel::SceneModel model, bool immediately);

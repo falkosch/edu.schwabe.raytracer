@@ -111,9 +111,10 @@ spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB encoding).
 - **Scene**: Scene, SceneObject, Camera, Resources (OFF mesh loading, HDR/PPM textures)
 - **Forms**: Sphere, Box, Plane, Disc, CappedCone, TruncatedPyramid, Mesh (triangle mesh with KD-tree acceleration; a
   loft between two outlines)
-- **KD-Tree**: Balancers (BruteForceSAH, FixedIterationsSAH, Median, ArithmeticMean, MaxAxis, RotatingAxis) and
-  traversers (Naive with an explicit stack, Wide over the tree's eight-wide view for meshes and the scene,
-  Voxelization debug view) over a flat-array tree (`KDTreeRoot`); the scene's follows moved objects (`DynamicKDTree`)
+- **KD-Tree**: Balancers (ObjectSAH, the meshes' default: splits the facets, not space; BruteForceSAH, the scene's;
+  FixedIterationsSAH, Median, ArithmeticMean, MaxAxis, RotatingAxis) and traversers (Naive with an explicit stack, Wide
+  over the tree's eight-wide view for meshes and the scene, Voxelization debug view) over a flat-array tree
+  (`KDTreeRoot`); the scene's follows moved objects (`DynamicKDTree`), a mesh's deformations (`Mesh::deform`)
 - **Shading**: SceneShader (per-light Lambert diffuse + GGX specular, inverse-square falloff, shadows with a cache,
   through transmissive objects and soft for sphere, box and directional lights), ObjectShader (7 material channels:
   diffusion, reflectance, specular, roughness, transmittance, refractionEta, emittance), concrete shaders (Const,
@@ -165,14 +166,18 @@ Plane, and Mesh facet intersections across 4 ray directions.
 Mesh benchmarks (`mesh_benchmarks.cpp`) time KD-tree traversal plus the leaf loop on `meshes/teapot.off` and
 `meshes/dragon2.off` (coherent and incoherent ray sets, nearest and any hit) and log leaf statistics, per-ray counters
 and hit checksums. Options: `--data=<dir>` (working directory for the mesh files),
-`--only=intersections|meshes|scenes`, `--repetitions=<n>`, `--core=<n>`, `--mesh=<file>` (repeatable). Compare variants
-by the median "best" core cycles/ray over 5 alternating runs each; see `.backlog/DONE/mesh-traversal-benchmark.md` for
-the baseline and its noise.
+`--only=intersections|meshes|scenes|deformations`, `--repetitions=<n>`, `--core=<n>`, `--mesh=<file>` (repeatable).
+Compare variants by the median "best" core cycles/ray over 5 alternating runs each; see
+`.backlog/DONE/mesh-traversal-benchmark.md` for the baseline and its noise.
 
 Scene benchmarks (`scene_benchmarks.cpp`, `--only=scenes`) move 1 object, 1 %, 10 % or all of 8000 objects 100 times and
 compare the scene graph's updates with full builds, and the rays in the updated graph with those in a new one (a
 warning where they hit something else). They run before the process gets its high priority class, in which the threads
 that build a tree together take about ten times as long.
+
+Deformation benchmarks (`deformation_benchmarks.cpp`, `--only=deformations`, also before that) wave, twist, bend and
+crumple the meshes over 64 frames and back, and compare the frames with new trees, and the rays in the deformed mesh
+with those in a mesh with a new tree (a warning where they hit something else).
 
 ## Threading Model
 
@@ -216,7 +221,7 @@ Normal logs right after start (the `Pass` lines only with `--pass-load`):
 [0.000] - INFO Main : Working directory: D:\edu.schwabe.raytracer\data
 [0.000] - INFO Main : Scene: Cornell Box
 [0.003] - INFO Mesh : Loaded 36961 bytes from file meshes/teapot.off
-[0.011] - INFO KDTree : Built KD-tree for 1452 nodes in 11416015 cycles
+[0.011] - INFO KDTree : Built KD-tree for 1452 nodes in 4381803 cycles
 [0.011] - INFO Mesh : loaded meshes/teapot.off: 726 vertices, 1452 faces
 [0.011] - INFO Scene : Building culling tree for scene with 13 finite scene objects
 [0.012] - INFO KDTree : Built KD-tree for 13 nodes in 91692 cycles
@@ -237,7 +242,7 @@ Normal logs right after start (the `Pass` lines only with `--pass-load`):
 [1.023] - INFO UI : secondaryRays 4385942/453853
 [1.023] - INFO UI : shadowRays 11921190/10905627
 [1.023] - INFO UI : objectShadowRays 10653136/9211799
-[1.023] - INFO UI : kdTree nodesVisited=41362491 rootOverlapMisses=14233721
+[1.023] - INFO UI : kdTree nodesVisited=40873691 rootOverlapMisses=14233721
 [1.025] - INFO UI : Saving ray-traced image ...
 [1.045] - INFO UI : ray-traced.png saved: 1
 ```
@@ -255,8 +260,8 @@ up most of the secondary rays, the two box lights (the ceiling's and the front w
 each, fewer at the hits of diffuse rays) most of the shadow rays. The duration includes the records (until the
 `Irradiance cache` line) and the preview's denoising.
 
-Baseline numbers incorporate: CMake Unity compilation, LTCG, FMA3 intrinsics, BruteForceSAH default balancer,
-sweep-based SAH partitioning, RGBS color type, precompiled headers.
+Baseline numbers incorporate: CMake Unity compilation, LTCG, FMA3 intrinsics, ObjectSAH (meshes) and
+BruteForceSAH (scene) default balancers, sweep-based SAH partitioning, RGBS color type, precompiled headers.
 
 ### Rendering a scene
 

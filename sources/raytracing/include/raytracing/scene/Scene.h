@@ -32,8 +32,8 @@ namespace raytracer
 
         void buildSceneGraph() override;
 
-        // Brings the scene graph to the finite objects that moved or changed their forms since it was built or updated
-        // last, for a fraction of a build where few of many did.
+        // Brings the scene graph to the finite objects that moved or changed their forms (other ones, or the same
+        // deformed) since it was built or updated last, for a fraction of a build where few of many did.
         void updateSceneGraph(std::span<SceneObject* const> moved);
 
         void setTreeBalancer(std::unique_ptr<const KDTreeBalancer> balancer);
