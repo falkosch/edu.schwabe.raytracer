@@ -1,7 +1,4 @@
-# More light types (done parts)
-
-Carved out of `.backlog/illumination-light-types.md`. The spots' extensions (a lens, gels, gobos, barn doors) and the
-further light types stay open there.
+# More light types
 
 ## Spot lights: phases 1 and 2
 
@@ -182,6 +179,173 @@ Phases 1 and 2 (shading; scene model, files and UI) are done: `DONE/illumination
   the point emitter's cone in the spot's frame, the compilation, the explorer's angles and the overlay's outlines):
   the Spots scene's counters and CPU time the same, 5 pixels one level apart (rounding).
 
+## Spot lights: extensions, not planned yet
+
+- A thin lens in the shutter plane (profile spots: focal length and focus, sharp projected shutter edges, defocus as
+  the soft edge); it breaks the overlap shortcut, so those spots sample. A lens needs only new optional keys in the
+  scene files.
+- Colour gels (a spectral filter in the shutter), gobos (a transmission texture in the shutter plane), barn doors (a
+  second rectangular opening beyond the shutter), a reflective hull, shutters not parallel to the emitter.
+
+## Further improvements
+
+- Further candidates to weigh: disc and tube lights (area lights of other shapes), IES profiles for spots, an
+  environment image as a light (importance-sampled sky instead of only the background).
+
+## The design (agreed 2026-12-02)
+
+Decided with the user: all of the above, in six phases, each committed and pushed when done; the reflective hull as a
+hybrid (exact mirror images where the walls are flat, back-traced samples where they curve); gobos in either plane; the
+environment image always lights as a light.
+
+### The spot's visible part in the shutter's plane
+
+Today's `SpotLightPatch` intersects the emitter with the shutter projected onto the emitter's plane. The extensions all
+fit one generalization: the part of the *opening* (the shutter's plane, the aperture) through which the point sees the
+emitter, as convex polygons there, each with the light's radiance times a factor. The shadow rays end at the polygons'
+points (the shutter), the irradiance is the polygons' projected solid angle (Lambert's formula, as today), the samples
+spread over their area (ratio estimator), the glossy rays' density is per area of the opening.
+
+- No lens, parallel planes: the emitter seen from the point projects onto the shutter's plane scaled by
+  h / (h + length) about the point's foot: a disc stays a disc, the exact lens of two discs and the clipped disc stay.
+- Lens: a thin converging lens of focal length f fills the shutter (the shutter is its aperture). The point's image
+  through it lies at 1 / d = 1 / f - 1 / h; the emitter seen through the lens is the emitter projected from that image
+  instead of from the point (again a scaling, by 1 - length / f + length / h relative to the emitter; 0 where the point
+  is in focus: it sees one point of the emitter through the whole lens). The emitter's outline (the gate) projects
+  sharp at the focus distance D (1 / f = 1 / length + 1 / D), the shutter's size sets the defocus: in the far field
+  the beam's edge runs from tan = e / length - a / D to e / length + a / D. The overlap shortcut stays: no sampling
+  is needed for the soft edge. A point emitter behind a lens lights through its image (a parallel beam at f = length).
+  The lens sits in an untilted shutter only.
+- Barn doors: a rectangular opening (a size along the tangents) a distance in front of the shutter, the flaps from the
+  shutter's bounding rectangle to it. Seen from the point, the opening projects onto the shutter's plane as a scaled,
+  shifted rectangle: one more clip. Points between the flaps (closer than the opening) see the shutter unclipped,
+  points beside them nothing. The housing shows the flaps.
+- Tilted shutter: the shutter's plane turned about its u and v sides (degrees), its own frame (the honeycomb's cells
+  along it). The emitter projects onto it from the point as a general convex polygon (projective, discs as their
+  polygons), clipped against the shutter by its edges. The housing becomes the loft mesh (its sides aren't planar).
+  The tilt is clamped so that the shutter stays in front of the emitter.
+
+### Filters
+
+- Gel: a colour as picked (its values a transmission in [0, 1]) in the shutter: the light's spectrum times its
+  reflectance spectrum (as materials upsample it), the glowing opening's radiance times the colour. It takes light away
+  like the hull (the on-axis brightness shows it).
+- Gobo: a transmission texture (the luminance of an image in `data/gobos`, spanning the outline's bounding square,
+  rotated by an angle) either in the gate (over the emitter: the lens projects it sharp, without lens it shapes the
+  emitter) or in the shutter's plane (a point emitter casts it as a sharp shadow). The samples carry it, as the
+  honeycomb's transmission (sharp and noise-free where the point is in focus or the emitter is a point); the glowing
+  opening and the glossy rays' radiance take it where their ray meets the gate or the shutter.
+
+### Reflective hull (hybrid)
+
+The hull's inside a mirror of a reflectance (a colour as picked, per bounce; none is today's black hull).
+
+- Flat walls (rectangle and rectangle, untilted, no lens): the paths through k walls are mirror images. The emitter
+  mirrored across the walls of a sequence, and the walls themselves, project from the point onto the shutter's plane;
+  their intersection with the shutter is the part of the opening through which the point sees the emitter after those
+  bounces (exact, noise-free, the radiance times the reflectance to the k). Sequences up to `MaxHullBounces`, pruned
+  where a prefix sees nothing.
+- Curved walls (a disc's cone, the loft, a tilted shutter, a lens): the direct part stays exact; the reflected light
+  comes from as many samples again, spread over the opening and traced back through the hull (the cone analytically,
+  the loft by its planes) up to a bounce limit, only those that reach the emitter after a bounce cast a shadow ray.
+- The glowing opening and the glossy rays trace back through the hull the same way (mirrors see the reflections).
+- Implementation: `SpotHull` (raytracing, in `SpotLightGeometry::hull`, built by `compileSpot` where the model has a
+  reflector; `hullReflectance` the colour): the walls in the spot's frame as a cone (two discs, untilted) or as the
+  planes of the outlines' loft (each edge of one outline with the other's support point; discs as 64 corners), and
+  8 rays at a time traced through mirror bounces to the emitter's plane (`trace`). The images live in
+  `SpotLightPatch` as more polygons (each with its bounce count; `MaxHullBounces` 3, at most `MaxImages` of them), the
+  shader weighs them by the reflectance's spectrum to the bounces. The sampled reflections: as many rays again,
+  uniform over the opening, traced back, only those that meet the emitter after a bounce cast a shadow ray; without
+  samples (Whitted) a curved reflector adds nothing. `openingFactor` reports the bounces (the glow and
+  `spotPointDensity` take the reflectance to them); the density of a reflected direction is the opening's area's
+  (sampled) or the polygons' (images).
+
+### Disc and tube lights
+
+- Disc light: a disc of a radius, placed by position and rotation (its normal the rotated +y), glowing from its front
+  or both sides. Shown by a `Disc`. Tube light: a glowing cylinder (caps included) of a radius and length along the
+  rotated +y, shown by a `CappedCone` of equal radii. Their brightness as box lights: a point light's light spread
+  over the glowing area.
+- Shading through the same polygons: the disc's polygon in its plane clipped at the horizon; the tube's silhouette (the
+  convex hull of its caps' polygons seen from the point) projected onto the plane through its axis facing the point
+  (a uniformly glowing convex body lights as its silhouette). Shadow rays end at the disc, at the tube's surface.
+
+### Photometric (IES) lights
+
+A light type of its own (the profile replaces the spot's geometry): a point at its position aimed at its target,
+rolled, its intensity by the direction from an IES LM-63 file (`data/ies`, type C photometry, the symmetric variants
+expanded, bilinear in the angles). Brightness: its brightest direction lights as a point light of the brightness. It
+goes through the point lights' lanes (a factor per lane, as a spot's point emitter); picked by a box, the overlay
+draws its aim.
+
+### Environment light
+
+Environment backgrounds light as a light: a distribution over the image's pixels by luminance times their solid angle
+(each projection's Jacobian), shadow rays to its directions (up to `sphereLightSamples`, fewer the less the hit adds),
+weighed against the diffuse and glossy rays that see the background by the power heuristic (those rays weigh it back).
+Scenes without an environment stay as they are.
+
+### Phases
+
+1. Spot optics: the polygons in the shutter's plane, lens, barn doors, tilted shutter (raytracing, model, files,
+   explorer, overlay, a scene of their own). Done: `2b88933`.
+2. Gel and gobo. Done: `5ea93d4`.
+3. Reflective hull. Done: `120852a` (costs per spot, CPU of the Spot Reflectors scene's spots alone: black cone 2.1 s,
+   mirrored cone 3.8 s, pyramid by images 8.4 s, loft 8.8 s).
+4. Disc and tube lights. Done: `8246ef9`.
+5. Photometric lights. Done: `49c7976`.
+6. Environment light.
+
+### Resolution (the six phases)
+
+- Spot optics: `SpotLightPatch` builds the visible part in the shutter's plane (the emitter seen from the point, or
+  through the lens from the point's image, intersected with the shutter there, around the center of the smaller of
+  the emitter's image and the shutter so that tiny parts stay precise). Contrary to the extensions' note above, a lens
+  keeps the overlap shortcut: the emitter seen through it is a scaling again, so its soft edge needs no samples.
+  `SpotLightGeometry` got `lensPower` (the model's `focus`: 1 / f = 1 / length + 1 / focus), barn doors (an opening a
+  distance in front of the shutter, clipped as seen from the point; points between the flaps see the shutter
+  unclipped) and a tilt (`shutterTilt`, the shutter's own frame, the emitter projected onto it from the point and
+  clipped by its edges; `compileSpot` turns it less where the shutter would reach behind the emitter; not with a lens).
+  A point emitter behind them lights one by one (`pointEmitterIncidence`, through a lens from the lens's point it
+  passes: a parallel beam where the emitter lies in the focus). The glowing opening takes the ray's origin (barn doors)
+  and only its plane glows; housings with a tilted top or barn doors' flaps are loft meshes (`topPlacement`, `slabs`),
+  a tilted cap glows by its normal (`TopCapShader`). The explorer edits focus, barn doors and tilt (its beam and field
+  angles with a lens for the far field, without regard to tilt and barn doors); the overlay draws the tilted shutter,
+  the barn doors' opening and the lens's field.
+- Gel and gobo: a gel (a colour) filters the light's spectrum by its reflectance spectrum (`SpectralContext`) and
+  colours the opening; a gobo (an image of `data/gobos`, `Resources::getGobo`, three generated) in the gate or the
+  shutter's plane, rotated, its luminance a transmission the samples carry (`goboAlong`, 8 rays at a time), sharp and
+  noise-free in focus or behind a point emitter. The explorer's on-axis readout leaves the gobo out.
+- Reflective hull: `SpotHull` (a cone between discs, else the planes of the outlines' loft) traces 8 rays at a time
+  through mirror bounces. Rectangles behind an untilted shutter without a lens light by exact mirror images (the patch's
+  `images`, searched bounce by bounce up to 3, at most 40: depth first starved the other walls); curved walls by as many
+  samples again over the opening, traced up to 8 bounces (none without samples, in Whitted renders). The glow and the
+  glossy rays trace the same bounces. Costs (CPU of the Spot Reflectors scene's spots alone): black cone 2.1 s, mirrored
+  cone 3.8 s, pyramid by images 8.4 s (30.8 s before the images' storage stayed below the heap's 16 KB buckets), loft
+  8.8 s.
+- Disc and tube lights: `ShapeLightGeometry`, lit through the patch's polygons (a disc's polygon; a tube's silhouette,
+  the convex hull of its caps seen from the point, on the plane through its axis; the cap facing a point beyond it),
+  shadow rays ending at the tube (`tubeEntries`, beside it where they graze its outline), `shapePointDensity`; a `Disc`
+  and a `CappedCone` glow. Scene types `disc` and `tube`, the Light Shapes scene.
+- Photometric lights: `PhotometricProfile` reads IES LM-63 files of type C (symmetry from the horizontal angles,
+  bilinear, per the peak; three generated in `data/ies`, a test's wall washer first had nadir values that differed by
+  the plane and showed a V), `PhotometricLightGeometry` aims it; one by one through `pointLightIncidence`. Scene type
+  `photometric`, the Photometric scene.
+- Environment light: `EnvironmentSampler` (a grid of cells over azimuth and height, whatever the projection),
+  `sampleEnvironmentLight`, the power heuristic against the diffuse rays (`diffuseRaysOf`, also in the irradiance
+  records) and the glossy rays with the strategies' counts the most samples.
+- Checks (2026-12-02): the Cornell box, Lighting and Showcase byte-identical with equal counters after every phase;
+  the Spots scene 3 to 8 pixels one level apart after phases 1 and 3 (rounding), its counters equal; the Shading scene
+  the same image, 8.5 to 10.6 s CPU. Tests: 872 (738 raytracing, 103 scenemodel, 31 UI), among them numeric references
+  for the lens, tilt and barn doors (over the opening), the mirror images and the traced cone (back-traced in double),
+  the disc's and the tube's outlines (over their surfaces) and the environment light's irradiance and weights.
+
+## Related backlog items
+
+- `DONE/object-picking.md`: picking lights by their glowing objects and point lights by their boxes
+- `geometry-analytic-forms.md`: the spots' opening and housing are its disc and capped cone, not yet model forms
+- `illumination-non-thermal-emitters.md`: emitter spectra beyond blackbody and the CIE illuminants
+
 ## Commits
 
 - `576edde` fix(raytracing): keep box light faces precise where they are small for their distance
@@ -189,3 +353,9 @@ Phases 1 and 2 (shading; scene model, files and UI) are done: `DONE/illumination
 - `daf57e8` feat(raytracing): spot lights glow from their opening; disc, capped cone and truncated pyramid forms
 - `af3c000` feat: spot housings and openings in the scene, the directional lights' anchor
 - `987ac0a` refactor: vectorize the spot lights' geometry by default
+- `2b88933` feat: spot lenses, barn doors and tilted shutters
+- `5ea93d4` feat: spot gels and gobos
+- `120852a` feat: mirrored spot hulls
+- `8246ef9` feat: disc and tube lights
+- `49c7976` feat: photometric lights from IES profiles
+- `2151c91` feat: environment backgrounds light as a light

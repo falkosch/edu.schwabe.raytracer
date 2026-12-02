@@ -52,7 +52,8 @@ light or object.
   apart (merging them was left open): each picks only its own kind, so a point light's box inside an object or a
   glowing object inside a box don't compete, and the faint boxes stay fewer.
 - Directional lights have no position: the explorer selects them. More light types (spot lights; a directional light
-  with an anchor, which would get a box around it) are planned in `illumination-light-types.md`.
+  with an anchor, which would get a box around it) are planned in `illumination-light-types.md` (done:
+  `DONE/illumination-light-types.md`).
 
 ### Resolution
 
