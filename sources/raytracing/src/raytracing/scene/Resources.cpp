@@ -80,13 +80,11 @@ namespace raytracer
         }
     }
 
-    HDRImage* Resources::loadPPM(const std::string& identifier, const std::string& cacheKey,
-                                 const bool srgbColorConversion)
+    HDRImage* Resources::loadPPM(const std::string& file, const std::string& cacheKey, const bool srgbColorConversion)
     {
         auto found = textures.find(cacheKey);
         if (found == textures.end())
         {
-            const std::string file = "textures/" + identifier + ".ppm";
             found = textures.find(file);
 
             if (found == textures.end())
@@ -109,11 +107,16 @@ namespace raytracer
 
     HDRImage* Resources::getPPM(const std::string& identifier)
     {
-        return loadPPM(identifier, identifier, true);
+        return loadPPM("textures/" + identifier + ".ppm", identifier, true);
     }
 
     HDRImage* Resources::getLinearPPM(const std::string& identifier)
     {
-        return loadPPM(identifier, "linear:" + identifier, false);
+        return loadPPM("textures/" + identifier + ".ppm", "linear:" + identifier, false);
+    }
+
+    HDRImage* Resources::getGobo(const std::string& identifier)
+    {
+        return loadPPM("gobos/" + identifier + ".ppm", "gobo:" + identifier, true);
     }
 }

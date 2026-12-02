@@ -1,6 +1,8 @@
 #include "raytracing/shading/SpotLightGeometry.h"
 #include "../../stdafx.h"
 
+#include "raytracing/common/HDRImage.h"
+
 #include <cassert>
 
 namespace raytracer
@@ -49,6 +51,47 @@ namespace raytracer
             u = spot.tangentU * cosB - turned * sinB;
         }
 
+        // The gobo's transmission at 8 points of its plane (along its sides from its center): the luminance of the
+        // image where they fall in the bounding square of the plane's outline, turned, 0 beyond it. The coordinates
+        // come in lanes; the image's texels one lane after the other (a gather).
+        Float8 goboLanes(const SpotLightGeometry& spot, const Float8& u, const Float8& v) noexcept
+        {
+            const auto gate = spot.goboPlane == SpotGoboPlane::Gate;
+            const auto shape = gate ? spot.emitterShape : spot.shutterShape;
+            const auto halfSize = gate ? spot.emitterHalfSize : spot.shutterHalfSize;
+            const auto reach = max(select(shape == SpotShape::Disc, xxxx(halfSize), halfSize) * sideLanes());
+            // a point emitter's gate is its center
+            const auto perSpan = reach > Zero<Float>() ? Half<Float>() / reach : Zero<Float>();
+            const auto cosine = Float8(x(spot.goboTurn) * perSpan);
+            const auto sine = Float8(y(spot.goboTurn) * perSpan);
+            const auto texU = multiplyAdd(u, cosine, multiplyAdd(v, sine, Half<Float8>()));
+            const auto texV = negativeMultiplyAdd(u, sine, multiplyAdd(v, cosine, Half<Float8>()));
+            const auto inside =
+                (texU >= Zero<Float8>()) & (texU <= One<Float8>()) & (texV >= Zero<Float8>()) & (texV <= One<Float8>());
+            alignas(YMM_ALIGNMENT) Float lanesU[Float8::SIZE];
+            alignas(YMM_ALIGNMENT) Float lanesV[Float8::SIZE];
+            alignas(YMM_ALIGNMENT) Float red[Float8::SIZE];
+            alignas(YMM_ALIGNMENT) Float green[Float8::SIZE];
+            alignas(YMM_ALIGNMENT) Float blue[Float8::SIZE];
+            store(clamp(texU, Zero<Float8>(), One<Float8>()), lanesU);
+            store(clamp(texV, Zero<Float8>(), One<Float8>()), lanesV);
+            for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
+            {
+                const auto texel = spot.gobo->sampleBilinear(
+                    Float4(lanesU[lane], lanesV[lane], Zero<Float>(), Zero<Float>()), TextureWrap::Clamp
+                );
+                red[lane] = x(texel);
+                green[lane] = y(texel);
+                blue[lane] = z(texel);
+            }
+            // the luminance of the linear sRGB texels (Rec. 709 weights), at most 1
+            const auto luminances = multiplyAdd(
+                Float8(Float{0.2126f}), Float8(red),
+                multiplyAdd(Float8(Float{0.7152f}), Float8(green), Float8(Float{0.0722f}) * Float8(blue))
+            );
+            return select(inside, clamp(luminances, Zero<Float8>(), One<Float8>()), Zero<Float8>());
+        }
+
         // Whether the straight way from a point of the shutter's plane to a point in front of it (both in the shutter's
         // frame) passes the barn doors: through their opening, or between the flaps for a point closer than it
         bool passesBarnDoors(const SpotLightGeometry& spot, const Float4& onShutter, const Float4& point) noexcept
@@ -70,7 +113,9 @@ namespace raytracer
         : axis(-OneY<Float4>()), tangentU(OneX<Float4>()), tangentV(OneZ<Float4>()), emitterShape(SpotShape::Disc),
           emitterHalfSize(Zero<Float4>()), shutterShape(SpotShape::Disc), shutterHalfSize(Float4(0.05f, 0.05f, 0.0f, 0.0f)),
           length(0.1f), honeycombSlope(Zero<Float>()), shutterTilt(Float4(1.0f, 0.0f, 1.0f, 0.0f)),
-          lensPower(Zero<Float>()), barnDoorHalfSize(Zero<Float4>()), barnDoorDistance(Zero<Float>())
+          lensPower(Zero<Float>()), barnDoorHalfSize(Zero<Float4>()), barnDoorDistance(Zero<Float>()),
+          gel(Float4(1.0f, 1.0f, 1.0f, 0.0f)), gobo(nullptr), goboPlane(SpotGoboPlane::Gate),
+          goboTurn(Float4(1.0f, 0.0f, 0.0f, 0.0f))
     {
     }
 
@@ -107,9 +152,19 @@ namespace raytracer
         return anyTrue(barnDoorHalfSize * sideLanes() > Zero<Float4>());
     }
 
+    bool SpotLightGeometry::hasGel() const noexcept
+    {
+        return anyTrue3(gel != One<Float4>());
+    }
+
+    bool SpotLightGeometry::hasGobo() const noexcept
+    {
+        return gobo != nullptr;
+    }
+
     bool SpotLightGeometry::extended() const noexcept
     {
-        return tilted() || hasLens() || hasBarnDoors();
+        return tilted() || hasLens() || hasBarnDoors() || hasGobo();
     }
 
     Float4 SpotLightGeometry::emitterOffset() const noexcept
@@ -214,6 +269,61 @@ namespace raytracer
         ));
     }
 
+    Float SpotLightGeometry::goboTransmission(const Float4& coordinates) const noexcept
+    {
+        if (!gobo)
+        {
+            return One<Float>();
+        }
+        alignas(YMM_ALIGNMENT) Float u[Float8::SIZE] = {x(coordinates)};
+        alignas(YMM_ALIGNMENT) Float v[Float8::SIZE] = {y(coordinates)};
+        alignas(YMM_ALIGNMENT) Float transmissions[Float8::SIZE];
+        store(goboLanes(*this, Float8(u), Float8(v)), transmissions);
+        return transmissions[0];
+    }
+
+    Float SpotLightGeometry::goboAlong(const Float4& onShutter, const Float4& direction) const noexcept
+    {
+        if (!gobo)
+        {
+            return One<Float>();
+        }
+        Float3 points[Float3x8::SIZE_SOA] = {convert<Float3>(onShutter)};
+        Float3 directions[Float3x8::SIZE_SOA] = {convert<Float3>(direction)};
+        alignas(YMM_ALIGNMENT) Float transmissions[Float8::SIZE];
+        store(goboAlong(Float3x8(points), Float3x8(directions)), transmissions);
+        return transmissions[0];
+    }
+
+    Float8 SpotLightGeometry::goboAlong(const Float3x8& onShutter, const Float3x8& directions) const noexcept
+    {
+        if (!gobo)
+        {
+            return One<Float8>();
+        }
+        if (goboPlane == SpotGoboPlane::Shutter)
+        {
+            Float4 u, v, normal;
+            shutterAxes(*this, u, v, normal);
+            return goboLanes(*this, dot(onShutter, convert<Float3>(u)), dot(onShutter, convert<Float3>(v)));
+        }
+        // in the spot's frame: the rays' slopes along the tangents per depth into the hull, bent by the lens, down to
+        // the emitter's plane
+        const auto tangentU3 = convert<Float3>(tangentU);
+        const auto tangentV3 = convert<Float3>(tangentV);
+        const auto axis3 = convert<Float3>(axis);
+        const auto atU = dot(onShutter, tangentU3);
+        const auto atV = dot(onShutter, tangentV3);
+        const auto depths = Float8(length) + dot(onShutter, axis3);
+        const auto cosines = -dot(directions, axis3);
+        const auto divisors = max(cosines, Float8(MinAxisCosine));
+        const auto power = Float8(lensPower);
+        const auto slopesU = negativeMultiplyAdd(atU, power, dot(directions, tangentU3) / divisors);
+        const auto slopesV = negativeMultiplyAdd(atV, power, dot(directions, tangentV3) / divisors);
+        const auto transmissions = goboLanes(*this, multiplyAdd(slopesU, depths, atU), multiplyAdd(slopesV, depths, atV));
+        return select(cosines > Zero<Float8>(), transmissions, Zero<Float8>());
+    }
+
     Float SpotLightGeometry::openingFactor(
         const Float4& fromShutter, const Float4& direction, const Float4& originFromShutter
     ) const noexcept
@@ -248,7 +358,8 @@ namespace raytracer
         {
             return Zero<Float>();
         }
-        return transmission(-direction);
+        const auto goboAt = goboPlane == SpotGoboPlane::Gate ? onEmitter : onOpening;
+        return transmission(-direction) * goboTransmission(goboAt);
     }
 
     SpotLightGeometry::PointEmitterIncidence SpotLightGeometry::pointEmitterIncidence(const Float4& fromShutter) const
@@ -294,7 +405,9 @@ namespace raytracer
                 / (emitterDistancesSquared * emitterDistancesSquared * bounded * bounded);
             incidence.distance = x(distances);
             incidence.shadowDistance = incidence.distance;
-            incidence.factor = x(fluxes) / axisCosine * transmission(-incidence.direction);
+            // the gobo in the gate: at the point emitter, the emitter's center
+            const auto goboAt = goboPlane == SpotGoboPlane::Gate ? Zero<Float4>() : onLens;
+            incidence.factor = x(fluxes) / axisCosine * transmission(-incidence.direction) * goboTransmission(goboAt);
             return incidence;
         }
 
@@ -319,7 +432,8 @@ namespace raytracer
         incidence.direction = -out;
         incidence.distance = x(distances);
         incidence.shadowDistance = x(distances * (One<Float4>() - shares));
-        incidence.factor = axisCosine * transmission(out) / sqr(incidence.distance);
+        const auto goboAt = goboPlane == SpotGoboPlane::Gate ? Zero<Float4>() : crossing;
+        incidence.factor = axisCosine * transmission(out) * goboTransmission(goboAt) / sqr(incidence.distance);
         return incidence;
     }
 

@@ -1127,6 +1127,7 @@ namespace raytracer
         const auto& spot = *light.spot;
         const auto N = intersection.smoothedNormal;
         const SpotLightPatch patch(light, intersection.vertex, N);
+        const auto fromShutter = zeroW(intersection.vertex - light.position);
         const auto& radiance = spectralContext.lightEmittance[lightIndex];
         // the diffuse reflection without shadows and honeycomb (Lambert: the irradiance / pi) bounds what the light adds
         const auto radianceMax = spectral::spectralMax(radiance.data);
@@ -1182,7 +1183,9 @@ namespace raytracer
             const auto centroidDistance = length3(patch.centroid);
             const auto toCentroid = patch.centroid / centroidDistance;
             const auto litFraction = traceTo(toCentroid, shutterDistanceAlong(toCentroid))
-                * spectral::SpectralVector(spot.transmission(-toCentroid));
+                * spectral::SpectralVector(
+                    spot.transmission(-toCentroid) * spot.goboAlong(patch.centroid + fromShutter, toCentroid)
+                );
             const auto share = diffuseShare(fresnel, roughness, dot3(N, toCentroid));
             lighting.diffuse += radiance * (litFraction * share * spectral::SpectralVector(patch.projectedSolidAngle));
             if (!glossy)
@@ -1239,7 +1242,9 @@ namespace raytracer
                 store(patch.shutterDistances(pointDirections), shutterDistances);
                 store(pointNoL, NoLs);
                 store(pointNoL * emitterCosines / distancesSquared, irradianceWeights);
-                store(spot.transmission(-pointDirections), transmissions);
+                store(spot.transmission(-pointDirections)
+                          * spot.goboAlong(toPoints + Float3x8(convert<Float3>(fromShutter)), pointDirections),
+                      transmissions);
                 if (glossy)
                 {
                     // the BRDF from the points' directions (without its Fresnel term and the compensation), weighed

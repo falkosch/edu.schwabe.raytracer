@@ -287,6 +287,21 @@
               ],
               "default": "passthrough"
             },
+            "gel": {
+              "$ref": "#/$defs/color",
+              "description": "A colour gel in the shutter: its colour as picked is a transmission per channel (its luminance counts: it takes light away)"
+            },
+            "gobo": {
+              "description": "A transmission texture (the luminance of data/gobos/<texture>.ppm, opaque beyond it) spanning the bounding square of its plane's outline: in the gate over the emitter (a lens projects it sharp) or in the shutter's plane (a point emitter casts it as a sharp shadow)",
+              "type": "object",
+              "required": ["texture"],
+              "properties": {
+                "texture": {"type": "string", "description": "The image in data/gobos, without .ppm"},
+                "plane": {"enum": ["gate", "shutter"], "default": "gate"},
+                "rotation": {"type": "number", "description": "Degrees about the axis", "default": 0}
+              },
+              "additionalProperties": false
+            },
             "housing": {
               "type": "boolean",
               "description": "Whether its black housing shows (from the emitter's outline to the shutter's, seen by the camera and in mirrors, casting shadows of other lights) or only its glowing opening",

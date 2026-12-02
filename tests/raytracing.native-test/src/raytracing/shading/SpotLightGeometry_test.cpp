@@ -1,8 +1,10 @@
 #include "raytracing_tests.h"
 
+#include <raytracing/common/HDRImage.h>
 #include <raytracing/shading/SpotLightGeometry.h>
 
 #include <cmath>
+#include <memory>
 #include <numbers>
 
 namespace raytracer::test {
@@ -22,6 +24,16 @@ namespace raytracer::test {
 
     static Float degrees(const Float value) {
       return value * std::numbers::pi_v<Float> / 180.0f;
+    }
+
+    // A gobo of 2 x 2 texels: the left column black, the right one white
+    static std::unique_ptr<HDRImage> halfGobo() {
+      auto image = std::make_unique<HDRImage>(Size2(2, 2));
+      (*image)[0] = Zero<Float4>();
+      (*image)[1] = One<Float4>();
+      (*image)[2] = Zero<Float4>();
+      (*image)[3] = One<Float4>();
+      return image;
     }
 
   public:
@@ -236,6 +248,53 @@ namespace raytracer::test {
                        LINE_INFO());
       // its shadow ray ends at the shutter, 2 of the 3 along the axis
       Assert::AreEqual(length3(toEmitter) * 2.0f / 3.0f, incidence.shadowDistance, 1e-5f, L"at the shutter",
+                       LINE_INFO());
+    }
+
+    TEST_METHOD(aGoboLetsItsImagesLuminancePass) {
+      // in the shutter's plane, spanning its bounding square (radius 0.5): u -0.3 black, 0.3 white, beyond 0.5 opaque
+      auto spot = pointSpot();
+      const auto image = halfGobo();
+      spot.gobo = image.get();
+      spot.goboPlane = SpotGoboPlane::Shutter;
+      Assert::IsTrue(spot.extended(), L"beyond the lanes", LINE_INFO());
+      Assert::AreEqual(0.0f, spot.goboTransmission(Float4(-0.3f, 0.1f, 0.0f, 0.0f)), 1e-6f, L"black", LINE_INFO());
+      Assert::AreEqual(1.0f, spot.goboTransmission(Float4(0.3f, 0.1f, 0.0f, 0.0f)), 1e-6f, L"white", LINE_INFO());
+      Assert::AreEqual(0.0f, spot.goboTransmission(Float4(0.6f, 0.0f, 0.0f, 0.0f)), 1e-6f, L"beyond it", LINE_INFO());
+      spot.goboTurn = Float4(-1.0f, 0.0f, 0.0f, 0.0f);
+      Assert::AreEqual(1.0f, spot.goboTransmission(Float4(-0.3f, 0.1f, 0.0f, 0.0f)), 1e-6f, L"turned half way",
+                       LINE_INFO());
+      spot.goboTurn = Float4(1.0f, 0.0f, 0.0f, 0.0f);
+
+      // the point emitter casts it: from 2 below the shutter (3 below the emitter) the line crosses at a third of the
+      // offset
+      Assert::AreEqual(0.0f, spot.pointEmitterIncidence(Float4(-0.9f, -2.0f, 0.0f, 0.0f)).factor, 1e-6f,
+                       L"its shadow", LINE_INFO());
+      Assert::IsTrue(spot.pointEmitterIncidence(Float4(0.9f, -2.0f, 0.0f, 0.0f)).factor > 0.0f, L"its light",
+                     LINE_INFO());
+      Assert::AreEqual(1.0f, SpotLightGeometry().goboTransmission(Float4(5.0f, 0.0f, 0.0f, 0.0f)), L"no gobo",
+                       LINE_INFO());
+    }
+
+    TEST_METHOD(aGoboInTheGateShowsWhereTheRayMeetsTheEmitter) {
+      // a disc emitter of radius 0.2 (the gobo's square: texture u 0.5 + u / 0.4), 1 above the shutter
+      auto spot = pointSpot();
+      spot.emitterHalfSize = Float4(0.2f, 0.2f, 0.0f, 0.0f);
+      const auto image = halfGobo();
+      spot.gobo = image.get();
+      const auto up = OneY<Float4>();
+      Assert::AreEqual(1.0f, spot.goboAlong(Float4(0.1f, 0.0f, 0.0f, 0.0f), up), 1e-6f, L"white at 0.1", LINE_INFO());
+      Assert::AreEqual(0.0f, spot.goboAlong(Float4(-0.1f, 0.0f, 0.0f, 0.0f), up), 1e-6f, L"black at -0.1",
+                       LINE_INFO());
+      Assert::AreEqual(1.0f, spot.openingFactor(Float4(0.1f, 0.0f, 0.0f, 0.0f), up, -up), 1e-6f, L"the opening",
+                       LINE_INFO());
+      Assert::AreEqual(0.0f, spot.openingFactor(Float4(-0.1f, 0.0f, 0.0f, 0.0f), up, -up), 1e-6f,
+                       L"the opening's shadow", LINE_INFO());
+      // a lens of focal length 0.5 bends the ray at 0.1 to -0.1 at the emitter
+      spot.lensPower = 2.0f;
+      Assert::AreEqual(0.0f, spot.goboAlong(Float4(0.1f, 0.0f, 0.0f, 0.0f), up), 1e-6f, L"through the lens",
+                       LINE_INFO());
+      Assert::AreEqual(0.0f, spot.goboAlong(Float4(0.1f, 0.0f, 0.0f, 0.0f), -up), 1e-6f, L"out of the hull",
                        LINE_INFO());
     }
 

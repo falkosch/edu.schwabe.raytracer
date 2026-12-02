@@ -1,7 +1,9 @@
 #pragma once
 
+#include "Color.h"
 #include "SpotBarnDoorsModel.h"
 #include "SpotFilter.h"
+#include "SpotGoboModel.h"
 #include "SpotOutlineModel.h"
 
 #include <optional>
@@ -24,6 +26,13 @@ namespace scenemodel
         // the filter in the shutter, and a honeycomb's cut-off angle in degrees from the axis
         SpotFilter filter{SpotFilter::Passthrough};
         Float cutoffAngle{30.f};
+
+        // A colour gel in the shutter (its colour as picked: a transmission per channel, its own luminance counts: it
+        // takes light away), or none
+        std::optional<Color> gel{};
+
+        // A gobo, or none
+        std::optional<SpotGoboModel> gobo{};
 
         // A lens in the shutter (a profile spot): the distance in front of the shutter where it projects the emitter's
         // outline sharp (its focus), or none

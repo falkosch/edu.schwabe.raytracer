@@ -516,7 +516,7 @@ namespace scenemodel
         for (auto index = Zero<ASizeT>(); index < model.lights.size(); ++index)
         {
             const auto& light = model.lights[index];
-            auto info = std::make_unique<LightInfo>(compileLight(light));
+            auto info = std::make_unique<LightInfo>(compiledLight(light));
             SceneObject* emitter = nullptr;
             if (hasEmitter(light))
             {
@@ -553,7 +553,7 @@ namespace scenemodel
     bool SceneCompiler::updateLight(const ASizeT index, const LightModel& previous, const LightModel& light)
     {
         // assigned in place: the emitter keeps pointing at the light
-        *lights[index] = compileLight(light);
+        *lights[index] = compiledLight(light);
         auto* emitter = emitters[index];
         if (!emitter)
         {
@@ -707,6 +707,23 @@ namespace scenemodel
         }
         emitter.setEmittanceShader(std::make_unique<Resources::ConstMaterialShader>(radiance));
         emitter.setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+    }
+
+    LightInfo SceneCompiler::compiledLight(const LightModel& light) const
+    {
+        auto info = compileLight(light);
+        if (info.spot && light.spot.gobo)
+        {
+            info.spot->gobo = resources->getGobo(light.spot.gobo->texture);
+            if (!info.spot->gobo)
+            {
+                Log.error([texture = light.spot.gobo->texture]
+                {
+                    return "Spot light: gobo '" + texture + "' not found in data/gobos";
+                });
+            }
+        }
+        return info;
     }
 
     void SceneCompiler::setBackground(const BackgroundModel& background)

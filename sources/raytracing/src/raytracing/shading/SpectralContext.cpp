@@ -23,7 +23,13 @@ namespace raytracer
         lightEmittance.reserve(lights.size());
         for (const auto& light : lights)
         {
-            lightEmittance.push_back(sampleEmitter(*light, wavelengths));
+            auto emittance = sampleEmitter(*light, wavelengths);
+            // a spot's gel lets its reflectance spectrum pass
+            if (light->isSpot() && light->spot->hasGel())
+            {
+                emittance = emittance * reflectanceFromRGB(light->spot->gel).data;
+            }
+            lightEmittance.push_back(emittance);
         }
         pointLights = PointLightLanes(lights, lightEmittance);
     }

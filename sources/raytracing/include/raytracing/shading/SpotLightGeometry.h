@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SpotGoboPlane.h"
 #include "SpotShape.h"
 
 #include <vectorization.h>
@@ -7,6 +8,8 @@
 namespace raytracer
 {
     using namespace vectorization;
+
+    class HDRImage;
 
     // The luminaire of a spot light (LightInfo::spot): a Lambertian emitter inside a closed black hull whose only
     // opening is the shutter, length in front of the emitter. The light's position is the shutter's center, the
@@ -60,8 +63,19 @@ namespace raytracer
         Float4 barnDoorHalfSize;
         Float barnDoorDistance;
 
+        // A colour gel in the shutter: its transmission per linear sRGB channel ((1, 1, 1) for none, w 0). The light's
+        // spectrum takes its reflectance spectrum (SpectralContext), the glowing opening's radiance its colour.
+        Float4 gel;
+
+        // A gobo: a transmission texture (the luminance of the image, opaque beyond it; none without an image) in the
+        // gate over the emitter or in the shutter's plane (goboPlane), spanning the bounding square of the plane's
+        // outline, turned by the angle whose cosine and sine goboTurn holds (x, y)
+        const HDRImage* gobo;
+        SpotGoboPlane goboPlane;
+        Float4 goboTurn;
+
         // A point emitter aimed down (-y), behind a disc shutter of radius 0.05 at the length 0.1, without honeycomb,
-        // tilt, lens or barn doors
+        // tilt, lens, barn doors, gel or gobo
         SpotLightGeometry();
 
         Float emitterArea() const noexcept;
@@ -75,8 +89,12 @@ namespace raytracer
         bool hasLens() const noexcept;
         bool hasBarnDoors() const noexcept;
 
+        // Whether a gel colours or a gobo shapes the light
+        bool hasGel() const noexcept;
+        bool hasGobo() const noexcept;
+
         // Whether a point emitter's light needs more than the point lights' lanes (PointLightLanes: a cone through a
-        // parallel shutter): a tilt, a lens or barn doors
+        // parallel shutter): a tilt, a lens, barn doors or a gobo
         bool extended() const noexcept;
 
         // The emitter's center relative to the shutter's (the light's position): length behind it along the axis
@@ -116,9 +134,20 @@ namespace raytracer
         // plane than the barn doors' opening, lies between the flaps
         bool betweenBarnDoors(const Float4& coordinates) const noexcept;
 
+        // The gobo's transmission at a point of its plane, at the coordinates along the plane's sides from its center
+        // (x, y: of frameCoordinates from the emitter's center for the gate, of shutterCoordinates from the shutter's
+        // for the shutter's plane); 1 without a gobo
+        Float goboTransmission(const Float4& coordinates) const noexcept;
+
+        // The gobo's transmission for the light along a ray from a point of the shutter's plane (relative to its center)
+        // in the unit direction into the hull, and along 8 such rays: where the ray crosses the gobo's plane, bent by the
+        // lens on its way to the gate; 0 for a ray that doesn't go into the hull, 1 without a gobo
+        Float goboAlong(const Float4& onShutter, const Float4& direction) const noexcept;
+        Float8 goboAlong(const Float3x8& onShutter, const Float3x8& directions) const noexcept;
+
         // The share of the emitter's radiance that a ray in the direction (of any length, into the shutter's opening)
-        // from its origin sees at a point of the opening (both relative to the shutter's center): the honeycomb's
-        // transmission back along the ray where the ray, bent by the lens and traced on into the hull, meets the
+        // from its origin sees at a point of the opening (both relative to the shutter's center): the honeycomb's and
+        // the gobo's transmission along the ray where the ray, bent by the lens and traced on into the hull, meets the
         // emitter; 0 where it meets the black hull, where barn doors block it, for a ray from behind the shutter's plane
         // and for a point emitter (no radiance to see). The opening glows by it: a spot's emitter object
         // (ObjectShader::setLightEmitter) is its opening, the same in every direction, times this.

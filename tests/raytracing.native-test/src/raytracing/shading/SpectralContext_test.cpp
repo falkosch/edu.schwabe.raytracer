@@ -88,5 +88,17 @@ namespace raytracer::test
                                    context.lightEmittance[i].data, L"light spectrum");
             }
         }
+
+        TEST_METHOD(aSpotsGelLetsItsReflectanceSpectrumPass)
+        {
+            std::vector<std::unique_ptr<LightInfo>> lights;
+            lights.push_back(std::make_unique<LightInfo>(LightInfo::d65(1.0f)));
+            lights.back()->spot = SpotLightGeometry{};
+            lights.back()->spot->gel = Float4{0.9f, 0.2f, 0.1f, 0.0f};
+            const SpectralContext context{437.0f, RGBS{}, lights};
+            const auto expected = sampleEmitter(*lights[0], context.wavelengths)
+                * context.reflectanceFromRGB(Float4{0.9f, 0.2f, 0.1f, 0.0f}).data;
+            assertSpectraEqual(expected.data, context.lightEmittance[0].data, L"filtered by the gel");
+        }
     };
 }

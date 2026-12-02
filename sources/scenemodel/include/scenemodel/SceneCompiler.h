@@ -91,6 +91,9 @@ namespace scenemodel
 
         std::unique_ptr<raytracer::SceneObject> createEmitter(const LightModel& light, raytracer::LightInfo& info);
 
+        // compileLight with what comes from the resources: a spot's gobo image
+        raytracer::LightInfo compiledLight(const LightModel& light) const;
+
         void setEmitterMaterial(raytracer::SceneObject& emitter, const LightModel& light) const;
 
         void setBackground(const BackgroundModel& background);

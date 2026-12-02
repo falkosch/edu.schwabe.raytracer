@@ -47,6 +47,7 @@ namespace scenemodel
 
         constexpr std::array SpotShapes{Named{SpotOutlineShape::Disc, "disc"}, Named{SpotOutlineShape::Rectangle, "rectangle"}};
 
+        constexpr std::array GoboPlanes{Named{GoboPlane::Gate, "gate"}, Named{GoboPlane::Shutter, "shutter"}};
         constexpr std::array SpotFilters{
             Named{SpotFilter::Passthrough, "passthrough"}, Named{SpotFilter::Honeycomb, "honeycomb"},
         };
@@ -697,6 +698,27 @@ namespace scenemodel
                 return outline;
             }
 
+            // A spot light's gobo: its image (required), its plane and its rotation
+            SpotGoboModel gobo(const json::value& value)
+            {
+                SpotGoboModel gobo;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return gobo;
+                }
+                keys(*found, {"texture", "plane", "rotation"});
+                if (!found->contains("texture"))
+                {
+                    fail("missing key 'texture'");
+                    return gobo;
+                }
+                field(*found, "texture", [&](const auto& v) { gobo.texture = string(v); });
+                field(*found, "plane", [&](const auto& v) { gobo.plane = enumeration(v, GoboPlanes); });
+                field(*found, "rotation", [&](const auto& v) { gobo.rotation = number(v); });
+                return gobo;
+            }
+
             // A spot light's barn doors: their opening's size and its distance in front of the shutter
             SpotBarnDoorsModel barnDoors(const json::value& value)
             {
@@ -787,7 +809,7 @@ namespace scenemodel
                     keys(
                         *found,
                         {"name", "description", "type", "position", "target", "roll", "emitter", "shutter", "length",
-                         "focus", "barnDoors", "tilt", "filter", "housing", "color", "brightness"}
+                         "focus", "barnDoors", "tilt", "filter", "gel", "gobo", "housing", "color", "brightness"}
                     );
                     break;
                 }
@@ -819,6 +841,8 @@ namespace scenemodel
                     }
                 });
                 field(*found, "filter", [&](const auto& v) { spotFilter(v, light.spot); });
+                field(*found, "gel", [&](const auto& v) { light.spot.gel = color(v); });
+                field(*found, "gobo", [&](const auto& v) { light.spot.gobo = gobo(v); });
                 field(*found, "housing", [&](const auto& v) { light.spot.housing = boolean(v); });
                 return light;
             }
@@ -1332,6 +1356,24 @@ namespace scenemodel
                 if (light.spot.filter != SpotFilter::Passthrough)
                 {
                     object["filter"] = spotFilter(light.spot);
+                }
+                if (light.spot.gel)
+                {
+                    object["gel"] = color(*light.spot.gel);
+                }
+                if (light.spot.gobo)
+                {
+                    json::object gobo;
+                    gobo["texture"] = text(light.spot.gobo->texture);
+                    if (light.spot.gobo->plane != GoboPlane::Gate)
+                    {
+                        gobo["plane"] = nameOf(GoboPlanes, light.spot.gobo->plane);
+                    }
+                    if (light.spot.gobo->rotation != Zero<Float>())
+                    {
+                        gobo["rotation"] = number(light.spot.gobo->rotation);
+                    }
+                    object["gobo"] = std::move(gobo);
                 }
                 if (light.spot.housing)
                 {

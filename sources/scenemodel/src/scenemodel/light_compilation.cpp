@@ -200,6 +200,20 @@ namespace scenemodel
         {
             spot.shutterTilt = validTilt(spot, light.spot.tilt);
         }
+        // the gel's transmission per channel; the gobo's plane and turn (its image comes from the scene's resources)
+        if (light.spot.gel)
+        {
+            spot.gel = clamp(convert<Float4>(toLinearSRGB(*light.spot.gel)), Zero<Float4>(), One<Float4>());
+        }
+        if (light.spot.gobo)
+        {
+            spot.goboPlane = light.spot.gobo->plane == GoboPlane::Gate ? raytracer::SpotGoboPlane::Gate
+                                                                       : raytracer::SpotGoboPlane::Shutter;
+            Float4 turnSines, turnCosines;
+            sincos(Float4(radians(light.spot.gobo->rotation)), turnSines, turnCosines);
+            spot.goboTurn = blend<false, true, false, false>(turnCosines, turnSines)
+                * Float4(One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
+        }
         return spot;
     }
 
@@ -231,13 +245,19 @@ namespace scenemodel
         return convert<Float3>(zeroW(angles) * Float4(Float{180.f} / Pi<Float>()));
     }
 
-    Float spotAxisBrightness(const LightModel& light)
+    Float spotAxisBrightness(const LightModel& light, const raytracer::HDRImage* gobo)
     {
         raytracer::LightInfo info;
         info.position = position(light.position);
         info.spot = compileSpot(light);
+        info.spot->gobo = light.spot.gobo ? gobo : nullptr;
         const auto& spot = *info.spot;
-        const auto brightness = std::max(light.brightness, Zero<Float>());
+        // the gel takes its share of the light's luminance (in linear sRGB)
+        const auto color = unitLuminanceColor(light.color);
+        const auto gelShare = luminance(color) > Zero<Float>()
+                                  ? luminance(color * convert<Float3>(spot.gel)) / luminance(color)
+                                  : One<Float>();
+        const auto brightness = std::max(light.brightness, Zero<Float>()) * gelShare;
         // a point emitter's intensity falls off over its distance, 1 + length (through a lens as its spread there
         // has it), on a surface facing it
         if (spot.pointEmitter())
@@ -256,8 +276,9 @@ namespace scenemodel
             return Zero<Float>();
         }
         auto transmission = One<Float>();
-        if (spot.honeycombSlope > Zero<Float>())
+        if (spot.honeycombSlope > Zero<Float>() || spot.hasGobo())
         {
+            const auto fromShutter = Float3x8(convert<Float3>(point - info.position));
             auto weighed = Zero<Float>();
             auto weights = Zero<Float>();
             const auto offset = raytracer::sequenceOffset2D(Zero<UInt_32>());
@@ -271,7 +292,9 @@ namespace scenemodel
                 const auto pointWeights =
                     -dot(directions, convert<Float3>(patch.normal)) * dot(directions, convert<Float3>(-spot.axis))
                     / distancesSquared;
-                weighed += horizontalSum(pointWeights * spot.transmission(-directions));
+                weighed += horizontalSum(
+                    pointWeights * spot.transmission(-directions) * spot.goboAlong(toPoints + fromShutter, directions)
+                );
                 weights += horizontalSum(pointWeights);
             }
             transmission = weights > Zero<Float>() ? weighed / weights : Zero<Float>();
@@ -351,7 +374,11 @@ namespace scenemodel
             }
         case LightType::Box: return color * Float4(emittedLuminance(light));
         case LightType::Spot:
-            return compileSpot(light).pointEmitter() ? Zero<Float4>() : color * Float4(emittedLuminance(light));
+            {
+                // the opening shows the gel's colour
+                const auto spot = compileSpot(light);
+                return spot.pointEmitter() ? Zero<Float4>() : color * spot.gel * Float4(emittedLuminance(light));
+            }
         default: return Zero<Float4>();
         }
     }

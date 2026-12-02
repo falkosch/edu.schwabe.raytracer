@@ -1,7 +1,7 @@
 {
   "$schema": "scene.schema.json",
   "name": "Spot Optics",
-  "description": "Spot lights with lenses, barn doors and a tilted shutter: profile spots projecting their gate (the emitter's outline) on the wall, sharp at the focus and soft beside it, a beam cut by barn doors, a tilted shutter's lopsided pool and a point emitter in a lens's focus lighting a parallel beam",
+  "description": "Spot lights with lenses, barn doors, a tilted shutter, gobos and gels: profile spots projecting their gate (the emitter's outline) on the wall, sharp at the focus and soft beside it, a beam cut by barn doors, gobos in the gate and in the shutter's plane through coloured gels, a tilted shutter's lopsided pool and a point emitter in a lens's focus lighting a parallel beam",
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
   "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
   "lights": [
@@ -61,6 +61,52 @@
       "housing": true,
       "color": {"blackbody": 3200},
       "brightness": 1.2
+    },
+    {
+      "name": "window gobo",
+      "description": "A window gobo in the gate of a profile spot, projected sharp on the wall",
+      "type": "spot",
+      "position": [-0.7, 0.9, 0.2],
+      "target": [-0.7, -0.5, -1.5],
+      "emitter": {"shape": "disc", "radius": 0.008},
+      "shutter": {"shape": "disc", "radius": 0.02},
+      "length": 0.05,
+      "focus": 2.2,
+      "gobo": {"texture": "window", "rotation": 10},
+      "housing": true,
+      "color": {"blackbody": 3200},
+      "brightness": 0.4
+    },
+    {
+      "name": "green breakup",
+      "description": "A breakup gobo in the shutter's plane of a point emitter: a sharp dappled shadow, through a green gel",
+      "type": "spot",
+      "position": [0.0, 0.9, 0.2],
+      "target": [0.0, -0.5, -1.5],
+      "emitter": {"shape": "disc", "radius": 0},
+      "shutter": {"shape": "disc", "radius": 0.012},
+      "length": 0.05,
+      "gobo": {"texture": "breakup", "plane": "shutter"},
+      "gel": {"linear-srgb": [0.1, 0.9, 0.2]},
+      "housing": true,
+      "color": {"blackbody": 3200},
+      "brightness": 1.2
+    },
+    {
+      "name": "red dots",
+      "description": "A dots gobo in the gate of a profile spot slightly out of focus, through a red gel",
+      "type": "spot",
+      "position": [0.7, 0.9, 0.2],
+      "target": [0.7, -0.5, -1.5],
+      "emitter": {"shape": "rectangle", "size": [0.016, 0.016]},
+      "shutter": {"shape": "disc", "radius": 0.02},
+      "length": 0.05,
+      "focus": 1.6,
+      "gobo": {"texture": "dots"},
+      "gel": {"linear-srgb": [0.9, 0.08, 0.05]},
+      "housing": true,
+      "color": {"blackbody": 3200},
+      "brightness": 0.6
     },
     {
       "name": "tilted shutter",

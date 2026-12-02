@@ -99,7 +99,7 @@ reflectance for highlights and reflections, multiple scattering compensation (Tu
 the specular lobe above it, Beer-Lambert absorption, point, sphere and box lights (soft shadows; box lights by their
 exact form factor; their highlights on rough surfaces by multiple importance sampling of shadow and glossy rays),
 spot lights (an emitter behind a shutter in a black hull, the beam's soft edge from their sizes, a honeycomb, a lens,
-barn doors, a tilted shutter; their opening glowing by the direction, their housing optional),
+barn doors, a tilted shutter, a colour gel, a gobo; their opening glowing by the direction, their housing optional),
 shadows through transmissive objects, one bounce of diffuse interreflection (cosine-weighted rays in place of the
 ambient light, or interpolated from an irradiance cache), many-light sampling at the hits of diffuse rays, adaptive
 sampling of noisy pixels, an edge-avoiding a-trous denoiser guided by normals, depths and albedos. View transform:
@@ -303,7 +303,8 @@ an output format) don't need it. A backlog item may ask for more (e.g. `.backlog
 
 ## Data
 
-Mesh and texture data must be unpacked from `data/data.zip` into the `data/` folder before running. The UI executable
+Mesh and texture data must be unpacked from `data/data.zip` into the `data/` folder before running. The spot lights'
+gobos (`data/gobos/*.ppm`, small generated images) are in the repository. The UI executable
 must be run from or with access to the `data/` directory.
 
 ## Naming Conventions

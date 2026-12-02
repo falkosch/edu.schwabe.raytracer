@@ -47,7 +47,8 @@ MessageLoopBasedUI (abstract, Windows message loop)
   image), then the lights and objects, each a node whose children are its properties: a light's name, notes, type,
   position or direction (and a directional light's anchor), a spot's target, emitter, shutter, roll, length, beam and
   field angles (editable where both outlines have one shape: they set the sizes at the length; with a lens shown for
-  the far field), lens and focus, barn doors (opening, distance), tilt (without a lens), filter, housing and
+  the far field), lens and focus, barn doors (opening, distance), tilt (without a lens), filter, gel and its colour,
+  gobo (an image of `data/gobos`, its plane and rotation), housing and
   its on-axis brightness, colour, brightness, radius, size, rotation, glowing faces; an object's name, notes, form (the
   mesh files of `data/meshes`, faces and bounds from `SceneCompiler::objectInfos`), placement, material (type,
   parameters, channel overrides down to the factors of products, with the images of `data/textures`) and texture
@@ -125,7 +126,9 @@ any scene as one).
   light (0.02) isn't tuned to Ward's fixed point
 - `spot-optics` (`scenes/spot-optics.json`) -- spots with lenses, barn doors and a tilted shutter: profile spots
   projecting their gates (disc and rolled rectangle) sharp on the wall and one out of focus, a beam cut to a band by
-  barn doors, a tilted shutter's pool and a point emitter in a lens's focus lighting a parallel beam on the floor
+  barn doors, gobos (a window in a profile spot's gate, a breakup in a point emitter's shutter through a green gel,
+  dots slightly out of focus through a red gel), a tilted shutter's pool and a point emitter in a lens's focus
+  lighting a parallel beam on the floor
 
 Opening a scene (the dropdown, `--scene`, the explorer's Open and Reload) moves the view to its camera
 (`scenemodel::CameraModel`; the field of view comes with it), R and the Config panel's Reset Camera move it back; scenes

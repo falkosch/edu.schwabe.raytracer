@@ -35,6 +35,7 @@ namespace raytracerui
         constexpr std::array<Option<SpotOutlineShape>, 2> SpotShapes{
             {{SpotOutlineShape::Disc, "Disc"}, {SpotOutlineShape::Rectangle, "Rectangle"}}
         };
+        constexpr std::array<Option<GoboPlane>, 2> GoboPlanes{{{GoboPlane::Gate, "Gate"}, {GoboPlane::Shutter, "Shutter"}}};
         constexpr std::array<Option<SpotFilter>, 2> SpotFilters{
             {{SpotFilter::Passthrough, "Passthrough"}, {SpotFilter::Honeycomb, "Honeycomb"}}
         };
@@ -683,8 +684,47 @@ namespace raytracerui
             return changed;
         }
 
+        // A spot's gel and gobo
+        bool spotFilterRows(SpotModel& spot, const std::vector<std::string>& gobos)
+        {
+            auto gel = spot.gel.has_value();
+            auto changed = false;
+            if (row("Gel", "A colour gel in the shutter: its colour is what it lets pass of each channel (its "
+                           "luminance counts: it takes light away)",
+                    [&] { return ImGui::Checkbox("##value", &gel); }))
+            {
+                spot.gel = gel ? std::optional<Color>(Color::linearSRGB(1.f, 0.3f, 0.05f)) : std::nullopt;
+                changed = true;
+            }
+            if (spot.gel)
+            {
+                changed |= colorRows("Gel colour", *spot.gel, false);
+            }
+            auto gobo = spot.gobo.has_value();
+            if (row("Gobo", "A transmission texture (an image of data/gobos, its luminance) in the gate or the "
+                            "shutter's plane, spanning that outline's bounding square",
+                    [&] { return ImGui::Checkbox("##value", &gobo); }))
+            {
+                spot.gobo = gobo ? std::optional<SpotGoboModel>(
+                                       SpotGoboModel{gobos.empty() ? std::string{} : gobos.front(), GoboPlane::Gate, 0.f}
+                                   )
+                                 : std::nullopt;
+                changed = true;
+            }
+            if (spot.gobo)
+            {
+                changed |= fileRow("Gobo image", spot.gobo->texture, gobos);
+                changed |= choiceRow("Gobo plane", spot.gobo->plane, GoboPlanes,
+                                     "In the gate over the emitter (a lens projects it sharp) or in the shutter's plane "
+                                     "(a point emitter casts it as a sharp shadow)");
+                changed |= dragRow("Gobo rotation", spot.gobo->rotation, 0.5f, -360.f, 360.f, "%.1f deg",
+                                   "About the spot's axis");
+            }
+            return changed;
+        }
+
         // A spot light's target, roll and luminaire
-        bool spotRows(LightModel& light)
+        bool spotRows(LightModel& light, const std::vector<std::string>& gobos)
         {
             auto changed = dragRow("Target", light.target, 0.01f, -FLT_MAX, FLT_MAX, "%.3f",
                                    "The point it aims at: it stays where it is when the light moves");
@@ -710,12 +750,13 @@ namespace raytracerui
                 changed |= dragRow("Cut-off angle", spot.cutoffAngle, 0.1f, 0.1f, 89.9f, "%.1f deg",
                                    "From the axis: the honeycomb's cells let no light pass beyond it");
             }
+            changed |= spotFilterRows(spot, gobos);
             changed |= row("Housing",
                            "Whether its black housing shows (from the emitter's outline to the shutter's, seen by the "
                            "camera and in mirrors, casting shadows of other lights) or only its glowing opening",
                            [&] { return ImGui::Checkbox("##value", &spot.housing); });
-            noteRow(std::format("On its axis at the distance 1 from the shutter it lights a white surface to {:.4g}",
-                                spotAxisBrightness(light)));
+            noteRow(std::format("On its axis at the distance 1 from the shutter it lights a white surface to {:.4g}{}",
+                                spotAxisBrightness(light), spot.gobo ? " (without the gobo)" : ""));
             return changed;
         }
 
@@ -784,6 +825,7 @@ namespace raytracerui
         listed = true;
         meshes = listDirectory("meshes", ".off");
         textures = listDirectory("textures", ".ppm");
+        gobos = listDirectory("gobos", ".ppm");
     }
 
     SceneExplorer::Changes SceneExplorer::draw(SceneSession& session, bool& open, const View& view)
@@ -1126,7 +1168,7 @@ namespace raytracerui
         return changed;
     }
 
-    bool SceneExplorer::drawLight(SceneSession& session, const ASizeT index)
+    bool SceneExplorer::drawLight(SceneSession& session, const ASizeT index) const
     {
         auto& light = session.edit().lights[index];
         auto changed = nameRow(light.name, "Enter renames the light");
@@ -1195,7 +1237,7 @@ namespace raytracerui
         }
         if (light.type == LightType::Spot)
         {
-            changed |= spotRows(light);
+            changed |= spotRows(light, gobos);
         }
 
         changed |= colorRows("Colour", light.color, true);

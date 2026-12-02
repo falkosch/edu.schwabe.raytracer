@@ -42,9 +42,10 @@ namespace raytracerui
     private:
         HWND owner;
 
-        // The files of data/meshes and data/textures, without their extension, listed when first drawn
+        // The files of data/meshes, data/textures and data/gobos, without their extension, listed when first drawn
         std::vector<std::string> meshes;
         std::vector<std::string> textures;
+        std::vector<std::string> gobos;
         bool listed{};
 
         // The selection the tree shows: one made elsewhere (added, duplicated, deleted) opens its node, scrolled to
@@ -64,7 +65,7 @@ namespace raytracerui
             bool reveal
         );
 
-        static bool drawLight(SceneSession& session, ASizeT index);
+        bool drawLight(SceneSession& session, ASizeT index) const;
         bool drawObject(SceneSession& session, ASizeT index) const;
         bool drawMaterial(scenemodel::MaterialModel& material) const;
 

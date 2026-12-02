@@ -1,5 +1,7 @@
 #include "scenemodel_tests.h"
 
+#include <filesystem>
+
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
 
 namespace scenemodel::test
@@ -471,6 +473,28 @@ namespace scenemodel::test
                     Assert::IsTrue(info.boundsMin[1] < 1.97f, L"tilted down", LINE_INFO());
                 }
             }
+        }
+
+        TEST_METHOD(spotGobosComeFromTheDataDirectory)
+        {
+            // data/gobos next to data/scenes, read from the working directory as the app has it
+            const auto previous = std::filesystem::current_path();
+            std::filesystem::current_path(std::filesystem::path{SCENES_DIRECTORY}.parent_path());
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            model.lights.push_back(spotLight());
+            model.lights.back().spot.gobo = SpotGoboModel{"window", GoboPlane::Gate, 0.f};
+            model.lights.push_back(spotLight());
+            model.lights.back().name = "missing";
+            model.lights.back().spot.gobo = SpotGoboModel{"no such gobo", GoboPlane::Gate, 0.f};
+            compiler.apply(model);
+            std::filesystem::current_path(previous);
+            const auto& lights = scene.getLights();
+            Assert::IsTrue(lights.at(0)->spot->gobo != nullptr, L"the window", LINE_INFO());
+            Assert::IsTrue(lights.at(0)->spot->gobo == resources.getGobo("window"), L"loaded once", LINE_INFO());
+            Assert::IsTrue(lights.at(1)->spot->gobo == nullptr, L"none where it doesn't load", LINE_INFO());
         }
 
         TEST_METHOD(spotEmittersFollowTheirLuminaire)

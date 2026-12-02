@@ -34,8 +34,9 @@ namespace scenemodel
     Float3 spotRotation(const raytracer::SpotLightGeometry& spot);
 
     // How bright a spot light lights a white surface facing it on its axis at the distance 1 from the shutter, in the
-    // units of its brightness: the part of the emitter seen through the shutter there and the honeycomb's transmission
-    Float spotAxisBrightness(const LightModel& light);
+    // units of its brightness: the part of the emitter seen through the shutter there, the honeycomb's transmission,
+    // the gel's share of the luminance and the gobo's transmission (where its image is given; none without)
+    Float spotAxisBrightness(const LightModel& light, const raytracer::HDRImage* gobo = nullptr);
 
     // The raytracer's light: placement and emittance; spectral colours keep their spectrum (EmitterKind), the others
     // emit linear sRGB

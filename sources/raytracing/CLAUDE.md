@@ -225,8 +225,11 @@ Traversers (template on intersection type):
       black hull whose only opening is the shutter, a disc or a rectangle `length` in front of it, coaxial and
       parallel unless tilted (`shutterTilt`, the shutter's own frame); the light's position is the shutter's center;
       optionally a honeycomb in the shutter, `honeycombSlope`, averaged over its cells, a thin lens filling it
-      (`lensPower`: the emitter's outline projects sharp at its focus) and barn doors in front of it (a rectangular
-      opening, the flaps from the shutter's bounding rectangle)) to the part of the opening through which the hit
+      (`lensPower`: the emitter's outline projects sharp at its focus), barn doors in front of it (a rectangular
+      opening, the flaps from the shutter's bounding rectangle), a colour gel (`gel`: the `SpectralContext`'s light
+      spectrum times its reflectance spectrum) and a gobo (`gobo`, an image of `Resources::getGobo`: its luminance a
+      transmission in the gate over the emitter or in the shutter's plane, `goboPlane`, the samples carrying it like the
+      honeycomb's, `goboAlong` in lanes)) to the part of the opening through which the hit
       sees the emitter (`SpotLightPatch`, a polygon in the shutter's plane: the emitter seen from the hit, or through
       the lens from its image, projects onto the shutter's plane scaled and shifted, so the part is a 2D intersection,
       rectangles exactly, discs as polygons of 32 edges and their area, two discs' lens from its arcs; a tilted

@@ -254,6 +254,32 @@ namespace scenemodel::test
             }
         }
 
+        TEST_METHOD(spotGelAndGoboCompile)
+        {
+            auto model = light(LightType::Spot);
+            model.spot.emitter.radius = 0.01f;
+            Assert::IsFalse(compileSpot(model).hasGel(), L"no gel", LINE_INFO());
+            model.spot.gel = Color::linearSRGB(1.5f, 0.5f, 0.f);
+            const auto gel = compileSpot(model).gel;
+            Assert::AreEqual(1.f, x(gel), L"at most 1", LINE_INFO());
+            Assert::AreEqual(0.5f, y(gel), 1e-6f, L"green", LINE_INFO());
+            // the opening's colour and the on-axis readout take it
+            const auto plain = emitterRadiance(light(LightType::Spot));
+            Assert::IsTrue(z(emitterRadiance(model)) == 0.f && z(plain) > 0.f, L"no blue", LINE_INFO());
+            model.spot.gel.reset();
+            const auto unfiltered = spotAxisBrightness(model);
+            model.spot.gel = Color::linearSRGB(0.5f, 0.5f, 0.5f);
+            Assert::AreEqual(0.5f * unfiltered, spotAxisBrightness(model), 1e-3f * unfiltered, L"half the light",
+                             LINE_INFO());
+
+            model.spot.gobo = SpotGoboModel{"window", GoboPlane::Shutter, 90.f};
+            const auto spot = compileSpot(model);
+            Assert::IsTrue(spot.goboPlane == raytracer::SpotGoboPlane::Shutter, L"its plane", LINE_INFO());
+            Assert::AreEqual(0.f, x(spot.goboTurn), 1e-6f, L"turned: cos 90", LINE_INFO());
+            Assert::AreEqual(1.f, y(spot.goboTurn), 1e-6f, L"sin 90", LINE_INFO());
+            Assert::IsFalse(spot.hasGobo(), L"its image comes from the resources", LINE_INFO());
+        }
+
         TEST_METHOD(honeycombSlopeIsTheCotangentOfItsCutoff)
         {
             auto model = light(LightType::Spot);

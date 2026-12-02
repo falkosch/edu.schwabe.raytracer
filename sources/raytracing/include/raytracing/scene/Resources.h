@@ -50,10 +50,14 @@ namespace raytracer
 
         HDRImage* getLinearPPM(const std::string& identifier);
 
+        // The gobo image gobos/<identifier>.ppm (a spot's transmission texture), loaded once, decoded from sRGB; nullptr
+        // where the file doesn't load
+        HDRImage* getGobo(const std::string& identifier);
+
     private:
         std::function<std::unique_ptr<const KDTreeBalancer>()> meshTreeBalancer;
 
-        HDRImage* loadPPM(const std::string& identifier, const std::string& cacheKey, bool srgbColorConversion);
+        HDRImage* loadPPM(const std::string& file, const std::string& cacheKey, bool srgbColorConversion);
 
     protected:
         std::vector<std::string, AlignedAllocator<std::string>> revertedNormalsCheckList;
