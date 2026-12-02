@@ -5,6 +5,7 @@
 #include "raytracing/shading/SpotLightGeometry.h"
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <numbers>
@@ -494,6 +495,106 @@ namespace raytracer
             return count;
         }
 
+        // The walls of a rectangle's hull (mirrored, SpotLightGeometry::mirrorImages), and the index for none
+        constexpr ASizeT Walls = 4;
+
+        // The images a patch makes room for at once: their storage stays below the size the heap serves from its
+        // low-fragmentation buckets (16 KB), which threads don't contend for
+        constexpr ASizeT ImagesReserved = 8;
+
+        // How far behind the shutter's plane a mirrored corner must lie to count, per the luminaire's size: the parts in
+        // front of it are out of reach of rays that passed it
+        constexpr Float BehindShutter = 1e-6f;
+
+        // A convex polygon of up to 8 corners in the spot's frame (relative to the shutter's center, w 1) seen from the
+        // point (inShutter, in front of the plane) on the shutter's plane: its part behind the plane (z below 0), each
+        // corner where the line from the point to it crosses the plane, counterclockwise; its corners' count
+        ASizeT projectFromPoint(
+            const Float4* corners, const ASizeT count, const Float4& inShutter, const Float limit,
+            Float (&u)[SpotLightPatch::MaxVertices], Float (&v)[SpotLightPatch::MaxVertices]
+        ) noexcept
+        {
+            // Sutherland-Hodgman against z <= -limit, corner by corner
+            Float4 behind[2 * Lanes];
+            auto kept = Zero<ASizeT>();
+            for (auto index = Zero<ASizeT>(); index < count; ++index)
+            {
+                const auto& from = corners[(index + count - 1) % count];
+                const auto& to = corners[index];
+                const auto fromInside = z(from) <= -limit;
+                const auto toInside = z(to) <= -limit;
+                if (fromInside != toInside)
+                {
+                    const auto share = (-limit - z(from)) / (z(to) - z(from));
+                    behind[kept++] = multiplyAdd(to - from, Float4(share), from);
+                }
+                if (toInside)
+                {
+                    behind[kept++] = to;
+                }
+            }
+            if (kept < 3)
+            {
+                return Zero<ASizeT>();
+            }
+            // from the point (u, v, h) onto the plane: p + (corner - p) h / (h - z)
+            const auto heights = zzzz(inShutter);
+            for (auto index = Zero<ASizeT>(); index < kept; ++index)
+            {
+                const auto& corner = behind[index];
+                const auto crossing = multiplyAdd(corner - inShutter, heights / (heights - zzzz(corner)), inShutter);
+                u[index] = x(crossing);
+                v[index] = y(crossing);
+            }
+            // counterclockwise: a positive signed area
+            auto doubleArea = Zero<Float>();
+            for (auto index = Zero<ASizeT>(); index < kept; ++index)
+            {
+                const auto next = (index + 1) % kept;
+                doubleArea += u[index] * v[next] - u[next] * v[index];
+            }
+            if (doubleArea < Zero<Float>())
+            {
+                std::reverse(u, u + kept);
+                std::reverse(v, v + kept);
+            }
+            for (auto index = kept; index < laneCount(kept); ++index)
+            {
+                u[index] = Zero<Float>();
+                v[index] = Zero<Float>();
+            }
+            return kept;
+        }
+
+        // The convex polygon u, v clipped by the counterclockwise convex polygon by: on the left of each of its edges
+        ASizeT clipByPolygon(
+            Float (&u)[SpotLightPatch::MaxVertices], Float (&v)[SpotLightPatch::MaxVertices], ASizeT count,
+            const Float (&byU)[SpotLightPatch::MaxVertices], const Float (&byV)[SpotLightPatch::MaxVertices],
+            const ASizeT byCount
+        ) noexcept
+        {
+            for (auto edge = Zero<ASizeT>(); edge < byCount && count >= 3; ++edge)
+            {
+                const auto next = (edge + 1) % byCount;
+                const auto alongU = byU[next] - byU[edge];
+                const auto alongV = byV[next] - byV[edge];
+                count = clip(u, v, count, -alongV, alongU, alongV * byU[edge] - alongU * byV[edge]);
+            }
+            return count < 3 ? Zero<ASizeT>() : count;
+        }
+
+        // The reflection across the plane n . x = c (n a unit normal, w 0) as rows acting on points with w 1: x - 2 (n . x
+        // - c) n, each row the unit row less 2 n_i (n, -c)
+        MFloat4x4 reflection(const Float4& normal, const Float offset) noexcept
+        {
+            const auto plane = blend<false, false, false, true>(normal, Float4(-offset));
+            const auto twice = normal * Two<Float4>();
+            return MFloat4x4(
+                OneX<Float4>() - xxxx(twice) * plane, OneY<Float4>() - yyyy(twice) * plane,
+                OneZ<Float4>() - zzzz(twice) * plane, OneW<Float4>()
+            );
+        }
+
         // A polygon's edges 8 at a time: each corner and the way to the next one, zeros past its corners
         struct EdgeLanes
         {
@@ -521,7 +622,8 @@ namespace raytracer
 
     SpotLightPatch::SpotLightPatch(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept
         : u(), v(), vertexCount(), origin(), anchor(), tangentU(), tangentV(), normal(), height(), area(),
-          projectedSolidAngle(), centroid(), triangleStarts(), triangleAreas(), triangleCount()
+          projectedSolidAngle(), centroid(), bounces(), images(), totalArea(), triangleStarts(), triangleAreas(),
+          triangleCount()
     {
         assert(light.isSpot());
         const auto& spot = *light.spot;
@@ -560,6 +662,64 @@ namespace raytracer
             vertexCount = clip(u, v, vertexCount, Zero<Float>(), NegativeOne<Float>(), y(half) + y(center));
         }
 
+        measure(pointNormal);
+
+        // a mirrored hull with flat walls: its images behind the opening (with the barn doors' opening seen from the
+        // point), the mirror starting as the identity
+        totalArea = area;
+        if (spot.mirrorImages())
+        {
+            alignas(YMM_ALIGNMENT) Float windowU[MaxVertices];
+            alignas(YMM_ALIGNMENT) Float windowV[MaxVertices];
+            auto windowCount = rectanglePolygon(
+                -x(spot.shutterHalfSize), -y(spot.shutterHalfSize), x(spot.shutterHalfSize), y(spot.shutterHalfSize),
+                windowU, windowV
+            );
+            if (spot.hasBarnDoors() && height > spot.barnDoorDistance)
+            {
+                const auto scale = height / (height - spot.barnDoorDistance);
+                const auto center = inShutter * Float4(One<Float>() - scale);
+                const auto half = spot.barnDoorHalfSize * Float4(scale);
+                windowCount = clip(windowU, windowV, windowCount, One<Float>(), Zero<Float>(), x(half) - x(center));
+                windowCount = clip(windowU, windowV, windowCount, NegativeOne<Float>(), Zero<Float>(), x(half) + x(center));
+                windowCount = clip(windowU, windowV, windowCount, Zero<Float>(), One<Float>(), y(half) - y(center));
+                windowCount = clip(windowU, windowV, windowCount, Zero<Float>(), NegativeOne<Float>(), y(half) + y(center));
+            }
+            if (windowCount >= 3)
+            {
+                images.reserve(ImagesReserved);
+                addImages(spot, inShutter, windowU, windowV, windowCount, pointNormal);
+            }
+            for (const auto& image : images)
+            {
+                totalArea += image.area;
+            }
+        }
+    }
+
+    SpotLightPatch::SpotLightPatch(
+        const SpotLightPatch& parent, const Float (&partU)[MaxVertices], const Float (&partV)[MaxVertices],
+        const ASizeT count, const ASizeT partBounces, const Float4& pointNormal
+    ) noexcept
+        : vertexCount(count), origin(parent.origin), anchor(parent.anchor), tangentU(parent.tangentU),
+          tangentV(parent.tangentV), normal(parent.normal), height(parent.height), area(), projectedSolidAngle(),
+          centroid(), bounces(partBounces), images(), totalArea(), triangleCount()
+    {
+        // around the parent's anchor, 8 corners at a time (the corners' and triangles' lanes are written before they
+        // are read: no need to clear them)
+        const auto anchorU = Float8(x(anchor));
+        const auto anchorV = Float8(y(anchor));
+        for (auto first = Zero<ASizeT>(); first < laneCount(count); first += Lanes)
+        {
+            store(Float8(partU + first) - anchorU, u + first);
+            store(Float8(partV + first) - anchorV, v + first);
+        }
+        measure(pointNormal);
+        totalArea = area;
+    }
+
+    void SpotLightPatch::measure(const Float4& pointNormal) noexcept
+    {
         // above the point's horizon: the heights over it along the polygon's plane, from the tangents and the origin
         const auto horizon = MFloat4x4(tangentU, tangentV, origin, Zero<Float4>()) * zeroW(pointNormal);
         vertexCount = clip(u, v, vertexCount, x(horizon), y(horizon), z(horizon));
@@ -684,12 +844,195 @@ namespace raytracer
         projectedSolidAngle = Half<Float>() * vectorization::abs(horizontalSum(edgeSum));
     }
 
+    void SpotLightPatch::addImages(
+        const SpotLightGeometry& spot, const Float4& inShutter, const Float (&windowU)[MaxVertices],
+        const Float (&windowV)[MaxVertices], const ASizeT windowCount, const Float4& pointNormal
+    )
+    {
+        // the hull between the rectangles in the spot's frame (relative to the shutter's center, w 1): its walls +u, -u,
+        // +v, -v, each from the emitter's edge to the shutter's, and the emitter
+        const auto e = spot.emitterHalfSize;
+        const auto a = spot.shutterHalfSize;
+        const auto depthBack = -spot.length;
+        const auto corner = [](const Float cornerU, const Float cornerV, const Float cornerZ)
+        {
+            return Float4(cornerU, cornerV, cornerZ, One<Float>());
+        };
+        const std::array<std::array<Float4, 4>, Walls> walls{{
+            {corner(x(e), -y(e), depthBack), corner(x(e), y(e), depthBack), corner(x(a), y(a), Zero<Float>()),
+             corner(x(a), -y(a), Zero<Float>())},
+            {corner(-x(e), y(e), depthBack), corner(-x(e), -y(e), depthBack), corner(-x(a), -y(a), Zero<Float>()),
+             corner(-x(a), y(a), Zero<Float>())},
+            {corner(x(e), y(e), depthBack), corner(-x(e), y(e), depthBack), corner(-x(a), y(a), Zero<Float>()),
+             corner(x(a), y(a), Zero<Float>())},
+            {corner(-x(e), -y(e), depthBack), corner(x(e), -y(e), depthBack), corner(x(a), -y(a), Zero<Float>()),
+             corner(-x(a), -y(a), Zero<Float>())},
+        }};
+        const std::array emitter{
+            corner(-x(e), -y(e), depthBack), corner(x(e), -y(e), depthBack), corner(x(e), y(e), depthBack),
+            corner(-x(e), y(e), depthBack)
+        };
+        const auto limit =
+            BehindShutter * (spot.length + max(a * Float4(One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>())));
+        // each wall's reflection (n . x = c, n outward)
+        const auto inside = Float4(Zero<Float>(), Zero<Float>(), Half<Float>() * depthBack, One<Float>());
+        std::array<MFloat4x4, Walls> reflections;
+        for (auto wall = Zero<ASizeT>(); wall < Walls; ++wall)
+        {
+            const auto& w = walls[wall];
+            const auto wallNormal = normalize3(cross3(w[1] - w[0], w[2] - w[0]));
+            const auto outward = select(dot3(wallNormal, inside - w[0]) > Zero<Float>(), -wallNormal, wallNormal);
+            reflections[wall] = reflection(zeroW(outward), dot3(outward, w[0]));
+        }
+
+        // the windows of one bounce count: the part of the opening that sees the hull's last wall, the mirror the walls
+        // so far make
+        struct Window
+        {
+            alignas(YMM_ALIGNMENT) Float u[MaxVertices];
+            alignas(YMM_ALIGNMENT) Float v[MaxVertices];
+            ASizeT count;
+            MFloat4x4 mirror;
+            ASizeT lastWall;
+        };
+        std::vector<Window> windows(1);
+        windows.reserve(Walls);
+        std::copy_n(windowU, MaxVertices, windows[0].u);
+        std::copy_n(windowV, MaxVertices, windows[0].v);
+        windows[0].count = windowCount;
+        windows[0].mirror = Identity<MFloat4x4>();
+        windows[0].lastWall = Walls;
+        std::vector<Window> next;
+        next.reserve(Walls * (Walls - One<ASizeT>()));
+        for (auto depth = Zero<ASizeT>(); depth < MaxHullBounces && !windows.empty(); ++depth)
+        {
+            next.clear();
+            for (const auto& window : windows)
+            {
+                for (auto wall = Zero<ASizeT>(); wall < Walls && images.size() < MaxImages; ++wall)
+                {
+                    if (wall == window.lastWall)
+                    {
+                        continue;
+                    }
+                    // the wall where the mirror puts it, seen from the point: the window's part that meets it
+                    std::array<Float4, 4> mirrored;
+                    for (auto index = Zero<ASizeT>(); index < 4; ++index)
+                    {
+                        mirrored[index] = window.mirror * walls[wall][index];
+                    }
+                    alignas(YMM_ALIGNMENT) Float wallU[MaxVertices];
+                    alignas(YMM_ALIGNMENT) Float wallV[MaxVertices];
+                    const auto wallCount = projectFromPoint(mirrored.data(), 4, inShutter, limit, wallU, wallV);
+                    if (wallCount < 3)
+                    {
+                        continue;
+                    }
+                    Window through;
+                    std::copy_n(window.u, MaxVertices, through.u);
+                    std::copy_n(window.v, MaxVertices, through.v);
+                    through.count = clipByPolygon(through.u, through.v, window.count, wallU, wallV, wallCount);
+                    if (through.count < 3)
+                    {
+                        continue;
+                    }
+                    through.mirror = window.mirror * reflections[wall];
+                    through.lastWall = wall;
+
+                    // the emitter mirrored across the walls so far, seen through the wall
+                    std::array<Float4, 4> image;
+                    for (auto index = Zero<ASizeT>(); index < 4; ++index)
+                    {
+                        image[index] = through.mirror * emitter[index];
+                    }
+                    alignas(YMM_ALIGNMENT) Float imageU[MaxVertices];
+                    alignas(YMM_ALIGNMENT) Float imageV[MaxVertices];
+                    const auto imageCount = projectFromPoint(image.data(), 4, inShutter, limit, imageU, imageV);
+                    if (imageCount >= 3)
+                    {
+                        alignas(YMM_ALIGNMENT) Float partU[MaxVertices];
+                        alignas(YMM_ALIGNMENT) Float partV[MaxVertices];
+                        std::copy_n(through.u, MaxVertices, partU);
+                        std::copy_n(through.v, MaxVertices, partV);
+                        const auto partCount = clipByPolygon(partU, partV, through.count, imageU, imageV, imageCount);
+                        if (partCount >= 3)
+                        {
+                            SpotLightPatch part(*this, partU, partV, partCount, depth + One<ASizeT>(), pointNormal);
+                            if (part.area > Zero<Float>())
+                            {
+                                images.push_back(std::move(part));
+                            }
+                        }
+                    }
+                    // the windows for more bounces, while there are more
+                    if (depth + One<ASizeT>() < MaxHullBounces)
+                    {
+                        next.push_back(through);
+                    }
+                }
+            }
+            std::swap(windows, next);
+        }
+    }
+
+    Float3x8 SpotLightPatch::samplePoints(const Float8& xiX, const Float8& xiY) const noexcept
+    {
+        Float8 sampleBounces;
+        return samplePoints(xiX, xiY, sampleBounces);
+    }
+
+    Float3x8 SpotLightPatch::samplePoints(const Float8& xiX, const Float8& xiY, Float8& sampleBounces) const noexcept
+    {
+        sampleBounces = Float8(static_cast<Float>(bounces));
+        if (images.empty())
+        {
+            return sampleOwn(xiX, xiY);
+        }
+        // each lane's part by its share of the total area (the last part that begins at or before it), its share
+        // within that part
+        constexpr Float BelowOne = 0.99999994f;
+        const auto shares = xiX * Float8(totalArea);
+        auto points = area > Zero<Float>()
+                          ? sampleOwn(clamp(shares / Float8(area), Zero<Float8>(), Float8(BelowOne)), xiY)
+                          : Float3x8{};
+        auto start = area;
+        for (const auto& image : images)
+        {
+            const auto inImage = shares >= Float8(start);
+            const auto within = clamp((shares - Float8(start)) / Float8(image.area), Zero<Float8>(), Float8(BelowOne));
+            const auto imagePoints = image.sampleOwn(within, xiY);
+            points = Float3x8(
+                select(inImage, imagePoints.soaX, points.soaX), select(inImage, imagePoints.soaY, points.soaY),
+                select(inImage, imagePoints.soaZ, points.soaZ)
+            );
+            sampleBounces = select(inImage, Float8(static_cast<Float>(image.bounces)), sampleBounces);
+            start += image.area;
+        }
+        return points;
+    }
+
+    int SpotLightPatch::containingBounces(const Float pointU, const Float pointV) const noexcept
+    {
+        if (containsAround(pointU - x(anchor), pointV - y(anchor)))
+        {
+            return static_cast<int>(bounces);
+        }
+        for (const auto& image : images)
+        {
+            if (image.containsAround(pointU - x(anchor), pointV - y(anchor)))
+            {
+                return static_cast<int>(image.bounces);
+            }
+        }
+        return -1;
+    }
+
     Float4 SpotLightPatch::at(const Float pointU, const Float pointV) const noexcept
     {
         return origin + tangentU * pointU + tangentV * pointV;
     }
 
-    Float3x8 SpotLightPatch::samplePoints(const Float8& xiX, const Float8& xiY) const noexcept
+    Float3x8 SpotLightPatch::sampleOwn(const Float8& xiX, const Float8& xiY) const noexcept
     {
         assert(triangleCount > Zero<ASizeT>());
         // each lane's triangle: the number of triangles that begin at or before its share of the area, past the first

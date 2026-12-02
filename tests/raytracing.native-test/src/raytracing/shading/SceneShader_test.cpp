@@ -424,7 +424,134 @@ namespace raytracer::test {
           .projectedSolidAngle;
     }
 
+    // The bounces of a ray (in the spot's frame: x, y across, z along the axis out of the shutter, the emitter's plane
+    // at z = -length) from a point of the opening into a mirrored hull until it meets the emitter, in double
+    // precision: a cone between discs (radius e at the emitter, a at the shutter) or a pyramid between squares (half
+    // sizes e and a); -1 where it leaves through the opening, meets the back beside the emitter or runs out of bounces
+    static int hullBounces(double p[3], double d[3], const bool cone, const double e, const double a,
+                           const double length, const int maxBounces) {
+      constexpr auto none = 1e300;
+      const auto slope = (a - e) / length;
+      for (int bounce = 0; bounce <= maxBounces; ++bounce) {
+        const auto toEmitter = d[2] < 0.0 ? (-length - p[2]) / d[2] : none;
+        const auto toShutter = d[2] > 0.0 ? -p[2] / d[2] : none;
+        auto toWall = none;
+        double n[3] = {0.0, 0.0, 0.0};
+        if (cone) {
+          const auto radius = e + slope * (p[2] + length);
+          const auto qa = d[0] * d[0] + d[1] * d[1] - slope * slope * d[2] * d[2];
+          const auto qb = 2.0 * (p[0] * d[0] + p[1] * d[1] - radius * slope * d[2]);
+          const auto qc = p[0] * p[0] + p[1] * p[1] - radius * radius;
+          const auto discriminant = qb * qb - 4.0 * qa * qc;
+          if (discriminant >= 0.0) {
+            for (const auto sign : {-1.0, 1.0}) {
+              const auto t = (-qb + sign * std::sqrt(discriminant)) / (2.0 * qa);
+              if (t > 1e-9 && t < toWall && radius + slope * d[2] * t > 0.0) {
+                toWall = t;
+              }
+            }
+          }
+          if (toWall < none) {
+            const double h[3] = {p[0] + d[0] * toWall, p[1] + d[1] * toWall, p[2] + d[2] * toWall};
+            const double g[3] = {h[0], h[1], -slope * (e + slope * (h[2] + length))};
+            const auto gl = std::sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]);
+            for (int k = 0; k < 3; ++k) {
+              n[k] = g[k] / gl;
+            }
+          }
+        } else {
+          // the walls x, y = +-(e + slope (z + length)): normals (+-1, 0, -slope), (0, +-1, -slope)
+          for (int axis = 0; axis < 2; ++axis) {
+            for (const auto side : {-1.0, 1.0}) {
+              double m[3] = {0.0, 0.0, -slope};
+              m[axis] = side;
+              const auto ml = std::sqrt(1.0 + slope * slope);
+              const auto toward = (m[0] * d[0] + m[1] * d[1] + m[2] * d[2]) / ml;
+              const auto offset = (e + slope * length) / ml;
+              const auto t = (offset - (m[0] * p[0] + m[1] * p[1] + m[2] * p[2]) / ml) / toward;
+              if (toward > 0.0 && t > 1e-9 && t < toWall) {
+                toWall = t;
+                for (int k = 0; k < 3; ++k) {
+                  n[k] = m[k] / ml;
+                }
+              }
+            }
+          }
+        }
+        if (toWall < toEmitter && toWall < toShutter) {
+          const auto dn = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
+          for (int k = 0; k < 3; ++k) {
+            p[k] += d[k] * toWall;
+            d[k] -= 2.0 * dn * n[k];
+          }
+          continue;
+        }
+        if (toEmitter <= toShutter && toEmitter < none) {
+          const auto u = p[0] + d[0] * toEmitter;
+          const auto v = p[1] + d[1] * toEmitter;
+          const auto within = cone ? u * u + v * v <= e * e : std::abs(u) <= e && std::abs(v) <= e;
+          return within ? bounce : -1;
+        }
+        return -1;
+      }
+      return -1;
+    }
+
+    // The irradiance per radiance of a mirrored spot (spotLight(2): its shutter 3 above floorLighting's point, aimed
+    // down; the emitter e, the shutter a, the length) at the floor point, the reflectance to each path's bounces: the
+    // cosines per squared distance of the opening's cells whose ray meets the emitter
+    static double mirroredHullReference(const bool cone, const double e, const double a, const double length,
+                                        const double reflectance, const int maxBounces) {
+      constexpr int Steps = 700;
+      const auto cell = 4.0 * a * a / (static_cast<double>(Steps) * Steps);
+      auto sum = 0.0;
+      for (int i = 0; i < Steps; ++i) {
+        const auto u = -a + (i + 0.5) * 2.0 * a / Steps;
+        for (int j = 0; j < Steps; ++j) {
+          const auto v = -a + (j + 0.5) * 2.0 * a / Steps;
+          if (cone && u * u + v * v > a * a) {
+            continue;
+          }
+          // from the floor point (0, -1, 0) to the opening's point (u, 2, v): in the spot's frame (x, z, -y)
+          const double toCell[3] = {u, 3.0, v};
+          const auto distanceSquared = toCell[0] * toCell[0] + toCell[1] * toCell[1] + toCell[2] * toCell[2];
+          const auto distance = std::sqrt(distanceSquared);
+          double p[3] = {u, v, 0.0};
+          double d[3] = {toCell[0] / distance, toCell[2] / distance, -toCell[1] / distance};
+          const auto bounces = hullBounces(p, d, cone, e, a, length, maxBounces);
+          if (bounces < 0) {
+            continue;
+          }
+          const auto cosine = toCell[1] / distance;
+          sum += std::pow(reflectance, bounces) * cosine * cosine / distanceSquared * cell;
+        }
+      }
+      return sum;
+    }
+
   public:
+    TEST_METHOD(aMirroredHullAddsTheLightOfItsBounces) {
+      // emitter 0.1, shutter 0.3, length 1, a grey mirror of 0.8: a pyramid by its mirror images (exact, up to 3
+      // bounces), a cone by samples traced through it (up to 8)
+      for (const auto cone : {false, true}) {
+        auto light = spotLight(2.0f, 0.1f);
+        auto &spot = *light->spot;
+        spot.length = 1.0f;
+        if (!cone) {
+          spot.emitterShape = SpotShape::Rectangle;
+          spot.shutterShape = SpotShape::Rectangle;
+        }
+        spot.buildHull(Float4(0.8f, 0.8f, 0.8f, 0.0f));
+        Assert::AreEqual(!cone, spot.mirrorImages(), L"images of flat walls", LINE_INFO());
+        const auto expected = mirroredHullReference(cone, 0.1, 0.3, 1.0, 0.8, cone ? 8 : 3);
+        const auto direct = mirroredHullReference(cone, 0.1, 0.3, 1.0, 0.8, 0);
+        Assert::IsTrue(expected > 1.2 * direct, L"the bounces add light", LINE_INFO());
+        const auto lit = floorLighting(nothing(), std::move(light), cone ? 4096 : 16).diffuse;
+        Assert::AreEqual(expected, static_cast<double>(lit), (cone ? 0.03 : 0.015) * expected,
+                         cone ? L"traced bounces" : L"mirror images", LINE_INFO());
+      }
+    }
+
     TEST_METHOD(lightCutoffReadsTheImportanceNotTheVisibilityIndex) {
       // One of 64 glossy rays has the visibility index 1/64 but estimates the whole reflection (importance 1): the
       // light of 1/16 stays above its cutoff. A ray of the importance 1/64 has the cutoff 64/512 and skips it.

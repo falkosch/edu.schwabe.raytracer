@@ -21,6 +21,7 @@ namespace raytracerui
             SceneEntry{"showcase", "Showcase", "scenes/showcase.json", nullptr},
             SceneEntry{"spots", "Spots", "scenes/spots.json", nullptr},
             SceneEntry{"spot-optics", "Spot Optics", "scenes/spot-optics.json", nullptr},
+            SceneEntry{"spot-reflectors", "Spot Reflectors", "scenes/spot-reflectors.json", nullptr},
         };
     }
 

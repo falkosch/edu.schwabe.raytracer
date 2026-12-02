@@ -92,6 +92,7 @@ namespace scenemodel::test
             profile.spot.barnDoors.reset();
             profile.spot.gel = Color::linearSRGB(0.9f, 0.3f, 0.1f);
             profile.spot.gobo = SpotGoboModel{"window", GoboPlane::Shutter, 12.f};
+            profile.spot.reflector = Color::linearSRGB(0.9f, 0.9f, 0.85f);
             scene.lights.push_back(profile);
             LightModel honeycomb;
             honeycomb.type = LightType::Spot;

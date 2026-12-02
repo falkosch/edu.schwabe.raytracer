@@ -720,6 +720,19 @@ namespace raytracerui
                 changed |= dragRow("Gobo rotation", spot.gobo->rotation, 0.5f, -360.f, 360.f, "%.1f deg",
                                    "About the spot's axis");
             }
+            auto mirrored = spot.reflector.has_value();
+            if (row("Reflector",
+                    "A mirror lining the hull: the light reaches the opening also by bounces off its walls (exact "
+                    "mirror images where they are flat, sampled where they curve)",
+                    [&] { return ImGui::Checkbox("##value", &mirrored); }))
+            {
+                spot.reflector = mirrored ? std::optional<Color>(Color::linearSRGB(0.9f, 0.9f, 0.9f)) : std::nullopt;
+                changed = true;
+            }
+            if (spot.reflector)
+            {
+                changed |= colorRows("Reflectance", *spot.reflector, false);
+            }
             return changed;
         }
 

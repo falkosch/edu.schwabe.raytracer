@@ -34,6 +34,9 @@ namespace scenemodel
         // A gobo, or none
         std::optional<SpotGoboModel> gobo{};
 
+        // A mirror lining the hull (its reflectance per bounce, a colour as picked), or none: the black hull
+        std::optional<Color> reflector{};
+
         // A lens in the shutter (a profile spot): the distance in front of the shutter where it projects the emitter's
         // outline sharp (its focus), or none
         std::optional<Float> focus{};

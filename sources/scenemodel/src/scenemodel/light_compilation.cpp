@@ -205,6 +205,11 @@ namespace scenemodel
         {
             spot.gel = clamp(convert<Float4>(toLinearSRGB(*light.spot.gel)), Zero<Float4>(), One<Float4>());
         }
+        // a mirror lining the hull: its walls from the luminaire as compiled so far
+        if (light.spot.reflector)
+        {
+            spot.buildHull(clamp(convert<Float4>(toLinearSRGB(*light.spot.reflector)), Zero<Float4>(), One<Float4>()));
+        }
         if (light.spot.gobo)
         {
             spot.goboPlane = light.spot.gobo->plane == GoboPlane::Gate ? raytracer::SpotGoboPlane::Gate

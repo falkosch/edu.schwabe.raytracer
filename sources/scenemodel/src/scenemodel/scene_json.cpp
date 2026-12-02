@@ -809,7 +809,8 @@ namespace scenemodel
                     keys(
                         *found,
                         {"name", "description", "type", "position", "target", "roll", "emitter", "shutter", "length",
-                         "focus", "barnDoors", "tilt", "filter", "gel", "gobo", "housing", "color", "brightness"}
+                         "focus", "barnDoors", "tilt", "filter", "gel", "gobo", "reflector", "housing", "color",
+                         "brightness"}
                     );
                     break;
                 }
@@ -843,6 +844,7 @@ namespace scenemodel
                 field(*found, "filter", [&](const auto& v) { spotFilter(v, light.spot); });
                 field(*found, "gel", [&](const auto& v) { light.spot.gel = color(v); });
                 field(*found, "gobo", [&](const auto& v) { light.spot.gobo = gobo(v); });
+                field(*found, "reflector", [&](const auto& v) { light.spot.reflector = color(v); });
                 field(*found, "housing", [&](const auto& v) { light.spot.housing = boolean(v); });
                 return light;
             }
@@ -1374,6 +1376,10 @@ namespace scenemodel
                         gobo["rotation"] = number(light.spot.gobo->rotation);
                     }
                     object["gobo"] = std::move(gobo);
+                }
+                if (light.spot.reflector)
+                {
+                    object["reflector"] = color(*light.spot.reflector);
                 }
                 if (light.spot.housing)
                 {

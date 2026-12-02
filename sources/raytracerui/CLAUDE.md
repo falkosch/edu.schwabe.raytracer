@@ -48,7 +48,7 @@ MessageLoopBasedUI (abstract, Windows message loop)
   position or direction (and a directional light's anchor), a spot's target, emitter, shutter, roll, length, beam and
   field angles (editable where both outlines have one shape: they set the sizes at the length; with a lens shown for
   the far field), lens and focus, barn doors (opening, distance), tilt (without a lens), filter, gel and its colour,
-  gobo (an image of `data/gobos`, its plane and rotation), housing and
+  gobo (an image of `data/gobos`, its plane and rotation), reflector and its reflectance, housing and
   its on-axis brightness, colour, brightness, radius, size, rotation, glowing faces; an object's name, notes, form (the
   mesh files of `data/meshes`, faces and bounds from `SceneCompiler::objectInfos`), placement, material (type,
   parameters, channel overrides down to the factors of products, with the images of `data/textures`) and texture
@@ -129,6 +129,8 @@ any scene as one).
   barn doors, gobos (a window in a profile spot's gate, a breakup in a point emitter's shutter through a green gel,
   dots slightly out of focus through a red gel), a tilted shutter's pool and a point emitter in a lens's focus
   lighting a parallel beam on the floor
+- `spot-reflectors` (`scenes/spot-reflectors.json`) -- mirrored hulls beside a black one: a cone (traced bounces), a
+  pyramid (mirror images), a gold-lined loft from a disc to a square; a chrome ball mirrors the openings
 
 Opening a scene (the dropdown, `--scene`, the explorer's Open and Reload) moves the view to its camera
 (`scenemodel::CameraModel`; the field of view comes with it), R and the Config panel's Reset Camera move it back; scenes

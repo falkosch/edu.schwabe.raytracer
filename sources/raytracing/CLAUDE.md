@@ -229,7 +229,11 @@ Traversers (template on intersection type):
       opening, the flaps from the shutter's bounding rectangle), a colour gel (`gel`: the `SpectralContext`'s light
       spectrum times its reflectance spectrum) and a gobo (`gobo`, an image of `Resources::getGobo`: its luminance a
       transmission in the gate over the emitter or in the shutter's plane, `goboPlane`, the samples carrying it like the
-      honeycomb's, `goboAlong` in lanes)) to the part of the opening through which the hit
+      honeycomb's, `goboAlong` in lanes) and a mirror lining the hull (`hullReflectance`, `SpotHull`: its walls in the
+      spot's frame as a cone between discs or the planes of the outlines' loft, 8 rays at a time traced through up to
+      `MaxTracedBounces` mirror bounces; rectangles behind an untilted shutter without a lens, `mirrorImages`, as
+      exact mirror images instead: the patch's `images`, the emitter and the walls mirrored by the walls before seen
+      from the hit, up to `MaxHullBounces`, searched bounce by bounce)) to the part of the opening through which the hit
       sees the emitter (`SpotLightPatch`, a polygon in the shutter's plane: the emitter seen from the hit, or through
       the lens from its image, projects onto the shutter's plane scaled and shifted, so the part is a 2D intersection,
       rectangles exactly, discs as polygons of 32 edges and their area, two discs' lens from its arcs; a tilted
@@ -240,7 +244,9 @@ Traversers (template on intersection type):
       its far field, as the box lights' faces: a tiny emitter otherwise lit up to ten times too bright, in rounding
       noise). It lights by the part's exact form factor times the lit fraction of the rays (ratio estimator, with the
       honeycomb's transmission along each), which end at the part's points in the shutter: inside the hull the
-      light's way is known.
+      light's way is known. The mirror images add their form factors times the reflectance to their bounces (the
+      samples spread over all parts); a curved mirrored hull adds as many rays again, uniform over the opening and
+      traced back, those that meet the emitter after a bounce a plain Monte Carlo estimate (none without samples).
       Rough surfaces get the highlight from the same rays, weighed against the glossy rays (multiple importance
       sampling), or from a representative point without samples. The beam's soft edge comes from the sizes alone. A
       point emitter (no area) lights a hard-edged cone, its intensity along the axis times the cosine to it

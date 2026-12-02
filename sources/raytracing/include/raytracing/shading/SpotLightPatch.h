@@ -2,11 +2,14 @@
 
 #include <vectorization.h>
 
+#include <vector>
+
 namespace raytracer
 {
     using namespace vectorization;
 
     struct LightInfo;
+    struct SpotLightGeometry;
 
     // The part of a spot light's opening (LightInfo::spot, not a point emitter) through which a point sees the emitter,
     // clipped at the point's horizon: a convex polygon in the shutter's plane. Emitter and shutter are parallel unless the
@@ -31,6 +34,11 @@ namespace raytracer
 
         // a lens's two arcs, and one more vertex where the horizon cuts the polygon
         static constexpr ASizeT MaxVertices = 2 * DiscEdges + 8;
+
+        // The bounces off a mirrored hull's flat walls whose images the patch holds, and the most images it holds
+        static constexpr ASizeT MaxHullBounces = 3;
+        static_assert(MaxHullBounces == 3, "SpotLightGeometry::MaxImageBounces");
+        static constexpr ASizeT MaxImages = 40;
 
         // the polygon in the shutter's plane: its corners in order, at origin + u * tangentU + v * tangentV relative to
         // the point, around the anchor (aligned for SIMD lanes, 8 corners at a time; finite values beyond vertexCount)
@@ -58,11 +66,26 @@ namespace raytracer
         // the polygon's centroid relative to the point
         Float4 centroid;
 
+        // The bounces off a mirrored hull's walls that this part's light takes: 0 for the emitter seen straight
+        ASizeT bounces;
+
+        // A mirrored hull with flat walls (SpotLightGeometry::mirrorImages): the parts of the opening through which the
+        // point sees the emitter after bounces off the walls, up to MaxHullBounces of them (the emitter and the walls,
+        // mirrored by the walls before, seen from the point on the opening: their projections intersected), as patches
+        // of their own in the same plane and frame; empty otherwise. The light through each takes the reflectance to
+        // its bounces.
+        std::vector<SpotLightPatch> images;
+
+        // the area of the polygon and its images, which the samples spread over
+        Float totalArea;
+
         SpotLightPatch(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept;
 
-        // The points of the polygon for the xi of 8 samples in [0, 1)^2, one per lane, relative to the point: equal
-        // areas of the polygon get equal areas of xi, its triangles side by side along x
+        // The points of the polygon and its images for the xi of 8 samples in [0, 1)^2, one per lane, relative to the
+        // point: equal areas get equal areas of xi, the parts and their triangles side by side along x; the bounces of
+        // each lane's part
         Float3x8 samplePoints(const Float8& xiX, const Float8& xiY) const noexcept;
+        Float3x8 samplePoints(const Float8& xiX, const Float8& xiY, Float8& sampleBounces) const noexcept;
 
         // The distances from the point along 8 unit directions towards the opening to the shutter's plane, where the
         // shadow rays end
@@ -70,6 +93,9 @@ namespace raytracer
 
         // Whether the polygon holds the point of its plane at u, v (around the shutter's center, along its sides)
         bool contains(Float pointU, Float pointV) const noexcept;
+
+        // The bounces of the part (the polygon or an image) that holds the point at u, v, -1 where none does
+        int containingBounces(Float pointU, Float pointV) const noexcept;
 
         // The point of the polygon for a highlight (Karis 2013), relative to the point: the polygon's point closest to
         // where the ray from the point in the reflected direction meets the shutter's plane
@@ -81,6 +107,27 @@ namespace raytracer
         alignas(YMM_ALIGNMENT) Float triangleStarts[MaxVertices];
         alignas(YMM_ALIGNMENT) Float triangleAreas[MaxVertices];
         ASizeT triangleCount;
+
+        // A part of the plane of the parent patch (its frame), the polygon given around the parent's anchor
+        SpotLightPatch(
+            const SpotLightPatch& parent, const Float (&partU)[MaxVertices], const Float (&partV)[MaxVertices],
+            ASizeT count, ASizeT partBounces, const Float4& pointNormal
+        ) noexcept;
+
+        // Clips the polygon at the point's horizon and measures it: its triangles, area, centroid and projected solid
+        // angle (none for less than a triangle)
+        void measure(const Float4& pointNormal) noexcept;
+
+        // The mirror images behind the window (a part of the opening, around the shutter's center), bounce by bounce
+        // (the fewer bounces first, while there's room for them): through each wall but the last one, mirrored by the
+        // walls before
+        void addImages(
+            const SpotLightGeometry& spot, const Float4& inShutter, const Float (&windowU)[MaxVertices],
+            const Float (&windowV)[MaxVertices], ASizeT windowCount, const Float4& pointNormal
+        );
+
+        // The points of this part alone
+        Float3x8 sampleOwn(const Float8& xiX, const Float8& xiY) const noexcept;
 
         // The polygon's point at u, v (around the anchor) relative to the point
         Float4 at(Float pointU, Float pointV) const noexcept;

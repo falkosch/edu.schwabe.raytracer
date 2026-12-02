@@ -1,0 +1,85 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Spot Reflectors",
+  "description": "Spot lights with mirrored hulls beside a black one: the mirror adds the light of its bounces, a ring of reflected light around the direct pool; flat walls as exact mirror images (a pyramid), curved ones traced (a cone, a gold loft from a disc to a square)",
+  "background": {"color": {"linear-srgb": [0, 0, 0]}},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
+  "lights": [
+    {
+      "name": "black cone",
+      "description": "A disc emitter in a long black hull: only the direct light, a small soft-edged pool",
+      "type": "spot",
+      "position": [-1.2, 0.9, 0.2],
+      "target": [-1.2, 0.3, -1.5],
+      "emitter": {"shape": "disc", "radius": 0.005},
+      "shutter": {"shape": "disc", "radius": 0.012},
+      "length": 0.15,
+      "housing": true,
+      "color": {"blackbody": 3200},
+      "brightness": 1.2
+    },
+    {
+      "name": "mirror cone",
+      "description": "The same luminaire with a mirrored hull: its bounces add a wider ring of light",
+      "type": "spot",
+      "position": [-0.4, 0.9, 0.2],
+      "target": [-0.4, 0.3, -1.5],
+      "emitter": {"shape": "disc", "radius": 0.005},
+      "shutter": {"shape": "disc", "radius": 0.012},
+      "length": 0.15,
+      "reflector": {"linear-srgb": [0.9, 0.9, 0.9]},
+      "housing": true,
+      "color": {"blackbody": 3200},
+      "brightness": 0.5
+    },
+    {
+      "name": "mirror pyramid",
+      "description": "Square emitter and shutter in a mirrored pyramid: its flat walls' mirror images, squares around the direct one",
+      "type": "spot",
+      "position": [0.4, 0.9, 0.2],
+      "target": [0.4, 0.3, -1.5],
+      "emitter": {"shape": "rectangle", "size": [0.01, 0.01]},
+      "shutter": {"shape": "rectangle", "size": [0.022, 0.022]},
+      "length": 0.15,
+      "reflector": {"linear-srgb": [0.9, 0.9, 0.9]},
+      "housing": true,
+      "color": {"blackbody": 3200},
+      "brightness": 0.5
+    },
+    {
+      "name": "gold loft",
+      "description": "A disc emitter behind a square shutter in a gold-lined hull: its bounces tinted gold",
+      "type": "spot",
+      "position": [1.2, 0.9, 0.2],
+      "target": [1.2, 0.3, -1.5],
+      "emitter": {"shape": "disc", "radius": 0.005},
+      "shutter": {"shape": "rectangle", "size": [0.022, 0.022]},
+      "length": 0.15,
+      "reflector": {"linear-srgb": [1.0, 0.71, 0.29]},
+      "housing": true,
+      "color": {"illuminant": "D65"},
+      "brightness": 0.5
+    }
+  ],
+  "objects": [
+    {
+      "name": "floor",
+      "form": "plane",
+      "placement": {"rotation": [-90, 0, 0], "translation": [0, -1, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "back wall",
+      "form": "plane",
+      "placement": {"translation": [0, 0, -1.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball",
+      "description": "Mirrors the openings: the mirrored hulls show their emitter's reflections",
+      "form": "sphere",
+      "placement": {"scale": 0.2, "translation": [0, -1, -0.3], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.95, 0.95]}, "roughness": 0.02}
+    }
+  ]
+}

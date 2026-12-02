@@ -2,6 +2,7 @@
 #include "../../stdafx.h"
 
 #include "raytracing/common/HDRImage.h"
+#include "raytracing/shading/SpotHull.h"
 
 #include <cassert>
 
@@ -115,7 +116,7 @@ namespace raytracer
           length(0.1f), honeycombSlope(Zero<Float>()), shutterTilt(Float4(1.0f, 0.0f, 1.0f, 0.0f)),
           lensPower(Zero<Float>()), barnDoorHalfSize(Zero<Float4>()), barnDoorDistance(Zero<Float>()),
           gel(Float4(1.0f, 1.0f, 1.0f, 0.0f)), gobo(nullptr), goboPlane(SpotGoboPlane::Gate),
-          goboTurn(Float4(1.0f, 0.0f, 0.0f, 0.0f))
+          goboTurn(Float4(1.0f, 0.0f, 0.0f, 0.0f)), hullReflectance(Zero<Float4>()), hull()
     {
     }
 
@@ -160,6 +161,25 @@ namespace raytracer
     bool SpotLightGeometry::hasGobo() const noexcept
     {
         return gobo != nullptr;
+    }
+
+    bool SpotLightGeometry::hasReflector() const noexcept
+    {
+        return hull != nullptr;
+    }
+
+    bool SpotLightGeometry::mirrorImages() const noexcept
+    {
+        return hasReflector() && emitterShape == SpotShape::Rectangle && shutterShape == SpotShape::Rectangle
+            && !tilted() && !hasLens();
+    }
+
+    void SpotLightGeometry::buildHull(const Float4& reflectance)
+    {
+        hullReflectance = max(zeroW(reflectance), Zero<Float4>());
+        hull = anyTrue3(hullReflectance > Zero<Float4>()) && !pointEmitter() && length > Zero<Float>()
+                   ? std::make_shared<const SpotHull>(*this)
+                   : nullptr;
     }
 
     bool SpotLightGeometry::extended() const noexcept
@@ -282,6 +302,11 @@ namespace raytracer
         return transmissions[0];
     }
 
+    Float8 SpotLightGeometry::goboAt(const Float8& u, const Float8& v) const noexcept
+    {
+        return gobo ? goboLanes(*this, u, v) : One<Float8>();
+    }
+
     Float SpotLightGeometry::goboAlong(const Float4& onShutter, const Float4& direction) const noexcept
     {
         if (!gobo)
@@ -325,9 +350,13 @@ namespace raytracer
     }
 
     Float SpotLightGeometry::openingFactor(
-        const Float4& fromShutter, const Float4& direction, const Float4& originFromShutter
+        const Float4& fromShutter, const Float4& direction, const Float4& originFromShutter, ASizeT* const bounces
     ) const noexcept
     {
+        if (bounces)
+        {
+            *bounces = Zero<ASizeT>();
+        }
         const auto frame = shutterFrame();
         const auto heading = frame * zeroW(direction);
         const auto onOpening = frame * zeroW(fromShutter);
@@ -354,11 +383,46 @@ namespace raytracer
         }
         const auto slopes = negativeMultiplyAdd(at, Float4(lensPower), inFrame / cosines);
         const auto onEmitter = multiplyAdd(slopes, Float4(length) + zzzz(at), at);
-        if (!withinEmitter(onEmitter))
+        if (withinEmitter(onEmitter))
+        {
+            const auto goboAt = select(goboPlane == SpotGoboPlane::Gate, onEmitter, onOpening);
+            return transmission(-direction) * goboTransmission(goboAt);
+        }
+        if (!hull)
         {
             return Zero<Float>();
         }
-        const auto goboAt = goboPlane == SpotGoboPlane::Gate ? onEmitter : onOpening;
+
+        // the mirrored hull: on from the opening along the bent ray (its slopes per depth, down the axis) through the
+        // bounces
+        Float3 origins[Float3x8::SIZE_SOA] = {convert<Float3>(at)};
+        Float3 headings[Float3x8::SIZE_SOA] = {
+            convert<Float3>(normalize3(blend<false, false, true, false>(slopes, NegativeOne<Float4>())))
+        };
+        for (auto lane = One<ASizeT>(); lane < Float3x8::SIZE_SOA; ++lane)
+        {
+            origins[lane] = origins[0];
+            headings[lane] = headings[0];
+        }
+        const auto paths =
+            hull->trace(Float3x8(origins), Float3x8(headings), mirrorImages() ? MaxImageBounces : MaxTracedBounces);
+        if ((paths.hits & One<UInt_32>()) == Zero<UInt_32>())
+        {
+            return Zero<Float>();
+        }
+        alignas(YMM_ALIGNMENT) Float pathBounces[Float8::SIZE];
+        alignas(YMM_ALIGNMENT) Float pathU[Float8::SIZE];
+        alignas(YMM_ALIGNMENT) Float pathV[Float8::SIZE];
+        store(paths.bounces, pathBounces);
+        store(paths.emitterU, pathU);
+        store(paths.emitterV, pathV);
+        if (bounces)
+        {
+            *bounces = static_cast<ASizeT>(pathBounces[0]);
+        }
+        const auto goboAt = select(
+            goboPlane == SpotGoboPlane::Gate, Float4(pathU[0], pathV[0], Zero<Float>(), Zero<Float>()), onOpening
+        );
         return transmission(-direction) * goboTransmission(goboAt);
     }
 

@@ -110,6 +110,8 @@ namespace raytracer
             std::optional<SphereLightCap> cap;
             std::optional<BoxLightFaces> faces;
             std::optional<SpotLightPatch> patch;
+            // a spot's mirrored hull: its reflectance per bounce
+            spectral::SpectralVector reflectance{};
         };
 
         LightPointSampler lightPointSampler(
@@ -121,8 +123,10 @@ namespace raytracer
         static LightPointDensity lightPointDensity(const LightPointSampler& sampler, const Float4& toPoint);
 
         // lightPointDensity towards a point of a spot light's opening (the sampler's patch): the emitter seen through it
-        // (SpotLightGeometry::openingFactor as the shadow rays take it: on the part of the emitter they spread over, with
-        // the honeycomb's transmission), the black hull elsewhere
+        // (SpotLightGeometry::openingFactor: the honeycomb's and the gobo's transmission, a mirrored hull's reflectance
+        // to its bounces), the black hull elsewhere; the density of the part of the opening the shadow rays spread over
+        // (the direct part and the images; for a curved mirrored hull's bounces the whole opening), none where they
+        // don't
         static LightPointDensity spotPointDensity(const LightPointSampler& sampler, const Float4& toPoint);
 
     private:

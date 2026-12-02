@@ -280,6 +280,23 @@ namespace scenemodel::test
             Assert::IsFalse(spot.hasGobo(), L"its image comes from the resources", LINE_INFO());
         }
 
+        TEST_METHOD(spotReflectorLinesTheHullWithAMirror)
+        {
+            auto model = light(LightType::Spot);
+            Assert::IsFalse(compileSpot(model).hasReflector(), L"a black hull", LINE_INFO());
+            model.spot.reflector = Color::linearSRGB(0.9f, 0.8f, 1.5f);
+            const auto spot = compileSpot(model);
+            Assert::IsTrue(spot.hasReflector(), L"mirrored", LINE_INFO());
+            Assert::AreEqual(0.8f, y(spot.hullReflectance), 1e-6f, L"its reflectance", LINE_INFO());
+            Assert::AreEqual(1.f, z(spot.hullReflectance), L"at most 1", LINE_INFO());
+            Assert::IsFalse(spot.mirrorImages(), L"discs: traced", LINE_INFO());
+            model.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, {0.04f, 0.04f}};
+            model.spot.shutter = {SpotOutlineShape::Rectangle, 0.f, {0.2f, 0.2f}};
+            Assert::IsTrue(compileSpot(model).mirrorImages(), L"rectangles: mirror images", LINE_INFO());
+            model.spot.emitter.size = {0.f, 0.04f};
+            Assert::IsFalse(compileSpot(model).hasReflector(), L"a point emitter's walls reflect nothing", LINE_INFO());
+        }
+
         TEST_METHOD(honeycombSlopeIsTheCotangentOfItsCutoff)
         {
             auto model = light(LightType::Spot);

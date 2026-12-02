@@ -32,7 +32,8 @@ stop compiling when a member is added, and each has a test that changes every me
   (degrees about u and v; not with a lens; `compileSpot` turns it less where the shutter would reach behind the
   emitter), the filter (`SpotFilter`: passthrough or a honeycomb with its cut-off angle), a gel (a `Color`, optional:
   a transmission per channel), a gobo (`SpotGoboModel`, optional: an image of `data/gobos`, its `GoboPlane` and
-  rotation; `SceneCompiler` loads the image) and whether its housing shows.
+  rotation; `SceneCompiler` loads the image), a reflector (a `Color`, optional: the hull's mirror lining, its
+  reflectance per bounce; `compileSpot` builds the raytracer's `SpotHull`) and whether its housing shows.
   `compileSpot` turns it into the raytracer's `SpotLightGeometry` (the axis towards the target, the side u level with
   the horizon, rolled), `spotRotation` into the Euler angles that turn a form around the y axis into its frame,
   `spotAxisBrightness` tells how bright it lights a white surface on its axis 1 from the shutter. A directional light

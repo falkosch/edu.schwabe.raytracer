@@ -5,11 +5,14 @@
 
 #include <vectorization.h>
 
+#include <memory>
+
 namespace raytracer
 {
     using namespace vectorization;
 
     class HDRImage;
+    struct SpotHull;
 
     // The luminaire of a spot light (LightInfo::spot): a Lambertian emitter inside a closed black hull whose only
     // opening is the shutter, length in front of the emitter. The light's position is the shutter's center, the
@@ -74,6 +77,16 @@ namespace raytracer
         SpotGoboPlane goboPlane;
         Float4 goboTurn;
 
+        // A mirror lining the hull: its reflectance per bounce (linear sRGB, w 0) and its walls (buildHull); none for the
+        // black hull
+        Float4 hullReflectance;
+        std::shared_ptr<const SpotHull> hull;
+
+        // The most mirror bounces the light's paths through the hull take: traced (a curved hull), or as mirror images
+        // (flat walls, mirrorImages)
+        static constexpr ASizeT MaxTracedBounces = 8;
+        static constexpr ASizeT MaxImageBounces = 3;
+
         // A point emitter aimed down (-y), behind a disc shutter of radius 0.05 at the length 0.1, without honeycomb,
         // tilt, lens, barn doors, gel or gobo
         SpotLightGeometry();
@@ -89,9 +102,18 @@ namespace raytracer
         bool hasLens() const noexcept;
         bool hasBarnDoors() const noexcept;
 
-        // Whether a gel colours or a gobo shapes the light
+        // Whether a gel colours or a gobo shapes the light, whether the hull mirrors it
         bool hasGel() const noexcept;
         bool hasGobo() const noexcept;
+        bool hasReflector() const noexcept;
+
+        // Whether a mirrored hull's paths are mirror images (SpotLightPatch: rectangles behind an untilted shutter
+        // without a lens, flat walls) rather than traced samples
+        bool mirrorImages() const noexcept;
+
+        // Lines the hull with a mirror of the reflectance (its walls from the luminaire as it is: set the outlines,
+        // length and tilt first); a zero reflectance takes it out
+        void buildHull(const Float4& reflectance);
 
         // Whether a point emitter's light needs more than the point lights' lanes (PointLightLanes: a cone through a
         // parallel shutter): a tilt, a lens, barn doors or a gobo
@@ -145,14 +167,21 @@ namespace raytracer
         Float goboAlong(const Float4& onShutter, const Float4& direction) const noexcept;
         Float8 goboAlong(const Float3x8& onShutter, const Float3x8& directions) const noexcept;
 
+        // The gobo's transmission at 8 points of its plane (along its sides, as goboTransmission has them); 1 without
+        Float8 goboAt(const Float8& u, const Float8& v) const noexcept;
+
         // The share of the emitter's radiance that a ray in the direction (of any length, into the shutter's opening)
         // from its origin sees at a point of the opening (both relative to the shutter's center): the honeycomb's and
         // the gobo's transmission along the ray where the ray, bent by the lens and traced on into the hull, meets the
         // emitter; 0 where it meets the black hull, where barn doors block it, for a ray from behind the shutter's plane
         // and for a point emitter (no radiance to see). The opening glows by it: a spot's emitter object
         // (ObjectShader::setLightEmitter) is its opening, the same in every direction, times this.
-        Float openingFactor(const Float4& fromShutter, const Float4& direction, const Float4& originFromShutter) const
-            noexcept;
+        // A mirrored hull: the ray traced on through its bounces, which bounces tells (0 straight to the emitter; the
+        // caller takes the reflectance to them).
+        Float openingFactor(
+            const Float4& fromShutter, const Float4& direction, const Float4& originFromShutter,
+            ASizeT* bounces = nullptr
+        ) const noexcept;
 
         // How a point emitter lights a point (relative to the shutter's center): the unit direction its light comes
         // from (towards the emitter, or through a lens towards the point of the lens it comes through), the distance

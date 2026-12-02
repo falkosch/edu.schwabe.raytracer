@@ -210,6 +210,7 @@ namespace scenemodel::test
                      R"({"lights": [{"type": "spot", "gobo": {"plane": "gate"}}]})",
                      R"({"lights": [{"type": "spot", "gobo": {"texture": "window", "plane": "lens"}}]})",
                      R"({"lights": [{"type": "spot", "gel": "red"}]})",
+                     R"({"lights": [{"type": "spot", "reflector": "mirror"}]})",
                      R"({"lights": [{"type": "point", "anchor": [0, 1, 0]}]})",
                      R"({"lights": [{"type": "directional", "anchor": [0, 1]}]})",
                      R"({"objects": [{"name": "x"}]})",
