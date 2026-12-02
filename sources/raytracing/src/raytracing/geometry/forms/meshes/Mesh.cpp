@@ -494,7 +494,8 @@ namespace raytracer
   std::unique_ptr<Mesh> Mesh::buildLoftMesh(
     std::vector<Float2> bottom, std::vector<Float2> top,
     std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
-    std::unique_ptr<const KDTreeBalancer> balancer
+    std::unique_ptr<const KDTreeBalancer> balancer, const std::function<Float4(const Float2&)>& topPlacement,
+    const std::vector<std::array<Float4, 8>>& slabs
   )
   {
     assert(bottom.size() >= 3 && top.size() >= 3);
@@ -585,9 +586,14 @@ namespace raytracer
     {
       mesh->vertices.push_back(pointAt(point, NegativeOne<Float>()));
     }
+    const auto topAt = [&](const Float2& point)
+    {
+      return topPlacement ? convert<Float4>(convert<Float3>(topPlacement(point)), One<Float>())
+                          : pointAt(point, One<Float>());
+    };
     for (const auto& point : top)
     {
-      mesh->vertices.push_back(pointAt(point, One<Float>()));
+      mesh->vertices.push_back(topAt(point));
     }
     const auto bottomCap = static_cast<UInt_32>(mesh->vertices.size());
     for (const auto& point : bottom)
@@ -597,7 +603,7 @@ namespace raytracer
     const auto topCap = static_cast<UInt_32>(mesh->vertices.size());
     for (const auto& point : top)
     {
-      mesh->vertices.push_back(pointAt(point, One<Float>()));
+      mesh->vertices.push_back(topAt(point));
     }
 
     // the top's edge with the smallest relative angle starts at its point farthest out along the bottom's first edge's
@@ -659,6 +665,33 @@ namespace raytracer
       if (dot3(normal, (v0 + v1 + v2) / 3.0f - inside) < Zero<Float>())
       {
         indices = UInt3(x(indices), z(indices), y(indices));
+      }
+    }
+
+    // the slabs' six faces, each with points of its own, two triangles counterclockwise seen from outside: away from the
+    // slab's center
+    constexpr std::array<std::array<ASizeT, 4>, 6> SlabFaces{{
+      {0, 1, 2, 3}, {4, 5, 6, 7}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}
+    }};
+    for (const auto& slab : slabs)
+    {
+      auto center = Zero<Float4>();
+      for (const auto& corner : slab)
+      {
+        center += corner;
+      }
+      center = center / static_cast<Float>(slab.size());
+      for (const auto& face : SlabFaces)
+      {
+        const auto first = static_cast<UInt_32>(mesh->vertices.size());
+        for (const auto corner : face)
+        {
+          mesh->vertices.push_back(convert<Float4>(convert<Float3>(slab[corner]), One<Float>()));
+        }
+        const auto normal = cross3(slab[face[1]] - slab[face[0]], slab[face[2]] - slab[face[0]]);
+        const auto outward = dot3(normal, slab[face[0]] - center) >= Zero<Float>();
+        mesh->facetIndices.push_back(outward ? UInt3(first, first + 1, first + 2) : UInt3(first, first + 2, first + 1));
+        mesh->facetIndices.push_back(outward ? UInt3(first, first + 2, first + 3) : UInt3(first, first + 3, first + 2));
       }
     }
 

@@ -428,6 +428,51 @@ namespace scenemodel::test
                   L"a point emitter: a cone from its center", false);
         }
 
+        TEST_METHOD(tiltedShuttersAndBarnDoorsGiveTheHousingAMesh)
+        {
+            using Shape = SpotOutlineShape;
+            for (const auto doors : {false, true})
+            {
+                auto light = spotLight(Shape::Disc, Shape::Disc, true);
+                if (doors)
+                {
+                    // an opening 0.4 by 0.3, 0.1 in front of the shutter (below it: the spot aims down)
+                    light.spot.barnDoors = SpotBarnDoorsModel{{0.4f, 0.3f}, 0.1f};
+                }
+                else
+                {
+                    light.spot.tilt = {25.f, 0.f};
+                }
+                auto scene = makeScene();
+                raytracer::Resources resources;
+                SceneCompiler compiler{scene, resources};
+                SceneModel model;
+                model.lights.push_back(light);
+                compiler.apply(model);
+                const auto& emitter = *scene.getSceneObjects().at(0);
+                Assert::IsTrue(dynamic_cast<const raytracer::Mesh*>(emitter.getForm()) != nullptr, L"a mesh",
+                               LINE_INFO());
+                const auto info = compiler.lightInfo(0);
+                Assert::AreEqual(2.2f, info.boundsMax[1], 1e-3f, L"from the emitter's plane", LINE_INFO());
+                // the opening's middle glows: where the shutter's plane crosses the axis
+                raytracer::FacetIntersection hit{};
+                Assert::AreEqual(2.f, hitDistance(emitter, Float4(0.f, 0.f, 0.001f, 1.f), OneY<Float4>(), hit), 2e-3f,
+                                 L"the opening's middle", LINE_INFO());
+                Assert::IsTrue(emitter.emitsAt(hit), L"glows", LINE_INFO());
+                if (doors)
+                {
+                    // the flaps reach 0.1 below the shutter, the opening 0.2 wide along u (x) there
+                    Assert::AreEqual(1.9f, info.boundsMin[1], 1e-3f, L"to the barn doors", LINE_INFO());
+                    Assert::IsTrue(info.boundsMax[0] > 0.2f, L"their opening's width", LINE_INFO());
+                }
+                else
+                {
+                    // the tilted top reaches below the shutter's center on one side, above it on the other
+                    Assert::IsTrue(info.boundsMin[1] < 1.97f, L"tilted down", LINE_INFO());
+                }
+            }
+        }
+
         TEST_METHOD(spotEmittersFollowTheirLuminaire)
         {
             auto scene = makeScene();

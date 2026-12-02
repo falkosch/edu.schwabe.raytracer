@@ -5,7 +5,9 @@
 #include "../../partitioning/KDTreeBalancer.h"
 #include "../../partitioning/KDTreeTraverser.h"
 
+#include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -78,11 +80,16 @@ namespace raytracer {
     // the other outline's point that lies farthest out along the edge's outward normal (so that a rectangle and a disc
     // join by flat triangles and curved patches), and the caps as flat fans. Each outline needs 3 points or more. The
     // mesh keeps its coordinates (unlike a loaded one, which is centered and scaled); the side's facets share their
-    // points (smooth normals), the caps have points of their own (flat normals, +y and -y).
+    // points (smooth normals), the caps have points of their own (flat normals, +y and -y). topPlacement, where given,
+    // places the top's points (x, z) elsewhere (a tilted top: a plane through them); the facets stay those of the
+    // loft. The slabs, where given, are closed convex blocks added to the mesh with flat faces: each its 8 corners, a
+    // quadrilateral face's 4 and the 4 across from them in the same order.
     static std::unique_ptr<Mesh> buildLoftMesh(
         std::vector<Float2> bottom, std::vector<Float2> top,
         std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser = nullptr,
-        std::unique_ptr<const KDTreeBalancer> balancer = nullptr
+        std::unique_ptr<const KDTreeBalancer> balancer = nullptr,
+        const std::function<Float4(const Float2&)>& topPlacement = nullptr,
+        const std::vector<std::array<Float4, 8>>& slabs = {}
     );
 
     static std::unique_ptr<Mesh> loadFromOffFile(

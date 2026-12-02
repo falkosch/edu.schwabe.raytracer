@@ -1,0 +1,108 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Spot Optics",
+  "description": "Spot lights with lenses, barn doors and a tilted shutter: profile spots projecting their gate (the emitter's outline) on the wall, sharp at the focus and soft beside it, a beam cut by barn doors, a tilted shutter's lopsided pool and a point emitter in a lens's focus lighting a parallel beam",
+  "background": {"color": {"linear-srgb": [0, 0, 0]}},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
+  "lights": [
+    {
+      "name": "profile in focus",
+      "description": "A lens focusing its disc gate on the wall 1.8 away: a sharp circle, 36 times the gate's size",
+      "type": "spot",
+      "position": [-1.05, 0.9, 0.2],
+      "target": [-1.05, 0.3, -1.5],
+      "emitter": {"shape": "disc", "radius": 0.006},
+      "shutter": {"shape": "disc", "radius": 0.02},
+      "length": 0.05,
+      "focus": 1.8,
+      "housing": true,
+      "color": {"blackbody": 3200},
+      "brightness": 0.4
+    },
+    {
+      "name": "profile out of focus",
+      "description": "The same lens focused at 0.6, in front of the wall: the circle's edge blurred by the shutter's size",
+      "type": "spot",
+      "position": [-0.35, 0.9, 0.2],
+      "target": [-0.35, 0.3, -1.5],
+      "emitter": {"shape": "disc", "radius": 0.006},
+      "shutter": {"shape": "disc", "radius": 0.02},
+      "length": 0.05,
+      "focus": 0.6,
+      "housing": true,
+      "color": {"blackbody": 3200},
+      "brightness": 0.4
+    },
+    {
+      "name": "rectangular gate",
+      "description": "A rectangular gate in focus on the wall, rolled by 15 degrees: a sharp rectangle",
+      "type": "spot",
+      "position": [0.35, 0.9, 0.2],
+      "target": [0.35, 0.3, -1.5],
+      "roll": 15,
+      "emitter": {"shape": "rectangle", "size": [0.012, 0.008]},
+      "shutter": {"shape": "rectangle", "size": [0.04, 0.04]},
+      "length": 0.05,
+      "focus": 1.8,
+      "housing": true,
+      "color": {"blackbody": 3200},
+      "brightness": 0.4
+    },
+    {
+      "name": "barn doors",
+      "description": "A soft-edged beam cut to a band by its barn doors' narrow opening",
+      "type": "spot",
+      "position": [1.05, 0.9, 0.2],
+      "target": [1.05, 0.3, -1.5],
+      "emitter": {"shape": "disc", "radius": 0.006},
+      "shutter": {"shape": "disc", "radius": 0.025},
+      "length": 0.06,
+      "barnDoors": {"size": [0.07, 0.02], "distance": 0.03},
+      "housing": true,
+      "color": {"blackbody": 3200},
+      "brightness": 1.2
+    },
+    {
+      "name": "tilted shutter",
+      "description": "A shutter turned by 30 degrees about its side: a pool longer on one side",
+      "type": "spot",
+      "position": [-0.6, 0.5, 0.7],
+      "target": [-0.6, -1, 0.1],
+      "emitter": {"shape": "rectangle", "size": [0.012, 0.012]},
+      "shutter": {"shape": "rectangle", "size": [0.04, 0.04]},
+      "length": 0.05,
+      "tilt": [30, 0],
+      "housing": true,
+      "color": {"illuminant": "D65"},
+      "brightness": 0.5
+    },
+    {
+      "name": "parallel beam",
+      "description": "A point emitter in its lens's focus (focused far away): a parallel beam of the shutter's size",
+      "type": "spot",
+      "position": [0.6, 0.5, 0.7],
+      "target": [0.6, -1, 0.1],
+      "emitter": {"shape": "disc", "radius": 0},
+      "shutter": {"shape": "disc", "radius": 0.04},
+      "length": 0.05,
+      "focus": 1000,
+      "housing": true,
+      "color": {"illuminant": "D65"},
+      "brightness": 0.004
+    }
+  ],
+  "objects": [
+    {
+      "name": "floor",
+      "form": "plane",
+      "placement": {"rotation": [-90, 0, 0], "translation": [0, -1, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "back wall",
+      "form": "plane",
+      "placement": {"translation": [0, 0, -1.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    }
+  ]
+}

@@ -242,6 +242,35 @@
             },
             "shutter": {"$ref": "#/$defs/spotOutline", "description": "The opening", "default": {"shape": "disc", "radius": 0.1}},
             "length": {"type": "number", "minimum": 0, "description": "From the emitter to the shutter", "default": 0.2},
+            "focus": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "A lens in the shutter (a profile spot): the distance in front of the shutter where it projects the emitter's outline sharp; the shutter's size sets how soft it gets elsewhere. Without it no lens."
+            },
+            "barnDoors": {
+              "description": "A rectangular opening the distance in front of the shutter, the flaps running to it from the shutter's bounding rectangle",
+              "type": "object",
+              "properties": {
+                "size": {
+                  "type": "array",
+                  "items": {"type": "number", "minimum": 0},
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "Its full size along the shutter's sides u and v",
+                  "default": [0.2, 0.2]
+                },
+                "distance": {"type": "number", "minimum": 0, "description": "In front of the shutter", "default": 0.1}
+              },
+              "additionalProperties": false
+            },
+            "tilt": {
+              "type": "array",
+              "items": {"type": "number", "exclusiveMinimum": -90, "exclusiveMaximum": 90},
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "The shutter's tilt against the emitter: degrees about its side u, then about its side v (below 90; less where it would reach behind the emitter; ignored with a lens)",
+              "default": [0, 0]
+            },
             "filter": {
               "description": "What the shutter does to the light: nothing, or a honeycomb that lets less pass the farther off the axis, none beyond its cut-off angle (degrees from the axis)",
               "oneOf": [

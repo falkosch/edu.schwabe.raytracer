@@ -39,6 +39,69 @@ namespace scenemodel
             return shape == SpotOutlineShape::Disc ? raytracer::SpotShape::Disc : raytracer::SpotShape::Rectangle;
         }
 
+        // The nearest a lens may focus
+        constexpr Float MinFocus = 1e-3f;
+
+        // The steps of the search for the largest share of a tilt that keeps the shutter in front of the emitter
+        constexpr ASizeT TiltSteps = 24;
+
+        // The cosines and sines of a tilt (degrees about u, then v) as SpotLightGeometry::shutterTilt has them
+        Float4 tiltOf(const Vector2& degrees, const Float share)
+        {
+            Float4 sines, cosines;
+            sincos(Float4(degrees[0], degrees[1], Zero<Float>(), Zero<Float>()) * Float4(share * Pi<Float>() / Float{180.f}),
+                   sines, cosines);
+            // (cos u, sin u, cos v, sin v)
+            return blend<false, true, false, true>(swizzle<0, 0, 1, 1>(cosines), swizzle<0, 0, 1, 1>(sines));
+        }
+
+        // Whether the tilted shutter lies in front of the emitter's plane and the emitter behind the shutter's: the
+        // outlines' deepest reach along the other's normal against the length, a hundredth of it kept free
+        bool tiltFits(const raytracer::SpotLightGeometry& spot)
+        {
+            const auto margin = Float4(Float{0.99f} * spot.length);
+            const auto shutterU = spot.shutterTangentU();
+            const auto shutterV = spot.shutterTangentV();
+            const auto normal = spot.shutterNormal();
+            // the outlines' sides' slopes towards the other plane: the shutter's along the axis, the emitter's along
+            // the shutter's normal (x and y: along u and v)
+            const auto shutterSlopes =
+                abs(Float4(dot3(shutterU, spot.axis), dot3(shutterV, spot.axis), Zero<Float>(), Zero<Float>()));
+            const auto emitterSlopes =
+                abs(Float4(dot3(spot.tangentU, normal), dot3(spot.tangentV, normal), Zero<Float>(), Zero<Float>()));
+            const auto reach = [](const raytracer::SpotShape shape, const Float4& halfSize, const Float4& slopes)
+            {
+                const auto sides = Float4(One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
+                return shape == raytracer::SpotShape::Disc ? x(halfSize) * length3(slopes)
+                                                           : dot3(halfSize * sides, slopes);
+            };
+            const auto shutterReach = Float4(reach(spot.shutterShape, spot.shutterHalfSize, shutterSlopes));
+            const auto emitterReach = Float4(reach(spot.emitterShape, spot.emitterHalfSize, emitterSlopes));
+            const auto limits = margin * Float4(One<Float>(), dot3(spot.axis, normal), Zero<Float>(), Zero<Float>());
+            return allTrue(blend<false, false, true, true>(
+                blend<false, true, false, false>(shutterReach, emitterReach) < limits, Zero<Float4>() <= Zero<Float4>()
+            ));
+        }
+
+        // The tilt, or the largest share of it that keeps the luminaire whole (the shutter in front of the emitter)
+        Float4 validTilt(raytracer::SpotLightGeometry spot, const Vector2& degrees)
+        {
+            spot.shutterTilt = tiltOf(degrees, One<Float>());
+            if (tiltFits(spot))
+            {
+                return spot.shutterTilt;
+            }
+            auto fits = Zero<Float>();
+            auto fails = One<Float>();
+            for (auto step = Zero<ASizeT>(); step < TiltSteps; ++step)
+            {
+                const auto share = Half<Float>() * (fits + fails);
+                spot.shutterTilt = tiltOf(degrees, share);
+                (tiltFits(spot) ? fits : fails) = share;
+            }
+            return tiltOf(degrees, fits);
+        }
+
         // A disc's radius in both, or half a rectangle's size (z and w 0)
         Float4 halfSize(const SpotOutlineModel& outline)
         {
@@ -120,6 +183,23 @@ namespace scenemodel
                cutoffCosines);
         spot.honeycombSlope =
             x(select(light.spot.filter == SpotFilter::Honeycomb, cutoffCosines / cutoffSines, Zero<Float4>()));
+        // a lens of the power 1 / length + 1 / focus projects the emitter's outline sharp at the focus
+        if (light.spot.focus && spot.length > Zero<Float>())
+        {
+            spot.lensPower = One<Float>() / spot.length + One<Float>() / std::max(*light.spot.focus, MinFocus);
+        }
+        if (light.spot.barnDoors)
+        {
+            const auto& doors = *light.spot.barnDoors;
+            spot.barnDoorHalfSize = max(
+                Float4(doors.size[0], doors.size[1], Zero<Float>(), Zero<Float>()) * Half<Float4>(), Zero<Float4>()
+            );
+            spot.barnDoorDistance = std::max(doors.distance, Zero<Float>());
+        }
+        if (!light.spot.focus)
+        {
+            spot.shutterTilt = validTilt(spot, light.spot.tilt);
+        }
         return spot;
     }
 
@@ -158,12 +238,12 @@ namespace scenemodel
         info.spot = compileSpot(light);
         const auto& spot = *info.spot;
         const auto brightness = std::max(light.brightness, Zero<Float>());
-        // a point emitter's intensity falls off over its distance, 1 + length
+        // a point emitter's intensity falls off over its distance, 1 + length (through a lens as its spread there
+        // has it), on a surface facing it
         if (spot.pointEmitter())
         {
-            const auto distance = One<Float>() + spot.length;
-            const auto factor = spot.pointEmitterFactor(spot.axis);
-            return brightness * factor / (distance * distance);
+            const auto incidence = spot.pointEmitterIncidence(spot.axis);
+            return brightness * incidence.factor * max(-dot3(incidence.direction, spot.axis), Zero<Float>());
         }
 
         // the irradiance of the emitter's radiance pi * brightness / area over pi, times the honeycomb's transmission
@@ -189,7 +269,7 @@ namespace scenemodel
                 const auto distancesSquared = dot(toPoints, toPoints);
                 const auto directions = toPoints / vectorization::sqrt(distancesSquared);
                 const auto pointWeights =
-                    -dot(directions, convert<Float3>(spot.axis)) * dot(directions, convert<Float3>(-spot.axis))
+                    -dot(directions, convert<Float3>(patch.normal)) * dot(directions, convert<Float3>(-spot.axis))
                     / distancesSquared;
                 weighed += horizontalSum(pointWeights * spot.transmission(-directions));
                 weights += horizontalSum(pointWeights);

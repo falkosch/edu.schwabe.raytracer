@@ -50,9 +50,9 @@ namespace raytracer
 
         // Empty for the other lights. Otherwise a spot light (no radius, box or direction): its position is the
         // shutter's center, its emittance the emitter's radiance, or a point emitter's intensity along the axis. Its
-        // light is the part of the emitter seen through the shutter (SpotLightPatch, soft shadows by up to
-        // sphereLightSamples shadow rays), a point emitter's a hard-edged cone. It has no emitter that mirrors could
-        // show yet.
+        // light comes through the part of the opening that sees the emitter (SpotLightPatch, soft shadows by up to
+        // sphereLightSamples shadow rays), a point emitter's in a hard-edged cone. Its emitter object is its opening
+        // or housing, which glows by the direction (SpotLightGeometry::openingFactor).
         std::optional<SpotLightGeometry> spot;
 
         EmitterKind kind;

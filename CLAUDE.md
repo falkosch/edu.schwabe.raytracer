@@ -98,8 +98,8 @@ reflections by VNDF importance sampling (Heitz 2018), rough refraction (Walter e
 reflectance for highlights and reflections, multiple scattering compensation (Turquin 2019), a diffuse base coupled to
 the specular lobe above it, Beer-Lambert absorption, point, sphere and box lights (soft shadows; box lights by their
 exact form factor; their highlights on rough surfaces by multiple importance sampling of shadow and glossy rays),
-spot lights (an emitter behind a shutter in a black hull, the beam's soft edge from their sizes, a honeycomb; their
-opening glowing by the direction, their housing optional),
+spot lights (an emitter behind a shutter in a black hull, the beam's soft edge from their sizes, a honeycomb, a lens,
+barn doors, a tilted shutter; their opening glowing by the direction, their housing optional),
 shadows through transmissive objects, one bounce of diffuse interreflection (cosine-weighted rays in place of the
 ambient light, or interpolated from an irradiance cache), many-light sampling at the hits of diffuse rays, adaptive
 sampling of noisy pixels, an edge-avoiding a-trous denoiser guided by normals, depths and albedos. View transform:
@@ -133,7 +133,7 @@ See `sources/scenemodel/CLAUDE.md`.
 
 Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; `--scene=<file>.json` opens a scene
 file): CornellBox (default), Procedural, and the test scenes Forms, Lighting, Shading, Materials & Noise, Meshes, the
-Showcase and Spots; all but Procedural and Meshes (built in code) are scene files in `data/scenes`. Opening a scene
+Showcase, Spots and Spot Optics; all but Procedural and Meshes (built in code) are scene files in `data/scenes`. Opening a scene
 moves the view to its camera, R resets it there.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;
 `--full-render`, `--exposure=<stops>` and `--max-trace-depth=<n>` are listed in `sources/raytracerui/CLAUDE.md`.

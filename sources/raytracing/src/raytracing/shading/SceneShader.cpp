@@ -779,15 +779,31 @@ namespace raytracer
     )
     {
         auto incidence = PointLightIncidence();
+        incidence.lit = false;
+        // a spot's point emitter: its light comes from the emitter (through a lens from the lens's point it passes),
+        // its shadow ray ends at the shutter, its cone takes its share
+        if (light.isSpot())
+        {
+            const auto spot = light.spot->pointEmitterIncidence(intersection.vertex - light.position);
+            incidence.direction = spot.direction;
+            incidence.distance = Float4(spot.distance);
+            incidence.shadowDistance = Float4(spot.shadowDistance);
+            if (!(spot.factor > Zero<Float>()) || isNegative(dotv(incidence.direction, intersection.surfaceNormal)))
+            {
+                return incidence;
+            }
+            incidence.diffuseIntensity = lambertDiffuseIntensity(incidence.direction, intersection.smoothedNormal);
+            incidence.attenuatedDiffuseIntensity = incidence.diffuseIntensity * Float4(spot.factor);
+            incidence.lit = !allTrue(incidence.attenuatedDiffuseIntensity < adaptedVisibilityCutoff);
+            return incidence;
+        }
+
         // a directional light comes from the same direction everywhere, from infinitely far
         const auto directional = light.isDirectional();
-        // a spot's point emitter lies its length behind its position
-        const auto emitter = light.isSpot() ? light.position + light.spot->emitterOffset() : light.position;
-        const Float4 lightDirection = emitter - intersection.vertex;
+        const Float4 lightDirection = light.position - intersection.vertex;
         incidence.distance = directional ? Float4(std::numeric_limits<Float>::max()) : lengthv(lightDirection);
         incidence.shadowDistance = incidence.distance;
         incidence.direction = directional ? light.direction : lightDirection / incidence.distance;
-        incidence.lit = false;
 
         // a sphere light lights while a part of it is above the horizon, by its exact form factor where the horizon
         // cuts it
@@ -821,20 +837,6 @@ namespace raytracer
         incidence.attenuatedDiffuseIntensity =
             directional ? incidence.diffuseIntensity
                         : inverseSquareIntensity(incidence.distance, incidence.diffuseIntensity);
-        if (light.isSpot())
-        {
-            // the share of the spot's cone, its shadow ray ending at the shutter: its length per the cosine to the axis
-            // before the emitter
-            const auto& spot = *light.spot;
-            const auto factor = spot.pointEmitterFactor(intersection.vertex - light.position);
-            if (!(factor > Zero<Float>()))
-            {
-                return incidence;
-            }
-            incidence.attenuatedDiffuseIntensity = incidence.attenuatedDiffuseIntensity * Float4(factor);
-            incidence.shadowDistance = incidence.distance
-                - Float4(spot.length / max(-dot3(incidence.direction, spot.axis), MinAxisCosine));
-        }
         incidence.lit = !allTrue(incidence.attenuatedDiffuseIntensity < adaptedVisibilityCutoff);
         return incidence;
     }
@@ -1445,33 +1447,28 @@ namespace raytracer
         // on the opening: in the shutter's plane, inside its outline (an emitter moved away from its light isn't)
         const auto distance = length3(toPoint);
         const auto tolerance = 1e-3f * max(distance, One<Float>());
-        const auto onOpening = spot.frameCoordinates(sampler.vertex + toPoint - light.position);
+        const auto fromShutter = sampler.vertex + toPoint - light.position;
+        const auto onOpening = spot.shutterCoordinates(fromShutter);
         if (vectorization::abs(z(onOpening)) > tolerance || !spot.withinShutter(onOpening, tolerance))
         {
             return {false, Zero<Float>(), spectral::Spectrum::zero()};
         }
 
-        // through the opening on into the hull: where the ray meets the emitter's plane, the black hull unless it is
-        // the part of the emitter the shadow rays spread over
-        const auto black = LightPointDensity{true, Zero<Float>(), spectral::Spectrum::zero()};
+        // the emitter seen through it (past the barn doors, bent by the lens) on the part of the opening the shadow
+        // rays spread over, the black hull elsewhere
         const auto direction = toPoint / distance;
-        const auto cosines = -dot3v(direction, patch.normal);
-        if (!(x(cosines) > Zero<Float>()))
+        const auto factor = spot.openingFactor(fromShutter, direction, sampler.vertex - light.position);
+        if (!(factor > Zero<Float>()) || !patch.contains(x(onOpening), y(onOpening)))
         {
-            return black;
+            return {true, Zero<Float>(), spectral::Spectrum::zero()};
         }
-        const auto toEmitter = dot3v(patch.origin, patch.normal) / -cosines;
-        const auto onPlane = spot.frameCoordinates(direction * toEmitter - patch.origin);
-        if (!patch.contains(x(onPlane), y(onPlane)))
-        {
-            return black;
-        }
-        const auto radiance = sampler.radiance * spot.transmission(-direction);
-        if (!sampler.sampled)
+        const auto radiance = sampler.radiance * factor;
+        const auto cosine = -dot3(direction, patch.normal);
+        if (!sampler.sampled || !(cosine > Zero<Float>()))
         {
             return {true, Zero<Float>(), radiance};
         }
-        return {true, x(toEmitter * toEmitter / (cosines * Float4(patch.area))), radiance};
+        return {true, sqr(distance) / (cosine * patch.area), radiance};
     }
 
     Float4 SceneShader::lambertDiffuseIntensity(const Float4& lightDirection, const Float4& normal)

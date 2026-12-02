@@ -1,5 +1,7 @@
 #include "raytracing_tests.h"
 
+#include <array>
+
 #include "../../../common/TempFile.h"
 
 #include "raytracing/geometry/forms/meshes/Mesh.h"
@@ -661,6 +663,45 @@ namespace raytracer::test {
       FacetIntersection beside{};
       Assert::AreEqual(100.0f, cast(Float4(3.0f, -0.9f, 0.9f, 1.0f), -OneX<Float4>(), beside), L"outside the hull",
                        LINE_INFO());
+    }
+
+    TEST_METHOD(loftPlacesItsTopWhereGivenAndAddsSlabs) {
+      // two squares of half size 1, the top tilted (y = 1 + 0.5 z), a slab beside the loft from x = 2 to 3
+      const std::vector square{Float2(-1.0f, -1.0f), Float2(1.0f, -1.0f), Float2(1.0f, 1.0f), Float2(-1.0f, 1.0f)};
+      const auto tilted = [](const Float2 &point) {
+        return Float4(x(point), 1.0f + 0.5f * y(point), y(point), 1.0f);
+      };
+      const std::vector<std::array<Float4, 8>> slabs{{
+          Float4(2.0f, -0.5f, -0.5f, 1.0f), Float4(2.0f, 0.5f, -0.5f, 1.0f), Float4(2.0f, 0.5f, 0.5f, 1.0f),
+          Float4(2.0f, -0.5f, 0.5f, 1.0f), Float4(3.0f, -0.5f, -0.5f, 1.0f), Float4(3.0f, 0.5f, -0.5f, 1.0f),
+          Float4(3.0f, 0.5f, 0.5f, 1.0f), Float4(3.0f, -0.5f, 0.5f, 1.0f),
+      }};
+      const auto mesh = Mesh::buildLoftMesh(
+          square, square, std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
+          std::make_unique<BruteForceSAHKDTreeBalancer>(), tilted, slabs
+      );
+      // the loft's 4 side facets per square edge pair and caps of 2, the slab's 12
+      Assert::AreEqual(ASizeT{8 + 4 + 12}, mesh->getFaceCount(), L"facets", LINE_INFO());
+      const auto cast = [&mesh](const Float4 &origin, const Float4 &direction, FacetIntersection &hit) {
+        return mesh->findNearestIntersection(
+            RayCast{Ray{origin, direction}, cullingOrientationToMask(-1), Size2(0, 0), 100.0f}, nullptr, hit
+        );
+      };
+      // the tilted top: at z = 0.4 it lies at y = 1.2, its normal leaning back along -z
+      FacetIntersection top{};
+      Assert::AreEqual(1.8f, cast(Float4(0.3f, 3.0f, 0.4f, 1.0f), -OneY<Float4>(), top), 1e-5f, L"the tilted top",
+                       LINE_INFO());
+      Assert::AreEqual(0.0f, length3(top.msSurfaceNormal - normalize3(Float4(0.0f, 1.0f, -0.5f, 0.0f))), 1e-5f,
+                       L"its normal", LINE_INFO());
+      // the slab from either side: its faces outward
+      FacetIntersection outside{};
+      Assert::AreEqual(1.0f, cast(Float4(4.0f, 0.1f, 0.15f, 1.0f), -OneX<Float4>(), outside), 1e-5f, L"the slab's face at x = 3",
+                       LINE_INFO());
+      Assert::IsTrue(x(outside.msSurfaceNormal) > 0.99f, L"facing +x", LINE_INFO());
+      FacetIntersection below{};
+      Assert::AreEqual(1.5f, cast(Float4(2.4f, -2.0f, 0.15f, 1.0f), OneY<Float4>(), below), 1e-5f, L"its bottom",
+                       LINE_INFO());
+      Assert::IsTrue(y(below.msSurfaceNormal) < -0.99f, L"facing -y", LINE_INFO());
     }
   };
 }

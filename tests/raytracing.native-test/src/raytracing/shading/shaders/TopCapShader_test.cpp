@@ -22,5 +22,13 @@ namespace raytracer::test {
       Assert::AreEqual(0.0f, x(at(shader, normalize3(Float4(2.0f, 1.0f, 0.0f, 0.0f)))), L"a side", LINE_INFO());
       Assert::AreEqual(0.0f, x(at(shader, OneX<Float4>())), L"an upright side", LINE_INFO());
     }
+
+    TEST_METHOD(aTiltedCapFacesAlongItsNormal) {
+      const auto capNormal = normalize3(Float4(0.0f, 1.0f, 0.6f, 0.0f));
+      const auto shader = Resources::TopCapMaterialShader(One<Float4>(), Zero<Float4>(), capNormal);
+      Assert::AreEqual(1.0f, x(at(shader, capNormal)), L"the tilted cap", LINE_INFO());
+      Assert::AreEqual(0.0f, x(at(shader, OneY<Float4>())), L"not +y", LINE_INFO());
+      Assert::AreEqual(0.0f, x(at(shader, -capNormal)), L"the bottom", LINE_INFO());
+    }
   };
 }

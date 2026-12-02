@@ -546,11 +546,15 @@ namespace raytracerui
         }
 
         // The full beam and field angles in degrees of a spot along one side from its emitter's and its shutter's half
-        // sizes there: full light within the beam, none beyond the field (negative beams: no core in full light)
-        std::array<Float, 2> beamAndField(const Float emitterHalf, const Float shutterHalf, const Float length)
+        // sizes there: full light within the beam, none beyond the field (negative beams: no core in full light). A
+        // lens scales the shutter's share by |1 - length * power| = length / focus.
+        std::array<Float, 2> beamAndField(
+            const Float emitterHalf, const Float shutterHalf, const Float length, const Float lensScale = One<Float>()
+        )
         {
             // both as the angles of the points (length, shutter -+ emitter), at once
-            const auto offsets = Float4(shutterHalf) + Float4(-emitterHalf, emitterHalf, Zero<Float>(), Zero<Float>());
+            const auto offsets =
+                Float4(shutterHalf * lensScale) + Float4(-emitterHalf, emitterHalf, Zero<Float>(), Zero<Float>());
             const auto angles = atan2(Float4(length), offsets) * Float4(Two<Float>() * Float{180.f} / Pi<Float>());
             return {x(angles), y(angles)};
         }
@@ -565,6 +569,20 @@ namespace raytracerui
             if (!(spot.length > Zero<Float>()))
             {
                 noteRow("At the length 0 the shutter only clips the emitter: it lights its half space");
+                return false;
+            }
+            // through a lens: the emitter's image sharp at the focus, the shutter's size its blur in the far field
+            if (spot.focus)
+            {
+                const auto lensScale = spot.length / std::max(*spot.focus, Float{1e-3f});
+                const auto alongU = beamAndField(
+                    spotHalfSize(spot.emitter, 0), spotHalfSize(spot.shutter, 0), spot.length, lensScale
+                );
+                const auto alongV = beamAndField(
+                    spotHalfSize(spot.emitter, 1), spotHalfSize(spot.shutter, 1), spot.length, lensScale
+                );
+                noteRow(std::format("Beam {:.1f} / {:.1f} deg, field {:.1f} / {:.1f} deg along u / v (far field)",
+                                    alongU[0], alongV[0], alongU[1], alongV[1]));
                 return false;
             }
             const auto edit = [&spot](const char* label, const ASizeT side)
@@ -623,6 +641,48 @@ namespace raytracerui
             return false;
         }
 
+        // A spot's lens, barn doors and tilt
+        bool spotOpticsRows(SpotModel& spot)
+        {
+            auto lens = spot.focus.has_value();
+            auto changed = row("Lens",
+                               "A lens in the shutter (a profile spot): it projects the emitter's outline sharp at its "
+                               "focus, the shutter's size sets how soft the edge gets elsewhere",
+                               [&] { return ImGui::Checkbox("##value", &lens); });
+            if (changed)
+            {
+                spot.focus = lens ? std::optional<Float>(Float{3.f}) : std::nullopt;
+            }
+            if (spot.focus)
+            {
+                changed |= dragRow("Focus", *spot.focus, 0.01f, 0.001f, 1000.f, "%.3f",
+                                   "Where the emitter's outline is sharp: its distance in front of the shutter");
+            }
+            auto doors = spot.barnDoors.has_value();
+            if (row("Barn doors",
+                    "Flaps in front of the shutter: a rectangular opening that cuts the beam, the flaps running to it "
+                    "from the shutter's bounding rectangle (shown with the housing)",
+                    [&] { return ImGui::Checkbox("##value", &doors); }))
+            {
+                spot.barnDoors = doors ? std::optional<SpotBarnDoorsModel>(SpotBarnDoorsModel{}) : std::nullopt;
+                changed = true;
+            }
+            if (spot.barnDoors)
+            {
+                changed |= dragRow("Opening", spot.barnDoors->size, 0.001f, 0.f, FLT_MAX, "%.4f",
+                                   "Its full size along the shutter's sides u and v");
+                changed |= dragRow("Distance", spot.barnDoors->distance, 0.001f, 0.f, FLT_MAX, "%.4f",
+                                   "Of the opening in front of the shutter");
+            }
+            if (!spot.focus)
+            {
+                changed |= dragRow("Tilt (deg)", spot.tilt, 0.5f, -89.f, 89.f, "%.1f",
+                                   "The shutter turned against the emitter: about its side u, then about its side v "
+                                   "(less where it would reach behind the emitter)");
+            }
+            return changed;
+        }
+
         // A spot light's target, roll and luminaire
         bool spotRows(LightModel& light)
         {
@@ -641,6 +701,7 @@ namespace raytracerui
             changed |= dragRow("Length", spot.length, 0.001f, 0.f, FLT_MAX, "%.3f",
                                "From the emitter to the shutter, inside the black hull");
             changed |= spotAngleRows(spot);
+            changed |= spotOpticsRows(spot);
             changed |= choiceRow("Filter", spot.filter, SpotFilters,
                                  "What the shutter does to the light: a honeycomb lets less of it pass the farther off "
                                  "the axis it leaves");

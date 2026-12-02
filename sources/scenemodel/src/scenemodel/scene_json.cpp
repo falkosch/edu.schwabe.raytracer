@@ -697,6 +697,28 @@ namespace scenemodel
                 return outline;
             }
 
+            // A spot light's barn doors: their opening's size and its distance in front of the shutter
+            SpotBarnDoorsModel barnDoors(const json::value& value)
+            {
+                SpotBarnDoorsModel doors;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return doors;
+                }
+                keys(*found, {"size", "distance"});
+                field(*found, "size", [&](const auto& v)
+                {
+                    doors.size = numbers<2>(v, true);
+                    if (!(doors.size[0] >= Zero<Float>() && doors.size[1] >= Zero<Float>()))
+                    {
+                        fail("expected sizes of at least 0");
+                    }
+                });
+                field(*found, "distance", [&](const auto& v) { doors.distance = nonNegative(v); });
+                return doors;
+            }
+
             // A spot light's filter: its name, or a honeycomb with its cut-off angle
             void spotFilter(const json::value& value, SpotModel& spot)
             {
@@ -765,7 +787,7 @@ namespace scenemodel
                     keys(
                         *found,
                         {"name", "description", "type", "position", "target", "roll", "emitter", "shutter", "length",
-                         "filter", "housing", "color", "brightness"}
+                         "focus", "barnDoors", "tilt", "filter", "housing", "color", "brightness"}
                     );
                     break;
                 }
@@ -786,6 +808,16 @@ namespace scenemodel
                 field(*found, "emitter", [&](const auto& v) { light.spot.emitter = spotOutline(v, light.spot.emitter); });
                 field(*found, "shutter", [&](const auto& v) { light.spot.shutter = spotOutline(v, light.spot.shutter); });
                 field(*found, "length", [&](const auto& v) { light.spot.length = nonNegative(v); });
+                field(*found, "focus", [&](const auto& v) { light.spot.focus = positive(v); });
+                field(*found, "barnDoors", [&](const auto& v) { light.spot.barnDoors = barnDoors(v); });
+                field(*found, "tilt", [&](const auto& v)
+                {
+                    light.spot.tilt = numbers<2>(v, false);
+                    if (!(std::abs(light.spot.tilt[0]) < Float{90.f} && std::abs(light.spot.tilt[1]) < Float{90.f}))
+                    {
+                        fail("expected angles below 90 degrees");
+                    }
+                });
                 field(*found, "filter", [&](const auto& v) { spotFilter(v, light.spot); });
                 field(*found, "housing", [&](const auto& v) { light.spot.housing = boolean(v); });
                 return light;
@@ -1282,6 +1314,21 @@ namespace scenemodel
                 object["emitter"] = spotOutline(light.spot.emitter);
                 object["shutter"] = spotOutline(light.spot.shutter);
                 object["length"] = number(light.spot.length);
+                if (light.spot.focus)
+                {
+                    object["focus"] = number(*light.spot.focus);
+                }
+                if (light.spot.barnDoors)
+                {
+                    json::object doors;
+                    doors["size"] = numbers(light.spot.barnDoors->size);
+                    doors["distance"] = number(light.spot.barnDoors->distance);
+                    object["barnDoors"] = std::move(doors);
+                }
+                if (light.spot.tilt != Vector2{})
+                {
+                    object["tilt"] = numbers(light.spot.tilt);
+                }
                 if (light.spot.filter != SpotFilter::Passthrough)
                 {
                     object["filter"] = spotFilter(light.spot);

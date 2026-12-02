@@ -1042,7 +1042,8 @@ namespace raytracer
         {
             brdf.surface.emittance = brdf.surface.emittance
                 * emittedLight->spot->openingFactor(
-                    brdf.intersection.vertex - emittedLight->position, raytrace.rayCast.ray.direction
+                    brdf.intersection.vertex - emittedLight->position, raytrace.rayCast.ray.direction,
+                    raytrace.rayCast.ray.origin - emittedLight->position
                 );
         }
 

@@ -144,7 +144,7 @@ namespace raytracer::test {
       auto spot = pointSpot();
       spot.emitterHalfSize = Float4(0.2f, 0.2f, 0.0f, 0.0f);
       const auto atCenter = [&spot](const Float4 &direction) {
-        return spot.openingFactor(Zero<Float4>(), direction);
+        return spot.openingFactor(Zero<Float4>(), direction, -direction * 10.0f);
       };
       Assert::AreEqual(1.0f, atCenter(OneY<Float4>()), 1e-6f, L"along the axis", LINE_INFO());
       Assert::AreEqual(1.0f, atCenter(normalize3(Float4(0.15f, 1.0f, 0.0f, 0.0f))), 1e-6f, L"the emitter's side",
@@ -153,8 +153,10 @@ namespace raytracer::test {
                        LINE_INFO());
       Assert::AreEqual(0.0f, atCenter(-OneY<Float4>()), 1e-6f, L"from behind the shutter", LINE_INFO());
       // from the opening's rim, the direction towards the emitter's center
-      Assert::AreEqual(1.0f, spot.openingFactor(Float4(0.4f, 0.0f, 0.0f, 0.0f), Float4(-0.4f, 1.0f, 0.0f, 0.0f)), 1e-6f,
-                       L"a direction of any length", LINE_INFO());
+      Assert::AreEqual(1.0f,
+                       spot.openingFactor(Float4(0.4f, 0.0f, 0.0f, 0.0f), Float4(-0.4f, 1.0f, 0.0f, 0.0f),
+                                          Float4(4.4f, -10.0f, 0.0f, 0.0f)),
+                       1e-6f, L"a direction of any length", LINE_INFO());
 
       spot.honeycombSlope = 2.0f;
       Assert::AreEqual(spot.transmission(normalize3(Float4(-0.15f, -1.0f, 0.0f, 0.0f))),
@@ -167,8 +169,92 @@ namespace raytracer::test {
       Assert::AreEqual(1.0f, atCenter(Float4(0.15f, 1.0f, 0.05f, 0.0f)), 1e-6f, L"inside the rectangle", LINE_INFO());
       Assert::AreEqual(0.0f, atCenter(Float4(0.15f, 1.0f, 0.15f, 0.0f)), 1e-6f, L"beyond v", LINE_INFO());
 
-      Assert::AreEqual(0.0f, pointSpot().openingFactor(Zero<Float4>(), OneY<Float4>()), L"a point emitter: no radiance",
+      Assert::AreEqual(0.0f, pointSpot().openingFactor(Zero<Float4>(), OneY<Float4>(), -OneY<Float4>()),
+                       L"a point emitter: no radiance", LINE_INFO());
+    }
+
+    TEST_METHOD(aLensBendsTheRaysIntoTheHullTowardsTheAxis) {
+      // a disc emitter of radius 0.2 1 above the shutter, a lens of focal length 0.5: a ray parallel to the axis at
+      // the offset 0.3 crosses the axis 0.5 into the hull and meets the emitter at -0.3; at 0.5 it meets it at -0.5
+      auto spot = pointSpot();
+      spot.emitterHalfSize = Float4(0.2f, 0.2f, 0.0f, 0.0f);
+      spot.lensPower = 2.0f;
+      const auto up = OneY<Float4>();
+      Assert::AreEqual(1.0f, spot.openingFactor(Float4(0.15f, 0.0f, 0.0f, 0.0f), up, -up), 1e-6f, L"near the axis",
                        LINE_INFO());
+      Assert::AreEqual(0.0f, spot.openingFactor(Float4(0.45f, 0.0f, 0.0f, 0.0f), up, -up), 1e-6f,
+                       L"beyond the emitter's image", LINE_INFO());
+      // without the lens, the same ray at 0.15 meets the emitter at 0.15, at 0.25 the hull
+      spot.lensPower = 0.0f;
+      Assert::AreEqual(0.0f, spot.openingFactor(Float4(0.25f, 0.0f, 0.0f, 0.0f), up, -up), 1e-6f, L"no lens",
+                       LINE_INFO());
+    }
+
+    TEST_METHOD(barnDoorsBlockTheRaysTheyHide) {
+      auto spot = pointSpot();
+      spot.emitterHalfSize = Float4(0.4f, 0.4f, 0.0f, 0.0f);
+      spot.barnDoorHalfSize = Float4(0.5f, 0.1f, 0.0f, 0.0f);
+      spot.barnDoorDistance = 0.5f;
+      const auto direction = normalize3(Float4(0.0f, 1.0f, 0.15f, 0.0f));
+      // from 1 below the shutter, the ray crosses the opening's plane at 0.075 along v: inside; along u at 0.15 too
+      Assert::AreEqual(1.0f, spot.openingFactor(Zero<Float4>(), direction, Float4(0.0f, -1.0f, -0.15f, 0.0f)), 1e-6f,
+                       L"through the opening", LINE_INFO());
+      const auto steep = normalize3(Float4(0.0f, 1.0f, 0.3f, 0.0f));
+      Assert::AreEqual(0.0f, spot.openingFactor(Zero<Float4>(), steep, Float4(0.0f, -1.0f, -0.3f, 0.0f)), 1e-6f,
+                       L"hidden by a flap", LINE_INFO());
+      // a ray from between the flaps
+      Assert::AreEqual(1.0f, spot.openingFactor(Zero<Float4>(), steep, Float4(0.0f, -0.2f, -0.06f, 0.0f)), 1e-6f,
+                       L"from between the flaps", LINE_INFO());
+      // 0.3 in front of the shutter the flaps reach 0.26 along v
+      Assert::IsTrue(spot.betweenBarnDoors(Float4(0.0f, 0.25f, 0.3f, 0.0f)), L"between the flaps", LINE_INFO());
+      Assert::IsFalse(spot.betweenBarnDoors(Float4(0.0f, 0.27f, 0.3f, 0.0f)), L"beside them", LINE_INFO());
+    }
+
+    TEST_METHOD(aTiltedShuttersFrameTurnsAboutItsSides) {
+      auto spot = pointSpot();
+      spot.shutterTilt = Float4(std::cos(0.3f), std::sin(0.3f), std::cos(0.2f), std::sin(0.2f));
+      Assert::IsTrue(spot.tilted(), L"tilted", LINE_INFO());
+      Assert::IsTrue(spot.extended(), L"beyond the lanes", LINE_INFO());
+      const auto u = spot.shutterTangentU();
+      const auto v = spot.shutterTangentV();
+      const auto normal = spot.shutterNormal();
+      Assert::AreEqual(0.0f, length3(cross3(u, v) - normal), 1e-6f, L"u x v", LINE_INFO());
+      Assert::AreEqual(std::cos(0.3f) * std::cos(0.2f), dot3(normal, spot.axis), 1e-6f, L"its normal's cosine",
+                       LINE_INFO());
+      Assert::IsFalse(SpotLightGeometry().tilted(), L"untilted", LINE_INFO());
+      Assert::IsFalse(SpotLightGeometry().extended(), L"plain", LINE_INFO());
+    }
+
+    TEST_METHOD(aPlainPointEmittersIncidenceIsItsConesFactorOverTheSquaredDistance) {
+      const auto spot = pointSpot();
+      const auto point = Float4(0.3f, -2.0f, 0.2f, 0.0f);
+      const auto incidence = spot.pointEmitterIncidence(point);
+      const auto toEmitter = spot.emitterOffset() - point;
+      Assert::AreEqual(spot.pointEmitterFactor(point) / dot3(toEmitter, toEmitter), incidence.factor, 1e-6f,
+                       L"the factor", LINE_INFO());
+      Assert::AreEqual(0.0f, length3(incidence.direction - normalize3(toEmitter)), 1e-6f, L"towards the emitter",
+                       LINE_INFO());
+      // its shadow ray ends at the shutter, 2 of the 3 along the axis
+      Assert::AreEqual(length3(toEmitter) * 2.0f / 3.0f, incidence.shadowDistance, 1e-5f, L"at the shutter",
+                       LINE_INFO());
+    }
+
+    TEST_METHOD(aPointEmitterInTheLensesFocusLightsAParallelBeam) {
+      // focal length 1: the emitter in the focus, a beam of the shutter's cross section (radius 0.5) whose flux per area
+      // stays the emitter's intensity per the squared length
+      auto spot = pointSpot();
+      spot.lensPower = 1.0f;
+      const auto onAxis = [&spot](const Float distance, const Float offset) {
+        return spot.pointEmitterIncidence(Float4(offset, -distance, 0.0f, 0.0f));
+      };
+      for (const auto distance : {0.5f, 2.0f, 10.0f}) {
+        const auto incidence = onAxis(distance, 0.0f);
+        Assert::AreEqual(1.0f, incidence.factor, 1e-5f, L"on the axis", LINE_INFO());
+        Assert::AreEqual(0.0f, length3(incidence.direction - OneY<Float4>()), 1e-6f, L"from the lens", LINE_INFO());
+        Assert::AreEqual(distance, incidence.shadowDistance, 1e-5f, L"to the shutter", LINE_INFO());
+        Assert::IsTrue(onAxis(distance, 0.45f).factor > 0.0f, L"inside the beam", LINE_INFO());
+        Assert::AreEqual(0.0f, onAxis(distance, 0.55f).factor, L"beyond it", LINE_INFO());
+      }
     }
   };
 }

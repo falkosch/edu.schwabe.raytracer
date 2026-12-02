@@ -951,17 +951,17 @@ namespace raytracer::test {
 
     TEST_METHOD(lightPointDensityOfASpotsOpeningIsItsEmitterSeenThroughIt) {
       // through the opening's center the emitter's center, 0.5 further along the axis: the density over the part's
-      // area per solid angle; through its rim (0.29 off the center) the black hull, the emitter's radius 0.2 lying
-      // within 0.31 there
+      // area in the opening per solid angle; through its rim (0.29 off the center) the black hull, the emitter's radius
+      // 0.2 lying within 0.31 there
       const auto light = spotLightInReflection();
       const auto floor = floorPoint();
       const auto &spot = *light->spot;
       const auto toCenter = light->position - floor.vertex;
       const auto [density, radiance] = densityAt(*light, floor, toCenter);
       const SpotLightPatch patch(*light, floor.vertex, floor.smoothedNormal);
-      const auto toEmitter = length3(toCenter) + 0.5f;
+      const auto toOpening = length3(toCenter);
       Assert::IsTrue(density.emits, L"the opening emits", LINE_INFO());
-      Assert::AreEqual(toEmitter * toEmitter / patch.area, density.pdf, 1e-4f * density.pdf, L"density", LINE_INFO());
+      Assert::AreEqual(toOpening * toOpening / patch.area, density.pdf, 1e-4f * density.pdf, L"density", LINE_INFO());
       Assert::AreEqual(1.0f, radiance, 1e-3f, L"the emitter's radiance", LINE_INFO());
 
       const auto [rim, rimRadiance] = densityAt(*light, floor, toCenter + spot.tangentU * 0.29f);

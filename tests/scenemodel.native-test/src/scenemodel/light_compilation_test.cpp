@@ -18,6 +18,11 @@ namespace scenemodel::test
         {
             return luminance(convert<Float3>(rgb));
         }
+
+        Float radians(const Float degrees)
+        {
+            return degrees * Pi<Float>() / 180.f;
+        }
     }
 
     TEST_CLASS (LightCompilationTest)
@@ -195,6 +200,58 @@ namespace scenemodel::test
             Assert::IsTrue(spot.shutterShape == raytracer::SpotShape::Disc, L"a disc", LINE_INFO());
             Assert::AreEqual(0.15f, x(spot.shutterHalfSize), L"its radius", LINE_INFO());
             Assert::AreEqual(0.3f, spot.length, L"length", LINE_INFO());
+        }
+
+        TEST_METHOD(spotLensFocusesTheEmittersOutlineAtItsFocus)
+        {
+            auto model = light(LightType::Spot);
+            model.spot.length = 0.2f;
+            Assert::AreEqual(0.f, compileSpot(model).lensPower, L"no lens", LINE_INFO());
+            model.spot.focus = 2.f;
+            // 1 / f = 1 / length + 1 / focus
+            Assert::AreEqual(5.5f, compileSpot(model).lensPower, 1e-5f, L"its power", LINE_INFO());
+            model.spot.tilt = {20.f, 0.f};
+            Assert::IsFalse(compileSpot(model).tilted(), L"no tilt with a lens", LINE_INFO());
+        }
+
+        TEST_METHOD(spotBarnDoorsAreHalved)
+        {
+            auto model = light(LightType::Spot);
+            Assert::IsFalse(compileSpot(model).hasBarnDoors(), L"none", LINE_INFO());
+            model.spot.barnDoors = SpotBarnDoorsModel{{0.3f, 0.2f}, 0.1f};
+            const auto spot = compileSpot(model);
+            Assert::AreEqual(0.15f, x(spot.barnDoorHalfSize), 1e-6f, L"half its u", LINE_INFO());
+            Assert::AreEqual(0.1f, y(spot.barnDoorHalfSize), 1e-6f, L"half its v", LINE_INFO());
+            Assert::AreEqual(0.1f, spot.barnDoorDistance, L"its distance", LINE_INFO());
+        }
+
+        TEST_METHOD(spotTiltTurnsTheShutterInFrontOfTheEmitter)
+        {
+            auto model = light(LightType::Spot);
+            model.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, {0.1f, 0.1f}};
+            model.spot.shutter = {SpotOutlineShape::Rectangle, 0.f, {0.3f, 0.2f}};
+            model.spot.length = 0.2f;
+            model.spot.tilt = {20.f, -10.f};
+            const auto tilted = compileSpot(model).shutterTilt;
+            const auto expected = Float4(std::cos(radians(20.f)), std::sin(radians(20.f)), std::cos(radians(-10.f)),
+                                         std::sin(radians(-10.f)));
+            Assert::AreEqual(0.f, length3(tilted - expected) + vectorization::abs(w(tilted) - w(expected)), 1e-6f,
+                             L"as given", LINE_INFO());
+
+            // too steep for the length: turned less, its corners in front of the emitter's plane
+            model.spot.tilt = {80.f, 0.f};
+            const auto steep = compileSpot(model);
+            Assert::IsTrue(steep.tilted(), L"still tilted", LINE_INFO());
+            Assert::IsTrue(y(steep.shutterTilt) > 0.f && y(steep.shutterTilt) < std::sin(radians(80.f)), L"less",
+                           LINE_INFO());
+            for (const auto u : {-0.15f, 0.15f})
+            {
+                for (const auto v : {-0.1f, 0.1f})
+                {
+                    const auto corner = steep.shutterTangentU() * u + steep.shutterTangentV() * v;
+                    Assert::IsTrue(dot3(corner, steep.axis) > -steep.length, L"in front of the emitter", LINE_INFO());
+                }
+            }
         }
 
         TEST_METHOD(honeycombSlopeIsTheCotangentOfItsCutoff)

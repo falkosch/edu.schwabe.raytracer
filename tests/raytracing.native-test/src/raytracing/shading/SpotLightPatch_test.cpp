@@ -106,6 +106,94 @@ namespace raytracer::test {
 
     static constexpr SpotShape Shapes[2] = {SpotShape::Disc, SpotShape::Rectangle};
 
+    // The projected solid angle of the part of the opening through which the point sees the emitter, on a grid of
+    // steps x steps cells over the shutter's bounds in its (tilted) plane: the cosines per squared distance of each cell
+    // whose center lies in the shutter (the true disc), above the point's horizon, whose line from the point passes the
+    // barn doors and, bent by the lens, meets the emitter (the true disc)
+    static double openingReference(const LightInfo &light, const Float4 &point, const Float4 &normal,
+                                   const int steps = 700) {
+      const auto &spot = *light.spot;
+      double axis[3], tu[3], tv[3], su[3], sv[3], sn[3], n[3], fromShutter[3];
+      components(spot.axis, axis);
+      components(spot.tangentU, tu);
+      components(spot.tangentV, tv);
+      components(spot.shutterTangentU(), su);
+      components(spot.shutterTangentV(), sv);
+      components(spot.shutterNormal(), sn);
+      components(normal, n);
+      components(point - light.position, fromShutter);
+      const auto emitterU = static_cast<double>(x(spot.emitterHalfSize));
+      const auto emitterV = spot.emitterShape == Disc ? emitterU : static_cast<double>(y(spot.emitterHalfSize));
+      const auto shutterU = static_cast<double>(x(spot.shutterHalfSize));
+      const auto shutterV = spot.shutterShape == Disc ? shutterU : static_cast<double>(y(spot.shutterHalfSize));
+      const auto length = static_cast<double>(spot.length);
+      const auto power = static_cast<double>(spot.lensPower);
+      const auto barnU = static_cast<double>(x(spot.barnDoorHalfSize));
+      const auto barnV = static_cast<double>(y(spot.barnDoorHalfSize));
+      const auto barnDistance = static_cast<double>(spot.barnDoorDistance);
+      const auto barnDoors = barnU > 0.0 || barnV > 0.0;
+      const auto height = dot(fromShutter, sn);
+      const auto pointU = dot(fromShutter, su);
+      const auto pointV = dot(fromShutter, sv);
+      if (barnDoors && height <= barnDistance) {
+        // between the flaps: from the shutter's bounding rectangle to the opening
+        const auto share = height / barnDistance;
+        if (std::abs(pointU) > shutterU + (barnU - shutterU) * share
+            || std::abs(pointV) > shutterV + (barnV - shutterV) * share) {
+          return 0.0;
+        }
+      }
+      const auto cell = 4.0 * shutterU * shutterV / (static_cast<double>(steps) * steps);
+      auto sum = 0.0;
+      for (int i = 0; i < steps; ++i) {
+        const auto u = -shutterU + (i + 0.5) * 2.0 * shutterU / steps;
+        for (int j = 0; j < steps; ++j) {
+          const auto v = -shutterV + (j + 0.5) * 2.0 * shutterV / steps;
+          if (!inside(spot.shutterShape, shutterU, shutterV, u, v)) {
+            continue;
+          }
+          if (barnDoors && height > barnDistance) {
+            const auto share = barnDistance / height;
+            if (std::abs(u + (pointU - u) * share) > barnU || std::abs(v + (pointV - v) * share) > barnV) {
+              continue;
+            }
+          }
+          double onShutter[3], toCell[3];
+          for (int k = 0; k < 3; ++k) {
+            onShutter[k] = su[k] * u + sv[k] * v;
+            toCell[k] = onShutter[k] - fromShutter[k];
+          }
+          const auto distanceSquared = dot(toCell, toCell);
+          const auto distance = std::sqrt(distanceSquared);
+          const auto cosine = dot(toCell, n) / distance;
+          const auto shutterCosine = -dot(toCell, sn) / distance;
+          const auto axisCosine = -dot(toCell, axis) / distance;
+          if (cosine <= 0.0 || shutterCosine <= 0.0 || axisCosine <= 0.0) {
+            continue;
+          }
+          // on into the hull in the spot's frame: the slopes per depth, bent by the lens, down to the emitter's plane
+          const auto atU = dot(onShutter, tu);
+          const auto atV = dot(onShutter, tv);
+          const auto depth = length + dot(onShutter, axis);
+          const auto slopeU = dot(toCell, tu) / distance / axisCosine - atU * power;
+          const auto slopeV = dot(toCell, tv) / distance / axisCosine - atV * power;
+          if (!inside(spot.emitterShape, emitterU, emitterV, atU + slopeU * depth, atV + slopeV * depth)) {
+            continue;
+          }
+          sum += cosine * shutterCosine / distanceSquared * cell;
+        }
+      }
+      return sum;
+    }
+
+    static void assertMatchesOpening(const LightInfo &light, const Float4 &point, const Float4 &normal,
+                                     const wchar_t *what) {
+      const auto patch = SpotLightPatch(light, point, normal);
+      const auto expected = openingReference(light, point, normal);
+      Assert::IsTrue(expected > 0.0, L"the reference sees the emitter", LINE_INFO());
+      Assert::AreEqual(expected, static_cast<double>(patch.projectedSolidAngle), 0.015 * expected, what, LINE_INFO());
+    }
+
   public:
     TEST_METHOD(onTheAxisTheWholeEmitterShows) {
       // the shutter seen from 2 below it covers the emitter: its projection is 1.25 times its size
@@ -115,8 +203,9 @@ namespace raytracer::test {
         for (const auto shutter : Shapes) {
           assertMatchesReference(emitter, shutter, point, up, L"the whole emitter");
           const auto light = spotLight(emitter, shutter);
-          Assert::AreEqual(light.spot->emitterArea(), SpotLightPatch(light, point, up).area, 1e-4f, L"its area",
-                           LINE_INFO());
+          // in the shutter's plane, 2 / 2.5 times the emitter's size
+          Assert::AreEqual(0.64f * light.spot->emitterArea(), SpotLightPatch(light, point, up).area, 1e-4f,
+                           L"its image's area", LINE_INFO());
         }
       }
     }
@@ -130,8 +219,8 @@ namespace raytracer::test {
           assertMatchesReference(emitter, shutter, point, up, L"a part of the emitter");
           const auto light = spotLight(emitter, shutter);
           const auto patch = SpotLightPatch(light, point, up);
-          Assert::IsTrue(patch.area > 0.05f * light.spot->emitterArea() && patch.area < 0.95f * light.spot->emitterArea(),
-                         L"a part", LINE_INFO());
+          const auto image = 0.64f * light.spot->emitterArea();
+          Assert::IsTrue(patch.area > 0.05f * image && patch.area < 0.95f * image, L"a part", LINE_INFO());
         }
       }
     }
@@ -182,9 +271,10 @@ namespace raytracer::test {
         const auto patch = SpotLightPatch(light, point, normal);
         return static_cast<double>(patch.projectedSolidAngle) / static_cast<double>(patch.area);
       };
-      const auto distance = static_cast<double>(length3(Float4(0.0f, 2.5f, 0.0f, 1.0f) - point));
-      const auto below = perArea(static_cast<Float>(0.0099 * distance));
-      const auto above = perArea(static_cast<Float>(0.0101 * distance));
+      // the emitter's image in the shutter's plane 2 / 2.5 times its size
+      const auto distance = static_cast<double>(length3(Float4(0.0f, 2.0f, 0.0f, 1.0f) - point)) / 0.8;
+      const auto below = perArea(static_cast<Float>(0.0098 * distance));
+      const auto above = perArea(static_cast<Float>(0.0102 * distance));
       Assert::AreEqual(below, above, 1e-3 * below, L"continuous", LINE_INFO());
     }
 
@@ -210,7 +300,8 @@ namespace raytracer::test {
         const auto point = Float4(slope * distance, 2.0f - distance, 0.0f, 1.0f);
         return SpotLightPatch(light, point, normalize3(light.position - point));
       };
-      const auto emitterArea = light.spot->emitterArea();
+      // the emitter's image in the shutter's plane, 1000 / 1000.5 times its size
+      const auto emitterArea = light.spot->emitterArea() * sqr(1000.0f / 1000.5f);
       Assert::AreEqual(emitterArea, distant(0.18f).area, 1e-3f * emitterArea, L"inside the beam", LINE_INFO());
       const auto edge = distant(0.6f).area;
       Assert::IsTrue(edge > 0.1f * emitterArea && edge < 0.9f * emitterArea, L"in the soft edge", LINE_INFO());
@@ -225,7 +316,6 @@ namespace raytracer::test {
           const auto light = spotLight(emitter, shutter);
           const auto &spot = *light.spot;
           const auto patch = SpotLightPatch(light, point, up);
-          const auto emitterCenter = light.position + spot.emitterOffset();
           auto mean = Zero<Float4>();
           constexpr ASizeT Blocks = 512;
           for (ASizeT block = 0; block < Blocks; ++block) {
@@ -234,16 +324,20 @@ namespace raytracer::test {
             Float3 toPoints[Float3x8::SIZE_SOA];
             store(patch.samplePoints(xiX, xiY), toPoints);
             for (const auto &toPoint : toPoints) {
-              const auto onEmitter = point + convert<Float4>(toPoint) - emitterCenter;
-              Assert::AreEqual(0.0f, dot3(onEmitter, spot.axis), 1e-5f, L"in the emitter's plane", LINE_INFO());
+              const auto onShutter = point + convert<Float4>(toPoint) - light.position;
+              Assert::AreEqual(0.0f, dot3(onShutter, spot.axis), 1e-5f, L"in the shutter's plane", LINE_INFO());
+              // discs as polygons of the disc's area reach a little beyond the circle
+              Assert::IsTrue(spot.withinShutter(spot.frameCoordinates(onShutter), 0.01f * x(spot.shutterHalfSize)),
+                             L"in the shutter", LINE_INFO());
+              // on through it to the emitter's plane, 0.5 behind it: 1.25 times as far from the point
+              const auto onEmitter = point + convert<Float4>(toPoint) * 1.25f - light.position - spot.emitterOffset();
               const auto u = dot3(onEmitter, spot.tangentU);
               const auto v = dot3(onEmitter, spot.tangentV);
-              // discs as polygons of the disc's area reach a little beyond the circle
               const auto halfU = 1.01f * x(spot.emitterHalfSize);
               const auto halfV = 1.01f * (emitter == Disc ? x(spot.emitterHalfSize) : y(spot.emitterHalfSize));
               Assert::IsTrue(emitter == Disc ? u * u + v * v <= halfU * halfU
                                              : std::abs(u) <= halfU && std::abs(v) <= halfV,
-                             L"in the emitter", LINE_INFO());
+                             L"seeing the emitter", LINE_INFO());
               mean += zeroW(convert<Float4>(toPoint));
             }
           }
@@ -273,28 +367,95 @@ namespace raytracer::test {
       const auto light = spotLight(Rectangle, Rectangle);
       const auto point = Float4(0.0f, 0.0f, 0.0f, 1.0f);
       const auto patch = SpotLightPatch(light, point, Float4(0.0f, 1.0f, 0.0f, 0.0f));
-      // straight up: the emitter's center; far to the side: its edge
+      // straight up: the shutter's center; far to the side: the edge of the emitter's image, 0.8 times its size
       const auto center = patch.representativePoint(Float4(0.0f, 1.0f, 0.0f, 0.0f));
-      Assert::AreEqual(0.0f, length3(center - Float4(0.0f, 2.5f, 0.0f, 0.0f)), 1e-5f, L"the center", LINE_INFO());
+      Assert::AreEqual(0.0f, length3(center - Float4(0.0f, 2.0f, 0.0f, 0.0f)), 1e-5f, L"the center", LINE_INFO());
       const auto edge = patch.representativePoint(normalize3(Float4(1.0f, 0.2f, 0.0f, 0.0f)));
-      const auto onEmitter = edge - Float4(0.0f, 2.5f, 0.0f, 0.0f);
-      const auto reach = std::max(std::abs(dot3(onEmitter, light.spot->tangentU)) / 0.2f,
-                                  std::abs(dot3(onEmitter, light.spot->tangentV)) / 0.15f);
+      const auto onShutter = edge - Float4(0.0f, 2.0f, 0.0f, 0.0f);
+      const auto reach = std::max(std::abs(dot3(onShutter, light.spot->tangentU)) / 0.16f,
+                                  std::abs(dot3(onShutter, light.spot->tangentV)) / 0.12f);
       Assert::AreEqual(1.0f, reach, 1e-4f, L"on the edge", LINE_INFO());
     }
 
     TEST_METHOD(containsThePointsOfThePart) {
-      // from 2 below the shutter all of the rectangle emitter shows: its points along the tangents, 8 edges at a time
-      // also for a disc's 32 (rounding in or out of the circle by the polygon)
+      // from 2 below the shutter all of the rectangle emitter shows, its image 0.8 times its size: its points along the
+      // tangents, 8 edges at a time also for a disc's 32 (rounding in or out of the circle by the polygon)
       const auto point = Float4(0.0f, 0.0f, 0.0f, 1.0f);
       const auto rectangle = SpotLightPatch(spotLight(Rectangle, Rectangle), point, Float4(0.0f, 1.0f, 0.0f, 0.0f));
-      Assert::IsTrue(rectangle.contains(0.19f, 0.14f), L"inside, near a corner", LINE_INFO());
-      Assert::IsFalse(rectangle.contains(0.21f, 0.0f), L"beyond u", LINE_INFO());
-      Assert::IsFalse(rectangle.contains(0.0f, -0.16f), L"beyond v", LINE_INFO());
+      Assert::IsTrue(rectangle.contains(0.15f, 0.11f), L"inside, near a corner", LINE_INFO());
+      Assert::IsFalse(rectangle.contains(0.17f, 0.0f), L"beyond u", LINE_INFO());
+      Assert::IsFalse(rectangle.contains(0.0f, -0.13f), L"beyond v", LINE_INFO());
       const auto disc = SpotLightPatch(spotLight(Disc, Disc), point, Float4(0.0f, 1.0f, 0.0f, 0.0f));
       Assert::AreEqual(ASizeT{SpotLightPatch::DiscEdges}, disc.vertexCount, L"the whole disc", LINE_INFO());
-      Assert::IsTrue(disc.contains(0.0f, 0.19f), L"inside the disc", LINE_INFO());
-      Assert::IsFalse(disc.contains(0.15f, 0.15f), L"outside it", LINE_INFO());
+      Assert::IsTrue(disc.contains(0.0f, 0.15f), L"inside the disc", LINE_INFO());
+      Assert::IsFalse(disc.contains(0.12f, 0.12f), L"outside it", LINE_INFO());
+    }
+
+    TEST_METHOD(throughALensTheEmitterShowsAsFromThePointsImage) {
+      // a lens focusing the emitter 1.5 in front of the shutter: points out of focus before and beyond it, in focus,
+      // on and off the axis, also where the horizon cuts
+      const auto up = Float4(0.0f, 1.0f, 0.0f, 0.0f);
+      for (const auto emitter : Shapes) {
+        for (const auto shutter : Shapes) {
+          auto light = spotLight(emitter, shutter);
+          light.spot->lensPower = 1.0f / 0.5f + 1.0f / 1.5f;
+          for (const auto &point : {Float4(0.1f, 1.2f, 0.05f, 1.0f), Float4(0.2f, 0.5f, -0.1f, 1.0f),
+                                    Float4(0.35f, -1.0f, 0.2f, 1.0f), Float4(0.0f, -6.0f, 0.0f, 1.0f)}) {
+            assertMatchesOpening(light, point, up, L"through the lens");
+          }
+          assertMatchesOpening(light, Float4(0.25f, 0.0f, 0.1f, 1.0f), normalize3(Float4(1.0f, 0.3f, 0.0f, 0.0f)),
+                               L"the horizon cutting");
+        }
+      }
+    }
+
+    TEST_METHOD(inFocusThePointSeesOnePointOfTheEmitterThroughTheWholeLens) {
+      auto light = spotLight(Disc, Rectangle);
+      light.spot->lensPower = 1.0f / 0.5f + 1.0f / 1.5f;
+      const auto up = Float4(0.0f, 1.0f, 0.0f, 0.0f);
+      // 1.5 below the shutter, the image of the emitter's disc of radius 0.2 has the radius 0.6 there
+      const auto inside = SpotLightPatch(light, Float4(0.55f, 0.5f, 0.0f, 1.0f), up);
+      Assert::AreEqual(light.spot->shutterArea(), inside.area, 1e-3f * inside.area, L"the whole lens", LINE_INFO());
+      const auto outside = SpotLightPatch(light, Float4(0.65f, 0.5f, 0.0f, 1.0f), up);
+      Assert::AreEqual(ASizeT{0}, outside.vertexCount, L"nothing beyond the sharp edge", LINE_INFO());
+    }
+
+    TEST_METHOD(aTiltedShutterShowsTheEmitterThroughItsTurnedOutline) {
+      const auto up = Float4(0.0f, 1.0f, 0.0f, 0.0f);
+      for (const auto emitter : Shapes) {
+        for (const auto shutter : Shapes) {
+          auto light = spotLight(emitter, shutter);
+          // 20 degrees about u, -10 about v
+          light.spot->shutterTilt = Float4(std::cos(0.35f), std::sin(0.35f), std::cos(-0.17f), std::sin(-0.17f));
+          for (const auto &point : {Float4(0.0f, 0.0f, 0.0f, 1.0f), Float4(1.2f, 0.0f, 0.9f, 1.0f),
+                                    Float4(-0.4f, 1.0f, 0.3f, 1.0f)}) {
+            assertMatchesOpening(light, point, up, L"through the tilted shutter");
+          }
+          const auto patch = SpotLightPatch(light, Float4(0.2f, 0.0f, 0.1f, 1.0f), up);
+          Assert::AreEqual(0.0f, length3(patch.normal - light.spot->shutterNormal()), 1e-6f, L"in its plane",
+                           LINE_INFO());
+        }
+      }
+    }
+
+    TEST_METHOD(barnDoorsClipTheBeamByTheirOpening) {
+      const auto up = Float4(0.0f, 1.0f, 0.0f, 0.0f);
+      for (const auto emitter : Shapes) {
+        for (const auto shutter : Shapes) {
+          auto light = spotLight(emitter, shutter);
+          light.spot->barnDoorHalfSize = Float4(0.25f, 0.1f, 0.0f, 0.0f);
+          light.spot->barnDoorDistance = 0.4f;
+          for (const auto &point : {Float4(0.0f, 0.0f, 0.0f, 1.0f), Float4(0.3f, 0.0f, 0.1f, 1.0f),
+                                    Float4(-0.2f, 1.0f, 0.1f, 1.0f)}) {
+            assertMatchesOpening(light, point, up, L"through the barn doors");
+          }
+          // between the flaps (0.2 below the shutter, within their reach) and beside them
+          const auto between = SpotLightPatch(light, Float4(0.0f, 1.8f, 0.0f, 1.0f), up);
+          Assert::IsTrue(between.vertexCount > ASizeT{0}, L"between the flaps", LINE_INFO());
+          const auto beside = SpotLightPatch(light, Float4(0.0f, 1.8f, 0.5f, 1.0f), up);
+          Assert::AreEqual(ASizeT{0}, beside.vertexCount, L"beside them", LINE_INFO());
+        }
+      }
     }
   };
 }

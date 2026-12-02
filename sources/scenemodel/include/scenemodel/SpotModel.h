@@ -1,7 +1,10 @@
 #pragma once
 
+#include "SpotBarnDoorsModel.h"
 #include "SpotFilter.h"
 #include "SpotOutlineModel.h"
+
+#include <optional>
 
 namespace scenemodel
 {
@@ -21,6 +24,17 @@ namespace scenemodel
         // the filter in the shutter, and a honeycomb's cut-off angle in degrees from the axis
         SpotFilter filter{SpotFilter::Passthrough};
         Float cutoffAngle{30.f};
+
+        // A lens in the shutter (a profile spot): the distance in front of the shutter where it projects the emitter's
+        // outline sharp (its focus), or none
+        std::optional<Float> focus{};
+
+        // Barn doors in front of the shutter, or none
+        std::optional<SpotBarnDoorsModel> barnDoors{};
+
+        // The shutter's tilt against the emitter in degrees: about its side u, then about its side v (0, 0 for a
+        // shutter parallel to the emitter; not with a lens)
+        Vector2 tilt{};
 
         // Whether its housing shows (a black body from the emitter's outline to the shutter's, seen by the camera and
         // in mirrors, casting shadows of other lights) or only its glowing opening

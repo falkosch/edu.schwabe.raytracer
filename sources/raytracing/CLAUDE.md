@@ -43,7 +43,8 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
    of diffuse rays (`Raytrace::diffuseBounce`), `manyLightSamples` (0 in the library) bounds the shadow rays to point
    lights: with more of them, systematic sampling picks that many by their unshadowed diffuse light, each picked light
    weighed by its picks per their expected number (unbiased; exact for the diffuse light without shadows). The plain
-   point lights (no radius, no box, not directional, and spot lights with a point emitter) come 8 lights at a time
+   point lights (no radius, no box, not directional, and spot lights with a point emitter behind a plain shutter: no
+   tilt, lens or barn doors) come 8 lights at a time
    (`PointLightLanes`, in the `SpectralContext`: their positions component-wise and their emittance summed over the
    wavelengths): their directions, distances and cosines, the weights of the picks and the terms of their highlights
    in lanes, a spot's cone (its shutter, cosine and honeycomb) in blocks that hold one, their shadow rays one by one
@@ -164,7 +165,7 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
   `loadFromOffFile`; without them the mesh has no KD-tree and tests every facet (also after `setTreeBalancer`).
   `buildLoftMesh` is the convex hull of two convex outlines at y = -1 and 1 (each edge with the other outline's point
   farthest out along its normal, the edges merged by their normals' angles; caps as flat fans), kept in its
-  coordinates: a spot's housing between a disc and a rectangle
+  coordinates: a spot's housing between a disc and a rectangle, or with a tilted top or barn doors' slabs
 - `FacetIntersection` -- model-space intersection data (position, geometric normal, tex coords)
 - `SceneIntersection` -- world-space data (smoothed normal, reflection direction, parent object ref)
 
@@ -221,24 +222,34 @@ Traversers (template on intersection type):
       without falloff) into its cone (`angularRadius`, uniform in solid angle), lighting from its direction; its
       highlight is the lobe widened by the cone (Karis 2013), and it has no emitter
     - a spot light (`LightInfo::spot`, `SpotLightGeometry`: a Lambertian emitter, a disc or a rectangle, in a closed
-      black hull whose only opening is the shutter, a disc or a rectangle `length` in front of it, parallel and
-      coaxial; the light's position is the shutter's center; optionally a honeycomb in the shutter, `honeycombSlope`,
-      averaged over its cells) to the part of its emitter the hit sees through the shutter (`SpotLightPatch`: the
-      shutter projects onto the emitter's plane scaled and shifted, so the part is a 2D intersection there, rectangles
-      exactly, discs as polygons of 32 edges and their area, two discs' lens from its arcs, clipped at the horizon: its
-      corners, crossings, arcs and triangles 8 at a time in `Float8` lanes; its edges' products around its centroid, a part less than a hundredth of its distance across by its far field, as
-      the box lights' faces: a tiny emitter otherwise lit up to ten times too bright, in rounding noise).
-      It lights by the part's exact form factor times the lit fraction of the rays (ratio estimator, with the
-      honeycomb's transmission along each), which end at the shutter: inside the hull the light's way is known.
+      black hull whose only opening is the shutter, a disc or a rectangle `length` in front of it, coaxial and
+      parallel unless tilted (`shutterTilt`, the shutter's own frame); the light's position is the shutter's center;
+      optionally a honeycomb in the shutter, `honeycombSlope`, averaged over its cells, a thin lens filling it
+      (`lensPower`: the emitter's outline projects sharp at its focus) and barn doors in front of it (a rectangular
+      opening, the flaps from the shutter's bounding rectangle)) to the part of the opening through which the hit
+      sees the emitter (`SpotLightPatch`, a polygon in the shutter's plane: the emitter seen from the hit, or through
+      the lens from its image, projects onto the shutter's plane scaled and shifted, so the part is a 2D intersection,
+      rectangles exactly, discs as polygons of 32 edges and their area, two discs' lens from its arcs; a tilted
+      shutter takes the emitter's polygon projected from the hit, clipped by the shutter's edges; the barn doors'
+      opening clips as seen from the hit; clipped at the horizon: its corners, crossings, arcs and triangles 8 at a
+      time in `Float8` lanes, around the center of the smaller of the emitter's image and the shutter, so that they
+      stay precise; its edges' products around its centroid, a part less than a hundredth of its distance across by
+      its far field, as the box lights' faces: a tiny emitter otherwise lit up to ten times too bright, in rounding
+      noise). It lights by the part's exact form factor times the lit fraction of the rays (ratio estimator, with the
+      honeycomb's transmission along each), which end at the part's points in the shutter: inside the hull the
+      light's way is known.
       Rough surfaces get the highlight from the same rays, weighed against the glossy rays (multiple importance
       sampling), or from a representative point without samples. The beam's soft edge comes from the sizes alone. A
       point emitter (no area) lights a hard-edged cone, its intensity along the axis times the cosine to it
-      (`pointEmitterFactor`), in the point lights' lanes. The spot's emitter object is its opening (a disc, or a flat
-      box's top face) or its housing (a capped cone, a truncated pyramid or a loft mesh from the emitter's outline to
-      the shutter's), glowing from its top cap (`TopCapShader`): its radiance depends on the direction, the emitter's
-      where the ray traced on into the hull meets it, black elsewhere and from behind, times the honeycomb's
-      transmission (`SpotLightGeometry::openingFactor`, applied in `Raytracer::trace`; `lightPointDensity` takes the
-      same on the part of the emitter the shadow rays spread over). A spot lights nothing of its own luminaire (the
+      (`pointEmitterFactor`), in the point lights' lanes; behind a tilted shutter, a lens (through the point of the
+      lens its light passes, a parallel beam where the emitter lies in the lens's focus) or barn doors one by one
+      (`pointEmitterIncidence`). The spot's emitter object is its opening (a disc, or a flat box's top face) or its
+      housing (a capped cone, a truncated pyramid or a loft mesh from the emitter's outline to the shutter's, with a
+      tilted top and the barn doors' flaps as slabs), glowing from its top cap (`TopCapShader`, a tilted cap by its
+      normal): its radiance depends on the direction, the emitter's where the ray traced on into the hull (bent by the
+      lens) meets it, black elsewhere, from behind and where barn doors hide it, times the honeycomb's transmission
+      (`SpotLightGeometry::openingFactor`, applied in `Raytracer::trace` with the ray's origin; `lightPointDensity`
+      takes the same on the part of the opening the shadow rays spread over). A spot lights nothing of its own luminaire (the
       opening's back faces the emitter): `sampleLighting` skips it there, the lanes' own spot by its lane
 
   Point and sphere lights fall off as the inverse square of the distance (their emittance is an intensity). The light's

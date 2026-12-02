@@ -59,7 +59,8 @@ namespace raytracer
                     continue;
                 }
                 const auto& light = *lights[first + lane];
-                const auto pointSpot = light.isSpot() && light.spot->pointEmitter();
+                // a spot's point emitter behind a plain shutter (no tilt, lens or barn doors)
+                const auto pointSpot = light.isSpot() && light.spot->pointEmitter() && !light.spot->extended();
                 if (light.isBox() || light.isDirectional() || light.radius > Zero<Float>()
                     || (light.isSpot() && !pointSpot))
                 {

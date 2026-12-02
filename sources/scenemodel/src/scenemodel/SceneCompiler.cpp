@@ -18,8 +18,11 @@
 
 #include <logging.h>
 
+#include <array>
 #include <functional>
+#include <optional>
 #include <string>
+#include <vector>
 
 static const auto Log = logging::scope("Scene");
 
@@ -41,6 +44,9 @@ namespace scenemodel
 
         // The corners of a disc's outline in the mesh of a spot's housing between a disc and a rectangle
         constexpr ASizeT HousingDiscCorners = 64;
+
+        // The thickness of a spot's barn doors' flaps per the shutter's half size
+        constexpr Float FlapThickness = 0.04f;
 
         Float4 constantValue(const Color& color)
         {
@@ -174,9 +180,100 @@ namespace scenemodel
             return points;
         }
 
+        // How far a spot's housing reaches behind the shutter's plane, half of it: the housing's model space spans 2
+        Float housingHalfLength(const SpotLightGeometry& spot)
+        {
+            return std::max(Half<Float>() * spot.length, MinEmitterExtent);
+        }
+
+        // A spot's housing's model space: the emitter's plane at y = -1, the shutter's center at y = 1, x and z across
+        // the axis along u and -v (spotRotation's frame) in the outlines' reach (placeSpotEmitter scales it back)
+        struct HousingFrame
+        {
+            SpotLightGeometry spot;
+            Float4 reach;
+            Float halfLength;
+
+            // A point given in the shutter's frame (along its sides and its normal from its center, x, y, z) in the
+            // model's space
+            Float4 modelPoint(const Float4& inShutter) const
+            {
+                const auto offset = multiplyAdd(
+                    spot.shutterTangentU(), xxxx(inShutter),
+                    multiplyAdd(spot.shutterTangentV(), yyyy(inShutter), spot.shutterNormal() * zzzz(inShutter))
+                );
+                // (u / reach u, 1 + along the axis / half length, -v / reach v)
+                const auto inSpot = swizzle<0, 2, 1, 3>(spot.frameCoordinates(offset));
+                const auto perUnit = Float4(One<Float>() / x(reach), One<Float>() / halfLength, -One<Float>() / y(reach),
+                                            Zero<Float>());
+                return multiplyAdd(inSpot, perUnit, Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>()));
+            }
+
+            // The model-space normal of the shutter's plane (the housing's top cap): normals map by the transpose of the
+            // placement's rotation and scale
+            Float4 capNormal() const
+            {
+                const auto inSpot = swizzle<0, 2, 1, 3>(spot.frameCoordinates(spot.shutterNormal()));
+                return normalize3(inSpot * Float4(x(reach), halfLength, -y(reach), Zero<Float>()));
+            }
+        };
+
+        // A spot's barn doors' flaps as slabs of the housing's mesh: from the shutter's bounding rectangle to their
+        // opening, each turned out of the beam by its thickness
+        std::vector<std::array<Float4, 8>> barnDoorSlabs(const HousingFrame& frame)
+        {
+            const auto& spot = frame.spot;
+            std::vector<std::array<Float4, 8>> slabs;
+            if (!spot.hasBarnDoors())
+            {
+                return slabs;
+            }
+            const auto sides = Float4(One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
+            const auto shutter = max(
+                select(spot.shutterShape == SpotShape::Disc, xxxx(spot.shutterHalfSize), spot.shutterHalfSize) * sides,
+                Float4(MinEmitterExtent) * sides
+            );
+            const auto opening = spot.barnDoorHalfSize * sides;
+            const auto distance = spot.barnDoorDistance;
+            const auto thickness = FlapThickness * max(shutter);
+            for (const auto alongU : {true, false})
+            {
+                // in the flap's own lanes: x out of the beam, y along the flap, z the height over the shutter
+                const auto base = alongU ? shutter : swizzle<1, 0, 2, 3>(shutter);
+                const auto top = alongU ? opening : swizzle<1, 0, 2, 3>(opening);
+                for (const auto sign : {NegativeOne<Float>(), One<Float>()})
+                {
+                    const auto out = Float4(sign, One<Float>(), One<Float>(), Zero<Float>());
+                    const std::array inner{
+                        Float4(x(base), -y(base), Zero<Float>(), Zero<Float>()) * out,
+                        Float4(x(base), y(base), Zero<Float>(), Zero<Float>()) * out,
+                        Float4(x(top), y(top), distance, Zero<Float>()) * out,
+                        Float4(x(top), -y(top), distance, Zero<Float>()) * out,
+                    };
+                    // out of the beam: across the flap, away from the axis and the light
+                    const auto across = Float4(distance, Zero<Float>(), x(base) - x(top), Zero<Float>()) * out;
+                    const auto acrossLength = length3(across);
+                    const auto offset = acrossLength > Zero<Float>()
+                                            ? across * Float4(thickness / acrossLength)
+                                            : Float4(sign * thickness, Zero<Float>(), Zero<Float>(), Zero<Float>());
+                    std::array<Float4, 8> slab;
+                    for (auto corner = Zero<ASizeT>(); corner < 4; ++corner)
+                    {
+                        const auto inFlap = inner[corner];
+                        const auto outer = inFlap + offset;
+                        slab[corner] = frame.modelPoint(alongU ? inFlap : swizzle<1, 0, 2, 3>(inFlap));
+                        slab[corner + 4] = frame.modelPoint(alongU ? outer : swizzle<1, 0, 2, 3>(outer));
+                    }
+                    slabs.push_back(slab);
+                }
+            }
+            return slabs;
+        }
+
         // A spot's emitter object: its opening alone (a disc, or a flat box whose top face is a rectangle), or its
         // housing from the emitter's outline at y = -1 to the shutter's at y = 1, scaled to its reach (a capped cone
-        // between discs, a truncated pyramid between rectangles, a loft mesh between a disc and a rectangle)
+        // between discs, a truncated pyramid between rectangles, a loft mesh between a disc and a rectangle, and for a
+        // tilted shutter or barn doors, which the mesh's slabs show)
         std::unique_ptr<const Form> spotEmitterForm(const LightModel& light)
         {
             const auto spot = compileSpot(light);
@@ -191,7 +288,7 @@ namespace scenemodel
             const auto outlines = spotOutlines(spot);
             const auto emitter = outlines.emitter / outlines.reach;
             const auto shutter = outlines.shutter / outlines.reach;
-            if (outlines.emitterShape == spot.shutterShape)
+            if (!spot.tilted() && !spot.hasBarnDoors() && outlines.emitterShape == spot.shutterShape)
             {
                 if (spot.shutterShape == SpotShape::Disc)
                 {
@@ -199,17 +296,40 @@ namespace scenemodel
                 }
                 return std::make_unique<TruncatedPyramid>(emitter, shutter);
             }
+            const HousingFrame frame{spot, outlines.reach, housingHalfLength(spot)};
+            std::function<Float4(const Float2&)> topPlacement;
+            if (spot.tilted())
+            {
+                // the top's points (x, z) on the tilted shutter: along its sides x reach u and -z reach v
+                topPlacement = [frame](const Float2& point)
+                {
+                    return frame.modelPoint(
+                        swizzle<0, 1, 2, 2>(point) * Float4(x(frame.reach), -y(frame.reach), Zero<Float>(), Zero<Float>())
+                    );
+                };
+            }
             return Mesh::buildLoftMesh(
                 housingOutline(outlines.emitterShape, outlines.emitter, outlines.reach),
                 housingOutline(spot.shutterShape, outlines.shutter, outlines.reach),
                 std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
-                std::make_unique<BruteForceSAHKDTreeBalancer>()
+                std::make_unique<BruteForceSAHKDTreeBalancer>(), topPlacement, barnDoorSlabs(frame)
             );
         }
 
+        // The model-space normal of the top cap of a spot's housing whose shutter is tilted, or none (+y)
+        std::optional<Float4> spotCapNormal(const LightModel& light)
+        {
+            const auto spot = compileSpot(light);
+            if (!light.spot.housing || !spot.tilted())
+            {
+                return std::nullopt;
+            }
+            return HousingFrame{spot, spotOutlines(spot).reach, housingHalfLength(spot)}.capNormal();
+        }
+
         // Places a spot's emitter object in its frame: the opening at the shutter (a flat box's top face in the
-        // shutter's plane), the housing from the emitter's plane to the shutter's. The scale's x and z are the
-        // outline's half sizes along u and v, its y the half height along the axis.
+        // shutter's plane, turned with its tilt), the housing from the emitter's plane to the shutter's. The scale's x
+        // and z are the outline's half sizes along u and v, its y the half height along the axis.
         void placeSpotEmitter(SceneObject& emitter, const LightModel& light)
         {
             const auto spot = compileSpot(light);
@@ -218,27 +338,34 @@ namespace scenemodel
                 return convert<Float3>(blend<false, true, false, false>(swizzle<0, 2, 1, 3>(across), Float4(halfHeight)));
             };
             const auto shutter = max(spot.shutterHalfSize, Float4(MinEmitterExtent));
-            // how far behind the shutter's plane the object's center lies
+            // how far behind the shutter's plane the object's center lies, and the frame it turns into
             auto behind = MinEmitterExtent;
+            auto frame = spot;
             Float3 scale;
             if (light.spot.housing)
             {
-                behind = std::max(Half<Float>() * spot.length, MinEmitterExtent);
+                behind = housingHalfLength(spot);
                 scale = alongAxis(spotOutlines(spot).reach, behind);
-            }
-            else if (spot.shutterShape == SpotShape::Disc)
-            {
-                behind = Zero<Float>();
-                scale = convert<Float3>(xxxx(shutter));
             }
             else
             {
-                scale = alongAxis(shutter, MinEmitterExtent);
+                frame.axis = spot.shutterNormal();
+                frame.tangentU = spot.shutterTangentU();
+                frame.tangentV = spot.shutterTangentV();
+                if (spot.shutterShape == SpotShape::Disc)
+                {
+                    behind = Zero<Float>();
+                    scale = convert<Float3>(xxxx(shutter));
+                }
+                else
+                {
+                    scale = alongAxis(shutter, MinEmitterExtent);
+                }
             }
             emitter.resetModelMatrix();
             emitter.scale(scale);
-            emitter.rotate(spotRotation(spot));
-            emitter.translate(light.position - convert<Float3>(spot.axis * Float4(behind)));
+            emitter.rotate(spotRotation(frame));
+            emitter.translate(light.position - convert<Float3>(frame.axis * Float4(behind)));
         }
 
         void placeEmitter(SceneObject& emitter, const LightModel& light)
@@ -561,6 +688,17 @@ namespace scenemodel
         {
             // the opening glows (Raytracer::trace: by the direction, SpotLightGeometry::openingFactor); the housing and
             // the opening's back are black
+            // a tilted shutter's cap faces along its normal
+            if (const auto capNormal = spotCapNormal(light))
+            {
+                emitter.setEmittanceShader(
+                    std::make_unique<Resources::TopCapMaterialShader>(radiance, Zero<Float4>(), *capNormal)
+                );
+                emitter.setDiffusionShader(
+                    std::make_unique<Resources::TopCapMaterialShader>(Zero<Float4>(), SpotHousingDiffusion, *capNormal)
+                );
+                return;
+            }
             emitter.setEmittanceShader(std::make_unique<Resources::TopCapMaterialShader>(radiance, Zero<Float4>()));
             emitter.setDiffusionShader(
                 std::make_unique<Resources::TopCapMaterialShader>(Zero<Float4>(), SpotHousingDiffusion)

@@ -12,7 +12,8 @@ namespace raytracer
     struct LightInfo;
     struct SceneIntersection;
 
-    // The scene's plain point lights (no radius, no box, not directional, or a spot light with a point emitter)
+    // The scene's plain point lights (no radius, no box, not directional, or a spot light with a point emitter behind a
+    // shutter without tilt, lens or barn doors)
     // component-wise in blocks of 8, in SceneShader::getLights() order: light i is lane i % 8 of block i / 8.
     // SceneShader::sampleLighting takes the lights' directions, distances and cosines at a hit from them, 8 lights at a
     // time in SIMD lanes: for the lights it shades and for its picks among many point lights by their unshadowed

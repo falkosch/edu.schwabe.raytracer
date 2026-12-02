@@ -37,15 +37,17 @@ MessageLoopBasedUI (abstract, Windows message loop)
   anchor; none for directional lights without one), `drawSelectionOverlay` draws the edges of the mode's objects or
   lights into ImGui's background draw list (behind the panels): every one faintly (the nearest first, up to 60000
   vertices: the OpenGL 2 backend doesn't split draw lists beyond 16-bit indices), the hovered one light blue, the
-  selection orange, a hovered or selected spot light with its beam (the shutter, and at the target's distance the
-  outlines of the field and the beam), a directional light with its direction (an arrow of 80 pixels from where the
+  selection orange, a hovered or selected spot light with its beam (the shutter in its tilted plane, the barn doors'
+  opening, and at the target's distance the outlines of the field and the beam, through a lens as its focus has
+  them), a directional light with its direction (an arrow of 80 pixels from where the
   light comes from to its anchor); nothing in Camera mode
 - `SceneExplorer` -- the F5 panel: one tree in a table of two columns (the labels in a resizable column fitted to the
   longest label at a material's depth, the values filling the rest). The scene's notes, environment (camera: position,
   look-at point, field of view, *Use current view*, *Back to it*; ambient light; background colour or environment
   image), then the lights and objects, each a node whose children are its properties: a light's name, notes, type,
   position or direction (and a directional light's anchor), a spot's target, emitter, shutter, roll, length, beam and
-  field angles (editable where both outlines have one shape: they set the sizes at the length), filter, housing and
+  field angles (editable where both outlines have one shape: they set the sizes at the length; with a lens shown for
+  the far field), lens and focus, barn doors (opening, distance), tilt (without a lens), filter, housing and
   its on-axis brightness, colour, brightness, radius, size, rotation, glowing faces; an object's name, notes, form (the
   mesh files of `data/meshes`, faces and bounds from `SceneCompiler::objectInfos`), placement, material (type,
   parameters, channel overrides down to the factors of products, with the images of `data/textures`) and texture
@@ -121,6 +123,9 @@ any scene as one).
   with a chrome ball in it that mirrors its glowing opening, and a warm key spot on a sphere with its shadow. The soft
   edge, the rectangles and the wash show their housings (a capped cone, a truncated pyramid, a loft mesh). Its ambient
   light (0.02) isn't tuned to Ward's fixed point
+- `spot-optics` (`scenes/spot-optics.json`) -- spots with lenses, barn doors and a tilted shutter: profile spots
+  projecting their gates (disc and rolled rectangle) sharp on the wall and one out of focus, a beam cut to a band by
+  barn doors, a tilted shutter's pool and a point emitter in a lens's focus lighting a parallel beam on the floor
 
 Opening a scene (the dropdown, `--scene`, the explorer's Open and Reload) moves the view to its camera
 (`scenemodel::CameraModel`; the field of view comes with it), R and the Config panel's Reset Camera move it back; scenes

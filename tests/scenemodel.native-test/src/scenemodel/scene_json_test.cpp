@@ -82,7 +82,15 @@ namespace scenemodel::test
             spot.spot.filter = SpotFilter::Honeycomb;
             spot.spot.cutoffAngle = 25.f;
             spot.spot.housing = true;
+            spot.spot.barnDoors = SpotBarnDoorsModel{{0.3f, 0.15f}, 0.12f};
+            spot.spot.tilt = {12.5f, -7.f};
             scene.lights.push_back(spot);
+            LightModel profile = spot;
+            profile.name = "profile";
+            profile.spot.focus = 4.5f;
+            profile.spot.tilt = {};
+            profile.spot.barnDoors.reset();
+            scene.lights.push_back(profile);
             LightModel honeycomb;
             honeycomb.type = LightType::Spot;
             honeycomb.spot.filter = SpotFilter::Honeycomb;
