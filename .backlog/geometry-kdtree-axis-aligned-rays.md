@@ -9,6 +9,10 @@ through the mesh's tree (`WideKDTreeTraverser`, `BruteForceSAHKDTreeBalancer`), 
 1e-4. Probably the slab test of a child box whose face lies in the ray's plane: (bound - origin) / direction is 0 / 0
 there, a NaN that the comparisons drop (not investigated yet).
 
+It happens in renders, too: in the fast preview of the Meshes scene, one of 1.3 M any-hit queries, with a direction
+component of 0, misses an object through the scene's tree that testing every object hits (leaves of up to 2 objects;
+none of 12 to 15 M each in Cornell box, Lighting and Showcase; 2026-12-02).
+
 Axis-aligned rays are rare in renders (camera rays, reflections), but common in tests and the benchmarks' ray set, and
 symmetric meshes split at their axes.
 
