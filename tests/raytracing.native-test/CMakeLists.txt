@@ -40,6 +40,7 @@ set(SOURCES
         src/raytracing/shading/EnvironmentSampler_test.cpp
         src/raytracing/shading/PhotometricProfile_test.cpp
         src/raytracing/shading/ShapeLightGeometry_test.cpp
+        src/raytracing/shading/SpotGobo_test.cpp
         src/raytracing/shading/SpotHull_test.cpp
         src/raytracing/shading/SpotLightGeometry_test.cpp
         src/raytracing/shading/SpotLightPatch_test.cpp

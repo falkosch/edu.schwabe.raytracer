@@ -15,6 +15,8 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <memory>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -569,100 +571,139 @@ namespace raytracerui
             return outline.shape == SpotOutlineShape::Disc ? outline.radius : outline.size[side] * Half<Float>();
         }
 
+        // The least share of its shutter's size that a lens shows in the far field for the beam and field angles to set
+        // the shutter: focused farther away, only the emitter follows them
+        constexpr Float MinShutterShare = 1e-3f;
+
         // The full beam and field angles in degrees of a spot along one side from its emitter's and its shutter's half
-        // sizes there: full light within the beam, none beyond the field (negative beams: no core in full light). A
-        // lens scales the shutter's share by |1 - length * power| = length / focus.
+        // sizes there: full light within the beam, none beyond the field (negative beams: no core in full light).
+        // Through a lens the emitter's image is sharp at the focus, and the shutter's size its blur, shutterShare
+        // (length / focus) of it in the far field: full light within the beam inside the blurred edge.
         std::array<Float, 2> beamAndField(
-            const Float emitterHalf, const Float shutterHalf, const Float length, const Float lensScale = One<Float>()
+            const Float emitterHalf, const Float shutterHalf, const Float length,
+            const std::optional<Float> shutterShare
         )
         {
-            // both as the angles of the points (length, shutter -+ emitter), at once
-            const auto offsets =
-                Float4(shutterHalf * lensScale) + Float4(-emitterHalf, emitterHalf, Zero<Float>(), Zero<Float>());
+            // both as the angles of the points (length, offset), at once
+            const auto shutter = shutterHalf * shutterShare.value_or(One<Float>());
+            const auto inner = shutterShare ? emitterHalf - shutter : shutter - emitterHalf;
+            const auto offsets = Float4(inner, shutter + emitterHalf, Zero<Float>(), Zero<Float>());
             const auto angles = atan2(Float4(length), offsets) * Float4(Two<Float>() * Float{180.f} / Pi<Float>());
             return {x(angles), y(angles)};
         }
 
-        // The beam and field angles of a spot along its sides, editable where both outlines have one shape (a disc's
-        // radius, a rectangle's sizes follow them at the length), shown otherwise
-        bool spotAngleRows(SpotModel& spot)
+        // The half sizes of a spot's emitter and shutter (x, y) that give the beam and field angles: beamAndField's
+        // inverse. A lens whose focus is so far that its shutter hardly shows keeps the shutter.
+        Float4 halvesOf(
+            const Float beam, const Float field, const Float shutterHalf, const Float length,
+            const std::optional<Float> shutterShare
+        )
         {
-            constexpr auto help = "The full angles: all of the emitter shows within the beam, none of it beyond the "
-                                  "field; in between the soft edge. Editing them sets the emitter's and the shutter's "
-                                  "sizes at the length";
+            // the tangents of the half angles at once; the emitter's half size and the shutter's share are half their
+            // difference and half their sum times the length, through a lens the other way around
+            Float4 sines, cosines;
+            sincos(Float4(beam, field, Zero<Float>(), Zero<Float>()) * Float4(radians(Half<Float>())), sines, cosines);
+            const auto tangents = sines / cosines;
+            const auto signs = shutterShare ? Float4(One<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>())
+                                            : Float4(NegativeOne<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
+            const auto halves = multiplyAdd(xxxx(tangents), signs, yyyy(tangents)) * Float4(length * Half<Float>());
+            if (!shutterShare)
+            {
+                return halves;
+            }
+            if (*shutterShare < MinShutterShare)
+            {
+                const auto emitterHalf = y(tangents) * length - shutterHalf * *shutterShare;
+                return Float4(std::max(emitterHalf, Zero<Float>()), shutterHalf, Zero<Float>(), Zero<Float>());
+            }
+            return halves / Float4(One<Float>(), *shutterShare, One<Float>(), One<Float>());
+        }
+
+        // Where the beam goes along the spot's sides with its tilt, its barn doors and its lens, for each side
+        void spotSideNotes(const LightModel& light)
+        {
+            const auto spot = compileSpot(light);
+            for (const auto& [side, name] : {std::pair{ASizeT{0}, 'u'}, std::pair{ASizeT{1}, 'v'}})
+            {
+                const auto angles = spotAngles(spot, side);
+                if (!angles)
+                {
+                    noteRow(std::format("Along {}: no light", name));
+                    continue;
+                }
+                const auto& ends = angles->even;
+                const auto even = ends ? std::format("even light from {:.1f} to {:.1f} deg", ends->at(0), ends->at(1))
+                                       : std::string{"no even light"};
+                noteRow(std::format("Along {}: {}, none beyond {:.1f} and {:.1f} deg", name, even, angles->field[0],
+                                    angles->field[1]));
+            }
+        }
+
+        // The beam and field angles of a spot along its sides, editable where both outlines have one shape (a disc's
+        // radius, a rectangle's sizes follow them at the length and the focus); notes tell where the light goes where
+        // the outlines' shapes differ or the shutter's tilt or barn doors cut the beam
+        bool spotAngleRows(LightModel& light)
+        {
+            auto& spot = light.spot;
             if (!(spot.length > Zero<Float>()))
             {
                 noteRow("At the length 0 the shutter only clips the emitter: it lights its half space");
                 return false;
             }
-            // through a lens: the emitter's image sharp at the focus, the shutter's size its blur in the far field
-            if (spot.focus)
-            {
-                const auto lensScale = spot.length / std::max(*spot.focus, Float{1e-3f});
-                const auto alongU = beamAndField(
-                    spotHalfSize(spot.emitter, 0), spotHalfSize(spot.shutter, 0), spot.length, lensScale
-                );
-                const auto alongV = beamAndField(
-                    spotHalfSize(spot.emitter, 1), spotHalfSize(spot.shutter, 1), spot.length, lensScale
-                );
-                noteRow(std::format("Beam {:.1f} / {:.1f} deg, field {:.1f} / {:.1f} deg along u / v (far field)",
-                                    alongU[0], alongV[0], alongU[1], alongV[1]));
-                return false;
-            }
-            const auto edit = [&spot](const char* label, const ASizeT side)
+            const auto shutterShare =
+                spot.focus ? std::optional<Float>(spot.length / std::max(*spot.focus, Float{1e-3f})) : std::nullopt;
+            const auto help = std::string{
+                spot.focus ? "The full angles far from the light: full light within the beam, none beyond the field; "
+                             "in between the edge the lens leaves soft there. Editing them sets the emitter's and the "
+                             "shutter's sizes at the length and the focus (only the emitter's for a distant focus)"
+                           : "The full angles: all of the emitter shows within the beam, none of it beyond the field; "
+                             "in between the soft edge. Editing them sets the emitter's and the shutter's sizes at the "
+                             "length"
+            } + " (for the shutter parallel to the emitter, without barn doors)";
+            const auto edit = [&](const char* label, const ASizeT side)
             {
                 return row(label, help, [&]
                 {
-                    auto angles = beamAndField(
-                        spotHalfSize(spot.emitter, side), spotHalfSize(spot.shutter, side), spot.length
-                    );
+                    const auto shutterHalf = spotHalfSize(spot.shutter, side);
+                    const auto angles =
+                        beamAndField(spotHalfSize(spot.emitter, side), shutterHalf, spot.length, shutterShare);
                     std::array shown{static_cast<float>(angles[0]), static_cast<float>(angles[1])};
                     if (!ImGui::DragFloat2("##value", shown.data(), 0.1f, -179.f, 179.f, "%.1f deg"))
                     {
                         return false;
                     }
+                    // a lens's shutter sets the soft edge: one closes it
                     const auto field = std::clamp(static_cast<Float>(shown[1]), Float{0.01f}, Float{179.f});
-                    const auto beam = std::clamp(static_cast<Float>(shown[0]), -field, field);
-                    // the tangents of the half angles (beam, field) at once, and the half sizes from them: the
-                    // emitter's L (tan field - tan beam) / 2, the shutter's L (tan field + tan beam) / 2
-                    const auto halfAngles =
-                        Float4(beam, field, Zero<Float>(), Zero<Float>()) * Float4(radians(Half<Float>()));
-                    Float4 sines, cosines;
-                    sincos(halfAngles, sines, cosines);
-                    const auto tangents = sines / cosines;
-                    const auto signs = Float4(NegativeOne<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
-                    const auto halves =
-                        multiplyAdd(xxxx(tangents), signs, yyyy(tangents)) * Float4(spot.length * Half<Float>());
-                    const auto emitterHalf = x(halves);
-                    const auto shutterHalf = y(halves);
+                    const auto beam = std::clamp(
+                        static_cast<Float>(shown[0]), -field, shutterShare ? Float{0.999f} * field : field
+                    );
+                    const auto halves = halvesOf(beam, field, shutterHalf, spot.length, shutterShare);
                     if (spot.emitter.shape == SpotOutlineShape::Disc)
                     {
-                        spot.emitter.radius = emitterHalf;
-                        spot.shutter.radius = shutterHalf;
+                        spot.emitter.radius = x(halves);
+                        spot.shutter.radius = y(halves);
                     }
                     else
                     {
-                        spot.emitter.size[side] = Two<Float>() * emitterHalf;
-                        spot.shutter.size[side] = Two<Float>() * shutterHalf;
+                        spot.emitter.size[side] = Two<Float>() * x(halves);
+                        spot.shutter.size[side] = Two<Float>() * y(halves);
                     }
                     return true;
                 });
             };
-            if (spot.emitter.shape == SpotOutlineShape::Disc && spot.shutter.shape == SpotOutlineShape::Disc)
+            auto changed = false;
+            const auto mixed = spot.emitter.shape != spot.shutter.shape;
+            if (!mixed)
             {
-                return edit("Beam, field", 0);
+                const auto disc = spot.emitter.shape == SpotOutlineShape::Disc;
+                changed |= edit(disc ? "Beam, field" : "Beam, field (u)", 0);
+                changed |= !disc && edit("Beam, field (v)", 1);
             }
-            if (spot.emitter.shape == SpotOutlineShape::Rectangle && spot.shutter.shape == SpotOutlineShape::Rectangle)
+            if (mixed || spot.barnDoors || spot.tilt != Vector2{})
             {
-                auto changed = edit("Beam, field (u)", 0);
-                changed |= edit("Beam, field (v)", 1);
-                return changed;
+                spotSideNotes(light);
             }
-            const auto alongU = beamAndField(spotHalfSize(spot.emitter, 0), spotHalfSize(spot.shutter, 0), spot.length);
-            const auto alongV = beamAndField(spotHalfSize(spot.emitter, 1), spotHalfSize(spot.shutter, 1), spot.length);
-            noteRow(std::format("Beam {:.1f} / {:.1f} deg, field {:.1f} / {:.1f} deg along u / v", alongU[0], alongV[0],
-                                alongU[1], alongV[1]));
-            return false;
+            return changed;
         }
 
         // A spot's lens, barn doors and tilt
@@ -680,7 +721,8 @@ namespace raytracerui
             if (spot.focus)
             {
                 changed |= dragRow("Focus", *spot.focus, 0.01f, 0.001f, 1000.f, "%.3f",
-                                   "Where the emitter's outline is sharp: its distance in front of the shutter");
+                                   "Where the emitter's outline is sharp: its distance in front of the shutter, along "
+                                   "the axis");
             }
             auto doors = spot.barnDoors.has_value();
             if (row("Barn doors",
@@ -698,12 +740,10 @@ namespace raytracerui
                 changed |= dragRow("Distance", spot.barnDoors->distance, 0.001f, 0.f, FLT_MAX, "%.4f",
                                    "Of the opening in front of the shutter");
             }
-            if (!spot.focus)
-            {
-                changed |= dragRow("Tilt (deg)", spot.tilt, 0.5f, -89.f, 89.f, "%.1f",
-                                   "The shutter turned against the emitter: about its side u, then about its side v "
-                                   "(less where it would reach behind the emitter)");
-            }
+            changed |= dragRow("Tilt (deg)", spot.tilt, 0.5f, -89.f, 89.f, "%.1f",
+                               "The shutter turned against the emitter: about its side u, then about its side v (less "
+                               "where it would reach behind the emitter). A lens turns with it, and the plane where "
+                               "its image is sharp turns too: the three planes meet in one line");
             return changed;
         }
 
@@ -724,8 +764,8 @@ namespace raytracerui
                 changed |= colorRows("Gel colour", *spot.gel, false);
             }
             auto gobo = spot.gobo.has_value();
-            if (row("Gobo", "A transmission texture (an image of data/gobos, its luminance) in the gate or the "
-                            "shutter's plane, spanning that outline's bounding square",
+            if (row("Gobo", "A transmission texture (an image of data/gobos, whose colours colour the light) in the "
+                            "gate or the shutter's plane, spanning that outline's bounding square",
                     [&] { return ImGui::Checkbox("##value", &gobo); }))
             {
                 spot.gobo = gobo ? std::optional<SpotGoboModel>(
@@ -745,8 +785,8 @@ namespace raytracerui
             }
             auto mirrored = spot.reflector.has_value();
             if (row("Reflector",
-                    "A mirror lining the hull: the light reaches the opening also by bounces off its walls (exact "
-                    "mirror images where they are flat, sampled where they curve)",
+                    "A mirror lining the hull: the light reaches the opening also by bounces off its walls (the "
+                    "first three as exact mirror images where the walls are flat, the others traced)",
                     [&] { return ImGui::Checkbox("##value", &mirrored); }))
             {
                 spot.reflector = mirrored ? std::optional<Color>(Color::linearSRGB(0.9f, 0.9f, 0.9f)) : std::nullopt;
@@ -759,8 +799,11 @@ namespace raytracerui
             return changed;
         }
 
-        // A spot light's target, roll and luminaire
-        bool spotRows(LightModel& light, const std::vector<std::string>& gobos)
+        // A spot light's target, roll and luminaire (its gobo as the scene has it, for the brightness on its axis)
+        bool spotRows(
+            LightModel& light, const std::vector<std::string>& gobos,
+            const std::shared_ptr<const raytracer::SpotGobo>& gobo
+        )
         {
             auto changed = dragRow("Target", light.target, 0.01f, -FLT_MAX, FLT_MAX, "%.3f",
                                    "The point it aims at: it stays where it is when the light moves");
@@ -776,7 +819,7 @@ namespace raytracerui
             }
             changed |= dragRow("Length", spot.length, 0.001f, 0.f, FLT_MAX, "%.3f",
                                "From the emitter to the shutter, inside the black hull");
-            changed |= spotAngleRows(spot);
+            changed |= spotAngleRows(light);
             changed |= spotOpticsRows(spot);
             changed |= choiceRow("Filter", spot.filter, SpotFilters,
                                  "What the shutter does to the light: a honeycomb lets less of it pass the farther off "
@@ -792,7 +835,8 @@ namespace raytracerui
                            "camera and in mirrors, casting shadows of other lights) or only its glowing opening",
                            [&] { return ImGui::Checkbox("##value", &spot.housing); });
             noteRow(std::format("On its axis at the distance 1 from the shutter it lights a white surface to {:.4g}{}",
-                                spotAxisBrightness(light), spot.gobo ? " (without the gobo)" : ""));
+                                spotAxisBrightness(light, gobo),
+                                spot.gobo && !gobo ? " (without the gobo, whose image doesn't load)" : ""));
             return changed;
         }
 
@@ -1274,7 +1318,7 @@ namespace raytracerui
         }
         if (light.type == LightType::Spot)
         {
-            changed |= spotRows(light, gobos);
+            changed |= spotRows(light, gobos, session.lightInfo(index).gobo);
         }
         if (light.type == LightType::Photometric)
         {
@@ -1284,7 +1328,7 @@ namespace raytracerui
                                "About its axis: turns its profile's plane C = 0");
             changed |= fileRow("Profile", light.profile, profiles,
                                "An IES file of data/ies: the intensity by the direction, its brightest direction at the "
-                               "brightness");
+                               "brightness (less where the file's lamp dims with the light's tilt from straight down)");
         }
 
         changed |= colorRows("Colour", light.color, true);

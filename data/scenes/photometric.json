@@ -1,7 +1,7 @@
 {
   "$schema": "scene.schema.json",
   "name": "Photometric",
-  "description": "Photometric lights from IES profiles aimed at the wall: a narrow downlight with a sphere's hard shadow in its pool, a batwing's ring of light around a dim centre and a wall washer's lopsided wash",
+  "description": "Photometric lights from IES profiles aimed at the wall: a narrow downlight with a sphere's hard shadow in its pool, a batwing's ring of light around a dim centre and a wall washer's lopsided wash; a floodlight of type B photometry (its angles around the beam) throws a wide band on the floor, its lamp dimmed by its tilt",
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
   "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
   "lights": [
@@ -35,6 +35,16 @@
       "profile": "wallwasher",
       "color": {"blackbody": 4000},
       "brightness": 2.5
+    },
+    {
+      "name": "floodlight",
+      "description": "A floodlight aimed at the floor from the front: a wide band with soft ends, thrown towards the wall",
+      "type": "photometric",
+      "position": [0.0, 0.0, 1.2],
+      "target": [0.0, -1.0, 0.2],
+      "profile": "floodlight",
+      "color": {"blackbody": 5000},
+      "brightness": 0.6
     }
   ],
   "objects": [

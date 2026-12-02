@@ -11,7 +11,7 @@ namespace raytracer
 {
     using namespace vectorization;
 
-    class HDRImage;
+    class SpotGobo;
     struct SpotHull;
 
     // The luminaire of a spot light (LightInfo::spot): a Lambertian emitter inside a closed black hull whose only
@@ -23,7 +23,8 @@ namespace raytracer
     // angle, tan = (a + e) / length (e and a the emitter's and the shutter's radius or half size).
     //
     // A thin lens may fill the shutter (lensPower): then the emitter's outline projects sharp at the distance where
-    // 1 / distance = lensPower - 1 / length, the shutter (the lens's aperture) sets how soft it gets elsewhere. Barn
+    // 1 / distance = lensPower - 1 / length, the shutter (the lens's aperture) sets how soft it gets elsewhere. A lens
+    // in a tilted shutter turns the plane of that sharp image (Scheimpflug): its distances count along its normal. Barn
     // doors may limit the beam further: a rectangular opening in front of the shutter, the flaps running to it from the
     // shutter's bounding rectangle.
     //
@@ -57,8 +58,7 @@ namespace raytracer
         // its turn about its side v (z, w); (1, 0, 1, 0) for a shutter parallel to the emitter
         Float4 shutterTilt;
 
-        // A thin converging lens that fills the shutter: 1 / its focal length, 0 for none. Only in a shutter parallel
-        // to the emitter.
+        // A thin converging lens that fills the shutter, in its plane: 1 / its focal length, 0 for none
         Float lensPower;
 
         // Barn doors: the half sizes of their rectangular opening along the shutter's sides (x, y; zero for none),
@@ -70,10 +70,10 @@ namespace raytracer
         // spectrum takes its reflectance spectrum (SpectralContext), the glowing opening's radiance its colour.
         Float4 gel;
 
-        // A gobo: a transmission texture (the luminance of the image, opaque beyond it; none without an image) in the
-        // gate over the emitter or in the shutter's plane (goboPlane), spanning the bounding square of the plane's
-        // outline, turned by the angle whose cosine and sine goboTurn holds (x, y)
-        const HDRImage* gobo;
+        // A gobo: a transmission texture (opaque beyond it; none without) in the gate over the emitter or in the
+        // shutter's plane (goboPlane), spanning the bounding square of the plane's outline, turned by the angle whose
+        // cosine and sine goboTurn holds (x, y)
+        std::shared_ptr<const SpotGobo> gobo;
         SpotGoboPlane goboPlane;
         Float4 goboTurn;
 
@@ -82,9 +82,10 @@ namespace raytracer
         Float4 hullReflectance;
         std::shared_ptr<const SpotHull> hull;
 
-        // The most mirror bounces the light's paths through the hull take: traced (a curved hull), or as mirror images
-        // (flat walls, mirrorImages)
-        static constexpr ASizeT MaxTracedBounces = 8;
+        // The most mirror bounces the light's paths through the hull take, and those among them that come as mirror
+        // images (flat walls, mirrorImages; at most 4 + 4 * 3 + 4 * 3 * 3 images, few of which a point sees): the
+        // others are traced (SceneShader::samplePatchLight)
+        static constexpr ASizeT MaxTracedBounces = 16;
         static constexpr ASizeT MaxImageBounces = 3;
 
         // A point emitter aimed down (-y), behind a disc shutter of radius 0.05 at the length 0.1, without honeycomb,
@@ -102,14 +103,19 @@ namespace raytracer
         bool hasLens() const noexcept;
         bool hasBarnDoors() const noexcept;
 
-        // Whether a gel colours or a gobo shapes the light, whether the hull mirrors it
+        // Whether a gel colours or a gobo shapes the light (colours it too), whether the hull mirrors it
         bool hasGel() const noexcept;
         bool hasGobo() const noexcept;
+        bool hasColoredGobo() const noexcept;
         bool hasReflector() const noexcept;
 
-        // Whether a mirrored hull's paths are mirror images (SpotLightPatch: rectangles behind an untilted shutter
-        // without a lens, flat walls) rather than traced samples
+        // Whether a mirrored hull's paths of up to MaxImageBounces are mirror images (SpotLightPatch: rectangles behind
+        // an untilted shutter without a lens, flat walls) rather than traced samples
         bool mirrorImages() const noexcept;
+
+        // The most bounces whose paths the traced samples leave out: the mirror images' where the hull has them, else 0
+        // (the emitter seen straight)
+        ASizeT untracedBounces() const noexcept;
 
         // Lines the hull with a mirror of the reflectance (its walls from the luminaire as it is: set the outlines,
         // length and tilt first); a zero reflectance takes it out
@@ -156,31 +162,63 @@ namespace raytracer
         // plane than the barn doors' opening, lies between the flaps
         bool betweenBarnDoors(const Float4& coordinates) const noexcept;
 
+        // Whether the straight way from 8 points of the shutter (along its sides) to the point in front of it (in the
+        // shutter's frame) passes the barn doors, 1 or 0 per lane: through their opening, or between the flaps for a
+        // point closer than it; 1 without barn doors
+        Float8 barnDoorTransmissions(const Float8& u, const Float8& v, const Float4& point) const noexcept;
+
+        // The way into the hull of a ray that goes through the shutter's plane at a point (relative to its center) in
+        // the direction (of any length, into the hull), and of 8 such rays: bent by the lens towards its axis, by the
+        // point's offset times the lens's power. Not a unit direction: it goes 1 deep along the shutter's normal.
+        Float4 intoHull(const Float4& onShutter, const Float4& direction) const noexcept;
+        Float3x8 intoHull(const Float3x8& onShutter, const Float3x8& directions) const noexcept;
+
+        // A gobo's transmission: of the channel it lets pass most, and each channel's per that one (1, 1, 1 for a
+        // greyscale gobo; linear RGB, w 0), of one ray and of 8, one per lane
+        struct GoboTransmission
+        {
+            Float peak;
+            Float4 color;
+        };
+
+        struct GoboTransmissions
+        {
+            Float8 peaks;
+            Float3x8 colors;
+        };
+
         // The gobo's transmission at a point of its plane, at the coordinates along the plane's sides from its center
         // (x, y: of frameCoordinates from the emitter's center for the gate, of shutterCoordinates from the shutter's
         // for the shutter's plane); 1 without a gobo
-        Float goboTransmission(const Float4& coordinates) const noexcept;
+        GoboTransmission goboTransmission(const Float4& coordinates) const noexcept;
 
         // The gobo's transmission for the light along a ray from a point of the shutter's plane (relative to its center)
         // in the unit direction into the hull, and along 8 such rays: where the ray crosses the gobo's plane, bent by the
         // lens on its way to the gate; 0 for a ray that doesn't go into the hull, 1 without a gobo
-        Float goboAlong(const Float4& onShutter, const Float4& direction) const noexcept;
-        Float8 goboAlong(const Float3x8& onShutter, const Float3x8& directions) const noexcept;
+        GoboTransmission goboAlong(const Float4& onShutter, const Float4& direction) const noexcept;
+        GoboTransmissions goboAlong(const Float3x8& onShutter, const Float3x8& directions) const noexcept;
 
         // The gobo's transmission at 8 points of its plane (along its sides, as goboTransmission has them); 1 without
-        Float8 goboAt(const Float8& u, const Float8& v) const noexcept;
+        GoboTransmissions goboAt(const Float8& u, const Float8& v) const noexcept;
 
-        // The share of the emitter's radiance that a ray in the direction (of any length, into the shutter's opening)
-        // from its origin sees at a point of the opening (both relative to the shutter's center): the honeycomb's and
-        // the gobo's transmission along the ray where the ray, bent by the lens and traced on into the hull, meets the
-        // emitter; 0 where it meets the black hull, where barn doors block it, for a ray from behind the shutter's plane
-        // and for a point emitter (no radiance to see). The opening glows by it: a spot's emitter object
-        // (ObjectShader::setLightEmitter) is its opening, the same in every direction, times this.
-        // A mirrored hull: the ray traced on through its bounces, which bounces tells (0 straight to the emitter; the
-        // caller takes the reflectance to them).
-        Float openingFactor(
-            const Float4& fromShutter, const Float4& direction, const Float4& originFromShutter,
-            ASizeT* bounces = nullptr
+        // What a ray sees of the emitter at a point of the opening: the share of its radiance, the honeycomb's and the
+        // gobo's transmission along the ray (of the gobo's peak channel: a coloured gobo's colour apart, 1, 1, 1
+        // otherwise), and the bounces off a mirrored hull's walls on the way to the emitter (0 straight to it), whose
+        // reflectance the caller takes to them
+        struct OpeningView
+        {
+            Float factor;
+            Float4 goboColor;
+            ASizeT bounces;
+        };
+
+        // What a ray in the direction (of any length, into the shutter's opening) from its origin sees at a point of
+        // the opening (both relative to the shutter's center), bent by the lens and traced on into the hull to where it
+        // meets the emitter: the factor 0 where it meets the black hull, where barn doors block it, for a ray from
+        // behind the shutter's plane and for a point emitter (no radiance to see). The opening glows by it: a spot's
+        // emitter object (ObjectShader::setLightEmitter) is its opening, the same in every direction, times this.
+        OpeningView openingView(
+            const Float4& fromShutter, const Float4& direction, const Float4& originFromShutter
         ) const noexcept;
 
         // How a point emitter lights a point (relative to the shutter's center): the unit direction its light comes
@@ -188,13 +226,15 @@ namespace raytracer
         // there and the distance to the shutter's plane along it (where its shadow ray ends), and the irradiance per
         // the intensity along the axis and per the cosine to the surface's normal (for a cone through a plain shutter
         // the cosine to the axis times the transmission per the squared distance; through a lens the light's flux per
-        // area across the axis, per the cosine of its direction to the axis); 0 outside the light.
+        // area along the lens's plane, per the cosine of its direction to the lens's normal; of a coloured gobo's peak
+        // channel, its colour per that apart); 0 outside the light.
         struct PointEmitterIncidence
         {
             Float4 direction;
             Float distance;
             Float shadowDistance;
             Float factor;
+            Float4 goboColor;
         };
 
         PointEmitterIncidence pointEmitterIncidence(const Float4& fromShutter) const noexcept;

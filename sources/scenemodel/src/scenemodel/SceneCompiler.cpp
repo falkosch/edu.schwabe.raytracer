@@ -706,7 +706,7 @@ namespace scenemodel
         }
         if (light.type == LightType::Spot)
         {
-            // the opening glows (Raytracer::trace: by the direction, SpotLightGeometry::openingFactor); the housing and
+            // the opening glows (Raytracer::trace: by the direction, SpotLightGeometry::openingView); the housing and
             // the opening's back are black
             // a tilted shutter's cap faces along its normal
             if (const auto capNormal = spotCapNormal(light))
@@ -743,7 +743,7 @@ namespace scenemodel
         auto info = compileLight(light);
         if (info.photometric)
         {
-            info.photometric->profile = resources->getProfile(light.profile);
+            info.photometric->setProfile(resources->getProfile(light.profile));
             if (!info.photometric->profile)
             {
                 Log.error([profile = light.profile]
@@ -923,6 +923,13 @@ namespace scenemodel
         };
         auto compiled = infosOf(objects);
         auto compiledEmitters = infosOf(emitters);
+        for (auto index = Zero<ASizeT>(); index < lights.size(); ++index)
+        {
+            if (const auto& spot = lights[index]->spot)
+            {
+                compiledEmitters[index].gobo = spot->gobo;
+            }
+        }
         std::lock_guard lock(infosMutex);
         infos = std::move(compiled);
         emitterInfos = std::move(compiledEmitters);

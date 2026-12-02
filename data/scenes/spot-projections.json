@@ -1,0 +1,82 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Spot Projections",
+  "description": "Coloured gobos and tilted lenses: a stained-glass rose projected on the wall, a square gate mirrored by its straight walls into a kaleidoscope, and the rose on the floor from two equal projectors, one with its lens parallel to the gate (sharp in a line across only) and one with its lens tilted (Scheimpflug: the plane of focus lies on the floor, sharp all over)",
+  "background": {"color": {"linear-srgb": [0, 0, 0]}},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
+  "camera": {"position": [0, 1.5, 3], "lookAt": [0, -0.35, -0.6], "fieldOfView": 45},
+  "lights": [
+    {
+      "name": "rose on the wall",
+      "description": "The rose gobo in the gate of a profile spot, focused on the wall",
+      "type": "spot",
+      "position": [-0.6, 0.6, 0.6],
+      "target": [-0.75, 0.45, -1.5],
+      "emitter": {"shape": "disc", "radius": 0.016},
+      "shutter": {"shape": "disc", "radius": 0.025},
+      "length": 0.06,
+      "focus": 2.1,
+      "gobo": {"texture": "rose"},
+      "color": {"illuminant": "D65"},
+      "brightness": 1.6
+    },
+    {
+      "name": "kaleidoscope",
+      "description": "The rose in the square gate of a straight mirrored tube with a lens: its walls' mirror images of the gate tile the wall, dimmer by each bounce",
+      "type": "spot",
+      "position": [0.6, 0.6, 0.6],
+      "target": [0.75, 0.45, -1.5],
+      "emitter": {"shape": "rectangle", "size": [0.01, 0.01]},
+      "shutter": {"shape": "rectangle", "size": [0.01, 0.01]},
+      "length": 0.06,
+      "focus": 2.1,
+      "gobo": {"texture": "rose"},
+      "reflector": {"linear-srgb": [0.8, 0.8, 0.8]},
+      "color": {"illuminant": "D65"},
+      "brightness": 2
+    },
+    {
+      "name": "floor, lens parallel",
+      "description": "Aimed at the floor from the front at 45 degrees: in focus where the axis meets it, blurred before and behind",
+      "type": "spot",
+      "position": [-0.65, 1.7, 2.4],
+      "target": [-0.65, -1, -0.3],
+      "emitter": {"shape": "disc", "radius": 0.045},
+      "shutter": {"shape": "disc", "radius": 0.35},
+      "length": 0.3,
+      "focus": 3.81838,
+      "gobo": {"texture": "rose"},
+      "color": {"illuminant": "D65"},
+      "brightness": 0.7
+    },
+    {
+      "name": "floor, lens tilted",
+      "description": "The same projector with its lens tilted so that the gate's, the lens's and the floor's planes meet in a line",
+      "type": "spot",
+      "position": [0.65, 1.7, 2.4],
+      "target": [0.65, -1, -0.3],
+      "emitter": {"shape": "disc", "radius": 0.045},
+      "shutter": {"shape": "disc", "radius": 0.35},
+      "length": 0.3,
+      "tilt": [4.167, 0],
+      "focus": 3.81838,
+      "gobo": {"texture": "rose"},
+      "color": {"illuminant": "D65"},
+      "brightness": 0.7
+    }
+  ],
+  "objects": [
+    {
+      "name": "floor",
+      "form": "plane",
+      "placement": {"rotation": [-90, 0, 0], "translation": [0, -1, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "back wall",
+      "form": "plane",
+      "placement": {"translation": [0, 0, -1.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    }
+  ]
+}

@@ -46,21 +46,21 @@ MessageLoopBasedUI (abstract, Windows message loop)
   look-at point, field of view, *Use current view*, *Back to it*; ambient light; background colour or environment
   image), then the lights and objects, each a node whose children are its properties: a light's name, notes, type,
   position or direction (and a directional light's anchor), a spot's target, emitter, shutter, roll, length, beam and
-  field angles (editable where both outlines have one shape: they set the sizes at the length; with a lens shown for
-  the far field), lens and focus, barn doors (opening, distance), tilt (without a lens), filter, gel and its colour,
-  gobo (an image of `data/gobos`, its plane and rotation), reflector and its reflectance, housing and
-  its on-axis brightness, a photometric light's target, roll and profile (the files of `data/ies`), colour, brightness,
-  radius, length, two-sided, size, rotation, glowing faces; an object's name, notes, form (the
-  mesh files of `data/meshes`, faces and bounds from `SceneCompiler::objectInfos`), placement, material (type,
-  parameters, channel overrides down to the factors of products, with the images of `data/textures`) and texture
-  transform. A click on a node's label selects and opens it, its arrow opens and closes it; a selection made by *Add
-  light*, *Add object* (in the middle of the view, at the camera's look-at distance), *Duplicate* or *Delete* opens its
-  node and scrolls there. The closed nodes of a list draw through `ImGuiListClipper` (the Procedural scene's 343 lights
-  and 8000 objects stay fast), the open ones in full. Open, Reload (discards edits), Save, Save As. Each object keeps
-  its own open tree nodes; the channels open where the material overrides one. Notes are word-wrapped boxes as high as
-  their text (up to eight lines); typing marks the scene edited without rendering it. Drawing alone never edits the
-  model (the tests check it; Dear ImGui Test Engine drives its buttons, combos, drags, sliders, checkboxes and text
-  fields there)
+  field angles (editable where both outlines have one shape, also with a lens: they set the sizes at the length; where
+  the shapes differ, the shutter tilts or barn doors cut the beam, notes tell where it goes to each side,
+  `scenemodel::spotAngles`), lens and focus, barn doors (opening, distance), tilt, filter, gel and its colour, gobo (an
+  image of `data/gobos`, its plane and rotation), reflector and its reflectance, housing and its on-axis brightness
+  (with the bounces and the gobo), a photometric light's target, roll and profile (the files of `data/ies`), colour,
+  brightness, radius, length, two-sided, size, rotation, glowing faces; an object's name, notes, form (the mesh files of
+  `data/meshes`, faces and bounds from `SceneCompiler::objectInfos`), placement, material (type, parameters, channel
+  overrides down to the factors of products, with the images of `data/textures`) and texture transform. A click on a
+  node's label selects and opens it, its arrow opens and closes it; a selection made by *Add light*, *Add object* (in
+  the middle of the view, at the camera's look-at distance), *Duplicate* or *Delete* opens its node and scrolls there.
+  The closed nodes of a list draw through `ImGuiListClipper` (the Procedural scene's 343 lights and 8000 objects stay
+  fast), the open ones in full. Open, Reload (discards edits), Save, Save As. Each object keeps its own open tree nodes;
+  the channels open where the material overrides one. Notes are word-wrapped boxes as high as their text (up to eight
+  lines); typing marks the scene edited without rendering it. Drawing alone never edits the model (the tests check it;
+  Dear ImGui Test Engine drives its buttons, combos, drags, sliders, checkboxes and text fields there)
 - `property_row.h` -- the table's rows (`propertyRow`: the label, then the value's column), combos as wide as their
   longest entry (`comboWidth`), buttons and checkboxes that wrap where the column ends (`sameLineIfFits`)
 - `colorRows` (`color_picker.h`) -- a colour in the space it was picked in, as rows: the space's combo with the swatch
@@ -130,12 +130,16 @@ any scene as one).
   barn doors, gobos (a window in a profile spot's gate, a breakup in a point emitter's shutter through a green gel,
   dots slightly out of focus through a red gel), a tilted shutter's pool and a point emitter in a lens's focus
   lighting a parallel beam on the floor
+- `spot-projections` (`scenes/spot-projections.json`) -- coloured gobos: a stained-glass rose projected sharp on the
+  wall, a kaleidoscope of it through a mirrored tube with a lens, and two projectors aimed at the floor at a slant, the
+  one sharp in a band only, the other all over, its lens tilted (Scheimpflug)
 - `spot-reflectors` (`scenes/spot-reflectors.json`) -- mirrored hulls beside a black one: a cone (traced bounces), a
   pyramid (mirror images), a gold-lined loft from a disc to a square; a chrome ball mirrors the openings
 - `light-shapes` (`scenes/light-shapes.json`) -- disc and tube lights: a ceiling disc glowing down, a two-sided disc on
   edge, a lying and an upright tube; soft shadows under a sphere and a box, the shapes in a chrome ball
 - `photometric` (`scenes/photometric.json`) -- photometric lights from the IES profiles of `data/ies` aimed at a wall:
-  a narrow downlight with a sphere's shadow in its pool, a batwing, a wall washer's lopsided wash
+  a narrow downlight with a sphere's shadow in its pool, a batwing, a wall washer's lopsided wash, and a floodlight of
+  type B, its lamp dimmed by its tilt, whose band lies on the floor
 
 Opening a scene (the dropdown, `--scene`, the explorer's Open and Reload) moves the view to its camera
 (`scenemodel::CameraModel`; the field of view comes with it), R and the Config panel's Reset Camera move it back; scenes

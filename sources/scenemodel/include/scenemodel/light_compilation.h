@@ -4,6 +4,9 @@
 #include "LightModel.h"
 
 #include <raytracing/shading/LightInfo.h>
+#include <raytracing/shading/SpotGobo.h>
+
+#include <memory>
 
 namespace scenemodel
 {
@@ -23,13 +26,14 @@ namespace scenemodel
     // the axis that of a point light) or a point emitter's intensity along the axis (pi times the brightness)
     Float emittedLuminance(const LightModel& light);
 
-    // The raytracer's luminaire of a spot light: its axis towards the target (down without one), its sides u level
-    // with the horizon (up x axis; -x for a spot aimed straight up or down) and v = axis x u, rolled about the axis,
-    // the emitter's and the shutter's half sizes, the length, the honeycomb's slope
     // The raytracer's shape of a disc or tube light: its axis the rotated y axis (the disc's front, the tube's
     // length), u the rotated x axis, its radius and half its length
     raytracer::ShapeLightGeometry compileShape(const LightModel& light);
 
+    // The raytracer's luminaire of a spot light: its axis towards the target (down without one), its sides u level
+    // with the horizon (up x axis; -x for a spot aimed straight up or down) and v = axis x u, rolled about the axis,
+    // the emitter's and the shutter's half sizes, the length, the honeycomb's slope, the shutter's tilt, the lens's
+    // power (its focus along the axis), the barn doors, the gel, the mirrored hull and the gobo's placement
     raytracer::SpotLightGeometry compileSpot(const LightModel& light);
 
     // The rotation in degrees about x, y and z (in the order ObjectGeometry::rotate applies them) that turns the model's
@@ -38,9 +42,12 @@ namespace scenemodel
     Float3 spotRotation(const raytracer::SpotLightGeometry& spot);
 
     // How bright a spot light lights a white surface facing it on its axis at the distance 1 from the shutter, in the
-    // units of its brightness: the part of the emitter seen through the shutter there, the honeycomb's transmission,
-    // the gel's share of the luminance and the gobo's transmission (where its image is given; none without)
-    Float spotAxisBrightness(const LightModel& light, const raytracer::HDRImage* gobo = nullptr);
+    // units of its brightness: the part of the emitter seen through the shutter there, the light of a mirrored hull's
+    // bounces, the honeycomb's transmission, the gel's share of the luminance and the gobo's (where the gobo of its
+    // image is given; as without one otherwise)
+    Float spotAxisBrightness(
+        const LightModel& light, const std::shared_ptr<const raytracer::SpotGobo>& gobo = nullptr
+    );
 
     // The raytracer's light: placement and emittance; spectral colours keep their spectrum (EmitterKind), the others
     // emit linear sRGB

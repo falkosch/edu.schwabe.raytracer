@@ -4,8 +4,39 @@
 #include "raytracing/shading/SpectralContext.h"
 #include "raytracing/shading/shaders/environment_coordinates.h"
 
+#include <cmath>
+
 namespace raytracer
 {
+    namespace
+    {
+        // How many of the image's texels a full turn takes where the projection shows it finest: a latitude-longitude
+        // map along its width (and twice its height), the discs at their centers, by how far their radius goes per
+        // radian
+        ASizeT texelsPerTurn(
+            const HDRImage& image, const EnvironmentProjection projection, const Float horizonRadius
+        )
+        {
+            const auto resolution = image.getResolution();
+            const auto size = static_cast<Float>(std::max(x(resolution), y(resolution)));
+            auto turns = One<Float>();
+            switch (projection)
+            {
+            case EnvironmentProjection::LatitudeLongitude:
+                return std::max(x(resolution), Two<ASizeT>() * y(resolution));
+            case EnvironmentProjection::MirrorBall: turns = Half<Float>() * Pi<Float>();
+                break;
+            case EnvironmentProjection::AngularMap: break;
+            case EnvironmentProjection::AllSkyFisheye: turns = Float{4.f} * horizonRadius;
+                break;
+            case EnvironmentProjection::FisheyeDome:
+            default: turns = Pi<Float>();
+                break;
+            }
+            return static_cast<ASizeT>(std::ceil(size * max(turns, Zero<Float>())));
+        }
+    }
+
     EnvironmentShader::EnvironmentShader(
         const HDRImage& imageIn, const EnvironmentProjection projectionIn, const Float horizonRadiusIn
     )
@@ -14,10 +45,13 @@ namespace raytracer
           // image's border
           wrap(projectionIn == EnvironmentProjection::LatitudeLongitude ? TextureWrap::ClampV : TextureWrap::Clamp),
           // the luminance of the linear sRGB (Rec. 709 weights)
-          directions([this](const Float4& direction)
-          {
-              return dot3(rgb(direction), Float4(0.2126f, 0.7152f, 0.0722f, 0.0f));
-          })
+          directions(
+              [this](const Float4& direction)
+              {
+                  return dot3(rgb(direction), Float4(0.2126f, 0.7152f, 0.0722f, 0.0f));
+              },
+              texelsPerTurn(imageIn, projectionIn, horizonRadiusIn)
+          )
     {
     }
 

@@ -48,7 +48,7 @@ namespace scenemodel
         CompiledObjectInfo objectInfo(ASizeT index) const;
 
         // What the scene knows of the glowing objects of the model's lights as applied last, by the lights' index (not
-        // compiled for point and directional lights, which have none); safe to call from any thread
+        // compiled for point and directional lights, which have none), and of their gobos; safe to call from any thread
         std::vector<CompiledObjectInfo> lightInfos() const;
 
         CompiledObjectInfo lightInfo(ASizeT index) const;
@@ -91,7 +91,7 @@ namespace scenemodel
 
         std::unique_ptr<raytracer::SceneObject> createEmitter(const LightModel& light, raytracer::LightInfo& info);
 
-        // compileLight with what comes from the resources: a spot's gobo image
+        // compileLight with what comes from the resources: a spot's gobo, a photometric light's profile
         raytracer::LightInfo compiledLight(const LightModel& light) const;
 
         void setEmitterMaterial(raytracer::SceneObject& emitter, const LightModel& light) const;

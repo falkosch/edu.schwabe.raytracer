@@ -160,15 +160,16 @@ namespace raytracerui
                 return;
             }
 
-            // At the target's distance d (as the untilted shutter has it): the field's edge where the emitter's side
-            // meets the shutter's other side seen from there, (d / length) (emitter + shutter |scale|), the beam's
-            // where they meet on the same side, (d / length) (shutter |scale| - emitter); the scale the shutter's
-            // image on the emitter's plane has, (d + length) / d - length * the lens's power (a lens focusing the
-            // emitter at d: 0, field and beam the emitter's sharp image)
+            // At the target's distance d (as the untilted shutter has it, a tilted lens with its power along the axis):
+            // the field's edge where the emitter's side meets the shutter's other side seen from there, (d / length)
+            // (emitter + shutter |scale|), the beam's where they meet on the same side, (d / length) (shutter |scale| -
+            // emitter); the scale the shutter's image on the emitter's plane has, (d + length) / d - length * the
+            // lens's power (a lens focusing the emitter at d: 0, field and beam the emitter's sharp image)
             const auto end = origin + spot.axis * distance;
             const auto perLength = Float4(distance / spot.length);
             const auto scale = Float4(vectorization::abs(
-                (distance + spot.length) / distance - spot.length * spot.lensPower
+                (distance + spot.length) / distance
+                - spot.length * spot.lensPower * dot3(spot.shutterNormal(), spot.axis)
             ));
             const auto field = multiplyAdd(shutter, scale, emitter) * perLength;
             const auto beam = (shutter * scale - emitter) * perLength;

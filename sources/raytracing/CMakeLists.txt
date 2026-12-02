@@ -86,7 +86,9 @@ set(SOURCES
         src/raytracing/shading/PhotometricLightGeometry.cpp
         src/raytracing/shading/PhotometricProfile.cpp
         src/raytracing/shading/ShapeLightGeometry.cpp
+        src/raytracing/shading/SpotGobo.cpp
         src/raytracing/shading/SpotHull.cpp
+        src/raytracing/shading/SpotHullWays.cpp
         src/raytracing/shading/SpotLightGeometry.cpp
         src/raytracing/shading/SpotLightPatch.cpp
         src/raytracing/shading/SurfaceShading.cpp

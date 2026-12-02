@@ -11,6 +11,7 @@
 #include "Shader.h"
 #include "SpectralContext.h"
 #include "SphereLightCap.h"
+#include "SpotLightGeometry.h"
 #include "SpotLightPatch.h"
 #include "brdf/SpecularFresnel.h"
 
@@ -120,13 +121,16 @@ namespace raytracer
             const LightInfo* light;
             Float4 vertex;
             spectral::Spectrum radiance;
-            // whether the shadow rays sample the light's highlight at the intersection
+            // whether the shadow rays sample the light's highlight at the intersection, and that of a mirrored hull's
+            // traced bounces
             bool sampled;
+            bool traced;
             std::optional<SphereLightCap> cap;
             std::optional<BoxLightFaces> faces;
             std::optional<SpotLightPatch> patch;
-            // a spot's mirrored hull: its reflectance per bounce
+            // a spot's mirrored hull: its reflectance per bounce; the wavelengths of a coloured gobo
             spectral::SpectralVector reflectance{};
+            const SpectralContext* spectralContext{};
         };
 
         LightPointSampler lightPointSampler(
@@ -138,11 +142,18 @@ namespace raytracer
         static LightPointDensity lightPointDensity(const LightPointSampler& sampler, const Float4& toPoint);
 
         // lightPointDensity towards a point of a spot light's opening (the sampler's patch): the emitter seen through it
-        // (SpotLightGeometry::openingFactor: the honeycomb's and the gobo's transmission, a mirrored hull's reflectance
+        // (SpotLightGeometry::openingView: the honeycomb's and the gobo's transmission, a mirrored hull's reflectance
         // to its bounces), the black hull elsewhere; the density of the part of the opening the shadow rays spread over
-        // (the direct part and the images; for a curved mirrored hull's bounces the whole opening), none where they
+        // (the direct part and the images; for a mirrored hull's traced bounces the whole opening), none where they
         // don't
         static LightPointDensity spotPointDensity(const LightPointSampler& sampler, const Float4& toPoint);
+
+        // The share of the emitter's light that a view through a spot's opening gets, per wavelength: the view's
+        // factor, a coloured gobo's colour and a mirrored hull's reflectance to its bounces
+        static spectral::SpectralVector openingShare(
+            const SpotLightGeometry& spot, const SpotLightGeometry::OpeningView& view,
+            const spectral::SpectralVector& hullReflectance, const SpectralContext& spectralContext
+        );
 
         // lightPointDensity towards a point of a disc or tube light (the sampler's patch: its outline): its radiance
         // where it glows towards the ray, the density of the outline's point the direction meets
@@ -164,6 +175,9 @@ namespace raytracer
             Float4 diffuseIntensity;
             Float4 attenuatedDiffuseIntensity;
             bool lit;
+            // a coloured gobo's colour (its transmission per its peak channel's, which the intensities hold)
+            bool colored;
+            Float4 goboColor;
         };
 
         std::unique_ptr<const BackgroundShader> backgroundShader;
@@ -257,11 +271,13 @@ namespace raytracer
         // rays to points spread evenly over that part, fewer the less the intersection adds to the pixel, ending at the
         // shutter (at the shape). The lit fraction weighs each ray by the irradiance from its point (the ratio estimator of
         // Heitz et al. 2018) and takes a spot's honeycomb's and gobo's transmission along it; a mirrored hull's images
-        // count with the reflectance to their bounces, a curved one's bounces come from as many rays again, traced back
-        // from the opening. Rough surfaces get the light's highlight from the same rays (light sampling), weighed against
-        // the glossyRays, which see the emitter through the opening (the shape), by the power heuristic. With 0, one ray
-        // to the part's centroid (a hard shadow), and the highlight from its representative point (Karis 2013), the lobe
-        // widened by the part's size, as a box light's face.
+        // count with the reflectance to their bounces, its other bounces (a curved hull's, those beyond the images')
+        // come from as many rays again, traced back from the opening. Rough surfaces get the light's highlight from the
+        // same rays (light sampling), weighed against the glossyRays, which see the emitter through the opening (the
+        // shape), by the power heuristic. With 0, one ray to the part's centroid (a hard shadow), and the highlight
+        // from its representative point (Karis 2013), the lobe widened by the part's size, as a box light's face; a
+        // mirrored hull's traced bounces from the same points of the opening everywhere, one ray to the center of those
+        // that light.
         void samplePatchLight(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
             const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,

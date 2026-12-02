@@ -167,17 +167,21 @@ namespace raytracer::test {
           const auto distance = std::sqrt(distanceSquared);
           const auto cosine = dot(toCell, n) / distance;
           const auto shutterCosine = -dot(toCell, sn) / distance;
-          const auto axisCosine = -dot(toCell, axis) / distance;
-          if (cosine <= 0.0 || shutterCosine <= 0.0 || axisCosine <= 0.0) {
+          if (cosine <= 0.0 || shutterCosine <= 0.0) {
             continue;
           }
-          // on into the hull in the spot's frame: the slopes per depth, bent by the lens, down to the emitter's plane
-          const auto atU = dot(onShutter, tu);
-          const auto atV = dot(onShutter, tv);
-          const auto depth = length + dot(onShutter, axis);
-          const auto slopeU = dot(toCell, tu) / distance / axisCosine - atU * power;
-          const auto slopeV = dot(toCell, tv) / distance / axisCosine - atV * power;
-          if (!inside(spot.emitterShape, emitterU, emitterV, atU + slopeU * depth, atV + slopeV * depth)) {
+          // on into the hull, 1 deep along the shutter's normal, bent by the lens, down to the emitter's plane
+          double into[3];
+          for (int k = 0; k < 3; ++k) {
+            into[k] = toCell[k] / distance / shutterCosine - onShutter[k] * power;
+          }
+          const auto deep = -dot(into, axis);
+          if (deep <= 0.0) {
+            continue;
+          }
+          const auto way = (length + dot(onShutter, axis)) / deep;
+          if (!inside(spot.emitterShape, emitterU, emitterV, dot(onShutter, tu) + dot(into, tu) * way,
+                      dot(onShutter, tv) + dot(into, tv) * way)) {
             continue;
           }
           sum += cosine * shutterCosine / distanceSquared * cell;
@@ -434,6 +438,27 @@ namespace raytracer::test {
           const auto patch = SpotLightPatch(light, Float4(0.2f, 0.0f, 0.1f, 1.0f), up);
           Assert::AreEqual(0.0f, length3(patch.normal - light.spot->shutterNormal()), 1e-6f, L"in its plane",
                            LINE_INFO());
+        }
+      }
+    }
+
+    TEST_METHOD(aTiltedLensShowsTheEmitterInItsTurnedPlaneOfFocus) {
+      // the lens tilted with the shutter, about in focus at some of the points (the shutter clipped by the emitter's
+      // edges), before and beyond the focus at others (the emitter's projected image), also where the horizon cuts
+      const auto up = Float4(0.0f, 1.0f, 0.0f, 0.0f);
+      for (const auto emitter : Shapes) {
+        for (const auto shutter : Shapes) {
+          auto light = spotLight(emitter, shutter);
+          light.spot->shutterTilt = Float4(std::cos(0.35f), std::sin(0.35f), std::cos(-0.17f), std::sin(-0.17f));
+          light.spot->lensPower =
+              (1.0f / 0.5f + 1.0f / 1.5f) / dot3(light.spot->shutterNormal(), light.spot->axis);
+          for (const auto &point :
+               {Float4(0.1f, 1.2f, 0.05f, 1.0f), Float4(0.2f, 0.5f, -0.1f, 1.0f), Float4(0.0f, 0.5f, 0.0f, 1.0f),
+                Float4(-0.2f, 0.4f, 0.2f, 1.0f), Float4(0.35f, -1.0f, 0.2f, 1.0f), Float4(0.0f, -6.0f, 0.0f, 1.0f)}) {
+            assertMatchesOpening(light, point, up, L"through the tilted lens");
+          }
+          assertMatchesOpening(light, Float4(0.25f, 0.0f, 0.1f, 1.0f), normalize3(Float4(1.0f, 0.3f, 0.0f, 0.0f)),
+                               L"the horizon cutting");
         }
       }
     }

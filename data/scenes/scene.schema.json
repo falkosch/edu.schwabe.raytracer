@@ -235,7 +235,7 @@
             "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]},
             "target": {"$ref": "#/$defs/vector3", "description": "The point it aims at", "default": [0, 0, 0]},
             "roll": {"type": "number", "description": "Degrees about its axis", "default": 0},
-            "profile": {"type": "string", "description": "The file in data/ies, without .ies"}
+            "profile": {"type": "string", "description": "The file in data/ies, without .ies (types A, B and C; its tilt data dims the lamp by the light's angle from straight down)"}
           },
           "additionalProperties": false
         },
@@ -304,7 +304,7 @@
               "items": {"type": "number", "exclusiveMinimum": -90, "exclusiveMaximum": 90},
               "minItems": 2,
               "maxItems": 2,
-              "description": "The shutter's tilt against the emitter: degrees about its side u, then about its side v (below 90; less where it would reach behind the emitter; ignored with a lens)",
+              "description": "The shutter's tilt against the emitter: degrees about its side u, then about its side v (below 90; less where it would reach behind the emitter); a lens tilts with it",
               "default": [0, 0]
             },
             "filter": {
@@ -328,7 +328,7 @@
               "description": "A colour gel in the shutter: its colour as picked is a transmission per channel (its luminance counts: it takes light away)"
             },
             "gobo": {
-              "description": "A transmission texture (the luminance of data/gobos/<texture>.ppm, opaque beyond it) spanning the bounding square of its plane's outline: in the gate over the emitter (a lens projects it sharp) or in the shutter's plane (a point emitter casts it as a sharp shadow)",
+              "description": "A transmission texture (data/gobos/<texture>.ppm, whose colours colour the light; opaque beyond it) spanning the bounding square of its plane's outline: in the gate over the emitter (a lens projects it sharp) or in the shutter's plane (a point emitter casts it as a sharp shadow)",
               "type": "object",
               "required": ["texture"],
               "properties": {

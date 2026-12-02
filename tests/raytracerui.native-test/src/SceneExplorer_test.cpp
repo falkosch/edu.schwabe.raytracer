@@ -391,6 +391,56 @@ namespace raytracerui::test
             Assert::AreEqual(index + 1, session.statistics().lights, L"compiled", LINE_INFO());
         }
 
+        // A spot's beam and field angles typed in, without and with a lens: the sizes follow them
+        TEST_METHOD(editsASpotsAnglesThroughItsWidgets)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            const auto index = session.model().lights.size();
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("spot angles", [&](ImGuiTestContext* ctx)
+            {
+                const auto light = [&]() -> const LightModel& { return session.model().lights[index]; };
+                const auto halfTangent = [](const Float degrees) { return std::tan(degrees * Pi<Float>() / 360.f); };
+                ctx->SetRef("Scene (F5)");
+                ctx->ItemClick("Add light");
+                ctx->ItemClick("//$FOCUSED/Spot");
+                IM_CHECK(session.model().lights.size() == index + 1);
+                const auto node = ctx->ItemInfo("**/spot light").ID;
+                IM_CHECK(node != 0);
+
+                // the emitter L (tan field - tan beam) / 2, the shutter L (tan field + tan beam) / 2
+                ctx->ItemInputValue(ctx->GetID("Beam, field/##value/$$1", node), 60.f);
+                ctx->ItemInputValue(ctx->GetID("Beam, field/##value/$$0", node), 30.f);
+                const auto length = light().spot.length;
+                auto sum = halfTangent(60.f) + halfTangent(30.f);
+                auto difference = halfTangent(60.f) - halfTangent(30.f);
+                IM_CHECK(std::abs(light().spot.shutter.radius - 0.5f * length * sum) < 1e-5f);
+                IM_CHECK(std::abs(light().spot.emitter.radius - 0.5f * length * difference) < 1e-5f);
+
+                // through a lens the emitter L (tan field + tan beam) / 2, the shutter's share L (tan field - tan beam)
+                // / 2
+                ctx->ItemClick(ctx->GetID("Lens/##value", node));
+                IM_CHECK(light().spot.focus.has_value());
+                ctx->ItemInputValue(ctx->GetID("Beam, field/##value/$$1", node), 20.f);
+                ctx->ItemInputValue(ctx->GetID("Beam, field/##value/$$0", node), 18.f);
+                sum = halfTangent(20.f) + halfTangent(18.f);
+                difference = halfTangent(20.f) - halfTangent(18.f);
+                IM_CHECK(std::abs(light().spot.emitter.radius - 0.5f * length * sum) < 1e-5f);
+                IM_CHECK(std::abs(light().spot.shutter.radius - 0.5f * *light().spot.focus * difference) < 1e-4f);
+
+                // tilted, the notes tell where the beam goes to each side; typing into the tilt keeps the panel whole
+                ctx->ItemInputValue(ctx->GetID("Tilt (deg)/##value/$$0", node), 5.f);
+                IM_CHECK(light().spot.tilt[0] == 5.f);
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+        }
+
         // An object selected by a click on its node, its editors: a drag, the form's and the material's combos
         TEST_METHOD(editsAnObjectThroughItsWidgets)
         {

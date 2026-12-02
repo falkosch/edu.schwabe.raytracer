@@ -2,7 +2,9 @@
 
 #include <raytracing/shading/SpotHull.h>
 #include <raytracing/shading/SpotLightGeometry.h>
+#include <raytracing/shading/sampling.h>
 
+#include <bit>
 #include <cmath>
 
 namespace raytracer::test {
@@ -83,14 +85,54 @@ namespace raytracer::test {
       auto spot = mirrored(SpotShape::Disc);
       spot.axis = -OneY<Float4>();
       const auto up = OneY<Float4>();
-      ASizeT bounces = 7;
-      Assert::AreEqual(1.0f, spot.openingFactor(Float4(0.25f, 0.0f, 0.0f, 0.0f), up, -up, &bounces), 1e-6f,
-                       L"seen", LINE_INFO());
-      Assert::AreEqual(ASizeT{1}, bounces, L"after a bounce", LINE_INFO());
+      const auto view = spot.openingView(Float4(0.25f, 0.0f, 0.0f, 0.0f), up, -up);
+      Assert::AreEqual(1.0f, view.factor, 1e-6f, L"seen", LINE_INFO());
+      Assert::AreEqual(ASizeT{1}, view.bounces, L"after a bounce", LINE_INFO());
       spot.buildHull(Zero<Float4>());
       Assert::IsFalse(spot.hasReflector(), L"black", LINE_INFO());
-      Assert::AreEqual(0.0f, spot.openingFactor(Float4(0.25f, 0.0f, 0.0f, 0.0f), up, -up, &bounces), 1e-6f,
+      Assert::AreEqual(0.0f, spot.openingView(Float4(0.25f, 0.0f, 0.0f, 0.0f), up, -up).factor, 1e-6f,
                        L"the black hull", LINE_INFO());
+    }
+
+    TEST_METHOD(allOfTheEmittersLightLeavesThroughTheOpening) {
+      // the hull widens towards its opening: its mirrors only collimate, so that all light of the emitter leaves.
+      // Traced back, the rays into the opening spread by the cosine over all directions meet the emitter with the
+      // probability of its area per the opening's.
+      for (const auto emitter : {SpotShape::Disc, SpotShape::Rectangle}) {
+        for (const auto shutter : {SpotShape::Disc, SpotShape::Rectangle}) {
+          auto spot = mirrored(shutter);
+          spot.emitterShape = emitter;
+          spot.buildHull(One<Float4>());
+          const auto disc = shutter == SpotShape::Disc;
+          const auto points = sequenceOffset2D(1u);
+          const auto ways = sequenceOffset2D(2u);
+          ASizeT hits = 0;
+          constexpr ASizeT Rays = 1 << 18;
+          for (ASizeT first = 0; first < Rays; first += Float8::SIZE) {
+            Float8 xiU, xiV, xiR, xiPhi;
+            sequencePoints2D(points, first, xiU, xiV);
+            // a second sequence for the directions, its points in another order
+            sequencePoints2D(ways, first * 7, xiR, xiPhi);
+            Float8 sines, cosines;
+            const auto half = Float8(0.3f);
+            sincos(xiV * Float8(2.0f * Pi<Float>()), sines, cosines);
+            const auto radii = vectorization::sqrt(xiU) * half;
+            const auto u = disc ? radii * cosines : (xiU * Two<Float8>() - One<Float8>()) * half;
+            const auto v = disc ? radii * sines : (xiV * Two<Float8>() - One<Float8>()) * half;
+            sincos(xiPhi * Float8(2.0f * Pi<Float>()), sines, cosines);
+            const auto slants = vectorization::sqrt(xiR);
+            const auto paths = spot.hull->trace(
+                Float3x8(u, v, Zero<Float8>()),
+                Float3x8(slants * cosines, slants * sines, -vectorization::sqrt(One<Float8>() - xiR)),
+                SpotLightGeometry::MaxTracedBounces
+            );
+            hits += static_cast<ASizeT>(std::popcount(paths.hits));
+          }
+          const auto expected = spot.emitterArea() / spot.shutterArea();
+          Assert::AreEqual(expected, static_cast<Float>(hits) / static_cast<Float>(Rays), 0.02f * expected,
+                           L"the emitter's area per the opening's", LINE_INFO());
+        }
+      }
     }
   };
 }

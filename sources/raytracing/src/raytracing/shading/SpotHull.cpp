@@ -15,13 +15,6 @@ namespace raytracer
         // How far a bounce's next way must reach to count, per the luminaire's size: the wall it leaves doesn't
         constexpr Float StepOff = 1e-5f;
 
-        // The lanes of a or b by the mask
-        template <typename Mask>
-        Float3x8 selectLanes(const Mask& mask, const Float3x8& a, const Float3x8& b) noexcept
-        {
-            return Float3x8(select(mask, a.soaX, b.soaX), select(mask, a.soaY, b.soaY), select(mask, a.soaZ, b.soaZ));
-        }
-
         // An outline in the spot's frame: a rectangle's 4 corners or a disc's DiscCorners on its circle, counterclockwise
         // about the axis, at center + u * alongU + v * alongV (8 corners at a time)
         std::vector<Float4, AlignedAllocator<Float4>> outline(
@@ -64,8 +57,8 @@ namespace raytracer
 
     SpotHull::SpotHull(const SpotLightGeometry& spot)
         : emitterShape(spot.emitterShape), emitterHalfSize(spot.emitterHalfSize), length(spot.length),
-          shutterNormal(spot.frameCoordinates(spot.shutterNormal())), cone(), emitterRadius(), slope(), normals(),
-          offsets(), scale()
+          shutterNormal(spot.frameCoordinates(spot.shutterNormal())), cone(), emitterRadius(), slope(), planes(),
+          scale()
     {
         assert(!spot.pointEmitter());
         const auto sides = Float4(One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
@@ -119,8 +112,7 @@ namespace raytracer
                 }
                 normal = normal / normalLength;
                 normal = select(dot3(normal, inside - from) > Zero<Float>(), -normal, normal);
-                normals.push_back(zeroW(normal));
-                offsets.push_back(dot3(normal, from));
+                planes.push_back(blend<false, false, false, true>(normal, dot3v(normal, from)));
             }
         };
         addPlanes(emitter, shutter);
@@ -181,16 +173,45 @@ namespace raytracer
             }
             else
             {
-                // the planes ahead that the rays leave through (Haines): the nearest
-                for (auto plane = Zero<ASizeT>(); plane < offsets.size(); ++plane)
+                // the planes ahead that the rays leave through (Haines): the nearest. The distances stay fractions (gap
+                // per approach, compared crosswise), divided once at the end, the plane's components broadcast from
+                // memory: a loft has a plane per corner of its discs.
+                const auto* const components = reinterpret_cast<const Float*>(planes.data());
+                auto nearestGaps = One<Float8>();
+                auto nearestApproaches = Zero<Float8>();
+                auto nearestPlanes = Zero<Float8>();
+                for (auto plane = Zero<ASizeT>(); plane < planes.size(); ++plane)
                 {
-                    const auto normal = convert<Float3>(normals[plane]);
-                    const auto toward = dot(directions, normal);
-                    const auto distances = (Float8(offsets[plane]) - dot(origins, normal)) / toward;
-                    const auto nearer = (toward > Zero<Float8>()) & (distances > step) & (distances < toWall);
-                    toWall = select(nearer, distances, toWall);
-                    wallNormals = selectLanes(nearer, Float3x8(normal), wallNormals);
+                    const auto* const at = components + plane * Float4::SIZE;
+                    const auto normalX = Float8(at[0]);
+                    const auto normalY = Float8(at[1]);
+                    const auto normalZ = Float8(at[2]);
+                    const auto approaches = multiplyAdd(
+                        directions.soaX, normalX, multiplyAdd(directions.soaY, normalY, directions.soaZ * normalZ)
+                    );
+                    const auto gaps = negativeMultiplyAdd(
+                        origins.soaX, normalX,
+                        negativeMultiplyAdd(
+                            origins.soaY, normalY, negativeMultiplyAdd(origins.soaZ, normalZ, Float8(at[3]))
+                        )
+                    );
+                    const auto nearer = (approaches > Zero<Float8>()) & (gaps > step * approaches)
+                        & (gaps * nearestApproaches < nearestGaps * approaches);
+                    nearestGaps = select(nearer, gaps, nearestGaps);
+                    nearestApproaches = select(nearer, approaches, nearestApproaches);
+                    nearestPlanes = select(nearer, Float8(static_cast<Float>(plane)), nearestPlanes);
                 }
+                toWall = select(
+                    nearestApproaches > Zero<Float8>(), nearestGaps / nearestApproaches, Infinity<Float8>()
+                );
+                alignas(YMM_ALIGNMENT) Float wallPlanes[Lanes];
+                store(nearestPlanes, wallPlanes);
+                Float3 laneNormals[Lanes];
+                for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
+                {
+                    laneNormals[lane] = convert<Float3>(planes[static_cast<ASizeT>(wallPlanes[lane])]);
+                }
+                wallNormals = Float3x8(laneNormals);
             }
 
             // a ray meeting the emitter's plane first: within the emitter it hits

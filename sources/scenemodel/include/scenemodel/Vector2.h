@@ -8,6 +8,7 @@ namespace scenemodel
 {
     using namespace vectorization;
 
-    // Two plain values of the scene model (a texture's scale or translation): comparable with ==, unlike Float2
+    // Two plain values of the scene model (a texture's scale or translation, a range of angles): comparable with ==,
+    // unlike Float2
     using Vector2 = std::array<Float, 2>;
 }

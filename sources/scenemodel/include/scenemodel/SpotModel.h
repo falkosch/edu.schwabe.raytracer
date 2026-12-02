@@ -37,15 +37,16 @@ namespace scenemodel
         // A mirror lining the hull (its reflectance per bounce, a colour as picked), or none: the black hull
         std::optional<Color> reflector{};
 
-        // A lens in the shutter (a profile spot): the distance in front of the shutter where it projects the emitter's
-        // outline sharp (its focus), or none
+        // A lens in the shutter (a profile spot): the distance along the axis in front of the shutter where it projects
+        // the emitter's outline sharp (its focus), or none. Tilted with the shutter, it turns the plane of that sharp
+        // image.
         std::optional<Float> focus{};
 
         // Barn doors in front of the shutter, or none
         std::optional<SpotBarnDoorsModel> barnDoors{};
 
         // The shutter's tilt against the emitter in degrees: about its side u, then about its side v (0, 0 for a
-        // shutter parallel to the emitter; not with a lens)
+        // shutter parallel to the emitter)
         Vector2 tilt{};
 
         // Whether its housing shows (a black body from the emitter's outline to the shutter's, seen by the camera and

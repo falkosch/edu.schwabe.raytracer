@@ -39,9 +39,24 @@ namespace raytracer
                 return value;
             }
 
+            // The next number as a count, at least 1; none where it isn't one or the text can't hold as many numbers
+            std::optional<ASizeT> nextCount() noexcept
+            {
+                const auto value = next();
+                if (!value || !(*value >= One<Float>()) || !(*value <= static_cast<Float>(text.size())))
+                {
+                    return std::nullopt;
+                }
+                return static_cast<ASizeT>(*value);
+            }
+
             // The next count of numbers into the list; false where they don't read
             bool read(const ASizeT count, std::vector<Float>& values) noexcept
             {
+                if (count > text.size())
+                {
+                    return false;
+                }
                 values.resize(count);
                 for (auto& value : values)
                 {
@@ -55,6 +70,19 @@ namespace raytracer
                 return true;
             }
         };
+
+        // The tilt data: the lamp's geometry in the luminaire (not needed: the angles are the luminaire's), the count
+        // of angles, the angles and the lamp's factors there; false where they don't read
+        bool readTilt(NumberReader& reader, std::vector<Float>& angles, std::vector<Float>& factors) noexcept
+        {
+            if (!reader.next())
+            {
+                return false;
+            }
+            const auto count = reader.nextCount();
+            return count && reader.read(*count, angles) && reader.read(*count, factors)
+                && std::is_sorted(angles.begin(), angles.end());
+        }
 
         // Where 8 values fall among the ascending angles: the index of the interval's start (0 to count - 2) and the
         // share of the way through it (0 to 1), the lanes compared with each angle in turn
@@ -89,11 +117,35 @@ namespace raytracer
                 One<Float8>()
             );
         }
+
+        constexpr auto Degrees = 180.f;
+
+        // How far beyond the listed angles, in degrees, a direction still counts as at their end: its rounding
+        constexpr auto AngleTolerance = 1e-3f;
+
+        // Whether the values lie within the ascending angles
+        auto within(const std::vector<Float>& angles, const Float8& values) noexcept
+        {
+            return (values >= Float8(angles.front() - AngleTolerance))
+                & (values <= Float8(angles.back() + AngleTolerance));
+        }
+
+        // The angle of the point (x, y) from the x axis in degrees
+        Float8 angles(const Float8& alongX, const Float8& alongY) noexcept
+        {
+            return atan2(alongX, alongY) * Float8(Degrees / Pi<Float>());
+        }
+
+        // The other leg of unit directions with the component
+        Float8 complement(const Float8& component) noexcept
+        {
+            return vectorization::sqrt(max(One<Float8>() - component * component, Zero<Float8>()));
+        }
     }
 
-    std::optional<PhotometricProfile> PhotometricProfile::parse(const std::string_view text)
+    std::optional<PhotometricProfile> PhotometricProfile::parse(const std::string_view text, const TiltFile& tiltFile)
     {
-        // the keywords up to the TILT line: no tilt, or its data included (skipped: the light doesn't tilt)
+        // the keywords up to the TILT line: no tilt, its data included or in a file of its own
         const auto tilt = text.find("TILT=");
         if (tilt == std::string_view::npos)
         {
@@ -106,42 +158,50 @@ namespace raytracer
             tiltValue.remove_suffix(1);
         }
         NumberReader reader{text.substr(std::min(lineEnd + 1, text.size()))};
-        std::vector<Float> numbers;
+        PhotometricProfile profile;
         if (tiltValue == "INCLUDE")
         {
-            // the lamp's geometry, the count of angles, the angles and their factors
-            if (!reader.read(2, numbers))
-            {
-                return std::nullopt;
-            }
-            const auto pairs = static_cast<ASizeT>(numbers[1]);
-            if (!reader.read(2 * pairs, numbers))
+            if (!readTilt(reader, profile.tiltAngles, profile.tiltFactors))
             {
                 return std::nullopt;
             }
         }
-        else if (tiltValue != "NONE")
+        else if (tiltValue != "NONE" && tiltFile)
         {
-            return std::nullopt;
+            if (const auto data = tiltFile(tiltValue))
+            {
+                NumberReader tiltReader{*data};
+                if (!readTilt(tiltReader, profile.tiltAngles, profile.tiltFactors))
+                {
+                    return std::nullopt;
+                }
+            }
         }
 
         // lamps, lumens per lamp, the candela multiplier, the counts of vertical and horizontal angles, the type of
-        // photometry (1: C), the units, the luminous opening's width, length and height; the ballast factor, a future
-        // use, the input watts
-        if (!reader.read(13, numbers))
+        // photometry, the units, the luminous opening's width, length and height; the ballast factor, a future use, the
+        // input watts
+        std::vector<Float> numbers;
+        if (!reader.read(3, numbers))
         {
             return std::nullopt;
         }
         const auto multiplier = numbers[2];
-        const auto verticalCount = static_cast<ASizeT>(numbers[3]);
-        const auto horizontalCount = static_cast<ASizeT>(numbers[4]);
-        if (static_cast<int>(numbers[5]) != 1 || verticalCount < 1 || horizontalCount < 1)
+        const auto verticalCount = reader.nextCount();
+        const auto horizontalCount = reader.nextCount();
+        if (!verticalCount || !horizontalCount || !reader.read(8, numbers))
         {
             return std::nullopt;
         }
-        PhotometricProfile profile;
-        if (!reader.read(verticalCount, profile.verticalAngles) || !reader.read(horizontalCount, profile.horizontalAngles)
-            || !reader.read(verticalCount * horizontalCount, profile.values))
+        profile.photometry = static_cast<PhotometryType>(static_cast<int>(numbers[0]));
+        if (profile.photometry != PhotometryType::C && profile.photometry != PhotometryType::B
+            && profile.photometry != PhotometryType::A)
+        {
+            return std::nullopt;
+        }
+        if (!reader.read(*verticalCount, profile.verticalAngles)
+            || !reader.read(*horizontalCount, profile.horizontalAngles)
+            || !reader.read(*verticalCount * *horizontalCount, profile.values))
         {
             return std::nullopt;
         }
@@ -167,36 +227,67 @@ namespace raytracer
         return profile;
     }
 
-    Float8 PhotometricProfile::intensities(const Float8& nadirCosines, const Float8& alongC0, const Float8& alongC90) const
+    Float8 PhotometricProfile::intensities(const Float8& alongAxis, const Float8& acrossU, const Float8& acrossV) const
         noexcept
     {
-        // gamma, the angle from the nadir: of the point (cos, sin); C around it in [0, 360): of (along C0, along C90)
-        const auto Degrees = 180.f / Pi<Float>();
-        const auto cosines = clamp(nadirCosines, NegativeOne<Float8>(), One<Float8>());
-        const auto gammas = atan2(cosines, vectorization::sqrt(max(One<Float8>() - cosines * cosines, Zero<Float8>())))
-            * Float8(Degrees);
-        const auto turns = atan2(alongC0, alongC90) * Float8(Degrees);
-        auto planes = select(turns < Zero<Float8>(), turns + Float8(360.f), turns);
+        Float8 verticals, horizontals;
+        auto listed = Zero<Float8>() <= Zero<Float8>();
+        if (photometry == PhotometryType::C)
+        {
+            // gamma, the angle from the axis; C around it in [0, 360)
+            const auto cosines = clamp(alongAxis, NegativeOne<Float8>(), One<Float8>());
+            verticals = angles(cosines, complement(cosines));
+            const auto turns = angles(acrossU, acrossV);
+            horizontals = select(turns < Zero<Float8>(), turns + Float8(360.f), turns);
 
-        // the symmetry the horizontal angles tell: about the nadir, both vertical planes, the plane C 0-180
-        const auto span = horizontalAngles.back();
-        if (horizontalAngles.size() == 1)
-        {
-            planes = Zero<Float8>();
+            // the symmetry the horizontal angles tell: about the axis, both vertical planes, the plane C 0-180, C
+            // 90-270
+            const auto first = horizontalAngles.front();
+            const auto last = horizontalAngles.back();
+            if (horizontalAngles.size() == 1)
+            {
+                horizontals = Zero<Float8>();
+            }
+            else if (last <= 90.f)
+            {
+                const auto half = select(horizontals >= Float8(180.f), horizontals - Float8(180.f), horizontals);
+                horizontals = select(half > Float8(90.f), Float8(180.f) - half, half);
+            }
+            else if (last <= 180.f)
+            {
+                horizontals = select(horizontals > Float8(180.f), Float8(360.f) - horizontals, horizontals);
+            }
+            else if (first >= 90.f && last <= 270.f)
+            {
+                horizontals = select(horizontals < Float8(90.f), Float8(180.f) - horizontals, horizontals);
+                horizontals = select(horizontals > Float8(270.f), Float8(540.f) - horizontals, horizontals);
+            }
         }
-        else if (span <= 90.f)
+        else
         {
-            const auto half = select(planes >= Float8(180.f), planes - Float8(180.f), planes);
-            planes = select(half > Float8(90.f), Float8(180.f) - half, half);
-        }
-        else if (span <= 180.f)
-        {
-            planes = select(planes > Float8(180.f), Float8(360.f) - planes, planes);
+            // the latitude and the longitude about the line across the beam: the side (to the right as the beam goes)
+            // for type B, up for type A
+            const auto upright = photometry == PhotometryType::A;
+            const auto right = -acrossU;
+            const auto towardsPole = clamp(select(upright, acrossV, right), NegativeOne<Float8>(), One<Float8>());
+            const auto latitudes = angles(complement(towardsPole), towardsPole);
+            const auto longitudes = angles(alongAxis, select(upright, right, acrossV));
+            verticals = select(upright, latitudes, longitudes);
+            horizontals = select(upright, longitudes, latitudes);
+
+            // angles listed from 0 on: both sides alike
+            verticals = select(verticalAngles.front() >= Zero<Float>(), vectorization::abs(verticals), verticals);
+            horizontals =
+                select(horizontalAngles.front() >= Zero<Float>(), vectorization::abs(horizontals), horizontals);
+            if (horizontalAngles.size() > 1)
+            {
+                listed = within(horizontalAngles, horizontals);
+            }
         }
 
         Float8 verticalStarts, verticalShares, horizontalStarts, horizontalShares;
-        intervals(verticalAngles, gammas, verticalStarts, verticalShares);
-        intervals(horizontalAngles, planes, horizontalStarts, horizontalShares);
+        intervals(verticalAngles, verticals, verticalStarts, verticalShares);
+        intervals(horizontalAngles, horizontals, horizontalStarts, horizontalShares);
 
         // the four values around each lane, gathered lane by lane, then mixed
         const auto verticalCount = verticalAngles.size();
@@ -219,8 +310,30 @@ namespace raytracer
         const auto low = multiplyAdd(Float8(corners[1]) - Float8(corners[0]), verticalShares, Float8(corners[0]));
         const auto high = multiplyAdd(Float8(corners[3]) - Float8(corners[2]), verticalShares, Float8(corners[2]));
         const auto mixed = multiplyAdd(high - low, horizontalShares, low);
-        const auto listed = (gammas >= Float8(verticalAngles.front())) & (gammas <= Float8(verticalAngles.back()));
-        return select(listed, mixed, Zero<Float8>());
+        return select(listed & within(verticalAngles, verticals), mixed, Zero<Float8>());
+    }
+
+    Float PhotometricProfile::tiltFactor(const Float degrees) const noexcept
+    {
+        if (tiltAngles.empty())
+        {
+            return One<Float>();
+        }
+        const auto tilt = tiltAngles.back() <= 90.f && degrees > 90.f ? Degrees - degrees : degrees;
+        Float8 starts, shares;
+        intervals(tiltAngles, Float8(tilt), starts, shares);
+        alignas(YMM_ALIGNMENT) Float lanesStart[Lanes];
+        alignas(YMM_ALIGNMENT) Float lanesShare[Lanes];
+        store(starts, lanesStart);
+        store(shares, lanesShare);
+        const auto start = static_cast<ASizeT>(lanesStart[0]);
+        const auto next = std::min(start + One<ASizeT>(), tiltFactors.size() - One<ASizeT>());
+        return multiplyAdd(tiltFactors[next] - tiltFactors[start], lanesShare[0], tiltFactors[start]);
+    }
+
+    PhotometryType PhotometricProfile::type() const noexcept
+    {
+        return photometry;
     }
 
     const std::vector<Float>& PhotometricProfile::vertical() const noexcept

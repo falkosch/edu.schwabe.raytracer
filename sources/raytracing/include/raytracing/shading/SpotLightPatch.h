@@ -19,11 +19,12 @@ namespace raytracer
     // intersection of both there. Through a lens the emitter projects from the point's image instead (a scaling again,
     // the whole shutter or nothing where the point is in focus). Rectangles intersect exactly; discs are polygons of
     // DiscEdges edges and the disc's area, a lens of two discs is built from its two arcs. A tilted shutter takes the
-    // emitter's polygon projected from the point, clipped by the shutter's edges; barn doors clip by their opening
-    // projected from the point. The polygon gives the light's exact irradiance without shadows (its projected solid
-    // angle, Lambert's form factor, the edges 8 at a time in SIMD lanes) and the area the shadow rays spread over, which
-    // end at its points. Empty for a point in front of the shutter's plane that sees nothing of the emitter, and for a
-    // point behind it.
+    // emitter's polygon projected from the point (through a lens from its image), clipped by the shutter's edges, or
+    // where a lens is about in focus the shutter clipped by the emitter's edges seen through it; barn doors clip by
+    // their opening projected from the point. The polygon gives the light's exact irradiance without shadows (its
+    // projected solid angle, Lambert's form factor, the edges 8 at a time in SIMD lanes) and the area the shadow rays
+    // spread over, which end at its points. Empty for a point in front of the shutter's plane that sees nothing of the
+    // emitter, and for a point behind it.
     //
     // A disc or tube light (LightInfo::shape) lights as its outline seen from the point (a uniformly glowing convex
     // shape): the disc's polygon in its plane (the side facing the point; none behind a one-sided disc), the tube's
@@ -40,11 +41,6 @@ namespace raytracer
 
         // a lens's two arcs, and one more vertex where the horizon cuts the polygon
         static constexpr ASizeT MaxVertices = 2 * DiscEdges + 8;
-
-        // The bounces off a mirrored hull's flat walls whose images the patch holds, and the most images it holds
-        static constexpr ASizeT MaxHullBounces = 3;
-        static_assert(MaxHullBounces == 3, "SpotLightGeometry::MaxImageBounces");
-        static constexpr ASizeT MaxImages = 40;
 
         // the polygon in the shutter's plane: its corners in order, at origin + u * tangentU + v * tangentV relative to
         // the point, around the anchor (aligned for SIMD lanes, 8 corners at a time; finite values beyond vertexCount)
@@ -76,7 +72,7 @@ namespace raytracer
         ASizeT bounces;
 
         // A mirrored hull with flat walls (SpotLightGeometry::mirrorImages): the parts of the opening through which the
-        // point sees the emitter after bounces off the walls, up to MaxHullBounces of them (the emitter and the walls,
+        // point sees the emitter after bounces off the walls, up to MaxImageBounces of them (the emitter and the walls,
         // mirrored by the walls before, seen from the point on the opening: their projections intersected), as patches
         // of their own in the same plane and frame; empty otherwise. The light through each takes the reflectance to
         // its bounces.
@@ -135,9 +131,8 @@ namespace raytracer
         // angle (none for less than a triangle)
         void measure(const Float4& pointNormal) noexcept;
 
-        // The mirror images behind the window (a part of the opening, around the shutter's center), bounce by bounce
-        // (the fewer bounces first, while there's room for them): through each wall but the last one, mirrored by the
-        // walls before
+        // The mirror images behind the window (a part of the opening, around the shutter's center), bounce by bounce:
+        // through each wall but the last one, mirrored by the walls before
         void addImages(
             const SpotLightGeometry& spot, const Float4& inShutter, const Float (&windowU)[MaxVertices],
             const Float (&windowV)[MaxVertices], ASizeT windowCount, const Float4& pointNormal

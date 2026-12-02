@@ -495,6 +495,8 @@ namespace scenemodel::test
             Assert::IsTrue(lights.at(0)->spot->gobo != nullptr, L"the window", LINE_INFO());
             Assert::IsTrue(lights.at(0)->spot->gobo == resources.getGobo("window"), L"loaded once", LINE_INFO());
             Assert::IsTrue(lights.at(1)->spot->gobo == nullptr, L"none where it doesn't load", LINE_INFO());
+            Assert::IsTrue(compiler.lightInfo(0).gobo == lights.at(0)->spot->gobo, L"published", LINE_INFO());
+            Assert::IsTrue(compiler.lightInfo(1).gobo == nullptr, L"none to publish", LINE_INFO());
         }
 
         TEST_METHOD(photometricProfilesComeFromTheDataDirectory)

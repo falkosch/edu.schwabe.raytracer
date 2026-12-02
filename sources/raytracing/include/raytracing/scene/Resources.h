@@ -4,6 +4,7 @@
 #include "../geometry/forms/meshes/Mesh.h"
 #include "../shading/ObjectShader.h"
 #include "../shading/PhotometricProfile.h"
+#include "../shading/SpotGobo.h"
 #include "../shading/shaders/BoxFacesShader.h"
 #include "../shading/shaders/ConstShader.h"
 #include "../shading/shaders/MultiplyByConstShader.h"
@@ -39,6 +40,8 @@ namespace raytracer
 
         std::map<std::string, std::shared_ptr<const PhotometricProfile>> profiles;
 
+        std::map<std::string, std::shared_ptr<const SpotGobo>> gobos;
+
         // The mesh meshes/<identifier>.off, loaded once with a KD-tree of the mesh balancer; a file that doesn't load
         // gives a mesh without faces
         Mesh* getMesh(const std::string& identifier);
@@ -53,11 +56,12 @@ namespace raytracer
 
         HDRImage* getLinearPPM(const std::string& identifier);
 
-        // The gobo image gobos/<identifier>.ppm (a spot's transmission texture), loaded once, decoded from sRGB; nullptr
-        // where the file doesn't load
-        HDRImage* getGobo(const std::string& identifier);
+        // The gobo of the image gobos/<identifier>.ppm (a spot's transmission texture), loaded once, decoded from sRGB;
+        // nullptr where the file doesn't load
+        std::shared_ptr<const SpotGobo> getGobo(const std::string& identifier);
 
-        // The photometric profile ies/<identifier>.ies (an IES LM-63 file), read once; nullptr where it doesn't read
+        // The photometric profile ies/<identifier>.ies (an IES LM-63 file, the tilt file it may name beside it), read
+        // once; nullptr where it doesn't read
         std::shared_ptr<const PhotometricProfile> getProfile(const std::string& identifier);
 
     private:

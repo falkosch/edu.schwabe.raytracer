@@ -67,7 +67,8 @@ namespace scenemodel
         SpotModel spot{};
 
         // Photometric lights: the profile data/ies/<profile>.ies; its brightest direction lights a white surface facing
-        // it at the distance 1 to the brightness, as a point light does
+        // it at the distance 1 to the brightness, as a point light does, times the lamp's share at the light's tilt
+        // from straight down where the file has tilt data
         std::string profile{};
 
         static constexpr UInt_32 AllFaces = 0x3fu;

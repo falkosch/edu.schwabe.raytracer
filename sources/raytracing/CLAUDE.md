@@ -222,44 +222,51 @@ Traversers (template on intersection type):
       without falloff) into its cone (`angularRadius`, uniform in solid angle), lighting from its direction; its
       highlight is the lobe widened by the cone (Karis 2013), and it has no emitter
     - a spot light (`LightInfo::spot`, `SpotLightGeometry`: a Lambertian emitter, a disc or a rectangle, in a closed
-      black hull whose only opening is the shutter, a disc or a rectangle `length` in front of it, coaxial and
-      parallel unless tilted (`shutterTilt`, the shutter's own frame); the light's position is the shutter's center;
-      optionally a honeycomb in the shutter, `honeycombSlope`, averaged over its cells, a thin lens filling it
-      (`lensPower`: the emitter's outline projects sharp at its focus), barn doors in front of it (a rectangular
-      opening, the flaps from the shutter's bounding rectangle), a colour gel (`gel`: the `SpectralContext`'s light
-      spectrum times its reflectance spectrum) and a gobo (`gobo`, an image of `Resources::getGobo`: its luminance a
-      transmission in the gate over the emitter or in the shutter's plane, `goboPlane`, the samples carrying it like the
-      honeycomb's, `goboAlong` in lanes) and a mirror lining the hull (`hullReflectance`, `SpotHull`: its walls in the
-      spot's frame as a cone between discs or the planes of the outlines' loft, 8 rays at a time traced through up to
-      `MaxTracedBounces` mirror bounces; rectangles behind an untilted shutter without a lens, `mirrorImages`, as
-      exact mirror images instead: the patch's `images`, the emitter and the walls mirrored by the walls before seen
-      from the hit, up to `MaxHullBounces`, searched bounce by bounce)) to the part of the opening through which the hit
-      sees the emitter (`SpotLightPatch`, a polygon in the shutter's plane: the emitter seen from the hit, or through
-      the lens from its image, projects onto the shutter's plane scaled and shifted, so the part is a 2D intersection,
-      rectangles exactly, discs as polygons of 32 edges and their area, two discs' lens from its arcs; a tilted
-      shutter takes the emitter's polygon projected from the hit, clipped by the shutter's edges; the barn doors'
-      opening clips as seen from the hit; clipped at the horizon: its corners, crossings, arcs and triangles 8 at a
-      time in `Float8` lanes, around the center of the smaller of the emitter's image and the shutter, so that they
-      stay precise; its edges' products around its centroid, a part less than a hundredth of its distance across by
-      its far field, as the box lights' faces: a tiny emitter otherwise lit up to ten times too bright, in rounding
-      noise). It lights by the part's exact form factor times the lit fraction of the rays (ratio estimator, with the
-      honeycomb's transmission along each), which end at the part's points in the shutter: inside the hull the
-      light's way is known. The mirror images add their form factors times the reflectance to their bounces (the
-      samples spread over all parts); a curved mirrored hull adds as many rays again, uniform over the opening and
-      traced back, those that meet the emitter after a bounce a plain Monte Carlo estimate (none without samples).
-      Rough surfaces get the highlight from the same rays, weighed against the glossy rays (multiple importance
-      sampling), or from a representative point without samples. The beam's soft edge comes from the sizes alone. A
-      point emitter (no area) lights a hard-edged cone, its intensity along the axis times the cosine to it
-      (`pointEmitterFactor`), in the point lights' lanes; behind a tilted shutter, a lens (through the point of the
-      lens its light passes, a parallel beam where the emitter lies in the lens's focus) or barn doors one by one
-      (`pointEmitterIncidence`). The spot's emitter object is its opening (a disc, or a flat box's top face) or its
-      housing (a capped cone, a truncated pyramid or a loft mesh from the emitter's outline to the shutter's, with a
-      tilted top and the barn doors' flaps as slabs), glowing from its top cap (`TopCapShader`, a tilted cap by its
-      normal): its radiance depends on the direction, the emitter's where the ray traced on into the hull (bent by the
-      lens) meets it, black elsewhere, from behind and where barn doors hide it, times the honeycomb's transmission
-      (`SpotLightGeometry::openingFactor`, applied in `Raytracer::trace` with the ray's origin; `lightPointDensity`
-      takes the same on the part of the opening the shadow rays spread over). A spot lights nothing of its own luminaire (the
-      opening's back faces the emitter): `sampleLighting` skips it there, the lanes' own spot by its lane
+      black hull whose only opening is the shutter, a disc or a rectangle `length` in front of it, coaxial and parallel
+      unless tilted (`shutterTilt`, the shutter's own frame); the light's position is the shutter's center; optionally a
+      honeycomb in the shutter, `honeycombSlope`, averaged over its cells, a thin lens filling it (`lensPower`: the
+      emitter's outline projects sharp at its focus), barn doors in front of it (a rectangular opening, the flaps from
+      the shutter's bounding rectangle), a colour gel (`gel`: the `SpectralContext`'s light spectrum times its
+      reflectance spectrum) and a gobo (`gobo`, a `SpotGobo` of `Resources::getGobo`: a transmission per channel in the
+      gate over the emitter or in the shutter's plane, `goboPlane`, the samples carrying it like the honeycomb's,
+      `goboAlong` in lanes: its peak channel weighs the sample, a coloured gobo's colour apart from it
+      (`GoboTransmission`) goes through the context's reflectance spectra as the gel does, a grey one, `isColored`,
+      skips that) and a mirror lining the hull (`hullReflectance`, `SpotHull`: its walls in the spot's frame as a cone
+      between discs or the planes of the outlines' loft, 8 rays at a time traced through up to `MaxTracedBounces` = 16
+      mirror bounces, which a narrow cone takes to let all the light out: 32 add 0.16 levels to the Spot Reflectors
+      scene for 28 % more CPU; between rectangles behind an untilted shutter without a lens, `mirrorImages`, the paths
+      of up to `MaxImageBounces` = 3 as exact mirror images instead: the patch's `images`, the emitter and the walls
+      mirrored by the walls before seen from the hit, searched bounce by bounce)) to the part of the opening through
+      which the hit sees the emitter (`SpotLightPatch`, a polygon in the shutter's plane: the emitter seen from the hit,
+      or through the lens from its image, projects onto the shutter's plane scaled and shifted, so the part is a 2D
+      intersection, rectangles exactly, discs as polygons of 32 edges and their area, two discs' lens from its arcs; a
+      tilted shutter, with or without a lens, takes the emitter's polygon projected from the hit (or from its image),
+      clipped by the shutter's edges, or the shutter's polygon projected onto the emitter where the hit lies about in
+      focus; the barn doors' opening clips as seen from the hit; clipped at the horizon: its corners, crossings, arcs
+      and triangles 8 at a time in `Float8` lanes, around the center of the smaller of the emitter's image and the
+      shutter, so that they stay precise; its edges' products around its centroid, a part less than a hundredth of its
+      distance across by its far field, as the box lights' faces: a tiny emitter otherwise lit up to ten times too
+      bright, in rounding noise). It lights by the part's exact form factor times the lit fraction of the rays (ratio
+      estimator, with the honeycomb's transmission along each), which end at the part's points in the shutter: inside
+      the hull the light's way is known. The mirror images add their form factors times the reflectance to their bounces
+      (the samples spread over all parts); the bounces beyond the images, all of a curved hull's, add as many rays
+      again, uniform over the opening and traced back (`SpotHullWays`), those that meet the emitter after a bounce a
+      plain Monte Carlo estimate (`tracedIrradianceBound` tells where they are too dim to trace); without samples
+      (Whitted) the same 64 points of the opening for every hit (`HullQuadraturePoints`), shadowed as one: no noise,
+      0.15 to 1.2 s for the Spot Reflectors scene. Rough surfaces get the highlight from the same rays, weighed against
+      the glossy rays (multiple importance sampling), or from a representative point without samples. The beam's soft
+      edge comes from the sizes alone. A point emitter (no area) lights a hard-edged cone, its intensity along the axis
+      times the cosine to it (`pointEmitterFactor`), in the point lights' lanes; behind a tilted shutter, a lens
+      (through the point of the lens its light passes, a parallel beam where the emitter lies in the lens's focus) or
+      barn doors one by one (`pointEmitterIncidence`). The spot's emitter object is its opening (a disc, or a flat box's
+      top face) or its housing (a capped cone, a truncated pyramid or a loft mesh from the emitter's outline to the
+      shutter's, with a tilted top and the barn doors' flaps as slabs), glowing from its top cap (`TopCapShader`, a
+      tilted cap by its normal): its radiance depends on the direction, the emitter's where the ray traced on into the
+      hull (bent by the lens) meets it, black elsewhere, from behind and where barn doors hide it, times the honeycomb's
+      transmission (`SpotLightGeometry::openingView`: the factor, the gobo's colour and the bounces, which
+      `openingShare` turns into a spectrum, applied in `Raytracer::trace` with the ray's origin; `lightPointDensity`
+      takes the same on the part of the opening the shadow rays spread over). A spot lights nothing of its own luminaire
+      (the opening's back faces the emitter): `sampleLighting` skips it there, the lanes' own spot by its lane
     - a disc or tube light (`LightInfo::shape`, `ShapeLightGeometry`: a Lambertian disc glowing from its front or both
       sides, or a closed cylinder glowing from its side and caps) by its outline seen from the hit (`SpotLightPatch`: a
       uniformly glowing convex shape lights as its silhouette does: the disc's polygon in its plane, the tube's
@@ -268,9 +275,12 @@ Traversers (template on intersection type):
       fraction, the highlight from the same rays weighed against the glossy rays, `shapePointDensity`); the shadow rays
       end at the disc or where they enter the tube (`tubeEntries`). Its emitter object is a `Disc` or a `CappedCone`
     - a photometric light (`LightInfo::photometric`, `PhotometricLightGeometry`): a point light whose intensity follows
-      a measured profile (`PhotometricProfile`: an IES LM-63 file of type C read by `Resources::getProfile`, its
-      candela table per its peak, its symmetry from its horizontal angles, bilinear in the angles, 8 directions at a
-      time), its nadir along the axis; one by one through `pointLightIncidence` (not in the point lights' lanes)
+      a measured profile (`PhotometricProfile`: an IES LM-63 file read by `Resources::getProfile`, its candela table per
+      its peak, its symmetry from its angles, bilinear in them, 8 directions at a time; `PhotometryType`: type C's
+      vertical planes turn about the axis, its nadir, type B's about the line across the beam, type A's about the
+      upright line, right and up as the beam goes), dimmed by the file's tilt data (included or in a file of its own in
+      `data/ies`; `tiltFactor`, once per light by its axis's angle from straight down, whatever the lamp's geometry);
+      one by one through `pointLightIncidence` (not in the point lights' lanes)
 
   Point and sphere lights fall off as the inverse square of the distance (their emittance is an intensity). The light's
   emissive object (`setLightEmitter`, which takes the light; only where it emits, `ObjectShader::emitsAt`: a box light's
@@ -298,13 +308,15 @@ Traversers (template on intersection type):
 - `EnvironmentShader` maps the ray direction into its image by an `EnvironmentProjection`
   (`environment_coordinates.h`; the image center faces the start camera's view direction -z; latitude-longitude maps
   sample with `TextureWrap::ClampV`, the disc projections with `Clamp`). It lights the scene as a light too: its
-  `EnvironmentSampler` (a grid of 256 x 128 cells over the azimuth and the height, whatever the projection, each
-  weighed by its mean luminance over 4 x 4 directions; a direction evenly in a cell picked by the weights) gives
+  `EnvironmentSampler` (a grid of cells over the azimuth and the height, whatever the projection, as many columns as a
+  full turn takes texels where the projection is finest, 256 to 2048, and half as many rows, each weighed by its mean
+  luminance over at least 4 x 2 directions, one per texel; built in parallel, 30 ms at the finest; a direction evenly
+  in a cell picked by the weights) gives
   `SceneShader::sampleEnvironmentLight` up to `sphereLightSamples` shadow rays (to infinity, the shadow cache's slot
   after the lights'), its diffuse light weighed against the hit's diffuse rays (`diffuseSamples` where it gathers,
   `diffuseRaysOf`) and its highlight against the glossy rays by the power heuristic (`environmentWeight`: the
   strategies' counts the most samples, alike for the rays that find the background, which `Raytracer` weighs back).
-  The Shading scene, the only one with an environment: the same image, 8.5 to 10.6 s CPU. The projections of
+  The Shading scene, the only one with an environment: the same image, 8.5 to 11.8 s CPU. The projections of
   `data/textures`:
     - `FisheyeDome` (default): `distorted_environment`
     - `AllSkyFisheye` (equidistant, the horizon at a radius the shader takes): `env_eso_bright_night_at_paranal`

@@ -642,24 +642,56 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(aMirroredHullAddsTheLightOfItsBounces) {
-      // emitter 0.1, shutter 0.3, length 1, a grey mirror of 0.8: a pyramid by its mirror images (exact, up to 3
-      // bounces), a cone by samples traced through it (up to 8)
-      for (const auto cone : {false, true}) {
+      // emitter 0.1, shutter 0.3, a grey mirror of 0.8: a pyramid by its mirror images (exact, up to 3 bounces) and
+      // samples traced beyond them, a cone by traced samples; in a short hull and in a long one with many bounces
+      for (const auto &[cone, length] : {std::pair{false, 1.0f}, std::pair{true, 1.0f}, std::pair{false, 4.0f},
+                                         std::pair{true, 4.0f}}) {
         auto light = spotLight(2.0f, 0.1f);
         auto &spot = *light->spot;
-        spot.length = 1.0f;
+        spot.length = length;
         if (!cone) {
           spot.emitterShape = SpotShape::Rectangle;
           spot.shutterShape = SpotShape::Rectangle;
         }
         spot.buildHull(Float4(0.8f, 0.8f, 0.8f, 0.0f));
         Assert::AreEqual(!cone, spot.mirrorImages(), L"images of flat walls", LINE_INFO());
-        const auto expected = mirroredHullReference(cone, 0.1, 0.3, 1.0, 0.8, cone ? 8 : 3);
-        const auto direct = mirroredHullReference(cone, 0.1, 0.3, 1.0, 0.8, 0);
+        const auto expected = mirroredHullReference(cone, 0.1, 0.3, length, 0.8, 16);
+        const auto direct = mirroredHullReference(cone, 0.1, 0.3, length, 0.8, 0);
         Assert::IsTrue(expected > 1.2 * direct, L"the bounces add light", LINE_INFO());
-        const auto lit = floorLighting(nothing(), std::move(light), cone ? 4096 : 16).diffuse;
-        Assert::AreEqual(expected, static_cast<double>(lit), (cone ? 0.03 : 0.015) * expected,
-                         cone ? L"traced bounces" : L"mirror images", LINE_INFO());
+        const auto lit = floorLighting(nothing(), std::make_unique<LightInfo>(*light), 4096).diffuse;
+        Assert::AreEqual(expected, static_cast<double>(lit), 0.03 * expected, L"with samples", LINE_INFO());
+        // without samples the same points of the opening everywhere
+        const auto whitted = floorLighting(nothing(), std::move(light), 0).diffuse;
+        Assert::AreEqual(expected, static_cast<double>(whitted), 0.1 * expected, L"without samples", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(aColouredGoboLightsAsAGelOfItsColour) {
+      // a gobo of one colour all over against a gel of that colour, for an emitter with and without shadow rays and for
+      // a point emitter
+      const auto color = Float4(0.9f, 0.3f, 0.1f, 0.0f);
+      auto image = std::make_unique<HDRImage>(Size2(2, 2));
+      for (ASizeT index = 0; index < 4; ++index) {
+        (*image)[index] = color;
+      }
+      const auto gobo = std::make_shared<const SpotGobo>(std::move(image));
+      for (const auto &[radius, samples] : {std::pair{0.1f, ASizeT{16}}, std::pair{0.1f, ASizeT{0}},
+                                            std::pair{0.0f, ASizeT{16}}}) {
+        const auto lit = [&, emitterRadius = radius, sampleCount = samples](const bool gel, const bool mirrored) {
+          auto light = spotLight(2.0f, emitterRadius);
+          light->spot->gel = gel ? color : light->spot->gel;
+          light->spot->gobo = gel ? nullptr : gobo;
+          if (mirrored) {
+            light->spot->buildHull(Float4(0.8f, 0.8f, 0.8f, 0.0f));
+          }
+          return floorLighting(nothing(), std::move(light), sampleCount);
+        };
+        for (const auto mirrored : {false, true}) {
+          const auto gel = lit(true, mirrored);
+          const auto shaped = lit(false, mirrored);
+          Assert::IsTrue(gel.diffuse > 0.0f, L"lit", LINE_INFO());
+          Assert::AreEqual(gel.diffuse, shaped.diffuse, 2e-3f * gel.diffuse, L"the gel's light", LINE_INFO());
+        }
       }
     }
 

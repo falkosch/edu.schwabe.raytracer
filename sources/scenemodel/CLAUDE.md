@@ -30,19 +30,22 @@ stop compiling when a member is added, and each has a test that changes every me
   away). Resizing keeps the light. A disc light has a radius, a rotation (its front the rotated +y) and may glow from
   both sides; a tube light a radius, a length along the rotated y and a rotation (`compileShape`). A photometric light
   aims and rolls as a spot does and names its profile (`data/ies/<profile>.ies`, which `SceneCompiler` loads); its
-  brightest direction lights as a point light of its brightness.
+  brightest direction lights as a point light of its brightness, less where the file's lamp dims with the tilt.
   A spot light has a target (it stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter
   (`SpotOutlineModel`: a disc's radius or a rectangle's size, `SpotOutlineShape`), the length between them, a lens's
   focus (optional), barn doors (`SpotBarnDoorsModel`, optional: the opening's size and distance), the shutter's tilt
-  (degrees about u and v; not with a lens; `compileSpot` turns it less where the shutter would reach behind the
-  emitter), the filter (`SpotFilter`: passthrough or a honeycomb with its cut-off angle), a gel (a `Color`, optional:
-  a transmission per channel), a gobo (`SpotGoboModel`, optional: an image of `data/gobos`, its `GoboPlane` and
-  rotation; `SceneCompiler` loads the image), a reflector (a `Color`, optional: the hull's mirror lining, its
-  reflectance per bounce; `compileSpot` builds the raytracer's `SpotHull`) and whether its housing shows.
-  `compileSpot` turns it into the raytracer's `SpotLightGeometry` (the axis towards the target, the side u level with
-  the horizon, rolled), `spotRotation` into the Euler angles that turn a form around the y axis into its frame,
-  `spotAxisBrightness` tells how bright it lights a white surface on its axis 1 from the shutter. A directional light
-  may have an anchor, where the UI shows it (UX only: it doesn't compile)
+  (degrees about u and v, a lens tilting with it; `compileSpot` turns it less where the shutter would reach behind the
+  emitter), the filter (`SpotFilter`: passthrough or a honeycomb with its cut-off angle), a gel (a `Color`, optional: a
+  transmission per channel), a gobo (`SpotGoboModel`, optional: an image of `data/gobos`, its `GoboPlane` and rotation,
+  its colours a transmission per channel; `SceneCompiler` loads the image), a reflector (a `Color`, optional: the hull's
+  mirror lining, its reflectance per bounce; `compileSpot` builds the raytracer's `SpotHull`) and whether its housing
+  shows. `compileSpot` turns it into the raytracer's `SpotLightGeometry` (the axis towards the target, the side u level
+  with the horizon, rolled), `spotRotation` into the Euler angles that turn a form around the y axis into its frame,
+  `spotAxisBrightness` tells how bright it lights a white surface on its axis 1 from the shutter (with the mirrored
+  hull's bounces, the gel and the gobo's luminance where the gobo is given), `spotAngles` where its beam goes to each
+  side far away (`SpotAngles`: the field and the part that is even, with the lens, the tilt and the barn doors; without
+  the bounces, the honeycomb and the gobo). A directional light may have an anchor, where the UI shows it (UX only: it
+  doesn't compile)
 - `ObjectModel` -- `FormModel` (sphere, box with its texture mapping, plane, mesh fitted to a size), `PlacementModel`
   (scale, rotation in degrees, translation of the center or of the bottom: `Anchor`), `MaterialModel`,
   `TextureTransformModel`
@@ -81,7 +84,7 @@ colours keep their `EmitterKind`) and the radiance its emitter shows. A rebuild 
 (`pass_index.h`: 1 + the model object's index, `LightPassIndexFlag` with the light's index for a glowing object), which
 the render writes per pixel, so the UI picks the model's object or light a pixel shows. `objectInfos()` and
 `lightInfos()` publish what the scene knows of the objects and the lights' glowing objects (`CompiledObjectInfo`:
-faces, bounds, a mesh's KD-tree nodes and depth), under a mutex for any thread.
+faces, bounds, a mesh's KD-tree nodes and depth, a spot's loaded gobo), under a mutex for any thread.
 
 ## Tests
 

@@ -3,10 +3,12 @@
 
 #include "scenemodel/color_conversion.h"
 
+#include <raytracing/shading/SpotHullWays.h>
 #include <raytracing/shading/SpotLightPatch.h>
 #include <raytracing/shading/sampling.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 
 namespace scenemodel
@@ -26,7 +28,8 @@ namespace scenemodel
         constexpr Float MinCutoffAngle = 0.1f;
         constexpr Float MaxCutoffAngle = 89.9f;
 
-        // The samples of the emitter that spotAxisBrightness weighs a honeycomb's transmission by
+        // The samples of the emitter that spotAxisBrightness weighs a honeycomb's and a gobo's transmission by, and
+        // those of the opening that it gathers a mirrored hull's light by
         constexpr ASizeT AxisSamples = 1024;
 
         Float radians(const Float degrees)
@@ -126,6 +129,50 @@ namespace scenemodel
             const auto radii = Float4(outline.radius, outline.radius, Zero<Float>(), Zero<Float>());
             return max(select(outline.shape == SpotOutlineShape::Disc, radii, sizes), Zero<Float4>());
         }
+
+        // The irradiance per the emitter's radiance (linear RGB) that a mirrored hull's bounces bring to a surface
+        // facing the spot on its axis at the distance 1 from the shutter: from points spread evenly over the opening,
+        // traced back to the emitter, the reflectance to their bounces; 0 for a black hull
+        Float4 reflectedIrradiance(const raytracer::SpotLightGeometry& spot)
+        {
+            auto irradiance = Zero<Float4>();
+            if (!spot.hasReflector())
+            {
+                return irradiance;
+            }
+            Float4 reflectancePowers[raytracer::SpotLightGeometry::MaxTracedBounces + 1];
+            reflectancePowers[0] = One<Float4>();
+            for (auto power = One<ASizeT>(); power <= raytracer::SpotLightGeometry::MaxTracedBounces; ++power)
+            {
+                reflectancePowers[power] = reflectancePowers[power - 1] * spot.hullReflectance;
+            }
+            const auto perSample = Float8(spot.shutterArea() / static_cast<Float>(AxisSamples));
+            const auto offset = raytracer::sequenceOffset2D(Zero<UInt_32>());
+            alignas(YMM_ALIGNMENT) Float weights[Float8::SIZE];
+            alignas(YMM_ALIGNMENT) Float bounces[Float8::SIZE];
+            Float3 goboColors[Float8::SIZE];
+            for (auto first = Zero<ASizeT>(); first < AxisSamples; first += Float8::SIZE)
+            {
+                Float8 xiX, xiY;
+                raytracer::sequencePoints2D(offset, first, xiX, xiY);
+                const auto ways =
+                    raytracer::SpotHullWays::trace(spot, spot.axis, -spot.axis, xiX, xiY, One<ASizeT>());
+                store(
+                    ways.NoLs * ways.openingCosines / ways.distancesSquared * ways.transmissions * perSample, weights
+                );
+                store(ways.bounces, bounces);
+                store(ways.goboColors, goboColors);
+                for (auto hits = ways.hits; hits != Zero<UInt_32>(); hits &= hits - One<UInt_32>())
+                {
+                    const auto lane = static_cast<ASizeT>(std::countr_zero(hits));
+                    irradiance = multiplyAdd(
+                        reflectancePowers[static_cast<ASizeT>(bounces[lane])] * convert<Float4>(goboColors[lane]),
+                        Float4(weights[lane]), irradiance
+                    );
+                }
+            }
+            return irradiance;
+        }
     }
 
     Float3 unitLuminanceColor(const Color& color)
@@ -211,10 +258,13 @@ namespace scenemodel
                cutoffCosines);
         spot.honeycombSlope =
             x(select(light.spot.filter == SpotFilter::Honeycomb, cutoffCosines / cutoffSines, Zero<Float4>()));
-        // a lens of the power 1 / length + 1 / focus projects the emitter's outline sharp at the focus
+        spot.shutterTilt = validTilt(spot, light.spot.tilt);
+        // a lens of the power 1 / length + 1 / focus projects the emitter's outline sharp at the focus; tilted, its
+        // distances along its normal are the cosine of its tilt times those along the axis
         if (light.spot.focus && spot.length > Zero<Float>())
         {
-            spot.lensPower = One<Float>() / spot.length + One<Float>() / std::max(*light.spot.focus, MinFocus);
+            spot.lensPower = (One<Float>() / spot.length + One<Float>() / std::max(*light.spot.focus, MinFocus))
+                / dot3(spot.shutterNormal(), spot.axis);
         }
         if (light.spot.barnDoors)
         {
@@ -223,10 +273,6 @@ namespace scenemodel
                 Float4(doors.size[0], doors.size[1], Zero<Float>(), Zero<Float>()) * Half<Float4>(), Zero<Float4>()
             );
             spot.barnDoorDistance = std::max(doors.distance, Zero<Float>());
-        }
-        if (!light.spot.focus)
-        {
-            spot.shutterTilt = validTilt(spot, light.spot.tilt);
         }
         // the gel's transmission per channel; the gobo's plane and turn (its image comes from the scene's resources)
         if (light.spot.gel)
@@ -278,41 +324,47 @@ namespace scenemodel
         return convert<Float3>(zeroW(angles) * Float4(Float{180.f} / Pi<Float>()));
     }
 
-    Float spotAxisBrightness(const LightModel& light, const raytracer::HDRImage* gobo)
+    Float spotAxisBrightness(const LightModel& light, const std::shared_ptr<const raytracer::SpotGobo>& gobo)
     {
         raytracer::LightInfo info;
         info.position = position(light.position);
         info.spot = compileSpot(light);
         info.spot->gobo = light.spot.gobo ? gobo : nullptr;
         const auto& spot = *info.spot;
-        // the gel takes its share of the light's luminance (in linear sRGB)
-        const auto color = unitLuminanceColor(light.color);
-        const auto gelShare = luminance(color) > Zero<Float>()
-                                  ? luminance(color * convert<Float3>(spot.gel)) / luminance(color)
-                                  : One<Float>();
-        const auto brightness = std::max(light.brightness, Zero<Float>()) * gelShare;
+        // the gel and a coloured gobo take their share of the light's luminance (in linear sRGB)
+        const auto color = unitLuminanceColor(light.color) * convert<Float3>(spot.gel);
+        const auto brightness = [&](const Float4& goboColor)
+        {
+            return std::max(light.brightness, Zero<Float>()) * luminance(color * convert<Float3>(goboColor));
+        };
         // a point emitter's intensity falls off over its distance, 1 + length (through a lens as its spread there
         // has it), on a surface facing it
         if (spot.pointEmitter())
         {
             const auto incidence = spot.pointEmitterIncidence(spot.axis);
-            return brightness * incidence.factor * max(-dot3(incidence.direction, spot.axis), Zero<Float>());
+            return brightness(incidence.goboColor) * incidence.factor
+                * max(-dot3(incidence.direction, spot.axis), Zero<Float>());
         }
 
-        // the irradiance of the emitter's radiance pi * brightness / area over pi, times the honeycomb's transmission
-        // weighed by the irradiance of the emitter's points
+        // the irradiance of the emitter's radiance pi * brightness / area over pi, times the honeycomb's and the gobo's
+        // transmission (per channel) weighed by the irradiance of the emitter's points
         const auto point = info.position + spot.axis;
         const raytracer::SpotLightPatch patch(info, point, -spot.axis);
         const auto emitterArea = spot.emitterArea();
-        if (patch.vertexCount == Zero<ASizeT>() || !(emitterArea > Zero<Float>()))
+        if (!(emitterArea > Zero<Float>()))
         {
             return Zero<Float>();
         }
-        auto transmission = One<Float>();
+        const auto fromOpening = reflectedIrradiance(spot);
+        if (patch.vertexCount == Zero<ASizeT>())
+        {
+            return brightness(fromOpening) / emitterArea;
+        }
+        auto transmission = One<Float4>();
         if (spot.honeycombSlope > Zero<Float>() || spot.hasGobo())
         {
             const auto fromShutter = Float3x8(convert<Float3>(point - info.position));
-            auto weighed = Zero<Float>();
+            auto weighed = Zero<Float4>();
             auto weights = Zero<Float>();
             const auto offset = raytracer::sequenceOffset2D(Zero<UInt_32>());
             for (auto first = Zero<ASizeT>(); first < AxisSamples; first += Float8::SIZE)
@@ -325,14 +377,17 @@ namespace scenemodel
                 const auto pointWeights =
                     -dot(directions, convert<Float3>(patch.normal)) * dot(directions, convert<Float3>(-spot.axis))
                     / distancesSquared;
-                weighed += horizontalSum(
-                    pointWeights * spot.transmission(-directions) * spot.goboAlong(toPoints + fromShutter, directions)
+                const auto passing = spot.goboAlong(toPoints + fromShutter, directions);
+                const auto passed = pointWeights * spot.transmission(-directions) * passing.peaks;
+                weighed += Float4(
+                    horizontalSum(passed * passing.colors.soaX), horizontalSum(passed * passing.colors.soaY),
+                    horizontalSum(passed * passing.colors.soaZ), Zero<Float>()
                 );
                 weights += horizontalSum(pointWeights);
             }
-            transmission = weights > Zero<Float>() ? weighed / weights : Zero<Float>();
+            transmission = weights > Zero<Float>() ? weighed / weights : Zero<Float4>();
         }
-        return brightness * patch.projectedSolidAngle * transmission / emitterArea;
+        return brightness(multiplyAdd(transmission, Float4(patch.projectedSolidAngle), fromOpening)) / emitterArea;
     }
 
     raytracer::LightInfo compileLight(const LightModel& light)

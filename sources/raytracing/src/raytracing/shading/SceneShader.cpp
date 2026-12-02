@@ -5,7 +5,7 @@
 #include "raytracing/shading/BoxLightFaces.h"
 #include "raytracing/shading/ObjectShader.h"
 #include "raytracing/shading/SphereLightCap.h"
-#include "raytracing/shading/SpotHull.h"
+#include "raytracing/shading/SpotHullWays.h"
 #include "raytracing/shading/shaders/EnvironmentShader.h"
 #include "raytracing/shading/SpotLightPatch.h"
 #include "raytracing/shading/tangent_frame.h"
@@ -15,6 +15,8 @@
 #include "raytracing/shading/power_heuristic.h"
 #include "raytracing/shading/sampling.h"
 #include "raytracing/shading/spectral/spectrum.h"
+
+#include <bit>
 
 // #define DISABLE_SHADOWING
 
@@ -106,6 +108,58 @@ namespace raytracer
         {
             return isAreaSpot(light) || light.isShape();
         }
+
+        // What a coloured gobo's colour (GoboTransmission: its transmission per its peak channel's) leaves of the
+        // light, per wavelength, as a gel of that colour; 1 for white
+        spectral::SpectralVector goboShare(
+            const bool colored, const Float4& color, const SpectralContext& spectralContext
+        )
+        {
+            return colored ? spectralContext.reflectanceFromRGB(color).data : One<spectral::SpectralVector>();
+        }
+
+        // The most irradiance per radiance a patch light brings: that of its patch's parts (the images of a mirrored
+        // hull times its reflectance, at most reflectanceMax per bounce)
+        Float patchIrradianceBound(const SpotLightPatch& patch, const Float reflectanceMax)
+        {
+            auto bound = patch.projectedSolidAngle;
+            for (const auto& image : patch.images)
+            {
+                bound += std::pow(reflectanceMax, static_cast<Float>(image.bounces)) * image.projectedSolidAngle;
+            }
+            return bound;
+        }
+
+        // The most irradiance per radiance the traced bounces of a spot's mirrored hull bring to a point (fromShutter,
+        // relative to the shutter's center, height over its plane): all of the opening glowing with the light of the
+        // fewest bounces that are traced; 0 for a hull that doesn't mirror and behind the shutter
+        Float tracedIrradianceBound(
+            const SpotLightGeometry& spot, const Float4& fromShutter, const Float height, const Float4& N,
+            const Float reflectanceMax
+        )
+        {
+            if (!spot.hasReflector() || !(height > Zero<Float>()))
+            {
+                return Zero<Float>();
+            }
+            // the opening's nearest point and its highest over the horizon, at most its reach from its center
+            const auto disc = spot.shutterShape == SpotShape::Disc;
+            const auto half = spot.shutterHalfSize * Float4(One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
+            const auto reach = disc ? x(half) : length3(half);
+            const auto distance = length3(fromShutter);
+            const auto nearest = max(distance - reach, height);
+            const auto cosine = min((reach - dot3(N, fromShutter)) / nearest, One<Float>());
+            if (!(cosine > Zero<Float>()))
+            {
+                return Zero<Float>();
+            }
+            return std::pow(reflectanceMax, static_cast<Float>(spot.untracedBounces() + One<ASizeT>()))
+                * min(spot.shutterArea() * cosine / sqr(nearest), Pi<Float>());
+        }
+
+        // The points of the opening a mirrored hull's traced bounces come from without samples: the same for every
+        // point, so that the light is smooth
+        constexpr ASizeT HullQuadraturePoints = 64;
 
         // The irradiance from a sphere of radiance 1 cut by the horizon, its exact form factor times pi (Snyder 1996,
         // "Area light sources for real-time graphics"; Lagarde and de Rousiers 2014, "Moving Frostbite to PBR"), from
@@ -935,6 +989,8 @@ namespace raytracer
             incidence.direction = spot.direction;
             incidence.distance = Float4(spot.distance);
             incidence.shadowDistance = Float4(spot.shadowDistance);
+            incidence.goboColor = spot.goboColor;
+            incidence.colored = light.spot->hasColoredGobo();
             if (!(spot.factor > Zero<Float>()) || isNegative(dotv(incidence.direction, intersection.surfaceNormal)))
             {
                 return incidence;
@@ -1035,7 +1091,8 @@ namespace raytracer
 #endif
 
         const auto intensity = litAreaFraction * Float8(incidence.attenuatedDiffuseIntensity * Float4(weight));
-        const auto lightContribution = spectralContext.lightEmittance[lightIndex] * intensity;
+        const auto lightContribution = spectralContext.lightEmittance[lightIndex]
+            * (intensity * goboShare(incidence.colored, incidence.goboColor, spectralContext));
 
         lighting.diffuse += lightContribution * diffuseShare(fresnel, roughness, x(incidence.diffuseIntensity));
         // a mirror reflects a sphere light's emissive sphere instead
@@ -1290,45 +1347,40 @@ namespace raytracer
             return;
         }
 
-        // A mirrored hull: its reflectance per bounce and its powers up to the images' bounces. The exact irradiance
-        // per radiance without shadows is the direct part's and its images' (each times the reflectance to its
-        // bounces); a curved hull's bounces bring light that samples gather, at most the reflectance times the
-        // opening's irradiance (its far field from the point).
+        // A mirrored hull: its reflectance per bounce and its powers. The exact irradiance per radiance without shadows
+        // is the direct part's and its images' (each times the reflectance to its bounces); the other bounces (a curved
+        // hull's, those beyond the images') bring light that traced ways gather.
         const auto mirrored = spot && spot->hasReflector();
         const auto reflectance = mirrored ? spectralContext.reflectanceFromRGB(spot->hullReflectance).data
                                           : Zero<spectral::SpectralVector>();
-        spectral::SpectralVector reflectancePowers[SpotLightPatch::MaxHullBounces + 1];
+        spectral::SpectralVector reflectancePowers[SpotLightGeometry::MaxTracedBounces + 1];
         reflectancePowers[0] = One<spectral::SpectralVector>();
-        for (auto power = One<ASizeT>(); power <= SpotLightPatch::MaxHullBounces; ++power)
+        const auto mostBounces = mirrored ? SpotLightGeometry::MaxTracedBounces : Zero<ASizeT>();
+        for (auto power = One<ASizeT>(); power <= mostBounces; ++power)
         {
             reflectancePowers[power] = reflectancePowers[power - 1] * reflectance;
         }
         const auto reflectanceMax = spectral::spectralMax(reflectance);
         auto exact = spectral::SpectralVector(patch.projectedSolidAngle);
-        auto exactBound = patch.projectedSolidAngle;
         for (const auto& image : patch.images)
         {
             exact += reflectancePowers[image.bounces] * spectral::SpectralVector(image.projectedSolidAngle);
-            exactBound += std::pow(reflectanceMax, static_cast<Float>(image.bounces)) * image.projectedSolidAngle;
-        }
-        const auto sampledReflections = mirrored && !spot->mirrorImages() && maxSamples > Zero<ASizeT>();
-        auto reflectedBound = Zero<Float>();
-        if (sampledReflections)
-        {
-            const auto distanceSquared = dot3(fromShutter, fromShutter);
-            const auto cosine = max(-dot3(N, fromShutter), Zero<Float>()) / vectorization::sqrt(distanceSquared);
-            reflectedBound = reflectanceMax * spot->shutterArea() * patch.height * cosine
-                / (distanceSquared * vectorization::sqrt(distanceSquared));
         }
         // the diffuse reflection without shadows and honeycomb (Lambert: the irradiance / pi) bounds what the light adds
-        if (!(patch.totalArea > Zero<Float>()) && !sampledReflections)
+        const auto exactBound = patchIrradianceBound(patch, reflectanceMax);
+        const auto tracedBound =
+            mirrored ? tracedIrradianceBound(*spot, fromShutter, patch.height, N, reflectanceMax) : Zero<Float>();
+        const auto visible = [&](const Float bound)
+        {
+            return !(bound * ReciprocalPi<Float>() * radianceMax < x(adaptedVisibilityCutoff));
+        };
+        const auto tracedBounces = mirrored ? spot->untracedBounces() + One<ASizeT>() : Zero<ASizeT>();
+        const auto traced = tracedBound > Zero<Float>() && visible(tracedBound);
+        if ((!(patch.totalArea > Zero<Float>()) && !traced) || !visible(exactBound + tracedBound))
         {
             return;
         }
-        if ((exactBound + reflectedBound) * ReciprocalPi<Float>() * radianceMax < x(adaptedVisibilityCutoff))
-        {
-            return;
-        }
+        const auto coloredGobo = spot && spot->hasColoredGobo();
 
         // the highlight of light from the direction L: the GGX BRDF of the lobe width alpha with its Fresnel and the
         // compensation of the multiple scattering between the microfacets
@@ -1372,8 +1424,84 @@ namespace raytracer
 
         if (maxSamples == Zero<ASizeT>())
         {
+            if (traced)
+            {
+                // A mirrored hull's traced bounces from the same points of the opening everywhere: their irradiance per
+                // radiance times the reflectance to their bounces, the highlight from each (the lobe widened by the
+                // point's share of the opening, as the part's below), shadowed along one ray to their center
+                auto reflected = Zero<spectral::SpectralVector>();
+                auto reflectedHighlight = Zero<spectral::SpectralVector>();
+                auto weighedPoints = Zero<Float4>();
+                auto weightSum = Zero<Float>();
+                const auto perPoint = spot->shutterArea() / static_cast<Float>(HullQuadraturePoints);
+                const auto openingDistance = length3(fromShutter);
+                const auto solidAngle = perPoint * patch.height / (sqr(openingDistance) * openingDistance);
+                const auto alpha =
+                    min(One<Float>(), roughness + Half<Float>() * vectorization::sqrt(solidAngle / Pi<Float>()));
+                const auto offset = sequenceOffset2D(Zero<UInt_32>());
+                Float3 points[Float3x8::SIZE_SOA];
+                Float3 goboColors[Float3x8::SIZE_SOA];
+                alignas(YMM_ALIGNMENT) Float weights[Float3x8::SIZE_SOA];
+                alignas(YMM_ALIGNMENT) Float bounces[Float3x8::SIZE_SOA];
+                alignas(YMM_ALIGNMENT) Float DGs[Float3x8::SIZE_SOA];
+                alignas(YMM_ALIGNMENT) Float fresnelTerms[Float3x8::SIZE_SOA];
+                for (auto first = Zero<ASizeT>(); first < HullQuadraturePoints; first += Float3x8::SIZE_SOA)
+                {
+                    Float8 xiX, xiY;
+                    sequencePoints2D(offset, first, xiX, xiY);
+                    const auto ways = SpotHullWays::trace(*spot, fromShutter, N, xiX, xiY, tracedBounces);
+                    if (ways.hits == Zero<UInt_32>())
+                    {
+                        continue;
+                    }
+                    store(ways.toPoints, points);
+                    store(ways.goboColors, goboColors);
+                    store(
+                        ways.NoLs * ways.openingCosines / ways.distancesSquared * ways.transmissions * Float8(perPoint),
+                        weights
+                    );
+                    store(ways.bounces, bounces);
+                    if (glossy)
+                    {
+                        const auto H = normalize(ways.directions + Float3x8(convert<Float3>(V)));
+                        const auto NoH = max(dot(H, convert<Float3>(N)), Zero<Float8>());
+                        store(brdf::evaluateGGX_DG(NoV, max(ways.NoLs, Zero<Float8>()), NoH, alpha), DGs);
+                        store(fresnel.angularTerms(dot(H, convert<Float3>(V))), fresnelTerms);
+                    }
+                    for (auto hits = ways.hits; hits != Zero<UInt_32>(); hits &= hits - One<UInt_32>())
+                    {
+                        const auto lane = static_cast<ASizeT>(std::countr_zero(hits));
+                        const auto brought = reflectancePowers[static_cast<ASizeT>(bounces[lane])]
+                            * goboShare(coloredGobo, convert<Float4>(goboColors[lane]), spectralContext)
+                            * spectral::SpectralVector(weights[lane]);
+                        reflected += brought;
+                        weighedPoints =
+                            multiplyAdd(convert<Float4>(points[lane]), Float4(weights[lane]), weighedPoints);
+                        weightSum += weights[lane];
+                        if (glossy)
+                        {
+                            reflectedHighlight += brought * fresnel.reflectanceOf(fresnelTerms[lane])
+                                * spectral::SpectralVector(DGs[lane]);
+                        }
+                    }
+                }
+                if (weightSum > Zero<Float>())
+                {
+                    const auto toCenter = normalize3(weighedPoints);
+                    const auto litFraction = traceTo(toCenter, patch.shutterDistance(toCenter));
+                    lighting.diffuse +=
+                        radiance * (reflected * litFraction * diffuseShare(fresnel, roughness, dot3(N, toCenter)));
+                    if (glossy)
+                    {
+                        lighting.specular += radiance
+                            * (reflectedHighlight * litFraction * compensation
+                               * spectral::SpectralVector(sqr(roughness / alpha)));
+                    }
+                }
+            }
+
             // one ray to the centroid of the direct part (or of the first image), the honeycomb's and the gobo's
-            // transmission along it; a curved mirrored hull adds nothing without samples
+            // transmission along it
             if (!(patch.totalArea > Zero<Float>()))
             {
                 return;
@@ -1382,10 +1510,14 @@ namespace raytracer
             const auto centroidDistance = length3(part.centroid);
             const auto toCentroid = part.centroid / centroidDistance;
             const auto shadow = patch.shutterDistance(toCentroid);
-            const auto transmission =
-                spot ? spot->transmission(-toCentroid) * spot->goboAlong(part.centroid + fromShutter, toCentroid)
-                     : One<Float>();
-            const auto litFraction = traceTo(toCentroid, shadow) * spectral::SpectralVector(transmission);
+            auto transmission = One<spectral::SpectralVector>();
+            if (spot)
+            {
+                const auto gobo = spot->goboAlong(part.centroid + fromShutter, toCentroid);
+                transmission = goboShare(coloredGobo, gobo.color, spectralContext)
+                    * spectral::SpectralVector(spot->transmission(-toCentroid) * gobo.peak);
+            }
+            const auto litFraction = traceTo(toCentroid, shadow) * transmission;
             const auto share = diffuseShare(fresnel, roughness, dot3(N, toCentroid));
             lighting.diffuse += radiance * (litFraction * share * exact);
             if (!glossy)
@@ -1415,6 +1547,7 @@ namespace raytracer
         alignas(YMM_ALIGNMENT) Float fresnelTerms[Float3x8::SIZE_SOA];
         alignas(YMM_ALIGNMENT) Float highlightWeights[Float3x8::SIZE_SOA];
         alignas(YMM_ALIGNMENT) Float sampleBounces[Float3x8::SIZE_SOA];
+        Float3 goboColors[Float3x8::SIZE_SOA] = {};
         // the highlight's BRDF towards the points (without its Fresnel term and the compensation), weighed against the
         // glossy rays: their density per solid angle for the strategy that drew them
         const auto highlightTerms = [&](const Float3x8& pointDirections, const Float8& pointNoL, const Float8& pdfs)
@@ -1466,10 +1599,15 @@ namespace raytracer
                     store(patch.shutterDistances(pointDirections), shutterDistances);
                     store(pointNoL, NoLs);
                     store(pointNoL * openingCosines / distancesSquared, irradianceWeights);
-                    store(spot ? spot->transmission(-pointDirections)
-                                     * spot->goboAlong(toPoints + Float3x8(convert<Float3>(fromShutter)), pointDirections)
-                               : One<Float8>(),
-                          transmissions);
+                    auto passed = One<Float8>();
+                    if (spot)
+                    {
+                        const auto gobo =
+                            spot->goboAlong(toPoints + Float3x8(convert<Float3>(fromShutter)), pointDirections);
+                        passed = spot->transmission(-pointDirections) * gobo.peaks;
+                        store(gobo.colors, goboColors);
+                    }
+                    store(passed, transmissions);
                     store(pointBounces, sampleBounces);
                     if (glossy)
                     {
@@ -1490,6 +1628,7 @@ namespace raytracer
                     continue;
                 }
                 const auto litWeight = traceTo(convert<Float4>(directions[lane]), shutterDistances[lane]) * power
+                    * goboShare(coloredGobo, convert<Float4>(goboColors[lane]), spectralContext)
                     * spectral::SpectralVector(weight * transmissions[lane]);
                 lit += litWeight;
                 coupledLit += litWeight * diffuseShare(fresnel, roughness, NoLs[lane]);
@@ -1518,33 +1657,25 @@ namespace raytracer
             }
         }
 
-        if (!sampledReflections)
+        if (!traced)
         {
             return;
         }
 
-        // A curved mirrored hull's bounces: as many rays again, uniform over the opening, traced back through the hull;
-        // those that meet the emitter after a bounce bring its radiance times the reflectance to their bounces (and
-        // the transmissions), weighed by the irradiance per density (the opening's area per sample count): a plain
-        // Monte Carlo estimate, the shadow ray only where they meet it. The highlight's directions are weighed
-        // against the glossy rays by their density, the distance squared per cosine at the opening and its area.
-        const auto& luminaire = *spot;
-        const auto shutterArea = luminaire.shutterArea();
-        const auto shutterHalf = luminaire.shutterHalfSize;
-        const auto shutterDisc = luminaire.shutterShape == SpotShape::Disc;
-        const auto shutterU3 = Float3x8(convert<Float3>(luminaire.shutterTangentU()));
-        const auto shutterV3 = Float3x8(convert<Float3>(luminaire.shutterTangentV()));
-        const auto toShutter = Float3x8(convert<Float3>(-fromShutter));
-        const auto tangentU3 = convert<Float3>(luminaire.tangentU);
-        const auto tangentV3 = convert<Float3>(luminaire.tangentV);
-        const auto axis3 = convert<Float3>(luminaire.axis);
+        // A mirrored hull's traced bounces (a curved hull's, those beyond the mirror images'): as many rays again,
+        // uniform over the opening, traced back through the hull; those that meet the emitter bring its radiance times
+        // the reflectance to their bounces (and the transmissions), weighed by the irradiance per density (the
+        // opening's area per sample count): a plain Monte Carlo estimate, the shadow ray only where they meet it. The
+        // highlight's directions are weighed against the glossy rays by their density, the distance squared per cosine
+        // at the opening and its area.
+        const auto shutterArea = spot->shutterArea();
         const auto reflectedSeed =
             deriveSeed(incidentRay.strataSeed, ReflectedSeedOffset + static_cast<UInt_32>(lightIndex));
         const auto reflectedOffset = sequenceOffset2D(reflectedSeed);
         const auto perSample = shutterArea / static_cast<Float>(samples);
         auto reflected = Zero<spectral::SpectralVector>();
         auto reflectedHighlight = Zero<spectral::SpectralVector>();
-        alignas(YMM_ALIGNMENT) Float pathWeights[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float wayWeights[Float3x8::SIZE_SOA];
         UInt_32 hits = Zero<UInt_32>();
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
         {
@@ -1553,64 +1684,37 @@ namespace raytracer
             {
                 Float8 xiX, xiY;
                 sequencePoints2D(reflectedOffset, stratifiedIndex(incidentRay.stratum, samples, sample), xiX, xiY);
-                // the opening's points: a disc's by the square root of the radius, a rectangle's evenly
-                Float8 sines, cosines;
-                sincos(xiY * Float8(Two<Float>() * Pi<Float>()), sines, cosines);
-                const auto radii = vectorization::sqrt(xiX) * Float8(x(shutterHalf));
-                const auto onU = select(
-                    shutterDisc, radii * cosines, (xiX * Two<Float8>() - One<Float8>()) * Float8(x(shutterHalf))
-                );
-                const auto onV = select(
-                    shutterDisc, radii * sines, (xiY * Two<Float8>() - One<Float8>()) * Float8(y(shutterHalf))
-                );
-                const auto toPoints = multiplyAdd(shutterU3, onU, multiplyAdd(shutterV3, onV, toShutter));
-                const auto distancesSquared = dot(toPoints, toPoints);
-                const auto pointDirections = toPoints / vectorization::sqrt(distancesSquared);
-                const auto openingCosines = -dot(pointDirections, convert<Float3>(patch.normal));
-                const auto pointNoL = dot(pointDirections, convert<Float3>(N));
-
-                // on into the hull in the spot's frame, bent by the lens
-                const auto onShutter = toPoints + Float3x8(convert<Float3>(fromShutter));
-                const auto atU = dot(onShutter, tangentU3);
-                const auto atV = dot(onShutter, tangentV3);
-                const auto atZ = dot(onShutter, axis3);
-                const auto divisors = max(-dot(pointDirections, axis3), Float8(MinAxisCosine));
-                const auto power = Float8(luminaire.lensPower);
-                const auto slopesU = negativeMultiplyAdd(atU, power, dot(pointDirections, tangentU3) / divisors);
-                const auto slopesV = negativeMultiplyAdd(atV, power, dot(pointDirections, tangentV3) / divisors);
-                const auto paths = luminaire.hull->trace(
-                    Float3x8(atU, atV, atZ), normalize(Float3x8(slopesU, slopesV, NegativeOne<Float8>())),
-                    SpotLightGeometry::MaxTracedBounces
-                );
-                // the gobo where the paths meet its plane: the gate where they meet the emitter
-                const auto gate = luminaire.goboPlane == SpotGoboPlane::Gate;
-                const auto gobo = luminaire.goboAt(select(gate, paths.emitterU, onU), select(gate, paths.emitterV, onV));
-                const auto counted = (pointNoL > Zero<Float8>()) & (openingCosines > Zero<Float8>())
-                    & (paths.bounces > Zero<Float8>());
-                hits = paths.hits & static_cast<UInt_32>(isNegative(counted));
-                store(pointDirections, directions);
-                store(patch.shutterDistances(pointDirections), shutterDistances);
-                store(pointNoL, NoLs);
-                store(pointNoL * openingCosines / distancesSquared * Float8(perSample), pathWeights);
-                store(luminaire.transmission(-pointDirections) * gobo, transmissions);
-                store(paths.bounces, sampleBounces);
-                if (glossy)
+                const auto ways = SpotHullWays::trace(*spot, fromShutter, N, xiX, xiY, tracedBounces);
+                hits = ways.hits;
+                if (hits != Zero<UInt_32>())
                 {
-                    highlightTerms(pointDirections, pointNoL, distancesSquared / (openingCosines * Float8(shutterArea)));
+                    store(ways.directions, directions);
+                    store(patch.shutterDistances(ways.directions), shutterDistances);
+                    store(ways.NoLs, NoLs);
+                    store(
+                        ways.NoLs * ways.openingCosines / ways.distancesSquared * ways.transmissions
+                            * Float8(perSample),
+                        wayWeights
+                    );
+                    store(ways.goboColors, goboColors);
+                    store(ways.bounces, sampleBounces);
+                    if (glossy)
+                    {
+                        highlightTerms(
+                            ways.directions, ways.NoLs,
+                            ways.distancesSquared / (ways.openingCosines * Float8(shutterArea))
+                        );
+                    }
                 }
             }
-            if (((hits >> lane) & One<UInt_32>()) == Zero<UInt_32>() || !(transmissions[lane] > Zero<Float>()))
+            if (((hits >> lane) & One<UInt_32>()) == Zero<UInt_32>())
             {
                 continue;
             }
-            // the reflectance to the bounces
-            auto power = One<spectral::SpectralVector>();
-            for (auto bounce = Zero<ASizeT>(); bounce < static_cast<ASizeT>(sampleBounces[lane]); ++bounce)
-            {
-                power = power * reflectance;
-            }
-            const auto litWeight = traceTo(convert<Float4>(directions[lane]), shutterDistances[lane]) * power
-                * spectral::SpectralVector(pathWeights[lane] * transmissions[lane]);
+            const auto litWeight = traceTo(convert<Float4>(directions[lane]), shutterDistances[lane])
+                * reflectancePowers[static_cast<ASizeT>(sampleBounces[lane])]
+                * goboShare(coloredGobo, convert<Float4>(goboColors[lane]), spectralContext)
+                * spectral::SpectralVector(wayWeights[lane]);
             reflected += litWeight * diffuseShare(fresnel, roughness, NoLs[lane]);
             if (glossy)
             {
@@ -1654,7 +1758,8 @@ namespace raytracer
     ) const
     {
         auto sampler = LightPointSampler{
-            nullptr, intersection.vertex, spectral::Spectrum::zero(), false, std::nullopt, std::nullopt, std::nullopt
+            nullptr, intersection.vertex, spectral::Spectrum::zero(), false, false, std::nullopt, std::nullopt,
+            std::nullopt
         };
         auto lightIndex = Zero<ASizeT>();
         while (lightIndex < lights.size() && lights[lightIndex].get() != &light)
@@ -1690,19 +1795,23 @@ namespace raytracer
             sampler.reflectance = spot.hasReflector()
                                       ? incidentRay.spectralContext->reflectanceFromRGB(spot.hullReflectance).data
                                       : Zero<spectral::SpectralVector>();
-            // sampleSpotLight's test whether to sample the light: its parts, a curved mirrored hull's bounces
+            sampler.spectralContext = incidentRay.spectralContext;
+            // samplePatchLight's tests whether to sample the light: its parts, a mirrored hull's traced bounces
             const auto& patch = *sampler.patch;
-            auto bound = patch.projectedSolidAngle;
             const auto reflectanceMax = spectral::spectralMax(sampler.reflectance);
-            for (const auto& image : patch.images)
+            const auto exactBound = patchIrradianceBound(patch, reflectanceMax);
+            const auto tracedBound = tracedIrradianceBound(
+                spot, zeroW(intersection.vertex - light.position), patch.height, intersection.smoothedNormal,
+                reflectanceMax
+            );
+            const auto visible = [&](const Float bound)
             {
-                bound += std::pow(reflectanceMax, static_cast<Float>(image.bounces)) * image.projectedSolidAngle;
-            }
-            const auto sampledReflections = spot.hasReflector() && !spot.mirrorImages() && patch.height > Zero<Float>();
-            sampler.sampled = seenFromOutside && (patch.totalArea > Zero<Float>() || sampledReflections)
-                && (sampledReflections
-                    || !(bound * ReciprocalPi<Float>() * spectral::spectralMax(emittance.data)
-                         < x(adaptedVisibilityCutoff)));
+                return !(bound * ReciprocalPi<Float>() * spectral::spectralMax(emittance.data)
+                         < x(adaptedVisibilityCutoff));
+            };
+            sampler.sampled =
+                seenFromOutside && patch.totalArea > Zero<Float>() && visible(exactBound + tracedBound);
+            sampler.traced = seenFromOutside && tracedBound > Zero<Float>() && visible(tracedBound);
             return sampler;
         }
 
@@ -1830,30 +1939,41 @@ namespace raytracer
         // the emitter seen through it (past the barn doors, bent by the lens, through a mirrored hull's bounces), the
         // black hull elsewhere
         const auto direction = toPoint / distance;
-        auto bounces = Zero<ASizeT>();
-        const auto factor = spot.openingFactor(fromShutter, direction, sampler.vertex - light.position, &bounces);
-        if (!(factor > Zero<Float>()))
+        const auto view = spot.openingView(fromShutter, direction, sampler.vertex - light.position);
+        if (!(view.factor > Zero<Float>()))
         {
             return {true, Zero<Float>(), spectral::Spectrum::zero()};
         }
-        auto radiance = sampler.radiance * factor;
-        for (auto bounce = Zero<ASizeT>(); bounce < bounces; ++bounce)
-        {
-            radiance = radiance * sampler.reflectance;
-        }
+        const auto radiance =
+            sampler.radiance * openingShare(spot, view, sampler.reflectance, *sampler.spectralContext);
 
-        // the density of the shadow rays' part of the opening there: the direct part's and the images' together, a
-        // curved hull's bounces the whole opening's; none where they don't reach
+        // the density of the shadow rays' part of the opening there: the direct part's and the images' together, the
+        // traced bounces' the whole opening's; none where they don't reach
         const auto cosine = -dot3(direction, patch.normal);
-        const auto curvedBounce = bounces > Zero<ASizeT>() && !spot.mirrorImages();
-        const auto covered = curvedBounce
-            || patch.containingBounces(x(onOpening), y(onOpening)) == static_cast<int>(bounces);
-        if (!sampler.sampled || !covered || !(cosine > Zero<Float>()))
+        const auto traced = view.bounces > spot.untracedBounces();
+        const auto sampled = traced ? sampler.traced
+                                    : sampler.sampled
+                && patch.containingBounces(x(onOpening), y(onOpening)) == static_cast<int>(view.bounces);
+        if (!sampled || !(cosine > Zero<Float>()))
         {
             return {true, Zero<Float>(), radiance};
         }
-        const auto area = curvedBounce ? spot.shutterArea() : patch.totalArea;
+        const auto area = traced ? spot.shutterArea() : patch.totalArea;
         return {true, sqr(distance) / (cosine * area), radiance};
+    }
+
+    spectral::SpectralVector SceneShader::openingShare(
+        const SpotLightGeometry& spot, const SpotLightGeometry::OpeningView& view,
+        const spectral::SpectralVector& hullReflectance, const SpectralContext& spectralContext
+    )
+    {
+        auto share = goboShare(spot.hasColoredGobo(), view.goboColor, spectralContext)
+            * spectral::SpectralVector(view.factor);
+        for (auto bounce = Zero<ASizeT>(); bounce < view.bounces; ++bounce)
+        {
+            share *= hullReflectance;
+        }
+        return share;
     }
 
     Float4 SceneShader::lambertDiffuseIntensity(const Float4& lightDirection, const Float4& normal)

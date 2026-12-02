@@ -210,8 +210,12 @@ namespace scenemodel::test
             model.spot.focus = 2.f;
             // 1 / f = 1 / length + 1 / focus
             Assert::AreEqual(5.5f, compileSpot(model).lensPower, 1e-5f, L"its power", LINE_INFO());
+            // tilted with the shutter, its distances count along its normal: the emitter's center length behind it
+            // focuses at the focus along the axis
             model.spot.tilt = {20.f, 0.f};
-            Assert::IsFalse(compileSpot(model).tilted(), L"no tilt with a lens", LINE_INFO());
+            const auto spot = compileSpot(model);
+            Assert::IsTrue(spot.tilted(), L"tilted", LINE_INFO());
+            Assert::AreEqual(5.5f / std::cos(radians(20.f)), spot.lensPower, 1e-4f, L"its power", LINE_INFO());
         }
 
         TEST_METHOD(spotBarnDoorsAreHalved)
@@ -278,6 +282,37 @@ namespace scenemodel::test
             Assert::AreEqual(0.f, x(spot.goboTurn), 1e-6f, L"turned: cos 90", LINE_INFO());
             Assert::AreEqual(1.f, y(spot.goboTurn), 1e-6f, L"sin 90", LINE_INFO());
             Assert::IsFalse(spot.hasGobo(), L"its image comes from the resources", LINE_INFO());
+        }
+
+        TEST_METHOD(spotAxisBrightnessTakesTheGobosShare)
+        {
+            // a gobo of one colour all over: white light's luminance through it; for an emitter with an area and a
+            // point
+            const auto gobo = [](const Float4& color)
+            {
+                auto image = std::make_unique<raytracer::HDRImage>(Size2(2, 2));
+                for (ASizeT index = 0; index < 4; ++index)
+                {
+                    (*image)[index] = color;
+                }
+                return std::make_shared<const raytracer::SpotGobo>(std::move(image));
+            };
+            const auto grey = gobo(Float4(0.25f, 0.25f, 0.25f, 0.f));
+            const auto green = gobo(Float4(0.f, 0.5f, 0.f, 0.f));
+            for (const auto radius : {0.02f, 0.f})
+            {
+                auto model = light(LightType::Spot);
+                model.color = Color::linearSRGB(1.f, 1.f, 1.f);
+                model.spot.emitter.radius = radius;
+                const auto open = spotAxisBrightness(model);
+                Assert::AreEqual(open, spotAxisBrightness(model, grey), 0.f, L"not one of the model", LINE_INFO());
+                model.spot.gobo = SpotGoboModel{"window", GoboPlane::Gate, 0.f};
+                Assert::AreEqual(open, spotAxisBrightness(model), 0.f, L"its image not given", LINE_INFO());
+                Assert::AreEqual(0.25f * open, spotAxisBrightness(model, grey), 2e-3f * open, L"a quarter",
+                                 LINE_INFO());
+                Assert::AreEqual(0.5f * luminance(Float3(0.f, 1.f, 0.f)) * open, spotAxisBrightness(model, green),
+                                 2e-3f * open, L"the green's share of the luminance", LINE_INFO());
+            }
         }
 
         TEST_METHOD(spotReflectorLinesTheHullWithAMirror)

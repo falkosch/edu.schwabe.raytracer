@@ -405,58 +405,17 @@ namespace raytracer
             return count;
         }
 
-        // The part of a tilted shutter through which the point (inShutter: in the shutter's frame) sees the emitter,
-        // around the anchor (in the shutter's frame, x and y): the emitter's polygon projected from the point onto the
-        // shutter's plane, clipped by the shutter's edges. Each corner c = c0 + d (c0 the emitter's center) crosses the
-        // plane at the share t = h / (h - height(c)) of its way from the point p (the emitter lies behind the plane,
-        // the point in front of it); its offset from the center's crossing, d t + (c0 - p) t0 t height(d) / h, stays
-        // precise for an emitter tiny for its offset, around which the polygon is built where the emitter's image is
-        // smaller than the shutter. 8 corners at a time.
-        ASizeT tiltedPolygon(
-            const SpotLightGeometry& spot, const Float4& inShutter, Float (&u)[MaxVertices], Float (&v)[MaxVertices],
-            Float4& anchor
+        // The largest image of the emitter on a tilted shutter, per the shutter's size, that tiltedPolygon projects: a
+        // larger one (a lens about in focus) clips the shutter instead
+        constexpr Float MaxImageScale = 100.0f;
+
+        // Clips the polygon (around the anchor) by the shutter's edges: a rectangle's four, the disc's polygon's
+        // (counterclockwise: inside on the left of each edge) unless the polygon lies inside the circle inscribed in it
+        ASizeT clipByShutter(
+            const SpotLightGeometry& spot, Float (&u)[MaxVertices], Float (&v)[MaxVertices], ASizeT count,
+            const Float4& anchor
         ) noexcept
         {
-            auto count = outlinePolygon(spot.emitterShape, spot.emitterHalfSize, u, v);
-            // the emitter's center relative to the point and the corners' offsets from it in the shutter's frame
-            const auto frame = spot.shutterFrame();
-            const auto centerFromPoint = frame * spot.emitterOffset() - inShutter;
-            const auto alongU = frame * spot.tangentU;
-            const auto alongV = frame * spot.tangentV;
-            const auto heights = zzzz(inShutter);
-            const auto centerShares = heights / max(heights - (zzzz(centerFromPoint) + heights), Float4(Tiny));
-            const auto centerCrossing = multiplyAdd(centerFromPoint, centerShares, inShutter);
-            // around the emitter's crossing where its image (about its size times the share) is the smaller
-            const auto sides = Float4(One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
-            const auto emitterHalf =
-                select(spot.emitterShape == SpotShape::Disc, xxxx(spot.emitterHalfSize), spot.emitterHalfSize);
-            const auto shutterHalf =
-                select(spot.shutterShape == SpotShape::Disc, xxxx(spot.shutterHalfSize), spot.shutterHalfSize);
-            const auto aroundEmitter =
-                max(centerShares * emitterHalf * sides) < min(blend<false, false, true, true>(shutterHalf, Infinity<Float4>()));
-            anchor = select(aroundEmitter, centerCrossing * sides, Zero<Float4>());
-            const auto base = select(aroundEmitter, Zero<Float4>(), centerCrossing);
-            const auto centerHeights = Float8(x(heights));
-            const auto centerShare = Float8(x(centerShares));
-            for (auto first = Zero<ASizeT>(); first < laneCount(count); first += Lanes)
-            {
-                const auto cornersU = Float8(u + first);
-                const auto cornersV = Float8(v + first);
-                const auto offsetsU = multiplyAdd(Float8(x(alongU)), cornersU, Float8(x(alongV)) * cornersV);
-                const auto offsetsV = multiplyAdd(Float8(y(alongU)), cornersU, Float8(y(alongV)) * cornersV);
-                const auto offsetHeights = multiplyAdd(Float8(z(alongU)), cornersU, Float8(z(alongV)) * cornersV);
-                // the corners' shares, and how much more the center's way gets of theirs
-                const auto shares = centerHeights / max(Float8(-z(centerFromPoint)) - offsetHeights, Float8(Tiny));
-                const auto growth = centerShare * shares * offsetHeights / centerHeights;
-                store(multiplyAdd(offsetsU, shares, multiplyAdd(Float8(x(centerFromPoint)), growth, Float8(x(base)))),
-                      u + first);
-                store(multiplyAdd(offsetsV, shares, multiplyAdd(Float8(y(centerFromPoint)), growth, Float8(y(base)))),
-                      v + first);
-            }
-
-            // clipped by the shutter's edges (moved by the anchor): a rectangle's four, the disc's polygon's
-            // (counterclockwise: inside on the left of each edge) unless the polygon lies inside the circle inscribed in
-            // it
             const auto anchorU = x(anchor);
             const auto anchorV = y(anchor);
             if (spot.shutterShape == SpotShape::Rectangle)
@@ -494,6 +453,147 @@ namespace raytracer
                 count = clip(u, v, count, -alongEdgeV, alongEdgeU, alongEdgeV * fromU - alongEdgeU * fromV);
             }
             return count;
+        }
+
+        // The shutter's polygon clipped by the emitter's outline as a tilted lens about in focus shows it: the ray from
+        // the point p (at the height h) through the shutter's point s, bent by the lens, meets the emitter's plane at
+        // its coordinates N_u / D and N_v / D, all three linear in s (a central projection from the point's image).
+        // With kappa = the lens's power - 1 / h, c the emitter's center, a its normal and A, B its sides (in the
+        // shutter's frame) and y = kappa c + (p / h, 1): D = a . y + kappa a . (s - c), N_u = (a . y) A . (s - c) - (A
+        // . y) a . (s - c), N_v alike. Rays with D > 0 go towards the emitter's plane, so each of its edges is one line
+        // across the shutter.
+        ASizeT shutterSeeingEmitter(
+            const SpotLightGeometry& spot, const Float4& inShutter, Float (&u)[MaxVertices], Float (&v)[MaxVertices]
+        ) noexcept
+        {
+            auto count = outlinePolygon(spot.shutterShape, spot.shutterHalfSize, u, v);
+            const auto frame = spot.shutterFrame();
+            const auto center = frame * spot.emitterOffset();
+            const auto alongU = frame * spot.tangentU;
+            const auto alongV = frame * spot.tangentV;
+            const auto axis = frame * spot.axis;
+            const auto reciprocalHeights = One<Float4>() / zzzz(inShutter);
+            const auto kappa = Float4(spot.lensPower) - reciprocalHeights;
+            const auto view = multiplyAdd(
+                kappa, center, blend<false, false, true, false>(inShutter * reciprocalHeights, One<Float4>())
+            );
+            // the three lines' coefficients of s (x, y) and their constants (z)
+            const auto axisView = dot3v(axis, view);
+            const auto linear = [&center](const Float4& side)
+            {
+                return blend<false, false, true, false>(side, -dot3v(side, center));
+            };
+            const auto acrossAxis = linear(axis);
+            const auto numeratorU = axisView * linear(alongU) - dot3v(alongU, view) * acrossAxis;
+            const auto numeratorV = axisView * linear(alongV) - dot3v(alongV, view) * acrossAxis;
+            const auto denominator = multiplyAdd(kappa, acrossAxis, OneZ<Float4>() * axisView);
+            const auto clipBy = [&](const Float4& line)
+            {
+                count = clip(u, v, count, x(line), y(line), z(line));
+            };
+            clipBy(denominator);
+            if (spot.emitterShape == SpotShape::Rectangle)
+            {
+                const auto reachU = denominator * xxxx(spot.emitterHalfSize);
+                const auto reachV = denominator * yyyy(spot.emitterHalfSize);
+                clipBy(reachU + numeratorU);
+                clipBy(reachU - numeratorU);
+                clipBy(reachV + numeratorV);
+                clipBy(reachV - numeratorV);
+                return count;
+            }
+            const auto& corners = discCorners();
+            const auto radius = x(spot.emitterHalfSize);
+            for (auto edge = Zero<ASizeT>(); edge < DiscEdges && count > Zero<ASizeT>(); ++edge)
+            {
+                const auto next = (edge + One<ASizeT>()) % DiscEdges;
+                const auto alongEdgeU = corners.u[next] - corners.u[edge];
+                const auto alongEdgeV = corners.v[next] - corners.v[edge];
+                const auto offset = radius * (alongEdgeV * corners.u[edge] - alongEdgeU * corners.v[edge]);
+                clipBy(multiplyAdd(
+                    numeratorV, Float4(alongEdgeU),
+                    multiplyAdd(numeratorU, Float4(-alongEdgeV), denominator * Float4(offset))
+                ));
+            }
+            return count;
+        }
+
+        // The part of a tilted shutter through which the point (inShutter: in the shutter's frame, p along its sides, h
+        // over it) sees the emitter, also through a lens, around the anchor (in the shutter's frame, x and y): the
+        // emitter's polygon projected from the point (through a lens from its image) onto the shutter's plane, clipped
+        // by the shutter's edges. Each corner c = c0 + d (c0 the emitter's center), deep(c) behind the plane, is seen
+        // through s = (c + p deep(c) / h) / w, w = 1 - kappa deep(c), kappa = the lens's power - 1 / h (without a lens
+        // w = 1 + deep(c) / h). Its offset from the center's, (d + (p / h + kappa s0) deep(d)) / w, stays precise for
+        // an emitter tiny for its offset, around which the polygon is built where the emitter's image is smaller than
+        // the shutter. 8 corners at a time. A lens about in focus spreads the corners beyond all bounds, or to both
+        // sides (w's sign changes): there the shutter is clipped by the emitter's edges.
+        ASizeT tiltedPolygon(
+            const SpotLightGeometry& spot, const Float4& inShutter, Float (&u)[MaxVertices], Float (&v)[MaxVertices],
+            Float4& anchor
+        ) noexcept
+        {
+            auto count = outlinePolygon(spot.emitterShape, spot.emitterHalfSize, u, v);
+            // the emitter's center and the corners' offsets from it in the shutter's frame
+            const auto frame = spot.shutterFrame();
+            const auto center = frame * spot.emitterOffset();
+            const auto alongU = frame * spot.tangentU;
+            const auto alongV = frame * spot.tangentV;
+            const auto sides = Float4(One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
+            const auto reciprocalHeights = One<Float4>() / zzzz(inShutter);
+            const auto slopes = inShutter * reciprocalHeights * sides;
+            const auto kappa = Float4(spot.lensPower) - reciprocalHeights;
+            const auto centerW = One<Float4>() + kappa * zzzz(center);
+            const auto emitterHalf =
+                select(spot.emitterShape == SpotShape::Disc, xxxx(spot.emitterHalfSize), spot.emitterHalfSize);
+            const auto shutterHalf =
+                select(spot.shutterShape == SpotShape::Disc, xxxx(spot.shutterHalfSize), spot.shutterHalfSize);
+            const auto emitterReach = max(emitterHalf * sides);
+
+            // the corners' w: their least magnitude with the center's sign
+            const auto signs = select(centerW < Zero<Float4>(), NegativeOne<Float4>(), One<Float4>());
+            const auto kappas = Float8(x(kappa));
+            const auto centerWs = Float8(x(centerW));
+            auto leastW = vectorization::abs(centerWs);
+            for (auto first = Zero<ASizeT>(); first < laneCount(count); first += Lanes)
+            {
+                const auto offsetHeights =
+                    multiplyAdd(Float8(z(alongU)), Float8(u + first), Float8(z(alongV)) * Float8(v + first));
+                const auto inCount = laneIndices() < Float8(static_cast<Float>(count - first));
+                leastW = min(
+                    leastW,
+                    select(inCount, multiplyAdd(kappas, offsetHeights, centerWs) * Float8(x(signs)), Infinity<Float8>())
+                );
+            }
+            if (!(min(leastW) * MaxImageScale * max(shutterHalf * sides) > emitterReach))
+            {
+                anchor = Zero<Float4>();
+                return shutterSeeingEmitter(spot, inShutter, u, v);
+            }
+
+            // around the emitter's center's image where its image (about its size per w) is the smaller
+            const auto centerCrossing = (center - slopes * zzzz(center)) / centerW * sides;
+            const auto aroundEmitter =
+                emitterReach < vectorization::abs(x(centerW))
+                    * min(blend<false, false, true, true>(shutterHalf, Infinity<Float4>()));
+            anchor = select(aroundEmitter, centerCrossing, Zero<Float4>());
+            const auto base = select(aroundEmitter, Zero<Float4>(), centerCrossing);
+            const auto perHeight = multiplyAdd(kappa, centerCrossing, slopes);
+            for (auto first = Zero<ASizeT>(); first < laneCount(count); first += Lanes)
+            {
+                const auto cornersU = Float8(u + first);
+                const auto cornersV = Float8(v + first);
+                const auto offsetsU = multiplyAdd(Float8(x(alongU)), cornersU, Float8(x(alongV)) * cornersV);
+                const auto offsetsV = multiplyAdd(Float8(y(alongU)), cornersU, Float8(y(alongV)) * cornersV);
+                const auto offsetHeights = multiplyAdd(Float8(z(alongU)), cornersU, Float8(z(alongV)) * cornersV);
+                const auto shares = One<Float8>() / multiplyAdd(kappas, offsetHeights, centerWs);
+                store(multiplyAdd(negativeMultiplyAdd(Float8(x(perHeight)), offsetHeights, offsetsU), shares,
+                                  Float8(x(base))),
+                      u + first);
+                store(multiplyAdd(negativeMultiplyAdd(Float8(y(perHeight)), offsetHeights, offsetsV), shares,
+                                  Float8(y(base))),
+                      v + first);
+            }
+            return clipByShutter(spot, u, v, count, anchor);
         }
 
         // The walls of a rectangle's hull (mirrored, SpotLightGeometry::mirrorImages), and the index for none
@@ -965,12 +1065,12 @@ namespace raytracer
         windows[0].lastWall = Walls;
         std::vector<Window> next;
         next.reserve(Walls * (Walls - One<ASizeT>()));
-        for (auto depth = Zero<ASizeT>(); depth < MaxHullBounces && !windows.empty(); ++depth)
+        for (auto depth = Zero<ASizeT>(); depth < SpotLightGeometry::MaxImageBounces && !windows.empty(); ++depth)
         {
             next.clear();
             for (const auto& window : windows)
             {
-                for (auto wall = Zero<ASizeT>(); wall < Walls && images.size() < MaxImages; ++wall)
+                for (auto wall = Zero<ASizeT>(); wall < Walls; ++wall)
                 {
                     if (wall == window.lastWall)
                     {
@@ -1026,7 +1126,7 @@ namespace raytracer
                         }
                     }
                     // the windows for more bounces, while there are more
-                    if (depth + One<ASizeT>() < MaxHullBounces)
+                    if (depth + One<ASizeT>() < SpotLightGeometry::MaxImageBounces)
                     {
                         next.push_back(through);
                     }

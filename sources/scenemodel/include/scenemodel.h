@@ -22,6 +22,7 @@
 #include "scenemodel/PlacementModel.h"
 #include "scenemodel/SceneCompiler.h"
 #include "scenemodel/SceneModel.h"
+#include "scenemodel/SpotAngles.h"
 #include "scenemodel/SpotFilter.h"
 #include "scenemodel/SpotModel.h"
 #include "scenemodel/SpotOutlineModel.h"
@@ -34,3 +35,4 @@
 #include "scenemodel/pass_index.h"
 #include "scenemodel/scene_file.h"
 #include "scenemodel/scene_json.h"
+#include "scenemodel/spot_angles.h"

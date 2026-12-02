@@ -14,6 +14,7 @@ set(SOURCES
         src/scenemodel/pass_index.cpp
         src/scenemodel/scene_file.cpp
         src/scenemodel/scene_json.cpp
+        src/scenemodel/spot_angles.cpp
 )
 
 set(HEADERS
@@ -40,6 +41,7 @@ set(HEADERS
         include/scenemodel/PlacementModel.h
         include/scenemodel/SceneCompiler.h
         include/scenemodel/SceneModel.h
+        include/scenemodel/SpotAngles.h
         include/scenemodel/TextureTransformModel.h
         include/scenemodel/Vector2.h
         include/scenemodel/camera_compilation.h
@@ -48,6 +50,7 @@ set(HEADERS
         include/scenemodel/pass_index.h
         include/scenemodel/scene_file.h
         include/scenemodel/scene_json.h
+        include/scenemodel/spot_angles.h
         src/stdafx.h
 )
 

@@ -12,11 +12,15 @@
 #include "raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h"
 #include "raytracing/geometry/partitioning/treetraverser/VoxelizationKDTreeTraverser.h"
 
+#include <logging.h>
+
 #include <algorithm>
 #include <fstream>
 #include <iterator>
 #include <ranges>
 #include <string>
+
+static const auto Log = logging::scope("Resources");
 
 namespace raytracer
 {
@@ -118,9 +122,21 @@ namespace raytracer
         return loadPPM("textures/" + identifier + ".ppm", "linear:" + identifier, false);
     }
 
-    HDRImage* Resources::getGobo(const std::string& identifier)
+    std::shared_ptr<const SpotGobo> Resources::getGobo(const std::string& identifier)
     {
-        return loadPPM("gobos/" + identifier + ".ppm", "gobo:" + identifier, true);
+        if (const auto found = gobos.find(identifier); found != gobos.end())
+        {
+            return found->second;
+        }
+        const auto bitmap = Bitmap::loadPPM("gobos/" + identifier + ".ppm");
+        if (!bitmap)
+        {
+            // named in a scene file but missing: tried again when it comes up again
+            return nullptr;
+        }
+        auto loaded = std::make_shared<const SpotGobo>(std::make_unique<const HDRImage>(*bitmap, true));
+        gobos[identifier] = loaded;
+        return loaded;
     }
 
     std::shared_ptr<const PhotometricProfile> Resources::getProfile(const std::string& identifier)
@@ -129,12 +145,34 @@ namespace raytracer
         {
             return found->second;
         }
-        std::ifstream file("ies/" + identifier + ".ies", std::ios::binary);
-        std::shared_ptr<const PhotometricProfile> loaded;
-        if (file)
+        const auto read = [](const std::string& name) -> std::optional<std::string>
         {
-            const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-            if (auto profile = PhotometricProfile::parse(text))
+            std::ifstream file("ies/" + name, std::ios::binary);
+            if (!file)
+            {
+                return std::nullopt;
+            }
+            return std::string{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+        };
+        std::shared_ptr<const PhotometricProfile> loaded;
+        if (const auto text = read(identifier + ".ies"))
+        {
+            // the tilt file by its name alone: the file may give a path on the computer that wrote it
+            const auto tiltFile = [&](const std::string_view path)
+            {
+                const auto name = std::string{path.substr(path.find_last_of("/\\:") + One<ASizeT>())};
+                auto data = read(name);
+                if (!data)
+                {
+                    Log.warn([identifier, name]
+                    {
+                        return "Profile '" + identifier + "': no tilt file '" + name
+                            + "' in data/ies, its light doesn't depend on its tilt";
+                    });
+                }
+                return data;
+            };
+            if (auto profile = PhotometricProfile::parse(*text, tiltFile))
             {
                 loaded = std::make_shared<const PhotometricProfile>(std::move(*profile));
             }

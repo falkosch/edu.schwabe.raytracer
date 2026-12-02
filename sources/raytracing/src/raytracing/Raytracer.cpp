@@ -1060,22 +1060,16 @@ namespace raytracer
         // a spot light's opening glows by the direction: the emitter where the ray, traced on into the hull, meets it
         if (const auto* const emittedLight = objectShader.getEmittedLight(); emittedLight && emittedLight->isSpot())
         {
-            // a mirrored hull's bounces take its reflectance
             const auto& spot = *emittedLight->spot;
-            auto bounces = Zero<ASizeT>();
+            const auto view = spot.openingView(
+                brdf.intersection.vertex - emittedLight->position, raytrace.rayCast.ray.direction,
+                raytrace.rayCast.ray.origin - emittedLight->position
+            );
             brdf.surface.emittance = brdf.surface.emittance
-                * spot.openingFactor(
-                    brdf.intersection.vertex - emittedLight->position, raytrace.rayCast.ray.direction,
-                    raytrace.rayCast.ray.origin - emittedLight->position, &bounces
+                * SceneShader::openingShare(
+                    spot, view, raytrace.spectralContext->reflectanceFromRGB(spot.hullReflectance).data,
+                    *raytrace.spectralContext
                 );
-            if (bounces > Zero<ASizeT>())
-            {
-                const auto reflectance = raytrace.spectralContext->reflectanceFromRGB(spot.hullReflectance);
-                for (auto bounce = Zero<ASizeT>(); bounce < bounces; ++bounce)
-                {
-                    brdf.surface.emittance = brdf.surface.emittance * reflectance;
-                }
-            }
         }
 
         // Whitted raytracing part, reflection and transmission

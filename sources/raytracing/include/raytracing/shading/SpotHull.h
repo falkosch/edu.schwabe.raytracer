@@ -33,9 +33,8 @@ namespace raytracer
         Float emitterRadius;
         Float slope;
 
-        // the planes: their outward unit normals (w 0) and offsets (n . x <= offset inside)
-        std::vector<Float4, AlignedAllocator<Float4>> normals;
-        std::vector<Float> offsets;
+        // the planes: their outward unit normals (x, y, z) and offsets (w; n . x <= offset inside)
+        std::vector<Float4, AlignedAllocator<Float4>> planes;
 
         // the luminaire's size, which the steps off a wall after a bounce scale with
         Float scale;

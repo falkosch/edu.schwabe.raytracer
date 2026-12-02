@@ -1,6 +1,8 @@
 #include "raytracing/shading/EnvironmentSampler.h"
 #include "../../stdafx.h"
 
+#include <algorithm>
+
 namespace raytracer
 {
     namespace
@@ -8,16 +10,34 @@ namespace raytracer
         constexpr ASizeT Lanes = Float8::SIZE;
         constexpr Float BelowOne = 0.99999994f;
 
-        // The cell of the grid of the azimuth (columns) and the height (rows) towards 8 unit directions, as floats
-        void cellsOf(const Float3x8& directions, Float8& columns, Float8& rows) noexcept
+        // The columns of a grid for an image of as many texels per turn: an even number
+        ASizeT columnsFor(const ASizeT texelsPerTurn) noexcept
+        {
+            return std::clamp(
+                texelsPerTurn + texelsPerTurn % Two<ASizeT>(), EnvironmentSampler::MinColumns,
+                EnvironmentSampler::MaxColumns
+            );
+        }
+
+        // The value rounded up to a multiple of the step
+        ASizeT roundUp(const ASizeT value, const ASizeT step) noexcept
+        {
+            return (value + step - One<ASizeT>()) / step * step;
+        }
+
+        // The cell of the grid of the azimuth (columnCount) and the height (rowCount) towards 8 unit directions, as
+        // floats
+        void cellsOf(
+            const Float3x8& directions, const ASizeT columnCount, const ASizeT rowCount, Float8& columns, Float8& rows
+        ) noexcept
         {
             const auto turns = atan2(-directions.soaZ, directions.soaX) * Float8(One<Float>() / (Two<Float>() * Pi<Float>()));
             const auto azimuths = select(turns < Zero<Float8>(), turns + One<Float8>(), turns);
             const auto heights = clamp(directions.soaY, NegativeOne<Float8>(), One<Float8>());
-            columns = min(floor(azimuths * Float8(static_cast<Float>(EnvironmentSampler::Columns))),
-                          Float8(static_cast<Float>(EnvironmentSampler::Columns - 1)));
-            rows = min(floor((heights + One<Float8>()) * Float8(Half<Float>() * static_cast<Float>(EnvironmentSampler::Rows))),
-                       Float8(static_cast<Float>(EnvironmentSampler::Rows - 1)));
+            columns = min(floor(azimuths * Float8(static_cast<Float>(columnCount))),
+                          Float8(static_cast<Float>(columnCount - One<ASizeT>())));
+            rows = min(floor((heights + One<Float8>()) * Float8(Half<Float>() * static_cast<Float>(rowCount))),
+                       Float8(static_cast<Float>(rowCount - One<ASizeT>())));
         }
 
         // The directions at the azimuths (turns of [0, 1)) and heights ([-1, 1])
@@ -29,16 +49,18 @@ namespace raytracer
             return Float3x8(radii * sines, heights, -radii * cosines);
         }
 
-        // Where 8 values of [0, 1) fall among the ascending starts of count intervals (from first on, the last start
-        // count's 1): the interval's index, by bisection, the starts gathered lane by lane
-        Float8 intervalOf(const std::vector<Float>& starts, const ASizeT first, const ASizeT count, const Float8& values,
-                          const Float8& offsets) noexcept
+        // Where 8 values of [0, 1) fall among the ascending starts of count intervals (count + 1 of them, the last
+        // start 1, of each lane's table one after the other): the interval's index, by bisection, the starts gathered
+        // lane by lane
+        Float8 intervalOf(
+            const std::vector<Float>& starts, const ASizeT count, const Float8& values, const Float8& tables
+        ) noexcept
         {
             auto low = Zero<Float8>();
             auto high = Float8(static_cast<Float>(count));
             alignas(YMM_ALIGNMENT) Float middles[Lanes];
-            alignas(YMM_ALIGNMENT) Float lanesOffset[Lanes];
-            store(offsets, lanesOffset);
+            alignas(YMM_ALIGNMENT) Float lanesTable[Lanes];
+            store(tables, lanesTable);
             alignas(YMM_ALIGNMENT) Float bounds[Lanes];
             for (auto step = count; step > One<ASizeT>(); step = (step + One<ASizeT>()) / Two<ASizeT>())
             {
@@ -46,7 +68,8 @@ namespace raytracer
                 store(middle, middles);
                 for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
                 {
-                    bounds[lane] = starts[first + static_cast<ASizeT>(lanesOffset[lane]) + static_cast<ASizeT>(middles[lane])];
+                    bounds[lane] = starts[static_cast<ASizeT>(lanesTable[lane]) * (count + One<ASizeT>())
+                                          + static_cast<ASizeT>(middles[lane])];
                 }
                 const auto above = values >= Float8(bounds);
                 low = select(above, middle, low);
@@ -56,30 +79,47 @@ namespace raytracer
         }
     }
 
-    EnvironmentSampler::EnvironmentSampler(const std::function<Float(const Float4&)>& luminance)
-        : rowStarts(Rows + 1), cellStarts(Rows * (Columns + 1)), densities(Rows * Columns), empty(true)
+    EnvironmentSampler::EnvironmentSampler(
+        const std::function<Float(const Float4&)>& luminance, const ASizeT texelsPerTurn
+    )
+        : columns(columnsFor(texelsPerTurn)), rows(columns / Two<ASizeT>()), rowStarts(rows + 1),
+          cellStarts(rows * (columns + 1)), densities(rows * columns), empty(true)
     {
-        // each cell's mean luminance over its sub-samples, 8 at a time; every cell has the same solid angle
+        // each cell's mean luminance over subColumns x subRows directions in it, at least one per texel, 8 at a time;
+        // every cell has the same solid angle. The rows' running sums, normalized, with them; the densities hold the
+        // weights until the total is known.
         alignas(YMM_ALIGNMENT) static constexpr Float Indices[Lanes] = {0.f, 1.f, 2.f, 3.f, 4.f, 5.f, 6.f, 7.f};
-        constexpr auto subCount = SubSamples * SubSamples;
-        static_assert(subCount % Lanes == 0);
-        std::vector<Float> weights(Rows * Columns);
-        for (auto row = Zero<ASizeT>(); row < Rows; ++row)
+        const auto texelsPerCell = (texelsPerTurn + columns - One<ASizeT>()) / columns;
+        const auto subColumns = roundUp(texelsPerCell, 4);
+        const auto subRows = roundUp(texelsPerCell, 2);
+        const auto subCount = subColumns * subRows;
+        static_assert(Lanes == 4 * 2);
+        const auto perSubColumn = Float8(One<Float>() / static_cast<Float>(subColumns));
+        const auto perSubRow = Float8(One<Float>() / static_cast<Float>(subRows));
+        const auto perColumn = Float8(One<Float>() / static_cast<Float>(columns));
+        const auto perRow = Float8(Two<Float>() / static_cast<Float>(rows));
+        std::vector<Float> rowTotals(rows);
+#pragma omp parallel for
+        for (auto rowIndex = 0; rowIndex < static_cast<int>(rows); ++rowIndex)
         {
-            for (auto column = Zero<ASizeT>(); column < Columns; ++column)
+            const auto row = static_cast<ASizeT>(rowIndex);
+            const auto starts = row * (columns + 1);
+            auto rowTotal = Zero<Float>();
+            for (auto column = Zero<ASizeT>(); column < columns; ++column)
             {
                 auto sum = Zero<Float>();
                 for (auto first = Zero<ASizeT>(); first < subCount; first += Lanes)
                 {
                     const auto indices = Float8(Indices) + Float8(static_cast<Float>(first));
-                    const auto subColumns = indices - floor(indices / Float8(static_cast<Float>(SubSamples)))
-                        * Float8(static_cast<Float>(SubSamples));
-                    const auto subRows = floor(indices / Float8(static_cast<Float>(SubSamples)));
-                    const auto azimuths = (Float8(static_cast<Float>(column)) + (subColumns + Half<Float8>())
-                                           / Float8(static_cast<Float>(SubSamples))) / Float8(static_cast<Float>(Columns));
-                    const auto heights = (Float8(static_cast<Float>(row)) + (subRows + Half<Float8>())
-                                          / Float8(static_cast<Float>(SubSamples))) * Float8(Two<Float>() / static_cast<Float>(Rows))
-                        - One<Float8>();
+                    const auto inSubRows = floor((indices + Half<Float8>()) * perSubColumn);
+                    const auto inSubColumns = indices - inSubRows * Float8(static_cast<Float>(subColumns));
+                    const auto atColumns = multiplyAdd(
+                        inSubColumns + Half<Float8>(), perSubColumn, Float8(static_cast<Float>(column))
+                    );
+                    const auto atRows =
+                        multiplyAdd(inSubRows + Half<Float8>(), perSubRow, Float8(static_cast<Float>(row)));
+                    const auto azimuths = atColumns * perColumn;
+                    const auto heights = atRows * perRow - One<Float8>();
                     Float3 directions[Lanes];
                     store(directionsAt(azimuths, heights), directions);
                     for (const auto& direction : directions)
@@ -87,30 +127,28 @@ namespace raytracer
                         sum += std::max(luminance(convert<Float4>(direction)), Zero<Float>());
                     }
                 }
-                weights[row * Columns + column] = sum / static_cast<Float>(subCount);
+                const auto weight = sum / static_cast<Float>(subCount);
+                densities[row * columns + column] = weight;
+                cellStarts[starts + column] = rowTotal;
+                rowTotal += weight;
             }
+            for (auto column = Zero<ASizeT>(); column < columns; ++column)
+            {
+                auto& start = cellStarts[starts + column];
+                start = rowTotal > Zero<Float>() ? start / rowTotal
+                                                 : static_cast<Float>(column) / static_cast<Float>(columns);
+            }
+            cellStarts[starts + columns] = One<Float>();
+            rowTotals[row] = rowTotal;
         }
 
-        // the rows' and the cells' running sums, normalized; the cells' densities: their probability per their solid
-        // angle, 4 pi / (Rows Columns)
         auto total = Zero<Float>();
-        for (auto row = Zero<ASizeT>(); row < Rows; ++row)
+        for (auto row = Zero<ASizeT>(); row < rows; ++row)
         {
             rowStarts[row] = total;
-            auto rowTotal = Zero<Float>();
-            for (auto column = Zero<ASizeT>(); column < Columns; ++column)
-            {
-                cellStarts[row * (Columns + 1) + column] = rowTotal;
-                rowTotal += weights[row * Columns + column];
-            }
-            for (auto column = Zero<ASizeT>(); column <= Columns; ++column)
-            {
-                auto& start = cellStarts[row * (Columns + 1) + column];
-                start = column == Columns ? One<Float>() : (rowTotal > Zero<Float>() ? start / rowTotal : static_cast<Float>(column) / Columns);
-            }
-            total += rowTotal;
+            total += rowTotals[row];
         }
-        rowStarts[Rows] = total;
+        rowStarts[rows] = total;
         empty = !(total > Zero<Float>());
         if (empty)
         {
@@ -120,11 +158,17 @@ namespace raytracer
         {
             start /= total;
         }
-        const auto cellSolidAngle = Float{4.f} * Pi<Float>() / static_cast<Float>(Rows * Columns);
-        for (auto cell = Zero<ASizeT>(); cell < Rows * Columns; ++cell)
+        // the cells' probabilities per their solid angle, 4 pi / (rows columns)
+        const auto perWeight = static_cast<Float>(rows * columns) / (Float{4.f} * Pi<Float>()) / total;
+        for (auto& density : densities)
         {
-            densities[cell] = weights[cell] / total / cellSolidAngle;
+            density *= perWeight;
         }
+    }
+
+    ASizeT EnvironmentSampler::columnCount() const noexcept
+    {
+        return columns;
     }
 
     bool EnvironmentSampler::black() const noexcept
@@ -135,9 +179,9 @@ namespace raytracer
     Float3x8 EnvironmentSampler::sample(const Float8& xiX, const Float8& xiY, Float8& sampleDensities) const noexcept
     {
         // a row by its share of the total, a cell by its share of the row; within it, evenly in azimuth and height
-        const auto rows = intervalOf(rowStarts, Zero<ASizeT>(), Rows, xiY, Zero<Float8>());
+        const auto sampledRows = intervalOf(rowStarts, rows, xiY, Zero<Float8>());
         alignas(YMM_ALIGNMENT) Float lanesRow[Lanes];
-        store(rows, lanesRow);
+        store(sampledRows, lanesRow);
         alignas(YMM_ALIGNMENT) Float rowLow[Lanes];
         alignas(YMM_ALIGNMENT) Float rowHigh[Lanes];
         for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
@@ -149,10 +193,9 @@ namespace raytracer
         const auto rowWidths = Float8(rowHigh) - Float8(rowLow);
         const auto inRow = clamp((xiY - Float8(rowLow)) / select(rowWidths > Zero<Float8>(), rowWidths, One<Float8>()),
                                  Zero<Float8>(), Float8(BelowOne));
-        const auto offsets = rows * Float8(static_cast<Float>(Columns + 1));
-        const auto columns = intervalOf(cellStarts, Zero<ASizeT>(), Columns, xiX, offsets);
+        const auto sampledColumns = intervalOf(cellStarts, columns, xiX, sampledRows);
         alignas(YMM_ALIGNMENT) Float lanesColumn[Lanes];
-        store(columns, lanesColumn);
+        store(sampledColumns, lanesColumn);
         alignas(YMM_ALIGNMENT) Float cellLow[Lanes];
         alignas(YMM_ALIGNMENT) Float cellHigh[Lanes];
         alignas(YMM_ALIGNMENT) Float cellDensities[Lanes];
@@ -160,32 +203,32 @@ namespace raytracer
         {
             const auto row = static_cast<ASizeT>(lanesRow[lane]);
             const auto column = static_cast<ASizeT>(lanesColumn[lane]);
-            cellLow[lane] = cellStarts[row * (Columns + 1) + column];
-            cellHigh[lane] = cellStarts[row * (Columns + 1) + column + 1];
-            cellDensities[lane] = densities[row * Columns + column];
+            cellLow[lane] = cellStarts[row * (columns + 1) + column];
+            cellHigh[lane] = cellStarts[row * (columns + 1) + column + 1];
+            cellDensities[lane] = densities[row * columns + column];
         }
         const auto cellWidths = Float8(cellHigh) - Float8(cellLow);
         const auto inCell = clamp((xiX - Float8(cellLow)) / select(cellWidths > Zero<Float8>(), cellWidths, One<Float8>()),
                                   Zero<Float8>(), Float8(BelowOne));
         sampleDensities = Float8(cellDensities);
-        const auto azimuths = (columns + inCell) / Float8(static_cast<Float>(Columns));
-        const auto heights = (rows + inRow) * Float8(Two<Float>() / static_cast<Float>(Rows)) - One<Float8>();
+        const auto azimuths = (sampledColumns + inCell) / Float8(static_cast<Float>(columns));
+        const auto heights = (sampledRows + inRow) * Float8(Two<Float>() / static_cast<Float>(rows)) - One<Float8>();
         return directionsAt(azimuths, heights);
     }
 
     Float8 EnvironmentSampler::density(const Float3x8& directions) const noexcept
     {
-        Float8 columns, rows;
-        cellsOf(directions, columns, rows);
+        Float8 atColumns, atRows;
+        cellsOf(directions, columns, rows, atColumns, atRows);
         alignas(YMM_ALIGNMENT) Float lanesColumn[Lanes];
         alignas(YMM_ALIGNMENT) Float lanesRow[Lanes];
-        store(columns, lanesColumn);
-        store(rows, lanesRow);
+        store(atColumns, lanesColumn);
+        store(atRows, lanesRow);
         alignas(YMM_ALIGNMENT) Float cellDensities[Lanes];
         for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
         {
             cellDensities[lane] = empty ? Zero<Float>()
-                                        : densities[static_cast<ASizeT>(lanesRow[lane]) * Columns
+                                        : densities[static_cast<ASizeT>(lanesRow[lane]) * columns
                                                     + static_cast<ASizeT>(lanesColumn[lane])];
         }
         return Float8(cellDensities);
