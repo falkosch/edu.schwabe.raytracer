@@ -65,7 +65,7 @@ namespace primitives::test {
       const Float4 origin{0.0f, 0.0f, -5.0f, 0.0f};
       const Float4 direction{0.0f, 0.0f, 1.0f, 0.0f};
       const Ray ray{origin, direction};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 1), 100.0f};
       const auto t = nearestIntersection(rayCast, plane, 0);
       Assert::AreEqual(5.0f, t, 0.001f, L"distance should be 5.0", LINE_INFO());
     }

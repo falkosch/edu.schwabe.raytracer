@@ -484,6 +484,65 @@ namespace raytracer::test {
       Assert::IsTrue(nearestHits > 500 && anyHits > 500, L"enough hits to compare", LINE_INFO());
     }
 
+    TEST_METHOD(raysInSplitPlanesFindTheBoxes) {
+      // Boxes side by side in a grid, some left out: their faces lie in the split planes and in the faces of the nodes'
+      // boxes. Rays along the axes at multiples of half a box run in those planes or through the boxes' middles; both
+      // traversers find what testing every box finds.
+      for (const auto sah : {false, true}) {
+        BoxTreeFixture fix;
+        auto generator = std::mt19937{0x5eed4321u};
+        constexpr auto Cells = 6;
+        for (auto i = 0; i < Cells * Cells * Cells; ++i) {
+          if (generator() % 3 != 0) {
+            continue;
+          }
+          const auto minimum = Float4{
+              static_cast<Float>(i % Cells), static_cast<Float>(i / Cells % Cells),
+              static_cast<Float>(i / (Cells * Cells)), 1.0f
+          };
+          auto box = std::make_unique<Box>(minimum, oneW(minimum + One<Float4>()));
+          fix.nodes.push_back(box.get());
+          fix.ownedBoxes.push_back(std::move(box));
+        }
+        fix.root = sah ? BruteForceSAHKDTreeBalancer{}.build(fix.nodes) : MedianKDTreeBalancer{}.build(fix.nodes);
+        Assert::IsFalse(KDTreeRoot::isLeaf(fix.root->wideRootLink), L"inner nodes", LINE_INFO());
+
+        const NaiveKDTreeTraverser<FacetIntersection> naive{};
+        const WideKDTreeTraverser<FacetIntersection> wide{};
+        for (auto axis = 0; axis < 3; ++axis) {
+          for (auto position = 0; position < (2 * Cells + 1) * (2 * Cells + 1); ++position) {
+            for (const auto sign : {1.0f, -1.0f}) {
+              auto origin = OneW<Float4>(), direction = Zero<Float4>();
+              origin[axis] = sign > 0.0f ? -2.0f : static_cast<Float>(Cells) + 2.0f;
+              origin[(axis + 1) % 3] = 0.5f * static_cast<Float>(position % (2 * Cells + 1));
+              origin[(axis + 2) % 3] = 0.5f * static_cast<Float>(position / (2 * Cells + 1));
+              direction[axis] = sign;
+              const RayCast rayCast{Ray{origin, direction}, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+
+              FacetIntersection intersection{};
+              const auto expected =
+                  fix.nodesTraverser.findNearestIntersection(fix.nodes, rayCast, nullptr, intersection);
+              for (const KDTreeTraverser<FacetIntersection> *traverser :
+                   std::initializer_list<const KDTreeTraverser<FacetIntersection> *>{&naive, &wide}) {
+                const auto *const message = traverser == &wide ? L"wide" : L"naive";
+                Assert::AreEqual(
+                    expected,
+                    traverser->findNearestIntersection(fix.nodesTraverser, *fix.root, rayCast, nullptr, intersection),
+                    message, LINE_INFO()
+                );
+                Assert::AreEqual(
+                    expected < rayCast.maxDistance,
+                    traverser->findAnyIntersection(fix.nodesTraverser, *fix.root, rayCast, nullptr, intersection) <
+                        rayCast.maxDistance,
+                    message, LINE_INFO()
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+
     TEST_METHOD(wideTraverserStackHoldsMaxDepthTree) {
       // A tree of KDTreeRoot::MaxDepth node levels whose boxes all contain the ray, with empty leaves: every wide node
       // has all lanes hit and defers all but its first, which continues down. Both queries fill the stack up to its

@@ -29,7 +29,13 @@ All intersection functions follow the pattern:
 `surfaceArea`, `center`, `halfLengths`.
 
 `RayCast` provides culling helpers (`backfaceCulled`, `frontfaceCulled`, `notCulled`, `cullingOrientation`) and
-self-occlusion detection via `originIds` with configurable epsilon.
+self-occlusion detection via `originIds`: a ray that starts on a shape (the shape's id is the second of them) doesn't
+meet it there, by the shape and not by an epsilon. It never meets a plane again, a box or sphere only where it leaves it
+on the far side.
+
+The slab tests take each slab's near and far plane by the sign of the direction and order the operands of `min` and
+`max` so that a NaN is dropped: a ray in the plane of a box's face (0 * infinity) meets the box. Keep the order;
+`KDTreeWideNode.cpp` (raytracing) does the same per lane.
 
 Triangle intersection returns `Float4{u, v, distance}` (barycentric coordinates).
 

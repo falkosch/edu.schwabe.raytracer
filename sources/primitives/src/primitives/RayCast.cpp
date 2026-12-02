@@ -82,18 +82,6 @@ namespace primitives
     return y(rayCast.originIds) == toCheckId;
   }
 
-  bool
-  selfOcclusion(const RayCast& rayCast, const Size2::ValueType toCheckId, const Float t, const Float epsilon) noexcept
-  {
-    const auto tooNear = t < epsilon;
-    return selfOcclusion(rayCast, toCheckId) & tooNear;
-  }
-
-  bool selfOcclusion(const RayCast& rayCast, const Size2::ValueType toCheckId, const Float t) noexcept
-  {
-    return selfOcclusion(rayCast, toCheckId, t, Epsilon<Float>());
-  }
-
   bool outOfReach(const RayCast& rayCast, const Float t) noexcept
   {
     return anyTrue(outOfReach(rayCast, Float4(t)));

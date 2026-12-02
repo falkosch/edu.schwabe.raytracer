@@ -198,8 +198,12 @@ so it updates like a bounding volume hierarchy: `update(moved)` takes the moved 
 boxes the tree knows), shrinks the boxes above, puts it back whole where the tree's SAH cost grows the least (branch and
 bound, Bittner et al. 2013) and flattens the tree anew. The balancer builds the tree anew where its cost grew beyond
 `RebuildCostRatio` (1.25) of the last build's or an insertion could exceed `KDTreeRoot::MaxDepth`. Rays hit the same as
-in a new tree, up to rounding: `SceneObject` moves the origin of a ray that starts on it by a fraction of the ray's
-reach, which depends on what the ray met before, so on the leaves' order.
+in a new tree.
+
+What a ray hits doesn't depend on the order in which the objects are tested, nor on its reach. `SceneObject` starts a
+ray from its own surface at the hit's object-space vertex, unmoved, and its form leaves out where the ray starts
+(`originIds`, a mesh by the origin's facet); other objects leave out nothing, also if they share the form. Keep it so:
+an offset along the ray would depend on the reach that other hits left.
 
 Traversers (template on intersection type):
 
@@ -217,7 +221,9 @@ Traversers (template on intersection type):
 - `SceneShader` -- scene-level: background shader, ambient light (a radiance from all directions, which a diffuse
   surface reflects times its diffusion; a hit that traces diffuse rays takes what they gather instead), light
   collection, shadow computation. Shadow rays pass transmissive objects (what their specular lobe and diffusion leave,
-  and the absorption along the straight chord, no caustics). Area lights get up to `sphereLightSamples` shadow rays:
+  and the absorption along the straight chord, no caustics). A surface seen from inside its object gets no light from
+  outside (`sampleLighting`: a shadow ray starts where it leaves the object, so it wouldn't find it). Area lights get up
+  to `sphereLightSamples` shadow rays:
     - a sphere light (`LightInfo::radius`) to its visible cap (`SphereLightCap`: points of the disk the cap projects
       to, lifted onto it, and their density per solid angle), lighting by its exact form factor, also where the horizon
       cuts it (Snyder 1996), times the lit fraction of the rays, each weighed by its cosine per density (ratio

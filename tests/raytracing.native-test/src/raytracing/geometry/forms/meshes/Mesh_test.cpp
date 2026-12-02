@@ -641,8 +641,8 @@ namespace raytracer::test {
       Assert::AreEqual(1.0f, x(bounding.maximum), L"the square's reach", LINE_INFO());
 
       // from above, the top cap; from the side a little above halfway, the hull between the radii 0.5 and 1 (the
-      // square's side and the disc's corner on the x axis: x = 0.75 + 0.25 y; off the axes, so that the ray doesn't
-      // lie in a split plane of the KD-tree)
+      // square's side and the disc's corner on the x axis: x = 0.75 + 0.25 y), also along the x axis, in split planes
+      // of the KD-tree
       const auto cast = [&mesh](const Float4 &origin, const Float4 &direction, FacetIntersection &hit) {
         return mesh->findNearestIntersection(
             RayCast{Ray{origin, direction}, cullingOrientationToMask(-1), Size2(0, 0), 100.0f}, nullptr, hit
@@ -656,6 +656,9 @@ namespace raytracer::test {
       Assert::AreEqual(2.225f, cast(Float4(3.0f, 0.1f, 0.05f, 1.0f), -OneX<Float4>(), side), 1e-4f, L"the side",
                        LINE_INFO());
       Assert::IsTrue(x(side.msSurfaceNormal) > 0.9f, L"outward", LINE_INFO());
+      FacetIntersection alongAxis{};
+      Assert::AreEqual(2.25f, cast(Float4(3.0f, 0.0f, 0.0f, 1.0f), -OneX<Float4>(), alongAxis), 1e-4f, L"on the axis",
+                       LINE_INFO());
       FacetIntersection bottom{};
       Assert::AreEqual(1.0f, cast(Float4(0.1f, -2.0f, 0.1f, 1.0f), OneY<Float4>(), bottom), 1e-5f, L"the bottom",
                        LINE_INFO());

@@ -46,7 +46,7 @@ namespace primitives::test {
 
     TEST_METHOD(computesNearestIntersectionHit) {
       const Ray ray{Float4{0.0f, 0.0f, -5.0f, 0.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 1), 100.0f};
       const BoundingSphere sphere{Float4{0.0f, 0.0f, 0.0f, 0.0f}, 1.0f};
       const Float distance = nearestIntersection(rayCast, sphere, Size2::ValueType(0));
       Assert::AreEqual(4.0f, distance, L"nearest intersection should be at distance 4", LINE_INFO());

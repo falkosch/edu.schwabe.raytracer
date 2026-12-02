@@ -60,13 +60,17 @@ namespace primitives {
       return rayCast.maxDistance;
     }
 
-    // reject t.y if backface culled
+    // A ray that starts on the sphere starts at t.x or behind it, and at t.y where it leaves the sphere: where the
+    // middle between both isn't ahead.
+    const auto selfOccluded = convert<Float4::VectorBoolType>(selfOcclusion(rayCast, originId));
+    const auto leaving = coefficients + yxwz(coefficients) <= Zero<Float4>();
+
+    // reject t.y if backface culled or selfOccluded
     const auto ty = yyww(coefficients);
-    const auto selfOccludedY = convert<Float4::VectorBoolType>(selfOcclusion(rayCast, originId, x(ty)));
-    const auto tt = blendMasked(ty, Float4(rayCast.maxDistance), selfOccludedY | backfaceCulledv(rayCast));
+    const auto tt =
+        blendMasked(ty, Float4(rayCast.maxDistance), (selfOccluded & leaving) | backfaceCulledv(rayCast));
 
     // reject t.x if frontfaceCulled or overlaps or selfOccluded
-    const auto selfOccludedX = convert<Float4::VectorBoolType>(selfOcclusion(rayCast, originId, x(coefficients)));
-    return x(blendMasked(coefficients, tt, selfOccludedX | frontfaceCulledv(rayCast)));
+    return x(blendMasked(coefficients, tt, selfOccluded | frontfaceCulledv(rayCast)));
   }
 }

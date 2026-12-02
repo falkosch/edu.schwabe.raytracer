@@ -49,8 +49,6 @@ namespace primitives
     Float4::VectorBoolType cullingOrientationToMask(Int cullingOrientation) noexcept;
 
     bool selfOcclusion(const RayCast& rayCast, Size2::ValueType toCheckId) noexcept;
-    bool selfOcclusion(const RayCast& rayCast, Size2::ValueType toCheckId, Float t, Float epsilon) noexcept;
-    bool selfOcclusion(const RayCast& rayCast, Size2::ValueType toCheckId, Float t) noexcept;
 
     bool outOfReach(const RayCast& rayCast, Float t) noexcept;
     Float4::VectorBoolType outOfReach(const RayCast& rayCast, const Float4& t) noexcept;

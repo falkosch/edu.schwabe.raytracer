@@ -71,6 +71,7 @@ namespace primitives {
       return rayCast.maxDistance;
     }
 
-    return select(selfOcclusion(rayCast, originId, x(coefficients)), rayCast.maxDistance, x(coefficients));
+    // a ray that starts on the plane doesn't meet it again
+    return select(selfOcclusion(rayCast, originId), rayCast.maxDistance, x(coefficients));
   }
 }

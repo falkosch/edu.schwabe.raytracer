@@ -178,7 +178,7 @@ namespace raytracer::test {
     // average of upsampled white
     static FloorLighting floorLighting(
         std::unique_ptr<SceneObject> object, std::unique_ptr<LightInfo> light, const ASizeT samples = 16,
-        const Float roughness = 0.5f, const Float F0 = 0.0f, const ASizeT glossyRays = 0
+        const Float roughness = 0.5f, const Float F0 = 0.0f, const ASizeT glossyRays = 0, const bool fromBelow = false
     ) {
       Scene scene{};
       scene.getSceneObjects().push_back(std::move(object));
@@ -190,11 +190,12 @@ namespace raytracer::test {
       floor.vertex = Float4(0.0f, -1.0f, 0.0f, 1.0f);
       floor.surfaceNormal = Float4(0.0f, 1.0f, 0.0f, 0.0f);
       floor.smoothedNormal = floor.surfaceNormal;
-      const auto direction = normalize3(Float4(0.0f, -1.0f, 2.0f, 0.0f));
+      const auto direction = normalize3(Float4(0.0f, fromBelow ? 1.0f : -1.0f, 2.0f, 0.0f));
       floor.reflectedDirection = Float4(0.0f, -y(direction), z(direction), 0.0f);
       floor.smoothedNdotI = Float4(dot3(floor.smoothedNormal, direction));
       const Raytrace incident{
-          RayCast{Ray{Float4(0.0f, 0.0f, -2.0f, 1.0f), direction}, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f},
+          RayCast{Ray{Float4(0.0f, fromBelow ? -2.0f : 0.0f, -2.0f, 1.0f), direction},
+                  Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f},
           nullptr, 0, 1.0f, &context
       };
       PerLightShadowCache::ShadowCacheType shadowCache(1);
@@ -704,6 +705,30 @@ namespace raytracer::test {
       Assert::AreEqual(0.0f, dimRay, 1e-6f, L"a ray that dim skips it", LINE_INFO());
     }
 
+    TEST_METHOD(surfacesSeenFromInsideGetNoLightFromOutside) {
+      // the floor point of floorLighting seen from below, whose shadow rays meet nothing
+      const auto pointLight = [] {
+        auto light = std::make_unique<LightInfo>();
+        light->position = Float4(0.0f, 2.0f, 0.0f, 1.0f);
+        light->emittance = RGBS(1.0f, 1.0f, 1.0f);
+        return light;
+      };
+      const auto sphereLight = [&pointLight] {
+        auto light = pointLight();
+        light->radius = 0.5f;
+        return light;
+      };
+      for (const auto fromInside : {false, true}) {
+        const auto message = fromInside ? L"from inside" : L"from outside";
+        std::unique_ptr<LightInfo> lights[] = {pointLight(), sphereLight(), squareLight(0.5f, 2.0f)};
+        for (auto &light : lights) {
+          const auto lighting = floorLighting(nothing(), std::move(light), 16, 0.5f, 0.04f, 0, fromInside);
+          Assert::AreEqual(!fromInside, lighting.diffuse > 0.0f, message, LINE_INFO());
+          Assert::AreEqual(!fromInside, lighting.specular > 0.0f, message, LINE_INFO());
+        }
+      }
+    }
+
     TEST_METHOD(opaqueSphereCastsFullShadow) {
       Assert::AreEqual(0.0f, diffuseBelowSphere(Zero<Float4>(), RefractionIndices::Glass), 1e-6f, L"no light",
                        LINE_INFO());
@@ -976,7 +1001,7 @@ namespace raytracer::test {
         back.vertex = light->position + light->spot->axis * 1e-6f;
         back.surfaceNormal = -light->spot->axis;
         back.smoothedNormal = back.surfaceNormal;
-        const auto direction = normalize3(Float4(0.3f, 1.0f, 0.2f, 0.0f));
+        const auto direction = normalize3(Float4(0.3f, -1.0f, 0.2f, 0.0f));
         back.smoothedNdotI = Float4(dot3(back.smoothedNormal, direction));
         const Raytrace incident{
             RayCast{Ray{back.vertex - direction, direction}, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f},

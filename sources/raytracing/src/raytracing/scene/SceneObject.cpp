@@ -97,42 +97,31 @@ namespace raytracer
     return x(wsDistance);
   }
 
-  RayCast transformRayCastToObjectSpace(
-    const ASizeT objectOriginId, const RayCast& rayCast, const FacetIntersection* const originIntersection,
-    const MFloat4x4& transposeInverseModelMatrix
-  )
+  namespace
   {
-    if (originIntersection && x(rayCast.originIds) == objectOriginId)
+    // The intersection the ray starts at if it lies on the object, otherwise null
+    const FacetIntersection* originOnObject(
+      const SceneObject& object, const RayCast& rayCast, const FacetIntersection* const originIntersection
+    )
     {
-      RayCast originatedRayCast = toObjectSpace(rayCast, transposeInverseModelMatrix, originIntersection->msVertex);
-
-      // avoid self-occlusion when intersection is to be tested originated at the former intersection
-      // when a direction has not significantly moved away from the surface
-      const Float4 surfaceNormal = originIntersection->msSurfaceNormal;
-      // dot3v: the negated normal's w is -0, which a 4-component dotv could turn into a -0 result for a perpendicular
-      // ray; dot3v never returns -0
-      const Float4 orientation = dot3v(
-        originatedRayCast.ray.direction,
-        blendMasked(-surfaceNormal, surfaceNormal, backfaceCulledv(originatedRayCast))
-      );
-      // we must move the originated ray if it faces towards the intersection
-      if (isNegative(orientation))
-      {
-        // The more near the ray direction is parallel to the surface, the more add to the movement fraction.
-        const Float4 far = farPoint(originatedRayCast);
-        const Float4 movedOrigin =
-          mix(far, originatedRayCast.ray.origin,
-              multiplyAdd(SelfOcclusionEpsilon<Float4>(), orientation + Two<Float4>(), One<Float4>()));
-        originatedRayCast.ray.origin = movedOrigin;
-        // update of max distance required as we moved origin away from far point
-        originatedRayCast.maxDistance = distance3(movedOrigin, far);
-      }
-
-      return originatedRayCast;
+      return x(rayCast.originIds) == reinterpret_cast<ASizeT>(&object) ? originIntersection : nullptr;
     }
-    // Ray origin is not derived from intersection with this scene object,
-    // so no other alternative is available as transforming it into object's space
-    return toObjectSpace(rayCast, transposeInverseModelMatrix);
+
+    // A ray that starts on the object starts at its object-space vertex there. The form leaves out where the ray starts
+    // (the origin ids, a mesh by the origin's facet) instead of testing a moved origin, so that what it hits doesn't
+    // depend on its reach. Other objects don't leave out anything, also if they share the form.
+    RayCast transformRayCastToObjectSpace(
+      const RayCast& rayCast, const FacetIntersection* const ownOrigin, const MFloat4x4& transposeInverseModelMatrix
+    )
+    {
+      if (ownOrigin)
+      {
+        return toObjectSpace(rayCast, transposeInverseModelMatrix, ownOrigin->msVertex);
+      }
+      RayCast objectSpaceRayCast = toObjectSpace(rayCast, transposeInverseModelMatrix);
+      objectSpaceRayCast.originIds = Zero<Size2>();
+      return objectSpaceRayCast;
+    }
   }
 
   // Finds the nearest intersection.
@@ -144,12 +133,11 @@ namespace raytracer
   ) const
   {
     // check for intersections with the Form
-    const RayCast osr = transformRayCastToObjectSpace(
-      reinterpret_cast<ASizeT>(this), r, originIntersection, transposeInverseModelMatrix
-    );
+    const auto* const ownOrigin = originOnObject(*this, r, originIntersection);
+    const RayCast osr = transformRayCastToObjectSpace(r, ownOrigin, transposeInverseModelMatrix);
     FacetIntersection osIntersectionOut = intersectionOut;
 
-    if (outOfReach(osr, form->findNearestIntersection(osr, originIntersection, osIntersectionOut)))
+    if (outOfReach(osr, form->findNearestIntersection(osr, ownOrigin, osIntersectionOut)))
     {
       return r.maxDistance;
     }
@@ -162,12 +150,11 @@ namespace raytracer
   ) const
   {
     // check for intersections with the Form
-    const RayCast osr = transformRayCastToObjectSpace(
-      reinterpret_cast<ASizeT>(this), r, originIntersection, transposeInverseModelMatrix
-    );
+    const auto* const ownOrigin = originOnObject(*this, r, originIntersection);
+    const RayCast osr = transformRayCastToObjectSpace(r, ownOrigin, transposeInverseModelMatrix);
     FacetIntersection osIntersectionOut = intersectionOut;
 
-    if (outOfReach(osr, form->findAnyIntersection(osr, originIntersection, osIntersectionOut)))
+    if (outOfReach(osr, form->findAnyIntersection(osr, ownOrigin, osIntersectionOut)))
     {
       return r.maxDistance;
     }

@@ -18,6 +18,7 @@ set(SOURCES
         src/raytracing/geometry/partitioning/Traverser_test.cpp
         src/raytracing/geometry/partitioning/sort_by_value_test.cpp
         src/raytracing/scene/Camera_test.cpp
+        src/raytracing/scene/SceneObject_test.cpp
         src/raytracing/AdaptiveRounds_test.cpp
         src/raytracing/ImageTiles_test.cpp
         src/raytracing/RenderProgress_test.cpp

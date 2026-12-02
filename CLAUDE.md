@@ -234,10 +234,10 @@ Normal logs right after start (the `Pass` lines only with `--pass-load`):
 [1.020] - INFO Raytracer : Pass trace: 0.9688s, 25.5 cores busy (24.688s CPU)
 [1.023] - INFO Raytracer : Duration: 1.004019s
 [1.023] - INFO UI : primaryRays 262144/0
-[1.023] - INFO UI : secondaryRays 4385664/453883
-[1.023] - INFO UI : shadowRays 12157411/11071174
-[1.023] - INFO UI : objectShadowRays 10908506/9441543
-[1.023] - INFO UI : kdTree nodesVisited=43111898 rootOverlapMisses=14233909
+[1.023] - INFO UI : secondaryRays 4385942/453853
+[1.023] - INFO UI : shadowRays 11921190/10905627
+[1.023] - INFO UI : objectShadowRays 10653136/9211799
+[1.023] - INFO UI : kdTree nodesVisited=41362491 rootOverlapMisses=14233721
 [1.025] - INFO UI : Saving ray-traced image ...
 [1.045] - INFO UI : ray-traced.png saved: 1
 ```

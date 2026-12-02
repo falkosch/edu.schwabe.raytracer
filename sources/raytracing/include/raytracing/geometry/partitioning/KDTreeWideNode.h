@@ -30,7 +30,8 @@ namespace raytracer
         static constexpr ASizeT Width = KDTreeWideLanes::SIZE;
         static constexpr ASizeT Levels = std::bit_width(Width) - 1;
 
-        KDTreeWideLanes minimumX, minimumY, minimumZ, maximumX, maximumY, maximumZ;
+        // the boxes' planes in pairs across x, y and z: minimum x, maximum x, minimum y, ...
+        std::array<KDTreeWideLanes, 6> planes;
         std::array<KDTreeLink, Width> links;
         // bit i set for each used lane
         std::uint32_t lanes;

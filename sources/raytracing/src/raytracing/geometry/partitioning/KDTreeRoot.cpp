@@ -90,16 +90,15 @@ namespace raytracer
 
             // root.wideNodes may have grown in the meantime
             auto& node = root.wideNodes[index];
-            node.minimumX = node.minimumY = node.minimumZ = node.maximumX = node.maximumY = node.maximumZ =
-                Zero<KDTreeWideLanes>();
+            node.planes.fill(Zero<KDTreeWideLanes>());
             for (auto lane = Zero<ASizeT>(); lane < count; ++lane)
             {
-                node.minimumX[lane] = x(boxes[lane].minimum);
-                node.minimumY[lane] = y(boxes[lane].minimum);
-                node.minimumZ[lane] = z(boxes[lane].minimum);
-                node.maximumX[lane] = x(boxes[lane].maximum);
-                node.maximumY[lane] = y(boxes[lane].maximum);
-                node.maximumZ[lane] = z(boxes[lane].maximum);
+                node.planes[0][lane] = x(boxes[lane].minimum);
+                node.planes[1][lane] = x(boxes[lane].maximum);
+                node.planes[2][lane] = y(boxes[lane].minimum);
+                node.planes[3][lane] = y(boxes[lane].maximum);
+                node.planes[4][lane] = z(boxes[lane].minimum);
+                node.planes[5][lane] = z(boxes[lane].maximum);
             }
             node.links = links;
             node.lanes = (One<std::uint32_t>() << count) - One<std::uint32_t>();

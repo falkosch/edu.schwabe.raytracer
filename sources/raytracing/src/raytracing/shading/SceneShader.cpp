@@ -706,6 +706,12 @@ namespace raytracer
                                       ? One<spectral::SpectralVector>() - fresnel.averageAlbedo(roughness)
                                       : One<spectral::SpectralVector>();
         auto lighting = LightShading(spectralContext.ambient * ambientShare);
+        // Seen from inside its object, a surface gets no light from outside: the object is in its way, and no shadow
+        // ray would find that (it starts where it leaves the object).
+        if (dot3(intersection.surfaceNormal, incidentRay.rayCast.ray.direction) > Zero<Float>())
+        {
+            return lighting;
+        }
         const auto picking = pickStride > Zero<Float>();
         // the plain point lights' incidence and the terms of their highlights 8 lights at a time in SIMD lanes; their
         // shadow rays one by one

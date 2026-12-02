@@ -14,20 +14,16 @@ namespace raytracer
     ) noexcept
     {
         // computeBoxIntersectionCoefficients in AxisAlignedBoundingBox.cpp, lane-wise
-        const auto minimumX = (node.minimumX - ray.originX) * ray.reciprocalX;
-        const auto maximumX = (node.maximumX - ray.originX) * ray.reciprocalX;
-        const auto minimumY = (node.minimumY - ray.originY) * ray.reciprocalY;
-        const auto maximumY = (node.maximumY - ray.originY) * ray.reciprocalY;
-        const auto minimumZ = (node.minimumZ - ray.originZ) * ray.reciprocalZ;
-        const auto maximumZ = (node.maximumZ - ray.originZ) * ray.reciprocalZ;
-        const auto nearX = min(minimumX, maximumX);
-        const auto farX = max(minimumX, maximumX);
-        const auto nearY = min(minimumY, maximumY);
-        const auto farY = max(minimumY, maximumY);
-        const auto nearZ = min(minimumZ, maximumZ);
-        const auto farZ = max(minimumZ, maximumZ);
-        const auto nearDistances = max(nearZ, max(nearX, nearY));
-        const auto farDistances = min(farZ, min(farX, farY));
+        const auto& planes = node.planes;
+        const auto nearX = (planes[ray.entryX] - ray.originX) * ray.reciprocalX;
+        const auto farX = (planes[ray.entryX ^ One<ASizeT>()] - ray.originX) * ray.reciprocalX;
+        const auto nearY = (planes[ray.entryY] - ray.originY) * ray.reciprocalY;
+        const auto farY = (planes[ray.entryY ^ One<ASizeT>()] - ray.originY) * ray.reciprocalY;
+        const auto nearZ = (planes[ray.entryZ] - ray.originZ) * ray.reciprocalZ;
+        const auto farZ = (planes[ray.entryZ ^ One<ASizeT>()] - ray.originZ) * ray.reciprocalZ;
+        // a NaN where the ray runs in a plane: max and min take their second operand instead, the slab doesn't limit it
+        const auto nearDistances = max(nearZ, max(nearY, max(nearX, NegativeInfinity<KDTreeWideLanes>())));
+        const auto farDistances = min(farZ, min(farY, min(farX, Infinity<KDTreeWideLanes>())));
         entryDistancesOut = nearDistances;
 
         // overlaps(rayCast, a, b)

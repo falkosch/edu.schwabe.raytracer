@@ -125,6 +125,22 @@ namespace primitives
         return allFalse3(minimumAIsBeforeMaximumB | minimumBIsBeforeMaximumA);
     }
 
+    // The distances per axis where the ray crosses the plane by which it enters the box's slab, and the one by which it
+    // leaves it, told by the direction's sign. Along a slab (a direction of 0) they are infinite, with the sign that
+    // tells whether the ray runs inside of it; in one of its planes, 0 * infinity is a NaN, which max and min replace
+    // by their second operand: the plane belongs to the box, the slab doesn't limit the ray.
+    inline Float4 slabEntries(const Ray& ray, const AxisAlignedBoundingBox& box) noexcept
+    {
+        const auto planes = blendMasked(box.minimum, box.maximum, ray.reciprocalDirection);
+        return max((planes - ray.origin) * ray.reciprocalDirection, NegativeInfinity<Float4>());
+    }
+
+    inline Float4 slabExits(const Ray& ray, const AxisAlignedBoundingBox& box) noexcept
+    {
+        const auto planes = blendMasked(box.maximum, box.minimum, ray.reciprocalDirection);
+        return min((planes - ray.origin) * ray.reciprocalDirection, Infinity<Float4>());
+    }
+
     /**
      * @see Based on: "A Cross-Platform Framework for Interactive Ray Tracing", Geimer and Müller.
      * @param ray ray
@@ -136,15 +152,10 @@ namespace primitives
         const Ray& ray, const AxisAlignedBoundingBox& a, const AxisAlignedBoundingBox& b
     ) noexcept
     {
-        auto pMinA = (a.minimum - ray.origin) * ray.reciprocalDirection;
-        auto pMaxA = (a.maximum - ray.origin) * ray.reciprocalDirection;
-        auto pMinB = (b.minimum - ray.origin) * ray.reciprocalDirection;
-        auto pMaxB = (b.maximum - ray.origin) * ray.reciprocalDirection;
-
-        auto vMinA = min(pMinA, pMaxA);
-        auto vMaxA = max(pMinA, pMaxA);
-        auto vMinB = min(pMinB, pMaxB);
-        auto vMaxB = max(pMinB, pMaxB);
+        auto vMinA = slabEntries(ray, a);
+        auto vMaxA = slabExits(ray, a);
+        auto vMinB = slabEntries(ray, b);
+        auto vMaxB = slabExits(ray, b);
 
         auto hA = xy_xy(vMinA, vMaxA);
         auto hB = xy_xy(vMinB, vMaxB);
@@ -187,10 +198,8 @@ namespace primitives
     inline Float4 computeBoxIntersectionCoefficients(const Ray& ray, const AxisAlignedBoundingBox& box) noexcept
     {
         // based on: "A Cross-Platform Framework for Interactive Ray Tracing", Geimer and Müller.
-        const auto pMin = (box.minimum - ray.origin) * ray.reciprocalDirection;
-        const auto pMax = (box.maximum - ray.origin) * ray.reciprocalDirection;
-        const auto vMin = min(pMin, pMax);
-        const auto vMax = max(pMin, pMax);
+        const auto vMin = slabEntries(ray, box);
+        const auto vMax = slabExits(ray, box);
         const auto vXYx2 = xy_xy(vMin, vMax);
         const auto vXZx2 = xz_xz(vMin, vMax);
         const auto hMinXXYZx2 = min(vXYx2, vXZx2);
@@ -238,11 +247,16 @@ namespace primitives
             return rayCast.maxDistance;
         }
 
-        // reject c.y if backface culled
-        const auto tt = blendMasked(yyww(c), Float4(rayCast.maxDistance), backfaceCulledv(rayCast));
+        // A ray that starts on the box starts at c.x or behind it, and at c.y where it leaves the box: where the middle
+        // between both isn't ahead.
+        const auto selfOccluded = convert<Float4::VectorBoolType>(selfOcclusion(rayCast, originId));
+        const auto leaving = c + yxwz(c) <= Zero<Float4>();
+
+        // reject c.y if backface culled or selfOccluded
+        const auto tt =
+            blendMasked(yyww(c), Float4(rayCast.maxDistance), (selfOccluded & leaving) | backfaceCulledv(rayCast));
 
         // reject c.x if c.x < 0 or selfOccluded or frontfaceCulled
-        const auto selfOccluded = convert<Float4::VectorBoolType>(selfOcclusion(rayCast, originId));
         return x(blendMasked(c, tt, zwzw(check) | selfOccluded | frontfaceCulledv(rayCast)));
     }
 }
