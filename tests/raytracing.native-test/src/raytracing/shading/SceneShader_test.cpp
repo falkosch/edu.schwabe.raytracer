@@ -3,6 +3,7 @@
 #include <raytracing/common/RefractionIndices.h>
 #include <raytracing/common/StatisticsCookie.h>
 #include <raytracing/geometry/forms/Box.h>
+#include <raytracing/geometry/forms/Disc.h>
 #include <raytracing/geometry/forms/Sphere.h>
 #include <raytracing/scene/Resources.h>
 #include <raytracing/scene/Scene.h>
@@ -979,6 +980,27 @@ namespace raytracer::test {
                          L"inside the hull", LINE_INFO());
         Assert::AreEqual(0.0f, floorLighting(sphereOccluder(0.25f), spotLight(2.0f, emitterRadius)).diffuse, 0.0f,
                          L"below the shutter", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(spotLightsShineThroughTheirOwnOpening) {
+      // the opening's glowing disc lies where the shadow rays end: wherever the floor point lies in the cone (2.1 wide
+      // there), it doesn't shadow it
+      for (const auto emitterRadius : {0.2f, 0.0f}) {
+        for (auto step = 0; step < 256; ++step) {
+          const auto position =
+              Float4(static_cast<Float>(step) / 150.0f, 2.0f, static_cast<Float>(step % 16) / 15.0f, 1.0f);
+          const auto light = [&] {
+            auto spot = spotLight(2.0f, emitterRadius);
+            spot->position = position;
+            return spot;
+          };
+          auto opening = occluder(std::make_unique<Disc>(), Float3(0.3f, 0.3f, 0.3f), convert<Float3>(position));
+          const auto lit = floorLighting(nothing(), light()).diffuse;
+          Assert::IsTrue(lit > 0.0f, L"inside the cone", LINE_INFO());
+          Assert::AreEqual(lit, floorLighting(std::move(opening), light()).diffuse, 1e-6f * lit,
+                           L"through its opening", LINE_INFO());
+        }
       }
     }
 

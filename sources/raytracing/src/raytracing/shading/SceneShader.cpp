@@ -1070,7 +1070,9 @@ namespace raytracer
         const auto litAreaFraction = One<spectral::SpectralVector>();
 #else
         shadowRay.ray.setDirection(incidence.direction);
-        shadowRay.maxDistance = x(incidence.shadowDistance);
+        // a spot's ray ends just before the shutter, where its own glowing opening lies
+        const auto shadowDistance = x(incidence.shadowDistance);
+        shadowRay.maxDistance = light.isSpot() ? shadowDistance - shadowDistance * 1e-3f : shadowDistance;
         auto litAreaFraction = Zero<spectral::SpectralVector>();
         if (directional && light.angularRadius > Zero<Float>() && coneSamples > Zero<ASizeT>())
         {
