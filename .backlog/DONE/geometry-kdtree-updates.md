@@ -175,11 +175,11 @@ Meshes, seconds) by the leaf size of scene-level trees only:
 - The images: Lighting is byte-identical, Cornell box differs in 252 pixels by at most 2 of 255, Showcase in 146 pixels,
   18 of them by more than 2 (around the glass dragon). The cause is the order in which a ray meets the objects:
   `SceneObject` moves the origin of a ray that starts on it by a fraction of the ray's reach, which a hit on another
-  object shortens (`geometry-self-occlusion-reach.md`).
+  object shortens (fixed since: `DONE/geometry-self-occlusion-reach.md`).
 - Checked against testing all objects without a tree (Cornell box, Lighting, Showcase, Meshes; 14.5 M nearest and 41.7 M
   any-hit queries of the fast previews): apart from the object a ray starts on, every nearest hit is the same with
   leaves of 2 and of 16 objects. Of the any-hit queries, one axis-aligned ray in Meshes misses with leaves of 2
-  (`geometry-kdtree-axis-aligned-rays.md`).
+  (fixed since: `DONE/geometry-kdtree-axis-aligned-rays.md`).
 - `nodesVisited` grows (Cornell box 26 to 43 M, its root was a single leaf); the new baseline is in `CLAUDE.md`.
 
 ### 3. Static and moving objects apart, 5. a refittable hierarchy (not needed)

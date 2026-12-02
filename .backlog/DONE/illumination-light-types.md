@@ -173,7 +173,7 @@ Phases 1 and 2 (shading; scene model, files and UI) are done: `DONE/illumination
 - Checks (2026-12-02): Cornell box, Lighting and Showcase byte-identical, their counters equal, CPU time the same (24.5,
   8.9 and 23.3 s; before 25.5, 9.2 and 23.7 s).
 - Found while testing: an axis-aligned ray lying in a KD-tree's split plane misses a mesh it hits without the tree
-  (`.backlog/geometry-kdtree-axis-aligned-rays.md`).
+  (fixed since: `DONE/geometry-kdtree-axis-aligned-rays.md`).
 - The spots' geometry from phases 1 and 2 follows the vectorization rules added to `CLAUDE.md` with this work
   (`SpotLightPatch`'s corners, clipping, arcs, triangles and nearest edge point in `Float8` lanes, the transmission and
   the point emitter's cone in the spot's frame, the compilation, the explorer's angles and the overlay's outlines):

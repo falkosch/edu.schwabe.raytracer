@@ -35,7 +35,7 @@ candidates' tests 20; the latency of the square root, the division and the lane 
   (capsule).
 - `findNearestIntersection` and `findAnyIntersection` honour the `RayCast` as `BoundingSphere::nearestIntersection`
   does: back- and front-face culling (refracted rays inside a transmissive object see only back faces),
-  self-occlusion per root (`selfOcclusion(rayCast, originId, t)`), `maxDistance` (`outOfReach`). The object-space
+  self-occlusion per root (`selfOcclusion(rayCast, originId)`), `maxDistance` (`outOfReach`). The object-space
   direction is not normalized (`SceneObject::findNearestIntersection` keeps t): the tests must not assume |d| = 1.
 - `FacetIntersection`: outward unit normals (`msSurfaceNormal`, `smoothedNormal`), `texCoords` from a mapping per
   form (cylindrical for the side of cylinders, cones and capsules, planar or polar on the caps, toroidal for the
