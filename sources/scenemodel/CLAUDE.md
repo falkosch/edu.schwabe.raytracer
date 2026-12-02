@@ -27,7 +27,9 @@ stop compiling when a member is added, and each has a test that changes every me
   directional one everywhere, a box, disc or tube light emits a point light's light spread over its glowing area, a
   spot's bare emitter lights a white surface on its axis like a point light (its hull and shutter only take light
   away). Resizing keeps the light. A disc light has a radius, a rotation (its front the rotated +y) and may glow from
-  both sides; a tube light a radius, a length along the rotated y and a rotation (`compileShape`).
+  both sides; a tube light a radius, a length along the rotated y and a rotation (`compileShape`). A photometric light
+  aims and rolls as a spot does and names its profile (`data/ies/<profile>.ies`, which `SceneCompiler` loads); its
+  brightest direction lights as a point light of its brightness.
   A spot light has a target (it stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter
   (`SpotOutlineModel`: a disc's radius or a rectangle's size, `SpotOutlineShape`), the length between them, a lens's
   focus (optional), barn doors (`SpotBarnDoorsModel`, optional: the opening's size and distance), the shutter's tilt

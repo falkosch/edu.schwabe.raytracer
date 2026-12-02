@@ -497,6 +497,31 @@ namespace scenemodel::test
             Assert::IsTrue(lights.at(1)->spot->gobo == nullptr, L"none where it doesn't load", LINE_INFO());
         }
 
+        TEST_METHOD(photometricProfilesComeFromTheDataDirectory)
+        {
+            const auto previous = std::filesystem::current_path();
+            std::filesystem::current_path(std::filesystem::path{SCENES_DIRECTORY}.parent_path());
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            LightModel photometric;
+            photometric.name = "downlight";
+            photometric.type = LightType::Photometric;
+            photometric.profile = "downlight";
+            model.lights.push_back(photometric);
+            photometric.name = "missing";
+            photometric.profile = "no such profile";
+            model.lights.push_back(photometric);
+            compiler.apply(model);
+            std::filesystem::current_path(previous);
+            const auto& lights = scene.getLights();
+            Assert::IsTrue(lights.at(0)->photometric->profile != nullptr, L"the downlight", LINE_INFO());
+            Assert::AreEqual(ASizeT{73}, lights.at(0)->photometric->profile->vertical().size(), L"its angles",
+                             LINE_INFO());
+            Assert::IsTrue(lights.at(1)->photometric->profile == nullptr, L"none where it doesn't read", LINE_INFO());
+        }
+
         TEST_METHOD(discAndTubeLightsGlowFromTheirShapes)
         {
             auto scene = makeScene();

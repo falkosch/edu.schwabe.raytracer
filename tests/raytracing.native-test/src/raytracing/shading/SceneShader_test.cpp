@@ -7,6 +7,7 @@
 #include <raytracing/scene/Resources.h>
 #include <raytracing/scene/Scene.h>
 #include <raytracing/shading/BoxLightFaces.h>
+#include <raytracing/shading/PhotometricProfile.h>
 #include <raytracing/shading/Raytrace.h>
 #include <raytracing/shading/SceneShaderContainment.h>
 #include <raytracing/shading/SphereLightCap.h>
@@ -530,6 +531,35 @@ namespace raytracer::test {
     }
 
   public:
+    TEST_METHOD(photometricLightsLightAsPointLightsByTheirProfile) {
+      // a profile whose intensity falls from 1 at the nadir to 0.5 at 90 degrees, rotationally symmetric; the light 2
+      // above the floor point, aimed down, then turned 45 degrees
+      const auto profile = std::make_shared<const PhotometricProfile>(*PhotometricProfile::parse(
+          "TILT=NONE\n1 1000 1 3 1 1 2 0 0 0\n1 1 100\n0 45 90\n0\n10 7.5 5\n"
+      ));
+      const auto light = [&profile](const Float4 &aim) {
+        auto photometric = std::make_unique<LightInfo>();
+        photometric->position = Float4(0.0f, 1.0f, 0.0f, 1.0f);
+        photometric->emittance = RGBS(1.0f, 1.0f, 1.0f);
+        PhotometricLightGeometry geometry{};
+        geometry.profile = profile;
+        geometry.axis = aim;
+        geometry.tangentU = normalize3(cross3(OneZ<Float4>(), aim));
+        geometry.tangentV = cross3(aim, geometry.tangentU);
+        photometric->photometric = geometry;
+        return photometric;
+      };
+      auto point = std::make_unique<LightInfo>();
+      point->position = Float4(0.0f, 1.0f, 0.0f, 1.0f);
+      point->emittance = RGBS(1.0f, 1.0f, 1.0f);
+      const auto pointLit = floorLighting(nothing(), std::move(point)).diffuse;
+      Assert::AreEqual(pointLit, floorLighting(nothing(), light(-OneY<Float4>())).diffuse, 1e-4f * pointLit,
+                       L"its peak at the floor point", LINE_INFO());
+      Assert::AreEqual(0.75f * pointLit,
+                       floorLighting(nothing(), light(normalize3(Float4(1.0f, -1.0f, 0.0f, 0.0f)))).diffuse,
+                       1e-4f * pointLit, L"45 degrees off its nadir", LINE_INFO());
+    }
+
     TEST_METHOD(discAndTubeLightsLightByTheirOutlines) {
       // unshadowed, every shadow ray reaches the shape: the exact irradiance of its outline (ShapeLightGeometry_test
       // checks it), with and without samples; a sphere in between shadows them

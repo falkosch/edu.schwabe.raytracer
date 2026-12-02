@@ -39,6 +39,23 @@ namespace scenemodel
             return shape == SpotOutlineShape::Disc ? raytracer::SpotShape::Disc : raytracer::SpotShape::Rectangle;
         }
 
+        // An aimed light's frame: its axis towards the target (down without one), u level with the horizon (-x for an
+        // axis straight up or down), v = axis x u, both rolled about the axis
+        void aimedFrame(const LightModel& light, Float4& axis, Float4& tangentU, Float4& tangentV)
+        {
+            const auto toTarget = convert<Float4>(light.target - light.position, Zero<Float>());
+            const auto targetLengths = length3v(toTarget);
+            axis = select(x(targetLengths) > Zero<Float>(), toTarget / targetLengths, -OneY<Float4>());
+            const auto level = cross3(OneY<Float4>(), axis);
+            const auto levelLengths = length3v(level);
+            const auto u = select(x(levelLengths) > Float{1e-6f}, level / levelLengths, -OneX<Float4>());
+            const auto v = cross3(axis, u);
+            Float4 sines, cosines;
+            sincos(Float4(light.roll * Pi<Float>() / Float{180.f}), sines, cosines);
+            tangentU = multiplyAdd(u, cosines, v * sines);
+            tangentV = v * cosines - u * sines;
+        }
+
         // The nearest a lens may focus
         constexpr Float MinFocus = 1e-3f;
 
@@ -182,19 +199,7 @@ namespace scenemodel
     raytracer::SpotLightGeometry compileSpot(const LightModel& light)
     {
         raytracer::SpotLightGeometry spot;
-        // towards the target, down without one; u level with the horizon, -x for an axis straight up or down
-        const auto toTarget = convert<Float4>(light.target - light.position, Zero<Float>());
-        const auto targetLengths = length3v(toTarget);
-        spot.axis = select(x(targetLengths) > Zero<Float>(), toTarget / targetLengths, -OneY<Float4>());
-        const auto level = cross3(OneY<Float4>(), spot.axis);
-        const auto levelLengths = length3v(level);
-        const auto u = select(x(levelLengths) > Float{1e-6f}, level / levelLengths, -OneX<Float4>());
-        const auto v = cross3(spot.axis, u);
-        // rolled about the axis
-        Float4 sines, cosines;
-        sincos(Float4(radians(light.roll)), sines, cosines);
-        spot.tangentU = multiplyAdd(u, cosines, v * sines);
-        spot.tangentV = v * cosines - u * sines;
+        aimedFrame(light, spot.axis, spot.tangentU, spot.tangentV);
         spot.emitterShape = spotShape(light.spot.emitter.shape);
         spot.emitterHalfSize = halfSize(light.spot.emitter);
         spot.shutterShape = spotShape(light.spot.shutter.shape);
@@ -381,6 +386,15 @@ namespace scenemodel
             info.position = position(light.position);
             info.shape = compileShape(light);
             break;
+        case LightType::Photometric:
+            {
+                // its profile comes from the scene's resources
+                info.position = position(light.position);
+                raytracer::PhotometricLightGeometry photometric;
+                aimedFrame(light, photometric.axis, photometric.tangentU, photometric.tangentV);
+                info.photometric = photometric;
+                break;
+            }
         case LightType::Directional:
             {
                 info.direction = anyTrue3(light.direction != Zero<Float3>())

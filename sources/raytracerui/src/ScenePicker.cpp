@@ -29,14 +29,17 @@ namespace raytracerui
 
         if (picksLights)
         {
-            // the boxes of point lights and of directional lights' anchors, the nearest one under the cursor
+            // the boxes of point and photometric lights and of directional lights' anchors, the nearest one under the
+            // cursor
             auto nearest = std::numeric_limits<Float>::max();
             auto picked = SceneSelection{};
             for (auto index = Zero<ASizeT>(); index < model.lights.size(); ++index)
             {
                 const auto& light = model.lights[index];
                 const auto anchored = light.type == scenemodel::LightType::Directional && light.anchor;
-                if (light.type != scenemodel::LightType::Point && !anchored)
+                const auto pointLike =
+                    light.type == scenemodel::LightType::Point || light.type == scenemodel::LightType::Photometric;
+                if (!pointLike && !anchored)
                 {
                     continue;
                 }

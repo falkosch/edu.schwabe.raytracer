@@ -100,7 +100,8 @@ the specular lobe above it, Beer-Lambert absorption, point, sphere and box light
 exact form factor; their highlights on rough surfaces by multiple importance sampling of shadow and glossy rays),
 spot lights (an emitter behind a shutter in a black hull, the beam's soft edge from their sizes, a honeycomb, a lens,
 barn doors, a tilted shutter, a colour gel, a gobo, a mirrored hull; their opening glowing by the direction, their
-housing optional), disc and tube lights (by their outlines' exact form factor, soft shadows),
+housing optional), disc and tube lights (by their outlines' exact form factor, soft shadows), photometric lights (a
+point's intensity by the direction from an IES profile),
 shadows through transmissive objects, one bounce of diffuse interreflection (cosine-weighted rays in place of the
 ambient light, or interpolated from an irradiance cache), many-light sampling at the hits of diffuse rays, adaptive
 sampling of noisy pixels, an edge-avoiding a-trous denoiser guided by normals, depths and albedos. View transform:
@@ -134,8 +135,8 @@ See `sources/scenemodel/CLAUDE.md`.
 
 Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; `--scene=<file>.json` opens a scene
 file): CornellBox (default), Procedural, and the test scenes Forms, Lighting, Shading, Materials & Noise, Meshes, the
-Showcase, Spots, Spot Optics, Spot Reflectors and Light Shapes; all but Procedural and Meshes (built in code) are scene
-files in `data/scenes`. Opening a scene
+Showcase, Spots, Spot Optics, Spot Reflectors, Light Shapes and Photometric; all but Procedural and Meshes (built in
+code) are scene files in `data/scenes`. Opening a scene
 moves the view to its camera, R resets it there.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;
 `--full-render`, `--exposure=<stops>` and `--max-trace-depth=<n>` are listed in `sources/raytracerui/CLAUDE.md`.
@@ -306,7 +307,8 @@ an output format) don't need it. A backlog item may ask for more (e.g. `.backlog
 ## Data
 
 Mesh and texture data must be unpacked from `data/data.zip` into the `data/` folder before running. The spot lights'
-gobos (`data/gobos/*.ppm`, small generated images) are in the repository. The UI executable
+gobos (`data/gobos/*.ppm`, small generated images) and the photometric lights' profiles (`data/ies/*.ies`, generated)
+are in the repository. The UI executable
 must be run from or with access to the `data/` directory.
 
 ## Naming Conventions

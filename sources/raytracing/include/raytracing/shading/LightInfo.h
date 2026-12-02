@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EmitterKind.h"
+#include "PhotometricLightGeometry.h"
 #include "ShapeLightGeometry.h"
 #include "SpotLightGeometry.h"
 
@@ -61,6 +62,10 @@ namespace raytracer
         // (SpotLightPatch, soft shadows by up to sphereLightSamples shadow rays); its emitter object is the shape.
         std::optional<ShapeLightGeometry> shape;
 
+        // Empty for the other lights. Otherwise a photometric light: a point light at the position whose emittance is
+        // its intensity in its brightest direction, sent by its measured profile in the others
+        std::optional<PhotometricLightGeometry> photometric;
+
         EmitterKind kind;
         Float temperatureKelvin; // used when kind == Blackbody
         Float intensity; // raw multiplier on the SPD (pre-normalized by factories)
@@ -86,6 +91,9 @@ namespace raytracer
 
         // A disc or tube light (shape)
         bool isShape() const noexcept;
+
+        // A photometric light (photometric)
+        bool isPhotometric() const noexcept;
 
         // `brightness` is calibrated against the same Y convention as spectrumToXYZ:
         // brightness=X produces a spectrum whose Y component is X, equivalent in

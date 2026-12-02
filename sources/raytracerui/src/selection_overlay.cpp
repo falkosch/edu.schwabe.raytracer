@@ -232,7 +232,8 @@ namespace raytracerui
             }
         }
 
-        // The beam of the light: a spot light's cone, a directional light's direction at its anchor
+        // The beam of the light: a spot light's cone, a photometric light's aim (to its target), a directional light's
+        // direction at its anchor
         void drawLightBeam(
             ImDrawList& drawList, const SceneSession& session, const SceneSelection& item,
             const ScreenProjection& projection, const ImU32 color
@@ -251,6 +252,11 @@ namespace raytracerui
             else if (light.type == scenemodel::LightType::Directional && light.anchor)
             {
                 drawDirection(drawList, light, projection, color);
+            }
+            else if (light.type == scenemodel::LightType::Photometric)
+            {
+                drawLine(drawList, convert<Float4>(light.position, One<Float>()), convert<Float4>(light.target, One<Float>()),
+                         projection, color, FaintThickness);
             }
         }
     }

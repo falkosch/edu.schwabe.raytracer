@@ -215,6 +215,8 @@ namespace scenemodel::test
                      R"({"lights": [{"type": "disc", "radius": 0}]})",
                      R"({"lights": [{"type": "tube", "twoSided": true}]})",
                      R"({"lights": [{"type": "tube", "length": -1}]})",
+                     R"({"lights": [{"type": "photometric", "profile": 3}]})",
+                     R"({"lights": [{"type": "photometric", "radius": 1}]})",
                      R"({"lights": [{"type": "point", "anchor": [0, 1, 0]}]})",
                      R"({"lights": [{"type": "directional", "anchor": [0, 1]}]})",
                      R"({"objects": [{"name": "x"}]})",

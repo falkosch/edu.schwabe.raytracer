@@ -741,6 +741,17 @@ namespace scenemodel
     LightInfo SceneCompiler::compiledLight(const LightModel& light) const
     {
         auto info = compileLight(light);
+        if (info.photometric)
+        {
+            info.photometric->profile = resources->getProfile(light.profile);
+            if (!info.photometric->profile)
+            {
+                Log.error([profile = light.profile]
+                {
+                    return "Photometric light: profile '" + profile + "' not found in data/ies";
+                });
+            }
+        }
         if (info.spot && light.spot.gobo)
         {
             info.spot->gobo = resources->getGobo(light.spot.gobo->texture);

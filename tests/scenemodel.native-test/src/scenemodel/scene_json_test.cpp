@@ -109,6 +109,14 @@ namespace scenemodel::test
             tube.radius = 0.02f;
             tube.length = 1.2f;
             scene.lights.push_back(tube);
+            LightModel photometric;
+            photometric.name = "photometric";
+            photometric.type = LightType::Photometric;
+            photometric.position = Float3(0.f, 2.f, 1.f);
+            photometric.target = Float3(0.f, 0.f, -1.f);
+            photometric.roll = 30.f;
+            photometric.profile = "batwing";
+            scene.lights.push_back(photometric);
             scene.lights.push_back(profile);
             LightModel honeycomb;
             honeycomb.type = LightType::Spot;

@@ -1,0 +1,60 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Photometric",
+  "description": "Photometric lights from IES profiles aimed at the wall: a narrow downlight with a sphere's hard shadow in its pool, a batwing's ring of light around a dim centre and a wall washer's lopsided wash",
+  "background": {"color": {"linear-srgb": [0, 0, 0]}},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
+  "lights": [
+    {
+      "name": "downlight",
+      "description": "A narrow downlight aimed at the wall: a soft round pool, the sphere's shadow in it",
+      "type": "photometric",
+      "position": [-1.0, 0.6, 0.3],
+      "target": [-1.0, 0.0, -1.5],
+      "profile": "downlight",
+      "color": {"blackbody": 3000},
+      "brightness": 2.5
+    },
+    {
+      "name": "batwing",
+      "description": "Its peak 40 to 64 degrees off the axis: a ring on the wall around a dim centre, wider across",
+      "type": "photometric",
+      "position": [0.0, 0.6, 0.3],
+      "target": [0.0, 0.0, -1.5],
+      "profile": "batwing",
+      "color": {"illuminant": "D65"},
+      "brightness": 1.5
+    },
+    {
+      "name": "wall washer",
+      "description": "Aimed at the wall, thrown towards one side (its plane C = 0 turned up by the roll): a lopsided wash",
+      "type": "photometric",
+      "position": [1.0, 0.6, 0.3],
+      "target": [1.0, 0.0, -1.5],
+      "roll": 90,
+      "profile": "wallwasher",
+      "color": {"blackbody": 4000},
+      "brightness": 2.5
+    }
+  ],
+  "objects": [
+    {
+      "name": "floor",
+      "form": "plane",
+      "placement": {"rotation": [-90, 0, 0], "translation": [0, -1, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "back wall",
+      "form": "plane",
+      "placement": {"translation": [0, 0, -1.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "white sphere",
+      "form": "sphere",
+      "placement": {"scale": 0.15, "translation": [-1.0, 0.25, -0.7]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    }
+  ]
+}

@@ -41,6 +41,7 @@ namespace raytracerui
         switch (light.type)
         {
         case scenemodel::LightType::Point:
+        case scenemodel::LightType::Photometric:
             return standIn(light.position);
         case scenemodel::LightType::Directional:
             return light.anchor ? standIn(*light.anchor) : std::nullopt;

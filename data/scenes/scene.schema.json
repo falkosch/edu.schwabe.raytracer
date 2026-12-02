@@ -170,7 +170,7 @@
       "properties": {
         "name": {"type": "string"},
         "description": {"type": "string"},
-        "type": {"enum": ["point", "sphere", "box", "directional", "spot", "disc", "tube"]},
+        "type": {"enum": ["point", "sphere", "box", "directional", "spot", "disc", "tube", "photometric"]},
         "color": {"$ref": "#/$defs/color"},
         "brightness": {"type": "number", "minimum": 0, "default": 1}
       },
@@ -224,6 +224,18 @@
               "$ref": "#/$defs/vector3",
               "description": "Where it shows in the scene: the overlay draws its box and direction there, a click on the box picks it; without one only the explorer selects it. It lights from its direction everywhere."
             }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "A point at its position aimed at its target, its intensity by the direction from a measured profile (an IES LM-63 file of type C: its nadir towards the target, its plane C = 0 along the side the roll turns); its brightest direction lights a white surface facing it at the distance 1 to its brightness",
+          "properties": {
+            "name": true, "description": true, "color": true, "brightness": true,
+            "type": {"const": "photometric"},
+            "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]},
+            "target": {"$ref": "#/$defs/vector3", "description": "The point it aims at", "default": [0, 0, 0]},
+            "roll": {"type": "number", "description": "Degrees about its axis", "default": 0},
+            "profile": {"type": "string", "description": "The file in data/ies, without .ies"}
           },
           "additionalProperties": false
         },

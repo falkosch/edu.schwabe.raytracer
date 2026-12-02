@@ -28,10 +28,10 @@ namespace raytracerui
         template <typename Enum>
         using Option = std::pair<Enum, const char*>;
 
-        constexpr std::array<Option<LightType>, 7> LightTypes{
+        constexpr std::array<Option<LightType>, 8> LightTypes{
             {{LightType::Point, "Point"}, {LightType::Sphere, "Sphere"}, {LightType::Box, "Box"},
              {LightType::Directional, "Directional"}, {LightType::Spot, "Spot"}, {LightType::Disc, "Disc"},
-             {LightType::Tube, "Tube"}}
+             {LightType::Tube, "Tube"}, {LightType::Photometric, "Photometric"}}
         };
         constexpr std::array<Option<SpotOutlineShape>, 2> SpotShapes{
             {{SpotOutlineShape::Disc, "Disc"}, {SpotOutlineShape::Rectangle, "Rectangle"}}
@@ -515,6 +515,13 @@ namespace raytracerui
                 light.rotation = Float3(180.f, 0.f, 0.f);
                 light.radius = 0.15f;
                 break;
+            case LightType::Photometric:
+                // above the place, aimed down at it
+                light.name = "photometric light";
+                light.position = place + OneY<Float3>();
+                light.target = place;
+                light.profile = "downlight";
+                break;
             case LightType::Tube:
                 // a tube lying above the place
                 light.name = "tube light";
@@ -855,6 +862,7 @@ namespace raytracerui
         meshes = listDirectory("meshes", ".off");
         textures = listDirectory("textures", ".ppm");
         gobos = listDirectory("gobos", ".ppm");
+        profiles = listDirectory("ies", ".ies");
     }
 
     SceneExplorer::Changes SceneExplorer::draw(SceneSession& session, bool& open, const View& view)
@@ -1267,6 +1275,16 @@ namespace raytracerui
         if (light.type == LightType::Spot)
         {
             changed |= spotRows(light, gobos);
+        }
+        if (light.type == LightType::Photometric)
+        {
+            changed |= dragRow("Target", light.target, 0.01f, -FLT_MAX, FLT_MAX, "%.3f",
+                               "The point it aims at (its profile's nadir): it stays where it is when the light moves");
+            changed |= dragRow("Roll (deg)", light.roll, 0.5f, -360.f, 360.f, "%.1f",
+                               "About its axis: turns its profile's plane C = 0");
+            changed |= fileRow("Profile", light.profile, profiles,
+                               "An IES file of data/ies: the intensity by the direction, its brightest direction at the "
+                               "brightness");
         }
 
         changed |= colorRows("Colour", light.color, true);

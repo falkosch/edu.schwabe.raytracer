@@ -841,10 +841,16 @@ namespace raytracer
         {
             return incidence;
         }
-        // a directional light's emittance is an irradiance, a point light's an intensity
+        // a directional light's emittance is an irradiance, a point light's an intensity (a photometric light's in its
+        // brightest direction, its profile's share of it towards the intersection)
         incidence.attenuatedDiffuseIntensity =
             directional ? incidence.diffuseIntensity
                         : inverseSquareIntensity(incidence.distance, incidence.diffuseIntensity);
+        if (light.isPhotometric())
+        {
+            incidence.attenuatedDiffuseIntensity =
+                incidence.attenuatedDiffuseIntensity * Float4(light.photometric->factor(-incidence.direction));
+        }
         incidence.lit = !allTrue(incidence.attenuatedDiffuseIntensity < adaptedVisibilityCutoff);
         return incidence;
     }

@@ -42,10 +42,12 @@ namespace raytracerui
     private:
         HWND owner;
 
-        // The files of data/meshes, data/textures and data/gobos, without their extension, listed when first drawn
+        // The files of data/meshes, data/textures, data/gobos and data/ies, without their extension, listed when first
+        // drawn
         std::vector<std::string> meshes;
         std::vector<std::string> textures;
         std::vector<std::string> gobos;
+        std::vector<std::string> profiles;
         bool listed{};
 
         // The selection the tree shows: one made elsewhere (added, duplicated, deleted) opens its node, scrolled to

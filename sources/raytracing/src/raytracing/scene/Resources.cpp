@@ -13,7 +13,10 @@
 #include "raytracing/geometry/partitioning/treetraverser/VoxelizationKDTreeTraverser.h"
 
 #include <algorithm>
+#include <fstream>
+#include <iterator>
 #include <ranges>
+#include <string>
 
 namespace raytracer
 {
@@ -118,5 +121,25 @@ namespace raytracer
     HDRImage* Resources::getGobo(const std::string& identifier)
     {
         return loadPPM("gobos/" + identifier + ".ppm", "gobo:" + identifier, true);
+    }
+
+    std::shared_ptr<const PhotometricProfile> Resources::getProfile(const std::string& identifier)
+    {
+        if (const auto found = profiles.find(identifier); found != profiles.end())
+        {
+            return found->second;
+        }
+        std::ifstream file("ies/" + identifier + ".ies", std::ios::binary);
+        std::shared_ptr<const PhotometricProfile> loaded;
+        if (file)
+        {
+            const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+            if (auto profile = PhotometricProfile::parse(text))
+            {
+                loaded = std::make_shared<const PhotometricProfile>(std::move(*profile));
+            }
+        }
+        profiles[identifier] = loaded;
+        return loaded;
     }
 }

@@ -28,7 +28,7 @@ MessageLoopBasedUI (abstract, Windows message loop)
   render.
 - Picking: `ScenePicker` maps the cursor to what the image shows there (the frame's `PassIndexMap`, decoded by
   `scenemodel/pass_index.h`, used only while the model keeps the frame's layout; sphere, box, spot, disc and tube lights
-  by their glowing objects) or to the box of a point light or of a directional light's anchor (the nearest first, before the
+  by their glowing objects) or to the box of a point or photometric light or of a directional light's anchor (the nearest first, before the
   image), by the mode: Object mode objects, Light mode lights, Camera mode none. `ScreenProjection`
   projects the world onto the window with the camera's frustum, as the raytracer casts its rays (the image stretched
   over the window, row 0 at the bottom), cuts edges off at the near plane and finds the image pixel under the cursor.
@@ -49,7 +49,8 @@ MessageLoopBasedUI (abstract, Windows message loop)
   field angles (editable where both outlines have one shape: they set the sizes at the length; with a lens shown for
   the far field), lens and focus, barn doors (opening, distance), tilt (without a lens), filter, gel and its colour,
   gobo (an image of `data/gobos`, its plane and rotation), reflector and its reflectance, housing and
-  its on-axis brightness, colour, brightness, radius, length, two-sided, size, rotation, glowing faces; an object's name, notes, form (the
+  its on-axis brightness, a photometric light's target, roll and profile (the files of `data/ies`), colour, brightness,
+  radius, length, two-sided, size, rotation, glowing faces; an object's name, notes, form (the
   mesh files of `data/meshes`, faces and bounds from `SceneCompiler::objectInfos`), placement, material (type,
   parameters, channel overrides down to the factors of products, with the images of `data/textures`) and texture
   transform. A click on a node's label selects and opens it, its arrow opens and closes it; a selection made by *Add
@@ -133,6 +134,8 @@ any scene as one).
   pyramid (mirror images), a gold-lined loft from a disc to a square; a chrome ball mirrors the openings
 - `light-shapes` (`scenes/light-shapes.json`) -- disc and tube lights: a ceiling disc glowing down, a two-sided disc on
   edge, a lying and an upright tube; soft shadows under a sphere and a box, the shapes in a chrome ball
+- `photometric` (`scenes/photometric.json`) -- photometric lights from the IES profiles of `data/ies` aimed at a wall:
+  a narrow downlight with a sphere's shadow in its pool, a batwing, a wall washer's lopsided wash
 
 Opening a scene (the dropdown, `--scene`, the explorer's Open and Reload) moves the view to its camera
 (`scenemodel::CameraModel`; the field of view comes with it), R and the Config panel's Reset Camera move it back; scenes

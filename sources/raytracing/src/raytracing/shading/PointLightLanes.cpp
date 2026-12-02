@@ -62,6 +62,7 @@ namespace raytracer
                 // a spot's point emitter behind a plain shutter (no tilt, lens or barn doors)
                 const auto pointSpot = light.isSpot() && light.spot->pointEmitter() && !light.spot->extended();
                 if (light.isBox() || light.isDirectional() || light.radius > Zero<Float>() || light.isShape()
+                    || light.isPhotometric()
                     || (light.isSpot() && !pointSpot))
                 {
                     continue;

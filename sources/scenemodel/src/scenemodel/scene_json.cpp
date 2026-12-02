@@ -43,7 +43,7 @@ namespace scenemodel
         constexpr std::array LightTypes{
             Named{LightType::Point, "point"}, Named{LightType::Sphere, "sphere"}, Named{LightType::Box, "box"},
             Named{LightType::Directional, "directional"}, Named{LightType::Spot, "spot"}, Named{LightType::Disc, "disc"},
-            Named{LightType::Tube, "tube"},
+            Named{LightType::Tube, "tube"}, Named{LightType::Photometric, "photometric"},
         };
 
         constexpr std::array SpotShapes{Named{SpotOutlineShape::Disc, "disc"}, Named{SpotOutlineShape::Rectangle, "rectangle"}};
@@ -820,6 +820,12 @@ namespace scenemodel
                          "brightness"}
                     );
                     break;
+                case LightType::Photometric:
+                    keys(
+                        *found,
+                        {"name", "description", "type", "position", "target", "roll", "profile", "color", "brightness"}
+                    );
+                    break;
                 case LightType::Spot:
                     keys(
                         *found,
@@ -850,6 +856,7 @@ namespace scenemodel
                     (light.type == LightType::Tube ? light.length : light.spot.length) = nonNegative(v);
                 });
                 field(*found, "twoSided", [&](const auto& v) { light.twoSided = boolean(v); });
+                field(*found, "profile", [&](const auto& v) { light.profile = string(v); });
                 field(*found, "focus", [&](const auto& v) { light.spot.focus = positive(v); });
                 field(*found, "barnDoors", [&](const auto& v) { light.spot.barnDoors = barnDoors(v); });
                 field(*found, "tilt", [&](const auto& v)
@@ -1364,6 +1371,15 @@ namespace scenemodel
                 {
                     object["faces"] = faces(light.emittingFaces);
                 }
+            }
+            if (light.type == LightType::Photometric)
+            {
+                object["target"] = numbers(light.target);
+                if (light.roll != Zero<Float>())
+                {
+                    object["roll"] = number(light.roll);
+                }
+                object["profile"] = text(light.profile);
             }
             if (light.type == LightType::Spot)
             {

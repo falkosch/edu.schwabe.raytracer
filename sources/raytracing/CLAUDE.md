@@ -267,6 +267,10 @@ Traversers (template on intersection type):
       cap facing a hit beyond it), lit as a spot's part (`samplePatchLight`: the exact form factor times the lit
       fraction, the highlight from the same rays weighed against the glossy rays, `shapePointDensity`); the shadow rays
       end at the disc or where they enter the tube (`tubeEntries`). Its emitter object is a `Disc` or a `CappedCone`
+    - a photometric light (`LightInfo::photometric`, `PhotometricLightGeometry`): a point light whose intensity follows
+      a measured profile (`PhotometricProfile`: an IES LM-63 file of type C read by `Resources::getProfile`, its
+      candela table per its peak, its symmetry from its horizontal angles, bilinear in the angles, 8 directions at a
+      time), its nadir along the axis; one by one through `pointLightIncidence` (not in the point lights' lanes)
 
   Point and sphere lights fall off as the inverse square of the distance (their emittance is an intensity). The light's
   emissive object (`setLightEmitter`, which takes the light; only where it emits, `ObjectShader::emitsAt`: a box light's

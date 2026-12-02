@@ -60,10 +60,15 @@ namespace scenemodel
         UInt_32 emittingFaces{AllFaces};
 
         // Spot lights: the point it aims at (it stays when the light moves), the roll in degrees about its axis (the
-        // rectangles' sides) and the luminaire, which shows as its glowing opening or its housing
+        // rectangles' sides) and the luminaire, which shows as its glowing opening or its housing; photometric lights
+        // aim and roll the same way (their nadir at the target, the plane C = 0 along the side u)
         Float3 target{};
         Float roll{};
         SpotModel spot{};
+
+        // Photometric lights: the profile data/ies/<profile>.ies; its brightest direction lights a white surface facing
+        // it at the distance 1 to the brightness, as a point light does
+        std::string profile{};
 
         static constexpr UInt_32 AllFaces = 0x3fu;
 

@@ -325,6 +325,22 @@ namespace scenemodel::test
             Assert::IsTrue(x(emitterRadiance(tube)) > 0.f, L"it glows", LINE_INFO());
         }
 
+        TEST_METHOD(photometricLightsAimTheirProfileAtTheTarget)
+        {
+            auto model = light(LightType::Photometric);
+            model.position = Float3(0.f, 2.f, 0.f);
+            model.target = Float3(0.f, 2.f, -3.f);
+            model.profile = "downlight";
+            const auto info = compileLight(model);
+            Assert::IsTrue(info.isPhotometric(), L"photometric", LINE_INFO());
+            Assert::AreEqual(0.f, length3(info.photometric->axis + OneZ<Float4>()), 1e-6f, L"its nadir at the target",
+                             LINE_INFO());
+            Assert::AreEqual(0.f, length3(cross3(info.photometric->tangentU, info.photometric->tangentV)
+                                          - info.photometric->axis), 1e-6f, L"u x v", LINE_INFO());
+            Assert::IsFalse(info.photometric->profile != nullptr, L"its profile comes from the resources", LINE_INFO());
+            Assert::AreEqual(Pi<Float>() * 2.f, emittedLuminance(model), 1e-5f, L"as a point light", LINE_INFO());
+        }
+
         TEST_METHOD(honeycombSlopeIsTheCotangentOfItsCutoff)
         {
             auto model = light(LightType::Spot);

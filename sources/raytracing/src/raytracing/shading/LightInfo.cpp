@@ -23,7 +23,8 @@ namespace raytracer
     LightInfo::LightInfo()
         : position(OneW<Float4>()), emittance(), radius(Zero<Float>()), halfExtents(Zero<Float4>()),
           orientation(Identity<MFloat4x4>()), emittingFaces(AllFaces), direction(Zero<Float4>()),
-          angularRadius(Zero<Float>()), spot(), shape(), kind(EmitterKind::RGB), temperatureKelvin(Zero<Float>()),
+          angularRadius(Zero<Float>()), spot(), shape(), photometric(), kind(EmitterKind::RGB),
+          temperatureKelvin(Zero<Float>()),
           intensity(One<Float>())
     {
     }
@@ -46,6 +47,11 @@ namespace raytracer
     bool LightInfo::isShape() const noexcept
     {
         return shape.has_value();
+    }
+
+    bool LightInfo::isPhotometric() const noexcept
+    {
+        return photometric.has_value();
     }
 
     LightInfo LightInfo::blackbody(const Float temperatureKelvin, const Float brightness) noexcept
