@@ -1,6 +1,7 @@
-# Updating KD-trees for moving objects and animated scenes (done parts)
+# Updating KD-trees for moving objects and animated scenes
 
-Carved out of `.backlog/geometry-kdtree-updates.md`. Deforming meshes stay open there.
+Moved from `.backlog/geometry-kdtree-updates.md`. Open is the scene's balancer:
+`geometry-scene-tree-object-sah.md`.
 
 ## Motivation
 
@@ -188,6 +189,85 @@ An update costs about 4 % of a build where one object moves, and the tree keeps 
 moving objects, which every ray would test, has nothing left to gain. The updated KD-tree already is the refittable
 hierarchy, with the layout and the traversers there are.
 
+## Deforming meshes
+
+Refit-capable mesh trees (BVH or BIH), or per-frame rebuilds with the faster builder. Only once deformable meshes exist.
+
+- The flat KD-tree itself can be refitted: the traversers test its boxes, not split planes (`DynamicKDTree` relies on
+  that). A facet that straddles splits is in several leaves, though, whose clipped boxes would have to grow to the whole
+  facet.
+- A BVH partitions objects: refitting the boxes bottom-up keeps it valid in O(n), and its quality degrades only with
+  the growing overlap of the boxes. That is the standard tool for animation: Wald, Boulos and Shirley 2007, "Ray
+  Tracing Deformable Scenes Using Dynamic Bounding Volume Hierarchies"; Kopta et al. 2012, "Fast, Effective BVH
+  Updates for Animated Scenes" (refit plus tree rotations).
+- The bounding interval hierarchy keeps KD-like split planes but can be refitted (Wächter and Keller 2006, "Instant Ray
+  Tracing: The Bounding Interval Hierarchy").
+- Faster rebuilds: binned SAH with parallel subtree construction (Shevtsov, Soupikov and Kapustin 2007, "Highly Parallel
+  Fast KD-tree Construction for Interactive Ray Tracing of Dynamic Scenes"); an approximated SAH (Hunt, Mark and Stoll
+  2006, "Fast kd-tree Construction with an Adaptive Error-Bounded Heuristic").
+
+Requirement: an updated tree finds the same nearest and any hits as a fresh build (only `nodesVisited` may differ).
+
+### Resolution
+
+There was no deformable mesh, so this adds the engine's part: `Mesh::deform(positions)` takes new vertex positions and
+brings the bounds, the normals and the KD-tree along. Nothing in the app moves vertices yet (skinning, morph targets).
+
+**A refittable tree in the layout there is.** `ObjectSAHKDTreeBalancer` splits the facets at their boxes' centers
+instead of space (Wald et al. 2007, with the exhaustive sweep over the three axes), each facet whole in one leaf. The
+traversers test boxes, so nothing else changes. Plane-split trees can't be refitted: they hold each facet in 2.6 to 3.8
+leaves, whose boxes would grow from the facet's parts to the whole, and rays take 1.2 to 7.6 times as long.
+
+The new trees are the better ones at rest, too, so they are the meshes' default now (best core cycles/ray; nearest
+coherent / any coherent / nearest incoherent / any incoherent):
+
+| Mesh       | BruteForceSAH          | ObjectSAH             | Nodes          | Build, TSC cycles |
+|------------|------------------------|-----------------------|----------------|-------------------|
+| teapot     | 251 / 224 / 612 / 447  | 204 / 193 / 519 / 417 | 763 -> 261     | 11 M -> 4.2 M     |
+| chair      | 279 / 233 / 603 / 450  | 210 / 200 / 458 / 400 | 13481 -> 4443  | 68 M -> 27 M      |
+| bunny_high | 377 / 320 / 1196 / 870 | 331 / 311 / 872 / 718 | 29875 -> 12423 | 178 M -> 64 M     |
+| dragon2    | 263 / 225 / 525 / 432  | 251 / 219 / 445 / 360 | 58427 -> 18261 | 321 M -> 114 M    |
+
+(The builds as logged while the app loads, chair's from the benchmarks.) Leaves of 8, 12 and 16 facets take the same
+time, leaves of 4 longer.
+
+**When to build anew.** Measured with 7 deformations of 3 meshes by 7 amounts, refitted trees against new ones:
+
+- The SAH cost per the root box's area tells where a deformation breaks the tree up: at 1.25 times that of the last
+  build, rays take up to about 30 % longer than with a new tree. The absolute cost also grows as the mesh does, which
+  costs nothing (scaled to twice the size: 4 times the cost, the same cycles); per the facets' box areas it hardly
+  moves.
+- The cost alone isn't enough. A tree built at the extreme gets cheaper as the mesh returns and can still be far worse
+  than a new one (dragon2 crumpled and smoothed again: 0.21 times the cost, 8 times the cycles). So `deform` also builds
+  anew after 32 refits, which spreads a build over as many frames.
+
+**Frames** (`benchmarks --only=deformations`: 64 frames to the extreme and back, 4 motions; M TSC cycles per frame,
+builds included in the mean):
+
+| Mesh       | Median    | Mean       | New tree alone | New trees in 64 frames |
+|------------|----------:|-----------:|---------------:|-----------------------:|
+| teapot     | 0.33-0.36 |   0.4-0.5  |        2.6-3.7 |                    1-4 |
+| chair      | 1.1-1.2   |   1.6-2.6  |          25-29 |                    1-4 |
+| bunny_high | 2.9-3.3   |   4.7-6.8  |          67-78 |                    2-4 |
+| dragon2    | 5.0-5.2   |   8.0-13.3 |         94-107 |                    2-6 |
+
+A dragon2 frame takes 1.6 ms instead of about 0.1 s. Rays mostly take at most 10 % longer than in a new tree, 30 % at
+worst. None of the 262144 rays per mesh and checkpoint hit something else. In the experiments with larger amounts, one
+ray at chair (waves) hit a facet 2 ulp behind the one that a new tree and testing all facets find.
+
+- Most of a frame went into two things besides the tree: the memory for the facets' weighted normals (allocated per
+  frame, kept now) and the serial filling of the leaves' blocks (parallel and by transposing now); 14 to 5 M cycles.
+- A frame that builds anew still takes a build (dragon2: 0.03 s). Tree rotations (Kopta et al. 2012) would avoid some.
+- `Scene::updateSceneGraph` and `buildSceneGraph` take the bounds of the objects anew, so a deformed mesh's objects
+  count as moved.
+- Tests: `Balancer_test` (each node in one leaf, flat and coincident geometry, the same tree for any number of threads,
+  `refit`, `cost`), `Mesh_test` (hits against testing every facet, when it refits and when it builds, normals, facets
+  without area), `DynamicKDTreeTest::sceneGraphFollowsADeformedMesh`.
+- The check renders (Cornell box, Lighting, Showcase) are byte-identical with the same counters but `nodesVisited`
+  (Cornell box 41.4 to 40.9 M, Showcase 99.8 to 97.9 M); they take as long or up to 5 % less.
+- Not needed: a bounding interval hierarchy, binned or approximated SAH.
+
 ## Commits
 
 - `74c081c` feat: update the scene's KD-tree for moved objects, build trees faster
+- `a1a7697` feat: deform meshes and refit their KD-trees
