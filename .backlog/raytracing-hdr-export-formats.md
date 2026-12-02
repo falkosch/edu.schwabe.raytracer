@@ -19,6 +19,8 @@ Goal: save the rendered image scene-linear in the common HDR formats, from the l
 - Writing may store flat scanlines; reading must also decode the run-length encoded scanlines (widths 8 to 32767)
   that other tools write, and the old-style RLE if it's cheap.
 - No library needed.
+- The reading half also serves HDR environment images (`illumination-environment-light.md`, part 2): whichever item
+  starts first brings `loadHDR`.
 
 ### 2. OpenEXR
 
@@ -56,4 +58,5 @@ Goal: save the rendered image scene-linear in the common HDR formats, from the l
 
 - `illumination-spectral-output-formats.md`: writes the 8 spectral channels as PFM and leaves multi-channel OpenEXR
   as a follow-up; an EXR writer from here could take more channels later.
+- `illumination-environment-light.md`: environment images in these formats.
 - `DONE/raytracing-testability.md` (3): the PFM I/O this item builds on.

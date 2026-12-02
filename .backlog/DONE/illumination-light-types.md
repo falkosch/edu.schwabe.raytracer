@@ -340,11 +340,36 @@ Scenes without an environment stay as they are.
   for the lens, tilt and barn doors (over the opening), the mirror images and the traced cone (back-traced in double),
   the disc's and the tube's outlines (over their surfaces) and the environment light's irradiance and weights.
 
+### Resolution (the limitations the phases left)
+
+- Lens in a tilted shutter: the patch takes the emitter's polygon projected from the point's image and clips it by the
+  shutter's edges, or projects the shutter onto the emitter where the point lies about in focus; `compileSpot` keeps
+  the tilt with a lens (`lensPower` along the axis). The image's sharp plane turns with it (Scheimpflug): the Spot
+  Projections scene has the same projector with a parallel and with a tilted lens.
+- Coloured gobos: `SpotGobo` (an image and whether it has colours), a transmission per channel. The peak channel weighs
+  the samples, the colour apart from it goes through the context's reflectance spectra as the gel does.
+- Mirrored hulls: the mirror images still hold up to 3 bounces, without the cap of 40; the bounces beyond them, and all
+  of a curved hull's, are traced up to 16 (`SpotHullWays`, was 8 and none for flat walls). An étendue test checks that a
+  perfect mirror lets all the light out. Whitted renders take 64 fixed points of the opening instead of nothing.
+- The explorer: the beam and field angles are editable with a lens and tell the directions per side with a tilt and barn
+  doors (`spotAngles`); the on-axis readout includes the gobo and the mirrored hull's bounces.
+- IES files: types A and B (`PhotometryType`), type C's horizontal angles from 90 to 270, tilt data included or in a
+  file of its own. The tilt factor goes by the luminaire's angle from straight down, whatever the lamp's geometry. A
+  generated `data/ies/floodlight.ies` (type B, tilt data) lights the Photometric scene's floor.
+- Environment light: the grid has as many columns as a full turn takes texels (256 to 2048, was 256), built in parallel.
+  Images finer than that take more directions per cell, so no texel is left out.
+- Checks (2026-12-02, against `6204208`): the Cornell box, Lighting, Showcase, Spots and Light Shapes identical with
+  equal counters; Spot Optics at most one level apart; Shading 0.04 levels apart on average (another sample pattern),
+  11.3 to 11.8 s CPU; Spot Reflectors 14 levels brighter on average (a narrow cone's light needs about 12 bounces to
+  leave), 16.8 to 22.7 s CPU, its Whitted render 0.15 to 1.2 s. Tests: 893 (751 raytracing, 110 scenemodel, 32 UI).
+
 ## Related backlog items
 
 - `DONE/object-picking.md`: picking lights by their glowing objects and point lights by their boxes
 - `geometry-analytic-forms.md`: the spots' opening and housing are its disc and capped cone, not yet model forms
 - `illumination-non-thermal-emitters.md`: emitter spectra beyond blackbody and the CIE illuminants
+- `illumination-environment-light.md`: the environment's rotation and brightness, HDR images, a physical sky, portals
+- `illumination-emissive-surfaces.md`: textured lights, photometric lights with a size, mesh lights
 
 ## Commits
 
@@ -359,3 +384,4 @@ Scenes without an environment stay as they are.
 - `8246ef9` feat: disc and tube lights
 - `49c7976` feat: photometric lights from IES profiles
 - `2151c91` feat: environment backgrounds light as a light
+- `45c355d` feat: lift the light types' limitations
