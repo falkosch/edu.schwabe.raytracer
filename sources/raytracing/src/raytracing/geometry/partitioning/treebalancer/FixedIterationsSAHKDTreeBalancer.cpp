@@ -28,6 +28,7 @@ namespace raytracer
         Float bestCost = std::numeric_limits<Float>::max();
         auto bestPlane = KDTreePlane(Half<Float>(), maxAxis);
 
+        const auto boxes = geometryNodeBoxes(geometry);
         std::vector<Float> candidates;
 
         if (geometry.size() >= geometryNodesSizeThreshold)
@@ -45,13 +46,13 @@ namespace raytracer
         else
         {
             candidates.reserve(geometry.size());
-            for (const auto* geometryNode : geometry)
+            for (const auto& nodeBounding : boxes)
             {
-                candidates.push_back(geometryNodeMaximumPredicate(*geometryNode)[maxAxis]);
+                candidates.push_back(nodeBounding.maximum[maxAxis]);
             }
         }
 
-        sweepFindBestSplit(parameters, maxAxis, geometry, bounding, candidates, bestCost, bestPlane);
+        sweepFindBestSplit(parameters, maxAxis, geometry, boxes, bounding, candidates, bestCost, bestPlane);
 
         return bestPlane;
     }

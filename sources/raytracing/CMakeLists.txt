@@ -47,6 +47,7 @@ set(SOURCES
         src/raytracing/geometry/forms/meshes/facets.cpp
         src/raytracing/geometry/forms/meshes/textureCoordinates.cpp
         src/raytracing/geometry/forms/meshes/vertices.cpp
+        src/raytracing/geometry/partitioning/DynamicKDTree.cpp
         src/raytracing/geometry/partitioning/GeometryNode.cpp
         src/raytracing/geometry/partitioning/KDTreeBalancer.cpp
         src/raytracing/geometry/partitioning/KDTreeBounding.cpp
@@ -60,11 +61,13 @@ set(SOURCES
         src/raytracing/geometry/partitioning/treebalancer/ArithmeticMeanKDTreeBalancer.cpp
         src/raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.cpp
         src/raytracing/geometry/partitioning/treebalancer/FixedIterationsSAHKDTreeBalancer.cpp
+        src/raytracing/geometry/partitioning/treebalancer/IndexedValue.cpp
         src/raytracing/geometry/partitioning/treebalancer/MaxAxisKDTreeBalancer.cpp
         src/raytracing/geometry/partitioning/treebalancer/MedianKDTreeBalancer.cpp
         src/raytracing/geometry/partitioning/treebalancer/RotatingAxisKDTreeBalancer.cpp
         src/raytracing/geometry/partitioning/treebalancer/SAHKDTreeBalancer.cpp
         src/raytracing/geometry/partitioning/treebalancer/SamplingKDTreeBalancer.cpp
+        src/raytracing/geometry/partitioning/treebalancer/sort_by_value.cpp
         src/raytracing/scene/Camera.cpp
         src/raytracing/scene/Resources.cpp
         src/raytracing/scene/Scene.cpp
@@ -173,6 +176,7 @@ set(HEADERS
         include/raytracing/geometry/forms/meshes/facets.h
         include/raytracing/geometry/forms/meshes/textureCoordinates.h
         include/raytracing/geometry/forms/meshes/vertices.h
+        include/raytracing/geometry/partitioning/DynamicKDTree.h
         include/raytracing/geometry/partitioning/GeometryNode.h
         include/raytracing/geometry/partitioning/GeometryNodesTraverser.h
         include/raytracing/geometry/partitioning/KDTreeBalancer.h
@@ -193,11 +197,13 @@ set(HEADERS
         include/raytracing/geometry/partitioning/treebalancer/ArithmeticMeanKDTreeBalancer.h
         include/raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h
         include/raytracing/geometry/partitioning/treebalancer/FixedIterationsSAHKDTreeBalancer.h
+        include/raytracing/geometry/partitioning/treebalancer/IndexedValue.h
         include/raytracing/geometry/partitioning/treebalancer/MaxAxisKDTreeBalancer.h
         include/raytracing/geometry/partitioning/treebalancer/MedianKDTreeBalancer.h
         include/raytracing/geometry/partitioning/treebalancer/RotatingAxisKDTreeBalancer.h
         include/raytracing/geometry/partitioning/treebalancer/SAHKDTreeBalancer.h
         include/raytracing/geometry/partitioning/treebalancer/SamplingKDTreeBalancer.h
+        include/raytracing/geometry/partitioning/treebalancer/sort_by_value.h
         include/raytracing/geometry/partitioning/treetraverser/NaiveKDTreeTraverser.h
         include/raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h
         include/raytracing/geometry/partitioning/treetraverser/VoxelizationKDTreeTraverser.h

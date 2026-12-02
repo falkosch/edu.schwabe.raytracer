@@ -3,9 +3,11 @@
 
 #include "raytracing/geometry/partitioning/KDTreeNodeChildren.h"
 
+#include <algorithm>
 #include <cassert>
+#include <cstdint>
 #include <intrin.h>
-#include <limits>
+#include <iterator>
 #include <logging.h>
 #include <numeric>
 #include <omp.h>
@@ -17,37 +19,17 @@ namespace raytracer
 {
     namespace
     {
-        // Copies the pointer-based build tree into the flat arrays of the root, depth-first, so that child A follows
-        // its parent directly. Returns the link to the copied node.
-        KDTreeLink flatten(const KDTreeNode& node, KDTreeRoot& root)
-        {
-            if (!node.children)
-            {
-                const auto offset = root.leafGeometry.size();
-                const auto count = node.geometryNodes ? node.geometryNodes->size() : ASizeT{0};
-                if (count > 0)
-                {
-                    root.leafGeometry.insert(
-                        root.leafGeometry.end(), node.geometryNodes->cbegin(), node.geometryNodes->cend()
-                    );
-                }
-                assert(root.leafGeometry.size() <= std::numeric_limits<std::uint32_t>::max());
-                root.leaves.push_back(
-                    KDTreeLeaf{static_cast<std::uint32_t>(offset), static_cast<std::uint32_t>(count)}
-                );
-                assert(root.leaves.size() <= KDTreeRoot::LeafFlag);
-                return static_cast<KDTreeLink>(root.leaves.size() - 1) | KDTreeRoot::LeafFlag;
-            }
+        // from how much geometry on the threads build the tree together
+        constexpr ASizeT ParallelBuildSize = 1024;
 
-            const auto inner = root.childLinks.size();
-            assert(inner < KDTreeRoot::LeafFlag);
-            root.childBoundings.push_back(KDTreeChildBoundings{node.children->boundingA, node.children->boundingB});
-            root.childLinks.emplace_back();
-            const auto childA = flatten(node.children->childA, root);
-            const auto childB = flatten(node.children->childB, root);
-            root.childLinks[inner] = KDTreeChildLinks{childA, childB};
-            return static_cast<KDTreeLink>(inner);
-        }
+        // how many subtrees of equal size each thread gets, so that uneven ones spread evenly
+        constexpr ASizeT SubtreesPerThread = 8;
+
+        // subtrees of up to this much geometry aren't worth handing to another thread
+        constexpr ASizeT SmallSubtreeSize = 64;
+
+        // from how much geometry on a node's overlap tests run in parallel (the top nodes, outside a parallel region)
+        constexpr int ParallelSortSize = 4096;
     }
 
     KDTreeBalancer::~KDTreeBalancer() = default;
@@ -80,179 +62,227 @@ namespace raytracer
             <= calculateSplitCost(parameters, parentBounding, leftBounding, rightBounding, leftGeometry, rightGeometry);
     }
 
+    KDTreeBuildParameters KDTreeBalancer::buildParameters(const ASizeT geometrySize)
+    {
+        auto parameters = KDTreeBuildParameters();
+        parameters.costParameters = Float4(4.68375f, 1.0f);
+        parameters.maxNodesSize = ASizeT{16};
+        parameters.maxTreeDepth =
+            ASizeT{1} + static_cast<ASizeT>(1.1f * logN(static_cast<Float>(geometrySize + ASizeT{1}), 2.0f));
+        return parameters;
+    }
+
     std::unique_ptr<KDTreeRoot> KDTreeBalancer::build(const PGeometryNodeList& rootGeometry) const
     {
         if (rootGeometry.empty())
         {
             return nullptr;
         }
-
-        auto parameters = KDTreeBuildParameters();
-        parameters.costParameters = Float4(4.68375f, 1.0f);
-        parameters.maxNodesSize = ASizeT{16};
-        parameters.maxTreeDepth =
-            ASizeT{1} + static_cast<ASizeT>(1.1f * logN(static_cast<Float>(rootGeometry.size() + ASizeT{1}), 2.0f));
-
         auto root = std::make_unique<KDTreeRoot>();
-        root->rootBounding = KDTreeBounding::findMinimumBoundingOfGeometry(rootGeometry);
+        auto nodes = KDTreeNode();
+        build(rootGeometry, buildParameters(rootGeometry.size()), nodes, *root);
+        return root;
+    }
+
+    void KDTreeBalancer::build(
+        const PGeometryNodeList& rootGeometry, const KDTreeBuildParameters& parameters, KDTreeNode& nodes,
+        KDTreeRoot& rootOut
+    ) const
+    {
+        assert(!rootGeometry.empty());
+        const auto bounding = KDTreeBounding::findMinimumBoundingOfGeometry(rootGeometry);
 
         const auto cycles0 = __rdtsc();
 
         // build with heap-allocated nodes first (the final size is unknown), then copy into the flat arrays
-        auto buildRoot = KDTreeNode();
-        buildRoot.geometryNodes = std::make_unique<PGeometryNodeList>(rootGeometry);
-        build(parameters, Zero<ASizeT>(), nullptr, root->rootBounding, buildRoot);
-
-        root->treeDepth = buildRoot.depth();
-        assert(root->treeDepth <= KDTreeRoot::MaxDepth);
-        root->childBoundings.reserve(buildRoot.nodeCount() / 2);
-        root->childLinks.reserve(buildRoot.nodeCount() / 2);
-        root->leaves.reserve(buildRoot.nodeCount() / 2 + 1);
-        root->rootLink = flatten(buildRoot, *root);
-        root->buildWideNodes();
+        nodes.clear();
+        nodes.geometryNodes = std::make_unique<PGeometryNodeList>(rootGeometry);
+        build(parameters, Subtree{&nodes, bounding, Zero<ASizeT>(), KDTreePlane()});
+        rootOut.assign(nodes, bounding);
 
         const auto cycles1 = __rdtsc();
         Log.info([n = rootGeometry.size(), c = cycles1 - cycles0]
         {
             return "Built KD-tree for " + std::to_string(n) + " nodes in " + std::to_string(c) + " cycles";
         });
-
-        return root;
     }
 
-    void KDTreeBalancer::build(
-        const KDTreeBuildParameters& parameters, const ASizeT treeDepth, const KDTreePlane* const parentSplitter,
-        const AxisAlignedBoundingBox& parentBounding, KDTreeNode& parentNode
+    void KDTreeBalancer::build(const KDTreeBuildParameters& parameters, const Subtree& root) const
+    {
+        const auto size = root.node->geometryNodes->size();
+        if (size < ParallelBuildSize)
+        {
+            buildSubtree(parameters, root);
+            return;
+        }
+
+        // level by level, the nodes of a level in parallel; a thread builds small subtrees at once
+        const auto subtreeSize =
+            std::max(size / (SubtreesPerThread * static_cast<ASizeT>(omp_get_max_threads())), SmallSubtreeSize);
+        std::vector<Subtree> level{root}, next;
+        while (!level.empty())
+        {
+            const auto levelSize = static_cast<int>(level.size());
+            next.assign(level.size() * 2, Subtree());
+
+#pragma omp parallel for schedule(dynamic, 1) if (levelSize > 1)
+            for (int i = Zero<int>(); i < levelSize; ++i)
+            {
+                const auto index = static_cast<ASizeT>(i);
+                const auto& subtree = level[index];
+                if (subtree.node->geometryNodes->size() <= subtreeSize)
+                {
+                    buildSubtree(parameters, subtree);
+                }
+                else
+                {
+                    split(parameters, subtree, next[index * 2], next[index * 2 + One<ASizeT>()]);
+                }
+            }
+
+            // the next level are the nodes that were split off
+            level.clear();
+            std::copy_if(next.cbegin(), next.cend(), std::back_inserter(level), [](const Subtree& subtree)
+            {
+                return subtree.node != nullptr;
+            });
+        }
+    }
+
+    void KDTreeBalancer::buildSubtree(const KDTreeBuildParameters& parameters, const Subtree& subtree) const
+    {
+        Subtree childA, childB;
+        if (split(parameters, subtree, childA, childB))
+        {
+            buildSubtree(parameters, childA);
+            buildSubtree(parameters, childB);
+        }
+    }
+
+    bool KDTreeBalancer::split(
+        const KDTreeBuildParameters& parameters, Subtree subtree, Subtree& childA, Subtree& childB
     ) const
     {
-        KDTreePlane splitter;
-        AxisAlignedBoundingBox leftBounding, rightBounding;
-        std::unique_ptr<PGeometryNodeList> leftGeometry, rightGeometry;
-        const PGeometryNodeList& parentGeometry = *parentNode.geometryNodes;
-        assert(!parentGeometry.empty());
+        const PGeometryNodeList& geometry = *subtree.node->geometryNodes;
+        assert(!geometry.empty());
 
         // check termination-conditions by balancer
-        if (isTerminal(parameters, treeDepth, parentBounding, parentGeometry))
+        while (!isTerminal(parameters, subtree.treeDepth, subtree.bounding, geometry))
         {
-            return;
+            // let the balancer find a split-plane
+            const auto splitter = findSplitter(
+                parameters, subtree.treeDepth, subtree.bounding, geometry,
+                subtree.treeDepth > Zero<ASizeT>() ? &subtree.parentSplitter : nullptr
+            );
+            AxisAlignedBoundingBox leftBounding, rightBounding;
+            KDTreeBounding::split(splitter, subtree.bounding, leftBounding, rightBounding);
+
+            // sort geometry to left and right bounding
+            std::unique_ptr<PGeometryNodeList> leftGeometry, rightGeometry;
+            sort(geometry, leftBounding, rightBounding, leftGeometry, rightGeometry);
+
+            // optimization: shrink bounding boxes to primitives and clamp them to the original sizes
+            leftBounding = clamp(leftBounding, KDTreeBounding::findMinimumBoundingOfGeometry(*leftGeometry));
+            rightBounding = clamp(rightBounding, KDTreeBounding::findMinimumBoundingOfGeometry(*rightGeometry));
+
+            // The splitter search counts the geometry by its bounding boxes, the sort tests the exact overlap with each
+            // side. So a side can end up empty, when its geometry only crosses that side's bounding outside the parent
+            // bounding. Such a split separates nothing, but the other side holds all the geometry in a tighter
+            // bounding: continue with that one instead of growing an empty child.
+            const ASizeT treeDepthNext = subtree.treeDepth + One<ASizeT>();
+            if (leftGeometry->empty() || rightGeometry->empty())
+            {
+                subtree.bounding = leftGeometry->empty() ? rightBounding : leftBounding;
+                subtree.treeDepth = treeDepthNext;
+                subtree.parentSplitter = splitter;
+                continue;
+            }
+
+            // post-check the termination-conditions again
+            if (isTerminalPostCheck(
+                parameters, subtree.bounding, geometry, leftBounding, rightBounding, *leftGeometry, *rightGeometry
+            ))
+            {
+                return false;
+            }
+
+            // grow tree by new children
+            auto& node = *subtree.node;
+            node.grow(leftBounding, std::move(leftGeometry), rightBounding, std::move(rightGeometry));
+            childA = Subtree{&node.children->childA, leftBounding, treeDepthNext, splitter};
+            childB = Subtree{&node.children->childB, rightBounding, treeDepthNext, splitter};
+            return true;
         }
-
-        // let the balancer find a split-plane
-        splitter = findSplitter(parameters, treeDepth, parentBounding, parentGeometry, parentSplitter);
-        KDTreeBounding::split(splitter, parentBounding, leftBounding, rightBounding);
-
-        // sort geometry to left and right bounding
-        sort(splitter, parentGeometry, leftBounding, rightBounding, leftGeometry, rightGeometry);
-
-        // optimization: shrink bounding boxes to primitives and clamp them to the original sizes
-        leftBounding = clamp(leftBounding, KDTreeBounding::findMinimumBoundingOfGeometry(*leftGeometry));
-        rightBounding = clamp(rightBounding, KDTreeBounding::findMinimumBoundingOfGeometry(*rightGeometry));
-
-        // The splitter search counts the geometry by its bounding boxes, the sort tests the exact overlap with each side.
-        // So a side can end up empty, when its geometry only crosses that side's bounding outside the parent bounding.
-        // Such a split separates nothing, but the other side holds all the geometry in a tighter bounding: continue
-        // with that one instead of growing an empty child.
-        const ASizeT treeDepthNext = treeDepth + One<ASizeT>();
-        if (leftGeometry->empty() || rightGeometry->empty())
-        {
-            build(parameters, treeDepthNext, &splitter, leftGeometry->empty() ? rightBounding : leftBounding, parentNode);
-            return;
-        }
-
-        // post-check the termination-conditions again
-        if (isTerminalPostCheck(
-            parameters, parentBounding, parentGeometry, leftBounding, rightBounding, *leftGeometry, *rightGeometry
-        ))
-        {
-            return;
-        }
-
-        // grow tree by new children
-        parentNode.grow(leftBounding, std::move(leftGeometry), rightBounding, std::move(rightGeometry));
-
-        // recurse into new left and right child nodes
-        build(parameters, treeDepthNext, &splitter, leftBounding, parentNode.children->childA);
-        build(parameters, treeDepthNext, &splitter, rightBounding, parentNode.children->childB);
+        return false;
     }
 
     void KDTreeBalancer::sort(
-        const KDTreePlane&, const PGeometryNodeList& geometry, const AxisAlignedBoundingBox& leftBounding,
+        const PGeometryNodeList& geometry, const AxisAlignedBoundingBox& leftBounding,
         const AxisAlignedBoundingBox& rightBounding, std::unique_ptr<PGeometryNodeList>& leftGeometry,
         std::unique_ptr<PGeometryNodeList>& rightGeometry
-    ) const
+    )
     {
+        constexpr std::uint8_t Left = 1, Right = 2;
+
         const int geometrySize = static_cast<int>(geometry.size());
-        leftGeometry = std::make_unique<PGeometryNodeList>();
-        rightGeometry = std::make_unique<PGeometryNodeList>();
+        std::vector<std::uint8_t> sides(geometry.size());
 
-        const auto numThreads = omp_get_max_threads();
-        std::vector<PGeometryNodeList> allLeftGeometry(numThreads);
-        std::vector<PGeometryNodeList> allRightGeometry(numThreads);
-
-#pragma omp parallel if (geometrySize >= 64)
+#pragma omp parallel for if (geometrySize >= ParallelSortSize)
+        for (int i = Zero<int>(); i < geometrySize; ++i)
         {
-            auto& tLeftGeometry = allLeftGeometry[omp_get_thread_num()];
-            tLeftGeometry.reserve(geometry.size() / numThreads + 1);
-            auto& tRightGeometry = allRightGeometry[omp_get_thread_num()];
-            tRightGeometry.reserve(geometry.size() / numThreads + 1);
+            const GeometryNode* const geometryNode = geometry[static_cast<ASizeT>(i)];
+            auto& side = sides[static_cast<ASizeT>(i)];
 
-#pragma omp for nowait
-            for (int i = Zero<int>(); i < geometrySize; ++i)
+            // Ask the geometryNode to test for an overlap with one of the two bounds
+            if (geometryNode->overlaps(leftBounding))
             {
-                GeometryNode* const geometryNode = geometry[static_cast<ASizeT>(i)];
-                bool inserted = false;
-
-                // Ask the geometryNode to test for an overlap with one of the two bounds
-                if (geometryNode->overlaps(leftBounding))
-                {
-                    tLeftGeometry.push_back(geometryNode);
-                    inserted |= true;
-                }
-                if (geometryNode->overlaps(rightBounding))
-                {
-                    tRightGeometry.push_back(geometryNode);
-                    inserted |= true;
-                }
-
-                // For overlap-test-algorithms, which are not robust enough, we fall back to
-                // simple AABB overlap tests to not lose any geometry due to falsy
-                // overlap-test results. That is of course not optimal and causes an
-                // unnecessarily deep tree due to more splits. Make sure the tree depth is
-                // finite or use the SAH balancers, which will early stop too many splits
-                // when traversal costs exceed the intersection costs.
-                if (!inserted)
-                {
-                    const AxisAlignedBoundingBox aabb = geometryNode->includeInBounding(AxisAlignedBoundingBox());
-                    if (overlaps(aabb, leftBounding))
-                    {
-                        tLeftGeometry.push_back(geometryNode);
-                        inserted |= true;
-                    }
-                    if (overlaps(aabb, rightBounding))
-                    {
-                        tRightGeometry.push_back(geometryNode);
-                        inserted |= true;
-                    }
-                }
-
-                assert(inserted);
+                side |= Left;
             }
+            if (geometryNode->overlaps(rightBounding))
+            {
+                side |= Right;
+            }
+
+            // For overlap-test-algorithms, which are not robust enough, we fall back to
+            // simple AABB overlap tests to not lose any geometry due to falsy
+            // overlap-test results. That is of course not optimal and causes an
+            // unnecessarily deep tree due to more splits. Make sure the tree depth is
+            // finite or use the SAH balancers, which will early stop too many splits
+            // when traversal costs exceed the intersection costs.
+            if (side == 0)
+            {
+                const AxisAlignedBoundingBox aabb = geometryNode->includeInBounding(AxisAlignedBoundingBox());
+                if (overlaps(aabb, leftBounding))
+                {
+                    side |= Left;
+                }
+                if (overlaps(aabb, rightBounding))
+                {
+                    side |= Right;
+                }
+            }
+
+            assert(side != 0);
         }
 
-        // merge thread-local buffers without locks
-        ASizeT totalLeft{0}, totalRight{0};
-        for (auto t = 0; t < numThreads; t++)
+        const auto onSide = [&](const std::uint8_t side)
         {
-            totalLeft += allLeftGeometry[t].size();
-            totalRight += allRightGeometry[t].size();
-        }
-        leftGeometry->reserve(totalLeft);
-        rightGeometry->reserve(totalRight);
-        for (auto t = 0; t < numThreads; t++)
-        {
-            leftGeometry->insert(leftGeometry->end(), allLeftGeometry[t].cbegin(), allLeftGeometry[t].cend());
-            rightGeometry->insert(rightGeometry->end(), allRightGeometry[t].cbegin(), allRightGeometry[t].cend());
-        }
+            auto result = std::make_unique<PGeometryNodeList>();
+            result->reserve(static_cast<ASizeT>(std::count_if(sides.cbegin(), sides.cend(), [side](const auto s)
+            {
+                return (s & side) != 0;
+            })));
+            for (auto i = Zero<ASizeT>(); i < geometry.size(); ++i)
+            {
+                if ((sides[i] & side) != 0)
+                {
+                    result->push_back(geometry[i]);
+                }
+            }
+            return result;
+        };
+        leftGeometry = onSide(Left);
+        rightGeometry = onSide(Right);
     }
 
     Float KDTreeBalancer::calculateSplitCost(

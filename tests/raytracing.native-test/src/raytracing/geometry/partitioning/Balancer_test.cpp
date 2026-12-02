@@ -10,6 +10,7 @@
 #include "raytracing/geometry/partitioning/treetraverser/NaiveKDTreeTraverser.h"
 
 #include <fstream>
+#include <omp.h>
 #include <random>
 
 namespace raytracer::test {
@@ -271,6 +272,38 @@ namespace raytracer::test {
       auto root = balancer.build(storage.nodes);
       Assert::IsNotNull(root.get(), L"single primitive tree should exist", LINE_INFO());
       Assert::IsTrue(rootIsNonEmptyLeaf(*root), L"single primitive is a leaf", LINE_INFO());
+    }
+
+    TEST_METHOD(threadsBuildTheSameTreeTogether) {
+      // enough geometry for the parallel build, some of it straddling the splits
+      std::mt19937 random{5};
+      std::uniform_real_distribution<float> unit{0.f, 1.f};
+      BoxStorage storage;
+      for (int i = 0; i < 6000; ++i) {
+        const auto cx = unit(random), cy = unit(random), cz = unit(random), size = 0.05f * unit(random);
+        const auto center = Float4{cx, cy, cz, 0.0f};
+        const auto halfSize = Float4{size, size, size, 0.0f};
+        storage.add(center - halfSize, center + halfSize);
+      }
+      const auto balancer = BruteForceSAHKDTreeBalancer{};
+      const auto together = balancer.build(storage.nodes);
+      const auto threads = omp_get_max_threads();
+      omp_set_num_threads(1);
+      const auto alone = balancer.build(storage.nodes);
+      omp_set_num_threads(threads);
+
+      Assert::AreEqual(alone->nodeCount(), together->nodeCount(), L"as many nodes", LINE_INFO());
+      Assert::IsTrue(alone->leafGeometry == together->leafGeometry, L"the same leaves", LINE_INFO());
+      for (auto i = Zero<ASizeT>(); i < alone->childLinks.size(); ++i) {
+        Assert::IsTrue(alone->childLinks[i].childA == together->childLinks[i].childA
+                       && alone->childLinks[i].childB == together->childLinks[i].childB, L"the same links", LINE_INFO());
+        const auto &expected = alone->childBoundings[i], &actual = together->childBoundings[i];
+        Assert::IsTrue(allTrue3((expected.boundingA.minimum == actual.boundingA.minimum)
+                                & (expected.boundingA.maximum == actual.boundingA.maximum)
+                                & (expected.boundingB.minimum == actual.boundingB.minimum)
+                                & (expected.boundingB.maximum == actual.boundingB.maximum)),
+                       L"the same boxes", LINE_INFO());
+      }
     }
 
     TEST_METHOD(sahSplitWithEmptySideGrowsNoEmptyLeaf) {

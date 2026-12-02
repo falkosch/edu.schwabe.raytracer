@@ -5,6 +5,7 @@
 #include "KDTreeChildLinks.h"
 #include "KDTreeLeaf.h"
 #include "KDTreeLink.h"
+#include "KDTreeNode.h"
 #include "KDTreeWideNode.h"
 
 #include <vector>
@@ -14,7 +15,7 @@ namespace raytracer
     using namespace primitives;
 
     // KD-tree in flat arrays. Inner nodes are stored depth-first (child A right after its parent), children and leaves
-    // are referenced by index. Built by KDTreeBalancer::build().
+    // are referenced by index. Built by KDTreeBalancer::build(), kept in step with moving geometry by DynamicKDTree.
     struct KDTreeRoot
     {
         static constexpr KDTreeLink LeafFlag = KDTreeLink{1} << 31;
@@ -49,6 +50,9 @@ namespace raytracer
         ~KDTreeRoot();
 
         static bool isLeaf(KDTreeLink link) noexcept;
+
+        // Flattens the pointer-based tree into the arrays, the wide nodes included; bounding is its root's box.
+        void assign(const KDTreeNode& nodes, const AxisAlignedBoundingBox& bounding);
 
         // (Re)builds wideRootLink and wideNodes from rootLink and the inner node arrays.
         void buildWideNodes();

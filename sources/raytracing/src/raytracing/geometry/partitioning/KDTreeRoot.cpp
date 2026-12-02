@@ -1,13 +1,48 @@
 #include "raytracing/geometry/partitioning/KDTreeRoot.h"
 #include "../../../stdafx.h"
 
+#include "raytracing/geometry/partitioning/KDTreeNodeChildren.h"
+
 #include <array>
 #include <cassert>
+#include <limits>
 
 namespace raytracer
 {
     namespace
     {
+        // Copies the pointer-based tree into the flat arrays of the root, depth-first, so that child A follows its
+        // parent directly. Returns the link to the copied node.
+        KDTreeLink flatten(const KDTreeNode& node, KDTreeRoot& root)
+        {
+            if (!node.children)
+            {
+                const auto offset = root.leafGeometry.size();
+                const auto count = node.geometryNodes ? node.geometryNodes->size() : ASizeT{0};
+                if (count > 0)
+                {
+                    root.leafGeometry.insert(
+                        root.leafGeometry.end(), node.geometryNodes->cbegin(), node.geometryNodes->cend()
+                    );
+                }
+                assert(root.leafGeometry.size() <= std::numeric_limits<std::uint32_t>::max());
+                root.leaves.push_back(
+                    KDTreeLeaf{static_cast<std::uint32_t>(offset), static_cast<std::uint32_t>(count)}
+                );
+                assert(root.leaves.size() <= KDTreeRoot::LeafFlag);
+                return static_cast<KDTreeLink>(root.leaves.size() - 1) | KDTreeRoot::LeafFlag;
+            }
+
+            const auto inner = root.childLinks.size();
+            assert(inner < KDTreeRoot::LeafFlag);
+            root.childBoundings.push_back(KDTreeChildBoundings{node.children->boundingA, node.children->boundingB});
+            root.childLinks.emplace_back();
+            const auto childA = flatten(node.children->childA, root);
+            const auto childB = flatten(node.children->childB, root);
+            root.childLinks[inner] = KDTreeChildLinks{childA, childB};
+            return static_cast<KDTreeLink>(inner);
+        }
+
         using WideBoxes = std::array<AxisAlignedBoundingBox, KDTreeWideNode::Width>;
         using WideLinks = std::array<KDTreeLink, KDTreeWideNode::Width>;
 
@@ -83,6 +118,24 @@ namespace raytracer
     bool KDTreeRoot::isLeaf(const KDTreeLink link) noexcept
     {
         return (link & LeafFlag) != 0;
+    }
+
+    void KDTreeRoot::assign(const KDTreeNode& nodes, const AxisAlignedBoundingBox& bounding)
+    {
+        rootBounding = bounding;
+        treeDepth = nodes.depth();
+        assert(treeDepth <= MaxDepth);
+
+        childBoundings.clear();
+        childLinks.clear();
+        leaves.clear();
+        leafGeometry.clear();
+        const auto nodesCount = nodes.nodeCount();
+        childBoundings.reserve(nodesCount / 2);
+        childLinks.reserve(nodesCount / 2);
+        leaves.reserve(nodesCount / 2 + 1);
+        rootLink = flatten(nodes, *this);
+        buildWideNodes();
     }
 
     void KDTreeRoot::buildWideNodes()

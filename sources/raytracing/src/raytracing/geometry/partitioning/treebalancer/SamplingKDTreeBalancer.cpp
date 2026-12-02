@@ -1,6 +1,8 @@
 #include "raytracing/geometry/partitioning/treebalancer/SamplingKDTreeBalancer.h"
 #include "../../../../stdafx.h"
 
+#include "raytracing/geometry/partitioning/treebalancer/sort_by_value.h"
+
 namespace raytracer
 {
     SamplingKDTreeBalancer::~SamplingKDTreeBalancer() = default;
@@ -20,32 +22,35 @@ namespace raytracer
         return geometryNodeBox(node).maximum;
     }
 
-    const PGeometryNodeList
-    SamplingKDTreeBalancer::geometrySortByMinimum(const ASizeT axis, const PGeometryNodeList& geometry)
+    std::vector<AxisAlignedBoundingBox> SamplingKDTreeBalancer::geometryNodeBoxes(const PGeometryNodeList& geometry)
     {
-        switch (axis)
+        std::vector<AxisAlignedBoundingBox> boxes;
+        boxes.reserve(geometry.size());
+        for (const auto* node : geometry)
         {
-        case VectorIndices::X:
-            return geometrySort<GeometryMinimumComparer<VectorIndices::X>>(geometry);
-        case VectorIndices::Y:
-            return geometrySort<GeometryMinimumComparer<VectorIndices::Y>>(geometry);
-        default:
-            return geometrySort<GeometryMinimumComparer<VectorIndices::Z>>(geometry);
+            boxes.push_back(geometryNodeBox(*node));
         }
+        return boxes;
     }
 
     const PGeometryNodeList
-    SamplingKDTreeBalancer::geometrySortByMaximum(const ASizeT axis, const PGeometryNodeList& geometry)
+    SamplingKDTreeBalancer::geometrySortByMinimum(const ASizeT axis, const PGeometryNodeList& geometry)
     {
-        switch (axis)
+        std::vector<IndexedValue> byMinimum;
+        byMinimum.reserve(geometry.size());
+        for (const auto* node : geometry)
         {
-        case VectorIndices::X:
-            return geometrySort<GeometryMaximumComparer<VectorIndices::X>>(geometry);
-        case VectorIndices::Y:
-            return geometrySort<GeometryMaximumComparer<VectorIndices::Y>>(geometry);
-        default:
-            return geometrySort<GeometryMaximumComparer<VectorIndices::Z>>(geometry);
+            byMinimum.emplace_back(geometryNodeMinimumPredicate(*node)[axis], byMinimum.size());
         }
+        sortByValue(byMinimum);
+
+        PGeometryNodeList sorted;
+        sorted.reserve(geometry.size());
+        for (const auto& node : byMinimum)
+        {
+            sorted.push_back(geometry[node.index]);
+        }
+        return sorted;
     }
 
     const KDTreePlane SamplingKDTreeBalancer::sampleSplittingPlane(

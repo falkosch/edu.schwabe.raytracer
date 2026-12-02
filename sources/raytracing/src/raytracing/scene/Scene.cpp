@@ -3,6 +3,8 @@
 
 #include <logging.h>
 
+#include <algorithm>
+#include <iterator>
 #include <sstream>
 
 // disables the generation of a BVH for the scene objects (the scene tree)
@@ -60,22 +62,36 @@ namespace raytracer
         }
 
 #ifndef DISABLE_BVH
-        if (treeBalancer)
+        if (treeBalancer && !finiteSceneObjectsAsGeometryNodes.empty())
         {
             Log.info([n = finiteSceneObjectsAsGeometryNodes.size()]
             {
                 return "Building culling tree for scene with " + std::to_string(n) + " finite scene objects";
             });
-            sceneGraph = treeBalancer->build(finiteSceneObjectsAsGeometryNodes);
-            if (sceneGraph)
+            sceneGraph = std::make_unique<DynamicKDTree>(*treeBalancer, finiteSceneObjectsAsGeometryNodes);
+            Log.info([d = sceneGraph->root().depth(), n = sceneGraph->root().nodeCount()]
             {
-                Log.info([d = sceneGraph->depth(), n = sceneGraph->nodeCount()]
-                {
-                    return "Tree depth=" + std::to_string(d) + " nodes=" + std::to_string(n);
-                });
-            }
+                return "Tree depth=" + std::to_string(d) + " nodes=" + std::to_string(n);
+            });
             Log.info([] { return "done"; });
         }
 #endif
+    }
+
+    void Scene::updateSceneGraph(const std::span<SceneObject* const> moved)
+    {
+        // without a graph, rays test every object where it is
+        if (sceneGraph)
+        {
+            PGeometryNodeList finite;
+            std::copy_if(moved.begin(), moved.end(), std::back_inserter(finite), [](const SceneObject* const object)
+            {
+                return !object->getForm()->isInfinite();
+            });
+            if (!finite.empty())
+            {
+                sceneGraph->update(finite);
+            }
+        }
     }
 }

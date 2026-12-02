@@ -2,7 +2,7 @@
 
 #include "../KDTreeBalancer.h"
 
-#include <algorithm>
+#include <vector>
 
 namespace raytracer
 {
@@ -30,36 +30,10 @@ namespace raytracer
 
         static const Float4 geometryNodeMaximumPredicate(const GeometryNode& node);
 
+        // the geometry's bounding boxes, in its order
+        static std::vector<AxisAlignedBoundingBox> geometryNodeBoxes(const PGeometryNodeList& geometry);
+
+        // the geometry by ascending minimum on the axis; equal ones stay in order
         static const PGeometryNodeList geometrySortByMinimum(ASizeT axis, const PGeometryNodeList& geometry);
-
-        static const PGeometryNodeList geometrySortByMaximum(ASizeT axis, const PGeometryNodeList& geometry);
-
-        template <typename GeometryComparerFunc>
-        static const PGeometryNodeList geometrySort(const PGeometryNodeList& geometry)
-        {
-            // creates new std::vector / copies the contained array
-            PGeometryNodeList toBeSortedGeometry = geometry;
-            std::stable_sort(toBeSortedGeometry.begin(), toBeSortedGeometry.end(), GeometryComparerFunc());
-            return toBeSortedGeometry;
-        }
-
-    private:
-        template <ASizeT Axis>
-        struct GeometryMinimumComparer
-        {
-            bool operator()(const GeometryNode* const left, const GeometryNode* const right) const
-            {
-                return !!component<Axis>(geometryNodeMinimumPredicate(*left) < geometryNodeMinimumPredicate(*right));
-            }
-        };
-
-        template <ASizeT Axis>
-        struct GeometryMaximumComparer
-        {
-            bool operator()(const GeometryNode* const left, const GeometryNode* const right) const
-            {
-                return !!component<Axis>(geometryNodeMaximumPredicate(*left) < geometryNodeMaximumPredicate(*right));
-            }
-        };
     };
 }

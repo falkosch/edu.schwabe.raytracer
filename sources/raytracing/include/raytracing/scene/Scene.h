@@ -5,6 +5,8 @@
 #include "../shading/SceneShader.h"
 #include "SceneObject.h"
 
+#include <span>
+
 namespace raytracer
 {
     using namespace vectorization;
@@ -29,6 +31,10 @@ namespace raytracer
         SceneList& getSceneObjects();
 
         void buildSceneGraph() override;
+
+        // Brings the scene graph to the finite objects that moved or changed their forms since it was built or updated
+        // last, for a fraction of a build where few of many did.
+        void updateSceneGraph(std::span<SceneObject* const> moved);
 
         void setTreeBalancer(std::unique_ptr<const KDTreeBalancer> balancer);
 

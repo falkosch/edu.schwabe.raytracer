@@ -14,7 +14,7 @@ namespace raytracer {
   SceneGeometry::~SceneGeometry() = default;
 
   const KDTreeRoot *SceneGeometry::getSceneGraph() const {
-    return sceneGraph.get();
+    return sceneGraph ? &sceneGraph->root() : nullptr;
   }
 
   void SceneGeometry::clearSceneGraph() {
@@ -31,7 +31,7 @@ namespace raytracer {
     RayCast tr = r;
     if (sceneGraph && treeTraverser) {
       tr.maxDistance =
-          treeTraverser->findNearestIntersection(*this, *sceneGraph, tr, originIntersection, intersectionOut);
+          treeTraverser->findNearestIntersection(*this, sceneGraph->root(), tr, originIntersection, intersectionOut);
     } else {
       tr.maxDistance =
           findNearestIntersection(finiteSceneObjectsAsGeometryNodes, tr, originIntersection, intersectionOut);
@@ -49,7 +49,7 @@ namespace raytracer {
 
     Float d;
     if (sceneGraph && treeTraverser) {
-      d = treeTraverser->findAnyIntersection(*this, *sceneGraph, r, originIntersection, intersectionOut);
+      d = treeTraverser->findAnyIntersection(*this, sceneGraph->root(), r, originIntersection, intersectionOut);
     } else {
       d = findAnyIntersection(finiteSceneObjectsAsGeometryNodes, r, originIntersection, intersectionOut);
     }

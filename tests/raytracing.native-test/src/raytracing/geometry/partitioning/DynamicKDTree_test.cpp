@@ -1,0 +1,333 @@
+#include "raytracing_tests.h"
+
+#include "raytracing/geometry/forms/Box.h"
+#include "raytracing/geometry/forms/Sphere.h"
+#include "raytracing/geometry/partitioning/DynamicKDTree.h"
+#include "raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h"
+#include "raytracing/geometry/partitioning/treebalancer/MedianKDTreeBalancer.h"
+#include "raytracing/geometry/partitioning/treetraverser/NaiveKDTreeTraverser.h"
+#include "raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h"
+#include "raytracing/scene/Scene.h"
+
+#include <algorithm>
+#include <random>
+#include <span>
+#include <utility>
+#include <vector>
+
+namespace raytracer::test
+{
+    TEST_CLASS(DynamicKDTreeTest)
+    {
+        using Wide = WideKDTreeTraverser<SceneIntersection>;
+        using Naive = NaiveKDTreeTraverser<SceneIntersection>;
+
+        // Random spheres and boxes between -1 and 1, every tenth large enough to lie in many leaves
+        struct Objects
+        {
+            std::vector<std::unique_ptr<SceneObject>> owned;
+            PGeometryNodeList nodes;
+            std::vector<Float3> positions;
+            std::mt19937 random{7};
+
+            explicit Objects(const int count)
+            {
+                for (auto i = Zero<int>(); i < count; ++i)
+                {
+                    auto object = std::make_unique<SceneObject>("object " + std::to_string(i));
+                    if (i % 2 == 0)
+                    {
+                        object->setForm(std::make_unique<Sphere>());
+                    }
+                    else
+                    {
+                        object->setForm(std::make_unique<Box>());
+                    }
+                    object->scale(Float3(i % 10 == 0 ? 0.4f : 0.04f));
+                    object->rotate(vector(90.f));
+                    positions.push_back(vector(1.f));
+                    object->translate(positions.back());
+                    nodes.push_back(object.get());
+                    owned.push_back(std::move(object));
+                }
+            }
+
+            Float uniform(const Float range)
+            {
+                return std::uniform_real_distribution<Float>{-range, range}(random);
+            }
+
+            Float3 vector(const Float range)
+            {
+                const auto x = uniform(range), y = uniform(range), z = uniform(range);
+                return Float3(x, y, z);
+            }
+        };
+
+        // The distance of the nearest hit and the object there, from testing every object
+        static std::pair<Float, const ObjectGeometry*> nearestHit(const Scene& scene, RayCast rayCast)
+        {
+            const ObjectGeometry* hit = nullptr;
+            for (const auto& object : scene.getSceneObjects())
+            {
+                auto intersection = FacetIntersection();
+                const auto distance = object->findNearestIntersection(rayCast, nullptr, intersection);
+                if (distance < rayCast.maxDistance)
+                {
+                    rayCast.maxDistance = distance;
+                    hit = object.get();
+                }
+            }
+            return {rayCast.maxDistance, hit};
+        }
+
+        // Compares the hits of random rays in the scene's graph with those of testing every object.
+        static void assertRightHits(const Scene& scene, const wchar_t* const message)
+        {
+            std::mt19937 random{11};
+            std::uniform_real_distribution<Float> unit{-1.f, 1.f};
+            auto hits = Zero<int>();
+            for (auto i = Zero<int>(); i < 500; ++i)
+            {
+                const auto ox = unit(random), oy = unit(random), oz = unit(random);
+                const auto dx = unit(random), dy = unit(random), dz = unit(random);
+                const RayCast rayCast{
+                    Ray{Float4{ox, oy, oz, 1.f} * Float4{2.f, 2.f, 2.f, 1.f}, normalize3(Float4{dx, dy, dz, 0.f})},
+                    Zero<Float4::VectorBoolType>(), Size2(0, 0), 10.f
+                };
+                const auto [expectedDistance, expectedObject] = nearestHit(scene, rayCast);
+                hits += expectedObject ? 1 : 0;
+
+                auto intersection = SceneIntersection();
+                Assert::AreEqual(
+                    expectedDistance, scene.findNearestIntersection(rayCast, nullptr, intersection), message, LINE_INFO()
+                );
+                Assert::IsTrue(!expectedObject || expectedObject == intersection.object, message, LINE_INFO());
+                Assert::AreEqual(
+                    expectedObject != nullptr,
+                    scene.findAnyIntersection(rayCast, nullptr, intersection) < rayCast.maxDistance, message, LINE_INFO()
+                );
+            }
+            Assert::IsTrue(hits > 100, L"rays that hit something", LINE_INFO());
+        }
+
+        // Moves and turns objects of a scene 50 times, others each time, by up to the step but within the scene's space,
+        // and updates the scene's graph.
+        template <typename Traverser, typename Balancer>
+        static void assertRightHitsAfterMoves(const ASizeT movedObjects, const Float step)
+        {
+            Objects objects{300};
+            Scene scene{std::make_unique<Traverser>(), std::make_unique<Balancer>()};
+            std::vector<ASizeT> order;
+            for (auto& object : objects.owned)
+            {
+                order.push_back(order.size());
+                scene.getSceneObjects().push_back(std::move(object));
+            }
+            scene.buildSceneGraph();
+
+            for (auto move = Zero<int>(); move < 50; ++move)
+            {
+                std::ranges::shuffle(order, objects.random);
+                std::vector<SceneObject*> moved;
+                for (const auto index : std::span(order).first(movedObjects))
+                {
+                    auto& position = objects.positions[index];
+                    const auto target = clamp(position + objects.vector(step), Float3(-1.f), Float3(1.f));
+                    auto* const object = scene.getSceneObjects()[index].get();
+                    object->translate(target - position);
+                    object->rotate(objects.vector(20.f));
+                    position = target;
+                    moved.push_back(object);
+                }
+                scene.updateSceneGraph(moved);
+
+                const auto& graph = *scene.getSceneGraph();
+                Assert::IsTrue(graph.depth() <= KDTreeRoot::MaxDepth, L"fits the traversal stacks", LINE_INFO());
+                for (const auto& leaf : graph.leaves)
+                {
+                    Assert::IsTrue(leaf.count > 0u, L"no empty leaf", LINE_INFO());
+                }
+                if (move % 10 == 9)
+                {
+                    assertRightHits(scene, L"in the updated graph");
+                }
+            }
+            scene.buildSceneGraph();
+            assertRightHits(scene, L"in a new one");
+        }
+
+        // how many leaves hold the geometry
+        static ASizeT references(const KDTreeRoot& root, const GeometryNode* const geometry)
+        {
+            return static_cast<ASizeT>(std::ranges::count(root.leafGeometry, geometry));
+        }
+
+        static void assertEqualBoxes(
+            const AxisAlignedBoundingBox& expected, const AxisAlignedBoundingBox& actual, const wchar_t* const message
+        )
+        {
+            Assert::IsTrue(
+                allTrue3((expected.minimum == actual.minimum) & (expected.maximum == actual.maximum)), message, LINE_INFO()
+            );
+        }
+
+    public:
+        TEST_METHOD(hitsAreRightAfterOneObjectDrifts)
+        {
+            assertRightHitsAfterMoves<Wide, BruteForceSAHKDTreeBalancer>(ASizeT{1}, 0.05f);
+        }
+
+        TEST_METHOD(hitsAreRightAfterSomeObjectsDrift)
+        {
+            assertRightHitsAfterMoves<Wide, BruteForceSAHKDTreeBalancer>(ASizeT{20}, 0.05f);
+            assertRightHitsAfterMoves<Naive, BruteForceSAHKDTreeBalancer>(ASizeT{20}, 0.05f);
+        }
+
+        TEST_METHOD(hitsAreRightAfterSomeObjectsJump)
+        {
+            assertRightHitsAfterMoves<Wide, BruteForceSAHKDTreeBalancer>(ASizeT{20}, 2.f);
+            assertRightHitsAfterMoves<Wide, MedianKDTreeBalancer>(ASizeT{20}, 2.f);
+        }
+
+        TEST_METHOD(hitsAreRightAfterAllObjectsMove)
+        {
+            assertRightHitsAfterMoves<Wide, BruteForceSAHKDTreeBalancer>(ASizeT{300}, 0.05f);
+            assertRightHitsAfterMoves<Naive, MedianKDTreeBalancer>(ASizeT{300}, 2.f);
+        }
+
+        TEST_METHOD(splitsFartherThanAMeshsTree)
+        {
+            // few objects, apart from each other: a mesh's facets would share a leaf
+            Objects objects{16};
+            for (auto i = Zero<ASizeT>(); i < objects.owned.size(); ++i)
+            {
+                objects.owned[i]->translate(Float3(10.f * static_cast<Float>(i), 0.f, 0.f));
+            }
+            const BruteForceSAHKDTreeBalancer balancer{};
+            const DynamicKDTree tree{balancer, objects.nodes};
+            Assert::AreEqual(ASizeT{1}, balancer.build(objects.nodes)->nodeCount(), L"one leaf", LINE_INFO());
+            for (const auto& leaf : tree.root().leaves)
+            {
+                Assert::IsTrue(leaf.count <= DynamicKDTree::MaxLeafSize, L"small leaves", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(movedGeometryLeavesAllItsLeaves)
+        {
+            Objects objects{300};
+            auto* const large = objects.owned.front().get();
+            large->scale(Float3(2.f));
+            const BruteForceSAHKDTreeBalancer balancer{};
+            DynamicKDTree tree{balancer, objects.nodes};
+            Assert::IsTrue(references(tree.root(), large) > ASizeT{1}, L"it straddles splits", LINE_INFO());
+
+            // out of the others' space
+            large->translate(Float3(10.f, 0.f, 0.f));
+            const std::vector<GeometryNode*> moved{large};
+            Assert::IsTrue(tree.update(moved), L"updated", LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, references(tree.root(), large), L"whole in one leaf", LINE_INFO());
+            for (const auto* other : objects.nodes)
+            {
+                Assert::IsTrue(references(tree.root(), other) >= ASizeT{1}, L"the others stay", LINE_INFO());
+            }
+            assertEqualBoxes(
+                KDTreeBounding::findMinimumBoundingOfGeometry(objects.nodes), tree.root().rootBounding,
+                L"the root's box follows"
+            );
+        }
+
+        TEST_METHOD(boxesShrinkAsGeometryLeaves)
+        {
+            Objects objects{64};
+            auto* const runaway = objects.owned[1].get();
+            runaway->translate(Float3(10.f, 0.f, 0.f));
+            const BruteForceSAHKDTreeBalancer balancer{};
+            DynamicKDTree tree{balancer, objects.nodes};
+
+            runaway->translate(Float3(-10.f, 0.f, 0.f));
+            const std::vector<GeometryNode*> moved{runaway};
+            tree.update(moved);
+            assertEqualBoxes(
+                KDTreeBounding::findMinimumBoundingOfGeometry(objects.nodes), tree.root().rootBounding,
+                L"nothing is out there anymore"
+            );
+        }
+
+        TEST_METHOD(aSingleObjectTakesTheTreeAlong)
+        {
+            Objects objects{1};
+            const BruteForceSAHKDTreeBalancer balancer{};
+            DynamicKDTree tree{balancer, objects.nodes};
+
+            objects.owned.front()->translate(Float3(1.f, 2.f, 3.f));
+            tree.update(objects.nodes);
+            Assert::AreEqual(ASizeT{1}, tree.root().nodeCount(), L"a leaf", LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, references(tree.root(), objects.nodes.front()), L"that holds it", LINE_INFO());
+            assertEqualBoxes(
+                KDTreeBounding::findMinimumBoundingOfGeometry(objects.nodes), tree.root().rootBounding, L"where it is"
+            );
+        }
+
+        TEST_METHOD(geometryThatStaysKeepsTheTree)
+        {
+            Objects objects{300};
+            const BruteForceSAHKDTreeBalancer balancer{};
+            DynamicKDTree tree{balancer, objects.nodes};
+            const auto leafGeometry = tree.root().leafGeometry;
+            Assert::AreEqual(1.f, tree.costRatio(), L"as built", LINE_INFO());
+
+            Assert::IsTrue(tree.update(objects.nodes), L"nothing to build", LINE_INFO());
+            Assert::IsTrue(leafGeometry == tree.root().leafGeometry, L"the same leaves", LINE_INFO());
+            Assert::AreEqual(1.f, tree.costRatio(), L"the same cost", LINE_INFO());
+        }
+
+        TEST_METHOD(buildsAnewWhereTheTreeGotTooExpensive)
+        {
+            // a small cluster flies apart: its tree's cost grows with the areas of the boxes
+            Objects objects{300};
+            const BruteForceSAHKDTreeBalancer balancer{};
+            DynamicKDTree tree{balancer, objects.nodes};
+            for (const auto& object : objects.owned)
+            {
+                object->translate(objects.vector(20.f));
+            }
+            Assert::IsFalse(tree.update(objects.nodes), L"built anew", LINE_INFO());
+            Assert::AreEqual(1.f, tree.costRatio(), L"and measured anew", LINE_INFO());
+            const DynamicKDTree fresh{balancer, objects.nodes};
+            Assert::IsTrue(
+                fresh.root().leafGeometry == tree.root().leafGeometry, L"the balancer's tree", LINE_INFO()
+            );
+        }
+
+        TEST_METHOD(buildsAnewWhereTheTreeGotTooDeep)
+        {
+            // Equal boxes become nested ones, each a bit smaller than the one around it. Rays rarely meet the inner
+            // ones, so the tree gets much cheaper, but a chain of levels, too deep for the traversal stacks.
+            std::vector<std::unique_ptr<SceneObject>> objects;
+            PGeometryNodeList nodes;
+            for (auto i = Zero<int>(); i < 400; ++i)
+            {
+                objects.push_back(std::make_unique<SceneObject>("box " + std::to_string(i)));
+                objects.back()->setForm(std::make_unique<Box>());
+                nodes.push_back(objects.back().get());
+            }
+            const BruteForceSAHKDTreeBalancer balancer{};
+            DynamicKDTree tree{balancer, nodes};
+
+            auto size = One<Float>();
+            for (const auto& object : objects)
+            {
+                object->scale(Float3(size));
+                size *= 0.93f;
+            }
+            Assert::IsFalse(tree.update(nodes), L"built anew", LINE_INFO());
+            Assert::AreEqual(1.f, tree.costRatio(), L"and measured anew", LINE_INFO());
+            Assert::IsTrue(tree.root().depth() <= KDTreeRoot::MaxDepth, L"fits the stacks", LINE_INFO());
+            for (const auto* node : nodes)
+            {
+                Assert::IsTrue(references(tree.root(), node) >= ASizeT{1}, L"holds everything", LINE_INFO());
+            }
+        }
+    };
+}

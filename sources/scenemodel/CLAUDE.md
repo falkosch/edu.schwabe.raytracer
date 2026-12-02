@@ -77,11 +77,12 @@ or barn doors: its top tilted, the flaps as slabs), black paint (0.04) glowing f
 (`TopCapShader`, the emitter's radiance: the raytracer makes it depend on the direction); a change of its placement or
 luminaire replaces its form. Otherwise it updates lights
 (in place: the emitters keep pointing at them), placements, materials (the object's shaders recompiled), texture
-transforms, the ambient light and the background, and rebuilds the scene graph only where something moved. The inner
-shaders of products live in the compiler per object (replaced after the shaders that sample them), the noise
-generators by kind and seed. `compileLight` and `emitterRadiance` turn a `LightModel` into a `LightInfo` (spectral
-colours keep their `EmitterKind`) and the radiance its emitter shows. A rebuild gives each object its pass index
-(`pass_index.h`: 1 + the model object's index, `LightPassIndexFlag` with the light's index for a glowing object), which
+transforms, the ambient light and the background, and updates the scene graph for the objects and glowing objects that
+moved (`Scene::updateSceneGraph`). The inner shaders of products live in the compiler per object (replaced after the
+shaders that sample them), the noise generators by kind and seed. `compileLight` and `emitterRadiance` turn a
+`LightModel` into a `LightInfo` (spectral colours keep their `EmitterKind`) and the radiance its emitter shows. A
+rebuild gives each object its pass index (`pass_index.h`: 1 + the model object's index, `LightPassIndexFlag` with the
+light's index for a glowing object), which
 the render writes per pixel, so the UI picks the model's object or light a pixel shows. `objectInfos()` and
 `lightInfos()` publish what the scene knows of the objects and the lights' glowing objects (`CompiledObjectInfo`:
 faces, bounds, a mesh's KD-tree nodes and depth, a spot's loaded gobo), under a mutex for any thread.

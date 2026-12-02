@@ -36,9 +36,9 @@ namespace scenemodel
         // Brings the raytracer's scene to the model. Where the model's structure differs from the one applied last
         // (other objects, names, forms, light types), it rebuilds the scene; otherwise it changes the lights, the
         // objects' placements, materials and texture transforms, the ambient light and the background in place, and
-        // rebuilds the scene graph only where something moved (the camera is the UI's). Call it where nothing renders
-        // the scene: in work enqueued with Raytracer::enqueueWork, or before rendering starts. Missing mesh files leave
-        // their objects out, missing textures sample grey; both are logged.
+        // updates the scene graph for what moved (the camera is the UI's). Call it where nothing renders the scene: in
+        // work enqueued with Raytracer::enqueueWork, or before rendering starts. Missing mesh files leave their objects
+        // out, missing textures sample grey; both are logged.
         void apply(const SceneModel& model);
 
         // What the scene knows of the model's objects as applied last, by index; safe to call from any thread

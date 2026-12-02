@@ -1,6 +1,8 @@
 #include "raytracing/geometry/partitioning/treebalancer/SAHKDTreeBalancer.h"
 #include "../../../../stdafx.h"
 
+#include "raytracing/geometry/partitioning/treebalancer/sort_by_value.h"
+
 #include <algorithm>
 #include <vector>
 
@@ -54,8 +56,8 @@ namespace raytracer
 
     void SAHKDTreeBalancer::sweepFindBestSplit(
         const KDTreeBuildParameters& parameters, ASizeT axis, const PGeometryNodeList& geometry,
-        const AxisAlignedBoundingBox& parentBounding, const std::vector<Float>& candidates, Float& bestCost,
-        KDTreePlane& bestPlane
+        const std::vector<AxisAlignedBoundingBox>& boxes, const AxisAlignedBoundingBox& parentBounding,
+        const std::vector<Float>& candidates, Float& bestCost, KDTreePlane& bestPlane
     ) const
     {
         const auto N = geometry.size();
@@ -64,27 +66,26 @@ namespace raytracer
             return;
         }
 
-        const auto sortedByMin = geometrySortByMinimum(axis, geometry);
-        const auto sortedByMax = geometrySortByMaximum(axis, geometry);
-
-        std::vector<Float> minCoords(N);
-        std::vector<AxisAlignedBoundingBox> prefixBounds(N);
-        std::vector<Float> prefixCosts(N);
+        std::vector<Float> costs(N);
+        std::vector<IndexedValue> byMinimum(N), byMaximum(N);
+        for (auto i = Zero<ASizeT>(); i < N; ++i)
         {
-            auto bb = AxisAlignedBoundingBox();
-            auto costSum = Zero<Float>();
-            for (auto i = Zero<ASizeT>(); i < N; ++i)
-            {
-                const auto nodeBox = geometryNodeBounding(*sortedByMin[i]);
-                minCoords[i] = nodeBox.minimum[axis];
-                bb = extendBy(bb, nodeBox);
-                prefixBounds[i] = bb;
-                costSum += sortedByMin[i]->getIndividualIntersectionCosts();
-                prefixCosts[i] = costSum;
-            }
+            costs[i] = geometry[i]->getIndividualIntersectionCosts();
+            byMinimum[i] = IndexedValue(boxes[i].minimum[axis], i);
+            byMaximum[i] = IndexedValue(boxes[i].maximum[axis], i);
         }
+        sortByValue(byMinimum);
+        sortByValue(byMaximum);
 
-        std::vector<Float> maxCoords(N);
+        // the candidates in ascending order, so that the sweep moves geometry from right to left only
+        std::vector<IndexedValue> sortedCandidates(candidates.size());
+        for (auto i = Zero<ASizeT>(); i < candidates.size(); ++i)
+        {
+            sortedCandidates[i] = IndexedValue(candidates[i], i);
+        }
+        sortByValue(sortedCandidates);
+
+        // the bounds and costs of the geometry from each node on, in the order of their maxima
         std::vector<AxisAlignedBoundingBox> suffixBounds(N);
         std::vector<Float> suffixCosts(N);
         {
@@ -92,11 +93,10 @@ namespace raytracer
             auto costSum = Zero<Float>();
             for (auto i = N; i > Zero<ASizeT>(); --i)
             {
-                const auto nodeBox = geometryNodeBounding(*sortedByMax[i - 1]);
-                maxCoords[i - 1] = nodeBox.maximum[axis];
-                bb = extendBy(bb, nodeBox);
+                const auto node = byMaximum[i - 1].index;
+                bb = extendBy(bb, boxes[node]);
                 suffixBounds[i - 1] = bb;
-                costSum += sortedByMax[i - 1]->getIndividualIntersectionCosts();
+                costSum += costs[node];
                 suffixCosts[i - 1] = costSum;
             }
         }
@@ -107,26 +107,40 @@ namespace raytracer
         const auto parentOffset = parentBounding.minimum[axis];
         const auto parentNorm = extents(parentBounding)[axis];
 
-        for (const auto splitCoord : candidates)
+        // left of the split lies what starts up to it, right of it what ends from it on
+        auto leftCount = Zero<ASizeT>(), rightStart = Zero<ASizeT>();
+        auto leftGeometryBounds = AxisAlignedBoundingBox();
+        auto leftGeometryCosts = Zero<Float>();
+        auto bestCandidate = Zero<std::uint32_t>();
+        for (auto i = Zero<ASizeT>(); i < sortedCandidates.size(); ++i)
         {
-            const auto leftIt = std::upper_bound(minCoords.cbegin(), minCoords.cend(), splitCoord);
-            const auto leftCount = static_cast<ASizeT>(leftIt - minCoords.cbegin());
-
-            const auto rightIt = std::lower_bound(maxCoords.cbegin(), maxCoords.cend(), splitCoord);
-            const auto rightStart = static_cast<ASizeT>(rightIt - maxCoords.cbegin());
-            const auto rightCount = N - rightStart;
-
-            if (leftCount == Zero<ASizeT>() || rightCount == Zero<ASizeT>())
+            const auto candidate = sortedCandidates[i];
+            if (i > Zero<ASizeT>() && candidate.key == sortedCandidates[i - 1].key)
+            {
+                // the same split again
+                continue;
+            }
+            for (; leftCount < N && byMinimum[leftCount].key <= candidate.key; ++leftCount)
+            {
+                const auto node = byMinimum[leftCount].index;
+                leftGeometryBounds = extendBy(leftGeometryBounds, boxes[node]);
+                leftGeometryCosts += costs[node];
+            }
+            for (; rightStart < N && byMaximum[rightStart].key < candidate.key; ++rightStart)
+            {
+            }
+            if (leftCount == Zero<ASizeT>() || rightStart == N)
             {
                 continue;
             }
 
             // children of up to maxNodesSize geometry nodes are fine: they become leaves
 
+            const auto splitCoord = candidates[candidate.index];
             const auto leftSplitBB = AxisAlignedBoundingBox(
                 parentBounding.minimum, replaceComponent(parentBounding.maximum, splitCoord, axis)
             );
-            const auto leftBounding = clamp(leftSplitBB, prefixBounds[leftCount - 1]);
+            const auto leftBounding = clamp(leftSplitBB, leftGeometryBounds);
 
             if (anyTrue3(extents(leftBounding) < Epsilon<Float4>()))
             {
@@ -143,15 +157,16 @@ namespace raytracer
                 continue;
             }
 
-            const auto leftCosts = One<Float>() + prefixCosts[leftCount - 1];
+            const auto leftCosts = One<Float>() + leftGeometryCosts;
             const auto rightCosts = One<Float>() + suffixCosts[rightStart];
             const auto splitCost =
                 traversalCost + intersectionCostFactor * (surfaceArea(leftBounding) * leftCosts +
                     surfaceArea(rightBounding) * rightCosts);
 
-            if (splitCost < bestCost)
+            if (splitCost < bestCost || (splitCost == bestCost && candidate.index < bestCandidate))
             {
                 bestCost = splitCost;
+                bestCandidate = candidate.index;
                 bestPlane = sampleSplittingPlane(axis, parentOffset, parentNorm, splitCoord);
             }
         }

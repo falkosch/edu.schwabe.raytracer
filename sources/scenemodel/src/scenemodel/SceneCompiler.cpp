@@ -18,6 +18,7 @@
 
 #include <logging.h>
 
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <optional>
@@ -439,7 +440,7 @@ namespace scenemodel
         }
         else
         {
-            auto moved = false;
+            std::vector<SceneObject*> moved;
             for (auto index = Zero<ASizeT>(); index < model.objects.size(); ++index)
             {
                 if (!objects[index])
@@ -451,7 +452,7 @@ namespace scenemodel
                 if (object.placement != previous.placement)
                 {
                     placeObject(*objects[index], object);
-                    moved = true;
+                    moved.push_back(objects[index]);
                 }
                 if (object.material != previous.material)
                 {
@@ -464,9 +465,10 @@ namespace scenemodel
             }
             for (auto index = Zero<ASizeT>(); index < model.lights.size(); ++index)
             {
-                if (model.lights[index] != applied->lights[index])
+                if (model.lights[index] != applied->lights[index]
+                    && updateLight(index, applied->lights[index], model.lights[index]))
                 {
-                    moved |= updateLight(index, applied->lights[index], model.lights[index]);
+                    moved.push_back(emitters[index]);
                 }
             }
             if (model.ambient != applied->ambient)
@@ -477,9 +479,9 @@ namespace scenemodel
             {
                 setBackground(model.background);
             }
-            if (moved)
+            if (!moved.empty())
             {
-                scene->buildSceneGraph();
+                scene->updateSceneGraph(moved);
             }
         }
         applied = model;

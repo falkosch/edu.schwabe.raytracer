@@ -202,6 +202,45 @@ namespace scenemodel::test
             Assert::AreEqual(0.5f, compiler.objectInfos()[1].boundsMin[0], 1e-5f, L"moved", LINE_INFO());
         }
 
+        TEST_METHOD(sceneGraphFollowsMovedObjectsAndLights)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            auto model = litScene();
+            // below the ball
+            model.objects[0].placement.translation = Float3(0.f, -2.f, 0.f);
+            compiler.apply(model);
+            // what a ray from 5 above the point down meets
+            const auto below = [&](const Float px, const Float pz) -> const raytracer::ObjectGeometry*
+            {
+                raytracer::SceneIntersection hit;
+                const primitives::RayCast rayCast{
+                    primitives::Ray{Float4(px, 5.f, pz, 1.f), Float4(0.f, -1.f, 0.f, 0.f)},
+                    primitives::cullingOrientationToMask(-1), Size2(0, 0), 100.f
+                };
+                return scene.findNearestIntersection(rayCast, nullptr, hit) < 100.f ? hit.object : nullptr;
+            };
+            const auto* sphereLight = scene.getSceneObjects()[0].get();
+            const auto* floor = scene.getSceneObjects()[2].get();
+            const auto* ball = scene.getSceneObjects()[3].get();
+            Assert::IsTrue(below(0.1f, 0.1f) == ball, L"the ball", LINE_INFO());
+            Assert::IsTrue(below(1.01f, 1.01f) == sphereLight, L"the sphere light", LINE_INFO());
+
+            model.objects[1].placement.translation = Float3(7.f, -1.f, -8.f);
+            model.lights[1].position = Float3(-6.f, 1.f, 3.f);
+            compiler.apply(model);
+            Assert::IsTrue(below(7.1f, -8.1f) == ball, L"the ball where it went", LINE_INFO());
+            Assert::IsTrue(below(-6.01f, 3.01f) == sphereLight, L"the light where it went", LINE_INFO());
+            Assert::IsTrue(below(0.1f, 0.1f) == floor, L"where the ball was", LINE_INFO());
+            Assert::IsTrue(below(1.01f, 1.01f) == floor, L"where the light was", LINE_INFO());
+
+            // an infinite object isn't in the graph
+            model.objects[0].placement.translation = Float3(0.f, 3.f, 0.f);
+            compiler.apply(model);
+            Assert::IsTrue(below(7.1f, -8.1f) == floor, L"the floor above the ball", LINE_INFO());
+        }
+
         TEST_METHOD(changesMaterialsAndTextureTransformsInPlace)
         {
             auto scene = makeScene();

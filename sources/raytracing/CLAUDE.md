@@ -140,7 +140,8 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
 
 ### Scene (`scene/`)
 
-- `Scene` -- owns SceneObjects, builds scene-level KD-tree via `buildSceneGraph()`
+- `Scene` -- owns SceneObjects, builds scene-level KD-tree via `buildSceneGraph()` and brings it to moved objects via
+  `updateSceneGraph(moved)`
 - `SceneObject` -- Form + ObjectShader + transform + ID string + pass index (an object index pass's id, set by its
   owner: `SceneCompiler` numbers the model's objects and lights' glowing objects, `scenemodel/pass_index.h`)
 - `Camera` -- perspective projection, view/model matrices, frustum plane computation. Its header documents the
@@ -185,6 +186,20 @@ offset/count ranges into `leafGeometry`. A `KDTreeLink` is an inner-node index o
 `wideNodes` (`KDTreeRoot::buildWideNodes()`): each `KDTreeWideNode` holds an inner node's descendants three levels
 down (2 to 8 lanes of `KDTreeWideLanes` = `Float8`, boxes component-wise, depth-first with child A first), so one SIMD
 test (`overlappedLanes`) covers three levels; it shares the binary tree's leaves.
+
+From 1024 geometry nodes on, the threads build a tree together: level by level (OpenMP 2.0 has no tasks), small subtrees
+at once by one thread. The SAH balancers sort indices by integer keys (`IndexedValue`, `sortByValue`: a stable radix
+sort from 512 values on) and sweep the geometry's boxes, computed once per node. The tree doesn't depend on the number
+of threads. A mesh's leaves hold up to 16 facets unsplit (`KDTreeBalancer::buildParameters`: tested in blocks), the
+scene's 2 objects (`DynamicKDTree::MaxLeafSize`: tested one by one, each in its own space); above that the SAH decides.
+
+`DynamicKDTree` keeps the scene's pointer tree between frames. The traversers test the nodes' boxes, not split planes,
+so it updates like a bounding volume hierarchy: `update(moved)` takes the moved geometry out of its leaves (found by the
+boxes the tree knows), shrinks the boxes above, puts it back whole where the tree's SAH cost grows the least (branch and
+bound, Bittner et al. 2013) and flattens the tree anew. The balancer builds the tree anew where its cost grew beyond
+`RebuildCostRatio` (1.25) of the last build's or an insertion could exceed `KDTreeRoot::MaxDepth`. Rays hit the same as
+in a new tree, up to rounding: `SceneObject` moves the origin of a ray that starts on it by a fraction of the ray's
+reach, which depends on what the ray met before, so on the leaves' order.
 
 Traversers (template on intersection type):
 

@@ -1,5 +1,6 @@
 #include "intersection_benchmarks.h"
 #include "mesh_benchmarks.h"
+#include "scene_benchmarks.h"
 
 #include <intrin.h>
 #include <logging.h>
@@ -67,13 +68,14 @@ namespace
     {
         bool runIntersections = true;
         bool runMeshes = true;
+        bool runScenes = true;
         ASizeT meshRepetitions = 15;
         int core = -1;
         std::vector<std::string> meshFiles;
     };
 
-    constexpr auto Usage = "usage: benchmarks [--data=<dir>] [--only=intersections|meshes] [--repetitions=<n>] "
-        "[--core=<n>] [--mesh=<file>]...";
+    constexpr auto Usage = "usage: benchmarks [--data=<dir>] [--only=intersections|meshes|scenes] "
+        "[--repetitions=<n>] [--core=<n>] [--mesh=<file>]...";
 
     template <typename T>
     bool parseNumber(const std::string_view value, T& out)
@@ -111,10 +113,17 @@ namespace
             else if (argument == "--only=intersections")
             {
                 options.runMeshes = false;
+                options.runScenes = false;
             }
             else if (argument == "--only=meshes")
             {
                 options.runIntersections = false;
+                options.runScenes = false;
+            }
+            else if (argument == "--only=scenes")
+            {
+                options.runIntersections = false;
+                options.runMeshes = false;
             }
             else if (argument.starts_with(repetitionsPrefix))
             {
@@ -165,6 +174,17 @@ int main(const int argc, char* argv[])
     {
         logging::Logger::instance().stop();
         return 1;
+    }
+
+    // At normal priority: with the high priority class, the threads that build a tree together take ten times as long.
+    if (options.runScenes)
+    {
+        benchmarks::runSceneBenchmarks(options.meshRepetitions);
+        if (!options.runIntersections && !options.runMeshes)
+        {
+            logging::Logger::instance().stop();
+            return 0;
+        }
     }
 
     // less preemption and fewer migrations of the timed thread

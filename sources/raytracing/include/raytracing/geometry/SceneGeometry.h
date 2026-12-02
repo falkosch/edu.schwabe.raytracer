@@ -1,7 +1,7 @@
 #pragma once
 
 #include "SceneIntersection.h"
-#include "partitioning/KDTreeNode.h"
+#include "partitioning/DynamicKDTree.h"
 #include "partitioning/KDTreeTraverser.h"
 
 #include <memory>
@@ -37,7 +37,7 @@ namespace raytracer {
   protected:
     std::unique_ptr<const KDTreeTraverser<SceneIntersection>> treeTraverser;
 
-    std::unique_ptr<const KDTreeRoot> sceneGraph;
+    std::unique_ptr<DynamicKDTree> sceneGraph;
 
     PGeometryNodeList finiteSceneObjectsAsGeometryNodes;
 
