@@ -25,7 +25,8 @@ Goal: filter each texture lookup over the ray's footprint, so a pixel averages t
 
 - Ray differentials (Igehy 1999): each ray carries the derivatives of its origin and direction across the pixel,
   propagated through reflection and refraction. At a hit they project onto the tangent plane and give the derivatives
-  of the texture coordinates, which needs dP/du and dP/dv of the forms (sphere, box faces, plane, mesh facets).
+  of the texture coordinates, which needs dP/du and dP/dv of the forms (sphere, box faces, plane, mesh facets, and
+  those of `DONE/geometry-analytic-forms.md`).
 - Or ray cones (Akenine-Moeller et al. 2019, "Texture Level of Detail Strategies for Real-Time Ray Tracing"): one
   spread angle per ray, widened by the surface curvature at reflections. Cheaper and isotropic.
 - Decide how glossy reflection rays (`traceGlossyReflection`, their lobe width) and super-sampling (the sub-pixel

@@ -2,7 +2,7 @@
 
 ## Motivation
 
-An object is one form (sphere, box, plane, mesh, and the forms planned in `geometry-analytic-forms.md`) placed by a
+An object is one form (sphere, box, plane, mesh, and the forms of `DONE/geometry-analytic-forms.md`) placed by a
 transform. Shapes like a lens (the intersection of two spheres), a hollow glass sphere, a box with a hole, a sphere
 cut by a plane or iq's death star need a mesh made elsewhere, with faceted silhouettes and interpolated normals.
 Overlapping transmissive objects show their inner surfaces, because each object refracts on its own.
@@ -56,7 +56,7 @@ decision which of the other operations fit a raytracer that doesn't march rays.
   for transmissive objects whose inner surfaces must vanish.
 - Exact by other means:
     - an onion shell of a sphere is a sphere minus a smaller one (CSG);
-    - a rounded box and an elongated sphere (capsule) are forms (`geometry-analytic-forms.md`);
+    - a rounded box and an elongated sphere (capsule) are forms (`DONE/geometry-analytic-forms.md`);
     - revolution of a polyline profile (a lathe) is a stack of capped cones, cylinders and disks; extrusion of a
       polygon is a prism (a mesh). A lathe form for vases and glasses fits once capped cones exist.
     - limited repetition and symmetry are instances: several scene objects share one form (meshes are shared already,
@@ -68,8 +68,8 @@ decision which of the other operations fit a raytracer that doesn't march rays.
 
 ### 4. Order and checks
 
-- Order: Boolean operations on sphere, box and plane (half-space); then the forms of `geometry-analytic-forms.md` as
-  operands; then meshes; then the lathe.
+- Order: Boolean operations on sphere, box and plane (half-space); then the forms of
+  `DONE/geometry-analytic-forms.md` as operands; then meshes; then the lathe.
 - Unit tests: span merging per operation on hand-written spans (empty, touching, nested, origin inside), and per form
   that the first span's entry equals `findNearestIntersection`.
 - Forms scene: a glass lens (sphere intersection sphere), a death star (sphere minus sphere), a box minus a cylinder,
@@ -78,5 +78,5 @@ decision which of the other operations fit a raytracer that doesn't march rays.
 
 ## Related backlog items
 
-- `geometry-analytic-forms.md`: the forms that serve as operands; cut spheres and the death star are listed there.
+- `DONE/geometry-analytic-forms.md`: the forms that serve as operands; cut spheres and the death star are listed there.
 - `DONE/object-explorer.md`: could show a CSG object's tree of operands.

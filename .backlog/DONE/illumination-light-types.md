@@ -366,10 +366,11 @@ Scenes without an environment stay as they are.
 ## Related backlog items
 
 - `DONE/object-picking.md`: picking lights by their glowing objects and point lights by their boxes
-- `geometry-analytic-forms.md`: the spots' opening and housing are its disc and capped cone, not yet model forms
+- `DONE/geometry-analytic-forms.md`: the spots' opening and housing are its disc and capped cone
 - `illumination-non-thermal-emitters.md`: emitter spectra beyond blackbody and the CIE illuminants
 - `illumination-environment-light.md`: the environment's rotation and brightness, HDR images, a physical sky, portals
-- `illumination-emissive-surfaces.md`: textured lights, photometric lights with a size, mesh lights
+- `illumination-emissive-surfaces.md`: textured lights, photometric lights with a size, mesh lights; its done parts:
+  lights of every form
 
 ## Commits
 

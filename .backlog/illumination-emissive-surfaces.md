@@ -1,26 +1,32 @@
-# Emissive surfaces: textured lights, photometric lights with a size, mesh lights
+# Emissive surfaces: textured lights, photometric lights with a size, lights of every form, mesh lights
 
 ## Motivation
 
 The area lights (sphere, box, disc, tube, spot openings) glow evenly from an analytic shape: their light is the exact
-form factor of that shape times the lit fraction of the shadow rays. Three kinds of light don't fit:
+form factor of that shape times the lit fraction of the shadow rays. Four kinds of light don't fit:
 
 - **Textured lights:** a screen, a light box, a softbox with a hot spot. Box, disc and tube lights have one radiance all
   over.
 - **Photometric lights with a size:** an IES profile gives the intensity by the direction, but the light is a point:
   hard shadows, no luminaire to see, and too bright close to it. The IES file holds the size of the luminous opening;
   `PhotometricProfile::parse` reads past it.
-- **Mesh lights:** neon letters, filaments, lampshades, any other shape. The emittance of an ordinary object makes it
-  glow where it is seen, but no shadow rays go to it: it lights other surfaces only through diffuse rays and reflections
-  (documented, not solved: `DONE/rendering-test-scene-findings.md`). Small bright ones are noisy, and too dark where the
-  irradiance records limit each ray to 16 times their mean.
+- **Lights of the other forms** (done, part 3): ring lamps (torus), fluorescent tubes and bulbs (capsule, round cone),
+  panels and softboxes with round edges (round box), lampshades (cone). The objects have these forms
+  (`DONE/geometry-analytic-forms.md`), the lights had only sphere, box, disc and cylinder (the tube).
+- **Mesh lights:** neon letters, filaments, lampshades, any other shape.
+
+The emittance of an ordinary object makes it glow where it is seen, whatever its form, but no shadow rays go to it: it
+lights other surfaces only through diffuse rays and reflections (documented, not solved:
+`DONE/rendering-test-scene-findings.md`). Small bright ones are noisy, and too dark where the irradiance records limit
+each ray to 16 times their mean.
 
 Goal: lights whose radiance varies over their area or by the direction, and lights of any shape, with the same soft
 shadows, highlights and noise-free previews as the others.
 
 ## The common part
 
-All three need shadow rays to points of an emitting area whose radiance depends on the point or the direction:
+They need shadow rays to points of an emitting area, whose radiance depends on the point or the direction in all but
+the lights of other forms:
 
 - **Samples that carry a factor.** The spots' samples already do: the gobo's transmission by the point (`goboAlong`, a
   coloured one's colour apart from its peak channel) and the honeycomb's by the direction, times the exact form factor
@@ -37,7 +43,8 @@ All three need shadow rays to points of an emitting area whose radiance depends 
 
 ## Scope
 
-In this order: the first two reuse what the spots have, the third needs new sampling.
+In this order: the first two reuse what the spots, disc and tube lights have, the fourth needs new sampling. The third
+is done.
 
 ### 1. Textured box, disc and tube lights
 
@@ -64,12 +71,22 @@ In this order: the first two reuse what the spots have, the third needs new samp
   `SphereLightCap`, a cylinder as a tube does.
 - The opening glows by the direction (the emitter object), so the luminaire shows in the image and in mirrors.
 
-### 3. Mesh lights
+### 3. Lights of every form
 
-- The light's shape is a mesh of `data/meshes` (later any form) with the light's colour and brightness, the compiler
-  making its glowing object, as for the other area lights: the power stays on resizing, and lamp spectra work (neon:
-  `illumination-non-thermal-emitters.md`). Objects with an emissive material keep glowing only. The alternative, a
-  "lights the scene" switch on such objects, needs no new light type but has no light colour or brightness.
+Done (`DONE/illumination-emissive-surfaces.md`). Left open:
+
+- Caustics of small bright lights (neon in chrome or glass) are specks, as for all lights: only diffuse rays find them.
+- Two strokes of a neon letter are two lights. A light of several forms, or a tube along a path, would make letters and
+  signs from one.
+
+### 4. Mesh lights
+
+- Form lights take meshes of up to 576 facets, each weighed at every hit (part 3); this part is about the finer ones.
+- The light's shape is a mesh of `data/meshes`, the form light's `FormKind::Mesh` (part 3), with the light's colour and
+  brightness, the compiler making its glowing object, as for the other area lights: the power stays on resizing, and
+  lamp spectra work (neon: `illumination-non-thermal-emitters.md`). Objects with an emissive material keep glowing only.
+  The alternative, a "lights the scene" switch on such objects, needs no new light type but has no light colour or
+  brightness.
 - Triangles by their area (and power, with a texture), in world space, since a non-uniform scale changes the areas. A
   closed mesh glows outwards only.
 - A large mesh (dragon2: 100400 faces) has most of its triangles turned away from a point: picks by power alone waste
@@ -88,8 +105,8 @@ In this order: the first two reuse what the spots have, the third needs new samp
   Lambertian profile on a disc as the disc light.
 - A box as a mesh light as the box light, a fine sphere mesh as the sphere light: irradiance, highlight, shadows.
 - Both strategies of the multiple importance sampling give the same mean (as the area lights' tests).
-- Renders: the three check scenes unchanged; a new test scene with a screen, a photometric panel and neon letters; the
-  time and noise of the mesh light against its glowing object lit by diffuse rays alone.
+- Renders: the three check scenes unchanged; a new test scene with a screen and a photometric panel; the time and noise
+  of the mesh light against its glowing object lit by diffuse rays alone.
 
 ## Open questions
 
@@ -100,6 +117,7 @@ In this order: the first two reuse what the spots have, the third needs new samp
 ## Related backlog items
 
 - `DONE/illumination-light-types.md`: the area lights, the spots' gobos and honeycombs, the IES profiles
+- `DONE/geometry-analytic-forms.md`: the forms, their parameters, ray tests and costs
 - `illumination-non-thermal-emitters.md`: neon and other lamp spectra
 - `illumination-environment-light.md`: HDR images; sampling by brightness
 - `rendering-performance.md` (2): the area lights' shadow rays are the largest share of some renders
@@ -111,7 +129,7 @@ In this order: the first two reuse what the spots have, the third needs new samp
   `PhotometricProfile.h`, `SpotLightPatch.h`, `BoxLightFaces.h`
 - `sources/raytracing/src/raytracing/shading/SceneShader.cpp` (`samplePatchLight`, `lightPointDensity`,
   `pointLightIncidence`), `sources/raytracing/src/raytracing/Raytracer.cpp`
-- `sources/raytracing/include/raytracing/geometry/forms/meshes/Mesh.h`
-- `sources/scenemodel/include/scenemodel/LightModel.h`, `LightType.h`, `light_compilation.h`,
-  `sources/scenemodel/src/scenemodel/SceneCompiler.cpp`, `data/scenes/scene.schema.json`
+- `sources/raytracing/include/raytracing/geometry/forms/` (`RoundCone.h`, `RoundBox.h`, `Torus.h`, ...), `meshes/Mesh.h`
+- `sources/scenemodel/include/scenemodel/LightModel.h`, `LightType.h`, `FormModel.h`, `light_compilation.h`,
+  `form_compilation.h`, `sources/scenemodel/src/scenemodel/SceneCompiler.cpp`, `data/scenes/scene.schema.json`
 - `sources/raytracerui/src/SceneExplorer.cpp`
