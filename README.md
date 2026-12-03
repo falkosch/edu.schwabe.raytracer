@@ -9,6 +9,13 @@ wavelengths, GGX microfacet materials, soft shadows of area lights, diffuse inte
 the image in an interactive Windows UI (Win32 + OpenGL + Dear ImGui). Private hobby and learning project, licensed
 under Creative Commons CC-BY-NC-SA.
 
+![Halloween](./docs/screenshots/halloween.png)
+
+**Halloween** (`halloween`): the Cornell box at night. A china bunny sits on a thin pedestal, bound in polished chains
+with a padlock and a ball, its shadow on a tombstone. Its light comes from narrow spots, a neon sign, candles, a
+lantern, a jack-o'-lantern lit from inside and a glowing brew; a projector paints the moon and the shadow of a bat on
+the wall. Rendered at 1024 x 1024 with 5 x 5 samples per pixel, more where the pixels are noisy.
+
 | ![Showcase](./docs/screenshots/showcase.png)                                                                                          | ![Cornell box](./docs/screenshots/cornell-box.png)                                                                                           |
 |---------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------|
 | **Showcase**: an amber glass dragon, a gold bunny, a chrome sphere on a marble pedestal and a diamond on black lacquer, lit by two softboxes | **Cornell box**: lit only by the box light in the ceiling, the glowing front wall the camera looks through (Goral et al. 1984) and the light the walls throw back; mirror and rough mirror spheres, a glass teapot |

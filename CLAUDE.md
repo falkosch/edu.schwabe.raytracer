@@ -140,9 +140,9 @@ See `sources/scenemodel/CLAUDE.md`.
 
 Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; `--scene=<file>.json` opens a scene
 file): CornellBox (default), Procedural, and the test scenes Forms, Lighting, Shading, Materials & Noise, Meshes, the
-Showcase, Spots, Spot Optics, Spot Projections, Spot Reflectors, Light Shapes, Form Lights, Neon and Photometric; all but
-Procedural and Meshes (built in code) are scene files in `data/scenes`. Opening a scene moves the view to its camera, R
-resets it there.
+Showcase, Spots, Spot Optics, Spot Projections, Spot Reflectors, Light Shapes, Form Lights, Neon, Photometric and the
+second showcase Halloween; all but Procedural and Meshes (built in code) are scene files in `data/scenes`. Opening a
+scene moves the view to its camera, R resets it there.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;
 `--full-render`, `--exposure=<stops>` and `--max-trace-depth=<n>` are listed in `sources/raytracerui/CLAUDE.md`.
 Runtime-configurable: KD-tree balancer, trace depth, super-sampling, tile size, FOV, interaction mode

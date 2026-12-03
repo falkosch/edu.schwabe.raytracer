@@ -27,6 +27,7 @@ namespace raytracerui
             SceneEntry{"form-lights", "Form Lights", "scenes/form-lights.json", nullptr},
             SceneEntry{"neon", "Neon", "scenes/neon.json", nullptr},
             SceneEntry{"photometric", "Photometric", "scenes/photometric.json", nullptr},
+            SceneEntry{"halloween", "Halloween", "scenes/halloween.json", nullptr},
         };
     }
 

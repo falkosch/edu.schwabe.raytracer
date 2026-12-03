@@ -148,6 +148,12 @@ any scene as one).
 - `photometric` (`scenes/photometric.json`) -- photometric lights from the IES profiles of `data/ies` aimed at a wall:
   a narrow downlight with a sphere's shadow in its pool, a batwing, a wall washer's lopsided wash, and a floodlight of
   type B, its lamp dimmed by its tilt, whose band lies on the floor
+- `halloween` (`scenes/halloween.json`) -- the second showcase, a Cornell box on Halloween night: a china bunny on a
+  thin pedestal, bound by two taut loops of links around its body with a padlock, chained to the walls and to an iron
+  ball, picked out by narrow spots; a neon sign (one mesh light), candles and a lantern (round cones as flames), a
+  jack-o'-lantern lit from inside, a glowing brew (a disc light), a moon projected by a gobo, a ghost that lets light
+  through, a spider lifting its top hat. Its 15 lights take their time (8 s for the preview, 80 s for a full render);
+  its meshes were modelled for it with Blender
 
 Opening a scene (the dropdown, `--scene`, the explorer's Open and Reload) moves the view to its camera
 (`scenemodel::CameraModel`; the field of view comes with it), R and the Config panel's Reset Camera move it back; scenes
@@ -164,7 +170,7 @@ stayed the same; 2026-11-30 the Cornell box 0.063 with Goral's enclosure, light 
 0.15 %; 2026-12-01 Procedural 0.015, its lights back at the brightness it was composed with, 12 times the 0.0012
 measured with the lights the move to the scene model had dimmed by mistake; its means within 0.5 %;
 2026-12-03 Forms 0.049 with all its forms, the means within 0.15 %, Form Lights 0.09, within 0.1 %; Neon has none, as
-its Whitted render is the brighter one without it). The explorer edits it, Save keeps it.
+its Whitted render is the brighter one without it; Halloween 0.027). The explorer edits it, Save keeps it.
 
 ## Command line
 
