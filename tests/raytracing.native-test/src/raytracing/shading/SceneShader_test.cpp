@@ -4,7 +4,9 @@
 #include <raytracing/common/StatisticsCookie.h>
 #include <raytracing/geometry/forms/Box.h>
 #include <raytracing/geometry/forms/Disc.h>
+#include <raytracing/geometry/forms/RoundCone.h>
 #include <raytracing/geometry/forms/Sphere.h>
+#include <raytracing/geometry/forms/Torus.h>
 #include <raytracing/scene/Resources.h>
 #include <raytracing/scene/Scene.h>
 #include <raytracing/shading/BoxLightFaces.h>
@@ -14,12 +16,14 @@
 #include <raytracing/shading/SceneShaderContainment.h>
 #include <raytracing/shading/SphereLightCap.h>
 #include <raytracing/shading/SpotLightPatch.h>
+#include <raytracing/shading/SurfaceLightView.h>
 #include <raytracing/shading/brdf/apply_brdf.h>
 #include <raytracing/shading/brdf/SpecularFresnel.h>
 #include <raytracing/shading/brdf/ggx.h>
 #include <raytracing/shading/power_heuristic.h>
 #include <raytracing/shading/sampling.h>
 #include <raytracing/shading/spectral/wavelengths.h>
+#include <raytracing/shading/tangent_frame.h>
 
 #include <algorithm>
 #include <cmath>
@@ -640,6 +644,208 @@ namespace raytracer::test {
         }
         const auto shadowed = floorLighting(sphereOccluder(0.25f), shapeLight()).diffuse;
         Assert::IsTrue(shadowed < 0.9f * exact, L"shadowed", LINE_INFO());
+      }
+    }
+
+    // A form light of radiance 1 around the position
+    static std::unique_ptr<LightInfo>
+    formLight(std::shared_ptr<const Form> form, const Float4 &position, const Float3 &scale) {
+      auto light = std::make_unique<LightInfo>();
+      light->position = position;
+      light->emittance = RGBS(1.0f, 1.0f, 1.0f);
+      light->form = FormLightGeometry::of(std::move(form), vectorization::scale(Identity<MFloat4x4>(), scale));
+      return light;
+    }
+
+    // Its emitter: the form as an object (borrowed)
+    static std::unique_ptr<SceneObject> formEmitter(const LightInfo &light, const Float3 &scale) {
+      auto emitter = occluder(std::make_unique<Sphere>(), scale, convert<Float3>(light.position));
+      emitter->setForm(light.form->form.get());
+      return emitter;
+    }
+
+    TEST_METHOD(formLightsLightByTheirOutlineOrSurface) {
+      // unshadowed, the exact irradiance (FormLightGeometry_test checks it), with and without samples; a sphere in
+      // between shadows them
+      const std::shared_ptr<const Form> forms[] = {
+          std::make_shared<RoundCone>(0.5f, 0.5f), std::make_shared<Torus>(0.2f), std::make_shared<Box>()
+      };
+      const auto floor = Float4(0.0f, -1.0f, 0.0f, 1.0f);
+      for (const auto &form : forms) {
+        const auto scale = Float3(0.4f, 0.4f, 0.4f);
+        const auto light = [&] { return formLight(form, Float4(0.3f, 1.0f, 0.0f, 1.0f), scale); };
+        const auto exact = light()->form->convex()
+            ? SpotLightPatch(*light(), floor, OneY<Float4>()).projectedSolidAngle
+            : SurfaceLightView(*light(), floor, OneY<Float4>()).projectedSolidAngle;
+        for (const ASizeT samples : {ASizeT{16}, ASizeT{0}}) {
+          const auto lit = floorLighting(nothing(), light(), samples);
+          Assert::AreEqual(exact, lit.diffuse, 1e-3f * exact, L"its irradiance", LINE_INFO());
+        }
+        const auto shadowed = floorLighting(sphereOccluder(0.25f), light()).diffuse;
+        Assert::IsTrue(shadowed < 0.9f * exact, L"shadowed", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(aFormLightHidesItsOwnParts) {
+      // a torus seen from a little below its plane: its near side hides a part of its far one, which its emitter does
+      const auto scale = Float3(0.8f, 0.8f, 0.8f);
+      const auto torus = std::make_shared<Torus>(0.25f);
+      auto light = formLight(torus, Float4(0.0f, -0.6f, 2.5f, 1.0f), scale);
+      const auto floor = Float4(0.0f, -1.0f, 0.0f, 1.0f);
+      const SurfaceLightView view(*light, floor, OneY<Float4>());
+      auto visible = 0.0;
+      constexpr ASizeT Samples = 1024;
+      for (ASizeT first = 0; first < Samples; first += Float8::SIZE) {
+        Float8 xiX, xiY;
+        sequencePoints2D(sequenceOffset2D(3), first, xiX, xiY);
+        const auto samples = view.sample(xiX, xiY);
+        Float3 directions[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float distances[Float8::SIZE];
+        alignas(YMM_ALIGNMENT) Float solidAngles[Float8::SIZE];
+        store(samples.directions, directions);
+        store(samples.distances, distances);
+        store(samples.solidAngles, solidAngles);
+        for (ASizeT lane = 0; lane < Float8::SIZE; ++lane) {
+          const auto direction = convert<Float4>(directions[lane]);
+          if (light->form->glowsAt(zeroW(floor - light->position), direction, distances[lane], 1e-3f)) {
+            visible += static_cast<double>(std::max(y(direction), 0.0f) * solidAngles[lane]) / Samples;
+          }
+        }
+      }
+      Assert::IsTrue(visible < 0.9 * view.projectedSolidAngle, L"it hides a part", LINE_INFO());
+      auto emitter = formEmitter(*light, scale);
+      const auto lit = floorLighting(std::move(emitter), std::move(light), 1024).diffuse;
+      Assert::AreEqual(visible, static_cast<double>(lit), 0.02 * visible, L"which lights nothing", LINE_INFO());
+    }
+
+    TEST_METHOD(probablyHiddenShapeLightsKeepTheirMean) {
+      // a ring and a tube above a floor point, a ball in front of their middles, and lights below the floor, so that
+      // the hits of diffuse rays take them for hidden and sample them only now and then: the same mean as everywhere
+      // else
+      const auto ring = [] {
+        return formLight(std::make_shared<Torus>(0.2f), Float4(0.3f, 1.0f, 0.0f, 1.0f), Float3(0.4f, 0.4f, 0.4f));
+      };
+      const auto tube = [] {
+        auto light = std::make_unique<LightInfo>();
+        light->position = Float4(0.3f, 1.0f, 0.0f, 1.0f);
+        light->emittance = RGBS(1.0f, 1.0f, 1.0f);
+        light->shape = ShapeLightGeometry();
+        light->shape->kind = ShapeLightKind::Tube;
+        light->shape->axis = OneX<Float4>();
+        light->shape->tangentU = OneZ<Float4>();
+        light->shape->tangentV = OneY<Float4>();
+        light->shape->radius = 0.1f;
+        light->shape->halfLength = 0.5f;
+        return light;
+      };
+      for (const auto isRing : {true, false}) {
+        Scene scene{};
+        scene.getSceneObjects().push_back(
+            occluder(std::make_unique<Sphere>(), Float3(0.1f, 0.1f, 0.1f), Float3(0.15f, 0.0f, 0.0f))
+        );
+        scene.buildSceneGraph();
+        scene.getLights().push_back(isRing ? ring() : tube());
+        for (auto i = 0; i < 4; ++i) {
+          auto below = isRing ? ring() : tube();
+          below->position = Float4(0.0f, -2.0f, 0.0f, 1.0f);
+          scene.getLights().push_back(std::move(below));
+        }
+        const auto context = scene.createSpectralContext(spectral::LAMBDA_MIN + 0.5f * spectral::LAMBDA_RANGE);
+        SceneIntersection floor{};
+        floor.vertex = Float4(0.0f, -1.0f, 0.0f, 1.0f);
+        floor.surfaceNormal = OneY<Float4>();
+        floor.smoothedNormal = OneY<Float4>();
+        PerLightShadowCache::ShadowCacheType shadowCache(5);
+        StatisticsCookie statistics{};
+        constexpr UInt_32 Hits = 20000;
+        const auto meanLighting = [&](const bool diffuseBounce, ASizeT &dark) {
+          auto sum = 0.0;
+          dark = 0;
+          for (UInt_32 hit = 0; hit < Hits; ++hit) {
+            Raytrace incident{
+                RayCast{Ray{Float4(0.0f, 0.0f, -2.0f, 1.0f), normalize3(Float4(0.0f, -1.0f, 2.0f, 0.0f))},
+                        Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f},
+                nullptr, 0, 1.0f, &context
+            };
+            incident.seed = deriveSeed(7, hit);
+            incident.strataSeed = incident.seed;
+            incident.diffuseBounce = diffuseBounce;
+            const auto lighting = scene.sampleLighting(
+                incident, Float4(1e-6f), 0.5f, brdf::SpecularFresnel(), floor, 2, 0, 0, shadowCache, statistics
+            );
+            const auto diffuse = horizontalSum(lighting.diffuse.data) / 8.0f;
+            sum += static_cast<double>(diffuse);
+            dark += diffuse > 0.0f ? 0 : 1;
+          }
+          return sum / Hits;
+        };
+        ASizeT darkDirectly = 0;
+        ASizeT darkAtBounces = 0;
+        const auto expected = meanLighting(false, darkDirectly);
+        const auto atBounces = meanLighting(true, darkAtBounces);
+        Assert::IsTrue(expected > 0.01, L"partly lit", LINE_INFO());
+        Assert::AreEqual(expected, atBounces, 0.04 * expected, L"the same mean", LINE_INFO());
+        Assert::IsTrue(darkAtBounces > darkDirectly + Hits / 4, L"left out now and then", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(formLightHighlightIsTheIntegratedBRDF) {
+      // forms in the floor point's reflection, 3 away: the shadow rays' highlight alone, and weighed against half as
+      // many glossy rays plus their part, against the GGX BRDF integrated over the directions that meet them
+      const std::shared_ptr<const Form> forms[] = {
+          std::make_shared<RoundCone>(0.5f, 0.5f), std::make_shared<Torus>(0.2f), std::make_shared<Box>()
+      };
+      const auto reflection = normalize3(Float4(0.0f, 1.0f, 2.0f, 0.0f));
+      const auto V = Float4(0.0f, y(reflection), -z(reflection), 0.0f);
+      const auto floor = Float4(0.0f, -1.0f, 0.0f, 1.0f);
+      constexpr ASizeT GlossyRays = 512;
+      constexpr ASizeT ShadowRays = 1024;
+      const auto scale = Float3(0.6f, 0.6f, 0.6f);
+      for (const auto &form : forms) {
+        const auto light = [&] { return formLight(form, oneW(floor + reflection * Float4(3.0f)), scale); };
+        const auto lightInfo = light();
+        const auto fromCenter = zeroW(floor - lightInfo->position);
+        const auto distanceTo = [&](const Float4 &L) {
+          const auto distance = lightInfo->form->distance(fromCenter, L);
+          return distance < 1e6f ? distance : -1.0f;
+        };
+        for (const auto roughness : {0.1f, 0.4f}) {
+          constexpr int Steps = 500;
+          const auto versine = 1.0f - std::sqrt(1.0f - sqr(0.6f * std::sqrt(3.0f) / 3.0f));
+          const auto frame = tangentFrame(reflection);
+          auto reference = 0.0;
+          for (auto i = 0; i < Steps; ++i) {
+            const auto cosine = 1.0f - versine * (static_cast<Float>(i) + 0.5f) / Steps;
+            const auto across = std::sqrt(1.0f - cosine * cosine);
+            for (auto j = 0; j < Steps; ++j) {
+              const auto turn = 2.0f * Pi<Float>() * (static_cast<Float>(j) + 0.5f) / Steps;
+              const auto L = Float4(across * std::cos(turn), across * std::sin(turn), cosine, 0.0f) * frame;
+              if (y(L) > 0.0f && distanceTo(L) > 0.0f) {
+                reference += static_cast<double>(
+                    brdf::evaluateGGX_DG(y(V), y(L), y(normalize3(V + L)), roughness) * y(L)
+                );
+              }
+            }
+          }
+          const auto compensation = multipleScattering(y(V), roughness);
+          reference *= 2.0 * std::numbers::pi * versine / (static_cast<double>(Steps) * Steps) * compensation;
+
+          const auto alone =
+              floorLighting(formEmitter(*lightInfo, scale), light(), ShadowRays, roughness, 1.0f).specular;
+          const auto shadowPart =
+              floorLighting(formEmitter(*lightInfo, scale), light(), ShadowRays, roughness, 1.0f, GlossyRays).specular;
+          const auto glossy = glossyPart(*lightInfo, roughness, GlossyRays, ShadowRays, distanceTo);
+          Assert::AreEqual(reference, static_cast<double>(alone), 0.04 * reference, L"shadow rays alone", LINE_INFO());
+          Assert::IsTrue(shadowPart < alone, L"the glossy rays take a part", LINE_INFO());
+          Assert::AreEqual(
+              reference, shadowPart + glossy * compensation, 0.04 * reference, L"both parts", LINE_INFO()
+          );
+          // a rough approximation without samples
+          const auto representative = floorLighting(nothing(), light(), 0, roughness, 1.0f).specular;
+          Assert::IsTrue(
+              representative > 0.1 * reference && representative < 2.5 * reference, L"without samples", LINE_INFO()
+          );
+        }
       }
     }
 

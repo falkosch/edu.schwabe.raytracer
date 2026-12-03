@@ -2,7 +2,9 @@
 #include "../stdafx.h"
 
 #include "scenemodel/color_conversion.h"
+#include "scenemodel/form_compilation.h"
 
+#include <raytracing/shading/FormLightGeometry.h>
 #include <raytracing/shading/SpotHullWays.h>
 #include <raytracing/shading/SpotLightPatch.h>
 #include <raytracing/shading/sampling.h>
@@ -22,6 +24,82 @@ namespace scenemodel
         Float4 position(const Float3& values)
         {
             return convert<Float4>(values, One<Float>());
+        }
+
+        // The least scale of a form light's form: one of no size has no inverse model matrix
+        constexpr Float MinFormScale = 1e-4f;
+
+        // The rotation in the order ObjectGeometry applies it
+        MFloat4x4 orientationOf(const Float3& rotation)
+        {
+            return rotate(
+                rotate(rotate(Identity<MFloat4x4>(), z(rotation), OneZ<Float4>()), y(rotation), OneY<Float4>()),
+                x(rotation), OneX<Float4>()
+            );
+        }
+
+        // A form light's form: the model's own, or the mesh, which the resources keep
+        std::shared_ptr<const raytracer::Form> lightForm(const LightModel& light, const raytracer::Mesh* const mesh)
+        {
+            if (light.form.kind == FormKind::Mesh)
+            {
+                return {std::shared_ptr<const raytracer::Form>(), mesh};
+            }
+            return compileForm(light.form);
+        }
+
+        // A form light's form around its position, scaled and rotated
+        MFloat4x4 formMatrix(const LightModel& light, const raytracer::Form& form)
+        {
+            return vectorization::scale(orientationOf(light.rotation), formScale(light, form));
+        }
+
+        // The area of a mesh's faces, placed by the matrix
+        Float meshArea(const raytracer::Mesh& mesh, const MFloat4x4& matrix)
+        {
+            auto area = Zero<Float>();
+            for (const auto& facet : mesh.getFacets())
+            {
+                const auto firstEdge = matrix * zeroW(facet.v1 - facet.v0);
+                const auto secondEdge = matrix * zeroW(facet.v2 - facet.v0);
+                area += Half<Float>() * length3(cross3(firstEdge, secondEdge));
+            }
+            return area;
+        }
+
+        // The luminance of an area light that sends the light of a point light of the brightness in all
+        Float areaLuminance(const LightModel& light, const Float area)
+        {
+            return area > Zero<Float>()
+                       ? Pi<Float>() * std::max(light.brightness, Zero<Float>()) * Float{4.f} / area
+                       : Zero<Float>();
+        }
+
+        // That of a form light of the geometry; of a mesh that can't be a light's shape over its whole area
+        Float formLuminance(
+            const LightModel& light, const std::optional<raytracer::FormLightGeometry>& geometry,
+            const raytracer::Mesh* const mesh
+        )
+        {
+            if (geometry)
+            {
+                return areaLuminance(light, geometry->emittingArea);
+            }
+            return light.form.kind == FormKind::Mesh && mesh
+                       ? areaLuminance(light, meshArea(*mesh, formMatrix(light, *mesh)))
+                       : Zero<Float>();
+        }
+
+        std::optional<raytracer::FormLightGeometry>
+        formGeometry(const LightModel& light, const raytracer::Mesh* const mesh)
+        {
+            auto form = lightForm(light, mesh);
+            if (!form)
+            {
+                return std::nullopt;
+            }
+            const auto matrix = formMatrix(light, *form);
+            return raytracer::FormLightGeometry::of(std::move(form), matrix);
         }
 
         // The narrowest and the widest cut-off angles of a honeycomb, in degrees
@@ -204,13 +282,24 @@ namespace scenemodel
         return area;
     }
 
-    Float emittedLuminance(const LightModel& light)
+    Float3 formScale(const LightModel& light, const raytracer::Form& form)
+    {
+        const auto scale = max(light.scale, Float3(MinFormScale));
+        return light.form.kind == FormKind::Mesh && light.form.fit > Zero<Float>()
+                   ? scale * Float3(light.form.fit / max3(extents(form.getBounding())))
+                   : scale;
+    }
+
+    Float emittedLuminance(const LightModel& light, const raytracer::Mesh* const mesh)
     {
         const auto brightness = std::max(light.brightness, Zero<Float>());
         if (light.type == LightType::Box)
         {
-            const auto area = emittingArea(light.size, light.emittingFaces);
-            return area > Zero<Float>() ? Pi<Float>() * brightness * Float{4.f} / area : Zero<Float>();
+            return areaLuminance(light, emittingArea(light.size, light.emittingFaces));
+        }
+        if (light.type == LightType::Form)
+        {
+            return formLuminance(light, formGeometry(light, mesh), mesh);
         }
         if (light.type == LightType::Spot)
         {
@@ -219,8 +308,7 @@ namespace scenemodel
         }
         if (light.type == LightType::Disc || light.type == LightType::Tube)
         {
-            const auto area = compileShape(light).emittingArea();
-            return area > Zero<Float>() ? Pi<Float>() * brightness * Float{4.f} / area : Zero<Float>();
+            return areaLuminance(light, compileShape(light).emittingArea());
         }
         return Pi<Float>() * brightness;
     }
@@ -390,10 +478,19 @@ namespace scenemodel
         return brightness(multiplyAdd(transmission, Float4(patch.projectedSolidAngle), fromOpening)) / emitterArea;
     }
 
-    raytracer::LightInfo compileLight(const LightModel& light)
+    raytracer::LightInfo compileLight(const LightModel& light, const raytracer::Mesh* const mesh)
     {
-        const auto emitted = emittedLuminance(light);
         raytracer::LightInfo info;
+        auto geometry =
+            light.type == LightType::Form ? formGeometry(light, mesh) : std::optional<raytracer::FormLightGeometry>();
+        if (light.type == LightType::Form && !geometry)
+        {
+            info.position = position(light.position);
+            info.emittance = raytracer::RGBS::black();
+            return info;
+        }
+        const auto emitted =
+            light.type == LightType::Form ? formLuminance(light, geometry, mesh) : emittedLuminance(light);
         switch (light.color.space)
         {
         case ColorSpace::Blackbody:
@@ -441,6 +538,10 @@ namespace scenemodel
             info.position = position(light.position);
             info.shape = compileShape(light);
             break;
+        case LightType::Form:
+            info.position = position(light.position);
+            info.form = std::move(geometry);
+            break;
         case LightType::Photometric:
             {
                 // its profile comes from the scene's resources
@@ -462,7 +563,7 @@ namespace scenemodel
         return info;
     }
 
-    Float4 emitterRadiance(const LightModel& light)
+    Float4 emitterRadiance(const LightModel& light, const raytracer::Mesh* const mesh)
     {
         const auto color = convert<Float4>(unitLuminanceColor(light.color));
         switch (light.type)
@@ -476,7 +577,8 @@ namespace scenemodel
             }
         case LightType::Box:
         case LightType::Disc:
-        case LightType::Tube: return color * Float4(emittedLuminance(light));
+        case LightType::Tube:
+        case LightType::Form: return color * Float4(emittedLuminance(light, mesh));
         case LightType::Spot:
             {
                 // the opening shows the gel's colour

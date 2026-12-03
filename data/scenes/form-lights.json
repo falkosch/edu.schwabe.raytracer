@@ -1,0 +1,641 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Form Lights",
+  "description": "A cabinet with a light of every form but the plane: each niche has one, with a matte ball on a stand, whose shadows on the wall are as soft as the light is large, and a chrome ball that shows its shape; the shelves are lacquered, so that their highlights are the forms' too",
+  "camera": {"position": [0, 0, 5.4], "lookAt": [0, 0, 0], "fieldOfView": 35},
+  "background": {"color": {"linear-srgb": [0.03, 0.03, 0.03]}},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.09},
+  "lights": [
+    {
+      "name": "sphere",
+      "type": "form",
+      "position": [-1.23, 1.36, -0.2],
+      "form": "sphere",
+      "scale": 0.1,
+      "color": {"hsv": [20, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "disc",
+      "type": "form",
+      "position": [-0.51, 1.36, -0.2],
+      "form": "disc",
+      "scale": 0.15,
+      "rotation": [123, 64, 0],
+      "color": {"hsv": [38, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "cylinder",
+      "type": "form",
+      "position": [0.21, 1.36, -0.2],
+      "form": "cylinder",
+      "scale": [0.05, 0.16, 0.05],
+      "rotation": [0, 0, -55],
+      "color": {"hsv": [56, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "box",
+      "type": "form",
+      "position": [0.93, 1.36, -0.2],
+      "form": "box",
+      "scale": [0.1, 0.1, 0.1],
+      "rotation": [20, 35, 0],
+      "color": {"hsv": [74, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "capsule",
+      "type": "form",
+      "position": [-1.23, 0.72, -0.2],
+      "form": {"type": "capsule", "radius": 0.2},
+      "scale": 0.19,
+      "rotation": [0, 0, 60],
+      "color": {"hsv": [92, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "round cone (a bulb)",
+      "type": "form",
+      "position": [-0.51, 0.72, -0.2],
+      "form": {"type": "round-cone", "bottomRadius": 0.55, "topRadius": 0.2},
+      "scale": 0.15,
+      "color": {"hsv": [110, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "rounded cylinder",
+      "type": "form",
+      "position": [0.21, 0.72, -0.2],
+      "form": {"type": "rounded-cylinder", "radius": 2, "rounding": 0.6},
+      "scale": 0.07,
+      "rotation": [35, 0, 15],
+      "color": {"hsv": [128, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "round box",
+      "type": "form",
+      "position": [0.93, 0.72, -0.2],
+      "form": {"type": "round-box", "size": [2, 1.2, 0.4], "rounding": 0.2},
+      "scale": 0.15,
+      "rotation": [0, 25, 0],
+      "color": {"hsv": [146, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "torus (a ring lamp)",
+      "type": "form",
+      "position": [-1.23, 0.08, -0.2],
+      "form": {"type": "torus", "tubeRadius": 0.1},
+      "scale": 0.17,
+      "rotation": [75, 0, 0],
+      "color": {"hsv": [164, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "capped torus",
+      "type": "form",
+      "position": [-0.51, 0.08, -0.2],
+      "form": {"type": "capped-torus", "tubeRadius": 0.1, "angle": 250},
+      "scale": 0.17,
+      "rotation": [90, 0, 180],
+      "color": {"hsv": [182, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "link",
+      "type": "form",
+      "position": [0.21, 0.08, -0.2],
+      "form": {"type": "link", "width": 0.9, "tubeRadius": 0.1},
+      "scale": 0.2,
+      "rotation": [80, 0, 20],
+      "color": {"hsv": [200, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "box frame, a mesh",
+      "type": "form",
+      "position": [0.93, 0.08, -0.2],
+      "form": {"type": "mesh", "name": "box_frame", "fit": 2},
+      "scale": 0.12,
+      "rotation": [20, 35, 0],
+      "color": {"hsv": [218, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "cone (a lampshade)",
+      "type": "form",
+      "position": [-1.23, -0.56, -0.2],
+      "form": {"type": "cone", "bottomRadius": 1.2, "topRadius": 0.6},
+      "scale": 0.11,
+      "color": {"hsv": [236, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "pyramid",
+      "type": "form",
+      "position": [-0.51, -0.56, -0.2],
+      "form": "pyramid",
+      "scale": 0.12,
+      "rotation": [0, 30, 0],
+      "color": {"hsv": [254, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "wedge",
+      "type": "form",
+      "position": [0.21, -0.56, -0.2],
+      "form": "wedge",
+      "scale": 0.1,
+      "rotation": [0, -35, 0],
+      "color": {"hsv": [272, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "octahedron",
+      "type": "form",
+      "position": [0.93, -0.56, -0.2],
+      "form": "octahedron",
+      "scale": 0.14,
+      "rotation": [0, 25, 0],
+      "color": {"hsv": [290, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "triangular prism",
+      "type": "form",
+      "position": [-1.23, -1.2, -0.2],
+      "form": "triangular-prism",
+      "scale": [0.12, 0.15, 0.12],
+      "rotation": [60, 0, 40],
+      "color": {"hsv": [308, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "hexagonal prism",
+      "type": "form",
+      "position": [-0.51, -1.2, -0.2],
+      "form": "hexagonal-prism",
+      "scale": 0.12,
+      "rotation": [60, 0, 30],
+      "color": {"hsv": [326, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "quartic sphere",
+      "type": "form",
+      "position": [0.21, -1.2, -0.2],
+      "form": "quartic-sphere",
+      "scale": 0.11,
+      "rotation": [20, 35, 0],
+      "color": {"hsv": [344, 0.65, 1]},
+      "brightness": 0.07
+    },
+    {
+      "name": "Goursat surface",
+      "type": "form",
+      "position": [0.93, -1.2, -0.2],
+      "form": "goursat",
+      "scale": 0.13,
+      "rotation": [20, 35, 0],
+      "color": {"hsv": [2, 0.65, 1]},
+      "brightness": 0.07
+    }
+  ],
+  "objects": [
+    {
+      "name": "back wall",
+      "form": "plane",
+      "placement": {"translation": [0, 0, -0.56]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.45, 0.45, 0.45]}}
+    },
+    {
+      "name": "shelf 1",
+      "form": "box",
+      "placement": {"scale": [1.46, 0.02, 0.28], "translation": [0, -1.6, -0.28]},
+      "material": {"type": "plastic", "color": {"linear-srgb": [0.5, 0.36, 0.24]}, "specular": 0.04, "roughness": 0.15}
+    },
+    {
+      "name": "shelf 2",
+      "form": "box",
+      "placement": {"scale": [1.46, 0.02, 0.28], "translation": [0, -0.96, -0.28]},
+      "material": {"type": "plastic", "color": {"linear-srgb": [0.5, 0.36, 0.24]}, "specular": 0.04, "roughness": 0.15}
+    },
+    {
+      "name": "shelf 3",
+      "form": "box",
+      "placement": {"scale": [1.46, 0.02, 0.28], "translation": [0, -0.32, -0.28]},
+      "material": {"type": "plastic", "color": {"linear-srgb": [0.5, 0.36, 0.24]}, "specular": 0.04, "roughness": 0.15}
+    },
+    {
+      "name": "shelf 4",
+      "form": "box",
+      "placement": {"scale": [1.46, 0.02, 0.28], "translation": [0, 0.32, -0.28]},
+      "material": {"type": "plastic", "color": {"linear-srgb": [0.5, 0.36, 0.24]}, "specular": 0.04, "roughness": 0.15}
+    },
+    {
+      "name": "shelf 5",
+      "form": "box",
+      "placement": {"scale": [1.46, 0.02, 0.28], "translation": [0, 0.96, -0.28]},
+      "material": {"type": "plastic", "color": {"linear-srgb": [0.5, 0.36, 0.24]}, "specular": 0.04, "roughness": 0.15}
+    },
+    {
+      "name": "shelf 6",
+      "form": "box",
+      "placement": {"scale": [1.46, 0.02, 0.28], "translation": [0, 1.6, -0.28]},
+      "material": {"type": "plastic", "color": {"linear-srgb": [0.5, 0.36, 0.24]}, "specular": 0.04, "roughness": 0.15}
+    },
+    {
+      "name": "side 1",
+      "form": "box",
+      "placement": {"scale": [0.02, 1.6, 0.28], "translation": [-1.44, 0, -0.28]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.45, 0.45, 0.45]}}
+    },
+    {
+      "name": "side 2",
+      "form": "box",
+      "placement": {"scale": [0.02, 1.6, 0.28], "translation": [-0.72, 0, -0.28]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.45, 0.45, 0.45]}}
+    },
+    {
+      "name": "side 3",
+      "form": "box",
+      "placement": {"scale": [0.02, 1.6, 0.28], "translation": [0, 0, -0.28]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.45, 0.45, 0.45]}}
+    },
+    {
+      "name": "side 4",
+      "form": "box",
+      "placement": {"scale": [0.02, 1.6, 0.28], "translation": [0.72, 0, -0.28]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.45, 0.45, 0.45]}}
+    },
+    {
+      "name": "side 5",
+      "form": "box",
+      "placement": {"scale": [0.02, 1.6, 0.28], "translation": [1.44, 0, -0.28]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.45, 0.45, 0.45]}}
+    },
+    {
+      "name": "stand 1",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [-1.01, 0.98, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 1",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [-1.01, 1.18, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 1",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [-1.24, 0.98, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 2",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [-0.29, 0.98, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 2",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [-0.29, 1.18, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 2",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [-0.52, 0.98, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 3",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [0.43, 0.98, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 3",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [0.43, 1.18, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 3",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [0.2, 0.98, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 4",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [1.15, 0.98, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 4",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [1.15, 1.18, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 4",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [0.92, 0.98, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 5",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [-1.01, 0.34, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 5",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [-1.01, 0.54, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 5",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [-1.24, 0.34, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 6",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [-0.29, 0.34, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 6",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [-0.29, 0.54, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 6",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [-0.52, 0.34, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 7",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [0.43, 0.34, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 7",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [0.43, 0.54, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 7",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [0.2, 0.34, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 8",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [1.15, 0.34, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 8",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [1.15, 0.54, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 8",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [0.92, 0.34, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 9",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [-1.01, -0.3, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 9",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [-1.01, -0.1, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 9",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [-1.24, -0.3, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 10",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [-0.29, -0.3, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 10",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [-0.29, -0.1, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 10",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [-0.52, -0.3, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 11",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [0.43, -0.3, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 11",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [0.43, -0.1, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 11",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [0.2, -0.3, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 12",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [1.15, -0.3, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 12",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [1.15, -0.1, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 12",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [0.92, -0.3, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 13",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [-1.01, -0.94, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 13",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [-1.01, -0.74, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 13",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [-1.24, -0.94, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 14",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [-0.29, -0.94, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 14",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [-0.29, -0.74, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 14",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [-0.52, -0.94, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 15",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [0.43, -0.94, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 15",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [0.43, -0.74, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 15",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [0.2, -0.94, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 16",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [1.15, -0.94, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 16",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [1.15, -0.74, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 16",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [0.92, -0.94, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 17",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [-1.01, -1.58, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 17",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [-1.01, -1.38, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 17",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [-1.24, -1.58, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 18",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [-0.29, -1.58, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 18",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [-0.29, -1.38, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 18",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [-0.52, -1.58, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 19",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [0.43, -1.58, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 19",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [0.43, -1.38, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 19",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [0.2, -1.58, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    },
+    {
+      "name": "stand 20",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.1, 0.012], "translation": [1.15, -1.58, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ball 20",
+      "form": "sphere",
+      "placement": {"scale": 0.07, "translation": [1.15, -1.38, -0.4], "anchor": "bottom"},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball 20",
+      "form": "sphere",
+      "placement": {"scale": 0.08, "translation": [0.92, -1.58, -0.34], "anchor": "bottom"},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.03}
+    }
+  ]
+}

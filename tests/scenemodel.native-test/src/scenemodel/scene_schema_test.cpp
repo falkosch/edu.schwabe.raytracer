@@ -1,5 +1,7 @@
 #include "scenemodel_tests.h"
 
+#include "changed_forms.h"
+
 #include <jsoncons/json.hpp>
 #include <jsoncons_ext/jsonschema/jsonschema.hpp>
 
@@ -88,18 +90,29 @@ namespace scenemodel::test
                 light.brightness = 0.5f;
                 scene.lights.push_back(light);
             }
+            for (const auto& form : plainAndChangedForms())
+            {
+                if (form.kind != FormKind::Plane)
+                {
+                    LightModel light;
+                    light.type = LightType::Form;
+                    light.form = form;
+                    light.scale = Float3(0.5f, 0.1f, 0.5f);
+                    light.rotation = Float3(10.f, 20.f, 30.f);
+                    scene.lights.push_back(light);
+                }
+            }
             scene.lights[0].color = Color{ColorSpace::SRGB, Float3(1.f, 128.f / 255.f, 0.f)};
             scene.lights[1].color = Color::illuminant(ColorSpace::D65);
             scene.lights[2].color = Color{ColorSpace::HSV, Float3(30.f, 0.5f, 1.f)};
 
-            for (const auto kind : {FormKind::Sphere, FormKind::Box, FormKind::Plane, FormKind::Mesh})
+            auto forms = plainAndChangedForms();
+            forms.push_back({FormKind::Mesh, raytracer::BoxTextureMapping::PerFace, "teapot", 0.6f});
+            for (const auto& form : forms)
             {
                 ObjectModel object;
                 object.name = "object";
-                object.form.kind = kind;
-                object.form.boxMapping = raytracer::BoxTextureMapping::Spherical;
-                object.form.mesh = kind == FormKind::Mesh ? "teapot" : "";
-                object.form.fit = kind == FormKind::Mesh ? 0.6f : 0.f;
+                object.form = form;
                 object.placement = {
                     Float3(0.5f, -1.f, 0.5f), Float3(0.f, -30.f, 0.f), Float3(0.96f, -0.28f, -1.2f), Anchor::Bottom
                 };
@@ -215,6 +228,15 @@ namespace scenemodel::test
                      R"({"lights": [{"type": "disc", "radius": 0}]})",
                      R"({"lights": [{"type": "tube", "twoSided": true}]})",
                      R"({"lights": [{"type": "tube", "length": -1}]})",
+                     R"({"lights": [{"type": "form"}]})",
+                     R"({"lights": [{"type": "form", "form": "plane"}]})",
+                     R"({"lights": [{"type": "form", "form": {"type": "plane"}}]})",
+                     R"({"lights": [{"type": "form", "form": "mesh"}]})",
+                     R"({"lights": [{"type": "form", "form": {"type": "torus", "tubeRadius": 0.6}}]})",
+                     R"({"lights": [{"type": "form", "form": "torus", "scale": 0}]})",
+                     R"({"lights": [{"type": "form", "form": "torus", "scale": [1, -1, 1]}]})",
+                     R"({"lights": [{"type": "form", "form": "torus", "radius": 1}]})",
+                     R"({"lights": [{"type": "point", "form": "torus"}]})",
                      R"({"lights": [{"type": "photometric", "profile": 3}]})",
                      R"({"lights": [{"type": "photometric", "radius": 1}]})",
                      R"({"lights": [{"type": "point", "anchor": [0, 1, 0]}]})",
@@ -222,6 +244,21 @@ namespace scenemodel::test
                      R"({"objects": [{"name": "x"}]})",
                      R"({"objects": [{"form": "sphere", "colour": 1}]})",
                      R"({"objects": [{"form": {"type": "mesh"}}]})",
+                     R"({"objects": [{"form": "prism"}]})",
+                     R"({"objects": [{"form": {"type": "disc", "radius": 1}}]})",
+                     R"({"objects": [{"form": {"type": "cone", "topRadius": -1}}]})",
+                     R"({"objects": [{"form": {"type": "capsule", "radius": 1.5}}]})",
+                     R"({"objects": [{"form": {"type": "round-cone", "topRadius": 0}}]})",
+                     R"({"objects": [{"form": {"type": "round-box", "size": [1, 0, 1]}}]})",
+                     R"({"objects": [{"form": {"type": "round-box", "rounding": -0.1}}]})",
+                     R"({"objects": [{"form": {"type": "rounded-cylinder", "radius": 0}}]})",
+                     R"({"objects": [{"form": {"type": "torus", "tubeRadius": 0.6}}]})",
+                     R"({"objects": [{"form": {"type": "torus", "angle": 90}}]})",
+                     R"({"objects": [{"form": {"type": "capped-torus", "angle": 361}}]})",
+                     R"({"objects": [{"form": {"type": "link", "width": 2.5}}]})",
+                     R"({"objects": [{"form": {"type": "pyramid", "topSize": [1, -1]}}]})",
+                     R"({"objects": [{"form": {"type": "wedge", "topSize": 1}}]})",
+                     R"({"objects": [{"form": {"type": "goursat", "hollowness": 1}}]})",
                      R"({"objects": [{"form": "sphere", "placement": {"translation": [1, 2]}}]})",
                      R"({"objects": [{"form": "box", "placement": {"scale": [1, 0, 1]}}]})",
                      R"({"objects": [{"form": "box", "placement": {"scale": 0}}]})",

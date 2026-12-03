@@ -96,6 +96,22 @@ namespace vectorization {
     return blend<false, false, false, true>(pow(v, v_f32_4(exponent)), v);
   }
 
+  v_f32_4 cbrt(const v_f32_4 &v) noexcept {
+    // A third of the bits of a positive float (a logarithm in steps of 2^-23, straight within each binade), with the
+    // exponent's bias put back, is within 4 % of its cube root. Each of Halley's steps on y^3 = x leaves two thirds of
+    // the cube of the error.
+    const auto signBits = v & NegativeZero<v_f32_4>();
+    const auto x = v ^ signBits;
+    const auto bits = _mm_cvtepi32_ps(_mm_castps_si128(x.components));
+    const auto third = multiplyAdd(v_f32_4(bits), v_f32_4(1.0f / 3.0f), v_f32_4(709921696.0f));
+    auto y = v_f32_4(_mm_castsi128_ps(_mm_cvtps_epi32(third.components)));
+    for (auto step = 0; step < 2; ++step) {
+      const auto cube = y * y * y;
+      y = y + y * ((x - cube) / (cube + cube + x));
+    }
+    return select(x == Zero<v_f32_4>(), v, y | signBits);
+  }
+
   v_f32_4 atan2(const v_f32_4 &x, const v_f32_4 &y) noexcept {
     const auto zero = Zero<v_f32_4>();
     const auto absX = abs(x);

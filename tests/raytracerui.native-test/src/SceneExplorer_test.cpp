@@ -258,10 +258,28 @@ namespace raytracerui::test
                 session.addLight(light);
                 frames.draw(explorer, session);
             }
-            for (const auto kind : {FormKind::Sphere, FormKind::Box, FormKind::Plane, FormKind::Mesh})
+            for (const auto kind : {
+                     FormKind::Sphere, FormKind::Box, FormKind::Plane, FormKind::Disc, FormKind::Cylinder,
+                     FormKind::Cone, FormKind::Capsule, FormKind::RoundCone, FormKind::RoundBox,
+                     FormKind::RoundedCylinder, FormKind::Torus, FormKind::CappedTorus, FormKind::Link,
+                     FormKind::Pyramid, FormKind::Wedge, FormKind::TriangularPrism, FormKind::HexagonalPrism,
+                     FormKind::Octahedron, FormKind::QuarticSphere, FormKind::Goursat, FormKind::Mesh
+                 })
             {
+                if (kind != FormKind::Plane)
+                {
+                    LightModel light;
+                    light.type = LightType::Form;
+                    light.form = FormModel::of(kind);
+                    light.form.mesh = kind == FormKind::Mesh ? "box_frame" : "";
+                    session.addLight(light);
+                    frames.draw(explorer, session);
+                    Assert::IsTrue(
+                        session.lightInfo(session.selection.index).compiled, L"its glowing form", LINE_INFO()
+                    );
+                }
                 ObjectModel object;
-                object.form.kind = kind;
+                object.form = FormModel::of(kind);
                 object.form.mesh = kind == FormKind::Mesh ? "teapot" : "";
                 object.material.type = MaterialType::Dielectric;
                 object.material.channelOverride(MaterialChannel::Roughness) = ChannelModel::product({
@@ -391,6 +409,53 @@ namespace raytracerui::test
             Assert::AreEqual(index + 1, session.statistics().lights, L"compiled", LINE_INFO());
         }
 
+        // A form light: from the menu, its form's kind and proportion, its scale; a sphere light turned into one
+        TEST_METHOD(editsAFormLightThroughItsWidgets)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            const auto index = session.model().lights.size();
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("form light editors", [&](ImGuiTestContext* ctx)
+            {
+                const auto light = [&]() -> const LightModel& { return session.model().lights[index]; };
+                ctx->SetRef("Scene (F5)");
+                ctx->ItemClick("Add light");
+                ctx->ItemClick("//$FOCUSED/Form");
+                IM_CHECK(session.model().lights.size() == index + 1);
+                IM_CHECK(light().type == LightType::Form);
+                IM_CHECK(light().form.kind == FormKind::Torus);
+                const auto node = ctx->ItemInfo("**/form light").ID;
+                IM_CHECK(node != 0);
+
+                ctx->ItemInputValue(ctx->GetID("Form/Tube radius/##value", node), 0.2f);
+                IM_CHECK(light().form.tubeRadius == 0.2f);
+                ctx->ItemClick(ctx->GetID("Form/Kind/##value", node));
+                IM_CHECK(!ctx->ItemExists("//$FOCUSED/Plane"));
+                ctx->ItemClick("//$FOCUSED/Capsule");
+                IM_CHECK(light().form.kind == FormKind::Capsule);
+                const auto scale = light().scale[0];
+                ctx->ItemDragWithDelta(ctx->GetID("Scale/##value/$$0", node), ImVec2(50.f, 0.f));
+                IM_CHECK(light().scale[0] > scale);
+
+                // a sphere light takes its shape along
+                ctx->ItemClick(ctx->GetID("Type/##value", node));
+                ctx->ItemClick("//$FOCUSED/Sphere");
+                const auto radius = light().radius;
+                ctx->ItemClick(ctx->GetID("Type/##value", node));
+                ctx->ItemClick("//$FOCUSED/Form");
+                IM_CHECK(light().form.kind == FormKind::Sphere);
+                IM_CHECK(light().scale[1] == radius);
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+            Assert::IsTrue(session.lightInfo(index).compiled, L"its glowing form", LINE_INFO());
+        }
+
         // A spot's beam and field angles typed in, without and with a lens: the sizes follow them
         TEST_METHOD(editsASpotsAnglesThroughItsWidgets)
         {
@@ -472,6 +537,23 @@ namespace raytracerui::test
                 ctx->ItemClick(ctx->GetID("Material/Type/##value", node));
                 ctx->ItemClick("//$FOCUSED/Metal");
                 IM_CHECK(object().material.type == MaterialType::Metal);
+
+                ctx->ItemClick(ctx->GetID("Form/Kind/##value", node));
+                ctx->ItemClick("//$FOCUSED/Link");
+                IM_CHECK(object().form.kind == FormKind::Link);
+                IM_CHECK(object().form.tubeRadius == FormModel::of(FormKind::Link).tubeRadius);
+
+                // typed values stay in the parameter's range
+                ctx->ItemInputValue(ctx->GetID("Form/Tube radius/##value", node), 3.f);
+                IM_CHECK(object().form.tubeRadius == 0.5f);
+                ctx->ItemInputValue(ctx->GetID("Form/Width/##value", node), 1.5f);
+                IM_CHECK(object().form.width == 1.5f);
+
+                ctx->ItemClick(ctx->GetID("Form/Kind/##value", node));
+                ctx->ItemClick("//$FOCUSED/Goursat");
+                ctx->ItemInputValue(ctx->GetID("Form/Hollowness/##value", node), 2.f);
+                IM_CHECK(object().form.kind == FormKind::Goursat);
+                IM_CHECK(object().form.hollowness == raytracer::Goursat::MaxHollowness);
 
                 ctx->ItemClick(ctx->GetID("Form/Kind/##value", node));
                 ctx->ItemClick("//$FOCUSED/Sphere");

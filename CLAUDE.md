@@ -100,17 +100,20 @@ the specular lobe above it, Beer-Lambert absorption, point, sphere and box light
 exact form factor; their highlights on rough surfaces by multiple importance sampling of shadow and glossy rays), spot
 lights (an emitter behind a shutter in a black hull, the beam's soft edge from their sizes, a honeycomb, a lens, barn
 doors, a tilted shutter, a colour gel, a (coloured) gobo, a mirrored hull; their opening glowing by the direction, their
-housing optional), disc and tube lights (by their outlines' exact form factor, soft shadows), photometric lights (a
-point's intensity by the direction from an IES profile of type A, B or C), an environment background as a light (shadow
-rays to its directions by its brightness, weighed against the diffuse and glossy rays by multiple importance sampling),
-shadows through transmissive objects, one bounce of diffuse interreflection (cosine-weighted rays in place of the
-ambient light, or interpolated from an irradiance cache), many-light sampling at the hits of diffuse rays, adaptive
-sampling of noisy pixels, an edge-avoiding a-trous denoiser guided by normals, depths and albedos. View transform:
-spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB encoding).
+housing optional), disc and tube lights (by their outlines' exact form factor, soft shadows), form lights (any form but
+the plane glowing: convex ones by their outlines, rings by points of their tubes, flat-sided ones by their facets,
+Goursat's surface by facets that stand for it), photometric lights (a point's intensity by the direction from an IES
+profile of type A, B or C), an environment background as a light (shadow rays to its directions by its brightness,
+weighed against the diffuse and glossy rays by multiple importance sampling), shadows through transmissive objects, one
+bounce of diffuse interreflection (cosine-weighted rays in place of the ambient light, or interpolated from an
+irradiance cache), many-light sampling at the hits of diffuse rays, adaptive sampling of noisy pixels, an edge-avoiding
+a-trous denoiser guided by normals, depths and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX
+(display-encoded, no extra sRGB encoding).
 
 - **Scene**: Scene, SceneObject, Camera, Resources (OFF mesh loading, HDR/PPM textures)
-- **Forms**: Sphere, Box, Plane, Disc, CappedCone, TruncatedPyramid, Mesh (triangle mesh with KD-tree acceleration; a
-  loft between two outlines)
+- **Forms**: Sphere, Box, Plane, Disc, CappedCone (cylinder, cone), RoundCone (capsule), RoundBox, RoundedCylinder,
+  Torus, CappedTorus, Link, TruncatedPyramid, HexagonalPrism, TriangularPrism, Wedge, Octahedron, QuarticSphere,
+  Goursat (quartic surfaces), Mesh (triangle mesh with KD-tree acceleration; a loft between two outlines)
 - **KD-Tree**: Balancers (ObjectSAH, the meshes' default: splits the facets, not space; BruteForceSAH, the scene's;
   FixedIterationsSAH, Median, ArithmeticMean, MaxAxis, RotatingAxis) and traversers (Naive with an explicit stack, Wide
   over the tree's eight-wide view for meshes and the scene, Voxelization debug view) over a flat-array tree
@@ -137,9 +140,9 @@ See `sources/scenemodel/CLAUDE.md`.
 
 Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; `--scene=<file>.json` opens a scene
 file): CornellBox (default), Procedural, and the test scenes Forms, Lighting, Shading, Materials & Noise, Meshes, the
-Showcase, Spots, Spot Optics, Spot Projections, Spot Reflectors, Light Shapes and Photometric; all but Procedural and
-Meshes (built in code) are scene files in `data/scenes`. Opening a scene moves the view to its camera, R resets it
-there.
+Showcase, Spots, Spot Optics, Spot Projections, Spot Reflectors, Light Shapes, Form Lights, Neon and Photometric; all but
+Procedural and Meshes (built in code) are scene files in `data/scenes`. Opening a scene moves the view to its camera, R
+resets it there.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;
 `--full-render`, `--exposure=<stops>` and `--max-trace-depth=<n>` are listed in `sources/raytracerui/CLAUDE.md`.
 Runtime-configurable: KD-tree balancer, trace depth, super-sampling, tile size, FOV, interaction mode
@@ -161,7 +164,8 @@ routes to stdout/stderr/file/DisplayBuffer. DisplayBuffer is a 10k-line circular
 ### benchmarks (`sources/benchmarks/`)
 
 RDTSC-based intersection micro-benchmarks. Pins to single core, measures cycles/intersection for AABB, Sphere,
-Plane, and Mesh facet intersections across 4 ray directions.
+Plane, and Mesh facet intersections across 4 ray directions, and for the curved forms over 256 rays through their
+bounds in all directions (what the forms' `getIndividualIntersectionCosts()` come from).
 
 Mesh benchmarks (`mesh_benchmarks.cpp`) time KD-tree traversal plus the leaf loop on `meshes/teapot.off` and
 `meshes/dragon2.off` (coherent and incoherent ray sets, nearest and any hit) and log leaf statistics, per-ray counters
@@ -320,8 +324,8 @@ an output format) don't need it. A backlog item may ask for more (e.g. `.backlog
 
 Mesh and texture data must be unpacked from `data/data.zip` into the `data/` folder before running. The spot lights'
 gobos (`data/gobos/*.ppm`, small generated images) and the photometric lights' profiles (`data/ies/*.ies`, generated)
-are in the repository. The UI executable
-must be run from or with access to the `data/` directory.
+are in the repository. New meshes and textures go into `data.zip` (git ignores the two folders): all OFF and PPM files,
+deflated. The UI executable must be run from or with access to the `data/` directory.
 
 ## Naming Conventions
 

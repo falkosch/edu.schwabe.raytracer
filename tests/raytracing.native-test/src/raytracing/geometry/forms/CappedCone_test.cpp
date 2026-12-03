@@ -1,21 +1,14 @@
 #include "raytracing_tests.h"
 
+#include "form_ray_checks.h"
+
 #include <raytracing/geometry/forms/CappedCone.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace raytracer::test {
   TEST_CLASS(CappedConeTest) {
-    static RayCast rayCast(const Float4 &origin, const Float4 &direction, const Float maxDistance = 100.0f) {
-      return RayCast{Ray{origin, direction}, Zero<Float4::VectorBoolType>(), Size2(0, 0), maxDistance};
-    }
-
-    // culls the back faces (orientation -1) or the front faces (1), as primary rays and rays inside a transmissive
-    // object do
-    static RayCast culled(const Float4 &origin, const Float4 &direction, const Int orientation) {
-      return RayCast{Ray{origin, direction}, cullingOrientationToMask(orientation), Size2(0, 0), 100.0f};
-    }
-
     static void assertNormal(const Float4 &expected, const Float4 &actual, const wchar_t *message) {
       Assert::AreEqual(0.0f, length3(expected - actual), 1e-5f, message, LINE_INFO());
     }
@@ -91,7 +84,7 @@ namespace raytracer::test {
       Assert::AreEqual(std::sqrt(5.0f) / 2.0f, cone.findNearestIntersection(rayCast(origin, direction), nullptr, hit),
                        1e-5f, L"the bottom cap", LINE_INFO());
       Assert::AreEqual(2.75f * std::sqrt(5.0f) / 2.0f,
-                       cone.findNearestIntersection(culled(origin, direction, 1), nullptr, hit), 1e-4f,
+                       cone.findNearestIntersection(culledRayCast(origin, direction, 1), nullptr, hit), 1e-4f,
                        L"the side, once", LINE_INFO());
       assertNormal(normalize3(Float4(-2.0f, 1.0f, 0.0f, 0.0f)), hit.surfaceNormal, L"the far side: (x, -k w, z)");
     }
@@ -100,14 +93,14 @@ namespace raytracer::test {
       const CappedCone cone(1.0f, 0.5f);
       FacetIntersection hit{};
       const auto distance = cone.findNearestIntersection(
-          culled(Float4(0.0f, 0.0f, 0.0f, 1.0f), OneY<Float4>(), 1), nullptr, hit
+          culledRayCast(Float4(0.0f, 0.0f, 0.0f, 1.0f), OneY<Float4>(), 1), nullptr, hit
       );
       Assert::AreEqual(1.0f, distance, 1e-6f, L"the top from inside", LINE_INFO());
       Assert::AreEqual(100.0f, cone.findNearestIntersection(
-                                   culled(Float4(0.0f, 0.0f, 0.0f, 1.0f), OneY<Float4>(), -1), nullptr, hit),
+                                   culledRayCast(Float4(0.0f, 0.0f, 0.0f, 1.0f), OneY<Float4>(), -1), nullptr, hit),
                        L"back faces culled", LINE_INFO());
       Assert::AreEqual(1.0f, cone.findNearestIntersection(
-                                 culled(Float4(0.0f, -2.0f, 0.0f, 1.0f), OneY<Float4>(), -1), nullptr, hit),
+                                 culledRayCast(Float4(0.0f, -2.0f, 0.0f, 1.0f), OneY<Float4>(), -1), nullptr, hit),
                        1e-6f, L"the entry stays", LINE_INFO());
     }
 
@@ -142,6 +135,31 @@ namespace raytracer::test {
       };
       Assert::AreEqual(2.0f, cone.findNearestIntersection(fromSide, nullptr, hit), 1e-5f, L"the far side",
                        LINE_INFO());
+    }
+
+    TEST_METHOD(matchesItsDistanceFunction) {
+      // the exact signed distance: from the nearer cap or from the side's line in the meridian plane
+      const auto distanceFrom =
+          [](const double bottom, const double top, const double x, const double y, const double z) {
+            const auto across = std::hypot(x, z);
+            const auto beyondCap = std::max(across - (y < 0.0 ? bottom : top), 0.0);
+            const auto above = std::abs(y) - 1.0;
+            const auto slope = top - bottom;
+            const auto along = std::clamp(((top - across) * slope + (1.0 - y) * 2.0) / (slope * slope + 4.0), 0.0, 1.0);
+            const auto beyondSide = across - top + slope * along;
+            const auto fromSide = std::hypot(beyondSide, y - 1.0 + 2.0 * along);
+            const auto distance = std::min(std::hypot(beyondCap, above), fromSide);
+            return beyondSide < 0.0 && above < 0.0 ? -distance : distance;
+          };
+      const Float2 shapes[] = {Float2(1.0f, 1.0f), Float2(1.0f, 0.5f), Float2(1.0f, 0.0f), Float2(0.2f, 0.9f)};
+      for (const auto &radii : shapes) {
+        const auto bottom = static_cast<double>(x(radii));
+        const auto top = static_cast<double>(y(radii));
+        assertMatchesSignedDistance(
+            CappedCone(x(radii), y(radii)),
+            [=](const double x, const double y, const double z) { return distanceFrom(bottom, top, x, y, z); }
+        );
+      }
     }
 
     TEST_METHOD(textureCoordinatesWrapTheSideAndMapTheCaps) {

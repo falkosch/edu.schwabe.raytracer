@@ -13,6 +13,7 @@
 #include "SphereLightCap.h"
 #include "SpotLightGeometry.h"
 #include "SpotLightPatch.h"
+#include "SurfaceLightView.h"
 #include "brdf/SpecularFresnel.h"
 
 #include <optional>
@@ -131,6 +132,8 @@ namespace raytracer
             // a spot's mirrored hull: its reflectance per bounce; the wavelengths of a coloured gobo
             spectral::SpectralVector reflectance{};
             const SpectralContext* spectralContext{};
+            // a form light that isn't lit by its outline
+            std::optional<SurfaceLightView> view{};
         };
 
         LightPointSampler lightPointSampler(
@@ -155,8 +158,9 @@ namespace raytracer
             const spectral::SpectralVector& hullReflectance, const SpectralContext& spectralContext
         );
 
-        // lightPointDensity towards a point of a disc or tube light (the sampler's patch: its outline): its radiance
-        // where it glows towards the ray, the density of the outline's point the direction meets
+        // lightPointDensity towards a point of a disc, tube or form light (the sampler's patch: its outline, or its
+        // view): its radiance where it glows towards the ray, the density of the outline's point the direction meets,
+        // or of the form's point
         static LightPointDensity shapePointDensity(const LightPointSampler& sampler, const Float4& toPoint);
 
     private:
@@ -265,20 +269,44 @@ namespace raytracer
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
         ) const;
 
+        // The weight a disc, tube or form light is sampled with at the intersection: 0 to leave it out, as one that
+        // lies below the horizon. At the hits of diffuse rays, where its irradiance costs more than the few shadow
+        // rays, a ray into its middle tells (with more than a few lights) whether it is probably hidden: then it is
+        // sampled only for a share of the hits, with the weight that keeps the mean.
+        Float shapeLightWeight(
+            const Raytrace& incidentRay, const SceneIntersection& intersection, ASizeT lightIndex,
+            const LightInfo& light, RayCast& shadowRay, PerLightShadowCache::ShadowCacheType& shadowCache,
+            StatisticsCookie& statistics
+        ) const;
+
         // Adds the lighting of a light that SpotLightPatch outlines to lighting: a spot light with an emitter of an area
-        // (LightInfo::spot), a disc or tube light (LightInfo::shape). The exact irradiance of the part of its emitter the
-        // intersection sees (through the shutter; a shape's outline) times its lit fraction, from up to maxSamples shadow
-        // rays to points spread evenly over that part, fewer the less the intersection adds to the pixel, ending at the
-        // shutter (at the shape). The lit fraction weighs each ray by the irradiance from its point (the ratio estimator of
-        // Heitz et al. 2018) and takes a spot's honeycomb's and gobo's transmission along it; a mirrored hull's images
-        // count with the reflectance to their bounces, its other bounces (a curved hull's, those beyond the images')
-        // come from as many rays again, traced back from the opening. Rough surfaces get the light's highlight from the
-        // same rays (light sampling), weighed against the glossyRays, which see the emitter through the opening (the
-        // shape), by the power heuristic. With 0, one ray to the part's centroid (a hard shadow), and the highlight
-        // from its representative point (Karis 2013), the lobe widened by the part's size, as a box light's face; a
-        // mirrored hull's traced bounces from the same points of the opening everywhere, one ray to the center of those
-        // that light.
+        // (LightInfo::spot), a disc or tube light (LightInfo::shape), a convex form light (LightInfo::form). The exact
+        // irradiance of the part of its emitter the intersection sees (through the shutter; a shape's outline) times
+        // its lit fraction, from up to maxSamples shadow rays to points spread evenly over that part, fewer the less
+        // the intersection adds to the pixel, ending at the shutter (at the shape). The lit fraction weighs each ray by
+        // the irradiance from its point (the ratio estimator of Heitz et al. 2018) and takes a spot's honeycomb's and
+        // gobo's transmission along it; a mirrored hull's images count with the reflectance to their bounces, its other
+        // bounces (a curved hull's, those beyond the images') come from as many rays again, traced back from the
+        // opening. Rough surfaces get the light's highlight from the same rays (light sampling), weighed against the
+        // glossyRays, which see the emitter through the opening (the shape), by the power heuristic. With 0, one ray to
+        // the part's centroid (a hard shadow), and the highlight from its representative point (Karis 2013), the lobe
+        // widened by the part's size, as a box light's face; a mirrored hull's traced bounces from the same points of
+        // the opening everywhere, one ray to the center of those that light.
         void samplePatchLight(
+            const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
+            const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,
+            const LightInfo& light, ASizeT maxSamples, ASizeT glossyRays,
+            PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
+        ) const;
+
+        // Adds the lighting of a form light that isn't lit by its outline (LightInfo::form: a torus, a capped torus, a
+        // link or a flat-sided form) to lighting: its irradiance without shadows (SurfaceLightView) times its lit
+        // fraction, from up to maxSamples shadow rays to points of its surface that face the intersection, fewer the
+        // less that adds to the pixel. They end at the points, so that the form hides its own parts. Weighed by the
+        // irradiance from their points and for the highlight as samplePatchLight does. With 0, one ray to the light's
+        // position (up to where it enters the form) and the highlight from the one of some fixed points nearest to the
+        // reflected direction, the lobe widened by the form's size.
+        void sampleSurfaceLight(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
             const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,
             const LightInfo& light, ASizeT maxSamples, ASizeT glossyRays,

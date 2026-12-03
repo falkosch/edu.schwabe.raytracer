@@ -132,6 +132,22 @@ namespace vectorization::test {
       }
     }
 
+    TEST_METHOD(cbrtMatchesStdCbrtOverTheBinades) {
+      for (auto value = 1e-24f; value < 1e27f; value *= 1.0173f) {
+        const auto actual = cbrt(v_f32_8(value, -value, 8.0f * value, value, value, 0.0f, -8.0f * value, value));
+        const auto expected = std::cbrt(value);
+        const auto tolerance = 3e-7f * expected;
+        auto message = MessageFormat::forFunction(0, value, "cbrt mismatch ", x1(actual), " !~~ ", expected);
+        Assert::AreEqual(expected, x1(actual), tolerance, message.c_str(), LINE_INFO());
+        Assert::AreEqual(-x1(actual), x2(actual), L"odd", LINE_INFO());
+        Assert::AreEqual(2.0f * expected, x3(actual), 2.0f * tolerance, L"of the eightfold value", LINE_INFO());
+        Assert::AreEqual(x1(actual), x5(actual), L"the upper half alike", LINE_INFO());
+        Assert::AreEqual(0.0f, x6(actual), L"of 0", LINE_INFO());
+        Assert::AreEqual(-2.0f * expected, x7(actual), 2.0f * tolerance, L"the upper half, negative", LINE_INFO());
+        Assert::AreEqual(x1(actual), x8(actual), L"the last lane", LINE_INFO());
+      }
+    }
+
     TEST_METHOD(sincosOutputCorrectness) {
       const v_f32_8 v(0.0f, 0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f, 3.5f);
       v_f32_8 s, c;

@@ -109,6 +109,8 @@ influence a result, and no code or test may rely on it.
     - `pow(v, exponent)` is `exp(exponent * log(v))` lane-wise: 0 to a positive power is 0, to the power 0 it is 1,
       to a negative one infinite; a negative base gives NaN whatever the exponent (unlike `std::pow`). For a single
       value the scalar `pow` is twice as fast: the vector one pays with three or more lanes in use.
+    - `cbrt(v)` (`v_f32_4` and `v_f32_8`) is the cube root of either sign, within 2e-7 for 0 and from 1e-24 to 1e28: a
+      third of the bits and two of Halley's steps, at half the cost of `pow(v, 1 / 3)`.
     - `atan2(x, y)` is the angle of the point (x, y) in (-pi, pi], in the scalar `atan2`'s argument order (Cephes'
       `atanf` polynomial after one division, within 2e-7); (0, 0) gives 0, a negative zero counts as zero.
 - No SIMD transcendentals for float64; those types fall back to scalar `<cmath>`.

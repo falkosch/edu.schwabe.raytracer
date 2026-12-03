@@ -6,15 +6,15 @@ raytracer's scene (the technical model). Depends on `raytracing` and Boost.JSON 
 Keep the two models apart: names, colours as picked, Euler angles, brightness units and notes live here, never in
 `LightInfo`, `SceneObject` or the shaders. The model is plain data with `operator==`, so the compiler can diff two
 models. Its three-component vectors (positions, scales, angles, colour values) are `Float3`, whose `==` yields a mask
-per component: the structs that hold one (`CameraModel`, `Color`, `LightModel`, `PlacementModel`, `MaterialModel`)
-compare every member by hand in their `.cpp` (`allTrue3(a == b)` for the vectors), through structured bindings that
-stop compiling when a member is added, and each has a test that changes every member. The other structs default it.
+per component: the structs that hold one (`CameraModel`, `Color`, `FormModel`, `LightModel`, `PlacementModel`,
+`MaterialModel`) compare every member by hand in their `.cpp` (`allTrue3(a == b)` for the vectors), through structured
+bindings that stop compiling when a member is added, and each has a test that changes every member. The other structs
+default it.
 
 ## Model (`include/scenemodel/`)
 
-- `SceneModel` -- name, description, `CameraModel`, `BackgroundModel` (a colour or an environment image, which lights the
-  scene as a light too),
-  `AmbientLightModel`, `LightModel`s, `ObjectModel`s
+- `SceneModel` -- name, description, `CameraModel`, `BackgroundModel` (a colour or an environment image, which lights
+  the scene as a light too), `AmbientLightModel`, `LightModel`s, `ObjectModel`s
 - `CameraModel` -- position, look-at point (level with the horizon: no roll) and vertical field of view; the defaults
   are the start camera the scenes were composed for. `camera_compilation.h` turns it into the raytracer camera's view
   matrix (`compileCamera`) and a view back into a model (`cameraOfView`, at a look-at distance). The UI applies it,
@@ -23,15 +23,18 @@ stop compiling when a member is added, and each has a test that changes every me
   there. `color_conversion.h` converts between them (the raytracer's sRGB/XYZ matrices; the spectral spaces integrate
   their spectrum against the CIE 1931 colour matching functions, at luminance 1; `correlatedColorTemperature` finds the
   nearest blackbody in CIE 1960 uv)
-- `LightModel` -- point, sphere, box, directional, spot, disc or tube light; colour (only its chromaticity counts) and
-  brightness: a point or sphere light of brightness 1 lights a white surface facing it at the distance 1 to white, a
-  directional one everywhere, a box, disc or tube light emits a point light's light spread over its glowing area, a
-  spot's bare emitter lights a white surface on its axis like a point light (its hull and shutter only take light
-  away). Resizing keeps the light. A disc light has a radius, a rotation (its front the rotated +y) and may glow from
-  both sides; a tube light a radius, a length along the rotated y and a rotation (`compileShape`). A photometric light
+- `LightModel` -- point, sphere, box, directional, spot, disc, tube, form or photometric light; colour (only its
+  chromaticity counts) and brightness: a point or sphere light of brightness 1 lights a white surface facing it at the
+  distance 1 to white, a directional one everywhere, a box, disc, tube or form light emits a point light's light spread
+  over its glowing area, a spot's bare emitter lights a white surface on its axis like a point light (its hull and
+  shutter only take light away). Resizing keeps the light. A disc light has a radius, a rotation (its front the rotated
+  +y) and may glow from both sides; a tube light a radius, a length along the rotated y and a rotation (`compileShape`).
+  A form light has an object's `FormModel` (any but the plane), a scale per axis and a rotation, as objects have them;
+  `compileLight` builds its `FormLightGeometry`, whose form the glowing object shares. A mesh comes from the resources
+  (`SceneCompiler::lightMesh`); one of more than 576 faces only glows, with a warning in the log. A photometric light
   aims and rolls as a spot does and names its profile (`data/ies/<profile>.ies`, which `SceneCompiler` loads); its
-  brightest direction lights as a point light of its brightness, less where the file's lamp dims with the tilt.
-  A spot light has a target (it stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter
+  brightest direction lights as a point light of its brightness, less where the file's lamp dims with the tilt. A spot
+  light has a target (it stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter
   (`SpotOutlineModel`: a disc's radius or a rectangle's size, `SpotOutlineShape`), the length between them, a lens's
   focus (optional), barn doors (`SpotBarnDoorsModel`, optional: the opening's size and distance), the shutter's tilt
   (degrees about u and v, a lens tilting with it; `compileSpot` turns it less where the shutter would reach behind the
@@ -46,9 +49,15 @@ stop compiling when a member is added, and each has a test that changes every me
   side far away (`SpotAngles`: the field and the part that is even, with the lens, the tilt and the barn doors; without
   the bounces, the honeycomb and the gobo). A directional light may have an anchor, where the UI shows it (UX only: it
   doesn't compile)
-- `ObjectModel` -- `FormModel` (sphere, box with its texture mapping, plane, mesh fitted to a size), `PlacementModel`
-  (scale, rotation in degrees, translation of the center or of the bottom: `Anchor`), `MaterialModel`,
-  `TextureTransformModel`
+- `ObjectModel` -- `FormModel`, `PlacementModel` (scale, rotation in degrees, translation of the center or of the
+  bottom: `Anchor`), `MaterialModel`, `TextureTransformModel`
+- `FormModel` -- a `FormKind` (sphere, box with its texture mapping, plane, disc, cylinder, cone, capsule, round cone,
+  round box, rounded cylinder, torus, capped torus, link, pyramid, wedge, triangular and hexagonal prism, octahedron,
+  quartic sphere, Goursat's surface, mesh fitted to a size) with the proportions the
+  placement's scale can't give it, as whole sizes and degrees. `FormModel::of(kind)` has a kind's defaults, some of
+  them its own: start from it instead of setting `kind` alone. `form_compilation.h` (`compileForm`) makes the
+  raytracer's form: a cylinder is a `CappedCone`, a capsule a `RoundCone`, a pyramid a `TruncatedPyramid`; parameters
+  that don't fit together (a rounding larger than the box) are taken as far as they do
 - `MaterialModel` -- a `MaterialType` (matte, plastic, metal, dielectric, emissive) sets the channels from its
   parameters (`typeChannel`); `ChannelModel` overrides replace them (constant, texture, noise, normals, product)
 
@@ -66,32 +75,31 @@ they declare the default memory resource as the library defines it (else clang-c
 
 `SceneCompiler::apply(model)` brings the raytracer's `Scene` to the model on the worker thread (`Raytracer::
 enqueueWork`) or before rendering starts. A model whose structure differs from the last one (objects, names, forms,
-light types) rebuilds the scene: the glowing objects of sphere, box, spot, disc and tube lights first (a disc light's a
-`Disc`, glowing from its front only unless two-sided; a tube light's a `CappedCone` of equal radii), in the lights'
-order, then
-the objects (as the former code scenes did, so their KD-trees and ray counts stayed the same). A spot's is its opening
-(a `Disc`, or a flat `Box` whose top face lies in the shutter's plane, turned with its tilt) or with its housing the
-loft from the emitter's outline (a point emitter's center) to the shutter's (a `CappedCone` between discs, a
-`TruncatedPyramid` between rectangles, `Mesh::buildLoftMesh` between a disc and a rectangle and for a tilted shutter
-or barn doors: its top tilted, the flaps as slabs), black paint (0.04) glowing from its top cap
-(`TopCapShader`, the emitter's radiance: the raytracer makes it depend on the direction); a change of its placement or
-luminaire replaces its form. Otherwise it updates lights
+light types) rebuilds the scene: the glowing objects of sphere, box, spot, disc, tube and form lights first (a disc
+light's a `Disc`, glowing from its front only unless two-sided; a tube light's a `CappedCone` of equal radii; a form
+light's its form, another kind or mesh of which rebuilds too), in the lights' order, then the objects (as the former
+code scenes did, so their KD-trees and ray counts stayed the same). A spot's is its opening (a `Disc`, or a flat `Box`
+whose top face lies in the shutter's plane, turned with its tilt) or with its housing the loft from the emitter's
+outline (a point emitter's center) to the shutter's (a `CappedCone` between discs, a `TruncatedPyramid` between
+rectangles, `Mesh::buildLoftMesh` between a disc and a rectangle and for a tilted shutter or barn doors: its top tilted,
+the flaps as slabs), black paint (0.04) glowing from its top cap (`TopCapShader`, the emitter's radiance: the raytracer
+makes it depend on the direction); a change of its placement or luminaire replaces its form. Otherwise it updates lights
 (in place: the emitters keep pointing at them), placements, materials (the object's shaders recompiled), texture
 transforms, the ambient light and the background, and updates the scene graph for the objects and glowing objects that
 moved (`Scene::updateSceneGraph`). The inner shaders of products live in the compiler per object (replaced after the
 shaders that sample them), the noise generators by kind and seed. `compileLight` and `emitterRadiance` turn a
 `LightModel` into a `LightInfo` (spectral colours keep their `EmitterKind`) and the radiance its emitter shows. A
 rebuild gives each object its pass index (`pass_index.h`: 1 + the model object's index, `LightPassIndexFlag` with the
-light's index for a glowing object), which
-the render writes per pixel, so the UI picks the model's object or light a pixel shows. `objectInfos()` and
-`lightInfos()` publish what the scene knows of the objects and the lights' glowing objects (`CompiledObjectInfo`:
-faces, bounds, a mesh's KD-tree nodes and depth, a spot's loaded gobo), under a mutex for any thread.
+light's index for a glowing object), which the render writes per pixel, so the UI picks the model's object or light a
+pixel shows. `objectInfos()` and `lightInfos()` publish what the scene knows of the objects and the lights' glowing
+objects (`CompiledObjectInfo`: faces, bounds, a mesh's KD-tree nodes and depth, a spot's loaded gobo), under a mutex for
+any thread.
 
 ## Tests
 
-`tests/scenemodel.native-test`: colour conversions, light compilation (units, power kept on resize), the camera's view
-matrix (the start camera, round trips), material types, reading, writing and round trips (also of every file in
-`data/scenes`), the compiler's rebuilds and in-place updates (lights, placements, materials), its pass indices and the
-glowing objects' bounds. `scene_schema_test`
-validates with jsoncons (vcpkg, a test-only dependency): `scene.schema.json` against the draft 2020-12 meta-schema,
-every scene file and the writer's output against the schema, and that what the reader rejects the schema rejects too.
+`tests/scenemodel.native-test`: colour conversions, light compilation (units, power kept on resize), form compilation
+(sizes, parameters), the camera's view matrix (the start camera, round trips), material types, reading, writing and
+round trips (also of every file in `data/scenes`), the compiler's rebuilds and in-place updates (lights, placements,
+materials), its pass indices and the glowing objects' bounds. `scene_schema_test` validates with jsoncons (vcpkg, a
+test-only dependency): `scene.schema.json` against the draft 2020-12 meta-schema, every scene file and the writer's
+output against the schema, and that what the reader rejects the schema rejects too.

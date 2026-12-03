@@ -1,5 +1,10 @@
 #include "scenemodel_tests.h"
 
+#include "changed_forms.h"
+
+#include <cmath>
+#include <vector>
+
 namespace scenemodel::test
 {
     namespace
@@ -358,6 +363,102 @@ namespace scenemodel::test
             Assert::AreEqual(Pi<Float>() * 2.f * 4.f / area, emittedLuminance(tube), 1e-4f, L"side and caps",
                              LINE_INFO());
             Assert::IsTrue(x(emitterRadiance(tube)) > 0.f, L"it glows", LINE_INFO());
+        }
+
+        TEST_METHOD(formLightsSpreadAPointLightsLightOverTheirForm)
+        {
+            // a ring of radius 0.5 (tube 0.05), turned to face along z, at the model's position
+            auto ring = light(LightType::Form);
+            ring.form = FormModel::of(FormKind::Torus);
+            ring.form.tubeRadius = 0.1f;
+            ring.scale = Float3(0.5f, 0.5f, 0.5f);
+            ring.rotation = Float3(90.f, 0.f, 0.f);
+            const auto info = compileLight(ring);
+            Assert::IsTrue(info.isForm(), L"a form", LINE_INFO());
+            Assert::AreEqual(0.f, length3(info.position - Float4(1.f, 2.f, 3.f, 1.f)), L"its center", LINE_INFO());
+            Assert::AreEqual(0.f, length3(info.form->model * OneY<Float4>() - Float4(0.f, 0.f, 0.5f, 0.f)), 1e-6f,
+                             L"scaled, then turned", LINE_INFO());
+            const auto ringLuminance = Pi<Float>() * 2.f * 4.f / info.form->emittingArea;
+            Assert::AreEqual(ringLuminance, emittedLuminance(ring), 1e-3f, L"over its glowing area", LINE_INFO());
+            Assert::AreEqual(ringLuminance, rgbLuminance(info.emittance.rgb()), 1e-3f, L"its radiance", LINE_INFO());
+            Assert::AreEqual(ringLuminance, rgbLuminance(emitterRadiance(ring)), 1e-3f, L"its glow", LINE_INFO());
+            // 4 pi^2 0.45 0.05, less what it shines at itself
+            const auto area = 4.f * Pi<Float>() * Pi<Float>() * 0.45f * 0.05f;
+            Assert::IsTrue(info.form->emittingArea < area && info.form->emittingArea > 0.9f * area, L"its area",
+                           LINE_INFO());
+
+            // a disc's front alone, and a box as the box light
+            auto disc = light(LightType::Form);
+            disc.form = FormModel::of(FormKind::Disc);
+            disc.scale = Float3(0.5f, 1.f, 0.5f);
+            Assert::AreEqual(Pi<Float>() * 2.f * 4.f / (Pi<Float>() * 0.25f), emittedLuminance(disc), 2e-2f,
+                             L"as the disc light", LINE_INFO());
+            auto box = light(LightType::Form);
+            box.form = FormModel::of(FormKind::Box);
+            box.scale = Float3(0.5f, 0.25f, 0.5f);
+            auto boxLight = light(LightType::Box);
+            boxLight.size = Float3(1.f, 0.5f, 1.f);
+            Assert::AreEqual(
+                emittedLuminance(boxLight), emittedLuminance(box), 1e-3f, L"as the box light", LINE_INFO()
+            );
+        }
+
+        TEST_METHOD(everyFormButThePlaneIsALight)
+        {
+            for (const auto& form : plainAndChangedForms())
+            {
+                auto model = light(LightType::Form);
+                model.form = form;
+                const auto info = compileLight(model);
+                const auto plane = form.kind == FormKind::Plane;
+                Assert::AreEqual(!plane, info.isForm(), L"its form", LINE_INFO());
+                Assert::AreEqual(!plane, rgbLuminance(info.emittance.rgb()) > 0.f, L"its light", LINE_INFO());
+                Assert::AreEqual(!plane, rgbLuminance(emitterRadiance(model)) > 0.f, L"its glow", LINE_INFO());
+                model.scale = Zero<Float3>();
+                Assert::IsTrue(std::isfinite(emittedLuminance(model)), L"of hardly any size", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(meshLightsFitTheirSizeAndOnlyGlowWhereTheyAreTooFine)
+        {
+            // a prism of height 2 between two regular polygons of radius 1
+            const auto prism = [](const ASizeT corners)
+            {
+                std::vector<Float2> outline;
+                for (auto corner = Zero<ASizeT>(); corner < corners; ++corner)
+                {
+                    const auto angle = 2.f * Pi<Float>() * static_cast<Float>(corner) / static_cast<Float>(corners);
+                    outline.emplace_back(std::cos(angle), std::sin(angle));
+                }
+                return raytracer::Mesh::buildLoftMesh(
+                    outline, outline,
+                    std::make_unique<raytracer::WideKDTreeTraverser<raytracer::FacetIntersection>>(),
+                    std::make_unique<raytracer::BruteForceSAHKDTreeBalancer>()
+                );
+            };
+            auto model = light(LightType::Form);
+            model.form = FormModel::of(FormKind::Mesh);
+            model.form.mesh = "prism";
+            model.form.fit = 1.f;
+            Assert::IsFalse(compileLight(model).isForm(), L"no mesh, no light", LINE_INFO());
+            Assert::AreEqual(0.f, rgbLuminance(emitterRadiance(model)), L"and no glow", LINE_INFO());
+
+            const auto coarse = prism(4);
+            const auto info = compileLight(model, coarse.get());
+            Assert::IsTrue(info.isForm() && info.form->form.get() == coarse.get(), L"the mesh itself", LINE_INFO());
+            // fitted to 1: a square of half diagonal 0.5 and the height 1
+            const auto area = 2.f * 0.5f + 4.f * std::sqrt(0.5f);
+            Assert::AreEqual(area, info.form->emittingArea, 1e-4f, L"its area", LINE_INFO());
+
+            const auto fine = prism(192);
+            Assert::IsTrue(fine->getFaceCount() > raytracer::FacetEmitter::MaxFacets, L"many faces", LINE_INFO());
+            const auto unlit = compileLight(model, fine.get());
+            Assert::IsFalse(unlit.isForm(), L"too many", LINE_INFO());
+            Assert::AreEqual(0.f, rgbLuminance(unlit.emittance.rgb()), L"no shadow rays", LINE_INFO());
+            Assert::AreEqual(
+                Pi<Float>() * 2.f * 4.f / (1.5f * Pi<Float>()), rgbLuminance(emitterRadiance(model, fine.get())), 1e-2f,
+                L"its light over its area", LINE_INFO()
+            );
         }
 
         TEST_METHOD(photometricLightsAimTheirProfileAtTheTarget)

@@ -31,6 +31,8 @@ namespace scenemodel::test
             light.spot.filter = SpotFilter::Honeycomb;
             light.spot.cutoffAngle = 35.f;
             light.spot.housing = true;
+            light.form = FormModel::of(FormKind::RoundCone);
+            light.scale = Float3(0.5f, 1.f, 2.f);
             return light;
         }
 
@@ -262,6 +264,27 @@ namespace scenemodel::test
                 changed.roll += 1.f;
                 Assert::IsFalse(changed == given(), L"changed.roll += 1.f;", LINE_INFO());
                 Assert::IsTrue(changed != given(), L"changed.roll += 1.f;", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(differsByForm)
+        {
+            {
+                auto changed = given();
+                changed.form = FormModel::of(FormKind::Torus);
+                Assert::IsFalse(changed == given(), L"changed.form = FormModel::of(FormKind::Torus);", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.form = FormModel::of(FormKind::Torus);", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(differsByScale)
+        {
+            for (auto component = 0; component < 3; ++component)
+            {
+                auto changed = given();
+                changed.scale[component] += 1.f;
+                Assert::IsFalse(changed == given(), L"changed.scale[component] += 1.f;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.scale[component] += 1.f;", LINE_INFO());
             }
         }
 

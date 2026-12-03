@@ -4,6 +4,7 @@
 #include "raytracing/shading/LightInfo.h"
 #include "raytracing/shading/ShapeLightGeometry.h"
 #include "raytracing/shading/SpotLightGeometry.h"
+#include "raytracing/shading/tangent_frame.h"
 
 #include <algorithm>
 #include <array>
@@ -26,6 +27,14 @@ namespace raytracer
         // A part of the emitter whose corners reach less than this share of its distance from its centroid lights by the
         // far field (its area at its centroid): an error below 1e-4, where Lambert's formula would lose more to rounding
         constexpr Float FarFieldReach = 1e-2f;
+
+        // The steps that find a form's outline (2 to 4 from most points), and the change per length they end at
+        constexpr ASizeT MaxOutlineSteps = 12;
+        constexpr Float OutlineTolerance = 1e-5f;
+
+        // The least depth of a form's point per its center's: it lies in front of the point, but its scaled outline may
+        // not
+        constexpr Float NearestDepth = 1e-4f;
 
         // The lanes needed for the count of values: whole blocks of 8
         ASizeT laneCount(const ASizeT count) noexcept
@@ -778,8 +787,14 @@ namespace raytracer
     SpotLightPatch::SpotLightPatch(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept
         : u(), v(), vertexCount(), origin(), anchor(), tangentU(), tangentV(), normal(), height(), area(),
           projectedSolidAngle(), centroid(), bounces(), images(), totalArea(), triangleStarts(), triangleAreas(),
-          triangleCount(), tube(), tubeCenter()
+          triangleCount(), tube(), tubeCenter(), form()
     {
+        if (light.isForm())
+        {
+            formOutline(light, point, pointNormal);
+            totalArea = area;
+            return;
+        }
         if (light.isShape())
         {
             shapeOutline(light, point, pointNormal);
@@ -1251,6 +1266,12 @@ namespace raytracer
         {
             return min(tube->tubeEntries(-tubeCenter, directions), toPlane);
         }
+        // a form, parts of which may lie beyond the plane through its center
+        if (form)
+        {
+            const auto entries = form->distances(-origin, directions);
+            return select(entries < Infinity<Float8>(), entries, toPlane);
+        }
         return toPlane;
     }
 
@@ -1331,6 +1352,93 @@ namespace raytracer
             }
         }
         vertexCount = convexHull(alongs, acrosses, 2 * DiscEdges, u, v);
+        measure(pointNormal);
+    }
+
+    void SpotLightPatch::formOutline(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept
+    {
+        const auto& geometry = *light.form;
+        const auto& convex = *geometry.convex();
+        const auto fromCenter = zeroW(point - light.position);
+        const auto inForm = zeroW(geometry.inverseModel * fromCenter);
+        // The plane through the form's center whose normal is that of a plane between the point and the form: all of
+        // the form lies in front of the point along it. A disc's plane is its own, seen from its front.
+        const auto toNearest = convex.oneSided ? Float4(Zero<Float>(), -y(inForm), Zero<Float>(), y(inForm))
+                                               : convex.toNearestCenter(inForm);
+        if (!(w(toNearest) > Zero<Float>()))
+        {
+            return;
+        }
+        const auto towards = normalize3(zeroW(geometry.transposedInverseModel * zeroW(toNearest)));
+        const auto frame = tangentFrame(towards);
+        tangentU = row<0>(frame);
+        tangentV = row<1>(frame);
+        normal = -towards;
+        origin = -fromCenter;
+        height = dot3(origin, towards);
+        form = convex.oneSided ? nullptr : &geometry;
+        if (!(height > Zero<Float>()))
+        {
+            return;
+        }
+
+        // Directions along the plane even around the ellipse that the form's extents span there, so that a thin form
+        // gets corners all around its outline: the factor L of the ellipse's matrix L L^T takes a circle's directions
+        // there by its inverse transposed.
+        const auto extents = convex.halfExtents();
+        const auto& axes = geometry.transposedModel;
+        const auto scaledAxes = MFloat4x4(
+            row<0>(axes) * xxxx(extents), row<1>(axes) * yyyy(extents), row<2>(axes) * zzzz(extents), Zero<Float4>()
+        );
+        const auto alongU = scaledAxes * tangentU;
+        const auto alongV = scaledAxes * tangentV;
+        const auto l11 = vectorization::sqrt(max(dot3(alongU, alongU), Tiny));
+        const auto l21 = dot3(alongU, alongV) / l11;
+        const auto l22 = vectorization::sqrt(max(dot3(alongV, alongV) - sqr(l21), Float{1e-8f} * sqr(l11)));
+
+        const auto towards3 = convert<Float3>(towards);
+        const auto tangentU3 = Float3x8(convert<Float3>(tangentU));
+        const auto tangentV3 = Float3x8(convert<Float3>(tangentV));
+        const auto perHeight = One<Float>() / height;
+        const auto centerU = Float8(dot3(origin, tangentU) * perHeight);
+        const auto centerV = Float8(dot3(origin, tangentV) * perHeight);
+        const auto& corners = discCorners();
+        for (auto first = Zero<ASizeT>(); first < ConvexEmitter::OutlineCorners; first += Lanes)
+        {
+            const auto circleU = Float8(corners.u + first);
+            const auto circleV = Float8(corners.v + first);
+            const auto rawV = circleV / Float8(l22);
+            const auto rawU = (circleU - Float8(l21) * rawV) / Float8(l11);
+            const auto perLength = One<Float8>() / sqrt(multiplyAdd(rawU, rawU, rawV * rawV));
+            const auto directionU = rawU * perLength;
+            const auto directionV = rawV * perLength;
+            const auto directions = multiplyAdd(tangentU3, directionU, tangentV3 * directionV);
+            const auto centers = multiplyAdd(centerU, directionU, centerV * directionV);
+
+            // The form's point whose image on the plane lies farthest along the direction: the image of y (from the
+            // center, its depth d = y . towards) lies (y . m - c d / h) / (1 + d / h) along m, c the center's place
+            // along it and h its depth. That is the farthest point along m - (c + t) / h towards with t its own image's
+            // place (Dinkelbach's iteration for a ratio, from t = 0 on).
+            auto reached = Zero<Float8>();
+            for (auto step = Zero<ASizeT>(); step < MaxOutlineSteps; ++step)
+            {
+                const auto searched =
+                    multiplyAdd(Float3x8(towards3), -(centers + reached * Float8(perHeight)), directions);
+                const auto points = convex.supportPoints(searched * geometry.model) * geometry.transposedModel;
+                const auto depths = dot(points, towards3) * Float8(perHeight);
+                const auto scales = One<Float8>() / max(One<Float8>() + depths, Float8(NearestDepth));
+                const auto next = (dot(points, directions) - centers * depths * Float8(height)) * scales;
+                store((dot(points, tangentU3) - centerU * depths * Float8(height)) * scales, u + first);
+                store((dot(points, tangentV3) - centerV * depths * Float8(height)) * scales, v + first);
+                const auto settled = abs(next - reached) <= Float8(OutlineTolerance) * abs(next);
+                reached = next;
+                if (allTrue(settled))
+                {
+                    break;
+                }
+            }
+        }
+        vertexCount = ConvexEmitter::OutlineCorners;
         measure(pointNormal);
     }
 

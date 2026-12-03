@@ -1,0 +1,91 @@
+#include "raytracing_tests.h"
+
+#include <raytracing/geometry/forms/goursat_facets.h>
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <vector>
+
+namespace raytracer::test {
+  TEST_CLASS(GoursatFacetsTest) {
+    static double areaOf(const std::vector<Facet> &facets) {
+      auto area = 0.0;
+      for (const auto &facet : facets) {
+        area += 0.5 * static_cast<double>(length3(cross3(facet.v1 - facet.v0, facet.v2 - facet.v0)));
+      }
+      return area;
+    }
+
+    // Signed by the facets' windings (Gauss)
+    static double volumeOf(const std::vector<Facet> &facets) {
+      auto volume = 0.0;
+      for (const auto &facet : facets) {
+        volume += static_cast<double>(dot3(facet.v0, cross3(facet.v1, facet.v2))) / 6.0;
+      }
+      return volume;
+    }
+
+    // The volume by rays along x, from their entries and exits
+    static double tracedVolume(const Goursat &goursat) {
+      constexpr int Steps = 200;
+      auto volume = 0.0;
+      for (auto row = 0; row < Steps; ++row) {
+        for (auto column = 0; column < Steps; ++column) {
+          const auto y = 2.0 * (row + 0.5) / Steps - 1.0;
+          const auto z = 2.0 * (column + 0.5) / Steps - 1.0;
+          // (x^2 - h)^2 <= r^2 - (y^2 - h)^2 - (z^2 - h)^2
+          const auto h = static_cast<double>(goursat.hollowness);
+          const auto left =
+              static_cast<double>(goursat.squaredRadius) - std::pow(y * y - h, 2) - std::pow(z * z - h, 2);
+          if (left > 0.0) {
+            const auto outer = std::sqrt(std::max(h + std::sqrt(left), 0.0));
+            const auto inner = std::sqrt(std::max(h - std::sqrt(left), 0.0));
+            volume += 2.0 * (outer - inner) * 4.0 / (Steps * Steps);
+          }
+        }
+      }
+      return volume;
+    }
+
+  public:
+    TEST_METHOD(theirCornersLieOnTheSurface) {
+      for (const auto hollowness : {-1.0f, 0.0f, 0.3f, 0.45f, 0.7f}) {
+        const Goursat goursat(hollowness);
+        for (const auto &facet : goursatFacets(goursat, 12, 2)) {
+          for (const auto &corner : {facet.v0, facet.v1, facet.v2}) {
+            const auto beyond = corner * corner - Float4(hollowness);
+            Assert::AreEqual(goursat.squaredRadius, dot3(beyond, beyond), 2e-5f, L"a corner", LINE_INFO());
+          }
+        }
+      }
+    }
+
+    TEST_METHOD(thereAreSoManyOfThem) {
+      Assert::AreEqual(size_t{8 * 12 * 3}, goursatFacets(Goursat(0.0f), 12, 2).size(), L"closed", LINE_INFO());
+      Assert::AreEqual(size_t{8 * 12 * 3}, goursatFacets(Goursat(0.39f), 12, 2).size(), L"no cavity's", LINE_INFO());
+      Assert::AreEqual(size_t{2 * 8 * 12 * 3}, goursatFacets(Goursat(0.45f), 12, 2).size(), L"open", LINE_INFO());
+    }
+
+    // Closed, and wound counterclockwise as seen from outside
+    TEST_METHOD(theyEncloseTheSolid) {
+      for (const auto hollowness : {-1.0f, 0.0f, 0.3f, 0.45f, 0.7f}) {
+        const Goursat goursat(hollowness);
+        const auto expected = tracedVolume(goursat);
+        Assert::AreEqual(expected, volumeOf(goursatFacets(goursat, 96, 16)), 0.01 * expected, L"volume", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(finerOnesApproachItsArea) {
+      for (const auto hollowness : {0.0f, 0.45f, 0.7f}) {
+        const Goursat goursat(hollowness);
+        const auto coarse = areaOf(goursatFacets(goursat, 12, 2));
+        const auto fine = areaOf(goursatFacets(goursat, 48, 8));
+        const auto finest = areaOf(goursatFacets(goursat, 192, 32));
+        Assert::AreEqual(finest, fine, 0.01 * finest, L"fine", LINE_INFO());
+        Assert::AreEqual(finest, coarse, 0.12 * finest, L"coarse", LINE_INFO());
+        Assert::IsTrue(coarse < fine, L"facets cut corners", LINE_INFO());
+      }
+    }
+  };
+}

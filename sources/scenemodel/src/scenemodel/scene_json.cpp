@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <format>
 #include <initializer_list>
 
 namespace scenemodel
@@ -43,8 +44,13 @@ namespace scenemodel
         constexpr std::array LightTypes{
             Named{LightType::Point, "point"}, Named{LightType::Sphere, "sphere"}, Named{LightType::Box, "box"},
             Named{LightType::Directional, "directional"}, Named{LightType::Spot, "spot"}, Named{LightType::Disc, "disc"},
-            Named{LightType::Tube, "tube"}, Named{LightType::Photometric, "photometric"},
+            Named{LightType::Tube, "tube"}, Named{LightType::Form, "form"},
+            Named{LightType::Photometric, "photometric"},
         };
+
+        // A Goursat surface's
+        constexpr auto MinHollowness = raytracer::Goursat::MinHollowness;
+        constexpr auto MaxHollowness = raytracer::Goursat::MaxHollowness;
 
         constexpr std::array SpotShapes{Named{SpotOutlineShape::Disc, "disc"}, Named{SpotOutlineShape::Rectangle, "rectangle"}};
 
@@ -55,7 +61,14 @@ namespace scenemodel
 
         constexpr std::array FormKinds{
             Named{FormKind::Sphere, "sphere"}, Named{FormKind::Box, "box"}, Named{FormKind::Plane, "plane"},
-            Named{FormKind::Mesh, "mesh"},
+            Named{FormKind::Disc, "disc"}, Named{FormKind::Cylinder, "cylinder"}, Named{FormKind::Cone, "cone"},
+            Named{FormKind::Capsule, "capsule"}, Named{FormKind::RoundCone, "round-cone"},
+            Named{FormKind::RoundBox, "round-box"}, Named{FormKind::RoundedCylinder, "rounded-cylinder"},
+            Named{FormKind::Torus, "torus"}, Named{FormKind::CappedTorus, "capped-torus"},
+            Named{FormKind::Link, "link"}, Named{FormKind::Pyramid, "pyramid"}, Named{FormKind::Wedge, "wedge"},
+            Named{FormKind::TriangularPrism, "triangular-prism"}, Named{FormKind::HexagonalPrism, "hexagonal-prism"},
+            Named{FormKind::Octahedron, "octahedron"}, Named{FormKind::QuarticSphere, "quartic-sphere"},
+            Named{FormKind::Goursat, "goursat"}, Named{FormKind::Mesh, "mesh"},
         };
 
         constexpr std::array BoxMappings{
@@ -285,6 +298,16 @@ namespace scenemodel
                 if (!(found >= Zero<Float>()))
                 {
                     fail("expected a number of at least 0");
+                }
+                return found;
+            }
+
+            Float positiveUpTo(const json::value& value, const Float maximum)
+            {
+                const auto found = number(value);
+                if (!(found > Zero<Float>() && found <= maximum))
+                {
+                    fail(std::format("expected a number above 0 and at most {:g}", maximum));
                 }
                 return found;
             }
@@ -537,12 +560,105 @@ namespace scenemodel
                 return material;
             }
 
+            // The sides of a pyramid's end
+            Vector2 sides(const json::value& value)
+            {
+                const auto found = numbers<2>(value, true);
+                if (found[0] < Zero<Float>() || found[1] < Zero<Float>())
+                {
+                    fail("expected sides of at least 0");
+                }
+                return found;
+            }
+
+            // The parameters of an analytic form, each left out at its kind's default
+            void formParameters(const json::object& found, FormModel& form)
+            {
+                const auto nonNegativeField = [&](const std::string_view key, Float& member)
+                {
+                    field(found, key, [&](const auto& v) { member = nonNegative(v); });
+                };
+                const auto positiveField = [&](const std::string_view key, Float& member, const Float maximum)
+                {
+                    field(found, key, [&](const auto& v) { member = positiveUpTo(v, maximum); });
+                };
+                switch (form.kind)
+                {
+                case FormKind::Cone:
+                    keys(found, {"type", "bottomRadius", "topRadius"});
+                    nonNegativeField("bottomRadius", form.bottomRadius);
+                    nonNegativeField("topRadius", form.topRadius);
+                    break;
+                case FormKind::RoundCone:
+                    keys(found, {"type", "bottomRadius", "topRadius"});
+                    positiveField("bottomRadius", form.bottomRadius, One<Float>());
+                    positiveField("topRadius", form.topRadius, One<Float>());
+                    break;
+                case FormKind::Capsule:
+                    keys(found, {"type", "radius"});
+                    positiveField("radius", form.radius, One<Float>());
+                    break;
+                case FormKind::RoundBox:
+                    keys(found, {"type", "size", "rounding"});
+                    field(found, "size", [&](const auto& v)
+                    {
+                        form.size = vector3(v, true);
+                        if (anyTrue3(form.size <= Zero<Float3>()))
+                        {
+                            fail("expected sides above 0");
+                        }
+                    });
+                    nonNegativeField("rounding", form.rounding);
+                    break;
+                case FormKind::RoundedCylinder:
+                    keys(found, {"type", "radius", "rounding"});
+                    field(found, "radius", [&](const auto& v) { form.radius = positive(v); });
+                    nonNegativeField("rounding", form.rounding);
+                    break;
+                case FormKind::Torus:
+                    keys(found, {"type", "tubeRadius"});
+                    positiveField("tubeRadius", form.tubeRadius, Half<Float>());
+                    break;
+                case FormKind::CappedTorus:
+                    keys(found, {"type", "tubeRadius", "angle"});
+                    positiveField("tubeRadius", form.tubeRadius, Half<Float>());
+                    positiveField("angle", form.angle, 360.f);
+                    break;
+                case FormKind::Link:
+                    keys(found, {"type", "width", "tubeRadius"});
+                    positiveField("width", form.width, 2.f);
+                    positiveField("tubeRadius", form.tubeRadius, Half<Float>());
+                    break;
+                case FormKind::Pyramid:
+                    keys(found, {"type", "bottomSize", "topSize"});
+                    field(found, "bottomSize", [&](const auto& v) { form.bottomSize = sides(v); });
+                    field(found, "topSize", [&](const auto& v) { form.topSize = sides(v); });
+                    break;
+                case FormKind::Goursat:
+                    keys(found, {"type", "hollowness"});
+                    field(found, "hollowness", [&](const auto& v)
+                    {
+                        form.hollowness = number(v);
+                        if (!(form.hollowness >= MinHollowness && form.hollowness <= MaxHollowness))
+                        {
+                            fail(std::format(
+                                "expected a number from {:g} to {:g}", MinHollowness, MaxHollowness
+                            ));
+                        }
+                    });
+                    break;
+                default:
+                    keys(found, {"type"});
+                    break;
+                }
+            }
+
             FormModel form(const json::value& value)
             {
                 FormModel form;
                 if (value.is_string())
                 {
-                    form.kind = enumeration(value, FormKinds);
+                    form = FormModel::of(enumeration(value, FormKinds));
                     if (form.kind == FormKind::Mesh)
                     {
                         fail("a mesh needs an object: {\"type\": \"mesh\", \"name\": ...}");
@@ -559,7 +675,7 @@ namespace scenemodel
                     fail("missing key 'type'");
                     return form;
                 }
-                field(*found, "type", [&](const auto& v) { form.kind = enumeration(v, FormKinds); });
+                field(*found, "type", [&](const auto& v) { form = FormModel::of(enumeration(v, FormKinds)); });
                 switch (form.kind)
                 {
                 case FormKind::Box:
@@ -576,7 +692,7 @@ namespace scenemodel
                     field(*found, "fit", [&](const auto& v) { form.fit = positive(v); });
                     break;
                 default:
-                    keys(*found, {"type"});
+                    formParameters(*found, form);
                     break;
                 }
                 return form;
@@ -820,6 +936,16 @@ namespace scenemodel
                          "brightness"}
                     );
                     break;
+                case LightType::Form:
+                    keys(
+                        *found,
+                        {"name", "description", "type", "position", "form", "scale", "rotation", "color", "brightness"}
+                    );
+                    if (!found->contains("form"))
+                    {
+                        fail("missing key 'form'");
+                    }
+                    break;
                 case LightType::Photometric:
                     keys(
                         *found,
@@ -856,6 +982,22 @@ namespace scenemodel
                     (light.type == LightType::Tube ? light.length : light.spot.length) = nonNegative(v);
                 });
                 field(*found, "twoSided", [&](const auto& v) { light.twoSided = boolean(v); });
+                field(*found, "form", [&](const auto& v)
+                {
+                    light.form = form(v);
+                    if (light.form.kind == FormKind::Plane)
+                    {
+                        fail("a plane can't be a light: it has no end");
+                    }
+                });
+                field(*found, "scale", [&](const auto& v)
+                {
+                    light.scale = vector3(v, true);
+                    if (anyTrue3(light.scale <= Zero<Float3>()))
+                    {
+                        fail("expected a scale above 0");
+                    }
+                });
                 field(*found, "profile", [&](const auto& v) { light.profile = string(v); });
                 field(*found, "focus", [&](const auto& v) { light.spot.focus = positive(v); });
                 field(*found, "barnDoors", [&](const auto& v) { light.spot.barnDoors = barnDoors(v); });
@@ -1192,11 +1334,72 @@ namespace scenemodel
                 }
                 return object;
             }
-            if (form.kind == FormKind::Box && form.boxMapping != raytracer::BoxTextureMapping::PerFace)
+            const auto defaults = FormModel::of(form.kind);
+            json::object object;
+            object["type"] = nameOf(FormKinds, form.kind);
+            const auto numberField = [&](const std::string_view key, const Float FormModel::* member)
             {
-                json::object object;
-                object["type"] = "box";
-                object["mapping"] = nameOf(BoxMappings, form.boxMapping);
+                if (form.*member != defaults.*member)
+                {
+                    object[key] = number(form.*member);
+                }
+            };
+            switch (form.kind)
+            {
+            case FormKind::Box:
+                if (form.boxMapping != defaults.boxMapping)
+                {
+                    object["mapping"] = nameOf(BoxMappings, form.boxMapping);
+                }
+                break;
+            case FormKind::Cone:
+            case FormKind::RoundCone:
+                numberField("bottomRadius", &FormModel::bottomRadius);
+                numberField("topRadius", &FormModel::topRadius);
+                break;
+            case FormKind::Capsule:
+                numberField("radius", &FormModel::radius);
+                break;
+            case FormKind::RoundBox:
+                if (anyTrue3(form.size != defaults.size))
+                {
+                    object["size"] = numbers(form.size);
+                }
+                numberField("rounding", &FormModel::rounding);
+                break;
+            case FormKind::RoundedCylinder:
+                numberField("radius", &FormModel::radius);
+                numberField("rounding", &FormModel::rounding);
+                break;
+            case FormKind::Torus:
+                numberField("tubeRadius", &FormModel::tubeRadius);
+                break;
+            case FormKind::CappedTorus:
+                numberField("tubeRadius", &FormModel::tubeRadius);
+                numberField("angle", &FormModel::angle);
+                break;
+            case FormKind::Link:
+                numberField("width", &FormModel::width);
+                numberField("tubeRadius", &FormModel::tubeRadius);
+                break;
+            case FormKind::Pyramid:
+                if (form.bottomSize != defaults.bottomSize)
+                {
+                    object["bottomSize"] = numbers(form.bottomSize);
+                }
+                if (form.topSize != defaults.topSize)
+                {
+                    object["topSize"] = numbers(form.topSize);
+                }
+                break;
+            case FormKind::Goursat:
+                numberField("hollowness", &FormModel::hollowness);
+                break;
+            default:
+                break;
+            }
+            if (object.size() > One<ASizeT>())
+            {
                 return object;
             }
             return nameOf(FormKinds, form.kind);
@@ -1370,6 +1573,18 @@ namespace scenemodel
                 if ((light.emittingFaces & LightModel::AllFaces) != LightModel::AllFaces)
                 {
                     object["faces"] = faces(light.emittingFaces);
+                }
+            }
+            if (light.type == LightType::Form)
+            {
+                object["form"] = form(light.form);
+                if (anyTrue3(light.scale != One<Float3>()))
+                {
+                    object["scale"] = broadcastNumbers(light.scale);
+                }
+                if (anyTrue3(light.rotation != Zero<Float3>()))
+                {
+                    object["rotation"] = numbers(light.rotation);
                 }
             }
             if (light.type == LightType::Photometric)

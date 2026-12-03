@@ -37,11 +37,33 @@ set(SOURCES
         src/raytracing/geometry/TransformInfo.cpp
         src/raytracing/geometry/forms/Box.cpp
         src/raytracing/geometry/forms/CappedCone.cpp
+        src/raytracing/geometry/forms/CappedTorus.cpp
+        src/raytracing/geometry/forms/ConvexCrossing.cpp
+        src/raytracing/geometry/forms/DepressedQuartic.cpp
         src/raytracing/geometry/forms/Disc.cpp
         src/raytracing/geometry/forms/Form.cpp
+        src/raytracing/geometry/forms/Goursat.cpp
+        src/raytracing/geometry/forms/HexagonalPrism.cpp
+        src/raytracing/geometry/forms/Link.cpp
+        src/raytracing/geometry/forms/Octahedron.cpp
         src/raytracing/geometry/forms/Plane.cpp
+        src/raytracing/geometry/forms/QuarticSphere.cpp
+        src/raytracing/geometry/forms/RoundBox.cpp
+        src/raytracing/geometry/forms/RoundCone.cpp
+        src/raytracing/geometry/forms/RoundedCylinder.cpp
+        src/raytracing/geometry/forms/SlabSolid.cpp
         src/raytracing/geometry/forms/Sphere.cpp
+        src/raytracing/geometry/forms/Torus.cpp
+        src/raytracing/geometry/forms/TriangularPrism.cpp
         src/raytracing/geometry/forms/TruncatedPyramid.cpp
+        src/raytracing/geometry/forms/Wedge.cpp
+        src/raytracing/geometry/forms/box_face_coordinates.cpp
+        src/raytracing/geometry/forms/closest_approach.cpp
+        src/raytracing/geometry/forms/cylinder_coordinates.cpp
+        src/raytracing/geometry/forms/goursat_facets.cpp
+        src/raytracing/geometry/forms/torus_crossings.cpp
+        src/raytracing/geometry/forms/tube_coordinates.cpp
+        src/raytracing/geometry/forms/tube_crossing.cpp
         src/raytracing/geometry/forms/meshes/Mesh.cpp
         src/raytracing/geometry/forms/meshes/MeshGeometryNode.cpp
         src/raytracing/geometry/forms/meshes/facets.cpp
@@ -91,6 +113,11 @@ set(SOURCES
         src/raytracing/shading/PhotometricLightGeometry.cpp
         src/raytracing/shading/PhotometricProfile.cpp
         src/raytracing/shading/ShapeLightGeometry.cpp
+        src/raytracing/shading/ConvexEmitter.cpp
+        src/raytracing/shading/TubeEmitter.cpp
+        src/raytracing/shading/FacetEmitter.cpp
+        src/raytracing/shading/FormLightGeometry.cpp
+        src/raytracing/shading/SurfaceLightView.cpp
         src/raytracing/shading/SpotGobo.cpp
         src/raytracing/shading/SpotHull.cpp
         src/raytracing/shading/SpotHullWays.cpp
@@ -168,11 +195,32 @@ set(HEADERS
         include/raytracing/geometry/forms/Box.h
         include/raytracing/geometry/forms/BoxTextureMapping.h
         include/raytracing/geometry/forms/CappedCone.h
+        include/raytracing/geometry/forms/CappedTorus.h
+        include/raytracing/geometry/forms/DepressedQuartic.h
+        include/raytracing/geometry/forms/ConvexCrossing.h
         include/raytracing/geometry/forms/Disc.h
         include/raytracing/geometry/forms/Form.h
+        include/raytracing/geometry/forms/Goursat.h
+        include/raytracing/geometry/forms/HexagonalPrism.h
+        include/raytracing/geometry/forms/Link.h
+        include/raytracing/geometry/forms/Octahedron.h
         include/raytracing/geometry/forms/Plane.h
+        include/raytracing/geometry/forms/QuarticSphere.h
+        include/raytracing/geometry/forms/RoundBox.h
+        include/raytracing/geometry/forms/RoundCone.h
+        include/raytracing/geometry/forms/RoundedCylinder.h
+        include/raytracing/geometry/forms/SlabSolid.h
         include/raytracing/geometry/forms/Sphere.h
+        include/raytracing/geometry/forms/Torus.h
+        include/raytracing/geometry/forms/TriangularPrism.h
         include/raytracing/geometry/forms/TruncatedPyramid.h
+        include/raytracing/geometry/forms/Wedge.h
+        include/raytracing/geometry/forms/box_face_coordinates.h
+        include/raytracing/geometry/forms/closest_approach.h
+        include/raytracing/geometry/forms/cylinder_coordinates.h
+        include/raytracing/geometry/forms/torus_crossings.h
+        include/raytracing/geometry/forms/tube_coordinates.h
+        include/raytracing/geometry/forms/tube_crossing.h
         include/raytracing/geometry/forms/meshes/Mesh.h
         include/raytracing/geometry/forms/meshes/MeshGeometryNode.h
         include/raytracing/geometry/forms/meshes/facets.h

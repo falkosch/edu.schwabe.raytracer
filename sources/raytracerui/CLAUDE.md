@@ -27,20 +27,20 @@ MessageLoopBasedUI (abstract, Windows message loop)
   owns it (after the `Raytracer`, before the camera is set up and the UI) and compiles the start scene before the first
   render.
 - Picking: `ScenePicker` maps the cursor to what the image shows there (the frame's `PassIndexMap`, decoded by
-  `scenemodel/pass_index.h`, used only while the model keeps the frame's layout; sphere, box, spot, disc and tube lights
-  by their glowing objects) or to the box of a point or photometric light or of a directional light's anchor (the nearest first, before the
-  image), by the mode: Object mode objects, Light mode lights, Camera mode none. `ScreenProjection`
-  projects the world onto the window with the camera's frustum, as the raytracer casts its rays (the image stretched
-  over the window, row 0 at the bottom), cuts edges off at the near plane and finds the image pixel under the cursor.
-  `selection_box.h` gives an object's box (its compiled bounds; none for planes), a light's (its glowing object's
-  bounds, or a cube that shows `PointLightBoxPixels` = 20 pixels wide around a point light or a directional light's
-  anchor; none for directional lights without one), `drawSelectionOverlay` draws the edges of the mode's objects or
-  lights into ImGui's background draw list (behind the panels): every one faintly (the nearest first, up to 60000
-  vertices: the OpenGL 2 backend doesn't split draw lists beyond 16-bit indices), the hovered one light blue, the
-  selection orange, a hovered or selected spot light with its beam (the shutter in its tilted plane, the barn doors'
-  opening, and at the target's distance the outlines of the field and the beam, through a lens as its focus has
-  them), a directional light with its direction (an arrow of 80 pixels from where the
-  light comes from to its anchor); nothing in Camera mode
+  `scenemodel/pass_index.h`, used only while the model keeps the frame's layout; sphere, box, spot, disc, tube and form
+  lights by their glowing objects) or to the box of a point or photometric light or of a directional light's anchor (the
+  nearest first, before the image), by the mode: Object mode objects, Light mode lights, Camera mode none.
+  `ScreenProjection` projects the world onto the window with the camera's frustum, as the raytracer casts its rays (the
+  image stretched over the window, row 0 at the bottom), cuts edges off at the near plane and finds the image pixel
+  under the cursor. `selection_box.h` gives an object's box (its compiled bounds; none for planes), a light's (its
+  glowing object's bounds, or a cube that shows `PointLightBoxPixels` = 20 pixels wide around a point light or a
+  directional light's anchor; none for directional lights without one), `drawSelectionOverlay` draws the edges of the
+  mode's objects or lights into ImGui's background draw list (behind the panels): every one faintly (the nearest first,
+  up to 60000 vertices: the OpenGL 2 backend doesn't split draw lists beyond 16-bit indices), the hovered one light
+  blue, the selection orange, a hovered or selected spot light with its beam (the shutter in its tilted plane, the barn
+  doors' opening, and at the target's distance the outlines of the field and the beam, through a lens as its focus has
+  them), a directional light with its direction (an arrow of 80 pixels from where the light comes from to its anchor);
+  nothing in Camera mode
 - `SceneExplorer` -- the F5 panel: one tree in a table of two columns (the labels in a resizable column fitted to the
   longest label at a material's depth, the values filling the rest). The scene's notes, environment (camera: position,
   look-at point, field of view, *Use current view*, *Back to it*; ambient light; background colour or environment
@@ -106,9 +106,12 @@ any scene as one).
   the box as brightly as the front wall alone. The start camera sees through the wall from inside its thickness, back
   faces culled
 - `procedural` (`proceduralScene`, code) -- parametric grid of 343 point lights and 8000 marble spheres and boxes
-- `forms` (`scenes/forms.json`) -- every form type with the checker texture: analytic and mesh sphere, ellipsoid,
-  boxes, planes, low-poly mesh; each object (but the planes) in a pair with a twin on its right whose diffuse color is
-  its world-space surface normal (the `normals` channel)
+- `forms` (`scenes/forms.json`) -- every form type with the checker texture: on a bench the sphere (analytic and mesh),
+  the quartic sphere, the round box and the box, on shelves above it the cylinder, the rounded cylinder, the capsule,
+  the round cone and the disc, then the torus, the capped torus, the link, Goursat's surface and a box frame (a mesh),
+  then the pyramid, the wedge, the prisms and the octahedron, on the floor an ellipsoid, a tilted cube and the cone
+  (analytic and mesh); each object (but the planes) in a pair with a twin on its right whose diffuse color is its
+  world-space surface normal (the `normals` channel)
 - `lighting` (`scenes/lighting.json`) -- every emitter kind as light pools on a wall, RGB lights with colored shadows,
   an orange sphere light with soft shadows, a cyan light bar (a box light glowing on all faces)
 - `shading` (`scenes/shading.json`) -- the shader classes and texture transforms (ESO's Paranal night sky as all-sky
@@ -117,7 +120,8 @@ any scene as one).
   fill light
 - `materials` (`scenes/materials.json`) -- chart of metal roughness, every refraction index, plastics and metals,
   Perlin and Simplex noise by octaves
-- `meshes` (`meshesScene`, code) -- all meshes of `data/meshes` in a grid; loading takes about 10 s
+- `meshes` (`meshesScene`, code) -- 33 meshes of `data/meshes` in a grid (not the box frame and
+  Halloween's); loading takes about 10 s
 - `showcase` (`scenes/showcase.json`) -- studio demo: glass dragon, gold bunny, chrome sphere on marble, diamond, lit
   by a round softbox (a sphere light) and a rectangular fill softbox (a box light emitting from its front face)
 - `spots` (`scenes/spots.json`) -- spot lights as pools on a wall: a point emitter (a hard edge), a disc emitter (a
@@ -137,6 +141,10 @@ any scene as one).
   pyramid (mirror images), a gold-lined loft from a disc to a square; a chrome ball mirrors the openings
 - `light-shapes` (`scenes/light-shapes.json`) -- disc and tube lights: a ceiling disc glowing down, a two-sided disc on
   edge, a lying and an upright tube; soft shadows under a sphere and a box, the shapes in a chrome ball
+- `form-lights` (`scenes/form-lights.json`) -- a cabinet of 20 niches with a form light in each, every form but the
+  plane, the box frame for the meshes: its shadow of a ball on a stand on the niche's wall, its shape in a chrome ball
+- `neon` (`scenes/neon.json`) -- a neon sign of form lights (capsules, a capped torus, a link) over a wet floor, with
+  chrome, brushed metal, lacquer and gold in front of it and a ring lamp that shows in their highlights
 - `photometric` (`scenes/photometric.json`) -- photometric lights from the IES profiles of `data/ies` aimed at a wall:
   a narrow downlight with a sphere's shadow in its pool, a batwing, a wall washer's lopsided wash, and a floodlight of
   type B, its lamp dimmed by its tilt, whose band lies on the floor
@@ -154,8 +162,9 @@ default render of the scene agree in mean display-linear luminance (2026-11-29: 
 Lighting 0.027, Shading 0.058, Materials 0.065, Showcase 0.027, Meshes 0.0093; the ray counters
 stayed the same; 2026-11-30 the Cornell box 0.063 with Goral's enclosure, light and reflectances, the means within
 0.15 %; 2026-12-01 Procedural 0.015, its lights back at the brightness it was composed with, 12 times the 0.0012
-measured with the lights the move to the scene model had dimmed by mistake; its means within 0.5 %). The explorer
-edits it, Save keeps it.
+measured with the lights the move to the scene model had dimmed by mistake; its means within 0.5 %;
+2026-12-03 Forms 0.049 with all its forms, the means within 0.15 %, Form Lights 0.09, within 0.1 %; Neon has none, as
+its Whitted render is the brighter one without it). The explorer edits it, Save keeps it.
 
 ## Command line
 

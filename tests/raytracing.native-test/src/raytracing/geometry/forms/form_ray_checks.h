@@ -1,0 +1,32 @@
+#pragma once
+
+#include "raytracing_tests.h"
+
+#include <functional>
+
+namespace raytracer::test {
+  // The ray casts and checks that the forms' tests share
+
+  // Sees the front and the back faces
+  RayCast rayCast(const Float4 &origin, const Float4 &direction, Float maxDistance = 100.0f);
+
+  // Culls the back faces (orientation -1) or the front faces (1), as primary rays and rays inside a transmissive object
+  // do
+  RayCast culledRayCast(const Float4 &origin, const Float4 &direction, Int orientation);
+
+  // Starts on the form itself, at a point of its surface; orientation 0 sees both faces
+  RayCast rayCastFrom(const Form &form, const Float4 &point, const Float4 &direction, Int orientation = 0);
+
+  // The distance of the nearest intersection, the ray cast's reach where there is none
+  Float nearestDistance(const Form &form, const RayCast &rayCast);
+
+  void assertDirection(const Float4 &expected, const Float4 &actual, const wchar_t *message);
+
+  // Compares the form with a reference, the signed distance from its surface (negative inside) in double precision:
+  // some hundred rays through its bounding box, from outside and inside it, of three lengths, with either face culled
+  // and none, and from where they hit it on in other directions. The reference steps along each ray by that distance
+  // and gives the crossings, of which the form must find the first seen one. Also its normals against the distance's
+  // gradient and its texture coordinates' range.
+  void
+  assertMatchesSignedDistance(const Form &form, const std::function<double(double x, double y, double z)> &distance);
+}

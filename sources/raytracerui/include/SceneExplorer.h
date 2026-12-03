@@ -69,6 +69,10 @@ namespace raytracerui
 
         bool drawLight(SceneSession& session, ASizeT index) const;
         bool drawObject(SceneSession& session, ASizeT index) const;
+
+        // A form's kind, proportions and bounds, an object's or a light's
+        bool drawForm(scenemodel::FormModel& form, bool ofLight, const scenemodel::CompiledObjectInfo& info) const;
+
         bool drawMaterial(scenemodel::MaterialModel& material) const;
 
         // A material channel's editor; a scalar channel (the roughness) edits its constants as one value

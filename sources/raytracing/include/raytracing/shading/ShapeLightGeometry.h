@@ -29,6 +29,12 @@ namespace raytracer
         // The area that glows: the disc's (both of its sides for a two-sided one), the tube's side and caps
         Float emittingArea() const noexcept;
 
+        // Half the shape's longest extent, along it: the tube's half length along its axis or a radius across it
+        Float4 longestHalfExtent() const noexcept;
+
+        // The radius of a sphere around the light's position that holds the shape
+        Float boundingRadius() const noexcept;
+
         // The distances along 8 rays from a point outside the tube (relative to its center) in unit directions to
         // where they enter it, infinite where they miss it
         Float8 tubeEntries(const Float4& fromCenter, const Float3x8& directions) const noexcept;

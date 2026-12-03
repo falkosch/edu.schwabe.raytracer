@@ -2,12 +2,70 @@
 
 namespace scenemodel
 {
-    // The form of an object: the unit sphere, the box from -1 to 1, the plane z = 0 facing +z, or a mesh file
+    // The form of an object, around its origin: those with an axis stand along y from -1 to 1
     enum class FormKind
     {
+        // The unit sphere
         Sphere,
+
+        // The box from -1 to 1
         Box,
+
+        // The plane z = 0 facing +z
         Plane,
+
+        // The disc of radius 1 in the plane y = 0, facing +y
+        Disc,
+
+        // The closed cylinder of radius 1
+        Cylinder,
+
+        // A closed cone, or its frustum
+        Cone,
+
+        // A cylinder with half spheres as its ends
+        Capsule,
+
+        // The hull of two spheres on the axis
+        RoundCone,
+
+        // A box with rounded edges and corners
+        RoundBox,
+
+        // A closed cylinder with rounded rims
+        RoundedCylinder,
+
+        // A ring of outer radius 1 around the y axis
+        Torus,
+
+        // A part of a ring with round ends, its middle at -z
+        CappedTorus,
+
+        // A chain's link: a ring lengthened along x, from -1 to 1
+        Link,
+
+        // A closed pyramid with a rectangular bottom, or its frustum
+        Pyramid,
+
+        // A ramp: half of the box, below the slope from the top of its -x side to the bottom of its +x side
+        Wedge,
+
+        // A regular triangle along y, one of its corners at -z
+        TriangularPrism,
+
+        // A regular hexagon along y, two of its corners at +x and -x
+        HexagonalPrism,
+
+        // A regular one with its corners on the axes
+        Octahedron,
+
+        // x^4 + y^4 + z^4 = 1, between the sphere and the box
+        QuarticSphere,
+
+        // Goursat's quartic surface: from a rounded box over a frame with holes (a tanglecube) to eight separate parts
+        Goursat,
+
+        // A mesh file
         Mesh,
     };
 }

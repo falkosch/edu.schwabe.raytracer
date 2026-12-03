@@ -824,6 +824,11 @@ namespace raytracer
     return vertices;
   }
 
+  const std::vector<Facet>& Mesh::getFacets() const
+  {
+    return facets;
+  }
+
   bool Mesh::deform(const std::span<const Float4> positions)
   {
     assert(positions.size() == vertices.size());

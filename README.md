@@ -20,11 +20,13 @@ are noisy).
 
 | ![Forms](./docs/screenshots/forms.png)                                                                                                                                                              | ![Lighting](./docs/screenshots/lighting.png)                                                                                                                                       |
 |-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Forms** (`forms`): every form type (analytic and mesh sphere, ellipsoid, boxes, low-poly mesh, planes), each next to a twin whose color is its surface normal                              | **Lighting** (`lighting`): blackbody lights from 1900 K to 10000 K, CIE illuminant A and D65 as light pools; colored shadows of RGB lights; a sphere light and a glowing bar |
+| **Forms** (`forms`): every form type (spheres, boxes, cylinders, cones, capsules, rings, their rounded variants, prisms, a wedge, an octahedron, quartic surfaces, meshes, planes), each next to a twin whose color is its surface normal                              | **Lighting** (`lighting`): blackbody lights from 1900 K to 10000 K, CIE illuminant A and D65 as light pools; colored shadows of RGB lights; a sphere light and a glowing bar |
 | ![Shading](./docs/screenshots/shading.png)                                                                                                                                                          | ![Materials & Noise](./docs/screenshots/materials.png)                                                                                                                             |
 | **Shading** (`shading`): ESO's all-sky photo of Paranal as environment, sRGB vs. linear textures, normals as colors, texture transforms; hard shadows of a point light, soft ones of a softbox | **Materials & Noise** (`materials`): metal roughness from mirror to matte, every refraction index, plastics, gold, copper, tinted glass; Perlin and Simplex noise by octaves |
 | ![Meshes](./docs/screenshots/meshes.png)                                                                                                                                                            | ![Procedural](./docs/screenshots/procedural.png)                                                                                                                                   |
-| **Meshes** (`meshes`): every mesh of `data/meshes` in clay, under two directional lights                                                                                                      | **Procedural** (`procedural`): a stress test of 8000 spheres and boxes among 343 point lights                                                                               |
+| **Meshes** (`meshes`): 33 meshes of `data/meshes` in clay, under two directional lights                                                                                                      | **Procedural** (`procedural`): a stress test of 8000 spheres and boxes among 343 point lights                                                                               |
+| ![Form Lights](./docs/screenshots/form-lights.png) | ![Neon](./docs/screenshots/neon.png) |
+| **Form Lights** (`form-lights`): a light of every form: bulbs, rings, panels, lampshades and meshes, each with its soft shadow on the wall and its shape in a chrome ball | **Neon** (`neon`): a sign of glowing capsules, a capped ring and a link over a wet floor; a ring lamp shows in the highlights of chrome, brushed metal, lacquer and gold |
 
 ## Features
 
@@ -36,9 +38,9 @@ are noisy).
   2018); rough refraction (Walter et al. 2007); exact Fresnel equations for dielectrics, Schlick's for conductors;
   compensation of the multiple scattering between microfacets (Turquin 2019); a diffuse base coupled to the specular
   lobe above it (Kelemen and Szirmay-Kalos 2001); Beer-Lambert absorption in transparent media
-* **Lights**: point, sphere and box lights (soft shadows; exact form factors), directional lights; the highlights of
-  area lights on rough surfaces combine shadow rays and glossy rays by multiple importance sampling; shadows through
-  glass
+* **Lights**: point, sphere and box lights (soft shadows; exact form factors), directional lights, and any other form as
+  a light: rings, capsules, cones, round boxes, small meshes; the highlights of area lights on rough surfaces combine
+  shadow rays and glossy rays by multiple importance sampling; shadows through glass
 * **Global illumination**: one bounce of diffuse interreflection by cosine-weighted rays, interpolated from an
   irradiance cache (Ward et al. 1988, with Křivánek's neighbour clamping), and many-light sampling at the bounce
 * **Clean images fast**: adaptive sampling of noisy pixels, and an edge-avoiding à-trous denoiser (Dammertz et al.
@@ -56,7 +58,9 @@ are noisy).
 
 ### Geometry and shaders
 
-* Forms: sphere, box, plane and triangle meshes (OFF files), each with its texture mapping
+* Forms: sphere, box, plane, disc, cylinder, cone, capsule, round cone, round box, rounded cylinder, torus, capped
+  torus, link, pyramid, prisms, wedge, octahedron, quartic sphere and Goursat's surface, intersected analytically, and
+  triangle meshes (OFF files), each with its texture mapping
 * Seven material channels per object (diffusion, reflectance, specular, roughness, transmittance, refraction index,
   emittance), each driven by a shader: constants, PPM/HDR textures, Perlin and Simplex fractal noise, surface normals,
   and combinations of them

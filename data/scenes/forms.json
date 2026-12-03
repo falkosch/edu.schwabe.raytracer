@@ -1,9 +1,10 @@
 {
   "$schema": "scene.schema.json",
   "name": "Forms",
-  "description": "Every form type with the checker texture: analytic and mesh sphere, ellipsoid, boxes, planes, low-poly mesh; each object (but the planes) in a pair with a twin on its right whose diffuse color is its world-space surface normal",
+  "description": "Every form type with the checker texture: spheres, boxes, cylinders, cones, capsules, rings and their rounded variants, flat-sided solids, quartic surfaces, planes; a box frame, the sphere and the cone as meshes; each object (but the planes) in a pair with a twin on its right whose diffuse color is its world-space surface normal",
+  "camera": {"position": [0, 0.8, 3.7], "lookAt": [0, 0.12, -1]},
   "background": {"color": {"linear-srgb": [0.02, 0.025, 0.035]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.044},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.049},
   "lights": [
     {"name": "key", "type": "directional", "direction": [-2.5, 3, 3], "color": {"blackbody": 5500}, "brightness": 0.45},
     {
@@ -33,19 +34,19 @@
       "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
     },
     {
-      "name": "shelf board",
+      "name": "bench board",
       "form": "box",
       "placement": {"scale": [1.5, 0.04, 0.35], "translation": [0, -0.25, -1.1]},
       "material": {"type": "plastic", "color": {"linear-srgb": [0.45, 0.3, 0.18]}, "specular": 0.04, "roughness": 0.4}
     },
     {
-      "name": "shelf leg",
+      "name": "bench leg",
       "form": "box",
       "placement": {"scale": [0.04, 0.355, 0.3], "translation": [-1.3, -0.645, -1.1]},
       "material": {"type": "plastic", "color": {"linear-srgb": [0.45, 0.3, 0.18]}, "specular": 0.04, "roughness": 0.4}
     },
     {
-      "name": "shelf leg",
+      "name": "bench leg",
       "form": "box",
       "placement": {"scale": [0.04, 0.355, 0.3], "translation": [1.3, -0.645, -1.1]},
       "material": {"type": "plastic", "color": {"linear-srgb": [0.45, 0.3, 0.18]}, "specular": 0.04, "roughness": 0.4}
@@ -53,7 +54,7 @@
     {
       "name": "sphere",
       "form": "sphere",
-      "placement": {"scale": 0.19, "translation": [-1.22, -0.02, -1.1]},
+      "placement": {"scale": 0.14, "translation": [-1.35, -0.07, -1.1]},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},
@@ -65,7 +66,79 @@
     {
       "name": "sphere, normals as colors",
       "form": "sphere",
-      "placement": {"scale": 0.19, "translation": [-0.78, -0.02, -1.1]},
+      "placement": {"scale": 0.14, "translation": [-1.05, -0.07, -1.1]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "mesh sphere",
+      "form": {"type": "mesh", "name": "sphere_high", "fit": 0.28},
+      "placement": {"translation": [-0.75, -0.07, -1.1]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "mesh sphere, normals as colors",
+      "form": {"type": "mesh", "name": "sphere_high", "fit": 0.28},
+      "placement": {"translation": [-0.45, -0.07, -1.1]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "quartic sphere",
+      "form": "quartic-sphere",
+      "placement": {"scale": 0.12, "rotation": [0, 30, 0], "translation": [-0.15, -0.09, -1.1]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "quartic sphere, normals as colors",
+      "form": "quartic-sphere",
+      "placement": {"scale": 0.12, "rotation": [0, 30, 0], "translation": [0.15, -0.09, -1.1]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "round box",
+      "form": {"type": "round-box", "rounding": 0.4},
+      "placement": {"scale": 0.11, "rotation": [0, 30, 0], "translation": [0.45, -0.1, -1.1]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "round box, normals as colors",
+      "form": {"type": "round-box", "rounding": 0.4},
+      "placement": {"scale": 0.11, "rotation": [0, 30, 0], "translation": [0.75, -0.1, -1.1]},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},
@@ -77,7 +150,7 @@
     {
       "name": "box",
       "form": "box",
-      "placement": {"scale": 0.14, "rotation": [0, 30, 0], "translation": [-0.22, -0.07, -1.1]},
+      "placement": {"scale": 0.1, "rotation": [0, 30, 0], "translation": [1.05, -0.11, -1.1]},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},
@@ -89,7 +162,7 @@
     {
       "name": "box, normals as colors",
       "form": "box",
-      "placement": {"scale": 0.14, "rotation": [0, 30, 0], "translation": [0.22, -0.07, -1.1]},
+      "placement": {"scale": 0.1, "rotation": [0, 30, 0], "translation": [1.35, -0.11, -1.1]},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},
@@ -99,9 +172,27 @@
       }
     },
     {
-      "name": "mesh sphere",
-      "form": {"type": "mesh", "name": "sphere_high", "fit": 0.38},
-      "placement": {"translation": [0.78, -0.02, -1.1]},
+      "name": "wall shelf",
+      "form": "box",
+      "placement": {"scale": [1.85, 0.03, 0.22], "translation": [0, 0.3, -1.78]},
+      "material": {"type": "plastic", "color": {"linear-srgb": [0.45, 0.3, 0.18]}, "specular": 0.04, "roughness": 0.4}
+    },
+    {
+      "name": "wall shelf",
+      "form": "box",
+      "placement": {"scale": [1.85, 0.03, 0.22], "translation": [0, 0.88, -1.78]},
+      "material": {"type": "plastic", "color": {"linear-srgb": [0.45, 0.3, 0.18]}, "specular": 0.04, "roughness": 0.4}
+    },
+    {
+      "name": "wall shelf",
+      "form": "box",
+      "placement": {"scale": [1.85, 0.03, 0.22], "translation": [0, 1.46, -1.78]},
+      "material": {"type": "plastic", "color": {"linear-srgb": [0.45, 0.3, 0.18]}, "specular": 0.04, "roughness": 0.4}
+    },
+    {
+      "name": "cylinder",
+      "form": "cylinder",
+      "placement": {"scale": [0.13, 0.18, 0.13], "translation": [-1.655, 0.51, -1.78]},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},
@@ -111,9 +202,345 @@
       }
     },
     {
-      "name": "mesh sphere, normals as colors",
-      "form": {"type": "mesh", "name": "sphere_high", "fit": 0.38},
-      "placement": {"translation": [1.22, -0.02, -1.1]},
+      "name": "cylinder, normals as colors",
+      "form": "cylinder",
+      "placement": {"scale": [0.13, 0.18, 0.13], "translation": [-1.305, 0.51, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "rounded cylinder",
+      "form": {"type": "rounded-cylinder", "radius": 0.8, "rounding": 0.3},
+      "placement": {"scale": 0.17, "translation": [-0.915, 0.5, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "rounded cylinder, normals as colors",
+      "form": {"type": "rounded-cylinder", "radius": 0.8, "rounding": 0.3},
+      "placement": {"scale": 0.17, "translation": [-0.565, 0.5, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "capsule",
+      "form": "capsule",
+      "placement": {"scale": 0.18, "rotation": [0, 0, 20], "translation": [-0.175, 0.505, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "capsule, normals as colors",
+      "form": "capsule",
+      "placement": {"scale": 0.18, "rotation": [0, 0, 20], "translation": [0.175, 0.505, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "round cone",
+      "form": "round-cone",
+      "placement": {"scale": 0.18, "translation": [0.565, 0.51, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "round cone, normals as colors",
+      "form": "round-cone",
+      "placement": {"scale": 0.18, "translation": [0.915, 0.51, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "disc",
+      "form": "disc",
+      "placement": {"scale": 0.15, "rotation": [60, 20, 0], "translation": [1.305, 0.46, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "disc, normals as colors",
+      "form": "disc",
+      "placement": {"scale": 0.15, "rotation": [60, 20, 0], "translation": [1.655, 0.46, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "torus",
+      "form": "torus",
+      "placement": {"scale": 0.155, "rotation": [60, 20, 0], "translation": [-1.655, 1.049, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "torus, normals as colors",
+      "form": "torus",
+      "placement": {"scale": 0.155, "rotation": [60, 20, 0], "translation": [-1.305, 1.049, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "capped torus",
+      "form": "capped-torus",
+      "placement": {"scale": 0.155, "rotation": [60, 20, 0], "translation": [-0.915, 1.02, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "capped torus, normals as colors",
+      "form": "capped-torus",
+      "placement": {"scale": 0.155, "rotation": [60, 20, 0], "translation": [-0.565, 1.02, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "link",
+      "form": "link",
+      "placement": {"scale": 0.165, "rotation": [75, 20, 0], "translation": [-0.175, 0.991, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "link, normals as colors",
+      "form": "link",
+      "placement": {"scale": 0.165, "rotation": [75, 20, 0], "translation": [0.175, 0.991, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "Goursat surface",
+      "form": "goursat",
+      "placement": {"scale": 0.13, "rotation": [0, 30, 0], "translation": [0.565, 1.04, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "Goursat surface, normals as colors",
+      "form": "goursat",
+      "placement": {"scale": 0.13, "rotation": [0, 30, 0], "translation": [0.915, 1.04, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "box frame",
+      "form": {"type": "mesh", "name": "box_frame", "fit": 0.24},
+      "placement": {"rotation": [0, 30, 0], "translation": [1.305, 1.03, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "box frame, normals as colors",
+      "form": {"type": "mesh", "name": "box_frame", "fit": 0.24},
+      "placement": {"rotation": [0, 30, 0], "translation": [1.655, 1.03, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "pyramid",
+      "form": "pyramid",
+      "placement": {"scale": [0.13, 0.16, 0.13], "rotation": [0, 30, 0], "translation": [-1.655, 1.65, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "pyramid, normals as colors",
+      "form": "pyramid",
+      "placement": {"scale": [0.13, 0.16, 0.13], "rotation": [0, 30, 0], "translation": [-1.305, 1.65, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "wedge",
+      "form": "wedge",
+      "placement": {"scale": 0.12, "rotation": [0, -35, 0], "translation": [-0.915, 1.61, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "wedge, normals as colors",
+      "form": "wedge",
+      "placement": {"scale": 0.12, "rotation": [0, -35, 0], "translation": [-0.565, 1.61, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "triangular prism",
+      "form": "triangular-prism",
+      "placement": {"scale": 0.14, "rotation": [0, 40, 0], "translation": [-0.175, 1.63, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "triangular prism, normals as colors",
+      "form": "triangular-prism",
+      "placement": {"scale": 0.14, "rotation": [0, 40, 0], "translation": [0.175, 1.63, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "hexagonal prism",
+      "form": "hexagonal-prism",
+      "placement": {"scale": 0.14, "rotation": [0, 10, 0], "translation": [0.565, 1.63, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "hexagonal prism, normals as colors",
+      "form": "hexagonal-prism",
+      "placement": {"scale": 0.14, "rotation": [0, 10, 0], "translation": [0.915, 1.63, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "octahedron",
+      "form": "octahedron",
+      "placement": {"scale": 0.16, "rotation": [0, 25, 0], "translation": [1.305, 1.65, -1.78]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "octahedron, normals as colors",
+      "form": "octahedron",
+      "placement": {"scale": 0.16, "rotation": [0, 25, 0], "translation": [1.655, 1.65, -1.78]},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},
@@ -125,7 +552,7 @@
     {
       "name": "ellipsoid",
       "form": "sphere",
-      "placement": {"scale": [0.2, 0.1, 0.125], "rotation": [0, 0, 15], "translation": [-1.09, -0.89, -0.1]},
+      "placement": {"scale": [0.15, 0.075, 0.095], "rotation": [0, 0, 15], "translation": [-1.15, -0.918, -0.1]},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},
@@ -137,7 +564,7 @@
     {
       "name": "ellipsoid, normals as colors",
       "form": "sphere",
-      "placement": {"scale": [0.2, 0.1, 0.125], "rotation": [0, 0, 15], "translation": [-0.61, -0.89, -0.1]},
+      "placement": {"scale": [0.15, 0.075, 0.095], "rotation": [0, 0, 15], "translation": [-0.83, -0.918, -0.1]},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},
@@ -149,7 +576,7 @@
     {
       "name": "tilted cube",
       "form": "box",
-      "placement": {"scale": 0.12, "rotation": [35.26, 45, 0], "translation": [-0.24, -0.79, -0.1]},
+      "placement": {"scale": 0.088, "rotation": [35.26, 45, 0], "translation": [-0.49, -0.877, -0.1]},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},
@@ -161,7 +588,31 @@
     {
       "name": "tilted cube, normals as colors",
       "form": "box",
-      "placement": {"scale": 0.12, "rotation": [35.26, 45, 0], "translation": [0.24, -0.79, -0.1]},
+      "placement": {"scale": 0.088, "rotation": [35.26, 45, 0], "translation": [-0.17, -0.877, -0.1]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "cone",
+      "form": "cone",
+      "placement": {"scale": 0.15, "translation": [0.17, -0.85, -0.1]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "cone, normals as colors",
+      "form": "cone",
+      "placement": {"scale": 0.15, "translation": [0.49, -0.85, -0.1]},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},
@@ -172,8 +623,8 @@
     },
     {
       "name": "cone mesh",
-      "form": {"type": "mesh", "name": "cone", "fit": 0.36},
-      "placement": {"translation": [0.61, -0.82, -0.1]},
+      "form": {"type": "mesh", "name": "cone", "fit": 0.3},
+      "placement": {"translation": [0.83, -0.85, -0.1]},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},
@@ -184,8 +635,8 @@
     },
     {
       "name": "cone mesh, normals as colors",
-      "form": {"type": "mesh", "name": "cone", "fit": 0.36},
-      "placement": {"translation": [1.09, -0.82, -0.1]},
+      "form": {"type": "mesh", "name": "cone", "fit": 0.3},
+      "placement": {"translation": [1.15, -0.85, -0.1]},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},

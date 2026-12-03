@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EmitterKind.h"
+#include "FormLightGeometry.h"
 #include "PhotometricLightGeometry.h"
 #include "ShapeLightGeometry.h"
 #include "SpotLightGeometry.h"
@@ -62,6 +63,12 @@ namespace raytracer
         // (SpotLightPatch, soft shadows by up to sphereLightSamples shadow rays); its emitter object is the shape.
         std::optional<ShapeLightGeometry> shape;
 
+        // Empty for the other lights. Otherwise a form light (no radius, box, direction, spot or shape): its position
+        // is the form's center, its emittance the form's radiance, soft shadows by up to sphereLightSamples shadow
+        // rays; its emitter object is the form. A form that isn't convex needs it: its parts hide each other as any
+        // object does.
+        std::optional<FormLightGeometry> form;
+
         // Empty for the other lights. Otherwise a photometric light: a point light at the position whose emittance is
         // its intensity in its brightest direction, sent by its measured profile in the others
         std::optional<PhotometricLightGeometry> photometric;
@@ -91,6 +98,9 @@ namespace raytracer
 
         // A disc or tube light (shape)
         bool isShape() const noexcept;
+
+        // A form light (form)
+        bool isForm() const noexcept;
 
         // A photometric light (photometric)
         bool isPhotometric() const noexcept;

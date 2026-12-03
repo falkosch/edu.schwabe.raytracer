@@ -65,6 +65,30 @@ namespace vectorization {
     return pow(v, v_f32_8(exponent));
   }
 
+  v_f32_8 cbrt(const v_f32_8 &v) noexcept {
+    // as v_f32_4's: a third of the bits of a positive float is within 4 % of its cube root, then two of Halley's steps
+    const auto signBits = v & NegativeZero<v_f32_8>();
+    const auto x = v ^ signBits;
+    const v_f32_8 thirdOf(1.0f / 3.0f);
+    const v_f32_8 bias(709921696.0f);
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    const auto bits = _mm256_cvtepi32_ps(_mm256_castps_si256(x.components));
+    const auto third = multiplyAdd(v_f32_8(bits), thirdOf, bias);
+    auto y = v_f32_8(_mm256_castsi256_ps(_mm256_cvtps_epi32(third.components)));
+#else
+    const auto floatOfBits = [](const __m128 half) { return _mm_cvtepi32_ps(_mm_castps_si128(half)); };
+    const auto bitsOfFloat = [](const __m128 half) { return _mm_castsi128_ps(_mm_cvtps_epi32(half)); };
+    const v_f32_8 bits(v_f32_8::PackedType{floatOfBits(x.components.lo), floatOfBits(x.components.hi)});
+    const auto third = multiplyAdd(bits, thirdOf, bias);
+    v_f32_8 y(v_f32_8::PackedType{bitsOfFloat(third.components.lo), bitsOfFloat(third.components.hi)});
+#endif
+    for (auto step = 0; step < 2; ++step) {
+      const auto cube = y * y * y;
+      y = y + y * ((x - cube) / (cube + cube + x));
+    }
+    return select(x == Zero<v_f32_8>(), v, y | signBits);
+  }
+
   v_f32_8 atan2(const v_f32_8 &x, const v_f32_8 &y) noexcept {
     const auto zero = Zero<v_f32_8>();
     const auto absX = abs(x);

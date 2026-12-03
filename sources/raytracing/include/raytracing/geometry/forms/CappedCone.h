@@ -14,23 +14,28 @@ namespace raytracer
     // the box's top and bottom faces on the caps.
     struct CappedCone : Form
     {
-        // Where a ray meets it: the distance and the surface there, the lane of its test's candidate (below Bottom the
-        // side, then the bottom and the top cap). The distance is the ray's maxDistance where it misses, as the forms'
-        // tests have it.
+        // Where a ray meets it: the distance and the surface there (the side, the bottom or the top cap). The distance
+        // is the ray's maxDistance where it misses, as the forms' tests have it.
         struct Hit
         {
             Float distance;
             ASizeT surface;
         };
 
-        static constexpr ASizeT Bottom = 2;
-        static constexpr ASizeT Top = 3;
+        static constexpr ASizeT Side = 0;
+        static constexpr ASizeT Bottom = 1;
+        static constexpr ASizeT Top = 2;
 
         // The outward unit normal at a point of the surface
         Float4 normalAt(const Float4& point, ASizeT surface) const noexcept;
 
         Float bottomRadius;
         Float topRadius;
+
+        // The side's radius along y as m + k y, for its test: (1, k, 1, 0), (1, -k, 1, 0) and (0, m, 0, 0)
+        Float4 slopes;
+        Float4 signedSlopes;
+        Float4 offsets;
 
         // A cone of radius 1 at the bottom and 0 at the top
         CappedCone();
@@ -53,15 +58,13 @@ namespace raytracer
 
         Float getIndividualIntersectionCosts() const override
         {
-            return 53.f;
+            return 46.f;
         }
     };
 
-    // The nearest hit of the ray (its direction of any length) on the capped cone of the radii (y from -1 to 1), as a
-    // sphere's test: front faces (where the ray enters the solid) unless they are culled, back faces (where it leaves
-    // it) unless those are, and no hit within the epsilon of its start for a ray that starts on the cone itself
-    // (originId)
-    CappedCone::Hit cappedConeIntersection(
-        const RayCast& rayCast, Float bottomRadius, Float topRadius, Size2::ValueType originId
-    ) noexcept;
+    // The nearest hit of the ray (its direction of any length) on the capped cone, as a sphere's test: the entry (a
+    // front face) unless front faces are culled, else the exit (a back face) unless those are, and not the one where a
+    // ray starts on the cone itself (originId). The ray's span between the caps' planes and inside the side.
+    CappedCone::Hit
+    cappedConeIntersection(const RayCast& rayCast, const CappedCone& cone, Size2::ValueType originId) noexcept;
 }

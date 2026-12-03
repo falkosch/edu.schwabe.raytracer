@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Color.h"
+#include "FormModel.h"
 #include "LightType.h"
 #include "SpotModel.h"
 
@@ -18,8 +19,8 @@ namespace scenemodel
     // Its brightness is how bright it lights a white surface: a point or sphere light of brightness 1 lights a white
     // surface facing it at the distance 1 to white (1.0 before exposure), falling off with the square of the distance;
     // a directional light of brightness 1 lights a white surface facing it to white everywhere. A box light emits the
-    // same light in all as a point light of its brightness, spread over its emitting faces (a disc or tube light over
-    // its glowing area). So resizing a sphere or box
+    // same light in all as a point light of its brightness, spread over its emitting faces (a disc, tube or form light
+    // over its glowing area; what a ring shines at itself doesn't count). So resizing a sphere or box
     // light keeps the light it gives: only its shadows soften and its glow dims or brightens. A spot light's bare emitter
     // (without hull) lights a white surface facing it on its axis at the distance 1 to white, like a point light of its
     // brightness; hull and shutter only take light away, and resizing the emitter keeps its light.
@@ -53,8 +54,8 @@ namespace scenemodel
         bool twoSided{false};
 
         // Box lights: the full size along its axes (0 along one axis for a rectangle glowing from both sides), the
-        // rotation in degrees about x, y and z (as objects rotate; also a disc's and a tube's) and the faces that glow,
-        // faceBit for each
+        // rotation in degrees about x, y and z (as objects rotate; also a disc's, a tube's and a form's) and the faces
+        // that glow, faceBit for each
         Float3 size{1.f, 1.f, 1.f};
         Float3 rotation{};
         UInt_32 emittingFaces{AllFaces};
@@ -65,6 +66,12 @@ namespace scenemodel
         Float3 target{};
         Float roll{};
         SpotModel spot{};
+
+        // Form lights: an object's form (no plane) and its scale along its axes before the rotation; a disc glows from
+        // its front (+y). Meshes of more than raytracer::FacetEmitter::MaxFacets faces get no shadow rays: they only
+        // glow.
+        FormModel form{FormModel::of(FormKind::Torus)};
+        Float3 scale{1.f, 1.f, 1.f};
 
         // Photometric lights: the profile data/ies/<profile>.ies; its brightest direction lights a white surface facing
         // it at the distance 1 to the brightness, as a point light does, times the lamp's share at the light's tilt

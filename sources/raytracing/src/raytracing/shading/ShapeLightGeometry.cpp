@@ -18,6 +18,16 @@ namespace raytracer
         return x(select(kind == ShapeLightKind::Disc, discs, tube));
     }
 
+    Float4 ShapeLightGeometry::longestHalfExtent() const noexcept
+    {
+        return kind == ShapeLightKind::Tube ? axis * Float4(halfLength) : tangentU * Float4(radius);
+    }
+
+    Float ShapeLightGeometry::boundingRadius() const noexcept
+    {
+        return kind == ShapeLightKind::Tube ? vectorization::sqrt(sqr(radius) + sqr(halfLength)) : radius;
+    }
+
     Float8 ShapeLightGeometry::tubeEntries(const Float4& fromCenter, const Float3x8& directions) const noexcept
     {
         // along the axis and across it: the side's quadratic |across + t d_across|^2 = r^2 (its entering root), the

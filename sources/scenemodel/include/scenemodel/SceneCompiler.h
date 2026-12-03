@@ -91,8 +91,18 @@ namespace scenemodel
 
         std::unique_ptr<raytracer::SceneObject> createEmitter(const LightModel& light, raytracer::LightInfo& info);
 
-        // compileLight with what comes from the resources: a spot's gobo, a photometric light's profile
+        // compileLight with what comes from the resources: a spot's gobo, a photometric light's profile, a form light's
+        // mesh
         raytracer::LightInfo compiledLight(const LightModel& light) const;
+
+        // The mesh of a form light's form, or none: for its other forms and lights, and where the file isn't there
+        const raytracer::Mesh* lightMesh(const LightModel& light) const;
+
+        // Gives a form light's emitter object its form, the light's, and makes it the light's emitter; a mesh of too
+        // many faces for a light's shape keeps glowing only
+        void setEmitterForm(
+            raytracer::SceneObject& emitter, const LightModel& light, const raytracer::LightInfo& info
+        ) const;
 
         void setEmitterMaterial(raytracer::SceneObject& emitter, const LightModel& light) const;
 

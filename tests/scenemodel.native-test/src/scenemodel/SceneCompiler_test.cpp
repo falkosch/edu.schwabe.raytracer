@@ -606,6 +606,101 @@ namespace scenemodel::test
             Assert::IsTrue(scene.getLights().at(1)->isShape(), L"its light", LINE_INFO());
         }
 
+        TEST_METHOD(formLightsGlowFromTheirForms)
+        {
+            const auto previous = std::filesystem::current_path();
+            std::filesystem::current_path(std::filesystem::path{SCENES_DIRECTORY}.parent_path());
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            LightModel ring;
+            ring.name = "ring";
+            ring.type = LightType::Form;
+            ring.position = Float3(0.f, 2.f, 0.f);
+            ring.form = FormModel::of(FormKind::Torus);
+            ring.scale = Float3(0.5f, 0.5f, 0.25f);
+            model.lights.push_back(ring);
+            auto disc = ring;
+            disc.name = "disc";
+            disc.position = Float3(2.f, 2.f, 0.f);
+            disc.rotation = Float3(180.f, 0.f, 0.f);
+            disc.form = FormModel::of(FormKind::Disc);
+            model.lights.push_back(disc);
+            auto frame = ring;
+            frame.name = "frame";
+            frame.position = Float3(-2.f, 2.f, 0.f);
+            frame.form = FormModel::of(FormKind::Mesh);
+            frame.form.mesh = "box_frame";
+            frame.form.fit = 1.f;
+            frame.scale = Float3(1.f, 1.f, 1.f);
+            model.lights.push_back(frame);
+            auto missing = frame;
+            missing.name = "missing";
+            missing.form.mesh = "no such mesh";
+            model.lights.push_back(missing);
+            compiler.apply(model);
+
+            const auto& objects = scene.getSceneObjects();
+            const auto& lights = scene.getLights();
+            Assert::AreEqual(ASizeT{3}, objects.size(), L"no object without its mesh", LINE_INFO());
+            const auto& ringObject = *objects.at(0);
+            Assert::IsTrue(
+                ringObject.getForm() == lights.at(0)->form->form.get(), L"the light's own form", LINE_INFO()
+            );
+            Assert::IsTrue(ringObject.getEmittedLight() == lights.at(0).get(), L"its emitter", LINE_INFO());
+            raytracer::FacetIntersection hit{};
+            // its tube's center runs at 0.75 of its radius, 0.375 along x
+            Assert::AreEqual(
+                2.f - 0.25f * 0.5f, hitDistance(ringObject, Float4(0.375f, 0.f, 0.f, 1.f), OneY<Float4>(), hit), 1e-4f,
+                L"from below", LINE_INFO()
+            );
+            Assert::IsTrue(ringObject.emitsAt(hit), L"it glows", LINE_INFO());
+            Assert::AreEqual(100.f, hitDistance(ringObject, Float4(0.f, 0.f, 0.f, 1.f), OneY<Float4>(), hit),
+                             L"through its hole", LINE_INFO());
+            const auto& discObject = *objects.at(1);
+            hitDistance(discObject, Float4(2.1f, 0.f, 0.05f, 1.f), OneY<Float4>(), hit);
+            Assert::IsTrue(discObject.emitsAt(hit), L"the disc's front, turned down", LINE_INFO());
+            hitDistance(discObject, Float4(2.1f, 4.f, 0.05f, 1.f), -OneY<Float4>(), hit);
+            Assert::IsFalse(discObject.emitsAt(hit), L"not its back", LINE_INFO());
+            Assert::IsTrue(lights.at(2)->isForm(), L"a mesh", LINE_INFO());
+            Assert::AreEqual(-2.5f, compiler.lightInfo(2).boundsMin[0], 1e-3f, L"fitted", LINE_INFO());
+            Assert::IsFalse(lights.at(3)->isForm(), L"no light without its mesh", LINE_INFO());
+
+            // a thinner, wider ring elsewhere: the same object and light
+            const auto* const ringLight = lights.at(0).get();
+            model.lights[0].form.tubeRadius = 0.1f;
+            model.lights[0].scale = Float3(1.f, 1.f, 1.f);
+            model.lights[0].position = Float3(0.f, 3.f, 0.f);
+            compiler.apply(model);
+            Assert::IsTrue(objects.at(0).get() == &ringObject && lights.at(0).get() == ringLight, L"in place",
+                           LINE_INFO());
+            Assert::IsTrue(ringObject.getForm() == ringLight->form->form.get(), L"its new form", LINE_INFO());
+            Assert::AreEqual(2.9f, hitDistance(ringObject, Float4(0.9f, 0.f, 0.f, 1.f), OneY<Float4>(), hit), 1e-4f,
+                             L"its new placement", LINE_INFO());
+            raytracer::SceneIntersection sceneHit{};
+            Assert::IsTrue(scene.findNearestIntersection(
+                               primitives::RayCast{
+                                   primitives::Ray{Float4(0.f, 3.f, -3.f, 1.f), OneZ<Float4>()},
+                                   primitives::cullingOrientationToMask(-1), Size2(0, 0), 100.f
+                               },
+                               nullptr, sceneHit
+                           ) < 100.f, L"the scene's tree follows", LINE_INFO());
+            // dimmed only: its form is still the light's
+            model.lights[0].brightness = 0.5f;
+            compiler.apply(model);
+            Assert::IsTrue(ringObject.getForm() == ringLight->form->form.get(), L"its form again", LINE_INFO());
+
+            // another kind of form
+            model.lights[0].form = FormModel::of(FormKind::Capsule);
+            compiler.apply(model);
+            Assert::IsTrue(
+                dynamic_cast<const raytracer::RoundCone*>(scene.getSceneObjects().at(0)->getForm()) != nullptr,
+                L"a capsule", LINE_INFO()
+            );
+            std::filesystem::current_path(previous);
+        }
+
         TEST_METHOD(spotEmittersFollowTheirLuminaire)
         {
             auto scene = makeScene();

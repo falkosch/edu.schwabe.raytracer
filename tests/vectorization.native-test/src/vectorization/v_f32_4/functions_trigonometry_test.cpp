@@ -144,6 +144,27 @@ namespace vectorization::test {
       Assert::AreEqual(16.0f, w(result), 0.01f, L"W mismatch", LINE_INFO());
     }
 
+    TEST_METHOD(cbrtMatchesStdCbrtOverTheBinades) {
+      for (auto value = 1e-24f; value < 1e27f; value *= 1.0173f) {
+        const auto actual = cbrt(v_f32_4(value, -value, 8.0f * value, value));
+        const auto expected = std::cbrt(value);
+        const auto tolerance = 3e-7f * expected;
+        auto message = MessageFormat::forFunction(0, value, "cbrt mismatch ", x(actual), " !~~ ", expected);
+        Assert::AreEqual(expected, x(actual), tolerance, message.c_str(), LINE_INFO());
+        Assert::AreEqual(-x(actual), y(actual), L"odd", LINE_INFO());
+        Assert::AreEqual(2.0f * expected, z(actual), 2.0f * tolerance, L"of the eightfold value", LINE_INFO());
+        Assert::AreEqual(x(actual), w(actual), L"every lane alike", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(cbrtOfZeroIsZero) {
+      const auto result = cbrt(v_f32_4(0.0f, 27.0f, -0.0f, -1.0f));
+      Assert::AreEqual(0.0f, x(result), L"0", LINE_INFO());
+      Assert::AreEqual(3.0f, y(result), 1e-6f, L"27", LINE_INFO());
+      Assert::AreEqual(0.0f, z(result), L"-0", LINE_INFO());
+      Assert::AreEqual(-1.0f, w(result), 1e-6f, L"-1", LINE_INFO());
+    }
+
     TEST_METHOD(computesLog3) {
       const v_f32_4 given{std::exp(1.0f), std::exp(2.0f), std::exp(3.0f), 999.0f};
       const auto result = log3(given);

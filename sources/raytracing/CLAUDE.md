@@ -151,13 +151,42 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
 
 ### Geometry (`geometry/`)
 
-- `Form` (base) -> `Sphere`, `Box`, `Plane`, `Disc`, `CappedCone`, `TruncatedPyramid`, `Mesh`. The disc (radius 1 in
-  y = 0, both sides: the face the ray comes from, a back face where front faces are culled), the capped cone (radii at
-  y = -1 and 1) and the truncated pyramid (rectangles of half sizes at y = -1 and 1, a convex polyhedron of 6 planes)
-  have closed-form tests as free functions (`discIntersection`, `cappedConeIntersection`: its 4 candidates, the side's
-  roots and the caps, in `Float4` lanes; `convexPolyhedronIntersection`: up to 8 planes in `Float8` lanes, Haines
-  1991) and costs measured by the benchmarks (6.9, 53 and 19.7 cycles per test; the sphere's 17.8); they make spot
-  lights' openings and housings
+- `Form` (base) -> `Sphere`, `Box`, `Plane`, `Mesh` and the analytic forms below, each with its closed-form test as a
+  free function (`<form>Intersection`), in a canonical pose (around the origin, the axis along y, from -1 to 1) with
+  parameters only for what a scale can't give it, and with its cost measured by the benchmarks (in cycles per test; the
+  sphere's 17.8)
+    - `Disc` (6.9): radius 1 in y = 0, both sides: the face the ray comes from, a back face where front faces are culled
+    - Convex solids: the ray's way inside is one interval, and `ConvexCrossing` (`seenCrossing`) picks the crossing the
+      ray sees: the entry, or the exit from inside, by culling, reach and the ray's own origin.
+      `CappedCone` (46): radii at y = -1 and 1, a cylinder where they are the same. `TruncatedPyramid` (27): rectangles
+      of half sizes at y = -1 and 1, a convex polyhedron of 6 planes (`convexPolyhedronIntersection`: up to 8 planes in
+      `Float8` lanes, Haines 1991). `RoundCone` (54): the hull of two spheres on the axis, a capsule where they are the
+      same. `RoundBox` (83): the squared distance from its core is a quadratic between the planes of the core's faces.
+      `RoundedCylinder` (88): the sharp cylinder's, at the rims (parts of a torus) moved on into the solid by a few
+      steps. The size of both includes the rounding.
+      `SlabSolid` (25) is the base of `HexagonalPrism`, `TriangularPrism`, `Wedge` and `Octahedron`: up to four pairs of
+      parallel planes, one pair per `Float4` lane, its faces' corners giving the texture coordinates per face.
+      `QuarticSphere` (185): x^4 + y^4 + z^4 = 1, convex along a ray, so from its lowest point Halley's steps to either
+      side find the crossings
+    - Solids a ray may cross twice, all by `DepressedQuartic`, which finds the quartic's entries and exits without
+      solving it in closed form (which is ill-conditioned in single precision): its extrema along the ray bracket the
+      crossings, bracketed Halley steps narrow them, and a last Newton step on the surface itself brings them to within
+      a few 1e-6. `Goursat` (242): Goursat's quartic surface by its hollowness, from a rounded box over a frame with
+      holes to eight parts, touching the box from -1 to 1 whatever that is (`goursatFacets` gives facets between points
+      of it). Rings, by `torusCrossings`: `Torus` (217): a tube's radius, the outer radius 1; `CappedTorus` (248): an
+      arc of it with spheres as its ends; `Link` (310): two half tori and two cylinders between them. `tube_crossing.h`
+      leaves a ray's own crossing out and picks the nearest seen one, `tube_coordinates.h` maps textures along and
+      around the tube
+    - The distances count from where the ray is nearest to the origin (`closestApproach`, which also takes directions of
+      any length): far origins keep their digits. Namespace-scope constants must not use `Pi<>()`: it is initialized in
+      another file, maybe later
+    - Texture coordinates: u around the axis, v up the side (`cylinder_coordinates.h`, the caps mapped from above), or
+      per face (`box_face_coordinates.h`), or along and around the tube
+    - Spot lights' openings and housings are discs, capped cones and truncated pyramids
+    - The forms cover the shapes of https://iquilezles.org/articles/intersectors/ (a box frame, which isn't among them,
+      is the mesh `data/meshes/box_frame.off`, its vertices per face, as the loader smooths the normals of shared ones).
+      A flat-sided form takes a fifth to a third of the time of a mesh of its faces
+    - The tests check each form against its signed distance function (`form_ray_checks.h`)
 - `Mesh` loads `.off` files, builds per-mesh KD-tree, stores vertices/facets/normals/texcoords. Its leaf loops read
   the plane normals in `leafGeometry` order, component-wise in blocks of 8 (primitives' `FacetLanes`,
   `FacetNormalsBlock`), and test a block at once with `intersectionsHavel` (`nearestIntersectionHavel`'s steps
@@ -307,6 +336,31 @@ Traversers (template on intersection type):
       cap facing a hit beyond it), lit as a spot's part (`samplePatchLight`: the exact form factor times the lit
       fraction, the highlight from the same rays weighed against the glossy rays, `shapePointDensity`); the shadow rays
       end at the disc or where they enter the tube (`tubeEntries`). Its emitter object is a `Disc` or a `CappedCone`
+    - a form light (`LightInfo::form`, `FormLightGeometry`: any form but the plane, scaled and rotated by a matrix, its
+      surface Lambertian, a disc's front), by its kind of form:
+        - convex (`ConvexEmitter`: sphere, disc, capped cone, round cone, rounded cylinder, round box, all the hull of
+          balls around circles and a box's corners, and the quartic sphere): by its outline, as disc and tube lights.
+          `SpotLightPatch::formOutline` searches the points that lie farthest out in 32 directions as the point sees
+          them (Dinkelbach's iteration, 8 at a time); mostly within 1 % of the exact light, within 1 % of a full sky at
+          1 cm from a form of 30 cm. 5000 to 10000 cycles per hit
+        - a torus, capped torus or link (`TubeEmitter`, `SurfaceLightView`, `sampleSurfaceLight`): shadow rays to points
+          of the tube's surface that face the hit, even in the angle the tube is seen under and along it by the squared
+          distance to its center line, where it is near half of them by that to its surface. The irradiance without
+          shadows is the mean of fixed points all along; the rays end at the points, so that the ring hides its own
+          parts. Within 0.5 % from a tube's thickness on, 1 to 3 % of a full sky at the surface. 7000 to 20000 cycles
+        - flat-sided (`FacetEmitter`, also `SurfaceLightView`): a box, a truncated pyramid, a slab solid, a mesh of up
+          to `MaxFacets` = 576 facets, whose exact form factors (8 facets at a time) pick the rays' facets
+        - Goursat's surface, also a `FacetEmitter`: 288 facets between points of it (576 where it is open), their light
+          scaled by the surface's area per theirs (`areaScale`), the rays through their points ending at the surface
+          itself (`SurfaceLightView::onSurface`). Mostly within 3 %, 7 % at worst, 4000 to 9000 cycles
+
+      `emittingArea` is the area of a convex solid that sends as much light: integrated once when the light is built
+      (0.2 to 1 ms), without what a ring shines at itself. The emitter object has the light's own form; where the glossy
+      rays meet it, `shapePointDensity` gives the density of the outline's or the surface's point. The irradiance costs
+      more than the few shadow rays at the hits of diffuse rays: with more than `AlwaysSampledLights` = 4 lights, a ray
+      into a disc, tube or form light's middle tells there whether it is probably hidden, and then only a quarter of the
+      hits sample it, four times as bright (`shapeLightWeight`: the same mean, 3 to 5 % more noise; half the render time
+      in the Form Lights scene, whose 20 lights hide from each other)
     - a photometric light (`LightInfo::photometric`, `PhotometricLightGeometry`): a point light whose intensity follows
       a measured profile (`PhotometricProfile`: an IES LM-63 file read by `Resources::getProfile`, its candela table per
       its peak, its symmetry from its angles, bilinear in them, 8 directions at a time; `PhotometryType`: type C's

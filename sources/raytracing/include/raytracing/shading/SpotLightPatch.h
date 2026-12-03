@@ -9,6 +9,7 @@ namespace raytracer
     using namespace vectorization;
 
     struct LightInfo;
+    struct FormLightGeometry;
     struct ShapeLightGeometry;
     struct SpotLightGeometry;
 
@@ -29,8 +30,10 @@ namespace raytracer
     // A disc or tube light (LightInfo::shape) lights as its outline seen from the point (a uniformly glowing convex
     // shape): the disc's polygon in its plane (the side facing the point; none behind a one-sided disc), the tube's
     // silhouette (the convex hull of its caps' polygons seen from the point) on the plane through its axis facing the
-    // point, or the cap facing a point beyond it; the shadow rays end at the disc or where they enter the tube.
-    // Its corner and triangle lists are aligned for SIMD lanes: MSVC reports the padding that takes (C4324)
+    // point, or the cap facing a point beyond it; the shadow rays end at the disc or where they enter the tube. So does
+    // a convex form light (LightInfo::form): OutlineCorners of its points that lie farthest out as the point sees them,
+    // on a plane through its center that faces the point; the shadow rays end where they enter the form. Its corner and
+    // triangle lists are aligned for SIMD lanes: MSVC reports the padding that takes (C4324)
 #ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable : 4324)
@@ -86,6 +89,10 @@ namespace raytracer
         const ShapeLightGeometry* tube;
         Float4 tubeCenter;
 
+        // a form light (whose surface the shadow rays end at), its center relative to the point in origin; none
+        // otherwise
+        const FormLightGeometry* form;
+
         SpotLightPatch(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept;
 
         // The points of the polygon and its images for the xi of 8 samples in [0, 1)^2, one per lane, relative to the
@@ -120,6 +127,9 @@ namespace raytracer
 
         // The outline of a disc or tube light
         void shapeOutline(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept;
+
+        // The outline of a convex form light
+        void formOutline(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept;
 
         // A part of the plane of the parent patch (its frame), the polygon given around the parent's anchor
         SpotLightPatch(

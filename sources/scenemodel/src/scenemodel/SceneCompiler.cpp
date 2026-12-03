@@ -2,6 +2,7 @@
 #include "../stdafx.h"
 
 #include "scenemodel/color_conversion.h"
+#include "scenemodel/form_compilation.h"
 #include "scenemodel/light_compilation.h"
 #include "scenemodel/pass_index.h"
 
@@ -67,7 +68,7 @@ namespace scenemodel
         bool hasEmitter(const LightModel& light)
         {
             return light.type == LightType::Sphere || light.type == LightType::Box || light.type == LightType::Spot
-                || light.type == LightType::Disc || light.type == LightType::Tube;
+                || light.type == LightType::Disc || light.type == LightType::Tube || light.type == LightType::Form;
         }
 
         // Whether the objects differ in more than what changes in place: placement, material, texture transform, notes
@@ -91,7 +92,12 @@ namespace scenemodel
             }
             for (auto index = Zero<ASizeT>(); index < a.lights.size(); ++index)
             {
-                if (a.lights[index].type != b.lights[index].type || a.lights[index].name != b.lights[index].name)
+                const auto& light = a.lights[index];
+                const auto& other = b.lights[index];
+                // whether a form light has a glowing object depends on its mesh
+                if (light.type != other.type || light.name != other.name
+                    || (light.type == LightType::Form
+                        && (light.form.kind != other.form.kind || light.form.mesh != other.form.mesh)))
                 {
                     return false;
                 }
@@ -99,11 +105,13 @@ namespace scenemodel
             return true;
         }
 
-        // The placement of a light's glowing object: a sphere of its radius or a box of its size and rotation
+        // The placement of a light's glowing object and a form light's form: a sphere of its radius or a box of its
+        // size and rotation
         bool sameEmitterPlacement(const LightModel& a, const LightModel& b)
         {
             return allTrue3(a.position == b.position) && a.radius == b.radius && a.length == b.length
-                && allTrue3(a.size == b.size) && allTrue3(a.rotation == b.rotation);
+                && allTrue3(a.size == b.size) && allTrue3(a.rotation == b.rotation) && a.form == b.form
+                && allTrue3(a.scale == b.scale);
         }
 
         // The thinnest a glowing object gets (half its size): a rectangle light (a zero size) glows from a thin box, as
@@ -394,6 +402,11 @@ namespace scenemodel
                 emitter.scale(convert<Float3>(blend<false, true, false, false>(radius, halfLength)));
                 emitter.rotate(light.rotation);
             }
+            else if (light.type == LightType::Form)
+            {
+                emitter.scale(formScale(light, *emitter.getForm()));
+                emitter.rotate(light.rotation);
+            }
             else
             {
                 emitter.scale(max(light.size * Half<Float3>(), Float3(MinEmitterExtent)));
@@ -532,7 +545,7 @@ namespace scenemodel
             const auto& light = model.lights[index];
             auto info = std::make_unique<LightInfo>(compiledLight(light));
             SceneObject* emitter = nullptr;
-            if (hasEmitter(light))
+            if (hasEmitter(light) && (light.type != LightType::Form || info->form || lightMesh(light)))
             {
                 auto created = createEmitter(light, *info);
                 created->setPassIndex(lightPassIndex(index));
@@ -574,6 +587,11 @@ namespace scenemodel
             return false;
         }
         setEmitterMaterial(*emitter, light);
+        if (light.type == LightType::Form)
+        {
+            // the light's form is a new one
+            setEmitterForm(*emitter, light, *lights[index]);
+        }
         if (light.type == LightType::Spot)
         {
             // its form depends on its sizes, shapes and housing
@@ -596,31 +614,22 @@ namespace scenemodel
     std::unique_ptr<SceneObject> SceneCompiler::createObject(const ObjectModel& model)
     {
         auto object = std::make_unique<SceneObject>(objectId(model, objects.size()));
-        switch (model.form.kind)
+        if (auto form = compileForm(model.form))
         {
-        case FormKind::Sphere:
-            object->setForm(std::make_unique<Sphere>());
-            break;
-        case FormKind::Box:
-            object->setForm(std::make_unique<Box>(model.form.boxMapping));
-            break;
-        case FormKind::Plane:
-            object->setForm(std::make_unique<Plane>());
-            break;
-        case FormKind::Mesh:
+            object->setForm(std::move(form));
+        }
+        else
+        {
+            const auto* mesh = resources->getMesh(model.form.mesh);
+            if (!mesh || mesh->getFaceCount() == Zero<ASizeT>())
             {
-                const auto* mesh = resources->getMesh(model.form.mesh);
-                if (!mesh || mesh->getFaceCount() == Zero<ASizeT>())
+                Log.error([name = model.name, mesh = model.form.mesh]
                 {
-                    Log.error([name = model.name, mesh = model.form.mesh]
-                    {
-                        return "Object '" + name + "': mesh '" + mesh + "' not found in data/meshes";
-                    });
-                    return nullptr;
-                }
-                object->setForm(mesh);
-                break;
+                    return "Object '" + name + "': mesh '" + mesh + "' not found in data/meshes";
+                });
+                return nullptr;
             }
+            object->setForm(mesh);
         }
 
         placeObject(*object, model);
@@ -674,7 +683,7 @@ namespace scenemodel
         {
             emitter->setForm(std::make_unique<CappedCone>(One<Float>(), One<Float>()));
         }
-        else
+        else if (light.type == LightType::Box)
         {
             emitter->setForm(std::make_unique<Box>());
         }
@@ -686,14 +695,24 @@ namespace scenemodel
             RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Vacuum)
         ));
         setEmitterMaterial(*emitter, light);
-        placeEmitter(*emitter, light);
         emitter->setLightEmitter(&info);
+        if (light.type == LightType::Form)
+        {
+            setEmitterForm(*emitter, light, info);
+        }
+        placeEmitter(*emitter, light);
         return emitter;
+    }
+
+    void SceneCompiler::setEmitterForm(SceneObject& emitter, const LightModel& light, const LightInfo& info) const
+    {
+        emitter.setForm(info.form ? info.form->form.get() : lightMesh(light));
+        emitter.setLightEmitter(info.form ? &info : nullptr);
     }
 
     void SceneCompiler::setEmitterMaterial(SceneObject& emitter, const LightModel& light) const
     {
-        const auto radiance = emitterRadiance(light);
+        const auto radiance = emitterRadiance(light, lightMesh(light));
         if (light.type == LightType::Box)
         {
             // the box glows from the light's emitting faces only; the others are the housing
@@ -727,7 +746,8 @@ namespace scenemodel
             );
             return;
         }
-        if (light.type == LightType::Disc && !light.twoSided)
+        if ((light.type == LightType::Disc && !light.twoSided)
+            || (light.type == LightType::Form && light.form.kind == FormKind::Disc))
         {
             // a disc glowing from its front (+y): its back is black paint
             emitter.setEmittanceShader(std::make_unique<Resources::TopCapMaterialShader>(radiance, Zero<Float4>()));
@@ -742,7 +762,26 @@ namespace scenemodel
 
     LightInfo SceneCompiler::compiledLight(const LightModel& light) const
     {
-        auto info = compileLight(light);
+        const auto* const mesh = lightMesh(light);
+        auto info = compileLight(light, mesh);
+        if (light.type == LightType::Form && light.form.kind == FormKind::Mesh)
+        {
+            if (!mesh)
+            {
+                Log.error([mesh = light.form.mesh]
+                {
+                    return "Form light: mesh '" + mesh + "' not found in data/meshes";
+                });
+            }
+            else if (!info.form)
+            {
+                Log.warn([mesh = light.form.mesh, faces = mesh->getFaceCount()]
+                {
+                    return "Form light: mesh '" + mesh + "' has " + std::to_string(faces) + " faces, more than "
+                        + std::to_string(FacetEmitter::MaxFacets) + ": it glows without shadow rays";
+                });
+            }
+        }
         if (info.photometric)
         {
             info.photometric->setProfile(resources->getProfile(light.profile));
@@ -766,6 +805,16 @@ namespace scenemodel
             }
         }
         return info;
+    }
+
+    const Mesh* SceneCompiler::lightMesh(const LightModel& light) const
+    {
+        if (light.type != LightType::Form || light.form.kind != FormKind::Mesh)
+        {
+            return nullptr;
+        }
+        const auto* const mesh = resources->getMesh(light.form.mesh);
+        return mesh && mesh->getFaceCount() > Zero<ASizeT>() ? mesh : nullptr;
     }
 
     void SceneCompiler::setBackground(const BackgroundModel& background)

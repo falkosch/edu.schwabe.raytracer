@@ -1,5 +1,7 @@
 #include "scenemodel_tests.h"
 
+#include "changed_forms.h"
+
 #include <string>
 
 namespace scenemodel::test
@@ -109,6 +111,15 @@ namespace scenemodel::test
             tube.radius = 0.02f;
             tube.length = 1.2f;
             scene.lights.push_back(tube);
+            LightModel ring;
+            ring.name = "ring";
+            ring.type = LightType::Form;
+            ring.position = Float3(0.5f, 1.f, -0.2f);
+            ring.rotation = Float3(90.f, 0.f, 15.f);
+            ring.form = FormModel::of(FormKind::CappedTorus);
+            ring.form.angle = 300.f;
+            ring.scale = Float3(0.5f, 0.5f, 0.25f);
+            scene.lights.push_back(ring);
             LightModel photometric;
             photometric.name = "photometric";
             photometric.type = LightType::Photometric;
@@ -215,9 +226,23 @@ namespace scenemodel::test
             assertError(R"({"lights": [{"type": "point", "color": {"rgb": [1, 1, 1]}}]})",
                         "lights[0].color.rgb: unknown colour space");
             assertError(R"({"lights": [{"type": "point", "radius": 1}]})", "unknown key 'radius'");
+            assertError(R"({"lights": [{"type": "form"}]})", "lights[0]: missing key 'form'");
+            assertError(
+                R"({"lights": [{"type": "form", "form": "plane"}]})", "lights[0].form: a plane can't be a light"
+            );
+            assertError(R"({"lights": [{"type": "form", "form": "torus", "scale": [1, -1, 1]}]})",
+                        "lights[0].scale: expected");
             assertError(R"({"objects": [{"form": "sphere", "placement": {"translation": [1, 2]}}]})",
                         "objects[0].placement.translation: expected an array of 3 numbers");
             assertError(R"({"objects": [{"form": {"type": "mesh"}}]})", "missing key 'name'");
+            assertError(R"({"objects": [{"form": {"type": "torus", "radius": 1}}]})",
+                        "objects[0].form: unknown key 'radius'");
+            assertError(R"({"objects": [{"form": {"type": "torus", "tubeRadius": 0.6}}]})",
+                        "objects[0].form.tubeRadius: expected a number above 0 and at most 0.5");
+            assertError(R"({"objects": [{"form": {"type": "round-box", "size": [1, 0, 1]}}]})",
+                        "objects[0].form.size: expected sides above 0");
+            assertError(R"({"objects": [{"form": {"type": "goursat", "hollowness": 1}}]})",
+                        "objects[0].form.hollowness: expected a number from -1 to 0.9");
             assertError(R"({"objects": [{"form": "box", "placement": {"scale": [1, 0, 1]}}]})",
                         "objects[0].placement.scale: expected a scale other than 0");
             assertError(R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"noise": "perlin", "octaves": 9}}}}]})",
@@ -252,6 +277,39 @@ namespace scenemodel::test
             Assert::AreEqual(text, writeSceneJson(read), L"written the same again", LINE_INFO());
             Assert::IsTrue(text.find("\"#ff8000\"") != std::string::npos, L"8-bit sRGB as hex", LINE_INFO());
             Assert::IsTrue(text.find("0.6528131") != std::string::npos, L"floats at their shortest", LINE_INFO());
+        }
+
+        TEST_METHOD(formsRoundTripAndNameTheirKindAloneByDefault)
+        {
+            SceneModel scene;
+            for (const auto& form : plainAndChangedForms())
+            {
+                scene.objects.emplace_back().form = form;
+            }
+            const auto text = writeSceneJson(scene);
+            const auto read = readOk(text);
+            for (auto i = Zero<ASizeT>(); i < scene.objects.size(); ++i)
+            {
+                Assert::IsTrue(read.objects[i].form == scene.objects[i].form, wide(text).c_str(), LINE_INFO());
+            }
+            Assert::IsTrue(text.find(R"("form": "capped-torus")") != std::string::npos, L"its name alone", LINE_INFO());
+            const auto cube = readOk(R"({"objects": [{"form": {"type": "round-box", "size": 1}}]})");
+            Assert::AreEqual(1.f, cube.objects[0].form.size[2], L"one size for all sides", LINE_INFO());
+        }
+
+        TEST_METHOD(formLightsNameTheirFormAndScale)
+        {
+            const auto scene = readOk(R"({"lights": [
+                {"type": "form", "form": "torus", "scale": 0.5},
+                {"type": "form", "form": {"type": "capsule", "radius": 0.1}, "scale": [1, 2, 3]}]})");
+            Assert::IsTrue(scene.lights[0].form == FormModel::of(FormKind::Torus), L"a torus", LINE_INFO());
+            Assert::AreEqual(0.5f, scene.lights[0].scale[2], L"one scale for all axes", LINE_INFO());
+            Assert::AreEqual(0.1f, scene.lights[1].form.radius, L"its parameter", LINE_INFO());
+            Assert::AreEqual(3.f, scene.lights[1].scale[2], L"one per axis", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
+            Assert::IsTrue(text.find(R"("form": "torus")") != std::string::npos, L"its name alone", LINE_INFO());
+            Assert::IsTrue(text.find(R"("scale": 0.5)") != std::string::npos, L"its scale alone", LINE_INFO());
         }
 
         TEST_METHOD(writesShortValuesOnOneLine)

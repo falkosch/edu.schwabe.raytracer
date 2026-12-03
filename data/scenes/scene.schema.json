@@ -170,7 +170,7 @@
       "properties": {
         "name": {"type": "string"},
         "description": {"type": "string"},
-        "type": {"enum": ["point", "sphere", "box", "directional", "spot", "disc", "tube", "photometric"]},
+        "type": {"enum": ["point", "sphere", "box", "directional", "spot", "disc", "tube", "form", "photometric"]},
         "color": {"$ref": "#/$defs/color"},
         "brightness": {"type": "number", "minimum": 0, "default": 1}
       },
@@ -260,6 +260,30 @@
             "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z, as objects rotate", "default": [0, 0, 0]},
             "radius": {"type": "number", "exclusiveMinimum": 0, "default": 0.1},
             "length": {"type": "number", "minimum": 0, "description": "Along its axis", "default": 1}
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "A glowing form of an object around its position, scaled along its axes, then rotated: soft shadows; a point light's light spread over its glowing area (a disc glows from its front, +y). A mesh gets shadow rays up to 576 faces, a finer one only glows.",
+          "required": ["form"],
+          "properties": {
+            "name": true, "description": true, "color": true, "brightness": true,
+            "type": {"const": "form"},
+            "position": {"$ref": "#/$defs/vector3", "description": "Its center", "default": [0, 0, 0]},
+            "form": {
+              "$ref": "#/$defs/form",
+              "description": "Any form but the plane",
+              "not": {"anyOf": [{"const": "plane"}, {"type": "object", "properties": {"type": {"const": "plane"}}}]}
+            },
+            "scale": {
+              "description": "One factor for all axes or one per axis",
+              "oneOf": [
+                {"type": "number", "exclusiveMinimum": 0},
+                {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 3, "maxItems": 3}
+              ],
+              "default": 1
+            },
+            "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z, as objects rotate", "default": [0, 0, 0]}
           },
           "additionalProperties": false
         },
@@ -366,14 +390,28 @@
       }
     },
     "form": {
-      "description": "The unit sphere, the box from -1 to 1, the plane z = 0 facing +z, or a mesh of data/meshes",
+      "description": "The unit sphere, the box from -1 to 1, the plane z = 0 facing +z, the disc of radius 1 in the plane y = 0 facing +y, the closed cylinder of radius 1 along y from -1 to 1, forms with proportions of their own (each from -1 to 1 along its longest side or its axis by default), or a mesh of data/meshes",
       "oneOf": [
-        {"enum": ["sphere", "box", "plane"]},
+        {
+          "enum": [
+            "sphere", "box", "plane", "disc", "cylinder", "cone", "capsule", "round-cone", "round-box",
+            "rounded-cylinder", "torus", "capped-torus", "link", "pyramid", "wedge", "triangular-prism", "hexagonal-prism",
+            "octahedron", "quartic-sphere", "goursat"
+          ]
+        },
         {
           "type": "object",
           "additionalProperties": false,
           "required": ["type"],
-          "properties": {"type": {"enum": ["sphere", "plane"]}}
+          "properties": {
+            "type": {
+              "description": "The wedge is a ramp, high at -x; the prisms stand along y, a corner of the triangle at -z, two of the hexagon at +x and -x; the octahedron's corners are on the axes; the quartic sphere is x^4 + y^4 + z^4 = 1",
+              "enum": [
+                "sphere", "plane", "disc", "cylinder", "wedge", "triangular-prism", "hexagonal-prism", "octahedron",
+                "quartic-sphere"
+              ]
+            }
+          }
         },
         {
           "type": "object",
@@ -382,6 +420,126 @@
           "properties": {
             "type": {"const": "box"},
             "mapping": {"enum": ["per-face", "spherical"], "default": "per-face", "description": "How its faces map textures"}
+          }
+        },
+        {
+          "description": "A closed cone along y, or its frustum",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "cone"},
+            "bottomRadius": {"type": "number", "minimum": 0, "default": 1, "description": "At y = -1"},
+            "topRadius": {"type": "number", "minimum": 0, "default": 0, "description": "At y = 1"}
+          }
+        },
+        {
+          "description": "A cylinder along y with half spheres as its ends",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "capsule"},
+            "radius": {"type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 0.5, "description": "A sphere at 1"}
+          }
+        },
+        {
+          "description": "The hull of two spheres on the y axis",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "round-cone"},
+            "bottomRadius": {"type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 0.6, "description": "The lower sphere's"},
+            "topRadius": {"type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 0.3, "description": "The upper sphere's"}
+          }
+        },
+        {
+          "description": "A box with rounded edges and corners",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "round-box"},
+            "size": {
+              "description": "The whole sides along x, y and z with the rounding, or one number for all",
+              "oneOf": [
+                {"type": "number", "exclusiveMinimum": 0},
+                {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 3, "maxItems": 3}
+              ],
+              "default": 2
+            },
+            "rounding": {"type": "number", "minimum": 0, "default": 0.2, "description": "The edges' radius, at most half the smallest side"}
+          }
+        },
+        {
+          "description": "A closed cylinder along y with rounded rims",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "rounded-cylinder"},
+            "radius": {"type": "number", "exclusiveMinimum": 0, "default": 1, "description": "With the rounding"},
+            "rounding": {"type": "number", "minimum": 0, "default": 0.2, "description": "The rims' radius, at most the cylinder's and 1"}
+          }
+        },
+        {
+          "description": "A ring of outer radius 1 around y",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "torus"},
+            "tubeRadius": {"type": "number", "exclusiveMinimum": 0, "maximum": 0.5, "default": 0.25, "description": "The tube's"}
+          }
+        },
+        {
+          "description": "A part of a ring of outer radius 1 around y with round ends, its middle at -z",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "capped-torus"},
+            "tubeRadius": {"type": "number", "exclusiveMinimum": 0, "maximum": 0.5, "default": 0.25, "description": "The tube's"},
+            "angle": {"type": "number", "exclusiveMinimum": 0, "maximum": 360, "default": 270, "description": "Degrees between its ends' centers"}
+          }
+        },
+        {
+          "description": "A chain's link: a ring around y lengthened along x, from -1 to 1",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "link"},
+            "width": {"type": "number", "exclusiveMinimum": 0, "maximum": 2, "default": 1, "description": "Its whole width along z"},
+            "tubeRadius": {"type": "number", "exclusiveMinimum": 0, "maximum": 0.5, "default": 0.15, "description": "The tube's, at most a quarter of the width"}
+          }
+        },
+        {
+          "description": "A closed pyramid along y with a rectangular bottom, or its frustum",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "pyramid"},
+            "bottomSize": {"$ref": "#/$defs/pyramidSize", "description": "At y = -1", "default": 2},
+            "topSize": {"$ref": "#/$defs/pyramidSize", "description": "At y = 1", "default": 0}
+          }
+        },
+        {
+          "description": "Goursat's quartic surface, from a rounded box over a frame with holes (a tanglecube) to eight parts",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "goursat"},
+            "hollowness": {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 0.9,
+              "default": 0.45,
+              "description": "0 is the quartic sphere; hollow inside from 0.37, a hole in each face from 0.41, eight parts from 0.5"
+            }
           }
         },
         {
@@ -398,6 +556,13 @@
             }
           }
         }
+      ]
+    },
+    "pyramidSize": {
+      "description": "The whole sides along x and z, or one number for both",
+      "oneOf": [
+        {"type": "number", "minimum": 0},
+        {"type": "array", "items": {"type": "number", "minimum": 0}, "minItems": 2, "maxItems": 2}
       ]
     },
     "placement": {

@@ -50,6 +50,7 @@ namespace raytracerui
         case scenemodel::LightType::Spot:
         case scenemodel::LightType::Disc:
         case scenemodel::LightType::Tube:
+        case scenemodel::LightType::Form:
             return objectBox(glowingObject);
         default:
             return std::nullopt;

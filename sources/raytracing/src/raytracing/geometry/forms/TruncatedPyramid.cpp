@@ -1,6 +1,9 @@
 #include "raytracing/geometry/forms/TruncatedPyramid.h"
 #include "../../../stdafx.h"
 
+#include "raytracing/geometry/forms/ConvexCrossing.h"
+#include "raytracing/geometry/forms/box_face_coordinates.h"
+
 #include <cassert>
 
 namespace raytracer
@@ -88,17 +91,8 @@ namespace raytracer
         {
             return miss;
         }
-        // the entry unless it lies behind the ray, is culled or is where the ray starts
-        if (entry >= Zero<Float>() && !frontfaceCulled(rayCast) && !selfOcclusion(rayCast, originId)
-            && !outOfReach(rayCast, entry))
-        {
-            return {entry, argmax(entries)};
-        }
-        if (!backfaceCulled(rayCast) && !outOfReach(rayCast, exit))
-        {
-            return {exit, argmin(exits)};
-        }
-        return miss;
+        const auto crossing = seenCrossing(rayCast, Float4(entry, exit), originId);
+        return {crossing.distance, crossing.side == ConvexCrossing::Entry ? argmax(entries) : argmin(exits)};
     }
 
     Float computeFacetIntersection(
@@ -118,21 +112,8 @@ namespace raytracer
         intersectionOut.surfaceNormal = normal;
         intersectionOut.smoothedNormal = normal;
 
-        // the box's face coordinates in the bounding box, the face's axis that of its plane: upright as seen from
-        // outside, the caps with -z up on top and +z up below (u and v as planes over the relative position, w 1)
-        static const Float4 uPlanes[TruncatedPyramid::PlaneCount] = {
-            OneX<Float4>(), OneX<Float4>(), OneW<Float4>() - OneZ<Float4>(), OneZ<Float4>(), OneX<Float4>(),
-            OneW<Float4>() - OneX<Float4>()
-        };
-        static const Float4 vPlanes[TruncatedPyramid::PlaneCount] = {
-            OneW<Float4>() - OneZ<Float4>(), OneZ<Float4>(), OneY<Float4>(), OneY<Float4>(), OneY<Float4>(),
-            OneY<Float4>()
-        };
-        const auto bounding = pyramid.getBounding();
-        const auto relative = clamp(
-            (msVertex - bounding.minimum) / max(extents(bounding), Epsilon<Float4>()), Zero<Float4>(), One<Float4>()
-        );
-        intersectionOut.texCoords = mapOrthogonal(oneW(relative), uPlanes[hit.plane], vPlanes[hit.plane]);
+        // the planes in the order of the box's faces, their face's axis that of its plane
+        intersectionOut.texCoords = boxFaceCoordinates(msVertex, pyramid.getBounding(), hit.plane);
         intersectionOut.node = &pyramid;
         return hit.distance;
     }

@@ -64,6 +64,9 @@ namespace raytracer {
     // the vertices in the mesh's space, as the facets index them
     const std::vector<Float4> &getVertices() const;
 
+    // the facets' corners in the mesh's space, counterclockwise seen from outside
+    const std::vector<Facet> &getFacets() const;
+
     // Moves the vertices to the positions in the mesh's space (one per vertex, in their order) and brings the normals
     // and the KD-tree along; the facets and their texture coordinates stay. A tree that holds each facet in one leaf
     // (ObjectSAHKDTreeBalancer) is refitted, and built anew where it got too expensive or old (RebuildCostRatio,

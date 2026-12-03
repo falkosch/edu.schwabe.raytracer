@@ -10,6 +10,9 @@ namespace vectorization {
   v_f32_8 pow(const v_f32_8 &v, const v_f32_8 &exponent) noexcept;
   v_f32_8 pow(const v_f32_8 &v, v_f32_8::ValueType exponent) noexcept;
 
+  // The cube root of either sign, within 2e-7 of the exact one for 0 and from 1e-24 to 1e28
+  v_f32_8 cbrt(const v_f32_8 &v) noexcept;
+
   // v_f32_8he angle of the point (x, y) in (-pi, pi], lane-wise, with the arguments in the scalar atan2's order: 0 along +x,
   // pi / 2 along +y. v_f32_8he point (0, 0) gives 0, and a negative zero counts as zero. Within 2e-7 of the exact angle.
   v_f32_8 atan2(const v_f32_8 &x, const v_f32_8 &y) noexcept;

@@ -94,6 +94,9 @@ namespace raytracer
         // The largest squared sine of a sphere light's angular radius: from inside the sphere, nearly all directions
         constexpr Float MaxSphereSinSqr = 0.9999f;
 
+        // the fixed points of a form light's surface that its highlight without shadow rays comes from one of
+        constexpr ASizeT SurfaceHighlightPoints = 64;
+
         // the smallest cosine to a spot's axis divided by: a direction along its shutter's plane
         constexpr Float MinAxisCosine = 1e-12f;
 
@@ -103,10 +106,28 @@ namespace raytracer
             return light.isSpot() && !light.spot->pointEmitter();
         }
 
-        // A light that samplePatchLight lights: a spot with an emitter of an area, a disc or tube light
+        // A light of a shape that lights as its outline: a disc or tube light, a convex form light
+        bool isOutlinedLight(const LightInfo& light)
+        {
+            return light.isShape() || (light.isForm() && light.form->convex());
+        }
+
+        // The share of the hits of diffuse rays that sample a disc, tube or form light which is probably hidden there:
+        // it halves the render time with 16 such lights, most of them hidden, for 3 to 5 % more noise. Few lights are
+        // always sampled, as the ray that tells costs about what it saves.
+        constexpr Float HiddenLightShare = 0.25f;
+        constexpr ASizeT AlwaysSampledLights = 4;
+
+        // A light that samplePatchLight lights: a spot with an emitter of an area, a light of an outline
         bool isPatchLight(const LightInfo& light)
         {
-            return isAreaSpot(light) || light.isShape();
+            return isAreaSpot(light) || isOutlinedLight(light);
+        }
+
+        // A light that sampleSurfaceLight lights: a form light that isn't convex or flat-sided
+        bool isSurfaceLight(const LightInfo& light)
+        {
+            return light.isForm() && !light.form->convex();
         }
 
         // What a coloured gobo's colour (GoboTransmission: its transmission per its peak channel's) leaves of the
@@ -765,11 +786,30 @@ namespace raytracer
                 );
                 continue;
             }
-            // a spot light's emitter of an area: the part of it seen through the shutter (none of its own luminaire); a
-            // disc or tube light's outline
+            // a disc, tube or form light by its outline or its surface
+            if (light.isShape() || light.isForm())
+            {
+                const auto weight = shapeLightWeight(
+                    incidentRay, intersection, lightIndex, light, shadowRay, shadowCache, statistics
+                );
+                if (weight > Zero<Float>())
+                {
+                    LightShading shapeLighting;
+                    const auto sampleShape =
+                        isSurfaceLight(light) ? &SceneShader::sampleSurfaceLight : &SceneShader::samplePatchLight;
+                    (this->*sampleShape)(
+                        incidentRay, adaptedVisibilityCutoff, roughness, fresnel, intersection, lightIndex, light,
+                        sphereLightSamples, glossyRays, shadowCache, statistics, shapeLighting
+                    );
+                    lighting.diffuse += shapeLighting.diffuse * spectral::SpectralVector(weight);
+                    lighting.specular += shapeLighting.specular * spectral::SpectralVector(weight);
+                }
+                continue;
+            }
+            // a spot light's emitter of an area: the part of it seen through the shutter (none of its own luminaire)
             if (isPatchLight(light))
             {
-                if (light.isSpot() && ownLight() == lightIndex)
+                if (ownLight() == lightIndex)
                 {
                     continue;
                 }
@@ -1332,6 +1372,49 @@ namespace raytracer
         lighting.diffuse += radiance * (coupledLitFraction * spectral::SpectralVector(faces.projectedSolidAngle));
     }
 
+    Float SceneShader::shapeLightWeight(
+        const Raytrace& incidentRay, const SceneIntersection& intersection, const ASizeT lightIndex,
+        const LightInfo& light, RayCast& shadowRay, PerLightShadowCache::ShadowCacheType& shadowCache,
+        StatisticsCookie& statistics
+    ) const
+    {
+        // the seeds of the rays into the lights' middles, beyond those of the rays and of the point lights' picks
+        constexpr UInt_32 HiddenLightSeed = 0xd000u;
+
+        const auto toLight = zeroW(light.position - intersection.vertex);
+        const auto boundingRadius = light.isForm() ? light.form->boundingRadius : light.shape->boundingRadius();
+        if (dot3(intersection.smoothedNormal, toLight) <= -boundingRadius)
+        {
+            return Zero<Float>();
+        }
+#ifndef DISABLE_SHADOWING
+        if (incidentRay.diffuseBounce && lights.size() > AlwaysSampledLights)
+        {
+            const auto xi = sequencePoint2D(
+                deriveSeed(incidentRay.seed, HiddenLightSeed + static_cast<UInt_32>(lightIndex)), Zero<ASizeT>()
+            );
+            // to a point of the middle half of its longest extent, up to the sphere that holds it
+            const auto longestHalfExtent = light.isForm() ? light.form->longestHalfExtent
+                                                          : light.shape->longestHalfExtent();
+            const auto toMiddle = multiplyAdd(longestHalfExtent, Float4(x(xi) - Half<Float>()), toLight);
+            const auto distance = length3(toMiddle);
+            shadowRay.maxDistance = distance - boundingRadius;
+            if (shadowRay.maxDistance > Zero<Float>())
+            {
+                shadowRay.ray.setDirection(toMiddle / distance);
+                const auto lit = computeLitAreaFraction(
+                    shadowRay, intersection, lightIndex, *incidentRay.spectralContext, shadowCache, statistics
+                );
+                if (!(spectral::spectralMax(lit) > Zero<Float>()))
+                {
+                    return y(xi) < HiddenLightShare ? One<Float>() / HiddenLightShare : Zero<Float>();
+                }
+            }
+        }
+#endif
+        return One<Float>();
+    }
+
     void SceneShader::samplePatchLight(
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
         const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT lightIndex,
@@ -1343,7 +1426,7 @@ namespace raytracer
         constexpr UInt_32 ReflectedSeedOffset = 0x6000u;
 
         const auto& spectralContext = *incidentRay.spectralContext;
-        // a spot's luminaire (its filters, its hull), none for a disc or tube light
+        // a spot's luminaire (its filters, its hull), none for a disc, tube or form light
         const auto* const spot = light.isSpot() ? &*light.spot : nullptr;
         const auto N = intersection.smoothedNormal;
         const SpotLightPatch patch(light, intersection.vertex, N);
@@ -1737,6 +1820,198 @@ namespace raytracer
         }
     }
 
+    void SceneShader::sampleSurfaceLight(
+        const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
+        const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT lightIndex,
+        const LightInfo& light, const ASizeT maxSamples, const ASizeT glossyRays,
+        PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
+    ) const
+    {
+        constexpr UInt_32 SeedOffset = 0x1000u;
+
+        const auto& spectralContext = *incidentRay.spectralContext;
+        const auto N = intersection.smoothedNormal;
+        const SurfaceLightView view(light, intersection.vertex, N);
+        const auto& radiance = spectralContext.lightEmittance[lightIndex];
+        const auto radianceMax = spectral::spectralMax(radiance.data);
+        // the diffuse reflection without shadows (Lambert: the irradiance / pi) bounds what the light adds
+        const auto visible = [&](const Float litFraction)
+        {
+            return !(litFraction * view.projectedSolidAngle * ReciprocalPi<Float>() * radianceMax
+                     < x(adaptedVisibilityCutoff));
+        };
+        if (!(view.projectedSolidAngle > Zero<Float>()) || !visible(One<Float>()))
+        {
+            return;
+        }
+
+        const auto glossy = fresnel.reflects() && roughness > brdf::MirrorRoughness;
+        const auto V = -incidentRay.rayCast.ray.direction;
+        const auto NoV = max(dot3(N, V), Zero<Float>());
+        const auto compensation =
+            glossy ? fresnel.multipleScattering(NoV, roughness) : One<spectral::SpectralVector>();
+
+#ifndef DISABLE_SHADOWING
+        auto shadowRay = RayCast(
+            Ray(intersection.vertex), incidentRay.rayCast.cullingMask,
+            Size2(reinterpret_cast<ASizeT>(intersection.object), reinterpret_cast<ASizeT>(intersection.node)),
+            Zero<Float>()
+        );
+#endif
+        // ending just before the light's surface: the emitter object itself hides only the points behind it
+        const auto traceTo = [&](const Float4& direction, const Float distance)
+        {
+#ifdef DISABLE_SHADOWING
+            return One<spectral::SpectralVector>();
+#else
+            shadowRay.ray.setDirection(direction);
+            shadowRay.maxDistance = distance - distance * 1e-3f;
+            return computeLitAreaFraction(
+                shadowRay, intersection, lightIndex, spectralContext, shadowCache, statistics
+            );
+#endif
+        };
+
+        // the samples 8 at a time: their directions, distances, cosines and weights and the highlight's BRDF terms in
+        // SIMD lanes
+        Float3 directions[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float distances[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float NoLs[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float irradianceWeights[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float fresnelTerms[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float highlightWeights[Float3x8::SIZE_SOA];
+
+        if (maxSamples == Zero<ASizeT>())
+        {
+            // one ray to the light's position, up to where it enters the form, or through a ring's hole
+            const auto toCenter = zeroW(light.position - intersection.vertex);
+            const auto centerDistance = length3(toCenter);
+            const auto L = toCenter / centerDistance;
+            const auto litFraction = traceTo(L, min(light.form->distance(-toCenter, L), centerDistance))
+                * spectral::SpectralVector(view.projectedSolidAngle);
+            lighting.diffuse += radiance * (litFraction * diffuseShare(fresnel, roughness, dot3(N, L)));
+            if (!glossy)
+            {
+                return;
+            }
+
+            // the point nearest to the reflected direction among the same ones everywhere, and the solid angle of all
+            const auto offset = sequenceOffset2D(Zero<UInt_32>());
+            auto nearestCosine = NegativeOne<Float>();
+            auto nearestDirection = L;
+            auto solidAngle = Zero<Float>();
+            for (auto first = Zero<ASizeT>(); first < SurfaceHighlightPoints; first += Float3x8::SIZE_SOA)
+            {
+                Float8 xiX, xiY;
+                sequencePoints2D(offset, first, xiX, xiY);
+                const auto points = view.sample(xiX, xiY);
+                solidAngle += horizontalSum(points.solidAngles) / static_cast<Float>(SurfaceHighlightPoints);
+                const auto cosines = select(
+                    points.solidAngles > Zero<Float8>(),
+                    dot(points.directions, convert<Float3>(intersection.reflectedDirection)), NegativeOne<Float8>()
+                );
+                const auto lane = argmax(cosines);
+                if (max(cosines) > nearestCosine)
+                {
+                    nearestCosine = max(cosines);
+                    store(points.directions, directions);
+                    nearestDirection = convert<Float4>(directions[lane]);
+                }
+            }
+            // the form as a sphere of its solid angle, widening the lobe as a sphere light does, and the normalization
+            // keeping the energy (Karis 2013)
+            const auto alpha =
+                min(One<Float>(), roughness + Half<Float>() * vectorization::sqrt(solidAngle / Pi<Float>()));
+            const auto H = normalize3(V + nearestDirection);
+            const auto DG = brdf::evaluateGGX_DG(
+                NoV, max(dot3(N, nearestDirection), Zero<Float>()), max(dot3(N, H), Zero<Float>()), alpha
+            );
+            lighting.specular += radiance
+                * (litFraction * fresnel.reflectance(dot3v(V, H)) * compensation
+                   * spectral::SpectralVector(DG * sqr(roughness / alpha)));
+            return;
+        }
+
+        const auto samples = areaLightSamples(maxSamples, incidentRay.visibilityIndex);
+        const auto seed = deriveSeed(incidentRay.strataSeed, SeedOffset + static_cast<UInt_32>(lightIndex));
+        const auto sequenceOffset = sequenceOffset2D(seed);
+
+        // the rays weighed by the irradiance from their points: the lit share of the irradiance without shadows. The
+        // highlight is their mean BRDF times that irradiance (light sampling), each weighed against the glossy rays by
+        // the density of its direction.
+        auto lit = Zero<spectral::SpectralVector>();
+        auto coupledLit = Zero<spectral::SpectralVector>();
+        auto weights = Zero<Float>();
+        auto highlight = Zero<spectral::SpectralVector>();
+        for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
+        {
+            const auto lane = sample % Float3x8::SIZE_SOA;
+            if (lane == Zero<ASizeT>())
+            {
+                Float8 xiX, xiY;
+                sequencePoints2D(sequenceOffset, stratifiedIndex(incidentRay.stratum, samples, sample), xiX, xiY);
+                const auto points = view.sample(xiX, xiY);
+                const auto pointNoL = dot(points.directions, convert<Float3>(N));
+                store(points.directions, directions);
+                store(points.distances, distances);
+                store(pointNoL, NoLs);
+                store(pointNoL * points.solidAngles, irradianceWeights);
+                if (glossy)
+                {
+                    const auto H = normalize(points.directions + Float3x8(convert<Float3>(V)));
+                    const auto NoH = max(dot(H, convert<Float3>(N)), Zero<Float8>());
+                    const auto DG = brdf::evaluateGGX_DG(NoV, max(pointNoL, Zero<Float8>()), NoH, roughness);
+                    const auto misWeights =
+                        glossyRays > Zero<ASizeT>()
+                            ? powerHeuristic(
+                                static_cast<Float>(samples),
+                                One<Float8>() / max(points.solidAngles, Float8(Epsilon<Float>() * Epsilon<Float>())),
+                                static_cast<Float>(glossyRays),
+                                glossyRayPdf(
+                                    intersection, NoV, pointNoL,
+                                    dot(points.directions, convert<Float3>(intersection.surfaceNormal)), NoH, roughness
+                                )
+                            )
+                            : One<Float8>();
+                    store(fresnel.angularTerms(dot(H, convert<Float3>(V))), fresnelTerms);
+                    store(DG * misWeights, highlightWeights);
+                }
+            }
+            const auto weight = irradianceWeights[lane];
+            if (!(weight > Zero<Float>()))
+            {
+                continue;
+            }
+            const auto litWeight =
+                traceTo(convert<Float4>(directions[lane]), distances[lane]) * spectral::SpectralVector(weight);
+            lit += litWeight;
+            coupledLit += litWeight * diffuseShare(fresnel, roughness, NoLs[lane]);
+            weights += weight;
+            if (glossy)
+            {
+                highlight += litWeight * fresnel.reflectanceOf(fresnelTerms[lane]) * compensation
+                    * spectral::SpectralVector(highlightWeights[lane]);
+            }
+        }
+        if (!(weights > Zero<Float>()))
+        {
+            return;
+        }
+
+        // the highlight stays even where the cutoff drops the diffuse light: the glossy rays left this light's share
+        // to it (lightPointDensity)
+        if (glossy)
+        {
+            lighting.specular +=
+                radiance * (highlight * spectral::SpectralVector(One<Float>() / static_cast<Float>(samples)));
+        }
+        if (visible(spectral::spectralMax(lit) / weights))
+        {
+            lighting.diffuse +=
+                radiance * (coupledLit * spectral::SpectralVector(view.projectedSolidAngle / weights));
+        }
+    }
+
     Float4 SceneShader::adaptedVisibilityCutoff(const Float visibilityCutoff, const Float importance)
     {
         return Float4(visibilityCutoff / importance);
@@ -1775,7 +2050,8 @@ namespace raytracer
             ++lightIndex;
         }
         // a point light has no emitter that lights, nor a spot's point emitter
-        if (lightIndex == lights.size() || !(light.isBox() || isPatchLight(light) || light.radius > Zero<Float>()))
+        if (lightIndex == lights.size()
+            || !(light.isBox() || light.isForm() || isPatchLight(light) || light.radius > Zero<Float>()))
         {
             return sampler;
         }
@@ -1784,7 +2060,18 @@ namespace raytracer
         // seen from inside its object, the intersection gets no highlight (its normal faces away from the viewer)
         const auto seenFromOutside = x(intersection.smoothedNdotI) < Zero<Float>();
 
-        if (light.isShape())
+        if (isSurfaceLight(light))
+        {
+            sampler.view.emplace(light, intersection.vertex, intersection.smoothedNormal);
+            sampler.radiance = emittance;
+            // sampleSurfaceLight's test whether to sample the light
+            const auto bound = sampler.view->projectedSolidAngle;
+            sampler.sampled = seenFromOutside && bound > Zero<Float>()
+                && !(bound * ReciprocalPi<Float>() * spectral::spectralMax(emittance.data)
+                     < x(adaptedVisibilityCutoff));
+            return sampler;
+        }
+        if (isOutlinedLight(light))
         {
             sampler.patch.emplace(light, intersection.vertex, intersection.smoothedNormal);
             sampler.radiance = emittance;
@@ -1864,9 +2151,9 @@ namespace raytracer
             return {true, sampler.sampled ? sampler.cap->solidAnglePdf(toPoint) : Zero<Float>(), sampler.radiance};
         }
 
-        if (sampler.patch)
+        if (sampler.patch || sampler.view)
         {
-            return light.isShape() ? shapePointDensity(sampler, toPoint) : spotPointDensity(sampler, toPoint);
+            return light.isSpot() ? spotPointDensity(sampler, toPoint) : shapePointDensity(sampler, toPoint);
         }
 
         // the face of the point among those that emit towards the intersection: on its plane, inside its rectangle
@@ -1903,15 +2190,22 @@ namespace raytracer
     )
     {
         const auto& light = *sampler.light;
-        const auto& patch = *sampler.patch;
         // on the shape where it glows towards the ray (an emitter moved away from its light isn't)
         const auto distance = length3(toPoint);
         const auto direction = toPoint / distance;
         const auto tolerance = 1e-3f * max(distance, One<Float>());
-        if (!light.shape->glowsAt(sampler.vertex + toPoint - light.position, direction, tolerance))
+        const auto glows = light.isForm()
+            ? light.form->glowsAt(sampler.vertex - light.position, direction, distance, tolerance)
+            : light.shape->glowsAt(sampler.vertex + toPoint - light.position, direction, tolerance);
+        if (!glows)
         {
             return {false, Zero<Float>(), spectral::Spectrum::zero()};
         }
+        if (sampler.view)
+        {
+            return {true, sampler.sampled ? sampler.view->density(toPoint) : Zero<Float>(), sampler.radiance};
+        }
+        const auto& patch = *sampler.patch;
         // the density of the shadow rays' outline there: where the direction meets the outline's plane
         const auto cosine = -dot3(direction, patch.normal);
         if (!sampler.sampled || !(cosine > Zero<Float>()))

@@ -22,6 +22,9 @@ namespace scenemodel
         // A glowing cylinder of its radius and length at its position along y, rotated: soft shadows (a fluorescent or
         // LED tube)
         Tube,
+        // A glowing form of an object (but the plane) at its position, scaled and rotated like one: soft shadows (a
+        // ring lamp, a bulb, a panel with round edges, a lampshade)
+        Form,
         // A point at its position aimed at its target (rolled), its intensity by the direction from a measured profile
         // (an IES file): hard shadows
         Photometric,

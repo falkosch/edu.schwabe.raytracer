@@ -30,10 +30,10 @@ namespace raytracerui
         template <typename Enum>
         using Option = std::pair<Enum, const char*>;
 
-        constexpr std::array<Option<LightType>, 8> LightTypes{
+        constexpr std::array<Option<LightType>, 9> LightTypes{
             {{LightType::Point, "Point"}, {LightType::Sphere, "Sphere"}, {LightType::Box, "Box"},
              {LightType::Directional, "Directional"}, {LightType::Spot, "Spot"}, {LightType::Disc, "Disc"},
-             {LightType::Tube, "Tube"}, {LightType::Photometric, "Photometric"}}
+             {LightType::Tube, "Tube"}, {LightType::Form, "Form"}, {LightType::Photometric, "Photometric"}}
         };
         constexpr std::array<Option<SpotOutlineShape>, 2> SpotShapes{
             {{SpotOutlineShape::Disc, "Disc"}, {SpotOutlineShape::Rectangle, "Rectangle"}}
@@ -42,9 +42,30 @@ namespace raytracerui
         constexpr std::array<Option<SpotFilter>, 2> SpotFilters{
             {{SpotFilter::Passthrough, "Passthrough"}, {SpotFilter::Honeycomb, "Honeycomb"}}
         };
-        constexpr std::array<Option<FormKind>, 4> FormKinds{
-            {{FormKind::Sphere, "Sphere"}, {FormKind::Box, "Box"}, {FormKind::Plane, "Plane"}, {FormKind::Mesh, "Mesh"}}
+        constexpr std::array<Option<FormKind>, 21> FormKinds{
+            {{FormKind::Sphere, "Sphere"}, {FormKind::Box, "Box"}, {FormKind::Plane, "Plane"}, {FormKind::Disc, "Disc"},
+             {FormKind::Cylinder, "Cylinder"}, {FormKind::Cone, "Cone"}, {FormKind::Capsule, "Capsule"},
+             {FormKind::RoundCone, "Round cone"}, {FormKind::RoundBox, "Round box"},
+             {FormKind::RoundedCylinder, "Rounded cylinder"}, {FormKind::Torus, "Torus"},
+             {FormKind::CappedTorus, "Capped torus"}, {FormKind::Link, "Link"}, {FormKind::Pyramid, "Pyramid"},
+             {FormKind::Wedge, "Wedge"}, {FormKind::TriangularPrism, "Triangular prism"},
+             {FormKind::HexagonalPrism, "Hexagonal prism"}, {FormKind::Octahedron, "Octahedron"},
+             {FormKind::QuarticSphere, "Quartic sphere"}, {FormKind::Goursat, "Goursat"}, {FormKind::Mesh, "Mesh"}}
         };
+        // A light's forms: all but the plane
+        constexpr auto LightFormKinds = []
+        {
+            std::array<Option<FormKind>, FormKinds.size() - 1> kinds{};
+            auto count = ASizeT{0};
+            for (const auto& kind : FormKinds)
+            {
+                if (kind.first != FormKind::Plane)
+                {
+                    kinds[count++] = kind;
+                }
+            }
+            return kinds;
+        }();
         constexpr std::array<Option<BoxTextureMapping>, 2> BoxMappings{
             {{BoxTextureMapping::PerFace, "Per face"}, {BoxTextureMapping::Spherical, "Spherical"}}
         };
@@ -83,6 +104,9 @@ namespace raytracerui
 
         // The smallest scale the panel sets: a scale of 0 has no inverse
         constexpr Float MinScale = 1e-3f;
+
+        // The smallest radius and side of a form the panel sets
+        constexpr float MinProportion = 1e-2f;
 
         // The labels' column fits the longest label this many levels deep (an object's material: Objects, the object,
         // Material); its border widens it for deeper rows
@@ -353,6 +377,23 @@ namespace raytracerui
             case FormKind::Sphere: return "sphere";
             case FormKind::Box: return form.boxMapping == BoxTextureMapping::Spherical ? "box, spherical mapping" : "box";
             case FormKind::Plane: return "plane";
+            case FormKind::Disc: return "disc";
+            case FormKind::Cylinder: return "cylinder";
+            case FormKind::Cone: return "cone";
+            case FormKind::Capsule: return "capsule";
+            case FormKind::RoundCone: return "round cone";
+            case FormKind::RoundBox: return "round box";
+            case FormKind::RoundedCylinder: return "rounded cylinder";
+            case FormKind::Torus: return "torus";
+            case FormKind::CappedTorus: return "capped torus";
+            case FormKind::Link: return "link";
+            case FormKind::Pyramid: return "pyramid";
+            case FormKind::Wedge: return "wedge";
+            case FormKind::TriangularPrism: return "triangular prism";
+            case FormKind::HexagonalPrism: return "hexagonal prism";
+            case FormKind::Octahedron: return "octahedron";
+            case FormKind::QuarticSphere: return "quartic sphere";
+            case FormKind::Goursat: return "Goursat surface";
             case FormKind::Mesh:
                 return form.fit > Zero<Float>() ? std::format("mesh {}, fitted to {:g}", form.mesh, form.fit)
                                                  : "mesh " + form.mesh;
@@ -532,8 +573,43 @@ namespace raytracerui
                 light.radius = 0.02f;
                 light.length = 0.6f;
                 break;
+            case LightType::Form:
+                // a ring lamp above the place
+                light.name = "form light";
+                light.position = place + OneY<Float3>() * Half<Float3>();
+                light.form.tubeRadius = 0.1f;
+                light.scale = Float3(0.3f);
+                break;
             }
             return light;
+        }
+
+        // Makes a light of the previous type a form light of the same shape; one without a shape gets a small one
+        void takeForm(LightModel& light, const LightType previous)
+        {
+            switch (previous)
+            {
+            case LightType::Sphere:
+                light.form = FormModel::of(FormKind::Sphere);
+                light.scale = Float3(light.radius);
+                break;
+            case LightType::Box:
+                light.form = FormModel::of(FormKind::Box);
+                light.scale = max(light.size * Half<Float3>(), Float3(MinScale));
+                break;
+            case LightType::Disc:
+                light.form = FormModel::of(FormKind::Disc);
+                light.scale = Float3(light.radius);
+                break;
+            case LightType::Tube:
+                light.form = FormModel::of(FormKind::Cylinder);
+                light.scale =
+                    max(Float3(light.radius, light.length * Half<Float>(), light.radius), Float3(MinScale));
+                break;
+            default:
+                light.scale = allTrue3(light.scale == One<Float3>()) ? Float3(0.1f) : light.scale;
+                break;
+            }
         }
 
         Float degrees(const Float angle)
@@ -840,21 +916,15 @@ namespace raytracerui
             return changed;
         }
 
-        // A new object of the form at the place: a sphere or box half a unit across, a floor through the place, a mesh
-        // fitted to half a unit
+        // A new object of the form at the place: half a unit across, a floor through the place, a mesh fitted to half a
+        // unit
         ObjectModel newObject(const FormKind kind, const Float3& place, const std::vector<std::string>& meshes)
         {
             ObjectModel object;
-            object.form.kind = kind;
+            object.form = FormModel::of(kind);
             object.placement.translation = place;
             switch (kind)
             {
-            case FormKind::Sphere: object.name = "sphere";
-                object.placement.scale = Float3(0.25f);
-                break;
-            case FormKind::Box: object.name = "box";
-                object.placement.scale = Float3(0.25f);
-                break;
             case FormKind::Plane: object.name = "floor";
                 object.placement.rotation = Float3(-90.f, 0.f, 0.f);
                 break;
@@ -863,8 +933,104 @@ namespace raytracerui
                 object.form.fit = 0.5f;
                 object.name = object.form.mesh;
                 break;
+            default: object.name = formName(object.form);
+                object.placement.scale = Float3(0.25f);
+                break;
             }
             return object;
+        }
+
+        // A proportion of a form within its range (ImGui doesn't clamp typed values): a slider where it has an upper
+        // end
+        bool proportionRow(const char* label, Float& value, const float minimum, const float maximum,
+                           const std::string& help)
+        {
+            const auto changed = maximum < FLT_MAX
+                ? sliderRow(label, value, minimum, maximum, "%.3f", help)
+                : dragRow(label, value, 0.005f, minimum, maximum, "%.3f", help);
+            value = changed ? std::clamp(value, Float{minimum}, Float{maximum}) : value;
+            return changed;
+        }
+
+        // The rows of an analytic form's proportions
+        bool formRows(FormModel& form)
+        {
+            switch (form.kind)
+            {
+            case FormKind::Box:
+                return choiceRow("Texture mapping", form.boxMapping, BoxMappings);
+            case FormKind::Cone:
+                {
+                    const auto changed = proportionRow("Bottom radius", form.bottomRadius, 0.f, FLT_MAX,
+                                                       "At y = -1 before the placement");
+                    return proportionRow("Top radius", form.topRadius, 0.f, FLT_MAX,
+                                         "At y = 1 before the placement; 0 makes it a cone, else a frustum") || changed;
+                }
+            case FormKind::Capsule:
+                return proportionRow("Radius", form.radius, MinProportion, 1.f,
+                                     "Its length is 2 before the placement: 1 makes it a sphere");
+            case FormKind::RoundCone:
+                {
+                    const auto changed = proportionRow("Bottom radius", form.bottomRadius, MinProportion, 1.f,
+                                                       "The lower sphere's; its length is 2 before the placement");
+                    return proportionRow("Top radius", form.topRadius, MinProportion, 1.f, "The upper sphere's")
+                        || changed;
+                }
+            case FormKind::RoundBox:
+                {
+                    const auto changed = dragRow("Size", form.size, 0.005f, MinProportion, FLT_MAX, "%.3f",
+                                                 "The whole sides before the placement, whose scale would stretch the "
+                                                 "round edges");
+                    form.size = changed ? max(form.size, Float3(MinProportion)) : form.size;
+                    return proportionRow("Rounding", form.rounding, 0.f, FLT_MAX,
+                                         "The edges' radius, at most half the smallest side") || changed;
+                }
+            case FormKind::RoundedCylinder:
+                {
+                    const auto changed = proportionRow("Radius", form.radius, MinProportion, FLT_MAX,
+                                                       "Its height is 2 before the placement, whose scale would "
+                                                       "stretch the round rims");
+                    return proportionRow("Rounding", form.rounding, 0.f, FLT_MAX,
+                                         "The rims' radius, at most the cylinder's and 1") || changed;
+                }
+            case FormKind::Torus:
+                return proportionRow("Tube radius", form.tubeRadius, MinProportion, 0.5f,
+                                     "The ring's outer radius is 1 before the placement: 0.5 closes its hole");
+            case FormKind::CappedTorus:
+                {
+                    const auto changed = proportionRow("Tube radius", form.tubeRadius, MinProportion, 0.5f,
+                                                       "The ring's outer radius is 1 before the placement");
+                    return proportionRow("Angle (deg)", form.angle, 1.f, 360.f,
+                                         "How far around it goes, between its round ends") || changed;
+                }
+            case FormKind::Link:
+                {
+                    const auto changed = proportionRow("Width", form.width, MinProportion, 2.f,
+                                                       "Its length is 2 before the placement: 2 makes it a ring");
+                    return proportionRow("Tube radius", form.tubeRadius, MinProportion, 0.5f,
+                                         "At most a quarter of the width, which closes its hole") || changed;
+                }
+            case FormKind::Pyramid:
+                {
+                    const auto sidesRow = [](const char* label, Vector2& sides, const std::string& help)
+                    {
+                        const auto changed = dragRow(label, sides, 0.005f, 0.f, FLT_MAX, "%.3f", help);
+                        sides = {max(sides[0], Zero<Float>()), max(sides[1], Zero<Float>())};
+                        return changed;
+                    };
+                    const auto changed = sidesRow("Bottom size", form.bottomSize,
+                                                  "The whole sides along x and z at y = -1 before the placement");
+                    return sidesRow("Top size", form.topSize,
+                                    "At y = 1 before the placement; 0 makes it a pyramid, else a frustum") || changed;
+                }
+            case FormKind::Goursat:
+                return proportionRow("Hollowness", form.hollowness, raytracer::Goursat::MinHollowness,
+                                     raytracer::Goursat::MaxHollowness,
+                                     "0 is the quartic sphere; hollow inside from 0.37, with a hole in each face from "
+                                     "0.41, eight parts from 0.5");
+            default:
+                return false;
+            }
         }
 
         // Keeps each scale away from 0 (with its sign)
@@ -1272,6 +1438,10 @@ namespace raytracerui
             {
                 light.target = light.position - OneY<Float3>();
             }
+            if (light.type == LightType::Form)
+            {
+                takeForm(light, previous);
+            }
             changed = true;
         }
 
@@ -1340,8 +1510,8 @@ namespace raytracerui
                   "off with the square of the distance); the hull and the shutter only take light away, resizing the "
                   "emitter keeps its light"
                 : "How bright it lights a white surface facing it at the distance 1 (falling off with the square of the "
-                  "distance). Sphere, box, disc and tube lights keep the light they give when resized: only their "
-                  "shadows soften and their glow dims"
+                  "distance). Lights with a shape keep the light they give when resized: only their shadows soften and "
+                  "their glow dims"
         );
 
         if (light.type == LightType::Sphere)
@@ -1361,6 +1531,28 @@ namespace raytracerui
                                [&] { return ImGui::Checkbox("##value", &light.twoSided); });
             }
             changed |= dragRow("Rotation (deg)", light.rotation, 0.5f, -360.f, 360.f, "%.1f", "About x, then y, then z");
+        }
+        if (light.type == LightType::Form)
+        {
+            const auto info = session.lightInfo(index);
+            if (light.form.kind == FormKind::Mesh && !info.compiled)
+            {
+                noteRow("Without light: its mesh wasn't found (see the log)", &ErrorColor);
+            }
+            else if (info.faces > raytracer::FacetEmitter::MaxFacets)
+            {
+                noteRow(std::format("Its mesh has more than {} faces: it glows, but gets no shadow rays",
+                                    raytracer::FacetEmitter::MaxFacets), &ErrorColor);
+            }
+            changed |= drawForm(light.form, true, info);
+            if (dragRow("Scale", light.scale, 0.002f, MinScale, FLT_MAX, "%.3f",
+                        "The form's along its axes, before the rotation"))
+            {
+                light.scale = max(light.scale, Float3(MinScale));
+                changed = true;
+            }
+            changed |=
+                dragRow("Rotation (deg)", light.rotation, 0.5f, -360.f, 360.f, "%.1f", "About x, then y, then z");
         }
         if (light.type == LightType::Box)
         {
@@ -1400,6 +1592,65 @@ namespace raytracerui
         return changed;
     }
 
+    bool SceneExplorer::drawForm(FormModel& form, const bool ofLight, const CompiledObjectInfo& info) const
+    {
+        if (!groupNode("Form", formName(form), ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            return false;
+        }
+        auto changed = ofLight
+            ? choiceRow("Kind", form.kind, LightFormKinds, "A disc glows from its front: +y before the rotation")
+            : choiceRow("Kind", form.kind, FormKinds);
+        if (changed)
+        {
+            // the new kind's proportions; the box's mapping and the mesh are kept for when it is one again
+            auto changedForm = FormModel::of(form.kind);
+            changedForm.boxMapping = form.boxMapping;
+            changedForm.mesh = form.mesh;
+            changedForm.fit = form.fit;
+            form = changedForm;
+            if (form.kind == FormKind::Mesh && form.mesh.empty())
+            {
+                form.mesh = listedName(meshes, ofLight ? "box_frame" : "teapot");
+                form.fit = ofLight ? Two<Float>() : One<Float>();
+            }
+        }
+        if (!ofLight || form.kind != FormKind::Box)
+        {
+            changed |= formRows(form);
+        }
+        if (form.kind == FormKind::Mesh)
+        {
+            changed |= fileRow("Mesh", form.mesh, meshes);
+            changed |= dragRow(
+                "Fitted to", form.fit, 0.005f, 0.f, FLT_MAX, "%.3f",
+                "The size its largest extent is scaled to before the placement's scale; 0 keeps the mesh's own "
+                "size (meshes load with their smallest extent as 1)"
+            );
+        }
+        if (info.compiled)
+        {
+            if (info.faces > Zero<ASizeT>())
+            {
+                propertyRow("Faces");
+                ImGui::TextDisabled("%zu", static_cast<size_t>(info.faces));
+            }
+            propertyRow("Bounds");
+            if (info.infinite)
+            {
+                ImGui::TextDisabled("infinite");
+            }
+            else
+            {
+                ImGui::TextDisabled("from %s", rounded(info.boundsMin).c_str());
+                propertyRow("");
+                ImGui::TextDisabled("to %s", rounded(info.boundsMax).c_str());
+            }
+        }
+        ImGui::TreePop();
+        return changed;
+    }
+
     bool SceneExplorer::drawObject(SceneSession& session, const ASizeT index) const
     {
         auto& object = session.edit().objects[index];
@@ -1413,52 +1664,7 @@ namespace raytracerui
             noteRow("Not in the scene: its mesh wasn't found (see the log)", &ErrorColor);
         }
 
-        auto& form = object.form;
-        if (groupNode("Form", formName(form), ImGuiTreeNodeFlags_DefaultOpen))
-        {
-            if (choiceRow("Kind", form.kind, FormKinds))
-            {
-                if (form.kind == FormKind::Mesh && form.mesh.empty())
-                {
-                    form.mesh = listedName(meshes, "teapot");
-                    form.fit = One<Float>();
-                }
-                changed = true;
-            }
-            if (form.kind == FormKind::Box)
-            {
-                changed |= choiceRow("Texture mapping", form.boxMapping, BoxMappings);
-            }
-            if (form.kind == FormKind::Mesh)
-            {
-                changed |= fileRow("Mesh", form.mesh, meshes);
-                changed |= dragRow(
-                    "Fitted to", form.fit, 0.005f, 0.f, FLT_MAX, "%.3f",
-                    "The size its largest extent is scaled to before the placement's scale; 0 keeps the mesh's own "
-                    "size (meshes load with their smallest extent as 1)"
-                );
-            }
-            if (info && info->compiled)
-            {
-                if (info->faces > Zero<ASizeT>())
-                {
-                    propertyRow("Faces");
-                    ImGui::TextDisabled("%zu", static_cast<size_t>(info->faces));
-                }
-                propertyRow("Bounds");
-                if (info->infinite)
-                {
-                    ImGui::TextDisabled("infinite");
-                }
-                else
-                {
-                    ImGui::TextDisabled("from %s", rounded(info->boundsMin).c_str());
-                    propertyRow("");
-                    ImGui::TextDisabled("to %s", rounded(info->boundsMax).c_str());
-                }
-            }
-            ImGui::TreePop();
-        }
+        changed |= drawForm(object.form, false, info ? *info : CompiledObjectInfo{});
 
         auto& placement = object.placement;
         if (groupNode("Placement", "", ImGuiTreeNodeFlags_DefaultOpen))

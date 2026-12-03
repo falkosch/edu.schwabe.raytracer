@@ -8,11 +8,28 @@ set(SOURCES
         src/raytracing/common/noise/SimplexNoiseGenerator_test.cpp
         src/raytracing/geometry/forms/Box_test.cpp
         src/raytracing/geometry/forms/CappedCone_test.cpp
+        src/raytracing/geometry/forms/CappedTorus_test.cpp
+        src/raytracing/geometry/forms/ConvexCrossing_test.cpp
+        src/raytracing/geometry/forms/DepressedQuartic_test.cpp
         src/raytracing/geometry/forms/Disc_test.cpp
+        src/raytracing/geometry/forms/Goursat_test.cpp
+        src/raytracing/geometry/forms/HexagonalPrism_test.cpp
+        src/raytracing/geometry/forms/Link_test.cpp
+        src/raytracing/geometry/forms/Octahedron_test.cpp
         src/raytracing/geometry/forms/Plane_test.cpp
+        src/raytracing/geometry/forms/QuarticSphere_test.cpp
+        src/raytracing/geometry/forms/RoundBox_test.cpp
+        src/raytracing/geometry/forms/RoundCone_test.cpp
+        src/raytracing/geometry/forms/RoundedCylinder_test.cpp
+        src/raytracing/geometry/forms/SlabSolid_test.cpp
         src/raytracing/geometry/forms/Sphere_test.cpp
+        src/raytracing/geometry/forms/Torus_test.cpp
+        src/raytracing/geometry/forms/TriangularPrism_test.cpp
         src/raytracing/geometry/forms/TruncatedPyramid_test.cpp
+        src/raytracing/geometry/forms/Wedge_test.cpp
+        src/raytracing/geometry/forms/form_ray_checks.cpp
         src/raytracing/geometry/forms/meshes/Mesh_test.cpp
+        src/raytracing/geometry/forms/goursat_facets_test.cpp
         src/raytracing/geometry/partitioning/Balancer_test.cpp
         src/raytracing/geometry/partitioning/DynamicKDTree_test.cpp
         src/raytracing/geometry/partitioning/Traverser_test.cpp
@@ -42,6 +59,7 @@ set(SOURCES
         src/raytracing/shading/SphereLightCap_test.cpp
         src/raytracing/shading/EnvironmentSampler_test.cpp
         src/raytracing/shading/PhotometricProfile_test.cpp
+        src/raytracing/shading/FormLightGeometry_test.cpp
         src/raytracing/shading/ShapeLightGeometry_test.cpp
         src/raytracing/shading/SpotGobo_test.cpp
         src/raytracing/shading/SpotHull_test.cpp
