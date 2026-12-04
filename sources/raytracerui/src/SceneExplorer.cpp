@@ -118,7 +118,7 @@ namespace raytracerui
         const ImVec4 ErrorColor{1.f, 0.4f, 0.4f, 1.f};
 
         template <typename Enum, ASizeT Count>
-        const char* nameOf(const std::array<Option<Enum>, Count>& options, const Enum value)
+        [[nodiscard]] const char* nameOf(const std::array<Option<Enum>, Count>& options, const Enum value) noexcept
         {
             const auto found = std::ranges::find(options, value, &Option<Enum>::first);
             return found != options.end() ? found->second : "?";
@@ -306,7 +306,7 @@ namespace raytracerui
 
         // A tree node of its own row with a summary in the values' column, the row as high as a property's; true where
         // open (its children follow, then TreePop)
-        bool groupNode(const char* label, const std::string& summary, const ImGuiTreeNodeFlags flags = 0)
+        [[nodiscard]] bool groupNode(const char* label, const std::string& summary, const ImGuiTreeNodeFlags flags = 0)
         {
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
@@ -322,7 +322,7 @@ namespace raytracerui
         }
 
         // The id of a light's or object's node in its list
-        const void* nodeId(const ASizeT index)
+        [[nodiscard]] const void* nodeId(const ASizeT index) noexcept
         {
             return reinterpret_cast<const void*>(static_cast<std::uintptr_t>(index));
         }
@@ -361,7 +361,7 @@ namespace raytracerui
         }
 
         // The name, else the preferred one where it is listed, else the first one listed
-        std::string listedName(const std::vector<std::string>& names, const std::string_view preferred)
+        [[nodiscard]] std::string listedName(const std::vector<std::string>& names, const std::string_view preferred)
         {
             if (std::ranges::find(names, preferred) != names.end())
             {
@@ -370,7 +370,7 @@ namespace raytracerui
             return names.empty() ? std::string{preferred} : names.front();
         }
 
-        std::string formName(const FormModel& form)
+        [[nodiscard]] std::string formName(const FormModel& form)
         {
             switch (form.kind)
             {
@@ -401,18 +401,18 @@ namespace raytracerui
             return {};
         }
 
-        std::string vector(const Float3& values)
+        [[nodiscard]] std::string vector(const Float3& values)
         {
             return std::format("{:g}, {:g}, {:g}", x(values), y(values), z(values));
         }
 
         // Three decimals each, for the bounds
-        std::string rounded(const Float3& values)
+        [[nodiscard]] std::string rounded(const Float3& values)
         {
             return std::format("{:.3f}, {:.3f}, {:.3f}", x(values), y(values), z(values));
         }
 
-        std::string colorName(const Color& color)
+        [[nodiscard]] std::string colorName(const Color& color)
         {
             switch (color.space)
             {
@@ -428,12 +428,12 @@ namespace raytracerui
             return {};
         }
 
-        bool isGrey(const Color& color)
+        [[nodiscard]] bool isGrey(const Color& color) noexcept
         {
             return color.space == ColorSpace::LinearSRGB && allTrue(color.values == xxx(color.values));
         }
 
-        std::string channelText(const ChannelModel& channel)
+        [[nodiscard]] std::string channelText(const ChannelModel& channel)
         {
             switch (channel.kind)
             {
@@ -463,7 +463,8 @@ namespace raytracerui
         }
 
         // A scene file picked in the file dialog, or none
-        std::optional<std::filesystem::path> pickSceneFile(const HWND owner, const bool save, const std::string& start)
+        [[nodiscard]] std::optional<std::filesystem::path>
+        pickSceneFile(const HWND owner, const bool save, const std::string& start)
         {
             std::array<char, MAX_PATH> filename{};
             std::ranges::copy(start.substr(0, filename.size() - 1), filename.begin());
@@ -486,7 +487,7 @@ namespace raytracerui
         }
 
         // The direction as azimuth (about y, 0 towards +z) and elevation in degrees, and back
-        std::array<float, 2> azimuthElevation(const Float3& direction)
+        [[nodiscard]] std::array<float, 2> azimuthElevation(const Float3& direction) noexcept
         {
             const auto distance = length(direction);
             if (!(distance > Zero<Float>()))
@@ -500,7 +501,7 @@ namespace raytracerui
             };
         }
 
-        Float3 directionOf(const std::array<float, 2>& angles)
+        Float3 directionOf(const std::array<float, 2>& angles) noexcept
         {
             const auto azimuth = angles[0] / Degrees;
             const auto elevation = angles[1] / Degrees;
@@ -511,7 +512,7 @@ namespace raytracerui
         }
 
         // The selected light or object, if the selection names one
-        bool hasSelection(const SceneSession& session)
+        [[nodiscard]] bool hasSelection(const SceneSession& session) noexcept
         {
             const auto& [kind, index] = session.selection;
             return (kind == SelectionKind::Light && index < session.model().lights.size())
@@ -520,7 +521,7 @@ namespace raytracerui
 
         // A new light of the type at the place: a softbox facing down for a box light, a directional light from
         // above the camera, anchored at the place
-        LightModel newLight(const LightType type, const Float3& place, const CameraModel& camera)
+        [[nodiscard]] LightModel newLight(const LightType type, const Float3& place, const CameraModel& camera)
         {
             LightModel light;
             light.type = type;
@@ -612,7 +613,7 @@ namespace raytracerui
             }
         }
 
-        Float radians(const Float angle)
+        [[nodiscard]] Float radians(const Float angle) noexcept
         {
             return angle * Pi<Float>() / static_cast<Float>(180);
         }
@@ -637,7 +638,7 @@ namespace raytracerui
         }
 
         // A spot's half size along its side u or v (a disc's radius along both)
-        Float spotHalfSize(const SpotOutlineModel& outline, const ASizeT side)
+        [[nodiscard]] Float spotHalfSize(const SpotOutlineModel& outline, const ASizeT side) noexcept
         {
             return outline.shape == SpotOutlineShape::Disc ? outline.radius : outline.size[side] * Half<Float>();
         }
@@ -650,10 +651,10 @@ namespace raytracerui
         // sizes there: full light within the beam, none beyond the field (negative beams: no core in full light).
         // Through a lens the emitter's image is sharp at the focus, and the shutter's size its blur, shutterShare
         // (length / focus) of it in the far field: full light within the beam inside the blurred edge.
-        std::array<Float, 2> beamAndField(
+        [[nodiscard]] std::array<Float, 2> beamAndField(
             const Float emitterHalf, const Float shutterHalf, const Float length,
             const std::optional<Float> shutterShare
-        )
+        ) noexcept
         {
             // both as the angles of the points (length, offset), at once
             const auto shutter = shutterHalf * shutterShare.value_or(One<Float>());
@@ -669,7 +670,7 @@ namespace raytracerui
         Float4 halvesOf(
             const Float beam, const Float field, const Float shutterHalf, const Float length,
             const std::optional<Float> shutterShare
-        )
+        ) noexcept
         {
             // the tangents of the half angles at once; the emitter's half size and the shutter's share are half their
             // difference and half their sum times the length, through a lens the other way around
@@ -923,7 +924,8 @@ namespace raytracerui
 
         // A new object of the form at the place: half a unit across, a floor through the place, a mesh fitted to half a
         // unit
-        ObjectModel newObject(const FormKind kind, const Float3& place, const std::vector<std::string>& meshes)
+        [[nodiscard]] ObjectModel
+        newObject(const FormKind kind, const Float3& place, const std::vector<std::string>& meshes)
         {
             ObjectModel object;
             object.form = FormModel::of(kind);
@@ -1041,14 +1043,14 @@ namespace raytracerui
         }
 
         // Keeps each scale away from 0 (with its sign)
-        void keepScale(Float3& scale)
+        void keepScale(Float3& scale) noexcept
         {
             const auto minimum = select(scale < Zero<Float3>(), Float3(-MinScale), Float3(MinScale));
             scale = select(abs(scale) < Float3(MinScale), minimum, scale);
         }
 
         // The names of the files with the extension in the directory, without it, sorted
-        std::vector<std::string> listDirectory(const char* directory, const char* extension)
+        [[nodiscard]] std::vector<std::string> listDirectory(const char* directory, const char* extension)
         {
             std::vector<std::string> names;
             std::error_code error;
@@ -1065,7 +1067,7 @@ namespace raytracerui
         }
     }
 
-    SceneExplorer::SceneExplorer(const HWND ownerIn) : owner(ownerIn)
+    SceneExplorer::SceneExplorer(const HWND ownerIn) noexcept : owner(ownerIn)
     {
     }
 

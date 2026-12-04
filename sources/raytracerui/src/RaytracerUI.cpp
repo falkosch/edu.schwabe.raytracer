@@ -12,7 +12,9 @@ static const auto Log = logging::scope("UI");
 
 namespace raytracerui
 {
-    RaytracerUI::RaytracerUI(Raytracer& raytracer, const RaytraceParameters& parameters, const Size2& fastPreviewSize)
+    RaytracerUI::RaytracerUI(
+        Raytracer& raytracer, const RaytraceParameters& parameters, const Size2& fastPreviewSize
+    ) noexcept
         : parameters(parameters), screenSize(One<Size2>()), fastPreviewSize(fastPreviewSize), showMapIndex(),
           disableFastPreview(), frameCount(), outputHDR(), output(), raytracer(&raytracer)
     {
@@ -68,17 +70,17 @@ namespace raytracerui
         }
     }
 
-    void RaytracerUI::setExposure(const Float stops)
+    void RaytracerUI::setExposure(const Float stops) noexcept
     {
         exposure = stops;
     }
 
-    void RaytracerUI::setFullRenderSuperSamplingFactor(const ASizeT factor)
+    void RaytracerUI::setFullRenderSuperSamplingFactor(const ASizeT factor) noexcept
     {
         fullRenderSuperSamplingFactor = factor;
     }
 
-    void RaytracerUI::setFullRenderDenoise(const bool denoise)
+    void RaytracerUI::setFullRenderDenoise(const bool denoise) noexcept
     {
         fullRenderDenoise = denoise;
     }

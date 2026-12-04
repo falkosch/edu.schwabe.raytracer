@@ -34,7 +34,7 @@ namespace raytracerui
         };
 
         // The window that owns the file dialogs
-        explicit SceneExplorer(HWND owner);
+        explicit SceneExplorer(HWND owner) noexcept;
 
         // Draws the panel. New lights and objects go to the middle of the view, at the scene camera's look-at distance.
         Changes draw(SceneSession& session, bool& open, const View& view);

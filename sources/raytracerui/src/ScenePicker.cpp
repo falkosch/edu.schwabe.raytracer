@@ -7,7 +7,8 @@
 
 namespace raytracerui
 {
-    void ScenePicker::setImage(std::shared_ptr<const raytracer::PassIndexMap> passIndexMap, const ASizeT layout)
+    void
+    ScenePicker::setImage(std::shared_ptr<const raytracer::PassIndexMap> passIndexMap, const ASizeT layout) noexcept
     {
         map = std::move(passIndexMap);
         mapLayout = layout;
@@ -16,7 +17,7 @@ namespace raytracerui
     SceneSelection ScenePicker::pick(
         const Float2& window, const InteractionMode mode, const SceneSession& session,
         const ScreenProjection& projection
-    ) const
+    ) const noexcept
     {
         // Camera mode leaves the lights and objects alone
         if (mode == InteractionMode::Camera)

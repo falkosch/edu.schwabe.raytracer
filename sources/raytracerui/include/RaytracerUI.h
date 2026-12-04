@@ -64,23 +64,24 @@ namespace raytracerui
         virtual void reshape(const Size2& newSize);
 
     public:
-        RaytracerUI(Raytracer& raytracer, const RaytraceParameters& parameters, const Size2& fastPreviewSize);
+        RaytracerUI(Raytracer& raytracer, const RaytraceParameters& parameters, const Size2& fastPreviewSize) noexcept;
 
         ~RaytracerUI() override;
 
         virtual void triggerRaytracing(bool fastPreview);
 
-        void setExposure(Float stops);
+        void setExposure(Float stops) noexcept;
 
-        void setFullRenderSuperSamplingFactor(ASizeT factor);
+        void setFullRenderSuperSamplingFactor(ASizeT factor) noexcept;
 
-        void setFullRenderDenoise(bool denoise);
+        void setFullRenderDenoise(bool denoise) noexcept;
 
         // makes a full render the first image (saved as ray-traced.png), instead of the first fast preview
         void setFullFirstRender();
 
         void notifyUpdate(const RaytraceConfiguration& configuration) override;
 
-        std::shared_ptr<const HDRImage> selectOutputImage(const RaytraceConfiguration& configuration) const;
+        [[nodiscard]] std::shared_ptr<const HDRImage>
+        selectOutputImage(const RaytraceConfiguration& configuration) const;
     };
 }

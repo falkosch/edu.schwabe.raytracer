@@ -9,6 +9,6 @@ namespace raytracerui
         int kind{1};
         int threshold{25};
 
-        bool operator==(const TreeBalancerChoice&) const = default;
+        [[nodiscard]] bool operator==(const TreeBalancerChoice&) const = default;
     };
 }

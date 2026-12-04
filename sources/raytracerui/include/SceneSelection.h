@@ -14,6 +14,6 @@ namespace raytracerui
         SelectionKind kind{SelectionKind::None};
         ASizeT index{};
 
-        bool operator==(const SceneSelection&) const = default;
+        [[nodiscard]] bool operator==(const SceneSelection&) const = default;
     };
 }

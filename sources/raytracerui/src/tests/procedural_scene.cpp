@@ -13,7 +13,7 @@ namespace raytracerui
         constexpr int LightsPerAxis = 3;
         constexpr int ObjectsPerAxis = 10;
 
-        std::string triple(const int x, const int y, const int z)
+        [[nodiscard]] std::string triple(const int x, const int y, const int z)
         {
             return std::to_string(x) + " " + std::to_string(y) + " " + std::to_string(z);
         }

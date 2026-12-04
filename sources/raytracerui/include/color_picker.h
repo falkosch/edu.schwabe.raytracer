@@ -14,7 +14,7 @@ namespace raytracerui
     bool colorRows(const char* label, scenemodel::Color& color, bool chromaticityOnly, const std::string& help = {});
 
     // The colour as the swatch shows it: display-encoded sRGB, at full brightness for a light's colour
-    vectorization::Float3 swatchColor(const scenemodel::Color& color, bool chromaticityOnly);
+    vectorization::Float3 swatchColor(const scenemodel::Color& color, bool chromaticityOnly) noexcept;
 
     // A swatch of the colour on the current line, the text's height and twice as wide; not an interactive item
     void swatch(const scenemodel::Color& color, bool chromaticityOnly);

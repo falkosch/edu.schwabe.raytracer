@@ -15,7 +15,7 @@ namespace raytracerui
         constexpr auto Size = static_cast<Float>(0.38);
         constexpr auto Depth = static_cast<Float>(-0.3);
 
-        LightModel directional(
+        [[nodiscard]] LightModel directional(
             std::string name, const Float kelvin, const Float brightness, const Float3& direction
         )
         {

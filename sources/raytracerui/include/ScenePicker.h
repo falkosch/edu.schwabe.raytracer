@@ -20,15 +20,15 @@ namespace raytracerui
     {
     public:
         // The pass index map of the image shown, rendered from the model of that layout (SceneSession::compiledLayout)
-        void setImage(std::shared_ptr<const raytracer::PassIndexMap> passIndexMap, ASizeT layout);
+        void setImage(std::shared_ptr<const raytracer::PassIndexMap> passIndexMap, ASizeT layout) noexcept;
 
         // The light or object at the window position that the mode picks: Object mode the model's objects, Light mode
         // its lights (sphere, box and spot lights by their glowing objects, point lights and directional lights'
         // anchors by their boxes, the nearest box first, before anything in the image), Camera mode nothing. Nothing where the cursor points at none of these,
         // or at a pixel of an image whose layout the model has left.
-        SceneSelection pick(
+        [[nodiscard]] SceneSelection pick(
             const Float2& window, InteractionMode mode, const SceneSession& session, const ScreenProjection& projection
-        ) const;
+        ) const noexcept;
 
     private:
         std::shared_ptr<const raytracer::PassIndexMap> map;

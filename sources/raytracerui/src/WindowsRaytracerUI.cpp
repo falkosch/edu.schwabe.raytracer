@@ -52,7 +52,7 @@ namespace raytracerui
         DestroyWindow(hWnd);
     }
 
-    void WindowsRaytracerUI::setExitAfterFirstImage(const bool value)
+    void WindowsRaytracerUI::setExitAfterFirstImage(const bool value) noexcept
     {
         exitAfterFirstImage = value;
     }
@@ -128,7 +128,7 @@ namespace raytracerui
         }
     }
 
-    void WindowsRaytracerUI::applySceneCamera()
+    void WindowsRaytracerUI::applySceneCamera() noexcept
     {
         const auto& camera = session->model().camera;
         cameraGeneration = session->generation();
@@ -139,7 +139,7 @@ namespace raytracerui
         parameters.camera->setViewMatrix(scenemodel::compileCamera(camera));
     }
 
-    ScreenProjection WindowsRaytracerUI::screenProjection() const
+    ScreenProjection WindowsRaytracerUI::screenProjection() const noexcept
     {
         return {*parameters.camera, screenSize};
     }
@@ -541,7 +541,7 @@ namespace raytracerui
         return DefWindowProc(hwnd, msg, wparam, lparam);
     }
 
-    Int2 WindowsRaytracerUI::getXY(const LPARAM lParam)
+    Int2 WindowsRaytracerUI::getXY(const LPARAM lParam) noexcept
     {
         return Int2(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
     }

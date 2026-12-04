@@ -45,53 +45,53 @@ namespace raytracerui
         bool save();
         bool saveAs(const std::filesystem::path& path);
 
-        const scenemodel::SceneModel& model() const;
+        [[nodiscard]] const scenemodel::SceneModel& model() const noexcept;
 
         // The model to edit: commit() the edits to render them
-        scenemodel::SceneModel& edit();
+        [[nodiscard]] scenemodel::SceneModel& edit() noexcept;
 
         // Marks the scene edited and compiles the model through the work queue
         void commit();
 
         // Marks the scene edited without compiling the model: for edits the raytracer's scene doesn't show (notes);
         // the next commit carries them
-        void markEdited();
+        void markEdited() noexcept;
 
-        bool isDirty() const;
-        bool hasFile() const;
-        const std::filesystem::path& file() const;
+        [[nodiscard]] bool isDirty() const noexcept;
+        [[nodiscard]] bool hasFile() const noexcept;
+        [[nodiscard]] const std::filesystem::path& file() const noexcept;
 
         // The catalog entry the scene came from, -1 for a scene file opened otherwise
-        int catalogIndex() const;
+        [[nodiscard]] int catalogIndex() const noexcept;
 
-        const std::string& lastError() const;
+        [[nodiscard]] const std::string& lastError() const noexcept;
 
         // Counts the scenes opened and reloaded: where it changes, the UI moves the view to the model's camera
-        ASizeT generation() const;
+        [[nodiscard]] ASizeT generation() const noexcept;
 
         // Counts the edits that number the model's lights or objects anew (scenes opened and reloaded, lights and
         // objects added, duplicated and removed): an image rendered from another layout names other ones by its pass
         // indices (scenemodel::pass_index.h)
-        ASizeT layout() const;
+        [[nodiscard]] ASizeT layout() const noexcept;
 
         // The layout of the model compiled last (the one the image rendered next shows); any thread
-        ASizeT compiledLayout() const;
+        [[nodiscard]] ASizeT compiledLayout() const;
 
         // What the raytracer's scene knows of the model's objects (faces, bounds, a mesh's KD-tree), as compiled last;
         // any thread
-        std::vector<scenemodel::CompiledObjectInfo> objectInfos() const;
-        scenemodel::CompiledObjectInfo objectInfo(ASizeT index) const;
+        [[nodiscard]] std::vector<scenemodel::CompiledObjectInfo> objectInfos() const;
+        [[nodiscard]] scenemodel::CompiledObjectInfo objectInfo(ASizeT index) const;
 
         // The same of the glowing objects of the model's lights (none for point and directional lights); any thread
-        std::vector<scenemodel::CompiledObjectInfo> lightInfos() const;
-        scenemodel::CompiledObjectInfo lightInfo(ASizeT index) const;
+        [[nodiscard]] std::vector<scenemodel::CompiledObjectInfo> lightInfos() const;
+        [[nodiscard]] scenemodel::CompiledObjectInfo lightInfo(ASizeT index) const;
 
         // The raytracer's scene in numbers, as compiled last; any thread
-        SceneStatistics statistics() const;
+        [[nodiscard]] SceneStatistics statistics() const;
 
         // The KD-tree balancers of the scene and of its meshes; set, they apply with the model through the work queue
-        const TreeBalancerChoice& sceneBalancer() const;
-        const TreeBalancerChoice& meshBalancer() const;
+        [[nodiscard]] const TreeBalancerChoice& sceneBalancer() const noexcept;
+        [[nodiscard]] const TreeBalancerChoice& meshBalancer() const noexcept;
         void setTreeBalancers(const TreeBalancerChoice& scene, const TreeBalancerChoice& mesh);
 
         // Adds the light or object to the model, selects and commits it
@@ -109,10 +109,10 @@ namespace raytracerui
         SceneSelection selection{};
 
         // The selected light, else the last one (what Light mode drags); nullopt without lights
-        std::optional<ASizeT> draggedLight() const;
+        [[nodiscard]] std::optional<ASizeT> draggedLight() const noexcept;
 
         // The selected object, else the last one (what Object mode drags); nullopt without objects
-        std::optional<ASizeT> draggedObject() const;
+        [[nodiscard]] std::optional<ASizeT> draggedObject() const noexcept;
 
     private:
         // What the work on the render thread owns: the compiler, the balancers it applied and the statistics
@@ -139,6 +139,6 @@ namespace raytracerui
         void submit();
 
         // Whether the selection names a light or object of the model
-        bool hasSelection() const;
+        [[nodiscard]] bool hasSelection() const noexcept;
     };
 }

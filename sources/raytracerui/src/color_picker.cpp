@@ -20,18 +20,18 @@ namespace raytracerui
         };
 
         // The values as ImGui edits them
-        std::array<float, 3> toFloats(const Float3& values)
+        [[nodiscard]] std::array<float, 3> toFloats(const Float3& values) noexcept
         {
             return {static_cast<float>(x(values)), static_cast<float>(y(values)), static_cast<float>(z(values))};
         }
 
-        Float3 fromFloats(const std::array<float, 3>& values)
+        Float3 fromFloats(const std::array<float, 3>& values) noexcept
         {
             return Float3(static_cast<Float>(values[0]), static_cast<Float>(values[1]), static_cast<Float>(values[2]));
         }
     }
 
-    Float3 swatchColor(const Color& color, const bool chromaticityOnly)
+    Float3 swatchColor(const Color& color, const bool chromaticityOnly) noexcept
     {
         auto rgb = chromaticityOnly ? unitLuminanceColor(color) : toLinearSRGB(color);
         if (chromaticityOnly)

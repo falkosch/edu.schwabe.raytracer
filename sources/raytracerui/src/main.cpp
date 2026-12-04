@@ -125,7 +125,7 @@ static const auto Log = logging::scope("Main");
 namespace
 {
     // the number after the option's name
-    ASizeT parseCount(const std::string& argument, const std::string_view option)
+    [[nodiscard]] ASizeT parseCount(const std::string& argument, const std::string_view option)
     {
         const auto count = argument.substr(option.size());
         return static_cast<ASizeT>(std::strtoul(count.c_str(), nullptr, 10));
@@ -151,7 +151,7 @@ namespace raytracerui
         });
     }
 
-    LRESULT runRaytracerUI(
+    [[nodiscard]] LRESULT runRaytracerUI(
         const ASizeT sceneIndex, const std::string& sceneFile, const Float exposure,
         const RaytraceBaseParameters& tracing, const ASizeT superSampling, const ASizeT tileSize,
         const bool fullRender,

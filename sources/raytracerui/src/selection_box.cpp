@@ -5,13 +5,13 @@ namespace raytracerui
 {
     namespace
     {
-        Float4 toPoint(const Float3& values)
+        Float4 toPoint(const Float3& values) noexcept
         {
             return convert<Float4>(values, One<Float>());
         }
     }
 
-    std::optional<primitives::AxisAlignedBoundingBox> objectBox(const scenemodel::CompiledObjectInfo& object)
+    std::optional<primitives::AxisAlignedBoundingBox> objectBox(const scenemodel::CompiledObjectInfo& object) noexcept
     {
         if (!object.compiled || object.infinite)
         {
@@ -23,7 +23,7 @@ namespace raytracerui
     std::optional<primitives::AxisAlignedBoundingBox> lightBox(
         const scenemodel::LightModel& light, const scenemodel::CompiledObjectInfo& glowingObject,
         const ScreenProjection& projection
-    )
+    ) noexcept
     {
         // a cube around the point that shows PointLightBoxPixels wide
         const auto standIn = [&](const Float3& point) -> std::optional<primitives::AxisAlignedBoundingBox>

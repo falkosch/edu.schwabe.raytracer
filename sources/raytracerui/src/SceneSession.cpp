@@ -158,12 +158,12 @@ namespace raytracerui
         return true;
     }
 
-    const scenemodel::SceneModel& SceneSession::model() const
+    const scenemodel::SceneModel& SceneSession::model() const noexcept
     {
         return current;
     }
 
-    scenemodel::SceneModel& SceneSession::edit()
+    scenemodel::SceneModel& SceneSession::edit() noexcept
     {
         return current;
     }
@@ -174,42 +174,42 @@ namespace raytracerui
         submit();
     }
 
-    void SceneSession::markEdited()
+    void SceneSession::markEdited() noexcept
     {
         dirty = true;
     }
 
-    bool SceneSession::isDirty() const
+    bool SceneSession::isDirty() const noexcept
     {
         return dirty;
     }
 
-    bool SceneSession::hasFile() const
+    bool SceneSession::hasFile() const noexcept
     {
         return !path.empty();
     }
 
-    const std::filesystem::path& SceneSession::file() const
+    const std::filesystem::path& SceneSession::file() const noexcept
     {
         return path;
     }
 
-    int SceneSession::catalogIndex() const
+    int SceneSession::catalogIndex() const noexcept
     {
         return entryIndex;
     }
 
-    const std::string& SceneSession::lastError() const
+    const std::string& SceneSession::lastError() const noexcept
     {
         return error;
     }
 
-    ASizeT SceneSession::generation() const
+    ASizeT SceneSession::generation() const noexcept
     {
         return scenes;
     }
 
-    ASizeT SceneSession::layout() const
+    ASizeT SceneSession::layout() const noexcept
     {
         return layouts;
     }
@@ -246,12 +246,12 @@ namespace raytracerui
         return worker->statistics;
     }
 
-    const TreeBalancerChoice& SceneSession::sceneBalancer() const
+    const TreeBalancerChoice& SceneSession::sceneBalancer() const noexcept
     {
         return sceneTreeBalancer;
     }
 
-    const TreeBalancerChoice& SceneSession::meshBalancer() const
+    const TreeBalancerChoice& SceneSession::meshBalancer() const noexcept
     {
         return meshTreeBalancer;
     }
@@ -339,7 +339,7 @@ namespace raytracerui
         return true;
     }
 
-    std::optional<ASizeT> SceneSession::draggedLight() const
+    std::optional<ASizeT> SceneSession::draggedLight() const noexcept
     {
         if (selection.kind == SelectionKind::Light && selection.index < current.lights.size())
         {
@@ -352,7 +352,7 @@ namespace raytracerui
         return current.lights.size() - One<ASizeT>();
     }
 
-    std::optional<ASizeT> SceneSession::draggedObject() const
+    std::optional<ASizeT> SceneSession::draggedObject() const noexcept
     {
         if (selection.kind == SelectionKind::Object && selection.index < current.objects.size())
         {
@@ -390,7 +390,7 @@ namespace raytracerui
         });
     }
 
-    bool SceneSession::hasSelection() const
+    bool SceneSession::hasSelection() const noexcept
     {
         return (selection.kind == SelectionKind::Light && selection.index < current.lights.size())
             || (selection.kind == SelectionKind::Object && selection.index < current.objects.size());

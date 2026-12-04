@@ -16,7 +16,7 @@ namespace raytracerui
     namespace
     {
         // a point on the window as ImGui takes it (its floats, also where Float is double)
-        ImVec2 imVec2(const Float2& point)
+        [[nodiscard]] ImVec2 imVec2(const Float2& point)
         {
             return ImVec2(static_cast<float>(x(point)), static_cast<float>(y(point)));
         }

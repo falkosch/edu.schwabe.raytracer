@@ -18,31 +18,33 @@ namespace raytracerui
     class ScreenProjection
     {
     public:
-        ScreenProjection(const raytracer::Camera& camera, const Size2& windowSize);
+        ScreenProjection(const raytracer::Camera& camera, const Size2& windowSize) noexcept;
 
         // How far the point lies in front of the camera, along its view direction (negative behind it)
-        Float depth(const Float4& point) const;
+        [[nodiscard]] Float depth(const Float4& point) const noexcept;
 
         // Where the point shows in the window; nullopt where it lies nearer than the near plane
-        std::optional<Float2> toWindow(const Float4& point) const;
+        [[nodiscard]] std::optional<Float2> toWindow(const Float4& point) const noexcept;
 
         // Where the segment shows in the window, cut off at the near plane; nullopt where all of it lies nearer
-        std::optional<std::pair<Float2, Float2>> segment(const Float4& from, const Float4& to) const;
+        [[nodiscard]] std::optional<std::pair<Float2, Float2>>
+        segment(const Float4& from, const Float4& to) const noexcept;
 
         // The smallest window rectangle (its top left and bottom right) around the box's corners; nullopt where one of
         // them lies nearer than the near plane
-        std::optional<std::pair<Float2, Float2>> windowBounds(const primitives::AxisAlignedBoundingBox& box) const;
+        [[nodiscard]] std::optional<std::pair<Float2, Float2>>
+        windowBounds(const primitives::AxisAlignedBoundingBox& box) const noexcept;
 
         // Whether part of the box may show in the window: not where all its corners lie nearer than the near plane, or
         // all of them in front of it but outside the window on one side
-        bool mayShow(const primitives::AxisAlignedBoundingBox& box) const;
+        [[nodiscard]] bool mayShow(const primitives::AxisAlignedBoundingBox& box) const noexcept;
 
         // The width of a window pixel in the world at the depth
-        Float pixelSize(Float depth) const;
+        [[nodiscard]] Float pixelSize(Float depth) const noexcept;
 
         // The pixel (column, row from the bottom) of an image of the resolution, stretched over the window, at the
         // window position; nullopt outside the window
-        std::optional<Size2> imagePixel(const Float2& window, const Size2& resolution) const;
+        [[nodiscard]] std::optional<Size2> imagePixel(const Float2& window, const Size2& resolution) const noexcept;
 
     private:
         Float4 position;
@@ -58,6 +60,6 @@ namespace raytracerui
         Float windowHeight;
 
         // Where the point at the depth (at least the near plane's) shows in the window
-        Float2 windowOf(const Float4& point, Float pointDepth) const;
+        [[nodiscard]] Float2 windowOf(const Float4& point, Float pointDepth) const noexcept;
     };
 }

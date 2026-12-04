@@ -10,7 +10,7 @@ namespace raytracerui
 {
     namespace
     {
-        float fitted(const float textWidth)
+        [[nodiscard]] float fitted(const float textWidth)
         {
             // the text between the frame's padding, and the arrow button
             const auto& style = ImGui::GetStyle();

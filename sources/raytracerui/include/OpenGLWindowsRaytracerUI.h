@@ -78,7 +78,7 @@ namespace raytracerui
         static constexpr auto UNFINISHED_DIM = static_cast<Float>(0.8);
 
         // Uploads the tiles the render finished or refined since the last look; whether any did
-        bool showRenderedTiles(const RenderProgress& progress);
+        [[nodiscard]] bool showRenderedTiles(const RenderProgress& progress);
 
         void renderUI();
 

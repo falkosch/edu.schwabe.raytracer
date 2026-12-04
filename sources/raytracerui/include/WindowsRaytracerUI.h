@@ -78,7 +78,7 @@ namespace raytracerui
 
         static LRESULT CALLBACK DelegatingWndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam);
 
-        static Int2 getXY(LPARAM lParam);
+        static Int2 getXY(LPARAM lParam) noexcept;
 
     protected:
         // the range of the tile size (RaytraceParameters::tileSize): G halves it, H doubles it, the Config panel's
@@ -107,10 +107,10 @@ namespace raytracerui
         void triggerRaytracing(bool fastPreview) override;
 
         // Moves the view to the scene model's camera (position, look-at point, field of view)
-        void applySceneCamera();
+        void applySceneCamera() noexcept;
 
         // The window's view of the world, as the camera shows it now
-        ScreenProjection screenProjection() const;
+        [[nodiscard]] ScreenProjection screenProjection() const noexcept;
 
         // Picks again at the cursor's last position (a new image, another mode), or nothing where the cursor isn't over
         // the image
@@ -144,8 +144,8 @@ namespace raytracerui
         ~WindowsRaytracerUI() override;
 
         // Closes the (hidden) window once the first image is rendered and saved (--exit-after-render).
-        void setExitAfterFirstImage(bool value);
+        void setExitAfterFirstImage(bool value) noexcept;
 
-        WPARAM run() override;
+        [[nodiscard]] WPARAM run() override;
     };
 }

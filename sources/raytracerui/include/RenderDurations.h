@@ -15,14 +15,14 @@ namespace raytracerui
         static constexpr Float_64 SlowRenderSeconds = 0.5;
 
         // A render of the kind took that long
-        void add(bool fullRender, Float_64 seconds);
+        void add(bool fullRender, Float_64 seconds) noexcept;
 
         // The average of the kind's last renders, each weighing half as much as the one after it; 0 without any
-        Float_64 average(bool fullRender) const;
+        [[nodiscard]] Float_64 average(bool fullRender) const noexcept;
 
         // Whether the kind's next render is expected to take longer than SlowRenderSeconds, by the average. Without
         // a render of the kind so far, a full render is, a fast preview isn't.
-        bool expectsSlowRender(bool fullRender) const;
+        [[nodiscard]] bool expectsSlowRender(bool fullRender) const noexcept;
 
     private:
         // fast previews, full renders

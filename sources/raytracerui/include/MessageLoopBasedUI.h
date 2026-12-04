@@ -9,6 +9,6 @@ namespace raytracerui
     public:
         virtual ~MessageLoopBasedUI();
 
-        virtual WPARAM run() = 0;
+        [[nodiscard]] virtual WPARAM run() = 0;
     };
 }

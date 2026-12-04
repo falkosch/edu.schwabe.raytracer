@@ -10,7 +10,7 @@ namespace raytracerui
     namespace
     {
         // The box's corner of the bits: the maximum's x, y and z where bit 0, 1 and 2 are set, else the minimum's
-        Float4 boxCorner(const primitives::AxisAlignedBoundingBox& box, const ASizeT bits)
+        Float4 boxCorner(const primitives::AxisAlignedBoundingBox& box, const ASizeT bits) noexcept
         {
             return Float4(
                 (bits & 1u) != 0 ? x(box.maximum) : x(box.minimum),
@@ -21,7 +21,7 @@ namespace raytracerui
         }
     }
 
-    ScreenProjection::ScreenProjection(const raytracer::Camera& camera, const Size2& windowSize)
+    ScreenProjection::ScreenProjection(const raytracer::Camera& camera, const Size2& windowSize) noexcept
         : position(camera.getWorldPosition()), nearTopLeft(camera.getVFNearTopLeft()),
           right(camera.getVFNearRightDirection()), bottom(camera.getVFNearBottomDirection()),
           forward(normalize3(cross3(right, bottom))), nearDepth(dot3(nearTopLeft - position, forward)),
@@ -36,12 +36,12 @@ namespace raytracerui
         }
     }
 
-    Float ScreenProjection::depth(const Float4& point) const
+    Float ScreenProjection::depth(const Float4& point) const noexcept
     {
         return dot3(point - position, forward);
     }
 
-    std::optional<Float2> ScreenProjection::toWindow(const Float4& point) const
+    std::optional<Float2> ScreenProjection::toWindow(const Float4& point) const noexcept
     {
         const auto pointDepth = depth(point);
         if (pointDepth < nearDepth)
@@ -51,7 +51,8 @@ namespace raytracerui
         return windowOf(point, pointDepth);
     }
 
-    std::optional<std::pair<Float2, Float2>> ScreenProjection::segment(const Float4& from, const Float4& to) const
+    std::optional<std::pair<Float2, Float2>>
+    ScreenProjection::segment(const Float4& from, const Float4& to) const noexcept
     {
         const auto fromDepth = depth(from);
         const auto toDepth = depth(to);
@@ -73,7 +74,7 @@ namespace raytracerui
 
     std::optional<std::pair<Float2, Float2>> ScreenProjection::windowBounds(
         const primitives::AxisAlignedBoundingBox& box
-    ) const
+    ) const noexcept
     {
         auto lowest = Float2(std::numeric_limits<Float>::max());
         auto highest = Float2(std::numeric_limits<Float>::lowest());
@@ -90,7 +91,7 @@ namespace raytracerui
         return std::pair{lowest, highest};
     }
 
-    bool ScreenProjection::mayShow(const primitives::AxisAlignedBoundingBox& box) const
+    bool ScreenProjection::mayShow(const primitives::AxisAlignedBoundingBox& box) const noexcept
     {
         if (const auto bounds = windowBounds(box))
         {
@@ -108,12 +109,12 @@ namespace raytracerui
         return false;
     }
 
-    Float ScreenProjection::pixelSize(const Float pointDepth) const
+    Float ScreenProjection::pixelSize(const Float pointDepth) const noexcept
     {
         return length3(right) / windowWidth * pointDepth / nearDepth;
     }
 
-    std::optional<Size2> ScreenProjection::imagePixel(const Float2& window, const Size2& resolution) const
+    std::optional<Size2> ScreenProjection::imagePixel(const Float2& window, const Size2& resolution) const noexcept
     {
         const auto wx = x(window);
         const auto wy = y(window);
@@ -131,7 +132,7 @@ namespace raytracerui
         return Size2(column, row);
     }
 
-    Float2 ScreenProjection::windowOf(const Float4& point, const Float pointDepth) const
+    Float2 ScreenProjection::windowOf(const Float4& point, const Float pointDepth) const noexcept
     {
         // where the ray from the camera to the point crosses the near plane, in the frustum's right and bottom
         // directions: the image's column and row as fractions (row 0 at the bottom of the view)
