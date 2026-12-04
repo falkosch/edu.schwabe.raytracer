@@ -14,11 +14,11 @@ namespace raytracer::test {
     static SpotLightGeometry mirrored(const SpotShape shape) {
       SpotLightGeometry spot{};
       spot.emitterShape = shape;
-      spot.emitterHalfSize = Float4(0.1f, 0.1f, 0.0f, 0.0f);
+      spot.emitterHalfSize = Float4(static_cast<Float>(0.1), static_cast<Float>(0.1), Zero<Float>(), Zero<Float>());
       spot.shutterShape = shape;
-      spot.shutterHalfSize = Float4(0.3f, 0.3f, 0.0f, 0.0f);
-      spot.length = 1.0f;
-      spot.buildHull(Float4(0.9f, 0.9f, 0.9f, 0.0f));
+      spot.shutterHalfSize = Float4(static_cast<Float>(0.3), static_cast<Float>(0.3), Zero<Float>(), Zero<Float>());
+      spot.length = One<Float>();
+      spot.buildHull(zeroW(Float4(static_cast<Float>(0.9))));
       return spot;
     }
 
@@ -33,7 +33,7 @@ namespace raytracer::test {
       Float3 origins[Float3x8::SIZE_SOA];
       Float3 directions[Float3x8::SIZE_SOA];
       for (ASizeT lane = 0; lane < Float3x8::SIZE_SOA; ++lane) {
-        origins[lane] = Float3(u, 0.0f, 0.0f);
+        origins[lane] = Float3(u, Zero<Float>(), Zero<Float>());
         directions[lane] = convert<Float3>(direction);
       }
       const auto paths = hull.trace(Float3x8(origins), Float3x8(directions), maxBounces);
@@ -59,10 +59,10 @@ namespace raytracer::test {
     TEST_METHOD(straightRaysMeetTheEmitterWithoutBounces) {
       for (const auto shape : {SpotShape::Disc, SpotShape::Rectangle}) {
         const auto spot = mirrored(shape);
-        const auto path = trace(*spot.hull, 0.05f, -OneZ<Float4>(), 8);
+        const auto path = trace(*spot.hull, static_cast<Float>(0.05), -OneZ<Float4>(), 8);
         Assert::IsTrue(path.hit, L"hits", LINE_INFO());
-        Assert::AreEqual(0.0f, path.bounces, L"no bounce", LINE_INFO());
-        Assert::AreEqual(0.05f, path.emitterU, 1e-6f, L"below it", LINE_INFO());
+        Assert::AreEqual(Zero<Float>(), path.bounces, L"no bounce", LINE_INFO());
+        Assert::AreEqual(static_cast<Float>(0.05), path.emitterU, static_cast<Float>(1e-6), L"below it", LINE_INFO());
       }
     }
 
@@ -72,11 +72,13 @@ namespace raytracer::test {
       for (const auto shape : {SpotShape::Disc, SpotShape::Rectangle}) {
         const auto spot = mirrored(shape);
         Assert::AreEqual(shape == SpotShape::Disc, spot.hull->cone, L"a cone between discs", LINE_INFO());
-        const auto path = trace(*spot.hull, 0.25f, -OneZ<Float4>(), 8);
+        const auto path = trace(*spot.hull, static_cast<Float>(0.25), -OneZ<Float4>(), 8);
         Assert::IsTrue(path.hit, L"hits", LINE_INFO());
-        Assert::AreEqual(1.0f, path.bounces, L"one bounce", LINE_INFO());
-        Assert::AreEqual(expected, path.emitterU, 1e-5f, L"where the mirror sends it", LINE_INFO());
-        Assert::IsFalse(trace(*spot.hull, 0.25f, -OneZ<Float4>(), 0).hit, L"without bounces", LINE_INFO());
+        Assert::AreEqual(One<Float>(), path.bounces, L"one bounce", LINE_INFO());
+        Assert::AreEqual(expected, path.emitterU, static_cast<Float>(1e-5), L"where the mirror sends it", LINE_INFO());
+        Assert::IsFalse(
+            trace(*spot.hull, static_cast<Float>(0.25), -OneZ<Float4>(), 0).hit, L"without bounces", LINE_INFO()
+        );
       }
     }
 
@@ -85,13 +87,18 @@ namespace raytracer::test {
       auto spot = mirrored(SpotShape::Disc);
       spot.axis = -OneY<Float4>();
       const auto up = OneY<Float4>();
-      const auto view = spot.openingView(Float4(0.25f, 0.0f, 0.0f, 0.0f), up, -up);
-      Assert::AreEqual(1.0f, view.factor, 1e-6f, L"seen", LINE_INFO());
+      const auto view =
+          spot.openingView(Float4(static_cast<Float>(0.25), Zero<Float>(), Zero<Float>(), Zero<Float>()), up, -up);
+      Assert::AreEqual(One<Float>(), view.factor, static_cast<Float>(1e-6), L"seen", LINE_INFO());
       Assert::AreEqual(ASizeT{1}, view.bounces, L"after a bounce", LINE_INFO());
       spot.buildHull(Zero<Float4>());
       Assert::IsFalse(spot.hasReflector(), L"black", LINE_INFO());
-      Assert::AreEqual(0.0f, spot.openingView(Float4(0.25f, 0.0f, 0.0f, 0.0f), up, -up).factor, 1e-6f,
-                       L"the black hull", LINE_INFO());
+      Assert::AreEqual(
+          Zero<Float>(),
+          spot.openingView(Float4(static_cast<Float>(0.25), Zero<Float>(), Zero<Float>(), Zero<Float>()), up, -up)
+              .factor,
+          static_cast<Float>(1e-6), L"the black hull", LINE_INFO()
+      );
     }
 
     TEST_METHOD(allOfTheEmittersLightLeavesThroughTheOpening) {
@@ -114,12 +121,12 @@ namespace raytracer::test {
             // a second sequence for the directions, its points in another order
             sequencePoints2D(ways, first * 7, xiR, xiPhi);
             Float8 sines, cosines;
-            const auto half = Float8(0.3f);
-            sincos(xiV * Float8(2.0f * Pi<Float>()), sines, cosines);
+            const auto half = Float8(static_cast<Float>(0.3));
+            sincos(xiV * Float8(Two<Float>() * Pi<Float>()), sines, cosines);
             const auto radii = vectorization::sqrt(xiU) * half;
             const auto u = disc ? radii * cosines : (xiU * Two<Float8>() - One<Float8>()) * half;
             const auto v = disc ? radii * sines : (xiV * Two<Float8>() - One<Float8>()) * half;
-            sincos(xiPhi * Float8(2.0f * Pi<Float>()), sines, cosines);
+            sincos(xiPhi * Float8(Two<Float>() * Pi<Float>()), sines, cosines);
             const auto slants = vectorization::sqrt(xiR);
             const auto paths = spot.hull->trace(
                 Float3x8(u, v, Zero<Float8>()),
@@ -129,8 +136,10 @@ namespace raytracer::test {
             hits += static_cast<ASizeT>(std::popcount(paths.hits));
           }
           const auto expected = spot.emitterArea() / spot.shutterArea();
-          Assert::AreEqual(expected, static_cast<Float>(hits) / static_cast<Float>(Rays), 0.02f * expected,
-                           L"the emitter's area per the opening's", LINE_INFO());
+          Assert::AreEqual(
+              expected, static_cast<Float>(hits) / static_cast<Float>(Rays), static_cast<Float>(0.02) * expected,
+              L"the emitter's area per the opening's", LINE_INFO()
+          );
         }
       }
     }

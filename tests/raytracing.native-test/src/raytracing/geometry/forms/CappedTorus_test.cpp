@@ -24,66 +24,99 @@ namespace raytracer::test {
 
   public:
     TEST_METHOD(boundsEndWithTheArc) {
-      const auto half = CappedTorus(0.25f, 0.5f * Pi<Float>()).getBounding();
-      Assert::AreEqual(-1.0f, z(half.minimum), L"a half one: min z", LINE_INFO());
-      Assert::AreEqual(0.25f, z(half.maximum), 1e-6f, L"a half one: max z", LINE_INFO());
-      Assert::AreEqual(1.0f, x(half.maximum), L"a half one: max x", LINE_INFO());
-      const auto third = CappedTorus(0.25f, Pi<Float>() / 6.0f).getBounding();
-      Assert::AreEqual(0.625f, x(third.maximum), 1e-6f, L"60 degrees: max x", LINE_INFO());
-      Assert::AreEqual(0.25f - 0.75f * std::sqrt(0.75f), z(third.maximum), 1e-6f, L"60 degrees: max z", LINE_INFO());
+      const auto half = CappedTorus(static_cast<Float>(0.25), Half<Float>() * Pi<Float>()).getBounding();
+      Assert::AreEqual(NegativeOne<Float>(), z(half.minimum), L"a half one: min z", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(0.25), z(half.maximum), static_cast<Float>(1e-6), L"a half one: max z", LINE_INFO()
+      );
+      Assert::AreEqual(One<Float>(), x(half.maximum), L"a half one: max x", LINE_INFO());
+      const auto third = CappedTorus(static_cast<Float>(0.25), Pi<Float>() / static_cast<Float>(6)).getBounding();
+      Assert::AreEqual(
+          static_cast<Float>(0.625), x(third.maximum), static_cast<Float>(1e-6), L"60 degrees: max x", LINE_INFO()
+      );
+      Assert::AreEqual(
+          static_cast<Float>(0.25) - static_cast<Float>(0.75) * std::sqrt(static_cast<Float>(0.75)), z(third.maximum),
+          static_cast<Float>(1e-6), L"60 degrees: max z", LINE_INFO()
+      );
     }
 
     TEST_METHOD(isOpenBeyondItsEnds) {
-      const CappedTorus half(0.25f, 0.5f * Pi<Float>());
+      const CappedTorus half(static_cast<Float>(0.25), Half<Float>() * Pi<Float>());
       Assert::AreEqual(
-          2.75f, nearestDistance(half, rayCast(Float4(0.0f, 3.0f, -0.75f, 1.0f), -OneY<Float4>())), 1e-5f,
-          L"the arc's middle", LINE_INFO()
+          static_cast<Float>(2.75),
+          nearestDistance(
+              half,
+              rayCast(
+                  Float4(Zero<Float>(), static_cast<Float>(3), static_cast<Float>(-0.75), One<Float>()), -OneY<Float4>()
+              )
+          ),
+          static_cast<Float>(1e-5), L"the arc's middle", LINE_INFO()
       );
       Assert::AreEqual(
-          100.0f, nearestDistance(half, rayCast(Float4(0.0f, 3.0f, 0.75f, 1.0f), -OneY<Float4>())),
+          static_cast<Float>(100),
+          nearestDistance(
+              half,
+              rayCast(
+                  Float4(Zero<Float>(), static_cast<Float>(3), static_cast<Float>(0.75), One<Float>()), -OneY<Float4>()
+              )
+          ),
           L"the missing half", LINE_INFO()
       );
     }
 
     TEST_METHOD(endsAreSpheres) {
-      const CappedTorus half(0.25f, 0.5f * Pi<Float>());
+      const CappedTorus half(static_cast<Float>(0.25), Half<Float>() * Pi<Float>());
       FacetIntersection hit{};
       // onto the end towards +x, a sphere around (0.75, 0, 0)
       Assert::AreEqual(
-          2.75f, half.findNearestIntersection(rayCast(Float4(0.75f, 0.0f, 3.0f, 1.0f), -OneZ<Float4>()), nullptr, hit),
-          1e-5f, L"the end's pole", LINE_INFO()
+          static_cast<Float>(2.75),
+          half.findNearestIntersection(
+              rayCast(
+                  Float4(static_cast<Float>(0.75), Zero<Float>(), static_cast<Float>(3), One<Float>()), -OneZ<Float4>()
+              ),
+              nullptr, hit
+          ),
+          static_cast<Float>(1e-5), L"the end's pole", LINE_INFO()
       );
       assertDirection(OneZ<Float4>(), hit.surfaceNormal, L"along the tube");
       Assert::IsTrue(hit.node == &half, L"node", LINE_INFO());
-      Assert::AreEqual(1.0f, x(hit.texCoords), 1e-3f, L"u at the end towards +x", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(), x(hit.texCoords), static_cast<Float>(1e-3), L"u at the end towards +x", LINE_INFO()
+      );
     }
 
     TEST_METHOD(aRayFromOneEndMeetsTheOther) {
-      const CappedTorus half(0.25f, 0.5f * Pi<Float>());
-      const auto inner = Float4(0.5f, 0.0f, 0.0f, 1.0f);
+      const CappedTorus half(static_cast<Float>(0.25), Half<Float>() * Pi<Float>());
+      const auto inner = Float4(Half<Float>(), Zero<Float>(), Zero<Float>(), One<Float>());
       Assert::AreEqual(
-          1.0f, nearestDistance(half, rayCastFrom(half, inner, -OneX<Float4>())), 1e-5f, L"across", LINE_INFO()
+          One<Float>(), nearestDistance(half, rayCastFrom(half, inner, -OneX<Float4>())), static_cast<Float>(1e-5),
+          L"across", LINE_INFO()
       );
       Assert::AreEqual(
-          0.5f, nearestDistance(half, rayCastFrom(half, inner, OneX<Float4>())), 1e-5f, L"through the tube",
-          LINE_INFO()
+          Half<Float>(), nearestDistance(half, rayCastFrom(half, inner, OneX<Float4>())), static_cast<Float>(1e-5),
+          L"through the tube", LINE_INFO()
       );
     }
 
     TEST_METHOD(fromInsideTheExitIsABackFace) {
-      const CappedTorus half(0.25f, 0.5f * Pi<Float>());
-      const auto origin = Float4(0.75f, 0.0f, 0.0f, 1.0f);
+      const CappedTorus half(static_cast<Float>(0.25), Half<Float>() * Pi<Float>());
+      const auto origin = Float4(static_cast<Float>(0.75), Zero<Float>(), Zero<Float>(), One<Float>());
       Assert::AreEqual(
-          0.25f, nearestDistance(half, culledRayCast(origin, OneZ<Float4>(), 1)), 1e-5f, L"out of the end", LINE_INFO()
+          static_cast<Float>(0.25), nearestDistance(half, culledRayCast(origin, OneZ<Float4>(), 1)),
+          static_cast<Float>(1e-5), L"out of the end", LINE_INFO()
       );
       Assert::AreEqual(
-          100.0f, nearestDistance(half, culledRayCast(origin, OneZ<Float4>(), -1)), L"back faces culled", LINE_INFO()
+          static_cast<Float>(100), nearestDistance(half, culledRayCast(origin, OneZ<Float4>(), -1)),
+          L"back faces culled", LINE_INFO()
       );
     }
 
     TEST_METHOD(matchesItsDistanceFunction) {
       const Float2 shapes[] = {
-          Float2(0.25f, 2.3561945f), Float2(0.25f, 1.0f), Float2(0.1f, 3.0f), Float2(0.4f, 2.9f), Float2(0.3f, 0.2f)
+          Float2(static_cast<Float>(0.25), static_cast<Float>(2.3561945)),
+          Float2(static_cast<Float>(0.25), One<Float>()), Float2(static_cast<Float>(0.1), static_cast<Float>(3)),
+          Float2(static_cast<Float>(0.4), static_cast<Float>(2.9)),
+          Float2(static_cast<Float>(0.3), static_cast<Float>(0.2))
       };
       for (const auto &shape : shapes) {
         const auto tubeRadius = static_cast<double>(x(shape));
@@ -96,15 +129,24 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(textureCoordinatesRunFromEndToEnd) {
-      const CappedTorus half(0.25f, 0.5f * Pi<Float>());
+      const CappedTorus half(static_cast<Float>(0.25), Half<Float>() * Pi<Float>());
       FacetIntersection middle{};
-      half.findNearestIntersection(rayCast(Float4(0.0f, 0.0f, -3.0f, 1.0f), OneZ<Float4>()), nullptr, middle);
-      Assert::AreEqual(0.5f, x(middle.texCoords), 1e-5f, L"u halfway", LINE_INFO());
-      Assert::AreEqual(0.5f, y(middle.texCoords), 1e-5f, L"v on the outside", LINE_INFO());
+      half.findNearestIntersection(
+          rayCast(Float4(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3), One<Float>()), OneZ<Float4>()), nullptr,
+          middle
+      );
+      Assert::AreEqual(Half<Float>(), x(middle.texCoords), static_cast<Float>(1e-5), L"u halfway", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), y(middle.texCoords), static_cast<Float>(1e-5), L"v on the outside", LINE_INFO());
       // where the end towards +x begins: the half circle of radius 0.75 and one of the ends' quarter circles of 0.25
       FacetIntersection end{};
-      half.findNearestIntersection(rayCast(Float4(3.0f, 0.0f, 0.0f, 1.0f), -OneX<Float4>()), nullptr, end);
-      Assert::AreEqual(0.875f, x(end.texCoords), 1e-5f, L"u where the sphere begins", LINE_INFO());
+      half.findNearestIntersection(
+          rayCast(Float4(static_cast<Float>(3), Zero<Float>(), Zero<Float>(), One<Float>()), -OneX<Float4>()), nullptr,
+          end
+      );
+      Assert::AreEqual(
+          static_cast<Float>(0.875), x(end.texCoords), static_cast<Float>(1e-5), L"u where the sphere begins",
+          LINE_INFO()
+      );
     }
   };
 }

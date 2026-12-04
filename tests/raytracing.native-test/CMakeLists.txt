@@ -4,6 +4,7 @@ set(SOURCES
         src/raytracing/common/Bitmap_test.cpp
         src/raytracing/common/HDRImage_test.cpp
         src/raytracing/common/RGBS_test.cpp
+        src/raytracing/common/float_array_test.cpp
         src/raytracing/common/noise/PerlinNoiseGenerator_test.cpp
         src/raytracing/common/noise/SimplexNoiseGenerator_test.cpp
         src/raytracing/geometry/forms/Box_test.cpp
@@ -76,6 +77,7 @@ set(SOURCES
         src/raytracing/shading/shaders/TopCapShader_test.cpp
         src/raytracing/shading/shaders/environment_coordinates_test.cpp
         src/raytracing/shading/shaders/NoiseGeneratorMap_test.cpp
+        src/raytracing/shading/color/color_matrix_test.cpp
         src/raytracing/shading/color/primaries_test.cpp
         src/raytracing/shading/color/view_transform_test.cpp
         src/raytracing/shading/spectral/blackbody_test.cpp
@@ -114,7 +116,6 @@ target_include_directories(${PROJECT_NAME}
         PRIVATE
         "$ENV{VCInstallDir}/Auxiliary/VS/UnitTest/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../include"
 )
 
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/stdafx.h)

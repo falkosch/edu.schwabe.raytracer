@@ -54,7 +54,7 @@ namespace raytracer {
       // general idea: http://www.biederman.net/leslie/terranim8or/sphere_mapping.htm
       // The distortion happens on the negative z-side at the transition of positive to negative x-coords,
       // so determine min, mid and max to check where a triangle is positioned.
-      if (z(facet.v0) > 0.0f || z(facet.v1) > 0.0f || z(facet.v2) > 0.0f)
+      if (z(facet.v0) > Zero<Float>() || z(facet.v1) > Zero<Float>() || z(facet.v2) > Zero<Float>())
         continue;
 
       // search min, max, and mid of facet
@@ -102,16 +102,16 @@ namespace raytracer {
       }
 
       // case 1: facet overlaps x-axis; min->x is negative, max->x is positive
-      if (x(min) < 0.0f && x(max) > 0.0f) {
+      if (x(min) < Zero<Float>() && x(max) > Zero<Float>()) {
         // case 1.1 for easier fixing: if mid->x is not negative, only minUV needs to be fixed
-        if (x(mid) >= 0.0f)
+        if (x(mid) >= Zero<Float>())
           minUV += wzyx(OneW<Float4>());
         else // case 1.2: mid is on the negative side, only maxUV needs to be fixed
           maxUV -= wzyx(OneW<Float4>());
       }
       // case 2: facet touches the origin of the x-axis with max-vertex, but doesn't overlap
-      else if (x(max) == 0.0f) {
-        if (x(mid) == 0.0f)
+      else if (x(max) == Zero<Float>()) {
+        if (x(mid) == Zero<Float>())
           minUV += wzyx(OneW<Float4>());
         else
           maxUV += wzyx(OneW<Float4>());

@@ -17,11 +17,11 @@ namespace raytracer
         constexpr ASizeT Lanes = Float8::SIZE;
 
         // the smallest length and area divided by
-        constexpr Float Tiny = 1e-20f;
+        constexpr auto Tiny = static_cast<Float>(1e-20);
 
         // A facet whose edges are shorter than this share of its distance lights by the far field (its area at its
         // center): an error below 1e-4, where Lambert's formula would lose more to rounding
-        constexpr Float FarFieldReach = 1e-2f;
+        constexpr auto FarFieldReach = static_cast<Float>(1e-2);
 
         // The facets of a Goursat surface's octants that stand for it, and those that measure it
         constexpr ASizeT GoursatAround = 12;
@@ -49,10 +49,10 @@ namespace raytracer
             auto depth = Zero<Float>();
             for (const auto& facet : facets)
             {
-                const auto middle = (facet.v0 + facet.v1 + facet.v2) / Float4(3.f);
+                const auto middle = (facet.v0 + facet.v1 + facet.v2) / Float4(static_cast<Float>(3));
                 const auto beyond = multiplySub(middle, middle, Float4(goursat.hollowness));
                 const auto value = dot3(beyond, beyond) - goursat.squaredRadius;
-                const auto slope = Float{4.f} * length3(middle * beyond);
+                const auto slope = static_cast<Float>(4) * length3(middle * beyond);
                 const auto offset = goursat.normalAt(middle) * Float4(value / max(slope, Tiny));
                 depth = max(depth, length3(model * zeroW(offset)));
             }
@@ -264,7 +264,7 @@ namespace raytracer
                         + edgeLight(thirds, -block.secondEdges, normal3)
                     );
                 const auto center = multiplyAdd(
-                    block.firstEdges + block.secondEdges, Float8(Float{1.f} / Float{3.f}), corners
+                    block.firstEdges + block.secondEdges, Float8(One<Float>() / static_cast<Float>(3)), corners
                 );
                 const auto distanceSquared = dot(center, center);
                 const auto farLight =
@@ -372,7 +372,7 @@ namespace raytracer
             const auto perDoubleArea = Half<Float8>() / max(block.areas, Float8(Tiny));
             const auto first = dot(cross(fromCorner, block.secondEdges), block.normals) * perDoubleArea;
             const auto second = dot(cross(block.firstEdges, fromCorner), block.normals) * perDoubleArea;
-            constexpr Float Margin = 1e-4f;
+            constexpr auto Margin = static_cast<Float>(1e-4);
             const auto inside = (first >= Float8(-Margin)) & (second >= Float8(-Margin))
                 & (first + second <= Float8(One<Float>() + Margin));
             const auto holds = inside & (facing > Zero<Float8>()) & (block.areas > Zero<Float8>());

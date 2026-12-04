@@ -16,7 +16,7 @@ namespace raytracer::brdf
         // VNDF samples per entry, and sqrt(R0) of the largest index ratio the dielectric tables hold (3)
         constexpr ASizeT SchlickSamples = 1024;
         constexpr ASizeT DielectricSamples = 256;
-        constexpr Float MaxIndexRoot = 0.5f;
+        const auto MaxIndexRoot = Half<Float>();
 
         constexpr auto CosineSteps = SpecularAlbedo::CosineSteps;
         constexpr auto RoughnessSteps = SpecularAlbedo::RoughnessSteps;

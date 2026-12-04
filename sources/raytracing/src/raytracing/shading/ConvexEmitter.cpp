@@ -17,7 +17,7 @@ namespace raytracer
     namespace
     {
         // the smallest length divided by
-        constexpr Float Tiny = 1e-12f;
+        constexpr auto Tiny = static_cast<Float>(1e-12);
 
         // The scale of round outlines that gives their polygon their area
         Float outlineScale() noexcept
@@ -32,7 +32,7 @@ namespace raytracer
 
         // The same for the quartic sphere's outlines in the mean of all directions: the square root of its surface,
         // 17.5872, per four times the polygons' mean area, 17.4178
-        constexpr Float QuarticOutlineScale = 1.00485f;
+        constexpr auto QuarticOutlineScale = static_cast<Float>(1.00485);
 
         // Both ends alike
         Float4 ends(const Float value) noexcept
@@ -164,7 +164,7 @@ namespace raytracer
         const auto along = (fromBottomAcross * sideAcross + fromBottomUp * sideUp) * perLength;
         const auto beside = (fromBottomAcross * sideUp - fromBottomUp * sideAcross) * perLength;
         const auto lean = (x(ballRadii) - y(ballRadii)) * perLength;
-        const auto upright = std::sqrt(max(One<Float>() - lean * lean, Float{1e-6f}));
+        const auto upright = std::sqrt(max(One<Float>() - lean * lean, static_cast<Float>(1e-6)));
         const auto share = clamp((along - beside * lean / upright) * perLength, Zero<Float>(), One<Float>());
         const auto onDiscs = clamp(Float4(across), Zero<Float4>(), circleRadii);
         const auto onSide = [share](const Float4& values) { return mix(xxxx(values), yyyy(values), share); };

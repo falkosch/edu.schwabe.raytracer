@@ -1,6 +1,7 @@
 #include "raytracing/shading/SurfaceLightView.h"
 #include "../../stdafx.h"
 
+#include "raytracing/common/float_array.h"
 #include "raytracing/shading/FormLightGeometry.h"
 #include "raytracing/shading/LightInfo.h"
 #include "raytracing/shading/sampling.h"
@@ -12,19 +13,19 @@ namespace raytracer
     namespace
     {
         // the smallest length divided by
-        constexpr Float Tiny = 1e-12f;
+        constexpr auto Tiny = static_cast<Float>(1e-12);
 
         // The points a tube's irradiance is the mean of, per part: so many places along it (a whole circle: twice as
         // many), and across it the two that integrate cubic functions exactly (Gauss and Legendre), four across a near
         // one. An end's are the points of a sequence.
         constexpr ASizeT PlacesAlong = 16;
-        constexpr Float PlacesAcross[] = {0.21132487f, 0.78867513f};
-        constexpr Float NearPlacesAcross[] = {0.125f, 0.375f, 0.625f, 0.875f};
+        constexpr auto PlacesAcross = floatArray({0.2113248654051871, 0.7886751345948129});
+        constexpr auto NearPlacesAcross = floatArray({0.125, 0.375, 0.625, 0.875});
         constexpr ASizeT EndPoints = 32;
-        constexpr Float EndEdgeWidth = 0.5f;
+        const auto EndEdgeWidth = Half<Float>();
 
         // The edges of the shadow rays' points
-        constexpr Float SharpEdgeWidth = 1e-4f;
+        constexpr auto SharpEdgeWidth = static_cast<Float>(1e-4);
     }
 
     SurfaceLightView::SurfaceLightView(
@@ -42,9 +43,7 @@ namespace raytracer
         fromCenter = zeroW(geometry->inverseModel * fromCenter);
         view = tube.viewFrom(fromCenter);
 
-        alignas(YMM_ALIGNMENT) static constexpr Float Indices[Float8::SIZE] = {
-            0.5f, 1.5f, 2.5f, 3.5f, 4.5f, 5.5f, 6.5f, 7.5f
-        };
+        alignas(YMM_ALIGNMENT) static constexpr auto Indices = floatArray({0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5});
         const auto normal = convert<Float3>(pointNormal);
         const auto& seen = std::get<TubeEmitter::View>(view);
         for (auto index = Zero<ASizeT>(); index < tube.partCount; ++index)
@@ -76,7 +75,7 @@ namespace raytracer
                 count = places * across.size();
                 for (auto first = Zero<ASizeT>(); first < places; first += Float8::SIZE)
                 {
-                    const auto along = (Float8(Indices) + Float8(static_cast<Float>(first)))
+                    const auto along = (Float8(Indices.data()) + Float8(static_cast<Float>(first)))
                         * Float8(One<Float>() / static_cast<Float>(places));
                     for (const auto place : across)
                     {
@@ -136,7 +135,7 @@ namespace raytracer
         if (const auto* const seen = std::get_if<FacetEmitter::View>(&view))
         {
             return std::get<FacetEmitter>(geometry->emitter)
-                .density(*seen, fromCenter, toPoint, Float{1e-3f} * max(distance, One<Float>()));
+                .density(*seen, fromCenter, toPoint, static_cast<Float>(1e-3) * max(distance, One<Float>()));
         }
         const auto inForm = zeroW(geometry->inverseModel * toPoint);
         const auto ratio = length3(inForm) / distance;

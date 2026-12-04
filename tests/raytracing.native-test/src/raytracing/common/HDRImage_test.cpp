@@ -1,5 +1,7 @@
 #include "raytracing_tests.h"
 
+#include <raytracing/common/float_array.h>
+
 #include "TempFile.h"
 
 #include <bit>
@@ -54,11 +56,11 @@ namespace raytracer::test {
 
     TEST_METHOD(operatorIndexReadWrite) {
       HDRImage image{Size2{2, 2}};
-      image[0] = Float4{0.25f, 0.5f, 0.75f, 1.0f};
-      Assert::AreEqual(0.25f, x(image[0]), L"r", LINE_INFO());
-      Assert::AreEqual(0.5f, y(image[0]), L"g", LINE_INFO());
-      Assert::AreEqual(0.75f, z(image[0]), L"b", LINE_INFO());
-      Assert::AreEqual(1.0f, w(image[0]), L"a", LINE_INFO());
+      image[0] = Float4{static_cast<Float>(0.25), Half<Float>(), static_cast<Float>(0.75), One<Float>()};
+      Assert::AreEqual(static_cast<Float>(0.25), x(image[0]), L"r", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), y(image[0]), L"g", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.75), z(image[0]), L"b", LINE_INFO());
+      Assert::AreEqual(One<Float>(), w(image[0]), L"a", LINE_INFO());
     }
 
     TEST_METHOD(fromBitmapBlackStaysBlack) {
@@ -69,9 +71,9 @@ namespace raytracer::test {
 
       const HDRImage image{bitmap};
 
-      Assert::AreEqual(0.0f, x(image[0]), 0.001f, L"black R stays 0", LINE_INFO());
-      Assert::AreEqual(0.0f, y(image[0]), 0.001f, L"black G stays 0", LINE_INFO());
-      Assert::AreEqual(0.0f, z(image[0]), 0.001f, L"black B stays 0", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), x(image[0]), static_cast<Float>(0.001), L"black R stays 0", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), y(image[0]), static_cast<Float>(0.001), L"black G stays 0", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), z(image[0]), static_cast<Float>(0.001), L"black B stays 0", LINE_INFO());
     }
 
     TEST_METHOD(fromBitmapWComponentIsZero) {
@@ -82,7 +84,9 @@ namespace raytracer::test {
 
       const HDRImage image{bitmap};
 
-      Assert::AreEqual(0.0f, w(image[0]), 1e-6f, L"W is zero after conversion", LINE_INFO());
+      Assert::AreEqual(
+          Zero<Float>(), w(image[0]), static_cast<Float>(1e-6), L"W is zero after conversion", LINE_INFO()
+      );
     }
 
     TEST_METHOD(fromBitmapBrighterInputProducesHigherValues) {
@@ -109,34 +113,34 @@ namespace raytracer::test {
 
       const HDRImage image{bitmap};
 
-      Assert::IsTrue(x(image[0]) >= 0.0f, L"R non-negative", LINE_INFO());
-      Assert::IsTrue(y(image[0]) >= 0.0f, L"G non-negative", LINE_INFO());
-      Assert::IsTrue(z(image[0]) >= 0.0f, L"B non-negative", LINE_INFO());
+      Assert::IsTrue(x(image[0]) >= Zero<Float>(), L"R non-negative", LINE_INFO());
+      Assert::IsTrue(y(image[0]) >= Zero<Float>(), L"G non-negative", LINE_INFO());
+      Assert::IsTrue(z(image[0]) >= Zero<Float>(), L"B non-negative", LINE_INFO());
     }
 
     TEST_METHOD(hdrImageStoresValuesGreaterThanOne) {
       HDRImage image{Size2{1, 1}};
-      image[0] = Float4{2.5f, 5.0f, 100.0f, 1.0f};
-      Assert::AreEqual(2.5f, x(image[0]), L"x > 1 preserved", LINE_INFO());
-      Assert::AreEqual(5.0f, y(image[0]), L"y > 1 preserved", LINE_INFO());
-      Assert::AreEqual(100.0f, z(image[0]), L"z >> 1 preserved", LINE_INFO());
+      image[0] = Float4{static_cast<Float>(2.5), static_cast<Float>(5), static_cast<Float>(100), One<Float>()};
+      Assert::AreEqual(static_cast<Float>(2.5), x(image[0]), L"x > 1 preserved", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(5), y(image[0]), L"y > 1 preserved", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(100), z(image[0]), L"z >> 1 preserved", LINE_INFO());
     }
 
     TEST_METHOD(hdrImageStoresNegativeValues) {
       HDRImage image{Size2{1, 1}};
-      image[0] = Float4{-0.5f, -2.0f, -100.0f, 1.0f};
-      Assert::AreEqual(-0.5f, x(image[0]), L"negative x preserved", LINE_INFO());
-      Assert::AreEqual(-2.0f, y(image[0]), L"negative y preserved", LINE_INFO());
-      Assert::AreEqual(-100.0f, z(image[0]), L"large negative z preserved", LINE_INFO());
+      image[0] = Float4{-Half<Float>(), NegativeTwo<Float>(), static_cast<Float>(-100), One<Float>()};
+      Assert::AreEqual(-Half<Float>(), x(image[0]), L"negative x preserved", LINE_INFO());
+      Assert::AreEqual(NegativeTwo<Float>(), y(image[0]), L"negative y preserved", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(-100), z(image[0]), L"large negative z preserved", LINE_INFO());
     }
 
     TEST_METHOD(bitmapRoundTripKeepsTheChannelOrder) {
       // Bitmap(HDRImage) stores b,g,r and HDRImage(Bitmap) reads them back as r,g,b
       HDRImage image{Size2{1, 1}};
-      image[0] = Float4{1.0f, 0.0f, 0.0f, 0.0f};
+      image[0] = OneX<Float4>();
       const HDRImage roundTrip{Bitmap{image}, false};
-      Assert::AreEqual(1.0f, x(roundTrip[0]), 1e-6f, L"red stays red", LINE_INFO());
-      Assert::AreEqual(0.0f, z(roundTrip[0]), 1e-6f, L"blue stays dark", LINE_INFO());
+      Assert::AreEqual(One<Float>(), x(roundTrip[0]), static_cast<Float>(1e-6), L"red stays red", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), z(roundTrip[0]), static_cast<Float>(1e-6), L"blue stays dark", LINE_INFO());
     }
 
     TEST_METHOD(fromBitmapReadsBlueGreenRed) {
@@ -145,8 +149,8 @@ namespace raytracer::test {
       bitmap[1] = 0;   // G
       bitmap[2] = 0;   // R
       const HDRImage image{bitmap, false};
-      Assert::AreEqual(0.0f, x(image[0]), 1e-6f, L"r", LINE_INFO());
-      Assert::AreEqual(1.0f, z(image[0]), 1e-6f, L"b", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), x(image[0]), static_cast<Float>(1e-6), L"r", LINE_INFO());
+      Assert::AreEqual(One<Float>(), z(image[0]), static_cast<Float>(1e-6), L"b", LINE_INFO());
     }
 
     TEST_METHOD(saveAsPFMLoadPFMRoundTrip) {
@@ -155,7 +159,10 @@ namespace raytracer::test {
       HDRImage image{Size2{3, 2}};
       for (ASizeT i = 0; i < 6; ++i) {
         const auto f = static_cast<Float>(i);
-        image[i] = Float4{f * 1.5f - 2.0f, f * 100.0f + 0.1f, 1.0f / (f + 3.0f), 7.0f};
+        image[i] = Float4{
+            f * OneHalf<Float>() - Two<Float>(), f * static_cast<Float>(100) + static_cast<Float>(0.1),
+            One<Float>() / (f + static_cast<Float>(3)), static_cast<Float>(7)
+        };
       }
       Assert::IsTrue(image.saveAsPFM(temp.str()), L"saveAsPFM succeeds", LINE_INFO());
 
@@ -187,8 +194,11 @@ namespace raytracer::test {
       writePFM(temp.path, "PF\n1 2\n-1.0\n", {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f}, false);
       const auto loaded = HDRImage::loadPFM(temp.str());
       Assert::IsNotNull(loaded.get(), L"loadPFM succeeds", LINE_INFO());
-      assertTexel(Float4{1.0f, 2.0f, 3.0f, 0.0f}, (*loaded)[0], L"row 0");
-      assertTexel(Float4{4.0f, 5.0f, 6.0f, 0.0f}, (*loaded)[1], L"row 1");
+      assertTexel(Float4{One<Float>(), Two<Float>(), static_cast<Float>(3), Zero<Float>()}, (*loaded)[0], L"row 0");
+      assertTexel(
+          Float4{static_cast<Float>(4), static_cast<Float>(5), static_cast<Float>(6), Zero<Float>()}, (*loaded)[1],
+          L"row 1"
+      );
     }
 
     TEST_METHOD(loadPFMReadsBigEndianFiles) {
@@ -196,7 +206,10 @@ namespace raytracer::test {
       writePFM(temp.path, "PF\n1 1\n1.0\n", {0.25f, -3.0f, 1e6f}, true);
       const auto loaded = HDRImage::loadPFM(temp.str());
       Assert::IsNotNull(loaded.get(), L"loadPFM succeeds", LINE_INFO());
-      assertTexel(Float4{0.25f, -3.0f, 1e6f, 0.0f}, (*loaded)[0], L"swapped bytes");
+      assertTexel(
+          Float4{static_cast<Float>(0.25), static_cast<Float>(-3), static_cast<Float>(1e6), Zero<Float>()},
+          (*loaded)[0], L"swapped bytes"
+      );
     }
 
     TEST_METHOD(loadPFMSpreadsGrayscaleOverTheChannels) {
@@ -204,8 +217,8 @@ namespace raytracer::test {
       writePFM(temp.path, "Pf\n2 1\n-1.0\n", {0.5f, 8.0f}, false);
       const auto loaded = HDRImage::loadPFM(temp.str());
       Assert::IsNotNull(loaded.get(), L"loadPFM succeeds", LINE_INFO());
-      assertTexel(Float4{0.5f, 0.5f, 0.5f, 0.0f}, (*loaded)[0], L"first pixel");
-      assertTexel(Float4{8.0f, 8.0f, 8.0f, 0.0f}, (*loaded)[1], L"second pixel");
+      assertTexel(zeroW(Half<Float4>()), (*loaded)[0], L"first pixel");
+      assertTexel(zeroW(Float4(static_cast<Float>(8))), (*loaded)[1], L"second pixel");
     }
 
     TEST_METHOD(loadPFMRejectsBrokenFiles) {
@@ -221,7 +234,7 @@ namespace raytracer::test {
 
     TEST_METHOD(hdrToBitmapClampsValuesGreaterThanOne) {
       HDRImage image{Size2{1, 1}};
-      image[0] = Float4{2.0f, 5.0f, 100.0f, 1.0f};
+      image[0] = Float4{Two<Float>(), static_cast<Float>(5), static_cast<Float>(100), One<Float>()};
       const Bitmap clamped{image};
       Assert::AreEqual(static_cast<int>(255), static_cast<int>(clamped[0]),
                        L"channel 0 clamps to 255", LINE_INFO());
@@ -233,7 +246,7 @@ namespace raytracer::test {
 
     TEST_METHOD(hdrToBitmapClampsNegativeValuesToZero) {
       HDRImage image{Size2{1, 1}};
-      image[0] = Float4{-1.0f, -50.0f, -0.001f, 1.0f};
+      image[0] = Float4{NegativeOne<Float>(), static_cast<Float>(-50), static_cast<Float>(-0.001), One<Float>()};
       const Bitmap clamped{image};
       Assert::AreEqual(static_cast<int>(0), static_cast<int>(clamped[0]),
                        L"channel 0 clamps to 0", LINE_INFO());
@@ -246,7 +259,7 @@ namespace raytracer::test {
     TEST_METHOD(hdrImageStoresNaN) {
       HDRImage image{Size2{1, 1}};
       const auto nan = std::numeric_limits<Float>::quiet_NaN();
-      image[0] = Float4{nan, nan, nan, 1.0f};
+      image[0] = Float4{nan, nan, nan, One<Float>()};
       Assert::IsTrue(std::isnan(x(image[0])), L"NaN in x preserved", LINE_INFO());
       Assert::IsTrue(std::isnan(y(image[0])), L"NaN in y preserved", LINE_INFO());
       Assert::IsTrue(std::isnan(z(image[0])), L"NaN in z preserved", LINE_INFO());
@@ -255,38 +268,42 @@ namespace raytracer::test {
     TEST_METHOD(hdrImageStoresInfinity) {
       HDRImage image{Size2{1, 1}};
       const auto inf = std::numeric_limits<Float>::infinity();
-      image[0] = Float4{inf, -inf, inf, 1.0f};
+      image[0] = Float4{inf, -inf, inf, One<Float>()};
       Assert::IsTrue(std::isinf(x(image[0])), L"+inf preserved", LINE_INFO());
-      Assert::IsTrue(std::isinf(y(image[0])) && y(image[0]) < 0.0f, L"-inf preserved",
+      Assert::IsTrue(std::isinf(y(image[0])) && y(image[0]) < Zero<Float>(), L"-inf preserved",
                      LINE_INFO());
       Assert::IsTrue(std::isinf(z(image[0])), L"+inf z preserved", LINE_INFO());
     }
 
     TEST_METHOD(normalizeEachChannelMapsToZeroOne) {
       HDRImage image{Size2{2, 1}};
-      image[0] = Float4{2.0f, 4.0f, 6.0f, 1.0f};
-      image[1] = Float4{4.0f, 8.0f, 12.0f, 1.0f};
+      image[0] = Float4{Two<Float>(), static_cast<Float>(4), static_cast<Float>(6), One<Float>()};
+      image[1] = Float4{static_cast<Float>(4), static_cast<Float>(8), static_cast<Float>(12), One<Float>()};
       image.normalizeEachChannel();
-      Assert::AreEqual(0.0f, x(image[0]), 0.001f, L"min x -> 0", LINE_INFO());
-      Assert::AreEqual(1.0f, x(image[1]), 0.001f, L"max x -> 1", LINE_INFO());
-      Assert::AreEqual(0.0f, y(image[0]), 0.001f, L"min y -> 0", LINE_INFO());
-      Assert::AreEqual(1.0f, y(image[1]), 0.001f, L"max y -> 1", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), x(image[0]), static_cast<Float>(0.001), L"min x -> 0", LINE_INFO());
+      Assert::AreEqual(One<Float>(), x(image[1]), static_cast<Float>(0.001), L"max x -> 1", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), y(image[0]), static_cast<Float>(0.001), L"min y -> 0", LINE_INFO());
+      Assert::AreEqual(One<Float>(), y(image[1]), static_cast<Float>(0.001), L"max y -> 1", LINE_INFO());
     }
 
     TEST_METHOD(sampleBilinearAtTexelCenter) {
       HDRImage image{Size2{2, 2}};
-      image[0] = Float4{1.0f, 0.0f, 0.0f, 1.0f};
-      image[1] = Float4{0.0f, 1.0f, 0.0f, 1.0f};
-      image[2] = Float4{0.0f, 0.0f, 1.0f, 1.0f};
-      image[3] = Float4{1.0f, 1.0f, 1.0f, 1.0f};
+      image[0] = Float4{One<Float>(), Zero<Float>(), Zero<Float>(), One<Float>()};
+      image[1] = Float4{Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>()};
+      image[2] = Float4{Zero<Float>(), Zero<Float>(), One<Float>(), One<Float>()};
+      image[3] = One<Float4>();
 
       // texel i's center lies at (i + 0.5) / 2
-      const auto first = image.sampleBilinear(Float4{0.25f, 0.25f, 0.0f, 0.0f});
-      const auto last = image.sampleBilinear(Float4{0.75f, 0.75f, 0.0f, 0.0f});
-      Assert::AreEqual(1.0f, x(first), 0.001f, L"texel 0 x", LINE_INFO());
-      Assert::AreEqual(0.0f, y(first), 0.001f, L"texel 0 y", LINE_INFO());
-      Assert::AreEqual(1.0f, y(last), 0.001f, L"texel 3 y", LINE_INFO());
-      Assert::AreEqual(1.0f, z(last), 0.001f, L"texel 3 z", LINE_INFO());
+      const auto first = image.sampleBilinear(
+          Float4{static_cast<Float>(0.25), static_cast<Float>(0.25), Zero<Float>(), Zero<Float>()}
+      );
+      const auto last = image.sampleBilinear(
+          Float4{static_cast<Float>(0.75), static_cast<Float>(0.75), Zero<Float>(), Zero<Float>()}
+      );
+      Assert::AreEqual(One<Float>(), x(first), static_cast<Float>(0.001), L"texel 0 x", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), y(first), static_cast<Float>(0.001), L"texel 0 y", LINE_INFO());
+      Assert::AreEqual(One<Float>(), y(last), static_cast<Float>(0.001), L"texel 3 y", LINE_INFO());
+      Assert::AreEqual(One<Float>(), z(last), static_cast<Float>(0.001), L"texel 3 z", LINE_INFO());
     }
 
     // 2 columns, 4 rows: x is the row (row 0 at v = 0), y the column. Row centers at v = 0.125, 0.375, 0.625 and
@@ -295,7 +312,7 @@ namespace raytracer::test {
       for (auto row = Zero<ASizeT>(); row < 4; ++row) {
         for (auto column = Zero<ASizeT>(); column < 2; ++column) {
           image[row * 2 + column] =
-              Float4{static_cast<Float>(row), static_cast<Float>(column), 0.0f, 1.0f};
+              Float4{static_cast<Float>(row), static_cast<Float>(column), Zero<Float>(), One<Float>()};
         }
       }
     }
@@ -304,75 +321,125 @@ namespace raytracer::test {
       HDRImage image{Size2{2, 4}};
       fillRowsAndColumns(image);
 
-      const auto top = image.sampleBilinear(Float4{0.25f, 1.0f, 0.0f, 0.0f});
-      const auto bottom = image.sampleBilinear(Float4{0.25f, 0.0f, 0.0f, 0.0f});
-      const auto topRow = image.sampleBilinear(Float4{0.25f, 0.875f, 0.0f, 0.0f});
-      const auto beyond = image.sampleBilinear(Float4{1.25f, -0.625f, 0.0f, 0.0f});
+      const auto top =
+          image.sampleBilinear(Float4{static_cast<Float>(0.25), One<Float>(), Zero<Float>(), Zero<Float>()});
+      const auto bottom =
+          image.sampleBilinear(Float4{static_cast<Float>(0.25), Zero<Float>(), Zero<Float>(), Zero<Float>()});
+      const auto topRow = image.sampleBilinear(
+          Float4{static_cast<Float>(0.25), static_cast<Float>(0.875), Zero<Float>(), Zero<Float>()}
+      );
+      const auto beyond = image.sampleBilinear(
+          Float4{static_cast<Float>(1.25), static_cast<Float>(-0.625), Zero<Float>(), Zero<Float>()}
+      );
 
-      Assert::AreEqual(1.5f, x(top), 1e-5f, L"v = 1: half row 3, half row 0", LINE_INFO());
-      Assert::AreEqual(1.5f, x(bottom), 1e-5f, L"v = 0: the same seam", LINE_INFO());
-      Assert::AreEqual(3.0f, x(topRow), 1e-5f, L"row 3's center", LINE_INFO());
-      Assert::AreEqual(1.0f, x(beyond), 1e-5f, L"v = -0.625 is row 1", LINE_INFO());
-      Assert::AreEqual(0.0f, y(beyond), 1e-5f, L"u = 1.25 is column 0", LINE_INFO());
+      Assert::AreEqual(
+          OneHalf<Float>(), x(top), static_cast<Float>(1e-5), L"v = 1: half row 3, half row 0", LINE_INFO()
+      );
+      Assert::AreEqual(OneHalf<Float>(), x(bottom), static_cast<Float>(1e-5), L"v = 0: the same seam", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(3), x(topRow), static_cast<Float>(1e-5), L"row 3's center", LINE_INFO());
+      Assert::AreEqual(One<Float>(), x(beyond), static_cast<Float>(1e-5), L"v = -0.625 is row 1", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), y(beyond), static_cast<Float>(1e-5), L"u = 1.25 is column 0", LINE_INFO());
     }
 
     TEST_METHOD(sampleBilinearClampVKeepsThePolesApart) {
       HDRImage image{Size2{2, 4}};
       fillRowsAndColumns(image);
 
-      const auto top = image.sampleBilinear(Float4{0.25f, 1.0f, 0.0f, 0.0f}, TextureWrap::ClampV);
-      const auto nearTop = image.sampleBilinear(Float4{0.25f, 0.9375f, 0.0f, 0.0f}, TextureWrap::ClampV);
-      const auto justBelowTop = image.sampleBilinear(Float4{0.25f, 0.99f, 0.0f, 0.0f}, TextureWrap::ClampV);
-      const auto bottom = image.sampleBilinear(Float4{0.25f, 0.0f, 0.0f, 0.0f}, TextureWrap::ClampV);
-      const auto nearBottom = image.sampleBilinear(Float4{0.25f, 0.0625f, 0.0f, 0.0f}, TextureWrap::ClampV);
-      const auto belowBottom = image.sampleBilinear(Float4{0.25f, -0.1f, 0.0f, 0.0f}, TextureWrap::ClampV);
-      const auto beyondTop = image.sampleBilinear(Float4{0.25f, 1.5f, 0.0f, 0.0f}, TextureWrap::ClampV);
-      const auto between = image.sampleBilinear(Float4{0.25f, 0.5f, 0.0f, 0.0f}, TextureWrap::ClampV);
-      const auto rowCenter = image.sampleBilinear(Float4{0.25f, 0.625f, 0.0f, 0.0f}, TextureWrap::ClampV);
+      const auto top = image.sampleBilinear(
+          Float4{static_cast<Float>(0.25), One<Float>(), Zero<Float>(), Zero<Float>()}, TextureWrap::ClampV
+      );
+      const auto nearTop = image.sampleBilinear(
+          Float4{static_cast<Float>(0.25), static_cast<Float>(0.9375), Zero<Float>(), Zero<Float>()},
+          TextureWrap::ClampV
+      );
+      const auto justBelowTop = image.sampleBilinear(
+          Float4{static_cast<Float>(0.25), static_cast<Float>(0.99), Zero<Float>(), Zero<Float>()}, TextureWrap::ClampV
+      );
+      const auto bottom = image.sampleBilinear(
+          Float4{static_cast<Float>(0.25), Zero<Float>(), Zero<Float>(), Zero<Float>()}, TextureWrap::ClampV
+      );
+      const auto nearBottom = image.sampleBilinear(
+          Float4{static_cast<Float>(0.25), static_cast<Float>(0.0625), Zero<Float>(), Zero<Float>()},
+          TextureWrap::ClampV
+      );
+      const auto belowBottom = image.sampleBilinear(
+          Float4{static_cast<Float>(0.25), static_cast<Float>(-0.1), Zero<Float>(), Zero<Float>()}, TextureWrap::ClampV
+      );
+      const auto beyondTop = image.sampleBilinear(
+          Float4{static_cast<Float>(0.25), OneHalf<Float>(), Zero<Float>(), Zero<Float>()}, TextureWrap::ClampV
+      );
+      const auto between = image.sampleBilinear(
+          Float4{static_cast<Float>(0.25), Half<Float>(), Zero<Float>(), Zero<Float>()}, TextureWrap::ClampV
+      );
+      const auto rowCenter = image.sampleBilinear(
+          Float4{static_cast<Float>(0.25), static_cast<Float>(0.625), Zero<Float>(), Zero<Float>()}, TextureWrap::ClampV
+      );
 
-      Assert::AreEqual(3.0f, x(top), 1e-6f, L"v = 1 is the top row", LINE_INFO());
-      Assert::AreEqual(3.0f, x(nearTop), 1e-6f, L"above the top row's center", LINE_INFO());
-      Assert::AreEqual(3.0f, x(justBelowTop), 1e-6f, L"just below v = 1", LINE_INFO());
-      Assert::AreEqual(0.0f, x(bottom), 1e-6f, L"v = 0 is the bottom row", LINE_INFO());
-      Assert::AreEqual(0.0f, x(nearBottom), 1e-6f, L"below the bottom row's center", LINE_INFO());
-      Assert::AreEqual(0.0f, x(belowBottom), 1e-6f, L"clamped below", LINE_INFO());
-      Assert::AreEqual(3.0f, x(beyondTop), 1e-6f, L"clamped above", LINE_INFO());
-      Assert::AreEqual(1.5f, x(between), 1e-5f, L"rows 1 and 2 interpolate", LINE_INFO());
-      Assert::AreEqual(2.0f, x(rowCenter), 1e-5f, L"row 2's center", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(3), x(top), static_cast<Float>(1e-6), L"v = 1 is the top row", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(3), x(nearTop), static_cast<Float>(1e-6), L"above the top row's center", LINE_INFO()
+      );
+      Assert::AreEqual(
+          static_cast<Float>(3), x(justBelowTop), static_cast<Float>(1e-6), L"just below v = 1", LINE_INFO()
+      );
+      Assert::AreEqual(Zero<Float>(), x(bottom), static_cast<Float>(1e-6), L"v = 0 is the bottom row", LINE_INFO());
+      Assert::AreEqual(
+          Zero<Float>(), x(nearBottom), static_cast<Float>(1e-6), L"below the bottom row's center", LINE_INFO()
+      );
+      Assert::AreEqual(Zero<Float>(), x(belowBottom), static_cast<Float>(1e-6), L"clamped below", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(3), x(beyondTop), static_cast<Float>(1e-6), L"clamped above", LINE_INFO());
+      Assert::AreEqual(
+          OneHalf<Float>(), x(between), static_cast<Float>(1e-5), L"rows 1 and 2 interpolate", LINE_INFO()
+      );
+      Assert::AreEqual(Two<Float>(), x(rowCenter), static_cast<Float>(1e-5), L"row 2's center", LINE_INFO());
     }
 
     TEST_METHOD(sampleBilinearClampVStillWrapsU) {
       HDRImage image{Size2{2, 4}};
       fillRowsAndColumns(image);
 
-      const auto seam = image.sampleBilinear(Float4{0.0f, 0.625f, 0.0f, 0.0f}, TextureWrap::ClampV);
-      const auto lastColumn = image.sampleBilinear(Float4{0.75f, 0.625f, 0.0f, 0.0f}, TextureWrap::ClampV);
-      const auto beyond = image.sampleBilinear(Float4{1.25f, 0.625f, 0.0f, 0.0f}, TextureWrap::ClampV);
+      const auto seam = image.sampleBilinear(
+          Float4{Zero<Float>(), static_cast<Float>(0.625), Zero<Float>(), Zero<Float>()}, TextureWrap::ClampV
+      );
+      const auto lastColumn = image.sampleBilinear(
+          Float4{static_cast<Float>(0.75), static_cast<Float>(0.625), Zero<Float>(), Zero<Float>()}, TextureWrap::ClampV
+      );
+      const auto beyond = image.sampleBilinear(
+          Float4{static_cast<Float>(1.25), static_cast<Float>(0.625), Zero<Float>(), Zero<Float>()}, TextureWrap::ClampV
+      );
 
-      Assert::AreEqual(0.5f, y(seam), 1e-5f, L"last and first column blend", LINE_INFO());
-      Assert::AreEqual(1.0f, y(lastColumn), 1e-5f, L"column 1's center", LINE_INFO());
-      Assert::AreEqual(0.0f, y(beyond), 1e-5f, L"u = 1.25 is column 0", LINE_INFO());
-      Assert::AreEqual(2.0f, x(seam), 1e-5f, L"row 2", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), y(seam), static_cast<Float>(1e-5), L"last and first column blend", LINE_INFO());
+      Assert::AreEqual(One<Float>(), y(lastColumn), static_cast<Float>(1e-5), L"column 1's center", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), y(beyond), static_cast<Float>(1e-5), L"u = 1.25 is column 0", LINE_INFO());
+      Assert::AreEqual(Two<Float>(), x(seam), static_cast<Float>(1e-5), L"row 2", LINE_INFO());
     }
 
     TEST_METHOD(sampleBilinearClampKeepsBothAxesAtTheEdges) {
       HDRImage image{Size2{2, 4}};
       fillRowsAndColumns(image);
 
-      const auto left = image.sampleBilinear(Float4{0.0f, 0.625f, 0.0f, 0.0f}, TextureWrap::Clamp);
-      const auto right = image.sampleBilinear(Float4{1.0f, 0.625f, 0.0f, 0.0f}, TextureWrap::Clamp);
-      const auto farLeft = image.sampleBilinear(Float4{-3.0f, 0.625f, 0.0f, 0.0f}, TextureWrap::Clamp);
-      const auto topRight = image.sampleBilinear(Float4{1.0f, 1.0f, 0.0f, 0.0f}, TextureWrap::Clamp);
-      const auto between = image.sampleBilinear(Float4{0.5f, 0.5f, 0.0f, 0.0f}, TextureWrap::Clamp);
+      const auto left = image.sampleBilinear(
+          Float4{Zero<Float>(), static_cast<Float>(0.625), Zero<Float>(), Zero<Float>()}, TextureWrap::Clamp
+      );
+      const auto right = image.sampleBilinear(
+          Float4{One<Float>(), static_cast<Float>(0.625), Zero<Float>(), Zero<Float>()}, TextureWrap::Clamp
+      );
+      const auto farLeft = image.sampleBilinear(
+          Float4{static_cast<Float>(-3), static_cast<Float>(0.625), Zero<Float>(), Zero<Float>()}, TextureWrap::Clamp
+      );
+      const auto topRight =
+          image.sampleBilinear(Float4{One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>()}, TextureWrap::Clamp);
+      const auto between =
+          image.sampleBilinear(Float4{Half<Float>(), Half<Float>(), Zero<Float>(), Zero<Float>()}, TextureWrap::Clamp);
 
-      Assert::AreEqual(0.0f, y(left), 1e-6f, L"u = 0 is column 0", LINE_INFO());
-      Assert::AreEqual(1.0f, y(right), 1e-6f, L"u = 1 is column 1", LINE_INFO());
-      Assert::AreEqual(0.0f, y(farLeft), 1e-6f, L"clamped left", LINE_INFO());
-      Assert::AreEqual(2.0f, x(left), 1e-5f, L"row 2", LINE_INFO());
-      Assert::AreEqual(3.0f, x(topRight), 1e-6f, L"top row", LINE_INFO());
-      Assert::AreEqual(1.0f, y(topRight), 1e-6f, L"last column", LINE_INFO());
-      Assert::AreEqual(0.5f, y(between), 1e-5f, L"columns interpolate", LINE_INFO());
-      Assert::AreEqual(1.5f, x(between), 1e-5f, L"rows interpolate", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), y(left), static_cast<Float>(1e-6), L"u = 0 is column 0", LINE_INFO());
+      Assert::AreEqual(One<Float>(), y(right), static_cast<Float>(1e-6), L"u = 1 is column 1", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), y(farLeft), static_cast<Float>(1e-6), L"clamped left", LINE_INFO());
+      Assert::AreEqual(Two<Float>(), x(left), static_cast<Float>(1e-5), L"row 2", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(3), x(topRight), static_cast<Float>(1e-6), L"top row", LINE_INFO());
+      Assert::AreEqual(One<Float>(), y(topRight), static_cast<Float>(1e-6), L"last column", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), y(between), static_cast<Float>(1e-5), L"columns interpolate", LINE_INFO());
+      Assert::AreEqual(OneHalf<Float>(), x(between), static_cast<Float>(1e-5), L"rows interpolate", LINE_INFO());
     }
 
     TEST_METHOD(sampleBilinearStaysWithinTheImageForAnyCoordinates) {
@@ -383,15 +450,15 @@ namespace raytracer::test {
 
       for (const auto wrap : {TextureWrap::Repeat, TextureWrap::ClampV, TextureWrap::Clamp}) {
         // Huge coordinates lose their fraction but still read texels of the image
-        for (const auto coordinate : {1e30f, -1e30f, 3e9f, -3e9f}) {
-          const auto sample = image.sampleBilinear(Float4{coordinate, coordinate, 0.0f, 0.0f}, wrap);
-          Assert::IsTrue(x(sample) >= 0.0f && x(sample) <= 3.0f, L"a row", LINE_INFO());
-          Assert::IsTrue(y(sample) >= 0.0f && y(sample) <= 1.0f, L"a column", LINE_INFO());
+        for (const auto coordinate : floatArray({1e30, -1e30, 3e9, -3e9})) {
+          const auto sample = image.sampleBilinear(Float4{coordinate, coordinate, Zero<Float>(), Zero<Float>()}, wrap);
+          Assert::IsTrue(x(sample) >= Zero<Float>() && x(sample) <= static_cast<Float>(3), L"a row", LINE_INFO());
+          Assert::IsTrue(y(sample) >= Zero<Float>() && y(sample) <= One<Float>(), L"a column", LINE_INFO());
         }
         // NaN and infinite coordinates give no meaningful color, but must not read outside the image
         for (const auto coordinate : {nan, infinity, -infinity}) {
-          image.sampleBilinear(Float4{coordinate, coordinate, 0.0f, 0.0f}, wrap);
-          image.sampleBilinear(Float4{0.25f, coordinate, 0.0f, 0.0f}, wrap);
+          image.sampleBilinear(Float4{coordinate, coordinate, Zero<Float>(), Zero<Float>()}, wrap);
+          image.sampleBilinear(Float4{static_cast<Float>(0.25), coordinate, Zero<Float>(), Zero<Float>()}, wrap);
         }
       }
     }

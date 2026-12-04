@@ -383,14 +383,14 @@ namespace raytracer
     auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
 
     mesh->vertices.reserve(8);
-    mesh->vertices.push_back(Float4(-1.0f, -1.0f, -1.0f, 1.0f));
-    mesh->vertices.push_back(Float4(-1.0f, -1.0f, 1.0f, 1.0f));
-    mesh->vertices.push_back(Float4(1.0f, -1.0f, 1.0f, 1.0f));
-    mesh->vertices.push_back(Float4(1.0f, -1.0f, -1.0f, 1.0f));
-    mesh->vertices.push_back(Float4(-1.0f, 1.0f, -1.0f, 1.0f));
-    mesh->vertices.push_back(Float4(-1.0f, 1.0f, 1.0f, 1.0f));
-    mesh->vertices.push_back(Float4(1.0f, 1.0f, 1.0f, 1.0f));
-    mesh->vertices.push_back(Float4(1.0f, 1.0f, -1.0f, 1.0f));
+    mesh->vertices.push_back(oneW(NegativeOne<Float4>()));
+    mesh->vertices.push_back(Float4(NegativeOne<Float>(), NegativeOne<Float>(), One<Float>(), One<Float>()));
+    mesh->vertices.push_back(Float4(One<Float>(), NegativeOne<Float>(), One<Float>(), One<Float>()));
+    mesh->vertices.push_back(Float4(One<Float>(), NegativeOne<Float>(), NegativeOne<Float>(), One<Float>()));
+    mesh->vertices.push_back(Float4(NegativeOne<Float>(), One<Float>(), NegativeOne<Float>(), One<Float>()));
+    mesh->vertices.push_back(Float4(NegativeOne<Float>(), One<Float>(), One<Float>(), One<Float>()));
+    mesh->vertices.push_back(One<Float4>());
+    mesh->vertices.push_back(Float4(One<Float>(), One<Float>(), NegativeOne<Float>(), One<Float>()));
 
     mesh->facetIndices.reserve(12);
     // 2 x bottom facets
@@ -414,8 +414,8 @@ namespace raytracer
 
     mesh->setupMesh();
     computeTexCoordsOrtho(
-      mesh->facetIndices, mesh->facets, Float4{1.0f, 1.0f, 0.0f, 0.25f}, Float4{0.0f, 1.0f, 1.0f, 0.25f},
-      mesh->texCoords
+        mesh->facetIndices, mesh->facets, Float4{One<Float>(), One<Float>(), Zero<Float>(), static_cast<Float>(0.25)},
+        Float4{Zero<Float>(), One<Float>(), One<Float>(), static_cast<Float>(0.25)}, mesh->texCoords
     );
 
     return mesh;
@@ -429,10 +429,10 @@ namespace raytracer
     auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
 
     mesh->vertices.reserve(4);
-    mesh->vertices.push_back(Float4{-1.0f, -1.0f, 0.0f, 1.0f});
-    mesh->vertices.push_back(Float4{-1.0f, 1.0f, 0.0f, 1.0f});
-    mesh->vertices.push_back(Float4{1.0f, 1.0f, 0.0f, 1.0f});
-    mesh->vertices.push_back(Float4{1.0f, -1.0f, 0.0f, 1.0f});
+    mesh->vertices.push_back(Float4{NegativeOne<Float>(), NegativeOne<Float>(), Zero<Float>(), One<Float>()});
+    mesh->vertices.push_back(Float4{NegativeOne<Float>(), One<Float>(), Zero<Float>(), One<Float>()});
+    mesh->vertices.push_back(Float4{One<Float>(), One<Float>(), Zero<Float>(), One<Float>()});
+    mesh->vertices.push_back(Float4{One<Float>(), NegativeOne<Float>(), Zero<Float>(), One<Float>()});
 
     mesh->facetIndices.reserve(2);
     mesh->facetIndices.push_back(UInt3{0, 1, 2});
@@ -440,8 +440,8 @@ namespace raytracer
 
     mesh->setupMesh();
     computeTexCoordsOrtho(
-      mesh->facetIndices, mesh->facets, Float4{1.0f, 0.0f, 0.0f, 0.5f}, Float4{0.0f, 1.0f, 0.0f, 0.5f},
-      mesh->texCoords
+        mesh->facetIndices, mesh->facets, Float4{One<Float>(), Zero<Float>(), Zero<Float>(), Half<Float>()},
+        Float4{Zero<Float>(), One<Float>(), Zero<Float>(), Half<Float>()}, mesh->texCoords
     );
 
     return mesh;
@@ -455,16 +455,16 @@ namespace raytracer
     auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
 
     mesh->vertices.reserve(3);
-    mesh->vertices.push_back(Float4{-0.5f, 0.0f, 0.0f, 1.0f});
-    mesh->vertices.push_back(Float4{0.0f, 1.0f, 0.0f, 1.0f});
-    mesh->vertices.push_back(Float4{0.5f, 0.0f, 0.0f, 1.0f});
+    mesh->vertices.push_back(Float4{-Half<Float>(), Zero<Float>(), Zero<Float>(), One<Float>()});
+    mesh->vertices.push_back(Float4{Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>()});
+    mesh->vertices.push_back(Float4{Half<Float>(), Zero<Float>(), Zero<Float>(), One<Float>()});
 
     mesh->facetIndices.push_back(UInt3{0, 1, 2});
 
     mesh->setupMesh();
     computeTexCoordsOrtho(
-      mesh->facetIndices, mesh->facets, Float4{1.0f, 0.0f, 0.0f, 0.5f}, Float4{0.0f, 1.0f, 0.0f, 0.5f},
-      mesh->texCoords
+        mesh->facetIndices, mesh->facets, Float4{One<Float>(), Zero<Float>(), Zero<Float>(), Half<Float>()},
+        Float4{Zero<Float>(), One<Float>(), Zero<Float>(), Half<Float>()}, mesh->texCoords
     );
 
     return mesh;
@@ -674,7 +674,7 @@ namespace raytracer
       const auto& v1 = mesh->vertices[y(indices)];
       const auto& v2 = mesh->vertices[z(indices)];
       const auto normal = cross3(v1 - v0, v2 - v0);
-      if (dot3(normal, (v0 + v1 + v2) / 3.0f - inside) < Zero<Float>())
+      if (dot3(normal, (v0 + v1 + v2) / static_cast<Float>(3) - inside) < Zero<Float>())
       {
         indices = UInt3(x(indices), z(indices), y(indices));
       }
@@ -709,8 +709,8 @@ namespace raytracer
 
     mesh->setupMesh(false);
     computeTexCoordsOrtho(
-      mesh->facetIndices, mesh->facets, Float4{0.5f, 0.0f, 0.0f, 0.5f}, Float4{0.0f, 0.0f, -0.5f, 0.5f},
-      mesh->texCoords
+        mesh->facetIndices, mesh->facets, Float4{Half<Float>(), Zero<Float>(), Zero<Float>(), Half<Float>()},
+        Float4{Zero<Float>(), Zero<Float>(), -Half<Float>(), Half<Float>()}, mesh->texCoords
     );
     return mesh;
   }

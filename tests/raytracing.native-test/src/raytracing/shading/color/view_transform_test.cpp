@@ -10,13 +10,13 @@ namespace raytracer::test
     public:
         TEST_METHOD(srgbEncodeDecodeRoundTrip)
         {
-            const auto linear = Float4{0.5f, 0.1f, 0.9f, 0.0f};
+            const auto linear = Float4{Half<Float>(), static_cast<Float>(0.1), static_cast<Float>(0.9), Zero<Float>()};
             const auto encoded = srgbEncode(linear);
             const auto decoded = srgbDecode(encoded);
 
-            Assert::AreEqual(x(linear), x(decoded), 1e-6f, L"R round-trip", LINE_INFO());
-            Assert::AreEqual(y(linear), y(decoded), 1e-6f, L"G round-trip", LINE_INFO());
-            Assert::AreEqual(z(linear), z(decoded), 1e-6f, L"B round-trip", LINE_INFO());
+            Assert::AreEqual(x(linear), x(decoded), static_cast<Float>(1e-6), L"R round-trip", LINE_INFO());
+            Assert::AreEqual(y(linear), y(decoded), static_cast<Float>(1e-6), L"G round-trip", LINE_INFO());
+            Assert::AreEqual(z(linear), z(decoded), static_cast<Float>(1e-6), L"B round-trip", LINE_INFO());
         }
 
         TEST_METHOD(srgbEncodeBlackIsBlack)
@@ -24,52 +24,62 @@ namespace raytracer::test
             const auto black = Zero<Float4>();
             const auto encoded = srgbEncode(black);
 
-            Assert::AreEqual(0.0f, x(encoded), 1e-7f, L"black stays black", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), x(encoded), static_cast<Float>(1e-7), L"black stays black", LINE_INFO());
         }
 
         TEST_METHOD(srgbEncodeWhiteIsWhite)
         {
-            const auto white = Float4{1.0f, 1.0f, 1.0f, 0.0f};
+            const auto white = zeroW(One<Float4>());
             const auto encoded = srgbEncode(white);
 
-            Assert::AreEqual(1.0f, x(encoded), 1e-5f, L"white stays white", LINE_INFO());
-            Assert::AreEqual(1.0f, y(encoded), 1e-5f, L"white stays white", LINE_INFO());
-            Assert::AreEqual(1.0f, z(encoded), 1e-5f, L"white stays white", LINE_INFO());
+            Assert::AreEqual(One<Float>(), x(encoded), static_cast<Float>(1e-5), L"white stays white", LINE_INFO());
+            Assert::AreEqual(One<Float>(), y(encoded), static_cast<Float>(1e-5), L"white stays white", LINE_INFO());
+            Assert::AreEqual(One<Float>(), z(encoded), static_cast<Float>(1e-5), L"white stays white", LINE_INFO());
         }
 
         TEST_METHOD(srgbEncodedValueHigherThanLinear)
         {
-            const auto linear = Float4{0.5f, 0.5f, 0.5f, 0.0f};
+            const auto linear = zeroW(Half<Float4>());
             const auto encoded = srgbEncode(linear);
 
-            Assert::IsTrue(x(encoded) > 0.5f, L"sRGB encode raises mid-tones", LINE_INFO());
+            Assert::IsTrue(x(encoded) > Half<Float>(), L"sRGB encode raises mid-tones", LINE_INFO());
         }
 
         TEST_METHOD(srgbLinearSegmentBelowThreshold)
         {
-            const auto linear = Float4{0.002f, 0.002f, 0.002f, 0.0f};
+            const auto linear = zeroW(Float4(static_cast<Float>(0.002)));
             const auto encoded = srgbEncode(linear);
 
-            Assert::AreEqual(0.002f * 12.92f, x(encoded), 1e-6f, L"linear segment", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.002 * 12.92), x(encoded), static_cast<Float>(1e-6),
+                L"linear segment", LINE_INFO()
+            );
         }
 
         TEST_METHOD(srgbDecodeLinearSegment)
         {
-            const auto encoded = Float4{0.04f, 0.04f, 0.04f, 0.0f};
+            const auto encoded = zeroW(Float4(static_cast<Float>(0.04)));
             const auto decoded = srgbDecode(encoded);
 
-            Assert::AreEqual(0.04f / 12.92f, x(decoded), 1e-6f, L"decode linear segment", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.04 / 12.92), x(decoded), static_cast<Float>(1e-6), L"decode linear segment",
+                LINE_INFO()
+            );
         }
 
         TEST_METHOD(srgbWComponentPreserved)
         {
-            const auto v = Float4{0.5f, 0.5f, 0.5f, 42.0f};
+            const auto v = Float4{Half<Float>(), Half<Float>(), Half<Float>(), static_cast<Float>(42)};
             const auto encoded = srgbEncode(v);
 
-            Assert::AreEqual(42.0f, w(encoded), 1e-7f, L"W preserved on encode", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(42), w(encoded), static_cast<Float>(1e-7), L"W preserved on encode", LINE_INFO()
+            );
 
             const auto decoded = srgbDecode(encoded);
-            Assert::AreEqual(42.0f, w(decoded), 1e-7f, L"W preserved on decode", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(42), w(decoded), static_cast<Float>(1e-7), L"W preserved on decode", LINE_INFO()
+            );
         }
 
         TEST_METHOD(acesFilmicBlackIsBlack)
@@ -77,24 +87,24 @@ namespace raytracer::test
             const auto black = Zero<Float4>();
             const auto mapped = acesFilmic(black);
 
-            Assert::AreEqual(0.0f, x(mapped), 1e-5f, L"black maps to ~black", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), x(mapped), static_cast<Float>(1e-5), L"black maps to ~black", LINE_INFO());
         }
 
         TEST_METHOD(acesFilmicOutputInUnitRange)
         {
-            const auto bright = Float4{10.0f, 5.0f, 2.0f, 0.0f};
+            const auto bright = Float4{static_cast<Float>(10), static_cast<Float>(5), Two<Float>(), Zero<Float>()};
             const auto mapped = acesFilmic(bright);
 
-            Assert::IsTrue(x(mapped) >= 0.0f && x(mapped) <= 1.0f, L"R in [0,1]", LINE_INFO());
-            Assert::IsTrue(y(mapped) >= 0.0f && y(mapped) <= 1.0f, L"G in [0,1]", LINE_INFO());
-            Assert::IsTrue(z(mapped) >= 0.0f && z(mapped) <= 1.0f, L"B in [0,1]", LINE_INFO());
+            Assert::IsTrue(x(mapped) >= Zero<Float>() && x(mapped) <= One<Float>(), L"R in [0,1]", LINE_INFO());
+            Assert::IsTrue(y(mapped) >= Zero<Float>() && y(mapped) <= One<Float>(), L"G in [0,1]", LINE_INFO());
+            Assert::IsTrue(z(mapped) >= Zero<Float>() && z(mapped) <= One<Float>(), L"B in [0,1]", LINE_INFO());
         }
 
         TEST_METHOD(acesFilmicMonotone)
         {
-            const auto low = Float4{0.1f, 0.1f, 0.1f, 0.0f};
-            const auto mid = Float4{1.0f, 1.0f, 1.0f, 0.0f};
-            const auto high = Float4{5.0f, 5.0f, 5.0f, 0.0f};
+            const auto low = zeroW(Float4(static_cast<Float>(0.1)));
+            const auto mid = zeroW(One<Float4>());
+            const auto high = zeroW(Float4(static_cast<Float>(5)));
 
             const auto mLow = acesFilmic(low);
             const auto mMid = acesFilmic(mid);
@@ -106,16 +116,16 @@ namespace raytracer::test
 
         TEST_METHOD(acesFilmicClampsNegativeInput)
         {
-            const auto negative = Float4{-1.0f, -0.5f, -2.0f, 0.0f};
+            const auto negative = Float4{NegativeOne<Float>(), -Half<Float>(), NegativeTwo<Float>(), Zero<Float>()};
             const auto mapped = acesFilmic(negative);
 
-            Assert::IsTrue(x(mapped) >= 0.0f, L"negative clamped", LINE_INFO());
+            Assert::IsTrue(x(mapped) >= Zero<Float>(), L"negative clamped", LINE_INFO());
         }
 
         TEST_METHOD(agxDarkerInputMapsLower)
         {
-            const auto dark = Float4{0.001f, 0.001f, 0.001f, 0.0f};
-            const auto mid = Float4{0.5f, 0.5f, 0.5f, 0.0f};
+            const auto dark = zeroW(Float4(static_cast<Float>(0.001)));
+            const auto mid = zeroW(Half<Float4>());
             const auto mappedDark = agx(dark);
             const auto mappedMid = agx(mid);
 
@@ -124,19 +134,19 @@ namespace raytracer::test
 
         TEST_METHOD(agxOutputInUnitRange)
         {
-            const auto bright = Float4{10.0f, 5.0f, 2.0f, 0.0f};
+            const auto bright = Float4{static_cast<Float>(10), static_cast<Float>(5), Two<Float>(), Zero<Float>()};
             const auto mapped = agx(bright);
 
-            Assert::IsTrue(x(mapped) >= 0.0f && x(mapped) <= 1.0f, L"R in [0,1]", LINE_INFO());
-            Assert::IsTrue(y(mapped) >= 0.0f && y(mapped) <= 1.0f, L"G in [0,1]", LINE_INFO());
-            Assert::IsTrue(z(mapped) >= 0.0f && z(mapped) <= 1.0f, L"B in [0,1]", LINE_INFO());
+            Assert::IsTrue(x(mapped) >= Zero<Float>() && x(mapped) <= One<Float>(), L"R in [0,1]", LINE_INFO());
+            Assert::IsTrue(y(mapped) >= Zero<Float>() && y(mapped) <= One<Float>(), L"G in [0,1]", LINE_INFO());
+            Assert::IsTrue(z(mapped) >= Zero<Float>() && z(mapped) <= One<Float>(), L"B in [0,1]", LINE_INFO());
         }
 
         TEST_METHOD(agxMonotone)
         {
-            const auto low = Float4{0.1f, 0.1f, 0.1f, 0.0f};
-            const auto mid = Float4{1.0f, 1.0f, 1.0f, 0.0f};
-            const auto high = Float4{5.0f, 5.0f, 5.0f, 0.0f};
+            const auto low = zeroW(Float4(static_cast<Float>(0.1)));
+            const auto mid = zeroW(One<Float4>());
+            const auto high = zeroW(Float4(static_cast<Float>(5)));
 
             const auto mLow = agx(low);
             const auto mMid = agx(mid);
@@ -148,21 +158,26 @@ namespace raytracer::test
 
         TEST_METHOD(agxPreservesKeyGray)
         {
-            const auto keyGray = Float4{0.18f, 0.18f, 0.18f, 0.0f};
+            const auto keyGray = zeroW(Float4(static_cast<Float>(0.18)));
             const auto mapped = agx(keyGray);
 
-            Assert::AreEqual(x(mapped), y(mapped), 1e-4f, L"achromatic input stays achromatic", LINE_INFO());
-            Assert::AreEqual(0.5f, x(mapped), 0.1f, L"key gray maps near perceptual mid-gray", LINE_INFO());
+            Assert::AreEqual(
+                x(mapped), y(mapped), static_cast<Float>(1e-4), L"achromatic input stays achromatic", LINE_INFO()
+            );
+            Assert::AreEqual(
+                Half<Float>(), x(mapped), static_cast<Float>(0.1), L"key gray maps near perceptual mid-gray",
+                LINE_INFO()
+            );
         }
 
         TEST_METHOD(agxWhiteIsNearWhite)
         {
-            const auto white = Float4{1.0f, 1.0f, 1.0f, 0.0f};
+            const auto white = zeroW(One<Float4>());
             const auto mapped = agx(white);
 
-            Assert::IsTrue(x(mapped) > 0.4f, L"white maps above mid", LINE_INFO());
-            Assert::IsTrue(y(mapped) > 0.4f, L"white maps above mid", LINE_INFO());
-            Assert::IsTrue(z(mapped) > 0.4f, L"white maps above mid", LINE_INFO());
+            Assert::IsTrue(x(mapped) > static_cast<Float>(0.4), L"white maps above mid", LINE_INFO());
+            Assert::IsTrue(y(mapped) > static_cast<Float>(0.4), L"white maps above mid", LINE_INFO());
+            Assert::IsTrue(z(mapped) > static_cast<Float>(0.4), L"white maps above mid", LINE_INFO());
         }
     };
 }

@@ -1,5 +1,6 @@
 #include "raytracing/ATrousDenoiser.h"
 #include "../stdafx.h"
+#include "raytracing/common/float_array.h"
 
 #include <limits>
 
@@ -10,23 +11,23 @@ namespace raytracer
         // SVGF's edge-stopping parameters: the power of the normals' cosine (2^7 = 128), the depth difference per the
         // expected one, the luminance difference per the noise's standard deviation; the albedo difference per this
         constexpr int NormalPowerSquarings = 7;
-        constexpr Float DepthSigma = 1.0f;
-        constexpr Float LuminanceSigma = 4.0f;
-        constexpr Float AlbedoSigma = 0.1f;
+        const auto DepthSigma = One<Float>();
+        constexpr auto LuminanceSigma = static_cast<Float>(4);
+        constexpr auto AlbedoSigma = static_cast<Float>(0.1);
 
         // the passes, and the radius of the window of the variance estimate (7 x 7)
         constexpr int Passes = 5;
         constexpr int VarianceRadius = 3;
 
         // the B3-spline kernel of the a-trous wavelet transform, and the 3 x 3 Gaussian that smooths the variance
-        constexpr Float Kernel[5] = {1.0f / 16.0f, 1.0f / 4.0f, 3.0f / 8.0f, 1.0f / 4.0f, 1.0f / 16.0f};
-        constexpr Float Gaussian[3] = {1.0f / 4.0f, 1.0f / 2.0f, 1.0f / 4.0f};
+        constexpr auto Kernel = floatArray({1.0 / 16.0, 1.0 / 4.0, 3.0 / 8.0, 1.0 / 4.0, 1.0 / 16.0});
+        constexpr auto Gaussian = floatArray({1.0 / 4.0, 1.0 / 2.0, 1.0 / 4.0});
 
         // the least expected depth difference, relative to the depth
-        constexpr Float DepthTolerance = 1e-3f;
+        constexpr auto DepthTolerance = static_cast<Float>(1e-3);
 
         // keeps the luminance weight finite where the variance is 0
-        constexpr Float LuminanceEpsilon = 1e-4f;
+        constexpr auto LuminanceEpsilon = static_cast<Float>(1e-4);
 
         template <typename Values>
         void computeLuminance(const Values& colors, std::vector<Float>& luminance)
@@ -104,7 +105,10 @@ namespace raytracer
 
     Float ATrousDenoiser::compressedLuminance(const Float4& rgb) noexcept
     {
-        const auto luminance = max(Zero<Float>(), dot3(rgb, Float4(0.2126f, 0.7152f, 0.0722f, 0.0f)));
+        const Float4 weights(
+            static_cast<Float>(0.2126), static_cast<Float>(0.7152), static_cast<Float>(0.0722), Zero<Float>()
+        );
+        const auto luminance = max(Zero<Float>(), dot3(rgb, weights));
         return luminance / (One<Float>() + luminance);
     }
 
@@ -293,7 +297,8 @@ namespace raytracer
                         if (inside(px + dx, py + dy) && seesSurface(indexOf(px + dx, py + dy)))
                         {
                             const auto weight = Gaussian[dx + 1] * Gaussian[dy + 1];
-                            smoothed += Float4(weight, weight * w(in[indexOf(px + dx, py + dy)]), 0.0f, 0.0f);
+                            smoothed +=
+                                Float4(weight, weight * w(in[indexOf(px + dx, py + dy)]), Zero<Float>(), Zero<Float>());
                         }
                     }
                 }
@@ -326,7 +331,8 @@ namespace raytracer
                     const auto& color = in[taps.indices[tap]];
                     const auto weight = Float4(taps.weights[tap]);
                     sum = multiplyAdd(weight, color, sum);
-                    const auto varianceTerm = Float4(One<Float>(), taps.weights[tap] * w(color), 0.0f, 0.0f);
+                    const auto varianceTerm =
+                        Float4(One<Float>(), taps.weights[tap] * w(color), Zero<Float>(), Zero<Float>());
                     weights = multiplyAdd(weight, varianceTerm, weights);
                 }
                 // p itself weighs 9/64: the weight sum isn't 0

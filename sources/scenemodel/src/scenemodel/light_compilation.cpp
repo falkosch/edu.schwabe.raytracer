@@ -485,7 +485,7 @@ namespace scenemodel
         if (light.type == LightType::Form && !geometry)
         {
             info.position = position(light.position);
-            info.emittance = raytracer::RGBS::black();
+            info.emittance = Zero<raytracer::RGBS>();
             return info;
         }
         const auto emitted =

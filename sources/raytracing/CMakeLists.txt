@@ -133,6 +133,7 @@ set(SOURCES
         src/raytracing/shading/brdf/SpecularAlbedo.cpp
         src/raytracing/shading/brdf/SpecularFresnel.cpp
         src/raytracing/shading/brdf/VisibleNormalSampler.cpp
+        src/raytracing/shading/color/color_matrix.cpp
         src/raytracing/shading/color/primaries.cpp
         src/raytracing/shading/color/view_transform.cpp
         src/raytracing/shading/power_heuristic.cpp
@@ -175,6 +176,7 @@ set(HEADERS
         include/raytracing/RenderProgress.h
         include/raytracing/SubSampleSpread.h
         include/raytracing/common/Bitmap.h
+        include/raytracing/common/float_array.h
         include/raytracing/common/HDRImage.h
         include/raytracing/common/Image.h
         include/raytracing/common/PassIndexMap.h
@@ -289,6 +291,7 @@ set(HEADERS
         include/raytracing/shading/brdf/SpecularAlbedo.h
         include/raytracing/shading/brdf/SpecularFresnel.h
         include/raytracing/shading/brdf/VisibleNormalSampler.h
+        include/raytracing/shading/color/color_matrix.h
         include/raytracing/shading/color/primaries.h
         include/raytracing/shading/color/view_transform.h
         include/raytracing/shading/spectral/blackbody.h

@@ -3,14 +3,14 @@
 
 namespace raytracer
 {
-    const Float RefractionIndices::Caesium = 0.345f;
-    const Float RefractionIndices::Vacuum = 1.0f;
-    const Float RefractionIndices::AirSTP = 1.000292f;
-    const Float RefractionIndices::Aluminium = 1.0972f;
-    const Float RefractionIndices::Tabaxir = 1.15f;
-    const Float RefractionIndices::Water = 1.333f;
-    const Float RefractionIndices::Glass = 1.5f;
-    const Float RefractionIndices::Diamond = 2.42f;
+    const Float RefractionIndices::Caesium = static_cast<Float>(0.345);
+    const Float RefractionIndices::Vacuum = One<Float>();
+    const Float RefractionIndices::AirSTP = static_cast<Float>(1.000292);
+    const Float RefractionIndices::Aluminium = static_cast<Float>(1.0972);
+    const Float RefractionIndices::Tabaxir = static_cast<Float>(1.15);
+    const Float RefractionIndices::Water = static_cast<Float>(1.333);
+    const Float RefractionIndices::Glass = OneHalf<Float>();
+    const Float RefractionIndices::Diamond = static_cast<Float>(2.42);
 
     const Float4 RefractionIndices::refractionEta(const Float indexA, const Float indexB)
     {

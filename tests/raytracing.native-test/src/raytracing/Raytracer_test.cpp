@@ -1,5 +1,6 @@
 #include "raytracing_tests.h"
 
+#include <raytracing/common/float_array.h>
 #include <raytracing/RaytraceConfiguration.h>
 #include <raytracing/RaytraceObserver.h>
 #include <raytracing/Raytracer.h>
@@ -39,10 +40,10 @@ namespace raytracer::test {
     };
 
     // The wall the camera looks at: white and diffuse, facing +z at z = -1
-    static constexpr Float WallZ = -0.999f;
+    static constexpr auto WallZ = static_cast<Float>(-0.999);
 
     // The red or white plate beside the wall's center: at x = 0.3, facing the center with its -x face
-    static constexpr Float PlateX = 0.299f;
+    static constexpr auto PlateX = static_cast<Float>(0.299);
 
     // A thin box of the diffusion and emittance, nothing else (no highlights, reflections or refraction)
     static std::unique_ptr<SceneObject> panel(
@@ -57,7 +58,7 @@ namespace raytracer::test {
       object->setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(diffusion));
       object->setReflectanceShader(std::make_unique<Resources::ConstMaterialShader>(none));
       object->setSpecularShader(std::make_unique<Resources::ConstMaterialShader>(none));
-      object->setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(Float4(1.0f, 1.0f, 1.0f, 0.0f)));
+      object->setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
       object->setEmittanceShader(std::make_unique<Resources::ConstMaterialShader>(emittance));
       object->setTransmittanceShader(std::make_unique<Resources::ConstMaterialShader>(none));
       object->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
@@ -67,17 +68,23 @@ namespace raytracer::test {
     }
 
     static std::unique_ptr<SceneObject> wall() {
-      return panel(Float3(2.0f, 2.0f, 0.001f), Float3(0.0f, 0.0f, -1.0f), Float4(1.0f, 1.0f, 1.0f, 0.0f));
+      return panel(
+          Float3(Two<Float>(), Two<Float>(), static_cast<Float>(0.001)),
+          Float3(Zero<Float>(), Zero<Float>(), NegativeOne<Float>()), zeroW(One<Float4>())
+      );
     }
 
     // A plate perpendicular to the wall, from just in front of it to z = 1
     static std::unique_ptr<SceneObject> plate(const Float4 &diffusion) {
-      return panel(Float3(0.001f, 2.0f, 0.999f), Float3(PlateX + 0.001f, 0.0f, 0.002f), diffusion);
+      return panel(
+          Float3(static_cast<Float>(0.001), Two<Float>(), static_cast<Float>(0.999)),
+          Float3(PlateX + static_cast<Float>(0.001), Zero<Float>(), static_cast<Float>(0.002)), diffusion
+      );
     }
 
     // The emitting square above the wall's center, half size 0.5 at y = 0.5, spanning z = -0.9 to 0.1
     static const Float4 &squareCenter() {
-      static const auto center = Float4(0.0f, 0.5f, -0.4f, 1.0f);
+      static const auto center = Float4(Zero<Float>(), Half<Float>(), static_cast<Float>(-0.4), One<Float>());
       return center;
     }
 
@@ -85,19 +92,21 @@ namespace raytracer::test {
     static std::unique_ptr<LightInfo> squareLight() {
       auto light = std::make_unique<LightInfo>();
       light->position = squareCenter();
-      light->emittance = RGBS(1.0f, 1.0f, 1.0f);
-      light->halfExtents = Float4(0.5f, 0.0f, 0.5f, 0.0f);
+      light->emittance = One<RGBS>();
+      light->halfExtents = Float4(Half<Float>(), Zero<Float>(), Half<Float>(), Zero<Float>());
       light->emittingFaces = LightInfo::faceBit(1, false);
       return light;
     }
 
     // The square as an emissive object of radiance 1
     static std::unique_ptr<SceneObject> squareEmitter() {
-      return panel(Float3(0.5f, 0.0001f, 0.5f), Float3(x(squareCenter()), y(squareCenter()), z(squareCenter())),
-                   Zero<Float4>(), Float4(1.0f, 1.0f, 1.0f, 0.0f));
+      return panel(
+          Float3(Half<Float>(), static_cast<Float>(0.0001), Half<Float>()),
+          Float3(x(squareCenter()), y(squareCenter()), z(squareCenter())), Zero<Float4>(), zeroW(One<Float4>())
+      );
     }
 
-    static void setUpEmpty(Scene &scene, const RGBS &background = RGBS::black(), const RGBS &ambient = RGBS::black()) {
+    static void setUpEmpty(Scene &scene, const RGBS &background = Zero<RGBS>(), const RGBS &ambient = Zero<RGBS>()) {
       scene.setBackgroundShader(std::make_unique<RGBBackgroundShader>(background));
       scene.setAmbientLight(ambient);
     }
@@ -110,11 +119,12 @@ namespace raytracer::test {
       auto object = wall();
       object->setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
       object->setReflectanceShader(
-          std::make_unique<Resources::ConstMaterialShader>(Float4(reflectance, reflectance, reflectance, 0.0f)));
+          std::make_unique<Resources::ConstMaterialShader>(Float4(reflectance, reflectance, reflectance, Zero<Float>()))
+      );
       object->setSpecularShader(
-          std::make_unique<Resources::ConstMaterialShader>(Float4(specular, specular, specular, 0.0f)));
+          std::make_unique<Resources::ConstMaterialShader>(Float4(specular, specular, specular, Zero<Float>())));
       object->setRoughnessShader(
-          std::make_unique<Resources::ConstMaterialShader>(Float4(roughness, roughness, roughness, 0.0f)));
+          std::make_unique<Resources::ConstMaterialShader>(Float4(roughness, roughness, roughness, Zero<Float>())));
       return object;
     }
 
@@ -133,21 +143,21 @@ namespace raytracer::test {
     // Renders the wall's center as above, with the sampling of the parameters
     static Float4 renderWallCenter(Scene &scene, RaytraceParameters parameters, const ASizeT superSampling) {
       scene.buildSceneGraph();
-      constexpr Float FieldOfView = 1.0f;
-      const auto zPlanes = Float2(0.01f, 2.0f);
+      const auto FieldOfView = One<Float>();
+      const auto zPlanes = Float2(static_cast<Float>(0.01), Two<Float>());
       Camera camera{};
-      camera.setProjection(FieldOfView, Float2(2.0f), zPlanes);
-      camera.translate(Float3(0.0f, 0.0f, -3.2f));
+      camera.setProjection(FieldOfView, Two<Float2>(), zPlanes);
+      camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
 
       ImageObserver observer{};
-      parameters.visibilityCutoff = 1.0f / 512.0f;
+      parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
       parameters.maxTraceDepth = std::max(parameters.maxTraceDepth, ASizeT{4});
       parameters.sceneShader = &scene;
       parameters.cullingOrientation = -1;
       parameters.resolution = Size2(1, 1);
       parameters.perspectiveZPlanes = zPlanes;
       parameters.perspectiveFOV = FieldOfView;
-      parameters.samplingFactor = 1.0f;
+      parameters.samplingFactor = One<Float>();
       parameters.superSamplingFactor = superSampling;
       parameters.observer = &observer;
       parameters.camera = &camera;
@@ -165,22 +175,22 @@ namespace raytracer::test {
     static Float4 renderPanelMean(Scene &scene, const ASizeT resolution, const ASizeT superSampling,
                                   const bool denoised, Float &redSpread) {
       scene.buildSceneGraph();
-      constexpr Float FieldOfView = 0.4f;
-      const auto zPlanes = Float2(0.01f, 2.0f);
+      constexpr auto FieldOfView = static_cast<Float>(0.4);
+      const auto zPlanes = Float2(static_cast<Float>(0.01), Two<Float>());
       Camera camera{};
-      camera.setProjection(FieldOfView, Float2(2.0f), zPlanes);
-      camera.translate(Float3(0.0f, 0.0f, -3.2f));
+      camera.setProjection(FieldOfView, Two<Float2>(), zPlanes);
+      camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
 
       ImageObserver observer{};
       RaytraceParameters parameters{};
-      parameters.visibilityCutoff = 1.0f / 512.0f;
+      parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
       parameters.maxTraceDepth = 4;
       parameters.sceneShader = &scene;
       parameters.cullingOrientation = -1;
       parameters.resolution = Size2(resolution, resolution);
       parameters.perspectiveZPlanes = zPlanes;
       parameters.perspectiveFOV = FieldOfView;
-      parameters.samplingFactor = 1.0f;
+      parameters.samplingFactor = One<Float>();
       parameters.superSamplingFactor = superSampling;
       parameters.sphereLightSamples = denoised ? 1 : 0;
       parameters.denoise = denoised;
@@ -242,21 +252,21 @@ namespace raytracer::test {
       scene.getLights().push_back(squareLight());
       scene.buildSceneGraph();
 
-      constexpr Float FieldOfView = 10.0f;
-      const auto zPlanes = Float2(0.01f, 10.0f);
+      constexpr auto FieldOfView = static_cast<Float>(10);
+      const auto zPlanes = Float2(static_cast<Float>(0.01), static_cast<Float>(10));
       Camera camera{};
-      camera.setProjection(FieldOfView, Float2(8.0f), zPlanes);
-      camera.translate(Float3(0.0f, 0.0f, -3.2f));
+      camera.setProjection(FieldOfView, Float2(static_cast<Float>(8)), zPlanes);
+      camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
 
       RunObserver observer{};
       RaytraceParameters parameters{};
-      parameters.visibilityCutoff = 1.0f / 512.0f;
+      parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
       parameters.sceneShader = &scene;
       parameters.cullingOrientation = -1;
       parameters.resolution = Size2(resolution, resolution);
       parameters.perspectiveZPlanes = zPlanes;
       parameters.perspectiveFOV = FieldOfView;
-      parameters.samplingFactor = 1.0f;
+      parameters.samplingFactor = One<Float>();
       parameters.superSamplingFactor = 3;
       parameters.sphereLightSamples = 64;
       parameters.tileSize = 8;
@@ -305,10 +315,15 @@ namespace raytracer::test {
       glowing.getSceneObjects().push_back(squareEmitter());
       const auto byDiffuseRays = renderWallCenter(glowing, 64);
 
-      Assert::IsTrue(rgbSum(byLight) > 0.1f, L"the light reaches the wall", LINE_INFO());
-      Assert::AreEqual(1.0f, rgbSum(byDiffuseRays) / rgbSum(byLight), 0.02f, L"the same irradiance", LINE_INFO());
-      Assert::AreEqual(0.0f, rgbSum(renderWallCenter(glowing, 0)), 1e-6f, L"no light without diffuse rays",
-                       LINE_INFO());
+      Assert::IsTrue(rgbSum(byLight) > static_cast<Float>(0.1), L"the light reaches the wall", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(), rgbSum(byDiffuseRays) / rgbSum(byLight), static_cast<Float>(0.02), L"the same irradiance",
+          LINE_INFO()
+      );
+      Assert::AreEqual(
+          Zero<Float>(), rgbSum(renderWallCenter(glowing, 0)), static_cast<Float>(1e-6),
+          L"no light without diffuse rays", LINE_INFO()
+      );
     }
 
     TEST_METHOD(lightsHighlightIsTheGlossyReflectionOfAnEmitterOfItsRadianceAndShape) {
@@ -331,17 +346,19 @@ namespace raytracer::test {
         return rgbSum(renderWallCenter(scene, parameters, 15));
       };
 
-      const auto highlight = render(glossyWall(0.5f, 0.5f, 0.5f), true);
-      const auto reflection = render(glossyWall(0.5f, 0.5f, 0.5f), false);
-      Assert::IsTrue(highlight > 0.01f, L"a highlight", LINE_INFO());
-      Assert::AreEqual(1.0f, reflection / highlight, 0.03f, L"opaque: the same light", LINE_INFO());
+      const auto highlight = render(glossyWall(Half<Float>(), Half<Float>(), Half<Float>()), true);
+      const auto reflection = render(glossyWall(Half<Float>(), Half<Float>(), Half<Float>()), false);
+      Assert::IsTrue(highlight > static_cast<Float>(0.01), L"a highlight", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(), reflection / highlight, static_cast<Float>(0.03), L"opaque: the same light", LINE_INFO()
+      );
 
       // dark glass, seen from outside: it absorbs what it refracts (an absorption length of a 20th of the wall's
       // thickness), so that the pane shows no second reflection of its back, which the shadow rays don't sample
       const auto glass = [] {
-        auto object = glossyWall(1.0f, 0.0f, 0.5f);
+        auto object = glossyWall(One<Float>(), Zero<Float>(), Half<Float>());
         object->setTransmittanceShader(
-            std::make_unique<Resources::ConstMaterialShader>(Float4(1e-4f, 1e-4f, 1e-4f, 0.0f)));
+            std::make_unique<Resources::ConstMaterialShader>(zeroW(Float4(static_cast<Float>(1e-4)))));
         object->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
             RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Glass)
         ));
@@ -349,8 +366,11 @@ namespace raytracer::test {
       };
       const auto glassHighlight = render(glass(), true);
       const auto glassReflection = render(glass(), false);
-      Assert::IsTrue(glassHighlight > 0.001f, L"a highlight of glass", LINE_INFO());
-      Assert::AreEqual(1.0f, glassReflection / glassHighlight, 0.03f, L"glass: the same light", LINE_INFO());
+      Assert::IsTrue(glassHighlight > static_cast<Float>(0.001), L"a highlight of glass", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(), glassReflection / glassHighlight, static_cast<Float>(0.03), L"glass: the same light",
+          LINE_INFO()
+      );
     }
 
     TEST_METHOD(coatedWhiteSurfaceReflectsAtMostTheLightAroundIt) {
@@ -359,22 +379,22 @@ namespace raytracer::test {
       // where the lobe reflects most (towards grazing angles), and about all of it; a mirror lobe (Whitted) as well
       const auto render = [](const Float tilt, const Float roughness, const bool withWall) {
         Scene scene{};
-        setUpEmpty(scene, RGBS(1.0f, 1.0f, 1.0f), RGBS(1.0f, 1.0f, 1.0f));
+        setUpEmpty(scene, One<RGBS>(), One<RGBS>());
         if (withWall) {
           auto object = std::make_unique<SceneObject>("coated wall");
           object->setForm(std::make_unique<Box>());
-          object->scale(Float3(2.0f, 2.0f, 0.001f));
-          object->rotate(Float3(0.0f, tilt, 0.0f));
-          object->translate(Float3(0.0f, 0.0f, -1.0f));
+          object->scale(Float3(Two<Float>(), Two<Float>(), static_cast<Float>(0.001)));
+          object->rotate(Float3(Zero<Float>(), tilt, Zero<Float>()));
+          object->translate(Float3(Zero<Float>(), Zero<Float>(), NegativeOne<Float>()));
           const auto none = Zero<Float4>();
           object->setDiffusionShader(
-              std::make_unique<Resources::ConstMaterialShader>(Float4(1.0f, 1.0f, 1.0f, 0.0f)));
+              std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
           object->setReflectanceShader(
-              std::make_unique<Resources::ConstMaterialShader>(Float4(1.0f, 1.0f, 1.0f, 0.0f)));
+              std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
           object->setSpecularShader(
-              std::make_unique<Resources::ConstMaterialShader>(Float4(0.04f, 0.04f, 0.04f, 0.0f)));
+              std::make_unique<Resources::ConstMaterialShader>(zeroW(Float4(static_cast<Float>(0.04)))));
           object->setRoughnessShader(
-              std::make_unique<Resources::ConstMaterialShader>(Float4(roughness, roughness, roughness, 0.0f)));
+              std::make_unique<Resources::ConstMaterialShader>(Float4(roughness, roughness, roughness, Zero<Float>())));
           object->setEmittanceShader(std::make_unique<Resources::ConstMaterialShader>(none));
           object->setTransmittanceShader(std::make_unique<Resources::ConstMaterialShader>(none));
           object->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
@@ -382,20 +402,23 @@ namespace raytracer::test {
           ));
           scene.getSceneObjects().push_back(std::move(object));
         } else {
-          scene.getSceneObjects().push_back(panel(Float3(0.1f, 0.1f, 0.1f), Float3(50.0f, 0.0f, 0.0f), Zero<Float4>()));
+          scene.getSceneObjects().push_back(panel(
+              Float3(static_cast<Float>(0.1)), Float3(static_cast<Float>(50), Zero<Float>(), Zero<Float>()),
+              Zero<Float4>()
+          ));
         }
         RaytraceParameters parameters{};
         parameters.glossySamples = 64;
         return rgbSum(renderWallCenter(scene, parameters, 3));
       };
 
-      const auto sky = render(0.0f, 0.0f, false);
-      Assert::IsTrue(sky > 0.5f, L"the sky", LINE_INFO());
-      for (const auto roughness : {0.0f, 0.3f}) {
-        for (const auto tilt : {0.0f, 60.0f, 80.0f}) {
+      const auto sky = render(Zero<Float>(), Zero<Float>(), false);
+      Assert::IsTrue(sky > Half<Float>(), L"the sky", LINE_INFO());
+      for (const auto roughness : floatArray({0.0, 0.3})) {
+        for (const auto tilt : floatArray({0, 60, 80})) {
           const auto albedo = render(tilt, roughness, true) / sky;
-          Assert::IsTrue(albedo < 1.005f, L"at most the sky", LINE_INFO());
-          Assert::IsTrue(albedo > 0.96f, L"about all of it", LINE_INFO());
+          Assert::IsTrue(albedo < static_cast<Float>(1.005), L"at most the sky", LINE_INFO());
+          Assert::IsTrue(albedo > static_cast<Float>(0.96), L"about all of it", LINE_INFO());
         }
       }
     }
@@ -406,23 +429,28 @@ namespace raytracer::test {
       // scattering loses up to half at roughness 1 and grazing angles)
       const auto render = [](const Float tilt, const Float roughness, const bool withWall) {
         Scene scene{};
-        setUpEmpty(scene, RGBS(1.0f, 1.0f, 1.0f));
+        setUpEmpty(scene, One<RGBS>());
         if (withWall) {
-          auto object = glossyWall(1.0f, 1.0f, roughness);
-          object->rotate(Float3(0.0f, tilt, 0.0f));
+          auto object = glossyWall(One<Float>(), One<Float>(), roughness);
+          object->rotate(Float3(Zero<Float>(), tilt, Zero<Float>()));
           scene.getSceneObjects().push_back(std::move(object));
         } else {
-          scene.getSceneObjects().push_back(panel(Float3(0.1f, 0.1f, 0.1f), Float3(50.0f, 0.0f, 0.0f), Zero<Float4>()));
+          scene.getSceneObjects().push_back(panel(
+              Float3(static_cast<Float>(0.1)), Float3(static_cast<Float>(50), Zero<Float>(), Zero<Float>()),
+              Zero<Float4>()
+          ));
         }
         RaytraceParameters parameters{};
         parameters.glossySamples = 256;
         return rgbSum(renderWallCenter(scene, parameters, 3));
       };
 
-      const auto sky = render(0.0f, 0.0f, false);
-      for (const auto roughness : {0.3f, 0.7f, 1.0f}) {
-        for (const auto tilt : {0.0f, 60.0f, 80.0f}) {
-          Assert::AreEqual(1.0f, render(tilt, roughness, true) / sky, 0.02f, L"all of it", LINE_INFO());
+      const auto sky = render(Zero<Float>(), Zero<Float>(), false);
+      for (const auto roughness : floatArray({0.3, 0.7, 1.0})) {
+        for (const auto tilt : floatArray({0, 60, 80})) {
+          Assert::AreEqual(
+              One<Float>(), render(tilt, roughness, true) / sky, static_cast<Float>(0.02), L"all of it", LINE_INFO()
+          );
         }
       }
     }
@@ -433,25 +461,28 @@ namespace raytracer::test {
       // compensated
       const auto render = [](const bool withPane) {
         Scene scene{};
-        setUpEmpty(scene, RGBS(1.0f, 1.0f, 1.0f));
+        setUpEmpty(scene, One<RGBS>());
         if (withPane) {
-          auto pane = glossyWall(1.0f, 0.0f, 0.7f);
-          pane->rotate(Float3(0.0f, 30.0f, 0.0f));
+          auto pane = glossyWall(One<Float>(), Zero<Float>(), static_cast<Float>(0.7));
+          pane->rotate(Float3(Zero<Float>(), static_cast<Float>(30), Zero<Float>()));
           pane->setTransmittanceShader(
-              std::make_unique<Resources::ConstMaterialShader>(Float4(1e6f, 1e6f, 1e6f, 0.0f)));
+              std::make_unique<Resources::ConstMaterialShader>(zeroW(Float4(static_cast<Float>(1e6)))));
           pane->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
               RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Glass)
           ));
           scene.getSceneObjects().push_back(std::move(pane));
         } else {
-          scene.getSceneObjects().push_back(panel(Float3(0.1f, 0.1f, 0.1f), Float3(50.0f, 0.0f, 0.0f), Zero<Float4>()));
+          scene.getSceneObjects().push_back(panel(
+              Float3(static_cast<Float>(0.1)), Float3(static_cast<Float>(50), Zero<Float>(), Zero<Float>()),
+              Zero<Float4>()
+          ));
         }
         RaytraceParameters parameters{};
         parameters.glossySamples = 64;
         parameters.maxTraceDepth = 16;
         return rgbSum(renderWallCenter(scene, parameters, 3));
       };
-      Assert::AreEqual(1.0f, render(true) / render(false), 0.03f, L"the sky", LINE_INFO());
+      Assert::AreEqual(One<Float>(), render(true) / render(false), static_cast<Float>(0.03), L"the sky", LINE_INFO());
     }
 
     TEST_METHOD(transmissionSharesWhatTheLobeLeavesWithTheDiffusion) {
@@ -460,22 +491,28 @@ namespace raytracer::test {
       const auto render = [](const Float diffusion) {
         Scene scene{};
         setUpEmpty(scene);
-        scene.getSceneObjects().push_back(
-            panel(Float3(2.0f, 2.0f, 0.001f), Float3(0.0f, 0.0f, -2.0f), Zero<Float4>(), Float4(1.0f, 1.0f, 1.0f, 0.0f))
-        );
-        auto pane = glossyWall(1.0f, 0.0f, 0.0f);
+        scene.getSceneObjects().push_back(panel(
+            Float3(Two<Float>(), Two<Float>(), static_cast<Float>(0.001)),
+            Float3(Zero<Float>(), Zero<Float>(), NegativeTwo<Float>()), Zero<Float4>(), zeroW(One<Float4>())
+        ));
+        auto pane = glossyWall(One<Float>(), Zero<Float>(), Zero<Float>());
         pane->setDiffusionShader(
-            std::make_unique<Resources::ConstMaterialShader>(Float4(diffusion, diffusion, diffusion, 0.0f)));
-        pane->setTransmittanceShader(std::make_unique<Resources::ConstMaterialShader>(Float4(1e6f, 1e6f, 1e6f, 0.0f)));
+            std::make_unique<Resources::ConstMaterialShader>(Float4(diffusion, diffusion, diffusion, Zero<Float>())));
+        pane->setTransmittanceShader(
+            std::make_unique<Resources::ConstMaterialShader>(zeroW(Float4(static_cast<Float>(1e6))))
+        );
         pane->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
             RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Glass)
         ));
         scene.getSceneObjects().push_back(std::move(pane));
         return rgbSum(renderWallCenter(scene, 0, false, 0));
       };
-      const auto clear = render(0.0f);
-      Assert::IsTrue(clear > 0.5f, L"the wall through the pane", LINE_INFO());
-      Assert::AreEqual(sqr(1.0f - 0.5f), render(0.5f) / clear, 0.005f, L"half at each face", LINE_INFO());
+      const auto clear = render(Zero<Float>());
+      Assert::IsTrue(clear > Half<Float>(), L"the wall through the pane", LINE_INFO());
+      Assert::AreEqual(
+          sqr(One<Float>() - Half<Float>()), render(Half<Float>()) / clear, static_cast<Float>(0.005),
+          L"half at each face", LINE_INFO()
+      );
     }
 
     TEST_METHOD(aFloorDoesNotShadowADirectionalLightAtItsHorizon) {
@@ -487,20 +524,21 @@ namespace raytracer::test {
         setUpEmpty(scene);
         scene.getSceneObjects().push_back(wall());
         if (withFloor) {
-          auto floor = panel(Float3(1.0f, 1.0f, 1.0f), Float3(0.0f, -1.5f, 0.0f), Float4(1.0f, 1.0f, 1.0f, 0.0f));
+          auto floor =
+              panel(One<Float3>(), Float3(Zero<Float>(), -OneHalf<Float>(), Zero<Float>()), zeroW(One<Float4>()));
           floor->setForm(std::make_unique<Plane>());
-          floor->rotate(Float3(-90.0f, 0.0f, 0.0f));
+          floor->rotate(Float3(static_cast<Float>(-90), Zero<Float>(), Zero<Float>()));
           scene.getSceneObjects().push_back(std::move(floor));
         }
         auto light = std::make_unique<LightInfo>();
-        light->emittance = RGBS(1.0f, 1.0f, 1.0f);
-        light->direction = Float4(0.0f, 0.0f, 1.0f, 0.0f);
+        light->emittance = One<RGBS>();
+        light->direction = OneZ<Float4>();
         scene.getLights().push_back(std::move(light));
         return rgbSum(renderWallCenter(scene, 0, false, 0));
       };
       const auto open = render(false);
-      Assert::IsTrue(open > 0.1f, L"the light reaches the wall", LINE_INFO());
-      Assert::AreEqual(open, render(true), 1e-6f, L"also above the floor", LINE_INFO());
+      Assert::IsTrue(open > static_cast<Float>(0.1), L"the light reaches the wall", LINE_INFO());
+      Assert::AreEqual(open, render(true), static_cast<Float>(1e-6), L"also above the floor", LINE_INFO());
     }
 
     TEST_METHOD(glossyRaysSeeTheMaterialOfAnEmittersFacesThatDontEmit) {
@@ -508,14 +546,14 @@ namespace raytracer::test {
       // bottom (a grey housing under the ambient light) is that of the same box as a plain object, not black
       const auto render = [](const bool asLight) {
         Scene scene{};
-        setUpEmpty(scene, RGBS::black(), RGBS(1.0f, 1.0f, 1.0f));
-        scene.getSceneObjects().push_back(glossyWall(1.0f, 1.0f, 0.3f));
+        setUpEmpty(scene, Zero<RGBS>(), One<RGBS>());
+        scene.getSceneObjects().push_back(glossyWall(One<Float>(), One<Float>(), static_cast<Float>(0.3)));
         auto emitter = squareEmitter();
         emitter->setEmittanceShader(std::make_unique<Resources::BoxFacesMaterialShader>(
-            LightInfo::faceBit(1, true), Float4(1.0f, 1.0f, 1.0f, 0.0f), Zero<Float4>()
+            LightInfo::faceBit(1, true), zeroW(One<Float4>()), Zero<Float4>()
         ));
         emitter->setDiffusionShader(std::make_unique<Resources::BoxFacesMaterialShader>(
-            LightInfo::faceBit(1, true), Zero<Float4>(), Float4(0.6f, 0.6f, 0.6f, 0.0f)
+            LightInfo::faceBit(1, true), Zero<Float4>(), zeroW(Float4(static_cast<Float>(0.6)))
         ));
         auto light = squareLight();
         light->emittingFaces = LightInfo::faceBit(1, true);
@@ -530,8 +568,10 @@ namespace raytracer::test {
         return rgbSum(renderWallCenter(scene, parameters, 3));
       };
       const auto plain = render(false);
-      Assert::IsTrue(plain > 0.01f, L"the housing in the reflection", LINE_INFO());
-      Assert::AreEqual(plain, render(true), 1e-4f * plain, L"the same as a light's emitter", LINE_INFO());
+      Assert::IsTrue(plain > static_cast<Float>(0.01), L"the housing in the reflection", LINE_INFO());
+      Assert::AreEqual(
+          plain, render(true), static_cast<Float>(1e-4) * plain, L"the same as a light's emitter", LINE_INFO()
+      );
     }
 
     TEST_METHOD(diffuseRaysSkipTheEmissiveObjectsOfAreaLights) {
@@ -547,21 +587,25 @@ namespace raytracer::test {
 
       const auto withoutDiffuseRays = renderWallCenter(scene, 0);
       const auto withDiffuseRays = renderWallCenter(scene, 64);
-      Assert::IsTrue(rgbSum(withoutDiffuseRays) > 0.1f, L"the light reaches the wall", LINE_INFO());
-      Assert::AreEqual(rgbSum(withoutDiffuseRays), rgbSum(withDiffuseRays), 1e-6f, L"counted once", LINE_INFO());
+      Assert::IsTrue(rgbSum(withoutDiffuseRays) > static_cast<Float>(0.1), L"the light reaches the wall", LINE_INFO());
+      Assert::AreEqual(
+          rgbSum(withoutDiffuseRays), rgbSum(withDiffuseRays), static_cast<Float>(1e-6), L"counted once", LINE_INFO()
+      );
     }
 
     TEST_METHOD(whiteSurfaceUnderAUniformSkyShowsTheSkysRadiance) {
       // the diffuse rays replace the ambient light with what they find, here the background in every direction
       Scene scene{};
-      setUpEmpty(scene, RGBS(0.5f, 0.5f, 0.5f), RGBS(0.2f, 0.2f, 0.2f));
+      setUpEmpty(scene, Half<RGBS>(), static_cast<Float>(0.2) * One<RGBS>());
       scene.getSceneObjects().push_back(wall());
 
       const auto ambient = renderWallCenter(scene, 0);
       const auto sky = renderWallCenter(scene, 16);
-      Assert::IsTrue(rgbSum(ambient) > 0.1f, L"the ambient light without diffuse rays", LINE_INFO());
-      Assert::AreEqual(2.5f, rgbSum(sky) / rgbSum(ambient), 1e-3f, L"the sky instead of the ambient light",
-                       LINE_INFO());
+      Assert::IsTrue(rgbSum(ambient) > static_cast<Float>(0.1), L"the ambient light without diffuse rays", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(2.5), rgbSum(sky) / rgbSum(ambient), static_cast<Float>(1e-3),
+          L"the sky instead of the ambient light", LINE_INFO()
+      );
     }
 
     TEST_METHOD(hitsOfDiffuseRaysKeepTheAmbientLight) {
@@ -569,35 +613,44 @@ namespace raytracer::test {
       // the ambient light times the plate's form factor (the projected solid angle of its face over pi): the plate's
       // white reflects all of it.
       Scene scene{};
-      setUpEmpty(scene, RGBS::black(), RGBS(0.2f, 0.2f, 0.2f));
+      setUpEmpty(scene, Zero<RGBS>(), static_cast<Float>(0.2) * One<RGBS>());
       scene.getSceneObjects().push_back(wall());
-      scene.getSceneObjects().push_back(plate(Float4(1.0f, 1.0f, 1.0f, 0.0f)));
+      scene.getSceneObjects().push_back(plate(zeroW(One<Float4>())));
 
       LightInfo plateFace{};
-      plateFace.position = Float4(PlateX, 0.0f, 0.002f, 1.0f);
-      plateFace.halfExtents = Float4(0.0f, 2.0f, 0.999f, 0.0f);
+      plateFace.position = Float4(PlateX, Zero<Float>(), static_cast<Float>(0.002), One<Float>());
+      plateFace.halfExtents = Float4(Zero<Float>(), Two<Float>(), static_cast<Float>(0.999), Zero<Float>());
       plateFace.emittingFaces = LightInfo::faceBit(0, false);
-      const auto formFactor = BoxLightFaces(plateFace, Float4(0.0f, 0.0f, WallZ, 1.0f), Float4(0.0f, 0.0f, 1.0f, 0.0f))
-                                  .projectedSolidAngle / Pi<Float>();
+      const auto formFactor =
+          BoxLightFaces(plateFace, Float4(Zero<Float>(), Zero<Float>(), WallZ, One<Float>()), OneZ<Float4>())
+              .projectedSolidAngle
+          / Pi<Float>();
 
       const auto ambient = renderWallCenter(scene, 0);
       const auto bounced = renderWallCenter(scene, 64);
-      Assert::IsTrue(formFactor > 0.1f && formFactor < 0.5f, L"the plate fills part of the hemisphere", LINE_INFO());
-      Assert::AreEqual(formFactor, rgbSum(bounced) / rgbSum(ambient), 0.02f * formFactor, L"one bounce",
-                       LINE_INFO());
+      Assert::IsTrue(
+          formFactor > static_cast<Float>(0.1) && formFactor < Half<Float>(), L"the plate fills part of the hemisphere",
+          LINE_INFO()
+      );
+      Assert::AreEqual(
+          formFactor, rgbSum(bounced) / rgbSum(ambient), static_cast<Float>(0.02) * formFactor, L"one bounce",
+          LINE_INFO()
+      );
     }
 
     TEST_METHOD(irradianceRecordsGiveTheOneBounceOfTheirRays) {
       // the wall's center of hitsOfDiffuseRaysKeepTheAmbientLight from irradiance records (each sub-sample's own, at
       // its hit) instead of its diffuse rays: the same irradiance, from other rays
       Scene scene{};
-      setUpEmpty(scene, RGBS::black(), RGBS(0.2f, 0.2f, 0.2f));
+      setUpEmpty(scene, Zero<RGBS>(), static_cast<Float>(0.2) * One<RGBS>());
       scene.getSceneObjects().push_back(wall());
-      scene.getSceneObjects().push_back(plate(Float4(1.0f, 1.0f, 1.0f, 0.0f)));
+      scene.getSceneObjects().push_back(plate(zeroW(One<Float4>())));
 
       const auto traced = renderWallCenter(scene, 64);
       const auto cached = renderWallCenter(scene, 64, true);
-      Assert::AreEqual(1.0f, rgbSum(cached) / rgbSum(traced), 0.02f, L"the same irradiance", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(), rgbSum(cached) / rgbSum(traced), static_cast<Float>(0.02), L"the same irradiance", LINE_INFO()
+      );
       Assert::AreNotEqual(rgbSum(traced), rgbSum(cached), L"from the records' rays", LINE_INFO());
     }
 
@@ -607,17 +660,19 @@ namespace raytracer::test {
       // wavelengths of a single sub-sample, 10 % darker.
       const auto render = [](const ASizeT superSampling) {
         Scene scene{};
-        setUpEmpty(scene, RGBS::black(), RGBS(1.0f, 1.0f, 1.0f));
-        scene.getSceneObjects().push_back(
-            panel(Float3(2.0f, 2.0f, 0.001f), Float3(0.0f, 0.0f, -1.0f), Float4(0.9f, 0.05f, 0.05f, 0.0f))
-        );
+        setUpEmpty(scene, Zero<RGBS>(), One<RGBS>());
+        scene.getSceneObjects().push_back(panel(
+            Float3(Two<Float>(), Two<Float>(), static_cast<Float>(0.001)),
+            Float3(Zero<Float>(), Zero<Float>(), NegativeOne<Float>()),
+            Float4(static_cast<Float>(0.9), static_cast<Float>(0.05), static_cast<Float>(0.05), Zero<Float>())
+        ));
         return renderWallCenter(scene, 0, false, superSampling);
       };
       const auto twoByTwo = render(1);
       const auto threeByThree = render(2);
       const auto fourByFour = render(3);
-      Assert::AreEqual(x(fourByFour), x(twoByTwo), 0.01f * x(fourByFour), L"2 x 2", LINE_INFO());
-      Assert::AreEqual(x(fourByFour), x(threeByThree), 0.01f * x(fourByFour), L"3 x 3", LINE_INFO());
+      Assert::AreEqual(x(fourByFour), x(twoByTwo), static_cast<Float>(0.01) * x(fourByFour), L"2 x 2", LINE_INFO());
+      Assert::AreEqual(x(fourByFour), x(threeByThree), static_cast<Float>(0.01) * x(fourByFour), L"3 x 3", LINE_INFO());
     }
 
     TEST_METHOD(denoisedPreviewPixelsVaryTheirWavelengths) {
@@ -627,19 +682,21 @@ namespace raytracer::test {
       // red wall. Undenoised, every pixel keeps the same 8 (their dither would show).
       const auto render = [](const ASizeT superSampling, const bool denoised, Float &redSpread) {
         Scene scene{};
-        setUpEmpty(scene, RGBS::black(), RGBS(1.0f, 1.0f, 1.0f));
-        scene.getSceneObjects().push_back(
-            panel(Float3(2.0f, 2.0f, 0.001f), Float3(0.0f, 0.0f, -1.0f), Float4(0.9f, 0.05f, 0.05f, 0.0f))
-        );
+        setUpEmpty(scene, Zero<RGBS>(), One<RGBS>());
+        scene.getSceneObjects().push_back(panel(
+            Float3(Two<Float>(), Two<Float>(), static_cast<Float>(0.001)),
+            Float3(Zero<Float>(), Zero<Float>(), NegativeOne<Float>()),
+            Float4(static_cast<Float>(0.9), static_cast<Float>(0.05), static_cast<Float>(0.05), Zero<Float>())
+        ));
         return renderPanelMean(scene, 16, superSampling, denoised, redSpread);
       };
       auto spread = Zero<Float>();
       const auto single = render(0, true, spread);
       const auto fourByFour = render(3, true, spread);
-      Assert::AreEqual(x(fourByFour), x(single), 0.005f * x(fourByFour), L"red", LINE_INFO());
-      Assert::AreEqual(y(fourByFour), y(single), 0.02f * y(fourByFour), L"green", LINE_INFO());
+      Assert::AreEqual(x(fourByFour), x(single), static_cast<Float>(0.005) * x(fourByFour), L"red", LINE_INFO());
+      Assert::AreEqual(y(fourByFour), y(single), static_cast<Float>(0.02) * y(fourByFour), L"green", LINE_INFO());
       render(0, false, spread);
-      Assert::AreEqual(0.0f, spread, L"undenoised: the same wavelengths", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), spread, L"undenoised: the same wavelengths", LINE_INFO());
     }
 
     TEST_METHOD(colourBleedsFromARedPlateOntoTheWhiteWall) {
@@ -649,18 +706,22 @@ namespace raytracer::test {
         Scene scene{};
         setUpEmpty(scene);
         scene.getSceneObjects().push_back(wall());
-        scene.getSceneObjects().push_back(plate(Float4(1.0f, 0.0f, 0.0f, 0.0f)));
+        scene.getSceneObjects().push_back(plate(OneX<Float4>()));
         auto light = std::make_unique<LightInfo>();
-        light->position = Float4(-0.2f, 0.0f, 0.0f, 1.0f);
-        light->emittance = RGBS(1.0f, 1.0f, 1.0f);
+        light->position = Float4(static_cast<Float>(-0.2), Zero<Float>(), Zero<Float>(), One<Float>());
+        light->emittance = One<RGBS>();
         scene.getLights().push_back(std::move(light));
         return renderWallCenter(scene, diffuseSamples);
       };
 
       const auto direct = render(0);
       const auto bled = render(64);
-      Assert::IsTrue(x(bled) / y(bled) > 1.1f * x(direct) / y(direct), L"redder with diffuse rays", LINE_INFO());
-      Assert::AreEqual(y(direct), y(bled), 0.02f * y(direct), L"the red plate adds no green", LINE_INFO());
+      Assert::IsTrue(
+          x(bled) / y(bled) > static_cast<Float>(1.1) * x(direct) / y(direct), L"redder with diffuse rays", LINE_INFO()
+      );
+      Assert::AreEqual(
+          y(direct), y(bled), static_cast<Float>(0.02) * y(direct), L"the red plate adds no green", LINE_INFO()
+      );
     }
 
     TEST_METHOD(aNewerRequestStopsACancellableRender) {
@@ -694,26 +755,29 @@ namespace raytracer::test {
       // height there is 0.37), nothing behind it: an 8 x 8 image of 2 x 2 sub-samples per pixel
       Scene scene{};
       setUpEmpty(scene);
-      auto square = panel(Float3(0.1f, 0.1f, 0.001f), Float3(0.0f, 0.0f, -1.0f), Float4(1.0f, 1.0f, 1.0f, 0.0f));
+      auto square = panel(
+          Float3(static_cast<Float>(0.1), static_cast<Float>(0.1), static_cast<Float>(0.001)),
+          Float3(Zero<Float>(), Zero<Float>(), NegativeOne<Float>()), zeroW(One<Float4>())
+      );
       square->setPassIndex(5);
       scene.getSceneObjects().push_back(std::move(square));
       scene.buildSceneGraph();
 
-      constexpr Float FieldOfView = 10.0f;
-      const auto zPlanes = Float2(0.01f, 10.0f);
+      constexpr auto FieldOfView = static_cast<Float>(10);
+      const auto zPlanes = Float2(static_cast<Float>(0.01), static_cast<Float>(10));
       Camera camera{};
-      camera.setProjection(FieldOfView, Float2(8.0f), zPlanes);
-      camera.translate(Float3(0.0f, 0.0f, -3.2f));
+      camera.setProjection(FieldOfView, Float2(static_cast<Float>(8)), zPlanes);
+      camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
 
       ImageObserver observer{};
       RaytraceParameters parameters{};
-      parameters.visibilityCutoff = 1.0f / 512.0f;
+      parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
       parameters.sceneShader = &scene;
       parameters.cullingOrientation = -1;
       parameters.resolution = Size2(8, 8);
       parameters.perspectiveZPlanes = zPlanes;
       parameters.perspectiveFOV = FieldOfView;
-      parameters.samplingFactor = 1.0f;
+      parameters.samplingFactor = One<Float>();
       parameters.superSamplingFactor = 1;
       parameters.observer = &observer;
       parameters.camera = &camera;

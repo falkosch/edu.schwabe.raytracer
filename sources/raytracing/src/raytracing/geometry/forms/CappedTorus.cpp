@@ -15,7 +15,7 @@ namespace raytracer
         const Float4 SignBit{NegativeZero<Float4>()};
 
         // Added to a divisor, it changes none but 0
-        const Float4 Nudge{1e-12f};
+        const Float4 Nudge{static_cast<Float>(1e-12)};
 
         // The directions across the axis
         const Float4 Across{One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>()};
@@ -30,10 +30,10 @@ namespace raytracer
 
         // How far the parts overlap, so that rounding doesn't leave a gap between them, where they are the same within
         // a square of it
-        const Float8 Overlap{-1e-5f};
+        const Float8 Overlap{static_cast<Float>(-1e-5)};
     }
 
-    CappedTorus::CappedTorus() : CappedTorus(0.25f, 2.3561945f)
+    CappedTorus::CappedTorus() : CappedTorus(static_cast<Float>(0.25), static_cast<Float>(0.75) * Pi<Float>())
     {
     }
 
@@ -56,7 +56,10 @@ namespace raytracer
     {
         const auto width = endCosine <= Zero<Float>() ? One<Float>() : majorRadius() * endSine + tubeRadius;
         const auto end = tubeRadius - majorRadius() * endCosine;
-        return AxisAlignedBoundingBox(Float4(-width, -tubeRadius, -1.f, 1.f), Float4(width, tubeRadius, end, 1.f));
+        return AxisAlignedBoundingBox(
+            Float4(-width, -tubeRadius, NegativeOne<Float>(), One<Float>()),
+            Float4(width, tubeRadius, end, One<Float>())
+        );
     }
 
     Float cappedTorusIntersection(

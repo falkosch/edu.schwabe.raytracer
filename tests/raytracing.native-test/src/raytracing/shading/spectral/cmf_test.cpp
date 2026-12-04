@@ -14,41 +14,41 @@ namespace raytracer::test
         :
         TEST_METHOD(yBarPeakAt555nm)
         {
-            const auto wavelengths = wavelengthsAt(555.0f);
+            const auto wavelengths = wavelengthsAt(static_cast<Float>(555));
             const auto cmf = cmfAt(wavelengths);
-            Assert::AreEqual(1.0f, x1(cmf.yBar), 0.01f, L"yBar peak at 555nm", LINE_INFO());
+            Assert::AreEqual(One<Float>(), x1(cmf.yBar), static_cast<Float>(0.01), L"yBar peak at 555nm", LINE_INFO());
         }
 
         TEST_METHOD(cmfNearZeroAtBoundaries)
         {
-            const auto wavelengths = wavelengthsAt(380.0f);
+            const auto wavelengths = wavelengthsAt(static_cast<Float>(380));
             const auto cmf = cmfAt(wavelengths);
-            Assert::IsTrue(x1(cmf.xBar) < 0.01f, L"xBar near zero at 380nm", LINE_INFO());
-            Assert::IsTrue(x1(cmf.yBar) < 0.001f, L"yBar near zero at 380nm", LINE_INFO());
-            Assert::IsTrue(x1(cmf.zBar) < 0.01f, L"zBar near zero at 380nm", LINE_INFO());
+            Assert::IsTrue(x1(cmf.xBar) < static_cast<Float>(0.01), L"xBar near zero at 380nm", LINE_INFO());
+            Assert::IsTrue(x1(cmf.yBar) < static_cast<Float>(0.001), L"yBar near zero at 380nm", LINE_INFO());
+            Assert::IsTrue(x1(cmf.zBar) < static_cast<Float>(0.01), L"zBar near zero at 380nm", LINE_INFO());
         }
 
         TEST_METHOD(xBarHasTwoPeaks)
         {
-            const auto w1 = wavelengthsAt(440.0f);
+            const auto w1 = wavelengthsAt(static_cast<Float>(440));
             const auto cmf1 = cmfAt(w1);
-            Assert::IsTrue(x1(cmf1.xBar) > 0.3f, L"xBar first peak > 0.3 at 440nm", LINE_INFO());
+            Assert::IsTrue(x1(cmf1.xBar) > static_cast<Float>(0.3), L"xBar first peak > 0.3 at 440nm", LINE_INFO());
 
-            const auto w2 = wavelengthsAt(600.0f);
+            const auto w2 = wavelengthsAt(static_cast<Float>(600));
             const auto cmf2 = cmfAt(w2);
-            Assert::IsTrue(x1(cmf2.xBar) > 1.0f, L"xBar second peak > 1.0 at 600nm", LINE_INFO());
+            Assert::IsTrue(x1(cmf2.xBar) > One<Float>(), L"xBar second peak > 1.0 at 600nm", LINE_INFO());
         }
 
         TEST_METHOD(zBarPeakInBlueRegion)
         {
-            const auto wavelengths = wavelengthsAt(445.0f);
+            const auto wavelengths = wavelengthsAt(static_cast<Float>(445));
             const auto cmf = cmfAt(wavelengths);
-            Assert::IsTrue(x1(cmf.zBar) > 1.7f, L"zBar peak > 1.7 at 445nm", LINE_INFO());
+            Assert::IsTrue(x1(cmf.zBar) > static_cast<Float>(1.7), L"zBar peak > 1.7 at 445nm", LINE_INFO());
         }
 
         TEST_METHOD(allValuesNonNegative)
         {
-            for (Float hero = 380.0f; hero < 780.0f; hero += 50.0f)
+            for (auto hero = static_cast<Float>(380); hero < static_cast<Float>(780); hero += static_cast<Float>(50))
             {
                 const auto w = wavelengthsAt(hero);
                 const auto cmf = cmfAt(w);
@@ -66,19 +66,21 @@ namespace raytracer::test
                 };
                 for (ASizeT i = 0; i < SPECTRAL_SAMPLES; ++i)
                 {
-                    Assert::IsTrue(xvals[i] >= 0.0f, L"xBar non-negative", LINE_INFO());
-                    Assert::IsTrue(yvals[i] >= 0.0f, L"yBar non-negative", LINE_INFO());
-                    Assert::IsTrue(zvals[i] >= 0.0f, L"zBar non-negative", LINE_INFO());
+                    Assert::IsTrue(xvals[i] >= Zero<Float>(), L"xBar non-negative", LINE_INFO());
+                    Assert::IsTrue(yvals[i] >= Zero<Float>(), L"yBar non-negative", LINE_INFO());
+                    Assert::IsTrue(zvals[i] >= Zero<Float>(), L"zBar non-negative", LINE_INFO());
                 }
             }
         }
 
         TEST_METHOD(interpolationBetweenTableEntries)
         {
-            const auto wavelengths = wavelengthsAt(382.5f);
+            const auto wavelengths = wavelengthsAt(static_cast<Float>(382.5));
             const auto cmf = cmfAt(wavelengths);
-            const Float expected = 0.001368f * 0.5f + 0.002236f * 0.5f;
-            Assert::AreEqual(expected, x1(cmf.xBar), 1e-5f, L"interpolation at 382.5nm", LINE_INFO());
+            const auto expected = static_cast<Float>(0.5 * (0.001368 + 0.002236));
+            Assert::AreEqual(
+                expected, x1(cmf.xBar), static_cast<Float>(1e-5), L"interpolation at 382.5nm", LINE_INFO()
+            );
         }
     };
 }

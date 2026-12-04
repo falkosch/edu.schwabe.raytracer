@@ -42,9 +42,9 @@ namespace raytracer::test
             {
                 switch (i % 5)
                 {
-                case 0: values.push_back(-0.f);
+                case 0: values.push_back(NegativeZero<Float>());
                     break;
-                case 1: values.push_back(0.f);
+                case 1: values.push_back(Zero<Float>());
                     break;
                 case 2: values.push_back(values[values.size() / 2]);
                     break;
@@ -58,17 +58,21 @@ namespace raytracer::test
         TEST_METHOD(sortsFewValues)
         {
             assertSorts({});
-            assertSorts({1.f});
-            assertSorts({1.f, -1.f, 0.f, -0.f, 1.f, -2.f, 1e-30f, -1e-30f, 1e30f, -1e30f});
-            assertSorts(valuesWithTies(ASizeT{200}, 10.f));
+            assertSorts({One<Float>()});
+            assertSorts(
+                {One<Float>(), NegativeOne<Float>(), Zero<Float>(), NegativeZero<Float>(), One<Float>(),
+                 NegativeTwo<Float>(), static_cast<Float>(1e-30), static_cast<Float>(-1e-30), static_cast<Float>(1e30),
+                 static_cast<Float>(-1e30)}
+            );
+            assertSorts(valuesWithTies(ASizeT{200}, static_cast<Float>(10)));
         }
 
         TEST_METHOD(sortsManyValues)
         {
-            assertSorts(valuesWithTies(ASizeT{10000}, 1e-3f));
-            assertSorts(valuesWithTies(ASizeT{10000}, 1e6f));
+            assertSorts(valuesWithTies(ASizeT{10000}, static_cast<Float>(1e-3)));
+            assertSorts(valuesWithTies(ASizeT{10000}, static_cast<Float>(1e6)));
             // passes whose digit all values share
-            assertSorts(std::vector<Float>(ASizeT{2000}, 1.5f));
+            assertSorts(std::vector<Float>(ASizeT{2000}, OneHalf<Float>()));
         }
     };
 }

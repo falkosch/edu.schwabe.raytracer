@@ -6,9 +6,9 @@ namespace raytracer::spectral
 {
     using namespace vectorization;
 
-    inline constexpr Float LAMBDA_MIN = 380.0f;
-    inline constexpr Float LAMBDA_MAX = 780.0f;
-    inline constexpr Float LAMBDA_RANGE = 400.0f;
+    inline constexpr auto LAMBDA_MIN = static_cast<Float>(380);
+    inline constexpr auto LAMBDA_MAX = static_cast<Float>(780);
+    inline constexpr auto LAMBDA_RANGE = static_cast<Float>(400);
     inline constexpr ASizeT SPECTRAL_SAMPLES = 8;
     inline constexpr Float DELTA_LAMBDA = LAMBDA_RANGE / static_cast<Float>(SPECTRAL_SAMPLES);
 

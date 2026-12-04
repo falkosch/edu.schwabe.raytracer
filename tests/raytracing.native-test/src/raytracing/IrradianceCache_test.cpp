@@ -9,7 +9,7 @@
 
 namespace raytracer::test {
   TEST_CLASS(IrradianceCacheTest) {
-    static constexpr Float Accuracy = 0.2f;
+    static constexpr auto Accuracy = static_cast<Float>(0.2);
 
     // Two spectral contexts for the cache's records
     struct Contexts {
@@ -17,8 +17,12 @@ namespace raytracer::test {
       std::vector<SpectralContext, AlignedAllocator<SpectralContext>> contexts;
 
       Contexts() {
-        contexts.push_back(scene.createSpectralContext(spectral::LAMBDA_MIN + 0.25f * spectral::LAMBDA_RANGE));
-        contexts.push_back(scene.createSpectralContext(spectral::LAMBDA_MIN + 0.75f * spectral::LAMBDA_RANGE));
+        contexts.push_back(
+            scene.createSpectralContext(spectral::LAMBDA_MIN + static_cast<Float>(0.25) * spectral::LAMBDA_RANGE)
+        );
+        contexts.push_back(
+            scene.createSpectralContext(spectral::LAMBDA_MIN + static_cast<Float>(0.75) * spectral::LAMBDA_RANGE)
+        );
       }
     };
 
@@ -26,24 +30,24 @@ namespace raytracer::test {
     static IrradianceRecord floorRecord(const Float4 &position, const Float irradiance) {
       auto record = IrradianceRecord();
       record.position = position;
-      record.normal = Float4(0.0f, 1.0f, 0.0f, 0.0f);
+      record.normal = OneY<Float4>();
       record.irradiance = spectral::Spectrum{spectral::SpectralVector(irradiance)};
-      record.radius = 1.0f;
+      record.radius = One<Float>();
       return record;
     }
 
     static const Float4 &up() {
-      static const auto normal = Float4(0.0f, 1.0f, 0.0f, 0.0f);
+      static const auto normal = OneY<Float4>();
       return normal;
     }
 
     // The irradiance interpolated in context 0 (averaged over the wavelengths), -1 where no record is valid
     static Float irradianceAt(const IrradianceCache &cache, const Float4 &position, const Float4 &normal) {
       auto irradiance = spectral::Spectrum::zero();
-      if (!(cache.interpolate(0, position, normal, irradiance) > 0.0f)) {
-        return -1.0f;
+      if (!(cache.interpolate(0, position, normal, irradiance) > Zero<Float>())) {
+        return NegativeOne<Float>();
       }
-      return horizontalSum(irradiance.data) / 8.0f;
+      return horizontalSum(irradiance.data) / static_cast<Float>(8);
     }
 
     // A cache of the two contexts with the records in context 0, one level
@@ -56,57 +60,93 @@ namespace raytracer::test {
   public:
     TEST_METHOD(aRecordGivesItsIrradianceAtItsPoint) {
       const auto contexts = Contexts();
-      const auto cache = cacheOf(contexts, {floorRecord(Float4(0.0f, 0.0f, 0.0f, 1.0f), 3.0f)});
-      Assert::AreEqual(3.0f, irradianceAt(cache, Float4(0.0f, 0.0f, 0.0f, 1.0f), up()), 1e-6f, L"at", LINE_INFO());
-      Assert::AreEqual(3.0f, irradianceAt(cache, Float4(0.1f, 0.0f, 0.05f, 1.0f), up()), 1e-6f, L"near", LINE_INFO());
+      const auto cache = cacheOf(contexts, {floorRecord(OneW<Float4>(), static_cast<Float>(3))});
+      Assert::AreEqual(
+          static_cast<Float>(3), irradianceAt(cache, OneW<Float4>(), up()), static_cast<Float>(1e-6), L"at", LINE_INFO()
+      );
+      Assert::AreEqual(
+          static_cast<Float>(3),
+          irradianceAt(
+              cache, Float4(static_cast<Float>(0.1), Zero<Float>(), static_cast<Float>(0.05), One<Float>()), up()
+          ),
+          static_cast<Float>(1e-6), L"near", LINE_INFO()
+      );
     }
 
     TEST_METHOD(aRecordIsValidWithinItsAccuracy) {
       const auto contexts = Contexts();
-      const auto cache = cacheOf(contexts, {floorRecord(Float4(0.0f, 0.0f, 0.0f, 1.0f), 3.0f)});
+      const auto cache = cacheOf(contexts, {floorRecord(OneW<Float4>(), static_cast<Float>(3))});
       // |x - x_i| / R below a = 0.2 along the floor, not beyond
-      Assert::AreEqual(3.0f, irradianceAt(cache, Float4(0.19f, 0.0f, 0.0f, 1.0f), up()), 1e-6f, L"in", LINE_INFO());
-      Assert::AreEqual(-1.0f, irradianceAt(cache, Float4(0.21f, 0.0f, 0.0f, 1.0f), up()), L"out", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(3),
+          irradianceAt(cache, Float4(static_cast<Float>(0.19), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          static_cast<Float>(1e-6), L"in", LINE_INFO()
+      );
+      Assert::AreEqual(
+          NegativeOne<Float>(),
+          irradianceAt(cache, Float4(static_cast<Float>(0.21), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          L"out", LINE_INFO()
+      );
       // 0.5 sqrt(1 - cos) below a: tilted by 30 degrees (0.183) valid, by 40 degrees (0.242) not, by 20 degrees
       // (0.123) with the distance (0.1) not
       const auto tilted = [](const Float degrees) {
-        const auto angle = degrees * Pi<Float>() / 180.0f;
-        return Float4(std::sin(angle), std::cos(angle), 0.0f, 0.0f);
+        const auto angle = degrees * Pi<Float>() / static_cast<Float>(180);
+        return Float4(std::sin(angle), std::cos(angle), Zero<Float>(), Zero<Float>());
       };
-      Assert::AreEqual(3.0f, irradianceAt(cache, Float4(0.0f, 0.0f, 0.0f, 1.0f), tilted(30.0f)), 1e-6f,
-                       L"tilted", LINE_INFO());
-      Assert::AreEqual(-1.0f, irradianceAt(cache, Float4(0.0f, 0.0f, 0.0f, 1.0f), tilted(40.0f)),
+      Assert::AreEqual(
+          static_cast<Float>(3), irradianceAt(cache, OneW<Float4>(), tilted(static_cast<Float>(30))),
+          static_cast<Float>(1e-6), L"tilted", LINE_INFO()
+      );
+      Assert::AreEqual(NegativeOne<Float>(), irradianceAt(cache, OneW<Float4>(), tilted(static_cast<Float>(40))),
                        L"tilted too far", LINE_INFO());
-      Assert::AreEqual(-1.0f, irradianceAt(cache, Float4(0.1f, 0.0f, 0.0f, 1.0f), tilted(20.0f)),
-                       L"tilted and off", LINE_INFO());
+      Assert::AreEqual(
+          NegativeOne<Float>(),
+          irradianceAt(
+              cache, Float4(static_cast<Float>(0.1), Zero<Float>(), Zero<Float>(), One<Float>()),
+              tilted(static_cast<Float>(20))
+          ),
+          L"tilted and off", LINE_INFO()
+      );
     }
 
     TEST_METHOD(aRecordInFrontOfThePointDoesntApply) {
       // the point lies 0.1 below the record's floor: the record is in front of it
       const auto contexts = Contexts();
-      const auto cache = cacheOf(contexts, {floorRecord(Float4(0.0f, 0.0f, 0.0f, 1.0f), 3.0f)});
-      Assert::AreEqual(-1.0f, irradianceAt(cache, Float4(0.0f, -0.1f, 0.0f, 1.0f), up()), L"below", LINE_INFO());
-      Assert::AreEqual(3.0f, irradianceAt(cache, Float4(0.0f, 0.1f, 0.0f, 1.0f), up()), 1e-6f, L"above",
-                       LINE_INFO());
+      const auto cache = cacheOf(contexts, {floorRecord(OneW<Float4>(), static_cast<Float>(3))});
+      Assert::AreEqual(
+          NegativeOne<Float>(),
+          irradianceAt(cache, Float4(Zero<Float>(), static_cast<Float>(-0.1), Zero<Float>(), One<Float>()), up()),
+          L"below", LINE_INFO()
+      );
+      Assert::AreEqual(
+          static_cast<Float>(3),
+          irradianceAt(cache, Float4(Zero<Float>(), static_cast<Float>(0.1), Zero<Float>(), One<Float>()), up()),
+          static_cast<Float>(1e-6), L"above", LINE_INFO()
+      );
     }
 
     TEST_METHOD(theNearerRecordWeighsMore) {
       const auto contexts = Contexts();
       const auto cache = cacheOf(
           contexts,
-          {floorRecord(Float4(0.0f, 0.0f, 0.0f, 1.0f), 1.0f), floorRecord(Float4(0.2f, 0.0f, 0.0f, 1.0f), 3.0f)}
+          {floorRecord(OneW<Float4>(), One<Float>()),
+           floorRecord(
+               Float4(static_cast<Float>(0.2), Zero<Float>(), Zero<Float>(), One<Float>()), static_cast<Float>(3)
+           )}
       );
-      const auto middle = irradianceAt(cache, Float4(0.1f, 0.0f, 0.0f, 1.0f), up());
-      const auto nearFirst = irradianceAt(cache, Float4(0.05f, 0.0f, 0.0f, 1.0f), up());
-      Assert::AreEqual(2.0f, middle, 1e-5f, L"middle", LINE_INFO());
-      Assert::IsTrue(nearFirst > 1.0f && nearFirst < middle, L"nearer the first", LINE_INFO());
+      const auto middle =
+          irradianceAt(cache, Float4(static_cast<Float>(0.1), Zero<Float>(), Zero<Float>(), One<Float>()), up());
+      const auto nearFirst =
+          irradianceAt(cache, Float4(static_cast<Float>(0.05), Zero<Float>(), Zero<Float>(), One<Float>()), up());
+      Assert::AreEqual(Two<Float>(), middle, static_cast<Float>(1e-5), L"middle", LINE_INFO());
+      Assert::IsTrue(nearFirst > One<Float>() && nearFirst < middle, L"nearer the first", LINE_INFO());
     }
 
     TEST_METHOD(eachContextHasItsOwnRecords) {
       const auto contexts = Contexts();
-      const auto cache = cacheOf(contexts, {floorRecord(Float4(0.0f, 0.0f, 0.0f, 1.0f), 3.0f)});
+      const auto cache = cacheOf(contexts, {floorRecord(OneW<Float4>(), static_cast<Float>(3))});
       auto irradiance = spectral::Spectrum::zero();
-      Assert::AreEqual(0.0f, cache.interpolate(1, Float4(0.0f, 0.0f, 0.0f, 1.0f), up(), irradiance), L"context 1",
+      Assert::AreEqual(Zero<Float>(), cache.interpolate(1, OneW<Float4>(), up(), irradiance), L"context 1",
                        LINE_INFO());
       Assert::AreEqual(One<ASizeT>(), cache.contextIndex(&contexts.contexts[1]), L"index", LINE_INFO());
       const auto other = contexts.scene.createSpectralContext(spectral::LAMBDA_MIN);
@@ -118,12 +158,23 @@ namespace raytracer::test {
       // a later level's record next to an earlier level's: both found where both are valid
       const auto contexts = Contexts();
       auto cache = IrradianceCache(contexts.contexts.data(), 2, 1, Accuracy);
-      cache.addLevel({{floorRecord(Float4(0.0f, 0.0f, 0.0f, 1.0f), 1.0f)}, {}});
-      cache.addLevel({{floorRecord(Float4(0.1f, 0.0f, 0.0f, 1.0f), 5.0f)}, {}});
-      Assert::AreEqual(3.0f, irradianceAt(cache, Float4(0.05f, 0.0f, 0.0f, 1.0f), up()), 1e-5f, L"both",
-                       LINE_INFO());
-      Assert::AreEqual(1.0f, irradianceAt(cache, Float4(-0.15f, 0.0f, 0.0f, 1.0f), up()), 1e-6f, L"the first only",
-                       LINE_INFO());
+      cache.addLevel({{floorRecord(OneW<Float4>(), One<Float>())}, {}});
+      cache.addLevel(
+          {{floorRecord(
+               Float4(static_cast<Float>(0.1), Zero<Float>(), Zero<Float>(), One<Float>()), static_cast<Float>(5)
+           )},
+           {}}
+      );
+      Assert::AreEqual(
+          static_cast<Float>(3),
+          irradianceAt(cache, Float4(static_cast<Float>(0.05), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          static_cast<Float>(1e-5), L"both", LINE_INFO()
+      );
+      Assert::AreEqual(
+          One<Float>(),
+          irradianceAt(cache, Float4(static_cast<Float>(-0.15), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          static_cast<Float>(1e-6), L"the first only", LINE_INFO()
+      );
     }
 
     TEST_METHOD(aCellsRecordsBeyondEightLanesCount) {
@@ -132,7 +183,10 @@ namespace raytracer::test {
       const auto contexts = Contexts();
       auto records = std::vector<IrradianceRecord>();
       for (auto i = 0; i < 19; ++i) {
-        records.push_back(floorRecord(Float4(0.01f * static_cast<Float>(i), 0.0f, 0.0f, 1.0f), static_cast<Float>(i)));
+        records.push_back(floorRecord(
+            Float4(static_cast<Float>(0.01) * static_cast<Float>(i), Zero<Float>(), Zero<Float>(), One<Float>()),
+            static_cast<Float>(i)
+        ));
       }
       const auto cache = cacheOf(contexts, records);
       auto weighed = 0.0;
@@ -144,12 +198,18 @@ namespace raytracer::test {
         weights += weight;
       }
       auto irradiance = spectral::Spectrum::zero();
-      const auto coverage = cache.interpolate(0, Float4(0.12f, 0.0f, 0.0f, 1.0f), up(), irradiance);
+      const auto coverage = cache.interpolate(
+          0, Float4(static_cast<Float>(0.12), Zero<Float>(), Zero<Float>(), One<Float>()), up(), irradiance
+      );
       Assert::AreEqual(weights * static_cast<double>(Accuracy), static_cast<double>(coverage), 1e-2, L"coverage",
                        LINE_INFO());
       Assert::AreEqual(weighed / weights, static_cast<double>(x1(irradiance.data)), 1e-3, L"mean", LINE_INFO());
       // the last block's lanes without a record add nothing far from the records
-      Assert::AreEqual(-1.0f, irradianceAt(cache, Float4(5.0f, 0.0f, 0.0f, 1.0f), up()), L"far away", LINE_INFO());
+      Assert::AreEqual(
+          NegativeOne<Float>(),
+          irradianceAt(cache, Float4(static_cast<Float>(5), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          L"far away", LINE_INFO()
+      );
     }
 
     TEST_METHOD(neighboursClampTheRadius) {
@@ -157,19 +217,32 @@ namespace raytracer::test {
       // neighbour's radius plus their distance: R 0.6, valid up to 0.12
       const auto contexts = Contexts();
       auto cache = IrradianceCache(contexts.contexts.data(), 2, 1, Accuracy);
-      auto large = floorRecord(Float4(0.0f, 0.0f, 0.0f, 1.0f), 1.0f);
-      large.radius = 10.0f;
-      auto small = floorRecord(Float4(0.5f, 0.0f, 0.0f, 1.0f), 5.0f);
-      small.radius = 0.1f;
+      auto large = floorRecord(OneW<Float4>(), One<Float>());
+      large.radius = static_cast<Float>(10);
+      auto small =
+          floorRecord(Float4(Half<Float>(), Zero<Float>(), Zero<Float>(), One<Float>()), static_cast<Float>(5));
+      small.radius = static_cast<Float>(0.1);
       cache.addLevel({{large}, {}});
-      Assert::AreEqual(1.0f, irradianceAt(cache, Float4(-0.5f, 0.0f, 0.0f, 1.0f), up()), 1e-6f, L"alone",
-                       LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(), irradianceAt(cache, Float4(-Half<Float>(), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          static_cast<Float>(1e-6), L"alone", LINE_INFO()
+      );
       cache.addLevel({{small}, {}});
-      Assert::AreEqual(1.0f, irradianceAt(cache, Float4(-0.11f, 0.0f, 0.0f, 1.0f), up()), 1e-6f, L"within",
-                       LINE_INFO());
-      Assert::AreEqual(-1.0f, irradianceAt(cache, Float4(-0.13f, 0.0f, 0.0f, 1.0f), up()), L"beyond", LINE_INFO());
-      Assert::AreEqual(5.0f, irradianceAt(cache, Float4(0.51f, 0.0f, 0.0f, 1.0f), up()), 1e-6f, L"the small one",
-                       LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(),
+          irradianceAt(cache, Float4(static_cast<Float>(-0.11), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          static_cast<Float>(1e-6), L"within", LINE_INFO()
+      );
+      Assert::AreEqual(
+          NegativeOne<Float>(),
+          irradianceAt(cache, Float4(static_cast<Float>(-0.13), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          L"beyond", LINE_INFO()
+      );
+      Assert::AreEqual(
+          static_cast<Float>(5),
+          irradianceAt(cache, Float4(static_cast<Float>(0.51), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          static_cast<Float>(1e-6), L"the small one", LINE_INFO()
+      );
     }
 
     TEST_METHOD(theCapBoundsOnlyItsOwnRecord) {
@@ -177,31 +250,51 @@ namespace raytracer::test {
       // 0.02 only, and the first keeps its validity up to 2 (clamped by the cap, it would reach only 0.12)
       const auto contexts = Contexts();
       auto cache = IrradianceCache(contexts.contexts.data(), 2, 1, Accuracy);
-      auto large = floorRecord(Float4(0.0f, 0.0f, 0.0f, 1.0f), 1.0f);
-      large.radius = 10.0f;
-      auto capped = floorRecord(Float4(0.5f, 0.0f, 0.0f, 1.0f), 5.0f);
-      capped.radius = 10.0f;
-      capped.maxRadius = 0.1f;
+      auto large = floorRecord(OneW<Float4>(), One<Float>());
+      large.radius = static_cast<Float>(10);
+      auto capped =
+          floorRecord(Float4(Half<Float>(), Zero<Float>(), Zero<Float>(), One<Float>()), static_cast<Float>(5));
+      capped.radius = static_cast<Float>(10);
+      capped.maxRadius = static_cast<Float>(0.1);
       cache.addLevel({{large}, {}});
       cache.addLevel({{capped}, {}});
-      Assert::AreEqual(0.1f, capped.validRadius(), L"valid radius", LINE_INFO());
-      Assert::AreEqual(1.0f, irradianceAt(cache, Float4(-1.0f, 0.0f, 0.0f, 1.0f), up()), 1e-6f, L"the first",
-                       LINE_INFO());
-      Assert::AreEqual(1.0f, irradianceAt(cache, Float4(0.53f, 0.0f, 0.0f, 1.0f), up()), 1e-6f,
-                       L"beyond the capped one", LINE_INFO());
-      Assert::IsTrue(irradianceAt(cache, Float4(0.505f, 0.0f, 0.0f, 1.0f), up()) > 1.5f, L"near the capped one",
-                     LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.1), capped.validRadius(), L"valid radius", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(),
+          irradianceAt(cache, Float4(NegativeOne<Float>(), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          static_cast<Float>(1e-6), L"the first", LINE_INFO()
+      );
+      Assert::AreEqual(
+          One<Float>(),
+          irradianceAt(cache, Float4(static_cast<Float>(0.53), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          static_cast<Float>(1e-6), L"beyond the capped one", LINE_INFO()
+      );
+      Assert::IsTrue(
+          irradianceAt(cache, Float4(static_cast<Float>(0.505), Zero<Float>(), Zero<Float>(), One<Float>()), up())
+              > OneHalf<Float>(),
+          L"near the capped one", LINE_INFO()
+      );
     }
 
     TEST_METHOD(coverageIsTheWeightSumTimesTheAccuracy) {
       // one record at half its validity radius covers fully, nearer more, farther less
       const auto contexts = Contexts();
-      const auto cache = cacheOf(contexts, {floorRecord(Float4(0.0f, 0.0f, 0.0f, 1.0f), 3.0f)});
+      const auto cache = cacheOf(contexts, {floorRecord(OneW<Float4>(), static_cast<Float>(3))});
       auto irradiance = spectral::Spectrum::zero();
-      Assert::AreEqual(1.0f, cache.interpolate(0, Float4(0.1f, 0.0f, 0.0f, 1.0f), up(), irradiance), 1e-5f,
-                       L"half", LINE_INFO());
-      Assert::AreEqual(1.0f / 3.0f, cache.interpolate(0, Float4(0.15f, 0.0f, 0.0f, 1.0f), up(), irradiance), 1e-5f,
-                       L"three quarters", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(),
+          cache.interpolate(
+              0, Float4(static_cast<Float>(0.1), Zero<Float>(), Zero<Float>(), One<Float>()), up(), irradiance
+          ),
+          static_cast<Float>(1e-5), L"half", LINE_INFO()
+      );
+      Assert::AreEqual(
+          static_cast<Float>(1.0 / 3.0),
+          cache.interpolate(
+              0, Float4(static_cast<Float>(0.15), Zero<Float>(), Zero<Float>(), One<Float>()), up(), irradiance
+          ),
+          static_cast<Float>(1e-5), L"three quarters", LINE_INFO()
+      );
     }
 
     TEST_METHOD(aSetsContextsReadEachOthersRecordsAtTheirWavelengths) {
@@ -209,26 +302,40 @@ namespace raytracer::test {
       // wavelengths, one of the second with 2 everywhere
       const auto scene = Scene();
       auto contexts = std::vector<SpectralContext, AlignedAllocator<SpectralContext>>();
-      contexts.push_back(scene.createSpectralContext(spectral::LAMBDA_MIN + 0.25f * spectral::DELTA_LAMBDA));
-      contexts.push_back(scene.createSpectralContext(spectral::LAMBDA_MIN + 0.75f * spectral::DELTA_LAMBDA));
+      contexts.push_back(
+          scene.createSpectralContext(spectral::LAMBDA_MIN + static_cast<Float>(0.25) * spectral::DELTA_LAMBDA)
+      );
+      contexts.push_back(
+          scene.createSpectralContext(spectral::LAMBDA_MIN + static_cast<Float>(0.75) * spectral::DELTA_LAMBDA)
+      );
       auto cache = IrradianceCache(contexts.data(), 2, 2, Accuracy);
       Assert::AreEqual(One<ASizeT>(), cache.getSetCount(), L"sets", LINE_INFO());
-      auto ramp = floorRecord(Float4(0.0f, 0.0f, 0.0f, 1.0f), 0.0f);
-      ramp.irradiance = spectral::Spectrum{Float8(0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f)};
-      auto flat = floorRecord(Float4(0.3f, 0.0f, 0.0f, 1.0f), 2.0f);
+      auto ramp = floorRecord(OneW<Float4>(), Zero<Float>());
+      ramp.irradiance = spectral::Spectrum{Float8(
+          Zero<Float>(), One<Float>(), Two<Float>(), static_cast<Float>(3), static_cast<Float>(4),
+          static_cast<Float>(5), static_cast<Float>(6), static_cast<Float>(7)
+      )};
+      auto flat =
+          floorRecord(Float4(static_cast<Float>(0.3), Zero<Float>(), Zero<Float>(), One<Float>()), Two<Float>());
       flat.context = 1;
       cache.addLevel({{ramp, flat}});
 
       auto irradiance = spectral::Spectrum::zero();
-      cache.interpolate(0, Float4(0.0f, 0.0f, 0.0f, 1.0f), up(), irradiance);
-      Assert::AreEqual(1.0f, x2(irradiance.data), 1e-5f, L"its own context", LINE_INFO());
-      cache.interpolate(1, Float4(0.0f, 0.0f, 0.0f, 1.0f), up(), irradiance);
-      Assert::AreEqual(1.5f, x2(irradiance.data), 1e-5f, L"half a step up", LINE_INFO());
-      Assert::AreEqual(7.0f, x8(irradiance.data), 1e-5f, L"the last lane holds", LINE_INFO());
+      cache.interpolate(0, OneW<Float4>(), up(), irradiance);
+      Assert::AreEqual(One<Float>(), x2(irradiance.data), static_cast<Float>(1e-5), L"its own context", LINE_INFO());
+      cache.interpolate(1, OneW<Float4>(), up(), irradiance);
+      Assert::AreEqual(OneHalf<Float>(), x2(irradiance.data), static_cast<Float>(1e-5), L"half a step up", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(7), x8(irradiance.data), static_cast<Float>(1e-5), L"the last lane holds", LINE_INFO()
+      );
       // halfway between them, equally weighted
-      cache.interpolate(0, Float4(0.15f, 0.0f, 0.0f, 1.0f), up(), irradiance);
-      Assert::AreEqual(1.0f, x1(irradiance.data), 1e-5f, L"mixed", LINE_INFO());
-      Assert::AreEqual(4.5f, x8(irradiance.data), 1e-5f, L"mixed, last lane", LINE_INFO());
+      cache.interpolate(
+          0, Float4(static_cast<Float>(0.15), Zero<Float>(), Zero<Float>(), One<Float>()), up(), irradiance
+      );
+      Assert::AreEqual(One<Float>(), x1(irradiance.data), static_cast<Float>(1e-5), L"mixed", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(4.5), x8(irradiance.data), static_cast<Float>(1e-5), L"mixed, last lane", LINE_INFO()
+      );
     }
   };
 }

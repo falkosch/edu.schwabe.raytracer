@@ -1,5 +1,6 @@
 #include "raytracing_tests.h"
 
+#include <raytracing/common/float_array.h>
 #include <raytracing/geometry/forms/goursat_facets.h>
 
 #include <algorithm>
@@ -50,26 +51,33 @@ namespace raytracer::test {
 
   public:
     TEST_METHOD(theirCornersLieOnTheSurface) {
-      for (const auto hollowness : {-1.0f, 0.0f, 0.3f, 0.45f, 0.7f}) {
+      for (const auto hollowness : floatArray({-1.0, 0.0, 0.3, 0.45, 0.7})) {
         const Goursat goursat(hollowness);
         for (const auto &facet : goursatFacets(goursat, 12, 2)) {
           for (const auto &corner : {facet.v0, facet.v1, facet.v2}) {
             const auto beyond = corner * corner - Float4(hollowness);
-            Assert::AreEqual(goursat.squaredRadius, dot3(beyond, beyond), 2e-5f, L"a corner", LINE_INFO());
+            Assert::AreEqual(
+                goursat.squaredRadius, dot3(beyond, beyond), static_cast<Float>(2e-5), L"a corner", LINE_INFO()
+            );
           }
         }
       }
     }
 
     TEST_METHOD(thereAreSoManyOfThem) {
-      Assert::AreEqual(size_t{8 * 12 * 3}, goursatFacets(Goursat(0.0f), 12, 2).size(), L"closed", LINE_INFO());
-      Assert::AreEqual(size_t{8 * 12 * 3}, goursatFacets(Goursat(0.39f), 12, 2).size(), L"no cavity's", LINE_INFO());
-      Assert::AreEqual(size_t{2 * 8 * 12 * 3}, goursatFacets(Goursat(0.45f), 12, 2).size(), L"open", LINE_INFO());
+      Assert::AreEqual(size_t{8 * 12 * 3}, goursatFacets(Goursat(Zero<Float>()), 12, 2).size(), L"closed", LINE_INFO());
+      Assert::AreEqual(
+          size_t{8 * 12 * 3}, goursatFacets(Goursat(static_cast<Float>(0.39)), 12, 2).size(), L"no cavity's",
+          LINE_INFO()
+      );
+      Assert::AreEqual(
+          size_t{2 * 8 * 12 * 3}, goursatFacets(Goursat(static_cast<Float>(0.45)), 12, 2).size(), L"open", LINE_INFO()
+      );
     }
 
     // Closed, and wound counterclockwise as seen from outside
     TEST_METHOD(theyEncloseTheSolid) {
-      for (const auto hollowness : {-1.0f, 0.0f, 0.3f, 0.45f, 0.7f}) {
+      for (const auto hollowness : floatArray({-1.0, 0.0, 0.3, 0.45, 0.7})) {
         const Goursat goursat(hollowness);
         const auto expected = tracedVolume(goursat);
         Assert::AreEqual(expected, volumeOf(goursatFacets(goursat, 96, 16)), 0.01 * expected, L"volume", LINE_INFO());
@@ -77,7 +85,7 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(finerOnesApproachItsArea) {
-      for (const auto hollowness : {0.0f, 0.45f, 0.7f}) {
+      for (const auto hollowness : floatArray({0.0, 0.45, 0.7})) {
         const Goursat goursat(hollowness);
         const auto coarse = areaOf(goursatFacets(goursat, 12, 2));
         const auto fine = areaOf(goursatFacets(goursat, 48, 8));

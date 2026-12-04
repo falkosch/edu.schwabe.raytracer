@@ -13,23 +13,27 @@ namespace raytracer::test {
     TEST_METHOD(boundsAreTheBoxItIsHalfOf) {
       const Wedge wedge;
       const auto bounding = wedge.getBounding();
-      Assert::AreEqual(-1.0f, max3(bounding.minimum), L"minimum", LINE_INFO());
-      Assert::AreEqual(1.0f, -max3(-bounding.maximum), L"maximum", LINE_INFO());
+      Assert::AreEqual(NegativeOne<Float>(), max3(bounding.minimum), L"minimum", LINE_INFO());
+      Assert::AreEqual(One<Float>(), -max3(-bounding.maximum), L"maximum", LINE_INFO());
       Assert::AreEqual(ASizeT{5}, wedge.getFaceCount(), L"faces", LINE_INFO());
     }
 
     TEST_METHOD(theSlopeFallsTowardsPlusX) {
       const Wedge wedge;
       FacetIntersection hit{};
-      const auto half = std::sqrt(0.5f);
+      const auto half = std::sqrt(Half<Float>());
       Assert::AreEqual(
-          3.5f, wedge.findNearestIntersection(rayCast(Float4(0.5f, 3.0f, 0.5f, 1.0f), -OneY<Float4>()), nullptr, hit),
-          1e-6f, L"distance", LINE_INFO()
+          static_cast<Float>(3.5),
+          wedge.findNearestIntersection(
+              rayCast(Float4(Half<Float>(), static_cast<Float>(3), Half<Float>(), One<Float>()), -OneY<Float4>()),
+              nullptr, hit
+          ),
+          static_cast<Float>(1e-6), L"distance", LINE_INFO()
       );
-      assertDirection(Float4(half, half, 0.0f, 0.0f), hit.surfaceNormal, L"normal");
+      assertDirection(Float4(half, half, Zero<Float>(), Zero<Float>()), hit.surfaceNormal, L"normal");
       // seen from +x: u towards -z, v up the slope
-      Assert::AreEqual(0.25f, x(hit.texCoords), 1e-6f, L"u", LINE_INFO());
-      Assert::AreEqual(0.25f, y(hit.texCoords), 1e-6f, L"v", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.25), x(hit.texCoords), static_cast<Float>(1e-6), L"u", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.25), y(hit.texCoords), static_cast<Float>(1e-6), L"v", LINE_INFO());
     }
 
     TEST_METHOD(matchesItsDistanceFunction) {

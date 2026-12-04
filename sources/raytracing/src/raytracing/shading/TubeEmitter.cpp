@@ -13,10 +13,10 @@ namespace raytracer
     namespace
     {
         // the smallest length divided by
-        constexpr Float Tiny = 1e-12f;
+        constexpr auto Tiny = static_cast<Float>(1e-12);
 
         // The least distance of a tube's surface that its points spread by, per the tube's radius
-        constexpr Float LeastSurfaceDistance = 1e-3f;
+        constexpr auto LeastSurfaceDistance = static_cast<Float>(1e-3);
 
         // what lies across the y axis
         Float4 across(const Float4& v) noexcept
@@ -373,7 +373,7 @@ namespace raytracer
             seen.height = y(fromCenter);
             if (part.kind == PartKind::End)
             {
-                seen.across = max(length3(fromCenter), tubeRadius * Float{1.0001f});
+                seen.across = max(length3(fromCenter), tubeRadius * static_cast<Float>(1.0001));
                 seen.outwards = -fromCenter / Float4(seen.across);
                 seen.share = Pi<Float>() * sqr(tubeRadius / seen.across);
             }
@@ -381,7 +381,7 @@ namespace raytracer
             {
                 const auto acrossAxis = across(fromCenter);
                 seen.across = length3(acrossAxis);
-                const auto onAxis = !(seen.across > Float{1e-6f} * part.radius);
+                const auto onAxis = !(seen.across > static_cast<Float>(1e-6) * part.radius);
                 seen.outwards = select(onAxis, part.direction, acrossAxis / Float4(max(seen.across, Tiny)));
                 seen.nearest = max(sqr(seen.across - part.radius) + sqr(seen.height), Tiny);
                 seen.growth = Two<Float>() * seen.across * part.radius;
@@ -443,7 +443,7 @@ namespace raytracer
             const auto& seen = view.parts[index];
             const auto begun = xiX >= Float8(seen.start);
             const auto last = index + One<ASizeT>() == partCount;
-            const auto ended = last ? Float8(Two<Float>()) : Float8(view.parts[index + One<ASizeT>()].start);
+            const auto ended = last ? Two<Float8>() : Float8(view.parts[index + One<ASizeT>()].start);
             const auto inPart = begun & (xiX < ended);
             if (allFalse(inPart) || !(seen.share > Zero<Float>()))
             {
@@ -476,7 +476,7 @@ namespace raytracer
             if (part.kind == PartKind::End)
             {
                 // the ends come after the circle, which isn't theirs: the one the point lies on
-                if (length3(fromCenter) > Float{1.01f} * tubeRadius
+                if (length3(fromCenter) > static_cast<Float>(1.01) * tubeRadius
                     || dot3(fromCenter, part.direction) < Zero<Float>())
                 {
                     continue;
@@ -491,7 +491,7 @@ namespace raytracer
             const auto acrossAxis = across(fromCenter);
             const auto outwards = arc ? acrossAxis / Float4(max(length3(acrossAxis), Tiny)) : part.direction;
             const auto inPart = arc
-                ? seen.closed || dot3(outwards, part.direction) >= std::cos(part.halfExtent) - Float{1e-5f}
+                ? seen.closed || dot3(outwards, part.direction) >= std::cos(part.halfExtent) - static_cast<Float>(1e-5)
                 : vectorization::abs(along) <= part.halfExtent && dot3(fromCenter, part.direction) > Zero<Float>();
             if (!inPart)
             {

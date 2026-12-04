@@ -13,7 +13,7 @@ namespace raytracer
         static_assert(SpotHull::DiscCorners % Lanes == 0);
 
         // How far a bounce's next way must reach to count, per the luminaire's size: the wall it leaves doesn't
-        constexpr Float StepOff = 1e-5f;
+        constexpr auto StepOff = static_cast<Float>(1e-5);
 
         // An outline in the spot's frame: a rectangle's 4 corners or a disc's DiscCorners on its circle, counterclockwise
         // about the axis, at center + u * alongU + v * alongV (8 corners at a time)
@@ -25,15 +25,18 @@ namespace raytracer
             std::vector<Float4, AlignedAllocator<Float4>> corners;
             if (shape == SpotShape::Rectangle)
             {
-                for (const auto& signs : {Float4(-1.f, -1.f, 0.f, 0.f), Float4(1.f, -1.f, 0.f, 0.f),
-                                          Float4(1.f, 1.f, 0.f, 0.f), Float4(-1.f, 1.f, 0.f, 0.f)})
+                for (const auto& signs :
+                     {Float4(NegativeOne<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>()),
+                      Float4(One<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>()),
+                      Float4(One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>()),
+                      Float4(NegativeOne<Float>(), One<Float>(), Zero<Float>(), Zero<Float>())})
                 {
                     const auto at = halfSize * signs;
                     corners.push_back(multiplyAdd(alongU, xxxx(at), multiplyAdd(alongV, yyyy(at), center)));
                 }
                 return corners;
             }
-            alignas(YMM_ALIGNMENT) static constexpr Float Indices[Lanes] = {0.f, 1.f, 2.f, 3.f, 4.f, 5.f, 6.f, 7.f};
+            alignas(YMM_ALIGNMENT) static constexpr Float Indices[Lanes] = {0, 1, 2, 3, 4, 5, 6, 7};
             const auto step = Float8(Two<Float>() * Pi<Float>() / static_cast<Float>(SpotHull::DiscCorners));
             const auto radius = Float8(x(halfSize));
             for (auto first = Zero<ASizeT>(); first < SpotHull::DiscCorners; first += Lanes)
@@ -106,7 +109,7 @@ namespace raytracer
                 }
                 auto normal = cross3(to - from, farthest - from);
                 const auto normalLength = length3(normal);
-                if (!(normalLength > Float{1e-12f} * scale * scale))
+                if (!(normalLength > static_cast<Float>(1e-12) * scale * scale))
                 {
                     continue;
                 }
@@ -154,9 +157,9 @@ namespace raytracer
                     * (multiplyAdd(origins.soaX, directions.soaX, origins.soaY * directions.soaY)
                        - radii * slopes * directions.soaZ);
                 const auto c = multiplyAdd(origins.soaX, origins.soaX, origins.soaY * origins.soaY) - radii * radii;
-                const auto discriminants = b * b - Float8(4.f) * a * c;
+                const auto discriminants = b * b - Float8(static_cast<Float>(4)) * a * c;
                 const auto roots = vectorization::sqrt(max(discriminants, Zero<Float8>()));
-                const auto q = Float8(-0.5f) * select(b < Zero<Float8>(), b - roots, b + roots);
+                const auto q = Float8(-Half<Float>()) * select(b < Zero<Float8>(), b - roots, b + roots);
                 const auto first = q / a;
                 const auto second = c / q;
                 const auto onNappe = [&](const Float8& t)

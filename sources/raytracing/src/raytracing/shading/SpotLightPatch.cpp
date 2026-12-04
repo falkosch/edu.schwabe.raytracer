@@ -22,19 +22,19 @@ namespace raytracer
         static_assert(MaxVertices % Lanes == 0 && DiscEdges % Lanes == 0);
 
         // the smallest cosine and area divided by: a direction along the shutter's plane, a triangle without area
-        constexpr Float Tiny = 1e-12f;
+        constexpr auto Tiny = static_cast<Float>(1e-12);
 
         // A part of the emitter whose corners reach less than this share of its distance from its centroid lights by the
         // far field (its area at its centroid): an error below 1e-4, where Lambert's formula would lose more to rounding
-        constexpr Float FarFieldReach = 1e-2f;
+        constexpr auto FarFieldReach = static_cast<Float>(1e-2);
 
         // The steps that find a form's outline (2 to 4 from most points), and the change per length they end at
         constexpr ASizeT MaxOutlineSteps = 12;
-        constexpr Float OutlineTolerance = 1e-5f;
+        constexpr auto OutlineTolerance = static_cast<Float>(1e-5);
 
         // The least depth of a form's point per its center's: it lies in front of the point, but its scaled outline may
         // not
-        constexpr Float NearestDepth = 1e-4f;
+        constexpr auto NearestDepth = static_cast<Float>(1e-4);
 
         // The lanes needed for the count of values: whole blocks of 8
         ASizeT laneCount(const ASizeT count) noexcept
@@ -45,7 +45,7 @@ namespace raytracer
         // The index of each lane in a block, 0 to 7
         Float8 laneIndices() noexcept
         {
-            alignas(YMM_ALIGNMENT) static constexpr Float Indices[Lanes] = {0.f, 1.f, 2.f, 3.f, 4.f, 5.f, 6.f, 7.f};
+            alignas(YMM_ALIGNMENT) static constexpr Float Indices[Lanes] = {0, 1, 2, 3, 4, 5, 6, 7};
             return Float8(Indices);
         }
 
@@ -259,8 +259,8 @@ namespace raytracer
             const auto alpha1 = Float8(y(angles));
             const auto alpha2 = Float8(z(angles));
             const auto firstArcEnd = Float8(static_cast<Float>(segments1));
-            const auto step1 = Float8(Two<Float>()) * alpha1 / firstArcEnd;
-            const auto step2 = Float8(Two<Float>()) * alpha2 / Float8(static_cast<Float>(segments2));
+            const auto step1 = Two<Float8>() * alpha1 / firstArcEnd;
+            const auto step2 = Two<Float8>() * alpha2 / Float8(static_cast<Float>(segments2));
             const auto start1 = towards - alpha1;
             const auto start2 = towards + Float8(Pi<Float>()) - alpha2;
             for (auto first = Zero<ASizeT>(); first < laneCount(count); first += Lanes)
@@ -416,7 +416,7 @@ namespace raytracer
 
         // The largest image of the emitter on a tilted shutter, per the shutter's size, that tiltedPolygon projects: a
         // larger one (a lens about in focus) clips the shutter instead
-        constexpr Float MaxImageScale = 100.0f;
+        constexpr auto MaxImageScale = static_cast<Float>(100);
 
         // Clips the polygon (around the anchor) by the shutter's edges: a rectangle's four, the disc's polygon's
         // (counterclockwise: inside on the left of each edge) unless the polygon lies inside the circle inscribed in it
@@ -614,7 +614,7 @@ namespace raytracer
 
         // How far behind the shutter's plane a mirrored corner must lie to count, per the luminaire's size: the parts in
         // front of it are out of reach of rays that passed it
-        constexpr Float BehindShutter = 1e-6f;
+        constexpr auto BehindShutter = static_cast<Float>(1e-6);
 
         // A convex polygon of up to 8 corners in the spot's frame (relative to the shutter's center, w 1) seen from the
         // point (inShutter, in front of the plane) on the shutter's plane: its part behind the plane (z below 0), each
@@ -786,8 +786,8 @@ namespace raytracer
 
     SpotLightPatch::SpotLightPatch(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept
         : u(), v(), vertexCount(), origin(), anchor(), tangentU(), tangentV(), normal(), height(), area(),
-          projectedSolidAngle(), centroid(), bounces(), images(), totalArea(), triangleStarts(), triangleAreas(),
-          triangleCount(), tube(), tubeCenter(), form()
+          projectedSolidAngle(), centroid(), bounces(), images(), totalArea(), tube(), tubeCenter(), form(),
+          triangleStarts(), triangleAreas(), triangleCount()
     {
         if (light.isForm())
         {
@@ -879,7 +879,7 @@ namespace raytracer
     ) noexcept
         : vertexCount(count), origin(parent.origin), anchor(parent.anchor), tangentU(parent.tangentU),
           tangentV(parent.tangentV), normal(parent.normal), height(parent.height), area(), projectedSolidAngle(),
-          centroid(), bounces(partBounces), images(), totalArea(), triangleCount(), tube(), tubeCenter()
+          centroid(), bounces(partBounces), images(), totalArea(), tube(), tubeCenter(), form(), triangleCount()
     {
         // around the parent's anchor, 8 corners at a time (the corners' and triangles' lanes are written before they
         // are read: no need to clear them)
@@ -948,7 +948,7 @@ namespace raytracer
             area = Zero<Float>();
             return;
         }
-        const auto perThirdArea = One<Float>() / (Float{3.0f} * area);
+        const auto perThirdArea = One<Float>() / (static_cast<Float>(3) * area);
         const auto centerU = horizontalSum(weighedU) * perThirdArea;
         const auto centerV = horizontalSum(weighedV) * perThirdArea;
         centroid = at(centerU, centerV);
@@ -1166,7 +1166,7 @@ namespace raytracer
         }
         // each lane's part by its share of the total area (the last part that begins at or before it), its share
         // within that part
-        constexpr Float BelowOne = 0.99999994f;
+        constexpr auto BelowOne = static_cast<Float>(0.99999994);
         const auto shares = xiX * Float8(totalArea);
         auto points = area > Zero<Float>()
                           ? sampleOwn(clamp(shares / Float8(area), Zero<Float8>(), Float8(BelowOne)), xiY)
@@ -1293,7 +1293,7 @@ namespace raytracer
         // in its plane, the side facing the point
         const auto acrossLength = length3(fromCenter - shape.axis * along);
         const auto disc = shape.kind == ShapeLightKind::Disc;
-        const auto beyondCap = !disc && acrossLength <= shape.radius * Float{1.0001f};
+        const auto beyondCap = !disc && acrossLength <= shape.radius * static_cast<Float>(1.0001);
         if (disc || beyondCap)
         {
             const auto front = x(along) > Zero<Float>();
@@ -1391,7 +1391,7 @@ namespace raytracer
         const auto alongV = scaledAxes * tangentV;
         const auto l11 = vectorization::sqrt(max(dot3(alongU, alongU), Tiny));
         const auto l21 = dot3(alongU, alongV) / l11;
-        const auto l22 = vectorization::sqrt(max(dot3(alongV, alongV) - sqr(l21), Float{1e-8f} * sqr(l11)));
+        const auto l22 = vectorization::sqrt(max(dot3(alongV, alongV) - sqr(l21), static_cast<Float>(1e-8) * sqr(l11)));
 
         const auto towards3 = convert<Float3>(towards);
         const auto tangentU3 = Float3x8(convert<Float3>(tangentU));
@@ -1467,9 +1467,9 @@ namespace raytracer
         // runs away from it gets the plane's point far along it
         const auto planeHeights = dot3v(origin, normal);
         const auto directionHeights = dot3v(reflectedDirection, normal);
-        const auto distant = Float4(1e3f * (length3(origin) + vectorization::sqrt(area)));
+        const auto distant = Float4(static_cast<Float>(1e3) * (length3(origin) + vectorization::sqrt(area)));
         const auto onPlane = select(
-            x(directionHeights) < -1e-6f, reflectedDirection * (planeHeights / directionHeights),
+            x(directionHeights) < static_cast<Float>(-1e-6), reflectedDirection * (planeHeights / directionHeights),
             multiplyAdd(normal, planeHeights, (reflectedDirection - normal * directionHeights) * distant)
         );
         const auto inPlane = MFloat4x4(tangentU, tangentV, Zero<Float4>(), Zero<Float4>()) * zeroW(onPlane - origin);

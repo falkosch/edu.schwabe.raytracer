@@ -20,7 +20,10 @@ namespace raytracer
 
     AxisAlignedBoundingBox Disc::getBounding() const
     {
-        return AxisAlignedBoundingBox(Float4(-1.f, 0.f, -1.f, 1.f), Float4(1.f, 0.f, 1.f, 1.f));
+        return AxisAlignedBoundingBox(
+            Float4(NegativeOne<Float>(), Zero<Float>(), NegativeOne<Float>(), One<Float>()),
+            Float4(One<Float>(), Zero<Float>(), One<Float>(), One<Float>())
+        );
     }
 
     ASizeT Disc::getFaceCount() const

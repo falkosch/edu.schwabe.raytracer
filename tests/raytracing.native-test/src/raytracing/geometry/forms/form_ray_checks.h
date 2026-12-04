@@ -8,7 +8,7 @@ namespace raytracer::test {
   // The ray casts and checks that the forms' tests share
 
   // Sees the front and the back faces
-  RayCast rayCast(const Float4 &origin, const Float4 &direction, Float maxDistance = 100.0f);
+  RayCast rayCast(const Float4 &origin, const Float4 &direction, Float maxDistance = static_cast<Float>(100));
 
   // Culls the back faces (orientation -1) or the front faces (1), as primary rays and rays inside a transmissive object
   // do

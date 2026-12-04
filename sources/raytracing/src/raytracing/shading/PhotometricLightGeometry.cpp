@@ -17,7 +17,8 @@ namespace raytracer
         // the angle of the point (along -y, across it)
         const auto down = dot3v(axis, -OneY<Float4>());
         const auto across = sqrt(max(negativeMultiplyAdd(down, down, One<Float4>()), Zero<Float4>()));
-        tiltFactor = profile ? profile->tiltFactor(x(atan2(down, across)) * Float{180.f} / Pi<Float>()) : One<Float>();
+        tiltFactor = profile ? profile->tiltFactor(x(atan2(down, across)) * static_cast<Float>(180) / Pi<Float>())
+                             : One<Float>();
     }
 
     Float PhotometricLightGeometry::factor(const Float4& direction) const noexcept

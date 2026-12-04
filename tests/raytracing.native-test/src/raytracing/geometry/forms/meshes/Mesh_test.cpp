@@ -1,5 +1,7 @@
 #include "raytracing_tests.h"
 
+#include <raytracing/common/float_array.h>
+
 #include <array>
 
 #include "../../../common/TempFile.h"
@@ -62,16 +64,23 @@ namespace raytracer::test {
     // Rays from outside towards points in the cube and from inside the cube in any direction
     std::vector<Ray> cubeRays() {
       auto generator = std::mt19937{0x5eed1234u};
-      auto uniform = std::uniform_real_distribution<Float>(-1.0f, 1.0f);
+      auto uniform = std::uniform_real_distribution<Float>(NegativeOne<Float>(), One<Float>());
       std::vector<Ray> rays;
       for (auto i = 0; i < 32; ++i) {
-        const auto origin = Float4{3.0f * uniform(generator), 3.0f * uniform(generator), -3.0f, 1.0f};
-        const auto target =
-          Float4{0.5f * uniform(generator), 0.5f * uniform(generator), 0.5f * uniform(generator), 1.0f};
+        const auto origin = Float4{
+            static_cast<Float>(3) * uniform(generator), static_cast<Float>(3) * uniform(generator),
+            static_cast<Float>(-3), One<Float>()
+        };
+        const auto target = Float4{
+            Half<Float>() * uniform(generator), Half<Float>() * uniform(generator), Half<Float>() * uniform(generator),
+            One<Float>()
+        };
         rays.emplace_back(origin, normalize3(target - origin));
-        const auto inside =
-          Float4{0.4f * uniform(generator), 0.4f * uniform(generator), 0.4f * uniform(generator), 1.0f};
-        const auto direction = Float4{uniform(generator), uniform(generator), uniform(generator), 0.0f};
+        const auto inside = Float4{
+            static_cast<Float>(0.4) * uniform(generator), static_cast<Float>(0.4) * uniform(generator),
+            static_cast<Float>(0.4) * uniform(generator), One<Float>()
+        };
+        const auto direction = Float4{uniform(generator), uniform(generator), uniform(generator), Zero<Float>()};
         rays.emplace_back(inside, normalize3(direction));
       }
       return rays;
@@ -82,11 +91,11 @@ namespace raytracer::test {
     int assertSameIntersections(const Mesh &expected, const Mesh &actual) {
       // relative to distances of up to about 6; the KD-tree's leaves take the block test, whose FMA chains differ in
       // the last bits
-      constexpr auto DistanceTolerance = 1e-5f;
+      constexpr auto DistanceTolerance = static_cast<Float>(1e-5);
       auto hits = 0;
       for (const auto culling : {-1, 0, 1}) {
         for (const auto &ray : cubeRays()) {
-          const RayCast rayCast{ray, cullingOrientationToMask(culling), Size2(0, 0), 100.0f};
+          const RayCast rayCast{ray, cullingOrientationToMask(culling), Size2(0, 0), static_cast<Float>(100)};
           auto expectedHit = FacetIntersection{};
           auto actualHit = FacetIntersection{};
           const auto expectedDistance = expected.findNearestIntersection(rayCast, nullptr, expectedHit);
@@ -108,7 +117,7 @@ namespace raytracer::test {
           // the secondary ray from the hit facet must skip it
           const RayCast continued{
               Ray{ray.origin + ray.direction * Float4(expectedDistance), ray.direction},
-              cullingOrientationToMask(culling), Size2(0, 0), 100.0f
+              cullingOrientationToMask(culling), Size2(0, 0), static_cast<Float>(100)
           };
           auto expectedNext = FacetIntersection{};
           auto actualNext = FacetIntersection{};
@@ -137,7 +146,8 @@ namespace raytracer::test {
       for (auto ring = 1; ring < SphereRings; ++ring) {
         const auto polar = Pi<Float>() * static_cast<Float>(ring) / static_cast<Float>(SphereRings);
         for (auto segment = 0; segment < SphereSegments; ++segment) {
-          const auto around = 2.0f * Pi<Float>() * static_cast<Float>(segment) / static_cast<Float>(SphereSegments);
+          const auto around =
+              Two<Float>() * Pi<Float>() * static_cast<Float>(segment) / static_cast<Float>(SphereSegments);
           off << std::sin(polar) * std::cos(around) << ' ' << std::cos(polar) << ' '
               << std::sin(polar) * std::sin(around) << '\n';
         }
@@ -174,7 +184,7 @@ namespace raytracer::test {
       for (const auto &vertex : vertices) {
         const auto sine = std::sin(turn * y(vertex)), cosine = std::cos(turn * y(vertex));
         positions.emplace_back(
-            cosine * x(vertex) + sine * z(vertex), y(vertex), cosine * z(vertex) - sine * x(vertex), 1.0f
+            cosine * x(vertex) + sine * z(vertex), y(vertex), cosine * z(vertex) - sine * x(vertex), One<Float>()
         );
       }
       return positions;
@@ -213,58 +223,64 @@ namespace raytracer::test {
       // [0.5, 0.5, 0].
       auto mesh = makeTriangleMesh();
       const auto box = mesh->getBounding();
-      Assert::AreEqual(-0.5f, x(box.minimum), 0.001f, L"min x", LINE_INFO());
-      Assert::AreEqual(-0.5f, y(box.minimum), 0.001f, L"min y", LINE_INFO());
-      Assert::AreEqual(0.5f, x(box.maximum), 0.001f, L"max x", LINE_INFO());
-      Assert::AreEqual(0.5f, y(box.maximum), 0.001f, L"max y", LINE_INFO());
+      Assert::AreEqual(-Half<Float>(), x(box.minimum), static_cast<Float>(0.001), L"min x", LINE_INFO());
+      Assert::AreEqual(-Half<Float>(), y(box.minimum), static_cast<Float>(0.001), L"min y", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), x(box.maximum), static_cast<Float>(0.001), L"max x", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), y(box.maximum), static_cast<Float>(0.001), L"max y", LINE_INFO());
     }
 
     TEST_METHOD(cubeMeshBoundingIsRecenteredAndScaled) {
       // Input cube spans [-1, 1]^3. After computeStandardMesh: scale 1/2, centered → [-0.5, 0.5]^3.
       auto mesh = makeCubeMesh();
       const auto box = mesh->getBounding();
-      Assert::AreEqual(-0.5f, x(box.minimum), 0.001f, L"min x", LINE_INFO());
-      Assert::AreEqual(-0.5f, y(box.minimum), 0.001f, L"min y", LINE_INFO());
-      Assert::AreEqual(-0.5f, z(box.minimum), 0.001f, L"min z", LINE_INFO());
-      Assert::AreEqual(0.5f, x(box.maximum), 0.001f, L"max x", LINE_INFO());
-      Assert::AreEqual(0.5f, y(box.maximum), 0.001f, L"max y", LINE_INFO());
-      Assert::AreEqual(0.5f, z(box.maximum), 0.001f, L"max z", LINE_INFO());
+      Assert::AreEqual(-Half<Float>(), x(box.minimum), static_cast<Float>(0.001), L"min x", LINE_INFO());
+      Assert::AreEqual(-Half<Float>(), y(box.minimum), static_cast<Float>(0.001), L"min y", LINE_INFO());
+      Assert::AreEqual(-Half<Float>(), z(box.minimum), static_cast<Float>(0.001), L"min z", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), x(box.maximum), static_cast<Float>(0.001), L"max x", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), y(box.maximum), static_cast<Float>(0.001), L"max y", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), z(box.maximum), static_cast<Float>(0.001), L"max z", LINE_INFO());
     }
 
     TEST_METHOD(findNearestIntersectionTriangleHit) {
       // Rescaled triangle vertices: (-0.5, -0.5, 0), (0, 0.5, 0), (0.5, -0.5, 0). y=-0.25 is inside.
       auto mesh = makeTriangleMesh();
-      const Ray ray{Float4{0.0f, -0.25f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{
+          Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
       const auto distance = mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(5.0f, distance, 0.001f, L"hit triangle plane at z=0", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(5), distance, static_cast<Float>(0.001), L"hit triangle plane at z=0", LINE_INFO()
+      );
     }
 
     TEST_METHOD(findNearestIntersectionTriangleMiss) {
       auto mesh = makeTriangleMesh();
-      const Ray ray{Float4{0.0f, 5.0f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{Float4{Zero<Float>(), static_cast<Float>(5), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()};
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
       const auto distance = mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(100.0f, distance, L"miss should return maxDistance", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(100), distance, L"miss should return maxDistance", LINE_INFO());
     }
 
     TEST_METHOD(findNearestIntersectionTriangleMissAboveSlope) {
       // Far corner of bounding box that is outside the triangle: (0.4, 0.4) — above and right of
       // the right slope edge.
       auto mesh = makeTriangleMesh();
-      const Ray ray{Float4{0.4f, 0.4f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{
+          Float4{static_cast<Float>(0.4), static_cast<Float>(0.4), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
       const auto distance = mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(100.0f, distance, L"corner outside triangle should miss", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(100), distance, L"corner outside triangle should miss", LINE_INFO());
     }
 
     TEST_METHOD(findNearestIntersectionCubeFromOutside) {
@@ -272,63 +288,84 @@ namespace raytracer::test {
       // Offset ray.x from the diagonal edge between the two -z-face triangles: Havel rejects hits
       // on the shared edge.
       auto mesh = makeCubeMesh();
-      const Ray ray{Float4{0.1f, 0.2f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{
+          Float4{static_cast<Float>(0.1), static_cast<Float>(0.2), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
       const auto distance = mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(4.5f, distance, 0.001f, L"hit -z face at z=-0.5", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(4.5), distance, static_cast<Float>(0.001), L"hit -z face at z=-0.5", LINE_INFO()
+      );
     }
 
     TEST_METHOD(findNearestIntersectionCubeMiss) {
       auto mesh = makeCubeMesh();
-      const Ray ray{Float4{5.0f, 5.0f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{
+          Float4{static_cast<Float>(5), static_cast<Float>(5), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
       const auto distance = mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(100.0f, distance, L"ray outside cube should miss", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(100), distance, L"ray outside cube should miss", LINE_INFO());
     }
 
     TEST_METHOD(findNearestIntersectionTriangleSetsNormal) {
       // Triangle vertices in winding order (-0.5,-0.5,0), (0,0.5,0), (0.5,-0.5,0). cross3(edge1,
       // edge2) gives (0,0,-1), so the flat normal points in -z and faces toward the camera at -5.
       auto mesh = makeTriangleMesh();
-      const Ray ray{Float4{0.0f, -0.25f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{
+          Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
       mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(0.0f, x(intersection.surfaceNormal), 0.001f, L"normal x", LINE_INFO());
-      Assert::AreEqual(0.0f, y(intersection.surfaceNormal), 0.001f, L"normal y", LINE_INFO());
-      Assert::AreEqual(-1.0f, z(intersection.surfaceNormal), 0.001f, L"normal z (flat normal is -z)", LINE_INFO());
+      Assert::AreEqual(
+          Zero<Float>(), x(intersection.surfaceNormal), static_cast<Float>(0.001), L"normal x", LINE_INFO()
+      );
+      Assert::AreEqual(
+          Zero<Float>(), y(intersection.surfaceNormal), static_cast<Float>(0.001), L"normal y", LINE_INFO()
+      );
+      Assert::AreEqual(
+          NegativeOne<Float>(), z(intersection.surfaceNormal), static_cast<Float>(0.001),
+          L"normal z (flat normal is -z)", LINE_INFO()
+      );
     }
 
     TEST_METHOD(findNearestIntersectionTriangleSetsVertex) {
       auto mesh = makeTriangleMesh();
-      const Ray ray{Float4{0.0f, -0.25f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{
+          Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
       mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(0.0f, x(intersection.vertex), 0.001f, L"vertex x", LINE_INFO());
-      Assert::AreEqual(-0.25f, y(intersection.vertex), 0.001f, L"vertex y", LINE_INFO());
-      Assert::AreEqual(0.0f, z(intersection.vertex), 0.001f, L"vertex z", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), x(intersection.vertex), static_cast<Float>(0.001), L"vertex x", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(-0.25), y(intersection.vertex), static_cast<Float>(0.001), L"vertex y", LINE_INFO()
+      );
+      Assert::AreEqual(Zero<Float>(), z(intersection.vertex), static_cast<Float>(0.001), L"vertex z", LINE_INFO());
     }
 
     TEST_METHOD(findNearestIntersectionTriangleSetsTexCoords) {
       auto mesh = makeTriangleMesh();
-      const Ray ray{Float4{0.0f, -0.25f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{
+          Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
       mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(1.0f, w(intersection.texCoords), 0.001f, L"texCoord w", LINE_INFO());
+      Assert::AreEqual(One<Float>(), w(intersection.texCoords), static_cast<Float>(0.001), L"texCoord w", LINE_INFO());
     }
 
     TEST_METHOD(findNearestIntersectionBackfaceCulledMisses) {
@@ -336,76 +373,93 @@ namespace raytracer::test {
       // (determinant > 0). With cullingMask.x=true the brute-force loop's culledBack check
       // skips the facet.
       auto mesh = makeTriangleMesh();
-      const Ray ray{Float4{0.0f, -0.25f, 5.0f, 1.0f}, Float4{0.0f, 0.0f, -1.0f, 0.0f}};
+      const Ray ray{
+          Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(5), One<Float>()},
+          Float4{Zero<Float>(), Zero<Float>(), NegativeOne<Float>(), Zero<Float>()}
+      };
       const auto culling = blend<true, false, false, false>(Zero<Float4::VectorBoolType>(), MaskAll<Float4::VectorBoolType>());
-      const RayCast rayCast{ray, culling, Size2(0, 0), 100.0f};
+      const RayCast rayCast{ray, culling, Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
       const auto distance = mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(100.0f, distance, L"backface culled should miss", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(100), distance, L"backface culled should miss", LINE_INFO());
     }
 
     TEST_METHOD(findNearestIntersectionFrontfaceCulledMisses) {
       auto mesh = makeTriangleMesh();
-      const Ray ray{Float4{0.0f, -0.25f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
+      const Ray ray{
+          Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
+      };
       const auto culling = blend<false, true, false, false>(Zero<Float4::VectorBoolType>(), MaskAll<Float4::VectorBoolType>());
-      const RayCast rayCast{ray, culling, Size2(0, 0), 100.0f};
+      const RayCast rayCast{ray, culling, Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
       const auto distance = mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(100.0f, distance, L"frontface culled should miss frontface hit", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(100), distance, L"frontface culled should miss frontface hit", LINE_INFO());
     }
 
     TEST_METHOD(findNearestIntersectionBeyondMaxDistance) {
       auto mesh = makeTriangleMesh();
-      const Ray ray{Float4{0.0f, -0.25f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 3.0f};
+      const Ray ray{
+          Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(3)};
       FacetIntersection intersection{};
 
       const auto distance = mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(3.0f, distance, L"hit beyond maxDistance returns maxDistance", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(3), distance, L"hit beyond maxDistance returns maxDistance", LINE_INFO());
     }
 
     TEST_METHOD(findNearestIntersectionJustWithinMaxDistance) {
       auto mesh = makeTriangleMesh();
-      const Ray ray{Float4{0.0f, -0.25f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 5.001f};
+      const Ray ray{
+          Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(5.001)};
       FacetIntersection intersection{};
 
       const auto distance = mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(5.0f, distance, 0.001f, L"hit just within maxDistance", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(5), distance, static_cast<Float>(0.001), L"hit just within maxDistance", LINE_INFO()
+      );
     }
 
     TEST_METHOD(findAnyIntersectionTriangleHit) {
       auto mesh = makeTriangleMesh();
-      const Ray ray{Float4{0.0f, -0.25f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{
+          Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
       const auto distance = mesh->findAnyIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(5.0f, distance, 0.001f, L"findAny should hit triangle", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(5), distance, static_cast<Float>(0.001), L"findAny should hit triangle", LINE_INFO()
+      );
     }
 
     TEST_METHOD(findAnyIntersectionTriangleMiss) {
       auto mesh = makeTriangleMesh();
-      const Ray ray{Float4{0.0f, 5.0f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{Float4{Zero<Float>(), static_cast<Float>(5), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()};
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
       const auto distance = mesh->findAnyIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(100.0f, distance, L"findAny miss should return maxDistance", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(100), distance, L"findAny miss should return maxDistance", LINE_INFO());
     }
 
     TEST_METHOD(findNearestIntersectionSelfOcclusion) {
       auto mesh = makeTriangleMesh();
-      const Ray ray{Float4{0.0f, -0.25f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{
+          Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection priorHit{};
 
       mesh->findNearestIntersection(rayCast, nullptr, priorHit);
@@ -414,58 +468,70 @@ namespace raytracer::test {
       FacetIntersection followUp{};
       const auto distance = mesh->findNearestIntersection(rayCast, &priorHit, followUp);
 
-      Assert::AreEqual(100.0f, distance, L"self-occlusion should skip the only facet", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(100), distance, L"self-occlusion should skip the only facet", LINE_INFO());
     }
 
     TEST_METHOD(findNearestIntersectionSmoothedNormalWithSingleFacet) {
       auto mesh = makeTriangleMesh();
-      const Ray ray{Float4{0.0f, -0.25f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{
+          Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
       mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(z(intersection.surfaceNormal), z(intersection.smoothedNormal), 0.001f,
+      Assert::AreEqual(z(intersection.surfaceNormal), z(intersection.smoothedNormal), static_cast<Float>(0.001),
                        L"smoothed normal z should match surface normal", LINE_INFO());
     }
 
     TEST_METHOD(findNearestIntersectionModelSpaceMatchesWorldSpace) {
       auto mesh = makeTriangleMesh();
-      const Ray ray{Float4{0.0f, -0.25f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{
+          Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
       mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(z(intersection.vertex), z(intersection.msVertex), 0.001f,
+      Assert::AreEqual(z(intersection.vertex), z(intersection.msVertex), static_cast<Float>(0.001),
                        L"msVertex should match vertex in untransformed mesh", LINE_INFO());
-      Assert::AreEqual(z(intersection.surfaceNormal), z(intersection.msSurfaceNormal), 0.001f,
+      Assert::AreEqual(z(intersection.surfaceNormal), z(intersection.msSurfaceNormal), static_cast<Float>(0.001),
                        L"msSurfaceNormal should match surfaceNormal", LINE_INFO());
     }
 
     TEST_METHOD(findNearestIntersectionRayParallelToTriangle) {
       // Ray parallel to triangle plane (z=0) at z = -0.25; should miss.
       auto mesh = makeTriangleMesh();
-      const Ray ray{Float4{-5.0f, -0.25f, -0.25f, 1.0f}, Float4{1.0f, 0.0f, 0.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{
+          Float4{static_cast<Float>(-5), static_cast<Float>(-0.25), static_cast<Float>(-0.25), One<Float>()},
+          OneX<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
       const auto distance = mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(100.0f, distance, L"ray parallel to triangle plane should miss", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(100), distance, L"ray parallel to triangle plane should miss", LINE_INFO());
     }
 
     TEST_METHOD(findNearestIntersectionCubeFromInsideHitsBackWall) {
       // Origin near center, going +z; first wall hit is at z=+0.5. Offset xy from the cube-face
       // triangulation diagonal which Havel rejects.
       auto mesh = makeCubeMesh();
-      const Ray ray{Float4{0.1f, 0.2f, 0.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{
+          Float4{static_cast<Float>(0.1), static_cast<Float>(0.2), Zero<Float>(), One<Float>()}, OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
       const auto distance = mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(0.5f, distance, 0.001f, L"from origin should hit +z wall at distance 0.5", LINE_INFO());
+      Assert::AreEqual(
+          Half<Float>(), distance, static_cast<Float>(0.001), L"from origin should hit +z wall at distance 0.5",
+          LINE_INFO()
+      );
     }
 
     TEST_METHOD(buildPlaneMeshHasTwoFacets) {
@@ -478,13 +544,17 @@ namespace raytracer::test {
       // Plane mesh: 4 vertices forming z=0 quad. After computeStandardMesh: scaled to [-0.5, 0.5]
       // in xy at z=0. Offset xy to avoid the diagonal between the two triangles.
       auto mesh = Mesh::buildPlaneMesh();
-      const Ray ray{Float4{0.1f, 0.2f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{
+          Float4{static_cast<Float>(0.1), static_cast<Float>(0.2), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
       const auto distance = mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(5.0f, distance, 0.001f, L"plane mesh hit at z=0", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(5), distance, static_cast<Float>(0.001), L"plane mesh hit at z=0", LINE_INFO()
+      );
     }
 
     TEST_METHOD(leafBlocksMatchNodeLoop) {
@@ -499,26 +569,33 @@ namespace raytracer::test {
       const auto copiedNodes = PGeometryNodeList(leafGeometry);
 
       auto generator = std::mt19937{0x5eed1234u};
-      auto uniform = std::uniform_real_distribution<Float>(-1.0f, 1.0f);
+      auto uniform = std::uniform_real_distribution<Float>(NegativeOne<Float>(), One<Float>());
       std::vector<Ray> rays;
       for (auto i = 0; i < 32; ++i) {
         // from outside towards a point in the cube, and from inside the cube in any direction
-        const auto origin = Float4{3.0f * uniform(generator), 3.0f * uniform(generator), -3.0f, 1.0f};
-        const auto target =
-          Float4{0.5f * uniform(generator), 0.5f * uniform(generator), 0.5f * uniform(generator), 1.0f};
+        const auto origin = Float4{
+            static_cast<Float>(3) * uniform(generator), static_cast<Float>(3) * uniform(generator),
+            static_cast<Float>(-3), One<Float>()
+        };
+        const auto target = Float4{
+            Half<Float>() * uniform(generator), Half<Float>() * uniform(generator), Half<Float>() * uniform(generator),
+            One<Float>()
+        };
         rays.emplace_back(origin, normalize3(target - origin));
-        const auto inside =
-          Float4{0.4f * uniform(generator), 0.4f * uniform(generator), 0.4f * uniform(generator), 1.0f};
-        const auto direction = Float4{uniform(generator), uniform(generator), uniform(generator), 0.0f};
+        const auto inside = Float4{
+            static_cast<Float>(0.4) * uniform(generator), static_cast<Float>(0.4) * uniform(generator),
+            static_cast<Float>(0.4) * uniform(generator), One<Float>()
+        };
+        const auto direction = Float4{uniform(generator), uniform(generator), uniform(generator), Zero<Float>()};
         rays.emplace_back(inside, normalize3(direction));
       }
 
       // relative to distances of up to about 6
-      constexpr auto DistanceTolerance = 1e-5f;
+      constexpr auto DistanceTolerance = static_cast<Float>(1e-5);
       auto hits = 0;
       for (const auto culling : {-1, 0, 1}) {
         for (const auto& ray : rays) {
-          const RayCast rayCast{ray, cullingOrientationToMask(culling), Size2(0, 0), 100.0f};
+          const RayCast rayCast{ray, cullingOrientationToMask(culling), Size2(0, 0), static_cast<Float>(100)};
           for (auto begin = ASizeT{0}; begin < leafGeometry.size(); ++begin) {
             for (auto end = begin + 1; end <= leafGeometry.size(); ++end) {
               const auto blocks = GeometryNodeSpan(leafGeometry.data() + begin, end - begin);
@@ -577,11 +654,14 @@ namespace raytracer::test {
       const auto &counter = *traverser;
       const auto mesh = Mesh::buildCubeMesh(std::move(traverser), std::make_unique<BruteForceSAHKDTreeBalancer>());
 
-      const Ray ray{Float4{0.1f, 0.2f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{
+          Float4{static_cast<Float>(0.1), static_cast<Float>(0.2), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
       Assert::AreEqual(
-          4.5f, mesh->findNearestIntersection(rayCast, nullptr, intersection), 0.001f, L"nearest", LINE_INFO()
+          static_cast<Float>(4.5), mesh->findNearestIntersection(rayCast, nullptr, intersection),
+          static_cast<Float>(0.001), L"nearest", LINE_INFO()
       );
       // without culling, any hit may also be the back face
       Assert::IsTrue(mesh->findAnyIntersection(rayCast, nullptr, intersection) < rayCast.maxDistance, L"any",
@@ -622,23 +702,27 @@ namespace raytracer::test {
       };
       auto hits = 0;
       for (const auto culling : {-1, 0, 1}) {
-        for (const auto side : {-1.0f, 1.0f}) {
+        for (const auto side : {NegativeOne<Float>(), One<Float>()}) {
           for (auto i = 0; i < 9; ++i) {
-            const auto px = 0.3f * static_cast<Float>(i % 3 - 1) + 0.05f;
-            const auto py = 0.3f * static_cast<Float>(i / 3 - 1) + 0.05f;
-            const Ray ray{Float4{px, py, 5.0f * side, 1.0f}, Float4{0.0f, 0.0f, -side, 0.0f}};
-            const RayCast rayCast{ray, cullingOrientationToMask(culling), Size2(0, 0), 100.0f};
+            const auto px = static_cast<Float>(0.3) * static_cast<Float>(i % 3 - 1) + static_cast<Float>(0.05);
+            const auto py = static_cast<Float>(0.3) * static_cast<Float>(i / 3 - 1) + static_cast<Float>(0.05);
+            const Ray ray{
+                Float4{px, py, static_cast<Float>(5) * side, One<Float>()},
+                Float4{Zero<Float>(), Zero<Float>(), -side, Zero<Float>()}
+            };
+            const RayCast rayCast{ray, cullingOrientationToMask(culling), Size2(0, 0), static_cast<Float>(100)};
             for (const auto &[expected, actual] : pairs) {
               auto expectedHit = FacetIntersection{};
               auto actualHit = FacetIntersection{};
               const auto distance = expected->findNearestIntersection(rayCast, nullptr, expectedHit);
               Assert::AreEqual(
-                  distance, actual->findNearestIntersection(rayCast, nullptr, actualHit), 1e-5f, L"nearest distance",
-                  LINE_INFO()
+                  distance, actual->findNearestIntersection(rayCast, nullptr, actualHit), static_cast<Float>(1e-5),
+                  L"nearest distance", LINE_INFO()
               );
               Assert::AreEqual(
                   expected->findAnyIntersection(rayCast, nullptr, expectedHit),
-                  actual->findAnyIntersection(rayCast, nullptr, actualHit), 1e-5f, L"any-hit distance", LINE_INFO()
+                  actual->findAnyIntersection(rayCast, nullptr, actualHit), static_cast<Float>(1e-5),
+                  L"any-hit distance", LINE_INFO()
               );
               hits += distance < rayCast.maxDistance ? 1 : 0;
             }
@@ -669,15 +753,24 @@ namespace raytracer::test {
       const auto mesh = Mesh::loadFromOffFile(file.str(), false, nullptr, nullptr);
       Assert::AreEqual(ASizeT{2}, mesh->getFaceCount(), L"facets without area removed", LINE_INFO());
 
-      const Ray ray{Float4{0.2f, -0.3f, -5.0f, 1.0f}, Float4{0.0f, 0.0f, 1.0f, 0.0f}};
-      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f};
+      const Ray ray{
+          Float4{static_cast<Float>(0.2), static_cast<Float>(-0.3), static_cast<Float>(-5), One<Float>()},
+          OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
       const auto distance = mesh->findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(5.0f, distance, 0.001f, L"hits the square", LINE_INFO());
-      Assert::AreEqual(0.0f, x(intersection.smoothedNormal), 0.001f, L"smoothed normal x", LINE_INFO());
-      Assert::AreEqual(0.0f, y(intersection.smoothedNormal), 0.001f, L"smoothed normal y", LINE_INFO());
-      Assert::AreEqual(1.0f, z(intersection.smoothedNormal), 0.001f, L"smoothed normal z", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(5), distance, static_cast<Float>(0.001), L"hits the square", LINE_INFO());
+      Assert::AreEqual(
+          Zero<Float>(), x(intersection.smoothedNormal), static_cast<Float>(0.001), L"smoothed normal x", LINE_INFO()
+      );
+      Assert::AreEqual(
+          Zero<Float>(), y(intersection.smoothedNormal), static_cast<Float>(0.001), L"smoothed normal y", LINE_INFO()
+      );
+      Assert::AreEqual(
+          One<Float>(), z(intersection.smoothedNormal), static_cast<Float>(0.001), L"smoothed normal z", LINE_INFO()
+      );
     }
 
     TEST_METHOD(deformedMeshMatchesBruteForce) {
@@ -694,13 +787,13 @@ namespace raytracer::test {
       Assert::AreEqual(SphereFaces, wide->getFaceCount(), L"facets", LINE_INFO());
 
       auto random = std::mt19937{11};
-      auto uniform = std::uniform_real_distribution<Float>(-0.1f, 0.1f);
-      for (const auto turn : {0.1f, 0.3f, 1.0f, 3.0f, 0.0f}) {
+      auto uniform = std::uniform_real_distribution<Float>(static_cast<Float>(-0.1), static_cast<Float>(0.1));
+      for (const auto turn : floatArray({0.1, 0.3, 1.0, 3.0, 0.0})) {
         auto positions = twisted(rest, turn);
         // dents
         for (auto i = ASizeT{0}; i < positions.size(); i += 7) {
           const auto dx = uniform(random), dy = uniform(random), dz = uniform(random);
-          positions[i] += Float4(dx, dy, dz, 0.0f);
+          positions[i] += Float4(dx, dy, dz, Zero<Float>());
         }
         Assert::IsTrue(bruteForce->deform(positions), L"no tree to build", LINE_INFO());
         for (auto *mesh : {wide.get(), naive.get(), splitByPlanes.get()}) {
@@ -725,16 +818,19 @@ namespace raytracer::test {
 
       // only so often: a tree built in another form stays worse than a new one, whatever its cost
       for (auto refit = ASizeT{0}; refit < Mesh::MaxRefits; ++refit) {
-        Assert::IsTrue(mesh->deform(twisted(rest, 0.05f * static_cast<Float>(refit % 2))), L"refitted", LINE_INFO());
+        Assert::IsTrue(
+            mesh->deform(twisted(rest, static_cast<Float>(0.05) * static_cast<Float>(refit % 2))), L"refitted",
+            LINE_INFO()
+        );
         Assert::IsTrue(leaves == mesh->getGraph()->leafGeometry, L"the same leaves", LINE_INFO());
       }
-      Assert::IsFalse(mesh->deform(twisted(rest, 0.05f)), L"built anew after that", LINE_INFO());
+      Assert::IsFalse(mesh->deform(twisted(rest, static_cast<Float>(0.05))), L"built anew after that", LINE_INFO());
       Assert::IsTrue(mesh->deform(rest), L"refitted again", LINE_INFO());
 
       // a larger or smaller mesh isn't a worse tree
       auto scaled = rest;
       for (auto &vertex : scaled) {
-        vertex *= Float4(10.0f);
+        vertex *= Float4(static_cast<Float>(10));
       }
       Assert::IsTrue(mesh->deform(scaled), L"scaled up", LINE_INFO());
       Assert::IsTrue(mesh->deform(rest), L"and down", LINE_INFO());
@@ -761,31 +857,43 @@ namespace raytracer::test {
       const auto cast = [&mesh](const Float4 &origin, const Float4 &direction) {
         FacetIntersection hit{};
         const auto distance = mesh->findNearestIntersection(
-            RayCast{Ray{origin, direction}, cullingOrientationToMask(-1), Size2(0, 0), 100.0f}, nullptr, hit
+            RayCast{Ray{origin, direction}, cullingOrientationToMask(-1), Size2(0, 0), static_cast<Float>(100)},
+            nullptr, hit
         );
-        Assert::IsTrue(distance < 100.0f, L"hit", LINE_INFO());
+        Assert::IsTrue(distance < static_cast<Float>(100), L"hit", LINE_INFO());
         return hit;
       };
-      const auto before = cast(Float4(3.0f, 0.13f, 0.11f, 1.0f), -OneX<Float4>());
+      const auto before = cast(
+          Float4(static_cast<Float>(3), static_cast<Float>(0.13), static_cast<Float>(0.11), One<Float>()),
+          -OneX<Float4>()
+      );
 
       // a quarter turn about the y axis: +x to -z
       auto turned = rest;
       for (auto &vertex : turned) {
-        vertex = Float4(z(vertex), y(vertex), -x(vertex), 1.0f);
+        vertex = Float4(z(vertex), y(vertex), -x(vertex), One<Float>());
       }
       Assert::IsTrue(mesh->deform(turned), L"refitted", LINE_INFO());
-      const auto after = cast(Float4(0.11f, 0.13f, -3.0f, 1.0f), OneZ<Float4>());
-      const auto turn = [](const Float4 &normal) { return Float4(z(normal), y(normal), -x(normal), 0.0f); };
+      const auto after = cast(
+          Float4(static_cast<Float>(0.11), static_cast<Float>(0.13), static_cast<Float>(-3), One<Float>()),
+          OneZ<Float4>()
+      );
+      const auto turn = [](const Float4 &normal) { return Float4(z(normal), y(normal), -x(normal), Zero<Float>()); };
       Assert::AreEqual(facetIndexOf(before), facetIndexOf(after), L"the same facet", LINE_INFO());
       Assert::AreEqual(
-          0.0f, length3(after.msSurfaceNormal - turn(before.msSurfaceNormal)), 1e-5f, L"its normal", LINE_INFO()
+          Zero<Float>(), length3(after.msSurfaceNormal - turn(before.msSurfaceNormal)), static_cast<Float>(1e-5),
+          L"its normal", LINE_INFO()
       );
       Assert::AreEqual(
-          0.0f, length3(after.smoothedNormal - turn(before.smoothedNormal)), 1e-5f, L"the smoothed one", LINE_INFO()
+          Zero<Float>(), length3(after.smoothedNormal - turn(before.smoothedNormal)), static_cast<Float>(1e-5),
+          L"the smoothed one", LINE_INFO()
       );
 
       Assert::IsTrue(mesh->deform(rest), L"back", LINE_INFO());
-      const auto back = cast(Float4(3.0f, 0.13f, 0.11f, 1.0f), -OneX<Float4>());
+      const auto back = cast(
+          Float4(static_cast<Float>(3), static_cast<Float>(0.13), static_cast<Float>(0.11), One<Float>()),
+          -OneX<Float4>()
+      );
       Assert::IsTrue(allTrue3(before.smoothedNormal == back.smoothedNormal), L"as before", LINE_INFO());
     }
 
@@ -800,14 +908,19 @@ namespace raytracer::test {
         const auto rest = mesh->getVertices();
         Assert::AreEqual(ASizeT{4}, rest.size(), L"vertices", LINE_INFO());
         const auto hitsAt = [&mesh](const Float4 &corner) {
-          const auto origin = corner * Float4(0.7f, 0.7f, 0.0f, 0.0f) + Float4(0.0f, 0.0f, 5.0f, 1.0f);
+          const auto origin =
+              corner * Float4(static_cast<Float>(0.7), static_cast<Float>(0.7), Zero<Float>(), Zero<Float>())
+              + Float4(Zero<Float>(), Zero<Float>(), static_cast<Float>(5), One<Float>());
           const RayCast rayCast{
-              Ray{origin, -OneZ<Float4>()}, Zero<Float4::VectorBoolType>(), Size2(0, 0), 100.0f
+              Ray{origin, -OneZ<Float4>()}, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)
           };
           FacetIntersection hit{};
           const auto distance = mesh->findNearestIntersection(rayCast, nullptr, hit);
           if (distance < rayCast.maxDistance) {
-            Assert::AreEqual(1.0f, std::abs(z(hit.smoothedNormal)), 1e-5f, L"a normal along z", LINE_INFO());
+            Assert::AreEqual(
+                One<Float>(), std::abs(z(hit.smoothedNormal)), static_cast<Float>(1e-5), L"a normal along z",
+                LINE_INFO()
+            );
           }
           return distance < rayCast.maxDistance;
         };
@@ -825,7 +938,7 @@ namespace raytracer::test {
           mesh->deform(positions);
           lost += hitsAt(rest[moved]) ? 0 : 1;
           const auto across = std::ranges::find_if(rest, [&](const Float4 &other) {
-            return dot3(other, rest[moved]) < -0.1f;
+            return dot3(other, rest[moved]) < static_cast<Float>(-0.1);
           });
           Assert::IsTrue(across != rest.end(), L"the corner across", LINE_INFO());
           Assert::IsTrue(hitsAt(*across), L"the other half", LINE_INFO());
@@ -843,10 +956,13 @@ namespace raytracer::test {
       // a disc of radius 0.5 below (16 corners, clockwise: the builder turns it) and a square of half size 1 above
       std::vector<Float2> disc;
       for (auto corner = 0; corner < 16; ++corner) {
-        const auto angle = -2.0f * Pi<Float>() * static_cast<Float>(corner) / 16.0f;
-        disc.emplace_back(0.5f * std::cos(angle), 0.5f * std::sin(angle));
+        const auto angle = NegativeTwo<Float>() * Pi<Float>() * static_cast<Float>(corner) / static_cast<Float>(16);
+        disc.emplace_back(Half<Float>() * std::cos(angle), Half<Float>() * std::sin(angle));
       }
-      const std::vector square{Float2(-1.0f, -1.0f), Float2(1.0f, -1.0f), Float2(1.0f, 1.0f), Float2(-1.0f, 1.0f)};
+      const std::vector square{
+          NegativeOne<Float2>(), Float2(One<Float>(), NegativeOne<Float>()), One<Float2>(),
+          Float2(NegativeOne<Float>(), One<Float>())
+      };
       const auto mesh = Mesh::buildLoftMesh(
           disc, square, std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
           std::make_unique<BruteForceSAHKDTreeBalancer>()
@@ -854,47 +970,85 @@ namespace raytracer::test {
       // a side facet per edge of each, the caps' fans
       Assert::AreEqual(ASizeT{16 + 4 + 14 + 2}, mesh->getFaceCount(), L"facets", LINE_INFO());
       const auto bounding = mesh->getBounding();
-      Assert::AreEqual(-1.0f, y(bounding.minimum), L"kept its coordinates: the bottom", LINE_INFO());
-      Assert::AreEqual(1.0f, x(bounding.maximum), L"the square's reach", LINE_INFO());
+      Assert::AreEqual(NegativeOne<Float>(), y(bounding.minimum), L"kept its coordinates: the bottom", LINE_INFO());
+      Assert::AreEqual(One<Float>(), x(bounding.maximum), L"the square's reach", LINE_INFO());
 
       // from above, the top cap; from the side a little above halfway, the hull between the radii 0.5 and 1 (the
       // square's side and the disc's corner on the x axis: x = 0.75 + 0.25 y), also along the x axis, in split planes
       // of the KD-tree
       const auto cast = [&mesh](const Float4 &origin, const Float4 &direction, FacetIntersection &hit) {
         return mesh->findNearestIntersection(
-            RayCast{Ray{origin, direction}, cullingOrientationToMask(-1), Size2(0, 0), 100.0f}, nullptr, hit
+            RayCast{Ray{origin, direction}, cullingOrientationToMask(-1), Size2(0, 0), static_cast<Float>(100)},
+            nullptr, hit
         );
       };
       FacetIntersection top{};
-      Assert::AreEqual(2.0f, cast(Float4(0.3f, 3.0f, -0.6f, 1.0f), -OneY<Float4>(), top), 1e-5f, L"the top",
-                       LINE_INFO());
-      Assert::AreEqual(1.0f, y(top.msSurfaceNormal), 1e-6f, L"flat, up", LINE_INFO());
+      Assert::AreEqual(
+          Two<Float>(),
+          cast(
+              Float4(static_cast<Float>(0.3), static_cast<Float>(3), static_cast<Float>(-0.6), One<Float>()),
+              -OneY<Float4>(), top
+          ),
+          static_cast<Float>(1e-5), L"the top", LINE_INFO()
+      );
+      Assert::AreEqual(One<Float>(), y(top.msSurfaceNormal), static_cast<Float>(1e-6), L"flat, up", LINE_INFO());
       FacetIntersection side{};
-      Assert::AreEqual(2.225f, cast(Float4(3.0f, 0.1f, 0.05f, 1.0f), -OneX<Float4>(), side), 1e-4f, L"the side",
-                       LINE_INFO());
-      Assert::IsTrue(x(side.msSurfaceNormal) > 0.9f, L"outward", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(2.225),
+          cast(
+              Float4(static_cast<Float>(3), static_cast<Float>(0.1), static_cast<Float>(0.05), One<Float>()),
+              -OneX<Float4>(), side
+          ),
+          static_cast<Float>(1e-4), L"the side", LINE_INFO()
+      );
+      Assert::IsTrue(x(side.msSurfaceNormal) > static_cast<Float>(0.9), L"outward", LINE_INFO());
       FacetIntersection alongAxis{};
-      Assert::AreEqual(2.25f, cast(Float4(3.0f, 0.0f, 0.0f, 1.0f), -OneX<Float4>(), alongAxis), 1e-4f, L"on the axis",
-                       LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(2.25),
+          cast(Float4(static_cast<Float>(3), Zero<Float>(), Zero<Float>(), One<Float>()), -OneX<Float4>(), alongAxis),
+          static_cast<Float>(1e-4), L"on the axis", LINE_INFO()
+      );
       FacetIntersection bottom{};
-      Assert::AreEqual(1.0f, cast(Float4(0.1f, -2.0f, 0.1f, 1.0f), OneY<Float4>(), bottom), 1e-5f, L"the bottom",
-                       LINE_INFO());
-      Assert::AreEqual(-1.0f, y(bottom.msSurfaceNormal), 1e-6f, L"flat, down", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(),
+          cast(
+              Float4(static_cast<Float>(0.1), NegativeTwo<Float>(), static_cast<Float>(0.1), One<Float>()),
+              OneY<Float4>(), bottom
+          ),
+          static_cast<Float>(1e-5), L"the bottom", LINE_INFO()
+      );
+      Assert::AreEqual(
+          NegativeOne<Float>(), y(bottom.msSurfaceNormal), static_cast<Float>(1e-6), L"flat, down", LINE_INFO()
+      );
       FacetIntersection beside{};
-      Assert::AreEqual(100.0f, cast(Float4(3.0f, -0.9f, 0.9f, 1.0f), -OneX<Float4>(), beside), L"outside the hull",
-                       LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(100),
+          cast(
+              Float4(static_cast<Float>(3), static_cast<Float>(-0.9), static_cast<Float>(0.9), One<Float>()),
+              -OneX<Float4>(), beside
+          ),
+          L"outside the hull", LINE_INFO()
+      );
     }
 
     TEST_METHOD(loftPlacesItsTopWhereGivenAndAddsSlabs) {
       // two squares of half size 1, the top tilted (y = 1 + 0.5 z), a slab beside the loft from x = 2 to 3
-      const std::vector square{Float2(-1.0f, -1.0f), Float2(1.0f, -1.0f), Float2(1.0f, 1.0f), Float2(-1.0f, 1.0f)};
+      const std::vector square{
+          NegativeOne<Float2>(), Float2(One<Float>(), NegativeOne<Float>()), One<Float2>(),
+          Float2(NegativeOne<Float>(), One<Float>())
+      };
       const auto tilted = [](const Float2 &point) {
-        return Float4(x(point), 1.0f + 0.5f * y(point), y(point), 1.0f);
+        return Float4(x(point), One<Float>() + Half<Float>() * y(point), y(point), One<Float>());
       };
       const std::vector<std::array<Float4, 8>> slabs{{
-          Float4(2.0f, -0.5f, -0.5f, 1.0f), Float4(2.0f, 0.5f, -0.5f, 1.0f), Float4(2.0f, 0.5f, 0.5f, 1.0f),
-          Float4(2.0f, -0.5f, 0.5f, 1.0f), Float4(3.0f, -0.5f, -0.5f, 1.0f), Float4(3.0f, 0.5f, -0.5f, 1.0f),
-          Float4(3.0f, 0.5f, 0.5f, 1.0f), Float4(3.0f, -0.5f, 0.5f, 1.0f),
+          Float4(Two<Float>(), -Half<Float>(), -Half<Float>(), One<Float>()),
+          Float4(Two<Float>(), Half<Float>(), -Half<Float>(), One<Float>()),
+          Float4(Two<Float>(), Half<Float>(), Half<Float>(), One<Float>()),
+          Float4(Two<Float>(), -Half<Float>(), Half<Float>(), One<Float>()),
+          Float4(static_cast<Float>(3), -Half<Float>(), -Half<Float>(), One<Float>()),
+          Float4(static_cast<Float>(3), Half<Float>(), -Half<Float>(), One<Float>()),
+          Float4(static_cast<Float>(3), Half<Float>(), Half<Float>(), One<Float>()),
+          Float4(static_cast<Float>(3), -Half<Float>(), Half<Float>(), One<Float>()),
       }};
       const auto mesh = Mesh::buildLoftMesh(
           square, square, std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
@@ -904,24 +1058,46 @@ namespace raytracer::test {
       Assert::AreEqual(ASizeT{8 + 4 + 12}, mesh->getFaceCount(), L"facets", LINE_INFO());
       const auto cast = [&mesh](const Float4 &origin, const Float4 &direction, FacetIntersection &hit) {
         return mesh->findNearestIntersection(
-            RayCast{Ray{origin, direction}, cullingOrientationToMask(-1), Size2(0, 0), 100.0f}, nullptr, hit
+            RayCast{Ray{origin, direction}, cullingOrientationToMask(-1), Size2(0, 0), static_cast<Float>(100)},
+            nullptr, hit
         );
       };
       // the tilted top: at z = 0.4 it lies at y = 1.2, its normal leaning back along -z
       FacetIntersection top{};
-      Assert::AreEqual(1.8f, cast(Float4(0.3f, 3.0f, 0.4f, 1.0f), -OneY<Float4>(), top), 1e-5f, L"the tilted top",
-                       LINE_INFO());
-      Assert::AreEqual(0.0f, length3(top.msSurfaceNormal - normalize3(Float4(0.0f, 1.0f, -0.5f, 0.0f))), 1e-5f,
-                       L"its normal", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(1.8),
+          cast(
+              Float4(static_cast<Float>(0.3), static_cast<Float>(3), static_cast<Float>(0.4), One<Float>()),
+              -OneY<Float4>(), top
+          ),
+          static_cast<Float>(1e-5), L"the tilted top", LINE_INFO()
+      );
+      Assert::AreEqual(
+          Zero<Float>(),
+          length3(top.msSurfaceNormal - normalize3(Float4(Zero<Float>(), One<Float>(), -Half<Float>(), Zero<Float>()))),
+          static_cast<Float>(1e-5), L"its normal", LINE_INFO()
+      );
       // the slab from either side: its faces outward
       FacetIntersection outside{};
-      Assert::AreEqual(1.0f, cast(Float4(4.0f, 0.1f, 0.15f, 1.0f), -OneX<Float4>(), outside), 1e-5f, L"the slab's face at x = 3",
-                       LINE_INFO());
-      Assert::IsTrue(x(outside.msSurfaceNormal) > 0.99f, L"facing +x", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(),
+          cast(
+              Float4(static_cast<Float>(4), static_cast<Float>(0.1), static_cast<Float>(0.15), One<Float>()),
+              -OneX<Float4>(), outside
+          ),
+          static_cast<Float>(1e-5), L"the slab's face at x = 3", LINE_INFO()
+      );
+      Assert::IsTrue(x(outside.msSurfaceNormal) > static_cast<Float>(0.99), L"facing +x", LINE_INFO());
       FacetIntersection below{};
-      Assert::AreEqual(1.5f, cast(Float4(2.4f, -2.0f, 0.15f, 1.0f), OneY<Float4>(), below), 1e-5f, L"its bottom",
-                       LINE_INFO());
-      Assert::IsTrue(y(below.msSurfaceNormal) < -0.99f, L"facing -y", LINE_INFO());
+      Assert::AreEqual(
+          OneHalf<Float>(),
+          cast(
+              Float4(static_cast<Float>(2.4), NegativeTwo<Float>(), static_cast<Float>(0.15), One<Float>()),
+              OneY<Float4>(), below
+          ),
+          static_cast<Float>(1e-5), L"its bottom", LINE_INFO()
+      );
+      Assert::IsTrue(y(below.msSurfaceNormal) < static_cast<Float>(-0.99), L"facing -y", LINE_INFO());
     }
   };
 }

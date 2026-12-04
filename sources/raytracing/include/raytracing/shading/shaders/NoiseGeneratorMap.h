@@ -16,9 +16,9 @@ namespace raytracer
 
     public:
         // Octave i at the frequency 2^i weighs Gain^i: above 1/2, so that the finer octaves add visible detail
-        static constexpr Float Gain = static_cast<Float>(0.6);
+        static constexpr auto Gain = static_cast<Float>(0.6);
         // The grey the summed octaves' deviation adds to the middle grey 1/2: two deviations reach 0 and 1
-        static constexpr Float Contrast = static_cast<Float>(0.25);
+        static constexpr auto Contrast = static_cast<Float>(0.25);
 
         NoiseGeneratorMap(const NoiseGenerator& generatorIn) : generator(&generatorIn), scale()
         {

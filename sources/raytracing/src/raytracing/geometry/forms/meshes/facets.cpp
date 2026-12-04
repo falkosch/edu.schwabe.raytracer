@@ -12,7 +12,7 @@ namespace raytracer
         // the rounding error
         bool hasNoArea(const Float4& edge1, const Float4& edge2, const Float4& planeNormal) noexcept
         {
-            constexpr Float MaxSineSquared = 1e-12f;
+            constexpr auto MaxSineSquared = static_cast<Float>(1e-12);
             return dot3(planeNormal, planeNormal) <= MaxSineSquared * dot3(edge1, edge1) * dot3(edge2, edge2);
         }
     }

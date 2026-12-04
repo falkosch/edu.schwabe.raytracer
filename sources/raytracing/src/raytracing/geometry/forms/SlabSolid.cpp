@@ -11,10 +11,10 @@ namespace raytracer
     {
         // The height of a plane that isn't there, and how far away a ray along a slab's planes crosses them per unit
         // between them
-        constexpr Float FarAway = 1e12f;
+        constexpr auto FarAway = static_cast<Float>(1e12);
 
         // A face whose normal is nearer to the y axis is a top or bottom face to the texture
-        constexpr Float Upright = 0.999f;
+        constexpr auto Upright = static_cast<Float>(0.999);
 
         // The plane over points that is 0 at the corner lowest along the direction and 1 at the highest
         Float4 spanPlane(const std::vector<Float4>& corners, const Float4& direction)
@@ -80,7 +80,7 @@ namespace raytracer
             const auto& front = faces[2 * slab];
             const auto& back = faces[2 * slab + 1];
             assert(!front.corners.empty());
-            assert(back.corners.empty() || dot3(front.normal, back.normal) < -0.9999f);
+            assert(back.corners.empty() || dot3(front.normal, back.normal) < static_cast<Float>(-0.9999));
             highestHeights[slab] = dot3(front.corners.front(), front.normal);
             lowestHeights[slab] = back.corners.empty() ? -FarAway : dot3(back.corners.front(), front.normal);
         }

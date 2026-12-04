@@ -11,13 +11,13 @@ namespace raytracer::test {
   }
 
   RayCast culledRayCast(const Float4 &origin, const Float4 &direction, const Int orientation) {
-    return RayCast{Ray{origin, direction}, cullingOrientationToMask(orientation), Size2(0, 0), 100.0f};
+    return RayCast{Ray{origin, direction}, cullingOrientationToMask(orientation), Size2(0, 0), static_cast<Float>(100)};
   }
 
   RayCast rayCastFrom(const Form &form, const Float4 &point, const Float4 &direction, const Int orientation) {
     const auto culling =
         orientation == 0 ? Zero<Float4::VectorBoolType>() : cullingOrientationToMask(orientation);
-    return RayCast{Ray{point, direction}, culling, Size2(0, reinterpret_cast<ASizeT>(&form)), 100.0f};
+    return RayCast{Ray{point, direction}, culling, Size2(0, reinterpret_cast<ASizeT>(&form)), static_cast<Float>(100)};
   }
 
   Float nearestDistance(const Form &form, const RayCast &rayCast) {
@@ -26,7 +26,7 @@ namespace raytracer::test {
   }
 
   void assertDirection(const Float4 &expected, const Float4 &actual, const wchar_t *message) {
-    Assert::AreEqual(0.0f, length3(expected - actual), 1e-5f, message, LINE_INFO());
+    Assert::AreEqual(Zero<Float>(), length3(expected - actual), static_cast<Float>(1e-5), message, LINE_INFO());
   }
 
   namespace {
@@ -132,7 +132,10 @@ namespace raytracer::test {
           0.0, ray.distanceAt(distance, t * ray.length), 2e-5, describe(rayCast, L"on the surface").c_str(),
           LINE_INFO()
       );
-      Assert::AreEqual(1.0f, length3(hit.surfaceNormal), 1e-5f, describe(rayCast, L"unit normal").c_str(), LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(), length3(hit.surfaceNormal), static_cast<Float>(1e-5), describe(rayCast, L"unit normal").c_str(),
+          LINE_INFO()
+      );
 
       // the normal, except at edges, where the distance has no gradient
       constexpr auto offset = 1e-5;
@@ -160,7 +163,8 @@ namespace raytracer::test {
       }
       for (auto axis = 0; axis < 2; ++axis) {
         Assert::IsTrue(
-            hit.texCoords[axis] >= -1e-5f && hit.texCoords[axis] <= 1.0f + 1e-5f,
+            hit.texCoords[axis] >= static_cast<Float>(-1e-5)
+                && hit.texCoords[axis] <= One<Float>() + static_cast<Float>(1e-5),
             describe(rayCast, L"texture coordinates").c_str(), LINE_INFO()
         );
       }
@@ -172,7 +176,7 @@ namespace raytracer::test {
         const auto value = offset + step * static_cast<double>(index + 1);
         return static_cast<Float>(2.0 * (value - std::floor(value)) - 1.0);
       };
-      return Float4(coordinate(0.8191725134), coordinate(0.6710436067), coordinate(0.5497004779), 0.0f);
+      return Float4(coordinate(0.8191725134), coordinate(0.6710436067), coordinate(0.5497004779), Zero<Float>());
     }
   }
 
@@ -185,9 +189,11 @@ namespace raytracer::test {
     for (auto index = ASizeT{0}; index < 400; ++index) {
       const auto target = oneW(center + halfExtents * spreadPoint(index, 0.5));
       const auto aside = spreadPoint(index, 0.17);
-      const auto radius = index % 4 == 0 ? 0.6f : 4.0f;
+      const auto radius = index % 4 == 0 ? static_cast<Float>(0.6) : static_cast<Float>(4);
       const auto origin = oneW(radius * normalize3(aside));
-      const auto scale = index % 3 == 0 ? 1.0f : index % 3 == 1 ? 0.25f : 4.0f;
+      const auto scale = index % 3 == 0   ? One<Float>()
+                         : index % 3 == 1 ? static_cast<Float>(0.25)
+                                          : static_cast<Float>(4);
       const auto direction = scale * normalize3(zeroW(target - origin));
       if (std::abs(distance(origin[0], origin[1], origin[2])) < 1e-3) {
         continue;
@@ -207,12 +213,12 @@ namespace raytracer::test {
       }
       const auto onwards = scale * normalize3(spreadPoint(index, 0.71));
       const auto leaving = dot3(onwards, hit.surfaceNormal);
-      if (std::abs(leaving) < 0.05f * scale) {
+      if (std::abs(leaving) < static_cast<Float>(0.05) * scale) {
         continue;
       }
       const auto fromSurface = crossingsOf(distance, ReferenceRay(Ray{hit.msVertex, onwards}), -0.01);
       const auto own = std::find_if(fromSurface.begin(), fromSurface.end(), [&](const Crossing &crossing) {
-        return crossing.entry == (leaving < 0.0f) && std::abs(crossing.t) < 2e-4;
+        return crossing.entry == (leaving < Zero<Float>()) && std::abs(crossing.t) < 2e-4;
       });
       if (own == fromSurface.end()) {
         continue;

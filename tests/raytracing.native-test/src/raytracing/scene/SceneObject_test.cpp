@@ -23,11 +23,19 @@ namespace raytracer::test
         // A cube from -1 to 1 with a slab beside it from x = 2 to 3
         static std::unique_ptr<Mesh> cubeAndSlab()
         {
-            const std::vector square{Float2(-1.f, -1.f), Float2(1.f, -1.f), Float2(1.f, 1.f), Float2(-1.f, 1.f)};
+            const std::vector square{
+                NegativeOne<Float2>(), Float2(One<Float>(), NegativeOne<Float>()), One<Float2>(),
+                Float2(NegativeOne<Float>(), One<Float>())
+            };
             const std::vector<std::array<Float4, 8>> slabs{{
-                Float4(2.f, -1.f, -1.f, 1.f), Float4(2.f, 1.f, -1.f, 1.f), Float4(2.f, 1.f, 1.f, 1.f),
-                Float4(2.f, -1.f, 1.f, 1.f), Float4(3.f, -1.f, -1.f, 1.f), Float4(3.f, 1.f, -1.f, 1.f),
-                Float4(3.f, 1.f, 1.f, 1.f), Float4(3.f, -1.f, 1.f, 1.f),
+                Float4(Two<Float>(), NegativeOne<Float>(), NegativeOne<Float>(), One<Float>()),
+                Float4(Two<Float>(), One<Float>(), NegativeOne<Float>(), One<Float>()),
+                Float4(Two<Float>(), One<Float>(), One<Float>(), One<Float>()),
+                Float4(Two<Float>(), NegativeOne<Float>(), One<Float>(), One<Float>()),
+                Float4(static_cast<Float>(3), NegativeOne<Float>(), NegativeOne<Float>(), One<Float>()),
+                Float4(static_cast<Float>(3), One<Float>(), NegativeOne<Float>(), One<Float>()),
+                Float4(static_cast<Float>(3), One<Float>(), One<Float>(), One<Float>()),
+                Float4(static_cast<Float>(3), NegativeOne<Float>(), One<Float>(), One<Float>()),
             }};
             return Mesh::buildLoftMesh(
                 square, square, std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
@@ -39,9 +47,9 @@ namespace raytracer::test
         {
             auto object = std::make_unique<SceneObject>("object");
             object->setForm(std::move(form));
-            object->scale(Float3(0.5f));
-            object->rotate(Float3(20.f, 30.f, 40.f));
-            object->translate(Float3(1.f, 2.f, 3.f));
+            object->scale(Half<Float3>());
+            object->rotate(Float3(static_cast<Float>(20), static_cast<Float>(30), static_cast<Float>(40)));
+            object->translate(Float3(One<Float>(), Two<Float>(), static_cast<Float>(3)));
             return object;
         }
 
@@ -60,10 +68,13 @@ namespace raytracer::test
         static SceneIntersection hitFromOutside(const SceneObject& object, const Float4& middle, const Float4& axis)
         {
             auto hit = SceneIntersection();
-            const auto direction = normalize3(-axis + Float4(0.02f, 0.03f, -0.01f, 0.f));
+            const auto direction = normalize3(
+                -axis
+                + Float4(static_cast<Float>(0.02), static_cast<Float>(0.03), static_cast<Float>(-0.01), Zero<Float>())
+            );
             const RayCast rayCast{
-                Ray{oneW(middle - direction * Float4(10.f)), direction}, cullingOrientationToMask(-1), Size2(0, 0),
-                Unlimited
+                Ray{oneW(middle - direction * Float4(static_cast<Float>(10))), direction}, cullingOrientationToMask(-1),
+                Size2(0, 0), Unlimited
             };
             Assert::IsTrue(object.findNearestIntersection(rayCast, nullptr, hit) < Unlimited, L"a hit", LINE_INFO());
             hit.object = &object;
@@ -79,11 +90,15 @@ namespace raytracer::test
             {
                 auto hit = SceneIntersection();
                 const RayCast rayCast{
-                    Ray{oneW(Float4(1.f, 2.f, 3.f, 0.f) - direction * Float4(10.f)), direction},
+                    Ray{oneW(
+                            Float4(One<Float>(), Two<Float>(), static_cast<Float>(3), Zero<Float>())
+                            - direction * Float4(static_cast<Float>(10))
+                        ),
+                        direction},
                     cullingOrientationToMask(-1), Size2(0, 0), Unlimited
                 };
                 box->findNearestIntersection(rayCast, nullptr, hit);
-                if (x(hit.msSurfaceNormal) > 0.5f)
+                if (x(hit.msSurfaceNormal) > Half<Float>())
                 {
                     return hit.surfaceNormal;
                 }
@@ -98,20 +113,23 @@ namespace raytracer::test
             const Int cullingOrientation, const Float expected
         )
         {
-            for (const auto reach : std::initializer_list<Float>{Unlimited, 1e6f, 100.f, 5.f, 1.2f})
+            for (const auto reach : std::initializer_list<Float>{
+                     Unlimited, static_cast<Float>(1e6), static_cast<Float>(100), static_cast<Float>(5),
+                     static_cast<Float>(1.2)
+                 })
             {
                 const auto rayCast = rayFrom(origin, object, direction, cullingOrientation, reach);
                 const auto distance = expected < reach ? expected : reach;
                 const auto message = L"reach " + std::to_wstring(reach);
                 auto nearest = SceneIntersection();
                 Assert::AreEqual(
-                    distance, object.findNearestIntersection(rayCast, &origin, nearest), distance * 1e-4f,
-                    message.c_str(), LINE_INFO()
+                    distance, object.findNearestIntersection(rayCast, &origin, nearest),
+                    distance * static_cast<Float>(1e-4), message.c_str(), LINE_INFO()
                 );
                 auto any = SceneIntersection();
                 const auto anyDistance = object.findAnyIntersection(rayCast, &origin, any);
                 Assert::AreEqual(expected < reach, anyDistance < reach, message.c_str(), LINE_INFO());
-                Assert::IsTrue(anyDistance >= distance * 0.9999f, message.c_str(), LINE_INFO());
+                Assert::IsTrue(anyDistance >= distance * static_cast<Float>(0.9999), message.c_str(), LINE_INFO());
             }
         }
 
@@ -123,13 +141,16 @@ namespace raytracer::test
             const auto axis = modelAxisX();
             const auto object = objectOf(cubeAndSlab());
             // from the slab's face at x = 3 to the cube's at x = 1, half the size in world space
-            const auto slab = hitFromOutside(*object, Float4(1.f, 2.f, 3.f, 1.f), axis);
-            Assert::AreEqual(3.f, x(slab.msVertex), 1e-5f, L"starts on the slab", LINE_INFO());
-            assertHitAt(*object, slab, -axis, -1, 1.f);
+            const auto slab =
+                hitFromOutside(*object, Float4(One<Float>(), Two<Float>(), static_cast<Float>(3), One<Float>()), axis);
+            Assert::AreEqual(
+                static_cast<Float>(3), x(slab.msVertex), static_cast<Float>(1e-5), L"starts on the slab", LINE_INFO()
+            );
+            assertHitAt(*object, slab, -axis, -1, One<Float>());
             // along the normal, nothing
             assertHitAt(*object, slab, axis, -1, Unlimited);
             // from inside, front faces culled: out through the far side of the slab
-            assertHitAt(*object, slab, -axis, 1, 0.5f);
+            assertHitAt(*object, slab, -axis, 1, Half<Float>());
         }
 
         TEST_METHOD(rayFromAConvexFormFindsItsFarSideOnlyAtAnyReach)
@@ -141,15 +162,17 @@ namespace raytracer::test
                     sphere ? std::unique_ptr<const Form>(std::make_unique<Sphere>())
                            : std::unique_ptr<const Form>(std::make_unique<Box>())
                 );
-                const auto front = hitFromOutside(*object, Float4(1.f, 2.f, 3.f, 1.f), axis);
+                const auto front = hitFromOutside(
+                    *object, Float4(One<Float>(), Two<Float>(), static_cast<Float>(3), One<Float>()), axis
+                );
                 const auto into = -front.surfaceNormal;
                 assertHitAt(*object, front, into, -1, Unlimited);
                 assertHitAt(*object, front, -into, -1, Unlimited);
                 // seen from inside, front faces culled: the far side, outwards nothing
-                assertHitAt(*object, front, into, 1, 1.f);
+                assertHitAt(*object, front, into, 1, One<Float>());
                 assertHitAt(*object, front, -into, 1, Unlimited);
                 // without culling: the far side, outwards nothing
-                assertHitAt(*object, front, into, 0, 1.f);
+                assertHitAt(*object, front, into, 0, One<Float>());
                 assertHitAt(*object, front, -into, 0, Unlimited);
             }
         }
@@ -162,21 +185,30 @@ namespace raytracer::test
             left.setForm(mesh.get());
             right.setForm(mesh.get());
             // turned about y, its slab's face at x = 3 faces the left one's
-            right.rotate(Float3(0.f, 180.f, 0.f));
-            right.translate(Float3(10.f, 0.f, 0.f));
+            right.rotate(Float3(Zero<Float>(), static_cast<Float>(180), Zero<Float>()));
+            right.translate(Float3(static_cast<Float>(10), Zero<Float>(), Zero<Float>()));
 
             auto origin = SceneIntersection();
             const RayCast toLeft{
-                Ray{Float4(5.f, 0.5f, 0.01f, 1.f), -OneX<Float4>()}, cullingOrientationToMask(-1), Size2(0, 0),
-                Unlimited
+                Ray{Float4(static_cast<Float>(5), Half<Float>(), static_cast<Float>(0.01), One<Float>()),
+                    -OneX<Float4>()},
+                cullingOrientationToMask(-1), Size2(0, 0), Unlimited
             };
-            Assert::AreEqual(2.f, left.findNearestIntersection(toLeft, nullptr, origin), 1e-5f, L"left", LINE_INFO());
+            Assert::AreEqual(
+                Two<Float>(), left.findNearestIntersection(toLeft, nullptr, origin), static_cast<Float>(1e-5), L"left",
+                LINE_INFO()
+            );
             const auto toRight = rayFrom(origin, left, OneX<Float4>(), -1, Unlimited);
             auto hit = SceneIntersection();
-            Assert::AreEqual(4.f, right.findNearestIntersection(toRight, &origin, hit), 1e-5f, L"right", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(4), right.findNearestIntersection(toRight, &origin, hit), static_cast<Float>(1e-5),
+                L"right", LINE_INFO()
+            );
             Assert::IsTrue(hit.node == origin.node, L"by the same facet", LINE_INFO());
             // any hit may be the cube's behind the slab
-            Assert::IsTrue(right.findAnyIntersection(toRight, &origin, hit) <= 6.00001f, L"any", LINE_INFO());
+            Assert::IsTrue(
+                right.findAnyIntersection(toRight, &origin, hit) <= static_cast<Float>(6.00001), L"any", LINE_INFO()
+            );
         }
 
         // What a ray finds in the scene doesn't depend on which object is tested first
@@ -190,19 +222,23 @@ namespace raytracer::test
                 auto mesh = objectOf(cubeAndSlab());
                 auto behind = std::make_unique<SceneObject>("behind");
                 behind->setForm(std::make_unique<Sphere>());
-                behind->scale(Float3(0.5f));
-                const auto position = Float4(1.f, 2.f, 3.f, 0.f) - axis * Float4(4.f);
+                behind->scale(Half<Float3>());
+                const auto position = Float4(One<Float>(), Two<Float>(), static_cast<Float>(3), Zero<Float>())
+                                      - axis * Float4(static_cast<Float>(4));
                 behind->translate(Float3(x(position), y(position), z(position)));
                 const auto* const meshObject = mesh.get();
                 scene.getSceneObjects().push_back(meshFirst ? std::move(mesh) : std::move(behind));
                 scene.getSceneObjects().push_back(meshFirst ? std::move(behind) : std::move(mesh));
                 scene.buildSceneGraph();
 
-                const auto slab = hitFromOutside(*meshObject, Float4(1.f, 2.f, 3.f, 1.f), axis);
+                const auto slab = hitFromOutside(
+                    *meshObject, Float4(One<Float>(), Two<Float>(), static_cast<Float>(3), One<Float>()), axis
+                );
                 const auto rayCast = rayFrom(slab, *meshObject, -axis, -1, Unlimited);
                 auto hit = slab;
                 Assert::AreEqual(
-                    1.f, scene.findNearestIntersection(rayCast, &slab, hit), 1e-4f, L"the cube", LINE_INFO()
+                    One<Float>(), scene.findNearestIntersection(rayCast, &slab, hit), static_cast<Float>(1e-4),
+                    L"the cube", LINE_INFO()
                 );
                 Assert::IsTrue(hit.object == meshObject, L"of the mesh", LINE_INFO());
             }

@@ -118,10 +118,10 @@ namespace raytracer
             );
         }
 
-        constexpr auto Degrees = 180.f;
+        constexpr auto Degrees = static_cast<Float>(180);
 
         // How far beyond the listed angles, in degrees, a direction still counts as at their end: its rounding
-        constexpr auto AngleTolerance = 1e-3f;
+        constexpr auto AngleTolerance = static_cast<Float>(1e-3);
 
         // Whether the values lie within the ascending angles
         auto within(const std::vector<Float>& angles, const Float8& values) noexcept
@@ -238,7 +238,7 @@ namespace raytracer
             const auto cosines = clamp(alongAxis, NegativeOne<Float8>(), One<Float8>());
             verticals = angles(cosines, complement(cosines));
             const auto turns = angles(acrossU, acrossV);
-            horizontals = select(turns < Zero<Float8>(), turns + Float8(360.f), turns);
+            horizontals = select(turns < Zero<Float8>(), turns + Float8(static_cast<Float>(360)), turns);
 
             // the symmetry the horizontal angles tell: about the axis, both vertical planes, the plane C 0-180, C
             // 90-270
@@ -248,19 +248,32 @@ namespace raytracer
             {
                 horizontals = Zero<Float8>();
             }
-            else if (last <= 90.f)
+            else if (last <= static_cast<Float>(90))
             {
-                const auto half = select(horizontals >= Float8(180.f), horizontals - Float8(180.f), horizontals);
-                horizontals = select(half > Float8(90.f), Float8(180.f) - half, half);
+                const auto half = select(
+                    horizontals >= Float8(static_cast<Float>(180)), horizontals - Float8(static_cast<Float>(180)),
+                    horizontals
+                );
+                horizontals =
+                    select(half > Float8(static_cast<Float>(90)), Float8(static_cast<Float>(180)) - half, half);
             }
-            else if (last <= 180.f)
+            else if (last <= static_cast<Float>(180))
             {
-                horizontals = select(horizontals > Float8(180.f), Float8(360.f) - horizontals, horizontals);
+                horizontals = select(
+                    horizontals > Float8(static_cast<Float>(180)), Float8(static_cast<Float>(360)) - horizontals,
+                    horizontals
+                );
             }
-            else if (first >= 90.f && last <= 270.f)
+            else if (first >= static_cast<Float>(90) && last <= static_cast<Float>(270))
             {
-                horizontals = select(horizontals < Float8(90.f), Float8(180.f) - horizontals, horizontals);
-                horizontals = select(horizontals > Float8(270.f), Float8(540.f) - horizontals, horizontals);
+                horizontals = select(
+                    horizontals < Float8(static_cast<Float>(90)), Float8(static_cast<Float>(180)) - horizontals,
+                    horizontals
+                );
+                horizontals = select(
+                    horizontals > Float8(static_cast<Float>(270)), Float8(static_cast<Float>(540)) - horizontals,
+                    horizontals
+                );
             }
         }
         else
@@ -319,7 +332,9 @@ namespace raytracer
         {
             return One<Float>();
         }
-        const auto tilt = tiltAngles.back() <= 90.f && degrees > 90.f ? Degrees - degrees : degrees;
+        const auto tilt = tiltAngles.back() <= static_cast<Float>(90) && degrees > static_cast<Float>(90)
+                              ? Degrees - degrees
+                              : degrees;
         Float8 starts, shares;
         intervals(tiltAngles, Float8(tilt), starts, shares);
         alignas(YMM_ALIGNMENT) Float lanesStart[Lanes];

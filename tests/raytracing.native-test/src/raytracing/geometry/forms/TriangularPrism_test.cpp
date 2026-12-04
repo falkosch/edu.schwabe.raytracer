@@ -13,23 +13,31 @@ namespace raytracer::test {
     TEST_METHOD(boundsTouchItsCornersAndSides) {
       const TriangularPrism prism;
       const auto bounding = prism.getBounding();
-      Assert::AreEqual(std::sqrt(0.75f), x(bounding.maximum), 1e-6f, L"a corner", LINE_INFO());
-      Assert::AreEqual(-1.0f, y(bounding.minimum), L"the bottom", LINE_INFO());
-      Assert::AreEqual(-1.0f, z(bounding.minimum), L"a corner at -z", LINE_INFO());
-      Assert::AreEqual(0.5f, z(bounding.maximum), L"a side at +z", LINE_INFO());
+      Assert::AreEqual(
+          std::sqrt(static_cast<Float>(0.75)), x(bounding.maximum), static_cast<Float>(1e-6), L"a corner", LINE_INFO()
+      );
+      Assert::AreEqual(NegativeOne<Float>(), y(bounding.minimum), L"the bottom", LINE_INFO());
+      Assert::AreEqual(NegativeOne<Float>(), z(bounding.minimum), L"a corner at -z", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), z(bounding.maximum), L"a side at +z", LINE_INFO());
       Assert::AreEqual(ASizeT{5}, prism.getFaceCount(), L"three sides, top and bottom", LINE_INFO());
     }
 
     TEST_METHOD(itsSideAtPlusZShowsTheTextureUpright) {
       FacetIntersection hit{};
-      const auto origin = Float4(0.25f * std::sqrt(3.0f), 0.5f, 3.0f, 1.0f);
+      const auto origin = Float4(
+          static_cast<Float>(0.25) * std::sqrt(static_cast<Float>(3)), Half<Float>(), static_cast<Float>(3),
+          One<Float>()
+      );
       Assert::AreEqual(
-          2.5f, TriangularPrism().findNearestIntersection(rayCast(origin, -OneZ<Float4>()), nullptr, hit), 1e-6f,
-          L"distance", LINE_INFO()
+          static_cast<Float>(2.5),
+          TriangularPrism().findNearestIntersection(rayCast(origin, -OneZ<Float4>()), nullptr, hit),
+          static_cast<Float>(1e-6), L"distance", LINE_INFO()
       );
       assertDirection(OneZ<Float4>(), hit.surfaceNormal, L"normal");
-      Assert::AreEqual(0.75f, x(hit.texCoords), 1e-6f, L"u towards +x", LINE_INFO());
-      Assert::AreEqual(0.75f, y(hit.texCoords), 1e-6f, L"v up", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(0.75), x(hit.texCoords), static_cast<Float>(1e-6), L"u towards +x", LINE_INFO()
+      );
+      Assert::AreEqual(static_cast<Float>(0.75), y(hit.texCoords), static_cast<Float>(1e-6), L"v up", LINE_INFO());
     }
 
     TEST_METHOD(matchesItsDistanceFunction) {

@@ -14,7 +14,7 @@ namespace raytracer
         const Float4 SignBit{NegativeZero<Float4>()};
 
         // Added to a divisor, it changes none but 0
-        const Float4 Nudge{1e-12f};
+        const Float4 Nudge{static_cast<Float>(1e-12)};
 
         // The directions across the axis
         const Float4 Across{One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>()};
@@ -26,15 +26,15 @@ namespace raytracer
         const Float4 Inwards{One<Float>(), NegativeOne<Float>(), One<Float>(), One<Float>()};
 
         // The least rounding: the normals follow from the way from the core to the surface, whose digits it keeps
-        constexpr Float MinRounding = 1e-3f;
+        constexpr auto MinRounding = static_cast<Float>(1e-3);
 
         // The most steps to a rim's torus, and how short a step is that is the last one, per rounding: each leaves
         // about the cube of the way left, by which a parabola that touches the distance from the core leaves it
         constexpr ASizeT RimSteps = 6;
-        const Float4 LastStep{0.005f};
+        const Float4 LastStep{static_cast<Float>(0.005)};
     }
 
-    RoundedCylinder::RoundedCylinder() : RoundedCylinder(One<Float>(), 0.2f)
+    RoundedCylinder::RoundedCylinder() : RoundedCylinder(One<Float>(), static_cast<Float>(0.2))
     {
     }
 
@@ -49,7 +49,10 @@ namespace raytracer
 
     AxisAlignedBoundingBox RoundedCylinder::getBounding() const
     {
-        return AxisAlignedBoundingBox(Float4(-radius, -1.f, -radius, 1.f), Float4(radius, 1.f, radius, 1.f));
+        return AxisAlignedBoundingBox(
+            Float4(-radius, NegativeOne<Float>(), -radius, One<Float>()),
+            Float4(radius, One<Float>(), radius, One<Float>())
+        );
     }
 
     Float roundedCylinderIntersection(

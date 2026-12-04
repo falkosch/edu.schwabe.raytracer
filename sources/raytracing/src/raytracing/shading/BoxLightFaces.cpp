@@ -16,8 +16,8 @@ namespace raytracer
         };
 
         // the corners center - U - V, center + U - V, center + U + V, center - U + V in the face's own coordinates
-        constexpr Float CornerX[4] = {-1.0f, 1.0f, 1.0f, -1.0f};
-        constexpr Float CornerY[4] = {-1.0f, -1.0f, 1.0f, 1.0f};
+        constexpr Float CornerX[4] = {-1, 1, 1, -1};
+        constexpr Float CornerY[4] = {-1, -1, 1, 1};
 
         // Sutherland-Hodgman: the part of the quadrilateral above the plane through the origin, from the corners'
         // heights over it, also in the face's own coordinates (local). A convex polygon crosses the plane twice at
@@ -62,7 +62,7 @@ namespace raytracer
 
         // A face whose corners reach less than this share of its center's distance lights by the far field (its area at
         // its polygon's centroid): an error below 1e-4, where Lambert's formula would lose more to rounding
-        constexpr Float FarFieldReach = 1e-2f;
+        constexpr auto FarFieldReach = static_cast<Float>(1e-2);
 
         // the corners of a box, one per lane: lane i lies on the positive side of the axis a where its bit a is set
         constexpr ASizeT BoxCorners = Float3x8::SIZE_SOA;
@@ -72,11 +72,20 @@ namespace raytracer
             switch (axis)
             {
             case 0:
-                return Float8(-1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f);
+                return Float8(
+                    NegativeOne<Float>(), One<Float>(), NegativeOne<Float>(), One<Float>(), NegativeOne<Float>(),
+                    One<Float>(), NegativeOne<Float>(), One<Float>()
+                );
             case 1:
-                return Float8(-1.0f, -1.0f, 1.0f, 1.0f, -1.0f, -1.0f, 1.0f, 1.0f);
+                return Float8(
+                    NegativeOne<Float>(), NegativeOne<Float>(), One<Float>(), One<Float>(), NegativeOne<Float>(),
+                    NegativeOne<Float>(), One<Float>(), One<Float>()
+                );
             default:
-                return Float8(-1.0f, -1.0f, -1.0f, -1.0f, 1.0f, 1.0f, 1.0f, 1.0f);
+                return Float8(
+                    NegativeOne<Float>(), NegativeOne<Float>(), NegativeOne<Float>(), NegativeOne<Float>(),
+                    One<Float>(), One<Float>(), One<Float>(), One<Float>()
+                );
             }
         }
 
@@ -303,7 +312,7 @@ namespace raytracer
             const auto y0 = Float8(firstsY + first);
             const auto doubled = (Float8(secondsX + first) - x0) * (Float8(thirdsY + first) - y0)
                 - (Float8(secondsY + first) - y0) * (Float8(thirdsX + first) - x0);
-            store(Float8(Half<Float>()) * vectorization::abs(doubled) * Float8(triangleScales + first), areas + first);
+            store(Half<Float8>() * vectorization::abs(doubled) * Float8(triangleScales + first), areas + first);
         }
         // The projected solid angle of a convex polygon above the horizon of the normal, seen from the origin
         // (Lambert's contour integral): half the sum over the edges of the angle they span times the cosine between the
@@ -373,7 +382,7 @@ namespace raytracer
             if (dot3(face.tangentU, face.tangentU) + dot3(face.tangentV, face.tangentV)
                 < sqr(FarFieldReach) * centerDistanceSquared)
             {
-                const auto perThirdArea = One<Float>() / (Float{3.0f} * face.area);
+                const auto perThirdArea = One<Float>() / (static_cast<Float>(3) * face.area);
                 const auto toCentroid =
                     face.center + face.tangentU * (centroidX * perThirdArea) + face.tangentV * (centroidY * perThirdArea);
                 const auto distanceSquared = dot3(toCentroid, toCentroid);
@@ -506,13 +515,14 @@ namespace raytracer
 
         // where the ray meets the face's plane; a ray that runs away from it gets the plane's point far along it
         Float4 onPlane;
-        if (directionHeight < -1e-6f)
+        if (directionHeight < static_cast<Float>(-1e-6))
         {
             onPlane = reflectedDirection * (centerHeight / directionHeight);
         }
         else
         {
-            const auto distant = 1e3f * (length3(f.center) + length3(f.tangentU) + length3(f.tangentV));
+            const auto distant =
+                static_cast<Float>(1e3) * (length3(f.center) + length3(f.tangentU) + length3(f.tangentV));
             onPlane = f.normal * centerHeight + (reflectedDirection - f.normal * directionHeight) * distant;
         }
 

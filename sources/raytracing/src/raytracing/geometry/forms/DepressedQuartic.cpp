@@ -1,6 +1,8 @@
 #include "raytracing/geometry/forms/DepressedQuartic.h"
 #include "../../../stdafx.h"
 
+#include <numbers>
+
 namespace raytracer
 {
     namespace
@@ -8,24 +10,38 @@ namespace raytracer
         const Float4 SignBit{NegativeZero<Float4>()};
 
         // Added to a divisor, it changes none but 0
-        const Float4 Nudge{1e-12f};
+        const Float4 Nudge{static_cast<Float>(1e-12)};
 
-        const Float4 Two{2.f};
-        const Float4 Four{4.f};
-        const Float4 Six{6.f};
+        const Float4 Two{vectorization::Two<Float4>()};
+        const Float4 Four{static_cast<Float>(4)};
+        const Float4 Six{static_cast<Float>(6)};
 
         // The cosine (lane x) and the sine (y) of a third of an angle up to pi as polynomials of the cosine h of its
         // half, the sine per the sine of the half: within 1e-5 and 5e-5
-        const Float4 Thirds0{0.5000094f, 0.8659796f, Zero<Float>(), Zero<Float>()};
-        const Float4 Thirds1{0.5768486f, -0.3308466f, Zero<Float>(), Zero<Float>()};
-        const Float4 Thirds2{-0.1066683f, 0.2179575f, Zero<Float>(), Zero<Float>()};
-        const Float4 Thirds3{0.0386253f, -0.1186104f, Zero<Float>(), Zero<Float>()};
-        const Float4 Thirds4{-0.0088223f, 0.0322200f, Zero<Float>(), Zero<Float>()};
+        const Float4 Thirds0{
+            static_cast<Float>(0.5000094), static_cast<Float>(0.8659796), Zero<Float>(), Zero<Float>()
+        };
+        const Float4 Thirds1{
+            static_cast<Float>(0.5768486), static_cast<Float>(-0.3308466), Zero<Float>(), Zero<Float>()
+        };
+        const Float4 Thirds2{
+            static_cast<Float>(-0.1066683), static_cast<Float>(0.2179575), Zero<Float>(), Zero<Float>()
+        };
+        const Float4 Thirds3{
+            static_cast<Float>(0.0386253), static_cast<Float>(-0.1186104), Zero<Float>(), Zero<Float>()
+        };
+        const Float4 Thirds4{
+            static_cast<Float>(-0.0088223), static_cast<Float>(0.0322200), Zero<Float>(), Zero<Float>()
+        };
 
         // Twice the cosines of such a third turned by a third of a turn, turned back by it, and itself, per its cosine
         // and its sine: a cubic's three roots in rising order
-        const Float4 RootCosines{NegativeOne<Float>(), NegativeOne<Float>(), 2.f, Zero<Float>()};
-        const Float4 RootSines{-1.7320508f, 1.7320508f, Zero<Float>(), Zero<Float>()};
+        const Float4 RootCosines{
+            NegativeOne<Float>(), NegativeOne<Float>(), vectorization::Two<Float>(), Zero<Float>()
+        };
+        const Float4 RootSines{
+            -std::numbers::sqrt3_v<Float>, std::numbers::sqrt3_v<Float>, Zero<Float>(), Zero<Float>()
+        };
 
         // Per crossing: before or after the lowest point of its span
         const Float4 Sides{NegativeOne<Float>(), One<Float>(), NegativeOne<Float>(), One<Float>()};
@@ -33,7 +49,7 @@ namespace raytracer
         // The most steps on the quartic, and how little of the way a step is that is the last one: each leaves about
         // the cube of the error before it
         constexpr ASizeT MaxSteps = 10;
-        const Float4 LastStep{0.01f};
+        const Float4 LastStep{static_cast<Float>(0.01)};
     }
 
     bool DepressedQuartic::Crossings::empty() const noexcept
@@ -56,8 +72,8 @@ namespace raytracer
     DepressedQuartic::Extrema DepressedQuartic::extrema() const noexcept
     {
         // the roots of t^3 + p/2 t + q/4
-        const auto u = p * Float4(-1.f / 6.f);
-        const auto v = q * Float4(-1.f / 8.f);
+        const auto u = p * Float4(static_cast<Float>(-1.0 / 6.0));
+        const auto v = q * Float4(static_cast<Float>(-1.0 / 8.0));
         const auto reduced = negativeMultiplyAdd(u * u, u, v * v);
         if (isNegative(reduced) == 0)
         {

@@ -14,13 +14,13 @@ namespace raytracer
         const Float4 SignBit{NegativeZero<Float4>()};
 
         // Added to a divisor, it changes none but 0
-        const Float4 Nudge{1e-12f};
+        const Float4 Nudge{static_cast<Float>(1e-12)};
 
         // A ray along a slab's planes crosses them this far away per unit between them
-        const Float4 FarAway{1e12f};
+        const Float4 FarAway{static_cast<Float>(1e12)};
 
         // The least rounding: the normals follow from the way from the core to the surface, whose digits it keeps
-        constexpr Float MinRadius = 1e-3f;
+        constexpr auto MinRadius = static_cast<Float>(1e-3);
 
         // Negates the entry (lane x)
         const Float4 EntryLaneSignBit{NegativeZero<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>()};
@@ -36,7 +36,7 @@ namespace raytracer
         }
     }
 
-    RoundBox::RoundBox() : RoundBox(One<Float3>(), 0.2f)
+    RoundBox::RoundBox() : RoundBox(One<Float3>(), static_cast<Float>(0.2))
     {
     }
 

@@ -30,110 +30,176 @@ namespace raytracer::test {
 
   public:
     TEST_METHOD(boundsHoldTheLargerRadius) {
-      const auto bounding = RoundCone(0.3f, 0.6f).getBounding();
-      Assert::AreEqual(-0.6f, x(bounding.minimum), L"min x", LINE_INFO());
-      Assert::AreEqual(-1.0f, y(bounding.minimum), L"min y", LINE_INFO());
-      Assert::AreEqual(1.0f, y(bounding.maximum), L"max y", LINE_INFO());
-      Assert::AreEqual(0.6f, z(bounding.maximum), L"max z", LINE_INFO());
+      const auto bounding = RoundCone(static_cast<Float>(0.3), static_cast<Float>(0.6)).getBounding();
+      Assert::AreEqual(static_cast<Float>(-0.6), x(bounding.minimum), L"min x", LINE_INFO());
+      Assert::AreEqual(NegativeOne<Float>(), y(bounding.minimum), L"min y", LINE_INFO());
+      Assert::AreEqual(One<Float>(), y(bounding.maximum), L"max y", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.6), z(bounding.maximum), L"max z", LINE_INFO());
     }
 
     TEST_METHOD(aCapsuleIsHitOnItsSideAndItsEnds) {
-      const RoundCone capsule(0.5f, 0.5f);
+      const RoundCone capsule(Half<Float>(), Half<Float>());
       FacetIntersection side{};
       Assert::AreEqual(
-          2.5f,
-          capsule.findNearestIntersection(rayCast(Float4(-3.0f, 0.3f, 0.0f, 1.0f), OneX<Float4>()), nullptr, side),
-          1e-5f, L"the side", LINE_INFO()
+          static_cast<Float>(2.5),
+          capsule.findNearestIntersection(
+              rayCast(
+                  Float4(static_cast<Float>(-3), static_cast<Float>(0.3), Zero<Float>(), One<Float>()), OneX<Float4>()
+              ),
+              nullptr, side
+          ),
+          static_cast<Float>(1e-5), L"the side", LINE_INFO()
       );
       assertDirection(-OneX<Float4>(), side.surfaceNormal, L"across the axis");
       Assert::IsTrue(side.node == &capsule, L"node", LINE_INFO());
       FacetIntersection end{};
       Assert::AreEqual(
-          2.0f, capsule.findNearestIntersection(rayCast(Float4(0.0f, 3.0f, 0.0f, 1.0f), -OneY<Float4>()), nullptr, end),
-          1e-5f, L"along the axis", LINE_INFO()
+          Two<Float>(),
+          capsule.findNearestIntersection(
+              rayCast(Float4(Zero<Float>(), static_cast<Float>(3), Zero<Float>(), One<Float>()), -OneY<Float4>()),
+              nullptr, end
+          ),
+          static_cast<Float>(1e-5), L"along the axis", LINE_INFO()
       );
       assertDirection(OneY<Float4>(), end.surfaceNormal, L"up");
       // the upper sphere around y = 0.5, half its radius from the axis
       FacetIntersection shoulder{};
       Assert::AreEqual(
-          2.5f - std::sqrt(0.1875f),
-          capsule.findNearestIntersection(rayCast(Float4(0.25f, 3.0f, 0.0f, 1.0f), -OneY<Float4>()), nullptr, shoulder),
-          1e-5f, L"beside the axis", LINE_INFO()
+          static_cast<Float>(2.5) - std::sqrt(static_cast<Float>(0.1875)),
+          capsule.findNearestIntersection(
+              rayCast(
+                  Float4(static_cast<Float>(0.25), static_cast<Float>(3), Zero<Float>(), One<Float>()), -OneY<Float4>()
+              ),
+              nullptr, shoulder
+          ),
+          static_cast<Float>(1e-5), L"beside the axis", LINE_INFO()
       );
-      assertDirection(Float4(0.5f, std::sqrt(0.75f), 0.0f, 0.0f), shoulder.surfaceNormal, L"from the sphere's center");
+      assertDirection(
+          Float4(Half<Float>(), std::sqrt(static_cast<Float>(0.75)), Zero<Float>(), Zero<Float>()),
+          shoulder.surfaceNormal, L"from the sphere's center"
+      );
     }
 
     TEST_METHOD(theSidesNormalLeansWithTheRadii) {
       // centers at y = -0.4 and 0.8, 1.2 apart, the radii 0.4 apart: the side's normal leans up by the sine 1 / 3
       FacetIntersection hit{};
-      RoundCone(0.6f, 0.2f).findNearestIntersection(
-          rayCast(Float4(-3.0f, 0.2f, 0.0f, 1.0f), OneX<Float4>()), nullptr, hit
+      RoundCone(static_cast<Float>(0.6), static_cast<Float>(0.2))
+          .findNearestIntersection(
+              rayCast(
+                  Float4(static_cast<Float>(-3), static_cast<Float>(0.2), Zero<Float>(), One<Float>()), OneX<Float4>()
+              ),
+              nullptr, hit
+          );
+      assertDirection(
+          Float4(
+              -std::sqrt(static_cast<Float>(8)) / static_cast<Float>(3), static_cast<Float>(1.0 / 3.0), Zero<Float>(),
+              Zero<Float>()
+          ),
+          hit.surfaceNormal, L"leaning up"
       );
-      assertDirection(Float4(-std::sqrt(8.0f) / 3.0f, 1.0f / 3.0f, 0.0f, 0.0f), hit.surfaceNormal, L"leaning up");
     }
 
     TEST_METHOD(fromInsideTheExitIsABackFace) {
-      const RoundCone cone(0.6f, 0.2f);
+      const RoundCone cone(static_cast<Float>(0.6), static_cast<Float>(0.2));
       const auto center = OneW<Float4>();
       Assert::AreEqual(
-          1.0f, nearestDistance(cone, culledRayCast(center, OneY<Float4>(), 1)), 1e-5f, L"the top", LINE_INFO()
+          One<Float>(), nearestDistance(cone, culledRayCast(center, OneY<Float4>(), 1)), static_cast<Float>(1e-5),
+          L"the top", LINE_INFO()
       );
       Assert::AreEqual(
-          100.0f, nearestDistance(cone, culledRayCast(center, OneY<Float4>(), -1)), L"back faces culled", LINE_INFO()
+          static_cast<Float>(100), nearestDistance(cone, culledRayCast(center, OneY<Float4>(), -1)),
+          L"back faces culled", LINE_INFO()
       );
     }
 
     TEST_METHOD(missesBesideBehindAndOutOfReach) {
-      const RoundCone capsule(0.5f, 0.5f);
+      const RoundCone capsule(Half<Float>(), Half<Float>());
       Assert::AreEqual(
-          100.0f, nearestDistance(capsule, rayCast(Float4(0.45f, 3.0f, 0.45f, 1.0f), -OneY<Float4>())),
+          static_cast<Float>(100),
+          nearestDistance(
+              capsule,
+              rayCast(
+                  Float4(static_cast<Float>(0.45), static_cast<Float>(3), static_cast<Float>(0.45), One<Float>()),
+                  -OneY<Float4>()
+              )
+          ),
           L"past the round end", LINE_INFO()
       );
       Assert::AreEqual(
-          100.0f, nearestDistance(capsule, rayCast(Float4(-3.0f, 0.0f, 0.0f, 1.0f), -OneX<Float4>())), L"behind",
-          LINE_INFO()
+          static_cast<Float>(100),
+          nearestDistance(
+              capsule,
+              rayCast(Float4(static_cast<Float>(-3), Zero<Float>(), Zero<Float>(), One<Float>()), -OneX<Float4>())
+          ),
+          L"behind", LINE_INFO()
       );
       Assert::AreEqual(
-          1.0f, nearestDistance(capsule, rayCast(Float4(-3.0f, 0.0f, 0.0f, 1.0f), OneX<Float4>(), 1.0f)),
+          One<Float>(),
+          nearestDistance(
+              capsule, rayCast(
+                           Float4(static_cast<Float>(-3), Zero<Float>(), Zero<Float>(), One<Float>()), OneX<Float4>(),
+                           One<Float>()
+                       )
+          ),
           L"out of reach", LINE_INFO()
       );
     }
 
     TEST_METHOD(grazingRaysAreCutOffAtTheRadius) {
-      const RoundCone capsule(0.5f, 0.5f);
+      const RoundCone capsule(Half<Float>(), Half<Float>());
       Assert::AreEqual(
-          3.0f, nearestDistance(capsule, rayCast(Float4(-3.0f, 0.0f, 0.49999f, 1.0f), OneX<Float4>())), 5e-3f,
-          L"just inside", LINE_INFO()
+          static_cast<Float>(3),
+          nearestDistance(
+              capsule, rayCast(
+                           Float4(static_cast<Float>(-3), Zero<Float>(), static_cast<Float>(0.49999), One<Float>()),
+                           OneX<Float4>()
+                       )
+          ),
+          static_cast<Float>(5e-3), L"just inside", LINE_INFO()
       );
       Assert::AreEqual(
-          100.0f, nearestDistance(capsule, rayCast(Float4(-3.0f, 0.0f, 0.50001f, 1.0f), OneX<Float4>())),
+          static_cast<Float>(100),
+          nearestDistance(
+              capsule, rayCast(
+                           Float4(static_cast<Float>(-3), Zero<Float>(), static_cast<Float>(0.50001), One<Float>()),
+                           OneX<Float4>()
+                       )
+          ),
           L"just outside", LINE_INFO()
       );
     }
 
     TEST_METHOD(aRayAlongTheSideMeetsTheEndsOnly) {
       // 0.1 inside the side of a capsule, along it: the two spheres of radius 0.5 around y = -0.5 and 0.5
-      const RoundCone capsule(0.5f, 0.5f);
-      const auto origin = Float4(0.4f, -3.0f, 0.0f, 1.0f);
+      const RoundCone capsule(Half<Float>(), Half<Float>());
+      const auto origin = Float4(static_cast<Float>(0.4), static_cast<Float>(-3), Zero<Float>(), One<Float>());
       Assert::AreEqual(
-          2.2f, nearestDistance(capsule, rayCast(origin, OneY<Float4>())), 1e-5f, L"the lower end", LINE_INFO()
+          static_cast<Float>(2.2), nearestDistance(capsule, rayCast(origin, OneY<Float4>())), static_cast<Float>(1e-5),
+          L"the lower end", LINE_INFO()
       );
       Assert::AreEqual(
-          3.8f, nearestDistance(capsule, culledRayCast(origin, OneY<Float4>(), 1)), 1e-5f, L"the upper end", LINE_INFO()
+          static_cast<Float>(3.8), nearestDistance(capsule, culledRayCast(origin, OneY<Float4>(), 1)),
+          static_cast<Float>(1e-5), L"the upper end", LINE_INFO()
       );
     }
 
     TEST_METHOD(aRadiusOf1IsTheUnitSphere) {
-      const RoundCone sphere(1.0f, 0.4f);
+      const RoundCone sphere(One<Float>(), static_cast<Float>(0.4));
       Assert::AreEqual(
-          3.0f - std::sqrt(0.75f), nearestDistance(sphere, rayCast(Float4(-3.0f, 0.5f, 0.0f, 1.0f), OneX<Float4>())),
-          1e-5f, L"the sphere around the center", LINE_INFO()
+          static_cast<Float>(3) - std::sqrt(static_cast<Float>(0.75)),
+          nearestDistance(
+              sphere,
+              rayCast(Float4(static_cast<Float>(-3), Half<Float>(), Zero<Float>(), One<Float>()), OneX<Float4>())
+          ),
+          static_cast<Float>(1e-5), L"the sphere around the center", LINE_INFO()
       );
     }
 
     TEST_METHOD(matchesItsDistanceFunction) {
       const Float2 shapes[] = {
-          Float2(0.5f, 0.5f), Float2(0.7f, 0.2f), Float2(0.1f, 0.4f), Float2(1.0f, 0.5f), Float2(0.5f, 0.0f)
+          Half<Float2>(), Float2(static_cast<Float>(0.7), static_cast<Float>(0.2)),
+          Float2(static_cast<Float>(0.1), static_cast<Float>(0.4)), Float2(One<Float>(), Half<Float>()),
+          Float2(Half<Float>(), Zero<Float>())
       };
       for (const auto &radii : shapes) {
         const auto bottom = static_cast<double>(x(radii));
@@ -145,22 +211,33 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(textureCoordinatesRunUpTheMeridian) {
-      const RoundCone capsule(0.5f, 0.5f);
+      const RoundCone capsule(Half<Float>(), Half<Float>());
       FacetIntersection side{};
-      capsule.findNearestIntersection(rayCast(Float4(3.0f, 0.0f, 0.0f, 1.0f), -OneX<Float4>()), nullptr, side);
-      Assert::AreEqual(0.75f, x(side.texCoords), 1e-5f, L"u at +x", LINE_INFO());
-      Assert::AreEqual(0.5f, y(side.texCoords), 1e-5f, L"v halfway up", LINE_INFO());
+      capsule.findNearestIntersection(
+          rayCast(Float4(static_cast<Float>(3), Zero<Float>(), Zero<Float>(), One<Float>()), -OneX<Float4>()), nullptr,
+          side
+      );
+      Assert::AreEqual(static_cast<Float>(0.75), x(side.texCoords), static_cast<Float>(1e-5), L"u at +x", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), y(side.texCoords), static_cast<Float>(1e-5), L"v halfway up", LINE_INFO());
       // where the side ends, at y = 0.5: a quarter circle of radius 0.5 and 1 of the whole, two of them and 1
       FacetIntersection seam{};
-      capsule.findNearestIntersection(rayCast(Float4(3.0f, 0.49999f, 0.0f, 1.0f), -OneX<Float4>()), nullptr, seam);
-      const auto quarterCircle = 0.25f * Pi<Float>();
+      capsule.findNearestIntersection(
+          rayCast(
+              Float4(static_cast<Float>(3), static_cast<Float>(0.49999), Zero<Float>(), One<Float>()), -OneX<Float4>()
+          ),
+          nullptr, seam
+      );
+      const auto quarterCircle = static_cast<Float>(0.25) * Pi<Float>();
       Assert::AreEqual(
-          (quarterCircle + 1.0f) / (2.0f * quarterCircle + 1.0f), y(seam.texCoords), 1e-4f,
-          L"v where the sphere begins", LINE_INFO()
+          (quarterCircle + One<Float>()) / (Two<Float>() * quarterCircle + One<Float>()), y(seam.texCoords),
+          static_cast<Float>(1e-4), L"v where the sphere begins", LINE_INFO()
       );
       FacetIntersection top{};
-      capsule.findNearestIntersection(rayCast(Float4(0.0f, 3.0f, 0.0f, 1.0f), -OneY<Float4>()), nullptr, top);
-      Assert::AreEqual(1.0f, y(top.texCoords), 1e-5f, L"v at the top", LINE_INFO());
+      capsule.findNearestIntersection(
+          rayCast(Float4(Zero<Float>(), static_cast<Float>(3), Zero<Float>(), One<Float>()), -OneY<Float4>()), nullptr,
+          top
+      );
+      Assert::AreEqual(One<Float>(), y(top.texCoords), static_cast<Float>(1e-5), L"v at the top", LINE_INFO());
     }
   };
 }

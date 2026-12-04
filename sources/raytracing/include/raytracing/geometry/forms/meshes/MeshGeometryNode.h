@@ -25,7 +25,7 @@ namespace raytracer {
     bool overlaps(const AxisAlignedBoundingBox &aabb) const override;
 
     Float getIndividualIntersectionCosts() const override {
-      return 39.795773f;
+      return static_cast<Float>(39.795773);
     }
 
     // Intersectable<RayCast, FacetIntersection> interface

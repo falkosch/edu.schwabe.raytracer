@@ -28,9 +28,9 @@ namespace raytracer::test {
         std::array<int, 4> quadrants{};
         for (ASizeT i = 0; i < 16; ++i) {
           const auto point = sequencePoint2D(seed, i);
-          Assert::IsTrue(x(point) >= 0.0f && x(point) < 1.0f, L"x in [0, 1)", LINE_INFO());
-          Assert::IsTrue(y(point) >= 0.0f && y(point) < 1.0f, L"y in [0, 1)", LINE_INFO());
-          ++quadrants[(x(point) < 0.5f ? 0 : 1) + (y(point) < 0.5f ? 0 : 2)];
+          Assert::IsTrue(x(point) >= Zero<Float>() && x(point) < One<Float>(), L"x in [0, 1)", LINE_INFO());
+          Assert::IsTrue(y(point) >= Zero<Float>() && y(point) < One<Float>(), L"y in [0, 1)", LINE_INFO());
+          ++quadrants[(x(point) < Half<Float>() ? 0 : 1) + (y(point) < Half<Float>() ? 0 : 2)];
         }
         for (const auto count : quadrants) {
           Assert::IsTrue(count >= 2 && count <= 6, L"16 points leave no quadrant empty or crowded", LINE_INFO());
@@ -59,11 +59,11 @@ namespace raytracer::test {
       };
       for (const auto seed : {0u, 1u, 7u, 0xdeadbeefu}) {
         // the blocks of 1 or 2 samples keep apart like one sequence
-        Assert::IsTrue(closest(seed, 1, 1) > 0.2f, L"1 sample per sub-sample", LINE_INFO());
-        Assert::IsTrue(closest(seed, 2, 2) > 0.1f, L"2 samples per sub-sample", LINE_INFO());
+        Assert::IsTrue(closest(seed, 1, 1) > static_cast<Float>(0.2), L"1 sample per sub-sample", LINE_INFO());
+        Assert::IsTrue(closest(seed, 2, 2) > static_cast<Float>(0.1), L"2 samples per sub-sample", LINE_INFO());
         // the most samples (16) as the stride lines the few samples up
-        Assert::IsTrue(closest(seed, 1, 16) < 0.2f, L"a fixed stride, 1 sample", LINE_INFO());
-        Assert::IsTrue(closest(seed, 2, 16) < 0.1f, L"a fixed stride, 2 samples", LINE_INFO());
+        Assert::IsTrue(closest(seed, 1, 16) < static_cast<Float>(0.2), L"a fixed stride, 1 sample", LINE_INFO());
+        Assert::IsTrue(closest(seed, 2, 16) < static_cast<Float>(0.1), L"a fixed stride, 2 samples", LINE_INFO());
       }
     }
 
@@ -104,10 +104,10 @@ namespace raytracer::test {
         Assert::AreEqual(0u, w(offset), L"w is 0", LINE_INFO());
         // the point at the index 0 is the shift as a float, as the offset was before the fixed point
         const auto first = sequencePoint2D(e.seed, 0);
-        Assert::AreEqual(static_cast<Float>(e.x) / 16777216.0f, x(first), L"x at 0", LINE_INFO());
-        Assert::AreEqual(static_cast<Float>(e.y) / 16777216.0f, y(first), L"y at 0", LINE_INFO());
-        Assert::AreEqual(0.0f, z(first), L"z at 0", LINE_INFO());
-        Assert::AreEqual(0.0f, w(first), L"w at 0", LINE_INFO());
+        Assert::AreEqual(static_cast<Float>(e.x) / static_cast<Float>(16777216), x(first), L"x at 0", LINE_INFO());
+        Assert::AreEqual(static_cast<Float>(e.y) / static_cast<Float>(16777216), y(first), L"y at 0", LINE_INFO());
+        Assert::AreEqual(Zero<Float>(), z(first), L"z at 0", LINE_INFO());
+        Assert::AreEqual(Zero<Float>(), w(first), L"w at 0", LINE_INFO());
         for (ASizeT i = 0; i < 32; ++i) {
           Assert::AreEqual(x(sequencePoint2D(e.seed, i)), x(sequencePoint2D(offset, i)), L"x", LINE_INFO());
           Assert::AreEqual(y(sequencePoint2D(e.seed, i)), y(sequencePoint2D(offset, i)), L"y", LINE_INFO());
@@ -122,21 +122,21 @@ namespace raytracer::test {
     TEST_METHOD(ggxReflectionsWidenWithTheRoughness) {
       // seen from straight above, the reflected directions gather around the normal, the more the smoother; a
       // microfacet tilted by more than 45 degrees reflects below the surface, which counts as 0
-      const Float4 N{0.0f, 1.0f, 0.0f, 0.0f};
+      const Float4 N{OneY<Float4>()};
       const auto meanCosine = [&N](const Float alpha) {
         auto sum = Zero<Float>();
         for (ASizeT i = 0; i < 64; ++i) {
           const auto L = brdf::sampleGGX(N, N, sequencePoint2D(5u, i), alpha);
-          Assert::AreEqual(1.0f, length3(L), 1e-4f, L"a unit direction", LINE_INFO());
+          Assert::AreEqual(One<Float>(), length3(L), static_cast<Float>(1e-4), L"a unit direction", LINE_INFO());
           sum += max(dot3(L, N), Zero<Float>());
         }
-        return sum / 64.0f;
+        return sum / static_cast<Float>(64);
       };
-      const auto smooth = meanCosine(0.05f);
-      const auto rough = meanCosine(0.5f);
+      const auto smooth = meanCosine(static_cast<Float>(0.05));
+      const auto rough = meanCosine(Half<Float>());
       // the GGX tail leaves a mean cosine of about 0.975 for the alpha 0.05
-      Assert::IsTrue(smooth > 0.95f, L"a smooth surface reflects nearly straight back", LINE_INFO());
-      Assert::IsTrue(rough < smooth - 0.2f, L"a rough surface spreads the reflections", LINE_INFO());
+      Assert::IsTrue(smooth > static_cast<Float>(0.95), L"a smooth surface reflects nearly straight back", LINE_INFO());
+      Assert::IsTrue(rough < smooth - static_cast<Float>(0.2), L"a rough surface spreads the reflections", LINE_INFO());
     }
 
     TEST_METHOD(sequencePointsInLanesAreTheSequencesPoints) {

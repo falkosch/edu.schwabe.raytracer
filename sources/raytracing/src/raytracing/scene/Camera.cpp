@@ -106,9 +106,9 @@ namespace raytracer
     this->worldPosition = inverse(tViewMatrix) * OneW<Float4>();
 
     // extents of the viewport
-    const Float4 NearZ = OneZ<Float4>();
-    const Float4 FarZ = Zero<Float4>();
-    const Float4 viewportExtends = Two<Float4>();
+    const auto NearZ = OneZ<Float4>();
+    const auto FarZ = Zero<Float4>();
+    const auto viewportExtends = Two<Float4>();
 
     const Float4 viewportOffset = viewportExtends * Half<Float4>();
     const Float4 viewportScale = Two<Float4>() / viewportExtends;

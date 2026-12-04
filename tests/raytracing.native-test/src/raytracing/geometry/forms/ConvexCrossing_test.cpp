@@ -1,13 +1,15 @@
 #include "raytracing_tests.h"
 
+#include <raytracing/common/float_array.h>
 #include <raytracing/geometry/forms/ConvexCrossing.h>
 
 namespace raytracer::test {
   TEST_CLASS(ConvexCrossingTest) {
     static constexpr ASizeT Id = 7;
 
-    static RayCast
-    rayCast(const Int orientation = 0, const Float maxDistance = 100.0f, const ASizeT originId = ASizeT{0}) {
+    static RayCast rayCast(
+        const Int orientation = 0, const Float maxDistance = static_cast<Float>(100), const ASizeT originId = ASizeT{0}
+    ) {
       const auto culling =
           orientation == 0 ? Zero<Float4::VectorBoolType>() : cullingOrientationToMask(orientation);
       return RayCast{Ray{OneW<Float4>(), OneX<Float4>()}, culling, Size2(0, originId), maxDistance};
@@ -30,33 +32,47 @@ namespace raytracer::test {
 
   public:
     TEST_METHOD(theEntryComesBeforeTheExit) {
-      assertCrossing(2.0f, ConvexCrossing::Entry, rayCast(), 2.0f, 5.0f, L"both seen");
-      assertCrossing(5.0f, ConvexCrossing::Exit, rayCast(), -2.0f, 5.0f, L"from inside");
-      assertMiss(rayCast(), -5.0f, -2.0f, L"behind");
-      assertMiss(rayCast(), 5.0f, 2.0f, L"an empty span");
+      assertCrossing(Two<Float>(), ConvexCrossing::Entry, rayCast(), Two<Float>(), static_cast<Float>(5), L"both seen");
+      assertCrossing(
+          static_cast<Float>(5), ConvexCrossing::Exit, rayCast(), NegativeTwo<Float>(), static_cast<Float>(5),
+          L"from inside"
+      );
+      assertMiss(rayCast(), static_cast<Float>(-5), NegativeTwo<Float>(), L"behind");
+      assertMiss(rayCast(), static_cast<Float>(5), Two<Float>(), L"an empty span");
     }
 
     TEST_METHOD(culledFacesAreLeftOut) {
-      assertCrossing(2.0f, ConvexCrossing::Entry, rayCast(-1), 2.0f, 5.0f, L"back faces culled");
-      assertCrossing(5.0f, ConvexCrossing::Exit, rayCast(1), 2.0f, 5.0f, L"front faces culled");
-      assertMiss(rayCast(-1), -2.0f, 5.0f, L"from inside without back faces");
+      assertCrossing(
+          Two<Float>(), ConvexCrossing::Entry, rayCast(-1), Two<Float>(), static_cast<Float>(5), L"back faces culled"
+      );
+      assertCrossing(
+          static_cast<Float>(5), ConvexCrossing::Exit, rayCast(1), Two<Float>(), static_cast<Float>(5),
+          L"front faces culled"
+      );
+      assertMiss(rayCast(-1), NegativeTwo<Float>(), static_cast<Float>(5), L"from inside without back faces");
     }
 
     TEST_METHOD(crossingsOutOfReachAreLeftOut) {
-      assertMiss(rayCast(0, 1.5f), 2.0f, 5.0f, L"both beyond it");
-      assertMiss(rayCast(1, 3.0f), 2.0f, 5.0f, L"the exit beyond it");
+      assertMiss(rayCast(0, OneHalf<Float>()), Two<Float>(), static_cast<Float>(5), L"both beyond it");
+      assertMiss(rayCast(1, static_cast<Float>(3)), Two<Float>(), static_cast<Float>(5), L"the exit beyond it");
       // the far point of an unlimited ray can give such a reach in an object's space
       const auto unlimited = rayCast(0, std::numeric_limits<Float>::quiet_NaN());
-      assertCrossing(2.0f, ConvexCrossing::Entry, unlimited, 2.0f, 5.0f, L"unlimited");
+      assertCrossing(Two<Float>(), ConvexCrossing::Entry, unlimited, Two<Float>(), static_cast<Float>(5), L"unlimited");
     }
 
     TEST_METHOD(aRayFromTheSolidLeavesItsOwnCrossingOut) {
       // the start's rounding moves its own crossing to either side of it
-      for (const auto own : {-1e-6f, 0.0f, 1e-6f}) {
-        assertCrossing(5.0f, ConvexCrossing::Exit, rayCast(0, 100.0f, Id), own, 5.0f, L"into the solid");
-        assertMiss(rayCast(0, 100.0f, Id), -5.0f, own, L"away from it");
+      for (const auto own : floatArray({-1e-6, 0.0, 1e-6})) {
+        assertCrossing(
+            static_cast<Float>(5), ConvexCrossing::Exit, rayCast(0, static_cast<Float>(100), Id), own,
+            static_cast<Float>(5), L"into the solid"
+        );
+        assertMiss(rayCast(0, static_cast<Float>(100), Id), static_cast<Float>(-5), own, L"away from it");
       }
-      assertCrossing(1e-6f, ConvexCrossing::Entry, rayCast(), 1e-6f, 5.0f, L"of another object");
+      assertCrossing(
+          static_cast<Float>(1e-6), ConvexCrossing::Entry, rayCast(), static_cast<Float>(1e-6), static_cast<Float>(5),
+          L"of another object"
+      );
     }
   };
 }

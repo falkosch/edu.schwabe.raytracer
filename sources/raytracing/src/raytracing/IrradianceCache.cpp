@@ -10,22 +10,22 @@ namespace raytracer
     namespace
     {
         // the least error estimate a weight takes, so that a query at a record's point stays finite
-        constexpr Float LeastError = 1e-3f;
+        constexpr auto LeastError = static_cast<Float>(1e-3);
 
         // how far a point may lie behind a record (Ward's in-front test), relative to the record's radius
-        constexpr Float BehindTolerance = 0.05f;
+        constexpr auto BehindTolerance = static_cast<Float>(0.05);
 
         // the weight of the normals' term in the error estimate: half of Ward's, so that a record is valid up to 16
         // instead of 8 degrees from its normal at a = 0.1. With Ward's, records on curved surfaces (a sphere in a
         // preview) covered too few pixels for the finest grid, and the hits between them traced their own rays.
-        constexpr Float NormalWeight = 0.5f;
+        const auto NormalWeight = Half<Float>();
 
         // the bits per axis of a cell key, and the offset that keeps the cell coordinates positive
         constexpr UInt_64 KeyBits = 21;
         constexpr Int_32 KeyOffset = 1 << 20;
 
         // where the lanes without a record lie: beyond every scene, and its square is still a number
-        constexpr Float NoRecordPosition = 1e18f;
+        constexpr auto NoRecordPosition = static_cast<Float>(1e18);
     }
 
     IrradianceCache::RecordLanes::RecordLanes()

@@ -19,7 +19,8 @@ namespace raytracer
             Float product;
 
             explicit Sheets(const Goursat& goursat)
-                : hollowness(goursat.hollowness), product(Float{3.f} * sqr(goursat.hollowness) - goursat.squaredRadius)
+                : hollowness(goursat.hollowness),
+                  product(static_cast<Float>(3) * sqr(goursat.hollowness) - goursat.squaredRadius)
             {
             }
 
@@ -95,7 +96,7 @@ namespace raytracer
         std::vector<Facet> facets;
         const auto add = [&](const Float4& a, const Float4& b, const Float4& c)
         {
-            const auto outwards = goursat.normalAt((a + b + c) / Float4(3.f));
+            const auto outwards = goursat.normalAt((a + b + c) / Float4(static_cast<Float>(3)));
             const auto counterclockwise = dot3(cross3(b - a, c - a), outwards) > Zero<Float>();
             facets.emplace_back(a, counterclockwise ? b : c, counterclockwise ? c : b);
         };

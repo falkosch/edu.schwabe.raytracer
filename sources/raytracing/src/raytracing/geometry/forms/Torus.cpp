@@ -13,13 +13,13 @@ namespace raytracer
     namespace
     {
         // Added to a divisor, it changes none but 0
-        const Float4 Nudge{1e-12f};
+        const Float4 Nudge{static_cast<Float>(1e-12)};
 
         // The directions across the axis
         const Float4 Across{One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>()};
     }
 
-    Torus::Torus() : Torus(0.25f)
+    Torus::Torus() : Torus(static_cast<Float>(0.25))
     {
     }
 
@@ -37,7 +37,10 @@ namespace raytracer
 
     AxisAlignedBoundingBox Torus::getBounding() const
     {
-        return AxisAlignedBoundingBox(Float4(-1.f, -tubeRadius, -1.f, 1.f), Float4(1.f, tubeRadius, 1.f, 1.f));
+        return AxisAlignedBoundingBox(
+            Float4(NegativeOne<Float>(), -tubeRadius, NegativeOne<Float>(), One<Float>()),
+            Float4(One<Float>(), tubeRadius, One<Float>(), One<Float>())
+        );
     }
 
     Float torusIntersection(const RayCast& rayCast, const Torus& torus, const Size2::ValueType originId) noexcept

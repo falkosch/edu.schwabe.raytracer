@@ -26,7 +26,7 @@ namespace raytracer {
     ) const override;
 
     Float getIndividualIntersectionCosts() const override {
-      return 17.625846f;
+      return static_cast<Float>(17.625846);
     }
   };
 }

@@ -20,81 +20,118 @@ namespace raytracer::test {
 
   public:
     TEST_METHOD(boundsAreTheCylinders) {
-      const auto bounding = RoundedCylinder(0.7f, 0.2f).getBounding();
-      Assert::AreEqual(-0.7f, x(bounding.minimum), L"min x", LINE_INFO());
-      Assert::AreEqual(-1.0f, y(bounding.minimum), L"min y", LINE_INFO());
-      Assert::AreEqual(0.7f, z(bounding.maximum), L"max z", LINE_INFO());
+      const auto bounding = RoundedCylinder(static_cast<Float>(0.7), static_cast<Float>(0.2)).getBounding();
+      Assert::AreEqual(static_cast<Float>(-0.7), x(bounding.minimum), L"min x", LINE_INFO());
+      Assert::AreEqual(NegativeOne<Float>(), y(bounding.minimum), L"min y", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.7), z(bounding.maximum), L"max z", LINE_INFO());
     }
 
     TEST_METHOD(sideAndCapsAreTheCylinders) {
-      const RoundedCylinder cylinder(1.0f, 0.25f);
+      const RoundedCylinder cylinder(One<Float>(), static_cast<Float>(0.25));
       FacetIntersection side{};
       Assert::AreEqual(
-          2.0f,
-          cylinder.findNearestIntersection(rayCast(Float4(-3.0f, 0.7f, 0.0f, 1.0f), OneX<Float4>()), nullptr, side),
-          1e-5f, L"the side", LINE_INFO()
+          Two<Float>(),
+          cylinder.findNearestIntersection(
+              rayCast(
+                  Float4(static_cast<Float>(-3), static_cast<Float>(0.7), Zero<Float>(), One<Float>()), OneX<Float4>()
+              ),
+              nullptr, side
+          ),
+          static_cast<Float>(1e-5), L"the side", LINE_INFO()
       );
       assertDirection(-OneX<Float4>(), side.surfaceNormal, L"across the axis");
       Assert::IsTrue(side.node == &cylinder, L"node", LINE_INFO());
       FacetIntersection cap{};
       Assert::AreEqual(
-          2.0f,
-          cylinder.findNearestIntersection(rayCast(Float4(0.5f, -3.0f, 0.5f, 1.0f), OneY<Float4>()), nullptr, cap),
-          1e-5f, L"the bottom", LINE_INFO()
+          Two<Float>(),
+          cylinder.findNearestIntersection(
+              rayCast(Float4(Half<Float>(), static_cast<Float>(-3), Half<Float>(), One<Float>()), OneY<Float4>()),
+              nullptr, cap
+          ),
+          static_cast<Float>(1e-5), L"the bottom", LINE_INFO()
       );
       assertDirection(-OneY<Float4>(), cap.surfaceNormal, L"down");
     }
 
     TEST_METHOD(theRimIsATorus) {
-      const RoundedCylinder cylinder(1.0f, 0.25f);
-      const auto diagonal = std::sqrt(0.5f);
+      const RoundedCylinder cylinder(One<Float>(), static_cast<Float>(0.25));
+      const auto diagonal = std::sqrt(Half<Float>());
       FacetIntersection rim{};
       // in the meridian plane under 45 degrees towards the rim's center at (0.75, 0.75)
       const auto distance = cylinder.findNearestIntersection(
-          rayCast(Float4(3.0f, 3.0f, 0.0f, 1.0f), Float4(-diagonal, -diagonal, 0.0f, 0.0f)), nullptr, rim
+          rayCast(
+              Float4(static_cast<Float>(3), static_cast<Float>(3), Zero<Float>(), One<Float>()),
+              Float4(-diagonal, -diagonal, Zero<Float>(), Zero<Float>())
+          ),
+          nullptr, rim
       );
-      Assert::AreEqual(2.25f / diagonal - 0.25f, distance, 1e-5f, L"distance", LINE_INFO());
-      assertDirection(Float4(diagonal, diagonal, 0.0f, 0.0f), rim.surfaceNormal, L"from the rim's center");
+      Assert::AreEqual(
+          static_cast<Float>(2.25) / diagonal - static_cast<Float>(0.25), distance, static_cast<Float>(1e-5),
+          L"distance", LINE_INFO()
+      );
+      assertDirection(
+          Float4(diagonal, diagonal, Zero<Float>(), Zero<Float>()), rim.surfaceNormal, L"from the rim's center"
+      );
       // down along the axis, 0.125 beyond the cap's flat part
       Assert::AreEqual(
-          2.25f - std::sqrt(0.0625f - 0.015625f),
-          nearestDistance(cylinder, rayCast(Float4(0.875f, 3.0f, 0.0f, 1.0f), -OneY<Float4>())), 1e-5f,
-          L"along the axis", LINE_INFO()
+          static_cast<Float>(2.25) - std::sqrt(static_cast<Float>(0.0625 - 0.015625)),
+          nearestDistance(
+              cylinder,
+              rayCast(
+                  Float4(static_cast<Float>(0.875), static_cast<Float>(3), Zero<Float>(), One<Float>()), -OneY<Float4>()
+              )
+          ),
+          static_cast<Float>(1e-5), L"along the axis", LINE_INFO()
       );
     }
 
     TEST_METHOD(fromInsideTheExitIsABackFace) {
-      const RoundedCylinder cylinder(1.0f, 0.25f);
+      const RoundedCylinder cylinder(One<Float>(), static_cast<Float>(0.25));
       const auto center = OneW<Float4>();
       Assert::AreEqual(
-          1.0f, nearestDistance(cylinder, culledRayCast(center, -OneY<Float4>(), 1)), 1e-6f, L"the bottom", LINE_INFO()
+          One<Float>(), nearestDistance(cylinder, culledRayCast(center, -OneY<Float4>(), 1)), static_cast<Float>(1e-6),
+          L"the bottom", LINE_INFO()
       );
       Assert::AreEqual(
-          100.0f, nearestDistance(cylinder, culledRayCast(center, -OneY<Float4>(), -1)), L"back faces culled",
-          LINE_INFO()
+          static_cast<Float>(100), nearestDistance(cylinder, culledRayCast(center, -OneY<Float4>(), -1)),
+          L"back faces culled", LINE_INFO()
       );
     }
 
     TEST_METHOD(missesPastTheRimBehindAndOutOfReach) {
-      const RoundedCylinder cylinder(1.0f, 0.5f);
-      const auto diagonal = std::sqrt(0.5f);
+      const RoundedCylinder cylinder(One<Float>(), Half<Float>());
+      const auto diagonal = std::sqrt(Half<Float>());
       // x + y = 1.9: the sharp cylinder's rim is at 2, the round one at 1 + 0.5 sqrt(2) = 1.7071
-      const auto pastTheRim = rayCast(Float4(2.9f, -1.0f, 0.0f, 1.0f), Float4(-diagonal, diagonal, 0.0f, 0.0f));
-      Assert::AreEqual(100.0f, nearestDistance(cylinder, pastTheRim), L"past the rim", LINE_INFO());
+      const auto pastTheRim = rayCast(
+          Float4(static_cast<Float>(2.9), NegativeOne<Float>(), Zero<Float>(), One<Float>()),
+          Float4(-diagonal, diagonal, Zero<Float>(), Zero<Float>())
+      );
+      Assert::AreEqual(static_cast<Float>(100), nearestDistance(cylinder, pastTheRim), L"past the rim", LINE_INFO());
       Assert::AreEqual(
-          100.0f, nearestDistance(cylinder, rayCast(Float4(0.0f, 2.0f, 0.0f, 1.0f), OneY<Float4>())), L"behind",
-          LINE_INFO()
+          static_cast<Float>(100),
+          nearestDistance(
+              cylinder, rayCast(Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>()), OneY<Float4>())
+          ),
+          L"behind", LINE_INFO()
       );
       Assert::AreEqual(
-          0.5f, nearestDistance(cylinder, rayCast(Float4(0.0f, 2.0f, 0.0f, 1.0f), -OneY<Float4>(), 0.5f)),
+          Half<Float>(),
+          nearestDistance(
+              cylinder,
+              rayCast(Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>()), -OneY<Float4>(), Half<Float>())
+          ),
           L"out of reach", LINE_INFO()
       );
     }
 
     TEST_METHOD(matchesItsDistanceFunction) {
       const Float2 shapes[] = {
-          Float2(1.0f, 0.25f), Float2(1.0f, 0.02f), Float2(0.5f, 0.5f), Float2(1.0f, 1.0f), Float2(0.3f, 0.25f),
-          Float2(1.0f, 0.0f)
+          Float2(One<Float>(), static_cast<Float>(0.25)),
+          Float2(One<Float>(), static_cast<Float>(0.02)),
+          Half<Float2>(),
+          One<Float2>(),
+          Float2(static_cast<Float>(0.3), static_cast<Float>(0.25)),
+          OneX<Float2>()
       };
       for (const auto &shape : shapes) {
         const RoundedCylinder cylinder(x(shape), y(shape));
@@ -107,15 +144,23 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(textureCoordinatesAreTheCappedCones) {
-      const RoundedCylinder cylinder(1.0f, 0.25f);
+      const RoundedCylinder cylinder(One<Float>(), static_cast<Float>(0.25));
       FacetIntersection side{};
-      cylinder.findNearestIntersection(rayCast(Float4(3.0f, 0.5f, 0.0f, 1.0f), -OneX<Float4>()), nullptr, side);
-      Assert::AreEqual(0.75f, x(side.texCoords), 1e-5f, L"side u at +x", LINE_INFO());
-      Assert::AreEqual(0.75f, y(side.texCoords), 1e-5f, L"side v", LINE_INFO());
+      cylinder.findNearestIntersection(
+          rayCast(Float4(static_cast<Float>(3), Half<Float>(), Zero<Float>(), One<Float>()), -OneX<Float4>()), nullptr,
+          side
+      );
+      Assert::AreEqual(
+          static_cast<Float>(0.75), x(side.texCoords), static_cast<Float>(1e-5), L"side u at +x", LINE_INFO()
+      );
+      Assert::AreEqual(static_cast<Float>(0.75), y(side.texCoords), static_cast<Float>(1e-5), L"side v", LINE_INFO());
       FacetIntersection top{};
-      cylinder.findNearestIntersection(rayCast(Float4(0.5f, 3.0f, -0.5f, 1.0f), -OneY<Float4>()), nullptr, top);
-      Assert::AreEqual(0.75f, x(top.texCoords), 1e-5f, L"cap u", LINE_INFO());
-      Assert::AreEqual(0.75f, y(top.texCoords), 1e-5f, L"cap v", LINE_INFO());
+      cylinder.findNearestIntersection(
+          rayCast(Float4(Half<Float>(), static_cast<Float>(3), -Half<Float>(), One<Float>()), -OneY<Float4>()), nullptr,
+          top
+      );
+      Assert::AreEqual(static_cast<Float>(0.75), x(top.texCoords), static_cast<Float>(1e-5), L"cap u", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.75), y(top.texCoords), static_cast<Float>(1e-5), L"cap v", LINE_INFO());
     }
   };
 }

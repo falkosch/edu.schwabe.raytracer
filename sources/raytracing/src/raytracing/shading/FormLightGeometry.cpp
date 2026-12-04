@@ -16,14 +16,14 @@ namespace raytracer
         // The directions a convex form's area is the mean outline of (a quarter of it: Cauchy), seen from a distance of
         // so many times its size, and the points and directions that tell how much of a form's light meets itself
         constexpr ASizeT OutlineDirections = 256;
-        constexpr Float OutlineDistance = 200.f;
+        constexpr auto OutlineDistance = static_cast<Float>(200);
         constexpr ASizeT EscapeRays = 4096;
 
         // The lines that tell how much a form shows of itself
         constexpr ASizeT ShownLines = 4096;
 
         // How far from its surface a ray starts that leaves the form, per its scale in the form's space
-        constexpr Float EscapeOffset = 1e-4f;
+        constexpr auto EscapeOffset = static_cast<Float>(1e-4);
 
         // A ray that no side of the form's surface is culled for, unless by the orientation
         RayCast
@@ -41,7 +41,8 @@ namespace raytracer
             const auto height =
                 One<Float>() - (Two<Float>() * static_cast<Float>(index) + One<Float>()) / static_cast<Float>(count);
             const auto radius = std::sqrt(One<Float>() - sqr(height));
-            const auto turn = fract(static_cast<Float>(index) * Float{0.61803399f}) * Two<Float>() * Pi<Float>();
+            const auto turn =
+                fract(static_cast<Float>(index) * static_cast<Float>(0.61803399)) * Two<Float>() * Pi<Float>();
             return Float4(radius * std::cos(turn), height, radius * std::sin(turn), Zero<Float>());
         }
 
@@ -68,7 +69,7 @@ namespace raytracer
                     SpotLightPatch(light, light.position + direction * Float4(distance), -direction);
                 outlines += patch.projectedSolidAngle * sqr(distance);
             }
-            return Float{4.f} * outlines / static_cast<Float>(OutlineDirections);
+            return static_cast<Float>(4) * outlines / static_cast<Float>(OutlineDirections);
         }
 
         // The area of a convex solid that shows as much of itself from all around as the closed form does (Cauchy):
@@ -88,7 +89,8 @@ namespace raytracer
                     * tangentFrame(direction);
                 meeting += geometry.distance(origin, direction) < Infinity<Float>() ? One<Float>() : Zero<Float>();
             }
-            return Float{4.f} * Pi<Float>() * sqr(geometry.boundingRadius) * meeting / static_cast<Float>(ShownLines);
+            return static_cast<Float>(4) * Pi<Float>() * sqr(geometry.boundingRadius) * meeting
+                   / static_cast<Float>(ShownLines);
         }
 
         // The form's area times the share of its light that doesn't meet the form again

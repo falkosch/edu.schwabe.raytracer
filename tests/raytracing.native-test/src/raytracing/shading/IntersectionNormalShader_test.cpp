@@ -13,60 +13,61 @@ namespace raytracer::test {
     TEST_METHOD(samplesNormalToColorRange) {
       const SceneObject object{"test"};
       FacetIntersection intersection{};
-      intersection.surfaceNormal = Float4{0.0f, 1.0f, 0.0f, 0.0f};
+      intersection.surfaceNormal = OneY<Float4>();
       const IntersectionNormalShader shader{};
 
       const auto color = shader.sample(object, intersection);
 
-      Assert::AreEqual(0.5f, x(color), 1e-6f, L"normal x=0 -> 0.5", LINE_INFO());
-      Assert::AreEqual(1.0f, y(color), 1e-6f, L"normal y=1 -> 1.0", LINE_INFO());
-      Assert::AreEqual(0.5f, z(color), 1e-6f, L"normal z=0 -> 0.5", LINE_INFO());
-      Assert::AreEqual(1.0f, w(color), 1e-6f, L"alpha forced to 1", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), x(color), static_cast<Float>(1e-6), L"normal x=0 -> 0.5", LINE_INFO());
+      Assert::AreEqual(One<Float>(), y(color), static_cast<Float>(1e-6), L"normal y=1 -> 1.0", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), z(color), static_cast<Float>(1e-6), L"normal z=0 -> 0.5", LINE_INFO());
+      Assert::AreEqual(One<Float>(), w(color), static_cast<Float>(1e-6), L"alpha forced to 1", LINE_INFO());
     }
 
     TEST_METHOD(negativeNormalMapsToZero) {
       const SceneObject object{"test"};
       FacetIntersection intersection{};
-      intersection.surfaceNormal = Float4{-1.0f, -1.0f, -1.0f, 0.0f};
+      intersection.surfaceNormal = zeroW(NegativeOne<Float4>());
       const IntersectionNormalShader shader{};
 
       const auto color = shader.sample(object, intersection);
 
-      Assert::AreEqual(0.0f, x(color), 1e-6f, L"-1 -> 0", LINE_INFO());
-      Assert::AreEqual(0.0f, y(color), 1e-6f, L"-1 -> 0", LINE_INFO());
-      Assert::AreEqual(0.0f, z(color), 1e-6f, L"-1 -> 0", LINE_INFO());
-      Assert::AreEqual(1.0f, w(color), 1e-6f, L"alpha forced to 1", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), x(color), static_cast<Float>(1e-6), L"-1 -> 0", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), y(color), static_cast<Float>(1e-6), L"-1 -> 0", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), z(color), static_cast<Float>(1e-6), L"-1 -> 0", LINE_INFO());
+      Assert::AreEqual(One<Float>(), w(color), static_cast<Float>(1e-6), L"alpha forced to 1", LINE_INFO());
     }
 
     TEST_METHOD(positiveOneNormalMapsToOne) {
       const SceneObject object{"test"};
       FacetIntersection intersection{};
-      intersection.surfaceNormal = Float4{1.0f, 1.0f, 1.0f, 0.0f};
+      intersection.surfaceNormal = zeroW(One<Float4>());
       const IntersectionNormalShader shader{};
 
       const auto color = shader.sample(object, intersection);
 
-      Assert::AreEqual(1.0f, x(color), 1e-6f, L"1 -> 1", LINE_INFO());
-      Assert::AreEqual(1.0f, y(color), 1e-6f, L"1 -> 1", LINE_INFO());
-      Assert::AreEqual(1.0f, z(color), 1e-6f, L"1 -> 1", LINE_INFO());
+      Assert::AreEqual(One<Float>(), x(color), static_cast<Float>(1e-6), L"1 -> 1", LINE_INFO());
+      Assert::AreEqual(One<Float>(), y(color), static_cast<Float>(1e-6), L"1 -> 1", LINE_INFO());
+      Assert::AreEqual(One<Float>(), z(color), static_cast<Float>(1e-6), L"1 -> 1", LINE_INFO());
     }
 
     TEST_METHOD(zeroNormalMapsToHalf) {
       const SceneObject object{"test"};
       FacetIntersection intersection{};
-      intersection.surfaceNormal = Float4{0.0f, 0.0f, 0.0f, 0.0f};
+      intersection.surfaceNormal = Zero<Float4>();
       const IntersectionNormalShader shader{};
 
       const auto color = shader.sample(object, intersection);
 
-      Assert::AreEqual(0.5f, x(color), 1e-6f, L"0 -> 0.5", LINE_INFO());
-      Assert::AreEqual(0.5f, y(color), 1e-6f, L"0 -> 0.5", LINE_INFO());
-      Assert::AreEqual(0.5f, z(color), 1e-6f, L"0 -> 0.5", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), x(color), static_cast<Float>(1e-6), L"0 -> 0.5", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), y(color), static_cast<Float>(1e-6), L"0 -> 0.5", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), z(color), static_cast<Float>(1e-6), L"0 -> 0.5", LINE_INFO());
     }
 
     TEST_METHOD(arbitraryNormalLinearMapping) {
       // For an arbitrary unit-length normal, each component should map to (n*0.5 + 0.5)
-      const Float4 n = normalize3(Float4{0.6f, 0.8f, 0.0f, 0.0f});
+      const Float4 n =
+          normalize3(Float4{static_cast<Float>(0.6), static_cast<Float>(0.8), Zero<Float>(), Zero<Float>()});
       const SceneObject object{"test"};
       FacetIntersection intersection{};
       intersection.surfaceNormal = n;
@@ -74,9 +75,15 @@ namespace raytracer::test {
 
       const auto color = shader.sample(object, intersection);
 
-      Assert::AreEqual(x(n) * 0.5f + 0.5f, x(color), 1e-6f, L"x mapping", LINE_INFO());
-      Assert::AreEqual(y(n) * 0.5f + 0.5f, y(color), 1e-6f, L"y mapping", LINE_INFO());
-      Assert::AreEqual(z(n) * 0.5f + 0.5f, z(color), 1e-6f, L"z mapping", LINE_INFO());
+      Assert::AreEqual(
+          x(n) * Half<Float>() + Half<Float>(), x(color), static_cast<Float>(1e-6), L"x mapping", LINE_INFO()
+      );
+      Assert::AreEqual(
+          y(n) * Half<Float>() + Half<Float>(), y(color), static_cast<Float>(1e-6), L"y mapping", LINE_INFO()
+      );
+      Assert::AreEqual(
+          z(n) * Half<Float>() + Half<Float>(), z(color), static_cast<Float>(1e-6), L"z mapping", LINE_INFO()
+      );
     }
   };
 }

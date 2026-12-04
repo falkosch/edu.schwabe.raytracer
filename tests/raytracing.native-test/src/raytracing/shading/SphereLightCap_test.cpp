@@ -11,38 +11,41 @@ namespace raytracer::test {
     // A sphere light of radius 0.5 centered 2 away from the origin, off the axes
     static LightInfo light() {
       LightInfo value{};
-      value.position = Float4(1.2f, 1.0f, -1.3f, 1.0f);
-      value.radius = 0.5f;
+      value.position = Float4(static_cast<Float>(1.2), One<Float>(), static_cast<Float>(-1.3), One<Float>());
+      value.radius = Half<Float>();
       return value;
     }
 
   public:
     TEST_METHOD(samplePointsLieOnTheVisibleCap) {
       const auto sphere = light();
-      const auto cap = SphereLightCap(sphere, Float4(0.0f, 0.0f, 0.0f, 1.0f));
+      const auto cap = SphereLightCap(sphere, OneW<Float4>());
       for (ASizeT i = 0; i < 256; ++i) {
         const auto toPoint = cap.samplePoint(sequencePoint2D(3u, i));
-        const auto normal = (toPoint - (sphere.position - Float4(0.0f, 0.0f, 0.0f, 1.0f))) / sphere.radius;
-        Assert::AreEqual(1.0f, length3(normal), 1e-4f, L"on the sphere", LINE_INFO());
+        const auto normal = (toPoint - (sphere.position - OneW<Float4>())) / sphere.radius;
+        Assert::AreEqual(One<Float>(), length3(normal), static_cast<Float>(1e-4), L"on the sphere", LINE_INFO());
         // the cap's rim is where the direction grazes the sphere
-        Assert::IsTrue(dot3(normal, toPoint) <= 1e-4f, L"on the side facing the point", LINE_INFO());
+        Assert::IsTrue(dot3(normal, toPoint) <= static_cast<Float>(1e-4), L"on the side facing the point", LINE_INFO());
       }
     }
 
     TEST_METHOD(xiZeroIsTheNearestPoint) {
       const auto sphere = light();
-      const auto cap = SphereLightCap(sphere, Float4(0.0f, 0.0f, 0.0f, 1.0f));
+      const auto cap = SphereLightCap(sphere, OneW<Float4>());
       const auto toPoint = cap.samplePoint(Zero<Float4>());
-      const auto toCenter = sphere.position - Float4(0.0f, 0.0f, 0.0f, 1.0f);
+      const auto toCenter = sphere.position - OneW<Float4>();
       const auto expected = toCenter - normalize3(toCenter) * sphere.radius;
-      Assert::AreEqual(0.0f, length3(toPoint - expected), 1e-5f, L"the point closest to the origin", LINE_INFO());
+      Assert::AreEqual(
+          Zero<Float>(), length3(toPoint - expected), static_cast<Float>(1e-5), L"the point closest to the origin",
+          LINE_INFO()
+      );
     }
 
     TEST_METHOD(solidAnglePdfIntegratesToOne) {
       // over the directions within asin(r / d) of the center, each to the near side of the sphere
       const auto sphere = light();
-      const auto cap = SphereLightCap(sphere, Float4(0.0f, 0.0f, 0.0f, 1.0f));
-      const auto toCenter = sphere.position - Float4(0.0f, 0.0f, 0.0f, 1.0f);
+      const auto cap = SphereLightCap(sphere, OneW<Float4>());
+      const auto toCenter = sphere.position - OneW<Float4>();
       const auto maxAngle = std::asin(static_cast<double>(sphere.radius / cap.centerDistance));
       constexpr int Steps = 2000;
       auto integral = 0.0;
@@ -68,7 +71,7 @@ namespace raytracer::test {
     TEST_METHOD(solidAnglePdfIsTheDensityOfThePoints) {
       // the mean of 1 / pdf over the sampled points is the solid angle they cover, the cap's 2 pi (1 - cos)
       const auto sphere = light();
-      const auto cap = SphereLightCap(sphere, Float4(0.0f, 0.0f, 0.0f, 1.0f));
+      const auto cap = SphereLightCap(sphere, OneW<Float4>());
       constexpr ASizeT Samples = 1 << 14;
       auto sum = 0.0;
       for (ASizeT i = 0; i < Samples; ++i) {
@@ -82,23 +85,29 @@ namespace raytracer::test {
     TEST_METHOD(solidAnglePdfIsZeroOffTheCap) {
       // the sphere's far side
       const auto sphere = light();
-      const auto cap = SphereLightCap(sphere, Float4(0.0f, 0.0f, 0.0f, 1.0f));
-      const auto toCenter = sphere.position - Float4(0.0f, 0.0f, 0.0f, 1.0f);
+      const auto cap = SphereLightCap(sphere, OneW<Float4>());
+      const auto toCenter = sphere.position - OneW<Float4>();
       const auto farSide = toCenter + normalize3(toCenter) * sphere.radius;
-      Assert::AreEqual(0.0f, cap.solidAnglePdf(farSide), L"not sampled", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), cap.solidAnglePdf(farSide), L"not sampled", LINE_INFO());
     }
 
     TEST_METHOD(centerPointIsTheSamplePointOfZero) {
       const auto sphere = light();
-      const auto cap = SphereLightCap(sphere, Float4(0.0f, 0.0f, 0.0f, 1.0f));
+      const auto cap = SphereLightCap(sphere, OneW<Float4>());
       const auto center = cap.centerPoint();
-      Assert::AreEqual(0.0f, length3(center - cap.samplePoint(Zero<Float4>())), 1e-6f, L"xi = 0", LINE_INFO());
-      Assert::AreEqual(cap.centerDistance - sphere.radius, length3(center), 1e-6f, L"the closest point", LINE_INFO());
+      Assert::AreEqual(
+          Zero<Float>(), length3(center - cap.samplePoint(Zero<Float4>())), static_cast<Float>(1e-6), L"xi = 0",
+          LINE_INFO()
+      );
+      Assert::AreEqual(
+          cap.centerDistance - sphere.radius, length3(center), static_cast<Float>(1e-6), L"the closest point",
+          LINE_INFO()
+      );
     }
 
     TEST_METHOD(lanePointsAndDensitiesMatchTheSingleOnes) {
       const auto sphere = light();
-      const auto cap = SphereLightCap(sphere, Float4(0.0f, 0.0f, 0.0f, 1.0f));
+      const auto cap = SphereLightCap(sphere, OneW<Float4>());
       const auto offset = sequenceOffset2D(3u);
       for (ASizeT first = 0; first < 64; first += 8) {
         Float8 xiX, xiY;
@@ -114,19 +123,23 @@ namespace raytracer::test {
         store(cap.solidAnglePdf(toPoints), pdfs);
         for (ASizeT lane = 0; lane < 8; ++lane) {
           const auto expected = cap.samplePoint(sequencePoint2D(offset, first + lane));
-          Assert::AreEqual(0.0f, length3(points[lane] - expected), 1e-5f, L"point", LINE_INFO());
+          Assert::AreEqual(
+              Zero<Float>(), length3(points[lane] - expected), static_cast<Float>(1e-5), L"point", LINE_INFO()
+          );
           const auto expectedPdf = cap.solidAnglePdf(expected);
-          Assert::AreEqual(expectedPdf, pdfs[lane], 1e-3f * expectedPdf, L"density", LINE_INFO());
+          Assert::AreEqual(expectedPdf, pdfs[lane], static_cast<Float>(1e-3) * expectedPdf, L"density", LINE_INFO());
         }
       }
     }
 
     TEST_METHOD(laneDensityIsZeroOffTheCap) {
       const auto sphere = light();
-      const auto cap = SphereLightCap(sphere, Float4(0.0f, 0.0f, 0.0f, 1.0f));
-      const auto toCenter = sphere.position - Float4(0.0f, 0.0f, 0.0f, 1.0f);
+      const auto cap = SphereLightCap(sphere, OneW<Float4>());
+      const auto toCenter = sphere.position - OneW<Float4>();
       const auto farSide = toCenter + normalize3(toCenter) * sphere.radius;
-      Assert::AreEqual(0.0f, x1(cap.solidAnglePdf(Float3x8(convert<Float3>(farSide)))), L"not sampled", LINE_INFO());
+      Assert::AreEqual(
+          Zero<Float>(), x1(cap.solidAnglePdf(Float3x8(convert<Float3>(farSide)))), L"not sampled", LINE_INFO()
+      );
     }
   };
 }

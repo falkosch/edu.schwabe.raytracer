@@ -14,7 +14,7 @@ namespace raytracer
         const Float4 SignBit{NegativeZero<Float4>()};
 
         // Added to a divisor, it changes none but 0
-        const Float4 Nudge{1e-12f};
+        const Float4 Nudge{static_cast<Float>(1e-12)};
 
         // The caps' heights
         const Float4 CapHeights{NegativeOne<Float>(), One<Float>(), Zero<Float>(), Zero<Float>()};
@@ -40,7 +40,10 @@ namespace raytracer
     AxisAlignedBoundingBox CappedCone::getBounding() const
     {
         const auto radius = max(bottomRadius, topRadius);
-        return AxisAlignedBoundingBox(Float4(-radius, -1.f, -radius, 1.f), Float4(radius, 1.f, radius, 1.f));
+        return AxisAlignedBoundingBox(
+            Float4(-radius, NegativeOne<Float>(), -radius, One<Float>()),
+            Float4(radius, One<Float>(), radius, One<Float>())
+        );
     }
 
     ASizeT CappedCone::getFaceCount() const

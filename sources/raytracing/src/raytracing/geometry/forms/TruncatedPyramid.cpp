@@ -59,7 +59,9 @@ namespace raytracer
     {
         const auto halfX = max(x(bottomHalfSize), x(topHalfSize));
         const auto halfZ = max(y(bottomHalfSize), y(topHalfSize));
-        return AxisAlignedBoundingBox(Float4(-halfX, -1.f, -halfZ, 1.f), Float4(halfX, 1.f, halfZ, 1.f));
+        return AxisAlignedBoundingBox(
+            Float4(-halfX, NegativeOne<Float>(), -halfZ, One<Float>()), Float4(halfX, One<Float>(), halfZ, One<Float>())
+        );
     }
 
     ASizeT TruncatedPyramid::getFaceCount() const

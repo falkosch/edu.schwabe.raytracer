@@ -11,7 +11,7 @@ namespace raytracer
     namespace
     {
         // the smallest cosine to a spot's axis the slopes divide by
-        constexpr Float MinAxisCosine = 1e-12f;
+        constexpr auto MinAxisCosine = static_cast<Float>(1e-12);
     }
 
     PointLightLanes::Block::Block()

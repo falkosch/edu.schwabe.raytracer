@@ -66,7 +66,7 @@ namespace raytracer
         // per solid angle: the distance squared over the cosine at the sphere, which goes to 0 at the cap's rim
         const auto distanceSquared = dot3(toPoint, toPoint);
         const auto distance = vectorization::sqrt(distanceSquared);
-        const auto cosine = max(-dot3(normal, toPoint) / distance, Float{1e-4f});
+        const auto cosine = max(-dot3(normal, toPoint) / distance, static_cast<Float>(1e-4));
         return areaPdf * distanceSquared / cosine;
     }
 
@@ -82,7 +82,8 @@ namespace raytracer
         const auto lift = -dot(normal, convert<Float3>(w));
         const auto areaPdf = lift / Float8(Pi<Float>() * sqr(visibleCap * radius));
         const auto distanceSquared = dot(toPoints, toPoints);
-        const auto cosine = max(-dot(normal, toPoints) / vectorization::sqrt(distanceSquared), Float8(1e-4f));
+        const auto cosine =
+            max(-dot(normal, toPoints) / vectorization::sqrt(distanceSquared), Float8(static_cast<Float>(1e-4)));
         return select(lift > Zero<Float8>(), areaPdf * distanceSquared / cosine, Zero<Float8>());
     }
 }

@@ -11,15 +11,15 @@ namespace raytracer
     namespace
     {
         // the smallest cosine to the axis the slopes divide by: a direction along the shutter's plane
-        constexpr Float MinAxisCosine = 1e-12f;
+        constexpr auto MinAxisCosine = static_cast<Float>(1e-12);
 
         // The smallest spread of a point emitter's light through a lens (its size at a point per its size at the lens)
         // divided by: at the emitter's real image the light gathers in a point, which this keeps finite
-        constexpr Float MinSpread = 1e-4f;
+        constexpr auto MinSpread = static_cast<Float>(1e-4);
 
         // How far from the shutter's plane a point of the opening may lie, per the luminaire's size (its length and the
         // shutter's half size): the rounding of its object's placement
-        constexpr Float OpeningTolerance = 1e-4f;
+        constexpr auto OpeningTolerance = static_cast<Float>(1e-4);
 
         // the lanes x and y of a vector: along the sides
         Float4 sideLanes() noexcept
@@ -150,24 +150,25 @@ namespace raytracer
 
     SpotLightGeometry::SpotLightGeometry()
         : axis(-OneY<Float4>()), tangentU(OneX<Float4>()), tangentV(OneZ<Float4>()), emitterShape(SpotShape::Disc),
-          emitterHalfSize(Zero<Float4>()), shutterShape(SpotShape::Disc), shutterHalfSize(Float4(0.05f, 0.05f, 0.0f, 0.0f)),
-          length(0.1f), honeycombSlope(Zero<Float>()), shutterTilt(Float4(1.0f, 0.0f, 1.0f, 0.0f)),
-          lensPower(Zero<Float>()), barnDoorHalfSize(Zero<Float4>()), barnDoorDistance(Zero<Float>()),
-          gel(Float4(1.0f, 1.0f, 1.0f, 0.0f)), gobo(nullptr), goboPlane(SpotGoboPlane::Gate),
-          goboTurn(Float4(1.0f, 0.0f, 0.0f, 0.0f)), hullReflectance(Zero<Float4>()), hull()
+          emitterHalfSize(Zero<Float4>()), shutterShape(SpotShape::Disc),
+          shutterHalfSize(Float4(static_cast<Float>(0.05), static_cast<Float>(0.05), Zero<Float>(), Zero<Float>())),
+          length(static_cast<Float>(0.1)), honeycombSlope(Zero<Float>()),
+          shutterTilt(Float4(One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>())), lensPower(Zero<Float>()),
+          barnDoorHalfSize(Zero<Float4>()), barnDoorDistance(Zero<Float>()), gel(zeroW(One<Float4>())), gobo(nullptr),
+          goboPlane(SpotGoboPlane::Gate), goboTurn(OneX<Float4>()), hullReflectance(Zero<Float4>()), hull()
     {
     }
 
     Float SpotLightGeometry::emitterArea() const noexcept
     {
         return emitterShape == SpotShape::Disc ? Pi<Float>() * sqr(x(emitterHalfSize))
-                                               : Float{4.0f} * x(emitterHalfSize) * y(emitterHalfSize);
+                                               : static_cast<Float>(4) * x(emitterHalfSize) * y(emitterHalfSize);
     }
 
     Float SpotLightGeometry::shutterArea() const noexcept
     {
         return shutterShape == SpotShape::Disc ? Pi<Float>() * sqr(x(shutterHalfSize))
-                                               : Float{4.0f} * x(shutterHalfSize) * y(shutterHalfSize);
+                                               : static_cast<Float>(4) * x(shutterHalfSize) * y(shutterHalfSize);
     }
 
     bool SpotLightGeometry::pointEmitter() const noexcept

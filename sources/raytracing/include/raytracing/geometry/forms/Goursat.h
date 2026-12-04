@@ -16,8 +16,8 @@ namespace raytracer
     // of the face whose axis is nearest to the normal.
     struct Goursat : Form
     {
-        static constexpr Float MinHollowness = -1.f;
-        static constexpr Float MaxHollowness = 0.9f;
+        inline static const auto MinHollowness = NegativeOne<Float>();
+        inline static const auto MaxHollowness = static_cast<Float>(0.9);
 
         Float hollowness;
 
@@ -50,7 +50,7 @@ namespace raytracer
 
         Float getIndividualIntersectionCosts() const override
         {
-            return 242.f;
+            return static_cast<Float>(242);
         }
     };
 

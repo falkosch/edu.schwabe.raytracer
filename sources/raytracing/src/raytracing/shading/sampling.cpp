@@ -32,7 +32,7 @@ namespace raytracer
         constexpr UInt_32 R2Y = 0x91e10da5u;
 
         // 2^-24: the upper 24 bits of a hash as a float in [0, 1)
-        constexpr Float UnitScale = 1.0f / static_cast<Float>(1u << 24);
+        const Float UnitScale = One<Float>() / static_cast<Float>(1u << 24);
     }
 
     UInt_32 deriveSeed(const UInt_32 seed, const UInt_32 value) noexcept

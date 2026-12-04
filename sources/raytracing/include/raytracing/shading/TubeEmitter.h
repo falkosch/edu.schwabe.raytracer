@@ -42,7 +42,7 @@ namespace raytracer
         };
 
         static constexpr ASizeT MaxParts = 4;
-        static constexpr Float NearReach = 8.f;
+        static constexpr auto NearReach = static_cast<Float>(8);
 
         // A part as a point sees it
         struct SeenPart

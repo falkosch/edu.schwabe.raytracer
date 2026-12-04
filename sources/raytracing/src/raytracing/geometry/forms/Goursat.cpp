@@ -13,13 +13,13 @@ namespace raytracer
 {
     namespace
     {
-        const Float4 Two{2.f};
-        const Float4 Three{3.f};
-        const Float4 Four{4.f};
-        const Float4 Six{6.f};
+        const Float4 Two{vectorization::Two<Float4>()};
+        const Float4 Three{static_cast<Float>(3)};
+        const Float4 Four{static_cast<Float>(4)};
+        const Float4 Six{static_cast<Float>(6)};
     }
 
-    Goursat::Goursat() : Goursat(0.45f)
+    Goursat::Goursat() : Goursat(static_cast<Float>(0.45))
     {
     }
 
@@ -28,11 +28,11 @@ namespace raytracer
         assert(hollownessIn >= MinHollowness && hollownessIn <= MaxHollowness);
         // it reaches farthest along an axis where the other squares are the sphere's center, or 0 if that is negative
         squaredRadius =
-            sqr(One<Float>() - hollowness) + Float{2.f} * sqr(min(hollowness, Zero<Float>()));
+            sqr(One<Float>() - hollowness) + vectorization::Two<Float>() * sqr(min(hollowness, Zero<Float>()));
         // farthest out along a diagonal, where the squares have the largest sum
-        squaredOuterRadius = Float{3.f} * hollowness + std::sqrt(Float{3.f} * squaredRadius);
+        squaredOuterRadius = static_cast<Float>(3) * hollowness + std::sqrt(static_cast<Float>(3) * squaredRadius);
         halfThickness = Half<Float>()
-            - Half<Float>() * std::sqrt(max(Float{2.f} * hollowness - One<Float>(), Zero<Float>()));
+            - Half<Float>() * std::sqrt(max(vectorization::Two<Float>() * hollowness - One<Float>(), Zero<Float>()));
     }
 
     Goursat::~Goursat() = default;

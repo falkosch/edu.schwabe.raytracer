@@ -11,7 +11,7 @@ namespace raytracer::brdf
     // The roughness (the GGX alpha) up to which a reflection is a mirror: one ray in the mirrored direction instead of
     // glossy samples, and area lights show by their emissive object instead of a highlight. The Float nearest to 0.02,
     // as a scene's roughness of 0.02 is in either precision (0.02f is less as a double)
-    constexpr Float MirrorRoughness = static_cast<Float>(0.02);
+    constexpr auto MirrorRoughness = static_cast<Float>(0.02);
 
     // Trowbridge-Reitz (GGX) normal distribution function
     Float ggxD(Float NoH, Float alpha) noexcept;

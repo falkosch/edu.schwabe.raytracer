@@ -29,7 +29,8 @@ namespace raytracer::test {
           for (auto px = 0; px < Size; ++px) {
             const auto index = static_cast<ASizeT>(py * Size + px);
             const auto &half = px < Size / 2 ? left : right;
-            const auto noise = x(sequencePoint2D(deriveSeed(17u, static_cast<UInt_32>(index)), 0)) * 2.0f - 1.0f;
+            const auto noise =
+                x(sequencePoint2D(deriveSeed(17u, static_cast<UInt_32>(index)), 0)) * Two<Float>() - One<Float>();
             image[index] = zeroW(Float4(half.brightness + amplitude * noise));
             guides[index] = Float4(x(half.normal), y(half.normal), z(half.normal), half.depth);
             albedos[index] = zeroW(Float4(half.albedo));
@@ -38,8 +39,10 @@ namespace raytracer::test {
       }
     };
 
-    static Half plane(const Float brightness, const Float albedo = 0.5f) {
-      return Half{Float4(0.0f, 0.0f, -1.0f, 0.0f), 2.0f, albedo, brightness};
+    static Half plane(const Float brightness, const Float albedo = vectorization::Half<Float>()) {
+      return Half{
+          Float4(Zero<Float>(), Zero<Float>(), NegativeOne<Float>(), Zero<Float>()), Two<Float>(), albedo, brightness
+      };
     }
 
     // The mean and the standard deviation of the red channel of the columns from x0 to x1 (excluded)
@@ -64,64 +67,90 @@ namespace raytracer::test {
 
   public:
     TEST_METHOD(noiseOfASurfaceFadesAndItsMeanStays) {
-      auto scene = TwoSurfaces(plane(0.5f), plane(0.5f), 0.2f);
+      auto scene = TwoSurfaces(
+          plane(vectorization::Half<Float>()), plane(vectorization::Half<Float>()), static_cast<Float>(0.2)
+      );
       const auto [mean, spread] = columns(scene.image, 0, Size);
       denoise(scene);
       const auto [denoisedMean, denoisedSpread] = columns(scene.image, 0, Size);
-      Assert::IsTrue(denoisedSpread < 0.2f * spread, L"less noise", LINE_INFO());
-      Assert::AreEqual(mean, denoisedMean, 0.01f * mean, L"mean", LINE_INFO());
+      Assert::IsTrue(denoisedSpread < static_cast<Float>(0.2) * spread, L"less noise", LINE_INFO());
+      Assert::AreEqual(mean, denoisedMean, static_cast<Float>(0.01) * mean, L"mean", LINE_INFO());
     }
 
     TEST_METHOD(surfacesOfOtherNormalsDontBleed) {
-      auto right = plane(0.8f);
-      right.normal = Float4(-1.0f, 0.0f, 0.0f, 0.0f);
-      auto scene = TwoSurfaces(plane(0.2f), right, 0.1f);
+      auto right = plane(static_cast<Float>(0.8));
+      right.normal = Float4(NegativeOne<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>());
+      auto scene = TwoSurfaces(plane(static_cast<Float>(0.2)), right, static_cast<Float>(0.1));
       denoise(scene);
       // the columns next to the edge keep their side's brightness
-      Assert::AreEqual(0.2f, columns(scene.image, Size / 2 - 2, Size / 2).first, 0.02f, L"left", LINE_INFO());
-      Assert::AreEqual(0.8f, columns(scene.image, Size / 2, Size / 2 + 2).first, 0.02f, L"right", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(0.2), columns(scene.image, Size / 2 - 2, Size / 2).first, static_cast<Float>(0.02),
+          L"left", LINE_INFO()
+      );
+      Assert::AreEqual(
+          static_cast<Float>(0.8), columns(scene.image, Size / 2, Size / 2 + 2).first, static_cast<Float>(0.02),
+          L"right", LINE_INFO()
+      );
     }
 
     TEST_METHOD(surfacesOfOtherDepthsDontBleed) {
-      auto right = plane(0.8f);
-      right.depth = 2.5f;
-      auto scene = TwoSurfaces(plane(0.2f), right, 0.1f);
+      auto right = plane(static_cast<Float>(0.8));
+      right.depth = static_cast<Float>(2.5);
+      auto scene = TwoSurfaces(plane(static_cast<Float>(0.2)), right, static_cast<Float>(0.1));
       denoise(scene);
-      Assert::AreEqual(0.2f, columns(scene.image, Size / 2 - 2, Size / 2).first, 0.02f, L"left", LINE_INFO());
-      Assert::AreEqual(0.8f, columns(scene.image, Size / 2, Size / 2 + 2).first, 0.02f, L"right", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(0.2), columns(scene.image, Size / 2 - 2, Size / 2).first, static_cast<Float>(0.02),
+          L"left", LINE_INFO()
+      );
+      Assert::AreEqual(
+          static_cast<Float>(0.8), columns(scene.image, Size / 2, Size / 2 + 2).first, static_cast<Float>(0.02),
+          L"right", LINE_INFO()
+      );
     }
 
     TEST_METHOD(surfacesOfOtherAlbedosDontBleed) {
-      auto scene = TwoSurfaces(plane(0.2f, 0.2f), plane(0.8f, 0.8f), 0.1f);
+      auto scene = TwoSurfaces(
+          plane(static_cast<Float>(0.2), static_cast<Float>(0.2)),
+          plane(static_cast<Float>(0.8), static_cast<Float>(0.8)), static_cast<Float>(0.1)
+      );
       denoise(scene);
-      Assert::AreEqual(0.2f, columns(scene.image, Size / 2 - 2, Size / 2).first, 0.02f, L"left", LINE_INFO());
-      Assert::AreEqual(0.8f, columns(scene.image, Size / 2, Size / 2 + 2).first, 0.02f, L"right", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(0.2), columns(scene.image, Size / 2 - 2, Size / 2).first, static_cast<Float>(0.02),
+          L"left", LINE_INFO()
+      );
+      Assert::AreEqual(
+          static_cast<Float>(0.8), columns(scene.image, Size / 2, Size / 2 + 2).first, static_cast<Float>(0.02),
+          L"right", LINE_INFO()
+      );
     }
 
     TEST_METHOD(pixelsWithoutSurfaceStayAndDontBleed) {
-      auto background = plane(0.9f);
-      background.depth = 0.0f;
-      auto scene = TwoSurfaces(plane(0.2f), background, 0.1f);
+      auto background = plane(static_cast<Float>(0.9));
+      background.depth = Zero<Float>();
+      auto scene = TwoSurfaces(plane(static_cast<Float>(0.2)), background, static_cast<Float>(0.1));
       const auto before = scene.image[static_cast<ASizeT>(Size / 2)];
       denoise(scene);
       Assert::IsTrue(allTrue(scene.image[static_cast<ASizeT>(Size / 2)] == before), L"background", LINE_INFO());
-      Assert::AreEqual(0.2f, columns(scene.image, Size / 2 - 2, Size / 2).first, 0.02f, L"surface", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(0.2), columns(scene.image, Size / 2 - 2, Size / 2).first, static_cast<Float>(0.02),
+          L"surface", LINE_INFO()
+      );
     }
 
     TEST_METHOD(guidesAreTheMeansOverAPixelsHits) {
       // two hits: normals a quarter turn apart, depths 2 and 4, albedos (0.2, 0.4, 0.6) and (0.4, 0.8, 1)
-      auto guide = Float4(1.0f, 1.0f, 0.0f, 6.0f);
-      auto albedo = Float4(0.6f, 1.2f, 1.6f, 2.0f);
+      auto guide = Float4(One<Float>(), One<Float>(), Zero<Float>(), static_cast<Float>(6));
+      auto albedo = Float4(static_cast<Float>(0.6), static_cast<Float>(1.2), static_cast<Float>(1.6), Two<Float>());
       ATrousDenoiser::meanGuides(guide, albedo);
-      const auto diagonal = std::sqrt(0.5f);
-      Assert::AreEqual(diagonal, x(guide), 1e-6f, L"unit mean normal, x", LINE_INFO());
-      Assert::AreEqual(diagonal, y(guide), 1e-6f, L"unit mean normal, y", LINE_INFO());
-      Assert::AreEqual(0.0f, z(guide), 1e-6f, L"unit mean normal, z", LINE_INFO());
-      Assert::AreEqual(3.0f, w(guide), 1e-6f, L"mean depth", LINE_INFO());
-      Assert::AreEqual(0.3f, x(albedo), 1e-6f, L"mean albedo, r", LINE_INFO());
-      Assert::AreEqual(0.6f, y(albedo), 1e-6f, L"mean albedo, g", LINE_INFO());
-      Assert::AreEqual(0.8f, z(albedo), 1e-6f, L"mean albedo, b", LINE_INFO());
-      Assert::AreEqual(0.0f, w(albedo), L"no hits left in the albedo", LINE_INFO());
+      const auto diagonal = std::sqrt(vectorization::Half<Float>());
+      Assert::AreEqual(diagonal, x(guide), static_cast<Float>(1e-6), L"unit mean normal, x", LINE_INFO());
+      Assert::AreEqual(diagonal, y(guide), static_cast<Float>(1e-6), L"unit mean normal, y", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), z(guide), static_cast<Float>(1e-6), L"unit mean normal, z", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(3), w(guide), static_cast<Float>(1e-6), L"mean depth", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.3), x(albedo), static_cast<Float>(1e-6), L"mean albedo, r", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.6), y(albedo), static_cast<Float>(1e-6), L"mean albedo, g", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.8), z(albedo), static_cast<Float>(1e-6), L"mean albedo, b", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), w(albedo), L"no hits left in the albedo", LINE_INFO());
     }
 
     TEST_METHOD(pixelWithoutHitsKeepsNoSurface) {
@@ -134,8 +163,9 @@ namespace raytracer::test {
 
     TEST_METHOD(pixelWhoseNormalsCancelSeesNoSurface) {
       // two sub-samples that see opposite walls (in a mirror): their normals' sum is 0, which has no direction
-      auto guide = Float4(0.0f, 0.0f, 1.0f, 2.0f) + Float4(0.0f, 0.0f, -1.0f, 4.0f);
-      auto albedo = Float4(0.5f, 0.5f, 0.5f, 1.0f) + Float4(0.5f, 0.5f, 0.5f, 1.0f);
+      auto guide = Float4(Zero<Float>(), Zero<Float>(), One<Float>(), Two<Float>())
+                   + Float4(Zero<Float>(), Zero<Float>(), NegativeOne<Float>(), static_cast<Float>(4));
+      auto albedo = oneW(vectorization::Half<Float4>()) + oneW(vectorization::Half<Float4>());
       ATrousDenoiser::meanGuides(guide, albedo);
       Assert::IsTrue(allTrue(guide == Zero<Float4>()), L"depth 0 instead of a NaN normal", LINE_INFO());
       Assert::IsTrue(allTrue(albedo == Zero<Float4>()), L"no albedo", LINE_INFO());

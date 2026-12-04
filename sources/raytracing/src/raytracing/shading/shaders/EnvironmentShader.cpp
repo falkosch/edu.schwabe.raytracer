@@ -27,7 +27,7 @@ namespace raytracer
             case EnvironmentProjection::MirrorBall: turns = Half<Float>() * Pi<Float>();
                 break;
             case EnvironmentProjection::AngularMap: break;
-            case EnvironmentProjection::AllSkyFisheye: turns = Float{4.f} * horizonRadius;
+            case EnvironmentProjection::AllSkyFisheye: turns = static_cast<Float>(4) * horizonRadius;
                 break;
             case EnvironmentProjection::FisheyeDome:
             default: turns = Pi<Float>();
@@ -48,7 +48,10 @@ namespace raytracer
           directions(
               [this](const Float4& direction)
               {
-                  return dot3(rgb(direction), Float4(0.2126f, 0.7152f, 0.0722f, 0.0f));
+                  const Float4 weights(
+                      static_cast<Float>(0.2126), static_cast<Float>(0.7152), static_cast<Float>(0.0722), Zero<Float>()
+                  );
+                  return dot3(rgb(direction), weights);
               },
               texelsPerTurn(imageIn, projectionIn, horizonRadiusIn)
           )

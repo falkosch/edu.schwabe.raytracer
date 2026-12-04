@@ -20,23 +20,32 @@ namespace raytracer::test {
       const auto shader = Resources::BoxFacesMaterialShader(
           LightInfo::faceBit(1, false) | LightInfo::faceBit(2, true), One<Float4>(), Zero<Float4>()
       );
-      Assert::AreEqual(1.0f, x(atFace(shader, Float4(0.0f, -1.0f, 0.0f, 0.0f))), L"bottom", LINE_INFO());
-      Assert::AreEqual(1.0f, x(atFace(shader, Float4(0.0f, 0.0f, 1.0f, 0.0f))), L"front", LINE_INFO());
-      Assert::AreEqual(0.0f, x(atFace(shader, Float4(0.0f, 1.0f, 0.0f, 0.0f))), L"top", LINE_INFO());
-      Assert::AreEqual(0.0f, x(atFace(shader, Float4(0.0f, 0.0f, -1.0f, 0.0f))), L"back", LINE_INFO());
-      Assert::AreEqual(0.0f, x(atFace(shader, Float4(1.0f, 0.0f, 0.0f, 0.0f))), L"right", LINE_INFO());
-      Assert::AreEqual(0.0f, x(atFace(shader, Float4(-1.0f, 0.0f, 0.0f, 0.0f))), L"left", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(), x(atFace(shader, Float4(Zero<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>()))),
+          L"bottom", LINE_INFO()
+      );
+      Assert::AreEqual(One<Float>(), x(atFace(shader, OneZ<Float4>())), L"front", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), x(atFace(shader, OneY<Float4>())), L"top", LINE_INFO());
+      Assert::AreEqual(
+          Zero<Float>(), x(atFace(shader, Float4(Zero<Float>(), Zero<Float>(), NegativeOne<Float>(), Zero<Float>()))),
+          L"back", LINE_INFO()
+      );
+      Assert::AreEqual(Zero<Float>(), x(atFace(shader, OneX<Float4>())), L"right", LINE_INFO());
+      Assert::AreEqual(
+          Zero<Float>(), x(atFace(shader, Float4(NegativeOne<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>()))),
+          L"left", LINE_INFO()
+      );
     }
 
     TEST_METHOD(aNonEmittingFaceOfAnEmitterSeesNoEmittance) {
       SceneObject emitter{"emitter"};
       emitter.setEmittanceShader(std::make_unique<Resources::BoxFacesMaterialShader>(
-          LightInfo::faceBit(1, false), Float4(3.0f, 3.0f, 3.0f, 0.0f), Zero<Float4>()
+          LightInfo::faceBit(1, false), zeroW(Float4(static_cast<Float>(3))), Zero<Float4>()
       ));
       FacetIntersection side{};
-      side.msSurfaceNormal = Float4(1.0f, 0.0f, 0.0f, 0.0f);
+      side.msSurfaceNormal = OneX<Float4>();
       FacetIntersection bottom{};
-      bottom.msSurfaceNormal = Float4(0.0f, -1.0f, 0.0f, 0.0f);
+      bottom.msSurfaceNormal = Float4(Zero<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>());
       Assert::IsFalse(emitter.emitsAt(side), L"the side", LINE_INFO());
       Assert::IsTrue(emitter.emitsAt(bottom), L"the emitting bottom", LINE_INFO());
     }

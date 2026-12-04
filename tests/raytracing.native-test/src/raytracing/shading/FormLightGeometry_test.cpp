@@ -1,5 +1,6 @@
 #include "raytracing_tests.h"
 
+#include <raytracing/common/float_array.h>
 #include <raytracing/geometry/forms/CappedCone.h>
 #include <raytracing/geometry/forms/CappedTorus.h>
 #include <raytracing/geometry/forms/Disc.h>
@@ -46,7 +47,7 @@ namespace raytracer::test {
     static LightInfo
     formLight(std::shared_ptr<const Form> form, const Float3 &scale, const Float3 &rotation = Zero<Float3>()) {
       LightInfo light{};
-      light.position = Float4(0.0f, 2.0f, 0.0f, 1.0f);
+      light.position = Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>());
       light.form = FormLightGeometry::of(
           std::move(form),
           vectorization::scale(
@@ -73,7 +74,7 @@ namespace raytracer::test {
             radius, length3(geometry.model * Float4(
                         corner & 1 ? x(bounding.maximum) : x(bounding.minimum),
                         corner & 2 ? y(bounding.maximum) : y(bounding.minimum),
-                        corner & 4 ? z(bounding.maximum) : z(bounding.minimum), 0.0f
+                        corner & 4 ? z(bounding.maximum) : z(bounding.minimum), Zero<Float>()
                     ))
         );
       }
@@ -92,7 +93,7 @@ namespace raytracer::test {
           const auto turn = 2.0 * std::numbers::pi * (j + 0.5 * (i % 2)) / Steps;
           const auto direction = Float4(
               static_cast<Float>(across * std::cos(turn)), static_cast<Float>(across * std::sin(turn)),
-              static_cast<Float>(cosine), 0.0f
+              static_cast<Float>(cosine), Zero<Float>()
           ) * frame;
           const auto light8 = static_cast<double>(dot3(direction, view.normal));
           if (light8 <= 0.0) {
@@ -102,12 +103,12 @@ namespace raytracer::test {
           auto from = fromCenter;
           for (; hits < 8; ++hits) {
             const auto next = geometry.distance(from, direction);
-            if (!(next < 1e6f) || (oneSided && hits == 1)) {
+            if (!(next < static_cast<Float>(1e6)) || (oneSided && hits == 1)) {
               break;
             }
-            from = from + direction * Float4(next + 1e-4f);
+            from = from + direction * Float4(next + static_cast<Float>(1e-4));
           }
-          if (oneSided && y(geometry.inverseModel * fromCenter) <= 0.0f) {
+          if (oneSided && y(geometry.inverseModel * fromCenter) <= Zero<Float>()) {
             hits = 0;
           }
           sums.facing += light8 * ((hits + 1) / 2);
@@ -121,12 +122,21 @@ namespace raytracer::test {
     // Below the form, beside it, near it and far away, facing it and obliquely
     static std::vector<View> views() {
       std::vector<View> result;
-      for (const auto &point : {Float4(0.0f, 0.0f, 0.0f, 1.0f), Float4(1.2f, 0.5f, -0.4f, 1.0f),
-                                Float4(0.2f, 1.3f, 0.3f, 1.0f), Float4(6.0f, -3.0f, 2.0f, 1.0f)}) {
-        const auto towards = normalize3(Float4(0.0f, 2.0f, 0.0f, 1.0f) - point);
+      for (const auto &point :
+           {OneW<Float4>(), Float4(static_cast<Float>(1.2), Half<Float>(), static_cast<Float>(-0.4), One<Float>()),
+            Float4(static_cast<Float>(0.2), static_cast<Float>(1.3), static_cast<Float>(0.3), One<Float>()),
+            Float4(static_cast<Float>(6), static_cast<Float>(-3), Two<Float>(), One<Float>())}) {
+        const auto towards = normalize3(Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>()) - point);
         result.push_back({point, towards});
         // the horizon cuts those seen from near
-        result.push_back({point, normalize3(towards + normalize3(Float4(0.9f, -0.3f, 0.7f, 0.0f)) * Float4(1.2f))});
+        result.push_back(
+            {point, normalize3(
+                        towards
+                        + normalize3(Float4(
+                              static_cast<Float>(0.9), static_cast<Float>(-0.3), static_cast<Float>(0.7), Zero<Float>()
+                          )) * Float4(static_cast<Float>(1.2))
+                    )}
+        );
       }
       return result;
     }
@@ -134,8 +144,11 @@ namespace raytracer::test {
     // The light as a shape with the same size along all axes, and scaled unevenly and rotated
     static std::vector<LightInfo> placed(const std::shared_ptr<const Form> &form) {
       return {
-          formLight(form, Float3(0.3f, 0.3f, 0.3f)),
-          formLight(form, Float3(0.5f, 0.2f, 0.3f), Float3(-35.0f, 40.0f, 25.0f))
+          formLight(form, Float3(static_cast<Float>(0.3))),
+          formLight(
+              form, Float3(Half<Float>(), static_cast<Float>(0.2), static_cast<Float>(0.3)),
+              Float3(static_cast<Float>(-35), static_cast<Float>(40), static_cast<Float>(25))
+          )
       };
     }
 
@@ -185,7 +198,7 @@ namespace raytracer::test {
             store(samples.distances, distances);
             store(samples.solidAngles, solidAngles);
             for (ASizeT lane = 0; lane < Float8::SIZE; ++lane) {
-              if (!(solidAngles[lane] > 0.0f)) {
+              if (!(solidAngles[lane] > Zero<Float>())) {
                 continue;
               }
               const auto direction = convert<Float4>(directions[lane]);
@@ -193,10 +206,10 @@ namespace raytracer::test {
               facing += brought / Samples;
               // only points that show are asked for their density, by the glossy rays that meet them
               if (light.form->glowsAt(zeroW(point - light.position), direction, distances[lane],
-                                      1e-3f * distances[lane])) {
+                                      static_cast<Float>(1e-3) * distances[lane])) {
                 visible += brought / Samples;
                 const auto density = view.density(direction * Float4(distances[lane]));
-                offDensities += std::abs(density * solidAngles[lane] - 1.0f) > 0.01f ? 1 : 0;
+                offDensities += std::abs(density * solidAngles[lane] - One<Float>()) > static_cast<Float>(0.01) ? 1 : 0;
               }
             }
           }
@@ -212,26 +225,40 @@ namespace raytracer::test {
     TEST_METHOD(convexFormsLightAsTheirOutlines) {
       assertOutlined(std::make_shared<Sphere>(), L"sphere");
       assertOutlined(std::make_shared<Disc>(), L"disc");
-      assertOutlined(std::make_shared<CappedCone>(1.0f, 1.0f), L"cylinder");
-      assertOutlined(std::make_shared<CappedCone>(0.6f, 0.0f), L"cone");
-      assertOutlined(std::make_shared<RoundCone>(0.5f, 0.5f), L"capsule");
-      assertOutlined(std::make_shared<RoundCone>(0.6f, 0.2f), L"round cone");
-      assertOutlined(std::make_shared<RoundBox>(Float3(1.0f, 0.5f, 0.7f), 0.2f), L"round box");
-      assertOutlined(std::make_shared<RoundedCylinder>(0.8f, 0.25f), L"rounded cylinder");
+      assertOutlined(std::make_shared<CappedCone>(One<Float>(), One<Float>()), L"cylinder");
+      assertOutlined(std::make_shared<CappedCone>(static_cast<Float>(0.6), Zero<Float>()), L"cone");
+      assertOutlined(std::make_shared<RoundCone>(Half<Float>(), Half<Float>()), L"capsule");
+      assertOutlined(std::make_shared<RoundCone>(static_cast<Float>(0.6), static_cast<Float>(0.2)), L"round cone");
+      assertOutlined(
+          std::make_shared<RoundBox>(
+              Float3(One<Float>(), Half<Float>(), static_cast<Float>(0.7)), static_cast<Float>(0.2)
+          ),
+          L"round box"
+      );
+      assertOutlined(
+          std::make_shared<RoundedCylinder>(static_cast<Float>(0.8), static_cast<Float>(0.25)), L"rounded cylinder"
+      );
       assertOutlined(std::make_shared<QuarticSphere>(), L"quartic sphere");
     }
 
     TEST_METHOD(tubesLightByTheirSurface) {
-      assertLitBySurface(std::make_shared<Torus>(0.2f), L"torus");
-      assertLitBySurface(std::make_shared<CappedTorus>(0.15f, 2.2f), L"three quarters of a torus");
-      assertLitBySurface(std::make_shared<CappedTorus>(0.15f, 0.8f), L"a quarter of a torus");
+      assertLitBySurface(std::make_shared<Torus>(static_cast<Float>(0.2)), L"torus");
+      assertLitBySurface(
+          std::make_shared<CappedTorus>(static_cast<Float>(0.15), static_cast<Float>(2.2)), L"three quarters of a torus"
+      );
+      assertLitBySurface(
+          std::make_shared<CappedTorus>(static_cast<Float>(0.15), static_cast<Float>(0.8)), L"a quarter of a torus"
+      );
       assertLitBySurface(std::make_shared<Link>(), L"link");
     }
 
     TEST_METHOD(flatSidedFormsLightByTheirFacets) {
       assertLitBySurface(std::make_shared<Box>(), L"box");
       assertLitBySurface(
-          std::make_shared<TruncatedPyramid>(Float2(1.0f, 0.8f), Float2(0.3f, 0.2f)), L"truncated pyramid"
+          std::make_shared<TruncatedPyramid>(
+              Float2(One<Float>(), static_cast<Float>(0.8)), Float2(static_cast<Float>(0.3), static_cast<Float>(0.2))
+          ),
+          L"truncated pyramid"
       );
       assertLitBySurface(std::make_shared<HexagonalPrism>(), L"hexagonal prism");
       assertLitBySurface(std::make_shared<TriangularPrism>(), L"triangular prism");
@@ -241,15 +268,15 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(goursatSurfacesLightByFacetsBetweenTheirPoints) {
-      assertLitBySurface(std::make_shared<Goursat>(0.2f), L"solid", 0.07, 0.06);
+      assertLitBySurface(std::make_shared<Goursat>(static_cast<Float>(0.2)), L"solid", 0.07, 0.06);
       assertLitBySurface(std::make_shared<Goursat>(), L"with holes", 0.07, 0.06);
-      assertLitBySurface(std::make_shared<Goursat>(0.7f), L"eight parts", 0.07, 0.06);
+      assertLitBySurface(std::make_shared<Goursat>(static_cast<Float>(0.7)), L"eight parts", 0.07, 0.06);
     }
 
     // The points of the facets are on the surface, whose own distance the shadow rays end at
     TEST_METHOD(shadowRaysEndAtAGoursatSurface) {
-      const auto light = formLight(std::make_shared<Goursat>(), Float3(0.3f, 0.3f, 0.3f));
-      const auto point = Float4(1.2f, 0.5f, -0.4f, 1.0f);
+      const auto light = formLight(std::make_shared<Goursat>(), Float3(static_cast<Float>(0.3)));
+      const auto point = Float4(static_cast<Float>(1.2), Half<Float>(), static_cast<Float>(-0.4), One<Float>());
       const SurfaceLightView view(light, point, normalize3(light.position - point));
       const auto offset = sequenceOffset2D(3);
       auto shown = 0;
@@ -261,20 +288,20 @@ namespace raytracer::test {
         const auto distances = light.form->distances(zeroW(point - light.position), samples.directions);
         // the first hit of the light's own object doesn't hide the point, unless it lies on a part behind that
         shown += static_cast<int>(horizontalSum(select(
-            samples.distances <= distances * Float8(1.0001f), One<Float8>(), Zero<Float8>()
+            samples.distances <= distances * Float8(static_cast<Float>(1.0001)), One<Float8>(), Zero<Float8>()
         )));
       }
       Assert::IsTrue(shown > static_cast<int>(Samples * 6 / 10), L"most aren't hidden", LINE_INFO());
     }
 
     TEST_METHOD(aSphereIsTheExactFormFactor) {
-      const auto light = formLight(std::make_shared<Sphere>(), Float3(0.3f, 0.3f, 0.3f));
-      for (const auto distance : {0.35f, 1.0f, 40.0f}) {
-        const auto point = Float4(0.0f, 2.0f - distance, 0.0f, 1.0f);
-        const auto exact = std::numbers::pi_v<Float> * sqr(0.3f / distance);
+      const auto light = formLight(std::make_shared<Sphere>(), Float3(static_cast<Float>(0.3)));
+      for (const auto distance : floatArray({0.35, 1.0, 40.0})) {
+        const auto point = Float4(Zero<Float>(), Two<Float>() - distance, Zero<Float>(), One<Float>());
+        const auto exact = std::numbers::pi_v<Float> * sqr(static_cast<Float>(0.3) / distance);
         Assert::AreEqual(
-            exact, SpotLightPatch(light, point, OneY<Float4>()).projectedSolidAngle, 0.01f * exact, L"facing it",
-            LINE_INFO()
+            exact, SpotLightPatch(light, point, OneY<Float4>()).projectedSolidAngle, static_cast<Float>(0.01) * exact,
+            L"facing it", LINE_INFO()
         );
       }
     }
@@ -282,55 +309,67 @@ namespace raytracer::test {
     TEST_METHOD(aCylinderIsTheTubeLight) {
       // the tube light of radius 0.1, 1 long along x
       LightInfo tube{};
-      tube.position = Float4(0.0f, 2.0f, 0.0f, 1.0f);
+      tube.position = Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>());
       ShapeLightGeometry shape{};
       shape.kind = ShapeLightKind::Tube;
       shape.axis = OneX<Float4>();
       shape.tangentU = OneZ<Float4>();
       shape.tangentV = cross3(shape.axis, shape.tangentU);
-      shape.radius = 0.1f;
-      shape.halfLength = 0.5f;
+      shape.radius = static_cast<Float>(0.1);
+      shape.halfLength = Half<Float>();
       tube.shape = shape;
       const auto cylinder = formLight(
-          std::make_shared<CappedCone>(1.0f, 1.0f), Float3(0.1f, 0.5f, 0.1f), Float3(0.0f, 0.0f, 90.0f)
+          std::make_shared<CappedCone>(One<Float>(), One<Float>()),
+          Float3(static_cast<Float>(0.1), Half<Float>(), static_cast<Float>(0.1)),
+          Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(90))
       );
-      Assert::AreEqual(shape.emittingArea(), cylinder.form->emittingArea, 0.01f * shape.emittingArea(), L"area",
-                       LINE_INFO());
+      Assert::AreEqual(
+          shape.emittingArea(), cylinder.form->emittingArea, static_cast<Float>(0.01) * shape.emittingArea(), L"area",
+          LINE_INFO()
+      );
       for (const auto &[point, normal] : views()) {
         const auto expected = SpotLightPatch(tube, point, normal).projectedSolidAngle;
         Assert::AreEqual(
-            expected, SpotLightPatch(cylinder, point, normal).projectedSolidAngle, 0.01f * expected + 1e-5f,
-            L"irradiance", LINE_INFO()
+            expected, SpotLightPatch(cylinder, point, normal).projectedSolidAngle,
+            static_cast<Float>(0.01) * expected + static_cast<Float>(1e-5), L"irradiance", LINE_INFO()
         );
       }
     }
 
     TEST_METHOD(itsAreaIsWhatLeavesTheForm) {
-      const auto scale = Float3(0.5f, 0.5f, 0.5f);
+      const auto scale = Half<Float3>();
       const auto pi = std::numbers::pi_v<Float>;
-      Assert::AreEqual(pi, formLight(std::make_shared<Sphere>(), scale).form->emittingArea, 0.01f * pi, L"a sphere's",
-                       LINE_INFO());
-      Assert::AreEqual(0.25f * pi, formLight(std::make_shared<Disc>(), scale).form->emittingArea, 1e-4f,
-                       L"a disc's front", LINE_INFO());
-      Assert::AreEqual(6.0f, formLight(std::make_shared<Box>(), scale).form->emittingArea, 1e-3f, L"a box's",
-                       LINE_INFO());
-      const auto cone = pi * 0.5f * (0.5f + std::sqrt(1.25f));
-      Assert::AreEqual(cone, formLight(std::make_shared<CappedCone>(1.0f, 0.0f), scale).form->emittingArea,
-                       0.01f * cone, L"a cone's", LINE_INFO());
+      Assert::AreEqual(
+          pi, formLight(std::make_shared<Sphere>(), scale).form->emittingArea, static_cast<Float>(0.01) * pi,
+          L"a sphere's", LINE_INFO()
+      );
+      Assert::AreEqual(
+          static_cast<Float>(0.25) * pi, formLight(std::make_shared<Disc>(), scale).form->emittingArea,
+          static_cast<Float>(1e-4), L"a disc's front", LINE_INFO()
+      );
+      Assert::AreEqual(
+          static_cast<Float>(6), formLight(std::make_shared<Box>(), scale).form->emittingArea, static_cast<Float>(1e-3),
+          L"a box's", LINE_INFO()
+      );
+      const auto cone = pi * Half<Float>() * (Half<Float>() + std::sqrt(static_cast<Float>(1.25)));
+      Assert::AreEqual(
+          cone, formLight(std::make_shared<CappedCone>(One<Float>(), Zero<Float>()), scale).form->emittingArea,
+          static_cast<Float>(0.01) * cone, L"a cone's", LINE_INFO()
+      );
 
       // a torus meets a part of its own light: from far away it shows less than its area all around; the mean of what
       // it shows over all directions is a quarter of what leaves it
-      const auto torus = formLight(std::make_shared<Torus>(0.3f), scale);
-      const auto wholeTorus = 4.0f * pi * pi * 0.35f * 0.15f;
-      Assert::IsTrue(torus.form->emittingArea < 0.95f * wholeTorus, L"a torus' hole", LINE_INFO());
+      const auto torus = formLight(std::make_shared<Torus>(static_cast<Float>(0.3)), scale);
+      const auto wholeTorus = static_cast<Float>(4) * pi * pi * static_cast<Float>(0.35) * static_cast<Float>(0.15);
+      Assert::IsTrue(torus.form->emittingArea < static_cast<Float>(0.95) * wholeTorus, L"a torus' hole", LINE_INFO());
       constexpr int Directions = 64;
       auto shown = 0.0;
       for (auto index = 0; index < Directions; ++index) {
-        const auto height = 1.0f - (2.0f * static_cast<Float>(index) + 1.0f) / Directions;
-        const auto turn = static_cast<Float>(index) * 2.399963f;
-        const auto radius = std::sqrt(1.0f - height * height);
-        const auto direction = Float4(radius * std::cos(turn), height, radius * std::sin(turn), 0.0f);
-        const auto seen = reference(torus, {torus.position + direction * Float4(50.0f), -direction});
+        const auto height = One<Float>() - (Two<Float>() * static_cast<Float>(index) + One<Float>()) / Directions;
+        const auto turn = static_cast<Float>(index) * static_cast<Float>(2.399963);
+        const auto radius = std::sqrt(One<Float>() - height * height);
+        const auto direction = Float4(radius * std::cos(turn), height, radius * std::sin(turn), Zero<Float>());
+        const auto seen = reference(torus, {torus.position + direction * Float4(static_cast<Float>(50)), -direction});
         shown += 4.0 * 2500.0 * seen.visible / Directions;
       }
       Assert::AreEqual(shown, static_cast<double>(torus.form->emittingArea), 0.02 * shown, L"a torus'", LINE_INFO());
@@ -338,42 +377,73 @@ namespace raytracer::test {
 
     // Goursat's surface of the hollowness 0 is the quartic sphere, whose area its outlines give
     TEST_METHOD(aGoursatSurfacesAreaIsWhatItShows) {
-      for (const auto &scale : {Float3(0.3f, 0.3f, 0.3f), Float3(0.5f, 0.1f, 0.3f)}) {
+      for (const auto &scale :
+           {Float3(static_cast<Float>(0.3)), Float3(Half<Float>(), static_cast<Float>(0.1), static_cast<Float>(0.3))}) {
         const auto expected = formLight(std::make_shared<QuarticSphere>(), scale).form->emittingArea;
-        Assert::AreEqual(expected, formLight(std::make_shared<Goursat>(0.0f), scale).form->emittingArea,
-                         0.02f * expected, L"area", LINE_INFO());
+        Assert::AreEqual(expected, formLight(std::make_shared<Goursat>(Zero<Float>()), scale).form->emittingArea,
+                         static_cast<Float>(0.02) * expected, L"area", LINE_INFO());
       }
     }
 
     TEST_METHOD(itGlowsWhereARayMeetsItsSurface) {
-      const auto torus = formLight(std::make_shared<Torus>(0.2f), Float3(0.5f, 0.5f, 0.5f));
+      const auto torus = formLight(std::make_shared<Torus>(static_cast<Float>(0.2)), Half<Float3>());
       const auto &form = *torus.form;
       // from 2 below: the tube around a circle of radius 0.4, 0.1 thick; its hole
-      const auto below = Float4(0.4f, -2.0f, 0.0f, 0.0f);
-      Assert::AreEqual(1.9f, form.distance(below, OneY<Float4>()), 1e-4f, L"its tube", LINE_INFO());
-      Assert::IsTrue(form.glowsAt(below, OneY<Float4>(), 1.9f, 1e-3f), L"there", LINE_INFO());
-      Assert::IsFalse(form.glowsAt(below, OneY<Float4>(), 2.1f, 1e-3f), L"not on its other side", LINE_INFO());
-      Assert::IsFalse(form.glowsAt(Float4(0.0f, -2.0f, 0.0f, 0.0f), OneY<Float4>(), 2.0f, 1e-3f), L"nor in its hole",
-                      LINE_INFO());
-      const auto disc = formLight(std::make_shared<Disc>(), Float3(0.5f, 0.5f, 0.5f));
-      const auto above = Float4(0.1f, 1.0f, 0.1f, 0.0f);
-      Assert::IsTrue(disc.form->glowsAt(above, -OneY<Float4>(), 1.0f, 1e-3f), L"a disc's front", LINE_INFO());
-      Assert::IsFalse(disc.form->glowsAt(-above, OneY<Float4>(), 1.0f, 1e-3f), L"not its back", LINE_INFO());
+      const auto below = Float4(static_cast<Float>(0.4), NegativeTwo<Float>(), Zero<Float>(), Zero<Float>());
+      Assert::AreEqual(
+          static_cast<Float>(1.9), form.distance(below, OneY<Float4>()), static_cast<Float>(1e-4), L"its tube",
+          LINE_INFO()
+      );
+      Assert::IsTrue(
+          form.glowsAt(below, OneY<Float4>(), static_cast<Float>(1.9), static_cast<Float>(1e-3)), L"there", LINE_INFO()
+      );
+      Assert::IsFalse(
+          form.glowsAt(below, OneY<Float4>(), static_cast<Float>(2.1), static_cast<Float>(1e-3)),
+          L"not on its other side", LINE_INFO()
+      );
+      Assert::IsFalse(
+          form.glowsAt(
+              Float4(Zero<Float>(), NegativeTwo<Float>(), Zero<Float>(), Zero<Float>()), OneY<Float4>(), Two<Float>(),
+              static_cast<Float>(1e-3)
+          ),
+          L"nor in its hole", LINE_INFO()
+      );
+      const auto disc = formLight(std::make_shared<Disc>(), Half<Float3>());
+      const auto above = Float4(static_cast<Float>(0.1), One<Float>(), static_cast<Float>(0.1), Zero<Float>());
+      Assert::IsTrue(
+          disc.form->glowsAt(above, -OneY<Float4>(), One<Float>(), static_cast<Float>(1e-3)), L"a disc's front",
+          LINE_INFO()
+      );
+      Assert::IsFalse(
+          disc.form->glowsAt(-above, OneY<Float4>(), One<Float>(), static_cast<Float>(1e-3)), L"not its back",
+          LINE_INFO()
+      );
     }
 
     TEST_METHOD(itLightsNothingInsideAndBehind) {
-      const auto sphere = formLight(std::make_shared<Sphere>(), Float3(0.3f, 0.3f, 0.3f));
+      const auto sphere = formLight(std::make_shared<Sphere>(), Float3(static_cast<Float>(0.3)));
       Assert::AreEqual(
-          0.0f, SpotLightPatch(sphere, Float4(0.1f, 2.0f, 0.0f, 1.0f), OneY<Float4>()).totalArea, L"inside", LINE_INFO()
+          Zero<Float>(),
+          SpotLightPatch(
+              sphere, Float4(static_cast<Float>(0.1), Two<Float>(), Zero<Float>(), One<Float>()), OneY<Float4>()
+          )
+              .totalArea,
+          L"inside", LINE_INFO()
       );
       Assert::AreEqual(
-          0.0f, SpotLightPatch(sphere, Float4(0.0f, 3.0f, 0.0f, 1.0f), OneY<Float4>()).totalArea, L"below the horizon",
-          LINE_INFO()
+          Zero<Float>(),
+          SpotLightPatch(
+              sphere, Float4(Zero<Float>(), static_cast<Float>(3), Zero<Float>(), One<Float>()), OneY<Float4>()
+          )
+              .totalArea,
+          L"below the horizon", LINE_INFO()
       );
-      const auto disc = formLight(std::make_shared<Disc>(), Float3(0.3f, 0.3f, 0.3f));
+      const auto disc = formLight(std::make_shared<Disc>(), Float3(static_cast<Float>(0.3)));
       Assert::AreEqual(
-          0.0f, SpotLightPatch(disc, Float4(0.0f, 1.0f, 0.0f, 1.0f), OneY<Float4>()).totalArea, L"behind a disc",
-          LINE_INFO()
+          Zero<Float>(),
+          SpotLightPatch(disc, Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>()), OneY<Float4>())
+              .totalArea,
+          L"behind a disc", LINE_INFO()
       );
     }
 

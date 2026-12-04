@@ -19,10 +19,10 @@ namespace raytracer
     public:
         // The least y of a unit normal on the top cap: the caps' normals are +y, the sides' of forms no wider than they
         // are high in model space lean less than 27 degrees from the horizontal
-        static constexpr Float CapNormalY = 0.9f;
+        static constexpr auto CapNormalY = static_cast<Float>(0.9);
 
         // The least cosine between a unit normal on a tilted cap and the cap's normal: the cap's flat facets have it
-        static constexpr Float TiltedCapCosine = 0.999f;
+        static constexpr auto TiltedCapCosine = static_cast<Float>(0.999);
 
         TopCapShader(const OutputType& onCapIn, const OutputType& elsewhereIn)
             : onCap(onCapIn), elsewhere(elsewhereIn), capNormal(OneY<Float4>()), minCosine(CapNormalY)

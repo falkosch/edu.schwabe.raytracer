@@ -5,20 +5,22 @@
 #include "raytracing/geometry/forms/box_face_coordinates.h"
 #include "raytracing/geometry/forms/closest_approach.h"
 
+#include <numbers>
+
 namespace raytracer
 {
     namespace
     {
         // The least number to take a cube root of and to divide by, below those of rays whose directions are 10000 long
-        const Float4 Nudge{1e-20f};
+        const Float4 Nudge{static_cast<Float>(1e-20)};
 
-        const Float4 Two{2.f};
-        const Float4 Three{3.f};
-        const Float4 Four{4.f};
-        const Float4 Six{6.f};
+        const Float4 Two{vectorization::Two<Float4>()};
+        const Float4 Three{static_cast<Float>(3)};
+        const Float4 Four{static_cast<Float>(4)};
+        const Float4 Six{static_cast<Float>(6)};
 
         // The squared radius of the sphere around it, sqrt(3)
-        constexpr Float SquaredOuterRadius = 1.7320508f;
+        constexpr auto SquaredOuterRadius = static_cast<Float>(std::numbers::sqrt3);
 
         // Before or after the lowest point: the entry and the exit
         const Float4 Sides{NegativeOne<Float>(), One<Float>(), NegativeOne<Float>(), One<Float>()};

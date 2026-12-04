@@ -92,13 +92,10 @@ namespace raytracer
         }
 
         // The largest squared sine of a sphere light's angular radius: from inside the sphere, nearly all directions
-        constexpr Float MaxSphereSinSqr = 0.9999f;
+        constexpr auto MaxSphereSinSqr = static_cast<Float>(0.9999);
 
         // the fixed points of a form light's surface that its highlight without shadow rays comes from one of
         constexpr ASizeT SurfaceHighlightPoints = 64;
-
-        // the smallest cosine to a spot's axis divided by: a direction along its shutter's plane
-        constexpr Float MinAxisCosine = 1e-12f;
 
         // A spot light with an emitter of an area, which samplePatchLight lights
         bool isAreaSpot(const LightInfo& light)
@@ -115,7 +112,7 @@ namespace raytracer
         // The share of the hits of diffuse rays that sample a disc, tube or form light which is probably hidden there:
         // it halves the render time with 16 such lights, most of them hidden, for 3 to 5 % more noise. Few lights are
         // always sampled, as the ray that tells costs about what it saves.
-        constexpr Float HiddenLightShare = 0.25f;
+        constexpr auto HiddenLightShare = static_cast<Float>(0.25);
         constexpr ASizeT AlwaysSampledLights = 4;
 
         // A light that samplePatchLight lights: a spot with an emitter of an area, a light of an outline
@@ -325,7 +322,7 @@ namespace raytracer
         const auto toCenter = SphereLightCap(light, intersection.vertex).centerPoint();
         const auto distance = length3(toCenter);
         shadowRay.ray.setDirection(toCenter / distance);
-        shadowRay.maxDistance = distance - light.radius * 1e-3f;
+        shadowRay.maxDistance = distance - light.radius * static_cast<Float>(1e-3);
 
         // where the horizon cuts the sphere, the ray goes to the middle of the part above it: halfway between the
         // horizon and the sphere's top, in the plane of the normal and the center
@@ -341,7 +338,7 @@ namespace raytracer
             const auto middle = Half<Float>() * max(top, Zero<Float>());
             const auto tangent = normalize3(direction - normal * sinElevation);
             shadowRay.ray.setDirection(tangent * std::cos(middle) + normal * std::sin(middle));
-            shadowRay.maxDistance = centerDistance - light.radius * (One<Float>() + 1e-3f);
+            shadowRay.maxDistance = centerDistance - light.radius * (One<Float>() + static_cast<Float>(1e-3));
         }
         return computeLitAreaFraction(shadowRay, intersection, lightIndex, spectralContext, shadowCache, statistics);
     }
@@ -495,7 +492,7 @@ namespace raytracer
 #else
             // ending just before the sphere, the ray can't hit the light's own emissive sphere
             shadowRay.ray.setDirection(convert<Float4>(directions[lane]));
-            shadowRay.maxDistance = distance - light.radius * 1e-3f;
+            shadowRay.maxDistance = distance - light.radius * static_cast<Float>(1e-3);
             const auto sampleFraction = computeLitAreaFraction(
                 shadowRay, intersection, lightIndex, spectralContext, shadowCache, statistics
             );
@@ -1112,7 +1109,8 @@ namespace raytracer
         shadowRay.ray.setDirection(incidence.direction);
         // a spot's ray ends just before the shutter, where its own glowing opening lies
         const auto shadowDistance = x(incidence.shadowDistance);
-        shadowRay.maxDistance = light.isSpot() ? shadowDistance - shadowDistance * 1e-3f : shadowDistance;
+        shadowRay.maxDistance =
+            light.isSpot() ? shadowDistance - shadowDistance * static_cast<Float>(1e-3) : shadowDistance;
         auto litAreaFraction = Zero<spectral::SpectralVector>();
         if (directional && light.angularRadius > Zero<Float>() && coneSamples > Zero<ASizeT>())
         {
@@ -1228,7 +1226,7 @@ namespace raytracer
             return One<spectral::SpectralVector>();
 #else
             shadowRay.ray.setDirection(direction);
-            shadowRay.maxDistance = distance - distance * 1e-3f;
+            shadowRay.maxDistance = distance - distance * static_cast<Float>(1e-3);
             return computeLitAreaFraction(
                 shadowRay, intersection, lightIndex, spectralContext, shadowCache, statistics
             );
@@ -1502,15 +1500,11 @@ namespace raytracer
             return One<spectral::SpectralVector>();
 #else
             shadowRay.ray.setDirection(direction);
-            shadowRay.maxDistance = shutterDistance - shutterDistance * 1e-3f;
+            shadowRay.maxDistance = shutterDistance - shutterDistance * static_cast<Float>(1e-3);
             return computeLitAreaFraction(
                 shadowRay, intersection, lightIndex, spectralContext, shadowCache, statistics
             );
 #endif
-        };
-        const auto shutterDistanceAlong = [&](const Float4& direction)
-        {
-            return patch.height / max(-dot3(direction, patch.normal), MinAxisCosine);
         };
 
         if (maxSamples == Zero<ASizeT>())
@@ -1767,7 +1761,7 @@ namespace raytracer
         auto reflected = Zero<spectral::SpectralVector>();
         auto reflectedHighlight = Zero<spectral::SpectralVector>();
         alignas(YMM_ALIGNMENT) Float wayWeights[Float3x8::SIZE_SOA];
-        UInt_32 hits = Zero<UInt_32>();
+        auto hits = Zero<UInt_32>();
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
         {
             const auto lane = sample % Float3x8::SIZE_SOA;
@@ -1865,7 +1859,7 @@ namespace raytracer
             return One<spectral::SpectralVector>();
 #else
             shadowRay.ray.setDirection(direction);
-            shadowRay.maxDistance = distance - distance * 1e-3f;
+            shadowRay.maxDistance = distance - distance * static_cast<Float>(1e-3);
             return computeLitAreaFraction(
                 shadowRay, intersection, lightIndex, spectralContext, shadowCache, statistics
             );
@@ -2144,7 +2138,8 @@ namespace raytracer
         {
             // on the sphere, which an emitter moved away from its light isn't
             const auto fromCenter = length3(sampler.vertex + toPoint - light.position);
-            if (vectorization::abs(fromCenter - light.radius) > 1e-3f * light.radius + 1e-4f)
+            if (vectorization::abs(fromCenter - light.radius)
+                > static_cast<Float>(1e-3) * light.radius + static_cast<Float>(1e-4))
             {
                 return noLight;
             }
@@ -2160,7 +2155,7 @@ namespace raytracer
         const auto& faces = *sampler.faces;
         const auto distanceSquared = dot3(toPoint, toPoint);
         const auto distance = vectorization::sqrt(distanceSquared);
-        const auto tolerance = 1e-3f * max(distance, One<Float>());
+        const auto tolerance = static_cast<Float>(1e-3) * max(distance, One<Float>());
         for (auto face = Zero<ASizeT>(); face < faces.faceCount; ++face)
         {
             const auto& f = faces.faces[face];
@@ -2193,7 +2188,7 @@ namespace raytracer
         // on the shape where it glows towards the ray (an emitter moved away from its light isn't)
         const auto distance = length3(toPoint);
         const auto direction = toPoint / distance;
-        const auto tolerance = 1e-3f * max(distance, One<Float>());
+        const auto tolerance = static_cast<Float>(1e-3) * max(distance, One<Float>());
         const auto glows = light.isForm()
             ? light.form->glowsAt(sampler.vertex - light.position, direction, distance, tolerance)
             : light.shape->glowsAt(sampler.vertex + toPoint - light.position, direction, tolerance);
@@ -2230,7 +2225,7 @@ namespace raytracer
         const auto& patch = *sampler.patch;
         // on the opening: in the shutter's plane, inside its outline (an emitter moved away from its light isn't)
         const auto distance = length3(toPoint);
-        const auto tolerance = 1e-3f * max(distance, One<Float>());
+        const auto tolerance = static_cast<Float>(1e-3) * max(distance, One<Float>());
         const auto fromShutter = sampler.vertex + toPoint - light.position;
         const auto onOpening = spot.shutterCoordinates(fromShutter);
         if (vectorization::abs(z(onOpening)) > tolerance || !spot.withinShutter(onOpening, tolerance))

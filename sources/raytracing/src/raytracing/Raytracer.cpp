@@ -65,11 +65,11 @@ namespace raytracer
         // single record within 2/3 of its validity radius; less blends them with the hit's own rays), the grids of the
         // records' levels (in pixels, coarse to fine), the span of a record's validity radius a R (in pixels at its
         // distance: from MinRecordPixels to twice its level's grid, the cap) and its rays per diffuseSamples
-        constexpr Float IrradianceAccuracy = 0.1f;
-        constexpr Float FullCoverage = 0.5f;
+        constexpr auto IrradianceAccuracy = static_cast<Float>(0.1);
+        const auto FullCoverage = Half<Float>();
         constexpr int CoarsestRecordGrid = 32;
         constexpr int FinestRecordGrid = 4;
-        constexpr Float MinRecordPixels = 1.5f;
+        const auto MinRecordPixels = OneHalf<Float>();
         constexpr ASizeT RecordRaysPerDiffuseSample = 16;
         constexpr ASizeT MinRecordRays = 256;
 
@@ -77,7 +77,7 @@ namespace raytracer
         // again): a rare bright path one of them catches (a light's highlight or caustic through a mirror or glass,
         // unclamped with glossyClamp 0) would otherwise spread over the record's area as a blotch. Paths that at
         // least 1 in 16 of the rays take stay whole.
-        constexpr Float RecordOutlierFactor = 16.0f;
+        constexpr auto RecordOutlierFactor = static_cast<Float>(16);
 
         UInt_32 reflectionSeed(const UInt_32 seed, const ASizeT sample)
         {
@@ -393,8 +393,8 @@ namespace raytracer
     // all 8 in every 3 x 3 pixels, but shows as diagonal stripes before denoising.
     ASizeT pixelContext(const Size2& pixel, const ASizeT contexts)
     {
-        constexpr Float R2X = 0.7548776662f;
-        constexpr Float R2Y = 0.5698402910f;
+        constexpr auto R2X = static_cast<Float>(0.7548776662);
+        constexpr auto R2Y = static_cast<Float>(0.5698402910);
         const auto position = fract(R2X * static_cast<Float>(x(pixel)) + R2Y * static_cast<Float>(y(pixel)));
         return min(static_cast<ASizeT>(position * static_cast<Float>(contexts)), contexts - One<ASizeT>());
     }
@@ -412,7 +412,7 @@ namespace raytracer
         const ASizeT rounds
     )
     {
-        constexpr Float GoldenRatioFraction = 0.6180339887f;
+        constexpr auto GoldenRatioFraction = static_cast<Float>(0.6180339887);
         const auto strata = subSamplesCount * perSubSample;
         auto contexts = SpectralContexts();
         contexts.reserve(strata * (rounds + One<ASizeT>()));

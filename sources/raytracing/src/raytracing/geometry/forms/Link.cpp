@@ -15,7 +15,7 @@ namespace raytracer
         const Float4 SignBit{NegativeZero<Float4>()};
 
         // Added to a divisor, it changes none but 0
-        const Float4 Nudge{1e-12f};
+        const Float4 Nudge{static_cast<Float>(1e-12)};
 
         // The directions across the axis
         const Float4 Across{One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>()};
@@ -29,10 +29,10 @@ namespace raytracer
 
         // How far the parts overlap, so that rounding doesn't leave a gap between them, where they are the same within
         // a square of it
-        constexpr Float Overlap = 1e-5f;
+        constexpr auto Overlap = static_cast<Float>(1e-5);
     }
 
-    Link::Link() : Link(Half<Float>(), 0.15f)
+    Link::Link() : Link(Half<Float>(), static_cast<Float>(0.15))
     {
     }
 
@@ -58,7 +58,8 @@ namespace raytracer
     AxisAlignedBoundingBox Link::getBounding() const
     {
         return AxisAlignedBoundingBox(
-            Float4(-1.f, -tubeRadius, -halfWidth, 1.f), Float4(1.f, tubeRadius, halfWidth, 1.f)
+            Float4(NegativeOne<Float>(), -tubeRadius, -halfWidth, One<Float>()),
+            Float4(One<Float>(), tubeRadius, halfWidth, One<Float>())
         );
     }
 
@@ -154,7 +155,7 @@ namespace raytracer
         {
             const auto length = Float4(link.halfLength());
             const auto halfCircle = Float4(link.majorRadius() * Pi<Float>());
-            const auto half = multiplyAdd(Float4(2.f), length, halfCircle);
+            const auto half = multiplyAdd(Two<Float4>(), length, halfCircle);
             const auto line = clamp(xxxx(point), length ^ SignBit, length);
             const auto turned = xxxx(angles) * Float4(link.majorRadius());
             const auto behind = (zzzz(point) > Zero<Float4>()) & (abs(xxxx(point)) < length);

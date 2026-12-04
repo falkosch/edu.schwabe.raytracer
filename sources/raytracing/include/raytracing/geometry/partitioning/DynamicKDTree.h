@@ -20,7 +20,7 @@ namespace raytracer
     {
     public:
         // how far the tree's SAH cost may grow over that of the last build
-        static constexpr Float RebuildCostRatio = 1.25f;
+        static constexpr auto RebuildCostRatio = static_cast<Float>(1.25);
 
         // How much geometry the balancer may leave in a leaf unsplit: less than in a mesh, as rays test objects one by
         // one, each in its own space, not in blocks

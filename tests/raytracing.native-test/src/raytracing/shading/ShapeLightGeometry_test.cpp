@@ -12,14 +12,14 @@ namespace raytracer::test {
     // A tube of radius 0.1 along x, 1 long, around (0, 2, 0)
     static LightInfo tubeLight() {
       LightInfo light{};
-      light.position = Float4(0.0f, 2.0f, 0.0f, 1.0f);
+      light.position = Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>());
       ShapeLightGeometry shape{};
       shape.kind = ShapeLightKind::Tube;
       shape.axis = OneX<Float4>();
       shape.tangentU = OneZ<Float4>();
       shape.tangentV = cross3(shape.axis, shape.tangentU);
-      shape.radius = 0.1f;
-      shape.halfLength = 0.5f;
+      shape.radius = static_cast<Float>(0.1);
+      shape.halfLength = Half<Float>();
       light.shape = shape;
       return light;
     }
@@ -27,9 +27,9 @@ namespace raytracer::test {
     // A disc of radius 0.3 around (0, 2, 0) facing down
     static LightInfo discLight(const bool twoSided = false) {
       LightInfo light{};
-      light.position = Float4(0.0f, 2.0f, 0.0f, 1.0f);
+      light.position = Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>());
       ShapeLightGeometry shape{};
-      shape.radius = 0.3f;
+      shape.radius = static_cast<Float>(0.3);
       shape.twoSided = twoSided;
       light.shape = shape;
       return light;
@@ -122,37 +122,65 @@ namespace raytracer::test {
   public:
     TEST_METHOD(aDiscLightsAsItsPolygon) {
       const auto up = OneY<Float4>();
-      for (const auto &point : {Float4(0.0f, 0.0f, 0.0f, 1.0f), Float4(1.2f, 0.5f, -0.4f, 1.0f)}) {
+      for (const auto &point :
+           {OneW<Float4>(), Float4(static_cast<Float>(1.2), Half<Float>(), static_cast<Float>(-0.4), One<Float>())}) {
         assertMatches(discLight(), point, up, L"below it");
       }
-      assertMatches(discLight(), Float4(0.0f, 1.0f, 0.0f, 1.0f), normalize3(Float4(1.0f, 0.2f, 0.0f, 0.0f)),
-                    L"the horizon cutting");
+      assertMatches(
+          discLight(), Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>()),
+          normalize3(Float4(One<Float>(), static_cast<Float>(0.2), Zero<Float>(), Zero<Float>())),
+          L"the horizon cutting"
+      );
       // above it: a one-sided disc shows nothing there, a two-sided one its other side
-      Assert::AreEqual(0.0f, SpotLightPatch(discLight(), Float4(0.0f, 3.0f, 0.0f, 1.0f), -up).totalArea, 0.0f,
-                       L"behind it", LINE_INFO());
-      assertMatches(discLight(true), Float4(0.2f, 3.0f, 0.1f, 1.0f), -up, L"its back");
+      Assert::AreEqual(
+          Zero<Float>(),
+          SpotLightPatch(discLight(), Float4(Zero<Float>(), static_cast<Float>(3), Zero<Float>(), One<Float>()), -up)
+              .totalArea,
+          Zero<Float>(), L"behind it", LINE_INFO()
+      );
+      assertMatches(
+          discLight(true),
+          Float4(static_cast<Float>(0.2), static_cast<Float>(3), static_cast<Float>(0.1), One<Float>()), -up,
+          L"its back"
+      );
     }
 
     TEST_METHOD(aTubeLightsAsItsSilhouette) {
       const auto up = OneY<Float4>();
       // below it, obliquely, near it, beyond a cap (its end and its side both show), along its axis beyond a cap (only
       // the cap)
-      assertMatches(tubeLight(), Float4(0.0f, 0.0f, 0.0f, 1.0f), up, L"below it");
-      assertMatches(tubeLight(), Float4(0.4f, 1.0f, 0.6f, 1.0f), normalize3(Float4(0.0f, 1.0f, -0.5f, 0.0f)),
-                    L"obliquely");
-      assertMatches(tubeLight(), Float4(0.2f, 1.7f, 0.0f, 1.0f), up, L"near it");
-      assertMatches(tubeLight(), Float4(1.5f, 1.2f, 0.3f, 1.0f), normalize3(Float4(-1.0f, 1.0f, 0.0f, 0.0f)),
-                    L"beyond a cap");
-      assertMatches(tubeLight(), Float4(1.5f, 2.02f, 0.03f, 1.0f), -OneX<Float4>(), L"along its axis");
+      assertMatches(tubeLight(), OneW<Float4>(), up, L"below it");
+      assertMatches(
+          tubeLight(), Float4(static_cast<Float>(0.4), One<Float>(), static_cast<Float>(0.6), One<Float>()),
+          normalize3(Float4(Zero<Float>(), One<Float>(), -Half<Float>(), Zero<Float>())), L"obliquely"
+      );
+      assertMatches(
+          tubeLight(), Float4(static_cast<Float>(0.2), static_cast<Float>(1.7), Zero<Float>(), One<Float>()), up,
+          L"near it"
+      );
+      assertMatches(
+          tubeLight(), Float4(OneHalf<Float>(), static_cast<Float>(1.2), static_cast<Float>(0.3), One<Float>()),
+          normalize3(Float4(NegativeOne<Float>(), One<Float>(), Zero<Float>(), Zero<Float>())), L"beyond a cap"
+      );
+      assertMatches(
+          tubeLight(), Float4(OneHalf<Float>(), static_cast<Float>(2.02), static_cast<Float>(0.03), One<Float>()),
+          -OneX<Float4>(), L"along its axis"
+      );
     }
 
     TEST_METHOD(shadowRaysEndWhereTheyEnterTheTube) {
       const auto light = tubeLight();
-      const auto point = Float4(0.1f, 0.0f, 0.2f, 1.0f);
+      const auto point = Float4(static_cast<Float>(0.1), Zero<Float>(), static_cast<Float>(0.2), One<Float>());
       const auto patch = SpotLightPatch(light, point, OneY<Float4>());
       Float8 xiX, xiY;
-      alignas(YMM_ALIGNMENT) Float lanesX[Float8::SIZE] = {0.1f, 0.3f, 0.5f, 0.7f, 0.9f, 0.2f, 0.6f, 0.95f};
-      alignas(YMM_ALIGNMENT) Float lanesY[Float8::SIZE] = {0.5f, 0.2f, 0.8f, 0.4f, 0.6f, 0.9f, 0.1f, 0.3f};
+      alignas(YMM_ALIGNMENT)
+          Float lanesX[Float8::SIZE] = {static_cast<Float>(0.1), static_cast<Float>(0.3), Half<Float>(),
+                                        static_cast<Float>(0.7), static_cast<Float>(0.9), static_cast<Float>(0.2),
+                                        static_cast<Float>(0.6), static_cast<Float>(0.95)};
+      alignas(YMM_ALIGNMENT)
+          Float lanesY[Float8::SIZE] = {Half<Float>(),           static_cast<Float>(0.2), static_cast<Float>(0.8),
+                                        static_cast<Float>(0.4), static_cast<Float>(0.6), static_cast<Float>(0.9),
+                                        static_cast<Float>(0.1), static_cast<Float>(0.3)};
       xiX = Float8(lanesX);
       xiY = Float8(lanesY);
       const auto toPoints = patch.samplePoints(xiX, xiY);
@@ -165,22 +193,56 @@ namespace raytracer::test {
         const auto end = point + convert<Float4>(lanes[lane]) * distances[lane] - light.position;
         // on the tube's surface: its distance from the axis (x) the radius (beside it where a ray grazes it)
         const auto across = std::sqrt(sqr(y(end)) + sqr(z(end)));
-        Assert::AreEqual(0.1f, across, 1e-3f, L"on its side", LINE_INFO());
+        Assert::AreEqual(static_cast<Float>(0.1), across, static_cast<Float>(1e-3), L"on its side", LINE_INFO());
       }
     }
 
     TEST_METHOD(itGlowsOnItsSurfaceTowardsTheRay) {
       const auto tube = *tubeLight().shape;
-      Assert::IsTrue(tube.glowsAt(Float4(0.2f, -0.1f, 0.0f, 0.0f), OneY<Float4>(), 1e-4f), L"its side", LINE_INFO());
-      Assert::IsTrue(tube.glowsAt(Float4(0.5f, 0.03f, 0.04f, 0.0f), -OneX<Float4>(), 1e-4f), L"its cap", LINE_INFO());
-      Assert::IsFalse(tube.glowsAt(Float4(0.2f, -0.2f, 0.0f, 0.0f), OneY<Float4>(), 1e-4f), L"beside it", LINE_INFO());
+      Assert::IsTrue(
+          tube.glowsAt(
+              Float4(static_cast<Float>(0.2), static_cast<Float>(-0.1), Zero<Float>(), Zero<Float>()), OneY<Float4>(),
+              static_cast<Float>(1e-4)
+          ),
+          L"its side", LINE_INFO()
+      );
+      Assert::IsTrue(
+          tube.glowsAt(
+              Float4(Half<Float>(), static_cast<Float>(0.03), static_cast<Float>(0.04), Zero<Float>()), -OneX<Float4>(),
+              static_cast<Float>(1e-4)
+          ),
+          L"its cap", LINE_INFO()
+      );
+      Assert::IsFalse(
+          tube.glowsAt(
+              Float4(static_cast<Float>(0.2), static_cast<Float>(-0.2), Zero<Float>(), Zero<Float>()), OneY<Float4>(),
+              static_cast<Float>(1e-4)
+          ),
+          L"beside it", LINE_INFO()
+      );
       const auto disc = *discLight().shape;
-      Assert::IsTrue(disc.glowsAt(Float4(0.1f, 0.0f, 0.1f, 0.0f), OneY<Float4>(), 1e-4f), L"from below", LINE_INFO());
-      Assert::IsFalse(disc.glowsAt(Float4(0.1f, 0.0f, 0.1f, 0.0f), -OneY<Float4>(), 1e-4f), L"from above",
-                      LINE_INFO());
-      Assert::AreEqual(std::numbers::pi_v<Float> * 0.09f, disc.emittingArea(), 1e-6f, L"one side's area", LINE_INFO());
-      Assert::AreEqual(2.0f * std::numbers::pi_v<Float> * 0.1f * 1.1f, tube.emittingArea(), 1e-5f, L"side and caps",
-                       LINE_INFO());
+      Assert::IsTrue(
+          disc.glowsAt(
+              Float4(static_cast<Float>(0.1), Zero<Float>(), static_cast<Float>(0.1), Zero<Float>()), OneY<Float4>(),
+              static_cast<Float>(1e-4)
+          ),
+          L"from below", LINE_INFO()
+      );
+      Assert::IsFalse(
+          disc.glowsAt(
+              Float4(static_cast<Float>(0.1), Zero<Float>(), static_cast<Float>(0.1), Zero<Float>()), -OneY<Float4>(),
+              static_cast<Float>(1e-4)
+          ),
+          L"from above", LINE_INFO()
+      );
+      Assert::AreEqual(
+          std::numbers::pi_v<Float> * static_cast<Float>(0.09), disc.emittingArea(), static_cast<Float>(1e-6),
+          L"one side's area", LINE_INFO()
+      );
+      Assert::AreEqual(
+          Two<Float>() * std::numbers::pi_v<Float> * static_cast<Float>(0.1) * static_cast<Float>(1.1),
+          tube.emittingArea(), static_cast<Float>(1e-5), L"side and caps", LINE_INFO()
+      );
     }
   };
 }

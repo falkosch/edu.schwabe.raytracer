@@ -5,7 +5,7 @@ namespace raytracer
 {
     ShapeLightGeometry::ShapeLightGeometry()
         : kind(ShapeLightKind::Disc), axis(-OneY<Float4>()), tangentU(OneX<Float4>()), tangentV(OneZ<Float4>()),
-          radius(0.1f), halfLength(Zero<Float>()), twoSided(false)
+          radius(static_cast<Float>(0.1)), halfLength(Zero<Float>()), twoSided(false)
     {
     }
 
@@ -41,7 +41,7 @@ namespace raytracer
         const auto a = dot(directionsAcross, directionsAcross);
         const auto b = Two<Float8>() * dot(across, directionsAcross);
         const auto c = dot(across, across) - Float8(radius * radius);
-        const auto discriminants = b * b - Float8(4.f) * a * c;
+        const auto discriminants = b * b - Float8(static_cast<Float>(4)) * a * c;
         const auto side = (-b - vectorization::sqrt(max(discriminants, Zero<Float8>()))) / (Two<Float8>() * a);
         const auto halfLengths = Float8(halfLength);
         const auto sideHits = (discriminants >= Zero<Float8>()) & (side > Zero<Float8>())

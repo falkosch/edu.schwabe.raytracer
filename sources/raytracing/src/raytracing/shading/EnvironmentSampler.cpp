@@ -8,7 +8,7 @@ namespace raytracer
     namespace
     {
         constexpr ASizeT Lanes = Float8::SIZE;
-        constexpr Float BelowOne = 0.99999994f;
+        constexpr auto BelowOne = static_cast<Float>(0.99999994);
 
         // The columns of a grid for an image of as many texels per turn: an even number
         ASizeT columnsFor(const ASizeT texelsPerTurn) noexcept
@@ -88,7 +88,7 @@ namespace raytracer
         // each cell's mean luminance over subColumns x subRows directions in it, at least one per texel, 8 at a time;
         // every cell has the same solid angle. The rows' running sums, normalized, with them; the densities hold the
         // weights until the total is known.
-        alignas(YMM_ALIGNMENT) static constexpr Float Indices[Lanes] = {0.f, 1.f, 2.f, 3.f, 4.f, 5.f, 6.f, 7.f};
+        alignas(YMM_ALIGNMENT) static constexpr Float Indices[Lanes] = {0, 1, 2, 3, 4, 5, 6, 7};
         const auto texelsPerCell = (texelsPerTurn + columns - One<ASizeT>()) / columns;
         const auto subColumns = roundUp(texelsPerCell, 4);
         const auto subRows = roundUp(texelsPerCell, 2);
@@ -159,7 +159,7 @@ namespace raytracer
             start /= total;
         }
         // the cells' probabilities per their solid angle, 4 pi / (rows columns)
-        const auto perWeight = static_cast<Float>(rows * columns) / (Float{4.f} * Pi<Float>()) / total;
+        const auto perWeight = static_cast<Float>(rows * columns) / (static_cast<Float>(4) * Pi<Float>()) / total;
         for (auto& density : densities)
         {
             density *= perWeight;

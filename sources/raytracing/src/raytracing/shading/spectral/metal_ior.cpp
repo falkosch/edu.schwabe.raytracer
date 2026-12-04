@@ -14,13 +14,13 @@ namespace raytracer::spectral
     {
         switch (metal)
         {
-        case Metal::Cu: return {0.27f, 3.60f};
-        case Metal::Au: return {0.18f, 3.00f};
-        case Metal::Al: return {1.50f, 7.60f};
-        case Metal::Fe: return {2.87f, 3.35f};
-        case Metal::Ag: return {0.05f, 4.00f};
+        case Metal::Cu: return {static_cast<Float>(0.27), static_cast<Float>(3.60)};
+        case Metal::Au: return {static_cast<Float>(0.18), static_cast<Float>(3)};
+        case Metal::Al: return {OneHalf<Float>(), static_cast<Float>(7.60)};
+        case Metal::Fe: return {static_cast<Float>(2.87), static_cast<Float>(3.35)};
+        case Metal::Ag: return {static_cast<Float>(0.05), static_cast<Float>(4)};
         }
-        return {One<Float>(), 3.0f};
+        return {One<Float>(), static_cast<Float>(3)};
     }
 
     ComplexIOR metalIOR(const Metal metal, const Float8& /*wavelengths*/) noexcept

@@ -833,7 +833,7 @@ namespace scenemodel
             {
                 return "Background: texture '" + texture + "' not found in data/textures";
             });
-            scene->setBackgroundShader(std::make_unique<RGBBackgroundShader>(RGBS::black()));
+            scene->setBackgroundShader(std::make_unique<RGBBackgroundShader>(Zero<RGBS>()));
             return;
         }
         scene->setBackgroundShader(std::make_unique<RGBBackgroundShader>(RGBS(constantValue(background.color))));

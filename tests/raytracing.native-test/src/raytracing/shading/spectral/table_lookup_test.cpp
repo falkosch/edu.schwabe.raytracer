@@ -1,4 +1,6 @@
 #include "raytracing_tests.h"
+
+#include <raytracing/common/float_array.h>
 #include "raytracing/shading/spectral/table_lookup.h"
 
 #include <vectorization.h>
@@ -8,14 +10,14 @@ namespace raytracer::test
     using namespace raytracer::spectral;
 
     // 5 entries on the grid 400, 410, ..., 440nm
-    static constexpr Float TABLE[] = {1.0f, 3.0f, 7.0f, 2.0f, 4.0f};
-    static constexpr Float TABLE_MIN = 400.0f;
-    static constexpr Float TABLE_STEP = 10.0f;
+    static constexpr auto TABLE = floatArray({1, 3, 7, 2, 4});
+    static constexpr auto TABLE_MIN = static_cast<Float>(400);
+    static constexpr auto TABLE_STEP = static_cast<Float>(10);
     static constexpr ASizeT TABLE_SIZE = 5;
 
     static Float8 lookup(const Float8& wavelengths)
     {
-        return lookupTable(TABLE, tableCoordinates(wavelengths, TABLE_MIN, TABLE_STEP, TABLE_SIZE));
+        return lookupTable(TABLE.data(), tableCoordinates(wavelengths, TABLE_MIN, TABLE_STEP, TABLE_SIZE));
     }
 
     TEST_CLASS (TableLookupTest)
@@ -24,40 +26,80 @@ namespace raytracer::test
         :
         TEST_METHOD(returnsTableEntriesAtGridPoints)
         {
-            const auto result = lookup(Float8{400.0f, 410.0f, 420.0f, 430.0f, 440.0f, 400.0f, 410.0f, 420.0f});
-            Assert::AreEqual(1.0f, x1(result), 1e-6f, L"400nm", LINE_INFO());
-            Assert::AreEqual(3.0f, x2(result), 1e-6f, L"410nm", LINE_INFO());
-            Assert::AreEqual(7.0f, x3(result), 1e-6f, L"420nm", LINE_INFO());
-            Assert::AreEqual(2.0f, x4(result), 1e-6f, L"430nm", LINE_INFO());
-            Assert::AreEqual(4.0f, x5(result), 1e-6f, L"440nm, the last entry", LINE_INFO());
+            const auto result = lookup(
+                Float8{
+                    static_cast<Float>(400), static_cast<Float>(410), static_cast<Float>(420), static_cast<Float>(430),
+                    static_cast<Float>(440), static_cast<Float>(400), static_cast<Float>(410), static_cast<Float>(420)
+                }
+            );
+            Assert::AreEqual(One<Float>(), x1(result), static_cast<Float>(1e-6), L"400nm", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(3), x2(result), static_cast<Float>(1e-6), L"410nm", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(7), x3(result), static_cast<Float>(1e-6), L"420nm", LINE_INFO());
+            Assert::AreEqual(Two<Float>(), x4(result), static_cast<Float>(1e-6), L"430nm", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(4), x5(result), static_cast<Float>(1e-6), L"440nm, the last entry", LINE_INFO()
+            );
         }
 
         TEST_METHOD(interpolatesLinearlyBetweenGridPoints)
         {
-            const auto result = lookup(Float8{405.0f, 412.5f, 437.5f, 425.0f, 405.0f, 405.0f, 405.0f, 405.0f});
-            Assert::AreEqual(2.0f, x1(result), 1e-5f, L"halfway between 1 and 3", LINE_INFO());
-            Assert::AreEqual(4.0f, x2(result), 1e-5f, L"a quarter from 3 to 7", LINE_INFO());
-            Assert::AreEqual(3.5f, x3(result), 1e-5f, L"three quarters from 2 to 4", LINE_INFO());
-            Assert::AreEqual(4.5f, x4(result), 1e-5f, L"halfway between 7 and 2", LINE_INFO());
+            const auto result = lookup(
+                Float8{
+                    static_cast<Float>(405), static_cast<Float>(412.5), static_cast<Float>(437.5),
+                    static_cast<Float>(425), static_cast<Float>(405), static_cast<Float>(405), static_cast<Float>(405),
+                    static_cast<Float>(405)
+                }
+            );
+            Assert::AreEqual(
+                Two<Float>(), x1(result), static_cast<Float>(1e-5), L"halfway between 1 and 3", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(4), x2(result), static_cast<Float>(1e-5), L"a quarter from 3 to 7", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(3.5), x3(result), static_cast<Float>(1e-5), L"three quarters from 2 to 4",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(4.5), x4(result), static_cast<Float>(1e-5), L"halfway between 7 and 2", LINE_INFO()
+            );
         }
 
         TEST_METHOD(startsAtTheFirstEntryOfAGridWithAnInexactStep)
         {
             // the Smits basis spectra's grid: a compiler that turns the division by the step into products with its
             // reciprocal may place the first wavelength a rounding error before the first entry
-            const volatile Float first = 380.0f;
-            const auto coordinates = tableCoordinates(Float8{first}, 380.0f, (720.0f - 380.0f) / 31.0f, 32);
+            const volatile auto first = static_cast<Float>(380);
+            const auto coordinates = tableCoordinates(
+                Float8{first}, static_cast<Float>(380),
+                static_cast<Float>((720.0 - 380.0) / 31.0), 32
+            );
             Assert::IsTrue(allTrue(coordinates.index == Zero<Float8>()), L"lower index", LINE_INFO());
-            Assert::AreEqual(0.0f, x1(coordinates.fraction), 1e-6f, L"fraction", LINE_INFO());
+            Assert::AreEqual(
+                Zero<Float>(), x1(coordinates.fraction), static_cast<Float>(1e-6), L"fraction", LINE_INFO()
+            );
         }
 
         TEST_METHOD(clampsWavelengthsOutsideTheGrid)
         {
-            const auto result = lookup(Float8{380.0f, 399.0f, 441.0f, 700.0f, 400.0f, 400.0f, 400.0f, 400.0f});
-            Assert::AreEqual(1.0f, x1(result), 1e-6f, L"far below: first entry", LINE_INFO());
-            Assert::AreEqual(1.0f, x2(result), 1e-6f, L"just below: first entry", LINE_INFO());
-            Assert::AreEqual(4.0f, x3(result), 1e-6f, L"just above: last entry", LINE_INFO());
-            Assert::AreEqual(4.0f, x4(result), 1e-6f, L"far above: last entry", LINE_INFO());
+            const auto result = lookup(
+                Float8{
+                    static_cast<Float>(380), static_cast<Float>(399), static_cast<Float>(441), static_cast<Float>(700),
+                    static_cast<Float>(400), static_cast<Float>(400), static_cast<Float>(400), static_cast<Float>(400)
+                }
+            );
+            Assert::AreEqual(
+                One<Float>(), x1(result), static_cast<Float>(1e-6), L"far below: first entry", LINE_INFO()
+            );
+            Assert::AreEqual(
+                One<Float>(), x2(result), static_cast<Float>(1e-6), L"just below: first entry", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(4), x3(result), static_cast<Float>(1e-6), L"just above: last entry", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(4), x4(result), static_cast<Float>(1e-6), L"far above: last entry", LINE_INFO()
+            );
         }
     };
 }

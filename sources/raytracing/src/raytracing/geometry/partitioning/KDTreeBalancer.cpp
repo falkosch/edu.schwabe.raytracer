@@ -62,10 +62,13 @@ namespace raytracer
     KDTreeBuildParameters KDTreeBalancer::buildParameters(const ASizeT geometrySize)
     {
         auto parameters = KDTreeBuildParameters();
-        parameters.costParameters = Float4(4.68375f, 1.0f);
+        parameters.costParameters = Float4(static_cast<Float>(4.68375), One<Float>());
         parameters.maxNodesSize = ASizeT{16};
         parameters.maxTreeDepth =
-            ASizeT{1} + static_cast<ASizeT>(1.1f * logN(static_cast<Float>(geometrySize + ASizeT{1}), Two<Float>()));
+            ASizeT{1}
+            + static_cast<ASizeT>(
+                static_cast<Float>(1.1) * logN(static_cast<Float>(geometrySize + ASizeT{1}), Two<Float>())
+            );
         return parameters;
     }
 

@@ -8,10 +8,10 @@ namespace raytracer
     namespace
     {
         // Added to a divisor, it changes none but 0
-        const Float4 Nudge{1e-12f};
+        const Float4 Nudge{static_cast<Float>(1e-12)};
 
-        const Float4 Two{2.f};
-        const Float4 Four{4.f};
+        const Float4 Two{vectorization::Two<Float4>()};
+        const Float4 Four{static_cast<Float>(4)};
 
         // The directions across the axis
         const Float4 Across{One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>()};

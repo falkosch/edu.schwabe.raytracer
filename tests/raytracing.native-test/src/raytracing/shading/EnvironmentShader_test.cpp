@@ -36,35 +36,41 @@ namespace raytracer::test
         TEST_METHOD(singlePixelImageProducesNonZeroSpectrum)
         {
             HDRImage image{Size2{1, 1}};
-            image[0] = Float4{0.25f, 0.5f, 0.75f, 1.0f};
+            image[0] = Float4{static_cast<Float>(0.25), Half<Float>(), static_cast<Float>(0.75), One<Float>()};
             const EnvironmentShader shader{image};
             const StubSceneShader sceneShader{};
 
-            const auto result = shader.sample(sceneShader, query(Float4{0.0f, 1.0f, 0.0f, 0.0f}));
+            const auto result = shader.sample(sceneShader, query(OneY<Float4>()));
             const auto color = toRGB(result);
 
-            Assert::IsTrue(x(color) > 0.0f, L"r nonzero", LINE_INFO());
-            Assert::IsTrue(y(color) > 0.0f, L"g nonzero", LINE_INFO());
-            Assert::IsTrue(z(color) > 0.0f, L"b nonzero", LINE_INFO());
+            Assert::IsTrue(x(color) > Zero<Float>(), L"r nonzero", LINE_INFO());
+            Assert::IsTrue(y(color) > Zero<Float>(), L"g nonzero", LINE_INFO());
+            Assert::IsTrue(z(color) > Zero<Float>(), L"b nonzero", LINE_INFO());
             Assert::IsTrue(z(color) > x(color), L"blue > red for (0.25, 0.5, 0.75)", LINE_INFO());
         }
 
         TEST_METHOD(yComponentIsIgnored)
         {
             HDRImage image{Size2{2, 2}};
-            image[0] = Float4{0.1f, 0.2f, 0.3f, 1.0f};
-            image[1] = Float4{0.4f, 0.5f, 0.6f, 1.0f};
-            image[2] = Float4{0.7f, 0.8f, 0.9f, 1.0f};
-            image[3] = Float4{1.0f, 0.0f, 0.0f, 1.0f};
+            image[0] = Float4{static_cast<Float>(0.1), static_cast<Float>(0.2), static_cast<Float>(0.3), One<Float>()};
+            image[1] = Float4{static_cast<Float>(0.4), Half<Float>(), static_cast<Float>(0.6), One<Float>()};
+            image[2] = Float4{static_cast<Float>(0.7), static_cast<Float>(0.8), static_cast<Float>(0.9), One<Float>()};
+            image[3] = Float4{One<Float>(), Zero<Float>(), Zero<Float>(), One<Float>()};
             const EnvironmentShader shader{image};
             const StubSceneShader sceneShader{};
 
-            const auto a = toRGB(shader.sample(sceneShader, query(Float4{0.3f, -1.0f, 0.7f, 0.0f})));
-            const auto b = toRGB(shader.sample(sceneShader, query(Float4{0.3f, 1.0f, 0.7f, 0.0f})));
+            const auto a = toRGB(shader.sample(
+                sceneShader,
+                query(Float4{static_cast<Float>(0.3), NegativeOne<Float>(), static_cast<Float>(0.7), Zero<Float>()})
+            ));
+            const auto b = toRGB(shader.sample(
+                sceneShader,
+                query(Float4{static_cast<Float>(0.3), One<Float>(), static_cast<Float>(0.7), Zero<Float>()})
+            ));
 
-            Assert::AreEqual(x(a), x(b), 0.01f, L"y=-1 vs y=1 r", LINE_INFO());
-            Assert::AreEqual(y(a), y(b), 0.01f, L"y=-1 vs y=1 g", LINE_INFO());
-            Assert::AreEqual(z(a), z(b), 0.01f, L"y=-1 vs y=1 b", LINE_INFO());
+            Assert::AreEqual(x(a), x(b), static_cast<Float>(0.01), L"y=-1 vs y=1 r", LINE_INFO());
+            Assert::AreEqual(y(a), y(b), static_cast<Float>(0.01), L"y=-1 vs y=1 g", LINE_INFO());
+            Assert::AreEqual(z(a), z(b), static_cast<Float>(0.01), L"y=-1 vs y=1 b", LINE_INFO());
         }
 
         TEST_METHOD(latitudeLongitudeZenithShowsTheTopRow)
@@ -73,30 +79,32 @@ namespace raytracer::test
             HDRImage image{Size2{4, 4}};
             for (auto i = Zero<ASizeT>(); i < 16; ++i)
             {
-                image[i] = i < 12 ? Float4{0.0f, 0.0f, 0.0f, 1.0f} : Float4{1.0f, 1.0f, 1.0f, 1.0f};
+                image[i] = i < 12 ? OneW<Float4>() : One<Float4>();
             }
             const EnvironmentShader shader{image, EnvironmentProjection::LatitudeLongitude};
             const StubSceneShader sceneShader{};
 
-            const auto up = toRGB(shader.sample(sceneShader, query(Float4{0.0f, 1.0f, 0.0f, 0.0f})));
-            const auto down = toRGB(shader.sample(sceneShader, query(Float4{0.0f, -1.0f, 0.0f, 0.0f})));
+            const auto up = toRGB(shader.sample(sceneShader, query(OneY<Float4>())));
+            const auto down = toRGB(shader.sample(
+                sceneShader, query(Float4{Zero<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>()})
+            ));
 
-            Assert::IsTrue(y(up) > 0.5f, L"zenith white", LINE_INFO());
-            Assert::AreEqual(0.0f, y(down), 1e-6f, L"nadir black", LINE_INFO());
+            Assert::IsTrue(y(up) > Half<Float>(), L"zenith white", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), y(down), static_cast<Float>(1e-6), L"nadir black", LINE_INFO());
         }
 
         TEST_METHOD(blackBackgroundProducesZeroSpectrum)
         {
             HDRImage image{Size2{1, 1}};
-            image[0] = Float4{0.0f, 0.0f, 0.0f, 0.0f};
+            image[0] = Zero<Float4>();
             const EnvironmentShader shader{image};
             const StubSceneShader sceneShader{};
 
-            const auto color = toRGB(shader.sample(sceneShader, query(Float4{0.0f, 0.0f, 0.0f, 0.0f})));
+            const auto color = toRGB(shader.sample(sceneShader, query(Zero<Float4>())));
 
-            Assert::AreEqual(0.0f, x(color), 1e-6f, L"r", LINE_INFO());
-            Assert::AreEqual(0.0f, y(color), 1e-6f, L"g", LINE_INFO());
-            Assert::AreEqual(0.0f, z(color), 1e-6f, L"b", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), x(color), static_cast<Float>(1e-6), L"r", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), y(color), static_cast<Float>(1e-6), L"g", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), z(color), static_cast<Float>(1e-6), L"b", LINE_INFO());
         }
     };
 }

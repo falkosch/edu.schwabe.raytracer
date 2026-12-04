@@ -15,16 +15,6 @@ namespace raytracer
     {
     }
 
-    RGBS RGBS::black() noexcept
-    {
-        return {Zero<Float4>()};
-    }
-
-    RGBS RGBS::white() noexcept
-    {
-        return {Float4{One<Float>(), One<Float>(), One<Float>(), Zero<Float>()}};
-    }
-
     Float4 RGBS::rgb() const noexcept
     {
         return zeroW(value);
@@ -98,5 +88,26 @@ namespace raytracer
     RGBS operator*(const Float scalar, const RGBS& rgbs) noexcept
     {
         return {scalar * rgbs.value};
+    }
+}
+
+namespace vectorization
+{
+    template <>
+    raytracer::RGBS Zero<raytracer::RGBS>() noexcept
+    {
+        return {Zero<Float4>()};
+    }
+
+    template <>
+    raytracer::RGBS One<raytracer::RGBS>() noexcept
+    {
+        return {zeroW(One<Float4>())};
+    }
+
+    template <>
+    raytracer::RGBS Half<raytracer::RGBS>() noexcept
+    {
+        return {zeroW(Half<Float4>())};
     }
 }

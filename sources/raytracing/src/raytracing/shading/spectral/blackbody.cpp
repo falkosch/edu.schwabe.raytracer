@@ -18,10 +18,10 @@ namespace raytracer::spectral
         NANOMETERS_PER_METER * NANOMETERS_PER_METER
     );
     // hc/k * 1e9, so that HC_OVER_K_NM / (lambda_nm * T) == hc / (lambda_m * k * T)
-    static constexpr Float HC_OVER_K_NM = static_cast<Float>(PLANCK_H * SPEED_C / BOLTZMANN_K * NANOMETERS_PER_METER);
+    static constexpr auto HC_OVER_K_NM = static_cast<Float>(PLANCK_H * SPEED_C / BOLTZMANN_K * NANOMETERS_PER_METER);
 
-    static constexpr Float EXP_CLAMP_MAX = 88.0f;
-    static constexpr Float EXP_CLAMP_MIN = -88.0f;
+    static constexpr auto EXP_CLAMP_MAX = static_cast<Float>(88);
+    static constexpr auto EXP_CLAMP_MIN = static_cast<Float>(-88);
 
     Float8 blackbody(const Float temperatureKelvin, const Float8& wavelengths) noexcept
     {

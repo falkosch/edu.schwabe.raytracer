@@ -16,10 +16,6 @@ namespace raytracer
 
         RGBS(Float r, Float g, Float b) noexcept;
 
-        static RGBS black() noexcept;
-
-        static RGBS white() noexcept;
-
         Float4 rgb() const noexcept;
 
         RGBS operator+(const RGBS& other) const noexcept;
@@ -48,4 +44,17 @@ namespace raytracer
     };
 
     RGBS operator*(Float scalar, const RGBS& rgbs) noexcept;
+}
+
+namespace vectorization
+{
+    // Black, white and the grey between them (w 0)
+    template <>
+    raytracer::RGBS Zero<raytracer::RGBS>() noexcept;
+
+    template <>
+    raytracer::RGBS One<raytracer::RGBS>() noexcept;
+
+    template <>
+    raytracer::RGBS Half<raytracer::RGBS>() noexcept;
 }

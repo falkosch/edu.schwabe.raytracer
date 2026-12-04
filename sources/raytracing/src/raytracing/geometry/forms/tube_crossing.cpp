@@ -8,7 +8,7 @@ namespace raytracer
         // Around a ray's start, per tube radius: there lies its own crossing, the next one of that facing farther away.
         // A start that is off by e moves the crossing of a grazing ray by up to sqrt(2 e r), for e = 2e-7 and the
         // radius r = 0.005 by a 0.01th of it.
-        constexpr Float OwnReach = 0.02f;
+        constexpr auto OwnReach = static_cast<Float>(0.02);
     }
 
     Float ownTubeCrossing(const Float8& crossings, const bool leaving, const Float tubeRadius) noexcept

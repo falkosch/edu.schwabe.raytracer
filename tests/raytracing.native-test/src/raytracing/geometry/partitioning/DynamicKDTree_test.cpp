@@ -1,5 +1,7 @@
 #include "raytracing_tests.h"
 
+#include <raytracing/common/float_array.h>
+
 #include "raytracing/geometry/forms/Box.h"
 #include "raytracing/geometry/forms/Sphere.h"
 #include "raytracing/geometry/forms/meshes/Mesh.h"
@@ -45,9 +47,9 @@ namespace raytracer::test
                     {
                         object->setForm(std::make_unique<Box>());
                     }
-                    object->scale(Float3(i % 10 == 0 ? 0.4f : 0.04f));
-                    object->rotate(vector(90.f));
-                    positions.push_back(vector(1.f));
+                    object->scale(Float3(i % 10 == 0 ? static_cast<Float>(0.4) : static_cast<Float>(0.04)));
+                    object->rotate(vector(static_cast<Float>(90)));
+                    positions.push_back(vector(One<Float>()));
                     object->translate(positions.back());
                     nodes.push_back(object.get());
                     owned.push_back(std::move(object));
@@ -90,14 +92,16 @@ namespace raytracer::test
         {
             std::mt19937 random{11};
             std::uniform_real_distribution<float> unit{-1.f, 1.f};
+            const auto next = [&] { return static_cast<Float>(unit(random)); };
             auto hits = Zero<int>();
             for (auto i = Zero<int>(); i < 500; ++i)
             {
-                const auto ox = unit(random), oy = unit(random), oz = unit(random);
-                const auto dx = unit(random), dy = unit(random), dz = unit(random);
+                const auto ox = next(), oy = next(), oz = next();
+                const auto dx = next(), dy = next(), dz = next();
                 const RayCast rayCast{
-                    Ray{Float4{ox, oy, oz, 1.f} * Float4{2.f, 2.f, 2.f, 1.f}, normalize3(Float4{dx, dy, dz, 0.f})},
-                    Zero<Float4::VectorBoolType>(), Size2(0, 0), 10.f
+                    Ray{Float4{ox, oy, oz, One<Float>()} * oneW(Two<Float4>()),
+                        normalize3(Float4{dx, dy, dz, Zero<Float>()})},
+                    Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(10)
                 };
                 const auto [expectedDistance, expectedObject] = nearestHit(scene, rayCast);
                 hits += expectedObject ? 1 : 0;
@@ -137,10 +141,10 @@ namespace raytracer::test
                 for (const auto index : std::span(order).first(movedObjects))
                 {
                     auto& position = objects.positions[index];
-                    const auto target = clamp(position + objects.vector(step), Float3(-1.f), Float3(1.f));
+                    const auto target = clamp(position + objects.vector(step), NegativeOne<Float3>(), One<Float3>());
                     auto* const object = scene.getSceneObjects()[index].get();
                     object->translate(target - position);
-                    object->rotate(objects.vector(20.f));
+                    object->rotate(objects.vector(static_cast<Float>(20)));
                     position = target;
                     moved.push_back(object);
                 }
@@ -179,26 +183,26 @@ namespace raytracer::test
     public:
         TEST_METHOD(hitsAreRightAfterOneObjectDrifts)
         {
-            assertRightHitsAfterMoves<Wide, BruteForceSAHKDTreeBalancer>(ASizeT{1}, 0.05f);
+            assertRightHitsAfterMoves<Wide, BruteForceSAHKDTreeBalancer>(ASizeT{1}, static_cast<Float>(0.05));
         }
 
         TEST_METHOD(hitsAreRightAfterSomeObjectsDrift)
         {
-            assertRightHitsAfterMoves<Wide, BruteForceSAHKDTreeBalancer>(ASizeT{20}, 0.05f);
-            assertRightHitsAfterMoves<Naive, BruteForceSAHKDTreeBalancer>(ASizeT{20}, 0.05f);
+            assertRightHitsAfterMoves<Wide, BruteForceSAHKDTreeBalancer>(ASizeT{20}, static_cast<Float>(0.05));
+            assertRightHitsAfterMoves<Naive, BruteForceSAHKDTreeBalancer>(ASizeT{20}, static_cast<Float>(0.05));
         }
 
         TEST_METHOD(hitsAreRightAfterSomeObjectsJump)
         {
-            assertRightHitsAfterMoves<Wide, BruteForceSAHKDTreeBalancer>(ASizeT{20}, 2.f);
-            assertRightHitsAfterMoves<Wide, MedianKDTreeBalancer>(ASizeT{20}, 2.f);
-            assertRightHitsAfterMoves<Wide, ObjectSAHKDTreeBalancer>(ASizeT{20}, 2.f);
+            assertRightHitsAfterMoves<Wide, BruteForceSAHKDTreeBalancer>(ASizeT{20}, Two<Float>());
+            assertRightHitsAfterMoves<Wide, MedianKDTreeBalancer>(ASizeT{20}, Two<Float>());
+            assertRightHitsAfterMoves<Wide, ObjectSAHKDTreeBalancer>(ASizeT{20}, Two<Float>());
         }
 
         TEST_METHOD(hitsAreRightAfterAllObjectsMove)
         {
-            assertRightHitsAfterMoves<Wide, BruteForceSAHKDTreeBalancer>(ASizeT{300}, 0.05f);
-            assertRightHitsAfterMoves<Naive, MedianKDTreeBalancer>(ASizeT{300}, 2.f);
+            assertRightHitsAfterMoves<Wide, BruteForceSAHKDTreeBalancer>(ASizeT{300}, static_cast<Float>(0.05));
+            assertRightHitsAfterMoves<Naive, MedianKDTreeBalancer>(ASizeT{300}, Two<Float>());
         }
 
         TEST_METHOD(sceneGraphFollowsADeformedMesh)
@@ -214,13 +218,15 @@ namespace raytracer::test
                 std::make_unique<WideKDTreeTraverser<FacetIntersection>>(), std::make_unique<ObjectSAHKDTreeBalancer>()
             );
             std::vector<SceneObject*> deformed;
-            for (const auto turn : {0.f, 30.f})
+            for (const auto turn : floatArray({0, 30}))
             {
                 auto object = std::make_unique<SceneObject>("mesh turned by " + std::to_string(turn));
                 object->setForm(mesh.get());
-                object->scale(Float3(0.2f));
-                object->rotate(Float3(0.f, turn, 0.f));
-                object->translate(Float3(-0.5f, 2.f + 0.01f * turn, 0.f));
+                object->scale(Float3(static_cast<Float>(0.2)));
+                object->rotate(Float3(Zero<Float>(), turn, Zero<Float>()));
+                object->translate(
+                    Float3(-Half<Float>(), Two<Float>() + static_cast<Float>(0.01) * turn, Zero<Float>())
+                );
                 deformed.push_back(object.get());
                 scene.getSceneObjects().push_back(std::move(object));
             }
@@ -228,18 +234,21 @@ namespace raytracer::test
 
             // down past the other objects, onto the meshes where they reach only once deformed
             const RayCast rayCast{
-                Ray{Float4(1.f, 5.f, 0.01f, 1.f), -OneY<Float4>()}, cullingOrientationToMask(0), Size2(0, 0), 3.5f
+                Ray{Float4(One<Float>(), static_cast<Float>(5), static_cast<Float>(0.01), One<Float>()),
+                    -OneY<Float4>()},
+                cullingOrientationToMask(0), Size2(0, 0), static_cast<Float>(3.5)
             };
             auto intersection = SceneIntersection();
             Assert::AreEqual(
-                3.5f, scene.findNearestIntersection(rayCast, nullptr, intersection), L"beside", LINE_INFO()
+                static_cast<Float>(3.5), scene.findNearestIntersection(rayCast, nullptr, intersection), L"beside",
+                LINE_INFO()
             );
 
             const auto rest = mesh->getVertices();
             auto stretched = rest;
             for (auto& vertex : stretched)
             {
-                vertex *= Float4(20.f, 1.f, 1.f, 1.f);
+                vertex *= Float4(static_cast<Float>(20), One<Float>(), One<Float>(), One<Float>());
             }
             for (const auto rebuild : {false, true})
             {
@@ -252,15 +261,19 @@ namespace raytracer::test
                 {
                     scene.updateSceneGraph(deformed);
                 }
-                Assert::AreEqual(2.9f, scene.findNearestIntersection(rayCast, nullptr, intersection), 1e-4f,
-                                 L"the stretched mesh", LINE_INFO());
+                Assert::AreEqual(
+                    static_cast<Float>(2.9), scene.findNearestIntersection(rayCast, nullptr, intersection),
+                    static_cast<Float>(1e-4), L"the stretched mesh", LINE_INFO()
+                );
                 Assert::IsTrue(intersection.object == deformed[0], L"the one along x", LINE_INFO());
                 assertRightHits(scene, L"with the stretched meshes");
 
                 mesh->deform(rest);
                 scene.updateSceneGraph(deformed);
-                Assert::AreEqual(3.5f, scene.findNearestIntersection(rayCast, nullptr, intersection), L"beside again",
-                                 LINE_INFO());
+                Assert::AreEqual(
+                    static_cast<Float>(3.5), scene.findNearestIntersection(rayCast, nullptr, intersection),
+                    L"beside again", LINE_INFO()
+                );
             }
         }
 
@@ -270,7 +283,9 @@ namespace raytracer::test
             Objects objects{16};
             for (auto i = Zero<ASizeT>(); i < objects.owned.size(); ++i)
             {
-                objects.owned[i]->translate(Float3(10.f * static_cast<Float>(i), 0.f, 0.f));
+                objects.owned[i]->translate(
+                    Float3(static_cast<Float>(10) * static_cast<Float>(i), Zero<Float>(), Zero<Float>())
+                );
             }
             const BruteForceSAHKDTreeBalancer balancer{};
             const DynamicKDTree tree{balancer, objects.nodes};
@@ -285,13 +300,13 @@ namespace raytracer::test
         {
             Objects objects{300};
             auto* const large = objects.owned.front().get();
-            large->scale(Float3(2.f));
+            large->scale(Two<Float3>());
             const BruteForceSAHKDTreeBalancer balancer{};
             DynamicKDTree tree{balancer, objects.nodes};
             Assert::IsTrue(references(tree.root(), large) > ASizeT{1}, L"it straddles splits", LINE_INFO());
 
             // out of the others' space
-            large->translate(Float3(10.f, 0.f, 0.f));
+            large->translate(Float3(static_cast<Float>(10), Zero<Float>(), Zero<Float>()));
             const std::vector<GeometryNode*> moved{large};
             Assert::IsTrue(tree.update(moved), L"updated", LINE_INFO());
             Assert::AreEqual(ASizeT{1}, references(tree.root(), large), L"whole in one leaf", LINE_INFO());
@@ -309,11 +324,11 @@ namespace raytracer::test
         {
             Objects objects{64};
             auto* const runaway = objects.owned[1].get();
-            runaway->translate(Float3(10.f, 0.f, 0.f));
+            runaway->translate(Float3(static_cast<Float>(10), Zero<Float>(), Zero<Float>()));
             const BruteForceSAHKDTreeBalancer balancer{};
             DynamicKDTree tree{balancer, objects.nodes};
 
-            runaway->translate(Float3(-10.f, 0.f, 0.f));
+            runaway->translate(Float3(static_cast<Float>(-10), Zero<Float>(), Zero<Float>()));
             const std::vector<GeometryNode*> moved{runaway};
             tree.update(moved);
             assertEqualBoxes(
@@ -328,7 +343,7 @@ namespace raytracer::test
             const BruteForceSAHKDTreeBalancer balancer{};
             DynamicKDTree tree{balancer, objects.nodes};
 
-            objects.owned.front()->translate(Float3(1.f, 2.f, 3.f));
+            objects.owned.front()->translate(Float3(One<Float>(), Two<Float>(), static_cast<Float>(3)));
             tree.update(objects.nodes);
             Assert::AreEqual(ASizeT{1}, tree.root().nodeCount(), L"a leaf", LINE_INFO());
             Assert::AreEqual(ASizeT{1}, references(tree.root(), objects.nodes.front()), L"that holds it", LINE_INFO());
@@ -343,11 +358,11 @@ namespace raytracer::test
             const BruteForceSAHKDTreeBalancer balancer{};
             DynamicKDTree tree{balancer, objects.nodes};
             const auto leafGeometry = tree.root().leafGeometry;
-            Assert::AreEqual(1.f, tree.costRatio(), L"as built", LINE_INFO());
+            Assert::AreEqual(One<Float>(), tree.costRatio(), L"as built", LINE_INFO());
 
             Assert::IsTrue(tree.update(objects.nodes), L"nothing to build", LINE_INFO());
             Assert::IsTrue(leafGeometry == tree.root().leafGeometry, L"the same leaves", LINE_INFO());
-            Assert::AreEqual(1.f, tree.costRatio(), L"the same cost", LINE_INFO());
+            Assert::AreEqual(One<Float>(), tree.costRatio(), L"the same cost", LINE_INFO());
         }
 
         TEST_METHOD(buildsAnewWhereTheTreeGotTooExpensive)
@@ -358,10 +373,10 @@ namespace raytracer::test
             DynamicKDTree tree{balancer, objects.nodes};
             for (const auto& object : objects.owned)
             {
-                object->translate(objects.vector(20.f));
+                object->translate(objects.vector(static_cast<Float>(20)));
             }
             Assert::IsFalse(tree.update(objects.nodes), L"built anew", LINE_INFO());
-            Assert::AreEqual(1.f, tree.costRatio(), L"and measured anew", LINE_INFO());
+            Assert::AreEqual(One<Float>(), tree.costRatio(), L"and measured anew", LINE_INFO());
             const DynamicKDTree fresh{balancer, objects.nodes};
             Assert::IsTrue(
                 fresh.root().leafGeometry == tree.root().leafGeometry, L"the balancer's tree", LINE_INFO()
@@ -387,10 +402,10 @@ namespace raytracer::test
             for (const auto& object : objects)
             {
                 object->scale(Float3(size));
-                size *= 0.93f;
+                size *= static_cast<Float>(0.93);
             }
             Assert::IsFalse(tree.update(nodes), L"built anew", LINE_INFO());
-            Assert::AreEqual(1.f, tree.costRatio(), L"and measured anew", LINE_INFO());
+            Assert::AreEqual(One<Float>(), tree.costRatio(), L"and measured anew", LINE_INFO());
             Assert::IsTrue(tree.root().depth() <= KDTreeRoot::MaxDepth, L"fits the stacks", LINE_INFO());
             for (const auto* node : nodes)
             {

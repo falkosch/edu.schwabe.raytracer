@@ -21,8 +21,11 @@ namespace raytracer::test {
 
     static Float4 gridPoint(const int i) {
       // a lattice that isn't aligned with the simplex grid
-      return Float4{0.37f * static_cast<Float>(i % 16), 0.41f * static_cast<Float>((i / 16) % 16),
-                    0.43f * static_cast<Float>(i / 256), 1.0f};
+      return Float4{
+          static_cast<Float>(0.37) * static_cast<Float>(i % 16),
+          static_cast<Float>(0.41) * static_cast<Float>((i / 16) % 16),
+          static_cast<Float>(0.43) * static_cast<Float>(i / 256), One<Float>()
+      };
     }
 
   public:
@@ -30,15 +33,20 @@ namespace raytracer::test {
       // expected values computed with the reference implementation (double precision)
       const ReferenceSimplexNoiseGenerator generator{};
       const std::array<std::pair<Float4, Float>, 6> expected{{
-          {Float4{0.3f, 0.7f, 0.2f, 1.0f}, 0.133673504f},
-          {Float4{1.25f, -0.5f, 2.75f, 1.0f}, -0.0115956308f},
-          {Float4{-3.1f, 4.2f, -0.6f, 1.0f}, 0.150845630f},
-          {Float4{10.5f, 0.25f, -7.75f, 1.0f}, -0.101813281f},
-          {Float4{0.1f, 0.1f, 0.1f, 1.0f}, 0.0857751120f},
-          {Float4{5.6f, -2.3f, 8.9f, 1.0f}, 0.0428661143f},
+          {Float4{static_cast<Float>(0.3), static_cast<Float>(0.7), static_cast<Float>(0.2), One<Float>()},
+           static_cast<Float>(0.133673504)},
+          {Float4{static_cast<Float>(1.25), -Half<Float>(), static_cast<Float>(2.75), One<Float>()},
+           static_cast<Float>(-0.0115956308)},
+          {Float4{static_cast<Float>(-3.1), static_cast<Float>(4.2), static_cast<Float>(-0.6), One<Float>()},
+           static_cast<Float>(0.150845630)},
+          {Float4{static_cast<Float>(10.5), static_cast<Float>(0.25), static_cast<Float>(-7.75), One<Float>()},
+           static_cast<Float>(-0.101813281)},
+          {oneW(Float4(static_cast<Float>(0.1))), static_cast<Float>(0.0857751120)},
+          {Float4{static_cast<Float>(5.6), static_cast<Float>(-2.3), static_cast<Float>(8.9), One<Float>()},
+           static_cast<Float>(0.0428661143)},
       }};
       for (const auto &[point, value] : expected) {
-        Assert::AreEqual(value, generator.noise3(point), 1e-5f, L"reference value", LINE_INFO());
+        Assert::AreEqual(value, generator.noise3(point), static_cast<Float>(1e-5), L"reference value", LINE_INFO());
       }
     }
 
@@ -46,8 +54,10 @@ namespace raytracer::test {
       const SimplexNoiseGenerator generator{7u};
       for (int i = 0; i < 64; ++i) {
         const auto point = gridPoint(i * 61);
-        Assert::AreEqual(generator.noise3(replaceW(point, 0.0f)), generator.noise3(replaceW(point, 5.0f)), 1e-6f,
-                         L"w doesn't change the value", LINE_INFO());
+        Assert::AreEqual(
+            generator.noise3(replaceW(point, Zero<Float>())), generator.noise3(replaceW(point, static_cast<Float>(5))),
+            static_cast<Float>(1e-6), L"w doesn't change the value", LINE_INFO()
+        );
       }
     }
 
@@ -63,19 +73,28 @@ namespace raytracer::test {
       }
       const auto mean = sum / count;
       const auto deviation = std::sqrt(sumOfSquares / count - mean * mean);
-      Assert::IsTrue(std::abs(mean) < 0.02f, L"mean near zero", LINE_INFO());
-      Assert::IsTrue(deviation > 0.05f, L"values vary", LINE_INFO());
-      Assert::IsTrue(maxMagnitude < 0.5f, L"values in range", LINE_INFO());
+      Assert::IsTrue(std::abs(mean) < static_cast<Float>(0.02), L"mean near zero", LINE_INFO());
+      Assert::IsTrue(deviation > static_cast<Float>(0.05), L"values vary", LINE_INFO());
+      Assert::IsTrue(maxMagnitude < Half<Float>(), L"values in range", LINE_INFO());
     }
 
     TEST_METHOD(isContinuous) {
       const SimplexNoiseGenerator generator{7u};
-      const Float4 direction{0.31f, -0.52f, 0.79f, 0.0f};
-      const auto step = 1e-3f;
-      auto previous = generator.noise3(Float4{0.2f, 0.3f, 0.4f, 1.0f});
+      const Float4 direction{
+          static_cast<Float>(0.31), static_cast<Float>(-0.52), static_cast<Float>(0.79), Zero<Float>()
+      };
+      const auto step = static_cast<Float>(1e-3);
+      auto previous = generator.noise3(
+          Float4{static_cast<Float>(0.2), static_cast<Float>(0.3), static_cast<Float>(0.4), One<Float>()}
+      );
       for (int i = 1; i < 4000; ++i) {
-        const auto value = generator.noise3(Float4{0.2f, 0.3f, 0.4f, 1.0f} + direction * (step * static_cast<Float>(i)));
-        Assert::IsTrue(std::abs(value - previous) < 0.01f, L"no jumps between neighbours", LINE_INFO());
+        const auto value = generator.noise3(
+            Float4{static_cast<Float>(0.2), static_cast<Float>(0.3), static_cast<Float>(0.4), One<Float>()}
+            + direction * (step * static_cast<Float>(i))
+        );
+        Assert::IsTrue(
+            std::abs(value - previous) < static_cast<Float>(0.01), L"no jumps between neighbours", LINE_INFO()
+        );
         previous = value;
       }
     }
@@ -100,14 +119,16 @@ namespace raytracer::test {
         const auto t = static_cast<double>(i);
         const Float4 point{static_cast<Float>(16.0 * std::fmod(t * 0.8191725134, 1.0) - 8.0),
                            static_cast<Float>(16.0 * std::fmod(t * 0.6710436067, 1.0) - 8.0),
-                           static_cast<Float>(16.0 * std::fmod(t * 0.5497004779, 1.0) - 8.0), 1.0f};
+                           static_cast<Float>(16.0 * std::fmod(t * 0.5497004779, 1.0) - 8.0), One<Float>()};
         const auto value = static_cast<double>(generator.noise3(point));
         sum += value;
         sumOfSquares += value * value;
       }
       const auto mean = sum / count;
       const auto measured = static_cast<Float>(std::sqrt(sumOfSquares / count - mean * mean));
-      Assert::AreEqual(generator.deviation(), measured, 0.1f * generator.deviation(), L"within 10 %", LINE_INFO());
+      Assert::AreEqual(
+          generator.deviation(), measured, static_cast<Float>(0.1) * generator.deviation(), L"within 10 %", LINE_INFO()
+      );
     }
   };
 }

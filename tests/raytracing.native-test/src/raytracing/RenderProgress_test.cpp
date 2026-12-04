@@ -26,7 +26,7 @@ namespace raytracer::test {
       progress.beginPass(RenderProgress::Pass::FirstRound, 4);
       progress.tileRendered(2);
       Assert::IsTrue(RenderProgress::Pass::FirstRound == progress.pass(), L"pass", LINE_INFO());
-      Assert::AreEqual(0.25f, progress.fraction(), L"one of four", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.25), progress.fraction(), L"one of four", LINE_INFO());
       Assert::AreEqual(One<UInt_32>(), progress.tileRenders(2), L"rendered tile", LINE_INFO());
       Assert::AreEqual(Zero<UInt_32>(), progress.tileRenders(0), L"other tile", LINE_INFO());
 
@@ -35,7 +35,7 @@ namespace raytracer::test {
       Assert::AreEqual(Zero<Float>(), progress.fraction(), L"new pass", LINE_INFO());
       progress.tileRendered(2);
       progress.advance(1);
-      Assert::AreEqual(0.5f, progress.fraction(), L"two of four", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), progress.fraction(), L"two of four", LINE_INFO());
       Assert::AreEqual(Two<UInt_32>(), progress.tileRenders(2), L"refined tile", LINE_INFO());
       Assert::AreEqual(ASizeT{2}, progress.tilesRendered(), L"tiles rendered in all", LINE_INFO());
       Assert::IsTrue(progress.cancellable(), L"cancellable", LINE_INFO());

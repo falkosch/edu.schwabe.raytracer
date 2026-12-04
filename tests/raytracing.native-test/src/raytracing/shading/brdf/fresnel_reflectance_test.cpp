@@ -1,5 +1,6 @@
 #include "raytracing_tests.h"
 
+#include <raytracing/common/float_array.h>
 #include <raytracing/shading/brdf/fresnel_reflectance.h>
 #include <raytracing/shading/brdf/ggx.h>
 #include <raytracing/shading/sampling.h>
@@ -56,12 +57,12 @@ namespace raytracer::test {
       const auto F = static_cast<double>(x(brdf::fresnelReflectance(incident, m, eta)));
       const auto reflected = reflect(incident, m);
       const auto NoR = dot3(normal, reflected);
-      if (NoR > 0.0f) {
+      if (NoR > Zero<Float>()) {
         lobes.reflected += F * brdf::smithG1(NoR, alpha);
       }
       const auto refracted = refractEta(incident, m, dotv(m, incident), xxxx(eta));
       const auto NoT = -dot3(normal, refracted);
-      if (!allTrue3(!refracted) && NoT > 0.0f) {
+      if (!allTrue3(!refracted) && NoT > Zero<Float>()) {
         lobes.refracted += (1.0 - F) * brdf::smithG1(NoT, alpha);
       }
     }
@@ -74,36 +75,44 @@ namespace raytracer::test {
   public:
     TEST_METHOD(atANormalItIsTheReflectanceOfTheCosine) {
       // entering glass and leaving it at 30 degrees
-      const Float4 normal{0.0f, 1.0f, 0.0f, 0.0f};
-      const auto incident = normalize3(Float4{0.5f, -0.866f, 0.0f, 0.0f});
-      const auto entering = RefractionIndices::refractionEta(1.0f, 1.5f);
-      const auto leaving = RefractionIndices::refractionEta(1.5f, 1.0f);
-      Assert::AreEqual(x(brdf::fresnelReflectance(false, Float4(0.866f), entering)),
-                       x(brdf::fresnelReflectance(incident, normal, entering)), 1e-4f, L"entering", LINE_INFO());
-      Assert::AreEqual(x(brdf::fresnelReflectance(false, Float4(0.866f), leaving)),
-                       x(brdf::fresnelReflectance(incident, normal, leaving)), 1e-4f, L"leaving", LINE_INFO());
+      const Float4 normal{OneY<Float4>()};
+      const auto incident = normalize3(Float4{Half<Float>(), static_cast<Float>(-0.866), Zero<Float>(), Zero<Float>()});
+      const auto entering = RefractionIndices::refractionEta(One<Float>(), OneHalf<Float>());
+      const auto leaving = RefractionIndices::refractionEta(OneHalf<Float>(), One<Float>());
+      Assert::AreEqual(
+          x(brdf::fresnelReflectance(false, Float4(static_cast<Float>(0.866)), entering)),
+          x(brdf::fresnelReflectance(incident, normal, entering)), static_cast<Float>(1e-4), L"entering", LINE_INFO()
+      );
+      Assert::AreEqual(
+          x(brdf::fresnelReflectance(false, Float4(static_cast<Float>(0.866)), leaving)),
+          x(brdf::fresnelReflectance(incident, normal, leaving)), static_cast<Float>(1e-4), L"leaving", LINE_INFO()
+      );
     }
 
     TEST_METHOD(atANormalItReflectsTotallyBeyondTheCriticalAngle) {
       // leaving glass at 60 degrees, beyond the critical angle of 41.8 degrees
-      const Float4 normal{0.0f, 1.0f, 0.0f, 0.0f};
-      const auto incident = normalize3(Float4{0.866f, -0.5f, 0.0f, 0.0f});
-      const auto leaving = RefractionIndices::refractionEta(1.5f, 1.0f);
-      Assert::AreEqual(1.0f, x(brdf::fresnelReflectance(incident, normal, leaving)), L"total", LINE_INFO());
+      const Float4 normal{OneY<Float4>()};
+      const auto incident = normalize3(Float4{static_cast<Float>(0.866), -Half<Float>(), Zero<Float>(), Zero<Float>()});
+      const auto leaving = RefractionIndices::refractionEta(OneHalf<Float>(), One<Float>());
+      Assert::AreEqual(One<Float>(), x(brdf::fresnelReflectance(incident, normal, leaving)), L"total", LINE_INFO());
     }
 
     TEST_METHOD(roughDielectricLobesKeepTheEnergy) {
       // the lobes add up to about 1 (the single-scattering microfacet model loses a few percent to masking), and a
       // smooth surface's split: the reflected lobe near its Fresnel reflectance
-      const Float4 normal{0.0f, 1.0f, 0.0f, 0.0f};
-      const auto incident = normalize3(Float4{0.707f, -0.707f, 0.0f, 0.0f});
-      const auto entering = RefractionIndices::refractionEta(1.0f, 1.5f);
-      for (const auto alpha : {0.05f, 0.3f}) {
+      const Float4 normal{OneY<Float4>()};
+      const auto incident =
+          normalize3(Float4{static_cast<Float>(0.707), static_cast<Float>(-0.707), Zero<Float>(), Zero<Float>()});
+      const auto entering = RefractionIndices::refractionEta(One<Float>(), OneHalf<Float>());
+      for (const auto alpha : floatArray({0.05, 0.3})) {
         const auto lobes = roughDielectricLobes(incident, normal, entering, alpha);
         Assert::IsTrue(lobes.reflected + lobes.refracted <= 1.0 + 1e-3, L"no light gained", LINE_INFO());
-        Assert::IsTrue(lobes.reflected + lobes.refracted > (alpha < 0.1f ? 0.98 : 0.9), L"little lost", LINE_INFO());
+        Assert::IsTrue(
+            lobes.reflected + lobes.refracted > (alpha < static_cast<Float>(0.1) ? 0.98 : 0.9), L"little lost",
+            LINE_INFO()
+        );
       }
-      const auto smooth = roughDielectricLobes(incident, normal, entering, 0.05f);
+      const auto smooth = roughDielectricLobes(incident, normal, entering, static_cast<Float>(0.05));
       Assert::AreEqual(static_cast<double>(x(brdf::fresnelReflectance(incident, normal, entering))), smooth.reflected,
                        0.005, L"near the smooth surface's reflectance", LINE_INFO());
     }
@@ -111,38 +120,39 @@ namespace raytracer::test {
     TEST_METHOD(totallyReflectingMicrofacetsReflectTheirLight) {
       // leaving glass at 40 degrees, just below the critical angle: the microfacets tilted beyond it reflect totally,
       // so the rough surface reflects more than the smooth one, and no light is lost to the total reflections
-      const Float4 normal{0.0f, 1.0f, 0.0f, 0.0f};
-      const auto incident = normalize3(Float4{0.643f, -0.766f, 0.0f, 0.0f});
-      const auto leaving = RefractionIndices::refractionEta(1.5f, 1.0f);
-      const auto lobes = roughDielectricLobes(incident, normal, leaving, 0.2f);
+      const Float4 normal{OneY<Float4>()};
+      const auto incident =
+          normalize3(Float4{static_cast<Float>(0.643), static_cast<Float>(-0.766), Zero<Float>(), Zero<Float>()});
+      const auto leaving = RefractionIndices::refractionEta(OneHalf<Float>(), One<Float>());
+      const auto lobes = roughDielectricLobes(incident, normal, leaving, static_cast<Float>(0.2));
       Assert::IsTrue(lobes.reflected > x(brdf::fresnelReflectance(incident, normal, leaving)) + 0.05,
                      L"more reflection", LINE_INFO());
       Assert::IsTrue(lobes.reflected + lobes.refracted > 0.85, L"the total reflections stay", LINE_INFO());
     }
 
     TEST_METHOD(atNormalIncidenceItIsR0AirToGlass) {
-      const Float etaAir = 1.0f;
-      const Float etaGlass = 1.5f;
-      const Float r = fresnelLessDenseToDense(1.0f, etaAir, etaGlass);
+      const auto etaAir = One<Float>();
+      const auto etaGlass = OneHalf<Float>();
+      const Float r = fresnelLessDenseToDense(One<Float>(), etaAir, etaGlass);
       const Float expectedR0 = ((etaAir - etaGlass) / (etaAir + etaGlass));
       const Float expectedR0Sq = expectedR0 * expectedR0;
 
-      Assert::AreEqual(expectedR0Sq, r, 1e-6f, L"normal incidence should equal R0", LINE_INFO());
+      Assert::AreEqual(expectedR0Sq, r, static_cast<Float>(1e-6), L"normal incidence should equal R0", LINE_INFO());
     }
 
     TEST_METHOD(atAGrazingAngleItReflectsAll) {
       // negNdotI -> 0 means grazing
-      const Float r = fresnelLessDenseToDense(0.0f, 1.0f, 1.5f);
+      const Float r = fresnelLessDenseToDense(Zero<Float>(), One<Float>(), OneHalf<Float>());
 
-      Assert::AreEqual(1.0f, r, 1e-5f, L"grazing angle should approach 1.0", LINE_INFO());
+      Assert::AreEqual(One<Float>(), r, static_cast<Float>(1e-5), L"grazing angle should approach 1.0", LINE_INFO());
     }
 
     TEST_METHOD(itGrowsWithTheAngle) {
       // As negNdotI decreases (angle from normal grows), reflectance must grow
-      const Float r0 = fresnelLessDenseToDense(1.0f, 1.0f, 1.5f);
-      const Float r1 = fresnelLessDenseToDense(0.7f, 1.0f, 1.5f);
-      const Float r2 = fresnelLessDenseToDense(0.3f, 1.0f, 1.5f);
-      const Float r3 = fresnelLessDenseToDense(0.05f, 1.0f, 1.5f);
+      const Float r0 = fresnelLessDenseToDense(One<Float>(), One<Float>(), OneHalf<Float>());
+      const Float r1 = fresnelLessDenseToDense(static_cast<Float>(0.7), One<Float>(), OneHalf<Float>());
+      const Float r2 = fresnelLessDenseToDense(static_cast<Float>(0.3), One<Float>(), OneHalf<Float>());
+      const Float r3 = fresnelLessDenseToDense(static_cast<Float>(0.05), One<Float>(), OneHalf<Float>());
 
       Assert::IsTrue(r0 <= r1, L"r should grow as angle increases (0 -> 0.7)", LINE_INFO());
       Assert::IsTrue(r1 <= r2, L"r should grow as angle increases (0.7 -> 0.3)", LINE_INFO());
@@ -150,100 +160,122 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(reflectanceInUnitRange) {
-      for (Float negNdotI = 0.0f; negNdotI <= 1.0f; negNdotI += 0.1f) {
-        const Float r = fresnelLessDenseToDense(negNdotI, 1.0f, 1.5f);
-        Assert::IsTrue(r >= 0.0f && r <= 1.0f, L"reflectance must be in [0,1]", LINE_INFO());
+      for (auto negNdotI = Zero<Float>(); negNdotI <= One<Float>(); negNdotI += static_cast<Float>(0.1)) {
+        const Float r = fresnelLessDenseToDense(negNdotI, One<Float>(), OneHalf<Float>());
+        Assert::IsTrue(r >= Zero<Float>() && r <= One<Float>(), L"reflectance must be in [0,1]", LINE_INFO());
       }
     }
 
     TEST_METHOD(waterAirR0) {
       // Water R0 ~ ((1.333 - 1) / (1.333 + 1))^2 ~ 0.02037
-      const Float r = fresnelLessDenseToDense(1.0f, 1.0f, 1.333f);
-      Assert::AreEqual(0.02037f, r, 0.0001f, L"water-air R0", LINE_INFO());
+      const Float r = fresnelLessDenseToDense(One<Float>(), One<Float>(), static_cast<Float>(1.333));
+      Assert::AreEqual(static_cast<Float>(0.02037), r, static_cast<Float>(0.0001), L"water-air R0", LINE_INFO());
     }
 
     TEST_METHOD(glassAirR0) {
       // Glass R0 ~ ((1.0 - 1.5) / (1.0 + 1.5))^2 = 0.04
-      const Float r = fresnelLessDenseToDense(1.0f, 1.0f, 1.5f);
-      Assert::AreEqual(0.04f, r, 1e-6f, L"glass-air R0", LINE_INFO());
+      const Float r = fresnelLessDenseToDense(One<Float>(), One<Float>(), OneHalf<Float>());
+      Assert::AreEqual(static_cast<Float>(0.04), r, static_cast<Float>(1e-6), L"glass-air R0", LINE_INFO());
     }
 
     TEST_METHOD(enteringLessDenseAtNormalIncidenceIsR0) {
       // Going from glass (1.5) -> air (1.0): less dense path. Use the dense->less helper.
       // At normal incidence Snell yields cosPhi = sqrt(1 - eta^2 * (1 - negNdotI^2)).
       // For negNdotI = 1.0 (normal incidence): cosPhi = sqrt(1 - eta^2 + eta^2) = 1.
-      const Float r = fresnelDenseToLessDense(1.0f, 1.5f, 1.0f);
-      const Float expectedR0Sq = 0.04f;
-      Assert::AreEqual(expectedR0Sq, r, 1e-6f, L"glass->air at normal incidence", LINE_INFO());
+      const Float r = fresnelDenseToLessDense(One<Float>(), OneHalf<Float>(), One<Float>());
+      const auto expectedR0Sq = static_cast<Float>(0.04);
+      Assert::AreEqual(expectedR0Sq, r, static_cast<Float>(1e-6), L"glass->air at normal incidence", LINE_INFO());
     }
 
     TEST_METHOD(enteringLessDenseReflectsAsTheOppositeWayAtTheTransmittedAngle) {
       // Glass -> air at cos 0.9: Snell gives cos 0.75664 for the transmitted ray; the Fresnel equations are reciprocal
-      const Float r = fresnelDenseToLessDense(0.9f, 1.5f, 1.0f);
-      Assert::AreEqual(fresnelLessDenseToDense(0.756637f, 1.0f, 1.5f), r, 1e-6f, L"reciprocal", LINE_INFO());
-      Assert::AreEqual(static_cast<Float>(fresnelEquations(0.9, 1.5, 1.0)), r, 1e-6f, L"glass->air at cos 0.9",
-                       LINE_INFO());
+      const Float r = fresnelDenseToLessDense(static_cast<Float>(0.9), OneHalf<Float>(), One<Float>());
+      Assert::AreEqual(
+          fresnelLessDenseToDense(static_cast<Float>(0.756637), One<Float>(), OneHalf<Float>()), r,
+          static_cast<Float>(1e-6), L"reciprocal", LINE_INFO()
+      );
+      Assert::AreEqual(
+          static_cast<Float>(fresnelEquations(0.9, 1.5, 1.0)), r, static_cast<Float>(1e-6), L"glass->air at cos 0.9",
+          LINE_INFO()
+      );
     }
 
     TEST_METHOD(itIsTheMeanOfTheSAndPPolarizedReflectances) {
-      for (const auto [n1, n2] : {std::pair{1.0f, 1.5f}, std::pair{1.5f, 1.0f}, std::pair{1.0f, 2.42f},
-                                  std::pair{1.0f, 0.345f}}) {
-        for (const auto cosine : {1.0f, 0.95f, 0.8f, 0.6f, 0.4f, 0.2f, 0.05f}) {
+      for (const auto [n1, n2] :
+           {std::pair{One<Float>(), OneHalf<Float>()}, std::pair{OneHalf<Float>(), One<Float>()},
+            std::pair{One<Float>(), static_cast<Float>(2.42)}, std::pair{One<Float>(), static_cast<Float>(0.345)}}) {
+        for (const auto cosine : floatArray({1.0, 0.95, 0.8, 0.6, 0.4, 0.2, 0.05})) {
           const auto expected = static_cast<Float>(fresnelEquations(cosine, n1, n2));
           const auto r = x(brdf::fresnelReflectance(Float4(cosine), RefractionIndices::refractionEta(n1, n2)));
-          Assert::AreEqual(expected, r, 1e-5f, L"Fresnel equations", LINE_INFO());
+          Assert::AreEqual(expected, r, static_cast<Float>(1e-5), L"Fresnel equations", LINE_INFO());
         }
       }
     }
 
     TEST_METHOD(equalIndicesReflectNothingAtAnyAngle) {
       // Schlick's approximation would rise to 1 at grazing angles even for R0 = 0
-      for (const auto index : {1.0f, 1.5f}) {
+      for (const auto index : {One<Float>(), OneHalf<Float>()}) {
         const auto eta = RefractionIndices::refractionEta(index, index);
-        for (const auto cosine : {1.0f, 0.5f, 0.1f, 0.01f, 0.0f}) {
-          Assert::AreEqual(0.0f, x(brdf::fresnelReflectance(Float4(cosine), eta)), 1e-6f, L"no interface",
-                           LINE_INFO());
+        for (const auto cosine : floatArray({1.0, 0.5, 0.1, 0.01, 0.0})) {
+          Assert::AreEqual(
+              Zero<Float>(), x(brdf::fresnelReflectance(Float4(cosine), eta)), static_cast<Float>(1e-6),
+              L"no interface", LINE_INFO()
+          );
         }
       }
     }
 
     TEST_METHOD(itIsTheSquaredIndexRatioAtNormalIncidence) {
-      for (const auto [n1, n2] : {std::pair{1.0f, 1.333f}, std::pair{1.0f, 2.42f}, std::pair{2.42f, 1.0f}}) {
+      for (const auto [n1, n2] :
+           {std::pair{One<Float>(), static_cast<Float>(1.333)}, std::pair{One<Float>(), static_cast<Float>(2.42)},
+            std::pair{static_cast<Float>(2.42), One<Float>()}}) {
         const auto expected = sqr((n1 - n2) / (n1 + n2));
         const auto r = x(brdf::fresnelReflectance(One<Float4>(), RefractionIndices::refractionEta(n1, n2)));
-        Assert::AreEqual(expected, r, 1e-6f, L"((n1 - n2) / (n1 + n2))^2", LINE_INFO());
+        Assert::AreEqual(expected, r, static_cast<Float>(1e-6), L"((n1 - n2) / (n1 + n2))^2", LINE_INFO());
       }
     }
 
     TEST_METHOD(itReflectsAllBeyondTheCriticalAngle) {
       // glass -> air: the critical angle's cosine is sqrt(1 - 1 / 1.5^2) = 0.745; just inside it the reflectance
       // rises steeply towards 1: at 0.75 the refracted cosine is 0.125, Rs = 0.8^2 and Rp = 0.6^2, half of it
-      const auto leaving = RefractionIndices::refractionEta(1.5f, 1.0f);
-      for (const auto cosine : {0.74f, 0.5f, 0.1f, 0.0f}) {
-        Assert::AreEqual(1.0f, x(brdf::fresnelReflectance(Float4(cosine), leaving)), L"total", LINE_INFO());
+      const auto leaving = RefractionIndices::refractionEta(OneHalf<Float>(), One<Float>());
+      for (const auto cosine : floatArray({0.74, 0.5, 0.1, 0.0})) {
+        Assert::AreEqual(One<Float>(), x(brdf::fresnelReflectance(Float4(cosine), leaving)), L"total", LINE_INFO());
       }
-      Assert::IsTrue(x(brdf::fresnelReflectance(Float4(0.75f), leaving)) < 1.0f, L"inside", LINE_INFO());
-      Assert::AreEqual(0.5f, x(brdf::fresnelReflectance(Float4(0.75f), leaving)), 1e-5f, L"steep", LINE_INFO());
+      Assert::IsTrue(
+          x(brdf::fresnelReflectance(Float4(static_cast<Float>(0.75)), leaving)) < One<Float>(), L"inside", LINE_INFO()
+      );
+      Assert::AreEqual(
+          Half<Float>(), x(brdf::fresnelReflectance(Float4(static_cast<Float>(0.75)), leaving)),
+          static_cast<Float>(1e-5), L"steep", LINE_INFO()
+      );
     }
 
     TEST_METHOD(fillsAllLanes) {
-      const auto r = brdf::fresnelReflectance(false, Float4(0.5f), RefractionIndices::refractionEta(1.0f, 1.5f));
+      const auto r = brdf::fresnelReflectance(
+          false, Half<Float4>(), RefractionIndices::refractionEta(One<Float>(), OneHalf<Float>())
+      );
       Assert::AreEqual(x(r), y(r), L"lane y", LINE_INFO());
       Assert::AreEqual(x(r), z(r), L"lane z", LINE_INFO());
       Assert::AreEqual(x(r), w(r), L"lane w", LINE_INFO());
     }
 
     TEST_METHOD(fresnelReflectanceIsOneForTotalInternalReflection) {
-      const auto r = brdf::fresnelReflectance(true, Float4(0.05f), RefractionIndices::refractionEta(1.5f, 1.0f));
-      Assert::AreEqual(1.0f, x(r), L"glass->air beyond the critical angle reflects all", LINE_INFO());
-      Assert::AreEqual(1.0f, w(r), L"in all lanes", LINE_INFO());
+      const auto r = brdf::fresnelReflectance(
+          true, Float4(static_cast<Float>(0.05)),
+          RefractionIndices::refractionEta(OneHalf<Float>(), One<Float>())
+      );
+      Assert::AreEqual(One<Float>(), x(r), L"glass->air beyond the critical angle reflects all", LINE_INFO());
+      Assert::AreEqual(One<Float>(), w(r), L"in all lanes", LINE_INFO());
     }
 
     TEST_METHOD(fresnelReflectanceIgnoresTotalInternalReflectionTowardsDenserMedium) {
       // A ray into a denser medium is never totally reflected, so the flag doesn't apply
-      const auto eta = RefractionIndices::refractionEta(1.0f, 1.5f);
-      const auto r = brdf::fresnelReflectance(true, Float4(0.3f), eta);
-      Assert::AreEqual(fresnelFrom(0.3f, 1.0f, 1.5f), x(r), L"Fresnel", LINE_INFO());
+      const auto eta = RefractionIndices::refractionEta(One<Float>(), OneHalf<Float>());
+      const auto r = brdf::fresnelReflectance(true, Float4(static_cast<Float>(0.3)), eta);
+      Assert::AreEqual(
+          fresnelFrom(static_cast<Float>(0.3), One<Float>(), OneHalf<Float>()), x(r), L"Fresnel", LINE_INFO()
+      );
     }
   };
 
@@ -252,90 +284,101 @@ namespace raytracer::test {
   public:
     TEST_METHOD(refractAirToGlassDirection) {
       // 45 degree incidence in xy-plane, normal +y, going into glass
-      const Float4 incident = normalize3(Float4{1.0f, -1.0f, 0.0f, 0.0f});
-      const Float4 normal{0.0f, 1.0f, 0.0f, 0.0f};
-      const Float4 eta = Float4{1.0f / 1.5f, 1.5f, 1.0f, 1.5f};
+      const Float4 incident = normalize3(Float4{One<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>()});
+      const Float4 normal{OneY<Float4>()};
+      const Float4 eta = Float4{static_cast<Float>(1.0 / 1.5), OneHalf<Float>(), One<Float>(), OneHalf<Float>()};
       // NdotI is negative since ray goes against normal
       const auto refracted = refract(incident, normal, eta);
 
       // Snell: sin(theta_t) = (eta_i/eta_t) * sin(theta_i) = (1/1.5) * sin(45)
       // Refracted x component should match (eta_i/eta_t) * incident.x
-      const Float expectedX = (1.0f / 1.5f) * x(incident);
-      Assert::AreEqual(expectedX, x(refracted), 1e-5f, L"refracted x via Snell", LINE_INFO());
+      const Float expectedX = (static_cast<Float>(1.0 / 1.5)) * x(incident);
+      Assert::AreEqual(expectedX, x(refracted), static_cast<Float>(1e-5), L"refracted x via Snell", LINE_INFO());
       // y should be negative (continuing through surface) and unit length
-      Assert::IsTrue(y(refracted) < 0.0f, L"refracted ray should travel through surface", LINE_INFO());
+      Assert::IsTrue(y(refracted) < Zero<Float>(), L"refracted ray should travel through surface", LINE_INFO());
       const Float lenSq = x(refracted) * x(refracted) + y(refracted) * y(refracted) + z(refracted) * z(refracted);
-      Assert::AreEqual(1.0f, lenSq, 1e-5f, L"refracted ray should be unit length", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(), lenSq, static_cast<Float>(1e-5), L"refracted ray should be unit length", LINE_INFO()
+      );
     }
 
     TEST_METHOD(refractTotalInternalReflectionReturnsZero) {
       // Glass to air at very shallow angle => TIR
-      const Float4 incident = normalize3(Float4{1.0f, -0.05f, 0.0f, 0.0f});
-      const Float4 normal{0.0f, 1.0f, 0.0f, 0.0f};
+      const Float4 incident = normalize3(Float4{One<Float>(), static_cast<Float>(-0.05), Zero<Float>(), Zero<Float>()});
+      const Float4 normal{OneY<Float4>()};
       // Going from glass(1.5) to air(1.0): eta = (1.5/1.0, 1.0/1.5, 1.5, 1.0)
-      const Float4 eta = Float4{1.5f, 1.0f / 1.5f, 1.5f, 1.0f};
+      const Float4 eta = Float4{OneHalf<Float>(), static_cast<Float>(1.0 / 1.5), OneHalf<Float>(), One<Float>()};
       const auto refracted = refract(incident, normal, eta);
 
       // refract chooses by sign of NdotI; ensure TIR yields zero direction
-      Assert::AreEqual(0.0f, x(refracted), L"TIR x should be zero", LINE_INFO());
-      Assert::AreEqual(0.0f, y(refracted), L"TIR y should be zero", LINE_INFO());
-      Assert::AreEqual(0.0f, z(refracted), L"TIR z should be zero", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), x(refracted), L"TIR x should be zero", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), y(refracted), L"TIR y should be zero", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), z(refracted), L"TIR z should be zero", LINE_INFO());
     }
 
     TEST_METHOD(refractAtNormalIncidencePassesThrough) {
       // Ray straight along -y, normal +y => no bending
-      const Float4 incident{0.0f, -1.0f, 0.0f, 0.0f};
-      const Float4 normal{0.0f, 1.0f, 0.0f, 0.0f};
-      const Float4 eta = Float4{1.0f / 1.5f, 1.5f, 1.0f, 1.5f};
+      const Float4 incident{Zero<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>()};
+      const Float4 normal{OneY<Float4>()};
+      const Float4 eta = Float4{static_cast<Float>(1.0 / 1.5), OneHalf<Float>(), One<Float>(), OneHalf<Float>()};
       const auto refracted = refract(incident, normal, eta);
 
-      Assert::AreEqual(0.0f, x(refracted), 1e-6f, L"normal incidence x", LINE_INFO());
-      Assert::AreEqual(-1.0f, y(refracted), 1e-6f, L"normal incidence y unchanged", LINE_INFO());
-      Assert::AreEqual(0.0f, z(refracted), 1e-6f, L"normal incidence z", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), x(refracted), static_cast<Float>(1e-6), L"normal incidence x", LINE_INFO());
+      Assert::AreEqual(
+          NegativeOne<Float>(), y(refracted), static_cast<Float>(1e-6), L"normal incidence y unchanged", LINE_INFO()
+      );
+      Assert::AreEqual(Zero<Float>(), z(refracted), static_cast<Float>(1e-6), L"normal incidence z", LINE_INFO());
     }
 
     TEST_METHOD(refractEqualEtaGivesIdentity) {
       // Same medium on both sides => no refraction
-      const Float4 incident = normalize3(Float4{1.0f, -1.0f, 0.0f, 0.0f});
-      const Float4 normal{0.0f, 1.0f, 0.0f, 0.0f};
-      const Float4 eta = Float4{1.0f, 1.0f, 1.0f, 1.0f};
+      const Float4 incident = normalize3(Float4{One<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>()});
+      const Float4 normal{OneY<Float4>()};
+      const auto eta = One<Float4>();
       const auto refracted = refract(incident, normal, eta);
 
-      Assert::AreEqual(x(incident), x(refracted), 1e-5f, L"same eta x preserved", LINE_INFO());
-      Assert::AreEqual(y(incident), y(refracted), 1e-5f, L"same eta y preserved", LINE_INFO());
+      Assert::AreEqual(x(incident), x(refracted), static_cast<Float>(1e-5), L"same eta x preserved", LINE_INFO());
+      Assert::AreEqual(y(incident), y(refracted), static_cast<Float>(1e-5), L"same eta y preserved", LINE_INFO());
     }
 
     TEST_METHOD(reflectFromHorizontalSurface) {
       // Ray going +x, -y bounces off ground (+y normal) => +x, +y
-      const Float4 incident = normalize3(Float4{1.0f, -1.0f, 0.0f, 0.0f});
-      const Float4 normal{0.0f, 1.0f, 0.0f, 0.0f};
+      const Float4 incident = normalize3(Float4{One<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>()});
+      const Float4 normal{OneY<Float4>()};
       const auto reflected = reflect(incident, normal);
 
-      Assert::AreEqual(x(incident), x(reflected), 1e-6f, L"reflected x preserved", LINE_INFO());
-      Assert::AreEqual(-y(incident), y(reflected), 1e-6f, L"reflected y flipped", LINE_INFO());
+      Assert::AreEqual(x(incident), x(reflected), static_cast<Float>(1e-6), L"reflected x preserved", LINE_INFO());
+      Assert::AreEqual(-y(incident), y(reflected), static_cast<Float>(1e-6), L"reflected y flipped", LINE_INFO());
     }
 
     TEST_METHOD(reflectAtNormalIncidence) {
       // Ray straight into wall comes straight back
-      const Float4 incident{0.0f, -1.0f, 0.0f, 0.0f};
-      const Float4 normal{0.0f, 1.0f, 0.0f, 0.0f};
+      const Float4 incident{Zero<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>()};
+      const Float4 normal{OneY<Float4>()};
       const auto reflected = reflect(incident, normal);
 
-      Assert::AreEqual(0.0f, x(reflected), 1e-6f, L"x stays zero", LINE_INFO());
-      Assert::AreEqual(1.0f, y(reflected), 1e-6f, L"y fully reversed", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), x(reflected), static_cast<Float>(1e-6), L"x stays zero", LINE_INFO());
+      Assert::AreEqual(One<Float>(), y(reflected), static_cast<Float>(1e-6), L"y fully reversed", LINE_INFO());
     }
 
     TEST_METHOD(eightCosinesReflectAsEachAlone) {
-      const auto cosines = Float8(0.0f, 0.05f, 0.2f, 0.4f, 0.6f, 0.75f, 0.9f, 1.0f);
+      const auto cosines = Float8(
+          Zero<Float>(), static_cast<Float>(0.05), static_cast<Float>(0.2), static_cast<Float>(0.4),
+          static_cast<Float>(0.6), static_cast<Float>(0.75), static_cast<Float>(0.9), One<Float>()
+      );
       alignas(YMM_ALIGNMENT) Float lanes[8];
       store(cosines, lanes);
-      for (const auto &eta : {RefractionIndices::refractionEta(1.0f, 1.5f), RefractionIndices::refractionEta(1.5f, 1.0f),
-                              RefractionIndices::refractionEta(1.33f, 1.33f)}) {
+      for (const auto &eta :
+           {RefractionIndices::refractionEta(One<Float>(), OneHalf<Float>()),
+            RefractionIndices::refractionEta(OneHalf<Float>(), One<Float>()),
+            RefractionIndices::refractionEta(static_cast<Float>(1.33), static_cast<Float>(1.33))}) {
         alignas(YMM_ALIGNMENT) Float reflectances[8];
         store(brdf::fresnelReflectance(cosines, eta), reflectances);
         for (auto lane = 0; lane < 8; ++lane) {
-          Assert::AreEqual(x(brdf::fresnelReflectance(Float4(lanes[lane]), eta)), reflectances[lane], 1e-7f, L"lane",
-                           LINE_INFO());
+          Assert::AreEqual(
+              x(brdf::fresnelReflectance(Float4(lanes[lane]), eta)), reflectances[lane], static_cast<Float>(1e-7),
+              L"lane", LINE_INFO()
+          );
         }
       }
     }

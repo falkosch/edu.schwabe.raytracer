@@ -1,5 +1,6 @@
 #include "raytracing_tests.h"
 
+#include <raytracing/common/float_array.h>
 #include <raytracing/shading/BoxLightFaces.h>
 #include <raytracing/shading/LightInfo.h>
 #include <raytracing/shading/sampling.h>
@@ -33,7 +34,7 @@ namespace raytracer::test {
     static LightInfo rectangle(const Float4 &center, const Float halfWidth, const Float halfDepth) {
       LightInfo light;
       light.position = center;
-      light.halfExtents = Float4(halfWidth, 0.0f, halfDepth, 0.0f);
+      light.halfExtents = Float4(halfWidth, Zero<Float>(), halfDepth, Zero<Float>());
       return light;
     }
 
@@ -100,42 +101,66 @@ namespace raytracer::test {
     }
 
     static const Float4 &up() {
-      static const Float4 value(0.0f, 1.0f, 0.0f, 0.0f);
+      static const Float4 value(OneY<Float4>());
       return value;
     }
 
   public:
     TEST_METHOD(squareAboveMatchesTheFormFactor) {
-      const BoxLightFaces faces(rectangle(Float4(0.0f, 1.0f, 0.0f, 1.0f), 0.5f, 0.5f), Float4(0, 0, 0, 1), up());
+      const BoxLightFaces faces(
+          rectangle(Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>()), Half<Float>(), Half<Float>()),
+          Float4(0, 0, 0, 1), up()
+      );
       Assert::AreEqual(ASizeT{1}, faces.faceCount, L"only the lower side faces the point", LINE_INFO());
       assertRelative(4.0 * cornerIrradiance(0.5, 0.5, 1.0), faces.projectedSolidAngle, 1e-5, L"four corners");
       assertRelative(1.0, faces.area, 1e-6, L"the whole square");
     }
 
     TEST_METHOD(rectangleUnderItsCornerMatchesTheFormFactor) {
-      const BoxLightFaces faces(rectangle(Float4(0.4f, 0.7f, 0.25f, 1.0f), 0.4f, 0.25f), Float4(0, 0, 0, 1), up());
+      const BoxLightFaces faces(
+          rectangle(
+              Float4(static_cast<Float>(0.4), static_cast<Float>(0.7), static_cast<Float>(0.25), One<Float>()),
+              static_cast<Float>(0.4), static_cast<Float>(0.25)
+          ),
+          Float4(0, 0, 0, 1), up()
+      );
       assertRelative(cornerIrradiance(0.8, 0.5, 0.7), faces.projectedSolidAngle, 1e-5, L"the point under a corner");
     }
 
     TEST_METHOD(formFactorReachesItsLimits) {
-      const BoxLightFaces small(rectangle(Float4(0.0f, 1.0f, 0.0f, 1.0f), 0.005f, 0.005f), Float4(0, 0, 0, 1), up());
+      const BoxLightFaces small(
+          rectangle(
+              Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>()), static_cast<Float>(0.005),
+              static_cast<Float>(0.005)
+          ),
+          Float4(0, 0, 0, 1), up()
+      );
       assertRelative(1e-4, small.projectedSolidAngle, 1e-3, L"a small light: its area over the squared distance");
-      const BoxLightFaces huge(rectangle(Float4(0.0f, 1.0f, 0.0f, 1.0f), 1e3f, 1e3f), Float4(0, 0, 0, 1), up());
+      const BoxLightFaces huge(
+          rectangle(
+              Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>()), static_cast<Float>(1e3),
+              static_cast<Float>(1e3)
+          ),
+          Float4(0, 0, 0, 1), up()
+      );
       assertRelative(Pi<Float>(), huge.projectedSolidAngle, 1e-3, L"a huge light covers the hemisphere: pi");
     }
 
     TEST_METHOD(tinyFacesLightAsTheirFarField) {
       // squares from a hundredth to a millionth of their distance across, seen from a point whose normal leans: their
       // area times the cosines per squared distance, in double, without rounding noise
-      const auto point = Float4(0.3f, 0.0f, 0.1f, 1.0f);
-      const auto normal = normalize3(Float4(0.5f, 1.0f, 0.2f, 0.0f));
-      for (const auto halfSize : {0.01f, 1e-3f, 1e-4f, 1e-6f}) {
-        const auto light = rectangle(Float4(0.0f, 2.0f, 0.0f, 1.0f), halfSize, 0.7f * halfSize);
+      const auto point = Float4(static_cast<Float>(0.3), Zero<Float>(), static_cast<Float>(0.1), One<Float>());
+      const auto normal = normalize3(Float4(Half<Float>(), One<Float>(), static_cast<Float>(0.2), Zero<Float>()));
+      for (const auto halfSize : floatArray({0.01, 1e-3, 1e-4, 1e-6})) {
+        const auto light = rectangle(
+            Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>()), halfSize,
+            static_cast<Float>(0.7) * halfSize
+        );
         const auto faces = BoxLightFaces(light, point, normal);
         const auto toCenter = toVector(light.position - point);
         const auto distanceSquared = dot(toCenter, toCenter);
         const auto distance = std::sqrt(distanceSquared);
-        const auto area = 4.0 * static_cast<double>(halfSize) * static_cast<double>(0.7f * halfSize);
+        const auto area = 4.0 * static_cast<double>(halfSize) * static_cast<double>(static_cast<Float>(0.7) * halfSize);
         const auto expected = area * dot(toCenter, toVector(normal)) / distance * (toCenter[1] / distance)
             / distanceSquared;
         Assert::AreEqual(expected, static_cast<double>(faces.projectedSolidAngle), 1e-3 * expected, L"the far field",
@@ -146,9 +171,9 @@ namespace raytracer::test {
     TEST_METHOD(farFieldAndContourIntegralMeet) {
       // just below and just above the size where the far field takes over (a hundredth of the distance across the
       // half diagonal): the irradiance per area hardly differs
-      const auto point = Float4(0.3f, 0.0f, 0.1f, 1.0f);
-      const auto normal = normalize3(Float4(0.5f, 1.0f, 0.2f, 0.0f));
-      const auto center = Float4(0.0f, 2.0f, 0.0f, 1.0f);
+      const auto point = Float4(static_cast<Float>(0.3), Zero<Float>(), static_cast<Float>(0.1), One<Float>());
+      const auto normal = normalize3(Float4(Half<Float>(), One<Float>(), static_cast<Float>(0.2), Zero<Float>()));
+      const auto center = Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>());
       const auto distance = static_cast<double>(length3(center - point));
       const auto perArea = [&](const double reach) {
         const auto halfSize = static_cast<Float>(reach * distance / std::sqrt(2.0));
@@ -162,8 +187,11 @@ namespace raytracer::test {
 
     TEST_METHOD(horizonClipsTheLight) {
       // the horizon x = -0.1 y crosses the light at y = 1
-      const auto light = rectangle(Float4(0.3f, 1.0f, 0.2f, 1.0f), 0.5f, 0.4f);
-      const auto normal = normalize3(Float4(1.0f, 0.1f, 0.0f, 0.0f));
+      const auto light = rectangle(
+          Float4(static_cast<Float>(0.3), One<Float>(), static_cast<Float>(0.2), One<Float>()), Half<Float>(),
+          static_cast<Float>(0.4)
+      );
+      const auto normal = normalize3(Float4(One<Float>(), static_cast<Float>(0.1), Zero<Float>(), Zero<Float>()));
       const BoxLightFaces faces(light, Float4(0, 0, 0, 1), normal);
       Assert::AreEqual(ASizeT{4}, faces.faces[0].vertexCount, L"the horizon cuts off one side", LINE_INFO());
       assertRelative(0.9 * 0.8, faces.area, 1e-5, L"the part above the horizon");
@@ -172,8 +200,11 @@ namespace raytracer::test {
 
     TEST_METHOD(horizonCutsACornerOff) {
       // the horizon x + z = -0.1 y cuts the corner at x = -0.2, z = -0.2
-      const auto light = rectangle(Float4(0.3f, 1.0f, 0.2f, 1.0f), 0.5f, 0.4f);
-      const auto normal = normalize3(Float4(1.0f, 0.1f, 1.0f, 0.0f));
+      const auto light = rectangle(
+          Float4(static_cast<Float>(0.3), One<Float>(), static_cast<Float>(0.2), One<Float>()), Half<Float>(),
+          static_cast<Float>(0.4)
+      );
+      const auto normal = normalize3(Float4(One<Float>(), static_cast<Float>(0.1), One<Float>(), Zero<Float>()));
       const BoxLightFaces faces(light, Float4(0, 0, 0, 1), normal);
       Assert::AreEqual(ASizeT{5}, faces.faces[0].vertexCount, L"a pentagon", LINE_INFO());
       assertRelative(integratedIrradiance(light, normal, 1000), faces.projectedSolidAngle, 1e-3, L"integrated");
@@ -181,9 +212,12 @@ namespace raytracer::test {
 
     TEST_METHOD(rotatedBoxShowsThreeFaces) {
       const auto light = rotatedBox(
-          Float4(1.0f, 1.5f, -1.0f, 1.0f), Float4(0.2f, 0.1f, 0.3f, 0.0f), Float4(30.0f, 40.0f, 10.0f, 0.0f)
+          Float4(One<Float>(), OneHalf<Float>(), NegativeOne<Float>(), One<Float>()),
+          Float4(static_cast<Float>(0.2), static_cast<Float>(0.1), static_cast<Float>(0.3), Zero<Float>()),
+          Float4(static_cast<Float>(30), static_cast<Float>(40), static_cast<Float>(10), Zero<Float>())
       );
-      const auto normal = normalize3(Float4(0.2f, 1.0f, 0.1f, 0.0f));
+      const auto normal =
+          normalize3(Float4(static_cast<Float>(0.2), One<Float>(), static_cast<Float>(0.1), Zero<Float>()));
       const BoxLightFaces faces(light, Float4(0, 0, 0, 1), normal);
       Assert::AreEqual(ASizeT{3}, faces.faceCount, L"a face along each axis", LINE_INFO());
       assertRelative(integratedIrradiance(light, normal, 1000), faces.projectedSolidAngle, 1e-3, L"integrated");
@@ -191,27 +225,38 @@ namespace raytracer::test {
 
     TEST_METHOD(onlyEmittingFacesLight) {
       // a ceiling light 1 cm thick that emits from its bottom face only, and a point beside it within its thickness
-      auto light = rotatedBox(Float4(0.0f, 0.994f, 0.0f, 1.0f), Float4(0.25f, 0.005f, 0.2f, 0.0f), Zero<Float4>());
+      auto light = rotatedBox(
+          Float4(Zero<Float>(), static_cast<Float>(0.994), Zero<Float>(), One<Float>()),
+          Float4(static_cast<Float>(0.25), static_cast<Float>(0.005), static_cast<Float>(0.2), Zero<Float>()),
+          Zero<Float4>()
+      );
       light.emittingFaces = LightInfo::faceBit(1, false);
-      const auto down = Float4(0.0f, -1.0f, 0.0f, 0.0f);
-      const BoxLightFaces ceiling(light, Float4(0.5f, 0.995f, 0.0f, 1.0f), down);
+      const auto down = Float4(Zero<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>());
+      const BoxLightFaces ceiling(
+          light, Float4(Half<Float>(), static_cast<Float>(0.995), Zero<Float>(), One<Float>()), down
+      );
       Assert::AreEqual(ASizeT{0}, ceiling.faceCount, L"the ceiling beside it sees only a dark side face", LINE_INFO());
 
-      const BoxLightFaces floor(light, Float4(0.0f, -1.0f, 0.0f, 1.0f), up());
+      const BoxLightFaces floor(light, Float4(Zero<Float>(), NegativeOne<Float>(), Zero<Float>(), One<Float>()), up());
       Assert::AreEqual(ASizeT{1}, floor.faceCount, L"the floor sees the bottom face", LINE_INFO());
       assertRelative(4.0 * cornerIrradiance(0.25, 0.2, 1.989), floor.projectedSolidAngle, 1e-4, L"the bottom face");
 
       light.emittingFaces = LightInfo::AllFaces;
-      const BoxLightFaces glowing(light, Float4(0.5f, 0.995f, 0.0f, 1.0f), down);
+      const BoxLightFaces glowing(
+          light, Float4(Half<Float>(), static_cast<Float>(0.995), Zero<Float>(), One<Float>()), down
+      );
       Assert::AreEqual(ASizeT{1}, glowing.faceCount, L"all faces emitting: the side face", LINE_INFO());
-      Assert::IsTrue(glowing.projectedSolidAngle > 0.0f, L"lights the ceiling", LINE_INFO());
+      Assert::IsTrue(glowing.projectedSolidAngle > Zero<Float>(), L"lights the ceiling", LINE_INFO());
     }
 
     TEST_METHOD(samplePointsSpreadEvenlyOverTheArea) {
       const auto light = rotatedBox(
-          Float4(1.0f, 1.5f, -1.0f, 1.0f), Float4(0.2f, 0.1f, 0.3f, 0.0f), Float4(30.0f, 40.0f, 10.0f, 0.0f)
+          Float4(One<Float>(), OneHalf<Float>(), NegativeOne<Float>(), One<Float>()),
+          Float4(static_cast<Float>(0.2), static_cast<Float>(0.1), static_cast<Float>(0.3), Zero<Float>()),
+          Float4(static_cast<Float>(30), static_cast<Float>(40), static_cast<Float>(10), Zero<Float>())
       );
-      const auto normal = normalize3(Float4(0.2f, 1.0f, 0.1f, 0.0f));
+      const auto normal =
+          normalize3(Float4(static_cast<Float>(0.2), One<Float>(), static_cast<Float>(0.1), Zero<Float>()));
       const BoxLightFaces faces(light, Float4(0, 0, 0, 1), normal);
 
       // the irradiance estimated from area-uniform points
@@ -223,13 +268,16 @@ namespace raytracer::test {
         Assert::IsTrue(face < faces.faceCount, L"a visible face", LINE_INFO());
         const auto &f = faces.faces[face];
         const auto offset = point - f.center;
-        Assert::AreEqual(0.0f, dot3(offset, f.normal), 1e-5f, L"in the face's plane", LINE_INFO());
+        Assert::AreEqual(
+            Zero<Float>(), dot3(offset, f.normal), static_cast<Float>(1e-5), L"in the face's plane", LINE_INFO()
+        );
         Assert::IsTrue(
-            vectorization::abs(dot3(offset, f.tangentU)) <= dot3(f.tangentU, f.tangentU) * 1.0001f
-                && vectorization::abs(dot3(offset, f.tangentV)) <= dot3(f.tangentV, f.tangentV) * 1.0001f,
+            vectorization::abs(dot3(offset, f.tangentU)) <= dot3(f.tangentU, f.tangentU) * static_cast<Float>(1.0001)
+                && vectorization::abs(dot3(offset, f.tangentV))
+                       <= dot3(f.tangentV, f.tangentV) * static_cast<Float>(1.0001),
             L"on the face", LINE_INFO()
         );
-        Assert::IsTrue(dot3(point, normal) >= -1e-6f, L"above the horizon", LINE_INFO());
+        Assert::IsTrue(dot3(point, normal) >= static_cast<Float>(-1e-6), L"above the horizon", LINE_INFO());
         const auto distanceSquared = static_cast<double>(dot3(point, point));
         const auto distance = std::sqrt(distanceSquared);
         sum += dot3(normal, point) * -dot3(f.normal, point) / (distance * distance * distanceSquared);
@@ -238,41 +286,65 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(nearestPointIsTheClosestPointOfTheFaces) {
-      const auto light = rectangle(Float4(0.0f, 2.0f, 0.0f, 1.0f), 0.5f, 0.4f);
+      const auto light = rectangle(
+          Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>()), Half<Float>(), static_cast<Float>(0.4)
+      );
       ASizeT face = 99;
-      const BoxLightFaces below(light, Float4(0.1f, 0.0f, 0.2f, 1.0f), up());
+      const BoxLightFaces below(
+          light, Float4(static_cast<Float>(0.1), Zero<Float>(), static_cast<Float>(0.2), One<Float>()), up()
+      );
       const auto straightUp = below.nearestPoint(face);
       Assert::AreEqual(ASizeT{0}, face, L"the only face", LINE_INFO());
-      Assert::AreEqual(0.0f, length3(straightUp - Float4(0.0f, 2.0f, 0.0f, 0.0f)), 1e-6f, L"right above", LINE_INFO());
+      Assert::AreEqual(
+          Zero<Float>(), length3(straightUp - Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), Zero<Float>())),
+          static_cast<Float>(1e-6), L"right above", LINE_INFO()
+      );
 
-      const BoxLightFaces beside(light, Float4(2.0f, 0.0f, -1.0f, 1.0f), up());
+      const BoxLightFaces beside(light, Float4(Two<Float>(), Zero<Float>(), NegativeOne<Float>(), One<Float>()), up());
       const auto corner = beside.nearestPoint(face);
-      Assert::AreEqual(0.0f, length3(corner - Float4(-1.5f, 2.0f, 0.6f, 0.0f)), 1e-6f, L"the corner", LINE_INFO());
+      Assert::AreEqual(
+          Zero<Float>(),
+          length3(corner - Float4(-OneHalf<Float>(), Two<Float>(), static_cast<Float>(0.6), Zero<Float>())),
+          static_cast<Float>(1e-6), L"the corner", LINE_INFO()
+      );
     }
 
     TEST_METHOD(representativePointFollowsTheReflection) {
-      const auto light = rectangle(Float4(0.0f, 2.0f, 0.0f, 1.0f), 0.5f, 0.4f);
+      const auto light = rectangle(
+          Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>()), Half<Float>(), static_cast<Float>(0.4)
+      );
       const BoxLightFaces faces(light, Float4(0, 0, 0, 1), up());
-      const auto hit = faces.representativePoint(0, normalize3(Float4(0.1f, 1.0f, 0.05f, 0.0f)));
-      Assert::AreEqual(
-          0.0f, length3(hit - Float4(0.2f, 2.0f, 0.1f, 0.0f)), 1e-5f, L"where the ray meets it", LINE_INFO()
+      const auto hit = faces.representativePoint(
+          0, normalize3(Float4(static_cast<Float>(0.1), One<Float>(), static_cast<Float>(0.05), Zero<Float>()))
       );
-      const auto edge = faces.representativePoint(0, normalize3(Float4(1.0f, 1.0f, 0.0f, 0.0f)));
       Assert::AreEqual(
-          0.0f, length3(edge - Float4(0.5f, 2.0f, 0.0f, 0.0f)), 1e-5f, L"clamped to its edge", LINE_INFO()
+          Zero<Float>(),
+          length3(hit - Float4(static_cast<Float>(0.2), Two<Float>(), static_cast<Float>(0.1), Zero<Float>())),
+          static_cast<Float>(1e-5), L"where the ray meets it", LINE_INFO()
       );
-      const auto away = faces.representativePoint(0, normalize3(Float4(1.0f, -0.2f, 0.0f, 0.0f)));
+      const auto edge =
+          faces.representativePoint(0, normalize3(Float4(One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>())));
       Assert::AreEqual(
-          0.0f, length3(away - Float4(0.5f, 2.0f, 0.0f, 0.0f)), 1e-5f, L"the edge it heads for", LINE_INFO()
+          Zero<Float>(), length3(edge - Float4(Half<Float>(), Two<Float>(), Zero<Float>(), Zero<Float>())),
+          static_cast<Float>(1e-5), L"clamped to its edge", LINE_INFO()
+      );
+      const auto away = faces.representativePoint(
+          0, normalize3(Float4(One<Float>(), static_cast<Float>(-0.2), Zero<Float>(), Zero<Float>()))
+      );
+      Assert::AreEqual(
+          Zero<Float>(), length3(away - Float4(Half<Float>(), Two<Float>(), Zero<Float>(), Zero<Float>())),
+          static_cast<Float>(1e-5), L"the edge it heads for", LINE_INFO()
       );
     }
 
     TEST_METHOD(lanePointsMatchTheSingleOnes) {
       // a box seen from a point off three of its faces, so that the samples spread over several faces
       LightInfo light;
-      light.position = Float4(0.0f, 2.0f, 0.0f, 1.0f);
-      light.halfExtents = Float4(0.5f, 0.25f, 0.75f, 0.0f);
-      const BoxLightFaces faces(light, Float4(2.0f, 0.0f, 1.5f, 1.0f), Float4(0.0f, 1.0f, 0.0f, 0.0f));
+      light.position = Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>());
+      light.halfExtents = Float4(Half<Float>(), static_cast<Float>(0.25), static_cast<Float>(0.75), Zero<Float>());
+      const BoxLightFaces faces(
+          light, Float4(Two<Float>(), Zero<Float>(), OneHalf<Float>(), One<Float>()), OneY<Float4>()
+      );
       Assert::IsTrue(faces.faceCount > 1, L"several faces", LINE_INFO());
       const auto offset = sequenceOffset2D(5u);
       for (ASizeT first = 0; first < 64; first += 8) {
@@ -295,8 +367,13 @@ namespace raytracer::test {
         for (ASizeT lane = 0; lane < 8; ++lane) {
           ASizeT face;
           const auto expected = faces.samplePoint(sequencePoint2D(offset, first + lane), face);
-          Assert::AreEqual(0.0f, length3(points[lane] - expected), 1e-5f, L"point", LINE_INFO());
-          Assert::AreEqual(0.0f, length3(normals[lane] - faces.faces[face].normal), 1e-6f, L"its face", LINE_INFO());
+          Assert::AreEqual(
+              Zero<Float>(), length3(points[lane] - expected), static_cast<Float>(1e-5), L"point", LINE_INFO()
+          );
+          Assert::AreEqual(
+              Zero<Float>(), length3(normals[lane] - faces.faces[face].normal), static_cast<Float>(1e-6), L"its face",
+              LINE_INFO()
+          );
         }
       }
     }

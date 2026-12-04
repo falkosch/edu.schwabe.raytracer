@@ -13,7 +13,7 @@ namespace raytracer
         const Float4 SignBit{NegativeZero<Float4>()};
 
         // Added to a divisor, it changes none but 0
-        const Float4 Nudge{1e-12f};
+        const Float4 Nudge{static_cast<Float>(1e-12)};
 
         // The directions across the axis
         const Float4 Across{One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>()};
@@ -23,7 +23,7 @@ namespace raytracer
         const Float4 NoExit{NegativeInfinity<Float4>()};
 
         // How much smaller than 1 both radii are where the form has a side: else the larger sphere fills it
-        constexpr Float MinSideMargin = 1e-4f;
+        constexpr auto MinSideMargin = static_cast<Float>(1e-4);
     }
 
     RoundCone::RoundCone() : RoundCone(Half<Float>(), Half<Float>())
@@ -85,7 +85,10 @@ namespace raytracer
     AxisAlignedBoundingBox RoundCone::getBounding() const
     {
         const auto radius = max(bottomRadius, topRadius);
-        return AxisAlignedBoundingBox(Float4(-radius, -1.f, -radius, 1.f), Float4(radius, 1.f, radius, 1.f));
+        return AxisAlignedBoundingBox(
+            Float4(-radius, NegativeOne<Float>(), -radius, One<Float>()),
+            Float4(radius, One<Float>(), radius, One<Float>())
+        );
     }
 
     Float roundConeIntersection(const RayCast& rayCast, const RoundCone& cone, const Size2::ValueType originId) noexcept

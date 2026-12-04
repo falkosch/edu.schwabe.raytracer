@@ -18,28 +18,30 @@ namespace raytracer::test {
       Float standardDeviation;
 
     public:
-      BandNoiseGenerator(const Float lowIn, const Float highIn, const Float valueIn, const Float deviationIn = 1.0f)
+      BandNoiseGenerator(
+          const Float lowIn, const Float highIn, const Float valueIn, const Float deviationIn = One<Float>()
+      )
           : low(lowIn), high(highIn), value(valueIn), standardDeviation(deviationIn) {
       }
 
       Float noise(Float) const override {
-        return 0.0f;
+        return Zero<Float>();
       }
 
       Float noise(const Float4 &) const override {
-        return 0.0f;
+        return Zero<Float>();
       }
 
       Float noise2(const Float4 &) const override {
-        return 0.0f;
+        return Zero<Float>();
       }
 
       Float noise3(const Float4 &v) const override {
-        return x(v) >= low && x(v) < high ? value : 0.0f;
+        return x(v) >= low && x(v) < high ? value : Zero<Float>();
       }
 
       Float noise4(const Float4 &) const override {
-        return 0.0f;
+        return Zero<Float>();
       }
 
       Float deviation() const override {
@@ -52,7 +54,7 @@ namespace raytracer::test {
       const NoiseGeneratorMap<Octaves> map{generator};
       const SceneObject object{"test"};
       FacetIntersection intersection{};
-      intersection.texCoords = Float4{u, 0.0f, 0.0f, 1.0f};
+      intersection.texCoords = Float4{u, Zero<Float>(), Zero<Float>(), One<Float>()};
       return map.sample(object, intersection);
     }
 
@@ -67,74 +69,94 @@ namespace raytracer::test {
         squaredWeights += weight * weight;
         weight *= Map::Gain;
       }
-      return std::clamp(0.5f + Map::Contrast * sum / std::sqrt(squaredWeights), Zero<Float>(), One<Float>());
+      return std::clamp(Half<Float>() + Map::Contrast * sum / std::sqrt(squaredWeights), Zero<Float>(), One<Float>());
     }
 
   public:
     TEST_METHOD(oneOctaveMapsTheNoiseAroundTheMiddleGrey) {
-      const BandNoiseGenerator generator{-1000.0f, 1000.0f, 0.4f};
+      const BandNoiseGenerator generator{static_cast<Float>(-1000), static_cast<Float>(1000), static_cast<Float>(0.4)};
 
-      const auto sample = sampleAt<1>(generator, 0.3f);
+      const auto sample = sampleAt<1>(generator, static_cast<Float>(0.3));
 
-      Assert::AreEqual(0.5f + NoiseGeneratorMap<1>::Contrast * 0.4f, x(sample), 1e-5f, L"x", LINE_INFO());
-      Assert::AreEqual(x(sample), y(sample), 1e-6f, L"y", LINE_INFO());
-      Assert::AreEqual(x(sample), z(sample), 1e-6f, L"z", LINE_INFO());
-      Assert::AreEqual(1.0f, w(sample), 1e-6f, L"w", LINE_INFO());
+      Assert::AreEqual(
+          Half<Float>() + NoiseGeneratorMap<1>::Contrast * static_cast<Float>(0.4), x(sample), static_cast<Float>(1e-5),
+          L"x", LINE_INFO()
+      );
+      Assert::AreEqual(x(sample), y(sample), static_cast<Float>(1e-6), L"y", LINE_INFO());
+      Assert::AreEqual(x(sample), z(sample), static_cast<Float>(1e-6), L"z", LINE_INFO());
+      Assert::AreEqual(One<Float>(), w(sample), static_cast<Float>(1e-6), L"w", LINE_INFO());
     }
 
     TEST_METHOD(theGeneratorsDeviationSetsTheContrast) {
       // half the deviation: the same value reaches twice as far from the middle grey
-      const BandNoiseGenerator generator{-1000.0f, 1000.0f, 0.4f, 0.5f};
+      const BandNoiseGenerator generator{
+          static_cast<Float>(-1000), static_cast<Float>(1000), static_cast<Float>(0.4), Half<Float>()
+      };
 
-      const auto sample = sampleAt<1>(generator, 0.3f);
+      const auto sample = sampleAt<1>(generator, static_cast<Float>(0.3));
 
-      Assert::AreEqual(0.5f + NoiseGeneratorMap<1>::Contrast * 0.8f, x(sample), 1e-5f, L"twice as far", LINE_INFO());
+      Assert::AreEqual(
+          Half<Float>() + NoiseGeneratorMap<1>::Contrast * static_cast<Float>(0.8), x(sample), static_cast<Float>(1e-5),
+          L"twice as far", LINE_INFO()
+      );
     }
 
     TEST_METHOD(clampsToZeroOne) {
-      const BandNoiseGenerator bright{-1000.0f, 1000.0f, 10.0f};
-      const BandNoiseGenerator dark{-1000.0f, 1000.0f, -10.0f};
+      const BandNoiseGenerator bright{static_cast<Float>(-1000), static_cast<Float>(1000), static_cast<Float>(10)};
+      const BandNoiseGenerator dark{static_cast<Float>(-1000), static_cast<Float>(1000), static_cast<Float>(-10)};
 
-      Assert::AreEqual(1.0f, x(sampleAt<4>(bright, 0.3f)), 1e-6f, L"white", LINE_INFO());
-      Assert::AreEqual(0.0f, x(sampleAt<4>(dark, 0.3f)), 1e-6f, L"black", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(), x(sampleAt<4>(bright, static_cast<Float>(0.3))), static_cast<Float>(1e-6), L"white", LINE_INFO()
+      );
+      Assert::AreEqual(
+          Zero<Float>(), x(sampleAt<4>(dark, static_cast<Float>(0.3))), static_cast<Float>(1e-6), L"black", LINE_INFO()
+      );
     }
 
     TEST_METHOD(coarsestOctaveHasTheFullWeight) {
       // Only the base frequency (x = 0.3) lies in the band; octave 1 samples at 0.6
-      const BandNoiseGenerator generator{0.0f, 0.5f, 0.2f};
+      const BandNoiseGenerator generator{Zero<Float>(), Half<Float>(), static_cast<Float>(0.2)};
 
-      const auto sample = sampleAt<8>(generator, 0.3f);
+      const auto sample = sampleAt<8>(generator, static_cast<Float>(0.3));
 
-      Assert::AreEqual(mapped<8>(0.2f), x(sample), 1e-5f, L"weight 1", LINE_INFO());
+      Assert::AreEqual(
+          mapped<8>(static_cast<Float>(0.2)), x(sample), static_cast<Float>(1e-5), L"weight 1", LINE_INFO()
+      );
     }
 
     TEST_METHOD(finestOctaveHasTheSmallestWeight) {
       // Only octave 7 (x = 0.3 * 128 = 38.4) lies in the band; octave 6 samples at 19.2
-      const BandNoiseGenerator generator{30.0f, 50.0f, 0.2f};
+      const BandNoiseGenerator generator{static_cast<Float>(30), static_cast<Float>(50), static_cast<Float>(0.2)};
 
-      const auto sample = sampleAt<8>(generator, 0.3f);
+      const auto sample = sampleAt<8>(generator, static_cast<Float>(0.3));
 
       const auto gain = NoiseGeneratorMap<8>::Gain;
-      Assert::AreEqual(mapped<8>(0.2f * std::pow(gain, 7.0f)), x(sample), 1e-5f, L"weight Gain^7", LINE_INFO());
+      Assert::AreEqual(
+          mapped<8>(static_cast<Float>(0.2) * std::pow(gain, static_cast<Float>(7))), x(sample),
+          static_cast<Float>(1e-5), L"weight Gain^7", LINE_INFO()
+      );
     }
 
     TEST_METHOD(octaveWeightsFallByTheGain) {
       // Octaves 1 and 2 (x = 0.6 and 1.2) lie in the band
-      const BandNoiseGenerator generator{0.5f, 1.5f, 0.2f};
+      const BandNoiseGenerator generator{Half<Float>(), OneHalf<Float>(), static_cast<Float>(0.2)};
 
-      const auto sample = sampleAt<8>(generator, 0.3f);
+      const auto sample = sampleAt<8>(generator, static_cast<Float>(0.3));
 
       const auto gain = NoiseGeneratorMap<8>::Gain;
-      Assert::AreEqual(mapped<8>(0.2f * (gain + gain * gain)), x(sample), 1e-5f, L"weights Gain + Gain^2", LINE_INFO());
+      Assert::AreEqual(
+          mapped<8>(static_cast<Float>(0.2) * (gain + gain * gain)), x(sample), static_cast<Float>(1e-5),
+          L"weights Gain + Gain^2", LINE_INFO()
+      );
     }
 
     TEST_METHOD(theSumDividesByTheOctavesSummedDeviation) {
       // the same value in every octave, as fully correlated octaves: the octaves' summed deviation keeps a sum of
       // independent octaves at the contrast of one, so correlated ones reach further, by their weights' sum per root
-      const BandNoiseGenerator generator{-1000.0f, 1000.0f, 0.1f};
+      const BandNoiseGenerator generator{static_cast<Float>(-1000), static_cast<Float>(1000), static_cast<Float>(0.1)};
 
-      const auto one = x(sampleAt<1>(generator, 0.3f)) - 0.5f;
-      const auto eight = x(sampleAt<8>(generator, 0.3f)) - 0.5f;
+      const auto one = x(sampleAt<1>(generator, static_cast<Float>(0.3))) - Half<Float>();
+      const auto eight = x(sampleAt<8>(generator, static_cast<Float>(0.3))) - Half<Float>();
 
       auto sum = Zero<Float>(), squares = Zero<Float>(), weight = One<Float>();
       for (int i = 0; i < 8; ++i) {
@@ -142,7 +164,9 @@ namespace raytracer::test {
         squares += weight * weight;
         weight *= NoiseGeneratorMap<8>::Gain;
       }
-      Assert::AreEqual(one * sum / std::sqrt(squares), eight, 1e-5f, L"correlated octaves", LINE_INFO());
+      Assert::AreEqual(
+          one * sum / std::sqrt(squares), eight, static_cast<Float>(1e-5), L"correlated octaves", LINE_INFO()
+      );
     }
   };
 }

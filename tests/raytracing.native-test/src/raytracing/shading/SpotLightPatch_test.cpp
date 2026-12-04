@@ -1,5 +1,6 @@
 #include "raytracing_tests.h"
 
+#include <raytracing/common/float_array.h>
 #include <raytracing/shading/LightInfo.h>
 #include <raytracing/shading/SpotLightPatch.h>
 #include <raytracing/shading/sampling.h>
@@ -11,17 +12,17 @@ namespace raytracer::test {
   TEST_CLASS(SpotLightPatchTest) {
     // A spot 2 above the origin aimed down: the emitter (a disc of radius 0.2 or a rectangle of half sizes 0.2 and 0.15)
     // 0.5 behind the shutter (a disc of radius 0.3 or a rectangle of half sizes 0.3 and 0.25), rotated about the axis
-    static LightInfo spotLight(const SpotShape emitter, const SpotShape shutter, const Float length = 0.5f) {
+    static LightInfo spotLight(const SpotShape emitter, const SpotShape shutter, const Float length = Half<Float>()) {
       LightInfo light{};
-      light.position = Float4(0.0f, 2.0f, 0.0f, 1.0f);
+      light.position = Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>());
       SpotLightGeometry spot{};
-      const auto angle = 0.3f;
-      spot.tangentU = Float4(std::cos(angle), 0.0f, -std::sin(angle), 0.0f);
-      spot.tangentV = Float4(std::sin(angle), 0.0f, std::cos(angle), 0.0f);
+      const auto angle = static_cast<Float>(0.3);
+      spot.tangentU = Float4(std::cos(angle), Zero<Float>(), -std::sin(angle), Zero<Float>());
+      spot.tangentV = Float4(std::sin(angle), Zero<Float>(), std::cos(angle), Zero<Float>());
       spot.emitterShape = emitter;
-      spot.emitterHalfSize = Float4(0.2f, 0.15f, 0.0f, 0.0f);
+      spot.emitterHalfSize = Float4(static_cast<Float>(0.2), static_cast<Float>(0.15), Zero<Float>(), Zero<Float>());
       spot.shutterShape = shutter;
-      spot.shutterHalfSize = Float4(0.3f, 0.25f, 0.0f, 0.0f);
+      spot.shutterHalfSize = Float4(static_cast<Float>(0.3), static_cast<Float>(0.25), Zero<Float>(), Zero<Float>());
       spot.length = length;
       light.spot = spot;
       return light;
@@ -201,38 +202,43 @@ namespace raytracer::test {
   public:
     TEST_METHOD(onTheAxisTheWholeEmitterShows) {
       // the shutter seen from 2 below it covers the emitter: its projection is 1.25 times its size
-      const auto point = Float4(0.0f, 0.0f, 0.0f, 1.0f);
-      const auto up = Float4(0.0f, 1.0f, 0.0f, 0.0f);
+      const auto point = OneW<Float4>();
+      const auto up = OneY<Float4>();
       for (const auto emitter : Shapes) {
         for (const auto shutter : Shapes) {
           assertMatchesReference(emitter, shutter, point, up, L"the whole emitter");
           const auto light = spotLight(emitter, shutter);
           // in the shutter's plane, 2 / 2.5 times the emitter's size
-          Assert::AreEqual(0.64f * light.spot->emitterArea(), SpotLightPatch(light, point, up).area, 1e-4f,
-                           L"its image's area", LINE_INFO());
+          Assert::AreEqual(
+              static_cast<Float>(0.64) * light.spot->emitterArea(), SpotLightPatch(light, point, up).area,
+              static_cast<Float>(1e-4), L"its image's area", LINE_INFO()
+          );
         }
       }
     }
 
     TEST_METHOD(inThePenumbraPartOfTheEmitterShows) {
       // 1.5 off the axis, the projected shutter is shifted by 0.375: it covers a part of the emitter
-      const auto point = Float4(1.2f, 0.0f, 0.9f, 1.0f);
-      const auto up = Float4(0.0f, 1.0f, 0.0f, 0.0f);
+      const auto point = Float4(static_cast<Float>(1.2), Zero<Float>(), static_cast<Float>(0.9), One<Float>());
+      const auto up = OneY<Float4>();
       for (const auto emitter : Shapes) {
         for (const auto shutter : Shapes) {
           assertMatchesReference(emitter, shutter, point, up, L"a part of the emitter");
           const auto light = spotLight(emitter, shutter);
           const auto patch = SpotLightPatch(light, point, up);
-          const auto image = 0.64f * light.spot->emitterArea();
-          Assert::IsTrue(patch.area > 0.05f * image && patch.area < 0.95f * image, L"a part", LINE_INFO());
+          const auto image = static_cast<Float>(0.64) * light.spot->emitterArea();
+          Assert::IsTrue(
+              patch.area > static_cast<Float>(0.05) * image && patch.area < static_cast<Float>(0.95) * image, L"a part",
+              LINE_INFO()
+          );
         }
       }
     }
 
     TEST_METHOD(theHorizonCutsThePart) {
       // a normal nearly along x: the horizon passes through the emitter
-      const auto point = Float4(0.0f, 0.0f, 0.0f, 1.0f);
-      const auto tilted = normalize3(Float4(1.0f, 0.02f, 0.0f, 0.0f));
+      const auto point = OneW<Float4>();
+      const auto tilted = normalize3(Float4(One<Float>(), static_cast<Float>(0.02), Zero<Float>(), Zero<Float>()));
       for (const auto emitter : Shapes) {
         for (const auto shutter : Shapes) {
           assertMatchesReference(emitter, shutter, point, tilted, L"the part above the horizon");
@@ -243,12 +249,12 @@ namespace raytracer::test {
     TEST_METHOD(tinyEmittersLightAsTheirFarField) {
       // emitters from a hundredth to a millionth of their distance across, all seen through the shutter from a point
       // whose normal leans: their area times the cosines per squared distance, in double, without rounding noise
-      const auto point = Float4(0.3f, 0.0f, 0.1f, 1.0f);
-      const auto normal = normalize3(Float4(0.5f, 1.0f, 0.2f, 0.0f));
+      const auto point = Float4(static_cast<Float>(0.3), Zero<Float>(), static_cast<Float>(0.1), One<Float>());
+      const auto normal = normalize3(Float4(Half<Float>(), One<Float>(), static_cast<Float>(0.2), Zero<Float>()));
       for (const auto emitter : Shapes) {
-        for (const auto size : {0.02f, 1e-3f, 1e-4f, 1e-6f}) {
+        for (const auto size : floatArray({0.02, 1e-3, 1e-4, 1e-6})) {
           auto light = spotLight(emitter, Disc);
-          light.spot->emitterHalfSize = Float4(size, 0.7f * size, 0.0f, 0.0f);
+          light.spot->emitterHalfSize = Float4(size, static_cast<Float>(0.7) * size, Zero<Float>(), Zero<Float>());
           const auto patch = SpotLightPatch(light, point, normal);
           double toCenter[3], n[3], axis[3];
           components(light.position + light.spot->emitterOffset() - point, toCenter);
@@ -267,30 +273,33 @@ namespace raytracer::test {
     TEST_METHOD(farFieldAndContourIntegralMeet) {
       // just below and just above the size where the far field takes over (a hundredth of the distance): the
       // irradiance per area hardly differs
-      const auto point = Float4(0.3f, 0.0f, 0.1f, 1.0f);
-      const auto normal = normalize3(Float4(0.5f, 1.0f, 0.2f, 0.0f));
+      const auto point = Float4(static_cast<Float>(0.3), Zero<Float>(), static_cast<Float>(0.1), One<Float>());
+      const auto normal = normalize3(Float4(Half<Float>(), One<Float>(), static_cast<Float>(0.2), Zero<Float>()));
       const auto perArea = [&](const Float radius) {
         auto light = spotLight(Disc, Disc);
-        light.spot->emitterHalfSize = Float4(radius, radius, 0.0f, 0.0f);
+        light.spot->emitterHalfSize = Float4(radius, radius, Zero<Float>(), Zero<Float>());
         const auto patch = SpotLightPatch(light, point, normal);
         return static_cast<double>(patch.projectedSolidAngle) / static_cast<double>(patch.area);
       };
       // the emitter's image in the shutter's plane 2 / 2.5 times its size
-      const auto distance = static_cast<double>(length3(Float4(0.0f, 2.0f, 0.0f, 1.0f) - point)) / 0.8;
+      const auto distance =
+          static_cast<double>(length3(Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>()) - point)) / 0.8;
       const auto below = perArea(static_cast<Float>(0.0098 * distance));
       const auto above = perArea(static_cast<Float>(0.0102 * distance));
       Assert::AreEqual(below, above, 1e-3 * below, L"continuous", LINE_INFO());
     }
 
     TEST_METHOD(outsideTheFieldNothingShows) {
-      const auto up = Float4(0.0f, 1.0f, 0.0f, 0.0f);
+      const auto up = OneY<Float4>();
       for (const auto emitter : Shapes) {
         for (const auto shutter : Shapes) {
           const auto light = spotLight(emitter, shutter);
-          const auto outside = SpotLightPatch(light, Float4(3.5f, 0.0f, 0.0f, 1.0f), up);
+          const auto outside =
+              SpotLightPatch(light, Float4(static_cast<Float>(3.5), Zero<Float>(), Zero<Float>(), One<Float>()), up);
           Assert::AreEqual(ASizeT{0}, outside.vertexCount, L"no polygon", LINE_INFO());
-          Assert::AreEqual(0.0f, outside.projectedSolidAngle, 0.0f, L"no light", LINE_INFO());
-          const auto behind = SpotLightPatch(light, Float4(0.0f, 2.2f, 0.0f, 1.0f), -up);
+          Assert::AreEqual(Zero<Float>(), outside.projectedSolidAngle, Zero<Float>(), L"no light", LINE_INFO());
+          const auto behind =
+              SpotLightPatch(light, Float4(Zero<Float>(), static_cast<Float>(2.2), Zero<Float>(), One<Float>()), -up);
           Assert::AreEqual(ASizeT{0}, behind.vertexCount, L"behind the shutter", LINE_INFO());
         }
       }
@@ -300,21 +309,29 @@ namespace raytracer::test {
       // discs of radius 0.2 and 0.3 at the length 0.5: the beam angle's tangent 0.2, the field angle's 1.0
       const auto light = spotLight(Disc, Disc);
       const auto distant = [&light](const Float slope) {
-        const auto distance = 1000.0f;
-        const auto point = Float4(slope * distance, 2.0f - distance, 0.0f, 1.0f);
+        const auto distance = static_cast<Float>(1000);
+        const auto point = Float4(slope * distance, Two<Float>() - distance, Zero<Float>(), One<Float>());
         return SpotLightPatch(light, point, normalize3(light.position - point));
       };
       // the emitter's image in the shutter's plane, 1000 / 1000.5 times its size
-      const auto emitterArea = light.spot->emitterArea() * sqr(1000.0f / 1000.5f);
-      Assert::AreEqual(emitterArea, distant(0.18f).area, 1e-3f * emitterArea, L"inside the beam", LINE_INFO());
-      const auto edge = distant(0.6f).area;
-      Assert::IsTrue(edge > 0.1f * emitterArea && edge < 0.9f * emitterArea, L"in the soft edge", LINE_INFO());
-      Assert::AreEqual(0.0f, distant(1.02f).area, 0.0f, L"beyond the field", LINE_INFO());
+      const auto emitterArea = light.spot->emitterArea() * sqr(static_cast<Float>(1000.0 / 1000.5));
+      Assert::AreEqual(
+          emitterArea, distant(static_cast<Float>(0.18)).area, static_cast<Float>(1e-3) * emitterArea,
+          L"inside the beam", LINE_INFO()
+      );
+      const auto edge = distant(static_cast<Float>(0.6)).area;
+      Assert::IsTrue(
+          edge > static_cast<Float>(0.1) * emitterArea && edge < static_cast<Float>(0.9) * emitterArea,
+          L"in the soft edge", LINE_INFO()
+      );
+      Assert::AreEqual(
+          Zero<Float>(), distant(static_cast<Float>(1.02)).area, Zero<Float>(), L"beyond the field", LINE_INFO()
+      );
     }
 
     TEST_METHOD(samplesLieOnThePartAndSpreadEvenlyOverIt) {
-      const auto point = Float4(1.2f, 0.0f, 0.9f, 1.0f);
-      const auto up = Float4(0.0f, 1.0f, 0.0f, 0.0f);
+      const auto point = Float4(static_cast<Float>(1.2), Zero<Float>(), static_cast<Float>(0.9), One<Float>());
+      const auto up = OneY<Float4>();
       for (const auto emitter : Shapes) {
         for (const auto shutter : Shapes) {
           const auto light = spotLight(emitter, shutter);
@@ -329,16 +346,25 @@ namespace raytracer::test {
             store(patch.samplePoints(xiX, xiY), toPoints);
             for (const auto &toPoint : toPoints) {
               const auto onShutter = point + convert<Float4>(toPoint) - light.position;
-              Assert::AreEqual(0.0f, dot3(onShutter, spot.axis), 1e-5f, L"in the shutter's plane", LINE_INFO());
+              Assert::AreEqual(
+                  Zero<Float>(), dot3(onShutter, spot.axis), static_cast<Float>(1e-5), L"in the shutter's plane",
+                  LINE_INFO()
+              );
               // discs as polygons of the disc's area reach a little beyond the circle
-              Assert::IsTrue(spot.withinShutter(spot.frameCoordinates(onShutter), 0.01f * x(spot.shutterHalfSize)),
-                             L"in the shutter", LINE_INFO());
+              Assert::IsTrue(
+                  spot.withinShutter(
+                      spot.frameCoordinates(onShutter), static_cast<Float>(0.01) * x(spot.shutterHalfSize)
+                  ),
+                  L"in the shutter", LINE_INFO()
+              );
               // on through it to the emitter's plane, 0.5 behind it: 1.25 times as far from the point
-              const auto onEmitter = point + convert<Float4>(toPoint) * 1.25f - light.position - spot.emitterOffset();
+              const auto onEmitter =
+                  point + convert<Float4>(toPoint) * static_cast<Float>(1.25) - light.position - spot.emitterOffset();
               const auto u = dot3(onEmitter, spot.tangentU);
               const auto v = dot3(onEmitter, spot.tangentV);
-              const auto halfU = 1.01f * x(spot.emitterHalfSize);
-              const auto halfV = 1.01f * (emitter == Disc ? x(spot.emitterHalfSize) : y(spot.emitterHalfSize));
+              const auto halfU = static_cast<Float>(1.01) * x(spot.emitterHalfSize);
+              const auto halfV =
+                  static_cast<Float>(1.01) * (emitter == Disc ? x(spot.emitterHalfSize) : y(spot.emitterHalfSize));
               Assert::IsTrue(emitter == Disc ? u * u + v * v <= halfU * halfU
                                              : std::abs(u) <= halfU && std::abs(v) <= halfV,
                              L"seeing the emitter", LINE_INFO());
@@ -346,98 +372,128 @@ namespace raytracer::test {
             }
           }
           mean = mean / static_cast<Float>(Blocks * Float3x8::SIZE_SOA);
-          Assert::AreEqual(0.0f, length3(mean - patch.centroid), 2e-3f, L"centered on the centroid", LINE_INFO());
+          Assert::AreEqual(
+              Zero<Float>(), length3(mean - patch.centroid), static_cast<Float>(2e-3), L"centered on the centroid",
+              LINE_INFO()
+          );
         }
       }
     }
 
     TEST_METHOD(shadowRaysEndAtTheShutter) {
       const auto light = spotLight(Disc, Disc);
-      const auto point = Float4(0.3f, 0.0f, 0.1f, 1.0f);
-      const auto patch = SpotLightPatch(light, point, Float4(0.0f, 1.0f, 0.0f, 0.0f));
+      const auto point = Float4(static_cast<Float>(0.3), Zero<Float>(), static_cast<Float>(0.1), One<Float>());
+      const auto patch = SpotLightPatch(light, point, OneY<Float4>());
       Float3 directions[Float3x8::SIZE_SOA];
       for (ASizeT lane = 0; lane < Float3x8::SIZE_SOA; ++lane) {
-        directions[lane] = convert<Float3>(normalize3(Float4(0.05f * static_cast<Float>(lane), 1.0f, 0.0f, 0.0f)));
+        directions[lane] = convert<Float3>(normalize3(
+            Float4(static_cast<Float>(0.05) * static_cast<Float>(lane), One<Float>(), Zero<Float>(), Zero<Float>())
+        ));
       }
       alignas(YMM_ALIGNMENT) Float distances[Float3x8::SIZE_SOA];
       store(patch.shutterDistances(Float3x8(directions)), distances);
       for (ASizeT lane = 0; lane < Float3x8::SIZE_SOA; ++lane) {
         const auto end = point + convert<Float4>(directions[lane]) * distances[lane];
-        Assert::AreEqual(2.0f, y(end), 1e-5f, L"in the shutter's plane", LINE_INFO());
+        Assert::AreEqual(Two<Float>(), y(end), static_cast<Float>(1e-5), L"in the shutter's plane", LINE_INFO());
       }
     }
 
     TEST_METHOD(representativePointLiesOnThePart) {
       const auto light = spotLight(Rectangle, Rectangle);
-      const auto point = Float4(0.0f, 0.0f, 0.0f, 1.0f);
-      const auto patch = SpotLightPatch(light, point, Float4(0.0f, 1.0f, 0.0f, 0.0f));
+      const auto point = OneW<Float4>();
+      const auto patch = SpotLightPatch(light, point, OneY<Float4>());
       // straight up: the shutter's center; far to the side: the edge of the emitter's image, 0.8 times its size
-      const auto center = patch.representativePoint(Float4(0.0f, 1.0f, 0.0f, 0.0f));
-      Assert::AreEqual(0.0f, length3(center - Float4(0.0f, 2.0f, 0.0f, 0.0f)), 1e-5f, L"the center", LINE_INFO());
-      const auto edge = patch.representativePoint(normalize3(Float4(1.0f, 0.2f, 0.0f, 0.0f)));
-      const auto onShutter = edge - Float4(0.0f, 2.0f, 0.0f, 0.0f);
-      const auto reach = std::max(std::abs(dot3(onShutter, light.spot->tangentU)) / 0.16f,
-                                  std::abs(dot3(onShutter, light.spot->tangentV)) / 0.12f);
-      Assert::AreEqual(1.0f, reach, 1e-4f, L"on the edge", LINE_INFO());
+      const auto center = patch.representativePoint(OneY<Float4>());
+      Assert::AreEqual(
+          Zero<Float>(), length3(center - Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), Zero<Float>())),
+          static_cast<Float>(1e-5), L"the center", LINE_INFO()
+      );
+      const auto edge = patch.representativePoint(
+          normalize3(Float4(One<Float>(), static_cast<Float>(0.2), Zero<Float>(), Zero<Float>()))
+      );
+      const auto onShutter = edge - Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), Zero<Float>());
+      const auto reach = std::max(std::abs(dot3(onShutter, light.spot->tangentU)) / static_cast<Float>(0.16),
+                                  std::abs(dot3(onShutter, light.spot->tangentV)) / static_cast<Float>(0.12));
+      Assert::AreEqual(One<Float>(), reach, static_cast<Float>(1e-4), L"on the edge", LINE_INFO());
     }
 
     TEST_METHOD(containsThePointsOfThePart) {
       // from 2 below the shutter all of the rectangle emitter shows, its image 0.8 times its size: its points along the
       // tangents, 8 edges at a time also for a disc's 32 (rounding in or out of the circle by the polygon)
-      const auto point = Float4(0.0f, 0.0f, 0.0f, 1.0f);
-      const auto rectangle = SpotLightPatch(spotLight(Rectangle, Rectangle), point, Float4(0.0f, 1.0f, 0.0f, 0.0f));
-      Assert::IsTrue(rectangle.contains(0.15f, 0.11f), L"inside, near a corner", LINE_INFO());
-      Assert::IsFalse(rectangle.contains(0.17f, 0.0f), L"beyond u", LINE_INFO());
-      Assert::IsFalse(rectangle.contains(0.0f, -0.13f), L"beyond v", LINE_INFO());
-      const auto disc = SpotLightPatch(spotLight(Disc, Disc), point, Float4(0.0f, 1.0f, 0.0f, 0.0f));
+      const auto point = OneW<Float4>();
+      const auto rectangle = SpotLightPatch(spotLight(Rectangle, Rectangle), point, OneY<Float4>());
+      Assert::IsTrue(
+          rectangle.contains(static_cast<Float>(0.15), static_cast<Float>(0.11)), L"inside, near a corner", LINE_INFO()
+      );
+      Assert::IsFalse(rectangle.contains(static_cast<Float>(0.17), Zero<Float>()), L"beyond u", LINE_INFO());
+      Assert::IsFalse(rectangle.contains(Zero<Float>(), static_cast<Float>(-0.13)), L"beyond v", LINE_INFO());
+      const auto disc = SpotLightPatch(spotLight(Disc, Disc), point, OneY<Float4>());
       Assert::AreEqual(ASizeT{SpotLightPatch::DiscEdges}, disc.vertexCount, L"the whole disc", LINE_INFO());
-      Assert::IsTrue(disc.contains(0.0f, 0.15f), L"inside the disc", LINE_INFO());
-      Assert::IsFalse(disc.contains(0.12f, 0.12f), L"outside it", LINE_INFO());
+      Assert::IsTrue(disc.contains(Zero<Float>(), static_cast<Float>(0.15)), L"inside the disc", LINE_INFO());
+      Assert::IsFalse(disc.contains(static_cast<Float>(0.12), static_cast<Float>(0.12)), L"outside it", LINE_INFO());
     }
 
     TEST_METHOD(throughALensTheEmitterShowsAsFromThePointsImage) {
       // a lens focusing the emitter 1.5 in front of the shutter: points out of focus before and beyond it, in focus,
       // on and off the axis, also where the horizon cuts
-      const auto up = Float4(0.0f, 1.0f, 0.0f, 0.0f);
+      const auto up = OneY<Float4>();
       for (const auto emitter : Shapes) {
         for (const auto shutter : Shapes) {
           auto light = spotLight(emitter, shutter);
-          light.spot->lensPower = 1.0f / 0.5f + 1.0f / 1.5f;
-          for (const auto &point : {Float4(0.1f, 1.2f, 0.05f, 1.0f), Float4(0.2f, 0.5f, -0.1f, 1.0f),
-                                    Float4(0.35f, -1.0f, 0.2f, 1.0f), Float4(0.0f, -6.0f, 0.0f, 1.0f)}) {
+          light.spot->lensPower = static_cast<Float>(1.0 / 0.5 + 1.0 / 1.5);
+          for (const auto &point :
+               {Float4(static_cast<Float>(0.1), static_cast<Float>(1.2), static_cast<Float>(0.05), One<Float>()),
+                Float4(static_cast<Float>(0.2), Half<Float>(), static_cast<Float>(-0.1), One<Float>()),
+                Float4(static_cast<Float>(0.35), NegativeOne<Float>(), static_cast<Float>(0.2), One<Float>()),
+                Float4(Zero<Float>(), static_cast<Float>(-6), Zero<Float>(), One<Float>())}) {
             assertMatchesOpening(light, point, up, L"through the lens");
           }
-          assertMatchesOpening(light, Float4(0.25f, 0.0f, 0.1f, 1.0f), normalize3(Float4(1.0f, 0.3f, 0.0f, 0.0f)),
-                               L"the horizon cutting");
+          assertMatchesOpening(
+              light, Float4(static_cast<Float>(0.25), Zero<Float>(), static_cast<Float>(0.1), One<Float>()),
+              normalize3(Float4(One<Float>(), static_cast<Float>(0.3), Zero<Float>(), Zero<Float>())),
+              L"the horizon cutting"
+          );
         }
       }
     }
 
     TEST_METHOD(inFocusThePointSeesOnePointOfTheEmitterThroughTheWholeLens) {
       auto light = spotLight(Disc, Rectangle);
-      light.spot->lensPower = 1.0f / 0.5f + 1.0f / 1.5f;
-      const auto up = Float4(0.0f, 1.0f, 0.0f, 0.0f);
+      light.spot->lensPower = static_cast<Float>(1.0 / 0.5 + 1.0 / 1.5);
+      const auto up = OneY<Float4>();
       // 1.5 below the shutter, the image of the emitter's disc of radius 0.2 has the radius 0.6 there
-      const auto inside = SpotLightPatch(light, Float4(0.55f, 0.5f, 0.0f, 1.0f), up);
-      Assert::AreEqual(light.spot->shutterArea(), inside.area, 1e-3f * inside.area, L"the whole lens", LINE_INFO());
-      const auto outside = SpotLightPatch(light, Float4(0.65f, 0.5f, 0.0f, 1.0f), up);
+      const auto inside =
+          SpotLightPatch(light, Float4(static_cast<Float>(0.55), Half<Float>(), Zero<Float>(), One<Float>()), up);
+      Assert::AreEqual(
+          light.spot->shutterArea(), inside.area, static_cast<Float>(1e-3) * inside.area, L"the whole lens", LINE_INFO()
+      );
+      const auto outside =
+          SpotLightPatch(light, Float4(static_cast<Float>(0.65), Half<Float>(), Zero<Float>(), One<Float>()), up);
       Assert::AreEqual(ASizeT{0}, outside.vertexCount, L"nothing beyond the sharp edge", LINE_INFO());
     }
 
     TEST_METHOD(aTiltedShutterShowsTheEmitterThroughItsTurnedOutline) {
-      const auto up = Float4(0.0f, 1.0f, 0.0f, 0.0f);
+      const auto up = OneY<Float4>();
       for (const auto emitter : Shapes) {
         for (const auto shutter : Shapes) {
           auto light = spotLight(emitter, shutter);
           // 20 degrees about u, -10 about v
-          light.spot->shutterTilt = Float4(std::cos(0.35f), std::sin(0.35f), std::cos(-0.17f), std::sin(-0.17f));
-          for (const auto &point : {Float4(0.0f, 0.0f, 0.0f, 1.0f), Float4(1.2f, 0.0f, 0.9f, 1.0f),
-                                    Float4(-0.4f, 1.0f, 0.3f, 1.0f)}) {
+          light.spot->shutterTilt = Float4(
+              std::cos(static_cast<Float>(0.35)), std::sin(static_cast<Float>(0.35)),
+              std::cos(static_cast<Float>(-0.17)), std::sin(static_cast<Float>(-0.17))
+          );
+          for (const auto &point :
+               {OneW<Float4>(), Float4(static_cast<Float>(1.2), Zero<Float>(), static_cast<Float>(0.9), One<Float>()),
+                Float4(static_cast<Float>(-0.4), One<Float>(), static_cast<Float>(0.3), One<Float>())}) {
             assertMatchesOpening(light, point, up, L"through the tilted shutter");
           }
-          const auto patch = SpotLightPatch(light, Float4(0.2f, 0.0f, 0.1f, 1.0f), up);
-          Assert::AreEqual(0.0f, length3(patch.normal - light.spot->shutterNormal()), 1e-6f, L"in its plane",
-                           LINE_INFO());
+          const auto patch = SpotLightPatch(
+              light, Float4(static_cast<Float>(0.2), Zero<Float>(), static_cast<Float>(0.1), One<Float>()), up
+          );
+          Assert::AreEqual(
+              Zero<Float>(), length3(patch.normal - light.spot->shutterNormal()), static_cast<Float>(1e-6),
+              L"in its plane", LINE_INFO()
+          );
         }
       }
     }
@@ -445,39 +501,53 @@ namespace raytracer::test {
     TEST_METHOD(aTiltedLensShowsTheEmitterInItsTurnedPlaneOfFocus) {
       // the lens tilted with the shutter, about in focus at some of the points (the shutter clipped by the emitter's
       // edges), before and beyond the focus at others (the emitter's projected image), also where the horizon cuts
-      const auto up = Float4(0.0f, 1.0f, 0.0f, 0.0f);
+      const auto up = OneY<Float4>();
       for (const auto emitter : Shapes) {
         for (const auto shutter : Shapes) {
           auto light = spotLight(emitter, shutter);
-          light.spot->shutterTilt = Float4(std::cos(0.35f), std::sin(0.35f), std::cos(-0.17f), std::sin(-0.17f));
+          light.spot->shutterTilt = Float4(
+              std::cos(static_cast<Float>(0.35)), std::sin(static_cast<Float>(0.35)),
+              std::cos(static_cast<Float>(-0.17)), std::sin(static_cast<Float>(-0.17))
+          );
           light.spot->lensPower =
-              (1.0f / 0.5f + 1.0f / 1.5f) / dot3(light.spot->shutterNormal(), light.spot->axis);
+              static_cast<Float>(1.0 / 0.5 + 1.0 / 1.5) / dot3(light.spot->shutterNormal(), light.spot->axis);
           for (const auto &point :
-               {Float4(0.1f, 1.2f, 0.05f, 1.0f), Float4(0.2f, 0.5f, -0.1f, 1.0f), Float4(0.0f, 0.5f, 0.0f, 1.0f),
-                Float4(-0.2f, 0.4f, 0.2f, 1.0f), Float4(0.35f, -1.0f, 0.2f, 1.0f), Float4(0.0f, -6.0f, 0.0f, 1.0f)}) {
+               {Float4(static_cast<Float>(0.1), static_cast<Float>(1.2), static_cast<Float>(0.05), One<Float>()),
+                Float4(static_cast<Float>(0.2), Half<Float>(), static_cast<Float>(-0.1), One<Float>()),
+                Float4(Zero<Float>(), Half<Float>(), Zero<Float>(), One<Float>()),
+                Float4(static_cast<Float>(-0.2), static_cast<Float>(0.4), static_cast<Float>(0.2), One<Float>()),
+                Float4(static_cast<Float>(0.35), NegativeOne<Float>(), static_cast<Float>(0.2), One<Float>()),
+                Float4(Zero<Float>(), static_cast<Float>(-6), Zero<Float>(), One<Float>())}) {
             assertMatchesOpening(light, point, up, L"through the tilted lens");
           }
-          assertMatchesOpening(light, Float4(0.25f, 0.0f, 0.1f, 1.0f), normalize3(Float4(1.0f, 0.3f, 0.0f, 0.0f)),
-                               L"the horizon cutting");
+          assertMatchesOpening(
+              light, Float4(static_cast<Float>(0.25), Zero<Float>(), static_cast<Float>(0.1), One<Float>()),
+              normalize3(Float4(One<Float>(), static_cast<Float>(0.3), Zero<Float>(), Zero<Float>())),
+              L"the horizon cutting"
+          );
         }
       }
     }
 
     TEST_METHOD(barnDoorsClipTheBeamByTheirOpening) {
-      const auto up = Float4(0.0f, 1.0f, 0.0f, 0.0f);
+      const auto up = OneY<Float4>();
       for (const auto emitter : Shapes) {
         for (const auto shutter : Shapes) {
           auto light = spotLight(emitter, shutter);
-          light.spot->barnDoorHalfSize = Float4(0.25f, 0.1f, 0.0f, 0.0f);
-          light.spot->barnDoorDistance = 0.4f;
-          for (const auto &point : {Float4(0.0f, 0.0f, 0.0f, 1.0f), Float4(0.3f, 0.0f, 0.1f, 1.0f),
-                                    Float4(-0.2f, 1.0f, 0.1f, 1.0f)}) {
+          light.spot->barnDoorHalfSize =
+              Float4(static_cast<Float>(0.25), static_cast<Float>(0.1), Zero<Float>(), Zero<Float>());
+          light.spot->barnDoorDistance = static_cast<Float>(0.4);
+          for (const auto &point :
+               {OneW<Float4>(), Float4(static_cast<Float>(0.3), Zero<Float>(), static_cast<Float>(0.1), One<Float>()),
+                Float4(static_cast<Float>(-0.2), One<Float>(), static_cast<Float>(0.1), One<Float>())}) {
             assertMatchesOpening(light, point, up, L"through the barn doors");
           }
           // between the flaps (0.2 below the shutter, within their reach) and beside them
-          const auto between = SpotLightPatch(light, Float4(0.0f, 1.8f, 0.0f, 1.0f), up);
+          const auto between =
+              SpotLightPatch(light, Float4(Zero<Float>(), static_cast<Float>(1.8), Zero<Float>(), One<Float>()), up);
           Assert::IsTrue(between.vertexCount > ASizeT{0}, L"between the flaps", LINE_INFO());
-          const auto beside = SpotLightPatch(light, Float4(0.0f, 1.8f, 0.5f, 1.0f), up);
+          const auto beside =
+              SpotLightPatch(light, Float4(Zero<Float>(), static_cast<Float>(1.8), Half<Float>(), One<Float>()), up);
           Assert::AreEqual(ASizeT{0}, beside.vertexCount, L"beside them", LINE_INFO());
         }
       }

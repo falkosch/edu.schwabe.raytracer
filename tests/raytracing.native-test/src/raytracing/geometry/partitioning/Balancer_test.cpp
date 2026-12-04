@@ -32,9 +32,9 @@ namespace raytracer::test {
 
     static BoxStorage manyBoxesAlongX(int count) {
       BoxStorage storage;
-      const Float4 size{0.4f, 0.4f, 0.4f, 0.0f};
+      const Float4 size{zeroW(Float4(static_cast<Float>(0.4)))};
       for (int i = 0; i < count; ++i) {
-        const auto center = Float4{static_cast<Float>(i) * 1.0f, 0.0f, 0.0f, 0.0f};
+        const auto center = Float4{static_cast<Float>(i) * One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>()};
         storage.add(center - size, center + size);
       }
       return storage;
@@ -57,11 +57,12 @@ namespace raytracer::test {
     static BoxStorage randomBoxes(const int count, const unsigned seed) {
       std::mt19937 random{seed};
       std::uniform_real_distribution<float> unit{0.f, 1.f};
+      const auto next = [&] { return static_cast<Float>(unit(random)); };
       BoxStorage storage;
       for (int i = 0; i < count; ++i) {
-        const auto cx = unit(random), cy = unit(random), cz = unit(random), size = 0.05f * unit(random);
-        const auto center = Float4{cx, cy, cz, 0.0f};
-        const auto halfSize = Float4{size, size, size, 0.0f};
+        const auto cx = next(), cy = next(), cz = next(), size = static_cast<Float>(0.05) * next();
+        const auto center = Float4{cx, cy, cz, Zero<Float>()};
+        const auto halfSize = Float4{size, size, size, Zero<Float>()};
         storage.add(center - halfSize, center + halfSize);
       }
       return storage;
@@ -137,7 +138,7 @@ namespace raytracer::test {
     TEST_METHOD(buildSinglePrimitiveProducesLeaf) {
       const auto balancer = MedianKDTreeBalancer{};
       BoxStorage storage;
-      storage.add(Float4{-1.0f, -1.0f, -1.0f, 0.0f}, Float4{1.0f, 1.0f, 1.0f, 0.0f});
+      storage.add(zeroW(NegativeOne<Float4>()), zeroW(One<Float4>()));
 
       auto root = balancer.build(storage.nodes);
       Assert::IsNotNull(root.get(), L"single-primitive tree should exist", LINE_INFO());
@@ -149,8 +150,14 @@ namespace raytracer::test {
       // 2 primitives is below the default maxNodesSize of 16, so the tree stops at the root leaf.
       const auto balancer = MedianKDTreeBalancer{};
       BoxStorage storage;
-      storage.add(Float4{-2.0f, -1.0f, -1.0f, 0.0f}, Float4{-1.0f, 1.0f, 1.0f, 0.0f});
-      storage.add(Float4{1.0f, -1.0f, -1.0f, 0.0f}, Float4{2.0f, 1.0f, 1.0f, 0.0f});
+      storage.add(
+          Float4{NegativeTwo<Float>(), NegativeOne<Float>(), NegativeOne<Float>(), Zero<Float>()},
+          Float4{NegativeOne<Float>(), One<Float>(), One<Float>(), Zero<Float>()}
+      );
+      storage.add(
+          Float4{One<Float>(), NegativeOne<Float>(), NegativeOne<Float>(), Zero<Float>()},
+          Float4{Two<Float>(), One<Float>(), One<Float>(), Zero<Float>()}
+      );
 
       auto root = balancer.build(storage.nodes);
       Assert::IsNotNull(root.get(), L"tree should exist", LINE_INFO());
@@ -174,8 +181,12 @@ namespace raytracer::test {
       auto storage = manyBoxesAlongX(64);
 
       auto root = balancer.build(storage.nodes);
-      Assert::AreEqual(-0.4f, x(root->rootBounding.minimum), 0.001f, L"root min x", LINE_INFO());
-      Assert::AreEqual(63.4f, x(root->rootBounding.maximum), 0.001f, L"root max x", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(-0.4), x(root->rootBounding.minimum), static_cast<Float>(0.001), L"root min x", LINE_INFO()
+      );
+      Assert::AreEqual(
+          static_cast<Float>(63.4), x(root->rootBounding.maximum), static_cast<Float>(0.001), L"root max x", LINE_INFO()
+      );
     }
 
     TEST_METHOD(splitMaintainsAllInputsViaLeaves) {
@@ -210,7 +221,7 @@ namespace raytracer::test {
       // 20 coincident boxes — splitting cannot separate them. The balancer should still build a
       // valid tree without infinite recursion.
       for (int i = 0; i < 20; ++i) {
-        storage.add(Float4{-0.5f, -0.5f, -0.5f, 0.0f}, Float4{0.5f, 0.5f, 0.5f, 0.0f});
+        storage.add(zeroW(Float4(-Half<Float>())), zeroW(Half<Float4>()));
       }
 
       auto root = balancer.build(storage.nodes);
@@ -250,7 +261,7 @@ namespace raytracer::test {
       const auto &children = root->childBoundings[root->rootLink];
       const auto leftMaxX = x(children.boundingA.maximum);
       const auto rightMinX = x(children.boundingB.minimum);
-      Assert::IsTrue(leftMaxX <= rightMinX + 0.001f,
+      Assert::IsTrue(leftMaxX <= rightMinX + static_cast<Float>(0.001),
                      L"split should be along x with non-overlapping halves", LINE_INFO());
     }
 
@@ -268,30 +279,48 @@ namespace raytracer::test {
 
     TEST_METHOD(splittingPlaneOnSimpleBoundingProducesValidHalves) {
       // Direct test of KDTreeBounding::split — independent of balancer choice.
-      const AxisAlignedBoundingBox parent{Float4{-1.0f, -1.0f, -1.0f, 0.0f}, Float4{1.0f, 1.0f, 1.0f, 0.0f}};
-      const KDTreePlane splitter{0.5f, 0u};
+      const AxisAlignedBoundingBox parent{zeroW(NegativeOne<Float4>()), zeroW(One<Float4>())};
+      const KDTreePlane splitter{Half<Float>(), 0u};
 
       AxisAlignedBoundingBox leftBounding, rightBounding;
       KDTreeBounding::split(splitter, parent, leftBounding, rightBounding);
 
-      Assert::AreEqual(-1.0f, x(leftBounding.minimum), 0.001f, L"left min x = parent min x", LINE_INFO());
-      Assert::AreEqual(0.0f, x(leftBounding.maximum), 0.001f, L"left max x at midpoint", LINE_INFO());
-      Assert::AreEqual(0.0f, x(rightBounding.minimum), 0.001f, L"right min x at midpoint", LINE_INFO());
-      Assert::AreEqual(1.0f, x(rightBounding.maximum), 0.001f, L"right max x = parent max x", LINE_INFO());
-      Assert::AreEqual(-1.0f, y(leftBounding.minimum), 0.001f, L"left min y preserved", LINE_INFO());
-      Assert::AreEqual(1.0f, z(rightBounding.maximum), 0.001f, L"right max z preserved", LINE_INFO());
+      Assert::AreEqual(
+          NegativeOne<Float>(), x(leftBounding.minimum), static_cast<Float>(0.001), L"left min x = parent min x",
+          LINE_INFO()
+      );
+      Assert::AreEqual(
+          Zero<Float>(), x(leftBounding.maximum), static_cast<Float>(0.001), L"left max x at midpoint", LINE_INFO()
+      );
+      Assert::AreEqual(
+          Zero<Float>(), x(rightBounding.minimum), static_cast<Float>(0.001), L"right min x at midpoint", LINE_INFO()
+      );
+      Assert::AreEqual(
+          One<Float>(), x(rightBounding.maximum), static_cast<Float>(0.001), L"right max x = parent max x", LINE_INFO()
+      );
+      Assert::AreEqual(
+          NegativeOne<Float>(), y(leftBounding.minimum), static_cast<Float>(0.001), L"left min y preserved", LINE_INFO()
+      );
+      Assert::AreEqual(
+          One<Float>(), z(rightBounding.maximum), static_cast<Float>(0.001), L"right max z preserved", LINE_INFO()
+      );
     }
 
     TEST_METHOD(splittingPlaneAtZeroIsLeftCollapsed) {
       // t=0 means split at min; left bounding collapses on the split axis.
-      const AxisAlignedBoundingBox parent{Float4{-1.0f, -1.0f, -1.0f, 0.0f}, Float4{1.0f, 1.0f, 1.0f, 0.0f}};
-      const KDTreePlane splitter{0.0f, 0u};
+      const AxisAlignedBoundingBox parent{zeroW(NegativeOne<Float4>()), zeroW(One<Float4>())};
+      const KDTreePlane splitter{Zero<Float>(), 0u};
 
       AxisAlignedBoundingBox leftBounding, rightBounding;
       KDTreeBounding::split(splitter, parent, leftBounding, rightBounding);
 
-      Assert::AreEqual(-1.0f, x(leftBounding.maximum), 0.001f, L"left collapses at min", LINE_INFO());
-      Assert::AreEqual(-1.0f, x(rightBounding.minimum), 0.001f, L"right starts at min", LINE_INFO());
+      Assert::AreEqual(
+          NegativeOne<Float>(), x(leftBounding.maximum), static_cast<Float>(0.001), L"left collapses at min",
+          LINE_INFO()
+      );
+      Assert::AreEqual(
+          NegativeOne<Float>(), x(rightBounding.minimum), static_cast<Float>(0.001), L"right starts at min", LINE_INFO()
+      );
     }
 
     TEST_METHOD(findMinimumBoundingOfGeometryComputesUnion) {
@@ -299,16 +328,23 @@ namespace raytracer::test {
       const auto bounding = KDTreeBounding::findMinimumBoundingOfGeometry(storage.nodes);
       // Each box has half-extent 0.4 around its center; the leftmost is centered at 0.0, so its min
       // x is -0.4. The rightmost is centered at 19.0, so its max x is 19.4.
-      Assert::AreEqual(-0.4f, x(bounding.minimum), 0.001f, L"union min x", LINE_INFO());
-      Assert::AreEqual(19.4f, x(bounding.maximum), 0.001f, L"union max x", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(-0.4), x(bounding.minimum), static_cast<Float>(0.001), L"union min x", LINE_INFO()
+      );
+      Assert::AreEqual(
+          static_cast<Float>(19.4), x(bounding.maximum), static_cast<Float>(0.001), L"union max x", LINE_INFO()
+      );
     }
 
     TEST_METHOD(findMinimumBoundingOfGeometrySinglePrimitive) {
       BoxStorage storage;
-      storage.add(Float4{-2.0f, -3.0f, -4.0f, 0.0f}, Float4{2.0f, 3.0f, 4.0f, 0.0f});
+      storage.add(
+          Float4{NegativeTwo<Float>(), static_cast<Float>(-3), static_cast<Float>(-4), Zero<Float>()},
+          Float4{Two<Float>(), static_cast<Float>(3), static_cast<Float>(4), Zero<Float>()}
+      );
       const auto bounding = KDTreeBounding::findMinimumBoundingOfGeometry(storage.nodes);
-      Assert::AreEqual(-2.0f, x(bounding.minimum), 0.001f, L"min x", LINE_INFO());
-      Assert::AreEqual(4.0f, z(bounding.maximum), 0.001f, L"max z", LINE_INFO());
+      Assert::AreEqual(NegativeTwo<Float>(), x(bounding.minimum), static_cast<Float>(0.001), L"min x", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(4), z(bounding.maximum), static_cast<Float>(0.001), L"max z", LINE_INFO());
     }
 
     TEST_METHOD(largeListProducesDeepTree) {
@@ -324,7 +360,7 @@ namespace raytracer::test {
     TEST_METHOD(maxAxisBalancerWithSinglePrimitive) {
       const auto balancer = MaxAxisKDTreeBalancer{};
       BoxStorage storage;
-      storage.add(Float4{-1.0f, -1.0f, -1.0f, 0.0f}, Float4{1.0f, 1.0f, 1.0f, 0.0f});
+      storage.add(zeroW(NegativeOne<Float4>()), zeroW(One<Float4>()));
 
       auto root = balancer.build(storage.nodes);
       Assert::IsNotNull(root.get(), L"single primitive tree should exist", LINE_INFO());
@@ -365,8 +401,9 @@ namespace raytracer::test {
       // boxes without a volume in a plane across an axis, as a flat mesh's facets
       BoxStorage storage;
       for (int i = 0; i < 400; ++i) {
-        const auto corner = Float4{static_cast<Float>(i % 20), 0.0f, static_cast<Float>(i / 20), 0.0f};
-        storage.add(corner, corner + Float4{1.0f, 0.0f, 1.0f, 0.0f});
+        const auto corner =
+            Float4{static_cast<Float>(i % 20), Zero<Float>(), static_cast<Float>(i / 20), Zero<Float>()};
+        storage.add(corner, corner + Float4{One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>()});
       }
       const auto root = ObjectSAHKDTreeBalancer{}.build(storage.nodes);
       for (const auto &leaf : root->leaves) {
@@ -378,7 +415,7 @@ namespace raytracer::test {
     TEST_METHOD(objectSAHKeepsCoincidentGeometry) {
       BoxStorage storage;
       for (int i = 0; i < 2000; ++i) {
-        storage.add(Float4{-0.5f, -0.5f, -0.5f, 0.0f}, Float4{0.5f, 0.5f, 0.5f, 0.0f});
+        storage.add(zeroW(Float4(-Half<Float>())), zeroW(Half<Float4>()));
       }
       const auto root = ObjectSAHKDTreeBalancer{}.build(storage.nodes);
       Assert::AreEqual(storage.nodes.size(), root->leafGeometry.size(), L"each box once", LINE_INFO());
@@ -391,14 +428,15 @@ namespace raytracer::test {
       PGeometryNodeList nodes;
       std::mt19937 random{13};
       std::uniform_real_distribution<float> unit{0.f, 1.f};
+      const auto next = [&] { return static_cast<Float>(unit(random)); };
       const auto vector = [&] {
-        const auto vx = unit(random), vy = unit(random), vz = unit(random);
+        const auto vx = next(), vy = next(), vz = next();
         return Float3{vx, vy, vz};
       };
       for (int i = 0; i < 5000; ++i) {
         objects.push_back(std::make_unique<SceneObject>("box " + std::to_string(i)));
         objects.back()->setForm(std::make_unique<Box>());
-        objects.back()->scale(vector() * Float3(0.05f));
+        objects.back()->scale(vector() * Float3(static_cast<Float>(0.05)));
         objects.back()->translate(vector());
         nodes.push_back(objects.back().get());
       }
@@ -417,7 +455,7 @@ namespace raytracer::test {
       root->refit();
       Assert::IsTrue(fresh->leafGeometry == root->leafGeometry, L"the same leaves", LINE_INFO());
       assertTightBoxes(*root);
-      Assert::IsTrue(root->cost(parameters) > 1.5f * cost, L"torn up: more expensive", LINE_INFO());
+      Assert::IsTrue(root->cost(parameters) > OneHalf<Float>() * cost, L"torn up: more expensive", LINE_INFO());
 
       const auto threads = omp_get_max_threads();
       const auto together = root->cost(parameters);
@@ -433,18 +471,20 @@ namespace raytracer::test {
       const auto parameters = KDTreeBalancer::buildParameters(storage.nodes.size());
       const auto leaf = ObjectSAHKDTreeBalancer{}.build(storage.nodes);
       const auto leafCost = y(parameters.costParameters)
-        * (1.0f + 2.0f * storage.nodes[0]->getIndividualIntersectionCosts());
-      const auto area = 2.0f * (1.8f * 0.8f + 1.8f * 0.8f + 0.8f * 0.8f);
-      Assert::AreEqual(1.0f, leaf->cost(parameters) / (surfaceArea(leaf->rootBounding) * leafCost), 1e-5f,
-                       L"a leaf's cost", LINE_INFO());
-      Assert::AreEqual(area, surfaceArea(leaf->rootBounding), 1e-4f, L"its area", LINE_INFO());
+        * (One<Float>() + Two<Float>() * storage.nodes[0]->getIndividualIntersectionCosts());
+      const auto area = static_cast<Float>(2.0 * (1.8 * 0.8 + 1.8 * 0.8 + 0.8 * 0.8));
+      Assert::AreEqual(
+          One<Float>(), leaf->cost(parameters) / (surfaceArea(leaf->rootBounding) * leafCost), static_cast<Float>(1e-5),
+          L"a leaf's cost", LINE_INFO()
+      );
+      Assert::AreEqual(area, surfaceArea(leaf->rootBounding), static_cast<Float>(1e-4), L"its area", LINE_INFO());
 
       // with inner nodes: each box's area times its cost
       storage = manyBoxesAlongX(64);
       const auto root = ObjectSAHKDTreeBalancer{}.build(storage.nodes);
       const auto costOf = [&](const KDTreeLink link, const AxisAlignedBoundingBox &bounding) {
         const auto costs = KDTreeRoot::isLeaf(link)
-          ? y(parameters.costParameters) * (1.0f + static_cast<Float>(root->geometryOf(link).size())
+          ? y(parameters.costParameters) * (One<Float>() + static_cast<Float>(root->geometryOf(link).size())
                                             * storage.nodes[0]->getIndividualIntersectionCosts())
           : x(parameters.costParameters);
         return surfaceArea(bounding) * costs;
@@ -455,7 +495,9 @@ namespace raytracer::test {
           + costOf(root->childLinks[i].childB, root->childBoundings[i].boundingB);
       }
       Assert::IsTrue(root->childLinks.size() > ASizeT{2}, L"inner nodes", LINE_INFO());
-      Assert::AreEqual(1.0f, root->cost(parameters) / expected, 1e-5f, L"the tree's cost", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(), root->cost(parameters) / expected, static_cast<Float>(1e-5), L"the tree's cost", LINE_INFO()
+      );
     }
 
     TEST_METHOD(sahSplitWithEmptySideGrowsNoEmptyLeaf) {

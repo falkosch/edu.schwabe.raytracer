@@ -20,7 +20,7 @@ namespace raytracer {
     // How far deform() lets the KD-tree's SAH cost, per the surface area of its root's box, grow over that of the last
     // build, and how often it refits a tree at most. The cost tells where a deformation breaks the tree up, but not how
     // much better a new one would be, as where the mesh returns from the form its tree was built in.
-    static constexpr Float RebuildCostRatio = 1.25f;
+    static constexpr auto RebuildCostRatio = static_cast<Float>(1.25);
     static constexpr ASizeT MaxRefits = 32;
 
     Mesh();
@@ -44,7 +44,7 @@ namespace raytracer {
     ASizeT getFaceCount() const override;
 
     Float getIndividualIntersectionCosts() const override {
-      return 9.377283f;
+      return static_cast<Float>(9.377283);
     }
 
     // GeometryNodesTraverser interface
