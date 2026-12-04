@@ -22,12 +22,12 @@ namespace scenemodel
 
     namespace
     {
-        std::string_view view(const json::string_view value)
+        [[nodiscard]] std::string_view view(const json::string_view value) noexcept
         {
             return {value.data(), value.size()};
         }
 
-        json::string text(const std::string_view value)
+        [[nodiscard]] json::string text(const std::string_view value)
         {
             return json::string{json::string_view{value.data(), value.size()}};
         }
@@ -107,13 +107,13 @@ namespace scenemodel
         constexpr std::array<std::string_view, 6> FaceNames{"-x", "+x", "-y", "+y", "-z", "+z"};
 
         template <typename Enum, ASizeT Count>
-        json::string nameOf(const std::array<Named<Enum>, Count>& names, const Enum value)
+        [[nodiscard]] json::string nameOf(const std::array<Named<Enum>, Count>& names, const Enum value)
         {
             const auto found = std::ranges::find(names, value, &Named<Enum>::value);
             return text(found != names.end() ? found->name : names.front().name);
         }
 
-        std::string listed(std::initializer_list<std::string_view> names)
+        [[nodiscard]] std::string listed(std::initializer_list<std::string_view> names)
         {
             std::string text;
             auto index = Zero<ASizeT>();
@@ -130,7 +130,7 @@ namespace scenemodel
         }
 
         template <typename Enum, ASizeT Count>
-        std::string listed(const std::array<Named<Enum>, Count>& names)
+        [[nodiscard]] std::string listed(const std::array<Named<Enum>, Count>& names)
         {
             std::vector<std::string_view> list;
             for (const auto& named : names)
@@ -176,7 +176,7 @@ namespace scenemodel
                 Scope& operator=(const Scope&) = delete;
             };
 
-            std::string location() const
+            [[nodiscard]] std::string location() const
             {
                 std::string text;
                 for (const auto& segment : path)
@@ -221,7 +221,7 @@ namespace scenemodel
                 }
             }
 
-            const json::object* object(const json::value& value)
+            [[nodiscard]] const json::object* object(const json::value& value)
             {
                 if (const auto* found = value.if_object())
                 {
@@ -231,7 +231,7 @@ namespace scenemodel
                 return nullptr;
             }
 
-            const json::array* array(const json::value& value)
+            [[nodiscard]] const json::array* array(const json::value& value)
             {
                 if (const auto* found = value.if_array())
                 {
@@ -241,7 +241,7 @@ namespace scenemodel
                 return nullptr;
             }
 
-            std::string string(const json::value& value)
+            [[nodiscard]] std::string string(const json::value& value)
             {
                 if (const auto* found = value.if_string())
                 {
@@ -251,7 +251,7 @@ namespace scenemodel
                 return {};
             }
 
-            static std::optional<Float> maybeNumber(const json::value& value)
+            [[nodiscard]] static std::optional<Float> maybeNumber(const json::value& value)
             {
                 if (const auto* real = value.if_double())
                 {
@@ -268,7 +268,7 @@ namespace scenemodel
                 return std::nullopt;
             }
 
-            Float number(const json::value& value)
+            [[nodiscard]] Float number(const json::value& value)
             {
                 if (const auto found = maybeNumber(value))
                 {
@@ -278,7 +278,7 @@ namespace scenemodel
                 return Zero<Float>();
             }
 
-            Float positive(const json::value& value)
+            [[nodiscard]] Float positive(const json::value& value)
             {
                 const auto found = number(value);
                 if (!(found > Zero<Float>()))
@@ -288,7 +288,7 @@ namespace scenemodel
                 return found;
             }
 
-            Float nonNegative(const json::value& value)
+            [[nodiscard]] Float nonNegative(const json::value& value)
             {
                 const auto found = number(value);
                 if (!(found >= Zero<Float>()))
@@ -298,7 +298,7 @@ namespace scenemodel
                 return found;
             }
 
-            Float positiveUpTo(const json::value& value, const Float maximum)
+            [[nodiscard]] Float positiveUpTo(const json::value& value, const Float maximum)
             {
                 const auto found = number(value);
                 if (!(found > Zero<Float>() && found <= maximum))
@@ -308,7 +308,7 @@ namespace scenemodel
                 return found;
             }
 
-            int integer(const json::value& value, const int minimum, const int maximum)
+            [[nodiscard]] int integer(const json::value& value, const int minimum, const int maximum)
             {
                 const auto* found = value.if_int64();
                 if (!found || *found < minimum || *found > maximum)
@@ -319,7 +319,7 @@ namespace scenemodel
                 return static_cast<int>(*found);
             }
 
-            bool boolean(const json::value& value)
+            [[nodiscard]] bool boolean(const json::value& value)
             {
                 if (const auto* found = value.if_bool())
                 {
@@ -330,7 +330,7 @@ namespace scenemodel
             }
 
             template <ASizeT Count>
-            std::array<Float, Count> numbers(const json::value& value, const bool broadcast)
+            [[nodiscard]] std::array<Float, Count> numbers(const json::value& value, const bool broadcast)
             {
                 std::array<Float, Count> result{};
                 if (const auto single = maybeNumber(value); single && broadcast)
@@ -370,7 +370,7 @@ namespace scenemodel
             }
 
             template <typename Enum, ASizeT Count>
-            Enum enumeration(const json::value& value, const std::array<Named<Enum>, Count>& names)
+            [[nodiscard]] Enum enumeration(const json::value& value, const std::array<Named<Enum>, Count>& names)
             {
                 const auto name = string(value);
                 const auto found = std::ranges::find(names, std::string_view{name}, &Named<Enum>::name);
@@ -405,7 +405,7 @@ namespace scenemodel
         public:
             std::string error;
 
-            bool ok() const
+            [[nodiscard]] bool ok() const noexcept
             {
                 return error.empty();
             }
@@ -418,7 +418,7 @@ namespace scenemodel
                 }
             }
 
-            Color color(const json::value& value)
+            [[nodiscard]] Color color(const json::value& value)
             {
                 const auto* found = object(value);
                 const std::initializer_list<std::string_view> spaces{
@@ -472,7 +472,7 @@ namespace scenemodel
                 return {};
             }
 
-            ChannelModel channel(const json::value& value)
+            [[nodiscard]] ChannelModel channel(const json::value& value)
             {
                 if (const auto single = maybeNumber(value))
                 {
@@ -528,7 +528,7 @@ namespace scenemodel
                 return ChannelModel::constant(color(value));
             }
 
-            MaterialModel material(const json::value& value)
+            [[nodiscard]] MaterialModel material(const json::value& value)
             {
                 MaterialModel material;
                 const auto* found = object(value);
@@ -657,7 +657,7 @@ namespace scenemodel
                 }
             }
 
-            FormModel form(const json::value& value)
+            [[nodiscard]] FormModel form(const json::value& value)
             {
                 FormModel form;
                 if (value.is_string())
@@ -702,7 +702,7 @@ namespace scenemodel
                 return form;
             }
 
-            PlacementModel placement(const json::value& value)
+            [[nodiscard]] PlacementModel placement(const json::value& value)
             {
                 PlacementModel placement;
                 const auto* found = object(value);
@@ -725,7 +725,7 @@ namespace scenemodel
                 return placement;
             }
 
-            TextureTransformModel textureTransform(const json::value& value)
+            [[nodiscard]] TextureTransformModel textureTransform(const json::value& value)
             {
                 TextureTransformModel transform;
                 const auto* found = object(value);
@@ -740,7 +740,7 @@ namespace scenemodel
                 return transform;
             }
 
-            ObjectModel sceneObject(const json::value& value)
+            [[nodiscard]] ObjectModel sceneObject(const json::value& value)
             {
                 ObjectModel model;
                 const auto* found = object(value);
@@ -762,7 +762,7 @@ namespace scenemodel
                 return model;
             }
 
-            UInt_32 faces(const json::value& value)
+            [[nodiscard]] UInt_32 faces(const json::value& value)
             {
                 if (value.is_string())
                 {
@@ -791,7 +791,7 @@ namespace scenemodel
             }
 
             // A spot light's emitter or shutter, from the outline's defaults: a disc's radius or a rectangle's size
-            SpotOutlineModel spotOutline(const json::value& value, SpotOutlineModel outline)
+            [[nodiscard]] SpotOutlineModel spotOutline(const json::value& value, SpotOutlineModel outline)
             {
                 const auto* found = object(value);
                 if (!found)
@@ -820,7 +820,7 @@ namespace scenemodel
             }
 
             // A spot light's gobo: its image (required), its plane and its rotation
-            SpotGoboModel gobo(const json::value& value)
+            [[nodiscard]] SpotGoboModel gobo(const json::value& value)
             {
                 SpotGoboModel gobo;
                 const auto* found = object(value);
@@ -841,7 +841,7 @@ namespace scenemodel
             }
 
             // A spot light's barn doors: their opening's size and its distance in front of the shutter
-            SpotBarnDoorsModel barnDoors(const json::value& value)
+            [[nodiscard]] SpotBarnDoorsModel barnDoors(const json::value& value)
             {
                 SpotBarnDoorsModel doors;
                 const auto* found = object(value);
@@ -892,7 +892,7 @@ namespace scenemodel
                 });
             }
 
-            LightModel light(const json::value& value)
+            [[nodiscard]] LightModel light(const json::value& value)
             {
                 LightModel light;
                 const auto* found = object(value);
@@ -1021,7 +1021,7 @@ namespace scenemodel
                 return light;
             }
 
-            BackgroundModel background(const json::value& value)
+            [[nodiscard]] BackgroundModel background(const json::value& value)
             {
                 BackgroundModel background;
                 const auto* found = object(value);
@@ -1056,7 +1056,7 @@ namespace scenemodel
                 return background;
             }
 
-            CameraModel camera(const json::value& value)
+            [[nodiscard]] CameraModel camera(const json::value& value)
             {
                 CameraModel camera;
                 if (const auto* found = object(value))
@@ -1076,7 +1076,7 @@ namespace scenemodel
                 return camera;
             }
 
-            AmbientLightModel ambient(const json::value& value)
+            [[nodiscard]] AmbientLightModel ambient(const json::value& value)
             {
                 AmbientLightModel ambient;
                 if (const auto* found = object(value))
@@ -1088,7 +1088,7 @@ namespace scenemodel
                 return ambient;
             }
 
-            SceneModel scene(const json::value& value)
+            [[nodiscard]] SceneModel scene(const json::value& value)
             {
                 SceneModel scene;
                 const auto* found = object(value);
@@ -1123,7 +1123,7 @@ namespace scenemodel
         // ---- writing
 
         // The float as the double of its shortest decimal: printed shortest again, it reads back as the same float
-        json::value number(const Float value)
+        [[nodiscard]] json::value number(const Float value)
         {
             if (!std::isfinite(value))
             {
@@ -1137,7 +1137,7 @@ namespace scenemodel
         }
 
         template <ASizeT Count>
-        json::value numbers(const std::array<Float, Count>& values)
+        [[nodiscard]] json::value numbers(const std::array<Float, Count>& values)
         {
             json::array array;
             for (const auto value : values)
@@ -1148,60 +1148,60 @@ namespace scenemodel
         }
 
         template <ASizeT Count>
-        bool allEqual(const std::array<Float, Count>& values)
+        [[nodiscard]] bool allEqual(const std::array<Float, Count>& values) noexcept
         {
             return std::ranges::all_of(values, [&values](const Float value) { return value == values.front(); });
         }
 
         // Uniform values as one number, others as an array
         template <ASizeT Count>
-        json::value broadcastNumbers(const std::array<Float, Count>& values)
+        [[nodiscard]] json::value broadcastNumbers(const std::array<Float, Count>& values)
         {
             return allEqual(values) ? number(values.front()) : numbers(values);
         }
 
         // The components of the model's vectors as the numbers above take them
-        std::array<Float, 2> components(const Float2& values)
+        [[nodiscard]] std::array<Float, 2> components(const Float2& values) noexcept
         {
             alignas(XMM_ALIGNMENT) std::array<Float, 2> result{};
             store(values, result.data());
             return result;
         }
 
-        json::value numbers(const Float2& values)
+        [[nodiscard]] json::value numbers(const Float2& values)
         {
             return numbers(components(values));
         }
 
-        json::value broadcastNumbers(const Float2& values)
+        [[nodiscard]] json::value broadcastNumbers(const Float2& values)
         {
             return broadcastNumbers(components(values));
         }
 
-        std::array<Float, 3> components(const Float3& values)
+        [[nodiscard]] std::array<Float, 3> components(const Float3& values) noexcept
         {
             std::array<Float, 3> result{};
             store(values, result.data());
             return result;
         }
 
-        json::value numbers(const Float3& values)
+        [[nodiscard]] json::value numbers(const Float3& values)
         {
             return numbers(components(values));
         }
 
-        bool allEqual(const Float3& values)
+        [[nodiscard]] bool allEqual(const Float3& values) noexcept
         {
             return allEqual(components(values));
         }
 
-        json::value broadcastNumbers(const Float3& values)
+        [[nodiscard]] json::value broadcastNumbers(const Float3& values)
         {
             return broadcastNumbers(components(values));
         }
 
         // #rrggbb where each channel is an 8-bit step
-        std::optional<std::string> hex(const Float3& values)
+        [[nodiscard]] std::optional<std::string> hex(const Float3& values)
         {
             std::string text = "#";
             for (const auto value : components(values))
@@ -1220,7 +1220,7 @@ namespace scenemodel
             return text;
         }
 
-        json::value color(const Color& color)
+        [[nodiscard]] json::value color(const Color& color)
         {
             json::object object;
             switch (color.space)
@@ -1252,7 +1252,7 @@ namespace scenemodel
             return object;
         }
 
-        json::value channel(const ChannelModel& channel)
+        [[nodiscard]] json::value channel(const ChannelModel& channel)
         {
             switch (channel.kind)
             {
@@ -1303,7 +1303,7 @@ namespace scenemodel
             return Zero<double>();
         }
 
-        json::value material(const MaterialModel& material)
+        [[nodiscard]] json::value material(const MaterialModel& material)
         {
             json::object object;
             object["type"] = nameOf(MaterialTypes, material.type);
@@ -1343,7 +1343,7 @@ namespace scenemodel
             return object;
         }
 
-        json::value form(const FormModel& form)
+        [[nodiscard]] json::value form(const FormModel& form)
         {
             if (form.kind == FormKind::Mesh)
             {
@@ -1427,7 +1427,7 @@ namespace scenemodel
             return nameOf(FormKinds, form.kind);
         }
 
-        json::value placement(const PlacementModel& placement)
+        [[nodiscard]] json::value placement(const PlacementModel& placement)
         {
             const PlacementModel defaults;
             json::object object;
@@ -1450,7 +1450,7 @@ namespace scenemodel
             return object;
         }
 
-        json::value textureTransform(const TextureTransformModel& transform)
+        [[nodiscard]] json::value textureTransform(const TextureTransformModel& transform)
         {
             const TextureTransformModel defaults;
             json::object object;
@@ -1469,7 +1469,7 @@ namespace scenemodel
             return object;
         }
 
-        json::value sceneObject(const ObjectModel& model)
+        [[nodiscard]] json::value sceneObject(const ObjectModel& model)
         {
             json::object object;
             if (!model.name.empty())
@@ -1493,7 +1493,7 @@ namespace scenemodel
             return object;
         }
 
-        json::value faces(const UInt_32 mask)
+        [[nodiscard]] json::value faces(const UInt_32 mask)
         {
             if ((mask & LightModel::AllFaces) == LightModel::AllFaces)
             {
@@ -1510,7 +1510,7 @@ namespace scenemodel
             return array;
         }
 
-        json::value spotOutline(const SpotOutlineModel& outline)
+        [[nodiscard]] json::value spotOutline(const SpotOutlineModel& outline)
         {
             json::object object;
             object["shape"] = nameOf(SpotShapes, outline.shape);
@@ -1525,7 +1525,7 @@ namespace scenemodel
             return object;
         }
 
-        json::value spotFilter(const SpotModel& spot)
+        [[nodiscard]] json::value spotFilter(const SpotModel& spot)
         {
             if (spot.cutoffAngle == SpotModel{}.cutoffAngle)
             {
@@ -1537,7 +1537,7 @@ namespace scenemodel
             return object;
         }
 
-        json::value light(const LightModel& light)
+        [[nodiscard]] json::value light(const LightModel& light)
         {
             json::object object;
             if (!light.name.empty())
@@ -1679,7 +1679,7 @@ namespace scenemodel
             return object;
         }
 
-        json::value camera(const CameraModel& camera)
+        [[nodiscard]] json::value camera(const CameraModel& camera)
         {
             json::object object;
             object["position"] = numbers(camera.position);
@@ -1691,7 +1691,7 @@ namespace scenemodel
             return object;
         }
 
-        json::value background(const BackgroundModel& background)
+        [[nodiscard]] json::value background(const BackgroundModel& background)
         {
             json::object object;
             if (background.kind == BackgroundKind::Color)

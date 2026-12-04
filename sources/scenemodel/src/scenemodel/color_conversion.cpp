@@ -21,7 +21,7 @@ namespace scenemodel
         constexpr auto D65X = static_cast<Float>(0.3127);
         constexpr auto D65Y = static_cast<Float>(0.3290);
 
-        Float decode(const Float encoded)
+        [[nodiscard]] Float decode(const Float encoded) noexcept
         {
             const auto magnitude = std::abs(encoded);
             const auto linear =
@@ -33,7 +33,7 @@ namespace scenemodel
             return std::copysign(linear, encoded);
         }
 
-        Float encode(const Float linear)
+        [[nodiscard]] Float encode(const Float linear) noexcept
         {
             const auto magnitude = std::abs(linear);
             const auto encoded =
@@ -44,7 +44,7 @@ namespace scenemodel
             return std::copysign(encoded, linear);
         }
 
-        Float8 illuminantSpectrum(const ColorSpace space, const Float kelvin, const Float8& wavelengths)
+        Float8 illuminantSpectrum(const ColorSpace space, const Float kelvin, const Float8& wavelengths) noexcept
         {
             switch (space)
             {
@@ -58,7 +58,7 @@ namespace scenemodel
         }
 
         // CIE 1960 uv of XYZ
-        std::array<Float, 2> uv(const Float3& xyz)
+        [[nodiscard]] std::array<Float, 2> uv(const Float3& xyz) noexcept
         {
             const auto denominator = x(xyz) + static_cast<Float>(15) * y(xyz) + static_cast<Float>(3) * z(xyz);
             if (!(denominator > Zero<Float>()))
@@ -69,17 +69,17 @@ namespace scenemodel
         }
     }
 
-    Float3 srgbToLinear(const Float3& encoded)
+    Float3 srgbToLinear(const Float3& encoded) noexcept
     {
         return Float3(decode(x(encoded)), decode(y(encoded)), decode(z(encoded)));
     }
 
-    Float3 linearToSRGB(const Float3& linear)
+    Float3 linearToSRGB(const Float3& linear) noexcept
     {
         return Float3(encode(x(linear)), encode(y(linear)), encode(z(linear)));
     }
 
-    Float3 hsvToRGB(const Float3& hsv)
+    Float3 hsvToRGB(const Float3& hsv) noexcept
     {
         const auto hue = x(hsv) - static_cast<Float>(360) * std::floor(x(hsv) / static_cast<Float>(360));
         const auto saturation = std::clamp(y(hsv), Zero<Float>(), One<Float>());
@@ -101,7 +101,7 @@ namespace scenemodel
         }
     }
 
-    Float3 rgbToHSV(const Float3& rgb)
+    Float3 rgbToHSV(const Float3& rgb) noexcept
     {
         const auto red = x(rgb);
         const auto green = y(rgb);
@@ -133,17 +133,17 @@ namespace scenemodel
         return Float3(hue, saturation, maximum);
     }
 
-    Float3 linearSRGBToXYZ(const Float3& rgb)
+    Float3 linearSRGBToXYZ(const Float3& rgb) noexcept
     {
         return convert<Float3>(raytracer::color::sRGBLinearToXYZ() * convert<Float4>(rgb));
     }
 
-    Float3 xyzToLinearSRGB(const Float3& xyz)
+    Float3 xyzToLinearSRGB(const Float3& xyz) noexcept
     {
         return convert<Float3>(raytracer::color::XYZToSRGBLinear() * convert<Float4>(xyz));
     }
 
-    Float3 xyzToXyY(const Float3& xyz)
+    Float3 xyzToXyY(const Float3& xyz) noexcept
     {
         const auto sum = x(xyz) + y(xyz) + z(xyz);
         if (!(sum > Zero<Float>()))
@@ -153,7 +153,7 @@ namespace scenemodel
         return Float3(x(xyz) / sum, y(xyz) / sum, y(xyz));
     }
 
-    Float3 xyYToXYZ(const Float3& xyY)
+    Float3 xyYToXYZ(const Float3& xyY) noexcept
     {
         const auto chromaX = x(xyY);
         const auto chromaY = y(xyY);
@@ -167,12 +167,12 @@ namespace scenemodel
         );
     }
 
-    bool isSpectral(const ColorSpace space)
+    bool isSpectral(const ColorSpace space) noexcept
     {
         return space == ColorSpace::Blackbody || space == ColorSpace::D65 || space == ColorSpace::IlluminantA;
     }
 
-    Float3 illuminantXYZ(const ColorSpace space, const Float kelvin)
+    Float3 illuminantXYZ(const ColorSpace space, const Float kelvin) noexcept
     {
         const auto temperature = std::clamp(kelvin, MinKelvin, MaxKelvin);
         const auto step = raytracer::spectral::DELTA_LAMBDA / static_cast<Float>(IntegrationSteps);
@@ -196,7 +196,7 @@ namespace scenemodel
         return convert<Float3>(sums / yyyy(sums));
     }
 
-    Float correlatedColorTemperature(const Float3& xyz)
+    Float correlatedColorTemperature(const Float3& xyz) noexcept
     {
         // the nearest blackbody on the mired scale (1e6 / K), where equal steps look about equally apart: a coarse scan,
         // then a golden-section search around its best step
@@ -241,12 +241,12 @@ namespace scenemodel
         return std::clamp(static_cast<Float>(1e6) / (Half<Float>() * (low + high)), MinKelvin, MaxKelvin);
     }
 
-    Float luminance(const Float3& linearSRGB)
+    Float luminance(const Float3& linearSRGB) noexcept
     {
         return y(raytracer::color::sRGBLinearToXYZ() * convert<Float4>(linearSRGB));
     }
 
-    Float3 toXYZ(const Color& color)
+    Float3 toXYZ(const Color& color) noexcept
     {
         switch (color.space)
         {
@@ -262,7 +262,7 @@ namespace scenemodel
         return Zero<Float3>();
     }
 
-    Float3 toLinearSRGB(const Color& color)
+    Float3 toLinearSRGB(const Color& color) noexcept
     {
         switch (color.space)
         {
@@ -273,7 +273,7 @@ namespace scenemodel
         }
     }
 
-    Color convertColor(const Color& color, const ColorSpace space)
+    Color convertColor(const Color& color, const ColorSpace space) noexcept
     {
         if (color.space == space)
         {

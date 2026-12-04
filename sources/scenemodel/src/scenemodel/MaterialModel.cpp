@@ -5,12 +5,12 @@ namespace scenemodel
 {
     namespace
     {
-        ChannelModel grey(const Float value)
+        [[nodiscard]] ChannelModel grey(const Float value)
         {
             return ChannelModel::constant(Color::grey(value));
         }
 
-        bool sameMembers(const MaterialModel& a, const MaterialModel& b)
+        [[nodiscard]] bool sameMembers(const MaterialModel& a, const MaterialModel& b)
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [type, color, specular, roughness, ior, absorption, channels] = a;
@@ -72,12 +72,12 @@ namespace scenemodel
         return grey(Zero<Float>());
     }
 
-    std::optional<ChannelModel>& MaterialModel::channelOverride(const MaterialChannel channel)
+    std::optional<ChannelModel>& MaterialModel::channelOverride(const MaterialChannel channel) noexcept
     {
         return channels[static_cast<ASizeT>(channel)];
     }
 
-    const std::optional<ChannelModel>& MaterialModel::channelOverride(const MaterialChannel channel) const
+    const std::optional<ChannelModel>& MaterialModel::channelOverride(const MaterialChannel channel) const noexcept
     {
         return channels[static_cast<ASizeT>(channel)];
     }

@@ -42,16 +42,16 @@ namespace scenemodel
         void apply(const SceneModel& model);
 
         // What the scene knows of the model's objects as applied last, by index; safe to call from any thread
-        std::vector<CompiledObjectInfo> objectInfos() const;
+        [[nodiscard]] std::vector<CompiledObjectInfo> objectInfos() const;
 
         // The same of one object (not compiled where the index is out of range); safe to call from any thread
-        CompiledObjectInfo objectInfo(ASizeT index) const;
+        [[nodiscard]] CompiledObjectInfo objectInfo(ASizeT index) const;
 
         // What the scene knows of the glowing objects of the model's lights as applied last, by the lights' index (not
         // compiled for point and directional lights, which have none), and of their gobos; safe to call from any thread
-        std::vector<CompiledObjectInfo> lightInfos() const;
+        [[nodiscard]] std::vector<CompiledObjectInfo> lightInfos() const;
 
-        CompiledObjectInfo lightInfo(ASizeT index) const;
+        [[nodiscard]] CompiledObjectInfo lightInfo(ASizeT index) const;
 
     private:
         using MaterialShader = raytracer::ObjectShader::MaterialShader;
@@ -79,24 +79,26 @@ namespace scenemodel
         void rebuild(const SceneModel& model);
 
         // Updates the light in place; true where its emitter moved or changed its size
-        bool updateLight(ASizeT index, const LightModel& previous, const LightModel& light);
+        [[nodiscard]] bool updateLight(ASizeT index, const LightModel& previous, const LightModel& light);
 
         // The object of its form, placed: setMaterial and setTextureTransform shade it
-        std::unique_ptr<raytracer::SceneObject> createObject(const ObjectModel& model);
+        [[nodiscard]] std::unique_ptr<raytracer::SceneObject> createObject(const ObjectModel& model);
 
         // Compiles the material into the shaders of the model's object of that index
         void setMaterial(ASizeT index, const MaterialModel& material);
 
-        static void setTextureTransform(raytracer::SceneObject& object, const TextureTransformModel& transform);
+        static void
+        setTextureTransform(raytracer::SceneObject& object, const TextureTransformModel& transform) noexcept;
 
-        std::unique_ptr<raytracer::SceneObject> createEmitter(const LightModel& light, raytracer::LightInfo& info);
+        [[nodiscard]] std::unique_ptr<raytracer::SceneObject>
+        createEmitter(const LightModel& light, raytracer::LightInfo& info);
 
         // compileLight with what comes from the resources: a spot's gobo, a photometric light's profile, a form light's
         // mesh
-        raytracer::LightInfo compiledLight(const LightModel& light) const;
+        [[nodiscard]] raytracer::LightInfo compiledLight(const LightModel& light) const;
 
         // The mesh of a form light's form, or none: for its other forms and lights, and where the file isn't there
-        const raytracer::Mesh* lightMesh(const LightModel& light) const;
+        [[nodiscard]] const raytracer::Mesh* lightMesh(const LightModel& light) const;
 
         // Gives a form light's emitter object its form, the light's, and makes it the light's emitter; a mesh of too
         // many faces for a light's shape keeps glowing only
@@ -109,11 +111,11 @@ namespace scenemodel
         void setBackground(const BackgroundModel& background);
 
         // The channel's shader; the shaders it samples without owning them go to inner
-        std::unique_ptr<const MaterialShader> compileChannel(
+        [[nodiscard]] std::unique_ptr<const MaterialShader> compileChannel(
             const ChannelModel& channel, std::vector<std::unique_ptr<const MaterialShader>>& inner
         );
 
-        const raytracer::NoiseGenerator& noiseGenerator(NoiseKind kind, int seed);
+        [[nodiscard]] const raytracer::NoiseGenerator& noiseGenerator(NoiseKind kind, int seed);
 
         void publishInfos();
     };

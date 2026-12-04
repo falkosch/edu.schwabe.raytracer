@@ -17,16 +17,16 @@ namespace scenemodel
         Float3 values{One<Float3>()};
 
         // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
-        bool operator==(const Color& other) const;
+        [[nodiscard]] bool operator==(const Color& other) const noexcept;
 
-        static Color linearSRGB(Float red, Float green, Float blue);
+        [[nodiscard]] static Color linearSRGB(Float red, Float green, Float blue) noexcept;
 
         // The same value in every linear sRGB channel: a grey, or a scalar such as a roughness
-        static Color grey(Float value);
+        [[nodiscard]] static Color grey(Float value) noexcept;
 
-        static Color blackbody(Float kelvin);
+        [[nodiscard]] static Color blackbody(Float kelvin) noexcept;
 
         // D65 or IlluminantA
-        static Color illuminant(ColorSpace space);
+        [[nodiscard]] static Color illuminant(ColorSpace space) noexcept;
     };
 }

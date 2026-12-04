@@ -57,9 +57,9 @@ namespace scenemodel
         Float hollowness{static_cast<Float>(0.45)};
 
         // The form as a scene file names it without parameters: each kind with proportions that show what it is
-        static FormModel of(FormKind kind);
+        [[nodiscard]] static FormModel of(FormKind kind);
 
         // Compares every member (Float2's and Float3's == yield a mask per component, so it can't be defaulted)
-        bool operator==(const FormModel& other) const;
+        [[nodiscard]] bool operator==(const FormModel& other) const noexcept;
     };
 }

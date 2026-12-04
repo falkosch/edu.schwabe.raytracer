@@ -14,6 +14,6 @@ namespace scenemodel
         Float2 translation{};
 
         // Compares every member (Float2's == yields a mask per component, so it can't be defaulted)
-        bool operator==(const TextureTransformModel& other) const;
+        [[nodiscard]] bool operator==(const TextureTransformModel& other) const noexcept;
     };
 }

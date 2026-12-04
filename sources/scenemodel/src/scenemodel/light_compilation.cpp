@@ -21,7 +21,7 @@ namespace scenemodel
         static_assert(LightModel::faceBit(1, false) == raytracer::LightInfo::faceBit(1, false));
 
         // The point at the position: w is 1
-        Float4 position(const Float3& values)
+        Float4 position(const Float3& values) noexcept
         {
             return convert<Float4>(values, One<Float>());
         }
@@ -30,7 +30,7 @@ namespace scenemodel
         constexpr auto MinFormScale = static_cast<Float>(1e-4);
 
         // The rotation in the order ObjectGeometry applies it
-        MFloat4x4 orientationOf(const Float3& rotation)
+        MFloat4x4 orientationOf(const Float3& rotation) noexcept
         {
             return rotate(
                 rotate(rotate(Identity<MFloat4x4>(), z(rotation), OneZ<Float4>()), y(rotation), OneY<Float4>()),
@@ -39,7 +39,8 @@ namespace scenemodel
         }
 
         // A form light's form: the model's own, or the mesh, which the resources keep
-        std::shared_ptr<const raytracer::Form> lightForm(const LightModel& light, const raytracer::Mesh* const mesh)
+        [[nodiscard]] std::shared_ptr<const raytracer::Form>
+        lightForm(const LightModel& light, const raytracer::Mesh* const mesh)
         {
             if (light.form.kind == FormKind::Mesh)
             {
@@ -49,13 +50,13 @@ namespace scenemodel
         }
 
         // A form light's form around its position, scaled and rotated
-        MFloat4x4 formMatrix(const LightModel& light, const raytracer::Form& form)
+        MFloat4x4 formMatrix(const LightModel& light, const raytracer::Form& form) noexcept
         {
             return vectorization::scale(orientationOf(light.rotation), formScale(light, form));
         }
 
         // The area of a mesh's faces, placed by the matrix
-        Float meshArea(const raytracer::Mesh& mesh, const MFloat4x4& matrix)
+        [[nodiscard]] Float meshArea(const raytracer::Mesh& mesh, const MFloat4x4& matrix) noexcept
         {
             auto area = Zero<Float>();
             for (const auto& facet : mesh.getFacets())
@@ -68,7 +69,7 @@ namespace scenemodel
         }
 
         // The luminance of an area light that sends the light of a point light of the brightness in all
-        Float areaLuminance(const LightModel& light, const Float area)
+        [[nodiscard]] Float areaLuminance(const LightModel& light, const Float area) noexcept
         {
             return area > Zero<Float>()
                        ? Pi<Float>() * std::max(light.brightness, Zero<Float>()) * static_cast<Float>(4) / area
@@ -76,10 +77,10 @@ namespace scenemodel
         }
 
         // That of a form light of the geometry; of a mesh that can't be a light's shape over its whole area
-        Float formLuminance(
+        [[nodiscard]] Float formLuminance(
             const LightModel& light, const std::optional<raytracer::FormLightGeometry>& geometry,
             const raytracer::Mesh* const mesh
-        )
+        ) noexcept
         {
             if (geometry)
             {
@@ -90,7 +91,7 @@ namespace scenemodel
                        : Zero<Float>();
         }
 
-        std::optional<raytracer::FormLightGeometry>
+        [[nodiscard]] std::optional<raytracer::FormLightGeometry>
         formGeometry(const LightModel& light, const raytracer::Mesh* const mesh)
         {
             auto form = lightForm(light, mesh);
@@ -110,19 +111,19 @@ namespace scenemodel
         // those of the opening that it gathers a mirrored hull's light by
         constexpr ASizeT AxisSamples = 1024;
 
-        Float radians(const Float degrees)
+        [[nodiscard]] Float radians(const Float degrees) noexcept
         {
             return degrees * Pi<Float>() / static_cast<Float>(180);
         }
 
-        raytracer::SpotShape spotShape(const SpotOutlineShape shape)
+        [[nodiscard]] raytracer::SpotShape spotShape(const SpotOutlineShape shape) noexcept
         {
             return shape == SpotOutlineShape::Disc ? raytracer::SpotShape::Disc : raytracer::SpotShape::Rectangle;
         }
 
         // An aimed light's frame: its axis towards the target (down without one), u level with the horizon (-x for an
         // axis straight up or down), v = axis x u, both rolled about the axis
-        void aimedFrame(const LightModel& light, Float4& axis, Float4& tangentU, Float4& tangentV)
+        void aimedFrame(const LightModel& light, Float4& axis, Float4& tangentU, Float4& tangentV) noexcept
         {
             const auto toTarget = convert<Float4>(light.target - light.position, Zero<Float>());
             const auto targetLengths = length3v(toTarget);
@@ -144,7 +145,7 @@ namespace scenemodel
         constexpr ASizeT TiltSteps = 24;
 
         // The cosines and sines of a tilt (degrees about u, then v) as SpotLightGeometry::shutterTilt has them
-        Float4 tiltOf(const Float2& degrees, const Float share)
+        Float4 tiltOf(const Float2& degrees, const Float share) noexcept
         {
             Float4 sines, cosines;
             sincos(convert<Float4>(degrees) * Float4(share * Pi<Float>() / static_cast<Float>(180)), sines, cosines);
@@ -154,7 +155,7 @@ namespace scenemodel
 
         // Whether the tilted shutter lies in front of the emitter's plane and the emitter behind the shutter's: the
         // outlines' deepest reach along the other's normal against the length, a hundredth of it kept free
-        bool tiltFits(const raytracer::SpotLightGeometry& spot)
+        [[nodiscard]] bool tiltFits(const raytracer::SpotLightGeometry& spot) noexcept
         {
             const auto margin = Float4(static_cast<Float>(0.99) * spot.length);
             const auto shutterU = spot.shutterTangentU();
@@ -181,7 +182,7 @@ namespace scenemodel
         }
 
         // The tilt, or the largest share of it that keeps the luminaire whole (the shutter in front of the emitter)
-        Float4 validTilt(raytracer::SpotLightGeometry spot, const Float2& degrees)
+        Float4 validTilt(raytracer::SpotLightGeometry spot, const Float2& degrees) noexcept
         {
             spot.shutterTilt = tiltOf(degrees, One<Float>());
             if (tiltFits(spot))
@@ -200,7 +201,7 @@ namespace scenemodel
         }
 
         // A disc's radius in both, or half a rectangle's size (z and w 0)
-        Float4 halfSize(const SpotOutlineModel& outline)
+        Float4 halfSize(const SpotOutlineModel& outline) noexcept
         {
             const auto sizes = convert<Float4>(outline.size) * Half<Float4>();
             const auto radii = Float4(outline.radius, outline.radius, Zero<Float>(), Zero<Float>());
@@ -210,7 +211,7 @@ namespace scenemodel
         // The irradiance per the emitter's radiance (linear RGB) that a mirrored hull's bounces bring to a surface
         // facing the spot on its axis at the distance 1 from the shutter: from points spread evenly over the opening,
         // traced back to the emitter, the reflectance to their bounces; 0 for a black hull
-        Float4 reflectedIrradiance(const raytracer::SpotLightGeometry& spot)
+        Float4 reflectedIrradiance(const raytracer::SpotLightGeometry& spot) noexcept
         {
             auto irradiance = Zero<Float4>();
             if (!spot.hasReflector())
@@ -252,7 +253,7 @@ namespace scenemodel
         }
     }
 
-    Float3 unitLuminanceColor(const Color& color)
+    Float3 unitLuminanceColor(const Color& color) noexcept
     {
         const auto rgb = toLinearSRGB(color);
         const auto y = luminance(rgb);
@@ -263,7 +264,7 @@ namespace scenemodel
         return rgb / y;
     }
 
-    Float emittingArea(const Float3& size, const UInt_32 emittingFaces)
+    Float emittingArea(const Float3& size, const UInt_32 emittingFaces) noexcept
     {
         auto area = Zero<Float>();
         for (auto axis = Zero<ASizeT>(); axis < 3; ++axis)
@@ -281,7 +282,7 @@ namespace scenemodel
         return area;
     }
 
-    Float3 formScale(const LightModel& light, const raytracer::Form& form)
+    Float3 formScale(const LightModel& light, const raytracer::Form& form) noexcept
     {
         const auto scale = max(light.scale, Float3(MinFormScale));
         return light.form.kind == FormKind::Mesh && light.form.fit > Zero<Float>()
@@ -312,7 +313,7 @@ namespace scenemodel
         return Pi<Float>() * brightness;
     }
 
-    raytracer::ShapeLightGeometry compileShape(const LightModel& light)
+    raytracer::ShapeLightGeometry compileShape(const LightModel& light) noexcept
     {
         raytracer::ShapeLightGeometry shape;
         shape.kind = light.type == LightType::Tube ? raytracer::ShapeLightKind::Tube : raytracer::ShapeLightKind::Disc;
@@ -383,7 +384,7 @@ namespace scenemodel
         return spot;
     }
 
-    Float3 spotRotation(const raytracer::SpotLightGeometry& spot)
+    Float3 spotRotation(const raytracer::SpotLightGeometry& spot) noexcept
     {
         // R = Rz(gamma) Ry(beta) Rx(alpha) has the columns u, axis and u x axis: its first column is
         // (cos beta cos gamma, cos beta sin gamma, -sin beta), its last row (-sin beta, sin alpha cos beta,
@@ -589,7 +590,7 @@ namespace scenemodel
         }
     }
 
-    Float4 ambientRadiance(const AmbientLightModel& ambient)
+    Float4 ambientRadiance(const AmbientLightModel& ambient) noexcept
     {
         return convert<Float4>(unitLuminanceColor(ambient.color)) * Float4(std::max(ambient.brightness, Zero<Float>()));
     }

@@ -14,12 +14,12 @@ namespace scenemodel
     // light whose glowing object it is. 0 is none (the background).
     constexpr UInt_32 LightPassIndexFlag = 0x80000000u;
 
-    UInt_32 objectPassIndex(ASizeT objectIndex);
+    [[nodiscard]] UInt_32 objectPassIndex(ASizeT objectIndex) noexcept;
 
-    UInt_32 lightPassIndex(ASizeT lightIndex);
+    [[nodiscard]] UInt_32 lightPassIndex(ASizeT lightIndex) noexcept;
 
     // The index of the model's object or light that the pass index names; nullopt where it names none or the other kind
-    std::optional<ASizeT> objectOfPassIndex(UInt_32 passIndex);
+    [[nodiscard]] std::optional<ASizeT> objectOfPassIndex(UInt_32 passIndex) noexcept;
 
-    std::optional<ASizeT> lightOfPassIndex(UInt_32 passIndex);
+    [[nodiscard]] std::optional<ASizeT> lightOfPassIndex(UInt_32 passIndex) noexcept;
 }

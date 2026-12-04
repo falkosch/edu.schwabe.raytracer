@@ -14,6 +14,6 @@ namespace scenemodel
         Float distance{static_cast<Float>(0.1)};
 
         // Compares every member (Float2's == yields a mask per component, so it can't be defaulted)
-        bool operator==(const SpotBarnDoorsModel& other) const;
+        [[nodiscard]] bool operator==(const SpotBarnDoorsModel& other) const noexcept;
     };
 }

@@ -58,6 +58,6 @@ namespace scenemodel
         bool housing{false};
 
         // Compares every member (Float2's == yields a mask per component, so it can't be defaulted)
-        bool operator==(const SpotModel& other) const;
+        [[nodiscard]] bool operator==(const SpotModel& other) const noexcept;
     };
 }

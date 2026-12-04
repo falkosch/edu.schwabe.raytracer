@@ -5,7 +5,7 @@ namespace scenemodel
 {
     namespace
     {
-        bool sameMembers(const SpotBarnDoorsModel& a, const SpotBarnDoorsModel& b)
+        [[nodiscard]] bool sameMembers(const SpotBarnDoorsModel& a, const SpotBarnDoorsModel& b) noexcept
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [size, distance] = a;
@@ -14,7 +14,7 @@ namespace scenemodel
         }
     }
 
-    bool SpotBarnDoorsModel::operator==(const SpotBarnDoorsModel& other) const
+    bool SpotBarnDoorsModel::operator==(const SpotBarnDoorsModel& other) const noexcept
     {
         return sameMembers(*this, other);
     }

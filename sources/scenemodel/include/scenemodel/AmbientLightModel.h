@@ -14,6 +14,6 @@ namespace scenemodel
         Color color{};
         Float brightness{};
 
-        bool operator==(const AmbientLightModel&) const = default;
+        [[nodiscard]] bool operator==(const AmbientLightModel&) const = default;
     };
 }

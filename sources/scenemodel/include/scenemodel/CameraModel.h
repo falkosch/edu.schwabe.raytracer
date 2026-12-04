@@ -16,6 +16,6 @@ namespace scenemodel
         Float fieldOfView{static_cast<Float>(45)};
 
         // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
-        bool operator==(const CameraModel& other) const;
+        [[nodiscard]] bool operator==(const CameraModel& other) const noexcept;
     };
 }

@@ -50,34 +50,34 @@ namespace scenemodel
         // The thickness of a spot's barn doors' flaps per the shutter's half size
         constexpr auto FlapThickness = static_cast<Float>(0.04);
 
-        Float4 constantValue(const Color& color)
+        Float4 constantValue(const Color& color) noexcept
         {
             return convert<Float4>(toLinearSRGB(color));
         }
 
-        std::string objectId(const ObjectModel& model, const ASizeT index)
+        [[nodiscard]] std::string objectId(const ObjectModel& model, const ASizeT index)
         {
             return model.name.empty() ? "object " + std::to_string(index) : model.name;
         }
 
-        std::string lightId(const LightModel& light, const ASizeT index)
+        [[nodiscard]] std::string lightId(const LightModel& light, const ASizeT index)
         {
             return light.name.empty() ? "light " + std::to_string(index) : light.name;
         }
 
-        bool hasEmitter(const LightModel& light)
+        [[nodiscard]] bool hasEmitter(const LightModel& light) noexcept
         {
             return light.type == LightType::Sphere || light.type == LightType::Box || light.type == LightType::Spot
                 || light.type == LightType::Disc || light.type == LightType::Tube || light.type == LightType::Form;
         }
 
         // Whether the objects differ in more than what changes in place: placement, material, texture transform, notes
-        bool sameObjectStructure(const ObjectModel& a, const ObjectModel& b)
+        [[nodiscard]] bool sameObjectStructure(const ObjectModel& a, const ObjectModel& b) noexcept
         {
             return a.name == b.name && a.form == b.form;
         }
 
-        bool sameStructure(const SceneModel& a, const SceneModel& b)
+        [[nodiscard]] bool sameStructure(const SceneModel& a, const SceneModel& b) noexcept
         {
             if (a.objects.size() != b.objects.size() || a.lights.size() != b.lights.size())
             {
@@ -107,7 +107,7 @@ namespace scenemodel
 
         // The placement of a light's glowing object and a form light's form: a sphere of its radius or a box of its
         // size and rotation
-        bool sameEmitterPlacement(const LightModel& a, const LightModel& b)
+        [[nodiscard]] bool sameEmitterPlacement(const LightModel& a, const LightModel& b) noexcept
         {
             return allTrue(a.position == b.position) && a.radius == b.radius && a.length == b.length
                 && allTrue(a.size == b.size) && allTrue(a.rotation == b.rotation) && a.form == b.form
@@ -120,7 +120,7 @@ namespace scenemodel
 
         // The form of a spot's emitter object and its placement depend on its whole luminaire: where, how large, the
         // shapes, the housing
-        bool sameSpotEmitter(const LightModel& a, const LightModel& b)
+        [[nodiscard]] bool sameSpotEmitter(const LightModel& a, const LightModel& b) noexcept
         {
             return allTrue(a.position == b.position) && allTrue(a.target == b.target) && a.roll == b.roll
                 && a.spot == b.spot;
@@ -137,7 +137,7 @@ namespace scenemodel
             Float4 reach;
         };
 
-        SpotOutlines spotOutlines(const SpotLightGeometry& spot)
+        [[nodiscard]] SpotOutlines spotOutlines(const SpotLightGeometry& spot) noexcept
         {
             const auto pointEmitter = spot.pointEmitter();
             const auto across = Float4(One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
@@ -149,7 +149,8 @@ namespace scenemodel
 
         // An outline in the housing's unit (its reach) as points (x, z): a rectangle's corners, a disc's
         // HousingDiscCorners points on its circle, 8 at a time
-        std::vector<Float2> housingOutline(const SpotShape shape, const Float4& halfSize, const Float4& reach)
+        [[nodiscard]] std::vector<Float2>
+        housingOutline(const SpotShape shape, const Float4& halfSize, const Float4& reach)
         {
             const auto half = halfSize / reach;
             if (shape == SpotShape::Rectangle)
@@ -191,7 +192,7 @@ namespace scenemodel
         }
 
         // How far a spot's housing reaches behind the shutter's plane, half of it: the housing's model space spans 2
-        Float housingHalfLength(const SpotLightGeometry& spot)
+        [[nodiscard]] Float housingHalfLength(const SpotLightGeometry& spot) noexcept
         {
             return std::max(Half<Float>() * spot.length, MinEmitterExtent);
         }
@@ -206,7 +207,7 @@ namespace scenemodel
 
             // A point given in the shutter's frame (along its sides and its normal from its center, x, y, z) in the
             // model's space
-            Float4 modelPoint(const Float4& inShutter) const
+            [[nodiscard]] Float4 modelPoint(const Float4& inShutter) const noexcept
             {
                 const auto offset = multiplyAdd(
                     spot.shutterTangentU(), xxxx(inShutter),
@@ -221,7 +222,7 @@ namespace scenemodel
 
             // The model-space normal of the shutter's plane (the housing's top cap): normals map by the transpose of the
             // placement's rotation and scale
-            Float4 capNormal() const
+            [[nodiscard]] Float4 capNormal() const noexcept
             {
                 const auto inSpot = swizzle<0, 2, 1, 3>(spot.frameCoordinates(spot.shutterNormal()));
                 return normalize3(inSpot * Float4(x(reach), halfLength, -y(reach), Zero<Float>()));
@@ -230,7 +231,7 @@ namespace scenemodel
 
         // A spot's barn doors' flaps as slabs of the housing's mesh: from the shutter's bounding rectangle to their
         // opening, each turned out of the beam by its thickness
-        std::vector<std::array<Float4, 8>> barnDoorSlabs(const HousingFrame& frame)
+        [[nodiscard]] std::vector<std::array<Float4, 8>> barnDoorSlabs(const HousingFrame& frame)
         {
             const auto& spot = frame.spot;
             std::vector<std::array<Float4, 8>> slabs;
@@ -284,7 +285,7 @@ namespace scenemodel
         // housing from the emitter's outline at y = -1 to the shutter's at y = 1, scaled to its reach (a capped cone
         // between discs, a truncated pyramid between rectangles, a loft mesh between a disc and a rectangle, and for a
         // tilted shutter or barn doors, which the mesh's slabs show)
-        std::unique_ptr<const Form> spotEmitterForm(const LightModel& light)
+        [[nodiscard]] std::unique_ptr<const Form> spotEmitterForm(const LightModel& light)
         {
             const auto spot = compileSpot(light);
             if (!light.spot.housing)
@@ -328,7 +329,7 @@ namespace scenemodel
         }
 
         // The model-space normal of the top cap of a spot's housing whose shutter is tilted, or none (+y)
-        std::optional<Float4> spotCapNormal(const LightModel& light)
+        [[nodiscard]] std::optional<Float4> spotCapNormal(const LightModel& light)
         {
             const auto spot = compileSpot(light);
             if (!light.spot.housing || !spot.tilted())
@@ -417,7 +418,7 @@ namespace scenemodel
         }
 
         // Places the object as the model says: the mesh fitted to its size, scaled, rotated, translated to its anchor
-        void placeObject(SceneObject& object, const ObjectModel& model)
+        void placeObject(SceneObject& object, const ObjectModel& model) noexcept
         {
             const auto& placement = model.placement;
             auto scale = placement.scale;
@@ -654,7 +655,7 @@ namespace scenemodel
         objectShaders[index] = std::move(inner);
     }
 
-    void SceneCompiler::setTextureTransform(SceneObject& object, const TextureTransformModel& transform)
+    void SceneCompiler::setTextureTransform(SceneObject& object, const TextureTransformModel& transform) noexcept
     {
         object.resetTextureMatrix();
         if (transform != TextureTransformModel{})

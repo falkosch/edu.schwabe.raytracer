@@ -32,15 +32,15 @@ namespace scenemodel
         std::array<std::optional<ChannelModel>, MaterialChannelCount> channels{};
 
         // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
-        bool operator==(const MaterialModel& other) const;
+        [[nodiscard]] bool operator==(const MaterialModel& other) const;
 
         // The channel's override, or the type's constant
-        ChannelModel effectiveChannel(MaterialChannel channel) const;
+        [[nodiscard]] ChannelModel effectiveChannel(MaterialChannel channel) const;
 
         // The type's constant for the channel
-        ChannelModel typeChannel(MaterialChannel channel) const;
+        [[nodiscard]] ChannelModel typeChannel(MaterialChannel channel) const;
 
-        std::optional<ChannelModel>& channelOverride(MaterialChannel channel);
-        const std::optional<ChannelModel>& channelOverride(MaterialChannel channel) const;
+        [[nodiscard]] std::optional<ChannelModel>& channelOverride(MaterialChannel channel) noexcept;
+        [[nodiscard]] const std::optional<ChannelModel>& channelOverride(MaterialChannel channel) const noexcept;
     };
 }

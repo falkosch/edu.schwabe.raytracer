@@ -9,5 +9,5 @@
 namespace scenemodel
 {
     // The raytracer's form, its parameters brought into the range it takes; none for a mesh, which the resources hold
-    std::unique_ptr<raytracer::Form> compileForm(const FormModel& model);
+    [[nodiscard]] std::unique_ptr<raytracer::Form> compileForm(const FormModel& model);
 }

@@ -24,6 +24,6 @@ namespace scenemodel
         raytracer::EnvironmentProjection projection{raytracer::EnvironmentProjection::FisheyeDome};
         Float horizonRadius{Half<Float>()};
 
-        bool operator==(const BackgroundModel&) const = default;
+        [[nodiscard]] bool operator==(const BackgroundModel&) const = default;
     };
 }

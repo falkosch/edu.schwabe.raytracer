@@ -5,7 +5,7 @@ namespace scenemodel
 {
     namespace
     {
-        bool sameMembers(const SpotOutlineModel& a, const SpotOutlineModel& b)
+        [[nodiscard]] bool sameMembers(const SpotOutlineModel& a, const SpotOutlineModel& b) noexcept
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [shape, radius, size] = a;
@@ -14,7 +14,7 @@ namespace scenemodel
         }
     }
 
-    bool SpotOutlineModel::operator==(const SpotOutlineModel& other) const
+    bool SpotOutlineModel::operator==(const SpotOutlineModel& other) const noexcept
     {
         return sameMembers(*this, other);
     }

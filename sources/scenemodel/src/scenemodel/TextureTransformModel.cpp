@@ -5,7 +5,7 @@ namespace scenemodel
 {
     namespace
     {
-        bool sameMembers(const TextureTransformModel& a, const TextureTransformModel& b)
+        [[nodiscard]] bool sameMembers(const TextureTransformModel& a, const TextureTransformModel& b) noexcept
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [scale, rotation, translation] = a;
@@ -15,7 +15,7 @@ namespace scenemodel
         }
     }
 
-    bool TextureTransformModel::operator==(const TextureTransformModel& other) const
+    bool TextureTransformModel::operator==(const TextureTransformModel& other) const noexcept
     {
         return sameMembers(*this, other);
     }

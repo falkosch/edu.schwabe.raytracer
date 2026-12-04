@@ -5,7 +5,7 @@ namespace scenemodel
 {
     namespace
     {
-        bool sameMembers(const LightModel& a, const LightModel& b)
+        [[nodiscard]] bool sameMembers(const LightModel& a, const LightModel& b) noexcept
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [name, description, type, position, direction, angularRadius, anchor, color, brightness, radius,
@@ -27,7 +27,7 @@ namespace scenemodel
         }
     }
 
-    bool LightModel::operator==(const LightModel& other) const
+    bool LightModel::operator==(const LightModel& other) const noexcept
     {
         return sameMembers(*this, other);
     }

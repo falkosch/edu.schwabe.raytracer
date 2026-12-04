@@ -8,18 +8,18 @@ namespace scenemodel
         // Shorter than this, a direction has none
         constexpr auto NoLength = static_cast<Float>(1e-6);
 
-        Float4 row(const Float3& axis, const Float3& position)
+        Float4 row(const Float3& axis, const Float3& position) noexcept
         {
             return convert<Float4>(axis, -dot(axis, position));
         }
 
-        Float3 axis(const Float4& row)
+        Float3 axis(const Float4& row) noexcept
         {
             return convert<Float3>(row);
         }
     }
 
-    MFloat4x4 compileCamera(const CameraModel& camera)
+    MFloat4x4 compileCamera(const CameraModel& camera) noexcept
     {
         // the view's z axis points back, from the look-at point to the camera: the camera looks along -z
         auto back = camera.position - camera.lookAt;
@@ -37,7 +37,7 @@ namespace scenemodel
         );
     }
 
-    CameraModel cameraOfView(const MFloat4x4& view, const Float fieldOfView, const Float lookAtDistance)
+    CameraModel cameraOfView(const MFloat4x4& view, const Float fieldOfView, const Float lookAtDistance) noexcept
     {
         const auto right = axis(view.row0);
         const auto up = axis(view.row1);
@@ -52,7 +52,7 @@ namespace scenemodel
         return camera;
     }
 
-    Float lookAtDistance(const CameraModel& camera)
+    Float lookAtDistance(const CameraModel& camera) noexcept
     {
         return length(camera.lookAt - camera.position);
     }

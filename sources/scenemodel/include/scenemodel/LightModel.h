@@ -81,12 +81,12 @@ namespace scenemodel
         static constexpr UInt_32 AllFaces = 0x3fu;
 
         // The bit of a box light's face: axis 0, 1, 2 (x, y, z), the positive or the negative side
-        static constexpr UInt_32 faceBit(const ASizeT axis, const bool positive) noexcept
+        [[nodiscard]] static constexpr UInt_32 faceBit(const ASizeT axis, const bool positive) noexcept
         {
             return 1u << (2u * static_cast<UInt_32>(axis) + (positive ? 1u : 0u));
         }
 
         // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
-        bool operator==(const LightModel& other) const;
+        [[nodiscard]] bool operator==(const LightModel& other) const noexcept;
     };
 }

@@ -5,7 +5,7 @@ namespace scenemodel
 {
     namespace
     {
-        bool sameMembers(const CameraModel& a, const CameraModel& b)
+        [[nodiscard]] bool sameMembers(const CameraModel& a, const CameraModel& b) noexcept
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [position, lookAt, fieldOfView] = a;
@@ -15,7 +15,7 @@ namespace scenemodel
         }
     }
 
-    bool CameraModel::operator==(const CameraModel& other) const
+    bool CameraModel::operator==(const CameraModel& other) const noexcept
     {
         return sameMembers(*this, other);
     }

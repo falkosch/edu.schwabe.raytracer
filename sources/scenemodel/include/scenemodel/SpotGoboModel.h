@@ -19,6 +19,6 @@ namespace scenemodel
         GoboPlane plane{GoboPlane::Gate};
         Float rotation{};
 
-        bool operator==(const SpotGoboModel& other) const = default;
+        [[nodiscard]] bool operator==(const SpotGoboModel& other) const = default;
     };
 }

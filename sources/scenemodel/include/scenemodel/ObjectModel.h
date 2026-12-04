@@ -19,6 +19,6 @@ namespace scenemodel
         MaterialModel material{};
         TextureTransformModel textureTransform{};
 
-        bool operator==(const ObjectModel&) const = default;
+        [[nodiscard]] bool operator==(const ObjectModel&) const = default;
     };
 }

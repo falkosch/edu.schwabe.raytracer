@@ -23,6 +23,6 @@ namespace scenemodel
         std::vector<LightModel> lights;
         std::vector<ObjectModel> objects;
 
-        bool operator==(const SceneModel&) const = default;
+        [[nodiscard]] bool operator==(const SceneModel&) const = default;
     };
 }

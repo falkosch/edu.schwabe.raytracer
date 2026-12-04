@@ -34,16 +34,16 @@ namespace scenemodel
         // Product: the factors
         std::vector<ChannelModel> factors;
 
-        bool operator==(const ChannelModel&) const = default;
+        [[nodiscard]] bool operator==(const ChannelModel&) const = default;
 
-        static ChannelModel constant(const Color& color);
+        [[nodiscard]] static ChannelModel constant(const Color& color);
 
-        static ChannelModel image(std::string texture);
+        [[nodiscard]] static ChannelModel image(std::string texture);
 
-        static ChannelModel noiseOf(NoiseKind noise, int octaves);
+        [[nodiscard]] static ChannelModel noiseOf(NoiseKind noise, int octaves);
 
-        static ChannelModel normals();
+        [[nodiscard]] static ChannelModel normals();
 
-        static ChannelModel product(std::vector<ChannelModel> factors);
+        [[nodiscard]] static ChannelModel product(std::vector<ChannelModel> factors);
     };
 }

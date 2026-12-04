@@ -34,11 +34,11 @@ namespace scenemodel
             alignas(XMM_ALIGNMENT) Float offsets[Sources];
             alignas(XMM_ALIGNMENT) Float slopes[Sources]{};
 
-            explicit Bounds(const Float unbounded) : offsets{unbounded, unbounded, unbounded, unbounded}
+            explicit Bounds(const Float unbounded) noexcept : offsets{unbounded, unbounded, unbounded, unbounded}
             {
             }
 
-            void set(const ASizeT source, const Float offset, const Float slope)
+            void set(const ASizeT source, const Float offset, const Float slope) noexcept
             {
                 offsets[source] = offset;
                 slopes[source] = slope;
@@ -47,7 +47,7 @@ namespace scenemodel
 
         // The slopes m where the 4 lines offset + slope * m aren't negative, within the interval (x, y: empty where x >
         // y)
-        Float4 whereNotNegative(const Float4& offsets, const Float4& slopes, const Float4& interval)
+        Float4 whereNotNegative(const Float4& offsets, const Float4& slopes, const Float4& interval) noexcept
         {
             const auto rising = slopes > Zero<Float4>();
             const auto falling = slopes < Zero<Float4>();
@@ -63,7 +63,7 @@ namespace scenemodel
         }
     }
 
-    std::optional<SpotAngles> spotAngles(const raytracer::SpotLightGeometry& spot, const ASizeT side)
+    std::optional<SpotAngles> spotAngles(const raytracer::SpotLightGeometry& spot, const ASizeT side) noexcept
     {
         if (!(spot.length > Zero<Float>()))
         {

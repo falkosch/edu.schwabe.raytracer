@@ -5,7 +5,7 @@ namespace scenemodel
 {
     namespace
     {
-        bool sameMembers(const FormModel& a, const FormModel& b)
+        [[nodiscard]] bool sameMembers(const FormModel& a, const FormModel& b) noexcept
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [kind, boxMapping, mesh, fit, bottomRadius, topRadius, radius, rounding, size, tubeRadius,
@@ -43,7 +43,7 @@ namespace scenemodel
         return form;
     }
 
-    bool FormModel::operator==(const FormModel& other) const
+    bool FormModel::operator==(const FormModel& other) const noexcept
     {
         return sameMembers(*this, other);
     }

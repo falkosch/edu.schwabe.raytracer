@@ -30,17 +30,17 @@ namespace scenemodel
         constexpr auto MinExtent = static_cast<Float>(1e-3);
 
         // A cone's two radii, of which one may be 0
-        Float bottomRadiusOf(const FormModel& model)
+        [[nodiscard]] Float bottomRadiusOf(const FormModel& model) noexcept
         {
             return max(model.bottomRadius, model.topRadius > Zero<Float>() ? Zero<Float>() : MinExtent);
         }
 
-        Float tubeRadiusOf(const FormModel& model, const Float maximum)
+        [[nodiscard]] Float tubeRadiusOf(const FormModel& model, const Float maximum) noexcept
         {
             return clamp(model.tubeRadius, MinExtent, maximum);
         }
 
-        std::unique_ptr<Form> compilePyramid(const FormModel& model)
+        [[nodiscard]] std::unique_ptr<Form> compilePyramid(const FormModel& model)
         {
             const auto top = max(Half<Float2>() * model.topSize, Zero<Float2>());
             const auto bottom = max(Half<Float2>() * model.bottomSize, Zero<Float2>());

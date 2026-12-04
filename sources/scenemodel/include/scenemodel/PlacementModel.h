@@ -18,6 +18,6 @@ namespace scenemodel
         Anchor anchor{Anchor::Center};
 
         // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
-        bool operator==(const PlacementModel& other) const;
+        [[nodiscard]] bool operator==(const PlacementModel& other) const noexcept;
     };
 }
