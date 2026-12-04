@@ -53,7 +53,7 @@ namespace raytracer::test {
     TEST_METHOD(valuesHaveZeroMeanAndRealVariation) {
       const PerlinNoiseGenerator generator{7u};
       constexpr int count = 4096;
-      auto sum = 0.0f, sumOfSquares = 0.0f, maxMagnitude = 0.0f;
+      auto sum = Zero<Float>(), sumOfSquares = Zero<Float>(), maxMagnitude = Zero<Float>();
       for (int i = 0; i < count; ++i) {
         const Float4 point{0.37f * static_cast<Float>(i % 16) - 3.0f, 0.41f * static_cast<Float>((i / 16) % 16) - 3.0f,
                            0.43f * static_cast<Float>(i / 256) - 3.0f, 1.0f};

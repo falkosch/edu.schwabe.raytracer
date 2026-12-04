@@ -41,6 +41,16 @@ namespace raytracer::test
             Assert::AreEqual(4.5f, x4(result), 1e-5f, L"halfway between 7 and 2", LINE_INFO());
         }
 
+        TEST_METHOD(startsAtTheFirstEntryOfAGridWithAnInexactStep)
+        {
+            // the Smits basis spectra's grid: a compiler that turns the division by the step into products with its
+            // reciprocal may place the first wavelength a rounding error before the first entry
+            const volatile Float first = 380.0f;
+            const auto coordinates = tableCoordinates(Float8{first}, 380.0f, (720.0f - 380.0f) / 31.0f, 32);
+            Assert::IsTrue(allTrue(coordinates.index == Zero<Float8>()), L"lower index", LINE_INFO());
+            Assert::AreEqual(0.0f, x1(coordinates.fraction), 1e-6f, L"fraction", LINE_INFO());
+        }
+
         TEST_METHOD(clampsWavelengthsOutsideTheGrid)
         {
             const auto result = lookup(Float8{380.0f, 399.0f, 441.0f, 700.0f, 400.0f, 400.0f, 400.0f, 400.0f});

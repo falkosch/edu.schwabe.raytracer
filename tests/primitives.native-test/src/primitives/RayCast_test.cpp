@@ -25,7 +25,7 @@ namespace primitives::test {
 
     TEST_METHOD(detectsBackfaceCulling) {
       const Ray ray{};
-      const auto cullingMask = _mm_castps_si128(MaskX<Float4::PackedType>());
+      const auto cullingMask = MaskX<Float4::VectorBoolType>();
       const RayCast rayCast{ray, cullingMask, Zero<Size2>(), std::numeric_limits<Float>::max()};
 
       Assert::IsTrue(backfaceCulled(rayCast), L"should detect backface culling", LINE_INFO());
@@ -34,7 +34,7 @@ namespace primitives::test {
 
     TEST_METHOD(detectsFrontfaceCulling) {
       const Ray ray{};
-      const auto cullingMask = _mm_castps_si128(MaskY<Float4::PackedType>());
+      const auto cullingMask = MaskY<Float4::VectorBoolType>();
       const RayCast rayCast{ray, cullingMask, Zero<Size2>(), std::numeric_limits<Float>::max()};
 
       Assert::IsTrue(frontfaceCulled(rayCast), L"should detect frontface culling", LINE_INFO());
@@ -85,7 +85,7 @@ namespace primitives::test {
       const auto nan = std::numeric_limits<Float>::quiet_NaN();
       const Ray ray{};
       const Float8 distances{5.0f, 10.0f, 15.0f, nan, -1.0f, 9.99f, 10.01f, 0.0f};
-      for (const auto maxDistance : {10.0f, nan}) {
+      for (const auto maxDistance : {Float{10.0f}, nan}) {
         const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Zero<Size2>(), maxDistance};
         const auto lanes = isNegative(outOfReach(rayCast, distances));
         const auto lo = isNegative(outOfReach(rayCast, Float4{distances[0], distances[1], distances[2], distances[3]}));

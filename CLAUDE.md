@@ -8,9 +8,14 @@ SSE/AVX-vectorized raytracer written in C++23. Windows-only UI (Win32 API + Open
 Uses OpenMP for parallelization. Exceptions are globally disabled (`-fno-exceptions` / stripped `/EH`); targets that
 need them (e.g. mesh loading) opt in via `target_compile_options`.
 
-Compiler flags: `/std:c++23 /arch:AVX2 /fp:fast` (MSVC; the root `CMakeLists.txt` overrides CMake's `-std:c++latest`
+Compiler flags: `/std:c++23 /arch:AVX2 /fp:precise` (MSVC; the root `CMakeLists.txt` overrides CMake's `-std:c++latest`
 mapping for MSVC ≥ 19.52), `/arch:AVX2` (clang-cl), `-march=native` (GCC/Clang).
 The vectorization library auto-bumps its intrinsics level when the compiler defines `__AVX__`/`__AVX2__`.
+Floating point is strict with every compiler (clang and GCC with `-ffp-contract=off`): written order, IEEE special
+values, FMAs only where the code asks for them (`multiplyAdd`, ...). MSVC and clang-cl render byte-identical images.
+Don't add fast-math flags: they made no render faster, broke `sin`/`cos` and table indices under clang, let test
+assertions pass for NaN under MSVC (`.backlog/DONE/fp-fast-ieee-compliance.md`), and MSVC's SSA optimizer miscompiles
+`/fp:fast` with `/GL` (`.backlog/DONE/msvc-14-52-toolchain-modernization.md`).
 
 ## Build Commands
 
@@ -21,11 +26,15 @@ to the directory containing `vcpkg.exe`, which should also be on `PATH`. Visual 
 ImGui Test Engine (the `test-engine` feature, under its own license: free for individuals, education and open source),
 whose hooks are then in the app's ImGui too, idle without an engine.
 
-| Preset          | Compiler | Build directory       |
-|-----------------|----------|-----------------------|
-| `debug`         | MSVC     | `build-debug`         |
-| `release`       | MSVC     | `build-release`       |
-| `clang-release` | clang-cl | `build-clang-release` |
+| Preset           | Compiler | Build directory        |
+|------------------|----------|------------------------|
+| `debug`          | MSVC     | `build-debug`          |
+| `release`        | MSVC     | `build-release`        |
+| `clang-release`  | clang-cl | `build-clang-release`  |
+| `high-precision` | MSVC     | `build-high-precision` |
+
+`high-precision` is `release` with `VECTORIZATION_HIGH_PRECISION`: the API types in double precision. It builds and
+passes the tests like the others; after changes to code written with the API types, build it too.
 
 All presets use the `x64-windows-static` triplet. The root `CMakeLists.txt` chooses the CRT to match the triplet
 (`/MT` / `/MTd` for `*-static`, `/MD` / `/MDd` otherwise). Use Ninja, not the Visual Studio `.vcxproj` generator, and
@@ -78,12 +87,17 @@ benchmarks (executable) ─── raytracing, logging
 
 SIMD wrapper library over SSE4.2/AVX2/FMA intrinsics. See `sources/vectorization/CLAUDE.md` for full details.
 
-Mid-tier vector types: `v_f32_3` (three components, `Float3`), `v_f32_4`, `v_f32_8`, `v_f64_2`, `v_f64_4`, `v_i32_4`,
-`v_i32_8`, `v_i64_2`, `v_i64_4`, `v_ui32_4`, `v_ui32_8`, `v_ui64_2`, `v_ui64_4`, `m_f32_4x4`, and the structures of
-arrays `v_f32_3x8`, `v_f32_4x4` (`Float3x8`, `Float4x4`).
+Mid-tier vector types: `v_f32_2` (two components, `Float2`), `v_f32_3` and `v_f64_3` (three components, `Float3`),
+`v_f32_4`, `v_f32_8`, `v_f64_2`, `v_f64_4`, `v_f64_8`, `v_i8_16`, `v_i8_32`, `v_i16_8`, `v_i16_16`, `v_i32_2`,
+`v_i32_3`, `v_i32_4`, `v_i32_8`, `v_i64_2`, `v_i64_3`, `v_i64_4` and their unsigned counterparts `v_ui8_16` to
+`v_ui64_4` (`v_i32_2`, `v_i32_3` and `v_i64_3` the masks of `v_f32_2`, `v_f32_3` and `v_f64_3`), `v_i64_8` (`v_f64_8`'s
+masks) and `v_ui64_8`, the matrices `m_f32_4x4`, `m_i32_4x4`, `m_ui32_4x4`, `m_f64_4x4`, `m_i64_4x4`, `m_ui64_4x4`, and
+the structures of arrays `v_f32_3x4`, `v_f32_3x8`, `v_f32_4x4`, `v_f64_3x4`, `v_f64_3x8`, `v_f64_4x4` (`Float3x4`,
+`Float3x8`, `Float4x4`).
 
 API tier aliases (`Float4`, `MFloat4x4`, etc.) default to single precision; define
-`VECTORIZATION_HIGH_PRECISION` to switch to double.
+`VECTORIZATION_HIGH_PRECISION` (the `high-precision` preset) to switch to double: every alias then names a 64-bit type
+with the same API.
 
 ### primitives (`sources/primitives/`)
 
@@ -211,6 +225,9 @@ at its next image tile when a newer request comes, and its observer isn't notifi
 - Test file naming mirrors source: `component_128d.cpp` -> `component_128d_test.cpp`
 - Buffers handed to SIMD loads/stores or pointer constructors (`v_f32_4{arr.data()}`) must be declared
   `alignas(XMM_ALIGNMENT)` / `alignas(YMM_ALIGNMENT)`. MSVC usually tolerates misalignment, but clang crashes on it.
+- Tests of -0, infinity or NaN arithmetic pass their operands through `opaque()`
+  (`tests/vectorization.native-test/include/opaque.h`), so that they run the instructions, not the compiler's constant
+  folding
 - `tests/*/src/test_module.cpp` holds each DLL's `TEST_MODULE_INITIALIZE`: Debug asserts go to stderr instead of a
   modal dialog, and the raytracing tests pin the OpenMP runtime, which the test executor would otherwise unload
   under live worker threads
@@ -368,3 +385,9 @@ headers (e.g. `save_png.cpp`) must be excluded via `SKIP_PRECOMPILE_HEADERS` to 
 - Swizzle-like conversions of the form `v2 = VectorType(v.[xyzw], ...)`, reading vectors by accessing their scalar
   components individually, MUST use the swizzle functions from the vectorization library by default; a scalar
   fallback must be reasonable and founded in evidence.
+- Code with the API-tier aliases MUST NOT assume a fixed type for its literals: `VECTORIZATION_HIGH_PRECISION` makes
+  `Float` a double, and `0.02f` is then less than 0.02. No `f` (or `u`) suffixes, no `Float{0.4f}`, no `float`
+  where a value meets the aliases: write the constant functions (`Zero<Float>()`, `One<Float>()`, `Half<Float>()`,
+  `Two<Float>()`, `Pi<Float>()`, ...), or the decimal as a double cast to the alias, `static_cast<Float>(0.02)`
+  (also in `constexpr` contexts). Fixed-precision code (`Float_32`, `v_f32_4`, ...) and the std, Windows, OpenGL and
+  ImGui types keep their own literals.

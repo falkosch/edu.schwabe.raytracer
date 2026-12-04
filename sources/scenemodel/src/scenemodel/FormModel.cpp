@@ -15,9 +15,9 @@ namespace scenemodel
                          otherBottomSize, otherTopSize, otherHollowness] = b;
             return kind == otherKind && boxMapping == otherBoxMapping && mesh == otherMesh && fit == otherFit
                 && bottomRadius == otherBottomRadius && topRadius == otherTopRadius && radius == otherRadius
-                && rounding == otherRounding && allTrue3(size == otherSize) && tubeRadius == otherTubeRadius
-                && angle == otherAngle && width == otherWidth && bottomSize == otherBottomSize
-                && topSize == otherTopSize && hollowness == otherHollowness;
+                && rounding == otherRounding && allTrue(size == otherSize) && tubeRadius == otherTubeRadius
+                && angle == otherAngle && width == otherWidth && allTrue(bottomSize == otherBottomSize)
+                && allTrue(topSize == otherTopSize) && hollowness == otherHollowness;
         }
     }
 

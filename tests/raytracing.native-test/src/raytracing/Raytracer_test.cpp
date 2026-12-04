@@ -633,7 +633,7 @@ namespace raytracer::test {
         );
         return renderPanelMean(scene, 16, superSampling, denoised, redSpread);
       };
-      auto spread = 0.0f;
+      auto spread = Zero<Float>();
       const auto single = render(0, true, spread);
       const auto fourByFour = render(3, true, spread);
       Assert::AreEqual(x(fourByFour), x(single), 0.005f * x(fourByFour), L"red", LINE_INFO());

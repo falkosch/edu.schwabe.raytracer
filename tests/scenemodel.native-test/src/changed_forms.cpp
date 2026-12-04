@@ -48,8 +48,8 @@ namespace scenemodel::test
         });
         add(FormKind::Pyramid, [](FormModel& form)
         {
-            form.bottomSize = {2.f, 1.f};
-            form.topSize = {1.f, 0.5f};
+            form.bottomSize = Float2(2.f, 1.f);
+            form.topSize = Float2(1.f, 0.5f);
         });
         for (const auto kind : {
                  FormKind::Wedge, FormKind::TriangularPrism, FormKind::HexagonalPrism, FormKind::Octahedron,

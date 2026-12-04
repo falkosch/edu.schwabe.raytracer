@@ -3,6 +3,8 @@
 #include "vectorization/architecture.h"
 #include "vectorization/blends/blend_256i.h"
 
+#include "swizzle_128i.h"
+
 namespace vectorization {
   template <ASizeT X, ASizeT Y, ASizeT Z, ASizeT W>
   PackedInts_256 swizzle(const PackedInts_256 &values) noexcept {
@@ -105,4 +107,61 @@ namespace vectorization {
   PackedInts_256 swizzle<
       VectorIndices::X5, VectorIndices::X6, VectorIndices::X7, VectorIndices::X8, VectorIndices::X5, VectorIndices::X6,
       VectorIndices::X7, VectorIndices::X8>(const PackedInts_256 &values) noexcept;
+
+  // Swizzles the 16-bit lanes of both 128-bit halves by the same indices (0 to 7, within the half)
+  template <ASizeT... Indices>
+  PackedInts_256 swizzle16(const PackedInts_256 &values) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    static_assert(sizeof...(Indices) == VectorSizes::X8, "One index per lane of a half");
+    static_assert(((Indices < VectorSizes::X8) && ...), "Index is out of range");
+    const auto byteIndices = _mm_setr_epi16(static_cast<short>(Indices * 2 | (Indices * 2 + 1) << 8)...);
+    return _mm256_shuffle_epi8(values, _mm256_broadcastsi128_si256(byteIndices));
+#else
+    return _mm256_set_m128i(
+        swizzle16<Indices...>(_mm256_extractf128_si256(values, 1)),
+        swizzle16<Indices...>(_mm256_castsi256_si128(values))
+    );
+#endif
+  }
+
+  // Swizzles the 8-bit lanes of both 128-bit halves by the same indices (0 to 15, within the half)
+  template <ASizeT... Indices>
+  PackedInts_256 swizzle8(const PackedInts_256 &values) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    static_assert(sizeof...(Indices) == VectorSizes::X16, "One index per lane of a half");
+    static_assert(((Indices < VectorSizes::X16) && ...), "Index is out of range");
+    const auto byteIndices = _mm_setr_epi8(static_cast<char>(Indices)...);
+    return _mm256_shuffle_epi8(values, _mm256_broadcastsi128_si256(byteIndices));
+#else
+    return _mm256_set_m128i(
+        swizzle8<Indices...>(_mm256_extractf128_si256(values, 1)), swizzle8<Indices...>(_mm256_castsi256_si128(values))
+    );
+#endif
+  }
+
+  // The 16-bit lane Index (0 to 15) in all lanes of both halves
+  template <ASizeT Index>
+  PackedInts_256 broadcast16(const PackedInts_256 &values) noexcept {
+    static_assert(Index < VectorSizes::X16, "Index is out of range");
+    const auto half = _mm256_extractf128_si256(values, Index / VectorSizes::X8);
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    return _mm256_broadcastw_epi16(_mm_srli_si128(half, Index % VectorSizes::X8 * sizeof(Int_16)));
+#else
+    const auto broadcast = broadcast16<Index % VectorSizes::X8>(half);
+    return _mm256_set_m128i(broadcast, broadcast);
+#endif
+  }
+
+  // The 8-bit lane Index (0 to 31) in all lanes of both halves
+  template <ASizeT Index>
+  PackedInts_256 broadcast8(const PackedInts_256 &values) noexcept {
+    static_assert(Index < VectorSizes::X32, "Index is out of range");
+    const auto half = _mm256_extractf128_si256(values, Index / VectorSizes::X16);
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    return _mm256_broadcastb_epi8(_mm_srli_si128(half, Index % VectorSizes::X16));
+#else
+    const auto broadcast = broadcast8<Index % VectorSizes::X16>(half);
+    return _mm256_set_m128i(broadcast, broadcast);
+#endif
+  }
 }

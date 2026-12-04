@@ -64,6 +64,18 @@ namespace vectorization {
   U convert(Int_64 v) noexcept;
 
   template <>
+  Int_8 convert<Int_8>(Int_64 v) noexcept;
+
+  template <>
+  UInt_8 convert<UInt_8>(Int_64 v) noexcept;
+
+  template <>
+  Int_16 convert<Int_16>(Int_64 v) noexcept;
+
+  template <>
+  UInt_16 convert<UInt_16>(Int_64 v) noexcept;
+
+  template <>
   Int_32 convert<Int_32>(Int_64 v) noexcept;
 
   template <>

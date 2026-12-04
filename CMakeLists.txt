@@ -34,6 +34,18 @@ add_compile_definitions(
         $<$<CONFIG:Debug>:DEBUG>
 )
 
+# Double precision for the vectorization library's API types (Float, Float4, ...) in every target: the
+# high-precision preset turns it on.
+option(VECTORIZATION_HIGH_PRECISION "Double precision for the vectorization API types (Float, Float4, ...)" OFF)
+if (VECTORIZATION_HIGH_PRECISION)
+    add_compile_definitions(VECTORIZATION_HIGH_PRECISION)
+endif ()
+
+# Floating point is strict with every compiler (MSVC /fp:precise, the others by default): sums and products in the
+# written order, NaN, infinity and -0 as in IEEE 754, no FMAs but the explicit ones (multiplyAdd, ...). So MSVC and
+# clang-cl render the same images, and the fast flags didn't make them faster. MSVC 14.52 even miscompiles with /fp:fast
+# and /GL unless its SSA optimizer is off, which costs 5-8 % render time. See .backlog/DONE.
+
 if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 
     foreach (CompilerFlag ${CompilerFlags})
@@ -43,7 +55,7 @@ if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 
     add_compile_definitions(_WIN32)
     add_compile_options(-Wall -Wextra -pedantic -Wno-ignored-qualifiers -Wno-unknown-pragmas)
-    add_compile_options(-g3 -march=native -fopenmp -fno-exceptions -ffp-contract=fast -fassociative-math -freciprocal-math -fno-signed-zeros)
+    add_compile_options(-g3 -march=native -fopenmp -fno-exceptions -ffp-contract=off)
 
     add_link_options(-g3 -fopenmp)
 
@@ -83,13 +95,9 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     # made scalar exp/pow/cos/tan 1.4-3.6x slower with no accuracy gain here; constexpr <cmath> is not used.
     # See .backlog.
     add_compile_options(/Zc:cmath-)
-    add_compile_options(/openmp /GS- /fp:fast /Zp16 /sdl- /Oi /Gy)
+    add_compile_options(/openmp /GS- /fp:precise /Zp16 /sdl- /Oi /Gy)
     add_compile_options($<$<AND:$<CONFIG:Release>,$<NOT:$<BOOL:${COVERAGE}>>>:/Oy>)
     #add_compile_options($<$<CONFIG:Release>:/d2cgsummary>)
-    # Keep MSVC's SSA optimizer off. Added for an LTCG link stall (14.50, gone in 14.52), it is still needed because
-    # 14.52 miscompiles with /GL + /fp:fast: (x * c) * c evaluates to 0 when c = Two<PackedFloat4_128>(), a constant
-    # the vectorization library builds from integer bit patterns (_mm_castsi128_ps). See .backlog for the repro.
-    add_compile_options($<$<CONFIG:Release>:/d2SSAOptimizer->)
 
     # LTCG: /GL when compiling, /LTCG for link.exe and lib.exe
     set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
@@ -110,11 +118,7 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
 
         add_compile_options(/W4 /wd4514 /wd4710 /wd4711 /wd4820 /wd4068 /wd4530)
         add_compile_options(/arch:AVX2 /openmp /GS- /Zp16 /sdl-)
-        add_compile_options(/clang:-ffp-contract=fast /clang:-fassociative-math /clang:-freciprocal-math /clang:-fno-signed-zeros)
-        # -freciprocal-math lets LLVM turn a division by a square root into an rsqrt estimate with one Newton step,
-        # off in the last bit (normalize3 of a unit axis gave 0.99999994): no estimates, like MSVC, the vectorization
-        # library's approximations are opt-in (VECTORIZATION_APPROXIMATIONS)
-        add_compile_options(/clang:-mrecip=none)
+        add_compile_options(/clang:-ffp-contract=off)
 
         # LTO: clang-cl ignores /GL; CMake uses ThinLTO (-flto=thin) and links with lld-link instead
         set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
@@ -139,9 +143,7 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
         endforeach ()
 
         add_compile_options(-Wall -Wextra -pedantic -Wno-ignored-qualifiers -Wno-unknown-pragmas)
-        add_compile_options(-march=native -fopenmp -fno-exceptions -ffp-contract=fast -fassociative-math -freciprocal-math -fno-signed-zeros)
-        # no rsqrt/rcp estimates for divisions, as with clang-cl above
-        add_compile_options(-mrecip=none)
+        add_compile_options(-march=native -fopenmp -fno-exceptions -ffp-contract=off)
 
         add_link_options(-fopenmp)
 

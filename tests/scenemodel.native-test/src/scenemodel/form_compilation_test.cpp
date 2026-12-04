@@ -78,8 +78,8 @@ namespace scenemodel::test
             Assert::AreEqual(0.4f, link.halfWidth, L"half the width", LINE_INFO());
 
             model = FormModel::of(FormKind::Pyramid);
-            model.bottomSize = {2.f, 1.f};
-            model.topSize = {0.5f, 0.f};
+            model.bottomSize = Float2(2.f, 1.f);
+            model.topSize = Float2(0.5f, 0.f);
             const auto pyramid = compiledAs<raytracer::TruncatedPyramid>(model);
             Assert::AreEqual(0.5f, y(pyramid.bottomHalfSize), L"half the bottom along z", LINE_INFO());
             Assert::AreEqual(0.25f, x(pyramid.topHalfSize), L"half the top along x", LINE_INFO());
@@ -120,7 +120,7 @@ namespace scenemodel::test
             Assert::IsTrue(compiledAs<raytracer::CappedCone>(model).bottomRadius > 0.f, L"some cone", LINE_INFO());
 
             model = FormModel::of(FormKind::Pyramid);
-            model.bottomSize = {2.f, 0.f};
+            model.bottomSize = Float2(2.f, 0.f);
             const auto pyramid = compiledAs<raytracer::TruncatedPyramid>(model);
             Assert::IsTrue(y(pyramid.bottomHalfSize) > 0.f, L"some depth", LINE_INFO());
             Assert::AreEqual(1.f, x(pyramid.bottomHalfSize), L"its width as it is", LINE_INFO());

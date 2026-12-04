@@ -111,7 +111,7 @@ namespace vectorization::test {
     // -- Arithmetic with infinity --
 
     TEST_METHOD(infinityPropagatesThroughArithmetic) {
-      const v_f32_3 given{Infinity<Float_32>(), NegativeInfinity<Float_32>(), 1.0f};
+      const auto given = opaque(v_f32_3{Infinity<Float_32>(), NegativeInfinity<Float_32>(), 1.0f});
       const auto sum = given + One<v_f32_3>();
       Assert::AreEqual(Infinity<Float_32>(), x(sum));
       Assert::AreEqual(NegativeInfinity<Float_32>(), y(sum));
@@ -158,7 +158,7 @@ namespace vectorization::test {
         Assert::IsTrue(allTrue(-given), L"allTrue", LINE_INFO());
         Assert::IsFalse(anyFalse(-given), L"anyFalse", LINE_INFO());
         Assert::AreEqual(0, isNegative(given), L"isNegative", LINE_INFO());
-        Assert::IsTrue(allTrue3(given == v_f32_3(2.0f, 3.0f, 6.0f)), L"equality", LINE_INFO());
+        Assert::IsTrue(allTrue(given == v_f32_3(2.0f, 3.0f, 6.0f)), L"equality", LINE_INFO());
 
         const auto normalized = normalize(given);
         Assert::AreEqual(2.0f / 7.0f, x(normalized), 1e-6f, L"normalize X", LINE_INFO());

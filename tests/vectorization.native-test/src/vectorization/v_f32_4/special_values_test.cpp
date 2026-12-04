@@ -170,7 +170,7 @@ namespace vectorization::test {
     }
 
     // -- Arithmetic edge cases with denormals and extremes --
-    // Operands go through opaque() so that /fp:fast constant folding cannot replace the SIMD instructions under test.
+    // Operands go through opaque() so that constant folding cannot replace the SIMD instructions under test.
 
     TEST_METHOD(additionWithDenormals) {
       const auto denorm = opaque(v_f32_4(std::numeric_limits<Float_32>::denorm_min()));

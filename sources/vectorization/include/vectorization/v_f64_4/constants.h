@@ -67,4 +67,45 @@ namespace vectorization {
 
   template <>
   v_f64_4 MaskNone<v_f64_4>() noexcept;
+  template <>
+  v_f64_4 MaskX<v_f64_4>() noexcept;
+
+  template <>
+  v_f64_4 MaskXY<v_f64_4>() noexcept;
+
+  template <>
+  v_f64_4 MaskXYZ<v_f64_4>() noexcept;
+
+  template <>
+  v_f64_4 MaskXYZW<v_f64_4>() noexcept;
+
+  template <>
+  v_f64_4 MaskY<v_f64_4>() noexcept;
+
+  template <>
+  v_f64_4 MaskYZ<v_f64_4>() noexcept;
+
+  template <>
+  v_f64_4 MaskYZW<v_f64_4>() noexcept;
+
+  template <>
+  v_f64_4 MaskZ<v_f64_4>() noexcept;
+
+  template <>
+  v_f64_4 MaskZW<v_f64_4>() noexcept;
+
+  template <>
+  v_f64_4 MaskW<v_f64_4>() noexcept;
+
+  template <>
+  v_f64_4 OneX<v_f64_4>() noexcept;
+
+  template <>
+  v_f64_4 OneY<v_f64_4>() noexcept;
+
+  template <>
+  v_f64_4 OneZ<v_f64_4>() noexcept;
+
+  template <>
+  v_f64_4 OneW<v_f64_4>() noexcept;
 }

@@ -2,6 +2,7 @@
 
 #include "vectorization/blends/blend_256d.h"
 #include "vectorization/blends/blend_masked_256d.h"
+#include "vectorization/functions/compare.h"
 
 #include <cassert>
 
@@ -69,7 +70,7 @@ namespace vectorization {
   PackedFloat4_256
   replaceComponent(const PackedFloat4_256 &values, const PackedFloat4_256 &replacement, const ASizeT index) noexcept {
     assert(index < VectorSizes::X4);
-    const auto mask = _mm256_cmpeq_epi64(_mm256_set1_epi64x(static_cast<int>(index)), _mm256_set_epi64x(3, 2, 1, 0));
+    const auto mask = compareEqual64(_mm256_set1_epi64x(static_cast<int>(index)), _mm256_set_epi64x(3, 2, 1, 0));
     return blendMasked(values, replacement, mask);
   }
 

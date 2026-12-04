@@ -9,9 +9,8 @@ namespace raytracer::spectral
         DELTA_LAMBDA * 4, DELTA_LAMBDA * 5, DELTA_LAMBDA * 6, DELTA_LAMBDA * 7
     };
 
-    // A reassociating compiler (clang's -fassociative-math) may distribute the division inside modulo(), which can
-    // put the floor() argument just below or above an integer at the range boundaries (780 -> 780 instead of 380).
-    // Fold such results back into [LAMBDA_MIN, LAMBDA_MAX).
+    // modulo() rounds: a wavelength just below LAMBDA_MIN can come out at LAMBDA_MAX, and one next to a multiple of the
+    // range just outside of it. Fold such results back into [LAMBDA_MIN, LAMBDA_MAX).
     Float wrapToVisible(const Float lambda) noexcept
     {
         const auto wrapped = LAMBDA_MIN + modulo(lambda - LAMBDA_MIN, LAMBDA_RANGE);

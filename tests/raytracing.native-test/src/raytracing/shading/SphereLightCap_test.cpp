@@ -57,7 +57,7 @@ namespace raytracer::test {
           );
           const auto along = dot3(toCenter, L);
           const auto squared = sqr(sphere.radius) - (dot3(toCenter, toCenter) - sqr(along));
-          const auto distance = along - std::sqrt(std::max(squared, 0.0f));
+          const auto distance = along - std::sqrt(std::max(squared, Zero<Float>()));
           integral += static_cast<double>(cap.solidAnglePdf(L * distance)) * std::sin(angle);
         }
       }

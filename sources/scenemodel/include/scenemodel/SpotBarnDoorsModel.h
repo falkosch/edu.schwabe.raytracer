@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Vector2.h"
+#include <vectorization.h>
 
 namespace scenemodel
 {
@@ -10,9 +10,10 @@ namespace scenemodel
     // the distance in front of the shutter, the flaps running to it from the shutter's bounding rectangle
     struct SpotBarnDoorsModel
     {
-        Vector2 size{0.2f, 0.2f};
+        Float2 size{static_cast<Float>(0.2)};
         Float distance{0.1f};
 
-        bool operator==(const SpotBarnDoorsModel& other) const = default;
+        // Compares every member (Float2's == yields a mask per component, so it can't be defaulted)
+        bool operator==(const SpotBarnDoorsModel& other) const;
     };
 }

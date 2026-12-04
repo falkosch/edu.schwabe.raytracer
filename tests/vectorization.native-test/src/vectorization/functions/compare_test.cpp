@@ -194,5 +194,57 @@ namespace vectorization::test {
       const auto mask = _mm_movemask_ps(compareGreater(v, v));
       Assert::AreEqual(0, mask, L"equal values are not greater", LINE_INFO());
     }
+
+    TEST_METHOD(compareEqual32PackedInts) {
+      forEachSamplePair<v_i32_4>([](const v_i32_4 &a, const v_i32_4 &b) {
+        const auto expected = [&](const ASizeT i) {
+          return laneMask(a[i] == b[i]);
+        };
+        assertLanes(
+            expected,
+            v_i32_4(
+                std::bit_cast<v_i32_4>(
+                    compareEqual32(std::bit_cast<PackedInts_128>(a), std::bit_cast<PackedInts_128>(b))
+                )
+            ),
+            L"compareEqual32", LINE_INFO()
+        );
+      });
+      forEachSamplePair<v_i32_8>([](const v_i32_8 &a, const v_i32_8 &b) {
+        const auto expected = [&](const ASizeT i) {
+          return laneMask(a[i] == b[i]);
+        };
+        assertLanes(
+            expected,
+            v_i32_8(
+                std::bit_cast<v_i32_8>(
+                    compareEqual32(std::bit_cast<PackedInts_256>(a), std::bit_cast<PackedInts_256>(b))
+                )
+            ),
+            L"compareEqual32", LINE_INFO()
+        );
+      });
+    }
+
+    TEST_METHOD(compareEqual64PackedInts) {
+      const auto expect = [](const auto &a, const auto &b, const auto &actual) {
+        assertLanes(
+            [&](const ASizeT i) {
+              return laneMask(a[i] == b[i]);
+            },
+            actual, L"compareEqual64", LINE_INFO()
+        );
+      };
+      // equal, different in the lower, in the upper and in both halves
+      const v_i64_4 a(Int_64{5}, Int_64{5}, Int_64{5}, Int_64{-1});
+      const v_i64_4 b(Int_64{5}, Int_64{6}, Int_64{5} + (Int_64{1} << 32), Int_64{0});
+      expect(
+          a, b,
+          std::bit_cast<v_i64_4>(compareEqual64(std::bit_cast<PackedInts_256>(a), std::bit_cast<PackedInts_256>(b)))
+      );
+      const v_i64_2 c(Int_64{5}, Int_64{5});
+      const v_i64_2 d(Int_64{5} + (Int_64{1} << 32), Int_64{5});
+      expect(c, d, v_i64_2(compareEqual64(c.components, d.components)));
+    }
   };
 }

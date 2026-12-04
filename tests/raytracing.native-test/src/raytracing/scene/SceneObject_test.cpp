@@ -98,7 +98,7 @@ namespace raytracer::test
             const Int cullingOrientation, const Float expected
         )
         {
-            for (const auto reach : {Unlimited, 1e6f, 100.f, 5.f, 1.2f})
+            for (const auto reach : std::initializer_list<Float>{Unlimited, 1e6f, 100.f, 5.f, 1.2f})
             {
                 const auto rayCast = rayFrom(origin, object, direction, cullingOrientation, reach);
                 const auto distance = expected < reach ? expected : reach;

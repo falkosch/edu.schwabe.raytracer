@@ -91,4 +91,18 @@ namespace vectorization {
     ::_mm_store_si128(reinterpret_cast<v_i64_4::HalfPackedType *>(dst) + 1, src.components.hi);
 #endif
   }
+
+  v_i64_4::v_i64_4(const ValueType x, const ValueType y) noexcept : v_i64_4(x, y, ValueType{0}, ValueType{0}) {
+  }
+
+  v_i64_4::v_i64_4(const ValueType x, const ValueType y, const ValueType z) noexcept : v_i64_4(x, y, z, ValueType{0}) {
+  }
+
+  v_i64_4::v_i64_4(const PackedType *const vector) noexcept : components() {
+    std::memcpy(&this->components, vector, sizeof(PackedType));
+  }
+
+  v_i64_4::v_i64_4(const VectorType *const vector) noexcept : components() {
+    std::memcpy(&this->components, &vector->components, sizeof(PackedType));
+  }
 }

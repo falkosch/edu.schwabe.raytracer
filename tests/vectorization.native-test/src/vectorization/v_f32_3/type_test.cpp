@@ -17,7 +17,7 @@ namespace vectorization::test {
       Assert::IsTrue(std::is_same_v<Float_32, v_f32_3::ValueType>, L"Value type mismatch", LINE_INFO());
       Assert::IsTrue(std::is_same_v<Int_32, v_f32_3::BoolType>, L"Bool type mismatch", LINE_INFO());
       Assert::IsTrue(std::is_same_v<v_f32_3, v_f32_3::VectorType>, L"Vector type mismatch", LINE_INFO());
-      Assert::IsTrue(std::is_same_v<v_i32_4, v_f32_3::VectorBoolType>, L"Vector bool type mismatch", LINE_INFO());
+      Assert::IsTrue(std::is_same_v<v_i32_3, v_f32_3::VectorBoolType>, L"Vector bool type mismatch", LINE_INFO());
       Assert::IsTrue(std::is_same_v<PackedFloat4_128, v_f32_3::PackedType>, L"Packed type mismatch", LINE_INFO());
       Assert::AreEqual(sizeof(PackedFloat4_128), sizeof(v_f32_3), L"One SSE register", LINE_INFO());
     }
@@ -35,7 +35,7 @@ namespace vectorization::test {
 
     TEST_METHOD(constructsZero) {
       assertComponents(0.0f, 0.0f, 0.0f, v_f32_3());
-      Assert::IsTrue(allTrue3(Zero<v_f32_3>() == v_f32_3()));
+      Assert::IsTrue(allTrue(Zero<v_f32_3>() == v_f32_3()));
     }
 
     TEST_METHOD(constructsFromXYZ) {

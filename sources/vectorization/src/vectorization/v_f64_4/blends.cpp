@@ -40,4 +40,8 @@ namespace vectorization {
              blendMasked(onBitNotSet.components.hi, onBitSet.components.hi, _mm_castsi128_pd(mask.components.hi))}};
 #endif
   }
+
+  v_f64_4 x_yzw(const v_f64_4 &a, const v_f64_4 &b) noexcept {
+    return blend<false, true, true, true>(a, b);
+  }
 }

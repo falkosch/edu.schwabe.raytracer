@@ -10,8 +10,8 @@ namespace raytracer::spectral
     static constexpr double NANOMETERS_PER_METER = 1e9;
 
     // Planck's law with the wavelength in nanometers. In meters, lambda^5 (~1e-32) and the (1e-9)^5 conversion factor
-    // (1e-45) sit at the edge of the float range, so a compiler that reassociates (clang's -fassociative-math) can
-    // underflow or overflow them. The nanometer scale factors are folded into the constants, derived in double.
+    // (1e-45) sit at the edge of the float range, where products underflow or lose digits. The nanometer scale factors
+    // are folded into the constants, derived in double.
     // 2hc^2 * (1e9)^5, so that TWO_HC2_NM / lambda_nm^5 == 2hc^2 / lambda_m^5
     static constexpr Float TWO_HC2_NM = static_cast<Float>(
         2.0 * PLANCK_H * SPEED_C * SPEED_C * NANOMETERS_PER_METER * NANOMETERS_PER_METER * NANOMETERS_PER_METER *

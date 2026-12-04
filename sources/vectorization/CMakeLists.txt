@@ -99,6 +99,7 @@ set(SOURCES
         src/vectorization/functions/multiply_add_sub.cpp
         src/vectorization/functions/multiply_sub.cpp
         src/vectorization/functions/multiply_sub_add.cpp
+        src/vectorization/functions/narrow.cpp
         src/vectorization/functions/negate.cpp
         src/vectorization/functions/negative_multiply_add.cpp
         src/vectorization/functions/negative_multiply_sub.cpp
@@ -119,6 +120,31 @@ set(SOURCES
         src/vectorization/m_f32_4x4/functions.cpp
         src/vectorization/m_f32_4x4/operators.cpp
         src/vectorization/m_f32_4x4/type.cpp
+        src/vectorization/m_f64_4x4/accessors.cpp
+        src/vectorization/m_f64_4x4/constants.cpp
+        src/vectorization/m_f64_4x4/functions.cpp
+        src/vectorization/m_f64_4x4/operators.cpp
+        src/vectorization/m_f64_4x4/type.cpp
+        src/vectorization/m_i32_4x4/accessors.cpp
+        src/vectorization/m_i32_4x4/constants.cpp
+        src/vectorization/m_i32_4x4/functions.cpp
+        src/vectorization/m_i32_4x4/operators.cpp
+        src/vectorization/m_i32_4x4/type.cpp
+        src/vectorization/m_i64_4x4/accessors.cpp
+        src/vectorization/m_i64_4x4/constants.cpp
+        src/vectorization/m_i64_4x4/functions.cpp
+        src/vectorization/m_i64_4x4/operators.cpp
+        src/vectorization/m_i64_4x4/type.cpp
+        src/vectorization/m_ui32_4x4/accessors.cpp
+        src/vectorization/m_ui32_4x4/constants.cpp
+        src/vectorization/m_ui32_4x4/functions.cpp
+        src/vectorization/m_ui32_4x4/operators.cpp
+        src/vectorization/m_ui32_4x4/type.cpp
+        src/vectorization/m_ui64_4x4/accessors.cpp
+        src/vectorization/m_ui64_4x4/constants.cpp
+        src/vectorization/m_ui64_4x4/functions.cpp
+        src/vectorization/m_ui64_4x4/operators.cpp
+        src/vectorization/m_ui64_4x4/type.cpp
         src/vectorization/selects/selects_128d.cpp
         src/vectorization/selects/selects_128i.cpp
         src/vectorization/selects/selects_128s.cpp
@@ -136,6 +162,17 @@ set(SOURCES
         src/vectorization/swizzles/swizzle_256d.cpp
         src/vectorization/swizzles/swizzle_256i.cpp
         src/vectorization/swizzles/swizzle_256s.cpp
+        src/vectorization/v_f32_2/accessors.cpp
+        src/vectorization/v_f32_2/blends.cpp
+        src/vectorization/v_f32_2/constants.cpp
+        src/vectorization/v_f32_2/conversions.cpp
+        src/vectorization/v_f32_2/functions.cpp
+        src/vectorization/v_f32_2/functions_trigonometry.cpp
+        src/vectorization/v_f32_2/operators.cpp
+        src/vectorization/v_f32_2/selects.cpp
+        src/vectorization/v_f32_2/swizzled_blends.cpp
+        src/vectorization/v_f32_2/swizzles.cpp
+        src/vectorization/v_f32_2/type.cpp
         src/vectorization/v_f32_3/accessors.cpp
         src/vectorization/v_f32_3/blends.cpp
         src/vectorization/v_f32_3/constants.cpp
@@ -158,6 +195,11 @@ set(SOURCES
         src/vectorization/v_f32_4/swizzled_blends.cpp
         src/vectorization/v_f32_4/swizzles.cpp
         src/vectorization/v_f32_4/type.cpp
+        src/vectorization/v_f32_3x4/accessors.cpp
+        src/vectorization/v_f32_3x4/constants.cpp
+        src/vectorization/v_f32_3x4/functions.cpp
+        src/vectorization/v_f32_3x4/operators.cpp
+        src/vectorization/v_f32_3x4/type.cpp
         src/vectorization/v_f32_3x8/accessors.cpp
         src/vectorization/v_f32_3x8/constants.cpp
         src/vectorization/v_f32_3x8/functions.cpp
@@ -190,6 +232,27 @@ set(SOURCES
         src/vectorization/v_f64_2/swizzled_blends.cpp
         src/vectorization/v_f64_2/swizzles.cpp
         src/vectorization/v_f64_2/type.cpp
+        src/vectorization/v_f64_3/accessors.cpp
+        src/vectorization/v_f64_3/blends.cpp
+        src/vectorization/v_f64_3/constants.cpp
+        src/vectorization/v_f64_3/conversions.cpp
+        src/vectorization/v_f64_3/functions.cpp
+        src/vectorization/v_f64_3/functions_trigonometry.cpp
+        src/vectorization/v_f64_3/operators.cpp
+        src/vectorization/v_f64_3/selects.cpp
+        src/vectorization/v_f64_3/swizzled_blends.cpp
+        src/vectorization/v_f64_3/swizzles.cpp
+        src/vectorization/v_f64_3/type.cpp
+        src/vectorization/v_f64_3x4/accessors.cpp
+        src/vectorization/v_f64_3x4/constants.cpp
+        src/vectorization/v_f64_3x4/functions.cpp
+        src/vectorization/v_f64_3x4/operators.cpp
+        src/vectorization/v_f64_3x4/type.cpp
+        src/vectorization/v_f64_3x8/accessors.cpp
+        src/vectorization/v_f64_3x8/constants.cpp
+        src/vectorization/v_f64_3x8/functions.cpp
+        src/vectorization/v_f64_3x8/operators.cpp
+        src/vectorization/v_f64_3x8/type.cpp
         src/vectorization/v_f64_4/accessors.cpp
         src/vectorization/v_f64_4/blends.cpp
         src/vectorization/v_f64_4/constants.cpp
@@ -201,6 +264,56 @@ set(SOURCES
         src/vectorization/v_f64_4/swizzled_blends.cpp
         src/vectorization/v_f64_4/swizzles.cpp
         src/vectorization/v_f64_4/type.cpp
+        src/vectorization/v_f64_4x4/accessors.cpp
+        src/vectorization/v_f64_4x4/constants.cpp
+        src/vectorization/v_f64_4x4/functions.cpp
+        src/vectorization/v_f64_4x4/operators.cpp
+        src/vectorization/v_f64_4x4/type.cpp
+        src/vectorization/v_f64_8/accessors.cpp
+        src/vectorization/v_f64_8/blends.cpp
+        src/vectorization/v_f64_8/constants.cpp
+        src/vectorization/v_f64_8/conversions.cpp
+        src/vectorization/v_f64_8/functions.cpp
+        src/vectorization/v_f64_8/functions_trigonometry.cpp
+        src/vectorization/v_f64_8/operators.cpp
+        src/vectorization/v_f64_8/selects.cpp
+        src/vectorization/v_f64_8/swizzled_blends.cpp
+        src/vectorization/v_f64_8/swizzles.cpp
+        src/vectorization/v_f64_8/type.cpp
+        src/vectorization/v_i16_16/accessors.cpp
+        src/vectorization/v_i16_16/blends.cpp
+        src/vectorization/v_i16_16/constants.cpp
+        src/vectorization/v_i16_16/functions.cpp
+        src/vectorization/v_i16_16/operators.cpp
+        src/vectorization/v_i16_16/swizzled_blends.cpp
+        src/vectorization/v_i16_16/swizzles.cpp
+        src/vectorization/v_i16_16/type.cpp
+        src/vectorization/v_i16_8/accessors.cpp
+        src/vectorization/v_i16_8/blends.cpp
+        src/vectorization/v_i16_8/constants.cpp
+        src/vectorization/v_i16_8/functions.cpp
+        src/vectorization/v_i16_8/operators.cpp
+        src/vectorization/v_i16_8/swizzled_blends.cpp
+        src/vectorization/v_i16_8/swizzles.cpp
+        src/vectorization/v_i16_8/type.cpp
+        src/vectorization/v_i32_2/accessors.cpp
+        src/vectorization/v_i32_2/blends.cpp
+        src/vectorization/v_i32_2/constants.cpp
+        src/vectorization/v_i32_2/conversions.cpp
+        src/vectorization/v_i32_2/functions.cpp
+        src/vectorization/v_i32_2/operators.cpp
+        src/vectorization/v_i32_2/swizzled_blends.cpp
+        src/vectorization/v_i32_2/swizzles.cpp
+        src/vectorization/v_i32_2/type.cpp
+        src/vectorization/v_i32_3/accessors.cpp
+        src/vectorization/v_i32_3/blends.cpp
+        src/vectorization/v_i32_3/constants.cpp
+        src/vectorization/v_i32_3/conversions.cpp
+        src/vectorization/v_i32_3/functions.cpp
+        src/vectorization/v_i32_3/operators.cpp
+        src/vectorization/v_i32_3/swizzled_blends.cpp
+        src/vectorization/v_i32_3/swizzles.cpp
+        src/vectorization/v_i32_3/type.cpp
         src/vectorization/v_i32_4/accessors.cpp
         src/vectorization/v_i32_4/blends.cpp
         src/vectorization/v_i32_4/constants.cpp
@@ -225,6 +338,15 @@ set(SOURCES
         src/vectorization/v_i64_2/swizzled_blends.cpp
         src/vectorization/v_i64_2/swizzles.cpp
         src/vectorization/v_i64_2/type.cpp
+        src/vectorization/v_i64_3/accessors.cpp
+        src/vectorization/v_i64_3/blends.cpp
+        src/vectorization/v_i64_3/constants.cpp
+        src/vectorization/v_i64_3/conversions.cpp
+        src/vectorization/v_i64_3/functions.cpp
+        src/vectorization/v_i64_3/operators.cpp
+        src/vectorization/v_i64_3/swizzled_blends.cpp
+        src/vectorization/v_i64_3/swizzles.cpp
+        src/vectorization/v_i64_3/type.cpp
         src/vectorization/v_i64_4/accessors.cpp
         src/vectorization/v_i64_4/blends.cpp
         src/vectorization/v_i64_4/constants.cpp
@@ -233,6 +355,64 @@ set(SOURCES
         src/vectorization/v_i64_4/swizzled_blends.cpp
         src/vectorization/v_i64_4/swizzles.cpp
         src/vectorization/v_i64_4/type.cpp
+        src/vectorization/v_i64_8/accessors.cpp
+        src/vectorization/v_i64_8/blends.cpp
+        src/vectorization/v_i64_8/constants.cpp
+        src/vectorization/v_i64_8/functions.cpp
+        src/vectorization/v_i64_8/operators.cpp
+        src/vectorization/v_i64_8/swizzled_blends.cpp
+        src/vectorization/v_i64_8/swizzles.cpp
+        src/vectorization/v_i64_8/type.cpp
+        src/vectorization/v_i8_16/accessors.cpp
+        src/vectorization/v_i8_16/blends.cpp
+        src/vectorization/v_i8_16/constants.cpp
+        src/vectorization/v_i8_16/functions.cpp
+        src/vectorization/v_i8_16/operators.cpp
+        src/vectorization/v_i8_16/swizzled_blends.cpp
+        src/vectorization/v_i8_16/swizzles.cpp
+        src/vectorization/v_i8_16/type.cpp
+        src/vectorization/v_i8_32/accessors.cpp
+        src/vectorization/v_i8_32/blends.cpp
+        src/vectorization/v_i8_32/constants.cpp
+        src/vectorization/v_i8_32/functions.cpp
+        src/vectorization/v_i8_32/operators.cpp
+        src/vectorization/v_i8_32/swizzled_blends.cpp
+        src/vectorization/v_i8_32/swizzles.cpp
+        src/vectorization/v_i8_32/type.cpp
+        src/vectorization/v_ui16_16/accessors.cpp
+        src/vectorization/v_ui16_16/blends.cpp
+        src/vectorization/v_ui16_16/constants.cpp
+        src/vectorization/v_ui16_16/functions.cpp
+        src/vectorization/v_ui16_16/operators.cpp
+        src/vectorization/v_ui16_16/swizzled_blends.cpp
+        src/vectorization/v_ui16_16/swizzles.cpp
+        src/vectorization/v_ui16_16/type.cpp
+        src/vectorization/v_ui16_8/accessors.cpp
+        src/vectorization/v_ui16_8/blends.cpp
+        src/vectorization/v_ui16_8/constants.cpp
+        src/vectorization/v_ui16_8/functions.cpp
+        src/vectorization/v_ui16_8/operators.cpp
+        src/vectorization/v_ui16_8/swizzled_blends.cpp
+        src/vectorization/v_ui16_8/swizzles.cpp
+        src/vectorization/v_ui16_8/type.cpp
+        src/vectorization/v_ui32_2/accessors.cpp
+        src/vectorization/v_ui32_2/blends.cpp
+        src/vectorization/v_ui32_2/constants.cpp
+        src/vectorization/v_ui32_2/conversions.cpp
+        src/vectorization/v_ui32_2/functions.cpp
+        src/vectorization/v_ui32_2/operators.cpp
+        src/vectorization/v_ui32_2/swizzled_blends.cpp
+        src/vectorization/v_ui32_2/swizzles.cpp
+        src/vectorization/v_ui32_2/type.cpp
+        src/vectorization/v_ui32_3/accessors.cpp
+        src/vectorization/v_ui32_3/blends.cpp
+        src/vectorization/v_ui32_3/constants.cpp
+        src/vectorization/v_ui32_3/conversions.cpp
+        src/vectorization/v_ui32_3/functions.cpp
+        src/vectorization/v_ui32_3/operators.cpp
+        src/vectorization/v_ui32_3/swizzled_blends.cpp
+        src/vectorization/v_ui32_3/swizzles.cpp
+        src/vectorization/v_ui32_3/type.cpp
         src/vectorization/v_ui32_4/accessors.cpp
         src/vectorization/v_ui32_4/blends.cpp
         src/vectorization/v_ui32_4/constants.cpp
@@ -257,6 +437,15 @@ set(SOURCES
         src/vectorization/v_ui64_2/swizzled_blends.cpp
         src/vectorization/v_ui64_2/swizzles.cpp
         src/vectorization/v_ui64_2/type.cpp
+        src/vectorization/v_ui64_3/accessors.cpp
+        src/vectorization/v_ui64_3/blends.cpp
+        src/vectorization/v_ui64_3/constants.cpp
+        src/vectorization/v_ui64_3/conversions.cpp
+        src/vectorization/v_ui64_3/functions.cpp
+        src/vectorization/v_ui64_3/operators.cpp
+        src/vectorization/v_ui64_3/swizzled_blends.cpp
+        src/vectorization/v_ui64_3/swizzles.cpp
+        src/vectorization/v_ui64_3/type.cpp
         src/vectorization/v_ui64_4/accessors.cpp
         src/vectorization/v_ui64_4/blends.cpp
         src/vectorization/v_ui64_4/constants.cpp
@@ -265,6 +454,30 @@ set(SOURCES
         src/vectorization/v_ui64_4/swizzled_blends.cpp
         src/vectorization/v_ui64_4/swizzles.cpp
         src/vectorization/v_ui64_4/type.cpp
+        src/vectorization/v_ui64_8/accessors.cpp
+        src/vectorization/v_ui64_8/blends.cpp
+        src/vectorization/v_ui64_8/constants.cpp
+        src/vectorization/v_ui64_8/functions.cpp
+        src/vectorization/v_ui64_8/operators.cpp
+        src/vectorization/v_ui64_8/swizzled_blends.cpp
+        src/vectorization/v_ui64_8/swizzles.cpp
+        src/vectorization/v_ui64_8/type.cpp
+        src/vectorization/v_ui8_16/accessors.cpp
+        src/vectorization/v_ui8_16/blends.cpp
+        src/vectorization/v_ui8_16/constants.cpp
+        src/vectorization/v_ui8_16/functions.cpp
+        src/vectorization/v_ui8_16/operators.cpp
+        src/vectorization/v_ui8_16/swizzled_blends.cpp
+        src/vectorization/v_ui8_16/swizzles.cpp
+        src/vectorization/v_ui8_16/type.cpp
+        src/vectorization/v_ui8_32/accessors.cpp
+        src/vectorization/v_ui8_32/blends.cpp
+        src/vectorization/v_ui8_32/constants.cpp
+        src/vectorization/v_ui8_32/functions.cpp
+        src/vectorization/v_ui8_32/operators.cpp
+        src/vectorization/v_ui8_32/swizzled_blends.cpp
+        src/vectorization/v_ui8_32/swizzles.cpp
+        src/vectorization/v_ui8_32/type.cpp
 )
 
 set(HEADERS
@@ -292,6 +505,7 @@ set(HEADERS
         include/vectorization/architecture/meta_types.h
         include/vectorization/blends.h
         include/vectorization/blends/blend_128d.h
+        include/vectorization/blends/blend_128i.h
         include/vectorization/blends/blend_128s.h
         include/vectorization/blends/blend_256d.h
         include/vectorization/blends/blend_256i.h
@@ -381,6 +595,7 @@ set(HEADERS
         include/vectorization/functions/multiply_add_sub.h
         include/vectorization/functions/multiply_sub.h
         include/vectorization/functions/multiply_sub_add.h
+        include/vectorization/functions/narrow.h
         include/vectorization/functions/negate.h
         include/vectorization/functions/negative_multiply_add.h
         include/vectorization/functions/negative_multiply_sub.h
@@ -400,12 +615,47 @@ set(HEADERS
         include/vectorization/functions/subtract.h
         include/vectorization/functions/tan.h
         include/vectorization/m_f32_4x4.h
+        include/vectorization/m_f64_4x4.h
         include/vectorization/m_f32_4x4/accessors.h
         include/vectorization/m_f32_4x4/api.h
         include/vectorization/m_f32_4x4/constants.h
         include/vectorization/m_f32_4x4/functions.h
         include/vectorization/m_f32_4x4/operators.h
         include/vectorization/m_f32_4x4/type.h
+        include/vectorization/m_f64_4x4/accessors.h
+        include/vectorization/m_f64_4x4/api.h
+        include/vectorization/m_f64_4x4/constants.h
+        include/vectorization/m_f64_4x4/functions.h
+        include/vectorization/m_f64_4x4/operators.h
+        include/vectorization/m_f64_4x4/type.h
+        include/vectorization/m_i32_4x4.h
+        include/vectorization/m_i64_4x4.h
+        include/vectorization/m_i32_4x4/accessors.h
+        include/vectorization/m_i32_4x4/api.h
+        include/vectorization/m_i32_4x4/constants.h
+        include/vectorization/m_i32_4x4/functions.h
+        include/vectorization/m_i32_4x4/operators.h
+        include/vectorization/m_i32_4x4/type.h
+        include/vectorization/m_i64_4x4/accessors.h
+        include/vectorization/m_i64_4x4/api.h
+        include/vectorization/m_i64_4x4/constants.h
+        include/vectorization/m_i64_4x4/functions.h
+        include/vectorization/m_i64_4x4/operators.h
+        include/vectorization/m_i64_4x4/type.h
+        include/vectorization/m_ui32_4x4.h
+        include/vectorization/m_ui64_4x4.h
+        include/vectorization/m_ui32_4x4/accessors.h
+        include/vectorization/m_ui32_4x4/api.h
+        include/vectorization/m_ui32_4x4/constants.h
+        include/vectorization/m_ui32_4x4/functions.h
+        include/vectorization/m_ui32_4x4/operators.h
+        include/vectorization/m_ui32_4x4/type.h
+        include/vectorization/m_ui64_4x4/accessors.h
+        include/vectorization/m_ui64_4x4/api.h
+        include/vectorization/m_ui64_4x4/constants.h
+        include/vectorization/m_ui64_4x4/functions.h
+        include/vectorization/m_ui64_4x4/operators.h
+        include/vectorization/m_ui64_4x4/type.h
         include/vectorization/selects.h
         include/vectorization/selects/selects_128d.h
         include/vectorization/selects/selects_128i.h
@@ -430,11 +680,25 @@ set(HEADERS
         include/vectorization/swizzled_blends/swizzled_blend_masked_256i.h
         include/vectorization/swizzled_blends/swizzled_blend_masked_256s.h
         include/vectorization/swizzles.h
+        include/vectorization/v_f32_2.h
         include/vectorization/swizzles/swizzle_128d.h
+        include/vectorization/swizzles/swizzle_128i.h
         include/vectorization/swizzles/swizzle_128s.h
         include/vectorization/swizzles/swizzle_256d.h
         include/vectorization/swizzles/swizzle_256i.h
         include/vectorization/swizzles/swizzle_256s.h
+        include/vectorization/v_f32_2/accessors.h
+        include/vectorization/v_f32_2/api.h
+        include/vectorization/v_f32_2/blends.h
+        include/vectorization/v_f32_2/constants.h
+        include/vectorization/v_f32_2/conversions.h
+        include/vectorization/v_f32_2/functions.h
+        include/vectorization/v_f32_2/functions_trigonometry.h
+        include/vectorization/v_f32_2/operators.h
+        include/vectorization/v_f32_2/selects.h
+        include/vectorization/v_f32_2/swizzled_blends.h
+        include/vectorization/v_f32_2/swizzles.h
+        include/vectorization/v_f32_2/type.h
         include/vectorization/v_f32_3.h
         include/vectorization/v_f32_4.h
         include/vectorization/v_f32_3/accessors.h
@@ -461,6 +725,13 @@ set(HEADERS
         include/vectorization/v_f32_4/swizzled_blends.h
         include/vectorization/v_f32_4/swizzles.h
         include/vectorization/v_f32_4/type.h
+        include/vectorization/v_f32_3x4.h
+        include/vectorization/v_f32_3x4/accessors.h
+        include/vectorization/v_f32_3x4/api.h
+        include/vectorization/v_f32_3x4/constants.h
+        include/vectorization/v_f32_3x4/functions.h
+        include/vectorization/v_f32_3x4/operators.h
+        include/vectorization/v_f32_3x4/type.h
         include/vectorization/v_f32_3x8.h
         include/vectorization/v_f32_3x8/accessors.h
         include/vectorization/v_f32_3x8/api.h
@@ -489,6 +760,15 @@ set(HEADERS
         include/vectorization/v_f32_8/swizzles.h
         include/vectorization/v_f32_8/type.h
         include/vectorization/v_f64_2.h
+        include/vectorization/v_f64_3.h
+        include/vectorization/v_f64_3x4.h
+        include/vectorization/v_f64_3x4/accessors.h
+        include/vectorization/v_f64_3x4/api.h
+        include/vectorization/v_f64_3x4/constants.h
+        include/vectorization/v_f64_3x4/functions.h
+        include/vectorization/v_f64_3x4/operators.h
+        include/vectorization/v_f64_3x4/type.h
+        include/vectorization/v_f64_3x8.h
         include/vectorization/v_f64_2/accessors.h
         include/vectorization/v_f64_2/api.h
         include/vectorization/v_f64_2/blends.h
@@ -501,7 +781,26 @@ set(HEADERS
         include/vectorization/v_f64_2/swizzled_blends.h
         include/vectorization/v_f64_2/swizzles.h
         include/vectorization/v_f64_2/type.h
+        include/vectorization/v_f64_3/accessors.h
+        include/vectorization/v_f64_3/api.h
+        include/vectorization/v_f64_3/blends.h
+        include/vectorization/v_f64_3/constants.h
+        include/vectorization/v_f64_3/conversions.h
+        include/vectorization/v_f64_3/functions.h
+        include/vectorization/v_f64_3/functions_trigonometry.h
+        include/vectorization/v_f64_3/operators.h
+        include/vectorization/v_f64_3/selects.h
+        include/vectorization/v_f64_3/swizzled_blends.h
+        include/vectorization/v_f64_3/swizzles.h
+        include/vectorization/v_f64_3/type.h
+        include/vectorization/v_f64_3x8/accessors.h
+        include/vectorization/v_f64_3x8/api.h
+        include/vectorization/v_f64_3x8/constants.h
+        include/vectorization/v_f64_3x8/functions.h
+        include/vectorization/v_f64_3x8/operators.h
+        include/vectorization/v_f64_3x8/type.h
         include/vectorization/v_f64_4.h
+        include/vectorization/v_f64_4x4.h
         include/vectorization/v_f64_4/accessors.h
         include/vectorization/v_f64_4/api.h
         include/vectorization/v_f64_4/blends.h
@@ -514,6 +813,67 @@ set(HEADERS
         include/vectorization/v_f64_4/swizzled_blends.h
         include/vectorization/v_f64_4/swizzles.h
         include/vectorization/v_f64_4/type.h
+        include/vectorization/v_f64_4x4/accessors.h
+        include/vectorization/v_f64_4x4/api.h
+        include/vectorization/v_f64_4x4/constants.h
+        include/vectorization/v_f64_4x4/functions.h
+        include/vectorization/v_f64_4x4/operators.h
+        include/vectorization/v_f64_4x4/type.h
+        include/vectorization/v_f64_8.h
+        include/vectorization/v_f64_8/accessors.h
+        include/vectorization/v_f64_8/api.h
+        include/vectorization/v_f64_8/blends.h
+        include/vectorization/v_f64_8/constants.h
+        include/vectorization/v_f64_8/conversions.h
+        include/vectorization/v_f64_8/functions.h
+        include/vectorization/v_f64_8/functions_trigonometry.h
+        include/vectorization/v_f64_8/operators.h
+        include/vectorization/v_f64_8/selects.h
+        include/vectorization/v_f64_8/swizzled_blends.h
+        include/vectorization/v_f64_8/swizzles.h
+        include/vectorization/v_f64_8/type.h
+        include/vectorization/v_i16_16.h
+        include/vectorization/v_i16_16/accessors.h
+        include/vectorization/v_i16_16/api.h
+        include/vectorization/v_i16_16/blends.h
+        include/vectorization/v_i16_16/constants.h
+        include/vectorization/v_i16_16/functions.h
+        include/vectorization/v_i16_16/operators.h
+        include/vectorization/v_i16_16/swizzled_blends.h
+        include/vectorization/v_i16_16/swizzles.h
+        include/vectorization/v_i16_16/type.h
+        include/vectorization/v_i16_8.h
+        include/vectorization/v_i32_2.h
+        include/vectorization/v_i32_3.h
+        include/vectorization/v_i16_8/accessors.h
+        include/vectorization/v_i16_8/api.h
+        include/vectorization/v_i16_8/blends.h
+        include/vectorization/v_i16_8/constants.h
+        include/vectorization/v_i16_8/functions.h
+        include/vectorization/v_i16_8/operators.h
+        include/vectorization/v_i16_8/swizzled_blends.h
+        include/vectorization/v_i16_8/swizzles.h
+        include/vectorization/v_i16_8/type.h
+        include/vectorization/v_i32_2/accessors.h
+        include/vectorization/v_i32_2/api.h
+        include/vectorization/v_i32_2/blends.h
+        include/vectorization/v_i32_2/constants.h
+        include/vectorization/v_i32_2/conversions.h
+        include/vectorization/v_i32_2/functions.h
+        include/vectorization/v_i32_2/operators.h
+        include/vectorization/v_i32_2/swizzled_blends.h
+        include/vectorization/v_i32_2/swizzles.h
+        include/vectorization/v_i32_2/type.h
+        include/vectorization/v_i32_3/accessors.h
+        include/vectorization/v_i32_3/api.h
+        include/vectorization/v_i32_3/blends.h
+        include/vectorization/v_i32_3/constants.h
+        include/vectorization/v_i32_3/conversions.h
+        include/vectorization/v_i32_3/functions.h
+        include/vectorization/v_i32_3/operators.h
+        include/vectorization/v_i32_3/swizzled_blends.h
+        include/vectorization/v_i32_3/swizzles.h
+        include/vectorization/v_i32_3/type.h
         include/vectorization/v_i32_4.h
         include/vectorization/v_i32_4/accessors.h
         include/vectorization/v_i32_4/api.h
@@ -535,6 +895,7 @@ set(HEADERS
         include/vectorization/v_i32_8/swizzles.h
         include/vectorization/v_i32_8/type.h
         include/vectorization/v_i64_2.h
+        include/vectorization/v_i64_3.h
         include/vectorization/v_i64_2/accessors.h
         include/vectorization/v_i64_2/api.h
         include/vectorization/v_i64_2/blends.h
@@ -544,6 +905,16 @@ set(HEADERS
         include/vectorization/v_i64_2/swizzled_blends.h
         include/vectorization/v_i64_2/swizzles.h
         include/vectorization/v_i64_2/type.h
+        include/vectorization/v_i64_3/accessors.h
+        include/vectorization/v_i64_3/api.h
+        include/vectorization/v_i64_3/blends.h
+        include/vectorization/v_i64_3/constants.h
+        include/vectorization/v_i64_3/conversions.h
+        include/vectorization/v_i64_3/functions.h
+        include/vectorization/v_i64_3/operators.h
+        include/vectorization/v_i64_3/swizzled_blends.h
+        include/vectorization/v_i64_3/swizzles.h
+        include/vectorization/v_i64_3/type.h
         include/vectorization/v_i64_4.h
         include/vectorization/v_i64_4/accessors.h
         include/vectorization/v_i64_4/api.h
@@ -554,6 +925,78 @@ set(HEADERS
         include/vectorization/v_i64_4/swizzled_blends.h
         include/vectorization/v_i64_4/swizzles.h
         include/vectorization/v_i64_4/type.h
+        include/vectorization/v_i64_8.h
+        include/vectorization/v_i64_8/accessors.h
+        include/vectorization/v_i64_8/api.h
+        include/vectorization/v_i64_8/blends.h
+        include/vectorization/v_i64_8/constants.h
+        include/vectorization/v_i64_8/functions.h
+        include/vectorization/v_i64_8/operators.h
+        include/vectorization/v_i64_8/swizzled_blends.h
+        include/vectorization/v_i64_8/swizzles.h
+        include/vectorization/v_i64_8/type.h
+        include/vectorization/v_i8_16.h
+        include/vectorization/v_i8_16/accessors.h
+        include/vectorization/v_i8_16/api.h
+        include/vectorization/v_i8_16/blends.h
+        include/vectorization/v_i8_16/constants.h
+        include/vectorization/v_i8_16/functions.h
+        include/vectorization/v_i8_16/operators.h
+        include/vectorization/v_i8_16/swizzled_blends.h
+        include/vectorization/v_i8_16/swizzles.h
+        include/vectorization/v_i8_16/type.h
+        include/vectorization/v_i8_32.h
+        include/vectorization/v_i8_32/accessors.h
+        include/vectorization/v_i8_32/api.h
+        include/vectorization/v_i8_32/blends.h
+        include/vectorization/v_i8_32/constants.h
+        include/vectorization/v_i8_32/functions.h
+        include/vectorization/v_i8_32/operators.h
+        include/vectorization/v_i8_32/swizzled_blends.h
+        include/vectorization/v_i8_32/swizzles.h
+        include/vectorization/v_i8_32/type.h
+        include/vectorization/v_ui16_16.h
+        include/vectorization/v_ui16_16/accessors.h
+        include/vectorization/v_ui16_16/api.h
+        include/vectorization/v_ui16_16/blends.h
+        include/vectorization/v_ui16_16/constants.h
+        include/vectorization/v_ui16_16/functions.h
+        include/vectorization/v_ui16_16/operators.h
+        include/vectorization/v_ui16_16/swizzled_blends.h
+        include/vectorization/v_ui16_16/swizzles.h
+        include/vectorization/v_ui16_16/type.h
+        include/vectorization/v_ui16_8.h
+        include/vectorization/v_ui32_2.h
+        include/vectorization/v_ui32_3.h
+        include/vectorization/v_ui16_8/accessors.h
+        include/vectorization/v_ui16_8/api.h
+        include/vectorization/v_ui16_8/blends.h
+        include/vectorization/v_ui16_8/constants.h
+        include/vectorization/v_ui16_8/functions.h
+        include/vectorization/v_ui16_8/operators.h
+        include/vectorization/v_ui16_8/swizzled_blends.h
+        include/vectorization/v_ui16_8/swizzles.h
+        include/vectorization/v_ui16_8/type.h
+        include/vectorization/v_ui32_2/accessors.h
+        include/vectorization/v_ui32_2/api.h
+        include/vectorization/v_ui32_2/blends.h
+        include/vectorization/v_ui32_2/constants.h
+        include/vectorization/v_ui32_2/conversions.h
+        include/vectorization/v_ui32_2/functions.h
+        include/vectorization/v_ui32_2/operators.h
+        include/vectorization/v_ui32_2/swizzled_blends.h
+        include/vectorization/v_ui32_2/swizzles.h
+        include/vectorization/v_ui32_2/type.h
+        include/vectorization/v_ui32_3/accessors.h
+        include/vectorization/v_ui32_3/api.h
+        include/vectorization/v_ui32_3/blends.h
+        include/vectorization/v_ui32_3/constants.h
+        include/vectorization/v_ui32_3/conversions.h
+        include/vectorization/v_ui32_3/functions.h
+        include/vectorization/v_ui32_3/operators.h
+        include/vectorization/v_ui32_3/swizzled_blends.h
+        include/vectorization/v_ui32_3/swizzles.h
+        include/vectorization/v_ui32_3/type.h
         include/vectorization/v_ui32_4.h
         include/vectorization/v_ui32_4/accessors.h
         include/vectorization/v_ui32_4/api.h
@@ -575,6 +1018,7 @@ set(HEADERS
         include/vectorization/v_ui32_8/swizzles.h
         include/vectorization/v_ui32_8/type.h
         include/vectorization/v_ui64_2.h
+        include/vectorization/v_ui64_3.h
         include/vectorization/v_ui64_2/accessors.h
         include/vectorization/v_ui64_2/api.h
         include/vectorization/v_ui64_2/blends.h
@@ -584,6 +1028,16 @@ set(HEADERS
         include/vectorization/v_ui64_2/swizzled_blends.h
         include/vectorization/v_ui64_2/swizzles.h
         include/vectorization/v_ui64_2/type.h
+        include/vectorization/v_ui64_3/accessors.h
+        include/vectorization/v_ui64_3/api.h
+        include/vectorization/v_ui64_3/blends.h
+        include/vectorization/v_ui64_3/constants.h
+        include/vectorization/v_ui64_3/conversions.h
+        include/vectorization/v_ui64_3/functions.h
+        include/vectorization/v_ui64_3/operators.h
+        include/vectorization/v_ui64_3/swizzled_blends.h
+        include/vectorization/v_ui64_3/swizzles.h
+        include/vectorization/v_ui64_3/type.h
         include/vectorization/v_ui64_4.h
         include/vectorization/v_ui64_4/accessors.h
         include/vectorization/v_ui64_4/api.h
@@ -594,6 +1048,36 @@ set(HEADERS
         include/vectorization/v_ui64_4/swizzled_blends.h
         include/vectorization/v_ui64_4/swizzles.h
         include/vectorization/v_ui64_4/type.h
+        include/vectorization/v_ui64_8.h
+        include/vectorization/v_ui64_8/accessors.h
+        include/vectorization/v_ui64_8/api.h
+        include/vectorization/v_ui64_8/blends.h
+        include/vectorization/v_ui64_8/constants.h
+        include/vectorization/v_ui64_8/functions.h
+        include/vectorization/v_ui64_8/operators.h
+        include/vectorization/v_ui64_8/swizzled_blends.h
+        include/vectorization/v_ui64_8/swizzles.h
+        include/vectorization/v_ui64_8/type.h
+        include/vectorization/v_ui8_16.h
+        include/vectorization/v_ui8_16/accessors.h
+        include/vectorization/v_ui8_16/api.h
+        include/vectorization/v_ui8_16/blends.h
+        include/vectorization/v_ui8_16/constants.h
+        include/vectorization/v_ui8_16/functions.h
+        include/vectorization/v_ui8_16/operators.h
+        include/vectorization/v_ui8_16/swizzled_blends.h
+        include/vectorization/v_ui8_16/swizzles.h
+        include/vectorization/v_ui8_16/type.h
+        include/vectorization/v_ui8_32.h
+        include/vectorization/v_ui8_32/accessors.h
+        include/vectorization/v_ui8_32/api.h
+        include/vectorization/v_ui8_32/blends.h
+        include/vectorization/v_ui8_32/constants.h
+        include/vectorization/v_ui8_32/functions.h
+        include/vectorization/v_ui8_32/operators.h
+        include/vectorization/v_ui8_32/swizzled_blends.h
+        include/vectorization/v_ui8_32/swizzles.h
+        include/vectorization/v_ui8_32/type.h
 )
 
 set(THIRD_PARTY

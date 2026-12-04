@@ -149,5 +149,19 @@ namespace vectorization::test {
       const auto sampleComponents = ofArrayType<v_f32_4::ValueType, v_f32_4::SIZE>();
       return ofVectorTypeFromArray<v_f32_4>(sampleComponents);
     }
+
+    template <>
+    v_f64_4 ofVectorTypeFromArray(const std::array<v_f64_4::ValueType, v_f64_4::SIZE> sampleComponents) {
+      return v_f64_4(
+          sampleComponents.at(VectorIndices::X), sampleComponents.at(VectorIndices::Y),
+          sampleComponents.at(VectorIndices::Z), sampleComponents.at(VectorIndices::W)
+      );
+    }
+
+    template <>
+    v_f64_4 ofVectorType() {
+      const auto sampleComponents = ofArrayType<v_f64_4::ValueType, v_f64_4::SIZE>();
+      return ofVectorTypeFromArray<v_f64_4>(sampleComponents);
+    }
   };
 }

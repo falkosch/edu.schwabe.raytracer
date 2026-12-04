@@ -2,6 +2,9 @@
 
 #include "vectorization/architecture.h"
 
+#include "blend_128i.h"
+#include "blend_masked_256i.h"
+
 namespace vectorization {
   template <bool SelectX1, bool SelectX2, bool SelectX3, bool SelectX4,
             bool SelectX5, bool SelectX6, bool SelectX7, bool SelectX8>
@@ -26,4 +29,36 @@ namespace vectorization {
   template <>
   PackedInts_256
   blend<true, true, true, true, true, true, true, true>(const PackedInts_256 &a, const PackedInts_256 &b) noexcept;
+
+  // Blends 16-bit lanes: lane i comes from b where selector i is true, from a otherwise
+  template <bool... Selects>
+  PackedInts_256 blend16(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
+    static_assert(sizeof...(Selects) == VectorSizes::X16, "One selector per lane");
+    [[maybe_unused]] constexpr auto blendMask = blendMaskBits<Selects...>();
+    if constexpr (!(Selects || ...)) {
+      return a;
+    } else if constexpr ((Selects && ...)) {
+      return b;
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    } else if constexpr ((blendMask & 0xFF) == (blendMask >> 8)) {
+      // the instruction blends both halves by the same eight bits
+      return _mm256_blend_epi16(a, b, (blendMask & 0xFF));
+#endif
+    } else {
+      return blendMasked(a, b, _mm256_setr_epi16(static_cast<short>(Selects ? -1 : 0)...));
+    }
+  }
+
+  // Blends 8-bit lanes: lane i comes from b where selector i is true, from a otherwise
+  template <bool... Selects>
+  PackedInts_256 blend8(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
+    static_assert(sizeof...(Selects) == VectorSizes::X32, "One selector per lane");
+    if constexpr (!(Selects || ...)) {
+      return a;
+    } else if constexpr ((Selects && ...)) {
+      return b;
+    } else {
+      return blendMasked(a, b, _mm256_setr_epi8(static_cast<char>(Selects ? -1 : 0)...));
+    }
+  }
 }

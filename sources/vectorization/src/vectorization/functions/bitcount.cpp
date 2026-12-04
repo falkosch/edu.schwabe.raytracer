@@ -1,5 +1,7 @@
 #include "vectorization/functions/bitcount.h"
 
+#include <bit>
+
 namespace vectorization {
   ASizeT bitCount(const bool value) noexcept {
     return value ? ASizeT{1} : ASizeT{0};
@@ -37,12 +39,15 @@ namespace vectorization {
     return static_cast<ASizeT>(_mm_popcnt_u64(value));
   }
 
+  // The value's own bits. Counted in a register (_mm_set_sd, then both lanes), they were too many with MSVC 14.52 at
+  // /arch:SSE4.2 and LTCG: where the value was a vector's lane, _mm_set_sd kept that register without zeroing its
+  // upper lane
   ASizeT bitCount(const Float_32 value) noexcept {
-    return bitCount(_mm_set_ss(value));
+    return bitCount(std::bit_cast<UInt_32>(value));
   }
 
   ASizeT bitCount(const Float_64 value) noexcept {
-    return bitCount(_mm_set_sd(value));
+    return bitCount(std::bit_cast<UInt_64>(value));
   }
 
   ASizeT bitCount(const PackedInts_128 &values) noexcept {

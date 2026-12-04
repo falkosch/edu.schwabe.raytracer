@@ -65,8 +65,8 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(addsWithInfinity) {
-      const auto a = _mm_set_ps(1.0f, Infinity<Float_32>(), NegativeInfinity<Float_32>(), 0.0f);
-      const auto b = _mm_set_ps(Infinity<Float_32>(), 1.0f, 1.0f, 0.0f);
+      const auto a = opaque(_mm_set_ps(1.0f, Infinity<Float_32>(), NegativeInfinity<Float_32>(), 0.0f));
+      const auto b = opaque(_mm_set_ps(Infinity<Float_32>(), 1.0f, 1.0f, 0.0f));
       alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::W> actual{};
       _mm_store_ps(actual.data(), add(a, b));
       Assert::AreEqual(0.0f, actual[0], L"0+0", LINE_INFO());
@@ -76,8 +76,8 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(addsInfinityAndNegativeInfinityProducesNaN) {
-      const auto a = _mm_set_ps1(Infinity<Float_32>());
-      const auto b = _mm_set_ps1(NegativeInfinity<Float_32>());
+      const auto a = opaque(_mm_set_ps1(Infinity<Float_32>()));
+      const auto b = opaque(_mm_set_ps1(NegativeInfinity<Float_32>()));
       alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::W> actual{};
       _mm_store_ps(actual.data(), add(a, b));
       for (ASizeT i = 0; i < actual.size(); ++i) {
@@ -86,8 +86,8 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(addsWithSignedZero) {
-      const auto pos = _mm_set_ps1(Zero<Float_32>());
-      const auto neg = _mm_set_ps1(NegativeZero<Float_32>());
+      const auto pos = opaque(_mm_set_ps1(Zero<Float_32>()));
+      const auto neg = opaque(_mm_set_ps1(NegativeZero<Float_32>()));
       alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::W> actual{};
       _mm_store_ps(actual.data(), add(pos, neg));
       for (ASizeT i = 0; i < actual.size(); ++i) {

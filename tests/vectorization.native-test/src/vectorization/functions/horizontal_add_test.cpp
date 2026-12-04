@@ -59,8 +59,8 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(horizontalAddsWithInfinity) {
-      const auto a = _mm_set_ps(0.0f, 0.0f, Infinity<Float_32>(), NegativeInfinity<Float_32>());
-      const auto b = _mm_set_ps(1.0f, 2.0f, 3.0f, 4.0f);
+      const auto a = opaque(_mm_set_ps(0.0f, 0.0f, Infinity<Float_32>(), NegativeInfinity<Float_32>()));
+      const auto b = opaque(_mm_set_ps(1.0f, 2.0f, 3.0f, 4.0f));
       alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::W> actual{};
       _mm_store_ps(actual.data(), horizontalAdd(a, b));
       Assert::IsTrue(std::isnan(actual[0]), L"inf + (-inf) should be NaN", LINE_INFO());

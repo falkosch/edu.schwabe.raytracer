@@ -1,5 +1,7 @@
 #include "vectorization/v_f64_4/constants.h"
 
+#include "vectorization/v_f64_4/blends.h"
+
 namespace vectorization {
   template <>
   v_f64_4 Zero<v_f64_4>() noexcept {
@@ -184,5 +186,74 @@ namespace vectorization {
   template <>
   v_f64_4 MaskNone<v_f64_4>() noexcept {
     return Zero<v_f64_4>();
+  }
+  template <>
+  v_f64_4 MaskX<v_f64_4>() noexcept {
+    return blend<true, false, false, false>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+  }
+
+  template <>
+  v_f64_4 MaskXY<v_f64_4>() noexcept {
+    return blend<true, true, false, false>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+  }
+
+  template <>
+  v_f64_4 MaskXYZ<v_f64_4>() noexcept {
+    return blend<true, true, true, false>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+  }
+
+  template <>
+  v_f64_4 MaskXYZW<v_f64_4>() noexcept {
+    return blend<true, true, true, true>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+  }
+
+  template <>
+  v_f64_4 MaskY<v_f64_4>() noexcept {
+    return blend<false, true, false, false>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+  }
+
+  template <>
+  v_f64_4 MaskYZ<v_f64_4>() noexcept {
+    return blend<false, true, true, false>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+  }
+
+  template <>
+  v_f64_4 MaskYZW<v_f64_4>() noexcept {
+    return blend<false, true, true, true>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+  }
+
+  template <>
+  v_f64_4 MaskZ<v_f64_4>() noexcept {
+    return blend<false, false, true, false>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+  }
+
+  template <>
+  v_f64_4 MaskZW<v_f64_4>() noexcept {
+    return blend<false, false, true, true>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+  }
+
+  template <>
+  v_f64_4 MaskW<v_f64_4>() noexcept {
+    return blend<false, false, false, true>(Zero<v_f64_4>(), MaskAll<v_f64_4>());
+  }
+
+  template <>
+  v_f64_4 OneX<v_f64_4>() noexcept {
+    return v_f64_4(1.0, 0.0, 0.0, 0.0);
+  }
+
+  template <>
+  v_f64_4 OneY<v_f64_4>() noexcept {
+    return v_f64_4(0.0, 1.0, 0.0, 0.0);
+  }
+
+  template <>
+  v_f64_4 OneZ<v_f64_4>() noexcept {
+    return v_f64_4(0.0, 0.0, 1.0, 0.0);
+  }
+
+  template <>
+  v_f64_4 OneW<v_f64_4>() noexcept {
+    return v_f64_4(0.0, 0.0, 0.0, 1.0);
   }
 }

@@ -1,0 +1,33 @@
+#include "vectorization/v_ui8_32/constants.h"
+
+#include "vectorization/constants/masks/mask_all.h"
+#include "vectorization/v_ui8_16/constants.h"
+
+namespace vectorization {
+  template <>
+  v_ui8_32 Zero<v_ui8_32>() noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return Zero<v_ui8_32::PackedType>();
+#else
+    return v_ui8_32(Zero<v_ui8_32::HalfVectorType>());
+#endif
+  }
+
+  template <>
+  v_ui8_32 One<v_ui8_32>() noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    return _mm256_abs_epi8(MaskAll<v_ui8_32::PackedType>());
+#else
+    return v_ui8_32(One<v_ui8_32::HalfVectorType>());
+#endif
+  }
+
+  template <>
+  v_ui8_32 Two<v_ui8_32>() noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    return _mm256_add_epi8(One<v_ui8_32>().components, One<v_ui8_32>().components);
+#else
+    return v_ui8_32(Two<v_ui8_32::HalfVectorType>());
+#endif
+  }
+}

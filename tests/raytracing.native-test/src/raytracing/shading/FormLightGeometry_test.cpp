@@ -67,7 +67,7 @@ namespace raytracer::test {
       const auto toCenter = zeroW(light.position - view.point);
       const auto distance = length3(toCenter);
       const auto bounding = geometry.form->getBounding();
-      auto radius = 0.0f;
+      auto radius = Zero<Float>();
       for (auto corner = 0; corner < 8; ++corner) {
         radius = std::max(
             radius, length3(geometry.model * Float4(
@@ -189,7 +189,7 @@ namespace raytracer::test {
                 continue;
               }
               const auto direction = convert<Float4>(directions[lane]);
-              const auto brought = static_cast<double>(std::max(dot3(direction, normal), 0.0f) * solidAngles[lane]);
+              const auto brought = static_cast<double>(std::max(dot3(direction, normal), Zero<Float>()) * solidAngles[lane]);
               facing += brought / Samples;
               // only points that show are asked for their density, by the glossy rays that meet them
               if (light.form->glowsAt(zeroW(point - light.position), direction, distances[lane],

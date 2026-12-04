@@ -64,7 +64,7 @@ namespace vectorization {
   }
 
   m_f32_4x4 translate(const m_f32_4x4 &matrix, const m_f32_4x4::RowVectorType &translation) noexcept {
-    const auto transformedTranslation = oneW(translation) * matrix;
+    const auto transformedTranslation = matrix * oneW(translation);
     return m_f32_4x4(
         replaceW(matrix.row0, x(transformedTranslation)), replaceW(matrix.row1, y(transformedTranslation)),
         replaceW(matrix.row2, z(transformedTranslation)), replaceW(matrix.row3, w(transformedTranslation))

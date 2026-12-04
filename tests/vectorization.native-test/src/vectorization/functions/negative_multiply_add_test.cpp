@@ -107,9 +107,9 @@ namespace vectorization::test
 
         TEST_METHOD(negativeMultiplyAddWithInfinity)
         {
-            const auto a = _mm_set_ps1(Infinity<Float_32>());
-            const auto b = _mm_set_ps1(Zero<Float_32>());
-            const auto c = _mm_set_ps1(1.0f);
+            const auto a = opaque(_mm_set_ps1(Infinity<Float_32>()));
+            const auto b = opaque(_mm_set_ps1(Zero<Float_32>()));
+            const auto c = opaque(_mm_set_ps1(1.0f));
             alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::W> actual{};
             _mm_store_ps(actual.data(), negativeMultiplyAdd(a, b, c));
             // -(inf*0)+1 = -NaN+1 = NaN

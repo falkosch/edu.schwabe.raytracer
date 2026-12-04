@@ -10,7 +10,7 @@ namespace scenemodel
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [position, lookAt, fieldOfView] = a;
             const auto& [otherPosition, otherLookAt, otherFieldOfView] = b;
-            return allTrue3(position == otherPosition) && allTrue3(lookAt == otherLookAt)
+            return allTrue(position == otherPosition) && allTrue(lookAt == otherLookAt)
                 && fieldOfView == otherFieldOfView;
         }
     }

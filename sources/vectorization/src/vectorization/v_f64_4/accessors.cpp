@@ -5,6 +5,12 @@
 #include "vectorization/accessors/replace_component_256d.h"
 #include "vectorization/accessors/replace_component_128d.h"
 
+#include "vectorization/v_f64_4/blends.h"
+
+#include "vectorization/v_i64_4/operators.h"
+
+#include <cassert>
+
 namespace vectorization {
   template <>
   v_f64_4::ValueType component<VectorIndices::X>(const v_f64_4 &v) noexcept {
@@ -87,4 +93,46 @@ namespace vectorization {
   v_f64_4 replaceY(const v_f64_4 &v, const v_f64_4::ValueType s) noexcept { return replaceComponent<VectorIndices::Y>(v, s); }
   v_f64_4 replaceZ(const v_f64_4 &v, const v_f64_4::ValueType s) noexcept { return replaceComponent<VectorIndices::Z>(v, s); }
   v_f64_4 replaceW(const v_f64_4 &v, const v_f64_4::ValueType s) noexcept { return replaceComponent<VectorIndices::W>(v, s); }
+
+  v_f64_4::ValueType x1(const v_f64_4 &v) noexcept {
+    return x(v);
+  }
+
+  v_f64_4::ValueType x2(const v_f64_4 &v) noexcept {
+    return y(v);
+  }
+
+  v_f64_4::ValueType x3(const v_f64_4 &v) noexcept {
+    return z(v);
+  }
+
+  v_f64_4::ValueType x4(const v_f64_4 &v) noexcept {
+    return w(v);
+  }
+
+  v_f64_4 replaceX1(const v_f64_4 &v, const v_f64_4::ValueType s) noexcept {
+    return replaceX(v, s);
+  }
+
+  v_f64_4 replaceX2(const v_f64_4 &v, const v_f64_4::ValueType s) noexcept {
+    return replaceY(v, s);
+  }
+
+  v_f64_4 replaceX3(const v_f64_4 &v, const v_f64_4::ValueType s) noexcept {
+    return replaceZ(v, s);
+  }
+
+  v_f64_4 replaceX4(const v_f64_4 &v, const v_f64_4::ValueType s) noexcept {
+    return replaceW(v, s);
+  }
+
+  v_f64_4 replaceComponent(const v_f64_4 &v, const v_f64_4 &replacement, const ASizeT index) noexcept {
+    assert(index < v_f64_4::SIZE);
+    const auto lanes = v_i64_4(Int_64{0}, Int_64{1}, Int_64{2}, Int_64{3});
+    return blendMasked(v, replacement, lanes == v_i64_4(static_cast<Int_64>(index)));
+  }
+
+  v_f64_4 replaceComponent(const v_f64_4 &v, const v_f64_4::ValueType replacement, const ASizeT index) noexcept {
+    return replaceComponent(v, v_f64_4(replacement), index);
+  }
 }

@@ -42,8 +42,8 @@ namespace scenemodel
 
         std::unique_ptr<Form> compilePyramid(const FormModel& model)
         {
-            const auto top = max(Half<Float2>() * Float2(model.topSize[0], model.topSize[1]), Zero<Float2>());
-            const auto bottom = max(Half<Float2>() * Float2(model.bottomSize[0], model.bottomSize[1]), Zero<Float2>());
+            const auto top = max(Half<Float2>() * model.topSize, Zero<Float2>());
+            const auto bottom = max(Half<Float2>() * model.bottomSize, Zero<Float2>());
             // a side that is 0 at both ends gets some at the bottom
             return std::make_unique<TruncatedPyramid>(
                 select(top > Zero<Float2>(), bottom, max(bottom, Float2(MinExtent))), top
@@ -93,7 +93,7 @@ namespace scenemodel
         case FormKind::CappedTorus:
             return std::make_unique<CappedTorus>(
                 tubeRadiusOf(model, Half<Float>()),
-                clamp(model.angle, Zero<Float>(), 360.f) * Pi<Float>() / Float{360.f}
+                clamp(model.angle, Zero<Float>(), Float{360.f}) * Pi<Float>() / Float{360.f}
             );
         case FormKind::Link:
             {

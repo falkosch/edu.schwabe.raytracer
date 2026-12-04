@@ -75,5 +75,35 @@ namespace vectorization::test {
       Assert::AreEqual(UInt_64{30}, dst[2], L"store Z mismatch", LINE_INFO());
       Assert::AreEqual(UInt_64{40}, dst[3], L"store W mismatch", LINE_INFO());
     }
+
+    TEST_METHOD(constructsFromXY00) {
+      const v_ui64_4 expected{1u, 2u, 0u, 0u};
+      const v_ui64_4 actual{1u, 2u};
+      Assert::IsTrue(allTrue(expected == actual));
+    }
+
+    TEST_METHOD(constructsFromXYZ0) {
+      const v_ui64_4 expected{1u, 2u, 3u, 0u};
+      const v_ui64_4 actual{1u, 2u, 3u};
+      Assert::IsTrue(allTrue(expected == actual));
+    }
+
+    TEST_METHOD(constructsCopy) {
+      const v_ui64_4 given{1u, 2u, 3u, 4u};
+      const v_ui64_4 actual{given};
+      Assert::IsTrue(allTrue(given == actual));
+    }
+
+    TEST_METHOD(constructsFromVectorTypePtr) {
+      v_ui64_4 given{1u, 2u, 3u, 4u};
+      const v_ui64_4 actual{&given};
+      Assert::IsTrue(allTrue(given == actual));
+    }
+
+    TEST_METHOD(constructsFromPackedTypePtr) {
+      const v_ui64_4 given{1u, 2u, 3u, 4u};
+      const v_ui64_4 actual{&given.components};
+      Assert::IsTrue(allTrue(given == actual));
+    }
   };
 }

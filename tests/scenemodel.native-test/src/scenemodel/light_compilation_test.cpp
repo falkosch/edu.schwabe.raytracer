@@ -148,7 +148,7 @@ namespace scenemodel::test
         {
             auto model = light(LightType::Spot);
             model.target = Float3(1.f, 0.f, 3.f);
-            model.spot.emitter = {SpotOutlineShape::Disc, 0.1f, {0.2f, 0.2f}};
+            model.spot.emitter = {SpotOutlineShape::Disc, 0.1f, Float2(0.2f, 0.2f)};
             const auto info = compileLight(model);
             Assert::IsTrue(info.isSpot(), L"a spot", LINE_INFO());
             Assert::IsFalse(info.isBox() || info.isDirectional() || info.radius > 0.f, L"nothing else", LINE_INFO());
@@ -160,7 +160,7 @@ namespace scenemodel::test
             Assert::AreEqual(1.f, w(info.position), L"a point", LINE_INFO());
             Assert::AreEqual(0.f, length3(info.spot->axis + OneY<Float4>()), 1e-6f, L"aimed down", LINE_INFO());
 
-            model.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, {0.2f, 0.f}};
+            model.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, Float2(0.2f, 0.f)};
             Assert::AreEqual(2.f * Pi<Float>(), rgbLuminance(compileLight(model).emittance.rgb()), 1e-4f,
                              L"a point emitter's intensity", LINE_INFO());
         }
@@ -195,8 +195,8 @@ namespace scenemodel::test
         TEST_METHOD(spotSizesAreHalved)
         {
             auto model = light(LightType::Spot);
-            model.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, {0.2f, 0.1f}};
-            model.spot.shutter = {SpotOutlineShape::Disc, 0.15f, {1.f, 1.f}};
+            model.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, Float2(0.2f, 0.1f)};
+            model.spot.shutter = {SpotOutlineShape::Disc, 0.15f, Float2(1.f, 1.f)};
             model.spot.length = 0.3f;
             const auto spot = compileSpot(model);
             Assert::IsTrue(spot.emitterShape == raytracer::SpotShape::Rectangle, L"a rectangle", LINE_INFO());
@@ -217,7 +217,7 @@ namespace scenemodel::test
             Assert::AreEqual(5.5f, compileSpot(model).lensPower, 1e-5f, L"its power", LINE_INFO());
             // tilted with the shutter, its distances count along its normal: the emitter's center length behind it
             // focuses at the focus along the axis
-            model.spot.tilt = {20.f, 0.f};
+            model.spot.tilt = Float2(20.f, 0.f);
             const auto spot = compileSpot(model);
             Assert::IsTrue(spot.tilted(), L"tilted", LINE_INFO());
             Assert::AreEqual(5.5f / std::cos(radians(20.f)), spot.lensPower, 1e-4f, L"its power", LINE_INFO());
@@ -227,7 +227,7 @@ namespace scenemodel::test
         {
             auto model = light(LightType::Spot);
             Assert::IsFalse(compileSpot(model).hasBarnDoors(), L"none", LINE_INFO());
-            model.spot.barnDoors = SpotBarnDoorsModel{{0.3f, 0.2f}, 0.1f};
+            model.spot.barnDoors = SpotBarnDoorsModel{Float2(0.3f, 0.2f), 0.1f};
             const auto spot = compileSpot(model);
             Assert::AreEqual(0.15f, x(spot.barnDoorHalfSize), 1e-6f, L"half its u", LINE_INFO());
             Assert::AreEqual(0.1f, y(spot.barnDoorHalfSize), 1e-6f, L"half its v", LINE_INFO());
@@ -237,10 +237,10 @@ namespace scenemodel::test
         TEST_METHOD(spotTiltTurnsTheShutterInFrontOfTheEmitter)
         {
             auto model = light(LightType::Spot);
-            model.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, {0.1f, 0.1f}};
-            model.spot.shutter = {SpotOutlineShape::Rectangle, 0.f, {0.3f, 0.2f}};
+            model.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, Float2(0.1f, 0.1f)};
+            model.spot.shutter = {SpotOutlineShape::Rectangle, 0.f, Float2(0.3f, 0.2f)};
             model.spot.length = 0.2f;
-            model.spot.tilt = {20.f, -10.f};
+            model.spot.tilt = Float2(20.f, -10.f);
             const auto tilted = compileSpot(model).shutterTilt;
             const auto expected = Float4(std::cos(radians(20.f)), std::sin(radians(20.f)), std::cos(radians(-10.f)),
                                          std::sin(radians(-10.f)));
@@ -248,7 +248,7 @@ namespace scenemodel::test
                              L"as given", LINE_INFO());
 
             // too steep for the length: turned less, its corners in front of the emitter's plane
-            model.spot.tilt = {80.f, 0.f};
+            model.spot.tilt = Float2(80.f, 0.f);
             const auto steep = compileSpot(model);
             Assert::IsTrue(steep.tilted(), L"still tilted", LINE_INFO());
             Assert::IsTrue(y(steep.shutterTilt) > 0.f && y(steep.shutterTilt) < std::sin(radians(80.f)), L"less",
@@ -330,10 +330,10 @@ namespace scenemodel::test
             Assert::AreEqual(0.8f, y(spot.hullReflectance), 1e-6f, L"its reflectance", LINE_INFO());
             Assert::AreEqual(1.f, z(spot.hullReflectance), L"at most 1", LINE_INFO());
             Assert::IsFalse(spot.mirrorImages(), L"discs: traced", LINE_INFO());
-            model.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, {0.04f, 0.04f}};
-            model.spot.shutter = {SpotOutlineShape::Rectangle, 0.f, {0.2f, 0.2f}};
+            model.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, Float2(0.04f, 0.04f)};
+            model.spot.shutter = {SpotOutlineShape::Rectangle, 0.f, Float2(0.2f, 0.2f)};
             Assert::IsTrue(compileSpot(model).mirrorImages(), L"rectangles: mirror images", LINE_INFO());
-            model.spot.emitter.size = {0.f, 0.04f};
+            model.spot.emitter.size = Float2(0.f, 0.04f);
             Assert::IsFalse(compileSpot(model).hasReflector(), L"a point emitter's walls reflect nothing", LINE_INFO());
         }
 
@@ -549,7 +549,7 @@ namespace scenemodel::test
         {
             auto model = light(LightType::Spot);
             model.target = Float3(1.f, 0.f, 3.f);
-            model.spot.emitter = {SpotOutlineShape::Disc, 0.1f, {0.2f, 0.2f}};
+            model.spot.emitter = {SpotOutlineShape::Disc, 0.1f, Float2(0.2f, 0.2f)};
             Assert::AreEqual(rgbLuminance(compileLight(model).emittance.rgb()), rgbLuminance(emitterRadiance(model)),
                              1e-4f, L"the emitter's radiance", LINE_INFO());
             model.spot.emitter.radius = 0.f;

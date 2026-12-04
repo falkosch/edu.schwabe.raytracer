@@ -348,5 +348,334 @@ namespace vectorization::test {
       Assert::AreEqual(Int_64{-1}, actualNeg[0], L"scalar uniform >> 64 on negative fills sign bits", LINE_INFO());
       Assert::AreEqual(Int_64{0}, actualPos[0], L"scalar uniform >> 64 on positive fills zero", LINE_INFO());
     }
+
+    // -- 8-bit and 16-bit lanes --
+
+    TEST_METHOD(shiftLeft8PerLane) {
+      assertForSamplePairs<v_ui8_16>(
+          [](const Int_64 a, const Int_64 b) {
+            return shiftedLeft(a, static_cast<UInt_8>(b), 8);
+          },
+          [](const v_ui8_16 &a, const v_ui8_16 &b) {
+            return v_ui8_16(shiftLeft8(a.components, b.components));
+          },
+          L"128 bits", LINE_INFO()
+      );
+      assertForSamplePairs<v_ui8_32>(
+          [](const Int_64 a, const Int_64 b) {
+            return shiftedLeft(a, static_cast<UInt_8>(b), 8);
+          },
+          [](const v_ui8_32 &a, const v_ui8_32 &b) {
+            return std::bit_cast<v_ui8_32>(
+                shiftLeft8(std::bit_cast<PackedInts_256>(a), std::bit_cast<PackedInts_256>(b))
+            );
+          },
+          L"256 bits", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(shiftLeft8ScalarUniform) {
+      for (const auto count : {0, 1, 3, 7, 8, 9, 64, -1}) {
+        forEachSample<v_ui8_16>([&](const v_ui8_16 &v) {
+          const auto expected = [&](const ASizeT i) {
+            return shiftedLeft(v[i], static_cast<UInt_32>(count), 8);
+          };
+          assertLanes(expected, v_ui8_16(shiftLeft8(v.components, Int_32{count})), L"Int_32 count", LINE_INFO());
+          assertLanes(
+              expected, v_ui8_16(shiftLeft8(v.components, static_cast<UInt_32>(count))), L"UInt_32 count", LINE_INFO()
+          );
+        });
+        forEachSample<v_ui8_32>([&](const v_ui8_32 &v) {
+          const auto expected = [&](const ASizeT i) {
+            return shiftedLeft(v[i], static_cast<UInt_32>(count), 8);
+          };
+          assertLanes(
+              expected, std::bit_cast<v_ui8_32>(shiftLeft8(std::bit_cast<PackedInts_256>(v), Int_32{count})),
+              L"Int_32 count", LINE_INFO()
+          );
+          assertLanes(
+              expected,
+              std::bit_cast<v_ui8_32>(shiftLeft8(std::bit_cast<PackedInts_256>(v), static_cast<UInt_32>(count))),
+              L"UInt_32 count", LINE_INFO()
+          );
+        });
+      }
+    }
+
+    TEST_METHOD(shiftRightLogical8PerLane) {
+      assertForSamplePairs<v_ui8_16>(
+          [](const Int_64 a, const Int_64 b) {
+            return shiftedRight(a, static_cast<UInt_8>(b), 8);
+          },
+          [](const v_ui8_16 &a, const v_ui8_16 &b) {
+            return v_ui8_16(shiftRightLogical8(a.components, b.components));
+          },
+          L"128 bits", LINE_INFO()
+      );
+      assertForSamplePairs<v_ui8_32>(
+          [](const Int_64 a, const Int_64 b) {
+            return shiftedRight(a, static_cast<UInt_8>(b), 8);
+          },
+          [](const v_ui8_32 &a, const v_ui8_32 &b) {
+            return std::bit_cast<v_ui8_32>(
+                shiftRightLogical8(std::bit_cast<PackedInts_256>(a), std::bit_cast<PackedInts_256>(b))
+            );
+          },
+          L"256 bits", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(shiftRightLogical8ScalarUniform) {
+      for (const auto count : {0, 1, 3, 7, 8, 9, 64, -1}) {
+        forEachSample<v_ui8_16>([&](const v_ui8_16 &v) {
+          const auto expected = [&](const ASizeT i) {
+            return shiftedRight(v[i], static_cast<UInt_32>(count), 8);
+          };
+          assertLanes(
+              expected, v_ui8_16(shiftRightLogical8(v.components, Int_32{count})), L"Int_32 count", LINE_INFO()
+          );
+          assertLanes(
+              expected, v_ui8_16(shiftRightLogical8(v.components, static_cast<UInt_32>(count))), L"UInt_32 count",
+              LINE_INFO()
+          );
+        });
+        forEachSample<v_ui8_32>([&](const v_ui8_32 &v) {
+          const auto expected = [&](const ASizeT i) {
+            return shiftedRight(v[i], static_cast<UInt_32>(count), 8);
+          };
+          assertLanes(
+              expected, std::bit_cast<v_ui8_32>(shiftRightLogical8(std::bit_cast<PackedInts_256>(v), Int_32{count})),
+              L"Int_32 count", LINE_INFO()
+          );
+          assertLanes(
+              expected,
+              std::bit_cast<v_ui8_32>(
+                  shiftRightLogical8(std::bit_cast<PackedInts_256>(v), static_cast<UInt_32>(count))
+              ),
+              L"UInt_32 count", LINE_INFO()
+          );
+        });
+      }
+    }
+
+    TEST_METHOD(shiftRightArithmetic8PerLane) {
+      assertForSamplePairs<v_i8_16>(
+          [](const Int_64 a, const Int_64 b) {
+            return shiftedRight(a, static_cast<UInt_8>(b), 8);
+          },
+          [](const v_i8_16 &a, const v_i8_16 &b) {
+            return v_i8_16(shiftRightArithmetic8(a.components, b.components));
+          },
+          L"128 bits", LINE_INFO()
+      );
+      assertForSamplePairs<v_i8_32>(
+          [](const Int_64 a, const Int_64 b) {
+            return shiftedRight(a, static_cast<UInt_8>(b), 8);
+          },
+          [](const v_i8_32 &a, const v_i8_32 &b) {
+            return std::bit_cast<v_i8_32>(
+                shiftRightArithmetic8(std::bit_cast<PackedInts_256>(a), std::bit_cast<PackedInts_256>(b))
+            );
+          },
+          L"256 bits", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(shiftRightArithmetic8ScalarUniform) {
+      for (const auto count : {0, 1, 3, 7, 8, 9, 64, -1}) {
+        forEachSample<v_i8_16>([&](const v_i8_16 &v) {
+          const auto expected = [&](const ASizeT i) {
+            return shiftedRight(v[i], static_cast<UInt_32>(count), 8);
+          };
+          assertLanes(
+              expected, v_i8_16(shiftRightArithmetic8(v.components, Int_32{count})), L"Int_32 count", LINE_INFO()
+          );
+          assertLanes(
+              expected, v_i8_16(shiftRightArithmetic8(v.components, static_cast<UInt_32>(count))), L"UInt_32 count",
+              LINE_INFO()
+          );
+        });
+        forEachSample<v_i8_32>([&](const v_i8_32 &v) {
+          const auto expected = [&](const ASizeT i) {
+            return shiftedRight(v[i], static_cast<UInt_32>(count), 8);
+          };
+          assertLanes(
+              expected, std::bit_cast<v_i8_32>(shiftRightArithmetic8(std::bit_cast<PackedInts_256>(v), Int_32{count})),
+              L"Int_32 count", LINE_INFO()
+          );
+          assertLanes(
+              expected,
+              std::bit_cast<v_i8_32>(
+                  shiftRightArithmetic8(std::bit_cast<PackedInts_256>(v), static_cast<UInt_32>(count))
+              ),
+              L"UInt_32 count", LINE_INFO()
+          );
+        });
+      }
+    }
+
+    TEST_METHOD(shiftLeft16PerLane) {
+      assertForSamplePairs<v_ui16_8>(
+          [](const Int_64 a, const Int_64 b) {
+            return shiftedLeft(a, static_cast<UInt_16>(b), 16);
+          },
+          [](const v_ui16_8 &a, const v_ui16_8 &b) {
+            return v_ui16_8(shiftLeft16(a.components, b.components));
+          },
+          L"128 bits", LINE_INFO()
+      );
+      assertForSamplePairs<v_ui16_16>(
+          [](const Int_64 a, const Int_64 b) {
+            return shiftedLeft(a, static_cast<UInt_16>(b), 16);
+          },
+          [](const v_ui16_16 &a, const v_ui16_16 &b) {
+            return std::bit_cast<v_ui16_16>(
+                shiftLeft16(std::bit_cast<PackedInts_256>(a), std::bit_cast<PackedInts_256>(b))
+            );
+          },
+          L"256 bits", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(shiftLeft16ScalarUniform) {
+      for (const auto count : {0, 1, 3, 15, 16, 17, 64, -1}) {
+        forEachSample<v_ui16_8>([&](const v_ui16_8 &v) {
+          const auto expected = [&](const ASizeT i) {
+            return shiftedLeft(v[i], static_cast<UInt_32>(count), 16);
+          };
+          assertLanes(expected, v_ui16_8(shiftLeft16(v.components, Int_32{count})), L"Int_32 count", LINE_INFO());
+          assertLanes(
+              expected, v_ui16_8(shiftLeft16(v.components, static_cast<UInt_32>(count))), L"UInt_32 count", LINE_INFO()
+          );
+        });
+        forEachSample<v_ui16_16>([&](const v_ui16_16 &v) {
+          const auto expected = [&](const ASizeT i) {
+            return shiftedLeft(v[i], static_cast<UInt_32>(count), 16);
+          };
+          assertLanes(
+              expected, std::bit_cast<v_ui16_16>(shiftLeft16(std::bit_cast<PackedInts_256>(v), Int_32{count})),
+              L"Int_32 count", LINE_INFO()
+          );
+          assertLanes(
+              expected,
+              std::bit_cast<v_ui16_16>(shiftLeft16(std::bit_cast<PackedInts_256>(v), static_cast<UInt_32>(count))),
+              L"UInt_32 count", LINE_INFO()
+          );
+        });
+      }
+    }
+
+    TEST_METHOD(shiftRightLogical16PerLane) {
+      assertForSamplePairs<v_ui16_8>(
+          [](const Int_64 a, const Int_64 b) {
+            return shiftedRight(a, static_cast<UInt_16>(b), 16);
+          },
+          [](const v_ui16_8 &a, const v_ui16_8 &b) {
+            return v_ui16_8(shiftRightLogical16(a.components, b.components));
+          },
+          L"128 bits", LINE_INFO()
+      );
+      assertForSamplePairs<v_ui16_16>(
+          [](const Int_64 a, const Int_64 b) {
+            return shiftedRight(a, static_cast<UInt_16>(b), 16);
+          },
+          [](const v_ui16_16 &a, const v_ui16_16 &b) {
+            return std::bit_cast<v_ui16_16>(
+                shiftRightLogical16(std::bit_cast<PackedInts_256>(a), std::bit_cast<PackedInts_256>(b))
+            );
+          },
+          L"256 bits", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(shiftRightLogical16ScalarUniform) {
+      for (const auto count : {0, 1, 3, 15, 16, 17, 64, -1}) {
+        forEachSample<v_ui16_8>([&](const v_ui16_8 &v) {
+          const auto expected = [&](const ASizeT i) {
+            return shiftedRight(v[i], static_cast<UInt_32>(count), 16);
+          };
+          assertLanes(
+              expected, v_ui16_8(shiftRightLogical16(v.components, Int_32{count})), L"Int_32 count", LINE_INFO()
+          );
+          assertLanes(
+              expected, v_ui16_8(shiftRightLogical16(v.components, static_cast<UInt_32>(count))), L"UInt_32 count",
+              LINE_INFO()
+          );
+        });
+        forEachSample<v_ui16_16>([&](const v_ui16_16 &v) {
+          const auto expected = [&](const ASizeT i) {
+            return shiftedRight(v[i], static_cast<UInt_32>(count), 16);
+          };
+          assertLanes(
+              expected, std::bit_cast<v_ui16_16>(shiftRightLogical16(std::bit_cast<PackedInts_256>(v), Int_32{count})),
+              L"Int_32 count", LINE_INFO()
+          );
+          assertLanes(
+              expected,
+              std::bit_cast<v_ui16_16>(
+                  shiftRightLogical16(std::bit_cast<PackedInts_256>(v), static_cast<UInt_32>(count))
+              ),
+              L"UInt_32 count", LINE_INFO()
+          );
+        });
+      }
+    }
+
+    TEST_METHOD(shiftRightArithmetic16PerLane) {
+      assertForSamplePairs<v_i16_8>(
+          [](const Int_64 a, const Int_64 b) {
+            return shiftedRight(a, static_cast<UInt_16>(b), 16);
+          },
+          [](const v_i16_8 &a, const v_i16_8 &b) {
+            return v_i16_8(shiftRightArithmetic16(a.components, b.components));
+          },
+          L"128 bits", LINE_INFO()
+      );
+      assertForSamplePairs<v_i16_16>(
+          [](const Int_64 a, const Int_64 b) {
+            return shiftedRight(a, static_cast<UInt_16>(b), 16);
+          },
+          [](const v_i16_16 &a, const v_i16_16 &b) {
+            return std::bit_cast<v_i16_16>(
+                shiftRightArithmetic16(std::bit_cast<PackedInts_256>(a), std::bit_cast<PackedInts_256>(b))
+            );
+          },
+          L"256 bits", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(shiftRightArithmetic16ScalarUniform) {
+      for (const auto count : {0, 1, 3, 15, 16, 17, 64, -1}) {
+        forEachSample<v_i16_8>([&](const v_i16_8 &v) {
+          const auto expected = [&](const ASizeT i) {
+            return shiftedRight(v[i], static_cast<UInt_32>(count), 16);
+          };
+          assertLanes(
+              expected, v_i16_8(shiftRightArithmetic16(v.components, Int_32{count})), L"Int_32 count", LINE_INFO()
+          );
+          assertLanes(
+              expected, v_i16_8(shiftRightArithmetic16(v.components, static_cast<UInt_32>(count))), L"UInt_32 count",
+              LINE_INFO()
+          );
+        });
+        forEachSample<v_i16_16>([&](const v_i16_16 &v) {
+          const auto expected = [&](const ASizeT i) {
+            return shiftedRight(v[i], static_cast<UInt_32>(count), 16);
+          };
+          assertLanes(
+              expected,
+              std::bit_cast<v_i16_16>(shiftRightArithmetic16(std::bit_cast<PackedInts_256>(v), Int_32{count})),
+              L"Int_32 count", LINE_INFO()
+          );
+          assertLanes(
+              expected,
+              std::bit_cast<v_i16_16>(
+                  shiftRightArithmetic16(std::bit_cast<PackedInts_256>(v), static_cast<UInt_32>(count))
+              ),
+              L"UInt_32 count", LINE_INFO()
+          );
+        });
+      }
+    }
   };
 }

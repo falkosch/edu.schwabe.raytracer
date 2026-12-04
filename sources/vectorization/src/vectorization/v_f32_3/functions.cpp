@@ -8,7 +8,7 @@
 #include "vectorization/v_f32_4/functions.h"
 #include "vectorization/v_f32_4/type.h"
 
-#include "vectorization/v_i32_4/accessors.h"
+#include "vectorization/v_i32_3/accessors.h"
 
 #include "vectorization/functions/abs.h"
 #include "vectorization/functions/add_subtract.h"

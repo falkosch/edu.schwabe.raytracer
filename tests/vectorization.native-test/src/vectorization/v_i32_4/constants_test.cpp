@@ -195,5 +195,32 @@ namespace vectorization::test {
       const v_i32_4 expected{0, 0, 0, 1};
       Assert::IsTrue(allTrue(expected == OneW<v_i32_4>()));
     }
+
+    TEST_METHOD(oneXYZWHaveOneInTheirComponent) {
+      assertLanes(
+          [](const ASizeT i) {
+            return i == 0 ? 1 : 0;
+          },
+          OneX<v_i32_4>(), L"OneX", LINE_INFO()
+      );
+      assertLanes(
+          [](const ASizeT i) {
+            return i == 1 ? 1 : 0;
+          },
+          OneY<v_i32_4>(), L"OneY", LINE_INFO()
+      );
+      assertLanes(
+          [](const ASizeT i) {
+            return i == 2 ? 1 : 0;
+          },
+          OneZ<v_i32_4>(), L"OneZ", LINE_INFO()
+      );
+      assertLanes(
+          [](const ASizeT i) {
+            return i == 3 ? 1 : 0;
+          },
+          OneW<v_i32_4>(), L"OneW", LINE_INFO()
+      );
+    }
   };
 }

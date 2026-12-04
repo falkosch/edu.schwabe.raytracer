@@ -51,8 +51,8 @@ namespace scenemodel::test
             box.size = Float3(2.4f, 0.04f, 1.6f);
             box.rotation = Float3(49.2f, 33.7f, 0.f);
             box.emittingFaces = LightModel::faceBit(1, false) | LightModel::faceBit(0, true);
-            box.color = {ColorSpace::SRGB, Float3(1.f, 128.f / 255.f, 0.f)};
-            box.brightness = 0.6528131f;
+            box.color = {ColorSpace::SRGB, Float3(1.f, Float{128.f} / Float{255.f}, 0.f)};
+            box.brightness = static_cast<Float>(0.6528131);
             scene.lights.push_back(box);
             LightModel sun;
             sun.type = LightType::Directional;
@@ -78,14 +78,15 @@ namespace scenemodel::test
             spot.position = Float3(0.5f, 2.5f, 1.f);
             spot.target = Float3(0.f, 0.f, -0.5f);
             spot.roll = 15.f;
-            spot.spot.emitter = {SpotOutlineShape::Rectangle, 0.02f, {0.1f, 0.05f}};
-            spot.spot.shutter = {SpotOutlineShape::Disc, 0.08f, {0.2f, 0.2f}};
+            // a rectangle's radius and a disc's size aren't written: they read back as SpotModel's defaults
+            spot.spot.emitter = {SpotOutlineShape::Rectangle, static_cast<Float>(0.02), Float2(0.1f, 0.05f)};
+            spot.spot.shutter = {SpotOutlineShape::Disc, 0.08f, Float2(static_cast<Float>(0.2))};
             spot.spot.length = 0.3f;
             spot.spot.filter = SpotFilter::Honeycomb;
             spot.spot.cutoffAngle = 25.f;
             spot.spot.housing = true;
-            spot.spot.barnDoors = SpotBarnDoorsModel{{0.3f, 0.15f}, 0.12f};
-            spot.spot.tilt = {12.5f, -7.f};
+            spot.spot.barnDoors = SpotBarnDoorsModel{Float2(0.3f, 0.15f), 0.12f};
+            spot.spot.tilt = Float2(12.5f, -7.f);
             scene.lights.push_back(spot);
             LightModel profile = spot;
             profile.name = "profile";
@@ -163,7 +164,7 @@ namespace scenemodel::test
             earth.wrap = raytracer::TextureWrap::ClampV;
             box2.material.channelOverride(MaterialChannel::Specular) = earth;
             box2.material.channelOverride(MaterialChannel::Emittance) = ChannelModel::normals();
-            box2.textureTransform = {{0.5f, 2.f}, 30.f, {0.1f, 0.2f}};
+            box2.textureTransform = {Float2(0.5f, 2.f), 30.f, Float2(0.1f, 0.2f)};
             scene.objects.push_back(box2);
 
             ObjectModel floor;
@@ -256,7 +257,7 @@ namespace scenemodel::test
         {
             const auto scene = readOk(R"({"camera": {"position": [0, 1, 5]}})");
             Assert::AreEqual(5.f, scene.camera.position[2], L"position", LINE_INFO());
-            Assert::IsTrue(allTrue3(scene.camera.lookAt == Zero<Float3>()), L"looking at the origin", LINE_INFO());
+            Assert::IsTrue(allTrue(scene.camera.lookAt == Zero<Float3>()), L"looking at the origin", LINE_INFO());
             Assert::AreEqual(45.f, scene.camera.fieldOfView, L"field of view", LINE_INFO());
             Assert::IsTrue(readOk("{}").camera == CameraModel{}, L"the start camera", LINE_INFO());
             Assert::IsTrue(writeSceneJson(SceneModel{}).find("camera") == std::string::npos, L"left out", LINE_INFO());
@@ -304,7 +305,7 @@ namespace scenemodel::test
                 {"type": "form", "form": {"type": "capsule", "radius": 0.1}, "scale": [1, 2, 3]}]})");
             Assert::IsTrue(scene.lights[0].form == FormModel::of(FormKind::Torus), L"a torus", LINE_INFO());
             Assert::AreEqual(0.5f, scene.lights[0].scale[2], L"one scale for all axes", LINE_INFO());
-            Assert::AreEqual(0.1f, scene.lights[1].form.radius, L"its parameter", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.1), scene.lights[1].form.radius, L"its parameter", LINE_INFO());
             Assert::AreEqual(3.f, scene.lights[1].scale[2], L"one per axis", LINE_INFO());
             const auto text = writeSceneJson(scene);
             Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());

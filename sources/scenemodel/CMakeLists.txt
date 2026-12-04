@@ -9,6 +9,10 @@ set(SOURCES
         src/scenemodel/MaterialModel.cpp
         src/scenemodel/PlacementModel.cpp
         src/scenemodel/SceneCompiler.cpp
+        src/scenemodel/SpotBarnDoorsModel.cpp
+        src/scenemodel/SpotModel.cpp
+        src/scenemodel/SpotOutlineModel.cpp
+        src/scenemodel/TextureTransformModel.cpp
         src/scenemodel/camera_compilation.cpp
         src/scenemodel/color_conversion.cpp
         src/scenemodel/form_compilation.cpp
@@ -45,7 +49,6 @@ set(HEADERS
         include/scenemodel/SceneModel.h
         include/scenemodel/SpotAngles.h
         include/scenemodel/TextureTransformModel.h
-        include/scenemodel/Vector2.h
         include/scenemodel/camera_compilation.h
         include/scenemodel/color_conversion.h
         include/scenemodel/form_compilation.h

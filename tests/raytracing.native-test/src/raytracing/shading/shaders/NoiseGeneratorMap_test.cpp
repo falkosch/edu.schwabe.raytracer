@@ -61,13 +61,13 @@ namespace raytracer::test {
     template <ASizeT Octaves>
     static Float mapped(const Float sum) {
       using Map = NoiseGeneratorMap<Octaves>;
-      auto squaredWeights = 0.0f;
-      auto weight = 1.0f;
+      auto squaredWeights = Zero<Float>();
+      auto weight = One<Float>();
       for (ASizeT i = 0; i < Octaves; ++i) {
         squaredWeights += weight * weight;
         weight *= Map::Gain;
       }
-      return std::clamp(0.5f + Map::Contrast * sum / std::sqrt(squaredWeights), 0.0f, 1.0f);
+      return std::clamp(0.5f + Map::Contrast * sum / std::sqrt(squaredWeights), Zero<Float>(), One<Float>());
     }
 
   public:
@@ -136,7 +136,7 @@ namespace raytracer::test {
       const auto one = x(sampleAt<1>(generator, 0.3f)) - 0.5f;
       const auto eight = x(sampleAt<8>(generator, 0.3f)) - 0.5f;
 
-      auto sum = 0.0f, squares = 0.0f, weight = 1.0f;
+      auto sum = Zero<Float>(), squares = Zero<Float>(), weight = One<Float>();
       for (int i = 0; i < 8; ++i) {
         sum += weight;
         squares += weight * weight;

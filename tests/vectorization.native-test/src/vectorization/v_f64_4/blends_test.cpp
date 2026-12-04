@@ -85,5 +85,13 @@ namespace vectorization::test {
       Assert::AreEqual(3.0, z(result), L"blendMasked(bool) Z mismatch", LINE_INFO());
       Assert::AreEqual(8.0, w(result), L"blendMasked(bool) W mismatch", LINE_INFO());
     }
+
+    TEST_METHOD(hasShortFormsForBlends) {
+      const v_f64_4 givenOnBitNotSet{1.0, 2.0, 3.0, 4.0};
+      const v_f64_4 givenOnBitSet{5.0, 6.0, 7.0, 8.0};
+      const v_f64_4 expected{x(givenOnBitNotSet), y(givenOnBitSet), z(givenOnBitSet), w(givenOnBitSet)};
+      const auto actual = x_yzw(givenOnBitNotSet, givenOnBitSet);
+      Assert::IsTrue(allTrue(expected == actual), L"blend value mismatch", LINE_INFO());
+    }
   };
 }

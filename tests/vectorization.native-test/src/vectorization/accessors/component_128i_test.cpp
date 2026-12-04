@@ -62,5 +62,23 @@ namespace vectorization::test {
         Assert::AreNotEqual(expectedComponents, actual, L"wrong component match", LINE_INFO());
       }
     }
+
+    TEST_METHOD(readsComponentsOf8BitLanes) {
+      const auto given = lanesOf<v_i8_16>([](const ASizeT i) {
+        return i % 2 == 0 ? 1 + i : ~i;
+      });
+      forEachIndex<16>([&]<ASizeT Index>() {
+        Assert::IsTrue(given[Index] == component8<Index>(given.components), L"component8", LINE_INFO());
+      });
+    }
+
+    TEST_METHOD(readsComponentsOf16BitLanes) {
+      const auto given = lanesOf<v_i16_8>([](const ASizeT i) {
+        return i % 2 == 0 ? 1001 + i : ~i;
+      });
+      forEachIndex<8>([&]<ASizeT Index>() {
+        Assert::IsTrue(given[Index] == component16<Index>(given.components), L"component16", LINE_INFO());
+      });
+    }
   };
 }

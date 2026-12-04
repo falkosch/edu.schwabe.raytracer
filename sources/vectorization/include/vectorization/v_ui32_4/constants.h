@@ -39,6 +39,15 @@ namespace vectorization {
   v_ui32_4 MaskW<v_ui32_4>() noexcept;
 
   template <>
+  v_ui32_4 OneX<v_ui32_4>() noexcept;
+
+  template <>
+  v_ui32_4 OneY<v_ui32_4>() noexcept;
+
+  template <>
+  v_ui32_4 OneZ<v_ui32_4>() noexcept;
+
+  template <>
   v_ui32_4 OneW<v_ui32_4>() noexcept;
 
   template <>

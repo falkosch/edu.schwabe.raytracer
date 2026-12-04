@@ -54,9 +54,11 @@ namespace raytracer::test
                 }
             }
 
+            // drawn as floats, so that both precisions test the same scenes (as doubles, they draw other numbers)
             Float uniform(const Float range)
             {
-                return std::uniform_real_distribution<Float>{-range, range}(random);
+                const auto limit = static_cast<float>(range);
+                return static_cast<Float>(std::uniform_real_distribution<float>{-limit, limit}(random));
             }
 
             Float3 vector(const Float range)
@@ -87,7 +89,7 @@ namespace raytracer::test
         static void assertRightHits(const Scene& scene, const wchar_t* const message)
         {
             std::mt19937 random{11};
-            std::uniform_real_distribution<Float> unit{-1.f, 1.f};
+            std::uniform_real_distribution<float> unit{-1.f, 1.f};
             auto hits = Zero<int>();
             for (auto i = Zero<int>(); i < 500; ++i)
             {

@@ -20,4 +20,9 @@ namespace vectorization {
   v_ui64_4 yyyy(const v_ui64_4 &v) noexcept;
   v_ui64_4 zzzz(const v_ui64_4 &v) noexcept;
   v_ui64_4 wwww(const v_ui64_4 &v) noexcept;
+  v_ui64_4 xxyy(const v_ui64_4 &v) noexcept;
+  v_ui64_4 xyxy(const v_ui64_4 &v) noexcept;
+  v_ui64_4 yxwz(const v_ui64_4 &v) noexcept;
+  v_ui64_4 zwzw(const v_ui64_4 &v) noexcept;
+  v_ui64_4 zzww(const v_ui64_4 &v) noexcept;
 }

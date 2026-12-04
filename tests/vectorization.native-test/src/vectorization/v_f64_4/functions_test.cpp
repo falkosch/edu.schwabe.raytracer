@@ -395,5 +395,25 @@ namespace vectorization::test
                 -0.93541434669349, y(refract(Zero<v_i64_4>(), entering, normal, eta)), 1e-12, L"no culling", LINE_INFO()
             );
         }
+
+        TEST_METHOD(computesAxisAlignedNormal3)
+        {
+            // axisAlignedNormal3 snaps normal to nearest axis with correct sign
+            // For {0.1, -0.9, 0.2, 0.0}: dominant axis is Y (|0.9|), Y is negative => {0, -1, 0, 0}
+            const v_f64_4 normal{0.1, -0.9, 0.2, 0.0};
+            const auto result = axisAlignedNormal3(normal);
+            Assert::AreEqual(0.0, x(result), L"X", LINE_INFO());
+            Assert::AreEqual(-1.0, y(result), L"Y", LINE_INFO());
+            Assert::AreEqual(0.0, z(result), L"Z", LINE_INFO());
+            Assert::AreEqual(0.0, w(result), L"W", LINE_INFO());
+
+            // For {0.0, 0.0, 0.8, 0.0}: dominant axis is Z, positive => {0, 0, 1, 0}
+            const v_f64_4 normal2{0.0, 0.0, 0.8, 0.0};
+            const auto result2 = axisAlignedNormal3(normal2);
+            Assert::AreEqual(0.0, x(result2), L"X (2)", LINE_INFO());
+            Assert::AreEqual(0.0, y(result2), L"Y (2)", LINE_INFO());
+            Assert::AreEqual(1.0, z(result2), L"Z (2)", LINE_INFO());
+            Assert::AreEqual(0.0, w(result2), L"W (2)", LINE_INFO());
+        }
     };
 }

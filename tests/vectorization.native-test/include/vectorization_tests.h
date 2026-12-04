@@ -9,6 +9,7 @@
 #include "standard_sample.h"
 
 #include "iterate.h"
+#include "lanes.h"
 
 #include <CppUnitTest.h>
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -18,6 +19,7 @@ using namespace vectorization;
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <functional>
 #include <limits>

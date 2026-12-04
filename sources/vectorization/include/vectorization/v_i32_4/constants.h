@@ -18,6 +18,9 @@
 #include "vectorization/constants/values/negative_two.h"
 #include "vectorization/constants/values/one.h"
 #include "vectorization/constants/values/one_w.h"
+#include "vectorization/constants/values/one_x.h"
+#include "vectorization/constants/values/one_y.h"
+#include "vectorization/constants/values/one_z.h"
 #include "vectorization/constants/values/two.h"
 #include "vectorization/constants/values/zero.h"
 
@@ -54,6 +57,15 @@ namespace vectorization {
 
   template <>
   v_i32_4 MaskW<v_i32_4>() noexcept;
+
+  template <>
+  v_i32_4 OneX<v_i32_4>() noexcept;
+
+  template <>
+  v_i32_4 OneY<v_i32_4>() noexcept;
+
+  template <>
+  v_i32_4 OneZ<v_i32_4>() noexcept;
 
   template <>
   v_i32_4 OneW<v_i32_4>() noexcept;

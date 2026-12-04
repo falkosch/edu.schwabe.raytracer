@@ -185,7 +185,7 @@ namespace raytracer::test
         TEST_METHOD(whiteReflectanceIsAboutOne)
         {
             // Smits' white upsamples to 1.06 at every wavelength; as a reflectance it is 1 at its brightest
-            auto brightest = 0.0f;
+            auto brightest = Zero<Float>();
             for (auto hero = 380.0f; hero < 780.0f; hero += 12.5f)
             {
                 const auto s = rgbToReflectance(Float4{1.0f, 1.0f, 1.0f, 0.0f}, smitsBasisAt(wavelengthsAt(hero)));

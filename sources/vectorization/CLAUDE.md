@@ -9,12 +9,12 @@ SIMD wrapper library over SSE4.2/AVX2/FMA intrinsics based on a 3-tier architect
 2. **Mid-tier:** C++ type wrappers with fixed component count and precision. Delegates to basic-tier via `.components`.
 
 3. **API tier:** precision-free aliases (`Float4`, `Int4`, `MFloat4x4`, etc.). Default single precision (e.g.
-   `Float4` -> `v_f32_4`). Define `VECTORIZATION_HIGH_PRECISION` to switch to double.
+   `Float4` -> `v_f32_4`). Define `VECTORIZATION_HIGH_PRECISION` to switch to double ("High precision" below).
 
 | Tier       | Paths                                                                                                                                                                        |
 |------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Basic tier | `architecture/`, `functions/`, `accessors/`, `blends/`, `selects/`, `swizzles/`, `swizzled_blends/`, `constants/`, `conversions/`                                            |
-| Mid tier   | `v_f32_3/`, `v_f32_4/`, `v_f32_8/`, `v_f64_2/`, `v_f64_4/`, `v_i32_4/`, `v_i32_8/`, `v_i64_2/`, `v_i64_4/`, `v_ui32_4/`, `v_ui32_8/`, `v_ui64_2/`, `v_ui64_4/`, `v_f32_3x8/`, `v_f32_4x4/`, `m_f32_4x4/` |
+| Mid tier   | `v_f32_2/`, `v_f32_3/`, `v_f32_4/`, `v_f32_8/`, `v_f64_2/`, `v_f64_3/`, `v_f64_4/`, `v_f64_8/`, `v_i8_16/`, `v_i8_32/`, `v_i16_8/`, `v_i16_16/`, `v_i32_2/`, `v_i32_3/`, `v_i32_4/`, `v_i32_8/`, `v_i64_2/`, `v_i64_3/`, `v_i64_4/`, `v_i64_8/`, `v_ui8_16/`, `v_ui8_32/`, `v_ui16_8/`, `v_ui16_16/`, `v_ui32_2/`, `v_ui32_3/`, `v_ui32_4/`, `v_ui32_8/`, `v_ui64_2/`, `v_ui64_3/`, `v_ui64_4/`, `v_ui64_8/`, `v_f32_3x4/`, `v_f32_3x8/`, `v_f32_4x4/`, `v_f64_3x4/`, `v_f64_3x8/`, `v_f64_4x4/`, `m_f32_4x4/`, `m_i32_4x4/`, `m_ui32_4x4/`, `m_f64_4x4/`, `m_i64_4x4/`, `m_ui64_4x4/` |
 | API tier   | `api_type_definitions.h`                                                                                                                                                     |
 
 Consumers CAN broad-include via `#include <vectorization.h>`.
@@ -32,22 +32,46 @@ Consumers CAN broad-include via `#include <vectorization.h>`.
 
 ### Mid-tier vector types
 
-| Type        | Packed type        | Description                                   |
-|-------------|--------------------|-----------------------------------------------|
-| `v_f32_3`   | `PackedFloat4_128` | 3 float32 components, fourth lane unspecified |
-| `v_f32_4`   | `PackedFloat4_128` | 4-wide float32 vector                         |
-| `v_f32_8`   | `PackedFloat8_256` | 8-wide float32 vector                         |
-| `v_f64_2`   | `PackedFloat2_128` | 2-wide float64 vector                         |
-| `v_f64_4`   | `PackedFloat4_256` | 4-wide float64 vector                         |
-| `v_i32_4`   | `PackedInts_128`   | 4-wide signed int32                           |
-| `v_i32_8`   | `PackedInts_256`   | 8-wide signed int32                           |
-| `v_i64_2`   | `PackedInts_128`   | 2-wide signed int64                           |
-| `v_i64_4`   | `PackedInts_256`   | 4-wide signed int64                           |
-| `v_ui32_4`  | `PackedInts_128`   | 4-wide unsigned int32                         |
-| `v_ui32_8`  | `PackedInts_256`   | 8-wide unsigned int32                         |
-| `v_ui64_2`  | `PackedInts_128`   | 2-wide unsigned int64                         |
-| `v_ui64_4`  | `PackedInts_256`   | 4-wide unsigned int64                         |
-| `m_f32_4x4` | 4x `v_f32_4`       | 4x4 float32 matrix                            |
+| Type         | Packed type        | Description                                   |
+|--------------|--------------------|-----------------------------------------------|
+| `v_f32_2`    | `PackedFloat4_128` | 2 float32 components, upper lanes unspecified |
+| `v_f32_3`    | `PackedFloat4_128` | 3 float32 components, fourth lane unspecified |
+| `v_f32_4`    | `PackedFloat4_128` | 4-wide float32 vector                         |
+| `v_f32_8`    | `PackedFloat8_256` | 8-wide float32 vector                         |
+| `v_f64_2`    | `PackedFloat2_128` | 2-wide float64 vector                         |
+| `v_f64_3`    | `v_f64_4`'s        | 3 float64 components, fourth lane unspecified |
+| `v_f64_4`    | `PackedFloat4_256` | 4-wide float64 vector                         |
+| `v_f64_8`    | 2x `v_f64_4`'s     | 8-wide float64 vector                         |
+| `v_i8_16`    | `PackedInts_128`   | 16-wide signed int8                           |
+| `v_i8_32`    | `PackedInts_256`   | 32-wide signed int8                           |
+| `v_i16_8`    | `PackedInts_128`   | 8-wide signed int16                           |
+| `v_i16_16`   | `PackedInts_256`   | 16-wide signed int16                          |
+| `v_i32_2`    | `PackedInts_128`   | 2 signed int32 components (`v_f32_2`'s mask)  |
+| `v_i32_3`    | `PackedInts_128`   | 3 signed int32 components (`v_f32_3`'s mask)  |
+| `v_i32_4`    | `PackedInts_128`   | 4-wide signed int32                           |
+| `v_i32_8`    | `PackedInts_256`   | 8-wide signed int32                           |
+| `v_i64_2`    | `PackedInts_128`   | 2-wide signed int64                           |
+| `v_i64_3`    | `v_i64_4`'s        | 3 signed int64 components (`v_f64_3`'s mask)  |
+| `v_i64_4`    | `PackedInts_256`   | 4-wide signed int64                           |
+| `v_i64_8`    | 2x `v_i64_4`'s     | 8-wide signed int64                           |
+| `v_ui8_16`   | `PackedInts_128`   | 16-wide unsigned int8                         |
+| `v_ui8_32`   | `PackedInts_256`   | 32-wide unsigned int8                         |
+| `v_ui16_8`   | `PackedInts_128`   | 8-wide unsigned int16                         |
+| `v_ui16_16`  | `PackedInts_256`   | 16-wide unsigned int16                        |
+| `v_ui32_2`   | `PackedInts_128`   | 2 unsigned int32 components                   |
+| `v_ui32_3`   | `PackedInts_128`   | 3 unsigned int32 components                   |
+| `v_ui32_4`   | `PackedInts_128`   | 4-wide unsigned int32                         |
+| `v_ui32_8`   | `PackedInts_256`   | 8-wide unsigned int32                         |
+| `v_ui64_2`   | `PackedInts_128`   | 2-wide unsigned int64                         |
+| `v_ui64_3`   | `v_ui64_4`'s       | 3 unsigned int64 components                   |
+| `v_ui64_4`   | `PackedInts_256`   | 4-wide unsigned int64                         |
+| `v_ui64_8`   | 2x `v_ui64_4`'s    | 8-wide unsigned int64                         |
+| `m_f32_4x4`  | 4x `v_f32_4`       | 4x4 float32 matrix                            |
+| `m_i32_4x4`  | 4x `v_i32_4`       | 4x4 signed int32 matrix                       |
+| `m_ui32_4x4` | 4x `v_ui32_4`      | 4x4 unsigned int32 matrix                     |
+| `m_f64_4x4`  | 4x `v_f64_4`       | 4x4 float64 matrix                            |
+| `m_i64_4x4`  | 4x `v_i64_4`       | 4x4 signed int64 matrix                       |
+| `m_ui64_4x4` | 4x `v_ui64_4`      | 4x4 unsigned int64 matrix                     |
 
 ### 3-component types
 
@@ -57,9 +81,9 @@ influence a result, and no code or test may rely on it.
 
 - Its functions carry no `3` suffix: `dot`, `length`, `min`, `horizontalSum`, `argmax`, `anyTrue`, `normalize`,
   `cross`, ... handle exactly x, y and z (they are what the `3` variants are on `v_f32_4`, and delegate to them).
-- Its mask type (`VectorBoolType`) is `v_i32_4` for now: only the first three lanes mean something. Evaluate
-  comparisons with `allTrue3`, `anyTrue3`, `allFalse3`, `anyFalse3` (`allTrue3(a == b)` is the equality of two
-  vectors), never with `allTrue` and friends.
+- Its mask type (`VectorBoolType`) is `v_i32_3`, whose `allTrue`, `anyTrue`, `allFalse` and `anyFalse` test three
+  lanes: `allTrue(a == b)` is the equality of two vectors. `select`, `blendMasked`, `swizzledBlendMasked`, `refract`
+  (its culling orientation) and `isNaN` take or return it.
 - `v_f32_3(const float*)` and `store(v, float*)` read and write exactly three floats and need no alignment; `&v[0]`
   points at three contiguous floats.
 - No implicit conversion from or to `v_f32_4`. `convert<v_f32_3>(v4)` drops w, `convert<v_f32_4>(v3)` sets w to 0,
@@ -68,18 +92,110 @@ influence a result, and no code or test may rely on it.
 - Swizzles have three letters (`xxx` ... `zzz`, `swizzle<X, Y, Z>`), blends three selectors (`blend<bool, bool,
   bool>`), swizzled blends three of each; the constants are `v_f32_4`'s without `OneW` and the masks that name W.
 
+`v_f64_3` (`Float3_64`, `Float3` in high precision) is the same in double precision, in a `v_f64_4`'s packed type (one
+AVX register, a pair of SSE registers below AVX): its mask type is `v_i64_3`, it reads and writes exactly three doubles,
+converts to and from `v_f64_4` and `v_f32_3`, and `m_f64_4x4`'s `translate`, `scale` and `rotate` take it.
+
+The integer 3-component types `v_i32_3`, `v_ui32_3` (`Int3_32`, `UInt3_32`; the 8- and 16-bit `Int3`/`UInt3` aliases
+stand in for them) and `v_i64_3`, `v_ui64_3` (`Int3_64`, `UInt3_64`) are `v_i32_4`'s and `v_i64_4`'s over three lanes
+in the same register(s): the "All types" functions and the signed ones' `isNegative` and `abs`, shifts by a count or by
+either signedness, `/` and `%` one lane at a time (the fourth lane is never divided), `{x, y, z}` on a stream.
+`convert<>` takes them from and to their four-lane types (dropping w, or with w = 0 or the given w), between the
+signednesses (the bits) and between `v_f32_3` and `v_i32_3` (to the nearest, ties to even) or `v_ui32_3`, `v_f64_3` and
+`v_i64_3`.
+
+### 2-component types
+
+`v_f32_2` (`Float2` in single precision; `v_f64_2` in high precision) keeps two components in the lower half of an SSE
+register, the upper two lanes unspecified, as `v_f32_3` keeps its fourth: the "All types" and "Float types" functions
+over x and y (no `cross`), the horizontal ones by swapping x and y (`min(v, yx(v))`, `v + yx(v)`), two-letter swizzles
+(`xx`, `yx`, `yy`, `swizzle<X, Y>`), `blend<bool, bool>`, swizzled blends (`x_y`, ...), `sin`, `cos`, `atan2`, `log`,
+`exp` and `pow` of `v_f32_4`. Its mask type is `v_i32_2` (`Int2_32`; `v_ui32_2` is `UInt2_32`), whose `allTrue` and
+friends test two lanes. `v_f32_2(const float*)` and `store(v, float*)` read and write exactly two floats, unaligned.
+`convert<v_f32_2>` drops the other components of a `v_f32_3` or `v_f32_4`, `convert<v_f32_4>(v2)` and
+`convert<v_f32_3>(v2)` set them to 0; there is no implicit conversion.
+
+### 64-bit types with 8 lanes
+
+`v_f64_8` (`Float8_64`, `Float8` in high precision) and its mask type `v_i64_8` (`Int8_64`) have the API of `v_f32_8`
+and `v_i32_8`; `v_ui64_8` (`UInt8_64`) is `v_i64_8` unsigned, without its negation, `isNegative` and `abs`. AVX-512
+isn't targeted, so they are pairs of `v_f64_4`, `v_i64_4` and `v_ui64_4` at every intrinsics level:
+
+- `PackedType` is always the struct `{lo, hi}`; the basic tier has no functions for it. Each operation is the halves'
+  operation on `lowerHalf(v)` and `upperHalf(v)`, put together by the constructor `(lower, upper)`, so it has no
+  intrinsics or guards of its own.
+- Swizzles permute both halves by the same indices within the half, like `v_f32_8`.
+- `v_f64_8` shifts by a count or by a `v_i64_8`. `v_ui64_8` compares, shifts, takes `min` and `max` and divides
+  unsigned; its `distance` is `length(max(a, b) - min(a, b))`. Neither integer type converts to the other yet.
+
+### 8-bit and 16-bit integer types
+
+`v_i8_16`, `v_i8_32`, `v_i16_8`, `v_i16_16` and their unsigned counterparts (`Int16_8`, `Int32_8`, `Int8_16`,
+`Int16_16`, `UInt16_8`, ...: the components, then their bits) have the function set of the integer types.
+
+- Their packed types carry no element type, so the basic-tier functions for them name the lanes' width: `shiftLeft8`,
+  `multiply8`, `divideSigned16`, `component8`, `replaceComponent16`, `blend8`, `swizzle16`, `broadcast8`, ...
+- Everything wraps around to the lane's type, also `horizontalSum`, `dot`, `length` and `distance`: widen the vector
+  first where that matters. `convert` widens `v_i8_16` to `v_i16_16` and `v_i16_8` to `v_i32_8` (unsigned ones alike)
+  and narrows back by dropping the upper half of the bits, without saturation.
+- `/` truncates towards zero. The lowest signed value divided by -1 is itself, a lane divided by 0 is 0 and its
+  remainder the dividend; no operand traps. The quotients come from float32 divisions, which are exact for 16 bits.
+- `isNegative` returns one bit per lane as an `Int_32`, whatever the lanes' width.
+- `blend` and the swizzles take one argument per lane. The 256-bit types swizzle both halves by the same indices within
+  the half, like `v_i32_8`; `broadcastComponent<Index>` reaches all lanes. `lowerHalf(v)`, `upperHalf(v)` and the
+  constructor `(lower, upper)` take the vectors apart and put them together.
+
+### Integer matrices
+
+`m_i32_4x4` (`MInt4x4`) and `m_ui32_4x4` (`MUInt4x4`) have `m_f32_4x4`'s constructors, accessors and operators, but only
+`transpose`, `translate` and `scale` of its functions. `translate(matrix, t)` is `matrix` times the translation.
+`m_i64_4x4` and `m_ui64_4x4` (`MInt4x4` and `MUInt4x4` in high precision) are the same with 64-bit elements, which wrap
+around to 64 bits.
+
+### High precision
+
+With `VECTORIZATION_HIGH_PRECISION` (the `high-precision` preset) the API aliases name the 64-bit types: `Float` is
+`Float_64`, `Float2` `v_f64_2`, `Float3` `v_f64_3`, `Float4` `v_f64_4`, `Float8` `v_f64_8`, `Float3x4` `v_f64_3x4`,
+`Float3x8` `v_f64_3x8`, `Float4x4` `v_f64_4x4`, `MFloat4x4` `m_f64_4x4`, `Int4` and `Int8` `v_i64_4` and `v_i64_8`,
+`UInt2`, `UInt4` and `UInt8` `v_ui64_2`, `v_ui64_4` and `v_ui64_8`, `MInt4x4` and `MUInt4x4` `m_i64_4x4` and
+`m_ui64_4x4` (`api_type_definitions_test.cpp` checks either set). Each 64-bit type has its 32-bit counterpart's API, so
+that code written against the aliases compiles in both precisions:
+
+
+- `m_f64_4x4` is `m_f32_4x4` in double precision, `v_f64_3x4`, `v_f64_3x8` and `v_f64_4x4` are the SoA types' (see
+  "SoA types"). The tests of a 64-bit type are its 32-bit counterpart's, ported.
+- `Float2` and `Float4` are `v_f32_2` and `v_f32_4` in single precision, `v_f64_2` and `v_f64_4` in high precision:
+  pass one for the other with `convert<Float4>` (z and w 0) / `convert<Float2>` (x and y). `Int2` and `UInt2` are
+  `v_i32_2` and `v_ui32_2`, or `v_i64_2` and `v_ui64_2`. There is no `Float1` or `Int1`: a scalar is `Float` or `Int`.
+- The conversions between 64-bit integers and doubles are exact for magnitudes below 2^51 only (no instruction converts
+  them before AVX-512).
+- A float literal is a double in high precision that is a little off its decimal (`0.02f < 0.02`): code with the
+  aliases writes its literals without a fixed type, `static_cast<Float>(0.02)` or a constant function (root
+  `CLAUDE.md`, Development Rules).
+- Tests that draw random values draw floats (`std::uniform_real_distribution<float>`), so that both precisions test the
+  same fixtures; `tests/include/mixed_precision_assert.h` lets `Assert::AreEqual` compare a `Float` with a float
+  literal.
+
 ## Development guidelines
 
 - New operations MUST be added at both the basic and mid-tiers.
 - C++ wrapper types SHOULD be exposed via alias types in the API tier.
 - Inside `vectorization/`, compilation units MUST use narrow includes and SHOULD NOT use aggregator headers.
+- A vector of p components offers swizzles of at most p letters, never more (no `xxxx` of a `v_f32_3`, no `xyz` of
+  a `v_f32_2`). Those of a type that keeps its components in a wider register are that register's swizzle with
+  the unused lanes left unspecified: `xxx(v3)` is `xxxx` of `v3.components`. A broadcast into more lanes converts
+  first (`xxxx(convert<Float4>(v3))`). Wider types (`v_f32_8`, ...) swizzle each 4-lane half.
 
 ### SoA types
 
-`v_f32_3x8` and `v_f32_4x4` are structures of arrays of a fixed size: one soa vector per component (`soaX`, `soaY`,
-`soaZ`, `soaW`), lane i of them holding vector i. The name gives the components of a vector times the vectors (lanes):
-`v_f32_3x8` is eight `v_f32_3` in three `v_f32_8`, `v_f32_4x4` four `v_f32_4` in four `v_f32_4`. API aliases:
-`Float3x8`, `Float4x4`.
+`v_f32_3x8`, `v_f32_3x4` and `v_f32_4x4` are structures of arrays of a fixed size: one soa vector per component (`soaX`,
+`soaY`, `soaZ`, `soaW`), lane i of them holding vector i. The name gives the components of a vector times the vectors
+(lanes): `v_f32_3x8` is eight `v_f32_3` in three `v_f32_8`, `v_f32_3x4` four `v_f32_3` in three `v_f32_4`, `v_f32_4x4`
+four `v_f32_4` in four `v_f32_4`. API aliases: `Float3x8`, `Float3x4`, `Float4x4`. `v_f64_3x8` (eight `v_f64_3` in three
+`v_f64_8`) and `v_f64_4x4` (four `v_f64_4` in four `v_f64_4`) are the same in double precision (`Float3x8_64`,
+`Float4x4_64`; `Float3x8` and `Float4x4` in high precision), transposed by `v_f64_4x4`'s `transpose`. `v_f32_3x4` and
+`v_f64_3x4` (`Float3x4_32`, `Float3x4_64`) are the 3x8 types with four lanes, one `v_f32_4` or `v_f64_4` per component
+(the SSE 4.2 level's and the AVX level's width): one `transpose` converts all their lanes.
 
 - **Members:** `SOAVectorType`, `AOSVectorType`, `SIZE_SOA` (lanes), `SIZE_AOS` (components), `SIZE`.
 - **Construction:** from the soa vectors, from one aos vector (broadcast into every lane), from `SIZE_SOA` aos
@@ -113,7 +229,8 @@ influence a result, and no code or test may rely on it.
       third of the bits and two of Halley's steps, at half the cost of `pow(v, 1 / 3)`.
     - `atan2(x, y)` is the angle of the point (x, y) in (-pi, pi], in the scalar `atan2`'s argument order (Cephes'
       `atanf` polynomial after one division, within 2e-7); (0, 0) gives 0, a negative zero counts as zero.
-- No SIMD transcendentals for float64; those types fall back to scalar `<cmath>`.
+- `v_f64_4` and `v_f64_8` have `cbrt` (within 5e-16, relative, from 1e-300 to 1e300) and `atan2` (Cephes' `atan`, within
+  1e-15) as well, with the same semantics. The other transcendentals of the float64 types fall back to scalar `<cmath>`.
 
 ### File naming and granularity
 
@@ -130,6 +247,12 @@ influence a result, and no code or test may rely on it.
 - **Auto-bumps** when the compiler defines `__AVX__`, `__AVX2__`, or `__AVX512F__`. With MSVC's `/arch:SSE4.2` the
   effective level stays `VECTORIZATION_SSE4`; with clang-cl's `/arch:AVX2` or GCC's `-march=native` (on AVX2 CPUs) it
   becomes `VECTORIZATION_AVX2` (6).
+- To test the AVX and SSE 4.2 levels, configure a throwaway build directory from the `release` preset and replace
+  `/arch:AVX2` in its generated `build.ninja` with `/arch:AVX` or `/arch:SSE4.2`: MSVC keeps the highest `/arch` it is
+  given, so an added flag (or `_CL_`) doesn't lower it.
+- `_mm_set_ss` and `_mm_set_sd` may come with garbage in the upper lanes: MSVC 14.52 at `/arch:SSE4.2` with LTCG
+  passes the register of a vector's lane on as it is, upper lane included. Use only their lowest lane, or
+  `std::bit_cast` the scalar (`bitCount` of a float counted too many bits).
 - Guard higher-level intrinsics with:
     ```cpp
     #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
@@ -182,7 +305,7 @@ influence a result, and no code or test may rely on it.
 
 ### Function set of the vector types
 
-Every mid-tier vector type (`m_f32_4x4` excluded) implements, with tests in its `functions_test.cpp` (`v_f32_4`'s
+Every mid-tier vector type (matrices excluded) implements, with tests in its `functions_test.cpp` (`v_f32_4`'s
 multiply-add family in `fma_functions_test.cpp`):
 
 - **All types:** `min`, `minv`, `max`, `maxv`, `horizontalSum`, `horizontalSumv`, `dot`, `dotv`, `length`,
@@ -196,21 +319,25 @@ multiply-add family in `fma_functions_test.cpp`):
   `distance` (each also with `v`), `argmin`, `argmax`, `anyTrue`, `anyFalse`, `allTrue`, `allFalse`; float ones also
   `rlength3`, `rlength3v`, `normalize3`, `cross3`, `mapOrthogonal`, `mapSpherical`
 - **3-component types:** the "All types" and "Float types" sets over x, y and z, without a suffix, and `cross`;
-  none of the 4-component functions (see "3-component types" above)
+  none of the 4-component functions (see "3-component types" above); the integer ones the "All types" set
+- **2-component types:** the "All types" and "Float types" sets over x and y, without `cross` (see "2-component
+  types" above)
 
 Shared semantics:
 
-- `v` variants broadcast the result to all lanes (of a 3-component type: to its three components).
-- Integer `length` and `distance` are Manhattan lengths; unsigned `distance` subtracts the smaller from the larger
-  component, so it doesn't wrap around.
+- `v` variants broadcast the result to all lanes (of a 3- or 2-component type: to its components).
+- Integer `length` and `distance` are Manhattan lengths; `distance` of the unsigned and of the 8- and 16-bit types
+  subtracts the smaller from the larger component, so that the differences don't wrap around.
 - The integer multiply-add family, `dot` and `horizontalSum` wrap around on overflow.
 - Alternating operations subtract in even and add in odd lanes (`addSubtract`, `multiplyAddSub`); `multiplySubAdd`
   is the reverse.
 - Integer `modulo` truncates like `%` (result has the sign of `a`); float `modulo` floors (sign of `b`).
 - `argmin`/`argmax` return the highest index among equal extrema.
-- `isNegative` returns one bit per lane (three bits for a 3-component type).
+- `isNegative` returns one bit per lane (three or two bits for a 3- or 2-component type).
 - `anyTrue` and friends are bitwise on integer types (`allTrue` needs every bit set) and test the sign bit on float
   types.
+- `select` by a vector mask, integer or float, takes a lane that is 0 (or -0) as false and any other as true;
+  `blendMasked` goes by the lanes' highest bit. Comparison masks mean the same to both.
 - `refract` takes the ratio for entering in the first and for leaving in the second component of `eta`.
 - Integer types call intrinsics in the mid tier: `__m128i`/`__m256i` carry no element type for basic-tier overloads.
   No AVX-512 intrinsics (`_mm_min_epi64`, `_mm_abs_epi64`, `_mm_mullo_epi64`); emulate them.

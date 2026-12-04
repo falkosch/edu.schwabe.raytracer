@@ -196,9 +196,9 @@ namespace vectorization::test {
       const auto expectedEntering = refractEta(entering, normal, v_f32_3(enter));
       const auto expectedLeaving = refractEta(leaving, -normal, v_f32_3(leave));
 
-      const v_f32_3::VectorBoolType front{-1, 0, 0, 0};
-      const v_f32_3::VectorBoolType back{0, -1, 0, 0};
-      const v_f32_3::VectorBoolType none{0, 0, 0, 0};
+      const v_f32_3::VectorBoolType front{-1, 0, 0};
+      const v_f32_3::VectorBoolType back{0, -1, 0};
+      const v_f32_3::VectorBoolType none{0, 0, 0};
       assertComponents(
           x(expectedEntering), y(expectedEntering), z(expectedEntering), refract(front, entering, normal, eta),
           Tolerance
@@ -264,8 +264,8 @@ namespace vectorization::test {
       Assert::AreEqual(0, x(mask));
       Assert::AreEqual(-1, y(mask));
       Assert::AreEqual(0, z(mask));
-      Assert::IsTrue(anyTrue3(mask));
-      Assert::IsFalse(anyTrue3(isNaN(withNaNInFourthLane(1.0f, 2.0f, 3.0f))), L"fourth lane counted", LINE_INFO());
+      Assert::IsTrue(anyTrue(mask));
+      Assert::IsFalse(anyTrue(isNaN(withNaNInFourthLane(1.0f, 2.0f, 3.0f))), L"fourth lane counted", LINE_INFO());
 
       const auto either = isNaN(given, v_f32_3(NotANumber<Float_32>(), 2.0f, 3.0f));
       Assert::AreEqual(-1, x(either));
@@ -392,15 +392,15 @@ namespace vectorization::test {
       const auto b = withNaNInFourthLane(1.0f, 2.0f, 3.0f);
       const auto c = withNaNInFourthLane(1.0f, 2.0f, 4.0f);
 
-      Assert::IsTrue(allTrue3(a == b), L"equal vectors", LINE_INFO());
-      Assert::IsFalse(anyTrue3(a != b), L"equal vectors differ", LINE_INFO());
-      Assert::IsFalse(allTrue3(a == c), L"different z", LINE_INFO());
-      Assert::IsTrue(anyTrue3(a != c), L"different z", LINE_INFO());
-      Assert::IsTrue(anyFalse3(a == c), L"different z", LINE_INFO());
-      Assert::IsTrue(allFalse3(a > c), L"nothing greater", LINE_INFO());
-      Assert::IsTrue(allTrue3(a <= c), L"all less or equal", LINE_INFO());
-      Assert::IsTrue(allTrue3(a >= b), L"all greater or equal", LINE_INFO());
-      Assert::IsTrue(anyTrue3(a < c), L"z less", LINE_INFO());
+      Assert::IsTrue(allTrue(a == b), L"equal vectors", LINE_INFO());
+      Assert::IsFalse(anyTrue(a != b), L"equal vectors differ", LINE_INFO());
+      Assert::IsFalse(allTrue(a == c), L"different z", LINE_INFO());
+      Assert::IsTrue(anyTrue(a != c), L"different z", LINE_INFO());
+      Assert::IsTrue(anyFalse(a == c), L"different z", LINE_INFO());
+      Assert::IsTrue(allFalse(a > c), L"nothing greater", LINE_INFO());
+      Assert::IsTrue(allTrue(a <= c), L"all less or equal", LINE_INFO());
+      Assert::IsTrue(allTrue(a >= b), L"all greater or equal", LINE_INFO());
+      Assert::IsTrue(anyTrue(a < c), L"z less", LINE_INFO());
     }
   };
 }

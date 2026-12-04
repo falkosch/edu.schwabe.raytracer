@@ -15,15 +15,15 @@ namespace scenemodel
                          otherRotation, otherEmittingFaces, otherTarget, otherRoll, otherSpot, otherForm, otherScale,
                          otherProfile] = b;
             const auto sameAnchor = anchor.has_value() == otherAnchor.has_value()
-                && (!anchor || allTrue3(*anchor == *otherAnchor));
+                && (!anchor || allTrue(*anchor == *otherAnchor));
             return name == otherName && description == otherDescription && type == otherType
-                && allTrue3(position == otherPosition) && allTrue3(direction == otherDirection)
+                && allTrue(position == otherPosition) && allTrue(direction == otherDirection)
                 && angularRadius == otherAngularRadius && sameAnchor && color == otherColor
                 && brightness == otherBrightness
                 && radius == otherRadius && length == otherLength && twoSided == otherTwoSided
-                && allTrue3(size == otherSize) && allTrue3(rotation == otherRotation)
-                && emittingFaces == otherEmittingFaces && allTrue3(target == otherTarget) && roll == otherRoll
-                && spot == otherSpot && form == otherForm && allTrue3(scale == otherScale) && profile == otherProfile;
+                && allTrue(size == otherSize) && allTrue(rotation == otherRotation)
+                && emittingFaces == otherEmittingFaces && allTrue(target == otherTarget) && roll == otherRoll
+                && spot == otherSpot && form == otherForm && allTrue(scale == otherScale) && profile == otherProfile;
         }
     }
 

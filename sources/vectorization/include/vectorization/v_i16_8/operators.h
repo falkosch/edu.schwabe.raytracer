@@ -1,0 +1,82 @@
+#pragma once
+
+#include "type.h"
+
+#include "vectorization/v_ui16_8/type.h"
+
+#include <ostream>
+
+namespace vectorization {
+  v_i16_8 operator-(const v_i16_8 &v) noexcept;
+
+  v_i16_8 operator!(const v_i16_8 &v) noexcept;
+
+  v_i16_8 operator~(const v_i16_8 &v) noexcept;
+
+  v_i16_8 operator+(const v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 operator-(const v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 operator*(const v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  // Truncates towards zero; a lane divided by 0 is 0, its remainder the dividend
+  v_i16_8 operator/(const v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 operator%(const v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 operator&(const v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 operator|(const v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 operator^(const v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 operator<<(const v_i16_8 &a, Int_32 count) noexcept;
+  v_i16_8 operator<<(const v_i16_8 &a, UInt_32 count) noexcept;
+  v_i16_8 operator<<(const v_i16_8 &a, const v_i16_8 &b) noexcept;
+  v_i16_8 operator<<(const v_i16_8 &a, const v_ui16_8 &b) noexcept;
+
+  v_i16_8 operator>>(const v_i16_8 &a, Int_32 count) noexcept;
+  v_i16_8 operator>>(const v_i16_8 &a, UInt_32 count) noexcept;
+  v_i16_8 operator>>(const v_i16_8 &a, const v_i16_8 &b) noexcept;
+  v_i16_8 operator>>(const v_i16_8 &a, const v_ui16_8 &b) noexcept;
+
+  v_i16_8 operator<(const v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 operator>(const v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 operator<=(const v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 operator>=(const v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 operator==(const v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 operator!=(const v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 &operator+=(v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 &operator-=(v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 &operator*=(v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 &operator/=(v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 &operator%=(v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 &operator&=(v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 &operator|=(v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 &operator^=(v_i16_8 &a, const v_i16_8 &b) noexcept;
+
+  v_i16_8 &operator<<=(v_i16_8 &a, Int_32 count) noexcept;
+  v_i16_8 &operator<<=(v_i16_8 &a, UInt_32 count) noexcept;
+  v_i16_8 &operator<<=(v_i16_8 &a, const v_i16_8 &b) noexcept;
+  v_i16_8 &operator<<=(v_i16_8 &a, const v_ui16_8 &b) noexcept;
+
+  v_i16_8 &operator>>=(v_i16_8 &a, Int_32 count) noexcept;
+  v_i16_8 &operator>>=(v_i16_8 &a, UInt_32 count) noexcept;
+  v_i16_8 &operator>>=(v_i16_8 &a, const v_i16_8 &b) noexcept;
+  v_i16_8 &operator>>=(v_i16_8 &a, const v_ui16_8 &b) noexcept;
+
+  std::ostream &operator<<(std::ostream &stream, const v_i16_8 &v);
+}

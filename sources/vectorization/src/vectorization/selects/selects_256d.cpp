@@ -2,6 +2,7 @@
 
 #include "vectorization/blends/blend_masked_256d.h"
 #include "vectorization/constants/values/zero.h"
+#include "vectorization/functions/compare.h"
 
 namespace vectorization {
   PackedFloat4_256 select(const bool mask, const PackedFloat4_256 &onTrue, const PackedFloat4_256 &onFalse) noexcept {
@@ -11,7 +12,7 @@ namespace vectorization {
   PackedFloat4_256
   select(const PackedInts_256 &mask, const PackedFloat4_256 &onTrue, const PackedFloat4_256 &onFalse) noexcept {
     // reverse onTrue & onFalse since we test for mask components to be zero
-    return blendMasked(onTrue, onFalse, _mm256_cmpeq_epi64(mask, Zero<PackedInts_256>()));
+    return blendMasked(onTrue, onFalse, compareEqual64(mask, Zero<PackedInts_256>()));
   }
 
   PackedFloat4_256

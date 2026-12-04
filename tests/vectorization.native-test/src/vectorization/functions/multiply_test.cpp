@@ -75,7 +75,7 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(multipliesWithInfinity) {
-      // opaque(): /fp:fast constant folding would otherwise evaluate 0 * inf as 0
+      // opaque(): constant folding could otherwise evaluate 0 * inf
       const auto a = opaque(_mm_set_ps(1.0f, -1.0f, 0.0f, Infinity<Float_32>()));
       const auto b = opaque(_mm_set_ps(Infinity<Float_32>(), Infinity<Float_32>(), Infinity<Float_32>(), 1.0f));
       alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::W> actual{};

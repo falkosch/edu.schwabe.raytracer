@@ -59,6 +59,21 @@ namespace vectorization {
   }
 
   template <>
+  v_ui32_4 OneX<v_ui32_4>() noexcept {
+    return _mm_srli_si128(One<v_ui32_4>().components, VectorSizes::Z * sizeof(v_ui32_4::ValueType));
+  }
+
+  template <>
+  v_ui32_4 OneY<v_ui32_4>() noexcept {
+    return _mm_slli_si128(OneX<v_ui32_4>().components, VectorSizes::X * sizeof(v_ui32_4::ValueType));
+  }
+
+  template <>
+  v_ui32_4 OneZ<v_ui32_4>() noexcept {
+    return _mm_slli_si128(OneX<v_ui32_4>().components, VectorSizes::Y * sizeof(v_ui32_4::ValueType));
+  }
+
+  template <>
   v_ui32_4 OneW<v_ui32_4>() noexcept {
     return _mm_slli_si128(One<v_ui32_4>().components, VectorSizes::Z * sizeof(v_ui32_4::ValueType));
   }

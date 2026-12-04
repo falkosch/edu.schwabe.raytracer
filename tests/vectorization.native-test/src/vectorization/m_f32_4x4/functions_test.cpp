@@ -211,5 +211,34 @@ namespace vectorization::test {
       Assert::IsFalse(std::isinf(y(actual)), L"y should be finite", LINE_INFO());
       Assert::IsFalse(std::isnan(y(actual)), L"y should not be NaN", LINE_INFO());
     }
+
+    TEST_METHOD(translateAppendsTheTranslationToTheMatrix) {
+      const v_f32_4 translation{2.0f, 3.0f, 4.0f, 0.0f};
+      const auto given = givenTransformation();
+      const auto expected = given * translate(Identity<m_f32_4x4>(), translation);
+      const auto actual = translate(given, translation);
+      for (auto row = Zero<ASizeT>(); row < v_f32_4::SIZE; ++row) {
+        const v_f32_4 expectedRow = row == 0   ? expected.row0
+                                    : row == 1 ? expected.row1
+                                    : row == 2 ? expected.row2
+                                               : expected.row3;
+        const v_f32_4 actualRow = row == 0   ? actual.row0
+                                  : row == 1 ? actual.row1
+                                  : row == 2 ? actual.row2
+                                             : actual.row3;
+        for (auto i = Zero<ASizeT>(); i < v_f32_4::SIZE; ++i) {
+          Assert::AreEqual(expectedRow[i], actualRow[i], 1e-6f, L"the matrix times the translation", LINE_INFO());
+        }
+      }
+
+      // two translations add up
+      const auto twice = translate(
+          translate(Identity<m_f32_4x4>(), v_f32_4{1.0f, 2.0f, 3.0f, 0.0f}), v_f32_4{10.0f, 20.0f, 30.0f, 0.0f}
+      );
+      const auto moved = twice * OneW<v_f32_4>();
+      Assert::IsTrue(
+          allTrue(v_f32_4{11.0f, 22.0f, 33.0f, 1.0f} == moved), L"the origin after two translations", LINE_INFO()
+      );
+    }
   };
 }

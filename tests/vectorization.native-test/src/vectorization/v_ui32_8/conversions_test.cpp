@@ -32,5 +32,16 @@ namespace vectorization::test {
       const auto expected = v_f32_8(convert<v_f32_4>(half));
       Assert::IsTrue(allTrue(expected == actual), L"both halves converted", LINE_INFO());
     }
+
+    TEST_METHOD(narrowsEachLaneWithWrapAround) {
+      forEachSample<v_ui32_8>([](const v_ui32_8 &v) {
+        assertLanes(
+            [&](const ASizeT i) {
+              return v[i];
+            },
+            convert<v_ui16_8>(v), L"v_ui16_8", LINE_INFO()
+        );
+      });
+    }
   };
 }

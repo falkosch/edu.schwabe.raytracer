@@ -47,12 +47,12 @@ namespace raytracer::test {
             points.push_back(sequencePoint2D(seed, stratifiedIndex(stratum, stride, sample)));
           }
         }
-        auto smallest = 2.0f;
+        auto smallest = Two<Float>();
         for (ASizeT i = 0; i < points.size(); ++i) {
           for (ASizeT j = i + 1; j < points.size(); ++j) {
             const auto dx = std::abs(x(points[i]) - x(points[j]));
             const auto dy = std::abs(y(points[i]) - y(points[j]));
-            smallest = std::min(smallest, std::hypot(std::min(dx, 1.0f - dx), std::min(dy, 1.0f - dy)));
+            smallest = std::min(smallest, std::hypot(std::min(dx, One<Float>() - dx), std::min(dy, One<Float>() - dy)));
           }
         }
         return smallest;
@@ -124,11 +124,11 @@ namespace raytracer::test {
       // microfacet tilted by more than 45 degrees reflects below the surface, which counts as 0
       const Float4 N{0.0f, 1.0f, 0.0f, 0.0f};
       const auto meanCosine = [&N](const Float alpha) {
-        auto sum = 0.0f;
+        auto sum = Zero<Float>();
         for (ASizeT i = 0; i < 64; ++i) {
           const auto L = brdf::sampleGGX(N, N, sequencePoint2D(5u, i), alpha);
           Assert::AreEqual(1.0f, length3(L), 1e-4f, L"a unit direction", LINE_INFO());
-          sum += max(dot3(L, N), 0.0f);
+          sum += max(dot3(L, N), Zero<Float>());
         }
         return sum / 64.0f;
       };

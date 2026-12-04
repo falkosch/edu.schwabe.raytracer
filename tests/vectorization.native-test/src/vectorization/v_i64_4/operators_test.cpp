@@ -219,5 +219,65 @@ namespace vectorization::test {
       const auto result = stream.str();
       Assert::IsFalse(result.empty(), L"ostream output should not be empty", LINE_INFO());
     }
+
+    TEST_METHOD(testDivideVectorOperator) {
+      const v_i64_4 a{10, 20, 30, 40};
+      const v_i64_4 b{2, 5, 10, 8};
+      const v_i64_4 expected{5, 4, 3, 5};
+      Assert::IsTrue(allTrue(expected == (a / b)), L"'/' op value mismatch", LINE_INFO());
+    }
+
+    TEST_METHOD(testModuloVectorOperator) {
+      const v_i64_4 a{10, 21, 33, 47};
+      const v_i64_4 b{3, 5, 10, 8};
+      const v_i64_4 expected{1, 1, 3, 7};
+      Assert::IsTrue(allTrue(expected == (a % b)), L"'%' op value mismatch", LINE_INFO());
+    }
+
+    TEST_METHOD(testLessThanOrEqualOperator) {
+      const v_i64_4 a{1, 2, 3, 4};
+      const v_i64_4 b{2, 2, 2, 5};
+      const auto result = a <= b;
+      // X: 1<=2 true, Y: 2<=2 true, Z: 3<=2 false, W: 4<=5 true
+      Assert::AreEqual(Int_64{-1}, x(result), L"X mismatch", LINE_INFO());
+      Assert::AreEqual(Int_64{-1}, y(result), L"Y mismatch", LINE_INFO());
+      Assert::AreEqual(Int_64{0}, z(result), L"Z mismatch", LINE_INFO());
+      Assert::AreEqual(Int_64{-1}, w(result), L"W mismatch", LINE_INFO());
+    }
+
+    TEST_METHOD(testGreaterThanOrEqualOperator) {
+      const v_i64_4 a{1, 2, 3, 4};
+      const v_i64_4 b{2, 2, 2, 5};
+      const auto result = a >= b;
+      // X: 1>=2 false, Y: 2>=2 true, Z: 3>=2 true, W: 4>=5 false
+      Assert::AreEqual(Int_64{0}, x(result), L"X mismatch", LINE_INFO());
+      Assert::AreEqual(Int_64{-1}, y(result), L"Y mismatch", LINE_INFO());
+      Assert::AreEqual(Int_64{-1}, z(result), L"Z mismatch", LINE_INFO());
+      Assert::AreEqual(Int_64{0}, w(result), L"W mismatch", LINE_INFO());
+    }
+
+    TEST_METHOD(testCompoundMultiplyAssignOperator) {
+      v_i64_4 a{10, 20, 30, 40};
+      const v_i64_4 b{2, 3, 5, 4};
+      const auto expected = a * b;
+      a *= b;
+      Assert::IsTrue(allTrue(expected == a), L"'*=' op value mismatch", LINE_INFO());
+    }
+
+    TEST_METHOD(testCompoundDivideAssignOperator) {
+      v_i64_4 a{10, 20, 30, 40};
+      const v_i64_4 b{2, 3, 5, 4};
+      const auto expected = a / b;
+      a /= b;
+      Assert::IsTrue(allTrue(expected == a), L"'/=' op value mismatch", LINE_INFO());
+    }
+
+    TEST_METHOD(testCompoundModuloAssignOperator) {
+      v_i64_4 a{10, 20, 30, 40};
+      const v_i64_4 b{2, 3, 5, 4};
+      const auto expected = a % b;
+      a %= b;
+      Assert::IsTrue(allTrue(expected == a), L"'%%=' op value mismatch", LINE_INFO());
+    }
   };
 }

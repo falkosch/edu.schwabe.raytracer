@@ -65,8 +65,8 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(subtractsWithInfinity) {
-      const auto a = _mm_set_ps(Infinity<Float_32>(), NegativeInfinity<Float_32>(), Infinity<Float_32>(), 0.0f);
-      const auto b = _mm_set_ps(1.0f, 1.0f, 1.0f, 0.0f);
+      const auto a = opaque(_mm_set_ps(Infinity<Float_32>(), NegativeInfinity<Float_32>(), Infinity<Float_32>(), 0.0f));
+      const auto b = opaque(_mm_set_ps(1.0f, 1.0f, 1.0f, 0.0f));
       alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::W> actual{};
       _mm_store_ps(actual.data(), subtract(a, b));
       Assert::AreEqual(0.0f, actual[0], L"0-0", LINE_INFO());

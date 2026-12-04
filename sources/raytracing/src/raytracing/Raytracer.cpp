@@ -1727,7 +1727,7 @@ namespace raytracer
                 // a microfacet that reflects totally refracts into the zero vector: its cosine isn't positive
                 const auto NoT = -dot(refractedDirections, convert<Float3>(N));
                 const auto crosses = dot(refractedDirections, convert<Float3>(geometricNormal)) < Zero<Float8>();
-                transmitting = isNegative((NoT > Zero<Float8>()) & crosses);
+                transmitting = static_cast<Int_32>(isNegative((NoT > Zero<Float8>()) & crosses));
                 store(refractedDirections, directions);
                 store(brdf.fresnel.angularTerms(-NoI), fresnelTerms);
                 store(

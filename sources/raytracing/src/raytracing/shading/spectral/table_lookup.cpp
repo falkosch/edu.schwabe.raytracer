@@ -19,7 +19,15 @@ namespace raytracer::spectral
 
     Float8 lookupTable(const Float* table, const TableCoordinates& coordinates) noexcept
     {
-#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2 && defined(VECTORIZATION_HIGH_PRECISION)
+        const auto lowerIndices = _mm256_cvtpd_epi32(coordinates.index.components.lo);
+        const auto upperIndices = _mm256_cvtpd_epi32(coordinates.index.components.hi);
+        const auto one = _mm_set1_epi32(1);
+        const Float8 lo{Float8::PackedType{_mm256_i32gather_pd(table, lowerIndices, sizeof(Float)),
+                                           _mm256_i32gather_pd(table, upperIndices, sizeof(Float))}};
+        const Float8 hi{Float8::PackedType{_mm256_i32gather_pd(table, _mm_add_epi32(lowerIndices, one), sizeof(Float)),
+                                           _mm256_i32gather_pd(table, _mm_add_epi32(upperIndices, one), sizeof(Float))}};
+#elif VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
         const auto indices = _mm256_cvtps_epi32(coordinates.index.components);
         const auto indicesPlus1 = _mm256_add_epi32(indices, _mm256_set1_epi32(1));
         const Float8 lo{_mm256_i32gather_ps(table, indices, sizeof(Float))};

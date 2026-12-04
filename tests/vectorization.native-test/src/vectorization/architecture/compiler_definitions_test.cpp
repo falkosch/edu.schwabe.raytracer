@@ -33,6 +33,16 @@ namespace vectorization::test {
 #endif
     }
 
+    TEST_METHOD(comparisonsInTestsSeeNaN) {
+      // false for every comparison but !=, also in the assertions: not so with /fp:fast, where assertions pass for NaN
+      const auto nan = opaque(NotANumber<Float_32>());
+      Assert::IsFalse(nan < 1.0f, L"NaN < 1", LINE_INFO());
+      Assert::IsFalse(nan >= 1.0f, L"NaN >= 1", LINE_INFO());
+      Assert::IsFalse(nan == 1.0f, L"NaN == 1", LINE_INFO());
+      Assert::IsTrue(nan != nan, L"NaN != NaN", LINE_INFO());
+      Assert::AreNotEqual(1.0f, nan, L"AreNotEqual", LINE_INFO());
+    }
+
     TEST_METHOD(hasAlignmentParameters) {
       Assert::IsTrue(0 < X86_ALIGNMENT, L"Bad alignment parameters", LINE_INFO());
       Assert::IsTrue(X86_ALIGNMENT < MM_ALIGNMENT, L"Bad alignment parameters", LINE_INFO());

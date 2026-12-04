@@ -15,6 +15,12 @@ namespace raytracerui
 {
     namespace
     {
+        // a point on the window as ImGui takes it (its floats, also where Float is double)
+        ImVec2 imVec2(const Float2& point)
+        {
+            return ImVec2(static_cast<float>(x(point)), static_cast<float>(y(point)));
+        }
+
         // The selection's colour (a warm orange, apart from the dark style's blue panels), the hovered box's (a light
         // blue) and the faint boxes of Light mode
         constexpr ImU32 ActiveColor = IM_COL32(255, 160, 40, 255);
@@ -57,8 +63,7 @@ namespace raytracerui
                     }
                     if (const auto edge = projection.segment(corner(bits), corner(bits | axis)))
                     {
-                        drawList.AddLine(ImVec2(x(edge->first), y(edge->first)),
-                                         ImVec2(x(edge->second), y(edge->second)), color, thickness);
+                        drawList.AddLine(imVec2(edge->first), imVec2(edge->second), color, thickness);
                     }
                 }
             }
@@ -74,8 +79,7 @@ namespace raytracerui
         {
             if (const auto edge = projection.segment(from, to))
             {
-                drawList.AddLine(ImVec2(x(edge->first), y(edge->first)), ImVec2(x(edge->second), y(edge->second)), color,
-                                 thickness);
+                drawList.AddLine(imVec2(edge->first), imVec2(edge->second), color, thickness);
             }
         }
 
@@ -191,7 +195,7 @@ namespace raytracerui
 
         // How long a directional light's direction shows from its anchor, and its arrowhead's sides, in pixels
         constexpr Float DirectionPixels = 80.f;
-        constexpr Float ArrowheadPixels = 8.f;
+        constexpr float ArrowheadPixels = 8.f;
 
         // A directional light's direction at its anchor: a line from where the light comes from to the anchor, the
         // arrowhead there
@@ -202,7 +206,7 @@ namespace raytracerui
         {
             const auto anchor = convert<Float4>(*light.anchor, One<Float>());
             const auto depth = projection.depth(anchor);
-            if (!(depth > Zero<Float>()) || !anyTrue3(light.direction != Zero<Float3>()))
+            if (!(depth > Zero<Float>()) || !anyTrue(light.direction != Zero<Float3>()))
             {
                 return;
             }
@@ -213,8 +217,8 @@ namespace raytracerui
             {
                 return;
             }
-            const auto start = ImVec2(x(edge->first), y(edge->first));
-            const auto tip = ImVec2(x(edge->second), y(edge->second));
+            const auto start = imVec2(edge->first);
+            const auto tip = imVec2(edge->second);
             drawList.AddLine(start, tip, color, HighlightThickness);
             // the arrowhead along the line as the window shows it
             const auto alongX = tip.x - start.x;
@@ -226,7 +230,7 @@ namespace raytracerui
             }
             const auto backX = -alongX / length * ArrowheadPixels;
             const auto backY = -alongY / length * ArrowheadPixels;
-            for (const auto side : {Half<Float>(), -Half<Float>()})
+            for (const auto side : {Half<float>(), -Half<float>()})
             {
                 drawList.AddLine(tip, ImVec2(tip.x + backX - backY * side, tip.y + backY + backX * side), color,
                                  HighlightThickness);

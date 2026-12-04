@@ -211,20 +211,17 @@ namespace raytracerui
             });
         }
 
-        template <ASizeT Count>
-        bool dragRow(const char* label, std::array<Float, Count>& values, const float speed, const float minimum,
-                     const float maximum, const char* format, const std::string& help = {})
+        bool dragRow(const char* label, Float2& values, const float speed, const float minimum, const float maximum,
+                     const char* format, const std::string& help = {})
         {
             return row(label, help, [&]
             {
-                std::array<float, Count> shown{};
-                std::ranges::transform(values, shown.begin(), [](const Float v) { return static_cast<float>(v); });
-                if (!ImGui::DragScalarN("##value", ImGuiDataType_Float, shown.data(), static_cast<int>(Count), speed,
-                                        &minimum, &maximum, format))
+                std::array shown{static_cast<float>(x(values)), static_cast<float>(y(values))};
+                if (!ImGui::DragFloat2("##value", shown.data(), speed, minimum, maximum, format))
                 {
                     return false;
                 }
-                std::ranges::transform(shown, values.begin(), [](const float v) { return static_cast<Float>(v); });
+                values = Float2(static_cast<Float>(shown[0]), static_cast<Float>(shown[1]));
                 return true;
             });
         }
@@ -430,7 +427,7 @@ namespace raytracerui
 
         bool isGrey(const Color& color)
         {
-            return color.space == ColorSpace::LinearSRGB && allTrue3(color.values == xxx(color.values));
+            return color.space == ColorSpace::LinearSRGB && allTrue(color.values == xxx(color.values));
         }
 
         std::string channelText(const ChannelModel& channel)
@@ -607,7 +604,7 @@ namespace raytracerui
                     max(Float3(light.radius, light.length * Half<Float>(), light.radius), Float3(MinScale));
                 break;
             default:
-                light.scale = allTrue3(light.scale == One<Float3>()) ? Float3(0.1f) : light.scale;
+                light.scale = allTrue(light.scale == One<Float3>()) ? Float3(0.1f) : light.scale;
                 break;
             }
         }
@@ -708,10 +705,10 @@ namespace raytracerui
                     continue;
                 }
                 const auto& ends = angles->even;
-                const auto even = ends ? std::format("even light from {:.1f} to {:.1f} deg", ends->at(0), ends->at(1))
+                const auto even = ends ? std::format("even light from {:.1f} to {:.1f} deg", x(*ends), y(*ends))
                                        : std::string{"no even light"};
-                noteRow(std::format("Along {}: {}, none beyond {:.1f} and {:.1f} deg", name, even, angles->field[0],
-                                    angles->field[1]));
+                noteRow(std::format("Along {}: {}, none beyond {:.1f} and {:.1f} deg", name, even, x(angles->field),
+                                    y(angles->field)));
             }
         }
 
@@ -775,7 +772,7 @@ namespace raytracerui
                 changed |= edit(disc ? "Beam, field" : "Beam, field (u)", 0);
                 changed |= !disc && edit("Beam, field (v)", 1);
             }
-            if (mixed || spot.barnDoors || spot.tilt != Vector2{})
+            if (mixed || spot.barnDoors || anyTrue(spot.tilt != Zero<Float2>()))
             {
                 spotSideNotes(light);
             }
@@ -1012,10 +1009,10 @@ namespace raytracerui
                 }
             case FormKind::Pyramid:
                 {
-                    const auto sidesRow = [](const char* label, Vector2& sides, const std::string& help)
+                    const auto sidesRow = [](const char* label, Float2& sides, const std::string& help)
                     {
                         const auto changed = dragRow(label, sides, 0.005f, 0.f, FLT_MAX, "%.3f", help);
-                        sides = {max(sides[0], Zero<Float>()), max(sides[1], Zero<Float>())};
+                        sides = max(sides, Zero<Float2>());
                         return changed;
                     };
                     const auto changed = sidesRow("Bottom size", form.bottomSize,
@@ -1434,7 +1431,7 @@ namespace raytracerui
                 }
             }
             // a spot aimed down from where the light was, unless it has a target
-            if (light.type == LightType::Spot && allTrue3(light.target == light.position))
+            if (light.type == LightType::Spot && allTrue(light.target == light.position))
             {
                 light.target = light.position - OneY<Float3>();
             }

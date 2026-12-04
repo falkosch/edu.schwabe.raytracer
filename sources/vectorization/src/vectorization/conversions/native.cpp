@@ -82,6 +82,26 @@ namespace vectorization {
   }
 
   template <>
+  Int_8 convert<Int_8>(const Int_64 v) noexcept {
+    return static_cast<Int_8>(v);
+  }
+
+  template <>
+  UInt_8 convert<UInt_8>(const Int_64 v) noexcept {
+    return static_cast<UInt_8>(v);
+  }
+
+  template <>
+  Int_16 convert<Int_16>(const Int_64 v) noexcept {
+    return static_cast<Int_16>(v);
+  }
+
+  template <>
+  UInt_16 convert<UInt_16>(const Int_64 v) noexcept {
+    return static_cast<UInt_16>(v);
+  }
+
+  template <>
   Int_32 convert<Int_32>(const Int_64 v) noexcept {
     return static_cast<Int_32>(v);
   }

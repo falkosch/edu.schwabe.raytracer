@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Vector2.h"
+#include <vectorization.h>
 
 namespace scenemodel
 {
@@ -9,10 +9,11 @@ namespace scenemodel
     // How an object's textures lie on it: scaled, rotated by the angle in degrees and shifted, in texture coordinates
     struct TextureTransformModel
     {
-        Vector2 scale{1.f, 1.f};
+        Float2 scale{One<Float2>()};
         Float rotation{};
-        Vector2 translation{};
+        Float2 translation{};
 
-        bool operator==(const TextureTransformModel&) const = default;
+        // Compares every member (Float2's == yields a mask per component, so it can't be defaulted)
+        bool operator==(const TextureTransformModel& other) const;
     };
 }

@@ -43,4 +43,18 @@ namespace vectorization {
   v_f64_4 replaceY(const v_f64_4 &v, v_f64_4::ValueType s) noexcept;
   v_f64_4 replaceZ(const v_f64_4 &v, v_f64_4::ValueType s) noexcept;
   v_f64_4 replaceW(const v_f64_4 &v, v_f64_4::ValueType s) noexcept;
+
+  v_f64_4::ValueType x1(const v_f64_4 &v) noexcept;
+  v_f64_4::ValueType x2(const v_f64_4 &v) noexcept;
+  v_f64_4::ValueType x3(const v_f64_4 &v) noexcept;
+  v_f64_4::ValueType x4(const v_f64_4 &v) noexcept;
+
+  v_f64_4 replaceX1(const v_f64_4 &v, v_f64_4::ValueType s) noexcept;
+  v_f64_4 replaceX2(const v_f64_4 &v, v_f64_4::ValueType s) noexcept;
+  v_f64_4 replaceX3(const v_f64_4 &v, v_f64_4::ValueType s) noexcept;
+  v_f64_4 replaceX4(const v_f64_4 &v, v_f64_4::ValueType s) noexcept;
+
+  // The lane index (X to W) of v replaced by the same lane of replacement, or by the scalar
+  v_f64_4 replaceComponent(const v_f64_4 &v, const v_f64_4 &replacement, ASizeT index) noexcept;
+  v_f64_4 replaceComponent(const v_f64_4 &v, v_f64_4::ValueType replacement, ASizeT index) noexcept;
 }

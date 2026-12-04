@@ -616,6 +616,12 @@ namespace vectorization
         return highestLane(static_cast<Int_32>(isNegative(zeroW(v == max3v(v)))));
     }
 
+    v_f64_4 axisAlignedNormal3(const v_f64_4& normal) noexcept
+    {
+        const auto normalSigns = One<v_f64_4>() | (normal & NegativeZero<v_f64_4>());
+        return replaceComponent(Zero<v_f64_4>(), normalSigns, argmax3(abs(normal)));
+    }
+
     bool anyTrue(const v_f64_4& v) noexcept
     {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX

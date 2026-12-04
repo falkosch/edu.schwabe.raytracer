@@ -6,6 +6,8 @@
 #include "SpotGoboModel.h"
 #include "SpotOutlineModel.h"
 
+#include <vectorization.h>
+
 #include <optional>
 
 namespace scenemodel
@@ -19,8 +21,10 @@ namespace scenemodel
     // hard-edged cone.
     struct SpotModel
     {
-        SpotOutlineModel emitter{SpotOutlineShape::Disc, 0.02f, {0.04f, 0.04f}};
-        SpotOutlineModel shutter{SpotOutlineShape::Disc, 0.1f, {0.2f, 0.2f}};
+        SpotOutlineModel emitter{
+            SpotOutlineShape::Disc, static_cast<Float>(0.02), Float2(static_cast<Float>(0.04))
+        };
+        SpotOutlineModel shutter{SpotOutlineShape::Disc, static_cast<Float>(0.1), Float2(static_cast<Float>(0.2))};
         Float length{0.2f};
 
         // the filter in the shutter, and a honeycomb's cut-off angle in degrees from the axis
@@ -47,12 +51,13 @@ namespace scenemodel
 
         // The shutter's tilt against the emitter in degrees: about its side u, then about its side v (0, 0 for a
         // shutter parallel to the emitter)
-        Vector2 tilt{};
+        Float2 tilt{};
 
         // Whether its housing shows (a black body from the emitter's outline to the shutter's, seen by the camera and
         // in mirrors, casting shadows of other lights) or only its glowing opening
         bool housing{false};
 
-        bool operator==(const SpotModel& other) const = default;
+        // Compares every member (Float2's == yields a mask per component, so it can't be defaulted)
+        bool operator==(const SpotModel& other) const;
     };
 }

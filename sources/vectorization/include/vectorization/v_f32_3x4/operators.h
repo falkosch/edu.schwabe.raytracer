@@ -1,0 +1,31 @@
+#pragma once
+
+#include "type.h"
+
+#include "vectorization/m_f32_4x4/type.h"
+
+namespace vectorization {
+  v_f32_3x4 operator-(const v_f32_3x4 &v) noexcept;
+
+  // component-wise
+  v_f32_3x4 operator+(const v_f32_3x4 &a, const v_f32_3x4 &b) noexcept;
+  v_f32_3x4 operator-(const v_f32_3x4 &a, const v_f32_3x4 &b) noexcept;
+  v_f32_3x4 operator*(const v_f32_3x4 &a, const v_f32_3x4 &b) noexcept;
+  v_f32_3x4 operator/(const v_f32_3x4 &a, const v_f32_3x4 &b) noexcept;
+
+  // each lane's vector by the lane's scale; the division takes one reciprocal per lane
+  v_f32_3x4 operator*(const v_f32_3x4 &v, const v_f32_3x4::SOAVectorType &scale) noexcept;
+  v_f32_3x4 operator*(const v_f32_3x4::SOAVectorType &scale, const v_f32_3x4 &v) noexcept;
+  v_f32_3x4 operator/(const v_f32_3x4 &v, const v_f32_3x4::SOAVectorType &divisor) noexcept;
+
+  // Each lane's vector as a row vector (x, y, z, 0) times the matrix, without the result's fourth component: the
+  // matrix' first three rows weighed by the lane's components
+  v_f32_3x4 operator*(const v_f32_3x4 &v, const m_f32_4x4 &matrix) noexcept;
+
+  v_f32_3x4 &operator+=(v_f32_3x4 &a, const v_f32_3x4 &b) noexcept;
+  v_f32_3x4 &operator-=(v_f32_3x4 &a, const v_f32_3x4 &b) noexcept;
+  v_f32_3x4 &operator*=(v_f32_3x4 &a, const v_f32_3x4 &b) noexcept;
+  v_f32_3x4 &operator/=(v_f32_3x4 &a, const v_f32_3x4 &b) noexcept;
+  v_f32_3x4 &operator*=(v_f32_3x4 &v, const v_f32_3x4::SOAVectorType &scale) noexcept;
+  v_f32_3x4 &operator/=(v_f32_3x4 &v, const v_f32_3x4::SOAVectorType &divisor) noexcept;
+}

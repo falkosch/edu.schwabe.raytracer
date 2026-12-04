@@ -41,4 +41,23 @@ namespace vectorization {
     return v_i64_4(val, val, val, val);
 #endif
   }
+  v_i64_4 xxyy(const v_i64_4 &v) noexcept {
+    return swizzle<VectorIndices::X, VectorIndices::X, VectorIndices::Y, VectorIndices::Y>(v);
+  }
+
+  v_i64_4 xyxy(const v_i64_4 &v) noexcept {
+    return swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::X, VectorIndices::Y>(v);
+  }
+
+  v_i64_4 yxwz(const v_i64_4 &v) noexcept {
+    return swizzle<VectorIndices::Y, VectorIndices::X, VectorIndices::W, VectorIndices::Z>(v);
+  }
+
+  v_i64_4 zwzw(const v_i64_4 &v) noexcept {
+    return swizzle<VectorIndices::Z, VectorIndices::W, VectorIndices::Z, VectorIndices::W>(v);
+  }
+
+  v_i64_4 zzww(const v_i64_4 &v) noexcept {
+    return swizzle<VectorIndices::Z, VectorIndices::Z, VectorIndices::W, VectorIndices::W>(v);
+  }
 }

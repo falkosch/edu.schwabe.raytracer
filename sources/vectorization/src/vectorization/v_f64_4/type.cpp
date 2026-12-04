@@ -40,6 +40,22 @@ namespace vectorization {
   {
   }
 
+  v_f64_4::v_f64_4(const ValueType x, const ValueType y) noexcept
+      : v_f64_4(x, y, Zero<ValueType>(), Zero<ValueType>()) {
+  }
+
+  v_f64_4::v_f64_4(const ValueType x, const ValueType y, const ValueType z) noexcept
+      : v_f64_4(x, y, z, Zero<ValueType>()) {
+  }
+
+  v_f64_4::v_f64_4(const PackedType *const vector) noexcept : components() {
+    std::memcpy(&this->components, vector, sizeof(PackedType));
+  }
+
+  v_f64_4::v_f64_4(const VectorType *const vector) noexcept : components() {
+    std::memcpy(&this->components, &vector->components, sizeof(PackedType));
+  }
+
   v_f64_4::v_f64_4(const ValueType *const values) noexcept
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
       : components(_mm256_load_pd(values))

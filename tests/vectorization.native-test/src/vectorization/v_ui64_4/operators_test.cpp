@@ -239,5 +239,97 @@ namespace vectorization::test {
       const auto result = stream.str();
       Assert::IsFalse(result.empty(), L"ostream output should not be empty", LINE_INFO());
     }
+
+    TEST_METHOD(testDivideVectorOperator) {
+      const v_ui64_4 a{10u, 20u, 30u, 40u};
+      const v_ui64_4 b{2u, 5u, 10u, 8u};
+      const v_ui64_4 expected{5u, 4u, 3u, 5u};
+      Assert::IsTrue(allTrue(expected == (a / b)), L"'/' op value mismatch", LINE_INFO());
+    }
+
+    TEST_METHOD(testModuloVectorOperator) {
+      const v_ui64_4 a{10u, 21u, 33u, 47u};
+      const v_ui64_4 b{3u, 5u, 10u, 8u};
+      const v_ui64_4 expected{1u, 1u, 3u, 7u};
+      Assert::IsTrue(allTrue(expected == (a % b)), L"'%' op value mismatch", LINE_INFO());
+    }
+
+    TEST_METHOD(testLessThanOrEqualOperator) {
+      const v_ui64_4 a{1, 2, 3, 4};
+      const v_ui64_4 b{2, 2, 2, 5};
+      const auto result = a <= b;
+      Assert::IsTrue(allTrue(result == v_ui64_4{UInt_64(-1), UInt_64(-1), 0, UInt_64(-1)}), L"<= mismatch", LINE_INFO());
+    }
+
+    TEST_METHOD(testGreaterThanOrEqualOperator) {
+      const v_ui64_4 a{1, 2, 3, 4};
+      const v_ui64_4 b{2, 2, 2, 5};
+      const auto result = a >= b;
+      Assert::IsTrue(allTrue(result == v_ui64_4{0, UInt_64(-1), UInt_64(-1), 0}), L">= mismatch", LINE_INFO());
+    }
+
+    TEST_METHOD(testCompoundMultiplyAssignOperator) {
+      v_ui64_4 a{10u, 20u, 30u, 40u};
+      const v_ui64_4 b{2u, 3u, 5u, 4u};
+      const auto expected = a * b;
+      a *= b;
+      Assert::IsTrue(allTrue(expected == a), L"'*=' op value mismatch", LINE_INFO());
+    }
+
+    TEST_METHOD(testCompoundDivideAssignOperator) {
+      v_ui64_4 a{10u, 20u, 30u, 40u};
+      const v_ui64_4 b{2u, 3u, 5u, 4u};
+      const auto expected = a / b;
+      a /= b;
+      Assert::IsTrue(allTrue(expected == a), L"'/=' op value mismatch", LINE_INFO());
+    }
+
+    TEST_METHOD(testCompoundModuloAssignOperator) {
+      v_ui64_4 a{10u, 20u, 30u, 40u};
+      const v_ui64_4 b{2u, 3u, 5u, 4u};
+      const auto expected = a % b;
+      a %= b;
+      Assert::IsTrue(allTrue(expected == a), L"'%=' op value mismatch", LINE_INFO());
+    }
+
+    TEST_METHOD(testLessThanWithHighBitValues) {
+      const v_ui64_4 a{0x80000000u, 1u, 0xFFFFFFFFu, 0u};
+      const v_ui64_4 b{1u, 0x80000000u, 0u, 0xFFFFFFFFu};
+      const auto actual = a < b;
+      Assert::AreEqual(UInt_64{0}, x(actual), L"0x80000000 < 1 must be false", LINE_INFO());
+      Assert::AreEqual(MaskAll<v_ui64_4::BoolType>(), y(actual), L"1 < 0x80000000 must be true", LINE_INFO());
+      Assert::AreEqual(UInt_64{0}, z(actual), L"0xFFFFFFFF < 0 must be false", LINE_INFO());
+      Assert::AreEqual(MaskAll<v_ui64_4::BoolType>(), w(actual), L"0 < 0xFFFFFFFF must be true", LINE_INFO());
+    }
+
+    TEST_METHOD(testGreaterThanWithHighBitValues) {
+      const v_ui64_4 a{0x80000000u, 1u, 0xFFFFFFFFu, 0u};
+      const v_ui64_4 b{1u, 0x80000000u, 0u, 0xFFFFFFFFu};
+      const auto actual = a > b;
+      Assert::AreEqual(MaskAll<v_ui64_4::BoolType>(), x(actual), L"0x80000000 > 1 must be true", LINE_INFO());
+      Assert::AreEqual(UInt_64{0}, y(actual), L"1 > 0x80000000 must be false", LINE_INFO());
+      Assert::AreEqual(MaskAll<v_ui64_4::BoolType>(), z(actual), L"0xFFFFFFFF > 0 must be true", LINE_INFO());
+      Assert::AreEqual(UInt_64{0}, w(actual), L"0 > 0xFFFFFFFF must be false", LINE_INFO());
+    }
+
+    TEST_METHOD(testLessThanOrEqualWithHighBitValues) {
+      const v_ui64_4 a{0x80000000u, 0x80000000u, 0xFFFFFFFFu, 0u};
+      const v_ui64_4 b{0x80000000u, 0x80000001u, 0xFFFFFFFEu, 0u};
+      const auto result = a <= b;
+      Assert::AreEqual(MaskAll<v_ui64_4::BoolType>(), x(result), L"equal values", LINE_INFO());
+      Assert::AreEqual(MaskAll<v_ui64_4::BoolType>(), y(result), L"0x80000000 <= 0x80000001", LINE_INFO());
+      Assert::AreEqual(UInt_64{0}, z(result), L"0xFFFFFFFF <= 0xFFFFFFFE false", LINE_INFO());
+      Assert::AreEqual(MaskAll<v_ui64_4::BoolType>(), w(result), L"0 <= 0", LINE_INFO());
+    }
+
+    TEST_METHOD(testGreaterThanOrEqualWithHighBitValues) {
+      const v_ui64_4 a{0x80000000u, 0x80000001u, 0xFFFFFFFEu, 0u};
+      const v_ui64_4 b{0x80000000u, 0x80000000u, 0xFFFFFFFFu, 0u};
+      const auto result = a >= b;
+      Assert::AreEqual(MaskAll<v_ui64_4::BoolType>(), x(result), L"equal values", LINE_INFO());
+      Assert::AreEqual(MaskAll<v_ui64_4::BoolType>(), y(result), L"0x80000001 >= 0x80000000", LINE_INFO());
+      Assert::AreEqual(UInt_64{0}, z(result), L"0xFFFFFFFE >= 0xFFFFFFFF false", LINE_INFO());
+      Assert::AreEqual(MaskAll<v_ui64_4::BoolType>(), w(result), L"0 >= 0", LINE_INFO());
+    }
   };
 }

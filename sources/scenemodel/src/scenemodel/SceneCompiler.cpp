@@ -109,9 +109,9 @@ namespace scenemodel
         // size and rotation
         bool sameEmitterPlacement(const LightModel& a, const LightModel& b)
         {
-            return allTrue3(a.position == b.position) && a.radius == b.radius && a.length == b.length
-                && allTrue3(a.size == b.size) && allTrue3(a.rotation == b.rotation) && a.form == b.form
-                && allTrue3(a.scale == b.scale);
+            return allTrue(a.position == b.position) && a.radius == b.radius && a.length == b.length
+                && allTrue(a.size == b.size) && allTrue(a.rotation == b.rotation) && a.form == b.form
+                && allTrue(a.scale == b.scale);
         }
 
         // The thinnest a glowing object gets (half its size): a rectangle light (a zero size) glows from a thin box, as
@@ -122,7 +122,7 @@ namespace scenemodel
         // shapes, the housing
         bool sameSpotEmitter(const LightModel& a, const LightModel& b)
         {
-            return allTrue3(a.position == b.position) && allTrue3(a.target == b.target) && a.roll == b.roll
+            return allTrue(a.position == b.position) && allTrue(a.target == b.target) && a.roll == b.roll
                 && a.spot == b.spot;
         }
 
@@ -156,7 +156,7 @@ namespace scenemodel
             {
                 const auto corner = [&half](const Float signU, const Float signV)
                 {
-                    return half * Float4(signU, signV, Zero<Float>(), Zero<Float>());
+                    return convert<Float2>(half * Float4(signU, signV, Zero<Float>(), Zero<Float>()));
                 };
                 return {
                     corner(NegativeOne<Float>(), NegativeOne<Float>()), corner(One<Float>(), NegativeOne<Float>()),
@@ -304,7 +304,7 @@ namespace scenemodel
                 {
                     return std::make_unique<CappedCone>(x(emitter), x(shutter));
                 }
-                return std::make_unique<TruncatedPyramid>(emitter, shutter);
+                return std::make_unique<TruncatedPyramid>(convert<Float2>(emitter), convert<Float2>(shutter));
             }
             const HousingFrame frame{spot, outlines.reach, housingHalfLength(spot)};
             std::function<Float4(const Float2&)> topPlacement;
@@ -314,7 +314,8 @@ namespace scenemodel
                 topPlacement = [frame](const Float2& point)
                 {
                     return frame.modelPoint(
-                        swizzle<0, 1, 2, 2>(point) * Float4(x(frame.reach), -y(frame.reach), Zero<Float>(), Zero<Float>())
+                        swizzle<0, 1, 2, 2>(convert<Float4>(point)) *
+                            Float4(x(frame.reach), -y(frame.reach), Zero<Float>(), Zero<Float>())
                     );
                 };
             }
@@ -658,9 +659,9 @@ namespace scenemodel
         object.resetTextureMatrix();
         if (transform != TextureTransformModel{})
         {
-            object.scaleTexture(Float2(transform.scale[0], transform.scale[1]));
+            object.scaleTexture(transform.scale);
             object.rotateTexture(transform.rotation);
-            object.translateTexture(Float2(transform.translation[0], transform.translation[1]));
+            object.translateTexture(transform.translation);
         }
     }
 

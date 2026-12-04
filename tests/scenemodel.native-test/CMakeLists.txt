@@ -9,6 +9,10 @@ set(SOURCES
         src/scenemodel/MaterialModel_test.cpp
         src/scenemodel/PlacementModel_test.cpp
         src/scenemodel/SceneCompiler_test.cpp
+        src/scenemodel/SpotBarnDoorsModel_test.cpp
+        src/scenemodel/SpotModel_test.cpp
+        src/scenemodel/SpotOutlineModel_test.cpp
+        src/scenemodel/TextureTransformModel_test.cpp
         src/scenemodel/camera_compilation_test.cpp
         src/scenemodel/color_conversion_test.cpp
         src/scenemodel/form_compilation_test.cpp
@@ -44,6 +48,7 @@ target_include_directories(${PROJECT_NAME}
         PRIVATE
         "$ENV{VCInstallDir}/Auxiliary/VS/UnitTest/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../include"
 )
 
 # the scene files of data/scenes, read by the tests from the sources

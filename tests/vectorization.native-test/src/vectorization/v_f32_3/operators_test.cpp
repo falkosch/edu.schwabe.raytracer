@@ -21,7 +21,7 @@ namespace vectorization::test {
       Assert::AreEqual(expectedZ, z(actual), L"Z mismatch", LINE_INFO());
     }
 
-    static void assertMask(const bool expectedX, const bool expectedY, const bool expectedZ, const v_i32_4 &actual) {
+    static void assertMask(const bool expectedX, const bool expectedY, const bool expectedZ, const v_i32_3 &actual) {
       Assert::AreEqual(expectedX ? -1 : 0, x(actual), L"X mismatch", LINE_INFO());
       Assert::AreEqual(expectedY ? -1 : 0, y(actual), L"Y mismatch", LINE_INFO());
       Assert::AreEqual(expectedZ ? -1 : 0, z(actual), L"Z mismatch", LINE_INFO());
@@ -162,8 +162,8 @@ namespace vectorization::test {
     TEST_METHOD(equalityOfVectorsEvaluatesOverThreeLanes) {
       const v_f32_3 left{_mm_set_ps(7.0f, 3.0f, 2.0f, 1.0f)};
       const v_f32_3 right{_mm_set_ps(8.0f, 3.0f, 2.0f, 1.0f)};
-      Assert::IsTrue(allTrue3(left == right), L"the fourth lanes differ, the vectors do not", LINE_INFO());
-      Assert::IsFalse(anyTrue3(left != right), L"the fourth lanes differ, the vectors do not", LINE_INFO());
+      Assert::IsTrue(allTrue(left == right), L"the fourth lanes differ, the vectors do not", LINE_INFO());
+      Assert::IsFalse(anyTrue(left != right), L"the fourth lanes differ, the vectors do not", LINE_INFO());
     }
 
     TEST_METHOD(streamsThreeComponents) {

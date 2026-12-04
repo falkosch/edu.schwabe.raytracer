@@ -61,7 +61,7 @@ namespace benchmarks
                 z(minimum) + uniform() * z(size), 1.0f
             );
             const auto cosTheta = 2.0f * uniform() - 1.0f;
-            const auto sinTheta = std::sqrt(std::max(0.0f, 1.0f - cosTheta * cosTheta));
+            const auto sinTheta = std::sqrt(std::max(Zero<Float>(), One<Float>() - cosTheta * cosTheta));
             const auto phi = 2.0f * std::numbers::pi_v<Float> * uniform();
             const auto direction = Float4(sinTheta * std::cos(phi), sinTheta * std::sin(phi), cosTheta, 0.0f);
             rays.rayCasts.emplace_back(Ray(origin, direction), cullingOrientationToMask(0), Zero<Size2>(),

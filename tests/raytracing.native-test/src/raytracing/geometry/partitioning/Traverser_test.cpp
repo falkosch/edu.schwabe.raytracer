@@ -403,8 +403,11 @@ namespace raytracer::test {
       const NaiveKDTreeTraverser<FacetIntersection> naive{};
       const WideKDTreeTraverser<FacetIntersection> wide{};
       auto generator = std::mt19937{0x5eed1234u};
+      // drawn as floats, so that both precisions build the same trees (as doubles, they draw other numbers)
       const auto uniform = [&generator](const Float low, const Float high) {
-        return std::uniform_real_distribution<Float>(low, high)(generator);
+        return static_cast<Float>(
+            std::uniform_real_distribution<float>(static_cast<float>(low), static_cast<float>(high))(generator)
+        );
       };
 
       std::array<int, KDTreeWideNode::Width + 1> wideNodesByLanes{};

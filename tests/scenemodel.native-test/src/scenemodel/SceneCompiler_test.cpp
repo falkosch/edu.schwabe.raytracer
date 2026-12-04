@@ -267,7 +267,7 @@ namespace scenemodel::test
             model.objects[1].material.type = MaterialType::Metal;
             model.objects[1].material.color = Color::linearSRGB(1.f, 0.5f, 0.25f);
             model.objects[1].material.ior = 1.5f;
-            model.objects[1].textureTransform.scale = {2.f, 2.f};
+            model.objects[1].textureTransform.scale = Float2(2.f, 2.f);
             compiler.apply(model);
             Assert::IsTrue(scene.getSceneObjects()[3].get() == ball, L"still the same object", LINE_INFO());
             const auto* specular = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
@@ -478,11 +478,11 @@ namespace scenemodel::test
                 if (doors)
                 {
                     // an opening 0.4 by 0.3, 0.1 in front of the shutter (below it: the spot aims down)
-                    light.spot.barnDoors = SpotBarnDoorsModel{{0.4f, 0.3f}, 0.1f};
+                    light.spot.barnDoors = SpotBarnDoorsModel{Float2(0.4f, 0.3f), 0.1f};
                 }
                 else
                 {
-                    light.spot.tilt = {25.f, 0.f};
+                    light.spot.tilt = Float2(25.f, 0.f);
                 }
                 auto scene = makeScene();
                 raytracer::Resources resources;

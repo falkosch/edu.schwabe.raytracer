@@ -74,5 +74,158 @@ namespace vectorization::test {
       Assert::IsTrue(std::signbit(x(negZero)), L"NegativeZero X should have sign bit", LINE_INFO());
       Assert::IsTrue(std::signbit(w(negZero)), L"NegativeZero W should have sign bit", LINE_INFO());
     }
+
+    TEST_METHOD(hasMaskX) {
+      const auto actual = MaskX<v_f64_4>();
+      Assert::AreEqual(
+          ASizeT{256},
+          laneBitCount(swizzle<VectorIndices::X, VectorIndices::X, VectorIndices::X, VectorIndices::X>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+      Assert::AreEqual(
+          ASizeT{0}, laneBitCount(swizzle<VectorIndices::Y, VectorIndices::Z, VectorIndices::W, VectorIndices::W>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(hasMaskXY) {
+      const auto actual = MaskXY<v_f64_4>();
+      Assert::AreEqual(
+          ASizeT{256},
+          laneBitCount(swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::X, VectorIndices::Y>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+      Assert::AreEqual(
+          ASizeT{0}, laneBitCount(swizzle<VectorIndices::Z, VectorIndices::W, VectorIndices::Z, VectorIndices::W>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(hasMaskXYZ) {
+      const auto actual = MaskXYZ<v_f64_4>();
+      Assert::AreEqual(
+          ASizeT{256},
+          laneBitCount(swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::Z, VectorIndices::Z>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+      Assert::AreEqual(
+          ASizeT{0}, laneBitCount(swizzle<VectorIndices::W, VectorIndices::W, VectorIndices::W, VectorIndices::W>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(hasMaskXYZW) {
+      Assert::AreEqual(ASizeT{256}, laneBitCount(MaskXYZW<v_f64_4>()));
+    }
+
+    TEST_METHOD(hasMaskY) {
+      const auto actual = MaskY<v_f64_4>();
+      Assert::AreEqual(
+          ASizeT{256},
+          laneBitCount(swizzle<VectorIndices::Y, VectorIndices::Y, VectorIndices::Y, VectorIndices::Y>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+      Assert::AreEqual(
+          ASizeT{0}, laneBitCount(swizzle<VectorIndices::X, VectorIndices::Z, VectorIndices::W, VectorIndices::W>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(hasMaskYZ) {
+      const auto actual = MaskYZ<v_f64_4>();
+      Assert::AreEqual(
+          ASizeT{256},
+          laneBitCount(swizzle<VectorIndices::Y, VectorIndices::Z, VectorIndices::Y, VectorIndices::Z>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+      Assert::AreEqual(
+          ASizeT{0}, laneBitCount(swizzle<VectorIndices::X, VectorIndices::X, VectorIndices::W, VectorIndices::W>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(hasMaskYZW) {
+      const auto actual = MaskYZW<v_f64_4>();
+      Assert::AreEqual(
+          ASizeT{256},
+          laneBitCount(swizzle<VectorIndices::Y, VectorIndices::Z, VectorIndices::W, VectorIndices::W>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+      Assert::AreEqual(
+          ASizeT{0}, laneBitCount(swizzle<VectorIndices::X, VectorIndices::X, VectorIndices::X, VectorIndices::X>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(hasMaskZ) {
+      const auto actual = MaskZ<v_f64_4>();
+      Assert::AreEqual(
+          ASizeT{256},
+          laneBitCount(swizzle<VectorIndices::Z, VectorIndices::Z, VectorIndices::Z, VectorIndices::Z>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+      Assert::AreEqual(
+          ASizeT{0}, laneBitCount(swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::W, VectorIndices::W>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(hasMaskZW) {
+      const auto actual = MaskZW<v_f64_4>();
+      Assert::AreEqual(
+          ASizeT{256},
+          laneBitCount(swizzle<VectorIndices::Z, VectorIndices::W, VectorIndices::Z, VectorIndices::W>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+      Assert::AreEqual(
+          ASizeT{0}, laneBitCount(swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::X, VectorIndices::Y>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(hasMaskW) {
+      const auto actual = MaskW<v_f64_4>();
+      Assert::AreEqual(
+          ASizeT{256},
+          laneBitCount(swizzle<VectorIndices::W, VectorIndices::W, VectorIndices::W, VectorIndices::W>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+      Assert::AreEqual(
+          ASizeT{0}, laneBitCount(swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::Z, VectorIndices::Z>(actual)),
+          L"wrong mask constant value", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(hasOneX) {
+      const v_f64_4 expected{
+          One<v_f64_4::ValueType>(), Zero<v_f64_4::ValueType>(), Zero<v_f64_4::ValueType>(), Zero<v_f64_4::ValueType>()
+      };
+      Assert::IsTrue(allTrue(expected == OneX<v_f64_4>()));
+    }
+
+    TEST_METHOD(hasOneY) {
+      const v_f64_4 expected{
+          Zero<v_f64_4::ValueType>(), One<v_f64_4::ValueType>(), Zero<v_f64_4::ValueType>(), Zero<v_f64_4::ValueType>()
+      };
+      Assert::IsTrue(allTrue(expected == OneY<v_f64_4>()));
+    }
+
+    TEST_METHOD(hasOneZ) {
+      const v_f64_4 expected{
+          Zero<v_f64_4::ValueType>(), Zero<v_f64_4::ValueType>(), One<v_f64_4::ValueType>(), Zero<v_f64_4::ValueType>()
+      };
+      Assert::IsTrue(allTrue(expected == OneZ<v_f64_4>()));
+    }
+
+    TEST_METHOD(hasOneW) {
+      const v_f64_4 expected{
+          Zero<v_f64_4::ValueType>(), Zero<v_f64_4::ValueType>(), Zero<v_f64_4::ValueType>(), One<v_f64_4::ValueType>()
+      };
+      Assert::IsTrue(allTrue(expected == OneW<v_f64_4>()));
+    }
+
+    TEST_METHOD(hasSin45) {
+      Assert::IsTrue(allTrue(v_f64_4(Sin45<v_f64_4::ValueType>()) == Sin45<v_f64_4>()));
+    }
   };
 }

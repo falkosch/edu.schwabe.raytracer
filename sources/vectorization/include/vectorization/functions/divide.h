@@ -23,4 +23,16 @@ namespace vectorization {
 
   PackedFloat8_256 divide(const PackedFloat8_256 &a, const PackedFloat8_256 &b) noexcept;
   PackedFloat4_256 divide(const PackedFloat4_256 &a, const PackedFloat4_256 &b) noexcept;
+
+  // Quotients of 8-bit and 16-bit lanes, truncated towards zero like the scalar operator/. The lowest signed value
+  // divided by -1 wraps around to itself; a lane divided by 0 is 0.
+  PackedInts_128 divideSigned8(const PackedInts_128 &a, const PackedInts_128 &b) noexcept;
+  PackedInts_256 divideSigned8(const PackedInts_256 &a, const PackedInts_256 &b) noexcept;
+  PackedInts_128 divideUnsigned8(const PackedInts_128 &a, const PackedInts_128 &b) noexcept;
+  PackedInts_256 divideUnsigned8(const PackedInts_256 &a, const PackedInts_256 &b) noexcept;
+
+  PackedInts_128 divideSigned16(const PackedInts_128 &a, const PackedInts_128 &b) noexcept;
+  PackedInts_256 divideSigned16(const PackedInts_256 &a, const PackedInts_256 &b) noexcept;
+  PackedInts_128 divideUnsigned16(const PackedInts_128 &a, const PackedInts_128 &b) noexcept;
+  PackedInts_256 divideUnsigned16(const PackedInts_256 &a, const PackedInts_256 &b) noexcept;
 }

@@ -148,6 +148,23 @@ namespace vectorization::test {
       }
     }
 
+    TEST_METHOD(sinAndCosKeepTheirAccuracyAtLargeAngles) {
+      // the range reduction subtracts a multiple of pi / 4 in three parts, in this order: reordered, the error grows
+      // with the angle (2e-4 at 8000)
+      for (auto angle = -8000.0f; angle < 8000.0f; angle += 1.37f) {
+        const auto expectedSin = static_cast<Float_32>(std::sin(static_cast<double>(angle)));
+        const auto expectedCos = static_cast<Float_32>(std::cos(static_cast<double>(angle)));
+        v_f32_8 sines, cosines;
+        sincos(v_f32_8(angle), sines, cosines);
+
+        const auto message = MessageFormat::forFunction(0, angle, "expected sin ", expectedSin, ", cos ", expectedCos);
+        Assert::AreEqual(expectedSin, x1(sin(v_f32_8(angle))), 2e-7f, message.c_str(), LINE_INFO());
+        Assert::AreEqual(expectedCos, x8(cos(v_f32_8(angle))), 2e-7f, message.c_str(), LINE_INFO());
+        Assert::AreEqual(expectedSin, x1(sines), 2e-7f, message.c_str(), LINE_INFO());
+        Assert::AreEqual(expectedCos, x8(cosines), 2e-7f, message.c_str(), LINE_INFO());
+      }
+    }
+
     TEST_METHOD(sincosOutputCorrectness) {
       const v_f32_8 v(0.0f, 0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f, 3.5f);
       v_f32_8 s, c;

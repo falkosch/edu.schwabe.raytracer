@@ -4,7 +4,11 @@
 
 namespace vectorization {
   inline PackedInts_256 hi128_lo128(const PackedInts_256 &values) {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_permute2x128_si256(values, values, 0b00000001);
+#else
+    return _mm256_permute2f128_si256(values, values, 0b00000001);
+#endif
   }
 
   template <>

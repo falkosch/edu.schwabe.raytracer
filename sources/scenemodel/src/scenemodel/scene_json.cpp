@@ -359,6 +359,13 @@ namespace scenemodel
                 return result;
             }
 
+            // Two numbers as the model's vector
+            Float2 vector2(const json::value& value, const bool broadcast)
+            {
+                alignas(XMM_ALIGNMENT) const auto values = numbers<2>(value, broadcast);
+                return Float2(values.data());
+            }
+
             // Three numbers as the model's vector
             Float3 vector3(const json::value& value, const bool broadcast)
             {
@@ -561,10 +568,10 @@ namespace scenemodel
             }
 
             // The sides of a pyramid's end
-            Vector2 sides(const json::value& value)
+            Float2 sides(const json::value& value)
             {
-                const auto found = numbers<2>(value, true);
-                if (found[0] < Zero<Float>() || found[1] < Zero<Float>())
+                const auto found = vector2(value, true);
+                if (anyTrue(found < Zero<Float2>()))
                 {
                     fail("expected sides of at least 0");
                 }
@@ -603,7 +610,7 @@ namespace scenemodel
                     field(found, "size", [&](const auto& v)
                     {
                         form.size = vector3(v, true);
-                        if (anyTrue3(form.size <= Zero<Float3>()))
+                        if (anyTrue(form.size <= Zero<Float3>()))
                         {
                             fail("expected sides above 0");
                         }
@@ -710,7 +717,7 @@ namespace scenemodel
                 field(*found, "scale", [&](const auto& v)
                 {
                     placement.scale = vector3(v, true);
-                    if (anyTrue3(placement.scale == Zero<Float3>()))
+                    if (anyTrue(placement.scale == Zero<Float3>()))
                     {
                         fail("expected a scale other than 0 (an object needs some size along every axis)");
                     }
@@ -730,9 +737,9 @@ namespace scenemodel
                     return transform;
                 }
                 keys(*found, {"scale", "rotation", "translation"});
-                field(*found, "scale", [&](const auto& v) { transform.scale = numbers<2>(v, true); });
+                field(*found, "scale", [&](const auto& v) { transform.scale = vector2(v, true); });
                 field(*found, "rotation", [&](const auto& v) { transform.rotation = number(v); });
-                field(*found, "translation", [&](const auto& v) { transform.translation = numbers<2>(v, false); });
+                field(*found, "translation", [&](const auto& v) { transform.translation = vector2(v, false); });
                 return transform;
             }
 
@@ -805,8 +812,8 @@ namespace scenemodel
                     keys(*found, {"shape", "size"});
                     field(*found, "size", [&](const auto& v)
                     {
-                        outline.size = numbers<2>(v, true);
-                        if (!(outline.size[0] >= Zero<Float>() && outline.size[1] >= Zero<Float>()))
+                        outline.size = vector2(v, true);
+                        if (!allTrue(outline.size >= Zero<Float2>()))
                         {
                             fail("expected sizes of at least 0");
                         }
@@ -848,8 +855,8 @@ namespace scenemodel
                 keys(*found, {"size", "distance"});
                 field(*found, "size", [&](const auto& v)
                 {
-                    doors.size = numbers<2>(v, true);
-                    if (!(doors.size[0] >= Zero<Float>() && doors.size[1] >= Zero<Float>()))
+                    doors.size = vector2(v, true);
+                    if (!allTrue(doors.size >= Zero<Float2>()))
                     {
                         fail("expected sizes of at least 0");
                     }
@@ -993,7 +1000,7 @@ namespace scenemodel
                 field(*found, "scale", [&](const auto& v)
                 {
                     light.scale = vector3(v, true);
-                    if (anyTrue3(light.scale <= Zero<Float3>()))
+                    if (anyTrue(light.scale <= Zero<Float3>()))
                     {
                         fail("expected a scale above 0");
                     }
@@ -1003,8 +1010,8 @@ namespace scenemodel
                 field(*found, "barnDoors", [&](const auto& v) { light.spot.barnDoors = barnDoors(v); });
                 field(*found, "tilt", [&](const auto& v)
                 {
-                    light.spot.tilt = numbers<2>(v, false);
-                    if (!(std::abs(light.spot.tilt[0]) < Float{90.f} && std::abs(light.spot.tilt[1]) < Float{90.f}))
+                    light.spot.tilt = vector2(v, false);
+                    if (!allTrue(abs(light.spot.tilt) < Float2(static_cast<Float>(90))))
                     {
                         fail("expected angles below 90 degrees");
                     }
@@ -1156,7 +1163,24 @@ namespace scenemodel
             return allEqual(values) ? number(values.front()) : numbers(values);
         }
 
-        // The components of the model's vector as the numbers above take them
+        // The components of the model's vectors as the numbers above take them
+        std::array<Float, 2> components(const Float2& values)
+        {
+            alignas(XMM_ALIGNMENT) std::array<Float, 2> result{};
+            store(values, result.data());
+            return result;
+        }
+
+        json::value numbers(const Float2& values)
+        {
+            return numbers(components(values));
+        }
+
+        json::value broadcastNumbers(const Float2& values)
+        {
+            return broadcastNumbers(components(values));
+        }
+
         std::array<Float, 3> components(const Float3& values)
         {
             std::array<Float, 3> result{};
@@ -1361,7 +1385,7 @@ namespace scenemodel
                 numberField("radius", &FormModel::radius);
                 break;
             case FormKind::RoundBox:
-                if (anyTrue3(form.size != defaults.size))
+                if (anyTrue(form.size != defaults.size))
                 {
                     object["size"] = numbers(form.size);
                 }
@@ -1383,11 +1407,11 @@ namespace scenemodel
                 numberField("tubeRadius", &FormModel::tubeRadius);
                 break;
             case FormKind::Pyramid:
-                if (form.bottomSize != defaults.bottomSize)
+                if (anyTrue(form.bottomSize != defaults.bottomSize))
                 {
                     object["bottomSize"] = numbers(form.bottomSize);
                 }
-                if (form.topSize != defaults.topSize)
+                if (anyTrue(form.topSize != defaults.topSize))
                 {
                     object["topSize"] = numbers(form.topSize);
                 }
@@ -1409,15 +1433,15 @@ namespace scenemodel
         {
             const PlacementModel defaults;
             json::object object;
-            if (anyTrue3(placement.scale != defaults.scale))
+            if (anyTrue(placement.scale != defaults.scale))
             {
                 object["scale"] = broadcastNumbers(placement.scale);
             }
-            if (anyTrue3(placement.rotation != defaults.rotation))
+            if (anyTrue(placement.rotation != defaults.rotation))
             {
                 object["rotation"] = numbers(placement.rotation);
             }
-            if (anyTrue3(placement.translation != defaults.translation))
+            if (anyTrue(placement.translation != defaults.translation))
             {
                 object["translation"] = numbers(placement.translation);
             }
@@ -1432,7 +1456,7 @@ namespace scenemodel
         {
             const TextureTransformModel defaults;
             json::object object;
-            if (transform.scale != defaults.scale)
+            if (anyTrue(transform.scale != defaults.scale))
             {
                 object["scale"] = broadcastNumbers(transform.scale);
             }
@@ -1440,7 +1464,7 @@ namespace scenemodel
             {
                 object["rotation"] = number(transform.rotation);
             }
-            if (transform.translation != defaults.translation)
+            if (anyTrue(transform.translation != defaults.translation))
             {
                 object["translation"] = numbers(transform.translation);
             }
@@ -1549,7 +1573,7 @@ namespace scenemodel
             }
             if (light.type == LightType::Disc || light.type == LightType::Tube)
             {
-                if (anyTrue3(light.rotation != Zero<Float3>()))
+                if (anyTrue(light.rotation != Zero<Float3>()))
                 {
                     object["rotation"] = numbers(light.rotation);
                 }
@@ -1566,7 +1590,7 @@ namespace scenemodel
             if (light.type == LightType::Box)
             {
                 object["size"] = numbers(light.size);
-                if (anyTrue3(light.rotation != Zero<Float3>()))
+                if (anyTrue(light.rotation != Zero<Float3>()))
                 {
                     object["rotation"] = numbers(light.rotation);
                 }
@@ -1578,11 +1602,11 @@ namespace scenemodel
             if (light.type == LightType::Form)
             {
                 object["form"] = form(light.form);
-                if (anyTrue3(light.scale != One<Float3>()))
+                if (anyTrue(light.scale != One<Float3>()))
                 {
                     object["scale"] = broadcastNumbers(light.scale);
                 }
-                if (anyTrue3(light.rotation != Zero<Float3>()))
+                if (anyTrue(light.rotation != Zero<Float3>()))
                 {
                     object["rotation"] = numbers(light.rotation);
                 }
@@ -1617,7 +1641,7 @@ namespace scenemodel
                     doors["distance"] = number(light.spot.barnDoors->distance);
                     object["barnDoors"] = std::move(doors);
                 }
-                if (light.spot.tilt != Vector2{})
+                if (anyTrue(light.spot.tilt != Zero<Float2>()))
                 {
                     object["tilt"] = numbers(light.spot.tilt);
                 }

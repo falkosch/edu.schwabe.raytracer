@@ -1,0 +1,56 @@
+#include "vectorization_tests.h"
+
+namespace vectorization::test {
+  TEST_CLASS(v_f32_3x4_AccessorsTest) {
+    // lane i holds the vector (1 + i, -2 i, 0.5f - i^2)
+    static v_f32_3x4 sample() {
+      return v_f32_3x4(
+          v_f32_4(1.0f, 2.0f, 3.0f, 4.0f), v_f32_4(0.0f, -2.0f, -4.0f, -6.0f), v_f32_4(0.5f, -0.5f, -3.5f, -8.5f)
+      );
+    }
+
+    static v_f32_3 sampleVector(const ASizeT lane) {
+      const auto f = static_cast<Float_32>(lane);
+      return v_f32_3(1.0f + f, -2.0f * f, 0.5f - f * f);
+    }
+
+    static void areEqual(const v_f32_3 &expected, const v_f32_3 &actual, const Float_32 tolerance = 0.0f) {
+      for (ASizeT i = 0; i < v_f32_3::SIZE; ++i) {
+        Assert::AreEqual(expected[i], actual[i], tolerance, L"component mismatch", LINE_INFO());
+      }
+    }
+
+  public:
+    TEST_METHOD(aosReadsTheVectorOfALane) {
+      const auto given = sample();
+      areEqual(sampleVector(0), aos<0>(given));
+      areEqual(sampleVector(2), aos<2>(given));
+      areEqual(sampleVector(3), aos<3>(given));
+    }
+
+    TEST_METHOD(aosWritesTheVectorOfALane) {
+      auto given = sample();
+      aos<2>(given, v_f32_3(100.0f, 200.0f, 300.0f));
+      areEqual(v_f32_3(100.0f, 200.0f, 300.0f), aos<2>(given));
+      areEqual(sampleVector(1), aos<1>(given));
+      areEqual(sampleVector(3), aos<3>(given));
+    }
+
+    TEST_METHOD(soaReadsTheVectorOfAComponent) {
+      const auto given = sample();
+      Assert::IsTrue(allTrue(soa<VectorIndices::X>(given) == given.soaX), L"soaX", LINE_INFO());
+      Assert::IsTrue(allTrue(soa<VectorIndices::Y>(given) == given.soaY), L"soaY", LINE_INFO());
+      Assert::IsTrue(allTrue(soa<VectorIndices::Z>(given) == given.soaZ), L"soaZ", LINE_INFO());
+    }
+
+    TEST_METHOD(soaWritesTheVectorOfAComponent) {
+      auto given = sample();
+      soa<VectorIndices::X>(given, v_f32_4(1.0f));
+      soa<VectorIndices::Y>(given, v_f32_4(2.0f));
+      soa<VectorIndices::Z>(given, v_f32_4(3.0f));
+      Assert::IsTrue(allTrue(given.soaX == v_f32_4(1.0f)), L"soaX", LINE_INFO());
+      Assert::IsTrue(allTrue(given.soaY == v_f32_4(2.0f)), L"soaY", LINE_INFO());
+      Assert::IsTrue(allTrue(given.soaZ == v_f32_4(3.0f)), L"soaZ", LINE_INFO());
+    }
+  };
+}

@@ -10,7 +10,7 @@ namespace scenemodel
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [space, values] = a;
             const auto& [otherSpace, otherValues] = b;
-            return space == otherSpace && allTrue3(values == otherValues);
+            return space == otherSpace && allTrue(values == otherValues);
         }
     }
 

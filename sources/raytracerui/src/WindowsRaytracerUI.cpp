@@ -280,7 +280,7 @@ namespace raytracerui
         if (keyDown[VK_SPACE]) move = move + Float3(0, -CAMERA_STEP, 0);
         if (keyDown['C']) move = move + Float3(0, CAMERA_STEP, 0);
 
-        if (!allTrue3(move == Zero<Float3>()))
+        if (!allTrue(move == Zero<Float3>()))
         {
             parameters.camera->translate(move);
             triggerRaytracing(true);

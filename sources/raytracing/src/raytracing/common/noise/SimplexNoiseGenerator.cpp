@@ -70,7 +70,7 @@ namespace raytracer {
     const auto second = (UInt8_32(j, k, i, j, k, i, j, k) >> bits) & one;
     const auto third = (UInt8_32(k, i, j, k, i, j, k, i) >> bits) & one;
     alignas(YMM_ALIGNMENT) UInt_32 skews[UInt8_32::SIZE];
-    store((first << Two<Int>()) | (second << One<Int>()) | third, skews);
+    store((first << Two<Int_32>()) | (second << One<Int_32>()) | third, skews);
     auto sum = Zero<Int>();
     for (const auto skew : skews) {
       sum += simplexGrid[skew];

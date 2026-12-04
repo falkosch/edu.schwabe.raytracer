@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Vector2.h"
+#include <vectorization.h>
 
 #include <optional>
 
@@ -13,10 +13,10 @@ namespace scenemodel
     struct SpotAngles
     {
         // the light ends there
-        Vector2 field{};
+        Float2 field{};
 
         // the light is even there: the same part of the luminaire (the whole emitter, the whole shutter or the barn
         // doors' whole opening) sets it all the way; none where no part does
-        std::optional<Vector2> even{};
+        std::optional<Float2> even{};
     };
 }

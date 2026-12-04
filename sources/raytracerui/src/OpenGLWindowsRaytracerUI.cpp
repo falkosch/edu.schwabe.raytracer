@@ -403,7 +403,7 @@ namespace raytracerui
             {
                 bool changed = false;
 
-                auto samplingFactor = parameters.samplingFactor;
+                auto samplingFactor = static_cast<float>(parameters.samplingFactor);
                 if (ImGui::SliderFloat("Sampling Factor", &samplingFactor, 0.125f, 4.0f, "%.3f"))
                 {
                     parameters.samplingFactor = samplingFactor;
@@ -511,8 +511,10 @@ namespace raytracerui
                     changed = true;
                 }
 
-                if (ImGui::SliderFloat("Exposure (stops)", &exposure, -6.0f, 6.0f, "%.1f"))
+                auto exposureStops = static_cast<float>(exposure);
+                if (ImGui::SliderFloat("Exposure (stops)", &exposureStops, -6.0f, 6.0f, "%.1f"))
                 {
+                    exposure = exposureStops;
                     changed = true;
                 }
 
@@ -537,7 +539,7 @@ namespace raytracerui
                 ImGui::Separator();
 
                 const char* cullingItems[] = {"Back-face", "None", "Front-face"};
-                auto cullingIndex = parameters.cullingOrientation + 1;
+                auto cullingIndex = static_cast<int>(parameters.cullingOrientation) + 1;
                 if (ImGui::Combo("Culling", &cullingIndex, cullingItems, 3))
                 {
                     parameters.cullingOrientation = cullingIndex - 1;
@@ -578,7 +580,7 @@ namespace raytracerui
                     changed = true;
                 }
 
-                auto fov = parameters.perspectiveFOV;
+                auto fov = static_cast<float>(parameters.perspectiveFOV);
                 if (ImGui::SliderFloat("Field of View", &fov, 10.0f, 120.0f, "%.0f deg"))
                 {
                     parameters.perspectiveFOV = fov;

@@ -96,4 +96,34 @@ namespace vectorization {
   PackedFloat4_256 compareNotEqual(const PackedFloat4_256 &a, const PackedFloat4_256 &b) noexcept {
     return _mm256_cmp_pd(a, b, _CMP_NEQ_UQ);
   }
+
+  PackedInts_128 compareEqual32(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
+    return _mm_cmpeq_epi32(a, b);
+  }
+
+  PackedInts_256 compareEqual32(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    return _mm256_cmpeq_epi32(a, b);
+#else
+    return _mm256_set_m128i(
+        _mm_cmpeq_epi32(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
+        _mm_cmpeq_epi32(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    );
+#endif
+  }
+
+  PackedInts_128 compareEqual64(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
+    return _mm_cmpeq_epi64(a, b);
+  }
+
+  PackedInts_256 compareEqual64(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    return _mm256_cmpeq_epi64(a, b);
+#else
+    return _mm256_set_m128i(
+        _mm_cmpeq_epi64(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
+        _mm_cmpeq_epi64(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    );
+#endif
+  }
 }

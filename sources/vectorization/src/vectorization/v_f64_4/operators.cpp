@@ -284,4 +284,36 @@ namespace vectorization {
   std::ostream &operator<<(std::ostream &stream, const v_f64_4 &v) {
     return stream << "{" << x(v) << ", " << y(v) << ", " << z(v) << ", " << w(v) << "}";
   }
+
+  v_f64_4 operator<<(const v_f64_4 &a, const Int_32 count) noexcept {
+    return a << static_cast<Int_64>(count);
+  }
+
+  v_f64_4 &operator<<=(v_f64_4 &a, const Int_32 count) noexcept {
+    return a = a << count;
+  }
+
+  v_f64_4 operator<<(const v_f64_4 &a, const UInt_32 count) noexcept {
+    return a << static_cast<UInt_64>(count);
+  }
+
+  v_f64_4 &operator<<=(v_f64_4 &a, const UInt_32 count) noexcept {
+    return a = a << count;
+  }
+
+  v_f64_4 operator>>(const v_f64_4 &a, const Int_32 count) noexcept {
+    return a >> static_cast<Int_64>(count);
+  }
+
+  v_f64_4 &operator>>=(v_f64_4 &a, const Int_32 count) noexcept {
+    return a = a >> count;
+  }
+
+  v_f64_4 operator>>(const v_f64_4 &a, const UInt_32 count) noexcept {
+    return a >> static_cast<UInt_64>(count);
+  }
+
+  v_f64_4 &operator>>=(v_f64_4 &a, const UInt_32 count) noexcept {
+    return a = a >> count;
+  }
 }

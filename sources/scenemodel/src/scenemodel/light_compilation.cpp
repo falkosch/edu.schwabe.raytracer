@@ -144,11 +144,10 @@ namespace scenemodel
         constexpr ASizeT TiltSteps = 24;
 
         // The cosines and sines of a tilt (degrees about u, then v) as SpotLightGeometry::shutterTilt has them
-        Float4 tiltOf(const Vector2& degrees, const Float share)
+        Float4 tiltOf(const Float2& degrees, const Float share)
         {
             Float4 sines, cosines;
-            sincos(Float4(degrees[0], degrees[1], Zero<Float>(), Zero<Float>()) * Float4(share * Pi<Float>() / Float{180.f}),
-                   sines, cosines);
+            sincos(convert<Float4>(degrees) * Float4(share * Pi<Float>() / Float{180.f}), sines, cosines);
             // (cos u, sin u, cos v, sin v)
             return blend<false, true, false, true>(swizzle<0, 0, 1, 1>(cosines), swizzle<0, 0, 1, 1>(sines));
         }
@@ -182,7 +181,7 @@ namespace scenemodel
         }
 
         // The tilt, or the largest share of it that keeps the luminaire whole (the shutter in front of the emitter)
-        Float4 validTilt(raytracer::SpotLightGeometry spot, const Vector2& degrees)
+        Float4 validTilt(raytracer::SpotLightGeometry spot, const Float2& degrees)
         {
             spot.shutterTilt = tiltOf(degrees, One<Float>());
             if (tiltFits(spot))
@@ -203,7 +202,7 @@ namespace scenemodel
         // A disc's radius in both, or half a rectangle's size (z and w 0)
         Float4 halfSize(const SpotOutlineModel& outline)
         {
-            const auto sizes = Float4(outline.size[0], outline.size[1], Zero<Float>(), Zero<Float>()) * Half<Float4>();
+            const auto sizes = convert<Float4>(outline.size) * Half<Float4>();
             const auto radii = Float4(outline.radius, outline.radius, Zero<Float>(), Zero<Float>());
             return max(select(outline.shape == SpotOutlineShape::Disc, radii, sizes), Zero<Float4>());
         }
@@ -358,7 +357,7 @@ namespace scenemodel
         {
             const auto& doors = *light.spot.barnDoors;
             spot.barnDoorHalfSize = max(
-                Float4(doors.size[0], doors.size[1], Zero<Float>(), Zero<Float>()) * Half<Float4>(), Zero<Float4>()
+                convert<Float4>(doors.size) * Half<Float4>(), Zero<Float4>()
             );
             spot.barnDoorDistance = std::max(doors.distance, Zero<Float>());
         }
@@ -553,7 +552,7 @@ namespace scenemodel
             }
         case LightType::Directional:
             {
-                info.direction = anyTrue3(light.direction != Zero<Float3>())
+                info.direction = anyTrue(light.direction != Zero<Float3>())
                                      ? convert<Float4>(normalize(light.direction))
                                      : OneY<Float4>();
                 info.angularRadius = std::max(light.angularRadius, Zero<Float>()) * Pi<Float>() / Float{180.f};

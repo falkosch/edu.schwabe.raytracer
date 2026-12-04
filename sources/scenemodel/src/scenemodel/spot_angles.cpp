@@ -176,12 +176,12 @@ namespace scenemodel
         }
 
         // the slopes as angles from the axis
-        const auto degrees = [&](const Float4& slopes) -> Vector2
+        const auto degrees = [&](const Float4& slopes)
         {
             const auto towardsSide = multiplyAdd(slopes, dot3v(across, along), dot3v(normal, along));
             const auto towardsAxis = multiplyAdd(slopes, dot3v(across, spot.axis), dot3v(normal, spot.axis));
             const auto angles = atan2(towardsAxis, towardsSide) * Float4(Float{180.f} / Pi<Float>());
-            return {x(angles), y(angles)};
+            return convert<Float2>(angles);
         };
         auto angles = SpotAngles{degrees(field), std::nullopt};
         if (y(even) > x(even))

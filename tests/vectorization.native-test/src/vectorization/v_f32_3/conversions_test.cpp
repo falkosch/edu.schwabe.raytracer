@@ -35,13 +35,13 @@ namespace vectorization::test {
     TEST_METHOD(convertsToItself) {
       const v_f32_3 given{1.0f, 2.0f, 3.0f};
       const auto actual = convert<v_f32_3>(given);
-      Assert::IsTrue(allTrue3(given == actual));
+      Assert::IsTrue(allTrue(given == actual));
     }
 
     TEST_METHOD(roundTripsThroughFourComponents) {
       const v_f32_3 given{1.0f, 2.0f, 3.0f};
       const auto actual = convert<v_f32_3>(convert<v_f32_4>(given, 5.0f));
-      Assert::IsTrue(allTrue3(given == actual));
+      Assert::IsTrue(allTrue(given == actual));
     }
 
     TEST_METHOD(apiAliasIsTheThreeComponentType) {

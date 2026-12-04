@@ -65,5 +65,29 @@ namespace vectorization::test {
       Assert::AreEqual(1.0, arr.at(0), L"Store array X mismatch", LINE_INFO());
       Assert::AreEqual(4.0, arr.at(3), L"Store array W mismatch", LINE_INFO());
     }
+
+    TEST_METHOD(constructsFromXY00) {
+      const v_f64_4 given{1.0, 2.0, 0.0, 0.0};
+      const v_f64_4 actual{1.0, 2.0};
+      Assert::IsTrue(allTrue(given == actual));
+    }
+
+    TEST_METHOD(constructsFromXYZ0) {
+      const v_f64_4 given{1.0, 2.0, 3.0, 0.0};
+      const v_f64_4 actual{1.0, 2.0, 3.0};
+      Assert::IsTrue(allTrue(given == actual));
+    }
+
+    TEST_METHOD(constructsFromVectorTypePtr) {
+      v_f64_4 given{1.0, 2.0, 3.0, 4.0};
+      const v_f64_4 actual{&given};
+      Assert::IsTrue(allTrue(given == actual));
+    }
+
+    TEST_METHOD(constructsFromPackedTypePtr) {
+      const v_f64_4 given{1.0, 2.0, 3.0, 4.0};
+      const v_f64_4 actual{given.components};
+      Assert::IsTrue(allTrue(given == actual));
+    }
   };
 }

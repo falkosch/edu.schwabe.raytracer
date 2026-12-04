@@ -223,5 +223,33 @@ namespace vectorization::test {
       }
 #endif
     }
+
+    TEST_METHOD(replacesComponentsOf8BitLanes) {
+      const auto given = lanesOf<v_i8_16>([](const ASizeT i) {
+        return i % 2 == 0 ? 1 + i : ~i;
+      });
+      forEachIndex<16>([&]<ASizeT Index>() {
+        assertLanes(
+            [&](const ASizeT i) {
+              return i == Index ? Int_8{-99} : given[i];
+            },
+            v_i8_16(replaceComponent8<Index>(given.components, Int_8{-99})), L"replaceComponent8", LINE_INFO()
+        );
+      });
+    }
+
+    TEST_METHOD(replacesComponentsOf16BitLanes) {
+      const auto given = lanesOf<v_i16_8>([](const ASizeT i) {
+        return i % 2 == 0 ? 1001 + i : ~i;
+      });
+      forEachIndex<8>([&]<ASizeT Index>() {
+        assertLanes(
+            [&](const ASizeT i) {
+              return i == Index ? Int_16{-999} : given[i];
+            },
+            v_i16_8(replaceComponent16<Index>(given.components, Int_16{-999})), L"replaceComponent16", LINE_INFO()
+        );
+      });
+    }
   };
 }

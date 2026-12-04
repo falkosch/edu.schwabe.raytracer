@@ -25,8 +25,8 @@ namespace scenemodel::test
             light.emittingFaces = LightModel::faceBit(1, false);
             light.target = Float3(0.f, 0.5f, -1.f);
             light.roll = 20.f;
-            light.spot.emitter = {SpotOutlineShape::Rectangle, 0.03f, {0.1f, 0.05f}};
-            light.spot.shutter = {SpotOutlineShape::Disc, 0.12f, {0.3f, 0.2f}};
+            light.spot.emitter = {SpotOutlineShape::Rectangle, 0.03f, Float2(0.1f, 0.05f)};
+            light.spot.shutter = {SpotOutlineShape::Disc, 0.12f, Float2(0.3f, 0.2f)};
             light.spot.length = 0.25f;
             light.spot.filter = SpotFilter::Honeycomb;
             light.spot.cutoffAngle = 35.f;

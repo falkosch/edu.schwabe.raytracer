@@ -319,6 +319,34 @@ namespace vectorization::test {
       Assert::AreEqual(1.0f, w(actual), tolerance, L"cos(2pi) mismatch", LINE_INFO());
     }
 
+    TEST_METHOD(sinAndCosKeepTheirAccuracyAtLargeAngles) {
+      // the range reduction subtracts a multiple of pi / 4 in three parts, in this order: reordered, the error grows
+      // with the angle (2e-4 at 8000)
+      for (auto angle = -8000.0f; angle < 8000.0f; angle += 1.37f) {
+        const auto expectedSin = static_cast<Float_32>(std::sin(static_cast<double>(angle)));
+        const auto expectedCos = static_cast<Float_32>(std::cos(static_cast<double>(angle)));
+        v_f32_4 sines, cosines;
+        sincos(v_f32_4(angle), sines, cosines);
+
+        const auto message = MessageFormat::forFunction(0, angle, "expected sin ", expectedSin, ", cos ", expectedCos);
+        Assert::AreEqual(expectedSin, x(vectorization::sin(v_f32_4(angle))), 2e-7f, message.c_str(), LINE_INFO());
+        Assert::AreEqual(expectedCos, x(vectorization::cos(v_f32_4(angle))), 2e-7f, message.c_str(), LINE_INFO());
+        Assert::AreEqual(expectedSin, x(sines), 2e-7f, message.c_str(), LINE_INFO());
+        Assert::AreEqual(expectedCos, x(cosines), 2e-7f, message.c_str(), LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(sinKeepsItsRelativeAccuracyNextToPi) {
+      for (auto distance = -0.01f; distance < 0.01f; distance += 1.1e-4f) {
+        const auto angle = Pi<Float_32>() + distance;
+        const auto expected = static_cast<Float_32>(std::sin(static_cast<double>(angle)));
+        const auto actual = x(vectorization::sin(v_f32_4(angle)));
+
+        const auto message = MessageFormat::forFunction(0, angle, "sin mismatch ", actual, " !~~ ", expected);
+        Assert::AreEqual(expected, actual, 1e-5f * std::abs(expected), message.c_str(), LINE_INFO());
+      }
+    }
+
     TEST_METHOD(sinIsOddSymmetric) {
       // sin(-x) == -sin(x)
       constexpr auto tolerance = 1e-5f;

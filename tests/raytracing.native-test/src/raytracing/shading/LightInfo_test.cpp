@@ -138,7 +138,7 @@ namespace raytracer::test
             LightInfo white;
             white.emittance = RGBS{Float4{1.0f, 1.0f, 1.0f, 0.0f}};
             const auto d65 = LightInfo::d65(1.0f);
-            for (const auto hero : {spectral::LAMBDA_MIN, 403.0f, 427.0f})
+            for (const auto hero : std::initializer_list<Float>{spectral::LAMBDA_MIN, 403.0f, 427.0f})
             {
                 const auto wavelengths = spectral::wavelengthsAt(hero);
                 const auto ratio = sampleEmitter(white, wavelengths).data / sampleEmitter(d65, wavelengths).data;

@@ -30,6 +30,6 @@ namespace raytracer
     {
         // Rec. 709's luminance weights
         const auto luminance = max(Zero<Float>(), dot3(rgb, Float4(0.2126f, 0.7152f, 0.0722f, 0.0f)));
-        return vectorization::pow(luminance / (One<Float>() + luminance), 1.0f / 2.2f);
+        return vectorization::pow(luminance / (One<Float>() + luminance), One<Float>() / static_cast<Float>(2.2));
     }
 }

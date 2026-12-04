@@ -224,4 +224,64 @@ namespace vectorization {
   std::ostream &operator<<(std::ostream &stream, const v_i64_4 &v) {
     return stream << "{" << x(v) << ", " << y(v) << ", " << z(v) << ", " << w(v) << "}";
   }
+
+  v_i64_4 operator<=(const v_i64_4 &a, const v_i64_4 &b) noexcept {
+    return ~(a > b);
+  }
+
+  v_i64_4 operator>=(const v_i64_4 &a, const v_i64_4 &b) noexcept {
+    return ~(a < b);
+  }
+
+  v_i64_4 &operator*=(v_i64_4 &a, const v_i64_4 &b) noexcept {
+    return a = a * b;
+  }
+
+  v_i64_4 operator/(const v_i64_4 &a, const v_i64_4 &b) noexcept {
+    return v_i64_4(x(a) / x(b), y(a) / y(b), z(a) / z(b), w(a) / w(b));
+  }
+
+  v_i64_4 operator%(const v_i64_4 &a, const v_i64_4 &b) noexcept {
+    return v_i64_4(x(a) % x(b), y(a) % y(b), z(a) % z(b), w(a) % w(b));
+  }
+
+  v_i64_4 &operator/=(v_i64_4 &a, const v_i64_4 &b) noexcept {
+    return a = a / b;
+  }
+
+  v_i64_4 &operator%=(v_i64_4 &a, const v_i64_4 &b) noexcept {
+    return a = a % b;
+  }
+
+  v_i64_4 operator<<(const v_i64_4 &a, const Int_32 count) noexcept {
+    return a << static_cast<Int_64>(count);
+  }
+
+  v_i64_4 &operator<<=(v_i64_4 &a, const Int_32 count) noexcept {
+    return a = a << count;
+  }
+
+  v_i64_4 operator<<(const v_i64_4 &a, const UInt_32 count) noexcept {
+    return a << static_cast<UInt_64>(count);
+  }
+
+  v_i64_4 &operator<<=(v_i64_4 &a, const UInt_32 count) noexcept {
+    return a = a << count;
+  }
+
+  v_i64_4 operator>>(const v_i64_4 &a, const Int_32 count) noexcept {
+    return a >> static_cast<Int_64>(count);
+  }
+
+  v_i64_4 &operator>>=(v_i64_4 &a, const Int_32 count) noexcept {
+    return a = a >> count;
+  }
+
+  v_i64_4 operator>>(const v_i64_4 &a, const UInt_32 count) noexcept {
+    return a >> static_cast<UInt_64>(count);
+  }
+
+  v_i64_4 &operator>>=(v_i64_4 &a, const UInt_32 count) noexcept {
+    return a = a >> count;
+  }
 }

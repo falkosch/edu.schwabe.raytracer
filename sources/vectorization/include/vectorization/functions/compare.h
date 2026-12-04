@@ -32,4 +32,11 @@ namespace vectorization {
   PackedFloat2_128 compareNotEqual(const PackedFloat2_128 &a, const PackedFloat2_128 &b) noexcept;
   PackedFloat8_256 compareNotEqual(const PackedFloat8_256 &a, const PackedFloat8_256 &b) noexcept;
   PackedFloat4_256 compareNotEqual(const PackedFloat4_256 &a, const PackedFloat4_256 &b) noexcept;
+
+  // Packed integers, by the width of their lanes
+  PackedInts_128 compareEqual32(const PackedInts_128 &a, const PackedInts_128 &b) noexcept;
+  PackedInts_256 compareEqual32(const PackedInts_256 &a, const PackedInts_256 &b) noexcept;
+
+  PackedInts_128 compareEqual64(const PackedInts_128 &a, const PackedInts_128 &b) noexcept;
+  PackedInts_256 compareEqual64(const PackedInts_256 &a, const PackedInts_256 &b) noexcept;
 }

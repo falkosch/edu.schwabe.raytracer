@@ -1,0 +1,80 @@
+#pragma once
+
+#include "type.h"
+
+// Every function handles exactly the two components x and y: the horizontal ones (min, horizontalSum, dot, length,
+// argmin, anyTrue, ...) take x and y only, and the "v" variants broadcast their result to both components.
+namespace vectorization {
+  v_ui32_2 min(const v_ui32_2 &a, const v_ui32_2 &b) noexcept;
+
+  v_ui32_2 minv(const v_ui32_2 &v) noexcept;
+
+  v_ui32_2::ValueType min(const v_ui32_2 &v) noexcept;
+
+  v_ui32_2 max(const v_ui32_2 &a, const v_ui32_2 &b) noexcept;
+
+  v_ui32_2 maxv(const v_ui32_2 &v) noexcept;
+
+  v_ui32_2::ValueType max(const v_ui32_2 &v) noexcept;
+
+  v_ui32_2 horizontalSumv(const v_ui32_2 &v) noexcept;
+
+  v_ui32_2::ValueType horizontalSum(const v_ui32_2 &v) noexcept;
+
+  v_ui32_2 dotv(const v_ui32_2 &a, const v_ui32_2 &b) noexcept;
+
+  v_ui32_2::ValueType dot(const v_ui32_2 &a, const v_ui32_2 &b) noexcept;
+
+  // Integer lengths and distances are Manhattan lengths: the sum of the absolute component values (distances: of
+  // the differences of the smaller from the larger component, which don't wrap around)
+  v_ui32_2 lengthv(const v_ui32_2 &v) noexcept;
+
+  v_ui32_2::ValueType length(const v_ui32_2 &v) noexcept;
+
+  v_ui32_2 distancev(const v_ui32_2 &a, const v_ui32_2 &b) noexcept;
+
+  v_ui32_2::ValueType distance(const v_ui32_2 &a, const v_ui32_2 &b) noexcept;
+
+  // a * b + c; the family wraps around on overflow like the operators
+  v_ui32_2 multiplyAdd(const v_ui32_2 &a, const v_ui32_2 &b, const v_ui32_2 &c) noexcept;
+
+  // a * b - c
+  v_ui32_2 multiplySub(const v_ui32_2 &a, const v_ui32_2 &b, const v_ui32_2 &c) noexcept;
+
+  // a * b, c subtracted in x, added in y
+  v_ui32_2 multiplyAddSub(const v_ui32_2 &a, const v_ui32_2 &b, const v_ui32_2 &c) noexcept;
+
+  // a * b, c added in x, subtracted in y
+  v_ui32_2 multiplySubAdd(const v_ui32_2 &a, const v_ui32_2 &b, const v_ui32_2 &c) noexcept;
+
+  // -(a * b) + c
+  v_ui32_2 negativeMultiplyAdd(const v_ui32_2 &a, const v_ui32_2 &b, const v_ui32_2 &c) noexcept;
+
+  // -(a * b) - c
+  v_ui32_2 negativeMultiplySub(const v_ui32_2 &a, const v_ui32_2 &b, const v_ui32_2 &c) noexcept;
+
+  // Alternately subtracts and adds: {a.x - b.x, a.y + b.y}
+  v_ui32_2 addSubtract(const v_ui32_2 &a, const v_ui32_2 &b) noexcept;
+
+  v_ui32_2 sqr(const v_ui32_2 &v) noexcept;
+
+  // Remainder of the truncating division per component, like operator%: the result has the sign of a
+  v_ui32_2 modulo(const v_ui32_2 &a, const v_ui32_2 &b) noexcept;
+
+  v_ui32_2 clamp(const v_ui32_2 &v, const v_ui32_2 &lower, const v_ui32_2 &upper) noexcept;
+
+  // Index of the smallest/largest component; of two equal ones, the higher index (Y)
+  ASizeT argmin(const v_ui32_2 &v) noexcept;
+
+  ASizeT argmax(const v_ui32_2 &v) noexcept;
+
+  // The tests are bitwise over x and y: allTrue needs all their bits set, anyTrue any bit, allFalse none and
+  // anyFalse not all. Comparison masks set all or none of a component's bits.
+  bool anyTrue(const v_ui32_2 &v) noexcept;
+
+  bool anyFalse(const v_ui32_2 &v) noexcept;
+
+  bool allTrue(const v_ui32_2 &v) noexcept;
+
+  bool allFalse(const v_ui32_2 &v) noexcept;
+}

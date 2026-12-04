@@ -80,6 +80,15 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release"
       }
+    },
+    {
+      "name": "high-precision",
+      "displayName": "MSVC x64 Release, double precision",
+      "inherits": "msvc-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "VECTORIZATION_HIGH_PRECISION": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -94,6 +103,10 @@
     {
       "name": "clang-release",
       "configurePreset": "clang-release"
+    },
+    {
+      "name": "high-precision",
+      "configurePreset": "high-precision"
     }
   ]
 }

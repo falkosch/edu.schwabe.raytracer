@@ -1,7 +1,6 @@
 #pragma once
 
 #include "FormKind.h"
-#include "Vector2.h"
 
 #include <raytracing/geometry/forms/BoxTextureMapping.h>
 
@@ -50,8 +49,8 @@ namespace scenemodel
         Float width{1.f};
 
         // Pyramid: the whole sides along x and z
-        Vector2 bottomSize{2.f, 2.f};
-        Vector2 topSize{0.f, 0.f};
+        Float2 bottomSize{Two<Float2>()};
+        Float2 topSize{};
 
         // Goursat: from -1 (round) over 0 (the quartic sphere), 0.37 (hollow inside) and 0.41 (a hole in each face) to
         // 0.5 (eight parts) and 0.9
@@ -60,7 +59,7 @@ namespace scenemodel
         // The form as a scene file names it without parameters: each kind with proportions that show what it is
         static FormModel of(FormKind kind);
 
-        // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
+        // Compares every member (Float2's and Float3's == yield a mask per component, so it can't be defaulted)
         bool operator==(const FormModel& other) const;
     };
 }

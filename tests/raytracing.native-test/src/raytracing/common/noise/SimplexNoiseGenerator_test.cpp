@@ -54,7 +54,7 @@ namespace raytracer::test {
     TEST_METHOD(valuesHaveZeroMeanAndRealVariation) {
       const SimplexNoiseGenerator generator{7u};
       constexpr int count = 4096;
-      auto sum = 0.0f, sumOfSquares = 0.0f, maxMagnitude = 0.0f;
+      auto sum = Zero<Float>(), sumOfSquares = Zero<Float>(), maxMagnitude = Zero<Float>();
       for (int i = 0; i < count; ++i) {
         const auto value = generator.noise3(gridPoint(i));
         sum += value;

@@ -13,7 +13,7 @@
 #include "vectorization/functions/negate.h"
 #include "vectorization/functions/shift.h"
 #include "vectorization/functions/subtract.h"
-#include "vectorization/v_ui32_4/type.h"
+#include "vectorization/v_ui32_3/type.h"
 
 namespace vectorization {
   v_f32_3 operator-(const v_f32_3 &v) noexcept {
@@ -100,11 +100,11 @@ namespace vectorization {
     return _mm_castsi128_ps(shiftLeft32(_mm_castps_si128(a.components), count));
   }
 
-  v_f32_3 operator<<(const v_f32_3 &a, const v_i32_4 &b) noexcept {
+  v_f32_3 operator<<(const v_f32_3 &a, const v_i32_3 &b) noexcept {
     return _mm_castsi128_ps(shiftLeft32(_mm_castps_si128(a.components), b.components));
   }
 
-  v_f32_3 operator<<(const v_f32_3 &a, const v_ui32_4 &b) noexcept {
+  v_f32_3 operator<<(const v_f32_3 &a, const v_ui32_3 &b) noexcept {
     return _mm_castsi128_ps(shiftLeft32(_mm_castps_si128(a.components), b.components));
   }
 
@@ -116,11 +116,11 @@ namespace vectorization {
     return _mm_castsi128_ps(shiftRightLogical32(_mm_castps_si128(a.components), count));
   }
 
-  v_f32_3 operator>>(const v_f32_3 &a, const v_i32_4 &b) noexcept {
+  v_f32_3 operator>>(const v_f32_3 &a, const v_i32_3 &b) noexcept {
     return _mm_castsi128_ps(shiftRightLogical32(_mm_castps_si128(a.components), b.components));
   }
 
-  v_f32_3 operator>>(const v_f32_3 &a, const v_ui32_4 &b) noexcept {
+  v_f32_3 operator>>(const v_f32_3 &a, const v_ui32_3 &b) noexcept {
     return _mm_castsi128_ps(shiftRightLogical32(_mm_castps_si128(a.components), b.components));
   }
 
@@ -158,13 +158,13 @@ namespace vectorization {
 
   v_f32_3 &operator<<=(v_f32_3 &a, const Int_32 count) noexcept { return a = a << count; }
   v_f32_3 &operator<<=(v_f32_3 &a, const UInt_32 count) noexcept { return a = a << count; }
-  v_f32_3 &operator<<=(v_f32_3 &a, const v_i32_4 &b) noexcept { return a = a << b; }
-  v_f32_3 &operator<<=(v_f32_3 &a, const v_ui32_4 &b) noexcept { return a = a << b; }
+  v_f32_3 &operator<<=(v_f32_3 &a, const v_i32_3 &b) noexcept { return a = a << b; }
+  v_f32_3 &operator<<=(v_f32_3 &a, const v_ui32_3 &b) noexcept { return a = a << b; }
 
   v_f32_3 &operator>>=(v_f32_3 &a, const Int_32 count) noexcept { return a = a >> count; }
   v_f32_3 &operator>>=(v_f32_3 &a, const UInt_32 count) noexcept { return a = a >> count; }
-  v_f32_3 &operator>>=(v_f32_3 &a, const v_i32_4 &b) noexcept { return a = a >> b; }
-  v_f32_3 &operator>>=(v_f32_3 &a, const v_ui32_4 &b) noexcept { return a = a >> b; }
+  v_f32_3 &operator>>=(v_f32_3 &a, const v_i32_3 &b) noexcept { return a = a >> b; }
+  v_f32_3 &operator>>=(v_f32_3 &a, const v_ui32_3 &b) noexcept { return a = a >> b; }
 
   v_f32_3::VectorBoolType operator<(const v_f32_3 &a, const v_f32_3 &b) noexcept {
     return _mm_castps_si128(compareLess(a.components, b.components));

@@ -2,6 +2,7 @@
 
 #include "vectorization/blends/blend_256i.h"
 #include "vectorization/blends/blend_masked_256i.h"
+#include "vectorization/functions/compare.h"
 
 #include <cassert>
 
@@ -98,7 +99,7 @@ namespace vectorization {
   replaceComponent(const PackedInts_256 &values, const PackedInts_256 &replacement, const ASizeT index) noexcept {
     assert(index < VectorSizes::X8);
     const auto indexBlendMask =
-        _mm256_cmpeq_epi32(_mm256_set1_epi32(static_cast<int>(index)), _mm256_set_epi32(7, 6, 5, 4, 3, 2, 1, 0));
+        compareEqual32(_mm256_set1_epi32(static_cast<int>(index)), _mm256_set_epi32(7, 6, 5, 4, 3, 2, 1, 0));
     return blendMasked(values, replacement, indexBlendMask);
   }
 

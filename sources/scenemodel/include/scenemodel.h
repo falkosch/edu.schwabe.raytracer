@@ -28,7 +28,6 @@
 #include "scenemodel/SpotOutlineModel.h"
 #include "scenemodel/SpotOutlineShape.h"
 #include "scenemodel/TextureTransformModel.h"
-#include "scenemodel/Vector2.h"
 #include "scenemodel/camera_compilation.h"
 #include "scenemodel/color_conversion.h"
 #include "scenemodel/form_compilation.h"

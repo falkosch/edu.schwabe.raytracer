@@ -5,17 +5,17 @@ namespace primitives::test {
   public:
     TEST_METHOD(constructsDefault) {
       const AxisAlignedBoundingBox box{};
-      Assert::AreEqual(std::numeric_limits<float>::max(), x(box.minimum), L"minimum x should be FLT_MAX", LINE_INFO());
-      Assert::AreEqual(std::numeric_limits<float>::max(), y(box.minimum), L"minimum y should be FLT_MAX", LINE_INFO());
-      Assert::AreEqual(std::numeric_limits<float>::max(), z(box.minimum), L"minimum z should be FLT_MAX", LINE_INFO());
+      Assert::AreEqual(std::numeric_limits<Float>::max(), x(box.minimum), L"minimum x should be FLT_MAX", LINE_INFO());
+      Assert::AreEqual(std::numeric_limits<Float>::max(), y(box.minimum), L"minimum y should be FLT_MAX", LINE_INFO());
+      Assert::AreEqual(std::numeric_limits<Float>::max(), z(box.minimum), L"minimum z should be FLT_MAX", LINE_INFO());
       Assert::AreEqual(
-          std::numeric_limits<float>::lowest(), x(box.maximum), L"maximum x should be FLT_LOWEST", LINE_INFO()
+          std::numeric_limits<Float>::lowest(), x(box.maximum), L"maximum x should be FLT_LOWEST", LINE_INFO()
       );
       Assert::AreEqual(
-          std::numeric_limits<float>::lowest(), y(box.maximum), L"maximum y should be FLT_LOWEST", LINE_INFO()
+          std::numeric_limits<Float>::lowest(), y(box.maximum), L"maximum y should be FLT_LOWEST", LINE_INFO()
       );
       Assert::AreEqual(
-          std::numeric_limits<float>::lowest(), z(box.maximum), L"maximum z should be FLT_LOWEST", LINE_INFO()
+          std::numeric_limits<Float>::lowest(), z(box.maximum), L"maximum z should be FLT_LOWEST", LINE_INFO()
       );
     }
 

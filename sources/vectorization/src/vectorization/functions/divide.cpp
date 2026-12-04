@@ -3,6 +3,7 @@
 #include "vectorization/accessors/component_128d.h"
 #include "vectorization/accessors/component_128s.h"
 #include "vectorization/functions/multiply.h"
+#include "vectorization/functions/narrow.h"
 #include "vectorization/functions/negative_multiply_add.h"
 
 #include <cassert>
@@ -104,5 +105,87 @@ namespace vectorization {
 
   PackedFloat4_256 divide(const PackedFloat4_256 &a, const PackedFloat4_256 &b) noexcept {
     return _mm256_div_pd(a, b);
+  }
+
+  // -- 8-bit and 16-bit lanes --
+  // There is no integer division: the lanes are divided as floats. A quotient of two 16-bit integers that isn't an
+  // integer itself is at least 1 / 65535 of its value away from the next one, 256 times a float's rounding error, so
+  // that truncating the rounded quotient gives the exact one.
+
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+  // Truncated quotients of 32-bit lanes that hold 16-bit values, a division by 0 gives the lowest 32-bit value
+  inline PackedInts_256 divideWidened16(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
+    return _mm256_cvttps_epi32(_mm256_div_ps(_mm256_cvtepi32_ps(a), _mm256_cvtepi32_ps(b)));
+  }
+#else
+  inline PackedInts_128 divideWidened16(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
+    return _mm_cvttps_epi32(_mm_div_ps(_mm_cvtepi32_ps(a), _mm_cvtepi32_ps(b)));
+  }
+#endif
+
+  PackedInts_128 divideSigned16(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    const auto quotients = divideWidened16(_mm256_cvtepi16_epi32(a), _mm256_cvtepi16_epi32(b));
+    return narrowTo16(_mm256_castsi256_si128(quotients), _mm256_extracti128_si256(quotients, 1));
+#else
+    return narrowTo16(
+        divideWidened16(_mm_cvtepi16_epi32(a), _mm_cvtepi16_epi32(b)),
+        divideWidened16(_mm_cvtepi16_epi32(_mm_srli_si128(a, 8)), _mm_cvtepi16_epi32(_mm_srli_si128(b, 8)))
+    );
+#endif
+  }
+
+  PackedInts_256 divideSigned16(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
+    return _mm256_set_m128i(
+        divideSigned16(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
+        divideSigned16(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    );
+  }
+
+  PackedInts_128 divideUnsigned16(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    const auto quotients = divideWidened16(_mm256_cvtepu16_epi32(a), _mm256_cvtepu16_epi32(b));
+    return narrowTo16(_mm256_castsi256_si128(quotients), _mm256_extracti128_si256(quotients, 1));
+#else
+    return narrowTo16(
+        divideWidened16(_mm_cvtepu16_epi32(a), _mm_cvtepu16_epi32(b)),
+        divideWidened16(_mm_cvtepu16_epi32(_mm_srli_si128(a, 8)), _mm_cvtepu16_epi32(_mm_srli_si128(b, 8)))
+    );
+#endif
+  }
+
+  PackedInts_256 divideUnsigned16(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
+    return _mm256_set_m128i(
+        divideUnsigned16(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
+        divideUnsigned16(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    );
+  }
+
+  PackedInts_128 divideSigned8(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
+    return narrowTo8(
+        divideSigned16(_mm_cvtepi8_epi16(a), _mm_cvtepi8_epi16(b)),
+        divideSigned16(_mm_cvtepi8_epi16(_mm_srli_si128(a, 8)), _mm_cvtepi8_epi16(_mm_srli_si128(b, 8)))
+    );
+  }
+
+  PackedInts_256 divideSigned8(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
+    return _mm256_set_m128i(
+        divideSigned8(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
+        divideSigned8(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    );
+  }
+
+  PackedInts_128 divideUnsigned8(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
+    return narrowTo8(
+        divideUnsigned16(_mm_cvtepu8_epi16(a), _mm_cvtepu8_epi16(b)),
+        divideUnsigned16(_mm_cvtepu8_epi16(_mm_srli_si128(a, 8)), _mm_cvtepu8_epi16(_mm_srli_si128(b, 8)))
+    );
+  }
+
+  PackedInts_256 divideUnsigned8(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
+    return _mm256_set_m128i(
+        divideUnsigned8(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
+        divideUnsigned8(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b))
+    );
   }
 }

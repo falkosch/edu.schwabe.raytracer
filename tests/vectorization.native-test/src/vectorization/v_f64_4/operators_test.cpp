@@ -180,5 +180,30 @@ namespace vectorization::test {
       Assert::AreEqual(std::fmod(10.3, 4.0), z(actual), 1e-10, L"'%%' Z mismatch", LINE_INFO());
       Assert::AreEqual(std::fmod(3.0, 1.5), w(actual), 1e-10, L"'%%' W mismatch", LINE_INFO());
     }
+
+    // shifts the bits of each lane, by an int literal (an Int_32) as by an Int_64 or a UInt_64
+    TEST_METHOD(shiftsTheBitsByThirtyTwoBitCounts) {
+      const auto bits = [](const v_f64_4 &v, const ASizeT i) {
+        return std::bit_cast<UInt_64>(v[i]);
+      };
+      const v_f64_4 given{std::bit_cast<Float_64>(UInt_64{1}), std::bit_cast<Float_64>(UInt_64{0xF0}),
+                          std::bit_cast<Float_64>(UInt_64{0x8000000000000000}), 1.0};
+      for (auto i = Zero<ASizeT>(); i < v_f64_4::SIZE; ++i) {
+        const auto expectedLeft = bits(given, i) << 4;
+        const auto expectedRight = bits(given, i) >> 4;
+        Assert::AreEqual(expectedLeft, bits(given << 4, i), L"<< int", LINE_INFO());
+        Assert::AreEqual(expectedLeft, bits(given << 4u, i), L"<< unsigned", LINE_INFO());
+        Assert::AreEqual(expectedLeft, bits(given << Int_64{4}, i), L"<< Int_64", LINE_INFO());
+        Assert::AreEqual(expectedRight, bits(given >> 4, i), L">> int", LINE_INFO());
+        Assert::AreEqual(expectedRight, bits(given >> 4u, i), L">> unsigned", LINE_INFO());
+        Assert::AreEqual(expectedRight, bits(given >> UInt_64{4}, i), L">> UInt_64", LINE_INFO());
+      }
+      auto shifted = given;
+      shifted <<= 4;
+      shifted >>= 4u;
+      for (auto i = Zero<ASizeT>(); i < v_f64_4::SIZE; ++i) {
+        Assert::AreEqual((bits(given, i) << 4) >> 4, bits(shifted, i), L"<<= and >>=", LINE_INFO());
+      }
+    }
   };
 }

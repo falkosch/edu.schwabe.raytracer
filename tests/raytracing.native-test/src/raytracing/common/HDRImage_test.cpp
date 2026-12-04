@@ -150,7 +150,7 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(saveAsPFMLoadPFMRoundTrip) {
-      // values beyond [0, 1] survive exactly; w isn't stored
+      // values beyond [0, 1] survive exactly, as 32-bit floats (what PFM stores); w isn't stored
       TempFile temp{".pfm"};
       HDRImage image{Size2{3, 2}};
       for (ASizeT i = 0; i < 6; ++i) {
@@ -164,7 +164,7 @@ namespace raytracer::test {
       Assert::AreEqual(static_cast<Size2::ValueType>(3), x(loaded->getResolution()), L"width", LINE_INFO());
       Assert::AreEqual(static_cast<Size2::ValueType>(2), y(loaded->getResolution()), L"height", LINE_INFO());
       for (ASizeT i = 0; i < 6; ++i) {
-        assertTexel(zeroW(image[i]), (*loaded)[i], L"texel");
+        assertTexel(zeroW(convert<Float4>(convert<Float4_32>(image[i]))), (*loaded)[i], L"texel");
       }
     }
 

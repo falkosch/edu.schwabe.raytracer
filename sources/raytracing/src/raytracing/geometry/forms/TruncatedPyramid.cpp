@@ -20,8 +20,8 @@ namespace raytracer
         assert(x(bottomHalfSize) + x(topHalfSize) > Zero<Float>() && y(bottomHalfSize) + y(topHalfSize) > Zero<Float>());
         // The sides of the half sizes h(y) = m + k y between the caps, along x (lane x) and z (lane y): the planes
         // x = m + k y, i.e. (1, -k, 0) . p = m, normalized: across 1 / l, up -k / l, at the distance m / l
-        const auto& bottom = bottomHalfSize;
-        const auto& top = topHalfSize;
+        const auto bottom = convert<Float4>(bottomHalfSize);
+        const auto top = convert<Float4>(topHalfSize);
         const auto m = Half<Float4>() * (bottom + top);
         const auto k = Half<Float4>() * (top - bottom);
         const auto perLength = One<Float4>() / sqrt(multiplyAdd(k, k, One<Float4>()));

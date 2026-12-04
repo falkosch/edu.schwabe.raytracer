@@ -708,7 +708,7 @@ namespace raytracer::test {
         for (ASizeT lane = 0; lane < Float8::SIZE; ++lane) {
           const auto direction = convert<Float4>(directions[lane]);
           if (light->form->glowsAt(zeroW(floor - light->position), direction, distances[lane], 1e-3f)) {
-            visible += static_cast<double>(std::max(y(direction), 0.0f) * solidAngles[lane]) / Samples;
+            visible += static_cast<double>(std::max(y(direction), Zero<Float>()) * solidAngles[lane]) / Samples;
           }
         }
       }
@@ -1638,8 +1638,8 @@ namespace raytracer::test {
       const auto floor = floorPoint();
       PerLightShadowCache::ShadowCacheType shadowCache(25);
       StatisticsCookie statistics{};
-      auto diffuse = 0.0f;
-      auto specular = 0.0f;
+      auto diffuse = Zero<Float>();
+      auto specular = Zero<Float>();
       for (auto seed = 0u; seed < seeds; ++seed) {
         const Raytrace incident{
             RayCast{Ray{Float4(0.0f, 0.0f, -2.0f, 1.0f), normalize3(Float4(0.0f, -1.0f, 2.0f, 0.0f))},

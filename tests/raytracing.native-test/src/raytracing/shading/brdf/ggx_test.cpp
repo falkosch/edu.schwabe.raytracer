@@ -105,7 +105,7 @@ namespace raytracer::test
                 const auto L = Float4{
                     std::sin(theta) * std::cos(phi), std::cos(theta), std::sin(theta) * std::sin(phi), 0.0f
                 };
-                const auto NoL = std::max(dot3(N, L), 0.0f);
+                const auto NoL = std::max(dot3(N, L), Zero<Float>());
                 if (NoL <= 0.0f)
                     continue;
 
@@ -183,7 +183,7 @@ namespace raytracer::test
             {
                 std::mt19937 rng(5);
                 std::uniform_real_distribution<Float> uniform(0.0f, 1.0f);
-                auto sum = 0.0f;
+                auto sum = Zero<Float>();
                 for (auto i = 0; i < 256; ++i)
                 {
                     const auto H = sampleGGXNormal(N, -incident, Float4{uniform(rng), uniform(rng), 0.0f, 0.0f}, alpha);
@@ -262,7 +262,7 @@ namespace raytracer::test
             const auto V = normalize3(Float4{0.0f, 1.0f, 0.0f, 0.0f});
             const auto L = normalize3(Float4{0.0f, -1.0f, 0.0f, 0.0f});
             const auto H = N; // V + L is zero here, so the half vector is undefined; it is unused below the horizon
-            const auto NoL = max(dot3(N, L), 0.0f);
+            const auto NoL = max(dot3(N, L), Zero<Float>());
 
             Assert::AreEqual(0.0f, evaluateGGX_DG(dot3(N, V), NoL, dot3(N, H), 0.5f), L"zero below horizon",
                              LINE_INFO());

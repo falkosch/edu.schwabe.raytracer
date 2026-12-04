@@ -1,6 +1,6 @@
 #pragma once
 
-#include "vectorization/v_i32_4/type.h"
+#include "vectorization/v_i32_3/type.h"
 
 #include "vectorization/architecture.h"
 
@@ -11,11 +11,10 @@ namespace vectorization {
   struct v_f32_3 {
     static constexpr ASizeT SIZE = VectorSizes::Z;
     using ValueType = Float_32;
-    using BoolType = v_i32_4::ValueType;
+    using BoolType = v_i32_3::BoolType;
     using VectorType = v_f32_3;
-    // A four-lane mask for now (a v_i32_3 is future work): only its first three lanes are meaningful. Evaluate it
-    // with the three-lane tests allTrue3, anyTrue3, allFalse3 and anyFalse3, never with allTrue and friends.
-    using VectorBoolType = v_i32_4;
+    // Three lanes, like the vector: allTrue, anyTrue, allFalse and anyFalse test x, y and z
+    using VectorBoolType = v_i32_3;
     using PackedType = PackedTypes<ValueType, VectorSizes::W>::Type;
 
     PackedType components;

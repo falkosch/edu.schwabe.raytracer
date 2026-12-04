@@ -83,7 +83,7 @@ namespace scenemodel::test
                 light.emittingFaces = LightModel::faceBit(1, false) | LightModel::faceBit(2, true);
                 light.target = Float3(0.f, 0.f, 1.f);
                 light.roll = 10.f;
-                light.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, {0.1f, 0.05f}};
+                light.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, Float2(0.1f, 0.05f)};
                 light.spot.filter = SpotFilter::Honeycomb;
                 light.spot.cutoffAngle = 40.f;
                 light.color = Color{ColorSpace::XyY, Float3(0.4f, 0.4f, 1.f)};
@@ -116,7 +116,7 @@ namespace scenemodel::test
                 object.placement = {
                     Float3(0.5f, -1.f, 0.5f), Float3(0.f, -30.f, 0.f), Float3(0.96f, -0.28f, -1.2f), Anchor::Bottom
                 };
-                object.textureTransform = {{0.5f, 2.f}, 30.f, {0.1f, 0.2f}};
+                object.textureTransform = {Float2(0.5f, 2.f), 30.f, Float2(0.1f, 0.2f)};
                 scene.objects.push_back(object);
             }
             auto& material = scene.objects[0].material;

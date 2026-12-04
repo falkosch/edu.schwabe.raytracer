@@ -10,8 +10,8 @@ namespace vectorization::test {
       return (abs(a - b) / maxOfAbsoluteOfBoth) < Epsilon<T>();
     }
 
-    // Up to 4 machine epsilons: the sse_mathfun / avx_mathfun polynomial approximations round differently depending on
-    // the compiler's FMA contraction and reassociation (exp_ps is 1 ULP off std::exp with MSVC, 2 ULP with clang-cl)
+    // Up to 4 machine epsilons: the sse_mathfun / avx_mathfun polynomial approximations aren't correctly rounded
+    // (exp_ps is 1 ULP off std::exp)
     template <typename T>
     static auto nearEqualsRelativeApproximation(const T &a, const T &b) {
       const auto maxOfAbsoluteOfBoth = max(abs(a), abs(b));

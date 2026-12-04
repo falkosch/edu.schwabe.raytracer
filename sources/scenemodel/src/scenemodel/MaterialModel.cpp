@@ -17,7 +17,7 @@ namespace scenemodel
             const auto& [otherType, otherColor, otherSpecular, otherRoughness, otherIor, otherAbsorption,
                          otherChannels] = b;
             return type == otherType && color == otherColor && specular == otherSpecular
-                && roughness == otherRoughness && ior == otherIor && allTrue3(absorption == otherAbsorption)
+                && roughness == otherRoughness && ior == otherIor && allTrue(absorption == otherAbsorption)
                 && channels == otherChannels;
         }
     }

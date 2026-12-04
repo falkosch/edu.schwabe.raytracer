@@ -106,6 +106,9 @@ namespace vectorization
     ASizeT argmin3(const v_f64_4& v) noexcept;
     ASizeT argmax3(const v_f64_4& v) noexcept;
 
+    // One along the largest of x, y and z by magnitude, with that component's sign; 0 in the other lanes
+    v_f64_4 axisAlignedNormal3(const v_f64_4& normal) noexcept;
+
     // A component is true if its sign bit is set, like isNegative tests it and comparison masks set it.
     bool anyTrue(const v_f64_4& v) noexcept;
     bool anyTrue3(const v_f64_4& v) noexcept;

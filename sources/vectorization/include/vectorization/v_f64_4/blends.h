@@ -24,6 +24,9 @@ namespace vectorization {
   template <>
   v_f64_4 blend<true, true, true, true>(const v_f64_4 &, const v_f64_4 &b) noexcept;
 
+  // x from a, y, z and w from b
+  v_f64_4 x_yzw(const v_f64_4 &a, const v_f64_4 &b) noexcept;
+
   v_f64_4 blendMasked(const v_f64_4 &onBitNotSet, const v_f64_4 &onBitSet, const v_f64_4 &mask) noexcept;
 
   v_f64_4

@@ -521,8 +521,9 @@ namespace raytracer
       for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
       {
         const auto index = first + lane;
-        at[lane] = convert<Float3>(select(index < count, outline[index % count], Zero<Float4>()));
-        after[lane] = convert<Float3>(select(index < count, outline[(index + 1) % count], Zero<Float4>()));
+        at[lane] = convert<Float3>(select(index < count, convert<Float4>(outline[index % count]), Zero<Float4>()));
+        after[lane] =
+            convert<Float3>(select(index < count, convert<Float4>(outline[(index + 1) % count]), Zero<Float4>()));
       }
       points = Float3x8(at);
       nexts = Float3x8(after);
@@ -591,7 +592,7 @@ namespace raytracer
     // an outline's point (x, z) at the height
     const auto pointAt = [](const Float2& point, const Float height)
     {
-      return swizzle<0, 2, 1, 3>(point) + Float4(Zero<Float>(), height, Zero<Float>(), One<Float>());
+      return swizzle<0, 2, 1, 3>(convert<Float4>(point)) + Float4(Zero<Float>(), height, Zero<Float>(), One<Float>());
     };
     for (const auto& point : bottom)
     {

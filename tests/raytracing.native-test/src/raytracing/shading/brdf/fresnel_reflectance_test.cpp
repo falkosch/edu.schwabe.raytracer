@@ -217,13 +217,13 @@ namespace raytracer::test {
 
     TEST_METHOD(itReflectsAllBeyondTheCriticalAngle) {
       // glass -> air: the critical angle's cosine is sqrt(1 - 1 / 1.5^2) = 0.745; just inside it the reflectance
-      // rises steeply towards 1
+      // rises steeply towards 1: at 0.75 the refracted cosine is 0.125, Rs = 0.8^2 and Rp = 0.6^2, half of it
       const auto leaving = RefractionIndices::refractionEta(1.5f, 1.0f);
       for (const auto cosine : {0.74f, 0.5f, 0.1f, 0.0f}) {
         Assert::AreEqual(1.0f, x(brdf::fresnelReflectance(Float4(cosine), leaving)), L"total", LINE_INFO());
       }
       Assert::IsTrue(x(brdf::fresnelReflectance(Float4(0.75f), leaving)) < 1.0f, L"inside", LINE_INFO());
-      Assert::IsTrue(x(brdf::fresnelReflectance(Float4(0.75f), leaving)) > 0.5f, L"steep", LINE_INFO());
+      Assert::AreEqual(0.5f, x(brdf::fresnelReflectance(Float4(0.75f), leaving)), 1e-5f, L"steep", LINE_INFO());
     }
 
     TEST_METHOD(fillsAllLanes) {

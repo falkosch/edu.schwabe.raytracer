@@ -3,7 +3,7 @@
 namespace vectorization::test {
   TEST_CLASS(v_f32_8_SpecialValuesTest) {
   public:
-    // Operands go through opaque() so that /fp:fast constant folding cannot replace the SIMD instructions under test.
+    // Operands go through opaque() so that constant folding cannot replace the SIMD instructions under test.
 
     TEST_METHOD(nanPropagatesInAddition) {
       const auto nan = opaque(NotANumber<v_f32_8>());

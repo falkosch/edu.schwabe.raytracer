@@ -10,8 +10,8 @@ namespace scenemodel
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [scale, rotation, translation, anchor] = a;
             const auto& [otherScale, otherRotation, otherTranslation, otherAnchor] = b;
-            return allTrue3(scale == otherScale) && allTrue3(rotation == otherRotation)
-                && allTrue3(translation == otherTranslation) && anchor == otherAnchor;
+            return allTrue(scale == otherScale) && allTrue(rotation == otherRotation)
+                && allTrue(translation == otherTranslation) && anchor == otherAnchor;
         }
     }
 

@@ -14,8 +14,8 @@ namespace scenemodel::test
             light.type = LightType::Spot;
             light.position = Float3(0.f, 2.f, 0.f);
             light.target = Float3(0.f, 0.f, 0.f);
-            light.spot.emitter = {SpotOutlineShape::Disc, 0.02f, {0.04f, 0.06f}};
-            light.spot.shutter = {SpotOutlineShape::Disc, 0.1f, {0.2f, 0.16f}};
+            light.spot.emitter = {SpotOutlineShape::Disc, 0.02f, Float2(0.04f, 0.06f)};
+            light.spot.shutter = {SpotOutlineShape::Disc, 0.1f, Float2(0.2f, 0.16f)};
             light.spot.length = 0.2f;
             return light;
         }
@@ -25,16 +25,16 @@ namespace scenemodel::test
             return std::atan(tangent) * 180.f / Pi<Float>();
         }
 
-        static void assertRange(const Float from, const Float to, const Vector2& range, const wchar_t* what,
+        static void assertRange(const Float from, const Float to, const Float2& range, const wchar_t* what,
                                 const Float tolerance = 1e-2f)
         {
-            Assert::AreEqual(from, range[0], tolerance, what, LINE_INFO());
-            Assert::AreEqual(to, range[1], tolerance, what, LINE_INFO());
+            Assert::AreEqual(from, x(range), tolerance, what, LINE_INFO());
+            Assert::AreEqual(to, y(range), tolerance, what, LINE_INFO());
         }
 
         // The positions on the shutter (from -1 to 1 of its reach along the plane of the axis and the side) that light
         // passes which leaves in that plane at the angle from the axis, by the opening as far away eyes see it
-        static std::optional<Vector2> visible(
+        static std::optional<Float2> visible(
             const raytracer::SpotLightGeometry& spot, const Float4& along, const Float angle, const Float reach
         )
         {
@@ -42,7 +42,7 @@ namespace scenemodel::test
             const auto out = along * std::sin(radians) + spot.axis * std::cos(radians);
             const auto normal = spot.shutterNormal();
             const auto across = normalize3(along * dot3(normal, spot.axis) - spot.axis * dot3(normal, along));
-            std::optional<Vector2> range;
+            std::optional<Float2> range;
             constexpr int Steps = 2000;
             for (int step = 0; step <= Steps; ++step)
             {
@@ -53,7 +53,7 @@ namespace scenemodel::test
                 {
                     continue;
                 }
-                range = Vector2{range ? (*range)[0] : position, position};
+                range = Float2(range ? x(*range) : position, position);
             }
             return range;
         }
@@ -146,7 +146,7 @@ namespace scenemodel::test
         {
             // an opening of 0.5 x 0.04 at 0.1: along u it lets the whole field pass, along v it cuts it
             auto light = spot();
-            light.spot.barnDoors = SpotBarnDoorsModel{{0.5f, 0.04f}, 0.1f};
+            light.spot.barnDoors = SpotBarnDoorsModel{Float2(0.5f, 0.04f), 0.1f};
             const auto spot = compileSpot(light);
             assertRange(-degrees(0.6f), degrees(0.6f), spotAngles(spot, 0)->field, L"along u");
             // from the emitter's end at -0.02, 0.3 behind the opening, past its edge at 0.02
@@ -155,7 +155,7 @@ namespace scenemodel::test
 
         TEST_METHOD(tiltsLensesAndBarnDoorsTogetherMatchTheOpening)
         {
-            for (const auto& tilt : {Vector2{0.f, 0.f}, Vector2{20.f, 0.f}, Vector2{-12.f, 18.f}})
+            for (const auto& tilt : {Float2(0.f, 0.f), Float2(20.f, 0.f), Float2(-12.f, 18.f)})
             {
                 for (const auto& focus : {std::optional<Float>{}, std::optional<Float>{0.5f},
                                      std::optional<Float>{5.f}})
@@ -167,7 +167,7 @@ namespace scenemodel::test
                         light.spot.tilt = tilt;
                         light.spot.focus = focus;
                         assertMatchesOpening(light, L"without barn doors");
-                        light.spot.barnDoors = SpotBarnDoorsModel{{0.24f, 0.1f}, 0.12f};
+                        light.spot.barnDoors = SpotBarnDoorsModel{Float2(0.24f, 0.1f), 0.12f};
                         assertMatchesOpening(light, L"with barn doors");
                     }
                 }

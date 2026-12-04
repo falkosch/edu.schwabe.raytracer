@@ -25,7 +25,7 @@ namespace raytracer::test
                            x5(actual), x6(actual), x7(actual), x8(actual)};
         for (ASizeT i = 0; i < spectral::SPECTRAL_SAMPLES; ++i)
         {
-            Assert::AreEqual(e[i], a[i], 1e-6f * max(1.0f, std::abs(e[i])), message, LINE_INFO());
+            Assert::AreEqual(e[i], a[i], 1e-6f * max(One<Float>(), std::abs(e[i])), message, LINE_INFO());
         }
     }
 

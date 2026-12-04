@@ -41,6 +41,7 @@
 #include "functions/multiply_add_sub.h"
 #include "functions/multiply_sub.h"
 #include "functions/multiply_sub_add.h"
+#include "functions/narrow.h"
 #include "functions/negate.h"
 #include "functions/negative_multiply_add.h"
 #include "functions/negative_multiply_sub.h"

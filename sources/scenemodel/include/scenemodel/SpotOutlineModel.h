@@ -1,7 +1,8 @@
 #pragma once
 
 #include "SpotOutlineShape.h"
-#include "Vector2.h"
+
+#include <vectorization.h>
 
 namespace scenemodel
 {
@@ -13,8 +14,9 @@ namespace scenemodel
     {
         SpotOutlineShape shape{SpotOutlineShape::Disc};
         Float radius{};
-        Vector2 size{0.1f, 0.1f};
+        Float2 size{static_cast<Float>(0.1)};
 
-        bool operator==(const SpotOutlineModel& other) const = default;
+        // Compares every member (Float2's == yields a mask per component, so it can't be defaulted)
+        bool operator==(const SpotOutlineModel& other) const;
     };
 }

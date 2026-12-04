@@ -2,7 +2,7 @@
 
 #include "type.h"
 
-#include "vectorization/v_ui32_4/type.h"
+#include "vectorization/v_ui32_3/type.h"
 
 #include <ostream>
 
@@ -47,13 +47,13 @@ namespace vectorization {
 
   v_f32_3 operator<<(const v_f32_3 &a, Int_32 count) noexcept;
   v_f32_3 operator<<(const v_f32_3 &a, UInt_32 count) noexcept;
-  v_f32_3 operator<<(const v_f32_3 &a, const v_i32_4 &b) noexcept;
-  v_f32_3 operator<<(const v_f32_3 &a, const v_ui32_4 &b) noexcept;
+  v_f32_3 operator<<(const v_f32_3 &a, const v_i32_3 &b) noexcept;
+  v_f32_3 operator<<(const v_f32_3 &a, const v_ui32_3 &b) noexcept;
 
   v_f32_3 operator>>(const v_f32_3 &a, Int_32 count) noexcept;
   v_f32_3 operator>>(const v_f32_3 &a, UInt_32 count) noexcept;
-  v_f32_3 operator>>(const v_f32_3 &a, const v_i32_4 &b) noexcept;
-  v_f32_3 operator>>(const v_f32_3 &a, const v_ui32_4 &b) noexcept;
+  v_f32_3 operator>>(const v_f32_3 &a, const v_i32_3 &b) noexcept;
+  v_f32_3 operator>>(const v_f32_3 &a, const v_ui32_3 &b) noexcept;
 
   v_f32_3 &operator+=(v_f32_3 &a, const v_f32_3 &b) noexcept;
 
@@ -73,13 +73,13 @@ namespace vectorization {
 
   v_f32_3 &operator<<=(v_f32_3 &a, Int_32 count) noexcept;
   v_f32_3 &operator<<=(v_f32_3 &a, UInt_32 count) noexcept;
-  v_f32_3 &operator<<=(v_f32_3 &a, const v_i32_4 &b) noexcept;
-  v_f32_3 &operator<<=(v_f32_3 &a, const v_ui32_4 &b) noexcept;
+  v_f32_3 &operator<<=(v_f32_3 &a, const v_i32_3 &b) noexcept;
+  v_f32_3 &operator<<=(v_f32_3 &a, const v_ui32_3 &b) noexcept;
 
   v_f32_3 &operator>>=(v_f32_3 &a, Int_32 count) noexcept;
   v_f32_3 &operator>>=(v_f32_3 &a, UInt_32 count) noexcept;
-  v_f32_3 &operator>>=(v_f32_3 &a, const v_i32_4 &b) noexcept;
-  v_f32_3 &operator>>=(v_f32_3 &a, const v_ui32_4 &b) noexcept;
+  v_f32_3 &operator>>=(v_f32_3 &a, const v_i32_3 &b) noexcept;
+  v_f32_3 &operator>>=(v_f32_3 &a, const v_ui32_3 &b) noexcept;
 
   v_f32_3::VectorBoolType operator<(const v_f32_3 &a, const v_f32_3 &b) noexcept;
 

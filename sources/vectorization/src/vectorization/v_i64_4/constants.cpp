@@ -27,4 +27,88 @@ namespace vectorization {
     return {{_mm_set1_epi64x(-1), _mm_set1_epi64x(-1)}};
 #endif
   }
+  template <>
+  v_i64_4 MaskAll<v_i64_4>() noexcept {
+    return v_i64_4(~Int_64{0}, ~Int_64{0}, ~Int_64{0}, ~Int_64{0});
+  }
+
+  template <>
+  v_i64_4 MaskX<v_i64_4>() noexcept {
+    return v_i64_4(~Int_64{0}, Int_64{0}, Int_64{0}, Int_64{0});
+  }
+
+  template <>
+  v_i64_4 MaskXY<v_i64_4>() noexcept {
+    return v_i64_4(~Int_64{0}, ~Int_64{0}, Int_64{0}, Int_64{0});
+  }
+
+  template <>
+  v_i64_4 MaskXYZ<v_i64_4>() noexcept {
+    return v_i64_4(~Int_64{0}, ~Int_64{0}, ~Int_64{0}, Int_64{0});
+  }
+
+  template <>
+  v_i64_4 MaskXYZW<v_i64_4>() noexcept {
+    return v_i64_4(~Int_64{0}, ~Int_64{0}, ~Int_64{0}, ~Int_64{0});
+  }
+
+  template <>
+  v_i64_4 MaskY<v_i64_4>() noexcept {
+    return v_i64_4(Int_64{0}, ~Int_64{0}, Int_64{0}, Int_64{0});
+  }
+
+  template <>
+  v_i64_4 MaskYZ<v_i64_4>() noexcept {
+    return v_i64_4(Int_64{0}, ~Int_64{0}, ~Int_64{0}, Int_64{0});
+  }
+
+  template <>
+  v_i64_4 MaskYZW<v_i64_4>() noexcept {
+    return v_i64_4(Int_64{0}, ~Int_64{0}, ~Int_64{0}, ~Int_64{0});
+  }
+
+  template <>
+  v_i64_4 MaskZ<v_i64_4>() noexcept {
+    return v_i64_4(Int_64{0}, Int_64{0}, ~Int_64{0}, Int_64{0});
+  }
+
+  template <>
+  v_i64_4 MaskZW<v_i64_4>() noexcept {
+    return v_i64_4(Int_64{0}, Int_64{0}, ~Int_64{0}, ~Int_64{0});
+  }
+
+  template <>
+  v_i64_4 MaskW<v_i64_4>() noexcept {
+    return v_i64_4(Int_64{0}, Int_64{0}, Int_64{0}, ~Int_64{0});
+  }
+
+  template <>
+  v_i64_4 OneX<v_i64_4>() noexcept {
+    return v_i64_4(Int_64{1}, Int_64{0}, Int_64{0}, Int_64{0});
+  }
+
+  template <>
+  v_i64_4 OneY<v_i64_4>() noexcept {
+    return v_i64_4(Int_64{0}, Int_64{1}, Int_64{0}, Int_64{0});
+  }
+
+  template <>
+  v_i64_4 OneZ<v_i64_4>() noexcept {
+    return v_i64_4(Int_64{0}, Int_64{0}, Int_64{1}, Int_64{0});
+  }
+
+  template <>
+  v_i64_4 OneW<v_i64_4>() noexcept {
+    return v_i64_4(Int_64{0}, Int_64{0}, Int_64{0}, Int_64{1});
+  }
+
+  template <>
+  v_i64_4 Two<v_i64_4>() noexcept {
+    return v_i64_4(Int_64{2});
+  }
+
+  template <>
+  v_i64_4 NegativeTwo<v_i64_4>() noexcept {
+    return v_i64_4(Int_64{-2});
+  }
 }

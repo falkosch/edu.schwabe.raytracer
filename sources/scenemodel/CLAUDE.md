@@ -5,11 +5,13 @@ raytracer's scene (the technical model). Depends on `raytracing` and Boost.JSON 
 
 Keep the two models apart: names, colours as picked, Euler angles, brightness units and notes live here, never in
 `LightInfo`, `SceneObject` or the shaders. The model is plain data with `operator==`, so the compiler can diff two
-models. Its three-component vectors (positions, scales, angles, colour values) are `Float3`, whose `==` yields a mask
-per component: the structs that hold one (`CameraModel`, `Color`, `FormModel`, `LightModel`, `PlacementModel`,
-`MaterialModel`) compare every member by hand in their `.cpp` (`allTrue3(a == b)` for the vectors), through structured
-bindings that stop compiling when a member is added, and each has a test that changes every member. The other structs
-default it.
+models. Its vectors are `Float3` (positions, scales, angles, colour values) and `Float2` (a pyramid's sides, a spot's
+outline sizes, barn doors and tilt, a texture's scale and translation), whose `==` yields a mask per component: the
+structs that hold one (`CameraModel`, `Color`, `FormModel`, `LightModel`, `PlacementModel`, `MaterialModel`,
+`SpotModel`, `SpotOutlineModel`, `SpotBarnDoorsModel`, `TextureTransformModel`) compare every member by hand in their
+`.cpp` (`allTrue(a == b)` for the vectors), through structured bindings that stop compiling when a member is added,
+and each has a test that changes every member. The other structs default it. The scene files' arrays of numbers become
+the vectors at the reader's and writer's boundary (`scene_json.cpp`).
 
 ## Model (`include/scenemodel/`)
 

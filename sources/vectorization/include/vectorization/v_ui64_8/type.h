@@ -1,0 +1,54 @@
+#pragma once
+
+#include "vectorization/v_ui64_4/type.h"
+
+#include "vectorization/architecture.h"
+
+namespace vectorization {
+  // Two v_ui64_4: v_i64_8's unsigned counterpart, with the function set of the unsigned integer types
+  struct v_ui64_8 {
+    static constexpr ASizeT SIZE = VectorSizes::X8;
+    static constexpr ASizeT HALF_SIZE = VectorSizes::W;
+    using ValueType = UInt_64;
+    using BoolType = ValueType;
+    using VectorType = v_ui64_8;
+    using HalfVectorType = v_ui64_4;
+    using VectorBoolType = VectorType;
+    using HalfPackedType = HalfVectorType::PackedType;
+
+    struct PackedType {
+      HalfPackedType lo;
+      HalfPackedType hi;
+    };
+
+    PackedType components;
+
+    v_ui64_8() noexcept;
+    v_ui64_8(const PackedType &vector) noexcept;
+    // Broadcasts the half to both halves, so that v[i] == v[i + HALF_SIZE].
+    explicit v_ui64_8(const HalfPackedType &half_to_broadcast) noexcept;
+    explicit v_ui64_8(const HalfVectorType &half_to_broadcast) noexcept;
+    // The lanes x1 to x4 from lower, x5 to x8 from upper
+    explicit v_ui64_8(const HalfVectorType &lower, const HalfVectorType &upper) noexcept;
+    explicit v_ui64_8(ValueType scalar) noexcept;
+    // The lanes x5 to x8 are 0.
+    explicit v_ui64_8(ValueType x1, ValueType x2, ValueType x3, ValueType x4) noexcept;
+    explicit v_ui64_8(
+        ValueType x1, ValueType x2, ValueType x3, ValueType x4, ValueType x5, ValueType x6, ValueType x7, ValueType x8
+    ) noexcept;
+    explicit v_ui64_8(const ValueType *values) noexcept;
+
+    VectorType &operator=(const PackedType &vector) noexcept;
+
+    ValueType &operator[](int index) noexcept;
+    const ValueType &operator[](int index) const noexcept;
+    ValueType &operator[](ASizeT index) noexcept;
+    const ValueType &operator[](ASizeT index) const noexcept;
+  };
+
+  void store(const v_ui64_8 &src, v_ui64_8 *dst) noexcept;
+
+  void store(const v_ui64_8 &src, v_ui64_8::PackedType *dst) noexcept;
+
+  void store(const v_ui64_8 &src, v_ui64_8::ValueType *dst) noexcept;
+}
