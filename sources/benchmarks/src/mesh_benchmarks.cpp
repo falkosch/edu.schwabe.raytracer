@@ -31,7 +31,7 @@ namespace benchmarks
 {
     namespace
     {
-        std::string fixed(const double value, const int precision)
+        [[nodiscard]] std::string fixed(const double value, const int precision)
         {
             std::array<char, 64> buffer{};
             std::snprintf(buffer.data(), buffer.size(), "%.*f", precision, value);

@@ -11,8 +11,9 @@ namespace benchmarks
 
     enum class Query { Nearest, Any };
 
-    const char* nameOf(Query query);
+    [[nodiscard]] const char* nameOf(Query query) noexcept;
 
     // the mesh's nearest or any-hit query through its production entry point
-    Float trace(Query query, const Mesh& mesh, const RayCast& rayCast, FacetIntersection& intersection);
+    [[nodiscard]] Float
+    trace(Query query, const Mesh& mesh, const RayCast& rayCast, FacetIntersection& intersection) noexcept;
 }

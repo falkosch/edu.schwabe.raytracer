@@ -63,7 +63,7 @@ namespace benchmarks
             double distanceSum{};
         };
 
-        std::string text(const char* const format, const auto... values)
+        [[nodiscard]] std::string text(const char* const format, const auto... values)
         {
             std::array<char, 512> buffer{};
             std::snprintf(buffer.data(), buffer.size(), format, values...);
@@ -95,13 +95,14 @@ namespace benchmarks
             }
         }
 
-        std::uint64_t median(std::vector<std::uint64_t> values)
+        [[nodiscard]] std::uint64_t median(std::vector<std::uint64_t> values) noexcept
         {
             std::ranges::sort(values);
             return values[values.size() / 2];
         }
 
-        RayCosts traceRays(const Scene& scene, const std::vector<RayCast>& rayCasts, const ASizeT repetitions)
+        [[nodiscard]] RayCosts
+        traceRays(const Scene& scene, const std::vector<RayCast>& rayCasts, const ASizeT repetitions) noexcept
         {
             auto costs = RayCosts();
             auto statistics = StatisticsCookie();

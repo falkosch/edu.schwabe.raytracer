@@ -6,13 +6,13 @@ namespace benchmarks
 {
     namespace
     {
-        ASizeT roundUp(const ASizeT value, const ASizeT multiple)
+        [[nodiscard]] ASizeT roundUp(const ASizeT value, const ASizeT multiple) noexcept
         {
             return (value + multiple - 1) / multiple * multiple;
         }
     }
 
-    void collectLeafStatistics(const KDTreeRoot& graph, const KDTreeLink link, LeafStatistics& statistics)
+    void collectLeafStatistics(const KDTreeRoot& graph, const KDTreeLink link, LeafStatistics& statistics) noexcept
     {
         if (!KDTreeRoot::isLeaf(link))
         {

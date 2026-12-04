@@ -30,7 +30,8 @@ using namespace raytracer;
 
 namespace benchmarks
 {
-  ARCH_NOINLINE bool benchmarkAABBOverlaps(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
+  [[nodiscard]] ARCH_NOINLINE bool
+  benchmarkAABBOverlaps(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
   {
     auto boundingBox1 = AxisAlignedBoundingBox(
         oneW(NegativeOne<Float4>()), Float4(Two<Float>(), One<Float>(), One<Float>(), One<Float>())
@@ -52,7 +53,8 @@ namespace benchmarks
     return allTrue(dummy);
   }
 
-  ARCH_NOINLINE Float benchmarkAABB(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
+  [[nodiscard]] ARCH_NOINLINE Float
+  benchmarkAABB(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
   {
     auto boundingBox = AxisAlignedBoundingBox(
         oneW(NegativeOne<Float4>()), Float4(Two<Float>(), One<Float>(), One<Float>(), One<Float>())
@@ -70,7 +72,8 @@ namespace benchmarks
     return dummy;
   }
 
-  ARCH_NOINLINE Float benchmarkSphere(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
+  [[nodiscard]] ARCH_NOINLINE Float
+  benchmarkSphere(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
   {
     auto boundingSphere = BoundingSphere(OneW<Float4>(), Half<Float>());
 
@@ -86,7 +89,8 @@ namespace benchmarks
     return dummy;
   }
 
-  ARCH_NOINLINE Float benchmarkPlane(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
+  [[nodiscard]] ARCH_NOINLINE Float
+  benchmarkPlane(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
   {
     auto splittingPlane = SplittingPlane(oneW(Float4(static_cast<Float>(-0.1))), normalize3(zeroW(One<Float4>())));
 
@@ -103,7 +107,7 @@ namespace benchmarks
   }
 
   // The forms' closed-form tests, each varied per iteration (as the primitives above) so that nothing is hoisted
-  ARCH_NOINLINE Float benchmarkDisc(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
+  [[nodiscard]] ARCH_NOINLINE Float benchmarkDisc(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
   {
     auto casts = rayCasts;
     auto dummy = Zero<Float>();
@@ -118,7 +122,8 @@ namespace benchmarks
     return dummy;
   }
 
-  ARCH_NOINLINE Float benchmarkCappedCone(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
+  [[nodiscard]] ARCH_NOINLINE Float
+  benchmarkCappedCone(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
   {
     CappedCone cone(One<Float>(), Half<Float>());
     auto dummy = Zero<Float>();
@@ -133,7 +138,8 @@ namespace benchmarks
     return dummy;
   }
 
-  ARCH_NOINLINE Float benchmarkTruncatedPyramid(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
+  [[nodiscard]] ARCH_NOINLINE Float
+  benchmarkTruncatedPyramid(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
   {
     const TruncatedPyramid pyramid(
         Float2(One<Float>(), static_cast<Float>(0.8)), Float2(Half<Float>(), static_cast<Float>(0.4))
@@ -157,7 +163,7 @@ namespace benchmarks
 
   // Rays through a form's bounding box in all directions, evenly spread (the multiples of irrational numbers): as a
   // scene's tree tests them, unlike the few along the axes, which meet the flat and the symmetric parts
-  std::array<RayCast, 256> raysThrough(const AxisAlignedBoundingBox& bounding)
+  [[nodiscard]] std::array<RayCast, 256> raysThrough(const AxisAlignedBoundingBox& bounding) noexcept
   {
     const auto spread = [](const ASizeT index, const Float offset)
     {
@@ -183,7 +189,7 @@ namespace benchmarks
 
   // A form's test by its free function, over the rays through its bounding box
   template <typename FormType, auto Intersection>
-  ARCH_NOINLINE Float benchmarkForm(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
+  [[nodiscard]] ARCH_NOINLINE Float benchmarkForm(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
   {
     const FormType form{};
     const auto casts = raysThrough(form.getBounding());
@@ -195,17 +201,19 @@ namespace benchmarks
     return dummy;
   }
 
-  Float slabSolidDistance(const RayCast& rayCast, const SlabSolid& solid, const Size2::ValueType originId)
+  [[nodiscard]] Float
+  slabSolidDistance(const RayCast& rayCast, const SlabSolid& solid, const Size2::ValueType originId) noexcept
   {
     return slabSolidIntersection(rayCast, solid, originId).distance;
   }
 
-  Float quarticSphereDistance(const RayCast& rayCast, const QuarticSphere&, const Size2::ValueType originId)
+  [[nodiscard]] Float
+  quarticSphereDistance(const RayCast& rayCast, const QuarticSphere&, const Size2::ValueType originId) noexcept
   {
     return quarticSphereIntersection(rayCast, originId);
   }
 
-  ARCH_NOINLINE Float benchmarkMeshFacet(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
+  [[nodiscard]] ARCH_NOINLINE Float benchmarkMeshFacet(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
   {
     auto mesh = Mesh::buildTriangleMesh();
     auto f1 = FacetIntersection();

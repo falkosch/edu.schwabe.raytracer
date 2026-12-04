@@ -10,7 +10,7 @@ namespace benchmarks
     QueryResult countQuery(
         const Query query, const Mesh& mesh, const KDTreeTraverser<FacetIntersection>& traverser,
         const std::vector<RayCast>& rayCasts
-    )
+    ) noexcept
     {
         auto result = QueryResult();
         auto intersection = FacetIntersection();
@@ -42,15 +42,16 @@ namespace benchmarks
 
         const auto counting = CountingLeafTraverser(mesh);
         const auto& graph = *mesh.getGraph();
+        // for the counts: the distances are the ones above
         for (const auto& rayCast : rayCasts)
         {
             if (query == Query::Nearest)
             {
-                traverser.findNearestIntersection(counting, graph, rayCast, nullptr, intersection);
+                (void)traverser.findNearestIntersection(counting, graph, rayCast, nullptr, intersection);
             }
             else
             {
-                traverser.findAnyIntersection(counting, graph, rayCast, nullptr, intersection);
+                (void)traverser.findAnyIntersection(counting, graph, rayCast, nullptr, intersection);
             }
         }
         result.leafVisits = counting.leafVisits;

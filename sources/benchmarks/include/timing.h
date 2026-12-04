@@ -22,5 +22,6 @@ namespace benchmarks
     };
 
     // Times the query over the rays: a warm-up pass, then the given number of timed repetitions.
-    Timing timeQuery(Query query, const Mesh& mesh, const std::vector<RayCast>& rayCasts, ASizeT repetitions);
+    [[nodiscard]] Timing
+    timeQuery(Query query, const Mesh& mesh, const std::vector<RayCast>& rayCasts, ASizeT repetitions);
 }

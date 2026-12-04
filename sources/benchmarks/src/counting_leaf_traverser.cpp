@@ -2,14 +2,14 @@
 
 namespace benchmarks
 {
-    CountingLeafTraverser::CountingLeafTraverser(const Mesh& mesh) : mesh(mesh)
+    CountingLeafTraverser::CountingLeafTraverser(const Mesh& mesh) noexcept : mesh(mesh)
     {
     }
 
     Float CountingLeafTraverser::findNearestIntersection(
         const GeometryNodeSpan geometryNodes, const RayCast& rayCast, const FacetIntersection* originIntersection,
         FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         ++leafVisits;
         facetsInVisitedLeaves += geometryNodes.size();
@@ -19,7 +19,7 @@ namespace benchmarks
     Float CountingLeafTraverser::findAnyIntersection(
         const GeometryNodeSpan geometryNodes, const RayCast& rayCast, const FacetIntersection* originIntersection,
         FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         ++leafVisits;
         facetsInVisitedLeaves += geometryNodes.size();

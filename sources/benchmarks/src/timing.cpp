@@ -21,7 +21,7 @@ namespace benchmarks
         template <Query query>
         ARCH_NOINLINE void tracePass(
             const Mesh& mesh, const std::vector<RayCast>& rayCasts, std::vector<std::uint64_t>& chunkTicks
-        )
+        ) noexcept
         {
             auto intersection = FacetIntersection();
             auto distanceSum = Zero<Float>();
@@ -46,7 +46,7 @@ namespace benchmarks
         // current Intel and AMD cores (the shift runs in parallel). The xor keeps the compiler from merging multiplies. The
         // TSC ticks at a fixed rate, but turbo and power management change the core clock, so raw TSC cycles drift between
         // runs. An interrupt only makes a piece of the chain slower, so the fastest of several short pieces is used.
-        ARCH_NOINLINE double coreCyclesPerTscCycle()
+        [[nodiscard]] ARCH_NOINLINE double coreCyclesPerTscCycle() noexcept
         {
             constexpr std::uint64_t pieces{8};
             constexpr std::uint64_t pieceLength{1u << 19};
@@ -68,14 +68,14 @@ namespace benchmarks
             return 4.0 * static_cast<double>(pieceLength) / static_cast<double>(fastestTicks);
         }
 
-        double median(std::vector<double> values)
+        [[nodiscard]] double median(std::vector<double> values) noexcept
         {
             std::ranges::sort(values);
             return values[values.size() / 2];
         }
 
         template <Query query>
-        Timing timeQuery(const Mesh& mesh, const std::vector<RayCast>& rayCasts, const ASizeT repetitions)
+        [[nodiscard]] Timing timeQuery(const Mesh& mesh, const std::vector<RayCast>& rayCasts, const ASizeT repetitions)
         {
             const auto rayCount = static_cast<double>(rayCasts.size());
             const auto chunkCount = (rayCasts.size() + ChunkSize - 1) / ChunkSize;

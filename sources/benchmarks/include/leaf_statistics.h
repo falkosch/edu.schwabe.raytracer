@@ -20,5 +20,5 @@ namespace benchmarks
     };
 
     // walks the links from the root, so only reachable leaves count
-    void collectLeafStatistics(const KDTreeRoot& graph, KDTreeLink link, LeafStatistics& statistics);
+    void collectLeafStatistics(const KDTreeRoot& graph, KDTreeLink link, LeafStatistics& statistics) noexcept;
 }

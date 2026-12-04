@@ -15,17 +15,17 @@ namespace benchmarks
     class CountingLeafTraverser final : public GeometryNodesTraverser<FacetIntersection>
     {
     public:
-        explicit CountingLeafTraverser(const Mesh& mesh);
+        explicit CountingLeafTraverser(const Mesh& mesh) noexcept;
 
-        Float findNearestIntersection(
+        [[nodiscard]] Float findNearestIntersection(
             GeometryNodeSpan geometryNodes, const RayCast& rayCast, const FacetIntersection* originIntersection,
             FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float findAnyIntersection(
+        [[nodiscard]] Float findAnyIntersection(
             GeometryNodeSpan geometryNodes, const RayCast& rayCast, const FacetIntersection* originIntersection,
             FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
         mutable ASizeT leafVisits{};
         mutable ASizeT facetsInVisitedLeaves{};

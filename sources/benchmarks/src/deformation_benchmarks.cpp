@@ -62,7 +62,7 @@ namespace benchmarks
             Float amount;
         };
 
-        std::string text(const char* const format, const auto... values)
+        [[nodiscard]] std::string text(const char* const format, const auto... values)
         {
             std::array<char, 512> buffer{};
             std::snprintf(buffer.data(), buffer.size(), format, values...);
@@ -70,14 +70,14 @@ namespace benchmarks
         }
 
         template <typename T>
-        T median(std::vector<T> values)
+        [[nodiscard]] T median(std::vector<T> values) noexcept
         {
             std::ranges::sort(values);
             return values[values.size() / 2];
         }
 
         // Where the rest pose's vertices are at the given part of the scenario's amount
-        std::vector<Float4> pose(
+        [[nodiscard]] std::vector<Float4> pose(
             const Scenario& scenario, const Float part, const std::vector<Float4>& rest,
             const AxisAlignedBoundingBox& bounding, const std::vector<Float4>& noise
         )
@@ -127,7 +127,7 @@ namespace benchmarks
             return positions;
         }
 
-        std::unique_ptr<Mesh> load(const std::string& meshFile)
+        [[nodiscard]] std::unique_ptr<Mesh> load(const std::string& meshFile)
         {
             return Mesh::loadFromOffFile(
                 meshFile, false, std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
@@ -136,7 +136,8 @@ namespace benchmarks
         }
 
         // The rays that hit in one mesh only, or at another distance than by rounding
-        ASizeT countOtherHits(const Mesh& meshA, const Mesh& meshB, const std::vector<RayCast>& rayCasts)
+        [[nodiscard]] ASizeT
+        countOtherHits(const Mesh& meshA, const Mesh& meshB, const std::vector<RayCast>& rayCasts) noexcept
         {
             auto count = Zero<ASizeT>();
             for (const auto& rayCast : rayCasts)

@@ -26,8 +26,8 @@ namespace benchmarks
 
     // Untimed: results through the production entry point (plus KD-tree node visits), then the leaf counters through
     // the counting wrapper.
-    QueryResult countQuery(
+    [[nodiscard]] QueryResult countQuery(
         Query query, const Mesh& mesh, const KDTreeTraverser<FacetIntersection>& traverser,
         const std::vector<RayCast>& rayCasts
-    );
+    ) noexcept;
 }

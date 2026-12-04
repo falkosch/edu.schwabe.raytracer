@@ -21,9 +21,9 @@ namespace benchmarks
 
     // Pinhole camera on the -z side of the mesh, aimed at a grid on the front face of the bounding box, so every ray
     // enters the root bounding box. Backface culling as for primary rays (CULLING_ORIENTATION = -1).
-    RaySet createCoherentRays(const AxisAlignedBoundingBox& bounding);
+    [[nodiscard]] RaySet createCoherentRays(const AxisAlignedBoundingBox& bounding);
 
     // Random origins inside the bounding box and uniformly distributed directions, without culling: a stand-in for
     // secondary and shadow rays. Fixed seed, so every run traces the same rays.
-    RaySet createIncoherentRays(const AxisAlignedBoundingBox& bounding);
+    [[nodiscard]] RaySet createIncoherentRays(const AxisAlignedBoundingBox& bounding);
 }

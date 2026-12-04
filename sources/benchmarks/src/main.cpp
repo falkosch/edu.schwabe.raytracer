@@ -21,7 +21,7 @@ using namespace primitives;
 
 namespace
 {
-    UInt_64 measureCPUClockFrequency()
+    [[nodiscard]] UInt_64 measureCPUClockFrequency() noexcept
     {
         LARGE_INTEGER frequency, startTime, stopTime;
         QueryPerformanceFrequency(&frequency);
@@ -39,7 +39,7 @@ namespace
     }
 
     // Pins the thread to the given logical processor, or to the first one the process may use. Returns the index.
-    int pinToSingleCore(const int requestedCore)
+    [[nodiscard]] int pinToSingleCore(const int requestedCore)
     {
         const auto thisProcess = GetCurrentProcess();
         DWORD_PTR processAffinityMask{}, systemAffinityMask{};
@@ -80,7 +80,7 @@ namespace
         "[--repetitions=<n>] [--core=<n>] [--mesh=<file>]...";
 
     template <typename T>
-    bool parseNumber(const std::string_view value, T& out)
+    [[nodiscard]] bool parseNumber(const std::string_view value, T& out)
     {
         const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), out);
         return error == std::errc() && end == value.data() + value.size();
@@ -88,7 +88,7 @@ namespace
 
     // Returns false and logs the reason on invalid arguments. --data changes the working directory, because the mesh
     // files are resolved relative to it (like in the UI).
-    bool parseOptions(const int argc, char* argv[], Options& options)
+    [[nodiscard]] bool parseOptions(const int argc, char* argv[], Options& options)
     {
         constexpr std::string_view dataPrefix = "--data=";
         constexpr std::string_view repetitionsPrefix = "--repetitions=";
