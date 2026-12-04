@@ -19,7 +19,7 @@ namespace vectorization {
   v_f64_4x4 operator*(const v_f64_4x4::SOAVectorType &scale, const v_f64_4x4 &v) noexcept;
   v_f64_4x4 operator/(const v_f64_4x4 &v, const v_f64_4x4::SOAVectorType &divisor) noexcept;
 
-  // Each lane's vector as a row vector (x, y, z, w) times the matrix: the matrix' rows weighed by the lane's
+  // Each lane's vector as a row vector (x, y, z, w) times the matrix: the matrix's rows weighted by the lane's
   // components
   v_f64_4x4 operator*(const v_f64_4x4 &v, const m_f64_4x4 &matrix) noexcept;
 

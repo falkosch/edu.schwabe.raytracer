@@ -121,7 +121,7 @@ namespace vectorization {
 #ifdef ARCH_X64
     return x(_mm_cvtsi64_ss(Zero<PackedFloat4_128>(), v));
 #else
-    // let the compiler decide because "_mm_cvtsi64_ss" is not available on 32 bit x86
+    // let the compiler decide because "_mm_cvtsi64_ss" is not available on 32-bit x86
     return static_cast<Float_32>(v);
 #endif
   }
@@ -131,7 +131,7 @@ namespace vectorization {
 #ifdef ARCH_X64
     return x(_mm_cvtsi64_sd(Zero<PackedFloat2_128>(), v));
 #else
-    // let the compiler decide because "_mm_cvtsi64_sd" is not available on 32 bit x86
+    // let the compiler decide because "_mm_cvtsi64_sd" is not available on 32-bit x86
     return static_cast<Float_64>(v);
 #endif
   }
@@ -176,7 +176,7 @@ namespace vectorization {
 #ifdef ARCH_X64
     return _mm_cvtss_si64(_mm_set_ss(v));
 #else
-    // let the compiler decide because "_mm_cvtss_si64" is not available on 32 bit x86
+    // let the compiler decide because "_mm_cvtss_si64" is not available on 32-bit x86
     return static_cast<Int_64>(v);
 #endif
   }
@@ -206,7 +206,7 @@ namespace vectorization {
 #ifdef ARCH_X64
     return _mm_cvtsd_si64(_mm_set_sd(v));
 #else
-    // let the compiler decide because "_mm_cvtsd_si64" is not available on 32 bit x86
+    // let the compiler decide because "_mm_cvtsd_si64" is not available on 32-bit x86
     return static_cast<Int_64>(v);
 #endif
   }

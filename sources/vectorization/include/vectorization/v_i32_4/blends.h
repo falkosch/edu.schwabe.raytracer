@@ -11,11 +11,11 @@ namespace vectorization {
   }
 
   template <>
-  // pass through blend
+  // pass-through blend
   v_i32_4 blend<false, false, false, false>(const v_i32_4 &a, const v_i32_4 &) noexcept;
 
   template <>
-  // pass through blend other
+  // pass-through blend other
   v_i32_4 blend<true, true, true, true>(const v_i32_4 &, const v_i32_4 &b) noexcept;
 
   v_i32_4 blendMasked(const v_i32_4 &a, const v_i32_4 &b, const v_i32_4 &mask) noexcept;

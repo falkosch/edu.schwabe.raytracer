@@ -74,7 +74,7 @@ namespace vectorization {
     q = multiplyAdd(q, tt, v_f64_4(4.853903996359136964868e2));
     q = multiplyAdd(q, tt, v_f64_4(1.945506571482613964425e2));
     auto angle = multiplyAdd(tt * (p / q), t, t) + select(beyondEighth, v_f64_4(0.78539816339744831), zero);
-    // back from the first octant: mirrored at 45 degrees, at the y axis and at the x axis
+    // back from the first octant: mirrored at 45 degrees, at the y-axis and at the x-axis
     angle = select(absY > absX, v_f64_4(1.5707963267948966) - angle, angle);
     angle = select(x < zero, v_f64_4(3.1415926535897932) - angle, angle);
     return select(y < zero, -angle, angle);

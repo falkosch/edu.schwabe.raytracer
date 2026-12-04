@@ -11,10 +11,10 @@ namespace vectorization {
   }
 
   template <>
-  // pass through blend a
+  // pass-through blend a
   PackedFloat4_256 blend<false, false, false, false>(const PackedFloat4_256 &a, const PackedFloat4_256 &b) noexcept;
 
   template <>
-  // pass through blend b
+  // pass-through blend b
   PackedFloat4_256 blend<true, true, true, true>(const PackedFloat4_256 &a, const PackedFloat4_256 &b) noexcept;
 }

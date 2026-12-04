@@ -140,10 +140,6 @@ namespace vectorization {
     );
   }
 
-  // Optimized version of glm:unproject: Doesn't take the projection and
-  // view matrix separately but requires precomputed inverse of the
-  // view-projection-matrix. Also assumes that in viewport.z is "one over
-  // viewport-width" and in viewport.w is "one over viewport-height" stored.
   // The four-component functions set or ignore w, so the fourth lane of the three-component vectors doesn't count
 
   m_f64_4x4 translate(const m_f64_4x4 &matrix, const v_f64_3 &translation) noexcept {
@@ -159,6 +155,9 @@ namespace vectorization {
     return rotate(matrix, angleInDegree, m_f64_4x4::RowVectorType(rotationAxis.components));
   }
 
+  // Optimized version of glm::unproject: doesn't take the projection and the view matrix separately but requires the
+  // precomputed inverse of the view-projection matrix. Also assumes that viewport.z holds "one over viewport width" and
+  // viewport.w "one over viewport height".
   m_f64_4x4::RowVectorType unproject(
       const m_f64_4x4::RowVectorType &screenPosition, const m_f64_4x4 &inverseViewProjectionMatrix,
       const m_f64_4x4::RowVectorType &viewport
@@ -193,7 +192,7 @@ namespace vectorization {
       const m_f64_4x4::ValueType near, const m_f64_4x4::ValueType far
   ) noexcept {
     // Code adapted from glm::perspectiveFov.
-    // see: http://schabby.de/projection-matrix/
+    // See http://schabby.de/projection-matrix/
     typedef m_f64_4x4::ValueType T;
     typedef m_f64_4x4::RowVectorType RV;
 

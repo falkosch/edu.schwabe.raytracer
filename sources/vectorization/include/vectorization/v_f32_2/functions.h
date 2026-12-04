@@ -59,7 +59,7 @@ namespace vectorization {
   // indicates a value less than "0.0".
   v_f32_2::BoolType isNegative(const v_f32_2 &v) noexcept;
   v_f32_2::VectorBoolType isNaN(const v_f32_2 &v) noexcept;
-  // Checks whether a has Nan or b has NaN values
+  // Checks whether a or b has NaN values
   v_f32_2::VectorBoolType isNaN(const v_f32_2 &a, const v_f32_2 &b) noexcept;
 
   // Alternately subtracts and adds: even-indexed components are subtracted, odd-indexed are added.

@@ -11,9 +11,9 @@ namespace vectorization {
   // matrix multiplication of two given matrices
   m_f64_4x4 operator*(const m_f64_4x4 &a, const m_f64_4x4 &b) noexcept;
 
-  // matrix times vector transformation,
+  // matrix times vector transformation
   m_f64_4x4::RowVectorType operator*(const m_f64_4x4 &matrix, const m_f64_4x4::RowVectorType &vector) noexcept;
 
-  // vector time matrix transformation,
+  // vector times matrix transformation
   m_f64_4x4::ColumnVectorType operator*(const m_f64_4x4::ColumnVectorType &vector, const m_f64_4x4 &matrix) noexcept;
 }

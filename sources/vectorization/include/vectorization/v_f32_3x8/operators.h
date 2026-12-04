@@ -19,7 +19,7 @@ namespace vectorization {
   v_f32_3x8 operator/(const v_f32_3x8 &v, const v_f32_3x8::SOAVectorType &divisor) noexcept;
 
   // Each lane's vector as a row vector (x, y, z, 0) times the matrix, without the result's fourth component: the
-  // matrix' first three rows weighed by the lane's components
+  // matrix's first three rows weighted by the lane's components
   v_f32_3x8 operator*(const v_f32_3x8 &v, const m_f32_4x4 &matrix) noexcept;
 
   v_f32_3x8 &operator+=(v_f32_3x8 &a, const v_f32_3x8 &b) noexcept;

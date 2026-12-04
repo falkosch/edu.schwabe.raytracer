@@ -3,7 +3,7 @@
 #include "vectorization/architecture.h"
 
 namespace vectorization {
-  // compile time static for loop for range [First, Last)
+  // compile-time static for loop for range [First, Last)
   template <ASizeT First, ASizeT Last>
   struct StaticFor {
     template <typename Lambda>
@@ -25,7 +25,7 @@ namespace vectorization {
     }
   };
 
-  // compile time static for loop for range [First, Last)
+  // compile-time static for loop for range [First, Last)
   template <ASizeT First, ASizeT Last, typename Lambda>
   constexpr void staticFor(const Lambda &iteratee) noexcept {
     StaticFor<First, Last>::apply(iteratee);

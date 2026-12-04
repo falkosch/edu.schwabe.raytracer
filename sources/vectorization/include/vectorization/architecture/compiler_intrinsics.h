@@ -1,5 +1,5 @@
 /*
- * Includes the required header for the intrinsics defines some useful macros not always readily available for all
+ * Includes the required header for the intrinsics and defines some useful macros not always readily available for all
  * compilers.
  */
 
@@ -64,18 +64,18 @@ namespace vectorization {
   PackedInts_128 _mm_load_si128(const UInt_32 *values) noexcept;
 
   /**
-   * @brief converts unsigned ints to floats. _mm_cvtepu32_ps() is first supported in AVX512, so that this function is
+   * @brief converts unsigned ints to floats. _mm_cvtepu32_ps() is first supported in AVX-512, so that this function is
    * an alternative SSE2-based impl.
    * @param values unsigned ints to convert
-   * @return float representation of v
+   * @return float representation of values
    */
   PackedFloat4_128 _mm_cvtepu32_ps(const PackedInts_128 &values) noexcept;
 
   /**
    * @brief converts 8 unsigned ints to floats, each lane as _mm_cvtepu32_ps() converts it (AVX2 in 256 bits, AVX by
-   * halves); _mm256_cvtepu32_ps() is first supported in AVX512.
+   * halves); _mm256_cvtepu32_ps() is first supported in AVX-512.
    * @param values unsigned ints to convert
-   * @return float representation of v
+   * @return float representation of values
    */
   PackedFloat8_256 _mm256_cvtepu32_ps(const PackedInts_256 &values) noexcept;
 

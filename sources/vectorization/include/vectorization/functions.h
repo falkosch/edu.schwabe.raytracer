@@ -1,5 +1,5 @@
 /*
- * Introduces a centric helper class for general math functions.
+ * Includes the headers of the general math functions.
  *
  * @file vectorization/functions.h
  */

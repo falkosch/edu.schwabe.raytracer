@@ -130,7 +130,7 @@ namespace vectorization {
     polynomial = multiplyAdd(polynomial, tt, v_f32_4(1.99777106478e-1f));
     polynomial = multiplyAdd(polynomial, tt, v_f32_4(-3.33329491539e-1f));
     auto angle = multiplyAdd(polynomial * tt, t, t) + select(beyondEighth, v_f32_4(0.7853981633974483f), zero);
-    // back from the first octant: mirrored at 45 degrees, at the y axis and at the x axis
+    // back from the first octant: mirrored at 45 degrees, at the y-axis and at the x-axis
     angle = select(absY > absX, v_f32_4(1.5707963267948966f) - angle, angle);
     angle = select(x < zero, v_f32_4(3.1415926535897932f) - angle, angle);
     return select(y < zero, -angle, angle);

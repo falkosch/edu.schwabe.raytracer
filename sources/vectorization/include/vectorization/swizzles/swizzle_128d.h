@@ -17,7 +17,7 @@ namespace vectorization {
   }
 
   template <>
-  // pass through swizzle
+  // pass-through swizzle
   PackedFloat2_128 swizzle<VectorIndices::X, VectorIndices::Y>(const PackedFloat2_128 &values) noexcept;
 
   template <>

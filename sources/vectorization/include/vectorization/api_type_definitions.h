@@ -112,7 +112,7 @@ namespace vectorization
     using Float4x4_64 = v_f64_4x4;
     using Float4x8_64 = v_f64_4x8;
 
-    // Architecture dependent size vector type
+    // Architecture-dependent size vector type
 
 #ifdef ARCH_X64
     using Size2 = UInt2_64;

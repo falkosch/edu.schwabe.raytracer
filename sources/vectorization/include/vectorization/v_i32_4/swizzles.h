@@ -15,7 +15,7 @@ namespace vectorization {
   }
 
   template <>
-  // pass through swizzle
+  // pass-through swizzle
   v_i32_4 swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::Z, VectorIndices::W>(const v_i32_4 &v) noexcept;
 
   template <>

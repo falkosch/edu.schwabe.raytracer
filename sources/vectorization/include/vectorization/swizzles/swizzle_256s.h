@@ -96,7 +96,7 @@ namespace vectorization {
     // merge Hi X1toX4 and X5toX8 together for Xi >= VectorIndices::X5
     const auto swizzledHi = _mm256_permute2f128_ps(swizzledX1toX4, swizzledX5toX8, 0b00110001);
 
-    // blend both full 256 bit according to the original indices
+    // blend all 256 bits according to the original indices
     return blend<
         X1 >= VectorIndices::X5, X2 >= VectorIndices::X5, X3 >= VectorIndices::X5, X4 >= VectorIndices::X5,
         X5 >= VectorIndices::X5, X6 >= VectorIndices::X5, X7 >= VectorIndices::X5, X8 >= VectorIndices::X5>(
@@ -105,7 +105,7 @@ namespace vectorization {
   }
 
   template <>
-  // pass through swizzle
+  // pass-through swizzle
   PackedFloat8_256 swizzle<
       VectorIndices::X1, VectorIndices::X2, VectorIndices::X3, VectorIndices::X4, VectorIndices::X5, VectorIndices::X6,
       VectorIndices::X7, VectorIndices::X8>(const PackedFloat8_256 &values) noexcept;

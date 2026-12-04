@@ -11,23 +11,23 @@ namespace vectorization {
     static_assert(Z < VectorSizes::W, "Index Z is out of range");
     static_assert(W < VectorSizes::W, "Index W is out of range");
 
-    // cross-swap the 128bit lanes first
+    // cross-swap the 128-bit lanes first
     const auto swappedV = _mm256_permute2f128_pd(values, values, 0b0001);
 
     // permute components on both v and swappedV into the expected slots
-    // as if we would permute only in PackedFloat2_128
+    // as if we permuted only in PackedFloat2_128
     constexpr auto permuteMask = (X & 1) | ((Y & 1) << 1) | ((Z & 1) << 2) | ((W & 1) << 3);
     const auto swizzledV = _mm256_permute_pd(values, permuteMask);
     const auto swizzledSwappedV = _mm256_permute_pd(swappedV, permuteMask);
 
-    // blend both full 256 bit according to the original indices.
+    // blend all 256 bits according to the original indices.
     constexpr auto blendMask = ASizeT{X >= VectorIndices::Z} | (ASizeT{Y >= VectorIndices::Z} << 1)
                                | (ASizeT{Z < VectorIndices::Z} << 2) | (ASizeT{W < VectorIndices::Z} << 3);
     return _mm256_blend_pd(swizzledV, swizzledSwappedV, blendMask);
   }
 
   template <>
-  // pass through swizzle
+  // pass-through swizzle
   PackedFloat4_256
   swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::Z, VectorIndices::W>(const PackedFloat4_256 &values
   ) noexcept;
