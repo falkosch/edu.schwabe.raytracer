@@ -89,3 +89,55 @@ in `sources/raytracerui`; `u`-suffixed integers 53 times in `sources/raytracing`
 - `sources/raytracerui/src/tests/` -- the scenes built in code (`Float{...f}` in bulk)
 - `tests/include/mixed_precision_assert.h` -- the tests' workaround for float literals
 - `.backlog/DONE/vectorization-three-component-and-soa-types.md` -- the high-precision build
+
+### Resolution
+
+- **The sources and tests** of every library but `vectorization` (which needed nothing) have no literal, `Float{0.4f}`
+  or `float` left that meets an alias. What is left are ImGui's and OpenGL's floats, the random distributions of the
+  tests and benchmarks, and the PFM files' data. The suffixed integers in the sources all meet fixed-width types.
+- **How values are written:**
+    - A value with a constant function uses it (`One<Float>()`, `OneHalf<Float>()`, `Half<Float8>()`), named constants
+      too, which are then `const`, not `constexpr`.
+    - Other values are the decimal cast to the alias. Variables initialized with a cast or a constant function are
+      `auto` (clang-tidy's `modernize-use-auto` finds nothing).
+    - Tables go through `floatArray({...})` (`raytracing/common/float_array.h`), colour matrices through
+      `colorMatrix({...})` (`raytracing/shading/color/color_matrix.h`).
+    - `RGBS` has the constant functions `Zero`, `One` and `Half` in place of `RGBS::black()` and `RGBS::white()`.
+- **The bounds of the explorer's proportions** are `Float`s: it clamped the model's values to ImGui's floats.
+- **`tests/include/mixed_precision_assert.h`** wasn't needed anymore and is removed.
+- **Initialization order:** `Goursat::MinHollowness` is no longer `constexpr`, and `scene_json.cpp`'s copy of it was
+  still 0 in the clang-cl release build (two failing tests). It now reads the bounds where it uses them. No other
+  static is initialized from another file's run-time constant (checked by the object files' dynamic initializers).
+- **The rule** in the root `CLAUDE.md` says all this.
+
+Verified 2026-12-04:
+
+- **Builds and tests:** all four presets build and pass their tests (`vectorization` 3769, `primitives` 69, `raytracing`
+  899, `scenemodel` 132, `raytracerui` 33). clang-cl in high precision with `-Wdouble-promotion` has no promotion
+  warning left (14019 before) but five in `vectorization` and its tests, intended conversions between fixed-precision
+  types. Its four other, older warnings are fixed too: an unused function in `SceneExplorer.cpp`, an unused variable in
+  `SceneShader.cpp`, and the member order in `SpotLightPatch.cpp`'s two constructors, one of which left `form`
+  uninitialized.
+- **`.clang-tidy`:** without `AnalyzeTemporaryDtors`, a key current versions reject.
+- **Single precision:** the three check renders and their counters are byte-identical to before.
+- **High precision:** the renders changed a little, in two of the three scenes towards single precision. Mean absolute
+  differences (of 255):
+
+  | Scene         | Before to after | Single to before | Single to after |
+  |---------------|----------------:|-----------------:|----------------:|
+  | `cornell-box` |          0.0180 |           0.0374 |          0.0356 |
+  | `lighting`    |          0.0002 |           0.0023 |          0.0024 |
+  | `showcase`    |          0.0325 |           0.1152 |          0.1103 |
+
+- **Render times** (least of 3 runs, before and after): single precision 1.054 and 1.051 s (`cornell-box`), 0.373 and
+  0.398 s (`lighting`), 0.745 and 0.742 s (`showcase`); high precision 1.660 and 1.645 s, 0.611 and 0.549 s, 1.102 and
+  1.084 s. The differences are within the runs' spread.
+
+## Commits
+
+- `ecbcdd8` refactor: the raytracer's literals without a fixed precision
+- `f610051` refactor: the scene model's literals without a fixed precision
+- `818144d` refactor: the UI's literals without a fixed precision
+- `88b0b80` refactor: the benchmarks' literals without a fixed precision
+- `0bc574f` test: primitives' literals without a fixed precision
+- `3fdce6a` docs: the rule on literals without a fixed precision
