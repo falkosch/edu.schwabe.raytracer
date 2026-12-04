@@ -387,7 +387,15 @@ headers (e.g. `save_png.cpp`) must be excluded via `SKIP_PRECOMPILE_HEADERS` to 
   fallback must be reasonable and founded in evidence.
 - Code with the API-tier aliases MUST NOT assume a fixed type for its literals: `VECTORIZATION_HIGH_PRECISION` makes
   `Float` a double, and `0.02f` is then less than 0.02. No `f` (or `u`) suffixes, no `Float{0.4f}`, no `float`
-  where a value meets the aliases: write the constant functions (`Zero<Float>()`, `One<Float>()`, `Half<Float>()`,
-  `Two<Float>()`, `Pi<Float>()`, ...), or the decimal as a double cast to the alias, `static_cast<Float>(0.02)`
-  (also in `constexpr` contexts). Fixed-precision code (`Float_32`, `v_f32_4`, ...) and the std, Windows, OpenGL and
-  ImGui types keep their own literals.
+  where a value meets the aliases: write the constant functions wherever there is one for the value (`Zero<Float>()`,
+  `One<Float>()`, `OneHalf<Float>()`, `NegativeOne<Float>()`, `Pi<Float>()`, ...), never `static_cast<Float>(1)`: a
+  named constant of such a value is `const`, not `constexpr`, and is set before `main`: don't initialize another
+  file's static from it (it may still be 0, seen with clang-cl). The vectors and `RGBS` have them too
+  (`Half<Float4>()`, `OneY<Float3>()`, `One<RGBS>()`, not `RGBS(1, 1, 1)`). Other values are the decimal as a double
+  cast to the alias, `static_cast<Float>(0.02)` (also in `constexpr` contexts), whole numbers without a fraction,
+  `static_cast<Float>(3)`. A variable initialized with such a cast or constant function is `auto`:
+  `constexpr auto Threshold = static_cast<Float>(0.02);` (clang-tidy's `modernize-use-auto`). Tables and lists of
+  constants: whole numbers as they are (`{0, 1, 2, 3}`), decimals through `floatArray({0.25, 0.4})`
+  (`raytracing/common/float_array.h`), a colour space's 3 x 3 coefficients through `colorMatrix({...})`. The same goes
+  for the tests, their expected values and tolerances. Fixed-precision code (`Float_32`, `v_f32_4`, ...) and the std,
+  Windows, OpenGL and ImGui types keep their own literals.

@@ -173,8 +173,8 @@ counterpart's API, so that code written against the aliases compiles in both pre
   aliases writes its literals without a fixed type, `static_cast<Float>(0.02)` or a constant function (root
   `CLAUDE.md`, Development Rules).
 - Tests that draw random values draw floats (`std::uniform_real_distribution<float>`), so that both precisions test the
-  same fixtures; `tests/include/mixed_precision_assert.h` lets `Assert::AreEqual` compare a `Float` with a float
-  literal.
+  same fixtures, and cast them to `Float`. Expected values and tolerances are `Float`s too: `Assert::AreEqual` compares
+  values of one type only.
 
 ## Development guidelines
 
