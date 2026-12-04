@@ -14,7 +14,7 @@ namespace scenemodel
     struct Color
     {
         ColorSpace space{ColorSpace::LinearSRGB};
-        Float3 values{1.f, 1.f, 1.f};
+        Float3 values{One<Float3>()};
 
         // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
         bool operator==(const Color& other) const;

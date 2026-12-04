@@ -16,13 +16,13 @@ namespace scenemodel
         BackgroundKind kind{BackgroundKind::Color};
 
         // Color: the radiance it shows, as picked (not normalized)
-        Color color{Color::grey(0.f)};
+        Color color{Color::grey(Zero<Float>())};
 
         // Environment: the image in data/textures (without .ppm), its projection and, for AllSkyFisheye, the radius of
         // its horizon in the image (half its width covers 0.5)
         std::string texture;
         raytracer::EnvironmentProjection projection{raytracer::EnvironmentProjection::FisheyeDome};
-        Float horizonRadius{0.5f};
+        Float horizonRadius{Half<Float>()};
 
         bool operator==(const BackgroundModel&) const = default;
     };

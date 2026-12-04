@@ -18,53 +18,74 @@ namespace scenemodel::test
         TEST_METHOD(typesSetTheirChannels)
         {
             MaterialModel material;
-            material.color = Color::grey(0.5f);
-            material.specular = 0.04f;
-            material.roughness = 0.3f;
+            material.color = Color::grey(Half<Float>());
+            material.specular = static_cast<Float>(0.04);
+            material.roughness = static_cast<Float>(0.3);
 
             material.type = MaterialType::Matte;
-            Assert::AreEqual(0.5f, value(material.effectiveChannel(MaterialChannel::Diffusion)), L"matte diffusion",
-                             LINE_INFO());
-            Assert::AreEqual(0.f, value(material.effectiveChannel(MaterialChannel::Reflectance)), L"matte lobe off",
-                             LINE_INFO());
-            Assert::AreEqual(1.f, value(material.effectiveChannel(MaterialChannel::Roughness)), L"matte roughness",
-                             LINE_INFO());
+            Assert::AreEqual(
+                Half<Float>(), value(material.effectiveChannel(MaterialChannel::Diffusion)), L"matte diffusion",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Reflectance)), L"matte lobe off",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                One<Float>(), value(material.effectiveChannel(MaterialChannel::Roughness)), L"matte roughness",
+                LINE_INFO()
+            );
 
             material.type = MaterialType::Plastic;
-            Assert::AreEqual(0.04f, value(material.effectiveChannel(MaterialChannel::Specular)), L"plastic F0",
-                             LINE_INFO());
-            Assert::AreEqual(0.3f, value(material.effectiveChannel(MaterialChannel::Roughness)), L"plastic roughness",
-                             LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.04), value(material.effectiveChannel(MaterialChannel::Specular)), L"plastic F0",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.3), value(material.effectiveChannel(MaterialChannel::Roughness)),
+                L"plastic roughness", LINE_INFO()
+            );
 
             material.type = MaterialType::Metal;
-            Assert::AreEqual(0.f, value(material.effectiveChannel(MaterialChannel::Diffusion)), L"no diffusion",
-                             LINE_INFO());
-            Assert::AreEqual(0.5f, value(material.effectiveChannel(MaterialChannel::Specular)), L"metal F0", LINE_INFO());
+            Assert::AreEqual(
+                Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Diffusion)), L"no diffusion",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                Half<Float>(), value(material.effectiveChannel(MaterialChannel::Specular)), L"metal F0", LINE_INFO()
+            );
 
             material.type = MaterialType::Dielectric;
-            material.ior = 1.5f;
-            material.absorption = Float3(1.f, 2.f, 3.f);
-            Assert::AreEqual(0.04f, value(material.effectiveChannel(MaterialChannel::Specular)), 1e-6f,
-                             L"F0 of glass", LINE_INFO());
-            Assert::AreEqual(3.f, material.effectiveChannel(MaterialChannel::Transmittance).color.values[2],
-                             L"absorption lengths", LINE_INFO());
+            material.ior = OneHalf<Float>();
+            material.absorption = Float3(One<Float>(), Two<Float>(), static_cast<Float>(3));
+            Assert::AreEqual(
+                static_cast<Float>(0.04), value(material.effectiveChannel(MaterialChannel::Specular)),
+                static_cast<Float>(1e-6), L"F0 of glass", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(3), material.effectiveChannel(MaterialChannel::Transmittance).color.values[2],
+                L"absorption lengths", LINE_INFO()
+            );
 
             material.type = MaterialType::Emissive;
-            Assert::AreEqual(0.5f, value(material.effectiveChannel(MaterialChannel::Emittance)), L"emittance",
+            Assert::AreEqual(Half<Float>(), value(material.effectiveChannel(MaterialChannel::Emittance)), L"emittance",
                              LINE_INFO());
-            Assert::AreEqual(0.f, value(material.effectiveChannel(MaterialChannel::Diffusion)), L"no diffusion",
-                             LINE_INFO());
+            Assert::AreEqual(
+                Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Diffusion)), L"no diffusion",
+                LINE_INFO()
+            );
         }
 
         static MaterialModel given()
         {
             MaterialModel material;
             material.type = MaterialType::Dielectric;
-            material.color = Color::linearSRGB(0.2f, 0.4f, 0.6f);
-            material.specular = 0.05f;
-            material.roughness = 0.3f;
-            material.ior = 1.5f;
-            material.absorption = Float3(1.f, 2.f, 3.f);
+            material.color =
+                Color::linearSRGB(static_cast<Float>(0.2), static_cast<Float>(0.4), static_cast<Float>(0.6));
+            material.specular = static_cast<Float>(0.05);
+            material.roughness = static_cast<Float>(0.3);
+            material.ior = OneHalf<Float>();
+            material.absorption = Float3(One<Float>(), Two<Float>(), static_cast<Float>(3));
             material.channelOverride(MaterialChannel::Roughness) = ChannelModel::image("checker");
             return material;
         }
@@ -92,9 +113,9 @@ namespace scenemodel::test
         {
             {
                 auto changed = given();
-                changed.color = Color::grey(0.5f);
-                Assert::IsFalse(changed == given(), L"changed.color = Color::grey(0.5f);", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.color = Color::grey(0.5f);", LINE_INFO());
+                changed.color = Color::grey(Half<Float>());
+                Assert::IsFalse(changed == given(), L"changed.color = Color::grey(Half<Float>());", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.color = Color::grey(Half<Float>());", LINE_INFO());
             }
         }
 
@@ -102,9 +123,9 @@ namespace scenemodel::test
         {
             {
                 auto changed = given();
-                changed.specular += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.specular += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.specular += 1.f;", LINE_INFO());
+                changed.specular += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.specular += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.specular += One<Float>();", LINE_INFO());
             }
         }
 
@@ -112,9 +133,9 @@ namespace scenemodel::test
         {
             {
                 auto changed = given();
-                changed.roughness += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.roughness += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.roughness += 1.f;", LINE_INFO());
+                changed.roughness += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.roughness += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.roughness += One<Float>();", LINE_INFO());
             }
         }
 
@@ -122,9 +143,9 @@ namespace scenemodel::test
         {
             {
                 auto changed = given();
-                changed.ior += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.ior += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.ior += 1.f;", LINE_INFO());
+                changed.ior += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.ior += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.ior += One<Float>();", LINE_INFO());
             }
         }
 
@@ -132,21 +153,21 @@ namespace scenemodel::test
         {
             {
                 auto changed = given();
-                changed.absorption[0] += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.absorption[0] += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.absorption[0] += 1.f;", LINE_INFO());
+                changed.absorption[0] += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.absorption[0] += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.absorption[0] += One<Float>();", LINE_INFO());
             }
             {
                 auto changed = given();
-                changed.absorption[1] += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.absorption[1] += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.absorption[1] += 1.f;", LINE_INFO());
+                changed.absorption[1] += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.absorption[1] += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.absorption[1] += One<Float>();", LINE_INFO());
             }
             {
                 auto changed = given();
-                changed.absorption[2] += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.absorption[2] += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.absorption[2] += 1.f;", LINE_INFO());
+                changed.absorption[2] += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.absorption[2] += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.absorption[2] += One<Float>();", LINE_INFO());
             }
         }
 

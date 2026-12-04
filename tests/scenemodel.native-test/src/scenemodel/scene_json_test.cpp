@@ -36,97 +36,108 @@ namespace scenemodel::test
             SceneModel scene;
             scene.name = "rich \"scene\"";
             scene.description = "every kind of thing";
-            scene.camera = {Float3(1.f, 1.5f, 4.f), Float3(0.f, 0.5f, 0.f), 35.f};
+            scene.camera = {
+                Float3(One<Float>(), OneHalf<Float>(), static_cast<Float>(4)),
+                Float3(Zero<Float>(), Half<Float>(), Zero<Float>()), static_cast<Float>(35)
+            };
             scene.background.kind = BackgroundKind::Environment;
             scene.background.texture = "sky";
             scene.background.projection = raytracer::EnvironmentProjection::AllSkyFisheye;
-            scene.background.horizonRadius = 0.43f;
-            scene.ambient = {Color::blackbody(4000.f), 0.05f};
+            scene.background.horizonRadius = static_cast<Float>(0.43);
+            scene.ambient = {Color::blackbody(static_cast<Float>(4000)), static_cast<Float>(0.05)};
 
             LightModel box;
             box.name = "softbox";
             box.description = "a note";
             box.type = LightType::Box;
-            box.position = Float3(1.8f, 2.2f, 2.f);
-            box.size = Float3(2.4f, 0.04f, 1.6f);
-            box.rotation = Float3(49.2f, 33.7f, 0.f);
+            box.position = Float3(static_cast<Float>(1.8), static_cast<Float>(2.2), Two<Float>());
+            box.size = Float3(static_cast<Float>(2.4), static_cast<Float>(0.04), static_cast<Float>(1.6));
+            box.rotation = Float3(static_cast<Float>(49.2), static_cast<Float>(33.7), Zero<Float>());
             box.emittingFaces = LightModel::faceBit(1, false) | LightModel::faceBit(0, true);
-            box.color = {ColorSpace::SRGB, Float3(1.f, Float{128.f} / Float{255.f}, 0.f)};
+            box.color = {
+                ColorSpace::SRGB, Float3(One<Float>(), static_cast<Float>(128.0 / 255.0), Zero<Float>())
+            };
             box.brightness = static_cast<Float>(0.6528131);
             scene.lights.push_back(box);
             LightModel sun;
             sun.type = LightType::Directional;
-            sun.direction = Float3(-2.5f, 3.f, 3.f);
-            sun.angularRadius = 0.27f;
+            sun.direction = Float3(static_cast<Float>(-2.5), static_cast<Float>(3), static_cast<Float>(3));
+            sun.angularRadius = static_cast<Float>(0.27);
             sun.color = Color::illuminant(ColorSpace::D65);
-            sun.brightness = 0.45f;
-            sun.anchor = Float3(1.f, 2.f, -0.5f);
+            sun.brightness = static_cast<Float>(0.45);
+            sun.anchor = Float3(One<Float>(), Two<Float>(), -Half<Float>());
             scene.lights.push_back(sun);
             LightModel sphere;
             sphere.name = "sphere";
             sphere.type = LightType::Sphere;
-            sphere.radius = 0.12f;
-            sphere.color = {ColorSpace::XyY, Float3(0.4f, 0.4f, 1.f)};
+            sphere.radius = static_cast<Float>(0.12);
+            sphere.color = {ColorSpace::XyY, Float3(static_cast<Float>(0.4), static_cast<Float>(0.4), One<Float>())};
             scene.lights.push_back(sphere);
             LightModel point;
             point.name = "point";
-            point.color = {ColorSpace::HSV, Float3(30.f, 0.5f, 1.f)};
+            point.color = {ColorSpace::HSV, Float3(static_cast<Float>(30), Half<Float>(), One<Float>())};
             scene.lights.push_back(point);
             LightModel spot;
             spot.name = "spot";
             spot.type = LightType::Spot;
-            spot.position = Float3(0.5f, 2.5f, 1.f);
-            spot.target = Float3(0.f, 0.f, -0.5f);
-            spot.roll = 15.f;
+            spot.position = Float3(Half<Float>(), static_cast<Float>(2.5), One<Float>());
+            spot.target = Float3(Zero<Float>(), Zero<Float>(), -Half<Float>());
+            spot.roll = static_cast<Float>(15);
             // a rectangle's radius and a disc's size aren't written: they read back as SpotModel's defaults
-            spot.spot.emitter = {SpotOutlineShape::Rectangle, static_cast<Float>(0.02), Float2(0.1f, 0.05f)};
-            spot.spot.shutter = {SpotOutlineShape::Disc, 0.08f, Float2(static_cast<Float>(0.2))};
-            spot.spot.length = 0.3f;
+            spot.spot.emitter = {
+                SpotOutlineShape::Rectangle, static_cast<Float>(0.02),
+                Float2(static_cast<Float>(0.1), static_cast<Float>(0.05))
+            };
+            spot.spot.shutter = {SpotOutlineShape::Disc, static_cast<Float>(0.08), Float2(static_cast<Float>(0.2))};
+            spot.spot.length = static_cast<Float>(0.3);
             spot.spot.filter = SpotFilter::Honeycomb;
-            spot.spot.cutoffAngle = 25.f;
+            spot.spot.cutoffAngle = static_cast<Float>(25);
             spot.spot.housing = true;
-            spot.spot.barnDoors = SpotBarnDoorsModel{Float2(0.3f, 0.15f), 0.12f};
-            spot.spot.tilt = Float2(12.5f, -7.f);
+            spot.spot.barnDoors =
+                SpotBarnDoorsModel{Float2(static_cast<Float>(0.3), static_cast<Float>(0.15)), static_cast<Float>(0.12)};
+            spot.spot.tilt = Float2(static_cast<Float>(12.5), static_cast<Float>(-7));
             scene.lights.push_back(spot);
             LightModel profile = spot;
             profile.name = "profile";
-            profile.spot.focus = 4.5f;
+            profile.spot.focus = static_cast<Float>(4.5);
             profile.spot.tilt = {};
             profile.spot.barnDoors.reset();
-            profile.spot.gel = Color::linearSRGB(0.9f, 0.3f, 0.1f);
-            profile.spot.gobo = SpotGoboModel{"window", GoboPlane::Shutter, 12.f};
-            profile.spot.reflector = Color::linearSRGB(0.9f, 0.9f, 0.85f);
+            profile.spot.gel =
+                Color::linearSRGB(static_cast<Float>(0.9), static_cast<Float>(0.3), static_cast<Float>(0.1));
+            profile.spot.gobo = SpotGoboModel{"window", GoboPlane::Shutter, static_cast<Float>(12)};
+            profile.spot.reflector =
+                Color::linearSRGB(static_cast<Float>(0.9), static_cast<Float>(0.9), static_cast<Float>(0.85));
             LightModel disc;
             disc.name = "disc";
             disc.type = LightType::Disc;
-            disc.position = Float3(0.f, 1.5f, 0.f);
-            disc.rotation = Float3(180.f, 0.f, 0.f);
-            disc.radius = 0.3f;
+            disc.position = Float3(Zero<Float>(), OneHalf<Float>(), Zero<Float>());
+            disc.rotation = Float3(static_cast<Float>(180), Zero<Float>(), Zero<Float>());
+            disc.radius = static_cast<Float>(0.3);
             disc.twoSided = true;
             scene.lights.push_back(disc);
             LightModel tube;
             tube.name = "tube";
             tube.type = LightType::Tube;
-            tube.position = Float3(0.5f, 1.f, -0.2f);
-            tube.rotation = Float3(0.f, 0.f, 90.f);
-            tube.radius = 0.02f;
-            tube.length = 1.2f;
+            tube.position = Float3(Half<Float>(), One<Float>(), static_cast<Float>(-0.2));
+            tube.rotation = Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(90));
+            tube.radius = static_cast<Float>(0.02);
+            tube.length = static_cast<Float>(1.2);
             scene.lights.push_back(tube);
             LightModel ring;
             ring.name = "ring";
             ring.type = LightType::Form;
-            ring.position = Float3(0.5f, 1.f, -0.2f);
-            ring.rotation = Float3(90.f, 0.f, 15.f);
+            ring.position = Float3(Half<Float>(), One<Float>(), static_cast<Float>(-0.2));
+            ring.rotation = Float3(static_cast<Float>(90), Zero<Float>(), static_cast<Float>(15));
             ring.form = FormModel::of(FormKind::CappedTorus);
-            ring.form.angle = 300.f;
-            ring.scale = Float3(0.5f, 0.5f, 0.25f);
+            ring.form.angle = static_cast<Float>(300);
+            ring.scale = Float3(Half<Float>(), Half<Float>(), static_cast<Float>(0.25));
             scene.lights.push_back(ring);
             LightModel photometric;
             photometric.name = "photometric";
             photometric.type = LightType::Photometric;
-            photometric.position = Float3(0.f, 2.f, 1.f);
-            photometric.target = Float3(0.f, 0.f, -1.f);
-            photometric.roll = 30.f;
+            photometric.position = Float3(Zero<Float>(), Two<Float>(), One<Float>());
+            photometric.target = Float3(Zero<Float>(), Zero<Float>(), NegativeOne<Float>());
+            photometric.roll = static_cast<Float>(30);
             photometric.profile = "batwing";
             scene.lights.push_back(photometric);
             scene.lights.push_back(profile);
@@ -137,24 +148,31 @@ namespace scenemodel::test
 
             ObjectModel teapot;
             teapot.name = "teapot";
-            teapot.form = {FormKind::Mesh, raytracer::BoxTextureMapping::PerFace, "teapot", 0.6f};
+            teapot.form = {FormKind::Mesh, raytracer::BoxTextureMapping::PerFace, "teapot", static_cast<Float>(0.6)};
             teapot.placement = {
-                Float3(1.f, 1.f, 1.f), Float3(0.f, -30.f, 0.f), Float3(0.96f, -0.28f, -1.2f), Anchor::Bottom
+                One<Float3>(), Float3(Zero<Float>(), static_cast<Float>(-30), Zero<Float>()),
+                Float3(static_cast<Float>(0.96), static_cast<Float>(-0.28), static_cast<Float>(-1.2)), Anchor::Bottom
             };
             teapot.material.type = MaterialType::Dielectric;
-            teapot.material.ior = 1.5f;
-            teapot.material.roughness = 0.05f;
-            teapot.material.absorption = Float3(0.9f, 0.35f, 0.1f);
+            teapot.material.ior = OneHalf<Float>();
+            teapot.material.roughness = static_cast<Float>(0.05);
+            teapot.material.absorption =
+                Float3(static_cast<Float>(0.9), static_cast<Float>(0.35), static_cast<Float>(0.1));
             scene.objects.push_back(teapot);
 
             ObjectModel box2;
             box2.name = "noisy box";
-            box2.form = {FormKind::Box, raytracer::BoxTextureMapping::Spherical, "", 0.f};
-            box2.placement.scale = Float3(0.35f, 0.6f, 0.35f);
+            box2.form = {FormKind::Box, raytracer::BoxTextureMapping::Spherical, "", Zero<Float>()};
+            box2.placement.scale = Float3(static_cast<Float>(0.35), static_cast<Float>(0.6), static_cast<Float>(0.35));
             box2.material.type = MaterialType::Plastic;
-            box2.material.color = {ColorSpace::XYZ, Float3(0.2f, 0.3f, 0.4f)};
+            box2.material.color = {
+                ColorSpace::XYZ, Float3(static_cast<Float>(0.2), static_cast<Float>(0.3), static_cast<Float>(0.4))
+            };
             box2.material.channelOverride(MaterialChannel::Diffusion) = ChannelModel::product(
-                {ChannelModel::image("marble"), ChannelModel::constant(Color::linearSRGB(0.4f, 0.6f, 1.f))}
+                {ChannelModel::image("marble"),
+                 ChannelModel::constant(
+                     Color::linearSRGB(static_cast<Float>(0.4), static_cast<Float>(0.6), One<Float>())
+                 )}
             );
             auto noise = ChannelModel::noiseOf(NoiseKind::Simplex, 8);
             noise.seed = 7;
@@ -164,13 +182,16 @@ namespace scenemodel::test
             earth.wrap = raytracer::TextureWrap::ClampV;
             box2.material.channelOverride(MaterialChannel::Specular) = earth;
             box2.material.channelOverride(MaterialChannel::Emittance) = ChannelModel::normals();
-            box2.textureTransform = {Float2(0.5f, 2.f), 30.f, Float2(0.1f, 0.2f)};
+            box2.textureTransform = {
+                Float2(Half<Float>(), Two<Float>()), static_cast<Float>(30),
+                Float2(static_cast<Float>(0.1), static_cast<Float>(0.2))
+            };
             scene.objects.push_back(box2);
 
             ObjectModel floor;
             floor.form.kind = FormKind::Plane;
             floor.material.type = MaterialType::Emissive;
-            floor.material.color = Color::grey(0.f);
+            floor.material.color = Color::grey(Zero<Float>());
             scene.objects.push_back(floor);
             return scene;
         }
@@ -190,7 +211,7 @@ namespace scenemodel::test
             })");
             Assert::AreEqual(std::string{"minimal"}, scene.name, L"name", LINE_INFO());
             Assert::AreEqual(ASizeT{1}, scene.lights.size(), L"lights", LINE_INFO());
-            Assert::AreEqual(2.f, scene.lights[0].position[2], L"position", LINE_INFO());
+            Assert::AreEqual(Two<Float>(), scene.lights[0].position[2], L"position", LINE_INFO());
             Assert::AreEqual(ASizeT{1}, scene.objects.size(), L"objects", LINE_INFO());
             Assert::IsTrue(scene.objects[0].material == MaterialModel{}, L"the default material", LINE_INFO());
         }
@@ -209,12 +230,15 @@ namespace scenemodel::test
             ]})");
             const auto& lights = scene.lights;
             Assert::IsTrue(lights[0].color.space == ColorSpace::SRGB, L"hex", LINE_INFO());
-            Assert::AreEqual(128.f / 255.f, lights[0].color.values[1], 1e-6f, L"hex value", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(128.0 / 255.0), lights[0].color.values[1], static_cast<Float>(1e-6), L"hex value",
+                LINE_INFO()
+            );
             Assert::IsTrue(lights[2].color.space == ColorSpace::LinearSRGB, L"linear", LINE_INFO());
             Assert::IsTrue(lights[3].color.space == ColorSpace::XYZ, L"xyz", LINE_INFO());
             Assert::IsTrue(lights[4].color.space == ColorSpace::XyY, L"xyY", LINE_INFO());
             Assert::IsTrue(lights[5].color.space == ColorSpace::HSV, L"hsv", LINE_INFO());
-            Assert::IsTrue(lights[6].color == Color::blackbody(3200.f), L"blackbody", LINE_INFO());
+            Assert::IsTrue(lights[6].color == Color::blackbody(static_cast<Float>(3200)), L"blackbody", LINE_INFO());
             Assert::IsTrue(lights[7].color.space == ColorSpace::IlluminantA, L"illuminant", LINE_INFO());
         }
 
@@ -256,9 +280,9 @@ namespace scenemodel::test
         TEST_METHOD(scenesWithoutCameraHaveTheStartCamera)
         {
             const auto scene = readOk(R"({"camera": {"position": [0, 1, 5]}})");
-            Assert::AreEqual(5.f, scene.camera.position[2], L"position", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(5), scene.camera.position[2], L"position", LINE_INFO());
             Assert::IsTrue(allTrue(scene.camera.lookAt == Zero<Float3>()), L"looking at the origin", LINE_INFO());
-            Assert::AreEqual(45.f, scene.camera.fieldOfView, L"field of view", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(45), scene.camera.fieldOfView, L"field of view", LINE_INFO());
             Assert::IsTrue(readOk("{}").camera == CameraModel{}, L"the start camera", LINE_INFO());
             Assert::IsTrue(writeSceneJson(SceneModel{}).find("camera") == std::string::npos, L"left out", LINE_INFO());
         }
@@ -266,7 +290,7 @@ namespace scenemodel::test
         TEST_METHOD(dielectricsDefaultToGlass)
         {
             const auto scene = readOk(R"({"objects": [{"form": "sphere", "material": {"type": "dielectric"}}]})");
-            Assert::AreEqual(1.5f, scene.objects[0].material.ior, L"ior", LINE_INFO());
+            Assert::AreEqual(OneHalf<Float>(), scene.objects[0].material.ior, L"ior", LINE_INFO());
         }
 
         TEST_METHOD(writingAndReadingKeepsTheModel)
@@ -295,7 +319,7 @@ namespace scenemodel::test
             }
             Assert::IsTrue(text.find(R"("form": "capped-torus")") != std::string::npos, L"its name alone", LINE_INFO());
             const auto cube = readOk(R"({"objects": [{"form": {"type": "round-box", "size": 1}}]})");
-            Assert::AreEqual(1.f, cube.objects[0].form.size[2], L"one size for all sides", LINE_INFO());
+            Assert::AreEqual(One<Float>(), cube.objects[0].form.size[2], L"one size for all sides", LINE_INFO());
         }
 
         TEST_METHOD(formLightsNameTheirFormAndScale)
@@ -304,9 +328,9 @@ namespace scenemodel::test
                 {"type": "form", "form": "torus", "scale": 0.5},
                 {"type": "form", "form": {"type": "capsule", "radius": 0.1}, "scale": [1, 2, 3]}]})");
             Assert::IsTrue(scene.lights[0].form == FormModel::of(FormKind::Torus), L"a torus", LINE_INFO());
-            Assert::AreEqual(0.5f, scene.lights[0].scale[2], L"one scale for all axes", LINE_INFO());
+            Assert::AreEqual(Half<Float>(), scene.lights[0].scale[2], L"one scale for all axes", LINE_INFO());
             Assert::AreEqual(static_cast<Float>(0.1), scene.lights[1].form.radius, L"its parameter", LINE_INFO());
-            Assert::AreEqual(3.f, scene.lights[1].scale[2], L"one per axis", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(3), scene.lights[1].scale[2], L"one per axis", LINE_INFO());
             const auto text = writeSceneJson(scene);
             Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
             Assert::IsTrue(text.find(R"("form": "torus")") != std::string::npos, L"its name alone", LINE_INFO());

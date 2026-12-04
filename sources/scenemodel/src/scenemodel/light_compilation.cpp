@@ -27,7 +27,7 @@ namespace scenemodel
         }
 
         // The least scale of a form light's form: one of no size has no inverse model matrix
-        constexpr Float MinFormScale = 1e-4f;
+        constexpr auto MinFormScale = static_cast<Float>(1e-4);
 
         // The rotation in the order ObjectGeometry applies it
         MFloat4x4 orientationOf(const Float3& rotation)
@@ -71,7 +71,7 @@ namespace scenemodel
         Float areaLuminance(const LightModel& light, const Float area)
         {
             return area > Zero<Float>()
-                       ? Pi<Float>() * std::max(light.brightness, Zero<Float>()) * Float{4.f} / area
+                       ? Pi<Float>() * std::max(light.brightness, Zero<Float>()) * static_cast<Float>(4) / area
                        : Zero<Float>();
         }
 
@@ -103,8 +103,8 @@ namespace scenemodel
         }
 
         // The narrowest and the widest cut-off angles of a honeycomb, in degrees
-        constexpr Float MinCutoffAngle = 0.1f;
-        constexpr Float MaxCutoffAngle = 89.9f;
+        constexpr auto MinCutoffAngle = static_cast<Float>(0.1);
+        constexpr auto MaxCutoffAngle = static_cast<Float>(89.9);
 
         // The samples of the emitter that spotAxisBrightness weighs a honeycomb's and a gobo's transmission by, and
         // those of the opening that it gathers a mirrored hull's light by
@@ -112,7 +112,7 @@ namespace scenemodel
 
         Float radians(const Float degrees)
         {
-            return degrees * Pi<Float>() / Float{180.f};
+            return degrees * Pi<Float>() / static_cast<Float>(180);
         }
 
         raytracer::SpotShape spotShape(const SpotOutlineShape shape)
@@ -129,16 +129,16 @@ namespace scenemodel
             axis = select(x(targetLengths) > Zero<Float>(), toTarget / targetLengths, -OneY<Float4>());
             const auto level = cross3(OneY<Float4>(), axis);
             const auto levelLengths = length3v(level);
-            const auto u = select(x(levelLengths) > Float{1e-6f}, level / levelLengths, -OneX<Float4>());
+            const auto u = select(x(levelLengths) > static_cast<Float>(1e-6), level / levelLengths, -OneX<Float4>());
             const auto v = cross3(axis, u);
             Float4 sines, cosines;
-            sincos(Float4(light.roll * Pi<Float>() / Float{180.f}), sines, cosines);
+            sincos(Float4(light.roll * Pi<Float>() / static_cast<Float>(180)), sines, cosines);
             tangentU = multiplyAdd(u, cosines, v * sines);
             tangentV = v * cosines - u * sines;
         }
 
         // The nearest a lens may focus
-        constexpr Float MinFocus = 1e-3f;
+        constexpr auto MinFocus = static_cast<Float>(1e-3);
 
         // The steps of the search for the largest share of a tilt that keeps the shutter in front of the emitter
         constexpr ASizeT TiltSteps = 24;
@@ -147,7 +147,7 @@ namespace scenemodel
         Float4 tiltOf(const Float2& degrees, const Float share)
         {
             Float4 sines, cosines;
-            sincos(convert<Float4>(degrees) * Float4(share * Pi<Float>() / Float{180.f}), sines, cosines);
+            sincos(convert<Float4>(degrees) * Float4(share * Pi<Float>() / static_cast<Float>(180)), sines, cosines);
             // (cos u, sin u, cos v, sin v)
             return blend<false, true, false, true>(swizzle<0, 0, 1, 1>(cosines), swizzle<0, 0, 1, 1>(sines));
         }
@@ -156,7 +156,7 @@ namespace scenemodel
         // outlines' deepest reach along the other's normal against the length, a hundredth of it kept free
         bool tiltFits(const raytracer::SpotLightGeometry& spot)
         {
-            const auto margin = Float4(Float{0.99f} * spot.length);
+            const auto margin = Float4(static_cast<Float>(0.99) * spot.length);
             const auto shutterU = spot.shutterTangentU();
             const auto shutterV = spot.shutterTangentV();
             const auto normal = spot.shutterNormal();
@@ -406,9 +406,9 @@ namespace scenemodel
         const auto gimbalY = blend<false, true, true, false>(
             -xxxx(axis) * zzzz(u), blend<false, false, true, false>(-zzzz(u), Zero<Float4>())
         );
-        const auto locked = abs(zzzz(u)) >= Float4(0.9999f);
+        const auto locked = abs(zzzz(u)) >= Float4(static_cast<Float>(0.9999));
         const auto angles = atan2(select(locked, gimbalX, pointsX), select(locked, gimbalY, pointsY));
-        return convert<Float3>(zeroW(angles) * Float4(Float{180.f} / Pi<Float>()));
+        return convert<Float3>(zeroW(angles) * Float4(static_cast<Float>(180) / Pi<Float>()));
     }
 
     Float spotAxisBrightness(const LightModel& light, const std::shared_ptr<const raytracer::SpotGobo>& gobo)
@@ -555,7 +555,8 @@ namespace scenemodel
                 info.direction = anyTrue(light.direction != Zero<Float3>())
                                      ? convert<Float4>(normalize(light.direction))
                                      : OneY<Float4>();
-                info.angularRadius = std::max(light.angularRadius, Zero<Float>()) * Pi<Float>() / Float{180.f};
+                info.angularRadius =
+                    std::max(light.angularRadius, Zero<Float>()) * Pi<Float>() / static_cast<Float>(180);
                 break;
             }
         }

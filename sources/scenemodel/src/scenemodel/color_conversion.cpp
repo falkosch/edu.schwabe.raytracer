@@ -18,24 +18,29 @@ namespace scenemodel
         constexpr int IntegrationSteps = 50;
 
         // The CIE xy chromaticity of D65, for colours without one
-        constexpr Float D65X = 0.3127f;
-        constexpr Float D65Y = 0.3290f;
+        constexpr auto D65X = static_cast<Float>(0.3127);
+        constexpr auto D65Y = static_cast<Float>(0.3290);
 
         Float decode(const Float encoded)
         {
             const auto magnitude = std::abs(encoded);
-            const auto linear = magnitude <= Float{0.04045f}
-                                    ? magnitude / Float{12.92f}
-                                    : std::pow((magnitude + Float{0.055f}) / Float{1.055f}, Float{2.4f});
+            const auto linear =
+                magnitude <= static_cast<Float>(0.04045)
+                    ? magnitude / static_cast<Float>(12.92)
+                    : std::pow(
+                          (magnitude + static_cast<Float>(0.055)) / static_cast<Float>(1.055), static_cast<Float>(2.4)
+                      );
             return std::copysign(linear, encoded);
         }
 
         Float encode(const Float linear)
         {
             const auto magnitude = std::abs(linear);
-            const auto encoded = magnitude <= Float{0.0031308f}
-                                     ? magnitude * Float{12.92f}
-                                     : Float{1.055f} * std::pow(magnitude, One<Float>() / Float{2.4f}) - Float{0.055f};
+            const auto encoded =
+                magnitude <= static_cast<Float>(0.0031308)
+                    ? magnitude * static_cast<Float>(12.92)
+                    : static_cast<Float>(1.055) * std::pow(magnitude, One<Float>() / static_cast<Float>(2.4))
+                          - static_cast<Float>(0.055);
             return std::copysign(encoded, linear);
         }
 
@@ -55,12 +60,12 @@ namespace scenemodel
         // CIE 1960 uv of XYZ
         std::array<Float, 2> uv(const Float3& xyz)
         {
-            const auto denominator = x(xyz) + Float{15.f} * y(xyz) + Float{3.f} * z(xyz);
+            const auto denominator = x(xyz) + static_cast<Float>(15) * y(xyz) + static_cast<Float>(3) * z(xyz);
             if (!(denominator > Zero<Float>()))
             {
                 return {Zero<Float>(), Zero<Float>()};
             }
-            return {Float{4.f} * x(xyz) / denominator, Float{6.f} * y(xyz) / denominator};
+            return {static_cast<Float>(4) * x(xyz) / denominator, static_cast<Float>(6) * y(xyz) / denominator};
         }
     }
 
@@ -76,10 +81,10 @@ namespace scenemodel
 
     Float3 hsvToRGB(const Float3& hsv)
     {
-        const auto hue = x(hsv) - Float{360.f} * std::floor(x(hsv) / Float{360.f});
+        const auto hue = x(hsv) - static_cast<Float>(360) * std::floor(x(hsv) / static_cast<Float>(360));
         const auto saturation = std::clamp(y(hsv), Zero<Float>(), One<Float>());
         const auto value = z(hsv);
-        const auto sector = hue / Float{60.f};
+        const auto sector = hue / static_cast<Float>(60);
         const auto index = std::min(static_cast<int>(std::floor(sector)), 5);
         const auto fraction = sector - static_cast<Float>(index);
         const auto p = value * (One<Float>() - saturation);
@@ -110,19 +115,19 @@ namespace scenemodel
         {
             if (maximum == red)
             {
-                hue = Float{60.f} * std::fmod((green - blue) / delta, Float{6.f});
+                hue = static_cast<Float>(60) * std::fmod((green - blue) / delta, static_cast<Float>(6));
             }
             else if (maximum == green)
             {
-                hue = Float{60.f} * ((blue - red) / delta + Float{2.f});
+                hue = static_cast<Float>(60) * ((blue - red) / delta + Two<Float>());
             }
             else
             {
-                hue = Float{60.f} * ((red - green) / delta + Float{4.f});
+                hue = static_cast<Float>(60) * ((red - green) / delta + static_cast<Float>(4));
             }
             if (hue < Zero<Float>())
             {
-                hue += Float{360.f};
+                hue += static_cast<Float>(360);
             }
         }
         return Float3(hue, saturation, maximum);
@@ -198,11 +203,11 @@ namespace scenemodel
         const auto target = uv(xyz);
         const auto distance = [&target](const Float mired)
         {
-            const auto [u, v] = uv(illuminantXYZ(ColorSpace::Blackbody, Float{1e6f} / mired));
+            const auto [u, v] = uv(illuminantXYZ(ColorSpace::Blackbody, static_cast<Float>(1e6) / mired));
             return sqr(u - target[0]) + sqr(v - target[1]);
         };
-        const auto minMired = Float{1e6f} / MaxKelvin;
-        const auto maxMired = Float{1e6f} / MinKelvin;
+        const auto minMired = static_cast<Float>(1e6) / MaxKelvin;
+        const auto maxMired = static_cast<Float>(1e6) / MinKelvin;
         constexpr auto ScanSteps = 64;
         const auto scanStep = (maxMired - minMired) / static_cast<Float>(ScanSteps);
         auto best = minMired;
@@ -217,7 +222,7 @@ namespace scenemodel
             }
         }
 
-        constexpr auto InverseGolden = Float{0.6180339887f};
+        constexpr auto InverseGolden = static_cast<Float>(0.6180339887);
         auto low = std::max(minMired, best - scanStep);
         auto high = std::min(maxMired, best + scanStep);
         for (auto iteration = 0; iteration < 32; ++iteration)
@@ -233,7 +238,7 @@ namespace scenemodel
                 low = lower;
             }
         }
-        return std::clamp(Float{1e6f} / (Half<Float>() * (low + high)), MinKelvin, MaxKelvin);
+        return std::clamp(static_cast<Float>(1e6) / (Half<Float>() * (low + high)), MinKelvin, MaxKelvin);
     }
 
     Float luminance(const Float3& linearSRGB)

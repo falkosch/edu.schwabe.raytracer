@@ -27,7 +27,7 @@ namespace scenemodel
     namespace
     {
         // The smallest radius and side of a form that needs one
-        constexpr Float MinExtent = 1e-3f;
+        constexpr auto MinExtent = static_cast<Float>(1e-3);
 
         // A cone's two radii, of which one may be 0
         Float bottomRadiusOf(const FormModel& model)
@@ -93,11 +93,12 @@ namespace scenemodel
         case FormKind::CappedTorus:
             return std::make_unique<CappedTorus>(
                 tubeRadiusOf(model, Half<Float>()),
-                clamp(model.angle, Zero<Float>(), Float{360.f}) * Pi<Float>() / Float{360.f}
+                clamp(model.angle, Zero<Float>(), static_cast<Float>(360)) * Pi<Float>() / static_cast<Float>(360)
             );
         case FormKind::Link:
             {
-                const auto halfWidth = clamp(Half<Float>() * model.width, 4.f * MinExtent, One<Float>());
+                const auto halfWidth =
+                    clamp(Half<Float>() * model.width, static_cast<Float>(4) * MinExtent, One<Float>());
                 return std::make_unique<Link>(halfWidth, tubeRadiusOf(model, Half<Float>() * halfWidth));
             }
         case FormKind::Pyramid:

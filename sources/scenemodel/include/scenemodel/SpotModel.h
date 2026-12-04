@@ -25,11 +25,11 @@ namespace scenemodel
             SpotOutlineShape::Disc, static_cast<Float>(0.02), Float2(static_cast<Float>(0.04))
         };
         SpotOutlineModel shutter{SpotOutlineShape::Disc, static_cast<Float>(0.1), Float2(static_cast<Float>(0.2))};
-        Float length{0.2f};
+        Float length{static_cast<Float>(0.2)};
 
         // the filter in the shutter, and a honeycomb's cut-off angle in degrees from the axis
         SpotFilter filter{SpotFilter::Passthrough};
-        Float cutoffAngle{30.f};
+        Float cutoffAngle{static_cast<Float>(30)};
 
         // A colour gel in the shutter (its colour as picked: a transmission per channel, its own luminance counts: it
         // takes light away), or none

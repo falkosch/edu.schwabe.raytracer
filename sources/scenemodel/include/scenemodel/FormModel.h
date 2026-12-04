@@ -27,26 +27,26 @@ namespace scenemodel
         Float fit{};
 
         // Cone and round cone: the radii at the two ends (a round cone's ends are spheres, their radii at most 1)
-        Float bottomRadius{0.6f};
-        Float topRadius{0.3f};
+        Float bottomRadius{static_cast<Float>(0.6)};
+        Float topRadius{static_cast<Float>(0.3)};
 
         // Capsule (at most 1) and rounded cylinder
-        Float radius{0.5f};
+        Float radius{Half<Float>()};
 
         // Round box and rounded cylinder: the radius of the edges, at most half the smallest side
-        Float rounding{0.2f};
+        Float rounding{static_cast<Float>(0.2)};
 
         // Round box: the whole sides along x, y and z, with the rounding
-        Float3 size{2.f, 2.f, 2.f};
+        Float3 size{Two<Float3>()};
 
         // Torus, capped torus and link: the tube's radius, at most 0.5 (a link's a quarter of its width)
-        Float tubeRadius{0.25f};
+        Float tubeRadius{static_cast<Float>(0.25)};
 
         // Capped torus: how far around it goes, in degrees between its ends' centers
-        Float angle{270.f};
+        Float angle{static_cast<Float>(270)};
 
         // Link: its whole width along z, at most 2 (its length)
-        Float width{1.f};
+        Float width{One<Float>()};
 
         // Pyramid: the whole sides along x and z
         Float2 bottomSize{Two<Float2>()};
@@ -54,7 +54,7 @@ namespace scenemodel
 
         // Goursat: from -1 (round) over 0 (the quartic sphere), 0.37 (hollow inside) and 0.41 (a hole in each face) to
         // 0.5 (eight parts) and 0.9
-        Float hollowness{0.45f};
+        Float hollowness{static_cast<Float>(0.45)};
 
         // The form as a scene file names it without parameters: each kind with proportions that show what it is
         static FormModel of(FormKind kind);

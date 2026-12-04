@@ -48,7 +48,6 @@ target_include_directories(${PROJECT_NAME}
         PRIVATE
         "$ENV{VCInstallDir}/Auxiliary/VS/UnitTest/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../include"
 )
 
 # the scene files of data/scenes, read by the tests from the sources

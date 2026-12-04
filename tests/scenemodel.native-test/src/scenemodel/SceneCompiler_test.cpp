@@ -15,32 +15,32 @@ namespace scenemodel::test
             LightModel key;
             key.name = "key";
             key.type = LightType::Point;
-            key.position = Float3(0.f, 2.f, 0.f);
+            key.position = Float3(Zero<Float>(), Two<Float>(), Zero<Float>());
             scene.lights.push_back(key);
             LightModel sphere;
             sphere.name = "sphere light";
             sphere.type = LightType::Sphere;
-            sphere.position = Float3(1.f, 1.f, 1.f);
-            sphere.radius = 0.1f;
+            sphere.position = One<Float3>();
+            sphere.radius = static_cast<Float>(0.1);
             scene.lights.push_back(sphere);
             LightModel box;
             box.name = "softbox";
             box.type = LightType::Box;
-            box.position = Float3(-1.f, 1.f, 0.f);
-            box.size = Float3(1.f, 0.02f, 0.5f);
+            box.position = Float3(NegativeOne<Float>(), One<Float>(), Zero<Float>());
+            box.size = Float3(One<Float>(), static_cast<Float>(0.02), Half<Float>());
             box.emittingFaces = LightModel::faceBit(1, false);
             scene.lights.push_back(box);
 
             ObjectModel floor;
             floor.name = "floor";
             floor.form.kind = FormKind::Plane;
-            floor.placement.rotation = Float3(-90.f, 0.f, 0.f);
+            floor.placement.rotation = Float3(static_cast<Float>(-90), Zero<Float>(), Zero<Float>());
             scene.objects.push_back(floor);
             ObjectModel ball;
             ball.name = "ball";
             ball.form.kind = FormKind::Sphere;
-            ball.placement.scale = Float3(0.5f, 0.5f, 0.5f);
-            ball.placement.translation = Float3(0.f, -1.f, 0.f);
+            ball.placement.scale = Half<Float3>();
+            ball.placement.translation = Float3(Zero<Float>(), NegativeOne<Float>(), Zero<Float>());
             ball.placement.anchor = Anchor::Bottom;
             scene.objects.push_back(ball);
             return scene;
@@ -56,8 +56,8 @@ namespace scenemodel::test
             LightModel spot;
             spot.name = "spot";
             spot.type = LightType::Spot;
-            spot.position = Float3(0.f, 2.f, 0.f);
-            spot.target = Float3(0.f, 0.f, 0.f);
+            spot.position = Float3(Zero<Float>(), Two<Float>(), Zero<Float>());
+            spot.target = Zero<Float3>();
             spot.spot.emitter.shape = emitter;
             spot.spot.shutter.shape = shutter;
             spot.spot.housing = housing;
@@ -72,7 +72,8 @@ namespace scenemodel::test
         {
             return object.findNearestIntersection(
                 primitives::RayCast{
-                    primitives::Ray{point, direction}, primitives::cullingOrientationToMask(-1), Size2(0, 0), 100.f
+                    primitives::Ray{point, direction}, primitives::cullingOrientationToMask(-1), Size2(0, 0),
+                    static_cast<Float>(100)
                 },
                 nullptr, hit
             );
@@ -110,8 +111,10 @@ namespace scenemodel::test
             Assert::AreEqual(ASizeT{2}, infos.size(), L"infos per model object", LINE_INFO());
             Assert::IsTrue(infos[0].compiled && infos[0].infinite, L"the plane", LINE_INFO());
             // the ball stands on y = -1
-            Assert::AreEqual(-1.f, infos[1].boundsMin[1], 1e-5f, L"bottom anchor", LINE_INFO());
-            Assert::AreEqual(0.f, infos[1].boundsMax[1], 1e-5f, L"its top", LINE_INFO());
+            Assert::AreEqual(
+                NegativeOne<Float>(), infos[1].boundsMin[1], static_cast<Float>(1e-5), L"bottom anchor", LINE_INFO()
+            );
+            Assert::AreEqual(Zero<Float>(), infos[1].boundsMax[1], static_cast<Float>(1e-5), L"its top", LINE_INFO());
         }
 
         TEST_METHOD(passIndicesNameTheModelsObjectsAndLights)
@@ -148,16 +151,34 @@ namespace scenemodel::test
             Assert::AreEqual(ASizeT{3}, infos.size(), L"infos per light", LINE_INFO());
             Assert::IsFalse(infos[0].compiled, L"a point light glows from nothing", LINE_INFO());
             Assert::IsTrue(infos[1].compiled && !infos[1].infinite, L"the sphere light's sphere", LINE_INFO());
-            Assert::AreEqual(0.9f, infos[1].boundsMin[0], 1e-5f, L"its radius around its position", LINE_INFO());
-            Assert::AreEqual(1.1f, infos[1].boundsMax[2], 1e-5f, L"its radius around its position", LINE_INFO());
-            Assert::AreEqual(-1.5f, infos[2].boundsMin[0], 1e-5f, L"the softbox's half size", LINE_INFO());
-            Assert::AreEqual(1.01f, infos[2].boundsMax[1], 1e-5f, L"the softbox's half thickness", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.9), infos[1].boundsMin[0], static_cast<Float>(1e-5),
+                L"its radius around its position", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(1.1), infos[1].boundsMax[2], static_cast<Float>(1e-5),
+                L"its radius around its position", LINE_INFO()
+            );
+            Assert::AreEqual(
+                -OneHalf<Float>(), infos[2].boundsMin[0], static_cast<Float>(1e-5), L"the softbox's half size",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(1.01), infos[2].boundsMax[1], static_cast<Float>(1e-5),
+                L"the softbox's half thickness", LINE_INFO()
+            );
             Assert::IsFalse(compiler.lightInfo(3).compiled, L"no such light", LINE_INFO());
 
-            model.lights[1].position = Float3(2.f, 1.f, 1.f);
+            model.lights[1].position = Float3(Two<Float>(), One<Float>(), One<Float>());
             compiler.apply(model);
-            Assert::AreEqual(1.9f, compiler.lightInfo(1).boundsMin[0], 1e-5f, L"moved in place", LINE_INFO());
-            Assert::AreEqual(-1.f, compiler.objectInfo(1).boundsMin[1], 1e-5f, L"one object's", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(1.9), compiler.lightInfo(1).boundsMin[0], static_cast<Float>(1e-5),
+                L"moved in place", LINE_INFO()
+            );
+            Assert::AreEqual(
+                NegativeOne<Float>(), compiler.objectInfo(1).boundsMin[1], static_cast<Float>(1e-5), L"one object's",
+                LINE_INFO()
+            );
         }
 
         TEST_METHOD(updatesLightsInPlace)
@@ -170,21 +191,28 @@ namespace scenemodel::test
             const auto* sphereLight = scene.getLights()[1].get();
             const auto* emitter = scene.getSceneObjects()[0].get();
 
-            model.lights[1].position = Float3(2.f, 1.f, 1.f);
-            model.lights[1].brightness = 3.f;
-            model.ambient.brightness = 0.25f;
+            model.lights[1].position = Float3(Two<Float>(), One<Float>(), One<Float>());
+            model.lights[1].brightness = static_cast<Float>(3);
+            model.ambient.brightness = static_cast<Float>(0.25);
             compiler.apply(model);
 
             Assert::IsTrue(scene.getLights()[1].get() == sphereLight, L"the same light", LINE_INFO());
             Assert::IsTrue(scene.getSceneObjects()[0].get() == emitter, L"the same emitter", LINE_INFO());
-            Assert::AreEqual(2.f, x(sphereLight->position), L"moved", LINE_INFO());
-            Assert::AreEqual(3.f * Pi<Float>(), luminance(convert<Float3>(sphereLight->emittance.rgb())), 1e-4f,
-                             L"brighter", LINE_INFO());
-            Assert::AreEqual(0.25f, x(scene.getAmbientLight().rgb()), 1e-5f, L"ambient", LINE_INFO());
+            Assert::AreEqual(Two<Float>(), x(sphereLight->position), L"moved", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(3) * Pi<Float>(), luminance(convert<Float3>(sphereLight->emittance.rgb())),
+                static_cast<Float>(1e-4), L"brighter", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.25), x(scene.getAmbientLight().rgb()), static_cast<Float>(1e-5), L"ambient",
+                LINE_INFO()
+            );
             // the emitter moved with its light: its bounds are around x = 2
             const auto bounds = static_cast<const raytracer::GeometryNode&>(*emitter)
                 .includeInBounding(primitives::AxisAlignedBoundingBox{});
-            Assert::AreEqual(1.9f, x(bounds.minimum), 1e-5f, L"emitter moved", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(1.9), x(bounds.minimum), static_cast<Float>(1e-5), L"emitter moved", LINE_INFO()
+            );
         }
 
         TEST_METHOD(movesObjectsInPlace)
@@ -196,10 +224,12 @@ namespace scenemodel::test
             compiler.apply(model);
             const auto* ball = scene.getSceneObjects()[3].get();
 
-            model.objects[1].placement.translation[0] = 1.f;
+            model.objects[1].placement.translation[0] = One<Float>();
             compiler.apply(model);
             Assert::IsTrue(scene.getSceneObjects()[3].get() == ball, L"the same object", LINE_INFO());
-            Assert::AreEqual(0.5f, compiler.objectInfos()[1].boundsMin[0], 1e-5f, L"moved", LINE_INFO());
+            Assert::AreEqual(
+                Half<Float>(), compiler.objectInfos()[1].boundsMin[0], static_cast<Float>(1e-5), L"moved", LINE_INFO()
+            );
         }
 
         TEST_METHOD(sceneGraphFollowsMovedObjectsAndLights)
@@ -209,36 +239,56 @@ namespace scenemodel::test
             SceneCompiler compiler{scene, resources};
             auto model = litScene();
             // below the ball
-            model.objects[0].placement.translation = Float3(0.f, -2.f, 0.f);
+            model.objects[0].placement.translation = Float3(Zero<Float>(), NegativeTwo<Float>(), Zero<Float>());
             compiler.apply(model);
             // what a ray from 5 above the point down meets
             const auto below = [&](const Float px, const Float pz) -> const raytracer::ObjectGeometry*
             {
                 raytracer::SceneIntersection hit;
                 const primitives::RayCast rayCast{
-                    primitives::Ray{Float4(px, 5.f, pz, 1.f), Float4(0.f, -1.f, 0.f, 0.f)},
-                    primitives::cullingOrientationToMask(-1), Size2(0, 0), 100.f
+                    primitives::Ray{
+                        Float4(px, static_cast<Float>(5), pz, One<Float>()),
+                        Float4(Zero<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>())
+                    },
+                    primitives::cullingOrientationToMask(-1), Size2(0, 0), static_cast<Float>(100)
                 };
-                return scene.findNearestIntersection(rayCast, nullptr, hit) < 100.f ? hit.object : nullptr;
+                return scene.findNearestIntersection(rayCast, nullptr, hit) < static_cast<Float>(100) ? hit.object
+                                                                                                      : nullptr;
             };
             const auto* sphereLight = scene.getSceneObjects()[0].get();
             const auto* floor = scene.getSceneObjects()[2].get();
             const auto* ball = scene.getSceneObjects()[3].get();
-            Assert::IsTrue(below(0.1f, 0.1f) == ball, L"the ball", LINE_INFO());
-            Assert::IsTrue(below(1.01f, 1.01f) == sphereLight, L"the sphere light", LINE_INFO());
+            Assert::IsTrue(below(static_cast<Float>(0.1), static_cast<Float>(0.1)) == ball, L"the ball", LINE_INFO());
+            Assert::IsTrue(
+                below(static_cast<Float>(1.01), static_cast<Float>(1.01)) == sphereLight, L"the sphere light",
+                LINE_INFO()
+            );
 
-            model.objects[1].placement.translation = Float3(7.f, -1.f, -8.f);
-            model.lights[1].position = Float3(-6.f, 1.f, 3.f);
+            model.objects[1].placement.translation =
+                Float3(static_cast<Float>(7), NegativeOne<Float>(), static_cast<Float>(-8));
+            model.lights[1].position = Float3(static_cast<Float>(-6), One<Float>(), static_cast<Float>(3));
             compiler.apply(model);
-            Assert::IsTrue(below(7.1f, -8.1f) == ball, L"the ball where it went", LINE_INFO());
-            Assert::IsTrue(below(-6.01f, 3.01f) == sphereLight, L"the light where it went", LINE_INFO());
-            Assert::IsTrue(below(0.1f, 0.1f) == floor, L"where the ball was", LINE_INFO());
-            Assert::IsTrue(below(1.01f, 1.01f) == floor, L"where the light was", LINE_INFO());
+            Assert::IsTrue(
+                below(static_cast<Float>(7.1), static_cast<Float>(-8.1)) == ball, L"the ball where it went", LINE_INFO()
+            );
+            Assert::IsTrue(
+                below(static_cast<Float>(-6.01), static_cast<Float>(3.01)) == sphereLight, L"the light where it went",
+                LINE_INFO()
+            );
+            Assert::IsTrue(
+                below(static_cast<Float>(0.1), static_cast<Float>(0.1)) == floor, L"where the ball was", LINE_INFO()
+            );
+            Assert::IsTrue(
+                below(static_cast<Float>(1.01), static_cast<Float>(1.01)) == floor, L"where the light was", LINE_INFO()
+            );
 
             // an infinite object isn't in the graph
-            model.objects[0].placement.translation = Float3(0.f, 3.f, 0.f);
+            model.objects[0].placement.translation = Float3(Zero<Float>(), static_cast<Float>(3), Zero<Float>());
             compiler.apply(model);
-            Assert::IsTrue(below(7.1f, -8.1f) == floor, L"the floor above the ball", LINE_INFO());
+            Assert::IsTrue(
+                below(static_cast<Float>(7.1), static_cast<Float>(-8.1)) == floor, L"the floor above the ball",
+                LINE_INFO()
+            );
         }
 
         TEST_METHOD(changesMaterialsAndTextureTransformsInPlace)
@@ -256,7 +306,7 @@ namespace scenemodel::test
             // another product, then the type's colour: each replaces the shaders sampling the former inner ones
             model.objects[1].material.channelOverride(MaterialChannel::Diffusion) = ChannelModel::product({
                 ChannelModel::noiseOf(NoiseKind::Simplex, 3), ChannelModel::normals(),
-                ChannelModel::constant(Color::grey(0.5f))
+                ChannelModel::constant(Color::grey(Half<Float>()))
             });
             compiler.apply(model);
             Assert::IsTrue(scene.getSceneObjects()[3].get() == ball, L"the same object", LINE_INFO());
@@ -265,22 +315,24 @@ namespace scenemodel::test
 
             model.objects[1].material.channelOverride(MaterialChannel::Diffusion).reset();
             model.objects[1].material.type = MaterialType::Metal;
-            model.objects[1].material.color = Color::linearSRGB(1.f, 0.5f, 0.25f);
-            model.objects[1].material.ior = 1.5f;
-            model.objects[1].textureTransform.scale = Float2(2.f, 2.f);
+            model.objects[1].material.color = Color::linearSRGB(One<Float>(), Half<Float>(), static_cast<Float>(0.25));
+            model.objects[1].material.ior = OneHalf<Float>();
+            model.objects[1].textureTransform.scale = Two<Float2>();
             compiler.apply(model);
             Assert::IsTrue(scene.getSceneObjects()[3].get() == ball, L"still the same object", LINE_INFO());
             const auto* specular = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
                 ball->getSpecularShader());
             Assert::IsNotNull(specular, L"metal F0", LINE_INFO());
-            Assert::AreEqual(0.5f, y(specular->getConstant()), 1e-6f, L"its colour", LINE_INFO());
+            Assert::AreEqual(
+                Half<Float>(), y(specular->getConstant()), static_cast<Float>(1e-6), L"its colour", LINE_INFO()
+            );
             const auto* diffusion = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
                 ball->getDiffusionShader());
-            Assert::AreEqual(0.f, x(diffusion->getConstant()), L"metals don't diffuse", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), x(diffusion->getConstant()), L"metals don't diffuse", LINE_INFO());
             const auto* eta = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
                 ball->getRefractionEtaShader());
             Assert::AreEqual(
-                x(raytracer::RefractionIndices::refractionEta(raytracer::RefractionIndices::Vacuum, 1.5f)),
+                x(raytracer::RefractionIndices::refractionEta(raytracer::RefractionIndices::Vacuum, OneHalf<Float>())),
                 x(eta->getConstant()), L"the ior", LINE_INFO()
             );
         }
@@ -315,7 +367,7 @@ namespace scenemodel::test
             mesh.name = "missing mesh";
             mesh.form.kind = FormKind::Mesh;
             mesh.form.mesh = "no_such_mesh";
-            mesh.form.fit = 1.f;
+            mesh.form.fit = One<Float>();
             model.objects.push_back(mesh);
             ObjectModel textured;
             textured.form.kind = FormKind::Sphere;
@@ -330,10 +382,10 @@ namespace scenemodel::test
             const auto* diffusion = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
                 scene.getSceneObjects()[0]->getDiffusionShader());
             Assert::IsNotNull(diffusion, L"grey instead", LINE_INFO());
-            Assert::AreEqual(0.5f, x(diffusion->getConstant()), L"grey", LINE_INFO());
+            Assert::AreEqual(Half<Float>(), x(diffusion->getConstant()), L"grey", LINE_INFO());
 
             // moving the object that isn't there changes nothing
-            model.objects[0].placement.translation[0] = 1.f;
+            model.objects[0].placement.translation[0] = One<Float>();
             compiler.apply(model);
             Assert::AreEqual(ASizeT{1}, scene.getSceneObjects().size(), L"still one object", LINE_INFO());
         }
@@ -346,12 +398,12 @@ namespace scenemodel::test
             SceneModel model;
             LightModel panel;
             panel.type = LightType::Box;
-            panel.size = Float3(1.f, 0.f, 1.f);
+            panel.size = Float3(One<Float>(), Zero<Float>(), One<Float>());
             model.lights.push_back(panel);
             compiler.apply(model);
             const auto bounds = static_cast<const raytracer::GeometryNode&>(*scene.getSceneObjects()[0])
                 .includeInBounding(primitives::AxisAlignedBoundingBox{});
-            Assert::IsTrue(std::isfinite(y(bounds.maximum)) && y(bounds.maximum) > 0.f, L"a finite thin box",
+            Assert::IsTrue(std::isfinite(y(bounds.maximum)) && y(bounds.maximum) > Zero<Float>(), L"a finite thin box",
                            LINE_INFO());
         }
 
@@ -366,7 +418,7 @@ namespace scenemodel::test
             object.material.type = MaterialType::Plastic;
             object.material.channelOverride(MaterialChannel::Diffusion) = ChannelModel::product({
                 ChannelModel::noiseOf(NoiseKind::Perlin, 8), ChannelModel::noiseOf(NoiseKind::Simplex, 2),
-                ChannelModel::constant(Color::grey(0.5f))
+                ChannelModel::constant(Color::grey(Half<Float>()))
             });
             object.material.channelOverride(MaterialChannel::Emittance) = ChannelModel::normals();
             model.objects.push_back(object);
@@ -380,7 +432,10 @@ namespace scenemodel::test
             const auto* specular = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
                 compiled.getSpecularShader());
             Assert::IsNotNull(specular, L"the type's constant", LINE_INFO());
-            Assert::AreEqual(0.04f, x(specular->getConstant()), 1e-6f, L"plastic F0", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.04), x(specular->getConstant()), static_cast<Float>(1e-6), L"plastic F0",
+                LINE_INFO()
+            );
         }
 
         TEST_METHOD(spotLightsGlowFromTheirOpening)
@@ -405,19 +460,40 @@ namespace scenemodel::test
 
                 // from the target up the axis, the opening at the shutter glows; it faces the target
                 raytracer::FacetIntersection hit{};
-                Assert::AreEqual(2.f, hitDistance(emitter, Float4(0.03f, 0.f, 0.02f, 1.f), OneY<Float4>(), hit), 1e-4f,
-                                 L"at the shutter", LINE_INFO());
+                Assert::AreEqual(
+                    Two<Float>(),
+                    hitDistance(
+                        emitter,
+                        Float4(static_cast<Float>(0.03), Zero<Float>(), static_cast<Float>(0.02), One<Float>()),
+                        OneY<Float4>(), hit
+                    ),
+                    static_cast<Float>(1e-4), L"at the shutter", LINE_INFO()
+                );
                 Assert::IsTrue(emitter.emitsAt(hit), L"glows", LINE_INFO());
-                Assert::AreEqual(-1.f, y(hit.surfaceNormal), 1e-5f, L"towards the target", LINE_INFO());
+                Assert::AreEqual(
+                    NegativeOne<Float>(), y(hit.surfaceNormal), static_cast<Float>(1e-5), L"towards the target",
+                    LINE_INFO()
+                );
                 // its back doesn't
-                Assert::IsTrue(hitDistance(emitter, Float4(0.03f, 4.f, 0.02f, 1.f), -OneY<Float4>(), hit) < 100.f,
-                               L"the back", LINE_INFO());
+                Assert::IsTrue(
+                    hitDistance(
+                        emitter,
+                        Float4(static_cast<Float>(0.03), static_cast<Float>(4), static_cast<Float>(0.02), One<Float>()),
+                        -OneY<Float4>(), hit
+                    ) < static_cast<Float>(100),
+                    L"the back", LINE_INFO()
+                );
                 Assert::IsFalse(emitter.emitsAt(hit), L"is black", LINE_INFO());
 
                 const auto info = compiler.lightInfo(0);
                 Assert::IsTrue(info.compiled, L"a glowing object", LINE_INFO());
-                Assert::AreEqual(-0.1f, info.boundsMin[0], 1e-4f, L"the shutter's half size", LINE_INFO());
-                Assert::AreEqual(2.f, info.boundsMin[1], 1e-3f, L"in the shutter's plane", LINE_INFO());
+                Assert::AreEqual(
+                    static_cast<Float>(-0.1), info.boundsMin[0], static_cast<Float>(1e-4), L"the shutter's half size",
+                    LINE_INFO()
+                );
+                Assert::AreEqual(
+                    Two<Float>(), info.boundsMin[1], static_cast<Float>(1e-3), L"in the shutter's plane", LINE_INFO()
+                );
             }
         }
 
@@ -437,17 +513,36 @@ namespace scenemodel::test
 
                 // from the emitter's plane (2.2) to the shutter's (2), the shutter's reach across
                 const auto info = compiler.lightInfo(0);
-                Assert::AreEqual(2.f, info.boundsMin[1], 1e-3f, message, LINE_INFO());
-                Assert::AreEqual(2.2f, info.boundsMax[1], 1e-3f, message, LINE_INFO());
-                Assert::AreEqual(0.1f, info.boundsMax[0], 1e-3f, message, LINE_INFO());
+                Assert::AreEqual(Two<Float>(), info.boundsMin[1], static_cast<Float>(1e-3), message, LINE_INFO());
+                Assert::AreEqual(
+                    static_cast<Float>(2.2), info.boundsMax[1], static_cast<Float>(1e-3), message, LINE_INFO()
+                );
+                Assert::AreEqual(
+                    static_cast<Float>(0.1), info.boundsMax[0], static_cast<Float>(1e-3), message, LINE_INFO()
+                );
 
                 // the opening glows (a point emitter's shows nothing to see), the housing's side doesn't
                 raytracer::FacetIntersection hit{};
-                Assert::AreEqual(2.f, hitDistance(emitter, Float4(0.03f, 0.f, 0.02f, 1.f), OneY<Float4>(), hit), 1e-4f,
-                                 message, LINE_INFO());
+                Assert::AreEqual(
+                    Two<Float>(),
+                    hitDistance(
+                        emitter,
+                        Float4(static_cast<Float>(0.03), Zero<Float>(), static_cast<Float>(0.02), One<Float>()),
+                        OneY<Float4>(), hit
+                    ),
+                    static_cast<Float>(1e-4), message, LINE_INFO()
+                );
                 Assert::AreEqual(glows, emitter.emitsAt(hit), message, LINE_INFO());
-                Assert::IsTrue(hitDistance(emitter, Float4(3.f, 2.15f, 0.003f, 1.f), -OneX<Float4>(), hit) < 100.f,
-                               message, LINE_INFO());
+                Assert::IsTrue(
+                    hitDistance(
+                        emitter,
+                        Float4(
+                            static_cast<Float>(3), static_cast<Float>(2.15), static_cast<Float>(0.003), One<Float>()
+                        ),
+                        -OneX<Float4>(), hit
+                    ) < static_cast<Float>(100),
+                    message, LINE_INFO()
+                );
                 Assert::IsFalse(emitter.emitsAt(hit), message, LINE_INFO());
             };
             check(spotLight(Shape::Disc, Shape::Disc, true),
@@ -463,7 +558,7 @@ namespace scenemodel::test
                   [](const raytracer::Form* form) { return dynamic_cast<const raytracer::Mesh*>(form) != nullptr; },
                   L"a disc and a rectangle: a loft mesh");
             auto point = spotLight(Shape::Disc, Shape::Disc, true);
-            point.spot.emitter.radius = 0.f;
+            point.spot.emitter.radius = Zero<Float>();
             check(point,
                   [](const raytracer::Form* form) { return dynamic_cast<const raytracer::CappedCone*>(form) != nullptr; },
                   L"a point emitter: a cone from its center", false);
@@ -478,11 +573,13 @@ namespace scenemodel::test
                 if (doors)
                 {
                     // an opening 0.4 by 0.3, 0.1 in front of the shutter (below it: the spot aims down)
-                    light.spot.barnDoors = SpotBarnDoorsModel{Float2(0.4f, 0.3f), 0.1f};
+                    light.spot.barnDoors = SpotBarnDoorsModel{
+                        Float2(static_cast<Float>(0.4), static_cast<Float>(0.3)), static_cast<Float>(0.1)
+                    };
                 }
                 else
                 {
-                    light.spot.tilt = Float2(25.f, 0.f);
+                    light.spot.tilt = Float2(static_cast<Float>(25), Zero<Float>());
                 }
                 auto scene = makeScene();
                 raytracer::Resources resources;
@@ -494,22 +591,34 @@ namespace scenemodel::test
                 Assert::IsTrue(dynamic_cast<const raytracer::Mesh*>(emitter.getForm()) != nullptr, L"a mesh",
                                LINE_INFO());
                 const auto info = compiler.lightInfo(0);
-                Assert::AreEqual(2.2f, info.boundsMax[1], 1e-3f, L"from the emitter's plane", LINE_INFO());
+                Assert::AreEqual(
+                    static_cast<Float>(2.2), info.boundsMax[1], static_cast<Float>(1e-3), L"from the emitter's plane",
+                    LINE_INFO()
+                );
                 // the opening's middle glows: where the shutter's plane crosses the axis
                 raytracer::FacetIntersection hit{};
-                Assert::AreEqual(2.f, hitDistance(emitter, Float4(0.f, 0.f, 0.001f, 1.f), OneY<Float4>(), hit), 2e-3f,
-                                 L"the opening's middle", LINE_INFO());
+                Assert::AreEqual(
+                    Two<Float>(),
+                    hitDistance(
+                        emitter, Float4(Zero<Float>(), Zero<Float>(), static_cast<Float>(0.001), One<Float>()),
+                        OneY<Float4>(), hit
+                    ),
+                    static_cast<Float>(2e-3), L"the opening's middle", LINE_INFO()
+                );
                 Assert::IsTrue(emitter.emitsAt(hit), L"glows", LINE_INFO());
                 if (doors)
                 {
                     // the flaps reach 0.1 below the shutter, the opening 0.2 wide along u (x) there
-                    Assert::AreEqual(1.9f, info.boundsMin[1], 1e-3f, L"to the barn doors", LINE_INFO());
-                    Assert::IsTrue(info.boundsMax[0] > 0.2f, L"their opening's width", LINE_INFO());
+                    Assert::AreEqual(
+                        static_cast<Float>(1.9), info.boundsMin[1], static_cast<Float>(1e-3), L"to the barn doors",
+                        LINE_INFO()
+                    );
+                    Assert::IsTrue(info.boundsMax[0] > static_cast<Float>(0.2), L"their opening's width", LINE_INFO());
                 }
                 else
                 {
                     // the tilted top reaches below the shutter's center on one side, above it on the other
-                    Assert::IsTrue(info.boundsMin[1] < 1.97f, L"tilted down", LINE_INFO());
+                    Assert::IsTrue(info.boundsMin[1] < static_cast<Float>(1.97), L"tilted down", LINE_INFO());
                 }
             }
         }
@@ -524,10 +633,10 @@ namespace scenemodel::test
             SceneCompiler compiler{scene, resources};
             SceneModel model;
             model.lights.push_back(spotLight());
-            model.lights.back().spot.gobo = SpotGoboModel{"window", GoboPlane::Gate, 0.f};
+            model.lights.back().spot.gobo = SpotGoboModel{"window", GoboPlane::Gate, Zero<Float>()};
             model.lights.push_back(spotLight());
             model.lights.back().name = "missing";
-            model.lights.back().spot.gobo = SpotGoboModel{"no such gobo", GoboPlane::Gate, 0.f};
+            model.lights.back().spot.gobo = SpotGoboModel{"no such gobo", GoboPlane::Gate, Zero<Float>()};
             compiler.apply(model);
             std::filesystem::current_path(previous);
             const auto& lights = scene.getLights();
@@ -572,17 +681,17 @@ namespace scenemodel::test
             LightModel disc;
             disc.name = "disc";
             disc.type = LightType::Disc;
-            disc.position = Float3(0.f, 2.f, 0.f);
-            disc.rotation = Float3(180.f, 0.f, 0.f);
-            disc.radius = 0.4f;
+            disc.position = Float3(Zero<Float>(), Two<Float>(), Zero<Float>());
+            disc.rotation = Float3(static_cast<Float>(180), Zero<Float>(), Zero<Float>());
+            disc.radius = static_cast<Float>(0.4);
             model.lights.push_back(disc);
             LightModel tube;
             tube.name = "tube";
             tube.type = LightType::Tube;
-            tube.position = Float3(0.f, 1.f, -1.f);
-            tube.rotation = Float3(0.f, 0.f, 90.f);
-            tube.radius = 0.05f;
-            tube.length = 1.6f;
+            tube.position = Float3(Zero<Float>(), One<Float>(), NegativeOne<Float>());
+            tube.rotation = Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(90));
+            tube.radius = static_cast<Float>(0.05);
+            tube.length = static_cast<Float>(1.6);
             model.lights.push_back(tube);
             compiler.apply(model);
             const auto& discObject = *scene.getSceneObjects().at(0);
@@ -592,17 +701,36 @@ namespace scenemodel::test
                            LINE_INFO());
             // the disc faces down: lit from below, black above
             raytracer::FacetIntersection hit{};
-            Assert::AreEqual(2.f, hitDistance(discObject, Float4(0.1f, 0.f, 0.1f, 1.f), OneY<Float4>(), hit), 1e-4f,
-                             L"from below", LINE_INFO());
+            Assert::AreEqual(
+                Two<Float>(),
+                hitDistance(
+                    discObject, Float4(static_cast<Float>(0.1), Zero<Float>(), static_cast<Float>(0.1), One<Float>()),
+                    OneY<Float4>(), hit
+                ),
+                static_cast<Float>(1e-4), L"from below", LINE_INFO()
+            );
             Assert::IsTrue(discObject.emitsAt(hit), L"its front glows", LINE_INFO());
-            Assert::AreEqual(1.f, hitDistance(discObject, Float4(0.1f, 3.f, 0.1f, 1.f), -OneY<Float4>(), hit), 1e-4f,
-                             L"from above", LINE_INFO());
+            Assert::AreEqual(
+                One<Float>(),
+                hitDistance(
+                    discObject,
+                    Float4(static_cast<Float>(0.1), static_cast<Float>(3), static_cast<Float>(0.1), One<Float>()),
+                    -OneY<Float4>(), hit
+                ),
+                static_cast<Float>(1e-4), L"from above", LINE_INFO()
+            );
             Assert::IsFalse(discObject.emitsAt(hit), L"its back doesn't", LINE_INFO());
             // the tube lies along x, 1.6 long
             const auto info = compiler.lightInfo(1);
-            Assert::AreEqual(-0.8f, info.boundsMin[0], 1e-3f, L"its end", LINE_INFO());
-            Assert::AreEqual(0.8f, info.boundsMax[0], 1e-3f, L"its other end", LINE_INFO());
-            Assert::AreEqual(1.05f, info.boundsMax[1], 1e-3f, L"its radius", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(-0.8), info.boundsMin[0], static_cast<Float>(1e-3), L"its end", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.8), info.boundsMax[0], static_cast<Float>(1e-3), L"its other end", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(1.05), info.boundsMax[1], static_cast<Float>(1e-3), L"its radius", LINE_INFO()
+            );
             Assert::IsTrue(scene.getLights().at(1)->isShape(), L"its light", LINE_INFO());
         }
 
@@ -617,23 +745,23 @@ namespace scenemodel::test
             LightModel ring;
             ring.name = "ring";
             ring.type = LightType::Form;
-            ring.position = Float3(0.f, 2.f, 0.f);
+            ring.position = Float3(Zero<Float>(), Two<Float>(), Zero<Float>());
             ring.form = FormModel::of(FormKind::Torus);
-            ring.scale = Float3(0.5f, 0.5f, 0.25f);
+            ring.scale = Float3(Half<Float>(), Half<Float>(), static_cast<Float>(0.25));
             model.lights.push_back(ring);
             auto disc = ring;
             disc.name = "disc";
-            disc.position = Float3(2.f, 2.f, 0.f);
-            disc.rotation = Float3(180.f, 0.f, 0.f);
+            disc.position = Float3(Two<Float>(), Two<Float>(), Zero<Float>());
+            disc.rotation = Float3(static_cast<Float>(180), Zero<Float>(), Zero<Float>());
             disc.form = FormModel::of(FormKind::Disc);
             model.lights.push_back(disc);
             auto frame = ring;
             frame.name = "frame";
-            frame.position = Float3(-2.f, 2.f, 0.f);
+            frame.position = Float3(NegativeTwo<Float>(), Two<Float>(), Zero<Float>());
             frame.form = FormModel::of(FormKind::Mesh);
             frame.form.mesh = "box_frame";
-            frame.form.fit = 1.f;
-            frame.scale = Float3(1.f, 1.f, 1.f);
+            frame.form.fit = One<Float>();
+            frame.scale = One<Float3>();
             model.lights.push_back(frame);
             auto missing = frame;
             missing.name = "missing";
@@ -652,42 +780,68 @@ namespace scenemodel::test
             raytracer::FacetIntersection hit{};
             // its tube's center runs at 0.75 of its radius, 0.375 along x
             Assert::AreEqual(
-                2.f - 0.25f * 0.5f, hitDistance(ringObject, Float4(0.375f, 0.f, 0.f, 1.f), OneY<Float4>(), hit), 1e-4f,
-                L"from below", LINE_INFO()
+                Two<Float>() - static_cast<Float>(0.25 * 0.5),
+                hitDistance(
+                    ringObject, Float4(static_cast<Float>(0.375), Zero<Float>(), Zero<Float>(), One<Float>()),
+                    OneY<Float4>(), hit
+                ),
+                static_cast<Float>(1e-4), L"from below", LINE_INFO()
             );
             Assert::IsTrue(ringObject.emitsAt(hit), L"it glows", LINE_INFO());
-            Assert::AreEqual(100.f, hitDistance(ringObject, Float4(0.f, 0.f, 0.f, 1.f), OneY<Float4>(), hit),
+            Assert::AreEqual(static_cast<Float>(100), hitDistance(ringObject, OneW<Float4>(), OneY<Float4>(), hit),
                              L"through its hole", LINE_INFO());
             const auto& discObject = *objects.at(1);
-            hitDistance(discObject, Float4(2.1f, 0.f, 0.05f, 1.f), OneY<Float4>(), hit);
+            hitDistance(
+                discObject, Float4(static_cast<Float>(2.1), Zero<Float>(), static_cast<Float>(0.05), One<Float>()),
+                OneY<Float4>(), hit
+            );
             Assert::IsTrue(discObject.emitsAt(hit), L"the disc's front, turned down", LINE_INFO());
-            hitDistance(discObject, Float4(2.1f, 4.f, 0.05f, 1.f), -OneY<Float4>(), hit);
+            hitDistance(
+                discObject,
+                Float4(static_cast<Float>(2.1), static_cast<Float>(4), static_cast<Float>(0.05), One<Float>()),
+                -OneY<Float4>(), hit
+            );
             Assert::IsFalse(discObject.emitsAt(hit), L"not its back", LINE_INFO());
             Assert::IsTrue(lights.at(2)->isForm(), L"a mesh", LINE_INFO());
-            Assert::AreEqual(-2.5f, compiler.lightInfo(2).boundsMin[0], 1e-3f, L"fitted", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(-2.5), compiler.lightInfo(2).boundsMin[0], static_cast<Float>(1e-3), L"fitted",
+                LINE_INFO()
+            );
             Assert::IsFalse(lights.at(3)->isForm(), L"no light without its mesh", LINE_INFO());
 
             // a thinner, wider ring elsewhere: the same object and light
             const auto* const ringLight = lights.at(0).get();
-            model.lights[0].form.tubeRadius = 0.1f;
-            model.lights[0].scale = Float3(1.f, 1.f, 1.f);
-            model.lights[0].position = Float3(0.f, 3.f, 0.f);
+            model.lights[0].form.tubeRadius = static_cast<Float>(0.1);
+            model.lights[0].scale = One<Float3>();
+            model.lights[0].position = Float3(Zero<Float>(), static_cast<Float>(3), Zero<Float>());
             compiler.apply(model);
             Assert::IsTrue(objects.at(0).get() == &ringObject && lights.at(0).get() == ringLight, L"in place",
                            LINE_INFO());
             Assert::IsTrue(ringObject.getForm() == ringLight->form->form.get(), L"its new form", LINE_INFO());
-            Assert::AreEqual(2.9f, hitDistance(ringObject, Float4(0.9f, 0.f, 0.f, 1.f), OneY<Float4>(), hit), 1e-4f,
-                             L"its new placement", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(2.9),
+                hitDistance(
+                    ringObject, Float4(static_cast<Float>(0.9), Zero<Float>(), Zero<Float>(), One<Float>()),
+                    OneY<Float4>(), hit
+                ),
+                static_cast<Float>(1e-4), L"its new placement", LINE_INFO()
+            );
             raytracer::SceneIntersection sceneHit{};
-            Assert::IsTrue(scene.findNearestIntersection(
-                               primitives::RayCast{
-                                   primitives::Ray{Float4(0.f, 3.f, -3.f, 1.f), OneZ<Float4>()},
-                                   primitives::cullingOrientationToMask(-1), Size2(0, 0), 100.f
-                               },
-                               nullptr, sceneHit
-                           ) < 100.f, L"the scene's tree follows", LINE_INFO());
+            Assert::IsTrue(
+                scene.findNearestIntersection(
+                    primitives::RayCast{
+                        primitives::Ray{
+                            Float4(Zero<Float>(), static_cast<Float>(3), static_cast<Float>(-3), One<Float>()),
+                            OneZ<Float4>()
+                        },
+                        primitives::cullingOrientationToMask(-1), Size2(0, 0), static_cast<Float>(100)
+                    },
+                    nullptr, sceneHit
+                ) < static_cast<Float>(100),
+                L"the scene's tree follows", LINE_INFO()
+            );
             // dimmed only: its form is still the light's
-            model.lights[0].brightness = 0.5f;
+            model.lights[0].brightness = Half<Float>();
             compiler.apply(model);
             Assert::IsTrue(ringObject.getForm() == ringLight->form->form.get(), L"its form again", LINE_INFO());
 
@@ -719,16 +873,29 @@ namespace scenemodel::test
                            LINE_INFO());
 
             // aimed along -x from (2, 0, 0): its opening faces the target
-            model.lights[0].position = Float3(2.f, 0.f, 0.f);
+            model.lights[0].position = Float3(Two<Float>(), Zero<Float>(), Zero<Float>());
             compiler.apply(model);
             raytracer::FacetIntersection hit{};
-            Assert::AreEqual(2.f, hitDistance(*emitter, Float4(0.f, 0.01f, 0.02f, 1.f), OneX<Float4>(), hit), 1e-4f,
-                             L"at the shutter", LINE_INFO());
+            Assert::AreEqual(
+                Two<Float>(),
+                hitDistance(
+                    *emitter, Float4(Zero<Float>(), static_cast<Float>(0.01), static_cast<Float>(0.02), One<Float>()),
+                    OneX<Float4>(), hit
+                ),
+                static_cast<Float>(1e-4), L"at the shutter", LINE_INFO()
+            );
             Assert::IsTrue(emitter->emitsAt(hit), L"the opening", LINE_INFO());
             const auto info = compiler.lightInfo(0);
-            Assert::AreEqual(2.f, info.boundsMin[0], 1e-3f, L"from the shutter's plane", LINE_INFO());
-            Assert::AreEqual(2.2f, info.boundsMax[0], 1e-3f, L"to the emitter's", LINE_INFO());
-            Assert::AreEqual(-0.1f, info.boundsMin[2], 1e-3f, L"the shutter's reach", LINE_INFO());
+            Assert::AreEqual(
+                Two<Float>(), info.boundsMin[0], static_cast<Float>(1e-3), L"from the shutter's plane", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(2.2), info.boundsMax[0], static_cast<Float>(1e-3), L"to the emitter's", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(-0.1), info.boundsMin[2], static_cast<Float>(1e-3), L"the shutter's reach",
+                LINE_INFO()
+            );
         }
     };
 }

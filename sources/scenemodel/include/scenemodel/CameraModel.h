@@ -11,9 +11,9 @@ namespace scenemodel
     // view there. The defaults are the start camera the scenes were composed for.
     struct CameraModel
     {
-        Float3 position{0.f, 0.f, 3.2f};
+        Float3 position{Zero<Float>(), Zero<Float>(), static_cast<Float>(3.2)};
         Float3 lookAt{};
-        Float fieldOfView{45.f};
+        Float fieldOfView{static_cast<Float>(45)};
 
         // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
         bool operator==(const CameraModel& other) const;

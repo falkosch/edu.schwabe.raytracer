@@ -19,37 +19,37 @@ namespace scenemodel::test
         add(FormKind::Cylinder, [](FormModel&) {});
         const auto changeRadii = [](FormModel& form)
         {
-            form.bottomRadius = 0.25f;
-            form.topRadius = 0.75f;
+            form.bottomRadius = static_cast<Float>(0.25);
+            form.topRadius = static_cast<Float>(0.75);
         };
         add(FormKind::Cone, changeRadii);
         add(FormKind::RoundCone, changeRadii);
-        add(FormKind::Capsule, [](FormModel& form) { form.radius = 0.25f; });
+        add(FormKind::Capsule, [](FormModel& form) { form.radius = static_cast<Float>(0.25); });
         add(FormKind::RoundBox, [](FormModel& form)
         {
-            form.size = Float3(2.f, 1.f, 0.5f);
-            form.rounding = 0.1f;
+            form.size = Float3(Two<Float>(), One<Float>(), Half<Float>());
+            form.rounding = static_cast<Float>(0.1);
         });
         add(FormKind::RoundedCylinder, [](FormModel& form)
         {
-            form.radius = 0.5f;
-            form.rounding = 0.1f;
+            form.radius = Half<Float>();
+            form.rounding = static_cast<Float>(0.1);
         });
-        add(FormKind::Torus, [](FormModel& form) { form.tubeRadius = 0.125f; });
+        add(FormKind::Torus, [](FormModel& form) { form.tubeRadius = static_cast<Float>(0.125); });
         add(FormKind::CappedTorus, [](FormModel& form)
         {
-            form.tubeRadius = 0.125f;
-            form.angle = 90.f;
+            form.tubeRadius = static_cast<Float>(0.125);
+            form.angle = static_cast<Float>(90);
         });
         add(FormKind::Link, [](FormModel& form)
         {
-            form.tubeRadius = 0.125f;
-            form.width = 0.75f;
+            form.tubeRadius = static_cast<Float>(0.125);
+            form.width = static_cast<Float>(0.75);
         });
         add(FormKind::Pyramid, [](FormModel& form)
         {
-            form.bottomSize = Float2(2.f, 1.f);
-            form.topSize = Float2(1.f, 0.5f);
+            form.bottomSize = Float2(Two<Float>(), One<Float>());
+            form.topSize = Float2(One<Float>(), Half<Float>());
         });
         for (const auto kind : {
                  FormKind::Wedge, FormKind::TriangularPrism, FormKind::HexagonalPrism, FormKind::Octahedron,
@@ -58,7 +58,7 @@ namespace scenemodel::test
         {
             add(kind, [](FormModel&) {});
         }
-        add(FormKind::Goursat, [](FormModel& form) { form.hollowness = -0.25f; });
+        add(FormKind::Goursat, [](FormModel& form) { form.hollowness = static_cast<Float>(-0.25); });
         return forms;
     }
 }

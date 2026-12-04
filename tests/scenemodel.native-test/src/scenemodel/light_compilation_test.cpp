@@ -1,5 +1,7 @@
 #include "scenemodel_tests.h"
 
+#include <raytracing/common/float_array.h>
+
 #include "changed_forms.h"
 
 #include <cmath>
@@ -13,9 +15,9 @@ namespace scenemodel::test
         {
             LightModel model;
             model.type = type;
-            model.position = Float3(1.f, 2.f, 3.f);
-            model.color = Color::linearSRGB(1.f, 0.5f, 0.25f);
-            model.brightness = 2.f;
+            model.position = Float3(One<Float>(), Two<Float>(), static_cast<Float>(3));
+            model.color = Color::linearSRGB(One<Float>(), Half<Float>(), static_cast<Float>(0.25));
+            model.brightness = Two<Float>();
             return model;
         }
 
@@ -26,7 +28,7 @@ namespace scenemodel::test
 
         Float radians(const Float degrees)
         {
-            return degrees * Pi<Float>() / 180.f;
+            return degrees * Pi<Float>() / static_cast<Float>(180);
         }
     }
 
@@ -36,30 +38,37 @@ namespace scenemodel::test
         :
         TEST_METHOD(unitLuminanceColorKeepsTheChromaticity)
         {
-            const auto unit = unitLuminanceColor(Color::linearSRGB(2.f, 1.f, 0.5f));
-            Assert::AreEqual(1.f, luminance(unit), 1e-5f, L"luminance 1", LINE_INFO());
-            Assert::AreEqual(2.f, unit[0] / unit[1], 1e-5f, L"ratios kept", LINE_INFO());
-            const auto black = unitLuminanceColor(Color::grey(0.f));
-            Assert::AreEqual(0.f, black[0] + black[1] + black[2], L"black stays black", LINE_INFO());
+            const auto unit = unitLuminanceColor(Color::linearSRGB(Two<Float>(), One<Float>(), Half<Float>()));
+            Assert::AreEqual(One<Float>(), luminance(unit), static_cast<Float>(1e-5), L"luminance 1", LINE_INFO());
+            Assert::AreEqual(Two<Float>(), unit[0] / unit[1], static_cast<Float>(1e-5), L"ratios kept", LINE_INFO());
+            const auto black = unitLuminanceColor(Color::grey(Zero<Float>()));
+            Assert::AreEqual(Zero<Float>(), black[0] + black[1] + black[2], L"black stays black", LINE_INFO());
         }
 
         TEST_METHOD(emittingAreaSumsTheGlowingFaces)
         {
-            const Float3 size{2.f, 3.f, 4.f};
-            Assert::AreEqual(2.f * (12.f + 8.f + 6.f), emittingArea(size, LightModel::AllFaces), 1e-5f, L"all",
-                             LINE_INFO());
-            Assert::AreEqual(8.f, emittingArea(size, LightModel::faceBit(1, false)), 1e-5f, L"-y: x by z", LINE_INFO());
-            Assert::AreEqual(0.f, emittingArea(size, 0u), L"none", LINE_INFO());
+            const Float3 size{Two<Float>(), static_cast<Float>(3), static_cast<Float>(4)};
+            Assert::AreEqual(
+                static_cast<Float>(2 * (12 + 8 + 6)),
+                emittingArea(size, LightModel::AllFaces), static_cast<Float>(1e-5), L"all", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(8), emittingArea(size, LightModel::faceBit(1, false)), static_cast<Float>(1e-5),
+                L"-y: x by z", LINE_INFO()
+            );
+            Assert::AreEqual(Zero<Float>(), emittingArea(size, 0u), L"none", LINE_INFO());
         }
 
         TEST_METHOD(pointLightEmitsPiTimesItsBrightness)
         {
             const auto info = compileLight(light(LightType::Point));
             Assert::IsTrue(info.kind == raytracer::EmitterKind::RGB, L"RGB kind", LINE_INFO());
-            Assert::AreEqual(2.f * Pi<Float>(), rgbLuminance(info.emittance.rgb()), 1e-4f, L"intensity",
-                             LINE_INFO());
-            Assert::AreEqual(1.f, x(info.position), L"position", LINE_INFO());
-            Assert::AreEqual(1.f, w(info.position), L"a point", LINE_INFO());
+            Assert::AreEqual(
+                Two<Float>() * Pi<Float>(), rgbLuminance(info.emittance.rgb()), static_cast<Float>(1e-4), L"intensity",
+                LINE_INFO()
+            );
+            Assert::AreEqual(One<Float>(), x(info.position), L"position", LINE_INFO());
+            Assert::AreEqual(One<Float>(), w(info.position), L"a point", LINE_INFO());
             Assert::IsFalse(info.isBox(), L"no box", LINE_INFO());
             Assert::IsFalse(info.isDirectional(), L"not directional", LINE_INFO());
         }
@@ -67,11 +76,11 @@ namespace scenemodel::test
         TEST_METHOD(spectralColoursKeepTheirSpectrum)
         {
             auto model = light(LightType::Point);
-            model.color = Color::blackbody(3000.f);
+            model.color = Color::blackbody(static_cast<Float>(3000));
             const auto info = compileLight(model);
-            const auto expected = raytracer::LightInfo::blackbody(3000.f, 2.f * Pi<Float>());
+            const auto expected = raytracer::LightInfo::blackbody(static_cast<Float>(3000), Two<Float>() * Pi<Float>());
             Assert::IsTrue(info.kind == raytracer::EmitterKind::Blackbody, L"kind", LINE_INFO());
-            Assert::AreEqual(3000.f, info.temperatureKelvin, L"temperature", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(3000), info.temperatureKelvin, L"temperature", LINE_INFO());
             Assert::AreEqual(expected.intensity, info.intensity, L"intensity", LINE_INFO());
             model.color = Color::illuminant(ColorSpace::IlluminantA);
             Assert::IsTrue(compileLight(model).kind == raytracer::EmitterKind::IlluminantA, L"A", LINE_INFO());
@@ -80,182 +89,251 @@ namespace scenemodel::test
         TEST_METHOD(sphereLightsGlowWithTheirIntensityOverTheirCrossSection)
         {
             auto model = light(LightType::Sphere);
-            model.radius = 0.5f;
+            model.radius = Half<Float>();
             const auto info = compileLight(model);
-            Assert::AreEqual(0.5f, info.radius, L"radius", LINE_INFO());
+            Assert::AreEqual(Half<Float>(), info.radius, L"radius", LINE_INFO());
             const auto intensity = rgbLuminance(info.emittance.rgb());
-            Assert::AreEqual(intensity / (Pi<Float>() * 0.25f), rgbLuminance(emitterRadiance(model)), 1e-4f,
-                             L"radiance", LINE_INFO());
+            Assert::AreEqual(
+                intensity / (Pi<Float>() * static_cast<Float>(0.25)), rgbLuminance(emitterRadiance(model)),
+                static_cast<Float>(1e-4), L"radiance", LINE_INFO()
+            );
 
             // resizing keeps the light: the same intensity, a dimmer glow
-            model.radius = 1.f;
-            Assert::AreEqual(intensity, rgbLuminance(compileLight(model).emittance.rgb()), 1e-4f,
+            model.radius = One<Float>();
+            Assert::AreEqual(intensity, rgbLuminance(compileLight(model).emittance.rgb()), static_cast<Float>(1e-4),
                              L"intensity kept", LINE_INFO());
         }
 
         TEST_METHOD(boxLightsSpreadAPointLightsLightOverTheirFaces)
         {
             auto model = light(LightType::Box);
-            model.size = Float3(2.f, 0.5f, 1.f);
-            model.rotation = Float3(0.f, 0.f, 90.f);
+            model.size = Float3(Two<Float>(), Half<Float>(), One<Float>());
+            model.rotation = Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(90));
             model.emittingFaces = LightModel::faceBit(1, false);
             const auto info = compileLight(model);
             Assert::IsTrue(info.isBox(), L"a box", LINE_INFO());
-            Assert::AreEqual(1.f, x(info.halfExtents), L"half extents", LINE_INFO());
-            Assert::AreEqual(0.25f, y(info.halfExtents), L"half extents", LINE_INFO());
+            Assert::AreEqual(One<Float>(), x(info.halfExtents), L"half extents", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.25), y(info.halfExtents), L"half extents", LINE_INFO());
             Assert::AreEqual(model.emittingFaces, info.emittingFaces, L"faces", LINE_INFO());
             // rotated by 90 degrees about z: the box's x axis along y
             const auto xAxis = info.orientation * OneX<Float4>();
-            Assert::AreEqual(1.f, y(xAxis), 1e-6f, L"orientation", LINE_INFO());
+            Assert::AreEqual(One<Float>(), y(xAxis), static_cast<Float>(1e-6), L"orientation", LINE_INFO());
 
             // the radiance times pi times the area is a point light's power, 4 pi times its intensity
             const auto radiance = rgbLuminance(info.emittance.rgb());
             const auto area = emittingArea(model.size, model.emittingFaces);
-            Assert::AreEqual(4.f * Pi<Float>() * (Pi<Float>() * 2.f), Pi<Float>() * radiance * area, 1e-3f,
-                             L"power", LINE_INFO());
-            Assert::AreEqual(radiance, rgbLuminance(emitterRadiance(model)), 1e-4f, L"its glow", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(4) * Pi<Float>() * (Pi<Float>() * Two<Float>()), Pi<Float>() * radiance * area,
+                static_cast<Float>(1e-3), L"power", LINE_INFO()
+            );
+            Assert::AreEqual(
+                radiance, rgbLuminance(emitterRadiance(model)), static_cast<Float>(1e-4), L"its glow", LINE_INFO()
+            );
 
             // resizing keeps the power
-            model.size = Float3(4.f, 0.5f, 2.f);
+            model.size = Float3(static_cast<Float>(4), Half<Float>(), Two<Float>());
             const auto resized = rgbLuminance(compileLight(model).emittance.rgb());
-            Assert::AreEqual(radiance * area, resized * emittingArea(model.size, model.emittingFaces), 1e-3f,
-                             L"power kept", LINE_INFO());
+            Assert::AreEqual(
+                radiance * area, resized * emittingArea(model.size, model.emittingFaces), static_cast<Float>(1e-3),
+                L"power kept", LINE_INFO()
+            );
         }
 
         TEST_METHOD(directionalLightsNormalizeTheirDirection)
         {
             auto model = light(LightType::Directional);
-            model.direction = Float3(0.f, 3.f, 4.f);
-            model.angularRadius = 180.f;
+            model.direction = Float3(Zero<Float>(), static_cast<Float>(3), static_cast<Float>(4));
+            model.angularRadius = static_cast<Float>(180);
             const auto info = compileLight(model);
             Assert::IsTrue(info.isDirectional(), L"directional", LINE_INFO());
-            Assert::AreEqual(0.6f, y(info.direction), 1e-6f, L"normalized", LINE_INFO());
-            Assert::AreEqual(Pi<Float>(), info.angularRadius, 1e-6f, L"radians", LINE_INFO());
-            Assert::AreEqual(2.f * Pi<Float>(), rgbLuminance(info.emittance.rgb()), 1e-4f, L"irradiance",
-                             LINE_INFO());
-            Assert::AreEqual(0.f, rgbLuminance(emitterRadiance(model)), L"no glow", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.6), y(info.direction), static_cast<Float>(1e-6), L"normalized", LINE_INFO()
+            );
+            Assert::AreEqual(Pi<Float>(), info.angularRadius, static_cast<Float>(1e-6), L"radians", LINE_INFO());
+            Assert::AreEqual(
+                Two<Float>() * Pi<Float>(), rgbLuminance(info.emittance.rgb()), static_cast<Float>(1e-4), L"irradiance",
+                LINE_INFO()
+            );
+            Assert::AreEqual(Zero<Float>(), rgbLuminance(emitterRadiance(model)), L"no glow", LINE_INFO());
         }
 
         TEST_METHOD(ambientRadianceIsItsBrightness)
         {
-            const AmbientLightModel ambient{Color::linearSRGB(1.f, 0.f, 0.f), 0.5f};
+            const AmbientLightModel ambient{
+                Color::linearSRGB(One<Float>(), Zero<Float>(), Zero<Float>()), Half<Float>()
+            };
             const auto radiance = ambientRadiance(ambient);
-            Assert::AreEqual(0.5f, rgbLuminance(radiance), 1e-5f, L"luminance", LINE_INFO());
-            Assert::AreEqual(0.f, y(radiance), L"red only", LINE_INFO());
+            Assert::AreEqual(
+                Half<Float>(), rgbLuminance(radiance), static_cast<Float>(1e-5), L"luminance", LINE_INFO()
+            );
+            Assert::AreEqual(Zero<Float>(), y(radiance), L"red only", LINE_INFO());
         }
 
         TEST_METHOD(spotLightEmitsItsBrightnessOverItsEmittersArea)
         {
             auto model = light(LightType::Spot);
-            model.target = Float3(1.f, 0.f, 3.f);
-            model.spot.emitter = {SpotOutlineShape::Disc, 0.1f, Float2(0.2f, 0.2f)};
+            model.target = Float3(One<Float>(), Zero<Float>(), static_cast<Float>(3));
+            model.spot.emitter = {SpotOutlineShape::Disc, static_cast<Float>(0.1), Float2(static_cast<Float>(0.2))};
             const auto info = compileLight(model);
             Assert::IsTrue(info.isSpot(), L"a spot", LINE_INFO());
-            Assert::IsFalse(info.isBox() || info.isDirectional() || info.radius > 0.f, L"nothing else", LINE_INFO());
+            Assert::IsFalse(
+                info.isBox() || info.isDirectional() || info.radius > Zero<Float>(), L"nothing else", LINE_INFO()
+            );
             // its intensity along the axis, radiance times area, is a point light's of its brightness
-            const auto area = Pi<Float>() * 0.01f;
-            Assert::AreEqual(2.f * Pi<Float>(), rgbLuminance(info.emittance.rgb()) * area, 1e-3f, L"radiance",
-                             LINE_INFO());
-            Assert::AreEqual(2.f, y(info.position), L"the shutter's center", LINE_INFO());
-            Assert::AreEqual(1.f, w(info.position), L"a point", LINE_INFO());
-            Assert::AreEqual(0.f, length3(info.spot->axis + OneY<Float4>()), 1e-6f, L"aimed down", LINE_INFO());
+            const auto area = Pi<Float>() * static_cast<Float>(0.01);
+            Assert::AreEqual(
+                Two<Float>() * Pi<Float>(), rgbLuminance(info.emittance.rgb()) * area, static_cast<Float>(1e-3),
+                L"radiance", LINE_INFO()
+            );
+            Assert::AreEqual(Two<Float>(), y(info.position), L"the shutter's center", LINE_INFO());
+            Assert::AreEqual(One<Float>(), w(info.position), L"a point", LINE_INFO());
+            Assert::AreEqual(
+                Zero<Float>(), length3(info.spot->axis + OneY<Float4>()), static_cast<Float>(1e-6), L"aimed down",
+                LINE_INFO()
+            );
 
-            model.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, Float2(0.2f, 0.f)};
-            Assert::AreEqual(2.f * Pi<Float>(), rgbLuminance(compileLight(model).emittance.rgb()), 1e-4f,
-                             L"a point emitter's intensity", LINE_INFO());
+            model.spot.emitter = {
+                SpotOutlineShape::Rectangle, Zero<Float>(), Float2(static_cast<Float>(0.2), Zero<Float>())
+            };
+            Assert::AreEqual(
+                Two<Float>() * Pi<Float>(), rgbLuminance(compileLight(model).emittance.rgb()), static_cast<Float>(1e-4),
+                L"a point emitter's intensity", LINE_INFO()
+            );
         }
 
         TEST_METHOD(spotFrameAimsAtTheTargetLevelWithTheHorizonAndRolls)
         {
             auto model = light(LightType::Spot);
-            model.position = Float3(0.f, 1.f, 0.f);
-            model.target = Float3(0.f, 1.f, -2.f);
+            model.position = OneY<Float3>();
+            model.target = Float3(Zero<Float>(), One<Float>(), NegativeTwo<Float>());
             auto spot = compileSpot(model);
-            Assert::AreEqual(0.f, length3(spot.axis + OneZ<Float4>()), 1e-6f, L"towards the target", LINE_INFO());
-            Assert::AreEqual(0.f, length3(spot.tangentU + OneX<Float4>()), 1e-6f, L"u level", LINE_INFO());
-            Assert::AreEqual(0.f, length3(spot.tangentV - OneY<Float4>()), 1e-6f, L"v up", LINE_INFO());
-            Assert::AreEqual(0.f, length3(cross3(spot.tangentU, spot.tangentV) - spot.axis), 1e-6f, L"u x v",
-                             LINE_INFO());
+            Assert::AreEqual(
+                Zero<Float>(), length3(spot.axis + OneZ<Float4>()), static_cast<Float>(1e-6), L"towards the target",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                Zero<Float>(), length3(spot.tangentU + OneX<Float4>()), static_cast<Float>(1e-6), L"u level",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                Zero<Float>(), length3(spot.tangentV - OneY<Float4>()), static_cast<Float>(1e-6), L"v up", LINE_INFO()
+            );
+            Assert::AreEqual(
+                Zero<Float>(), length3(cross3(spot.tangentU, spot.tangentV) - spot.axis), static_cast<Float>(1e-6),
+                L"u x v", LINE_INFO()
+            );
 
-            model.roll = 90.f;
+            model.roll = static_cast<Float>(90);
             spot = compileSpot(model);
-            Assert::AreEqual(0.f, length3(spot.tangentU - OneY<Float4>()), 1e-6f, L"u rolled up", LINE_INFO());
-            Assert::AreEqual(0.f, length3(spot.tangentV - OneX<Float4>()), 1e-6f, L"v rolled", LINE_INFO());
+            Assert::AreEqual(
+                Zero<Float>(), length3(spot.tangentU - OneY<Float4>()), static_cast<Float>(1e-6), L"u rolled up",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                Zero<Float>(), length3(spot.tangentV - OneX<Float4>()), static_cast<Float>(1e-6), L"v rolled",
+                LINE_INFO()
+            );
 
-            model.roll = 0.f;
-            model.target = Float3(0.f, -1.f, 0.f);
+            model.roll = Zero<Float>();
+            model.target = Float3(Zero<Float>(), NegativeOne<Float>(), Zero<Float>());
             spot = compileSpot(model);
-            Assert::AreEqual(0.f, length3(spot.tangentU + OneX<Float4>()), 1e-6f, L"straight down: u along -x",
-                             LINE_INFO());
+            Assert::AreEqual(
+                Zero<Float>(), length3(spot.tangentU + OneX<Float4>()), static_cast<Float>(1e-6),
+                L"straight down: u along -x", LINE_INFO()
+            );
             model.target = model.position;
-            Assert::AreEqual(0.f, length3(compileSpot(model).axis + OneY<Float4>()), 1e-6f, L"no target: down",
-                             LINE_INFO());
+            Assert::AreEqual(
+                Zero<Float>(), length3(compileSpot(model).axis + OneY<Float4>()), static_cast<Float>(1e-6),
+                L"no target: down", LINE_INFO()
+            );
         }
 
         TEST_METHOD(spotSizesAreHalved)
         {
             auto model = light(LightType::Spot);
-            model.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, Float2(0.2f, 0.1f)};
-            model.spot.shutter = {SpotOutlineShape::Disc, 0.15f, Float2(1.f, 1.f)};
-            model.spot.length = 0.3f;
+            model.spot.emitter = {
+                SpotOutlineShape::Rectangle, Zero<Float>(), Float2(static_cast<Float>(0.2), static_cast<Float>(0.1))
+            };
+            model.spot.shutter = {SpotOutlineShape::Disc, static_cast<Float>(0.15), One<Float2>()};
+            model.spot.length = static_cast<Float>(0.3);
             const auto spot = compileSpot(model);
             Assert::IsTrue(spot.emitterShape == raytracer::SpotShape::Rectangle, L"a rectangle", LINE_INFO());
-            Assert::AreEqual(0.1f, x(spot.emitterHalfSize), L"half its u", LINE_INFO());
-            Assert::AreEqual(0.05f, y(spot.emitterHalfSize), L"half its v", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.1), x(spot.emitterHalfSize), L"half its u", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.05), y(spot.emitterHalfSize), L"half its v", LINE_INFO());
             Assert::IsTrue(spot.shutterShape == raytracer::SpotShape::Disc, L"a disc", LINE_INFO());
-            Assert::AreEqual(0.15f, x(spot.shutterHalfSize), L"its radius", LINE_INFO());
-            Assert::AreEqual(0.3f, spot.length, L"length", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.15), x(spot.shutterHalfSize), L"its radius", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.3), spot.length, L"length", LINE_INFO());
         }
 
         TEST_METHOD(spotLensFocusesTheEmittersOutlineAtItsFocus)
         {
             auto model = light(LightType::Spot);
-            model.spot.length = 0.2f;
-            Assert::AreEqual(0.f, compileSpot(model).lensPower, L"no lens", LINE_INFO());
-            model.spot.focus = 2.f;
+            model.spot.length = static_cast<Float>(0.2);
+            Assert::AreEqual(Zero<Float>(), compileSpot(model).lensPower, L"no lens", LINE_INFO());
+            model.spot.focus = Two<Float>();
             // 1 / f = 1 / length + 1 / focus
-            Assert::AreEqual(5.5f, compileSpot(model).lensPower, 1e-5f, L"its power", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(5.5), compileSpot(model).lensPower, static_cast<Float>(1e-5), L"its power",
+                LINE_INFO()
+            );
             // tilted with the shutter, its distances count along its normal: the emitter's center length behind it
             // focuses at the focus along the axis
-            model.spot.tilt = Float2(20.f, 0.f);
+            model.spot.tilt = Float2(static_cast<Float>(20), Zero<Float>());
             const auto spot = compileSpot(model);
             Assert::IsTrue(spot.tilted(), L"tilted", LINE_INFO());
-            Assert::AreEqual(5.5f / std::cos(radians(20.f)), spot.lensPower, 1e-4f, L"its power", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(5.5) / std::cos(radians(static_cast<Float>(20))), spot.lensPower,
+                static_cast<Float>(1e-4), L"its power", LINE_INFO()
+            );
         }
 
         TEST_METHOD(spotBarnDoorsAreHalved)
         {
             auto model = light(LightType::Spot);
             Assert::IsFalse(compileSpot(model).hasBarnDoors(), L"none", LINE_INFO());
-            model.spot.barnDoors = SpotBarnDoorsModel{Float2(0.3f, 0.2f), 0.1f};
+            model.spot.barnDoors =
+                SpotBarnDoorsModel{Float2(static_cast<Float>(0.3), static_cast<Float>(0.2)), static_cast<Float>(0.1)};
             const auto spot = compileSpot(model);
-            Assert::AreEqual(0.15f, x(spot.barnDoorHalfSize), 1e-6f, L"half its u", LINE_INFO());
-            Assert::AreEqual(0.1f, y(spot.barnDoorHalfSize), 1e-6f, L"half its v", LINE_INFO());
-            Assert::AreEqual(0.1f, spot.barnDoorDistance, L"its distance", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.15), x(spot.barnDoorHalfSize), static_cast<Float>(1e-6), L"half its u", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.1), y(spot.barnDoorHalfSize), static_cast<Float>(1e-6), L"half its v", LINE_INFO()
+            );
+            Assert::AreEqual(static_cast<Float>(0.1), spot.barnDoorDistance, L"its distance", LINE_INFO());
         }
 
         TEST_METHOD(spotTiltTurnsTheShutterInFrontOfTheEmitter)
         {
             auto model = light(LightType::Spot);
-            model.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, Float2(0.1f, 0.1f)};
-            model.spot.shutter = {SpotOutlineShape::Rectangle, 0.f, Float2(0.3f, 0.2f)};
-            model.spot.length = 0.2f;
-            model.spot.tilt = Float2(20.f, -10.f);
+            model.spot.emitter = {SpotOutlineShape::Rectangle, Zero<Float>(), Float2(static_cast<Float>(0.1))};
+            model.spot.shutter = {
+                SpotOutlineShape::Rectangle, Zero<Float>(), Float2(static_cast<Float>(0.3), static_cast<Float>(0.2))
+            };
+            model.spot.length = static_cast<Float>(0.2);
+            model.spot.tilt = Float2(static_cast<Float>(20), static_cast<Float>(-10));
             const auto tilted = compileSpot(model).shutterTilt;
-            const auto expected = Float4(std::cos(radians(20.f)), std::sin(radians(20.f)), std::cos(radians(-10.f)),
-                                         std::sin(radians(-10.f)));
-            Assert::AreEqual(0.f, length3(tilted - expected) + vectorization::abs(w(tilted) - w(expected)), 1e-6f,
-                             L"as given", LINE_INFO());
+            const auto expected = Float4(
+                std::cos(radians(static_cast<Float>(20))), std::sin(radians(static_cast<Float>(20))),
+                std::cos(radians(static_cast<Float>(-10))), std::sin(radians(static_cast<Float>(-10)))
+            );
+            Assert::AreEqual(
+                Zero<Float>(), length3(tilted - expected) + vectorization::abs(w(tilted) - w(expected)),
+                static_cast<Float>(1e-6), L"as given", LINE_INFO()
+            );
 
             // too steep for the length: turned less, its corners in front of the emitter's plane
-            model.spot.tilt = Float2(80.f, 0.f);
+            model.spot.tilt = Float2(static_cast<Float>(80), Zero<Float>());
             const auto steep = compileSpot(model);
             Assert::IsTrue(steep.tilted(), L"still tilted", LINE_INFO());
-            Assert::IsTrue(y(steep.shutterTilt) > 0.f && y(steep.shutterTilt) < std::sin(radians(80.f)), L"less",
-                           LINE_INFO());
-            for (const auto u : {-0.15f, 0.15f})
+            Assert::IsTrue(
+                y(steep.shutterTilt) > Zero<Float>()
+                    && y(steep.shutterTilt) < std::sin(radians(static_cast<Float>(80))),
+                L"less", LINE_INFO()
+            );
+            for (const auto u : raytracer::floatArray({-0.15, 0.15}))
             {
-                for (const auto v : {-0.1f, 0.1f})
+                for (const auto v : raytracer::floatArray({-0.1, 0.1}))
                 {
                     const auto corner = steep.shutterTangentU() * u + steep.shutterTangentV() * v;
                     Assert::IsTrue(dot3(corner, steep.axis) > -steep.length, L"in front of the emitter", LINE_INFO());
@@ -266,26 +344,30 @@ namespace scenemodel::test
         TEST_METHOD(spotGelAndGoboCompile)
         {
             auto model = light(LightType::Spot);
-            model.spot.emitter.radius = 0.01f;
+            model.spot.emitter.radius = static_cast<Float>(0.01);
             Assert::IsFalse(compileSpot(model).hasGel(), L"no gel", LINE_INFO());
-            model.spot.gel = Color::linearSRGB(1.5f, 0.5f, 0.f);
+            model.spot.gel = Color::linearSRGB(OneHalf<Float>(), Half<Float>(), Zero<Float>());
             const auto gel = compileSpot(model).gel;
-            Assert::AreEqual(1.f, x(gel), L"at most 1", LINE_INFO());
-            Assert::AreEqual(0.5f, y(gel), 1e-6f, L"green", LINE_INFO());
+            Assert::AreEqual(One<Float>(), x(gel), L"at most 1", LINE_INFO());
+            Assert::AreEqual(Half<Float>(), y(gel), static_cast<Float>(1e-6), L"green", LINE_INFO());
             // the opening's colour and the on-axis readout take it
             const auto plain = emitterRadiance(light(LightType::Spot));
-            Assert::IsTrue(z(emitterRadiance(model)) == 0.f && z(plain) > 0.f, L"no blue", LINE_INFO());
+            Assert::IsTrue(
+                z(emitterRadiance(model)) == Zero<Float>() && z(plain) > Zero<Float>(), L"no blue", LINE_INFO()
+            );
             model.spot.gel.reset();
             const auto unfiltered = spotAxisBrightness(model);
-            model.spot.gel = Color::linearSRGB(0.5f, 0.5f, 0.5f);
-            Assert::AreEqual(0.5f * unfiltered, spotAxisBrightness(model), 1e-3f * unfiltered, L"half the light",
-                             LINE_INFO());
+            model.spot.gel = Color::linearSRGB(Half<Float>(), Half<Float>(), Half<Float>());
+            Assert::AreEqual(
+                Half<Float>() * unfiltered, spotAxisBrightness(model), static_cast<Float>(1e-3) * unfiltered,
+                L"half the light", LINE_INFO()
+            );
 
-            model.spot.gobo = SpotGoboModel{"window", GoboPlane::Shutter, 90.f};
+            model.spot.gobo = SpotGoboModel{"window", GoboPlane::Shutter, static_cast<Float>(90)};
             const auto spot = compileSpot(model);
             Assert::IsTrue(spot.goboPlane == raytracer::SpotGoboPlane::Shutter, L"its plane", LINE_INFO());
-            Assert::AreEqual(0.f, x(spot.goboTurn), 1e-6f, L"turned: cos 90", LINE_INFO());
-            Assert::AreEqual(1.f, y(spot.goboTurn), 1e-6f, L"sin 90", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), x(spot.goboTurn), static_cast<Float>(1e-6), L"turned: cos 90", LINE_INFO());
+            Assert::AreEqual(One<Float>(), y(spot.goboTurn), static_cast<Float>(1e-6), L"sin 90", LINE_INFO());
             Assert::IsFalse(spot.hasGobo(), L"its image comes from the resources", LINE_INFO());
         }
 
@@ -302,21 +384,25 @@ namespace scenemodel::test
                 }
                 return std::make_shared<const raytracer::SpotGobo>(std::move(image));
             };
-            const auto grey = gobo(Float4(0.25f, 0.25f, 0.25f, 0.f));
-            const auto green = gobo(Float4(0.f, 0.5f, 0.f, 0.f));
-            for (const auto radius : {0.02f, 0.f})
+            const auto grey = gobo(zeroW(Float4(static_cast<Float>(0.25))));
+            const auto green = gobo(Float4(Zero<Float>(), Half<Float>(), Zero<Float>(), Zero<Float>()));
+            for (const auto radius : raytracer::floatArray({0.02, 0.0}))
             {
                 auto model = light(LightType::Spot);
-                model.color = Color::linearSRGB(1.f, 1.f, 1.f);
+                model.color = Color::linearSRGB(One<Float>(), One<Float>(), One<Float>());
                 model.spot.emitter.radius = radius;
                 const auto open = spotAxisBrightness(model);
-                Assert::AreEqual(open, spotAxisBrightness(model, grey), 0.f, L"not one of the model", LINE_INFO());
-                model.spot.gobo = SpotGoboModel{"window", GoboPlane::Gate, 0.f};
-                Assert::AreEqual(open, spotAxisBrightness(model), 0.f, L"its image not given", LINE_INFO());
-                Assert::AreEqual(0.25f * open, spotAxisBrightness(model, grey), 2e-3f * open, L"a quarter",
-                                 LINE_INFO());
-                Assert::AreEqual(0.5f * luminance(Float3(0.f, 1.f, 0.f)) * open, spotAxisBrightness(model, green),
-                                 2e-3f * open, L"the green's share of the luminance", LINE_INFO());
+                Assert::AreEqual(
+                    open, spotAxisBrightness(model, grey), Zero<Float>(), L"not one of the model", LINE_INFO()
+                );
+                model.spot.gobo = SpotGoboModel{"window", GoboPlane::Gate, Zero<Float>()};
+                Assert::AreEqual(open, spotAxisBrightness(model), Zero<Float>(), L"its image not given", LINE_INFO());
+                Assert::AreEqual(
+                    static_cast<Float>(0.25) * open, spotAxisBrightness(model, grey), static_cast<Float>(2e-3) * open,
+                    L"a quarter", LINE_INFO()
+                );
+                Assert::AreEqual(Half<Float>() * luminance(OneY<Float3>()) * open, spotAxisBrightness(model, green),
+                                 static_cast<Float>(2e-3) * open, L"the green's share of the luminance", LINE_INFO());
             }
         }
 
@@ -324,16 +410,20 @@ namespace scenemodel::test
         {
             auto model = light(LightType::Spot);
             Assert::IsFalse(compileSpot(model).hasReflector(), L"a black hull", LINE_INFO());
-            model.spot.reflector = Color::linearSRGB(0.9f, 0.8f, 1.5f);
+            model.spot.reflector =
+                Color::linearSRGB(static_cast<Float>(0.9), static_cast<Float>(0.8), OneHalf<Float>());
             const auto spot = compileSpot(model);
             Assert::IsTrue(spot.hasReflector(), L"mirrored", LINE_INFO());
-            Assert::AreEqual(0.8f, y(spot.hullReflectance), 1e-6f, L"its reflectance", LINE_INFO());
-            Assert::AreEqual(1.f, z(spot.hullReflectance), L"at most 1", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.8), y(spot.hullReflectance), static_cast<Float>(1e-6), L"its reflectance",
+                LINE_INFO()
+            );
+            Assert::AreEqual(One<Float>(), z(spot.hullReflectance), L"at most 1", LINE_INFO());
             Assert::IsFalse(spot.mirrorImages(), L"discs: traced", LINE_INFO());
-            model.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, Float2(0.04f, 0.04f)};
-            model.spot.shutter = {SpotOutlineShape::Rectangle, 0.f, Float2(0.2f, 0.2f)};
+            model.spot.emitter = {SpotOutlineShape::Rectangle, Zero<Float>(), Float2(static_cast<Float>(0.04))};
+            model.spot.shutter = {SpotOutlineShape::Rectangle, Zero<Float>(), Float2(static_cast<Float>(0.2))};
             Assert::IsTrue(compileSpot(model).mirrorImages(), L"rectangles: mirror images", LINE_INFO());
-            model.spot.emitter.size = Float2(0.f, 0.04f);
+            model.spot.emitter.size = Float2(Zero<Float>(), static_cast<Float>(0.04));
             Assert::IsFalse(compileSpot(model).hasReflector(), L"a point emitter's walls reflect nothing", LINE_INFO());
         }
 
@@ -341,28 +431,39 @@ namespace scenemodel::test
         {
             // a disc turned 90 degrees about x: its front along +z; brightness 2 over one side's area
             auto disc = light(LightType::Disc);
-            disc.radius = 0.5f;
-            disc.rotation = Float3(90.f, 0.f, 0.f);
+            disc.radius = Half<Float>();
+            disc.rotation = Float3(static_cast<Float>(90), Zero<Float>(), Zero<Float>());
             const auto info = compileLight(disc);
             Assert::IsTrue(info.isShape(), L"a shape", LINE_INFO());
-            Assert::AreEqual(0.f, length3(info.shape->axis - OneZ<Float4>()), 1e-6f, L"its front", LINE_INFO());
-            Assert::AreEqual(0.f, length3(cross3(info.shape->tangentU, info.shape->tangentV) - info.shape->axis), 1e-6f,
-                             L"u x v", LINE_INFO());
-            Assert::AreEqual(Pi<Float>() * 2.f * 4.f / (Pi<Float>() * 0.25f), emittedLuminance(disc), 1e-4f,
-                             L"one side", LINE_INFO());
+            Assert::AreEqual(
+                Zero<Float>(), length3(info.shape->axis - OneZ<Float4>()), static_cast<Float>(1e-6), L"its front",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                Zero<Float>(), length3(cross3(info.shape->tangentU, info.shape->tangentV) - info.shape->axis),
+                static_cast<Float>(1e-6), L"u x v", LINE_INFO()
+            );
+            Assert::AreEqual(
+                Pi<Float>() * Two<Float>() * static_cast<Float>(4) / (Pi<Float>() * static_cast<Float>(0.25)),
+                emittedLuminance(disc), static_cast<Float>(1e-4), L"one side", LINE_INFO()
+            );
             disc.twoSided = true;
-            Assert::AreEqual(16.f, emittedLuminance(disc), 1e-4f, L"both sides", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(16), emittedLuminance(disc), static_cast<Float>(1e-4), L"both sides", LINE_INFO()
+            );
 
             auto tube = light(LightType::Tube);
-            tube.radius = 0.1f;
-            tube.length = 2.f;
+            tube.radius = static_cast<Float>(0.1);
+            tube.length = Two<Float>();
             const auto shape = compileLight(tube).shape;
             Assert::IsTrue(shape->kind == raytracer::ShapeLightKind::Tube, L"a tube", LINE_INFO());
-            Assert::AreEqual(1.f, shape->halfLength, L"half its length", LINE_INFO());
-            const auto area = 2.f * Pi<Float>() * 0.1f * 2.1f;
-            Assert::AreEqual(Pi<Float>() * 2.f * 4.f / area, emittedLuminance(tube), 1e-4f, L"side and caps",
-                             LINE_INFO());
-            Assert::IsTrue(x(emitterRadiance(tube)) > 0.f, L"it glows", LINE_INFO());
+            Assert::AreEqual(One<Float>(), shape->halfLength, L"half its length", LINE_INFO());
+            const auto area = Two<Float>() * Pi<Float>() * static_cast<Float>(0.1) * static_cast<Float>(2.1);
+            Assert::AreEqual(
+                Pi<Float>() * Two<Float>() * static_cast<Float>(4) / area, emittedLuminance(tube),
+                static_cast<Float>(1e-4), L"side and caps", LINE_INFO()
+            );
+            Assert::IsTrue(x(emitterRadiance(tube)) > Zero<Float>(), L"it glows", LINE_INFO());
         }
 
         TEST_METHOD(formLightsSpreadAPointLightsLightOverTheirForm)
@@ -370,36 +471,59 @@ namespace scenemodel::test
             // a ring of radius 0.5 (tube 0.05), turned to face along z, at the model's position
             auto ring = light(LightType::Form);
             ring.form = FormModel::of(FormKind::Torus);
-            ring.form.tubeRadius = 0.1f;
-            ring.scale = Float3(0.5f, 0.5f, 0.5f);
-            ring.rotation = Float3(90.f, 0.f, 0.f);
+            ring.form.tubeRadius = static_cast<Float>(0.1);
+            ring.scale = Half<Float3>();
+            ring.rotation = Float3(static_cast<Float>(90), Zero<Float>(), Zero<Float>());
             const auto info = compileLight(ring);
             Assert::IsTrue(info.isForm(), L"a form", LINE_INFO());
-            Assert::AreEqual(0.f, length3(info.position - Float4(1.f, 2.f, 3.f, 1.f)), L"its center", LINE_INFO());
-            Assert::AreEqual(0.f, length3(info.form->model * OneY<Float4>() - Float4(0.f, 0.f, 0.5f, 0.f)), 1e-6f,
-                             L"scaled, then turned", LINE_INFO());
-            const auto ringLuminance = Pi<Float>() * 2.f * 4.f / info.form->emittingArea;
-            Assert::AreEqual(ringLuminance, emittedLuminance(ring), 1e-3f, L"over its glowing area", LINE_INFO());
-            Assert::AreEqual(ringLuminance, rgbLuminance(info.emittance.rgb()), 1e-3f, L"its radiance", LINE_INFO());
-            Assert::AreEqual(ringLuminance, rgbLuminance(emitterRadiance(ring)), 1e-3f, L"its glow", LINE_INFO());
+            Assert::AreEqual(
+                Zero<Float>(),
+                length3(info.position - Float4(One<Float>(), Two<Float>(), static_cast<Float>(3), One<Float>())),
+                L"its center", LINE_INFO()
+            );
+            Assert::AreEqual(
+                Zero<Float>(),
+                length3(
+                    info.form->model * OneY<Float4>()
+                    - Float4(Zero<Float>(), Zero<Float>(), Half<Float>(), Zero<Float>())
+                ),
+                static_cast<Float>(1e-6), L"scaled, then turned", LINE_INFO()
+            );
+            const auto ringLuminance = Pi<Float>() * Two<Float>() * static_cast<Float>(4) / info.form->emittingArea;
+            Assert::AreEqual(
+                ringLuminance, emittedLuminance(ring), static_cast<Float>(1e-3), L"over its glowing area", LINE_INFO()
+            );
+            Assert::AreEqual(
+                ringLuminance, rgbLuminance(info.emittance.rgb()), static_cast<Float>(1e-3), L"its radiance",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                ringLuminance, rgbLuminance(emitterRadiance(ring)), static_cast<Float>(1e-3), L"its glow", LINE_INFO()
+            );
             // 4 pi^2 0.45 0.05, less what it shines at itself
-            const auto area = 4.f * Pi<Float>() * Pi<Float>() * 0.45f * 0.05f;
-            Assert::IsTrue(info.form->emittingArea < area && info.form->emittingArea > 0.9f * area, L"its area",
-                           LINE_INFO());
+            const auto area =
+                static_cast<Float>(4) * Pi<Float>() * Pi<Float>() * static_cast<Float>(0.45) * static_cast<Float>(0.05);
+            Assert::IsTrue(
+                info.form->emittingArea < area && info.form->emittingArea > static_cast<Float>(0.9) * area, L"its area",
+                LINE_INFO()
+            );
 
             // a disc's front alone, and a box as the box light
             auto disc = light(LightType::Form);
             disc.form = FormModel::of(FormKind::Disc);
-            disc.scale = Float3(0.5f, 1.f, 0.5f);
-            Assert::AreEqual(Pi<Float>() * 2.f * 4.f / (Pi<Float>() * 0.25f), emittedLuminance(disc), 2e-2f,
-                             L"as the disc light", LINE_INFO());
+            disc.scale = Float3(Half<Float>(), One<Float>(), Half<Float>());
+            Assert::AreEqual(
+                Pi<Float>() * Two<Float>() * static_cast<Float>(4) / (Pi<Float>() * static_cast<Float>(0.25)),
+                emittedLuminance(disc), static_cast<Float>(2e-2), L"as the disc light", LINE_INFO()
+            );
             auto box = light(LightType::Form);
             box.form = FormModel::of(FormKind::Box);
-            box.scale = Float3(0.5f, 0.25f, 0.5f);
+            box.scale = Float3(Half<Float>(), static_cast<Float>(0.25), Half<Float>());
             auto boxLight = light(LightType::Box);
-            boxLight.size = Float3(1.f, 0.5f, 1.f);
+            boxLight.size = Float3(One<Float>(), Half<Float>(), One<Float>());
             Assert::AreEqual(
-                emittedLuminance(boxLight), emittedLuminance(box), 1e-3f, L"as the box light", LINE_INFO()
+                emittedLuminance(boxLight), emittedLuminance(box), static_cast<Float>(1e-3), L"as the box light",
+                LINE_INFO()
             );
         }
 
@@ -412,8 +536,10 @@ namespace scenemodel::test
                 const auto info = compileLight(model);
                 const auto plane = form.kind == FormKind::Plane;
                 Assert::AreEqual(!plane, info.isForm(), L"its form", LINE_INFO());
-                Assert::AreEqual(!plane, rgbLuminance(info.emittance.rgb()) > 0.f, L"its light", LINE_INFO());
-                Assert::AreEqual(!plane, rgbLuminance(emitterRadiance(model)) > 0.f, L"its glow", LINE_INFO());
+                Assert::AreEqual(!plane, rgbLuminance(info.emittance.rgb()) > Zero<Float>(), L"its light", LINE_INFO());
+                Assert::AreEqual(
+                    !plane, rgbLuminance(emitterRadiance(model)) > Zero<Float>(), L"its glow", LINE_INFO()
+                );
                 model.scale = Zero<Float3>();
                 Assert::IsTrue(std::isfinite(emittedLuminance(model)), L"of hardly any size", LINE_INFO());
             }
@@ -427,7 +553,8 @@ namespace scenemodel::test
                 std::vector<Float2> outline;
                 for (auto corner = Zero<ASizeT>(); corner < corners; ++corner)
                 {
-                    const auto angle = 2.f * Pi<Float>() * static_cast<Float>(corner) / static_cast<Float>(corners);
+                    const auto angle =
+                        Two<Float>() * Pi<Float>() * static_cast<Float>(corner) / static_cast<Float>(corners);
                     outline.emplace_back(std::cos(angle), std::sin(angle));
                 }
                 return raytracer::Mesh::buildLoftMesh(
@@ -439,93 +566,118 @@ namespace scenemodel::test
             auto model = light(LightType::Form);
             model.form = FormModel::of(FormKind::Mesh);
             model.form.mesh = "prism";
-            model.form.fit = 1.f;
+            model.form.fit = One<Float>();
             Assert::IsFalse(compileLight(model).isForm(), L"no mesh, no light", LINE_INFO());
-            Assert::AreEqual(0.f, rgbLuminance(emitterRadiance(model)), L"and no glow", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), rgbLuminance(emitterRadiance(model)), L"and no glow", LINE_INFO());
 
             const auto coarse = prism(4);
             const auto info = compileLight(model, coarse.get());
             Assert::IsTrue(info.isForm() && info.form->form.get() == coarse.get(), L"the mesh itself", LINE_INFO());
             // fitted to 1: a square of half diagonal 0.5 and the height 1
-            const auto area = 2.f * 0.5f + 4.f * std::sqrt(0.5f);
-            Assert::AreEqual(area, info.form->emittingArea, 1e-4f, L"its area", LINE_INFO());
+            const auto area = static_cast<Float>(2.0 * 0.5) + static_cast<Float>(4) * std::sqrt(Half<Float>());
+            Assert::AreEqual(area, info.form->emittingArea, static_cast<Float>(1e-4), L"its area", LINE_INFO());
 
             const auto fine = prism(192);
             Assert::IsTrue(fine->getFaceCount() > raytracer::FacetEmitter::MaxFacets, L"many faces", LINE_INFO());
             const auto unlit = compileLight(model, fine.get());
             Assert::IsFalse(unlit.isForm(), L"too many", LINE_INFO());
-            Assert::AreEqual(0.f, rgbLuminance(unlit.emittance.rgb()), L"no shadow rays", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), rgbLuminance(unlit.emittance.rgb()), L"no shadow rays", LINE_INFO());
             Assert::AreEqual(
-                Pi<Float>() * 2.f * 4.f / (1.5f * Pi<Float>()), rgbLuminance(emitterRadiance(model, fine.get())), 1e-2f,
-                L"its light over its area", LINE_INFO()
+                Pi<Float>() * Two<Float>() * static_cast<Float>(4) / (OneHalf<Float>() * Pi<Float>()),
+                rgbLuminance(emitterRadiance(model, fine.get())), static_cast<Float>(1e-2), L"its light over its area",
+                LINE_INFO()
             );
         }
 
         TEST_METHOD(photometricLightsAimTheirProfileAtTheTarget)
         {
             auto model = light(LightType::Photometric);
-            model.position = Float3(0.f, 2.f, 0.f);
-            model.target = Float3(0.f, 2.f, -3.f);
+            model.position = Float3(Zero<Float>(), Two<Float>(), Zero<Float>());
+            model.target = Float3(Zero<Float>(), Two<Float>(), static_cast<Float>(-3));
             model.profile = "downlight";
             const auto info = compileLight(model);
             Assert::IsTrue(info.isPhotometric(), L"photometric", LINE_INFO());
-            Assert::AreEqual(0.f, length3(info.photometric->axis + OneZ<Float4>()), 1e-6f, L"its nadir at the target",
-                             LINE_INFO());
-            Assert::AreEqual(0.f, length3(cross3(info.photometric->tangentU, info.photometric->tangentV)
-                                          - info.photometric->axis), 1e-6f, L"u x v", LINE_INFO());
+            Assert::AreEqual(
+                Zero<Float>(), length3(info.photometric->axis + OneZ<Float4>()), static_cast<Float>(1e-6),
+                L"its nadir at the target", LINE_INFO()
+            );
+            Assert::AreEqual(Zero<Float>(), length3(cross3(info.photometric->tangentU, info.photometric->tangentV)
+                                          - info.photometric->axis), static_cast<Float>(1e-6), L"u x v", LINE_INFO());
             Assert::IsFalse(info.photometric->profile != nullptr, L"its profile comes from the resources", LINE_INFO());
-            Assert::AreEqual(Pi<Float>() * 2.f, emittedLuminance(model), 1e-5f, L"as a point light", LINE_INFO());
+            Assert::AreEqual(
+                Pi<Float>() * Two<Float>(), emittedLuminance(model), static_cast<Float>(1e-5), L"as a point light",
+                LINE_INFO()
+            );
         }
 
         TEST_METHOD(honeycombSlopeIsTheCotangentOfItsCutoff)
         {
             auto model = light(LightType::Spot);
-            Assert::AreEqual(0.f, compileSpot(model).honeycombSlope, L"passthrough", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), compileSpot(model).honeycombSlope, L"passthrough", LINE_INFO());
             model.spot.filter = SpotFilter::Honeycomb;
-            model.spot.cutoffAngle = 30.f;
-            Assert::AreEqual(std::sqrt(3.f), compileSpot(model).honeycombSlope, 1e-5f, L"1 / tan 30", LINE_INFO());
-            model.spot.cutoffAngle = 90.f;
-            Assert::IsTrue(compileSpot(model).honeycombSlope > 0.f, L"a cut-off below 90 degrees", LINE_INFO());
+            model.spot.cutoffAngle = static_cast<Float>(30);
+            Assert::AreEqual(
+                std::sqrt(static_cast<Float>(3)), compileSpot(model).honeycombSlope, static_cast<Float>(1e-5),
+                L"1 / tan 30", LINE_INFO()
+            );
+            model.spot.cutoffAngle = static_cast<Float>(90);
+            Assert::IsTrue(
+                compileSpot(model).honeycombSlope > Zero<Float>(), L"a cut-off below 90 degrees", LINE_INFO()
+            );
         }
 
         TEST_METHOD(spotAxisBrightnessIsWhatTheShutterLetsThrough)
         {
             // a small emitter all seen through the shutter: its light from 1 + length away
             auto model = light(LightType::Spot);
-            model.position = Float3(0.f, 2.f, 0.f);
-            model.target = Float3(0.f, 0.f, 0.f);
-            model.spot.emitter = {SpotOutlineShape::Disc, 0.01f, {}};
-            model.spot.shutter = {SpotOutlineShape::Disc, 0.1f, {}};
-            model.spot.length = 0.2f;
-            const auto expected = 2.f / (1.2f * 1.2f);
-            Assert::AreEqual(expected, spotAxisBrightness(model), 1e-3f * expected, L"a small emitter", LINE_INFO());
-            model.spot.emitter.radius = 0.f;
-            Assert::AreEqual(expected, spotAxisBrightness(model), 1e-5f * expected, L"a point emitter", LINE_INFO());
-            model.spot.emitter.radius = 1e-4f;
-            Assert::AreEqual(expected, spotAxisBrightness(model), 1e-3f * expected, L"a tiny emitter", LINE_INFO());
+            model.position = Float3(Zero<Float>(), Two<Float>(), Zero<Float>());
+            model.target = Zero<Float3>();
+            model.spot.emitter = {SpotOutlineShape::Disc, static_cast<Float>(0.01), {}};
+            model.spot.shutter = {SpotOutlineShape::Disc, static_cast<Float>(0.1), {}};
+            model.spot.length = static_cast<Float>(0.2);
+            const auto expected = Two<Float>() / static_cast<Float>(1.2 * 1.2);
+            Assert::AreEqual(
+                expected, spotAxisBrightness(model), static_cast<Float>(1e-3) * expected, L"a small emitter",
+                LINE_INFO()
+            );
+            model.spot.emitter.radius = Zero<Float>();
+            Assert::AreEqual(
+                expected, spotAxisBrightness(model), static_cast<Float>(1e-5) * expected, L"a point emitter",
+                LINE_INFO()
+            );
+            model.spot.emitter.radius = static_cast<Float>(1e-4);
+            Assert::AreEqual(
+                expected, spotAxisBrightness(model), static_cast<Float>(1e-3) * expected, L"a tiny emitter", LINE_INFO()
+            );
 
-            model.spot.emitter.radius = 0.01f;
+            model.spot.emitter.radius = static_cast<Float>(0.01);
             model.spot.filter = SpotFilter::Honeycomb;
-            model.spot.cutoffAngle = 1.f;
+            model.spot.cutoffAngle = One<Float>();
             const auto filtered = spotAxisBrightness(model);
-            Assert::IsTrue(filtered > 0.3f * expected && filtered < 0.9f * expected, L"a honeycomb dims it",
-                           LINE_INFO());
+            Assert::IsTrue(
+                filtered > static_cast<Float>(0.3) * expected && filtered < static_cast<Float>(0.9) * expected,
+                L"a honeycomb dims it", LINE_INFO()
+            );
 
             model.spot.filter = SpotFilter::Passthrough;
-            model.spot.shutter.radius = 0.f;
-            Assert::AreEqual(0.f, spotAxisBrightness(model), L"a closed shutter", LINE_INFO());
+            model.spot.shutter.radius = Zero<Float>();
+            Assert::AreEqual(Zero<Float>(), spotAxisBrightness(model), L"a closed shutter", LINE_INFO());
         }
 
         TEST_METHOD(spotRotationTurnsTheModelAxesIntoTheSpotsFrame)
         {
             // straight down, oblique, level along +x (u along -z: beta at 90 degrees) and along -z, straight up; rolled
-            for (const auto& target : {Float3(0.f, -1.f, 0.f), Float3(1.f, -1.f, 0.5f), Float3(2.f, 0.f, 0.f),
-                                       Float3(0.f, 0.f, -2.f), Float3(0.f, 3.f, 0.f)})
+            for (const auto& target :
+                 {Float3(Zero<Float>(), NegativeOne<Float>(), Zero<Float>()),
+                  Float3(One<Float>(), NegativeOne<Float>(), Half<Float>()),
+                  Float3(Two<Float>(), Zero<Float>(), Zero<Float>()),
+                  Float3(Zero<Float>(), Zero<Float>(), NegativeTwo<Float>()),
+                  Float3(Zero<Float>(), static_cast<Float>(3), Zero<Float>())})
             {
-                for (const auto roll : {0.f, 30.f})
+                for (const auto roll : raytracer::floatArray({0, 30}))
                 {
                     auto model = light(LightType::Spot);
-                    model.position = Float3(0.f, 0.f, 0.f);
+                    model.position = Zero<Float3>();
                     model.target = target;
                     model.roll = roll;
                     const auto spot = compileSpot(model);
@@ -535,12 +687,18 @@ namespace scenemodel::test
                         rotate(rotate(Identity<MFloat4x4>(), z(rotation), OneZ<Float4>()), y(rotation), OneY<Float4>()),
                         x(rotation), OneX<Float4>()
                     );
-                    Assert::AreEqual(0.f, length3(matrix * OneX<Float4>() - spot.tangentU), 1e-5f, L"x along u",
-                                     LINE_INFO());
-                    Assert::AreEqual(0.f, length3(matrix * OneY<Float4>() - spot.axis), 1e-5f, L"y along the axis",
-                                     LINE_INFO());
-                    Assert::AreEqual(0.f, length3(matrix * OneZ<Float4>() + spot.tangentV), 1e-5f, L"z along -v",
-                                     LINE_INFO());
+                    Assert::AreEqual(
+                        Zero<Float>(), length3(matrix * OneX<Float4>() - spot.tangentU), static_cast<Float>(1e-5),
+                        L"x along u", LINE_INFO()
+                    );
+                    Assert::AreEqual(
+                        Zero<Float>(), length3(matrix * OneY<Float4>() - spot.axis), static_cast<Float>(1e-5),
+                        L"y along the axis", LINE_INFO()
+                    );
+                    Assert::AreEqual(
+                        Zero<Float>(), length3(matrix * OneZ<Float4>() + spot.tangentV), static_cast<Float>(1e-5),
+                        L"z along -v", LINE_INFO()
+                    );
                 }
             }
         }
@@ -548,12 +706,14 @@ namespace scenemodel::test
         TEST_METHOD(spotsOpeningGlowsWithItsEmittersRadiance)
         {
             auto model = light(LightType::Spot);
-            model.target = Float3(1.f, 0.f, 3.f);
-            model.spot.emitter = {SpotOutlineShape::Disc, 0.1f, Float2(0.2f, 0.2f)};
+            model.target = Float3(One<Float>(), Zero<Float>(), static_cast<Float>(3));
+            model.spot.emitter = {SpotOutlineShape::Disc, static_cast<Float>(0.1), Float2(static_cast<Float>(0.2))};
             Assert::AreEqual(rgbLuminance(compileLight(model).emittance.rgb()), rgbLuminance(emitterRadiance(model)),
-                             1e-4f, L"the emitter's radiance", LINE_INFO());
-            model.spot.emitter.radius = 0.f;
-            Assert::AreEqual(0.f, rgbLuminance(emitterRadiance(model)), L"a point emitter shows nothing", LINE_INFO());
+                             static_cast<Float>(1e-4), L"the emitter's radiance", LINE_INFO());
+            model.spot.emitter.radius = Zero<Float>();
+            Assert::AreEqual(
+                Zero<Float>(), rgbLuminance(emitterRadiance(model)), L"a point emitter shows nothing", LINE_INFO()
+            );
         }
     };
 }

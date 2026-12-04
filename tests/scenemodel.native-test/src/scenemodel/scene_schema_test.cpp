@@ -61,12 +61,15 @@ namespace scenemodel::test
             SceneModel scene;
             scene.name = "every kind";
             scene.description = "a note";
-            scene.camera = {Float3(1.f, 1.5f, 4.f), Float3(0.f, 0.5f, 0.f), 35.f};
+            scene.camera = {
+                Float3(One<Float>(), OneHalf<Float>(), static_cast<Float>(4)),
+                Float3(Zero<Float>(), Half<Float>(), Zero<Float>()), static_cast<Float>(35)
+            };
             scene.background.kind = BackgroundKind::Environment;
             scene.background.texture = "env_eso_bright_night_at_paranal";
             scene.background.projection = raytracer::EnvironmentProjection::AllSkyFisheye;
-            scene.background.horizonRadius = 0.43f;
-            scene.ambient = {Color::blackbody(4000.f), 0.05f};
+            scene.background.horizonRadius = static_cast<Float>(0.43);
+            scene.ambient = {Color::blackbody(static_cast<Float>(4000)), static_cast<Float>(0.05)};
 
             for (const auto type :
                  {LightType::Point, LightType::Sphere, LightType::Box, LightType::Directional, LightType::Spot})
@@ -74,20 +77,24 @@ namespace scenemodel::test
                 LightModel light;
                 light.name = "light";
                 light.type = type;
-                light.position = Float3(1.f, 2.f, 3.f);
-                light.direction = Float3(-1.f, 2.f, 1.f);
-                light.angularRadius = 0.27f;
-                light.radius = 0.2f;
-                light.size = Float3(1.f, 0.f, 0.5f);
-                light.rotation = Float3(10.f, 20.f, 30.f);
+                light.position = Float3(One<Float>(), Two<Float>(), static_cast<Float>(3));
+                light.direction = Float3(NegativeOne<Float>(), Two<Float>(), One<Float>());
+                light.angularRadius = static_cast<Float>(0.27);
+                light.radius = static_cast<Float>(0.2);
+                light.size = Float3(One<Float>(), Zero<Float>(), Half<Float>());
+                light.rotation = Float3(static_cast<Float>(10), static_cast<Float>(20), static_cast<Float>(30));
                 light.emittingFaces = LightModel::faceBit(1, false) | LightModel::faceBit(2, true);
-                light.target = Float3(0.f, 0.f, 1.f);
-                light.roll = 10.f;
-                light.spot.emitter = {SpotOutlineShape::Rectangle, 0.f, Float2(0.1f, 0.05f)};
+                light.target = OneZ<Float3>();
+                light.roll = static_cast<Float>(10);
+                light.spot.emitter = {
+                    SpotOutlineShape::Rectangle, Zero<Float>(),
+                    Float2(static_cast<Float>(0.1), static_cast<Float>(0.05))
+                };
                 light.spot.filter = SpotFilter::Honeycomb;
-                light.spot.cutoffAngle = 40.f;
-                light.color = Color{ColorSpace::XyY, Float3(0.4f, 0.4f, 1.f)};
-                light.brightness = 0.5f;
+                light.spot.cutoffAngle = static_cast<Float>(40);
+                light.color =
+                    Color{ColorSpace::XyY, Float3(static_cast<Float>(0.4), static_cast<Float>(0.4), One<Float>())};
+                light.brightness = Half<Float>();
                 scene.lights.push_back(light);
             }
             for (const auto& form : plainAndChangedForms())
@@ -97,36 +104,48 @@ namespace scenemodel::test
                     LightModel light;
                     light.type = LightType::Form;
                     light.form = form;
-                    light.scale = Float3(0.5f, 0.1f, 0.5f);
-                    light.rotation = Float3(10.f, 20.f, 30.f);
+                    light.scale = Float3(Half<Float>(), static_cast<Float>(0.1), Half<Float>());
+                    light.rotation = Float3(static_cast<Float>(10), static_cast<Float>(20), static_cast<Float>(30));
                     scene.lights.push_back(light);
                 }
             }
-            scene.lights[0].color = Color{ColorSpace::SRGB, Float3(1.f, 128.f / 255.f, 0.f)};
+            scene.lights[0].color =
+                Color{ColorSpace::SRGB, Float3(One<Float>(), static_cast<Float>(128.0 / 255.0), Zero<Float>())};
             scene.lights[1].color = Color::illuminant(ColorSpace::D65);
-            scene.lights[2].color = Color{ColorSpace::HSV, Float3(30.f, 0.5f, 1.f)};
+            scene.lights[2].color = Color{ColorSpace::HSV, Float3(static_cast<Float>(30), Half<Float>(), One<Float>())};
 
             auto forms = plainAndChangedForms();
-            forms.push_back({FormKind::Mesh, raytracer::BoxTextureMapping::PerFace, "teapot", 0.6f});
+            forms.push_back({FormKind::Mesh, raytracer::BoxTextureMapping::PerFace, "teapot", static_cast<Float>(0.6)});
             for (const auto& form : forms)
             {
                 ObjectModel object;
                 object.name = "object";
                 object.form = form;
                 object.placement = {
-                    Float3(0.5f, -1.f, 0.5f), Float3(0.f, -30.f, 0.f), Float3(0.96f, -0.28f, -1.2f), Anchor::Bottom
+                    Float3(Half<Float>(), NegativeOne<Float>(), Half<Float>()),
+                    Float3(Zero<Float>(), static_cast<Float>(-30), Zero<Float>()),
+                    Float3(static_cast<Float>(0.96), static_cast<Float>(-0.28), static_cast<Float>(-1.2)),
+                    Anchor::Bottom
                 };
-                object.textureTransform = {Float2(0.5f, 2.f), 30.f, Float2(0.1f, 0.2f)};
+                object.textureTransform = {
+                    Float2(Half<Float>(), Two<Float>()), static_cast<Float>(30),
+                    Float2(static_cast<Float>(0.1), static_cast<Float>(0.2))
+                };
                 scene.objects.push_back(object);
             }
             auto& material = scene.objects[0].material;
             material.type = MaterialType::Plastic;
-            material.color = Color{ColorSpace::XYZ, Float3(0.2f, 0.3f, 0.4f)};
-            material.specular = 0.05f;
-            material.roughness = 0.3f;
-            material.ior = 1.2f;
+            material.color = Color{
+                ColorSpace::XYZ, Float3(static_cast<Float>(0.2), static_cast<Float>(0.3), static_cast<Float>(0.4))
+            };
+            material.specular = static_cast<Float>(0.05);
+            material.roughness = static_cast<Float>(0.3);
+            material.ior = static_cast<Float>(1.2);
             material.channelOverride(MaterialChannel::Diffusion) = ChannelModel::product(
-                {ChannelModel::image("marble"), ChannelModel::constant(Color::linearSRGB(0.4f, 0.6f, 1.f))}
+                {ChannelModel::image("marble"),
+                 ChannelModel::constant(
+                     Color::linearSRGB(static_cast<Float>(0.4), static_cast<Float>(0.6), One<Float>())
+                 )}
             );
             auto noise = ChannelModel::noiseOf(NoiseKind::Simplex, 8);
             noise.seed = 7;
@@ -136,10 +155,11 @@ namespace scenemodel::test
             earth.wrap = raytracer::TextureWrap::ClampV;
             material.channelOverride(MaterialChannel::Specular) = earth;
             material.channelOverride(MaterialChannel::Emittance) = ChannelModel::normals();
-            material.channelOverride(MaterialChannel::Reflectance) = ChannelModel::constant(Color::grey(0.5f));
+            material.channelOverride(MaterialChannel::Reflectance) = ChannelModel::constant(Color::grey(Half<Float>()));
             scene.objects[1].material.type = MaterialType::Dielectric;
-            scene.objects[1].material.ior = 2.42f;
-            scene.objects[1].material.absorption = Float3(0.9f, 0.35f, 0.1f);
+            scene.objects[1].material.ior = static_cast<Float>(2.42);
+            scene.objects[1].material.absorption =
+                Float3(static_cast<Float>(0.9), static_cast<Float>(0.35), static_cast<Float>(0.1));
             scene.objects[2].material.type = MaterialType::Emissive;
             scene.objects[3].material.type = MaterialType::Metal;
             return scene;

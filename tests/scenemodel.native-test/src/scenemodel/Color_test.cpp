@@ -9,7 +9,7 @@ namespace scenemodel::test
         :
         static Color given()
         {
-            return Color{ColorSpace::XYZ, Float3(0.25f, 0.5f, 0.75f)};
+            return Color{ColorSpace::XYZ, Float3(static_cast<Float>(0.25), Half<Float>(), static_cast<Float>(0.75))};
         }
 
         TEST_METHOD(equalsItsCopy)
@@ -34,30 +34,36 @@ namespace scenemodel::test
         {
             {
                 auto changed = given();
-                changed.values[0] += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.values[0] += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.values[0] += 1.f;", LINE_INFO());
+                changed.values[0] += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.values[0] += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.values[0] += One<Float>();", LINE_INFO());
             }
             {
                 auto changed = given();
-                changed.values[1] += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.values[1] += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.values[1] += 1.f;", LINE_INFO());
+                changed.values[1] += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.values[1] += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.values[1] += One<Float>();", LINE_INFO());
             }
             {
                 auto changed = given();
-                changed.values[2] += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.values[2] += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.values[2] += 1.f;", LINE_INFO());
+                changed.values[2] += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.values[2] += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.values[2] += One<Float>();", LINE_INFO());
             }
         }
 
         TEST_METHOD(factoriesSetSpaceAndValues)
         {
-            Assert::IsTrue(Color::linearSRGB(1.f, 2.f, 3.f) == Color{ColorSpace::LinearSRGB, Float3(1.f, 2.f, 3.f)});
-            Assert::IsTrue(Color::grey(0.5f) == Color{ColorSpace::LinearSRGB, Float3(0.5f, 0.5f, 0.5f)});
-            Assert::IsTrue(Color::blackbody(3000.f) == Color{ColorSpace::Blackbody, Float3(3000.f, 0.f, 0.f)});
-            Assert::IsTrue(Color::illuminant(ColorSpace::D65) == Color{ColorSpace::D65, Float3(0.f, 0.f, 0.f)});
+            Assert::IsTrue(
+                Color::linearSRGB(One<Float>(), Two<Float>(), static_cast<Float>(3))
+                == Color{ColorSpace::LinearSRGB, Float3(One<Float>(), Two<Float>(), static_cast<Float>(3))}
+            );
+            Assert::IsTrue(Color::grey(Half<Float>()) == Color{ColorSpace::LinearSRGB, Half<Float3>()});
+            Assert::IsTrue(
+                Color::blackbody(static_cast<Float>(3000))
+                == Color{ColorSpace::Blackbody, Float3(static_cast<Float>(3000), Zero<Float>(), Zero<Float>())}
+            );
+            Assert::IsTrue(Color::illuminant(ColorSpace::D65) == Color{ColorSpace::D65, Zero<Float3>()});
         }
     };
 }

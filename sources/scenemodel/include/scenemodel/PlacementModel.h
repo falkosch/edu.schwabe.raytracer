@@ -12,7 +12,7 @@ namespace scenemodel
     // anchor)
     struct PlacementModel
     {
-        Float3 scale{1.f, 1.f, 1.f};
+        Float3 scale{One<Float3>()};
         Float3 rotation{};
         Float3 translation{};
         Anchor anchor{Anchor::Center};

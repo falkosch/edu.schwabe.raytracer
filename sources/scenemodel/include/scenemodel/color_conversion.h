@@ -7,8 +7,8 @@ namespace scenemodel
     using namespace vectorization;
 
     // The temperatures a Blackbody colour is clamped to, in Kelvin
-    inline constexpr Float MinKelvin = 1000.f;
-    inline constexpr Float MaxKelvin = 40000.f;
+    inline constexpr auto MinKelvin = static_cast<Float>(1000);
+    inline constexpr auto MaxKelvin = static_cast<Float>(40000);
 
     // The sRGB transfer function (IEC 61966-2-1) per channel, mirrored for negative values
     Float3 srgbToLinear(const Float3& encoded);

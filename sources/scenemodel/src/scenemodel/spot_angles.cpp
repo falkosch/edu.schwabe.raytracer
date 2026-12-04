@@ -9,12 +9,12 @@ namespace scenemodel
     namespace
     {
         // A bound that doesn't bind, and the steepest slope of a beam that counts (the rest is the shutter's plane)
-        constexpr Float Unbounded = 1e9f;
-        constexpr Float MaxSlope = 1e4f;
+        constexpr auto Unbounded = static_cast<Float>(1e9);
+        constexpr auto MaxSlope = static_cast<Float>(1e4);
 
         // The least cosine between the plane's sides and a direction across it, and the least magnitude of a lens's
         // scale
-        constexpr Float MinCosine = 1e-6f;
+        constexpr auto MinCosine = static_cast<Float>(1e-6);
 
         // What bounds the light, and the number of the bounds
         enum Source : ASizeT
@@ -180,7 +180,7 @@ namespace scenemodel
         {
             const auto towardsSide = multiplyAdd(slopes, dot3v(across, along), dot3v(normal, along));
             const auto towardsAxis = multiplyAdd(slopes, dot3v(across, spot.axis), dot3v(normal, spot.axis));
-            const auto angles = atan2(towardsAxis, towardsSide) * Float4(Float{180.f} / Pi<Float>());
+            const auto angles = atan2(towardsAxis, towardsSide) * Float4(static_cast<Float>(180) / Pi<Float>());
             return convert<Float2>(angles);
         };
         auto angles = SpotAngles{degrees(field), std::nullopt};

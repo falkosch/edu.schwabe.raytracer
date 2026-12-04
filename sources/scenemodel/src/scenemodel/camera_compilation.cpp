@@ -6,7 +6,7 @@ namespace scenemodel
     namespace
     {
         // Shorter than this, a direction has none
-        constexpr Float NoLength = 1e-6f;
+        constexpr auto NoLength = static_cast<Float>(1e-6);
 
         Float4 row(const Float3& axis, const Float3& position)
         {

@@ -10,7 +10,9 @@ namespace scenemodel::test
         static PlacementModel given()
         {
             return PlacementModel{
-                Float3(1.f, 2.f, 3.f), Float3(10.f, 20.f, 30.f), Float3(4.f, 5.f, 6.f), Anchor::Center
+                Float3(One<Float>(), Two<Float>(), static_cast<Float>(3)),
+                Float3(static_cast<Float>(10), static_cast<Float>(20), static_cast<Float>(30)),
+                Float3(static_cast<Float>(4), static_cast<Float>(5), static_cast<Float>(6)), Anchor::Center
             };
         }
 
@@ -26,21 +28,21 @@ namespace scenemodel::test
         {
             {
                 auto changed = given();
-                changed.scale[0] += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.scale[0] += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.scale[0] += 1.f;", LINE_INFO());
+                changed.scale[0] += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.scale[0] += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.scale[0] += One<Float>();", LINE_INFO());
             }
             {
                 auto changed = given();
-                changed.scale[1] += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.scale[1] += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.scale[1] += 1.f;", LINE_INFO());
+                changed.scale[1] += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.scale[1] += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.scale[1] += One<Float>();", LINE_INFO());
             }
             {
                 auto changed = given();
-                changed.scale[2] += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.scale[2] += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.scale[2] += 1.f;", LINE_INFO());
+                changed.scale[2] += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.scale[2] += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.scale[2] += One<Float>();", LINE_INFO());
             }
         }
 
@@ -48,21 +50,21 @@ namespace scenemodel::test
         {
             {
                 auto changed = given();
-                changed.rotation[0] += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.rotation[0] += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.rotation[0] += 1.f;", LINE_INFO());
+                changed.rotation[0] += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.rotation[0] += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.rotation[0] += One<Float>();", LINE_INFO());
             }
             {
                 auto changed = given();
-                changed.rotation[1] += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.rotation[1] += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.rotation[1] += 1.f;", LINE_INFO());
+                changed.rotation[1] += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.rotation[1] += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.rotation[1] += One<Float>();", LINE_INFO());
             }
             {
                 auto changed = given();
-                changed.rotation[2] += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.rotation[2] += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.rotation[2] += 1.f;", LINE_INFO());
+                changed.rotation[2] += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.rotation[2] += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.rotation[2] += One<Float>();", LINE_INFO());
             }
         }
 
@@ -70,21 +72,21 @@ namespace scenemodel::test
         {
             {
                 auto changed = given();
-                changed.translation[0] += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.translation[0] += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.translation[0] += 1.f;", LINE_INFO());
+                changed.translation[0] += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.translation[0] += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.translation[0] += One<Float>();", LINE_INFO());
             }
             {
                 auto changed = given();
-                changed.translation[1] += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.translation[1] += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.translation[1] += 1.f;", LINE_INFO());
+                changed.translation[1] += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.translation[1] += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.translation[1] += One<Float>();", LINE_INFO());
             }
             {
                 auto changed = given();
-                changed.translation[2] += 1.f;
-                Assert::IsFalse(changed == given(), L"changed.translation[2] += 1.f;", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.translation[2] += 1.f;", LINE_INFO());
+                changed.translation[2] += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.translation[2] += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.translation[2] += One<Float>();", LINE_INFO());
             }
         }
 

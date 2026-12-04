@@ -22,11 +22,11 @@ namespace scenemodel
     struct MaterialModel
     {
         MaterialType type{MaterialType::Matte};
-        Color color{Color::grey(0.8f)};
-        Float specular{0.04f};
-        Float roughness{0.2f};
-        Float ior{1.f};
-        Float3 absorption{10.f, 10.f, 10.f};
+        Color color{Color::grey(static_cast<Float>(0.8))};
+        Float specular{static_cast<Float>(0.04)};
+        Float roughness{static_cast<Float>(0.2)};
+        Float ior{One<Float>()};
+        Float3 absorption{static_cast<Float>(10)};
 
         // Overrides of the type's channels, by MaterialChannel
         std::array<std::optional<ChannelModel>, MaterialChannelCount> channels{};

@@ -39,16 +39,16 @@ namespace scenemodel
             ObjectShader, FacetIntersection, Float4, std::multiplies<Float4>, MaterialShader, MaterialShader>;
 
         // The housing of a box light where its faces don't glow: a light grey matte
-        const Float4 HousingDiffusion{0.6f, 0.6f, 0.6f, 0.f};
+        const Float4 HousingDiffusion{zeroW(Float4(static_cast<Float>(0.6)))};
 
         // A spot light's housing and the back of its opening: black paint
-        const Float4 SpotHousingDiffusion{0.04f, 0.04f, 0.04f, 0.f};
+        const Float4 SpotHousingDiffusion{zeroW(Float4(static_cast<Float>(0.04)))};
 
         // The corners of a disc's outline in the mesh of a spot's housing between a disc and a rectangle
         constexpr ASizeT HousingDiscCorners = 64;
 
         // The thickness of a spot's barn doors' flaps per the shutter's half size
-        constexpr Float FlapThickness = 0.04f;
+        constexpr auto FlapThickness = static_cast<Float>(0.04);
 
         Float4 constantValue(const Color& color)
         {
@@ -116,7 +116,7 @@ namespace scenemodel
 
         // The thinnest a glowing object gets (half its size): a rectangle light (a zero size) glows from a thin box, as
         // an object of no thickness has no inverse model matrix
-        constexpr Float MinEmitterExtent = 1e-4f;
+        constexpr auto MinEmitterExtent = static_cast<Float>(1e-4);
 
         // The form of a spot's emitter object and its placement depend on its whole luminaire: where, how large, the
         // shapes, the housing
@@ -690,7 +690,7 @@ namespace scenemodel
         }
         emitter->setReflectanceShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
         emitter->setSpecularShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
-        emitter->setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(Float4(1.f, 1.f, 1.f, 0.f)));
+        emitter->setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
         emitter->setTransmittanceShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
         emitter->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
             RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Vacuum)
@@ -857,7 +857,7 @@ namespace scenemodel
                     {
                         return "Texture '" + texture + "' not found in data/textures, sampling grey instead";
                     });
-                    return std::make_unique<Resources::ConstMaterialShader>(Float4(0.5f, 0.5f, 0.5f, 0.f));
+                    return std::make_unique<Resources::ConstMaterialShader>(zeroW(Half<Float4>()));
                 }
                 return std::make_unique<HDRImageShader>(*image, channel.wrap);
             }
@@ -883,7 +883,7 @@ namespace scenemodel
         case ChannelKind::Product:
             {
                 // the constant factors multiply into one, the others multiply pairwise; the inner shaders live here
-                auto constant = Float4(1.f, 1.f, 1.f, 0.f);
+                auto constant = zeroW(One<Float4>());
                 auto hasConstant = false;
                 std::unique_ptr<const MaterialShader> product;
                 for (const auto& factor : channel.factors)

@@ -35,7 +35,7 @@ namespace scenemodel
             form.radius = One<Float>();
             break;
         case FormKind::Link:
-            form.tubeRadius = 0.15f;
+            form.tubeRadius = static_cast<Float>(0.15);
             break;
         default:
             break;

@@ -37,26 +37,26 @@ namespace scenemodel
         // where the light shows in the scene (UX only, it lights from its direction everywhere): an anchor that the
         // overlay draws its box and direction at and that picks it as a point light's box, or none (only the explorer
         // selects it)
-        Float3 direction{0.f, 1.f, 0.f};
+        Float3 direction{OneY<Float3>()};
         Float angularRadius{};
         std::optional<Float3> anchor{};
 
         // Its chromaticity (the colour's own luminance doesn't count) and brightness
         Color color{};
-        Float brightness{1.f};
+        Float brightness{One<Float>()};
 
         // Sphere, disc and tube lights
-        Float radius{0.1f};
+        Float radius{static_cast<Float>(0.1)};
 
         // Tube lights: the full length along their axis (y before the rotation); disc lights: whether both sides glow
         // (else the front, +y before the rotation)
-        Float length{1.f};
+        Float length{One<Float>()};
         bool twoSided{false};
 
         // Box lights: the full size along its axes (0 along one axis for a rectangle glowing from both sides), the
         // rotation in degrees about x, y and z (as objects rotate; also a disc's, a tube's and a form's) and the faces
         // that glow, faceBit for each
-        Float3 size{1.f, 1.f, 1.f};
+        Float3 size{One<Float3>()};
         Float3 rotation{};
         UInt_32 emittingFaces{AllFaces};
 
@@ -71,7 +71,7 @@ namespace scenemodel
         // its front (+y). Meshes of more than raytracer::FacetEmitter::MaxFacets faces get no shadow rays: they only
         // glow.
         FormModel form{FormModel::of(FormKind::Torus)};
-        Float3 scale{1.f, 1.f, 1.f};
+        Float3 scale{One<Float3>()};
 
         // Photometric lights: the profile data/ies/<profile>.ies; its brightest direction lights a white surface facing
         // it at the distance 1 to the brightness, as a point light does, times the lamp's share at the light's tilt

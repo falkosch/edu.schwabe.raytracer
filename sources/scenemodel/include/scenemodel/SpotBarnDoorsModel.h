@@ -11,7 +11,7 @@ namespace scenemodel
     struct SpotBarnDoorsModel
     {
         Float2 size{static_cast<Float>(0.2)};
-        Float distance{0.1f};
+        Float distance{static_cast<Float>(0.1)};
 
         // Compares every member (Float2's == yields a mask per component, so it can't be defaulted)
         bool operator==(const SpotBarnDoorsModel& other) const;

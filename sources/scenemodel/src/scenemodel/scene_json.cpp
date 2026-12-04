@@ -48,10 +48,6 @@ namespace scenemodel
             Named{LightType::Photometric, "photometric"},
         };
 
-        // A Goursat surface's
-        constexpr auto MinHollowness = raytracer::Goursat::MinHollowness;
-        constexpr auto MaxHollowness = raytracer::Goursat::MaxHollowness;
-
         constexpr std::array SpotShapes{Named{SpotOutlineShape::Disc, "disc"}, Named{SpotOutlineShape::Rectangle, "rectangle"}};
 
         constexpr std::array GoboPlanes{Named{GoboPlane::Gate, "gate"}, Named{GoboPlane::Shutter, "shutter"}};
@@ -400,9 +396,9 @@ namespace scenemodel
                     return Zero<Float3>();
                 }
                 return Float3(
-                    static_cast<Float>((value >> 16u) & 0xffu) / Float{255.f},
-                    static_cast<Float>((value >> 8u) & 0xffu) / Float{255.f},
-                    static_cast<Float>(value & 0xffu) / Float{255.f}
+                    static_cast<Float>((value >> 16u) & 0xffu) / static_cast<Float>(255),
+                    static_cast<Float>((value >> 8u) & 0xffu) / static_cast<Float>(255),
+                    static_cast<Float>(value & 0xffu) / static_cast<Float>(255)
                 );
             }
 
@@ -544,7 +540,7 @@ namespace scenemodel
                 field(*found, "type", [&](const auto& v) { material.type = enumeration(v, MaterialTypes); });
                 if (material.type == MaterialType::Dielectric)
                 {
-                    material.ior = Float{1.5f};
+                    material.ior = OneHalf<Float>();
                 }
                 field(*found, "color", [&](const auto& v) { material.color = color(v); });
                 field(*found, "specular", [&](const auto& v) { material.specular = nonNegative(v); });
@@ -629,11 +625,11 @@ namespace scenemodel
                 case FormKind::CappedTorus:
                     keys(found, {"type", "tubeRadius", "angle"});
                     positiveField("tubeRadius", form.tubeRadius, Half<Float>());
-                    positiveField("angle", form.angle, 360.f);
+                    positiveField("angle", form.angle, static_cast<Float>(360));
                     break;
                 case FormKind::Link:
                     keys(found, {"type", "width", "tubeRadius"});
-                    positiveField("width", form.width, 2.f);
+                    positiveField("width", form.width, Two<Float>());
                     positiveField("tubeRadius", form.tubeRadius, Half<Float>());
                     break;
                 case FormKind::Pyramid:
@@ -645,11 +641,12 @@ namespace scenemodel
                     keys(found, {"type", "hollowness"});
                     field(found, "hollowness", [&](const auto& v)
                     {
+                        using raytracer::Goursat;
                         form.hollowness = number(v);
-                        if (!(form.hollowness >= MinHollowness && form.hollowness <= MaxHollowness))
+                        if (!(form.hollowness >= Goursat::MinHollowness && form.hollowness <= Goursat::MaxHollowness))
                         {
                             fail(std::format(
-                                "expected a number from {:g} to {:g}", MinHollowness, MaxHollowness
+                                "expected a number from {:g} to {:g}", Goursat::MinHollowness, Goursat::MaxHollowness
                             ));
                         }
                     });
@@ -888,7 +885,7 @@ namespace scenemodel
                 field(*found, "cutoffAngle", [&](const auto& v)
                 {
                     spot.cutoffAngle = positive(v);
-                    if (!(spot.cutoffAngle < Float{90.f}))
+                    if (!(spot.cutoffAngle < static_cast<Float>(90)))
                     {
                         fail("expected an angle below 90 degrees");
                     }
@@ -1070,7 +1067,7 @@ namespace scenemodel
                     field(*found, "fieldOfView", [&](const auto& v)
                     {
                         camera.fieldOfView = number(v);
-                        if (!(camera.fieldOfView > Zero<Float>() && camera.fieldOfView < 180.f))
+                        if (!(camera.fieldOfView > Zero<Float>() && camera.fieldOfView < static_cast<Float>(180)))
                         {
                             fail("expected an angle above 0 and below 180 degrees");
                         }
@@ -1209,8 +1206,9 @@ namespace scenemodel
             std::string text = "#";
             for (const auto value : components(values))
             {
-                const auto step = std::round(value * Float{255.f});
-                if (step < Zero<Float>() || step > Float{255.f} || static_cast<Float>(step) / Float{255.f} != value)
+                const auto step = std::round(value * static_cast<Float>(255));
+                if (step < Zero<Float>() || step > static_cast<Float>(255)
+                    || static_cast<Float>(step) / static_cast<Float>(255) != value)
                 {
                     return std::nullopt;
                 }
