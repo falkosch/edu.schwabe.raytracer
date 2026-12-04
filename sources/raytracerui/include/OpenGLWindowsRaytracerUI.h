@@ -75,7 +75,7 @@ namespace raytracerui
 
     private:
         // What the unfinished tiles of a running render keep of the image shown before
-        static constexpr Float UNFINISHED_DIM = 0.8f;
+        static constexpr auto UNFINISHED_DIM = static_cast<Float>(0.8);
 
         // Uploads the tiles the render finished or refined since the last look; whether any did
         bool showRenderedTiles(const RenderProgress& progress);

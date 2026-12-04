@@ -71,7 +71,7 @@ namespace raytracerui::test
             }
 
         private:
-            SceneExplorer::View view{compileCamera(CameraModel{}), 45.f};
+            SceneExplorer::View view{compileCamera(CameraModel{}), static_cast<Float>(45)};
         };
 
         // Dear ImGui Test Engine on the context of ImGuiFrames: a test drives the panel as a user does (it moves the
@@ -146,7 +146,7 @@ namespace raytracerui::test
 
             SceneExplorer* explorer;
             SceneSession* session;
-            SceneExplorer::View view{compileCamera(CameraModel{}), 45.f};
+            SceneExplorer::View view{compileCamera(CameraModel{}), static_cast<Float>(45)};
             ImGuiTestEngine* engine{};
             Test current;
 
@@ -284,7 +284,7 @@ namespace raytracerui::test
                 object.material.type = MaterialType::Dielectric;
                 object.material.channelOverride(MaterialChannel::Roughness) = ChannelModel::product({
                     ChannelModel::noiseOf(NoiseKind::Simplex, 3), ChannelModel::image("marble"),
-                    ChannelModel::constant(Color::grey(0.5f))
+                    ChannelModel::constant(Color::grey(Half<Float>()))
                 });
                 session.addObject(object);
                 frames.draw(explorer, session);
@@ -389,13 +389,13 @@ namespace raytracerui::test
                 IM_CHECK(light().radius > radius);
 
                 ctx->ItemInputValue(ctx->GetID("Brightness/##value", node), 2.5f);
-                IM_CHECK(light().brightness == 2.5f);
+                IM_CHECK(light().brightness == static_cast<Float>(2.5));
 
                 ctx->ItemClick(ctx->GetID("Colour/##space", node));
                 ctx->ItemClick("//$FOCUSED/$$5/Blackbody");
                 IM_CHECK(light().color.space == ColorSpace::Blackbody);
                 ctx->ItemInputValue(ctx->GetID("Colour/##temperature", node), 3200.f);
-                IM_CHECK(std::abs(light().color.values[0] - 3200.f) < 1.f);
+                IM_CHECK(std::abs(light().color.values[0] - static_cast<Float>(3200)) < One<Float>());
 
                 ctx->ItemClick(ctx->GetID("Type/##value", node));
                 ctx->ItemClick("//$FOCUSED/Box");
@@ -434,7 +434,7 @@ namespace raytracerui::test
                 IM_CHECK(node != 0);
 
                 ctx->ItemInputValue(ctx->GetID("Form/Tube radius/##value", node), 0.2f);
-                IM_CHECK(light().form.tubeRadius == 0.2f);
+                IM_CHECK(light().form.tubeRadius == static_cast<Float>(0.2f)); // the typed float
                 ctx->ItemClick(ctx->GetID("Form/Kind/##value", node));
                 IM_CHECK(!ctx->ItemExists("//$FOCUSED/Plane"));
                 ctx->ItemClick("//$FOCUSED/Capsule");
@@ -471,7 +471,10 @@ namespace raytracerui::test
             const auto failure = driver.run("spot angles", [&](ImGuiTestContext* ctx)
             {
                 const auto light = [&]() -> const LightModel& { return session.model().lights[index]; };
-                const auto halfTangent = [](const Float degrees) { return std::tan(degrees * Pi<Float>() / 360.f); };
+                const auto halfTangent = [](const Float degrees)
+                {
+                    return std::tan(degrees * Pi<Float>() / static_cast<Float>(360));
+                };
                 ctx->SetRef("Scene (F5)");
                 ctx->ItemClick("Add light");
                 ctx->ItemClick("//$FOCUSED/Spot");
@@ -483,10 +486,15 @@ namespace raytracerui::test
                 ctx->ItemInputValue(ctx->GetID("Beam, field/##value/$$1", node), 60.f);
                 ctx->ItemInputValue(ctx->GetID("Beam, field/##value/$$0", node), 30.f);
                 const auto length = light().spot.length;
-                auto sum = halfTangent(60.f) + halfTangent(30.f);
-                auto difference = halfTangent(60.f) - halfTangent(30.f);
-                IM_CHECK(std::abs(light().spot.shutter.radius - 0.5f * length * sum) < 1e-5f);
-                IM_CHECK(std::abs(light().spot.emitter.radius - 0.5f * length * difference) < 1e-5f);
+                auto sum = halfTangent(static_cast<Float>(60)) + halfTangent(static_cast<Float>(30));
+                auto difference = halfTangent(static_cast<Float>(60)) - halfTangent(static_cast<Float>(30));
+                IM_CHECK(
+                    std::abs(light().spot.shutter.radius - Half<Float>() * length * sum) < static_cast<Float>(1e-5)
+                );
+                IM_CHECK(
+                    std::abs(light().spot.emitter.radius - Half<Float>() * length * difference)
+                    < static_cast<Float>(1e-5)
+                );
 
                 // through a lens the emitter L (tan field + tan beam) / 2, the shutter's share L (tan field - tan beam)
                 // / 2
@@ -494,14 +502,19 @@ namespace raytracerui::test
                 IM_CHECK(light().spot.focus.has_value());
                 ctx->ItemInputValue(ctx->GetID("Beam, field/##value/$$1", node), 20.f);
                 ctx->ItemInputValue(ctx->GetID("Beam, field/##value/$$0", node), 18.f);
-                sum = halfTangent(20.f) + halfTangent(18.f);
-                difference = halfTangent(20.f) - halfTangent(18.f);
-                IM_CHECK(std::abs(light().spot.emitter.radius - 0.5f * length * sum) < 1e-5f);
-                IM_CHECK(std::abs(light().spot.shutter.radius - 0.5f * *light().spot.focus * difference) < 1e-4f);
+                sum = halfTangent(static_cast<Float>(20)) + halfTangent(static_cast<Float>(18));
+                difference = halfTangent(static_cast<Float>(20)) - halfTangent(static_cast<Float>(18));
+                IM_CHECK(
+                    std::abs(light().spot.emitter.radius - Half<Float>() * length * sum) < static_cast<Float>(1e-5)
+                );
+                IM_CHECK(
+                    std::abs(light().spot.shutter.radius - Half<Float>() * *light().spot.focus * difference)
+                    < static_cast<Float>(1e-4)
+                );
 
                 // tilted, the notes tell where the beam goes to each side; typing into the tilt keeps the panel whole
                 ctx->ItemInputValue(ctx->GetID("Tilt (deg)/##value/$$0", node), 5.f);
-                IM_CHECK(light().spot.tilt[0] == 5.f);
+                IM_CHECK(light().spot.tilt[0] == static_cast<Float>(5));
             });
             Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
         }
@@ -545,9 +558,9 @@ namespace raytracerui::test
 
                 // typed values stay in the parameter's range
                 ctx->ItemInputValue(ctx->GetID("Form/Tube radius/##value", node), 3.f);
-                IM_CHECK(object().form.tubeRadius == 0.5f);
+                IM_CHECK(object().form.tubeRadius == Half<Float>());
                 ctx->ItemInputValue(ctx->GetID("Form/Width/##value", node), 1.5f);
-                IM_CHECK(object().form.width == 1.5f);
+                IM_CHECK(object().form.width == OneHalf<Float>());
 
                 ctx->ItemClick(ctx->GetID("Form/Kind/##value", node));
                 ctx->ItemClick("//$FOCUSED/Goursat");

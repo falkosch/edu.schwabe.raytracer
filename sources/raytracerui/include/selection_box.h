@@ -14,7 +14,7 @@ namespace raytracerui
     using namespace vectorization;
 
     // How wide a point light's box (and a directional light's at its anchor) shows in the window, wherever it is
-    constexpr Float PointLightBoxPixels = 20.f;
+    constexpr auto PointLightBoxPixels = static_cast<Float>(20);
 
     // The box of an object (its bounds in the world, as compiled last); nullopt for planes (infinite) and objects that
     // weren't compiled

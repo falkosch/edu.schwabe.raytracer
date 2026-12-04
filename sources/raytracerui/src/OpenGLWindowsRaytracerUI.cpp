@@ -406,7 +406,7 @@ namespace raytracerui
                 auto samplingFactor = static_cast<float>(parameters.samplingFactor);
                 if (ImGui::SliderFloat("Sampling Factor", &samplingFactor, 0.125f, 4.0f, "%.3f"))
                 {
-                    parameters.samplingFactor = samplingFactor;
+                    parameters.samplingFactor = static_cast<Float>(samplingFactor);
                     changed = true;
                 }
 
@@ -480,10 +480,10 @@ namespace raytracerui
                     changed = true;
                 }
 
-                auto adaptiveThreshold = static_cast<float>(parameters.adaptiveThreshold * 255.0f);
+                auto adaptiveThreshold = static_cast<float>(parameters.adaptiveThreshold * static_cast<Float>(255));
                 if (ImGui::SliderFloat("Adaptive Threshold", &adaptiveThreshold, 0.25f, 16.0f, "%.2f / 255"))
                 {
-                    parameters.adaptiveThreshold = static_cast<Float>(adaptiveThreshold) / 255.0f;
+                    parameters.adaptiveThreshold = static_cast<Float>(adaptiveThreshold) / static_cast<Float>(255);
                     changed = true;
                 }
 
@@ -514,7 +514,7 @@ namespace raytracerui
                 auto exposureStops = static_cast<float>(exposure);
                 if (ImGui::SliderFloat("Exposure (stops)", &exposureStops, -6.0f, 6.0f, "%.1f"))
                 {
-                    exposure = exposureStops;
+                    exposure = static_cast<Float>(exposureStops);
                     changed = true;
                 }
 
@@ -583,7 +583,7 @@ namespace raytracerui
                 auto fov = static_cast<float>(parameters.perspectiveFOV);
                 if (ImGui::SliderFloat("Field of View", &fov, 10.0f, 120.0f, "%.0f deg"))
                 {
-                    parameters.perspectiveFOV = fov;
+                    parameters.perspectiveFOV = static_cast<Float>(fov);
                     parameters.camera->setProjection(
                         parameters.perspectiveFOV, convert<Float2>(screenSize), parameters.perspectiveZPlanes
                     );
@@ -710,8 +710,10 @@ namespace raytracerui
             const auto& low = info.boundsMin;
             const auto& high = info.boundsMax;
             ImGui::Text("Size:   %.3f x %.3f x %.3f", high[0] - low[0], high[1] - low[1], high[2] - low[2]);
-            ImGui::Text("Center: %.3f  %.3f  %.3f", 0.5f * (low[0] + high[0]), 0.5f * (low[1] + high[1]),
-                        0.5f * (low[2] + high[2]));
+            ImGui::Text(
+                "Center: %.3f  %.3f  %.3f", Half<Float>() * (low[0] + high[0]), Half<Float>() * (low[1] + high[1]),
+                Half<Float>() * (low[2] + high[2])
+            );
         };
 
         if (kind == SelectionKind::Object && index < model.objects.size())

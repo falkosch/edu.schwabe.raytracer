@@ -117,8 +117,10 @@ namespace raytracerui
             {
                 // the corners counterclockwise from (-u, -v)
                 const Float4 signs[4] = {
-                    Float4(-1.f, -1.f, 0.f, 0.f), Float4(1.f, -1.f, 0.f, 0.f), Float4(1.f, 1.f, 0.f, 0.f),
-                    Float4(-1.f, 1.f, 0.f, 0.f)
+                    Float4(NegativeOne<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>()),
+                    Float4(One<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>()),
+                    Float4(One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>()),
+                    Float4(NegativeOne<Float>(), One<Float>(), Zero<Float>(), Zero<Float>())
                 };
                 for (auto corner = ASizeT{}; corner < count; ++corner)
                 {
@@ -194,7 +196,7 @@ namespace raytracerui
         }
 
         // How long a directional light's direction shows from its anchor, and its arrowhead's sides, in pixels
-        constexpr Float DirectionPixels = 80.f;
+        constexpr auto DirectionPixels = static_cast<Float>(80);
         constexpr float ArrowheadPixels = 8.f;
 
         // A directional light's direction at its anchor: a line from where the light comes from to the anchor, the

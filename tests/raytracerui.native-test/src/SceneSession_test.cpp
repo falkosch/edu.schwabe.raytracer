@@ -49,11 +49,11 @@ namespace raytracerui::test
             scene.name = "small";
             LightModel key;
             key.name = "key";
-            key.position = Float3(0.f, 2.f, 0.f);
+            key.position = Float3(Zero<Float>(), Two<Float>(), Zero<Float>());
             scene.lights.push_back(key);
             ObjectModel ball;
             ball.name = "ball";
-            ball.placement.scale = Float3(0.5f, 0.5f, 0.5f);
+            ball.placement.scale = Half<Float3>();
             scene.objects.push_back(ball);
             return scene;
         }
@@ -157,7 +157,7 @@ namespace raytracerui::test
             const auto opened = session.layout();
             Assert::AreEqual(opened, session.compiledLayout(), L"compiled right away", LINE_INFO());
 
-            session.edit().lights[0].position[0] = 1.f;
+            session.edit().lights[0].position[0] = One<Float>();
             session.commit();
             session.selection = {SelectionKind::Light, 0};
             session.edit().lights[0].type = LightType::Sphere;
@@ -215,14 +215,14 @@ namespace raytracerui::test
             SceneSession session{scene, resources, slot.queue()};
             session.open(SmallScene, 0, true);
 
-            session.edit().lights[0].position[0] = 1.f;
+            session.edit().lights[0].position[0] = One<Float>();
             session.commit();
             session.addObject(ObjectModel{});
             session.setTreeBalancers({2, 25}, {2, 5});
             Assert::AreEqual(ASizeT{3}, slot.handOvers, L"three hand-overs", LINE_INFO());
 
             slot.run();
-            Assert::AreEqual(1.f, x(scene.getLights()[0]->position), L"the moved light", LINE_INFO());
+            Assert::AreEqual(One<Float>(), x(scene.getLights()[0]->position), L"the moved light", LINE_INFO());
             Assert::AreEqual(ASizeT{2}, scene.getSceneObjects().size(), L"the added object", LINE_INFO());
             Assert::AreEqual(2, session.sceneBalancer().kind, L"the balancer", LINE_INFO());
             Assert::AreEqual(ASizeT{2}, session.statistics().objects, L"the statistics", LINE_INFO());
@@ -290,7 +290,7 @@ namespace raytracerui::test
             WorkSlot slot;
             SceneSession session{scene, resources, slot.queue()};
             session.open(SmallScene, 1, true);
-            session.edit().camera.position = Float3(1.f, 2.f, 3.f);
+            session.edit().camera.position = Float3(One<Float>(), Two<Float>(), static_cast<Float>(3));
             session.addLight(LightModel{});
 
             const auto file = std::filesystem::temp_directory_path() / "raytracerui-native-test-scene.json";

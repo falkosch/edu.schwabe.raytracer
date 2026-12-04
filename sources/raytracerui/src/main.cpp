@@ -27,12 +27,12 @@ const Size2 FAST_PREVIEW_SIZE{64, 64};
 constexpr ASizeT MAX_TRACE_DEPTH = 0;
 #endif
 
-const auto PERSPECTIVE_Z_PLANES = Float2(0.01f, 2.0f);
+const auto PERSPECTIVE_Z_PLANES = Float2(static_cast<Float>(0.01), Two<Float>());
 
-const auto PERSPECTIVE_Z_PLANE_EXTENDS = Float2(2.0f);
+const auto PERSPECTIVE_Z_PLANE_EXTENDS = Two<Float2>();
 
 // x => x * x * screen-pixels == image-pixels
-constexpr Float SAMPLING_FACTOR = 1.0f;
+const auto SAMPLING_FACTOR = One<Float>();
 
 // n => (n+1)x(n+1) samples/image-pixel
 constexpr ASizeT SUPER_SAMPLING_FACTOR = 0;
@@ -55,13 +55,13 @@ constexpr ASizeT MANY_LIGHT_SAMPLES = 16;
 // glass, glossy reflections of lights) for half the noise. Measured 2026-11-25 against unclamped references: full
 // renders up to 1.4 percentage points darker in the Cornell box (rough mirror -2.5 against -1.1 % unclamped) and 6 in
 // the Showcase (glass dragon -7.6 against -1.6 %); .backlog/DONE/rendering-physical-material-model.md, section 11
-constexpr Float GLOSSY_CLAMP = 4.0f;
+constexpr auto GLOSSY_CLAMP = static_cast<Float>(4);
 
 // adaptive sampling: the most further rounds of sub-samples a pixel takes where its neighbours' sub-samples spread (the
 // standard error of their mean in display values above the threshold); 0 rounds is off. It needs 2 x 2 sub-samples
 // (full renders).
 constexpr ASizeT ADAPTIVE_ROUNDS = 3;
-constexpr Float ADAPTIVE_THRESHOLD = 2.0f / 255.0f;
+constexpr auto ADAPTIVE_THRESHOLD = static_cast<Float>(2.0 / 255.0);
 
 // denoising, guided by the normals, depths and albedos of the pixels' surfaces: of fast previews (one sample per pixel)
 // and of full renders (Enter), which it would cost glossy detail
@@ -82,7 +82,7 @@ constexpr Float MAX_DISTANCE = std::numeric_limits<Float>::max();
 
 constexpr Int CULLING_ORIENTATION = -1;
 
-const Float VISIBILITY_CUTOFF = reciprocal(512.0f);
+const Float VISIBILITY_CUTOFF = reciprocal(static_cast<Float>(512));
 
 // the pixels per side of the image tiles the threads take (G/H, --tile-size=<n>)
 constexpr ASizeT TILE_SIZE = 8;
@@ -310,7 +310,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
         else if (argument.starts_with(EXPOSURE_OPTION))
         {
             const auto stops = argument.substr(EXPOSURE_OPTION.size());
-            exposure = std::strtof(stops.c_str(), nullptr);
+            exposure = static_cast<Float>(std::strtod(stops.c_str(), nullptr));
         }
         else if (argument.starts_with(MAX_TRACE_DEPTH_OPTION))
         {
@@ -339,12 +339,12 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
         else if (argument.starts_with(GLOSSY_CLAMP_OPTION))
         {
             const auto limit = argument.substr(GLOSSY_CLAMP_OPTION.size());
-            tracing.glossyClamp = std::strtof(limit.c_str(), nullptr);
+            tracing.glossyClamp = static_cast<Float>(std::strtod(limit.c_str(), nullptr));
         }
         else if (argument.starts_with(VISIBILITY_CUTOFF_OPTION))
         {
             const auto cutoff = argument.substr(VISIBILITY_CUTOFF_OPTION.size());
-            tracing.visibilityCutoff = std::strtof(cutoff.c_str(), nullptr);
+            tracing.visibilityCutoff = static_cast<Float>(std::strtod(cutoff.c_str(), nullptr));
         }
         else if (argument == REGULARIZE_PATHS_OPTION)
         {
@@ -373,7 +373,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
         else if (argument.starts_with(ADAPTIVE_THRESHOLD_OPTION))
         {
             const auto threshold = argument.substr(ADAPTIVE_THRESHOLD_OPTION.size());
-            tracing.adaptiveThreshold = std::strtof(threshold.c_str(), nullptr);
+            tracing.adaptiveThreshold = static_cast<Float>(std::strtod(threshold.c_str(), nullptr));
         }
         else if (argument.starts_with(SUPER_SAMPLING_OPTION))
         {

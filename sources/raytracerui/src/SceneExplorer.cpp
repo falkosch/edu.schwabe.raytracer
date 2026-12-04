@@ -103,10 +103,13 @@ namespace raytracerui
         constexpr float Degrees = 180.f / 3.14159265f;
 
         // The smallest scale the panel sets: a scale of 0 has no inverse
-        constexpr Float MinScale = 1e-3f;
+        constexpr auto MinScale = static_cast<Float>(1e-3);
 
         // The smallest radius and side of a form the panel sets
-        constexpr float MinProportion = 1e-2f;
+        constexpr auto MinProportion = static_cast<Float>(1e-2);
+
+        // The upper end of a proportion without one
+        constexpr auto NoMaximum = static_cast<Float>(FLT_MAX);
 
         // The labels' column fits the longest label this many levels deep (an object's material: Objects, the object,
         // Material); its border widens it for deeper rows
@@ -530,7 +533,7 @@ namespace raytracerui
                 break;
             case LightType::Box:
                 light.name = "softbox";
-                light.size = Float3(0.5f, 0.02f, 0.5f);
+                light.size = Float3(Half<Float>(), static_cast<Float>(0.02), Half<Float>());
                 light.emittingFaces = LightModel::faceBit(1, false);
                 break;
             case LightType::Directional:
@@ -552,8 +555,8 @@ namespace raytracerui
                 // a ceiling disc above the place, glowing down
                 light.name = "disc light";
                 light.position = place + OneY<Float3>();
-                light.rotation = Float3(180.f, 0.f, 0.f);
-                light.radius = 0.15f;
+                light.rotation = Float3(static_cast<Float>(180), Zero<Float>(), Zero<Float>());
+                light.radius = static_cast<Float>(0.15);
                 break;
             case LightType::Photometric:
                 // above the place, aimed down at it
@@ -566,16 +569,16 @@ namespace raytracerui
                 // a tube lying above the place
                 light.name = "tube light";
                 light.position = place + OneY<Float3>() * Half<Float3>();
-                light.rotation = Float3(0.f, 0.f, 90.f);
-                light.radius = 0.02f;
-                light.length = 0.6f;
+                light.rotation = Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(90));
+                light.radius = static_cast<Float>(0.02);
+                light.length = static_cast<Float>(0.6);
                 break;
             case LightType::Form:
                 // a ring lamp above the place
                 light.name = "form light";
                 light.position = place + OneY<Float3>() * Half<Float3>();
-                light.form.tubeRadius = 0.1f;
-                light.scale = Float3(0.3f);
+                light.form.tubeRadius = static_cast<Float>(0.1);
+                light.scale = Float3(static_cast<Float>(0.3));
                 break;
             }
             return light;
@@ -604,19 +607,14 @@ namespace raytracerui
                     max(Float3(light.radius, light.length * Half<Float>(), light.radius), Float3(MinScale));
                 break;
             default:
-                light.scale = allTrue(light.scale == One<Float3>()) ? Float3(0.1f) : light.scale;
+                light.scale = allTrue(light.scale == One<Float3>()) ? Float3(static_cast<Float>(0.1)) : light.scale;
                 break;
             }
         }
 
-        Float degrees(const Float angle)
-        {
-            return angle * Float{180.f} / Pi<Float>();
-        }
-
         Float radians(const Float angle)
         {
-            return angle * Pi<Float>() / Float{180.f};
+            return angle * Pi<Float>() / static_cast<Float>(180);
         }
 
         // A spot's emitter or shutter: its shape, then its radius or size
@@ -646,7 +644,7 @@ namespace raytracerui
 
         // The least share of its shutter's size that a lens shows in the far field for the beam and field angles to set
         // the shutter: focused farther away, only the emitter follows them
-        constexpr Float MinShutterShare = 1e-3f;
+        constexpr auto MinShutterShare = static_cast<Float>(1e-3);
 
         // The full beam and field angles in degrees of a spot along one side from its emitter's and its shutter's half
         // sizes there: full light within the beam, none beyond the field (negative beams: no core in full light).
@@ -661,7 +659,8 @@ namespace raytracerui
             const auto shutter = shutterHalf * shutterShare.value_or(One<Float>());
             const auto inner = shutterShare ? emitterHalf - shutter : shutter - emitterHalf;
             const auto offsets = Float4(inner, shutter + emitterHalf, Zero<Float>(), Zero<Float>());
-            const auto angles = atan2(Float4(length), offsets) * Float4(Two<Float>() * Float{180.f} / Pi<Float>());
+            const auto angles =
+                atan2(Float4(length), offsets) * Float4(Two<Float>() * static_cast<Float>(180) / Pi<Float>());
             return {x(angles), y(angles)};
         }
 
@@ -724,7 +723,8 @@ namespace raytracerui
                 return false;
             }
             const auto shutterShare =
-                spot.focus ? std::optional<Float>(spot.length / std::max(*spot.focus, Float{1e-3f})) : std::nullopt;
+                spot.focus ? std::optional<Float>(spot.length / std::max(*spot.focus, static_cast<Float>(1e-3)))
+                           : std::nullopt;
             const auto help = std::string{
                 spot.focus ? "The full angles far from the light: full light within the beam, none beyond the field; "
                              "in between the edge the lens leaves soft there. Editing them sets the emitter's and the "
@@ -746,9 +746,10 @@ namespace raytracerui
                         return false;
                     }
                     // a lens's shutter sets the soft edge: one closes it
-                    const auto field = std::clamp(static_cast<Float>(shown[1]), Float{0.01f}, Float{179.f});
+                    const auto field =
+                        std::clamp(static_cast<Float>(shown[1]), static_cast<Float>(0.01), static_cast<Float>(179));
                     const auto beam = std::clamp(
-                        static_cast<Float>(shown[0]), -field, shutterShare ? Float{0.999f} * field : field
+                        static_cast<Float>(shown[0]), -field, shutterShare ? static_cast<Float>(0.999) * field : field
                     );
                     const auto halves = halvesOf(beam, field, shutterHalf, spot.length, shutterShare);
                     if (spot.emitter.shape == SpotOutlineShape::Disc)
@@ -789,7 +790,7 @@ namespace raytracerui
                                [&] { return ImGui::Checkbox("##value", &lens); });
             if (changed)
             {
-                spot.focus = lens ? std::optional<Float>(Float{3.f}) : std::nullopt;
+                spot.focus = lens ? std::optional<Float>(static_cast<Float>(3)) : std::nullopt;
             }
             if (spot.focus)
             {
@@ -829,7 +830,10 @@ namespace raytracerui
                            "luminance counts: it takes light away)",
                     [&] { return ImGui::Checkbox("##value", &gel); }))
             {
-                spot.gel = gel ? std::optional<Color>(Color::linearSRGB(1.f, 0.3f, 0.05f)) : std::nullopt;
+                spot.gel = gel ? std::optional<Color>(
+                                     Color::linearSRGB(One<Float>(), static_cast<Float>(0.3), static_cast<Float>(0.05))
+                                 )
+                               : std::nullopt;
                 changed = true;
             }
             if (spot.gel)
@@ -841,9 +845,9 @@ namespace raytracerui
                             "gate or the shutter's plane, spanning that outline's bounding square",
                     [&] { return ImGui::Checkbox("##value", &gobo); }))
             {
-                spot.gobo = gobo ? std::optional<SpotGoboModel>(
-                                       SpotGoboModel{gobos.empty() ? std::string{} : gobos.front(), GoboPlane::Gate, 0.f}
-                                   )
+                spot.gobo = gobo ? std::optional<SpotGoboModel>(SpotGoboModel{
+                                       gobos.empty() ? std::string{} : gobos.front(), GoboPlane::Gate, Zero<Float>()
+                                   })
                                  : std::nullopt;
                 changed = true;
             }
@@ -862,7 +866,11 @@ namespace raytracerui
                     "first three as exact mirror images where the walls are flat, the others traced)",
                     [&] { return ImGui::Checkbox("##value", &mirrored); }))
             {
-                spot.reflector = mirrored ? std::optional<Color>(Color::linearSRGB(0.9f, 0.9f, 0.9f)) : std::nullopt;
+                spot.reflector = mirrored
+                                     ? std::optional<Color>(Color::linearSRGB(
+                                           static_cast<Float>(0.9), static_cast<Float>(0.9), static_cast<Float>(0.9)
+                                       ))
+                                     : std::nullopt;
                 changed = true;
             }
             if (spot.reflector)
@@ -923,15 +931,15 @@ namespace raytracerui
             switch (kind)
             {
             case FormKind::Plane: object.name = "floor";
-                object.placement.rotation = Float3(-90.f, 0.f, 0.f);
+                object.placement.rotation = Float3(static_cast<Float>(-90), Zero<Float>(), Zero<Float>());
                 break;
             case FormKind::Mesh:
                 object.form.mesh = listedName(meshes, "teapot");
-                object.form.fit = 0.5f;
+                object.form.fit = Half<Float>();
                 object.name = object.form.mesh;
                 break;
             default: object.name = formName(object.form);
-                object.placement.scale = Float3(0.25f);
+                object.placement.scale = Float3(static_cast<Float>(0.25));
                 break;
             }
             return object;
@@ -939,13 +947,14 @@ namespace raytracerui
 
         // A proportion of a form within its range (ImGui doesn't clamp typed values): a slider where it has an upper
         // end
-        bool proportionRow(const char* label, Float& value, const float minimum, const float maximum,
+        bool proportionRow(const char* label, Float& value, const Float minimum, const Float maximum,
                            const std::string& help)
         {
-            const auto changed = maximum < FLT_MAX
-                ? sliderRow(label, value, minimum, maximum, "%.3f", help)
-                : dragRow(label, value, 0.005f, minimum, maximum, "%.3f", help);
-            value = changed ? std::clamp(value, Float{minimum}, Float{maximum}) : value;
+            const auto shownMinimum = static_cast<float>(minimum), shownMaximum = static_cast<float>(maximum);
+            const auto changed = shownMaximum < FLT_MAX
+                ? sliderRow(label, value, shownMinimum, shownMaximum, "%.3f", help)
+                : dragRow(label, value, 0.005f, shownMinimum, shownMaximum, "%.3f", help);
+            value = changed ? std::clamp(value, minimum, maximum) : value;
             return changed;
         }
 
@@ -958,53 +967,54 @@ namespace raytracerui
                 return choiceRow("Texture mapping", form.boxMapping, BoxMappings);
             case FormKind::Cone:
                 {
-                    const auto changed = proportionRow("Bottom radius", form.bottomRadius, 0.f, FLT_MAX,
+                    const auto changed = proportionRow("Bottom radius", form.bottomRadius, Zero<Float>(), NoMaximum,
                                                        "At y = -1 before the placement");
-                    return proportionRow("Top radius", form.topRadius, 0.f, FLT_MAX,
+                    return proportionRow("Top radius", form.topRadius, Zero<Float>(), NoMaximum,
                                          "At y = 1 before the placement; 0 makes it a cone, else a frustum") || changed;
                 }
             case FormKind::Capsule:
-                return proportionRow("Radius", form.radius, MinProportion, 1.f,
+                return proportionRow("Radius", form.radius, MinProportion, One<Float>(),
                                      "Its length is 2 before the placement: 1 makes it a sphere");
             case FormKind::RoundCone:
                 {
-                    const auto changed = proportionRow("Bottom radius", form.bottomRadius, MinProportion, 1.f,
+                    const auto changed = proportionRow("Bottom radius", form.bottomRadius, MinProportion, One<Float>(),
                                                        "The lower sphere's; its length is 2 before the placement");
-                    return proportionRow("Top radius", form.topRadius, MinProportion, 1.f, "The upper sphere's")
-                        || changed;
+                    return proportionRow("Top radius", form.topRadius, MinProportion, One<Float>(),
+                                         "The upper sphere's") || changed;
                 }
             case FormKind::RoundBox:
                 {
-                    const auto changed = dragRow("Size", form.size, 0.005f, MinProportion, FLT_MAX, "%.3f",
+                    const auto changed = dragRow("Size", form.size, 0.005f, static_cast<float>(MinProportion), FLT_MAX,
+                                                 "%.3f",
                                                  "The whole sides before the placement, whose scale would stretch the "
                                                  "round edges");
                     form.size = changed ? max(form.size, Float3(MinProportion)) : form.size;
-                    return proportionRow("Rounding", form.rounding, 0.f, FLT_MAX,
+                    return proportionRow("Rounding", form.rounding, Zero<Float>(), NoMaximum,
                                          "The edges' radius, at most half the smallest side") || changed;
                 }
             case FormKind::RoundedCylinder:
                 {
-                    const auto changed = proportionRow("Radius", form.radius, MinProportion, FLT_MAX,
+                    const auto changed = proportionRow("Radius", form.radius, MinProportion, NoMaximum,
                                                        "Its height is 2 before the placement, whose scale would "
                                                        "stretch the round rims");
-                    return proportionRow("Rounding", form.rounding, 0.f, FLT_MAX,
+                    return proportionRow("Rounding", form.rounding, Zero<Float>(), NoMaximum,
                                          "The rims' radius, at most the cylinder's and 1") || changed;
                 }
             case FormKind::Torus:
-                return proportionRow("Tube radius", form.tubeRadius, MinProportion, 0.5f,
+                return proportionRow("Tube radius", form.tubeRadius, MinProportion, Half<Float>(),
                                      "The ring's outer radius is 1 before the placement: 0.5 closes its hole");
             case FormKind::CappedTorus:
                 {
-                    const auto changed = proportionRow("Tube radius", form.tubeRadius, MinProportion, 0.5f,
+                    const auto changed = proportionRow("Tube radius", form.tubeRadius, MinProportion, Half<Float>(),
                                                        "The ring's outer radius is 1 before the placement");
-                    return proportionRow("Angle (deg)", form.angle, 1.f, 360.f,
+                    return proportionRow("Angle (deg)", form.angle, One<Float>(), static_cast<Float>(360),
                                          "How far around it goes, between its round ends") || changed;
                 }
             case FormKind::Link:
                 {
-                    const auto changed = proportionRow("Width", form.width, MinProportion, 2.f,
+                    const auto changed = proportionRow("Width", form.width, MinProportion, Two<Float>(),
                                                        "Its length is 2 before the placement: 2 makes it a ring");
-                    return proportionRow("Tube radius", form.tubeRadius, MinProportion, 0.5f,
+                    return proportionRow("Tube radius", form.tubeRadius, MinProportion, Half<Float>(),
                                          "At most a quarter of the width, which closes its hole") || changed;
                 }
             case FormKind::Pyramid:
@@ -1021,8 +1031,8 @@ namespace raytracerui
                                     "At y = 1 before the placement; 0 makes it a pyramid, else a frustum") || changed;
                 }
             case FormKind::Goursat:
-                return proportionRow("Hollowness", form.hollowness, raytracer::Goursat::MinHollowness,
-                                     raytracer::Goursat::MaxHollowness,
+                return proportionRow("Hollowness", form.hollowness,
+                                     raytracer::Goursat::MinHollowness, raytracer::Goursat::MaxHollowness,
                                      "0 is the quartic sphere; hollow inside from 0.37, with a hole in each face from "
                                      "0.41, eight parts from 0.5");
             default:
@@ -1542,7 +1552,7 @@ namespace raytracerui
                                     raytracer::FacetEmitter::MaxFacets), &ErrorColor);
             }
             changed |= drawForm(light.form, true, info);
-            if (dragRow("Scale", light.scale, 0.002f, MinScale, FLT_MAX, "%.3f",
+            if (dragRow("Scale", light.scale, 0.002f, static_cast<float>(MinScale), FLT_MAX, "%.3f",
                         "The form's along its axes, before the rotation"))
             {
                 light.scale = max(light.scale, Float3(MinScale));
@@ -1713,7 +1723,7 @@ namespace raytracerui
             // dielectrics default to glass
             if (material.type == MaterialType::Dielectric && material.ior == One<Float>())
             {
-                material.ior = 1.5f;
+                material.ior = OneHalf<Float>();
             }
             changed = true;
         }

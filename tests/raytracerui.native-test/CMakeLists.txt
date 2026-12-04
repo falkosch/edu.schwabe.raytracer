@@ -31,7 +31,6 @@ target_include_directories(${PROJECT_NAME}
         PRIVATE
         "$ENV{VCInstallDir}/Auxiliary/VS/UnitTest/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../include"
 )
 
 # the tests run in data/, where the scenes, meshes and textures load from

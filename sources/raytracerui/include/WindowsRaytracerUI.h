@@ -19,7 +19,7 @@ namespace raytracerui
     {
         static const Float MOUSE_SENSITIVITY;
 
-        static constexpr Float CAMERA_STEP = 0.05f;
+        static constexpr auto CAMERA_STEP = static_cast<Float>(0.05);
 
         static constexpr UINT_PTR MOVEMENT_TIMER_ID = 1;
 

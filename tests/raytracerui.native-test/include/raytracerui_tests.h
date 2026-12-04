@@ -2,7 +2,6 @@
 
 #include <CppUnitTest.h>
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
-#include <mixed_precision_assert.h>
 
 // Dear ImGui Test Engine, before the using directives below: imgui_internal.h calls pow, log and sqrt, which
 // vectorization overloads
@@ -20,12 +19,6 @@ using namespace raytracerui;
 using namespace scenemodel;
 
 #include <filesystem>
-
-namespace raytracerui::test
-{
-    // Assert also of float literals and Floats in the high-precision build
-    using Assert = test_support::Assert;
-}
 
 namespace raytracerui::test
 {

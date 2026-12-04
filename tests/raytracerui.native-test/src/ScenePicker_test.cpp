@@ -29,29 +29,29 @@ namespace raytracerui::test
             scene.name = "picking";
             LightModel point;
             point.name = "point";
-            point.position = Float3(0.6f, 0.4f, 0.f);
+            point.position = Float3(static_cast<Float>(0.6), static_cast<Float>(0.4), Zero<Float>());
             scene.lights.push_back(point);
             LightModel sphere;
             sphere.name = "sphere";
             sphere.type = LightType::Sphere;
-            sphere.position = Float3(-0.6f, 0.4f, 0.f);
-            sphere.radius = 0.15f;
+            sphere.position = Float3(static_cast<Float>(-0.6), static_cast<Float>(0.4), Zero<Float>());
+            sphere.radius = static_cast<Float>(0.15);
             scene.lights.push_back(sphere);
             LightModel sun;
             sun.name = "sun";
             sun.type = LightType::Directional;
-            sun.anchor = Float3(-0.6f, -0.5f, 0.f);
+            sun.anchor = Float3(static_cast<Float>(-0.6), -Half<Float>(), Zero<Float>());
             scene.lights.push_back(sun);
             LightModel spot;
             spot.name = "spot";
             spot.type = LightType::Spot;
-            spot.position = Float3(0.f, 0.6f, 0.f);
-            spot.target = Float3(0.f, 0.6f, 3.2f);
+            spot.position = Float3(Zero<Float>(), static_cast<Float>(0.6), Zero<Float>());
+            spot.target = Float3(Zero<Float>(), static_cast<Float>(0.6), static_cast<Float>(3.2));
             scene.lights.push_back(spot);
             ObjectModel ball;
             ball.name = "ball";
-            ball.placement.scale = Float3(0.3f, 0.3f, 0.3f);
-            ball.placement.translation = Float3(0.f, -0.3f, 0.f);
+            ball.placement.scale = Float3(static_cast<Float>(0.3));
+            ball.placement.translation = Float3(Zero<Float>(), static_cast<Float>(-0.3), Zero<Float>());
             scene.objects.push_back(ball);
             return scene;
         }
@@ -92,18 +92,21 @@ namespace raytracerui::test
             PickingFixture()
             {
                 session.open(PickingScene, 0, true);
-                camera.setProjection(45.f, Float2(200.f, 200.f), Float2(0.01f, 2.f));
+                camera.setProjection(
+                    static_cast<Float>(45), Float2(static_cast<Float>(200)),
+                    Float2(static_cast<Float>(0.01), Two<Float>())
+                );
                 camera.setViewMatrix(compileCamera(session.model().camera));
 
                 MapObserver observer;
                 raytracer::RaytraceParameters parameters{};
-                parameters.visibilityCutoff = 1.0f / 512.0f;
+                parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
                 parameters.sceneShader = &scene;
                 parameters.cullingOrientation = -1;
                 parameters.resolution = Size2(100, 100);
-                parameters.perspectiveZPlanes = Float2(0.01f, 2.f);
-                parameters.perspectiveFOV = 45.f;
-                parameters.samplingFactor = 1.0f;
+                parameters.perspectiveZPlanes = Float2(static_cast<Float>(0.01), Two<Float>());
+                parameters.perspectiveFOV = static_cast<Float>(45);
+                parameters.samplingFactor = One<Float>();
                 parameters.observer = &observer;
                 parameters.camera = &camera;
                 raytracer::Raytracer raytracer;
@@ -121,7 +124,7 @@ namespace raytracerui::test
             // Where the point of the world shows in the window
             Float2 windowOf(const Float3& point) const
             {
-                return *projection().toWindow(Float4(point[0], point[1], point[2], 1.f));
+                return *projection().toWindow(Float4(point[0], point[1], point[2], One<Float>()));
             }
 
             SceneSelection pick(const Float2& window, const InteractionMode mode) const
@@ -148,10 +151,12 @@ namespace raytracerui::test
         {
             enterDataDirectory();
             const PickingFixture fixture;
-            const auto ball = fixture.windowOf(Float3(0.f, -0.3f, 0.f));
-            const auto sphereLight = fixture.windowOf(Float3(-0.6f, 0.4f, 0.f));
-            const auto pointLight = fixture.windowOf(Float3(0.6f, 0.4f, 0.f));
-            const auto corner = Float2(5.f, 5.f);
+            const auto ball = fixture.windowOf(Float3(Zero<Float>(), static_cast<Float>(-0.3), Zero<Float>()));
+            const auto sphereLight =
+                fixture.windowOf(Float3(static_cast<Float>(-0.6), static_cast<Float>(0.4), Zero<Float>()));
+            const auto pointLight =
+                fixture.windowOf(Float3(static_cast<Float>(0.6), static_cast<Float>(0.4), Zero<Float>()));
+            const auto corner = Float2(static_cast<Float>(5));
 
             Assert::IsTrue(fixture.pick(ball, InteractionMode::Object) == Ball, L"Object mode: the ball", LINE_INFO());
             Assert::IsTrue(fixture.pick(sphereLight, InteractionMode::Object) == Nothing, L"Object mode: no light",
@@ -183,14 +188,21 @@ namespace raytracerui::test
         {
             enterDataDirectory();
             const PickingFixture fixture;
-            const auto pointLight = fixture.windowOf(Float3(0.6f, 0.4f, 0.f));
-            const auto beside = [&](const Float offset) { return pointLight + Float2(offset, 0.f); };
-            Assert::IsTrue(fixture.pick(beside(9.f), InteractionMode::Light) == PointLight, L"within the box",
-                           LINE_INFO());
-            Assert::IsTrue(fixture.pick(beside(-9.f), InteractionMode::Light) == PointLight, L"within the box",
-                           LINE_INFO());
-            Assert::IsTrue(fixture.pick(beside(14.f), InteractionMode::Light) == Nothing, L"beside the box",
-                           LINE_INFO());
+            const auto pointLight =
+                fixture.windowOf(Float3(static_cast<Float>(0.6), static_cast<Float>(0.4), Zero<Float>()));
+            const auto beside = [&](const Float offset) { return pointLight + Float2(offset, Zero<Float>()); };
+            Assert::IsTrue(
+                fixture.pick(beside(static_cast<Float>(9)), InteractionMode::Light) == PointLight, L"within the box",
+                LINE_INFO()
+            );
+            Assert::IsTrue(
+                fixture.pick(beside(static_cast<Float>(-9)), InteractionMode::Light) == PointLight, L"within the box",
+                LINE_INFO()
+            );
+            Assert::IsTrue(
+                fixture.pick(beside(static_cast<Float>(14)), InteractionMode::Light) == Nothing, L"beside the box",
+                LINE_INFO()
+            );
         }
 
         // An image rendered before lights or objects were numbered anew names others: it picks nothing until the
@@ -199,8 +211,9 @@ namespace raytracerui::test
         {
             enterDataDirectory();
             PickingFixture fixture;
-            const auto ball = fixture.windowOf(Float3(0.f, -0.3f, 0.f));
-            const auto pointLight = fixture.windowOf(Float3(0.6f, 0.4f, 0.f));
+            const auto ball = fixture.windowOf(Float3(Zero<Float>(), static_cast<Float>(-0.3), Zero<Float>()));
+            const auto pointLight =
+                fixture.windowOf(Float3(static_cast<Float>(0.6), static_cast<Float>(0.4), Zero<Float>()));
 
             fixture.session.selection = {SelectionKind::Object, 0};
             fixture.session.duplicateSelection();
@@ -215,15 +228,22 @@ namespace raytracerui::test
         {
             enterDataDirectory();
             const PickingFixture fixture;
-            const auto opening = fixture.windowOf(Float3(0.f, 0.6f, 0.f));
-            const auto anchor = fixture.windowOf(Float3(-0.6f, -0.5f, 0.f));
+            const auto opening = fixture.windowOf(Float3(Zero<Float>(), static_cast<Float>(0.6), Zero<Float>()));
+            const auto anchor = fixture.windowOf(Float3(static_cast<Float>(-0.6), -Half<Float>(), Zero<Float>()));
             Assert::IsTrue(fixture.pick(opening, InteractionMode::Light) == Spot, L"the spot's opening", LINE_INFO());
-            Assert::IsTrue(fixture.pick(opening + Float2(12.f, 0.f), InteractionMode::Light) == Nothing,
-                           L"beside the opening", LINE_INFO());
-            Assert::IsTrue(fixture.pick(anchor + Float2(8.f, 0.f), InteractionMode::Light) == Sun,
-                           L"the anchor's box", LINE_INFO());
-            Assert::IsTrue(fixture.pick(anchor + Float2(14.f, 0.f), InteractionMode::Light) == Nothing,
-                           L"beside the box", LINE_INFO());
+            Assert::IsTrue(
+                fixture.pick(opening + Float2(static_cast<Float>(12), Zero<Float>()), InteractionMode::Light)
+                    == Nothing,
+                L"beside the opening", LINE_INFO()
+            );
+            Assert::IsTrue(
+                fixture.pick(anchor + Float2(static_cast<Float>(8), Zero<Float>()), InteractionMode::Light) == Sun,
+                L"the anchor's box", LINE_INFO()
+            );
+            Assert::IsTrue(
+                fixture.pick(anchor + Float2(static_cast<Float>(14), Zero<Float>()), InteractionMode::Light) == Nothing,
+                L"beside the box", LINE_INFO()
+            );
             for (const auto& window : {opening, anchor})
             {
                 Assert::IsTrue(fixture.pick(window, InteractionMode::Object) == Nothing, L"Object mode: no light",

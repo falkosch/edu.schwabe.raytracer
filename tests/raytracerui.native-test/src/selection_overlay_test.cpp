@@ -1,5 +1,7 @@
 #include "raytracerui_tests.h"
 
+#include <raytracing/common/float_array.h>
+
 #include <ScreenProjection.h>
 #include <selection_box.h>
 #include <selection_overlay.h>
@@ -26,13 +28,13 @@ namespace raytracerui::test
             SceneModel scene;
             scene.name = "overlay";
             LightModel point;
-            point.position = Float3(0.6f, 0.4f, 0.f);
+            point.position = Float3(static_cast<Float>(0.6), static_cast<Float>(0.4), Zero<Float>());
             scene.lights.push_back(point);
             LightModel sun;
             sun.type = LightType::Directional;
             scene.lights.push_back(sun);
             ObjectModel ball;
-            ball.placement.scale = Float3(0.3f, 0.3f, 0.3f);
+            ball.placement.scale = Float3(static_cast<Float>(0.3));
             scene.objects.push_back(ball);
             ObjectModel floor;
             floor.form.kind = FormKind::Plane;
@@ -85,7 +87,9 @@ namespace raytracerui::test
             SceneSession session{scene, resources, [&](std::function<void()> work) { pending = std::move(work); }};
             session.open(OverlayScene, 0, true);
             raytracer::Camera camera;
-            camera.setProjection(45.f, Float2(200.f, 200.f), Float2(0.01f, 2.f));
+            camera.setProjection(
+                static_cast<Float>(45), Float2(static_cast<Float>(200)), Float2(static_cast<Float>(0.01), Two<Float>())
+            );
             camera.setViewMatrix(compileCamera(session.model().camera));
             const auto projection = ScreenProjection{camera, Size2(200, 200)};
             const SceneSelection nothing{};
@@ -144,16 +148,20 @@ namespace raytracerui::test
                 for (auto column = 0; column < 50; ++column)
                 {
                     ObjectModel small;
-                    small.placement.scale = Float3(0.01f, 0.01f, 0.01f);
-                    small.placement.translation = Float3(-1.f + 0.04f * static_cast<Float>(column),
-                                                         -0.8f + 0.04f * static_cast<Float>(row), 0.f);
+                    small.placement.scale = Float3(static_cast<Float>(0.01));
+                    small.placement.translation = Float3(
+                        NegativeOne<Float>() + static_cast<Float>(0.04) * static_cast<Float>(column),
+                        static_cast<Float>(-0.8) + static_cast<Float>(0.04) * static_cast<Float>(row), Zero<Float>()
+                    );
                     objects.push_back(small);
                 }
             }
             session.commit();
             pending();
             raytracer::Camera camera;
-            camera.setProjection(45.f, Float2(200.f, 200.f), Float2(0.01f, 2.f));
+            camera.setProjection(
+                static_cast<Float>(45), Float2(static_cast<Float>(200)), Float2(static_cast<Float>(0.01), Two<Float>())
+            );
             camera.setViewMatrix(compileCamera(session.model().camera));
             const auto projection = ScreenProjection{camera, Size2(200, 200)};
 
@@ -168,22 +176,26 @@ namespace raytracerui::test
         TEST_METHOD(pointLightBoxesShowAsWideAtAnyDistance)
         {
             raytracer::Camera camera;
-            camera.setProjection(45.f, Float2(200.f, 200.f), Float2(0.01f, 2.f));
+            camera.setProjection(
+                static_cast<Float>(45), Float2(static_cast<Float>(200)), Float2(static_cast<Float>(0.01), Two<Float>())
+            );
             camera.setViewMatrix(compileCamera(CameraModel{}));
             const auto projection = ScreenProjection{camera, Size2(200, 200)};
-            for (const auto z : {2.f, -5.f, -50.f})
+            for (const auto z : raytracer::floatArray({2, -5, -50}))
             {
                 LightModel light;
-                light.position = Float3(0.2f, 0.f, z);
+                light.position = Float3(static_cast<Float>(0.2), Zero<Float>(), z);
                 const auto box = lightBox(light, {}, projection);
                 Assert::IsTrue(box.has_value(), L"in front of the camera", LINE_INFO());
                 const auto bounds = projection.windowBounds(*box);
                 const auto width = x(bounds->second) - x(bounds->first);
-                Assert::IsTrue(width >= PointLightBoxPixels && width < 1.2f * PointLightBoxPixels, L"its width",
-                               LINE_INFO());
+                Assert::IsTrue(
+                    width >= PointLightBoxPixels && width < static_cast<Float>(1.2) * PointLightBoxPixels, L"its width",
+                    LINE_INFO()
+                );
             }
             LightModel behind;
-            behind.position = Float3(0.f, 0.f, 5.f);
+            behind.position = Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(5));
             Assert::IsFalse(lightBox(behind, {}, projection).has_value(), L"behind the camera", LINE_INFO());
         }
 
@@ -197,13 +209,15 @@ namespace raytracerui::test
             SceneSession session{scene, resources, [&](std::function<void()> work) { pending = std::move(work); }};
             session.open(OverlayScene, 0, true);
             raytracer::Camera camera;
-            camera.setProjection(45.f, Float2(200.f, 200.f), Float2(0.01f, 2.f));
+            camera.setProjection(
+                static_cast<Float>(45), Float2(static_cast<Float>(200)), Float2(static_cast<Float>(0.01), Two<Float>())
+            );
             camera.setViewMatrix(compileCamera(session.model().camera));
             const auto projection = ScreenProjection{camera, Size2(200, 200)};
             const SceneSelection sun{SelectionKind::Light, 1};
 
             const auto withoutAnchor = overlayVertices(session, {}, InteractionMode::Light, projection);
-            session.edit().lights[1].anchor = Float3(-0.4f, -0.2f, 0.f);
+            session.edit().lights[1].anchor = Float3(static_cast<Float>(-0.4), static_cast<Float>(-0.2), Zero<Float>());
             const auto anchored = overlayVertices(session, {}, InteractionMode::Light, projection);
             Assert::IsTrue(anchored > withoutAnchor, L"its box, faintly", LINE_INFO());
             Assert::IsTrue(selectionBox(session, sun, projection).has_value(), L"the box at its anchor", LINE_INFO());

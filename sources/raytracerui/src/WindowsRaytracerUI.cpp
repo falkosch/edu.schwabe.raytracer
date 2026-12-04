@@ -12,7 +12,7 @@ static const auto Log = logging::scope("UI");
 
 namespace raytracerui
 {
-    const Float WindowsRaytracerUI::MOUSE_SENSITIVITY = 0.02f;
+    const Float WindowsRaytracerUI::MOUSE_SENSITIVITY = static_cast<Float>(0.02);
 
     std::map<HWND, WindowsRaytracerUI*> createUIs{};
 
@@ -149,7 +149,7 @@ namespace raytracerui
         cursorPosition = position;
         cursorOverImage = true;
         // the cursor at the center of its pixel
-        const auto window = convert<Float2>(position) + Float2(Half<Float>());
+        const auto window = convert<Float2>(position) + Half<Float2>();
         const auto picked = picker.pick(window, interactionMode, *session, screenProjection());
         if (picked != hovered)
         {
@@ -304,7 +304,7 @@ namespace raytracerui
                 leftClickPending = false;
                 if (interactionMode != InteractionMode::Camera)
                 {
-                    const auto window = convert<Float2>(position) + Float2(Half<Float>());
+                    const auto window = convert<Float2>(position) + Half<Float2>();
                     session->selection = picker.pick(window, interactionMode, *session, screenProjection());
                     InvalidateRect(hWnd, nullptr, FALSE);
                 }
@@ -377,7 +377,8 @@ namespace raytracerui
                 if (const auto index = session->draggedObject())
                 {
                     // never down to nothing: a scale of 0 has no inverse
-                    const auto factor = std::max((x(delta) + y(delta)) * MOUSE_SENSITIVITY + One<Float>(), Float{0.1f});
+                    const auto factor =
+                        std::max((x(delta) + y(delta)) * MOUSE_SENSITIVITY + One<Float>(), static_cast<Float>(0.1));
                     session->edit().objects[*index].placement.scale *= Float3(factor);
                     session->commit();
                     triggerRaytracing(true);

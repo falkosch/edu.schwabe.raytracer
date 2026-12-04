@@ -23,11 +23,11 @@ namespace raytracerui::test
             SceneModel scene;
             scene.name = "ball";
             LightModel key;
-            key.position = Float3(0.f, 2.f, 0.f);
+            key.position = Float3(Zero<Float>(), Two<Float>(), Zero<Float>());
             scene.lights.push_back(key);
             ObjectModel ball;
             ball.name = "ball";
-            ball.placement.scale = Float3(0.5f, 0.5f, 0.5f);
+            ball.placement.scale = Half<Float3>();
             scene.objects.push_back(ball);
             return scene;
         }
@@ -90,12 +90,12 @@ namespace raytracerui::test
                 session.open(BallScene, 0, true);
                 camera.setViewMatrix(compileCamera(session.model().camera));
                 raytracer::RaytraceParameters parameters{};
-                parameters.visibilityCutoff = 1.0f / 512.0f;
+                parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
                 parameters.sceneShader = &scene;
                 parameters.cullingOrientation = -1;
-                parameters.perspectiveZPlanes = Float2(0.01f, 2.f);
-                parameters.perspectiveFOV = 45.f;
-                parameters.samplingFactor = 1.0f;
+                parameters.perspectiveZPlanes = Float2(static_cast<Float>(0.01), Two<Float>());
+                parameters.perspectiveFOV = static_cast<Float>(45);
+                parameters.samplingFactor = One<Float>();
                 parameters.camera = &camera;
                 ui = std::make_unique<HiddenUI>(raytracer, parameters, Size2(64, 64), session, true);
 
@@ -163,7 +163,9 @@ namespace raytracerui::test
             fixture.send(WM_MOUSEMOVE, fixture.leftX() + 2, fixture.middleY() + 1);
             fixture.send(WM_LBUTTONUP, fixture.leftX() + 2, fixture.middleY() + 1);
             Assert::IsTrue(fixture.session.selection == Ball, L"a click selects the ball", LINE_INFO());
-            Assert::AreEqual(0.5f, fixture.session.model().objects[0].placement.scale[0], L"not scaled", LINE_INFO());
+            Assert::AreEqual(
+                Half<Float>(), fixture.session.model().objects[0].placement.scale[0], L"not scaled", LINE_INFO()
+            );
 
             fixture.send(WM_MOUSEMOVE, fixture.rightX(), fixture.middleY());
             Assert::IsTrue(fixture.ui->hoveredItem() == SceneSelection{}, L"hovers nothing", LINE_INFO());
@@ -222,8 +224,10 @@ namespace raytracerui::test
             fixture.send(WM_LBUTTONUP, fixture.rightX(), fixture.middleY());
             Assert::IsTrue(fixture.session.selection == Ball, L"still the ball", LINE_INFO());
             // 10 pixels to the right: 1 + 10 * 0.02
-            Assert::AreEqual(0.6f, fixture.session.model().objects[0].placement.scale[0], 1e-5f,
-                             L"scaled from the press", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.6), fixture.session.model().objects[0].placement.scale[0],
+                static_cast<Float>(1e-5), L"scaled from the press", LINE_INFO()
+            );
             Assert::IsTrue(static_cast<bool>(fixture.pending), L"committed", LINE_INFO());
         }
 
@@ -236,8 +240,8 @@ namespace raytracerui::test
             fixture.ui->setMode(InteractionMode::Light);
             auto& sun = fixture.session.edit().lights[0];
             sun.type = LightType::Directional;
-            sun.direction = Float3(0.f, 1.f, 1.f);
-            sun.anchor = Float3(0.5f, 0.5f, 0.f);
+            sun.direction = Float3(Zero<Float>(), One<Float>(), One<Float>());
+            sun.anchor = Float3(Half<Float>(), Half<Float>(), Zero<Float>());
             fixture.session.selection = {SelectionKind::Light, 0};
 
             const auto drag = [&fixture]
@@ -249,8 +253,10 @@ namespace raytracerui::test
             drag();
             const auto& light = fixture.session.model().lights[0];
             // 10 pixels to the right: 10 * 0.02
-            Assert::AreEqual(0.2f, (*light.anchor)[2], 1e-5f, L"the anchor moved", LINE_INFO());
-            Assert::AreEqual(1.f, light.direction[2], L"the direction stays", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.2), (*light.anchor)[2], static_cast<Float>(1e-5), L"the anchor moved", LINE_INFO()
+            );
+            Assert::AreEqual(One<Float>(), light.direction[2], L"the direction stays", LINE_INFO());
 
             fixture.session.edit().lights[0].anchor.reset();
             drag();
