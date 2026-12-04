@@ -6,10 +6,23 @@ namespace primitives::test {
     TEST_METHOD(dividesTheLanesDeterminantsByItsDeterminant) {
       // determinants are powers of two, so the divisions are exact however the compiler evaluates them
       const FacetBlockTest test{
-          FacetLanes{1.0f, 2.0f, 4.0f, 8.0f, -2.0f, 0.5f, 32.0f, 16.0f},
-          FacetLanes{3.0f, 6.0f, 12.0f, 24.0f, -6.0f, 1.5f, 96.0f, 48.0f},
-          FacetLanes{0.5f, 0.5f, 1.0f, 2.0f, -1.0f, 0.25f, 16.0f, 4.0f},
-          FacetLanes{0.25f, 1.0f, 2.0f, 4.0f, -0.5f, 0.125f, 8.0f, 8.0f}, Zero<unsigned>()
+          FacetLanes{
+              One<Float>(), Two<Float>(), static_cast<Float>(4), static_cast<Float>(8), NegativeTwo<Float>(),
+              Half<Float>(), static_cast<Float>(32), static_cast<Float>(16)
+          },
+          FacetLanes{
+              static_cast<Float>(3), static_cast<Float>(6), static_cast<Float>(12), static_cast<Float>(24),
+              static_cast<Float>(-6), OneHalf<Float>(), static_cast<Float>(96), static_cast<Float>(48)
+          },
+          FacetLanes{
+              Half<Float>(), Half<Float>(), One<Float>(), Two<Float>(), NegativeOne<Float>(), static_cast<Float>(0.25),
+              static_cast<Float>(16), static_cast<Float>(4)
+          },
+          FacetLanes{
+              static_cast<Float>(0.25), One<Float>(), Two<Float>(), static_cast<Float>(4), -Half<Float>(),
+              static_cast<Float>(0.125), static_cast<Float>(8), static_cast<Float>(8)
+          },
+          Zero<unsigned>()
       };
       for (auto lane = Zero<int>(); lane < static_cast<int>(FacetLanes::SIZE); ++lane) {
         const auto determinant = test.determinant[lane];

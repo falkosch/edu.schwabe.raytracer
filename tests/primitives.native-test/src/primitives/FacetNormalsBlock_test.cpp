@@ -8,7 +8,7 @@ namespace primitives::test {
   namespace {
     constexpr ASizeT Lanes{FacetLanes::SIZE};
     constexpr unsigned AllLanes{(1u << FacetLanes::SIZE) - 1u};
-    constexpr auto MaxDistance = 100.0f;
+    constexpr auto MaxDistance = static_cast<Float>(100);
 
     // plane normals of the facet (v0, v1, v2) as the mesh computes them for nearestIntersectionHavel
     FacetNormals planeNormalsOf(const Float4 &v0, const Float4 &v1, const Float4 &v2) {
@@ -39,28 +39,31 @@ namespace primitives::test {
     }
 
     Ray randomRay(std::mt19937 &generator) {
-      auto uniform = std::uniform_real_distribution<Float>(-1.0f, 1.0f);
-      const auto origin = Float4{2.0f * uniform(generator), 2.0f * uniform(generator), 2.0f * uniform(generator), 1.0f};
+      auto uniform = std::uniform_real_distribution<Float>(NegativeOne<Float>(), One<Float>());
+      const auto origin = Float4{
+          Two<Float>() * uniform(generator), Two<Float>() * uniform(generator), Two<Float>() * uniform(generator),
+          One<Float>()
+      };
       auto direction = Zero<Float4>();
-      while (length3(direction) < 0.1f) {
-        direction = Float4{uniform(generator), uniform(generator), uniform(generator), 0.0f};
+      while (length3(direction) < static_cast<Float>(0.1)) {
+        direction = Float4{uniform(generator), uniform(generator), uniform(generator), Zero<Float>()};
       }
       return Ray{origin, normalize3(direction)};
     }
 
     // Barycentric coordinates { u, v } of a point clear of the facet's edges: inside if hit, outside otherwise.
     Float4 randomTexCoords(const bool hit, std::mt19937 &generator) {
-      auto uniform = std::uniform_real_distribution<Float>(0.0f, 1.0f);
+      auto uniform = std::uniform_real_distribution<Float>(Zero<Float>(), One<Float>());
       if (hit) {
-        const auto u = 0.1f + 0.7f * uniform(generator);
-        const auto v = 0.1f + (0.8f - u) * uniform(generator);
-        return Float4{u, v, 0.0f, 0.0f};
+        const auto u = static_cast<Float>(0.1) + static_cast<Float>(0.7) * uniform(generator);
+        const auto v = static_cast<Float>(0.1) + (static_cast<Float>(0.8) - u) * uniform(generator);
+        return Float4{u, v, Zero<Float>(), Zero<Float>()};
       }
       while (true) {
-        const auto u = -1.0f + 3.0f * uniform(generator);
-        const auto v = -1.0f + 3.0f * uniform(generator);
-        if (u < -0.1f || v < -0.1f || u + v > 1.1f) {
-          return Float4{u, v, 0.0f, 0.0f};
+        const auto u = NegativeOne<Float>() + static_cast<Float>(3) * uniform(generator);
+        const auto v = NegativeOne<Float>() + static_cast<Float>(3) * uniform(generator);
+        if (u < static_cast<Float>(-0.1) || v < static_cast<Float>(-0.1) || u + v > static_cast<Float>(1.1)) {
+          return Float4{u, v, Zero<Float>(), Zero<Float>()};
         }
       }
     }
@@ -68,12 +71,13 @@ namespace primitives::test {
     // A facet of random shape and orientation, never close to parallel to the ray, that the ray crosses at distance t
     // and at the barycentric coordinates texCoords.
     FacetNormals facetCrossing(const Ray &ray, const Float t, const Float4 &texCoords, std::mt19937 &generator) {
-      auto uniform = std::uniform_real_distribution<Float>(-1.0f, 1.0f);
+      auto uniform = std::uniform_real_distribution<Float>(NegativeOne<Float>(), One<Float>());
       while (true) {
-        const auto edge1 = Float4{uniform(generator), uniform(generator), uniform(generator), 0.0f};
-        const auto edge2 = Float4{uniform(generator), uniform(generator), uniform(generator), 0.0f};
+        const auto edge1 = Float4{uniform(generator), uniform(generator), uniform(generator), Zero<Float>()};
+        const auto edge2 = Float4{uniform(generator), uniform(generator), uniform(generator), Zero<Float>()};
         const auto normal = cross3(edge1, edge2);
-        if (length3(normal) < 0.2f || std::abs(dot3(normalize3(normal), ray.direction)) < 0.3f) {
+        if (length3(normal) < static_cast<Float>(0.2)
+            || std::abs(dot3(normalize3(normal), ray.direction)) < static_cast<Float>(0.3)) {
           continue;
         }
         const auto point = ray.origin + ray.direction * Float4{t};
@@ -137,12 +141,24 @@ namespace primitives::test {
             }
             ++hits;
             const auto result = texCoordsAndDistance(test, static_cast<int>(lane));
-            Assert::AreEqual(x(single), x(result), 1e-4f, L"u like nearestIntersectionHavel", LINE_INFO());
-            Assert::AreEqual(y(single), y(result), 1e-4f, L"v like nearestIntersectionHavel", LINE_INFO());
-            Assert::AreEqual(z(single), z(result), 1e-4f, L"distance like nearestIntersectionHavel", LINE_INFO());
-            Assert::AreEqual(x(texCoords[lane]), x(result), 1e-3f, L"u of the crossing", LINE_INFO());
-            Assert::AreEqual(y(texCoords[lane]), y(result), 1e-3f, L"v of the crossing", LINE_INFO());
-            Assert::AreEqual(crossingDistance(lane), z(result), 1e-3f, L"distance of the crossing", LINE_INFO());
+            Assert::AreEqual(
+                x(single), x(result), static_cast<Float>(1e-4), L"u like nearestIntersectionHavel", LINE_INFO()
+            );
+            Assert::AreEqual(
+                y(single), y(result), static_cast<Float>(1e-4), L"v like nearestIntersectionHavel", LINE_INFO()
+            );
+            Assert::AreEqual(
+                z(single), z(result), static_cast<Float>(1e-4), L"distance like nearestIntersectionHavel", LINE_INFO()
+            );
+            Assert::AreEqual(
+                x(texCoords[lane]), x(result), static_cast<Float>(1e-3), L"u of the crossing", LINE_INFO()
+            );
+            Assert::AreEqual(
+                y(texCoords[lane]), y(result), static_cast<Float>(1e-3), L"v of the crossing", LINE_INFO()
+            );
+            Assert::AreEqual(
+                crossingDistance(lane), z(result), static_cast<Float>(1e-3), L"distance of the crossing", LINE_INFO()
+            );
           }
         }
       }
@@ -182,8 +198,12 @@ namespace primitives::test {
       const RayCast rayCast{ray, cullingOrientationToMask(0), Size2(0, 0), MaxDistance};
 
       // lanes 0 to 3 cross at the distances 1 to 4
-      Assert::AreEqual(0x0fu, testAll(block, rayCast, 4.5f).hits, L"hits up to maxDistance", LINE_INFO());
-      Assert::AreEqual(0x00u, testAll(block, rayCast, 0.5f).hits, L"no hit before the first facet", LINE_INFO());
+      Assert::AreEqual(
+          0x0fu, testAll(block, rayCast, static_cast<Float>(4.5)).hits, L"hits up to maxDistance", LINE_INFO()
+      );
+      Assert::AreEqual(
+          0x00u, testAll(block, rayCast, Half<Float>()).hits, L"no hit before the first facet", LINE_INFO()
+      );
     }
 
     TEST_METHOD(rejectsFacetsBehindTheOrigin) {
