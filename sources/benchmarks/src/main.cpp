@@ -215,20 +215,23 @@ int main(const int argc, char* argv[])
 
     const std::array rayCasts = {
         RayCast(
-            Ray(Float4(0.f, 0.f, -2.f, 1.f), Float4(0.f, 0.f, 1.f, 0.f)), cullingOrientationToMask(-1), Zero<Size2>(),
-            5.f
+            Ray(Float4(Zero<Float>(), Zero<Float>(), NegativeTwo<Float>(), One<Float>()), OneZ<Float4>()),
+            cullingOrientationToMask(-1), Zero<Size2>(), static_cast<Float>(5)
         ),
         RayCast(
-            Ray(Float4(0.f, 0.f, 2.f, 1.f), Float4(0.f, 0.f, -1.f, 0.f)), cullingOrientationToMask(-1), Zero<Size2>(),
-            5.f
+            Ray(Float4(Zero<Float>(), Zero<Float>(), Two<Float>(), One<Float>()),
+                Float4(Zero<Float>(), Zero<Float>(), NegativeOne<Float>(), Zero<Float>())),
+            cullingOrientationToMask(-1), Zero<Size2>(), static_cast<Float>(5)
         ),
         RayCast(
-            Ray(Float4(3.f, 0.f, 0.f, 1.f), Float4(-1.f, 0.f, 0.f, 0.f)), cullingOrientationToMask(-1), Zero<Size2>(),
-            5.f
+            Ray(Float4(static_cast<Float>(3), Zero<Float>(), Zero<Float>(), One<Float>()),
+                Float4(NegativeOne<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>())),
+            cullingOrientationToMask(-1), Zero<Size2>(), static_cast<Float>(5)
         ),
         RayCast(
-            Ray(Float4(0.f, 2.f, 0.f, 1.f), Float4(0.f, -1.f, 0.f, 0.f)), cullingOrientationToMask(-1), Zero<Size2>(),
-            5.f
+            Ray(Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>()),
+                Float4(Zero<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>())),
+            cullingOrientationToMask(-1), Zero<Size2>(), static_cast<Float>(5)
         )
     };
 

@@ -39,7 +39,7 @@ namespace benchmarks
         constexpr ASizeT Frames = 64;
         constexpr ASizeT FramesPerTrace = Frames / 4;
 
-        constexpr auto TwoPi = 2.f * std::numbers::pi_v<Float>;
+        const auto TwoPi = Two<Float>() * Pi<Float>();
 
         enum class Motion
         {
@@ -100,13 +100,15 @@ namespace benchmarks
                 switch (scenario.motion)
                 {
                 case Motion::Wave:
-                    sines = sin(xxxx(p) * Float4(12.f / longest));
-                    positions[i] = rest[i] + sines * Float4(0.f, amount * longest, 0.f, 0.f);
+                    sines = sin(xxxx(p) * Float4(static_cast<Float>(12) / longest));
+                    positions[i] =
+                        rest[i] + sines * Float4(Zero<Float>(), amount * longest, Zero<Float>(), Zero<Float>());
                     break;
                 case Motion::Twist:
                     sincos(yyyy(p) * Float4(turns / y(size)), sines, cosines);
-                    positions[i] = middle + p * (cosines * Float4(1.f, 0.f, 1.f, 0.f) + Float4(0.f, 1.f, 0.f, 1.f))
-                        + swizzle<2, 1, 0, 3>(p) * sines * Float4(1.f, 0.f, -1.f, 0.f);
+                    positions[i] = middle
+                        + p * (cosines * (OneX<Float4>() + OneZ<Float4>()) + (OneY<Float4>() + OneW<Float4>()))
+                        + swizzle<2, 1, 0, 3>(p) * sines * (OneX<Float4>() - OneZ<Float4>());
                     break;
                 case Motion::Bend:
                     {
@@ -114,7 +116,7 @@ namespace benchmarks
                         sincos(xxxx(p) * Float4(One<Float>() / radius), sines, cosines);
                         const auto direction = sines * OneX<Float4>() + cosines * OneY<Float4>();
                         positions[i] = middle + (yyyy(p) + Float4(radius)) * direction
-                            + p * OneZ<Float4>() - Float4(0.f, radius, 0.f, 0.f);
+                            + p * OneZ<Float4>() - Float4(Zero<Float>(), radius, Zero<Float>(), Zero<Float>());
                         break;
                     }
                 case Motion::Noise:
@@ -143,7 +145,7 @@ namespace benchmarks
                 const auto distanceA = meshA.findNearestIntersection(rayCast, nullptr, intersectionA);
                 const auto distanceB = meshB.findNearestIntersection(rayCast, nullptr, intersectionB);
                 const auto other = distanceA < rayCast.maxDistance != distanceB < rayCast.maxDistance
-                    || std::abs(distanceA - distanceB) > 1e-5f * rayCast.maxDistance;
+                    || std::abs(distanceA - distanceB) > static_cast<Float>(1e-5) * rayCast.maxDistance;
                 count += static_cast<ASizeT>(other);
             }
             return count;
@@ -167,8 +169,10 @@ namespace benchmarks
             std::vector<Float4> noise;
             for (auto i = Zero<ASizeT>(); i < rest.size(); ++i)
             {
-                const auto x = uniform(generator), y = uniform(generator), z = uniform(generator);
-                noise.emplace_back(x, y, z, 0.f);
+                const auto x = static_cast<Float>(uniform(generator));
+                const auto y = static_cast<Float>(uniform(generator));
+                const auto z = static_cast<Float>(uniform(generator));
+                noise.emplace_back(x, y, z, Zero<Float>());
             }
 
             const WideKDTreeTraverser<FacetIntersection> traverser;
@@ -177,7 +181,7 @@ namespace benchmarks
             for (auto frame = One<ASizeT>(); frame <= Frames; ++frame)
             {
                 const auto phase = TwoPi * static_cast<Float>(frame) / static_cast<Float>(Frames);
-                const auto part = frame < Frames ? 0.5f * (One<Float>() - std::cos(phase)) : Zero<Float>();
+                const auto part = frame < Frames ? Half<Float>() * (One<Float>() - std::cos(phase)) : Zero<Float>();
                 const auto positions = pose(scenario, part, rest, bounding, noise);
 
                 const auto start = __rdtsc();
@@ -210,7 +214,7 @@ namespace benchmarks
                     {
                         return text(
                             "  %s at %3.0f %%: %.0f cycles/ray, %.2f nodes/ray; with a new tree: %.0f cycles/ray, "
-                            "%.2f nodes/ray", scenario.name, static_cast<double>(100.f * part), deformedCycles,
+                            "%.2f nodes/ray", scenario.name, 100.0 * static_cast<double>(part), deformedCycles,
                             deformedNodes, freshCycles, freshNodes
                         );
                     });
@@ -256,8 +260,9 @@ namespace benchmarks
                 continue;
             }
             for (const auto& scenario : {
-                     Scenario{"wave", Motion::Wave, 0.1f}, Scenario{"twist", Motion::Twist, 0.5f},
-                     Scenario{"bend", Motion::Bend, 0.5f}, Scenario{"noise", Motion::Noise, 0.01f}
+                     Scenario{"wave", Motion::Wave, static_cast<Float>(0.1)},
+                     Scenario{"twist", Motion::Twist, Half<Float>()}, Scenario{"bend", Motion::Bend, Half<Float>()},
+                     Scenario{"noise", Motion::Noise, static_cast<Float>(0.01)}
                  })
             {
                 runScenario(meshFile, scenario, repetitions);

@@ -88,8 +88,8 @@ namespace benchmarks
                 {
                     object->setForm(std::make_unique<Box>());
                 }
-                object->scale(Float3(0.25f));
-                object->rotate(position * Float3(30.f));
+                object->scale(Float3(static_cast<Float>(0.25)));
+                object->rotate(position * Float3(static_cast<Float>(30)));
                 object->translate(position);
                 scene.getSceneObjects().push_back(std::move(object));
             }
@@ -152,7 +152,9 @@ namespace benchmarks
             auto uniform = std::uniform_real_distribution<float>{-1.f, 1.f};
             const auto random = [&]
             {
-                const auto x = uniform(generator), y = uniform(generator), z = uniform(generator);
+                const auto x = static_cast<Float>(uniform(generator));
+                const auto y = static_cast<Float>(uniform(generator));
+                const auto z = static_cast<Float>(uniform(generator));
                 return Float3(x, y, z);
             };
 
@@ -166,7 +168,7 @@ namespace benchmarks
             std::vector<Float3> velocities;
             for (auto i = Zero<ASizeT>(); i < moved.size(); ++i)
             {
-                velocities.push_back(random() * Float3(0.1f));
+                velocities.push_back(random() * Float3(static_cast<Float>(0.1)));
             }
 
             std::vector<std::uint64_t> updates;
@@ -177,7 +179,7 @@ namespace benchmarks
                     if (scenario.motion == Motion::Jump)
                     {
                         // between two random places of the grid
-                        const auto target = random() * Float3(0.5f * static_cast<Float>(ObjectsPerAxis));
+                        const auto target = random() * Float3(Half<Float>() * static_cast<Float>(ObjectsPerAxis));
                         moved[i]->translate(target - velocities[i]);
                         velocities[i] = target;
                     }

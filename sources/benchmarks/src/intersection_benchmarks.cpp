@@ -32,8 +32,13 @@ namespace benchmarks
 {
   ARCH_NOINLINE bool benchmarkAABBOverlaps(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
   {
-    auto boundingBox1 = AxisAlignedBoundingBox(Float4(-1.f, -1.f, -1.f, 1.f), Float4(2.f, 1.f, 1.f, 1.f));
-    const auto boundingBox2 = AxisAlignedBoundingBox(Float4(-1.f, -1.f, 1.f, 1.f), Float4(1.f, 1.f, 2.f, 1.f));
+    auto boundingBox1 = AxisAlignedBoundingBox(
+        oneW(NegativeOne<Float4>()), Float4(Two<Float>(), One<Float>(), One<Float>(), One<Float>())
+    );
+    const auto boundingBox2 = AxisAlignedBoundingBox(
+        Float4(NegativeOne<Float>(), NegativeOne<Float>(), One<Float>(), One<Float>()),
+        Float4(One<Float>(), One<Float>(), Two<Float>(), One<Float>())
+    );
 
     auto dummy = Float4::VectorBoolType();
     for (auto i{VectorIndices::X}; i < iterations; ++i)
@@ -49,7 +54,9 @@ namespace benchmarks
 
   ARCH_NOINLINE Float benchmarkAABB(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
   {
-    auto boundingBox = AxisAlignedBoundingBox(Float4(-1.f, -1.f, -1.f, 1.f), Float4(2.f, 1.f, 1.f, 1.f));
+    auto boundingBox = AxisAlignedBoundingBox(
+        oneW(NegativeOne<Float4>()), Float4(Two<Float>(), One<Float>(), One<Float>(), One<Float>())
+    );
 
     auto dummy = Zero<Float>();
     for (auto i{VectorIndices::X}; i < iterations; ++i)
@@ -65,7 +72,7 @@ namespace benchmarks
 
   ARCH_NOINLINE Float benchmarkSphere(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
   {
-    auto boundingSphere = BoundingSphere(Float4(0.f, 0.f, 0.f, 1.f), 0.5f);
+    auto boundingSphere = BoundingSphere(OneW<Float4>(), Half<Float>());
 
     auto dummy = Zero<Float>();
     for (auto i{VectorIndices::X}; i < iterations; ++i)
@@ -81,7 +88,7 @@ namespace benchmarks
 
   ARCH_NOINLINE Float benchmarkPlane(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
   {
-    auto splittingPlane = SplittingPlane(Float4(-0.1f, -0.1f, -0.1f, 1.0f), normalize3(Float4(1.f, 1.f, 1.f, 0.f)));
+    auto splittingPlane = SplittingPlane(oneW(Float4(static_cast<Float>(-0.1))), normalize3(zeroW(One<Float4>())));
 
     auto dummy = Zero<Float>();
     for (auto i{VectorIndices::X}; i < iterations; ++i)
@@ -113,11 +120,11 @@ namespace benchmarks
 
   ARCH_NOINLINE Float benchmarkCappedCone(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
   {
-    CappedCone cone(1.f, 0.5f);
+    CappedCone cone(One<Float>(), Half<Float>());
     auto dummy = Zero<Float>();
     for (auto i{VectorIndices::X}; i < iterations; ++i)
     {
-      cone.offsets = Float4(0.f, 1.55f, 0.f, 0.f) - cone.offsets;
+      cone.offsets = Float4(Zero<Float>(), static_cast<Float>(1.55), Zero<Float>(), Zero<Float>()) - cone.offsets;
       dummy += cappedConeIntersection(rayCasts[0], cone, MaskAll<Size2::ValueType>()).distance;
       dummy += cappedConeIntersection(rayCasts[1], cone, MaskAll<Size2::ValueType>()).distance;
       dummy += cappedConeIntersection(rayCasts[2], cone, MaskAll<Size2::ValueType>()).distance;
@@ -128,12 +135,14 @@ namespace benchmarks
 
   ARCH_NOINLINE Float benchmarkTruncatedPyramid(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
   {
-    const TruncatedPyramid pyramid(Float2(1.f, 0.8f), Float2(0.5f, 0.4f));
+    const TruncatedPyramid pyramid(
+        Float2(One<Float>(), static_cast<Float>(0.8)), Float2(Half<Float>(), static_cast<Float>(0.4))
+    );
     auto distances = pyramid.laneDistances;
     auto dummy = Zero<Float>();
     for (auto i{VectorIndices::X}; i < iterations; ++i)
     {
-      distances = Float8(2.f) - distances;
+      distances = Two<Float8>() - distances;
       dummy += convexPolyhedronIntersection(rayCasts[0], pyramid.laneNormals, distances, MaskAll<Size2::ValueType>())
                  .distance;
       dummy += convexPolyhedronIntersection(rayCasts[1], pyramid.laneNormals, distances, MaskAll<Size2::ValueType>())
@@ -152,18 +161,21 @@ namespace benchmarks
   {
     const auto spread = [](const ASizeT index, const Float offset)
     {
-      const auto steps = Float4(0.8191725f, 0.6710436f, 0.5497005f, 0.f);
+      const auto steps = Float4(
+          static_cast<Float>(0.8191725), static_cast<Float>(0.6710436), static_cast<Float>(0.5497005), Zero<Float>()
+      );
       const auto fractions = fract(multiplyAdd(steps, Float4(static_cast<Float>(index + 1)), Float4(offset)));
-      return Float4(2.f) * fractions - One<Float4>();
+      return Two<Float4>() * fractions - One<Float4>();
     };
     std::array<RayCast, 256> rayCasts;
     for (auto i = Zero<ASizeT>(); i < rayCasts.size(); ++i)
     {
-      const auto origin = oneW(Float4(4.f) * normalize3(spread(i, 0.17f)));
+      const auto origin = oneW(Float4(static_cast<Float>(4)) * normalize3(spread(i, static_cast<Float>(0.17))));
       const auto middle = Half<Float4>() * (bounding.minimum + bounding.maximum);
       const auto target = multiplyAdd(Half<Float4>() * extents(bounding), spread(i, Half<Float>()), middle);
       rayCasts[i] = RayCast(
-        Ray(origin, normalize3(zeroW(target - origin))), cullingOrientationToMask(-1), Zero<Size2>(), 1000.f
+          Ray(origin, normalize3(zeroW(target - origin))), cullingOrientationToMask(-1), Zero<Size2>(),
+          static_cast<Float>(1000)
       );
     }
     return rayCasts;
