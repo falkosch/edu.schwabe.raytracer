@@ -42,7 +42,7 @@ namespace raytracer
             Float4 tangentU;
             Float4 tangentV;
 
-            Face();
+            Face() noexcept;
         };
 
         Face faces[MaxFaces];
@@ -69,7 +69,7 @@ namespace raytracer
 
         // The representative point of a face for a highlight (Karis 2013), relative to the point: the point of the
         // whole face closest to the ray from the point in the reflected direction
-        Float4 representativePoint(ASizeT face, const Float4& reflectedDirection) const noexcept;
+        [[nodiscard]] Float4 representativePoint(ASizeT face, const Float4& reflectedDirection) const noexcept;
 
     private:
         // a triangle of a face's polygon (vertices[0], vertices[index + 1], vertices[index + 2]) and a share x of its
@@ -83,7 +83,7 @@ namespace raytracer
 
         // The triangle that covers the share x of the faces' total area, the faces and their triangles side by side,
         // and the share of the triangle's own area where x falls
-        Triangle triangleAt(Float x) const noexcept;
+        [[nodiscard]] Triangle triangleAt(Float x) const noexcept;
 
         // the triangles of all faces side by side, for samplePoints: where each begins in the total area, its area,
         // its face and its index in the face's polygon

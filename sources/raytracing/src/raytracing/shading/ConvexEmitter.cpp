@@ -20,7 +20,7 @@ namespace raytracer
         constexpr auto Tiny = static_cast<Float>(1e-12);
 
         // The scale of round outlines that gives their polygon their area
-        Float outlineScale() noexcept
+        [[nodiscard]] Float outlineScale() noexcept
         {
             static const auto scale = []
             {
@@ -47,7 +47,7 @@ namespace raytracer
         }
     }
 
-    std::optional<ConvexEmitter> ConvexEmitter::of(const Form& form)
+    std::optional<ConvexEmitter> ConvexEmitter::of(const Form& form) noexcept
     {
         const auto none = Zero<Float4>();
         if (dynamic_cast<const Sphere*>(&form))

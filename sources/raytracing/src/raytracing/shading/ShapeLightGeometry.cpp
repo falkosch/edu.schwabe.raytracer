@@ -3,7 +3,7 @@
 
 namespace raytracer
 {
-    ShapeLightGeometry::ShapeLightGeometry()
+    ShapeLightGeometry::ShapeLightGeometry() noexcept
         : kind(ShapeLightKind::Disc), axis(-OneY<Float4>()), tangentU(OneX<Float4>()), tangentV(OneZ<Float4>()),
           radius(static_cast<Float>(0.1)), halfLength(Zero<Float>()), twoSided(false)
     {

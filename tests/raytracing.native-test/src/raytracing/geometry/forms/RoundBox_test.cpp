@@ -175,10 +175,8 @@ namespace raytracer::test {
 
     TEST_METHOD(textureCoordinatesAreTheBoxesPerFace) {
       const RoundBox box(Float3(One<Float>(), Half<Float>(), One<Float>()), static_cast<Float>(0.1));
-      FacetIntersection top{};
-      box.findNearestIntersection(
-          rayCast(Float4(Half<Float>(), static_cast<Float>(3), -Half<Float>(), One<Float>()), -OneY<Float4>()), nullptr,
-          top
+      const auto top = nearestHit(
+          box, rayCast(Float4(Half<Float>(), static_cast<Float>(3), -Half<Float>(), One<Float>()), -OneY<Float4>())
       );
       Assert::AreEqual(
           static_cast<Float>(0.75), x(top.texCoords), static_cast<Float>(1e-5), L"top: u towards +x", LINE_INFO()
@@ -186,12 +184,9 @@ namespace raytracer::test {
       Assert::AreEqual(
           static_cast<Float>(0.75), y(top.texCoords), static_cast<Float>(1e-5), L"top: v towards -z", LINE_INFO()
       );
-      FacetIntersection side{};
-      box.findNearestIntersection(
-          rayCast(
-              Float4(static_cast<Float>(3), static_cast<Float>(0.25), Half<Float>(), One<Float>()), -OneX<Float4>()
-          ),
-          nullptr, side
+      const auto side = nearestHit(
+          box,
+          rayCast(Float4(static_cast<Float>(3), static_cast<Float>(0.25), Half<Float>(), One<Float>()), -OneX<Float4>())
       );
       Assert::AreEqual(
           static_cast<Float>(0.25), x(side.texCoords), static_cast<Float>(1e-5), L"+x side: u towards -z", LINE_INFO()

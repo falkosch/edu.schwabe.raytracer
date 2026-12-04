@@ -27,7 +27,7 @@ namespace raytracer
 
         // The luminance the weights compare: compressed like a filmic view transform's shoulder (y / (1 + y)), so
         // that bright pixels don't dominate the differences
-        static Float compressedLuminance(const Float4& rgb) noexcept;
+        [[nodiscard]] static Float compressedLuminance(const Float4& rgb) noexcept;
 
         // A pixel's guides from the sums over its sub-samples' hits: guide holds the normals' sum (x, y, z) and the
         // depths' sum (w), albedo the albedos' sum and the number of hits (w). They become the unit mean normal with
@@ -50,10 +50,10 @@ namespace raytracer
         std::vector<Float> gradientX;
         std::vector<Float> gradientY;
 
-        ASizeT indexOf(int px, int py) const noexcept;
-        bool inside(int px, int py) const noexcept;
-        bool seesSurface(ASizeT index) const noexcept;
-        Float oneSidedDifference(int px, int py, int dx, int dy) const noexcept;
+        [[nodiscard]] ASizeT indexOf(int px, int py) const noexcept;
+        [[nodiscard]] bool inside(int px, int py) const noexcept;
+        [[nodiscard]] bool seesSurface(ASizeT index) const noexcept;
+        [[nodiscard]] Float oneSidedDifference(int px, int py, int dx, int dy) const noexcept;
 
         // The taps of a pixel's window, gathered so that their weights are computed 8 at a time in SIMD lanes
         struct Taps;
@@ -65,12 +65,12 @@ namespace raytracer
 
         // The variance of the compressed luminance around each pixel (w of colors), among its neighbours (7 x 7) of
         // the same surface by the guides' weights
-        void estimateVariance(const std::vector<Float>& luminance, Pixels& colors) const;
+        void estimateVariance(const std::vector<Float>& luminance, Pixels& colors) const noexcept;
 
         // The variance of each pixel's mean (w of colors) from the moments of its sub-samples
-        void varianceOfMeans(const HDRImage& moments, Pixels& colors) const;
+        void varianceOfMeans(const HDRImage& moments, Pixels& colors) const noexcept;
 
         // One pass of the filter at the step (the kernel's spread): colours (x, y, z) and their variance (w)
-        void filterPass(int step, const Pixels& in, const std::vector<Float>& luminance, Pixels& out) const;
+        void filterPass(int step, const Pixels& in, const std::vector<Float>& luminance, Pixels& out) const noexcept;
     };
 }

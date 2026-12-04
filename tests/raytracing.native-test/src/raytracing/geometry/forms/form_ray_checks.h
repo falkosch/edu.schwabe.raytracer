@@ -20,6 +20,9 @@ namespace raytracer::test {
   // The distance of the nearest intersection, the ray cast's reach where there is none
   Float nearestDistance(const Form &form, const RayCast &rayCast);
 
+  // The nearest intersection, which the ray cast must have with the form
+  FacetIntersection nearestHit(const Form &form, const RayCast &rayCast);
+
   void assertDirection(const Float4 &expected, const Float4 &actual, const wchar_t *message);
 
   // Compares the form with a reference, the signed distance from its surface (negative inside) in double precision:

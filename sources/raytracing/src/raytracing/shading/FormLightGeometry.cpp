@@ -47,7 +47,7 @@ namespace raytracer
         }
 
         // The mean of the form's outlines over all directions, times 4
-        Float convexArea(const FormLightGeometry& geometry, const ConvexEmitter& convex)
+        [[nodiscard]] Float convexArea(const FormLightGeometry& geometry, const ConvexEmitter& convex) noexcept
         {
             if (convex.oneSided)
             {
@@ -74,7 +74,7 @@ namespace raytracer
 
         // The area of a convex solid that shows as much of itself from all around as the closed form does (Cauchy):
         // that of a sphere around it times the share of the lines through the sphere that meet the form
-        Float shownArea(const FormLightGeometry& geometry)
+        [[nodiscard]] Float shownArea(const FormLightGeometry& geometry) noexcept
         {
             const auto offset = sequenceOffset2D(Zero<UInt_32>());
             auto meeting = Zero<Float>();
@@ -94,7 +94,7 @@ namespace raytracer
         }
 
         // The form's area times the share of its light that doesn't meet the form again
-        Float escapingArea(const FormLightGeometry& geometry)
+        [[nodiscard]] Float escapingArea(const FormLightGeometry& geometry) noexcept
         {
             auto areas = Zero<Float>();
             auto escaping = Zero<Float>();

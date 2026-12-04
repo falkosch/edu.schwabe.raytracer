@@ -29,19 +29,19 @@ namespace raytracer::brdf
         static constexpr ASizeT IndexSteps = 16;
 
         // The tables, computed on the first call (in parallel: call it outside of parallel regions first)
-        static const SpecularAlbedo& tables();
+        [[nodiscard]] static const SpecularAlbedo& tables();
 
         // Schlick's lobe at the cosine and roughness: (E_1, E_5, E_5 (1 - E_1) / E_1, 0)
-        Float4 schlick(Float cosine, Float roughness) const noexcept;
+        [[nodiscard]] Float4 schlick(Float cosine, Float roughness) const noexcept;
 
         // Their means over the hemisphere
-        Float4 averageSchlick(Float roughness) const noexcept;
+        [[nodiscard]] Float4 averageSchlick(Float roughness) const noexcept;
 
         // A dielectric interface's lobes at the cosine and roughness, single scattering: (E_R, E_T, 0, 0)
-        Float4 dielectric(Float cosine, Float roughness, const Float4& eta) const noexcept;
+        [[nodiscard]] Float4 dielectric(Float cosine, Float roughness, const Float4& eta) const noexcept;
 
         // The means over the hemisphere of the compensated lobes, (E_R, E_T) / (E_R + E_T): (E_R avg, E_T avg, 0, 0)
-        Float4 averageDielectric(Float roughness, const Float4& eta) const noexcept;
+        [[nodiscard]] Float4 averageDielectric(Float roughness, const Float4& eta) const noexcept;
 
     private:
         // per roughness and cosine: (E_1, E_5, E_5 (1 - E_1) / E_1)

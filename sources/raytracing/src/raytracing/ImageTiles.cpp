@@ -7,7 +7,7 @@ namespace raytracer
     {
         // The tiles of a grid of columns x rows on a square spiral from the grid's center: runs of 1, 1, 2, 2, 3, 3,
         // ... tiles to the right, down, left and up, without the tiles outside the grid
-        std::vector<int> spiralOrder(const int columns, const int rows)
+        [[nodiscard]] std::vector<int> spiralOrder(const int columns, const int rows)
         {
             auto order = std::vector<int>();
             order.reserve(static_cast<size_t>(columns) * static_cast<size_t>(rows));
@@ -46,23 +46,23 @@ namespace raytracer
     {
     }
 
-    int ImageTiles::count() const
+    int ImageTiles::count() const noexcept
     {
         return static_cast<int>(x(tiles) * y(tiles));
     }
 
-    Size2 ImageTiles::startOf(const int tile) const
+    Size2 ImageTiles::startOf(const int tile) const noexcept
     {
         const auto index = static_cast<Size2::ValueType>(tile);
         return Size2((index % x(tiles)) * tileSize, (index / x(tiles)) * tileSize);
     }
 
-    Size2 ImageTiles::extentOf(const Size2& start) const
+    Size2 ImageTiles::extentOf(const Size2& start) const noexcept
     {
         return min(Size2(tileSize), resolution - start);
     }
 
-    int ImageTiles::spiralTile(const int position) const
+    int ImageTiles::spiralTile(const int position) const noexcept
     {
         return spiral[static_cast<size_t>(position)];
     }

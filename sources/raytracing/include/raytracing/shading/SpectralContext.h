@@ -46,7 +46,7 @@ namespace raytracer
         PointLightLanes pointLights;
 
         // Wavelength-dependent data only, without scene lighting.
-        explicit SpectralContext(Float heroLambda);
+        explicit SpectralContext(Float heroLambda) noexcept;
 
         SpectralContext(
             Float heroLambda, const RGBS& ambientLight, const std::vector<std::unique_ptr<LightInfo>>& lights

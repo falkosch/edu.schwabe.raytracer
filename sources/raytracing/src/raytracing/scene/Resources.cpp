@@ -47,7 +47,7 @@ namespace raytracer
 
     Resources::~Resources() = default;
 
-    bool Resources::hasRevertedNormals(const std::string& identifier) const
+    bool Resources::hasRevertedNormals(const std::string& identifier) const noexcept
     {
         return std::binary_search(revertedNormalsCheckList.cbegin(), revertedNormalsCheckList.cend(), identifier);
     }

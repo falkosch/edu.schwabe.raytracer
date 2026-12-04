@@ -69,18 +69,20 @@ namespace raytracer
 
         // The form's, its points placed by the matrix (a box's, a truncated pyramid's, a slab solid's, a mesh's or a
         // Goursat surface's), or none if it isn't one of these or has too many facets
-        static std::optional<FacetEmitter> of(const Form& form, const MFloat4x4& model);
+        [[nodiscard]] static std::optional<FacetEmitter> of(const Form& form, const MFloat4x4& model);
 
-        Float area() const noexcept;
+        [[nodiscard]] Float area() const noexcept;
 
         // What a point (relative to the light's position) of a surface of the normal sees of the facets
-        View viewFrom(const Float4& point, const Float4& normal) const noexcept;
+        [[nodiscard]] View viewFrom(const Float4& point, const Float4& normal) const noexcept;
 
         // The points for 8 values of two sample variables in [0, 1)
-        Samples sample(const View& view, const Float4& point, const Float8& xiX, const Float8& xiY) const noexcept;
+        [[nodiscard]] Samples
+        sample(const View& view, const Float4& point, const Float8& xiX, const Float8& xiY) const noexcept;
 
         // The density per solid angle with which sample gives the direction to the point of the surface, relative to
         // the view's
-        Float density(const View& view, const Float4& point, const Float4& toPoint, Float tolerance) const noexcept;
+        [[nodiscard]] Float
+        density(const View& view, const Float4& point, const Float4& toPoint, Float tolerance) const noexcept;
     };
 }

@@ -23,49 +23,52 @@ namespace raytracer {
     static constexpr auto RebuildCostRatio = static_cast<Float>(1.25);
     static constexpr ASizeT MaxRefits = 32;
 
-    Mesh();
+    Mesh() noexcept;
 
-    Mesh(std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser, std::unique_ptr<const KDTreeBalancer> balancer);
+    Mesh(
+        std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
+        std::unique_ptr<const KDTreeBalancer> balancer
+    ) noexcept;
 
     ~Mesh() override;
 
     // Form interface
 
-    AxisAlignedBoundingBox getBounding() const override;
+    AxisAlignedBoundingBox getBounding() const noexcept override;
 
-    Float findNearestIntersection(
+    [[nodiscard]] Float findNearestIntersection(
         const RayCast &rayCast, const FacetIntersection *const originIntersection, FacetIntersection &intersectionOut
-    ) const override;
+    ) const noexcept override;
 
-    Float findAnyIntersection(
+    [[nodiscard]] Float findAnyIntersection(
         const RayCast &rayCast, const FacetIntersection *const originIntersection, FacetIntersection &intersectionOut
-    ) const override;
+    ) const noexcept override;
 
-    ASizeT getFaceCount() const override;
+    [[nodiscard]] ASizeT getFaceCount() const noexcept override;
 
-    Float getIndividualIntersectionCosts() const override {
+    [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override {
       return static_cast<Float>(9.377283);
     }
 
     // GeometryNodesTraverser interface
 
-    Float findNearestIntersection(
+    [[nodiscard]] Float findNearestIntersection(
         GeometryNodeSpan geometryNodes, const RayCast &rayCast, const FacetIntersection *originIntersection,
         FacetIntersection &intersectionOut
-    ) const override;
+    ) const noexcept override;
 
-    Float findAnyIntersection(
+    [[nodiscard]] Float findAnyIntersection(
         GeometryNodeSpan geometryNodes, const RayCast &rayCast, const FacetIntersection *originIntersection,
         FacetIntersection &intersectionOut
-    ) const override;
+    ) const noexcept override;
 
     void setTreeBalancer(std::unique_ptr<const KDTreeBalancer> balancer);
 
     // the vertices in the mesh's space, as the facets index them
-    const std::vector<Float4> &getVertices() const;
+    [[nodiscard]] const std::vector<Float4> &getVertices() const noexcept;
 
     // the facets' corners in the mesh's space, counterclockwise seen from outside
-    const std::vector<Facet> &getFacets() const;
+    [[nodiscard]] const std::vector<Facet> &getFacets() const noexcept;
 
     // Moves the vertices to the positions in the mesh's space (one per vertex, in their order) and brings the normals
     // and the KD-tree along; the facets and their texture coordinates stay. A tree that holds each facet in one leaf
@@ -76,22 +79,22 @@ namespace raytracer {
     bool deform(std::span<const Float4> positions);
 
     // KD-tree over the facets; nullptr if the mesh was built without a balancer
-    const KDTreeRoot *getGraph() const;
+    [[nodiscard]] const KDTreeRoot *getGraph() const noexcept;
 
     // Builders and test methods. With a traverser and a balancer, the mesh intersects through a KD-tree over its facets
     // as a loaded one does; without them, it tests every facet.
 
-    static std::unique_ptr<Mesh> buildCubeMesh(
+    [[nodiscard]] static std::unique_ptr<Mesh> buildCubeMesh(
         std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser = nullptr,
         std::unique_ptr<const KDTreeBalancer> balancer = nullptr
     );
 
-    static std::unique_ptr<Mesh> buildPlaneMesh(
+    [[nodiscard]] static std::unique_ptr<Mesh> buildPlaneMesh(
         std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser = nullptr,
         std::unique_ptr<const KDTreeBalancer> balancer = nullptr
     );
 
-    static std::unique_ptr<Mesh> buildTriangleMesh(
+    [[nodiscard]] static std::unique_ptr<Mesh> buildTriangleMesh(
         std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser = nullptr,
         std::unique_ptr<const KDTreeBalancer> balancer = nullptr
     );
@@ -105,7 +108,7 @@ namespace raytracer {
     // places the top's points (x, z) elsewhere (a tilted top: a plane through them); the facets stay those of the
     // loft. The slabs, where given, are closed convex blocks added to the mesh with flat faces: each its 8 corners, a
     // quadrilateral face's 4 and the 4 across from them in the same order.
-    static std::unique_ptr<Mesh> buildLoftMesh(
+    [[nodiscard]] static std::unique_ptr<Mesh> buildLoftMesh(
         std::vector<Float2> bottom, std::vector<Float2> top,
         std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser = nullptr,
         std::unique_ptr<const KDTreeBalancer> balancer = nullptr,
@@ -113,7 +116,7 @@ namespace raytracer {
         const std::vector<std::array<Float4, 8>>& slabs = {}
     );
 
-    static std::unique_ptr<Mesh> loadFromOffFile(
+    [[nodiscard]] static std::unique_ptr<Mesh> loadFromOffFile(
         const std::string &filename, bool flipNormals, std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
         std::unique_ptr<const KDTreeBalancer> balancer
     );
@@ -155,7 +158,7 @@ namespace raytracer {
     std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser;
     std::unique_ptr<const KDTreeBalancer> balancer;
 
-    void clear();
+    void clear() noexcept;
 
     // The facets, normals and KD-tree of the vertices and facet indices; standardize centers and scales the vertices
     // first (a loaded mesh's bounds), else they stay as they are
@@ -165,7 +168,7 @@ namespace raytracer {
     void buildGraph();
 
     // what a ray through the graph's box costs by the SAH
-    Float graphCost() const;
+    [[nodiscard]] Float graphCost() const;
 
     // Fills leafPlaneNormalBlocks from the plane normals, by leafFacetIndices
     void packLeafFacets();

@@ -163,19 +163,16 @@ namespace raytracer::test {
 
     TEST_METHOD(textureCoordinatesWrapTheAxisAndTheTube) {
       const Torus torus(static_cast<Float>(0.25));
-      FacetIntersection outer{};
-      torus.findNearestIntersection(
-          rayCast(Float4(static_cast<Float>(3), Zero<Float>(), Zero<Float>(), One<Float>()), -OneX<Float4>()), nullptr,
-          outer
+      const auto outer = nearestHit(
+          torus, rayCast(Float4(static_cast<Float>(3), Zero<Float>(), Zero<Float>(), One<Float>()), -OneX<Float4>())
       );
       Assert::AreEqual(static_cast<Float>(0.75), x(outer.texCoords), static_cast<Float>(1e-5), L"u at +x", LINE_INFO());
       Assert::AreEqual(Half<Float>(), y(outer.texCoords), static_cast<Float>(1e-5), L"v on the outside", LINE_INFO());
-      FacetIntersection top{};
-      torus.findNearestIntersection(
+      const auto top = nearestHit(
+          torus,
           rayCast(
               Float4(Zero<Float>(), static_cast<Float>(3), static_cast<Float>(-0.75), One<Float>()), -OneY<Float4>()
-          ),
-          nullptr, top
+          )
       );
       Assert::AreEqual(Half<Float>(), x(top.texCoords), static_cast<Float>(1e-5), L"u at -z", LINE_INFO());
       Assert::AreEqual(

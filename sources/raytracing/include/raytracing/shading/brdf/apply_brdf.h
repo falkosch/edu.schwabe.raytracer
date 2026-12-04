@@ -12,5 +12,5 @@ namespace raytracer::brdf
     // the specular highlights, plus the reflected light and the transmitted light (times the Beer-Lambert fraction),
     // both already weighed by the specular lobe's Fresnel reflectance (brdf::SpecularFresnel): the reflection by it,
     // the transmission by what it leaves
-    spectral::Spectrum applyBRDF(const BRDFParameters& brdf);
+    spectral::Spectrum applyBRDF(const BRDFParameters& brdf) noexcept;
 }

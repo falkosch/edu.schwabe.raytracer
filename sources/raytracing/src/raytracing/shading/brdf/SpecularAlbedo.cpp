@@ -22,17 +22,17 @@ namespace raytracer::brdf
         constexpr auto RoughnessSteps = SpecularAlbedo::RoughnessSteps;
         constexpr auto IndexSteps = SpecularAlbedo::IndexSteps;
 
-        Float cosineOf(const ASizeT i)
+        [[nodiscard]] Float cosineOf(const ASizeT i) noexcept
         {
             return (static_cast<Float>(i) + Half<Float>()) / static_cast<Float>(CosineSteps);
         }
 
-        Float roughnessOf(const ASizeT j)
+        [[nodiscard]] Float roughnessOf(const ASizeT j) noexcept
         {
             return static_cast<Float>(j) / static_cast<Float>(RoughnessSteps - One<ASizeT>());
         }
 
-        Float indexRootOf(const ASizeT k)
+        [[nodiscard]] Float indexRootOf(const ASizeT k) noexcept
         {
             return MaxIndexRoot * static_cast<Float>(k) / static_cast<Float>(IndexSteps - One<ASizeT>());
         }
@@ -45,7 +45,7 @@ namespace raytracer::brdf
             Float weight;
         };
 
-        GridPosition gridPosition(const Float position, const ASizeT steps)
+        [[nodiscard]] GridPosition gridPosition(const Float position, const ASizeT steps) noexcept
         {
             const auto last = static_cast<Float>(steps - One<ASizeT>());
             const auto clamped = clamp(position, Zero<Float>(), last);
@@ -53,18 +53,18 @@ namespace raytracer::brdf
             return {lower, min(lower + One<ASizeT>(), steps - One<ASizeT>()), clamped - static_cast<Float>(lower)};
         }
 
-        GridPosition cosinePosition(const Float cosine)
+        [[nodiscard]] GridPosition cosinePosition(const Float cosine) noexcept
         {
             return gridPosition(cosine * static_cast<Float>(CosineSteps) - Half<Float>(), CosineSteps);
         }
 
-        GridPosition roughnessPosition(const Float roughness)
+        [[nodiscard]] GridPosition roughnessPosition(const Float roughness) noexcept
         {
             return gridPosition(roughness * static_cast<Float>(RoughnessSteps - One<ASizeT>()), RoughnessSteps);
         }
 
         // sqrt(R0) of the indices, |n1 - n2| / (n1 + n2), on the index grid
-        GridPosition indexPosition(const Float4& eta)
+        [[nodiscard]] GridPosition indexPosition(const Float4& eta) noexcept
         {
             const auto ratio = x(eta);
             const auto root = vectorization::abs(One<Float>() - ratio) / (One<Float>() + ratio);
@@ -74,13 +74,13 @@ namespace raytracer::brdf
         }
 
         // The direction at the cosine to the normal z, in the xz-plane
-        Float4 directionAt(const Float cosine)
+        Float4 directionAt(const Float cosine) noexcept
         {
             return Float4(sqrt(max(Zero<Float>(), One<Float>() - sqr(cosine))), Zero<Float>(), cosine, Zero<Float>());
         }
 
         // A table entry's lanes for the viewer's side: (E_R, E_T, 0, 0) from (entering, leaving, entering, leaving)
-        Float4 sideLanes(const Float4& entry, const Float4& eta)
+        Float4 sideLanes(const Float4& entry, const Float4& eta) noexcept
         {
             const auto entering = swizzle<0, 2, 0, 2>(entry);
             const auto leaving = swizzle<1, 3, 1, 3>(entry);
@@ -92,7 +92,7 @@ namespace raytracer::brdf
         void averageRows(
             const std::vector<Float4, AlignedAllocator<Float4>>& table,
             std::vector<Float4, AlignedAllocator<Float4>>& averages
-        )
+        ) noexcept
         {
             for (auto row = Zero<ASizeT>(); row < averages.size(); ++row)
             {

@@ -3,7 +3,7 @@
 
 namespace raytracer
 {
-  Camera::Camera()
+  Camera::Camera() noexcept
     : projectionMatrix(Identity<MFloat4x4>()), viewMatrix(Zero<MFloat4x4>()), worldPosition(), vfNearTopLeft(),
       vfNearRightDirection(), vfNearBottomDirection(), vfFarTopLeft(), vfFarRightDirection(), vfFarBottomDirection()
   {
@@ -12,30 +12,30 @@ namespace raytracer
 
   Camera::~Camera() = default;
 
-  void Camera::setProjection(const Float& fov, const Float2& screenSize, const Float2& projectionPlanes)
+  void Camera::setProjection(const Float& fov, const Float2& screenSize, const Float2& projectionPlanes) noexcept
   {
     projectionMatrix = perspectiveFov(fov, x(screenSize), y(screenSize), x(projectionPlanes), y(projectionPlanes));
     updateView();
   }
 
-  void Camera::resetView()
+  void Camera::resetView() noexcept
   {
     viewMatrix = Identity<MFloat4x4>();
     updateView();
   }
 
-  const MFloat4x4& Camera::getViewMatrix() const
+  const MFloat4x4& Camera::getViewMatrix() const noexcept
   {
     return viewMatrix;
   }
 
-  void Camera::setViewMatrix(const MFloat4x4& matrix)
+  void Camera::setViewMatrix(const MFloat4x4& matrix) noexcept
   {
     viewMatrix = matrix;
     updateView();
   }
 
-  void Camera::translate(const Float3& translationIn)
+  void Camera::translate(const Float3& translationIn) noexcept
   {
     const MFloat4x4 transViewMatrix = transpose(this->viewMatrix);
     this->viewMatrix =
@@ -43,7 +43,7 @@ namespace raytracer
     updateView();
   }
 
-  void Camera::rotate(const Float3& rotationIn)
+  void Camera::rotate(const Float3& rotationIn) noexcept
   {
     const MFloat4x4 rotateMatrix = vectorization::rotate(
       vectorization::rotate(
@@ -56,49 +56,49 @@ namespace raytracer
     updateView();
   }
 
-  void Camera::scale(const Float3& scaleIn)
+  void Camera::scale(const Float3& scaleIn) noexcept
   {
     const MFloat4x4 scaleMatrix = vectorization::scale(Identity<MFloat4x4>(), scaleIn);
     this->viewMatrix = this->viewMatrix * scaleMatrix;
     updateView();
   }
 
-  const Float4 Camera::getWorldPosition() const
+  const Float4 Camera::getWorldPosition() const noexcept
   {
     return worldPosition;
   }
 
-  const Float4 Camera::getVFNearTopLeft() const
+  const Float4 Camera::getVFNearTopLeft() const noexcept
   {
     return vfNearTopLeft;
   }
 
-  const Float4 Camera::getVFNearRightDirection() const
+  const Float4 Camera::getVFNearRightDirection() const noexcept
   {
     return vfNearRightDirection;
   }
 
-  const Float4 Camera::getVFNearBottomDirection() const
+  const Float4 Camera::getVFNearBottomDirection() const noexcept
   {
     return vfNearBottomDirection;
   }
 
-  const Float4 Camera::getVFFarTopLeft() const
+  const Float4 Camera::getVFFarTopLeft() const noexcept
   {
     return vfFarTopLeft;
   }
 
-  const Float4 Camera::getVFFarRightDirection() const
+  const Float4 Camera::getVFFarRightDirection() const noexcept
   {
     return vfFarRightDirection;
   }
 
-  const Float4 Camera::getVFFarBottomDirection() const
+  const Float4 Camera::getVFFarBottomDirection() const noexcept
   {
     return vfFarBottomDirection;
   }
 
-  void Camera::updateView()
+  void Camera::updateView() noexcept
   {
     const MFloat4x4 tViewMatrix = this->viewMatrix;
     const MFloat4x4 tInverseViewProjectionMatrix = inverse(this->projectionMatrix * tViewMatrix);

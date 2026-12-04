@@ -37,25 +37,25 @@ namespace raytracer
         Float8 laneDistances;
 
         // A box from -1 to 1
-        TruncatedPyramid();
+        TruncatedPyramid() noexcept;
 
-        TruncatedPyramid(const Float2& bottomHalfSize, const Float2& topHalfSize);
+        TruncatedPyramid(const Float2& bottomHalfSize, const Float2& topHalfSize) noexcept;
 
         ~TruncatedPyramid() override;
 
-        AxisAlignedBoundingBox getBounding() const override;
+        AxisAlignedBoundingBox getBounding() const noexcept override;
 
-        ASizeT getFaceCount() const override;
+        [[nodiscard]] ASizeT getFaceCount() const noexcept override;
 
-        Float findNearestIntersection(
+        [[nodiscard]] Float findNearestIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float findAnyIntersection(
+        [[nodiscard]] Float findAnyIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float getIndividualIntersectionCosts() const override
+        [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override
         {
             return static_cast<Float>(27);
         }
@@ -66,7 +66,7 @@ namespace raytracer
     // none), by Haines 1991: the ray clipped by each plane's half-space, all planes at once. As a box's test: the entry
     // (a front face) unless front faces are culled or the ray starts on the polyhedron itself (originId), else the exit
     // (a back face) unless back faces are culled.
-    TruncatedPyramid::Hit convexPolyhedronIntersection(
+    [[nodiscard]] TruncatedPyramid::Hit convexPolyhedronIntersection(
         const RayCast& rayCast, const Float3x8& normals, const Float8& distances, Size2::ValueType originId
     ) noexcept;
 }

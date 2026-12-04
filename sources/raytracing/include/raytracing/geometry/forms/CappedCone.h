@@ -27,7 +27,7 @@ namespace raytracer
         static constexpr ASizeT Top = 2;
 
         // The outward unit normal at a point of the surface
-        Float4 normalAt(const Float4& point, ASizeT surface) const noexcept;
+        [[nodiscard]] Float4 normalAt(const Float4& point, ASizeT surface) const noexcept;
 
         Float bottomRadius;
         Float topRadius;
@@ -38,25 +38,25 @@ namespace raytracer
         Float4 offsets;
 
         // A cone of radius 1 at the bottom and 0 at the top
-        CappedCone();
+        CappedCone() noexcept;
 
-        CappedCone(Float bottomRadius, Float topRadius);
+        CappedCone(Float bottomRadius, Float topRadius) noexcept;
 
         ~CappedCone() override;
 
-        AxisAlignedBoundingBox getBounding() const override;
+        AxisAlignedBoundingBox getBounding() const noexcept override;
 
-        ASizeT getFaceCount() const override;
+        [[nodiscard]] ASizeT getFaceCount() const noexcept override;
 
-        Float findNearestIntersection(
+        [[nodiscard]] Float findNearestIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float findAnyIntersection(
+        [[nodiscard]] Float findAnyIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float getIndividualIntersectionCosts() const override
+        [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override
         {
             return static_cast<Float>(46);
         }
@@ -65,6 +65,6 @@ namespace raytracer
     // The nearest hit of the ray (its direction of any length) on the capped cone, as a sphere's test: the entry (a
     // front face) unless front faces are culled, else the exit (a back face) unless those are, and not the one where a
     // ray starts on the cone itself (originId). The ray's span between the caps' planes and inside the side.
-    CappedCone::Hit
+    [[nodiscard]] CappedCone::Hit
     cappedConeIntersection(const RayCast& rayCast, const CappedCone& cone, Size2::ValueType originId) noexcept;
 }

@@ -32,11 +32,11 @@ namespace raytracer
         constexpr auto Overlap = static_cast<Float>(1e-5);
     }
 
-    Link::Link() : Link(Half<Float>(), static_cast<Float>(0.15))
+    Link::Link() noexcept : Link(Half<Float>(), static_cast<Float>(0.15))
     {
     }
 
-    Link::Link(const Float halfWidthIn, const Float tubeRadiusIn)
+    Link::Link(const Float halfWidthIn, const Float tubeRadiusIn) noexcept
         : halfWidth(min(halfWidthIn, One<Float>())), tubeRadius(min(tubeRadiusIn, Half<Float>() * halfWidth))
     {
         assert(halfWidthIn > Zero<Float>() && halfWidthIn <= One<Float>());
@@ -55,7 +55,7 @@ namespace raytracer
         return One<Float>() - halfWidth;
     }
 
-    AxisAlignedBoundingBox Link::getBounding() const
+    AxisAlignedBoundingBox Link::getBounding() const noexcept
     {
         return AxisAlignedBoundingBox(
             Float4(NegativeOne<Float>(), -tubeRadius, -halfWidth, One<Float>()),
@@ -151,7 +151,7 @@ namespace raytracer
     {
         // The way along the tube's center, per the whole, from the middle of the straight part towards +z over -x, the
         // one towards -z (0.5) and +x: along the straight parts, and around the half circles as far as it has turned
-        Float4 alongLink(const Link& link, const Float4& point, const Float4& angles)
+        Float4 alongLink(const Link& link, const Float4& point, const Float4& angles) noexcept
         {
             const auto length = Float4(link.halfLength());
             const auto halfCircle = Float4(link.majorRadius() * Pi<Float>());
@@ -164,9 +164,9 @@ namespace raytracer
         }
     }
 
-    Float computeFacetIntersection(
+    [[nodiscard]] Float computeFacetIntersection(
         const Float d, const RayCast& rayCast, const Link& link, FacetIntersection& intersectionOut
-    )
+    ) noexcept
     {
         if (outOfReach(rayCast, d))
         {
@@ -187,7 +187,7 @@ namespace raytracer
 
     Float Link::findNearestIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return computeFacetIntersection(
             linkIntersection(rayCast, *this, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
@@ -196,7 +196,7 @@ namespace raytracer
 
     Float Link::findAnyIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return findNearestIntersection(rayCast, nullptr, intersectionOut);
     }

@@ -14,18 +14,18 @@ namespace raytracer
     class PassIndexMap
     {
     public:
-        PassIndexMap();
+        PassIndexMap() noexcept;
 
         explicit PassIndexMap(const Size2& resolution);
 
-        const Size2& getResolution() const;
+        [[nodiscard]] const Size2& getResolution() const noexcept;
 
-        UInt_32& operator[](ASizeT index);
+        [[nodiscard]] UInt_32& operator[](ASizeT index) noexcept;
 
-        UInt_32 operator[](ASizeT index) const;
+        [[nodiscard]] UInt_32 operator[](ASizeT index) const noexcept;
 
         // The pass index of the pixel in the column and row (0 at the bottom); 0 outside the map
-        UInt_32 at(ASizeT column, ASizeT row) const;
+        [[nodiscard]] UInt_32 at(ASizeT column, ASizeT row) const noexcept;
 
     private:
         Size2 resolution;

@@ -3,7 +3,7 @@
 
 namespace raytracer
 {
-  bool planeBoxOverlap(const Float4& normal, const Float4& vert, const Float4& maxbox)
+  [[nodiscard]] bool planeBoxOverlap(const Float4& normal, const Float4& vert, const Float4& maxbox) noexcept
   {
     const auto mask = normal > Zero<Float4>();
     const auto a = maxbox - vert;
@@ -15,10 +15,10 @@ namespace raytracer
     return allTrue(vminSide & vmaxSide);
   }
 
-  bool axisTest(
+  [[nodiscard]] bool axisTest(
     const Float4& edge, const Float4& yzxBoxHalfSize, const Float4& zxyBoxHalfSize, const Float4& w00,
     const Float4& w01, const Float4& w10, const Float4& w11
-  )
+  ) noexcept
   {
     const auto fe = abs(edge);
     const auto rad = multiplyAdd(zxyw(fe), yzxBoxHalfSize, yzxw(fe) * zxyBoxHalfSize);
@@ -29,7 +29,7 @@ namespace raytracer
     return anyTrue3((min(p135, p246) > rad) | (max(p135, p246) < -rad));
   }
 
-  bool triBoxOverlap(const AxisAlignedBoundingBox& aabb, const Facet& trianglePlanes)
+  [[nodiscard]] bool triBoxOverlap(const AxisAlignedBoundingBox& aabb, const Facet& trianglePlanes) noexcept
   {
     // based on Fast 3D Triangle-Box Overlap Testing by Tomas Akenine-Moller
     // https://fileadmin.cs.lth.se/cs/Personal/Tomas_Akenine-Moller/pubs/tribox.pdf
@@ -94,22 +94,22 @@ namespace raytracer
     return true;
   }
 
-  MeshGeometryNode::MeshGeometryNode() : index(), facet(nullptr)
+  MeshGeometryNode::MeshGeometryNode() noexcept : index(), facet(nullptr)
   {
   }
 
-  MeshGeometryNode::MeshGeometryNode(const ASizeT index, const Facet& facet) : index(index), facet(&facet)
+  MeshGeometryNode::MeshGeometryNode(const ASizeT index, const Facet& facet) noexcept : index(index), facet(&facet)
   {
   }
 
   // GeometryNode interface
 
-  AxisAlignedBoundingBox MeshGeometryNode::includeInBounding(const AxisAlignedBoundingBox& aabb) const
+  AxisAlignedBoundingBox MeshGeometryNode::includeInBounding(const AxisAlignedBoundingBox& aabb) const noexcept
   {
     return extendBy(extendBy(extendBy(aabb, facet->v0), facet->v1), facet->v2);
   }
 
-  bool MeshGeometryNode::overlaps(const AxisAlignedBoundingBox& aabb) const
+  bool MeshGeometryNode::overlaps(const AxisAlignedBoundingBox& aabb) const noexcept
   {
     return triBoxOverlap(aabb, *facet);
   }
@@ -117,13 +117,14 @@ namespace raytracer
   // Intersectable<RayCast, FacetIntersection> interface
 
   Float MeshGeometryNode::
-  findNearestIntersection(const RayCast& ray, const FacetIntersection* const, FacetIntersection&) const
+  findNearestIntersection(const RayCast& ray, const FacetIntersection* const, FacetIntersection&) const noexcept
   {
     return ray.maxDistance;
   }
 
-  Float
-  MeshGeometryNode::findAnyIntersection(const RayCast& ray, const FacetIntersection* const, FacetIntersection&) const
+  Float MeshGeometryNode::findAnyIntersection(
+      const RayCast& ray, const FacetIntersection* const, FacetIntersection&
+  ) const noexcept
   {
     return ray.maxDistance;
   }

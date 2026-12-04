@@ -3,7 +3,7 @@
 
 namespace raytracer
 {
-    PassIndexMap::PassIndexMap() : resolution(Zero<Size2>())
+    PassIndexMap::PassIndexMap() noexcept : resolution(Zero<Size2>())
     {
     }
 
@@ -12,22 +12,22 @@ namespace raytracer
     {
     }
 
-    const Size2& PassIndexMap::getResolution() const
+    const Size2& PassIndexMap::getResolution() const noexcept
     {
         return resolution;
     }
 
-    UInt_32& PassIndexMap::operator[](const ASizeT index)
+    UInt_32& PassIndexMap::operator[](const ASizeT index) noexcept
     {
         return indices[index];
     }
 
-    UInt_32 PassIndexMap::operator[](const ASizeT index) const
+    UInt_32 PassIndexMap::operator[](const ASizeT index) const noexcept
     {
         return indices[index];
     }
 
-    UInt_32 PassIndexMap::at(const ASizeT column, const ASizeT row) const
+    UInt_32 PassIndexMap::at(const ASizeT column, const ASizeT row) const noexcept
     {
         if (column >= x(resolution) || row >= y(resolution))
         {

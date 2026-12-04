@@ -16,7 +16,7 @@ namespace raytracer
 
         // Copies the pointer-based tree into the flat arrays of the root, depth-first, so that child A follows its
         // parent directly. Returns the link to the copied node.
-        KDTreeLink flatten(const KDTreeNode& node, KDTreeRoot& root)
+        [[nodiscard]] KDTreeLink flatten(const KDTreeNode& node, KDTreeRoot& root)
         {
             if (!node.children)
             {
@@ -54,7 +54,7 @@ namespace raytracer
         void addLanes(
             const KDTreeRoot& root, const AxisAlignedBoundingBox& box, const KDTreeLink child, const ASizeT levels,
             WideBoxes& boxes, WideLinks& links, ASizeT& count
-        )
+        ) noexcept
         {
             if (levels == Zero<ASizeT>() || KDTreeRoot::isLeaf(child))
             {
@@ -70,7 +70,7 @@ namespace raytracer
 
         // Builds the wide node for a binary inner node from its descendants KDTreeWideNode::Levels levels down,
         // depth-first. Returns its index.
-        KDTreeLink collapse(const KDTreeLink inner, KDTreeRoot& root)
+        [[nodiscard]] KDTreeLink collapse(const KDTreeLink inner, KDTreeRoot& root)
         {
             WideBoxes boxes;
             WideLinks links{};
@@ -109,7 +109,7 @@ namespace raytracer
         }
     }
 
-    KDTreeRoot::KDTreeRoot()
+    KDTreeRoot::KDTreeRoot() noexcept
         : rootBounding(), rootLink(LeafFlag), childBoundings(), childLinks(), leaves(), leafGeometry(), treeDepth(),
           wideRootLink(LeafFlag), wideNodes()
     {
@@ -217,12 +217,12 @@ namespace raytracer
         return GeometryNodeSpan(leafGeometry.data() + leaf.offset, leaf.count);
     }
 
-    ASizeT KDTreeRoot::depth() const
+    ASizeT KDTreeRoot::depth() const noexcept
     {
         return treeDepth;
     }
 
-    ASizeT KDTreeRoot::nodeCount() const
+    ASizeT KDTreeRoot::nodeCount() const noexcept
     {
         return childLinks.size() + leaves.size();
     }

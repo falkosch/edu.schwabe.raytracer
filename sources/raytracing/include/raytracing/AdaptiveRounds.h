@@ -25,7 +25,7 @@ namespace raytracer
 
         // The further rounds of the pixel (x, y): the fewest after which its neighbours' error, divided by sqrt(k + 1)
         // for k rounds, is at most the threshold, up to maxRounds; 0 where the neighbours don't spread or without any
-        ASizeT roundsOf(const Size2& pixel, ASizeT maxRounds, Float threshold) const noexcept;
+        [[nodiscard]] ASizeT roundsOf(const Size2& pixel, ASizeT maxRounds, Float threshold) const noexcept;
 
     private:
         Size2 resolution;

@@ -3,7 +3,7 @@
 
 namespace raytracer
 {
-    FacetIntersection::FacetIntersection()
+    FacetIntersection::FacetIntersection() noexcept
         : msVertex(), msSurfaceNormal(), vertex(), surfaceNormal(), smoothedNormal(), texCoords(), node()
     {
     }

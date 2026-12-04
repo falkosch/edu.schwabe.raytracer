@@ -34,11 +34,11 @@ namespace raytracer
         const Float4 LastStep{static_cast<Float>(0.005)};
     }
 
-    RoundedCylinder::RoundedCylinder() : RoundedCylinder(One<Float>(), static_cast<Float>(0.2))
+    RoundedCylinder::RoundedCylinder() noexcept : RoundedCylinder(One<Float>(), static_cast<Float>(0.2))
     {
     }
 
-    RoundedCylinder::RoundedCylinder(const Float radiusIn, const Float roundingIn)
+    RoundedCylinder::RoundedCylinder(const Float radiusIn, const Float roundingIn) noexcept
         : radius(radiusIn), rounding(min(max(roundingIn, MinRounding), min(radiusIn, One<Float>())))
     {
         assert(radiusIn > Zero<Float>() && roundingIn >= Zero<Float>());
@@ -47,7 +47,7 @@ namespace raytracer
 
     RoundedCylinder::~RoundedCylinder() = default;
 
-    AxisAlignedBoundingBox RoundedCylinder::getBounding() const
+    AxisAlignedBoundingBox RoundedCylinder::getBounding() const noexcept
     {
         return AxisAlignedBoundingBox(
             Float4(-radius, NegativeOne<Float>(), -radius, One<Float>()),
@@ -169,9 +169,9 @@ namespace raytracer
         return normalize3(position - blend<false, true, false, false>(across, along));
     }
 
-    Float computeFacetIntersection(
+    [[nodiscard]] Float computeFacetIntersection(
         const Float d, const RayCast& rayCast, const RoundedCylinder& cylinder, FacetIntersection& intersectionOut
-    )
+    ) noexcept
     {
         if (outOfReach(rayCast, d))
         {
@@ -193,7 +193,7 @@ namespace raytracer
 
     Float RoundedCylinder::findNearestIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return computeFacetIntersection(
             roundedCylinderIntersection(rayCast, *this, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
@@ -202,7 +202,7 @@ namespace raytracer
 
     Float RoundedCylinder::findAnyIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return findNearestIntersection(rayCast, nullptr, intersectionOut);
     }

@@ -11,39 +11,39 @@ namespace raytracer {
 
   class SceneObject : public ObjectShader {
   public:
-    explicit SceneObject(std::string id);
+    explicit SceneObject(std::string id) noexcept;
 
     ~SceneObject() override;
 
-    const std::string &getId() const;
+    [[nodiscard]] const std::string &getId() const noexcept;
 
     // The index the pixels whose primary rays hit the object first get in the render's pass index map
     // (RaytraceOutput::passIndexMap), as an object index pass identifies objects; 0 (the default) is none, as where
     // rays leave the scene
-    UInt_32 getPassIndex() const;
+    [[nodiscard]] UInt_32 getPassIndex() const noexcept;
 
-    void setPassIndex(UInt_32 value);
+    void setPassIndex(UInt_32 value) noexcept;
 
-    const Form *getForm() const;
+    [[nodiscard]] const Form *getForm() const noexcept;
 
-    Form *getForm();
+    [[nodiscard]] Form *getForm() noexcept;
 
-    void setForm(std::unique_ptr<const Form> value);
+    void setForm(std::unique_ptr<const Form> value) noexcept;
 
-    void setForm(const Form *borrowed);
+    void setForm(const Form *borrowed) noexcept;
 
     // Takes the form's bounding anew, after the form changed (Mesh::deform); Scene::updateSceneGraph does it
-    void updateBounding() override;
+    void updateBounding() noexcept override;
 
-    Float findNearestIntersection(
+    [[nodiscard]] Float findNearestIntersection(
         const RayCast &rayCast, const FacetIntersection *originIntersection, FacetIntersection &intersectionOut
-    ) const override;
+    ) const noexcept override;
 
-    Float findAnyIntersection(
+    [[nodiscard]] Float findAnyIntersection(
         const RayCast &rayCast, const FacetIntersection *originIntersection, FacetIntersection &intersectionOut
-    ) const override;
+    ) const noexcept override;
 
-    Float getIndividualIntersectionCosts() const override {
+    [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override {
       return form ? form->getIndividualIntersectionCosts() : One<Float>();
     }
 
@@ -54,12 +54,12 @@ namespace raytracer {
     std::string id;
     UInt_32 passIndex{};
 
-    AxisAlignedBoundingBox includeInBounding(const AxisAlignedBoundingBox &aabb) const override;
+    AxisAlignedBoundingBox includeInBounding(const AxisAlignedBoundingBox &aabb) const noexcept override;
 
-    bool overlaps(const AxisAlignedBoundingBox &aabb) const override;
+    [[nodiscard]] bool overlaps(const AxisAlignedBoundingBox &aabb) const noexcept override;
 
-    Float transformIntersection(
+    [[nodiscard]] Float transformIntersection(
         const RayCast &rayCast, const FacetIntersection &facetIntersection, FacetIntersection &intersectionOut
-    ) const;
+    ) const noexcept;
   };
 }

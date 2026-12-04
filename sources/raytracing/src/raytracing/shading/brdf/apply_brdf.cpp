@@ -2,7 +2,7 @@
 
 namespace raytracer::brdf
 {
-    spectral::Spectrum applyBRDF(const BRDFParameters& brdf)
+    spectral::Spectrum applyBRDF(const BRDFParameters& brdf) noexcept
     {
         // Lambert's BRDF diffusion / pi: the ambient light, a radiance from all directions, brings pi times its value
         // as irradiance; the direct light is an irradiance. Under a specular lobe, coupled to what it leaves.

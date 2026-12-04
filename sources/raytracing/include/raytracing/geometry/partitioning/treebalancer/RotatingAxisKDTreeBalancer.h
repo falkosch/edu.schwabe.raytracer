@@ -12,11 +12,11 @@ namespace raytracer
     public:
         static constexpr ASizeT D = 3;
 
-        RotatingAxisKDTreeBalancer();
+        RotatingAxisKDTreeBalancer() noexcept;
 
         ~RotatingAxisKDTreeBalancer() override;
 
-        const KDTreePlane findSplitter(
+        [[nodiscard]] const KDTreePlane findSplitter(
             const KDTreeBuildParameters& parameters, ASizeT treeDepth, const AxisAlignedBoundingBox& bounding,
             const PGeometryNodeList& geometry, const KDTreePlane* parentSplitter
         ) const override;

@@ -14,7 +14,7 @@ namespace raytracer {
     // the two children
     KDTreeNode childA, childB;
 
-    KDTreeNodeChildren();
+    KDTreeNodeChildren() noexcept;
 
     ~KDTreeNodeChildren();
   };

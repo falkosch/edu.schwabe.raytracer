@@ -321,16 +321,21 @@ namespace raytracer::test {
       cache.addLevel({{ramp, flat}});
 
       auto irradiance = spectral::Spectrum::zero();
-      cache.interpolate(0, OneW<Float4>(), up(), irradiance);
+      Assert::IsTrue(
+          cache.interpolate(0, OneW<Float4>(), up(), irradiance) > Zero<Float>(), L"covers its own context", LINE_INFO()
+      );
       Assert::AreEqual(One<Float>(), x2(irradiance.data), static_cast<Float>(1e-5), L"its own context", LINE_INFO());
-      cache.interpolate(1, OneW<Float4>(), up(), irradiance);
+      Assert::IsTrue(
+          cache.interpolate(1, OneW<Float4>(), up(), irradiance) > Zero<Float>(), L"covers the other one", LINE_INFO()
+      );
       Assert::AreEqual(OneHalf<Float>(), x2(irradiance.data), static_cast<Float>(1e-5), L"half a step up", LINE_INFO());
       Assert::AreEqual(
           static_cast<Float>(7), x8(irradiance.data), static_cast<Float>(1e-5), L"the last lane holds", LINE_INFO()
       );
       // halfway between them, equally weighted
-      cache.interpolate(
-          0, Float4(static_cast<Float>(0.15), Zero<Float>(), Zero<Float>(), One<Float>()), up(), irradiance
+      const auto halfway = Float4(static_cast<Float>(0.15), Zero<Float>(), Zero<Float>(), One<Float>());
+      Assert::IsTrue(
+          cache.interpolate(0, halfway, up(), irradiance) > Zero<Float>(), L"covers the point between", LINE_INFO()
       );
       Assert::AreEqual(One<Float>(), x1(irradiance.data), static_cast<Float>(1e-5), L"mixed", LINE_INFO());
       Assert::AreEqual(

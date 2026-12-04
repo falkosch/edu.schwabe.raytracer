@@ -30,7 +30,7 @@ namespace raytracer
         constexpr ASizeT GoursatFineRings = 8;
 
         // The area of the facets placed by the matrix
-        Float placedArea(const std::vector<primitives::Facet>& facets, const MFloat4x4& model)
+        [[nodiscard]] Float placedArea(const std::vector<primitives::Facet>& facets, const MFloat4x4& model) noexcept
         {
             auto doubleArea = Zero<Float>();
             for (const auto& facet : facets)
@@ -42,9 +42,9 @@ namespace raytracer
 
         // How far the middles of the facets placed by the matrix are from the surface at most: along the normal by the
         // slope of the surface's function there (first order)
-        Float placedDepth(
+        [[nodiscard]] Float placedDepth(
             const std::vector<primitives::Facet>& facets, const Goursat& goursat, const MFloat4x4& model
-        )
+        ) noexcept
         {
             auto depth = Zero<Float>();
             for (const auto& facet : facets)
@@ -73,7 +73,7 @@ namespace raytracer
 
         // The light per radiance of a triangle that faces the point and that its horizon cuts: the part above it, a
         // triangle or a quadrilateral, whose corners are relative to the point
-        Float clippedLight(const Float4 (&corners)[3], const Float4& normal) noexcept
+        [[nodiscard]] Float clippedLight(const Float4 (&corners)[3], const Float4& normal) noexcept
         {
             Float4 above[4];
             auto count = Zero<ASizeT>();
@@ -117,7 +117,7 @@ namespace raytracer
         };
 
         // The facets of the solid between two rectangles in the planes y = -1 and y = 1 of these half sizes (x, z)
-        std::vector<Facet> solidFacets(const Float2& bottom, const Float2& top)
+        [[nodiscard]] std::vector<Facet> solidFacets(const Float2& bottom, const Float2& top)
         {
             Float4 corners[8];
             for (auto corner = Zero<ASizeT>(); corner < 8; ++corner)

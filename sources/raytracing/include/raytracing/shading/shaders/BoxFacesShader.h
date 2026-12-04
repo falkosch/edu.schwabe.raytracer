@@ -16,14 +16,15 @@ namespace raytracer
         OutputType elsewhere;
 
     public:
-        BoxFacesShader(const UInt_32 facesIn, const OutputType& onFacesIn, const OutputType& elsewhereIn)
+        BoxFacesShader(const UInt_32 facesIn, const OutputType& onFacesIn, const OutputType& elsewhereIn) noexcept
             : faces(facesIn), onFaces(onFacesIn), elsewhere(elsewhereIn)
         {
         }
 
         ~BoxFacesShader() override = default;
 
-        OutputType sample(const ContainmentType&, const IntersectionType& intersection) const override
+        [[nodiscard]] OutputType
+        sample(const ContainmentType&, const IntersectionType& intersection) const noexcept override
         {
             // the axis of the normal's largest component, and its side
             const auto& normal = intersection.msSurfaceNormal;
@@ -36,7 +37,7 @@ namespace raytracer
             return (faces & bit) != 0u ? onFaces : elsewhere;
         }
 
-        UInt_32 getFaces() const
+        [[nodiscard]] UInt_32 getFaces() const noexcept
         {
             return faces;
         }

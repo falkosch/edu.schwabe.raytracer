@@ -57,19 +57,19 @@ namespace raytracer
 
         ~SlabSolid() override;
 
-        AxisAlignedBoundingBox getBounding() const override;
+        AxisAlignedBoundingBox getBounding() const noexcept override;
 
-        ASizeT getFaceCount() const override;
+        [[nodiscard]] ASizeT getFaceCount() const noexcept override;
 
-        Float findNearestIntersection(
+        [[nodiscard]] Float findNearestIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float findAnyIntersection(
+        [[nodiscard]] Float findAnyIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float getIndividualIntersectionCosts() const override
+        [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override
         {
             return static_cast<Float>(25);
         }
@@ -85,6 +85,6 @@ namespace raytracer
     // The hit of the ray (its direction of any length) on the solid, as a box's test: where it enters the last slab (a
     // front face) unless front faces are culled or the ray starts on the solid itself (originId), else where it leaves
     // the first one (a back face) unless back faces are culled
-    SlabSolid::Hit
+    [[nodiscard]] SlabSolid::Hit
     slabSolidIntersection(const RayCast& rayCast, const SlabSolid& solid, Size2::ValueType originId) noexcept;
 }

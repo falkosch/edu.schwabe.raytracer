@@ -12,16 +12,16 @@ namespace raytracer::brdf
     // negNdotI is the cosine between the normal on the incident side and the reversed incident direction (clamped to
     // [0, 1]). eta is laid out as RefractionIndices::refractionEta(etaI, etaT) gives it, (etaI / etaT, etaT / etaI,
     // etaI, etaT), with I the medium of the incident ray and T the other one.
-    Float4 fresnelReflectance(bool totalInternalReflection, const Float4& negNdotI, const Float4& eta);
+    Float4 fresnelReflectance(bool totalInternalReflection, const Float4& negNdotI, const Float4& eta) noexcept;
 
     // The same for the incident direction at a surface (or microfacet) of the normal on the incident side, which
     // decides on the total internal reflection itself: 1 where refraction is impossible
-    Float4 fresnelReflectance(const Float4& incident, const Float4& normal, const Float4& eta);
+    Float4 fresnelReflectance(const Float4& incident, const Float4& normal, const Float4& eta) noexcept;
 
     // The same from the cosine negNdotI alone (in all lanes, from 0 to 1), which decides on the total internal
     // reflection by Snell's law
-    Float4 fresnelReflectance(const Float4& negNdotI, const Float4& eta);
+    Float4 fresnelReflectance(const Float4& negNdotI, const Float4& eta) noexcept;
 
     // The same for 8 cosines at once, one per SIMD lane
-    Float8 fresnelReflectance(const Float8& negNdotI, const Float4& eta);
+    Float8 fresnelReflectance(const Float8& negNdotI, const Float4& eta) noexcept;
 }

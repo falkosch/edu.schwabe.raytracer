@@ -22,13 +22,13 @@ namespace raytracer
 
         spectral::Spectrum emittance;
 
-        SurfaceShading();
+        SurfaceShading() noexcept;
 
         SurfaceShading(
             const spectral::Spectrum& diffusion, const spectral::Spectrum& reflectance,
             const spectral::Spectrum& specular, const Float4& roughness,
             const spectral::Spectrum& transmittance, const Float4& refractionEta,
             const spectral::Spectrum& emittance
-        );
+        ) noexcept;
     };
 }

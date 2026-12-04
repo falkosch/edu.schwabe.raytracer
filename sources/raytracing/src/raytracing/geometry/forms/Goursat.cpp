@@ -19,11 +19,11 @@ namespace raytracer
         const Float4 Six{static_cast<Float>(6)};
     }
 
-    Goursat::Goursat() : Goursat(static_cast<Float>(0.45))
+    Goursat::Goursat() noexcept : Goursat(static_cast<Float>(0.45))
     {
     }
 
-    Goursat::Goursat(const Float hollownessIn) : hollowness(clamp(hollownessIn, MinHollowness, MaxHollowness))
+    Goursat::Goursat(const Float hollownessIn) noexcept : hollowness(clamp(hollownessIn, MinHollowness, MaxHollowness))
     {
         assert(hollownessIn >= MinHollowness && hollownessIn <= MaxHollowness);
         // it reaches farthest along an axis where the other squares are the sphere's center, or 0 if that is negative
@@ -37,7 +37,7 @@ namespace raytracer
 
     Goursat::~Goursat() = default;
 
-    AxisAlignedBoundingBox Goursat::getBounding() const
+    AxisAlignedBoundingBox Goursat::getBounding() const noexcept
     {
         return AxisAlignedBoundingBox(oneW(NegativeOne<Float4>()), One<Float4>());
     }
@@ -126,9 +126,9 @@ namespace raytracer
         return normalize3(zeroW(point * multiplySub(point, point, Float4(hollowness))));
     }
 
-    Float computeFacetIntersection(
+    [[nodiscard]] Float computeFacetIntersection(
         const Float d, const RayCast& rayCast, const Goursat& goursat, FacetIntersection& intersectionOut
-    )
+    ) noexcept
     {
         if (outOfReach(rayCast, d))
         {
@@ -148,7 +148,7 @@ namespace raytracer
 
     Float Goursat::findNearestIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return computeFacetIntersection(
             goursatIntersection(rayCast, *this, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
@@ -157,7 +157,7 @@ namespace raytracer
 
     Float Goursat::findAnyIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return findNearestIntersection(rayCast, nullptr, intersectionOut);
     }

@@ -29,7 +29,9 @@ namespace raytracer
 
         // Whether the coordinates along the tangents (x, y) lie within the outline of the shape and half size, widened
         // by the margin: a disc's radius against their distance from the center, a rectangle's half sizes against each
-        bool withinOutline(const SpotShape shape, const Float4& halfSize, const Float4& coordinates, const Float margin)
+        [[nodiscard]] bool withinOutline(
+            const SpotShape shape, const Float4& halfSize, const Float4& coordinates, const Float margin
+        ) noexcept
         {
             const auto disc = shape == SpotShape::Disc;
             const auto planar = coordinates * sideLanes();
@@ -53,7 +55,7 @@ namespace raytracer
         }
 
         // A gobo's transmission without one: 1
-        SpotLightGeometry::GoboTransmissions noGobo() noexcept
+        [[nodiscard]] SpotLightGeometry::GoboTransmissions noGobo() noexcept
         {
             return {One<Float8>(), Float3x8(One<Float8>(), One<Float8>(), One<Float8>())};
         }
@@ -61,7 +63,7 @@ namespace raytracer
         // The gobo's transmission at 8 points of its plane (along its sides from its center): the image's where they
         // fall in the bounding square of the plane's outline, turned, 0 beyond it. The coordinates come in lanes; the
         // image's texels one lane after the other (a gather).
-        SpotLightGeometry::GoboTransmissions goboLanes(
+        [[nodiscard]] SpotLightGeometry::GoboTransmissions goboLanes(
             const SpotLightGeometry& spot, const Float8& u, const Float8& v
         ) noexcept
         {
@@ -120,7 +122,7 @@ namespace raytracer
         }
 
         // The first lane's
-        SpotLightGeometry::GoboTransmission firstLane(
+        [[nodiscard]] SpotLightGeometry::GoboTransmission firstLane(
             const SpotLightGeometry::GoboTransmissions& transmissions
         ) noexcept
         {
@@ -133,7 +135,8 @@ namespace raytracer
 
         // Whether the straight way from a point of the shutter's plane to a point in front of it (both in the shutter's
         // frame) passes the barn doors: through their opening, or between the flaps for a point closer than it
-        bool passesBarnDoors(const SpotLightGeometry& spot, const Float4& onShutter, const Float4& point) noexcept
+        [[nodiscard]] bool
+        passesBarnDoors(const SpotLightGeometry& spot, const Float4& onShutter, const Float4& point) noexcept
         {
             const auto heights = zzzz(point) - zzzz(onShutter);
             if (!(z(point) > spot.barnDoorDistance))
@@ -148,7 +151,7 @@ namespace raytracer
         }
     }
 
-    SpotLightGeometry::SpotLightGeometry()
+    SpotLightGeometry::SpotLightGeometry() noexcept
         : axis(-OneY<Float4>()), tangentU(OneX<Float4>()), tangentV(OneZ<Float4>()), emitterShape(SpotShape::Disc),
           emitterHalfSize(Zero<Float4>()), shutterShape(SpotShape::Disc),
           shutterHalfSize(Float4(static_cast<Float>(0.05), static_cast<Float>(0.05), Zero<Float>(), Zero<Float>())),

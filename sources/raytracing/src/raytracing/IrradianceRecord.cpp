@@ -3,7 +3,7 @@
 
 namespace raytracer
 {
-    IrradianceRecord::IrradianceRecord()
+    IrradianceRecord::IrradianceRecord() noexcept
         : position(Zero<Float4>()), normal(Zero<Float4>()), irradiance(spectral::Spectrum::zero()),
           radius(Zero<Float>()), maxRadius(std::numeric_limits<Float>::max()), context(Zero<ASizeT>())
     {

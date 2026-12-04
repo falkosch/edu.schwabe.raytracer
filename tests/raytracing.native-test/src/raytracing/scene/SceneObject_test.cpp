@@ -97,7 +97,9 @@ namespace raytracer::test
                         direction},
                     cullingOrientationToMask(-1), Size2(0, 0), Unlimited
                 };
-                box->findNearestIntersection(rayCast, nullptr, hit);
+                Assert::IsTrue(
+                    box->findNearestIntersection(rayCast, nullptr, hit) < Unlimited, L"a ray on each face", LINE_INFO()
+                );
                 if (x(hit.msSurfaceNormal) > Half<Float>())
                 {
                     return hit.surfaceNormal;

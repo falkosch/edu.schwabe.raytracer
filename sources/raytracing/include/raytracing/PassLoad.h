@@ -17,10 +17,10 @@ namespace raytracer
         PassLoad(const char* name, bool enabled);
 
         // The pass begins (before its parallel region, or inside it by one thread while the others wait)
-        void start();
+        void start() noexcept;
 
         // A thread of the pass's parallel region left its loop (before it waits for the others at a barrier)
-        void threadDone();
+        void threadDone() noexcept;
 
         // The pass is over, all threads done: logs the pass
         void finish();

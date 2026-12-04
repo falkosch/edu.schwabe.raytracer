@@ -24,5 +24,6 @@ namespace raytracer
     // culled or the ray starts there, else the exit unless it lies behind, back faces are culled or the ray starts
     // there. A ray that starts on the solid itself (originId) starts at one of the two, at the exit where the middle of
     // the span isn't ahead: that tells it by the solid's shape, not by an epsilon.
-    ConvexCrossing seenCrossing(const RayCast& rayCast, const Float4& span, Size2::ValueType originId) noexcept;
+    [[nodiscard]] ConvexCrossing
+    seenCrossing(const RayCast& rayCast, const Float4& span, Size2::ValueType originId) noexcept;
 }

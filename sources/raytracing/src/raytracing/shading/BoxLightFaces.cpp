@@ -22,7 +22,7 @@ namespace raytracer
         // Sutherland-Hodgman: the part of the quadrilateral above the plane through the origin, from the corners'
         // heights over it, also in the face's own coordinates (local). A convex polygon crosses the plane twice at
         // most; the guard only keeps rounding from writing past the end.
-        ASizeT clipAtHorizon(
+        [[nodiscard]] ASizeT clipAtHorizon(
             const Float4 (&corners)[4], const Float (&heights)[4], Float4 (&clipped)[BoxLightFaces::MaxVertices],
             LocalPolygon& local
         ) noexcept
@@ -145,7 +145,7 @@ namespace raytracer
         }
     }
 
-    BoxLightFaces::Face::Face()
+    BoxLightFaces::Face::Face() noexcept
         : vertices(), vertexCount(), triangleAreas(), area(), projectedSolidAngle(), normal(), center(), tangentU(),
           tangentV()
     {

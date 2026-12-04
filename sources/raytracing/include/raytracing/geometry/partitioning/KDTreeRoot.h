@@ -47,11 +47,11 @@ namespace raytracer
         KDTreeLink wideRootLink;
         std::vector<KDTreeWideNode> wideNodes;
 
-        KDTreeRoot();
+        KDTreeRoot() noexcept;
 
         ~KDTreeRoot();
 
-        static bool isLeaf(KDTreeLink link) noexcept;
+        [[nodiscard]] static bool isLeaf(KDTreeLink link) noexcept;
 
         // Flattens the pointer-based tree into the arrays, the wide nodes included; bounding is its root's box.
         void assign(const KDTreeNode& nodes, const AxisAlignedBoundingBox& bounding);
@@ -67,14 +67,14 @@ namespace raytracer
         void refit();
 
         // The tree's SAH cost: the costs of its nodes by the surface areas of their boxes
-        Float cost(const KDTreeBuildParameters& parameters) const;
+        [[nodiscard]] Float cost(const KDTreeBuildParameters& parameters) const;
 
         // geometry of the leaf the link points to
-        GeometryNodeSpan geometryOf(KDTreeLink leafLink) const noexcept;
+        [[nodiscard]] GeometryNodeSpan geometryOf(KDTreeLink leafLink) const noexcept;
 
-        ASizeT depth() const;
+        [[nodiscard]] ASizeT depth() const noexcept;
 
         // inner nodes plus leaves
-        ASizeT nodeCount() const;
+        [[nodiscard]] ASizeT nodeCount() const noexcept;
     };
 }

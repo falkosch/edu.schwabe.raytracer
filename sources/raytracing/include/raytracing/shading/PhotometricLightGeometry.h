@@ -25,12 +25,12 @@ namespace raytracer
         Float tiltFactor;
 
         // Aimed down (-y), C = 0 along x, without a profile
-        PhotometricLightGeometry();
+        PhotometricLightGeometry() noexcept;
 
         // Takes the profile, and its lamp's output for the axis's angle from straight down (-y)
         void setProfile(std::shared_ptr<const PhotometricProfile> loaded) noexcept;
 
         // The share of the peak intensity the light sends in the unit direction (out of the light)
-        Float factor(const Float4& direction) const noexcept;
+        [[nodiscard]] Float factor(const Float4& direction) const noexcept;
     };
 }

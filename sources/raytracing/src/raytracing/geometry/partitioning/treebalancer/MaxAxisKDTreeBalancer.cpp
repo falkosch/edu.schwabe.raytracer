@@ -3,7 +3,7 @@
 
 namespace raytracer
 {
-    MaxAxisKDTreeBalancer::MaxAxisKDTreeBalancer() : PlaneKDTreeBalancer()
+    MaxAxisKDTreeBalancer::MaxAxisKDTreeBalancer() noexcept : PlaneKDTreeBalancer()
     {
     }
 

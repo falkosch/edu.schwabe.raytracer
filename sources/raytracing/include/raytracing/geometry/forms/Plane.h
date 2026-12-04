@@ -7,30 +7,30 @@ namespace raytracer {
   using namespace primitives;
 
   class Plane : public Form {
-    void reconstructFacetEdgesFromPlaneEquation(const Float4 &planeEquation);
+    void reconstructFacetEdgesFromPlaneEquation(const Float4 &planeEquation) noexcept;
 
   public:
     SplittingPlane plane;
     FacetEdges baseVectors;
 
-    Plane();
-    explicit Plane(const Float4 &planeEquation);
-    explicit Plane(const Float4 &origin, const Float4 &normal);
-    explicit Plane(const Float4 &origin, const FacetEdges &baseVectors);
+    Plane() noexcept;
+    explicit Plane(const Float4 &planeEquation) noexcept;
+    explicit Plane(const Float4 &origin, const Float4 &normal) noexcept;
+    explicit Plane(const Float4 &origin, const FacetEdges &baseVectors) noexcept;
 
     ~Plane() override;
 
-    bool isInfinite() const override;
+    [[nodiscard]] bool isInfinite() const noexcept override;
 
-    Float findNearestIntersection(
+    [[nodiscard]] Float findNearestIntersection(
         const RayCast &rayCast, const FacetIntersection *originIntersection, FacetIntersection &intersectionOut
-    ) const override;
+    ) const noexcept override;
 
-    Float findAnyIntersection(
+    [[nodiscard]] Float findAnyIntersection(
         const RayCast &rayCast, const FacetIntersection *originIntersection, FacetIntersection &intersectionOut
-    ) const override;
+    ) const noexcept override;
 
-    Float getIndividualIntersectionCosts() const override {
+    [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override {
       return static_cast<Float>(8.702675);
     }
   };

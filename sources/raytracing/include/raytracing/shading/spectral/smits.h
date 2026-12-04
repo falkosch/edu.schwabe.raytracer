@@ -23,7 +23,7 @@ namespace raytracer::spectral
         Float8 illuminant;
     };
 
-    SmitsBasis smitsBasisAt(const Float8& wavelengths) noexcept;
+    [[nodiscard]] SmitsBasis smitsBasisAt(const Float8& wavelengths) noexcept;
 
     Float8 rgbToSpectrum(const Float4& rgb, const SmitsBasis& basis) noexcept;
 

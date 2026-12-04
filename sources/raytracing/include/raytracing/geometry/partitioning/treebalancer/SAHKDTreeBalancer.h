@@ -29,6 +29,6 @@ namespace raytracer
             const std::vector<Float>& candidates, Float& bestCost, KDTreePlane& bestPlane
         ) const;
 
-        static const AxisAlignedBoundingBox geometryNodeBounding(const GeometryNode& node);
+        static const AxisAlignedBoundingBox geometryNodeBounding(const GeometryNode& node) noexcept;
     };
 }

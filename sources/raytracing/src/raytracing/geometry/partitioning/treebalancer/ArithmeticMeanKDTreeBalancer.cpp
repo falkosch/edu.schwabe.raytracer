@@ -5,7 +5,7 @@
 
 namespace raytracer
 {
-    ArithmeticMeanKDTreeBalancer::ArithmeticMeanKDTreeBalancer() : SamplingKDTreeBalancer()
+    ArithmeticMeanKDTreeBalancer::ArithmeticMeanKDTreeBalancer() noexcept : SamplingKDTreeBalancer()
     {
     }
 

@@ -8,6 +8,7 @@ namespace raytracer
     public:
         virtual ~Shader() = default;
 
-        virtual OutputType sample(const ContainmentType& containment, const IntersectionType& intersection) const = 0;
+        [[nodiscard]] virtual OutputType
+        sample(const ContainmentType& containment, const IntersectionType& intersection) const noexcept = 0;
     };
 }

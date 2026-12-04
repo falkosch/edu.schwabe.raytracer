@@ -11,7 +11,7 @@ namespace raytracer::spectral
 {
     using namespace vectorization;
 
-    struct Spectrum
+    struct [[nodiscard]] Spectrum
     {
         Float8 data;
 
@@ -31,9 +31,9 @@ namespace raytracer::spectral
 
     Spectrum fromRGBS(Float heroLambda, const RGBS& rgb) noexcept;
 
-    Float spectralMax(const SpectralVector& v) noexcept;
+    [[nodiscard]] Float spectralMax(const SpectralVector& v) noexcept;
 
-    Float spectralMax(const Spectrum& s) noexcept;
+    [[nodiscard]] Float spectralMax(const Spectrum& s) noexcept;
 
     // Scales the spectrum down so that its largest value is at most limit, which keeps its colour; a limit of 0 or less
     // leaves it as it is

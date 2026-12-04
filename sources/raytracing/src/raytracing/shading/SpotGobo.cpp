@@ -7,7 +7,7 @@ namespace raytracer
 {
     namespace
     {
-        bool hasColors(const HDRImage& image) noexcept
+        [[nodiscard]] bool hasColors(const HDRImage& image) noexcept
         {
             const auto resolution = image.getResolution();
             const auto count = x(resolution) * y(resolution);
@@ -23,7 +23,8 @@ namespace raytracer
         }
     }
 
-    SpotGobo::SpotGobo(std::unique_ptr<const HDRImage> imageIn) : image(std::move(imageIn)), colored(hasColors(*image))
+    SpotGobo::SpotGobo(std::unique_ptr<const HDRImage> imageIn) noexcept
+        : image(std::move(imageIn)), colored(hasColors(*image))
     {
     }
 

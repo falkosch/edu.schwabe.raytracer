@@ -13,16 +13,16 @@ namespace raytracer {
     // split-axis
     ASizeT splitAxis;
 
-    KDTreePlane();
+    KDTreePlane() noexcept;
 
-    KDTreePlane(const Float t, const ASizeT splitAxis);
+    KDTreePlane(const Float t, const ASizeT splitAxis) noexcept;
 
-    const Float4 splitMax(const Float4 &min, const Float4 &max) const;
+    [[nodiscard]] const Float4 splitMax(const Float4 &min, const Float4 &max) const noexcept;
 
-    const Float4 splitMin(const Float4 &min, const Float4 &max) const;
+    [[nodiscard]] const Float4 splitMin(const Float4 &min, const Float4 &max) const noexcept;
 
-    const Float4 splitMax(const AxisAlignedBoundingBox &aabb) const;
+    [[nodiscard]] const Float4 splitMax(const AxisAlignedBoundingBox &aabb) const noexcept;
 
-    const Float4 splitMin(const AxisAlignedBoundingBox &aabb) const;
+    [[nodiscard]] const Float4 splitMin(const AxisAlignedBoundingBox &aabb) const noexcept;
   };
 }

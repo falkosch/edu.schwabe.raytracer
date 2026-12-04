@@ -10,8 +10,8 @@ namespace raytracer {
     static void split(
         const KDTreePlane &splitter, const AxisAlignedBoundingBox &toSplit, AxisAlignedBoundingBox &leftBounding,
         AxisAlignedBoundingBox &rightBounding
-    );
+    ) noexcept;
 
-    static const AxisAlignedBoundingBox findMinimumBoundingOfGeometry(const PGeometryNodeList &geometry);
+    static const AxisAlignedBoundingBox findMinimumBoundingOfGeometry(const PGeometryNodeList &geometry) noexcept;
   };
 }

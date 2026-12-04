@@ -28,24 +28,26 @@ namespace raytracer
 
         // The profile of an LM-63 file's text; none where it doesn't read. Its tilt data may be included, in a file of
         // its own (TILT=<name>: the same data; without the file the lamp's output doesn't depend on the tilt) or NONE.
-        static std::optional<PhotometricProfile> parse(std::string_view text, const TiltFile& tiltFile = {});
+        [[nodiscard]] static std::optional<PhotometricProfile>
+        parse(std::string_view text, const TiltFile& tiltFile = {});
 
         // The intensity per the peak towards 8 unit directions, one per lane, by their components along the luminaire's
         // axis (type C's nadir) and across it: towards C = 0 and C = 90, for types B and A to the left as the beam goes
         // and up
-        Float8 intensities(const Float8& alongAxis, const Float8& acrossU, const Float8& acrossV) const noexcept;
+        [[nodiscard]] Float8
+        intensities(const Float8& alongAxis, const Float8& acrossU, const Float8& acrossV) const noexcept;
 
         // The lamp's output, per that of the luminaire pointing straight down, of the luminaire tilted from there by
         // the angle in degrees (0 to 180): linear between the file's angles, beyond 90 as at 180 minus the angle where
         // they end there; 1 without tilt data
-        Float tiltFactor(Float degrees) const noexcept;
+        [[nodiscard]] Float tiltFactor(Float degrees) const noexcept;
 
-        PhotometryType type() const noexcept;
+        [[nodiscard]] PhotometryType type() const noexcept;
 
         // The candela table's angles (degrees, ascending) and values per the peak, all vertical angles of each
         // horizontal one in turn
-        const std::vector<Float>& vertical() const noexcept;
-        const std::vector<Float>& horizontal() const noexcept;
+        [[nodiscard]] const std::vector<Float>& vertical() const noexcept;
+        [[nodiscard]] const std::vector<Float>& horizontal() const noexcept;
 
     private:
         PhotometryType photometry{PhotometryType::C};

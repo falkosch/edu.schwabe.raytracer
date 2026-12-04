@@ -2,28 +2,30 @@
 #include "../../../stdafx.h"
 
 namespace raytracer {
-  Box::Box() : Box(BoxTextureMapping::PerFace) {
+  Box::Box() noexcept : Box(BoxTextureMapping::PerFace) {
   }
 
-  Box::Box(const BoxTextureMapping textureMappingIn)
+  Box::Box(const BoxTextureMapping textureMappingIn) noexcept
       : bounding(oneW(NegativeOne<Float4>()), One<Float4>()), textureMapping(textureMappingIn) {
   }
 
-  Box::Box(const AxisAlignedBoundingBox &boundingIn)
+  Box::Box(const AxisAlignedBoundingBox &boundingIn) noexcept
       : bounding(boundingIn), textureMapping(BoxTextureMapping::PerFace) {
   }
 
-  Box::Box(const Float4 &min, const Float4 &max) : bounding(min, max), textureMapping(BoxTextureMapping::PerFace) {
+  Box::Box(const Float4 &min, const Float4 &max) noexcept
+      : bounding(min, max), textureMapping(BoxTextureMapping::PerFace) {
   }
 
   Box::~Box() = default;
 
-  AxisAlignedBoundingBox Box::getBounding() const {
+  AxisAlignedBoundingBox Box::getBounding() const noexcept {
     return bounding;
   }
 
   // The face's own coordinates in [0, 1], upright as seen from outside (BoxTextureMapping::PerFace)
-  Float4 faceCoordinates(const Float4 &msVertex, const Float4 &normal, const AxisAlignedBoundingBox &bounding) {
+  Float4
+  faceCoordinates(const Float4 &msVertex, const Float4 &normal, const AxisAlignedBoundingBox &bounding) noexcept {
     const auto relative = (msVertex - bounding.minimum) / max(extents(bounding), Epsilon<Float4>());
     const auto rx = clamp(x(relative), Zero<Float>(), One<Float>());
     const auto ry = clamp(y(relative), Zero<Float>(), One<Float>());
@@ -39,8 +41,9 @@ namespace raytracer {
     return Float4(u, v, Zero<Float>(), One<Float>());
   }
 
-  Float
-  computeFacetIntersection(const Float d, const RayCast &rayCast, const Box &b, FacetIntersection &intersectionOut) {
+  [[nodiscard]] Float computeFacetIntersection(
+      const Float d, const RayCast &rayCast, const Box &b, FacetIntersection &intersectionOut
+  ) noexcept {
     if (outOfReach(rayCast, d)) {
       return rayCast.maxDistance;
     }
@@ -64,7 +67,7 @@ namespace raytracer {
 
   Float Box::findNearestIntersection(
       const RayCast &rayCast, const FacetIntersection *const, FacetIntersection &intersectionOut
-  ) const {
+  ) const noexcept {
     return computeFacetIntersection(
         nearestIntersection(rayCast, bounding, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
     );
@@ -72,7 +75,7 @@ namespace raytracer {
 
   Float Box::findAnyIntersection(
       const RayCast &rayCast, const FacetIntersection *const, FacetIntersection &intersectionOut
-  ) const {
+  ) const noexcept {
     return computeFacetIntersection(
         nearestIntersection(rayCast, bounding, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
     );

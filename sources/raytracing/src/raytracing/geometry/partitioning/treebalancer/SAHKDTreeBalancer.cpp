@@ -172,7 +172,7 @@ namespace raytracer
         }
     }
 
-    const AxisAlignedBoundingBox SAHKDTreeBalancer::geometryNodeBounding(const GeometryNode& node)
+    const AxisAlignedBoundingBox SAHKDTreeBalancer::geometryNodeBounding(const GeometryNode& node) noexcept
     {
         return node.includeInBounding(AxisAlignedBoundingBox());
     }

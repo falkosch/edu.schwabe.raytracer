@@ -9,23 +9,23 @@ namespace raytracer {
   struct Sphere : Form {
     BoundingSphere bounding;
 
-    Sphere();
-    explicit Sphere(const BoundingSphere &bounding);
-    explicit Sphere(const Float4 &center, Float radius);
+    Sphere() noexcept;
+    explicit Sphere(const BoundingSphere &bounding) noexcept;
+    explicit Sphere(const Float4 &center, Float radius) noexcept;
 
     ~Sphere() override;
 
-    AxisAlignedBoundingBox getBounding() const override;
+    AxisAlignedBoundingBox getBounding() const noexcept override;
 
-    Float findNearestIntersection(
+    [[nodiscard]] Float findNearestIntersection(
         const RayCast &rayCast, const FacetIntersection *originIntersection, FacetIntersection &intersectionOut
-    ) const override;
+    ) const noexcept override;
 
-    Float findAnyIntersection(
+    [[nodiscard]] Float findAnyIntersection(
         const RayCast &rayCast, const FacetIntersection *originIntersection, FacetIntersection &intersectionOut
-    ) const override;
+    ) const noexcept override;
 
-    Float getIndividualIntersectionCosts() const override {
+    [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override {
       return static_cast<Float>(17.625846);
     }
   };

@@ -24,6 +24,6 @@ namespace raytracer
 
     StatisticsCookie statistics;
 
-    RaytraceOutput();
+    RaytraceOutput() noexcept;
   };
 }

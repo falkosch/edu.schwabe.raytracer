@@ -10,7 +10,7 @@ namespace raytracer::spectral
         Float k;
     };
 
-    static MetalConstants getPlaceholderConstants(const Metal metal) noexcept
+    [[nodiscard]] static MetalConstants getPlaceholderConstants(const Metal metal) noexcept
     {
         switch (metal)
         {

@@ -42,10 +42,11 @@ namespace raytracer
 
     // Bit i set if the ray overlaps lane i's box: overlaps(rayCast, a, b) per lane, with the same operations in the
     // same order, so it decides like the binary traversal.
-    unsigned overlappedLanes(const RayCast& rayCast, const KDTreeWideRay& ray, const KDTreeWideNode& node) noexcept;
+    [[nodiscard]] unsigned
+    overlappedLanes(const RayCast& rayCast, const KDTreeWideRay& ray, const KDTreeWideNode& node) noexcept;
     // Also sets entryDistancesOut to the distances where the ray enters the lanes' boxes (negative if it starts
     // inside).
-    unsigned overlappedLanes(
+    [[nodiscard]] unsigned overlappedLanes(
         const RayCast& rayCast, const KDTreeWideRay& ray, const KDTreeWideNode& node, KDTreeWideLanes& entryDistancesOut
     ) noexcept;
 }

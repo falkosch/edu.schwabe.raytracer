@@ -10,7 +10,7 @@ namespace raytracer
     {
         // planeNormal = edge1 x edge2, whose length is |edge1| |edge2| sin(angle): collinear vertices leave a sine near
         // the rounding error
-        bool hasNoArea(const Float4& edge1, const Float4& edge2, const Float4& planeNormal) noexcept
+        [[nodiscard]] bool hasNoArea(const Float4& edge1, const Float4& edge2, const Float4& planeNormal) noexcept
         {
             constexpr auto MaxSineSquared = static_cast<Float>(1e-12);
             return dot3(planeNormal, planeNormal) <= MaxSineSquared * dot3(edge1, edge1) * dot3(edge2, edge2);

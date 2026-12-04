@@ -5,7 +5,7 @@
 
 namespace raytracer
 {
-    MedianKDTreeBalancer::MedianKDTreeBalancer() : SamplingKDTreeBalancer()
+    MedianKDTreeBalancer::MedianKDTreeBalancer() noexcept : SamplingKDTreeBalancer()
     {
     }
 

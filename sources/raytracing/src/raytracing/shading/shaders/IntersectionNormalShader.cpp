@@ -3,14 +3,14 @@
 
 namespace raytracer
 {
-    IntersectionNormalShader::IntersectionNormalShader()
+    IntersectionNormalShader::IntersectionNormalShader() noexcept
     {
     }
 
     IntersectionNormalShader::~IntersectionNormalShader() = default;
 
     Float4
-    IntersectionNormalShader::sample(const ObjectShader&, const FacetIntersection& intersection) const
+    IntersectionNormalShader::sample(const ObjectShader&, const FacetIntersection& intersection) const noexcept
     {
         return oneW(multiplyAdd(intersection.surfaceNormal, Half<Float4>(), Half<Float4>()));
     }

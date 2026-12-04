@@ -2,29 +2,29 @@
 #include "../../../stdafx.h"
 
 namespace raytracer {
-  Plane::Plane() : plane(), baseVectors() {
+  Plane::Plane() noexcept : plane(), baseVectors() {
     reconstructFacetEdgesFromPlaneEquation(plane.normalDistance);
   }
 
-  Plane::Plane(const Float4 &origin, const Float4 &normal) : plane(origin, normal), baseVectors() {
+  Plane::Plane(const Float4 &origin, const Float4 &normal) noexcept : plane(origin, normal), baseVectors() {
     reconstructFacetEdgesFromPlaneEquation(plane.normalDistance);
   }
 
-  Plane::Plane(const Float4 &origin, const FacetEdges &baseVectorsIn)
+  Plane::Plane(const Float4 &origin, const FacetEdges &baseVectorsIn) noexcept
       : plane(origin, cross3(baseVectorsIn.edge1, baseVectorsIn.edge2)), baseVectors(baseVectorsIn) {
   }
 
-  Plane::Plane(const Float4 &planeEquation) : plane(planeEquation), baseVectors() {
+  Plane::Plane(const Float4 &planeEquation) noexcept : plane(planeEquation), baseVectors() {
     reconstructFacetEdgesFromPlaneEquation(planeEquation);
   }
 
   Plane::~Plane() = default;
 
-  bool Plane::isInfinite() const {
+  bool Plane::isInfinite() const noexcept {
     return true;
   }
 
-  void Plane::reconstructFacetEdgesFromPlaneEquation(const Float4 &planeEquation) {
+  void Plane::reconstructFacetEdgesFromPlaneEquation(const Float4 &planeEquation) noexcept {
     // choose an axis that is not linear or co-linear to plane-normal
     // and construct a perpendicular vector with it
     const Float4 normal = zeroW(planeEquation);
@@ -36,8 +36,9 @@ namespace raytracer {
     baseVectors.edge2 = cross3(normal, base0);
   }
 
-  Float
-  computeFacetIntersection(const Float d, const RayCast &rayCast, const Plane &p, FacetIntersection &intersectionOut) {
+  [[nodiscard]] Float computeFacetIntersection(
+      const Float d, const RayCast &rayCast, const Plane &p, FacetIntersection &intersectionOut
+  ) noexcept {
     if (outOfReach(rayCast, d)) {
       return rayCast.maxDistance;
     }
@@ -56,7 +57,7 @@ namespace raytracer {
 
   Float Plane::findNearestIntersection(
       const RayCast &rayCast, const FacetIntersection *const, FacetIntersection &intersectionOut
-  ) const {
+  ) const noexcept {
     return computeFacetIntersection(
         nearestIntersection(rayCast, plane, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
     );
@@ -64,7 +65,7 @@ namespace raytracer {
 
   Float Plane::findAnyIntersection(
       const RayCast &rayCast, const FacetIntersection *const, FacetIntersection &intersectionOut
-  ) const {
+  ) const noexcept {
     return computeFacetIntersection(
         nearestIntersection(rayCast, plane, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
     );

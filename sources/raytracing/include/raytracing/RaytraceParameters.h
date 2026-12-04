@@ -47,6 +47,6 @@ namespace raytracer {
 
     Camera *camera;
 
-    RaytraceParameters();
+    RaytraceParameters() noexcept;
   };
 }

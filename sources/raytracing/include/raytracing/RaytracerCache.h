@@ -23,6 +23,6 @@ namespace raytracer {
 
     // Forgets the lights' last occluders: at the start of each tile (or chunk of irradiance records), so that it
     // traces the same way whichever thread takes it, and the counters don't depend on the threads
-    void resetShadowCache();
+    void resetShadowCache() noexcept;
   };
 }

@@ -31,12 +31,12 @@ namespace raytracer
 
         ~EnvironmentShader() override;
 
-        spectral::Spectrum sample(const SceneShader& sceneShader, const BackgroundQuery& query) const override;
+        spectral::Spectrum sample(const SceneShader& sceneShader, const BackgroundQuery& query) const noexcept override;
 
         // The image's linear sRGB towards a unit direction
-        Float4 rgb(const Float4& direction) const;
+        [[nodiscard]] Float4 rgb(const Float4& direction) const noexcept;
 
         // Directions towards the image by its brightness
-        const EnvironmentSampler& sampler() const;
+        [[nodiscard]] const EnvironmentSampler& sampler() const noexcept;
     };
 }

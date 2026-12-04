@@ -14,23 +14,23 @@ namespace raytracer {
   class SceneGeometry : public Intersectable<RayCast, SceneIntersection>,
                         protected GeometryNodesTraverser<SceneIntersection> {
   public:
-    SceneGeometry();
+    SceneGeometry() noexcept;
 
-    explicit SceneGeometry(std::unique_ptr<const KDTreeTraverser<SceneIntersection>> treeTraverser);
+    explicit SceneGeometry(std::unique_ptr<const KDTreeTraverser<SceneIntersection>> treeTraverser) noexcept;
 
     ~SceneGeometry() override;
 
-    void clearSceneGraph();
+    void clearSceneGraph() noexcept;
 
-    Float findNearestIntersection(
+    [[nodiscard]] Float findNearestIntersection(
         const RayCast &rayCast, const SceneIntersection *originIntersection, SceneIntersection &intersectionOut
-    ) const override;
+    ) const noexcept override;
 
-    Float findAnyIntersection(
+    [[nodiscard]] Float findAnyIntersection(
         const RayCast &rayCast, const SceneIntersection *originIntersection, SceneIntersection &intersectionOut
-    ) const override;
+    ) const noexcept override;
 
-    const KDTreeRoot *getSceneGraph() const;
+    [[nodiscard]] const KDTreeRoot *getSceneGraph() const noexcept;
 
     virtual void buildSceneGraph() = 0;
 
@@ -43,14 +43,14 @@ namespace raytracer {
 
     PGeometryNodeList infiniteSceneObjectsAsGeometryNodes;
 
-    Float findNearestIntersection(
+    [[nodiscard]] Float findNearestIntersection(
         GeometryNodeSpan geometryNodes, const RayCast &rayCast, const SceneIntersection *originIntersection,
         SceneIntersection &intersectionOut
-    ) const override;
+    ) const noexcept override;
 
-    Float findAnyIntersection(
+    [[nodiscard]] Float findAnyIntersection(
         GeometryNodeSpan geometryNodes, const RayCast &rayCast, const SceneIntersection *originIntersection,
         SceneIntersection &intersectionOut
-    ) const override;
+    ) const noexcept override;
   };
 }

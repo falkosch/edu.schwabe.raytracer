@@ -16,12 +16,12 @@ namespace raytracer
             std::string_view text;
 
         public:
-            explicit NumberReader(const std::string_view textIn) : text(textIn)
+            explicit NumberReader(const std::string_view textIn) noexcept : text(textIn)
             {
             }
 
             // The next number; none at the end or where the text isn't one
-            std::optional<Float> next() noexcept
+            [[nodiscard]] std::optional<Float> next() noexcept
             {
                 const auto start = text.find_first_not_of(" \t\r\n,");
                 if (start == std::string_view::npos)
@@ -40,7 +40,7 @@ namespace raytracer
             }
 
             // The next number as a count, at least 1; none where it isn't one or the text can't hold as many numbers
-            std::optional<ASizeT> nextCount() noexcept
+            [[nodiscard]] std::optional<ASizeT> nextCount() noexcept
             {
                 const auto value = next();
                 if (!value || !(*value >= One<Float>()) || !(*value <= static_cast<Float>(text.size())))
@@ -51,7 +51,7 @@ namespace raytracer
             }
 
             // The next count of numbers into the list; false where they don't read
-            bool read(const ASizeT count, std::vector<Float>& values) noexcept
+            [[nodiscard]] bool read(const ASizeT count, std::vector<Float>& values) noexcept
             {
                 if (count > text.size())
                 {
@@ -73,7 +73,8 @@ namespace raytracer
 
         // The tilt data: the lamp's geometry in the luminaire (not needed: the angles are the luminaire's), the count
         // of angles, the angles and the lamp's factors there; false where they don't read
-        bool readTilt(NumberReader& reader, std::vector<Float>& angles, std::vector<Float>& factors) noexcept
+        [[nodiscard]] bool
+        readTilt(NumberReader& reader, std::vector<Float>& angles, std::vector<Float>& factors) noexcept
         {
             if (!reader.next())
             {

@@ -14,14 +14,14 @@ namespace raytracer::brdf
     constexpr auto MirrorRoughness = static_cast<Float>(0.02);
 
     // Trowbridge-Reitz (GGX) normal distribution function
-    Float ggxD(Float NoH, Float alpha) noexcept;
+    [[nodiscard]] Float ggxD(Float NoH, Float alpha) noexcept;
 
     // Smith height-correlated geometry term for GGX
-    Float ggxG_smith(Float NoV, Float NoL, Float alpha) noexcept;
+    [[nodiscard]] Float ggxG_smith(Float NoV, Float NoL, Float alpha) noexcept;
 
     // Smith height-correlated visibility term for GGX: G / (4 * NoV * NoL), with the NoV * NoL factor of G cancelled.
     // NoV and NoL must be positive.
-    Float ggxV_smith(Float NoV, Float NoL, Float alpha) noexcept;
+    [[nodiscard]] Float ggxV_smith(Float NoV, Float NoL, Float alpha) noexcept;
 
     // Full GGX microfacet BRDF: D * G * F / (4 * NoV * NoL)
     // N, V, L are unit vectors; alpha is roughness^2; F0 is reflectance at normal incidence (RGB).
@@ -30,7 +30,7 @@ namespace raytracer::brdf
     // GGX microfacet BRDF without Fresnel: D * G / (4 * NoV * NoL). Takes the cosines of the normal with the view
     // direction, the light direction and the half vector, clamped to >= 0, so callers can reuse cosines they already
     // have (NoV is the same for every light, NoL is the Lambert term).
-    Float evaluateGGX_DG(Float NoV, Float NoL, Float NoH, Float alpha) noexcept;
+    [[nodiscard]] Float evaluateGGX_DG(Float NoV, Float NoL, Float NoH, Float alpha) noexcept;
 
     // Per-wavelength Schlick Fresnel: F0 and result are per-wavelength coefficients [0,1].
     // cosTheta is uniform across wavelengths (purely angular), passed as a SpectralVector so
@@ -47,11 +47,11 @@ namespace raytracer::brdf
     Float4 sampleGGXNormal(const Float4& N, const Float4& V, const Float4& xi, Float alpha) noexcept;
 
     // Smith's masking function G1 of the GGX distribution for one direction, from its cosine to the normal (positive)
-    Float smithG1(Float cosine, Float alpha) noexcept;
+    [[nodiscard]] Float smithG1(Float cosine, Float alpha) noexcept;
 
     // The density per solid angle of the directions sampleGGX returns: G1(V) * D(H) / (4 * NoV) for the half vector H
     // of V and the direction. NoV must be positive; directions below the surface have a density too.
-    Float pdfGGX(Float NoV, Float NoH, Float alpha) noexcept;
+    [[nodiscard]] Float pdfGGX(Float NoV, Float NoH, Float alpha) noexcept;
 
     // The same terms for 8 directions at once, one per SIMD lane (the samples of a hit: its NoV and alpha are the same
     // in every lane), apart from the scalar ones by rounding. evaluateGGX_DG is 0 in the lanes whose NoL isn't

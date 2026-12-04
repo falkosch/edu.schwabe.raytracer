@@ -44,6 +44,6 @@ namespace raytracer
         // Distance from ray origin to intersection
         Float viewDistance;
 
-        BRDFParameters();
+        BRDFParameters() noexcept;
     };
 }

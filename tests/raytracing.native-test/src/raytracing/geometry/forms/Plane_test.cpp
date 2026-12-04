@@ -1,5 +1,7 @@
 #include "raytracing_tests.h"
 
+#include "form_ray_checks.h"
+
 namespace raytracer::test {
   TEST_CLASS(PlaneTest) {
   public:
@@ -79,9 +81,7 @@ namespace raytracer::test {
       const Plane plane{};
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      plane.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(plane, rayCast);
 
       Assert::AreEqual(Zero<Float>(), x(intersection.surfaceNormal), L"normal x", LINE_INFO());
       Assert::AreEqual(Zero<Float>(), y(intersection.surfaceNormal), L"normal y", LINE_INFO());
@@ -92,9 +92,7 @@ namespace raytracer::test {
       const Plane plane{};
       const Ray ray{Float4{Two<Float>(), static_cast<Float>(3), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      plane.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(plane, rayCast);
 
       Assert::AreEqual(Two<Float>(), x(intersection.vertex), L"vertex x should match ray origin x", LINE_INFO());
       Assert::AreEqual(
@@ -107,9 +105,7 @@ namespace raytracer::test {
       const Plane plane{};
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      plane.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(plane, rayCast);
 
       Assert::IsTrue(intersection.node == &plane, L"node should point to plane", LINE_INFO());
     }
@@ -272,9 +268,7 @@ namespace raytracer::test {
       const Plane plane{};
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      plane.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(plane, rayCast);
 
       Assert::AreEqual(z(intersection.surfaceNormal), z(intersection.smoothedNormal), L"smoothed should match surface on plane", LINE_INFO());
     }
@@ -283,9 +277,7 @@ namespace raytracer::test {
       const Plane plane{};
       const Ray ray{Float4{Two<Float>(), static_cast<Float>(3), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      plane.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(plane, rayCast);
 
       Assert::AreEqual(x(intersection.vertex), x(intersection.msVertex), L"msVertex x should match vertex x", LINE_INFO());
       Assert::AreEqual(z(intersection.vertex), z(intersection.msVertex), L"msVertex z should match vertex z", LINE_INFO());

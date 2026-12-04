@@ -12,29 +12,30 @@ namespace raytracer
     class ConcatenatingShader : public Shader<ContainmentType, IntersectionType, OutputType>
     {
     public:
-        ConcatenatingShader(ConcatenationFunctor concat, const LeftShader& left, const RightShader& right)
+        ConcatenatingShader(ConcatenationFunctor concat, const LeftShader& left, const RightShader& right) noexcept
             : concat(concat), left(&left), right(&right)
         {
         }
 
         ~ConcatenatingShader() override = default;
 
-        OutputType sample(const ContainmentType& containment, const IntersectionType& intersection) const override
+        [[nodiscard]] OutputType
+        sample(const ContainmentType& containment, const IntersectionType& intersection) const noexcept override
         {
             return concat(left->sample(containment, intersection), right->sample(containment, intersection));
         }
 
-        const ConcatenationFunctor& getConcat() const
+        [[nodiscard]] const ConcatenationFunctor& getConcat() const noexcept
         {
             return concat;
         }
 
-        const LeftShader& getLeft() const
+        [[nodiscard]] const LeftShader& getLeft() const noexcept
         {
             return *left;
         }
 
-        const RightShader& getRight() const
+        [[nodiscard]] const RightShader& getRight() const noexcept
         {
             return *right;
         }

@@ -23,11 +23,11 @@ namespace raytracer
     public:
         ~NaiveKDTreeTraverser() override = default;
 
-        Float findNearestIntersection(
+        [[nodiscard]] Float findNearestIntersection(
             const GeometryNodesTraverser<IntersectionInfoType>& geometryNodesTraverser, const KDTreeRoot& root,
             const RayCast& rayCast, const IntersectionInfoType* const originIntersection,
             IntersectionInfoType& intersectionOut
-        ) const override
+        ) const noexcept override
         {
             if (!overlaps(rayCast, root.rootBounding))
             {
@@ -111,11 +111,11 @@ namespace raytracer
             }
         }
 
-        Float findAnyIntersection(
+        [[nodiscard]] Float findAnyIntersection(
             const GeometryNodesTraverser<IntersectionInfoType>& geometryNodesTraverser, const KDTreeRoot& root,
             const RayCast& rayCast, const IntersectionInfoType* const originIntersection,
             IntersectionInfoType& intersectionOut
-        ) const override
+        ) const noexcept override
         {
             if (!overlaps(rayCast, root.rootBounding))
             {

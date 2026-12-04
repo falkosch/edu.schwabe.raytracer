@@ -35,18 +35,18 @@ namespace raytracer
         SurfaceLightView(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept;
 
         // The points for 8 values of two sample variables in [0, 1)
-        Samples sample(const Float8& xiX, const Float8& xiY) const noexcept;
+        [[nodiscard]] Samples sample(const Float8& xiX, const Float8& xiY) const noexcept;
 
         // The density per solid angle with which sample gives the point of the light, relative to the point
-        Float density(const Float4& toPoint) const noexcept;
+        [[nodiscard]] Float density(const Float4& toPoint) const noexcept;
 
     private:
         // The distances of points on facets that stand for a surface (FacetEmitter::depth) moved along their unit
         // directions onto it. Those that a part before them hides stay behind it.
-        Float8 onSurface(const Float3x8& directions, const Float8& distances) const noexcept;
+        [[nodiscard]] Float8 onSurface(const Float3x8& directions, const Float8& distances) const noexcept;
 
         // The points with the width of a tube's ends' edges (TubeEmitter::sample)
-        Samples sampleTube(const Float8& xiX, const Float8& xiY, Float edgeWidth) const noexcept;
+        [[nodiscard]] Samples sampleTube(const Float8& xiX, const Float8& xiY, Float edgeWidth) const noexcept;
 
         const FormLightGeometry* geometry;
 

@@ -110,7 +110,7 @@ namespace raytracer::spectral
     // spectrum exceeds 1 (the others peak lower than white), so neither does a sum of them for RGB values up to 1
     static const Float g_reflectanceScale = One<Float>() / std::ranges::max(g_white);
 
-    static TableCoordinates smitsCoordinates(const Float8& wavelengths) noexcept
+    [[nodiscard]] static TableCoordinates smitsCoordinates(const Float8& wavelengths) noexcept
     {
         return tableCoordinates(
             wavelengths, SMITS_LAMBDA_MIN,
@@ -121,7 +121,7 @@ namespace raytracer::spectral
     // The scale of D65 under which the light of white (Smits' white times D65 and g_reflectanceScale) has luminance 1:
     // spectrumToXYZ's Y averaged over the hero wavelengths of one wavelength step, 1 nm apart, which together sample
     // the visible range evenly
-    static Float illuminantScale() noexcept
+    [[nodiscard]] static Float illuminantScale() noexcept
     {
         constexpr auto Steps = 50;
         auto luminance = Zero<Float8>();

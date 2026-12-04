@@ -31,6 +31,6 @@ namespace raytracer {
     // node of the facet
     const Intersectable<RayCast, FacetIntersection> *node;
 
-    FacetIntersection();
+    FacetIntersection() noexcept;
   };
 }

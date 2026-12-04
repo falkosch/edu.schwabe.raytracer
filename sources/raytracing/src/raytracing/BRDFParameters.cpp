@@ -2,7 +2,7 @@
 #include "../stdafx.h"
 
 namespace raytracer {
-  BRDFParameters::BRDFParameters()
+  BRDFParameters::BRDFParameters() noexcept
       : intersection(), surface(), lighting(), transmissionDirection(), fresnel(), reflectanceCoefficient(),
         diffuseCoupling(One<spectral::SpectralVector>()), fractionTransmitted(), viewDistance() {
   }

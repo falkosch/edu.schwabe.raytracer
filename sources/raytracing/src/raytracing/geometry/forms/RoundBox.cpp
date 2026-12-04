@@ -30,17 +30,18 @@ namespace raytracer
 
         // The offset of a coordinate from the core's nearest point, one lane per point on the ray
         template <typename Lanes>
-        Lanes offsetFromCore(const Lanes& coordinate, const Lanes& halfExtent, const Lanes& signBits)
+        [[nodiscard]] Lanes
+        offsetFromCore(const Lanes& coordinate, const Lanes& halfExtent, const Lanes& signBits) noexcept
         {
             return coordinate - min(max(coordinate, halfExtent ^ signBits), halfExtent);
         }
     }
 
-    RoundBox::RoundBox() : RoundBox(One<Float3>(), static_cast<Float>(0.2))
+    RoundBox::RoundBox() noexcept : RoundBox(One<Float3>(), static_cast<Float>(0.2))
     {
     }
 
-    RoundBox::RoundBox(const Float3& halfExtentsIn, const Float radiusIn)
+    RoundBox::RoundBox(const Float3& halfExtentsIn, const Float radiusIn) noexcept
         : halfExtents(convert<Float4>(halfExtentsIn)),
           radius(min(max(radiusIn, MinRadius), min(halfExtentsIn))),
           core(max(halfExtents - Float4(radius), Zero<Float4>())), coreLanes(convert<Float3>(core))
@@ -51,7 +52,7 @@ namespace raytracer
 
     RoundBox::~RoundBox() = default;
 
-    AxisAlignedBoundingBox RoundBox::getBounding() const
+    AxisAlignedBoundingBox RoundBox::getBounding() const noexcept
     {
         return AxisAlignedBoundingBox(oneW(-halfExtents), oneW(halfExtents));
     }
@@ -156,9 +157,9 @@ namespace raytracer
         return normalize3(position - clamp(position, -core, core));
     }
 
-    Float computeFacetIntersection(
+    [[nodiscard]] Float computeFacetIntersection(
         const Float d, const RayCast& rayCast, const RoundBox& box, FacetIntersection& intersectionOut
-    )
+    ) noexcept
     {
         if (outOfReach(rayCast, d))
         {
@@ -178,7 +179,7 @@ namespace raytracer
 
     Float RoundBox::findNearestIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return computeFacetIntersection(
             roundBoxIntersection(rayCast, *this, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
@@ -187,7 +188,7 @@ namespace raytracer
 
     Float RoundBox::findAnyIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return findNearestIntersection(rayCast, nullptr, intersectionOut);
     }

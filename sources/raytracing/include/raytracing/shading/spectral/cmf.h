@@ -13,5 +13,5 @@ namespace raytracer::spectral
         Float8 zBar;
     };
 
-    CmfSample cmfAt(const Float8& wavelengths) noexcept;
+    [[nodiscard]] CmfSample cmfAt(const Float8& wavelengths) noexcept;
 }

@@ -132,12 +132,10 @@ namespace raytracer::test {
 
     TEST_METHOD(normalsPointOutOfTheSolidAlsoInItsCavity) {
       const Goursat goursat(static_cast<Float>(0.39));
-      FacetIntersection hit{};
-      goursat.findNearestIntersection(rayCast(OneW<Float4>(), OneX<Float4>()), nullptr, hit);
-      assertDirection(-OneX<Float4>(), hit.surfaceNormal, L"towards the center");
-      goursat.findNearestIntersection(
-          rayCast(Float4(static_cast<Float>(3), Zero<Float>(), Zero<Float>(), One<Float>()), -OneX<Float4>()), nullptr,
-          hit
+      const auto inside = nearestHit(goursat, rayCast(OneW<Float4>(), OneX<Float4>()));
+      assertDirection(-OneX<Float4>(), inside.surfaceNormal, L"towards the center");
+      const auto hit = nearestHit(
+          goursat, rayCast(Float4(static_cast<Float>(3), Zero<Float>(), Zero<Float>(), One<Float>()), -OneX<Float4>())
       );
       assertDirection(OneX<Float4>(), hit.surfaceNormal, L"outwards");
       Assert::IsTrue(hit.node == &goursat, L"node", LINE_INFO());

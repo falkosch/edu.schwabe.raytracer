@@ -12,7 +12,7 @@ namespace raytracer
     public:
         ~BruteForceSAHKDTreeBalancer() override;
 
-        const KDTreePlane findSplitter(
+        [[nodiscard]] const KDTreePlane findSplitter(
             const KDTreeBuildParameters& parameters, ASizeT treeDepth, const AxisAlignedBoundingBox& bounding,
             const PGeometryNodeList& geometry, const KDTreePlane* parentSplitter
         ) const override;

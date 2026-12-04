@@ -145,19 +145,15 @@ namespace raytracer::test {
 
     TEST_METHOD(textureCoordinatesAreTheCappedCones) {
       const RoundedCylinder cylinder(One<Float>(), static_cast<Float>(0.25));
-      FacetIntersection side{};
-      cylinder.findNearestIntersection(
-          rayCast(Float4(static_cast<Float>(3), Half<Float>(), Zero<Float>(), One<Float>()), -OneX<Float4>()), nullptr,
-          side
+      const auto side = nearestHit(
+          cylinder, rayCast(Float4(static_cast<Float>(3), Half<Float>(), Zero<Float>(), One<Float>()), -OneX<Float4>())
       );
       Assert::AreEqual(
           static_cast<Float>(0.75), x(side.texCoords), static_cast<Float>(1e-5), L"side u at +x", LINE_INFO()
       );
       Assert::AreEqual(static_cast<Float>(0.75), y(side.texCoords), static_cast<Float>(1e-5), L"side v", LINE_INFO());
-      FacetIntersection top{};
-      cylinder.findNearestIntersection(
-          rayCast(Float4(Half<Float>(), static_cast<Float>(3), -Half<Float>(), One<Float>()), -OneY<Float4>()), nullptr,
-          top
+      const auto top = nearestHit(
+          cylinder, rayCast(Float4(Half<Float>(), static_cast<Float>(3), -Half<Float>(), One<Float>()), -OneY<Float4>())
       );
       Assert::AreEqual(static_cast<Float>(0.75), x(top.texCoords), static_cast<Float>(1e-5), L"cap u", LINE_INFO());
       Assert::AreEqual(static_cast<Float>(0.75), y(top.texCoords), static_cast<Float>(1e-5), L"cap v", LINE_INFO());

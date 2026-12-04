@@ -37,7 +37,7 @@ namespace raytracer
         constexpr auto NearestDepth = static_cast<Float>(1e-4);
 
         // The lanes needed for the count of values: whole blocks of 8
-        ASizeT laneCount(const ASizeT count) noexcept
+        [[nodiscard]] ASizeT laneCount(const ASizeT count) noexcept
         {
             return (count + Lanes - One<ASizeT>()) / Lanes * Lanes;
         }
@@ -92,14 +92,14 @@ namespace raytracer
             }
         };
 
-        const DiscCorners& discCorners() noexcept
+        [[nodiscard]] const DiscCorners& discCorners() noexcept
         {
             static const DiscCorners corners;
             return corners;
         }
 
         // The disc of the radius around the center as a polygon of the disc's area, 8 corners at a time
-        ASizeT discPolygon(
+        [[nodiscard]] ASizeT discPolygon(
             const Float centerU, const Float centerV, const Float radius, Float (&u)[MaxVertices],
             Float (&v)[MaxVertices]
         ) noexcept
@@ -115,7 +115,7 @@ namespace raytracer
         }
 
         // The rectangle from (u0, v0) to (u1, v1), its corners counterclockwise
-        ASizeT rectanglePolygon(
+        [[nodiscard]] ASizeT rectanglePolygon(
             const Float u0, const Float v0, const Float u1, const Float v1, Float (&u)[MaxVertices],
             Float (&v)[MaxVertices]
         ) noexcept
@@ -134,7 +134,7 @@ namespace raytracer
         // Sutherland-Hodgman: the part of the convex polygon where a * u + b * v + c >= 0. The corners' heights over
         // the line and the edges' crossings of it come 8 at a time in lanes; the corners then pass in order. A convex
         // polygon crosses the line twice at most; the guard only keeps rounding from writing past the end.
-        ASizeT clip(
+        [[nodiscard]] ASizeT clip(
             Float (&u)[MaxVertices], Float (&v)[MaxVertices], const ASizeT count, const Float a, const Float b,
             const Float c
         ) noexcept
@@ -212,7 +212,7 @@ namespace raytracer
         // The intersection of two discs (centers and radii) as a polygon: the smaller disc where it lies inside the
         // other, else the lens of the arc of each disc inside the other, both on the circles of the polygons' corners
         // (which have the discs' areas), with as many corners per angle as the discs' polygons
-        ASizeT lens(
+        [[nodiscard]] ASizeT lens(
             const Float u1, const Float v1, const Float r1, const Float u2, const Float v2, const Float r2,
             Float (&u)[MaxVertices], Float (&v)[MaxVertices]
         ) noexcept
@@ -280,7 +280,7 @@ namespace raytracer
         }
 
         // The intersection of a disc (center and radius) and the rectangle from (u0, v0) to (u1, v1) as a polygon
-        ASizeT discInRectangle(
+        [[nodiscard]] ASizeT discInRectangle(
             const Float centerU, const Float centerV, const Float radius, const Float u0, const Float v0, const Float u1,
             const Float v1, Float (&u)[MaxVertices], Float (&v)[MaxVertices]
         ) noexcept
@@ -319,7 +319,7 @@ namespace raytracer
         }
 
         // The outline of a shape and half size (a disc's radius in x) as a polygon around the origin
-        ASizeT outlinePolygon(
+        [[nodiscard]] ASizeT outlinePolygon(
             const SpotShape shape, const Float4& halfSize, Float (&u)[MaxVertices], Float (&v)[MaxVertices]
         ) noexcept
         {
@@ -337,7 +337,7 @@ namespace raytracer
         // precise also for a part tiny for its offset (a small emitter far off the axis, the shutter near the focus),
         // and divided by the scale into the shutter's plane. In focus (scale 0) the point sees one point of the
         // emitter through the whole shutter.
-        ASizeT parallelPolygon(
+        [[nodiscard]] ASizeT parallelPolygon(
             const SpotLightGeometry& spot, const Float4& inShutter, Float (&u)[MaxVertices], Float (&v)[MaxVertices],
             Float4& anchor
         ) noexcept
@@ -420,7 +420,7 @@ namespace raytracer
 
         // Clips the polygon (around the anchor) by the shutter's edges: a rectangle's four, the disc's polygon's
         // (counterclockwise: inside on the left of each edge) unless the polygon lies inside the circle inscribed in it
-        ASizeT clipByShutter(
+        [[nodiscard]] ASizeT clipByShutter(
             const SpotLightGeometry& spot, Float (&u)[MaxVertices], Float (&v)[MaxVertices], ASizeT count,
             const Float4& anchor
         ) noexcept
@@ -471,7 +471,7 @@ namespace raytracer
         // shutter's frame) and y = kappa c + (p / h, 1): D = a . y + kappa a . (s - c), N_u = (a . y) A . (s - c) - (A
         // . y) a . (s - c), N_v alike. Rays with D > 0 go towards the emitter's plane, so each of its edges is one line
         // across the shutter.
-        ASizeT shutterSeeingEmitter(
+        [[nodiscard]] ASizeT shutterSeeingEmitter(
             const SpotLightGeometry& spot, const Float4& inShutter, Float (&u)[MaxVertices], Float (&v)[MaxVertices]
         ) noexcept
         {
@@ -536,7 +536,7 @@ namespace raytracer
         // an emitter tiny for its offset, around which the polygon is built where the emitter's image is smaller than
         // the shutter. 8 corners at a time. A lens about in focus spreads the corners beyond all bounds, or to both
         // sides (w's sign changes): there the shutter is clipped by the emitter's edges.
-        ASizeT tiltedPolygon(
+        [[nodiscard]] ASizeT tiltedPolygon(
             const SpotLightGeometry& spot, const Float4& inShutter, Float (&u)[MaxVertices], Float (&v)[MaxVertices],
             Float4& anchor
         ) noexcept
@@ -619,7 +619,7 @@ namespace raytracer
         // A convex polygon of up to 8 corners in the spot's frame (relative to the shutter's center, w 1) seen from the
         // point (inShutter, in front of the plane) on the shutter's plane: its part behind the plane (z below 0), each
         // corner where the line from the point to it crosses the plane, counterclockwise; its corners' count
-        ASizeT projectFromPoint(
+        [[nodiscard]] ASizeT projectFromPoint(
             const Float4* corners, const ASizeT count, const Float4& inShutter, const Float limit,
             Float (&u)[SpotLightPatch::MaxVertices], Float (&v)[SpotLightPatch::MaxVertices]
         ) noexcept
@@ -677,7 +677,7 @@ namespace raytracer
         }
 
         // The convex polygon u, v clipped by the counterclockwise convex polygon by: on the left of each of its edges
-        ASizeT clipByPolygon(
+        [[nodiscard]] ASizeT clipByPolygon(
             Float (&u)[SpotLightPatch::MaxVertices], Float (&v)[SpotLightPatch::MaxVertices], ASizeT count,
             const Float (&byU)[SpotLightPatch::MaxVertices], const Float (&byV)[SpotLightPatch::MaxVertices],
             const ASizeT byCount
@@ -707,7 +707,7 @@ namespace raytracer
 
         // The convex hull of the points (s, t), counterclockwise (Andrew's monotone chain: sorted along s, the lower then
         // the upper chain), into the polygon; its corners' count
-        ASizeT convexHull(
+        [[nodiscard]] ASizeT convexHull(
             const Float* s, const Float* t, const ASizeT count, Float (&u)[SpotLightPatch::MaxVertices],
             Float (&v)[SpotLightPatch::MaxVertices]
         ) noexcept

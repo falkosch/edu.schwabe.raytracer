@@ -12,9 +12,9 @@ namespace raytracer {
   struct RaytraceConfiguration : RaytraceParameters, RaytraceOutput {
     ASizeT runId;
 
-    RaytraceConfiguration();
+    RaytraceConfiguration() noexcept;
 
-    RaytraceConfiguration &operator=(const RaytraceParameters &parameters) {
+    RaytraceConfiguration &operator=(const RaytraceParameters &parameters) noexcept {
       this->visibilityCutoff = parameters.visibilityCutoff;
       this->maxDistance = parameters.maxDistance;
       this->maxTraceDepth = parameters.maxTraceDepth;

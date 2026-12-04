@@ -27,9 +27,9 @@ namespace raytracer
 
         ~Raytracer();
 
-        RaytraceConfiguration getRunning() const;
+        [[nodiscard]] RaytraceConfiguration getRunning() const noexcept;
 
-        void requestUpdate();
+        void requestUpdate() noexcept;
 
         // Requests a render with the parameters, replacing any requested before; returns the id of its run
         // (RaytraceConfiguration::runId)
@@ -41,7 +41,7 @@ namespace raytracer
 
         // The progress of the render that runs, or of the last one (nullptr before the first): its pass and which
         // image tiles are rendered, for showing them while it runs
-        std::shared_ptr<const RenderProgress> getProgress();
+        [[nodiscard]] std::shared_ptr<const RenderProgress> getProgress();
 
     private:
         std::atomic<ASizeT> runId;
@@ -75,7 +75,7 @@ namespace raytracer
 
         // Renders the running configuration's image: its passes one after the other. Whether it finished: a newer
         // request stops a cancellable render (RaytraceParameters::cancellable)
-        bool trace();
+        [[nodiscard]] bool trace();
 
         void traceIrradianceRecords(Frame& frame);
 
@@ -86,7 +86,7 @@ namespace raytracer
             Frame& frame, const Size2& tileStart, const Size2& tileExtent, RaytracerCache& cache
         );
 
-        static bool traceFurtherRounds(
+        [[nodiscard]] static bool traceFurtherRounds(
             Frame& frame, const Size2& tileStart, const Size2& tileExtent, RaytracerCache& cache
         );
 
@@ -94,7 +94,7 @@ namespace raytracer
 
         void denoise(Frame& frame);
 
-        static IlluminatedIntersection trace(const Raytrace& raytrace, RaytracerCache& cache);
+        [[nodiscard]] static IlluminatedIntersection trace(const Raytrace& raytrace, RaytracerCache& cache);
 
         // microfacetEta: the refraction indices of a rough dielectric interface (incident side first), whose lobes
         // weigh each microfacet by its own Fresnel reflectance; nullptr for the smooth surface's

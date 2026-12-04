@@ -34,7 +34,7 @@ namespace raytracer
     bool KDTreeBalancer::isTerminal(
         const KDTreeBuildParameters& parameters, const ASizeT treeDepth, const AxisAlignedBoundingBox& bounding,
         const PGeometryNodeList& geometry
-    )
+    ) noexcept
     {
         if (treeDepth >= parameters.maxTreeDepth)
         {
@@ -52,14 +52,14 @@ namespace raytracer
         const PGeometryNodeList& geometry, const AxisAlignedBoundingBox& leftBounding,
         const AxisAlignedBoundingBox& rightBounding, const PGeometryNodeList& leftGeometry,
         const PGeometryNodeList& rightGeometry
-    )
+    ) noexcept
     {
         // Children small enough to be leaves don't prevent the split: maxNodesSize is the maximum leaf size.
         return calculateLeafCost(parameters, geometry)
             <= calculateSplitCost(parameters, parentBounding, leftBounding, rightBounding, leftGeometry, rightGeometry);
     }
 
-    KDTreeBuildParameters KDTreeBalancer::buildParameters(const ASizeT geometrySize)
+    KDTreeBuildParameters KDTreeBalancer::buildParameters(const ASizeT geometrySize) noexcept
     {
         auto parameters = KDTreeBuildParameters();
         parameters.costParameters = Float4(static_cast<Float>(4.68375), One<Float>());
@@ -136,7 +136,8 @@ namespace raytracer
                 }
                 else
                 {
-                    split(parameters, subtree, next[index * 2], next[index * 2 + One<ASizeT>()]);
+                    // where the node stays a leaf, the two subtrees are left without nodes
+                    (void)split(parameters, subtree, next[index * 2], next[index * 2 + One<ASizeT>()]);
                 }
             }
 
@@ -174,7 +175,7 @@ namespace raytracer
         const KDTreeBuildParameters& parameters, const AxisAlignedBoundingBox& parentBounding,
         const AxisAlignedBoundingBox& leftBounding, const AxisAlignedBoundingBox& rightBounding,
         const PGeometryNodeList& leftGeometry, const PGeometryNodeList& rightGeometry
-    )
+    ) noexcept
     {
         // based on: Wald and Havran, "On building fast kd-Trees for Ray Tracing, and on doing that in O(N log N)", 2006
         // x = number of geometry nodes in left bounding
@@ -225,8 +226,9 @@ namespace raytracer
         return splitCost;
     }
 
-    Float
-    KDTreeBalancer::calculateLeafCost(const KDTreeBuildParameters& parameters, const PGeometryNodeList& geometry)
+    Float KDTreeBalancer::calculateLeafCost(
+        const KDTreeBuildParameters& parameters, const PGeometryNodeList& geometry
+    ) noexcept
     {
         const Float costs =
             std::accumulate(geometry.cbegin(), geometry.cend(), One<Float>(),

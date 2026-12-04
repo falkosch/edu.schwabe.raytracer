@@ -9,7 +9,7 @@
 #undef byte
 
 namespace raytracer {
-  UInt_64 Tools::seed() {
+  UInt_64 Tools::seed() noexcept {
     LARGE_INTEGER counter;
     QueryPerformanceCounter(&counter);
     return static_cast<UInt_64>(counter.HighPart ^ counter.LowPart);

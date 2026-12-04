@@ -3,7 +3,7 @@
 
 namespace raytracer
 {
-    TransformInfo::TransformInfo() : translation(), rotation(), scale(One<Float>())
+    TransformInfo::TransformInfo() noexcept : translation(), rotation(), scale(One<Float>())
     {
     }
 }

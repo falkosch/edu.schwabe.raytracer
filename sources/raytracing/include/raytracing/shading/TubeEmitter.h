@@ -106,19 +106,20 @@ namespace raytracer
         ASizeT partCount;
 
         // The form's, or none if it isn't one of these
-        static std::optional<TubeEmitter> of(const Form& form);
+        [[nodiscard]] static std::optional<TubeEmitter> of(const Form& form) noexcept;
 
-        View viewFrom(const Float4& point) const noexcept;
+        [[nodiscard]] View viewFrom(const Float4& point) const noexcept;
 
         // The points for 8 values of two sample variables in [0, 1). The points on an end's ball count from the middle
         // of the ball on, over the edge width times its radius around it bit by bit: so that the light of few fixed
         // points doesn't change in steps where one of them comes into view.
-        Samples sample(const View& view, const Float8& xiX, const Float8& xiY, Float edgeWidth) const noexcept;
+        [[nodiscard]] Samples
+        sample(const View& view, const Float8& xiX, const Float8& xiY, Float edgeWidth) const noexcept;
 
         // The density per solid angle with which sample gives the point of the surface, relative to the view's
-        Float density(const View& view, const Float4& point, const Float4& toPoint) const noexcept;
+        [[nodiscard]] Float density(const View& view, const Float4& point, const Float4& toPoint) const noexcept;
 
         // Points all over the surface for 8 values of two sample variables in [0, 1)
-        SurfacePoints surfacePoints(const Float8& xiX, const Float8& xiY) const noexcept;
+        [[nodiscard]] SurfacePoints surfacePoints(const Float8& xiX, const Float8& xiY) const noexcept;
     };
 }

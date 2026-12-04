@@ -14,7 +14,7 @@ namespace raytracer::spectral
 
     using SpectralVector = Float8;
 
-    Float wrapToVisible(Float lambda) noexcept;
+    [[nodiscard]] Float wrapToVisible(Float lambda) noexcept;
 
     Float8 wavelengthsAt(Float heroLambda) noexcept;
 }

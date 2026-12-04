@@ -13,6 +13,6 @@ namespace raytracer {
     Float3 rotation;
     Float3 scale;
 
-    TransformInfo();
+    TransformInfo() noexcept;
   };
 }

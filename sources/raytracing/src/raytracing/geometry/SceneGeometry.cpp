@@ -2,28 +2,28 @@
 #include "../../stdafx.h"
 
 namespace raytracer {
-  SceneGeometry::SceneGeometry()
+  SceneGeometry::SceneGeometry() noexcept
       : treeTraverser(), sceneGraph(), finiteSceneObjectsAsGeometryNodes(), infiniteSceneObjectsAsGeometryNodes() {
   }
 
-  SceneGeometry::SceneGeometry(std::unique_ptr<const KDTreeTraverser<SceneIntersection>> treeTraverserIn)
+  SceneGeometry::SceneGeometry(std::unique_ptr<const KDTreeTraverser<SceneIntersection>> treeTraverserIn) noexcept
       : treeTraverser(std::move(treeTraverserIn)), sceneGraph(), finiteSceneObjectsAsGeometryNodes(),
         infiniteSceneObjectsAsGeometryNodes() {
   }
 
   SceneGeometry::~SceneGeometry() = default;
 
-  const KDTreeRoot *SceneGeometry::getSceneGraph() const {
+  const KDTreeRoot *SceneGeometry::getSceneGraph() const noexcept {
     return sceneGraph ? &sceneGraph->root() : nullptr;
   }
 
-  void SceneGeometry::clearSceneGraph() {
+  void SceneGeometry::clearSceneGraph() noexcept {
     sceneGraph.reset();
   }
 
   Float SceneGeometry::findNearestIntersection(
       const RayCast &r, const SceneIntersection *const originIntersection, SceneIntersection &intersectionOut
-  ) const {
+  ) const noexcept {
     if (outOfReach(r, Zero<Float>())) {
       return r.maxDistance;
     }
@@ -42,7 +42,7 @@ namespace raytracer {
 
   Float SceneGeometry::findAnyIntersection(
       const RayCast &r, const SceneIntersection *const originIntersection, SceneIntersection &intersectionOut
-  ) const {
+  ) const noexcept {
     if (outOfReach(r, Zero<Float>())) {
       return r.maxDistance;
     }
@@ -63,7 +63,7 @@ namespace raytracer {
 
   void transformIntersection(
       const RayCast &rayCast, const ObjectGeometry *const objectGeometry, SceneIntersection &intersectionOut
-  ) {
+  ) noexcept {
     const Float4 NdotI = dotv(intersectionOut.smoothedNormal, rayCast.ray.direction);
     intersectionOut.smoothedNdotI = NdotI;
     intersectionOut.reflectedDirection = reflect(rayCast.ray.direction, intersectionOut.smoothedNormal, NdotI);
@@ -73,7 +73,7 @@ namespace raytracer {
   Float SceneGeometry::findNearestIntersection(
       const GeometryNodeSpan geometryNodes, const RayCast &r, const SceneIntersection *const originIntersection,
       SceneIntersection &intersectionOut
-  ) const {
+  ) const noexcept {
     // iterate through all SceneObjects
     RayCast tr = r;
 
@@ -95,7 +95,7 @@ namespace raytracer {
   Float SceneGeometry::findAnyIntersection(
       const GeometryNodeSpan geometryNodes, const RayCast &r, const SceneIntersection *const originIntersection,
       SceneIntersection &intersectionOut
-  ) const {
+  ) const noexcept {
     // iterate through all SceneObjects
     for (auto geometryNode : geometryNodes) {
       const auto objectGeometry = dynamic_cast<const ObjectGeometry *const>(geometryNode);

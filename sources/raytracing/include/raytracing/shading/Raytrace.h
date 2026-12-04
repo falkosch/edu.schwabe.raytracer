@@ -63,12 +63,12 @@ namespace raytracer
         // the pass index map (RaytraceOutput::passIndexMap), for one of its sub-samples; nullptr for other rays
         UInt_32* passIndex;
 
-        Raytrace();
+        Raytrace() noexcept;
 
         explicit Raytrace(
             const RayCast& rayCast, const SceneIntersection* originIntersection, ASizeT traceDepth,
             Float visibilityIndex,
             const SpectralContext* spectralContext, UInt_32 seed = Zero<UInt_32>()
-        );
+        ) noexcept;
     };
 }

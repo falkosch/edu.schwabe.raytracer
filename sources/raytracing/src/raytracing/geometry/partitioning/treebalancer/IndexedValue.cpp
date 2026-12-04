@@ -12,7 +12,7 @@ namespace raytracer
         constexpr auto SignBit = IndexedValue::Key{1} << (std::numeric_limits<IndexedValue::Key>::digits - 1);
 
         // positive values go above the negative ones, whose order the complement reverses
-        IndexedValue::Key keyOf(const Float value) noexcept
+        [[nodiscard]] IndexedValue::Key keyOf(const Float value) noexcept
         {
             const auto bits = std::bit_cast<IndexedValue::Key>(value);
             if (bits == SignBit)

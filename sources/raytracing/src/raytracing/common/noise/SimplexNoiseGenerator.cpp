@@ -4,26 +4,26 @@
 #include <vectorization.h>
 
 namespace raytracer {
-  SimplexNoiseGenerator::SimplexNoiseGenerator(const unsigned int seed) : simplexGrid() {
+  SimplexNoiseGenerator::SimplexNoiseGenerator(const unsigned int seed) noexcept : simplexGrid() {
     srand(seed);
     for (ASizeT i{0}; i < N; ++i) {
       simplexGrid[i] = rand() % static_cast<Int>(B);
     }
   }
 
-  Float SimplexNoiseGenerator::noise(const Float v) const {
+  Float SimplexNoiseGenerator::noise(const Float v) const noexcept {
     return noise3(Float4(v));
   }
 
-  Float SimplexNoiseGenerator::noise(const Float4 &v) const {
+  Float SimplexNoiseGenerator::noise(const Float4 &v) const noexcept {
     return noise3(v);
   }
 
-  Float SimplexNoiseGenerator::noise2(const Float4 &v) const {
+  Float SimplexNoiseGenerator::noise2(const Float4 &v) const noexcept {
     return noise3(v);
   }
 
-  Float SimplexNoiseGenerator::noise3(const Float4 &v) const {
+  Float SimplexNoiseGenerator::noise3(const Float4 &v) const noexcept {
     const auto ijk = floor(v + staticAverage<3, Float4::ValueType>(&v[0]));
     const auto uvw = v - ijk + Half<Float>() * staticAverage<3>(&ijk[0]);
     const auto hi1 = select(x(uvw) >= y(uvw), Zero<Int>(), One<Int>());
@@ -49,16 +49,16 @@ namespace raytracer {
     );
   }
 
-  Float SimplexNoiseGenerator::noise4(const Float4 &v) const {
+  Float SimplexNoiseGenerator::noise4(const Float4 &v) const noexcept {
     return noise3(v);
   }
 
-  Float SimplexNoiseGenerator::deviation() const {
+  Float SimplexNoiseGenerator::deviation() const noexcept {
     // measured over 200000 random points of noise3; the extremes reach about 3 times as far
     return static_cast<Float>(0.11);
   }
 
-  Int SimplexNoiseGenerator::shuffle(const Int3 &ijk) const {
+  Int SimplexNoiseGenerator::shuffle(const Int3 &ijk) const noexcept {
     // The sum over the bits b = 0 to 7 of the grid's entry at the bits b of i, j and k (as the entry's bits 2, 1 and
     // 0), i, j and k rotated by b % 3 (ijk, jki, kij, ijk, ...): the 8 bits in lanes
     const auto i = static_cast<UInt_32>(x(ijk));
@@ -78,7 +78,7 @@ namespace raytracer {
     return sum;
   }
 
-  Float SimplexNoiseGenerator::kernels(const Float4x4 &offsets, const Int4 &hashes) const {
+  Float SimplexNoiseGenerator::kernels(const Float4x4 &offsets, const Int4 &hashes) const noexcept {
     // one corner per lane: only x, y and z of the offsets (their w lanes hold leftovers of the skewing). The squared
     // kernel radius 0.6 is the reference's; it reaches slightly beyond the simplex (0.5 would end at its faces), which
     // leaves steps of up to about 1e-3 at the faces, small against the output range of about +-0.3. A corner farther

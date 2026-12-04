@@ -54,6 +54,6 @@ namespace raytracer
             Float8 emitterV;
         };
 
-        Paths trace(Float3x8 origins, Float3x8 directions, ASizeT maxBounces) const noexcept;
+        [[nodiscard]] Paths trace(Float3x8 origins, Float3x8 directions, ASizeT maxBounces) const noexcept;
     };
 }

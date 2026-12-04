@@ -80,37 +80,37 @@ namespace raytracer
         static constexpr UInt_32 AllFaces = 0x3fu;
 
         // The bit of a box light's face in emittingFaces: axis 0, 1, 2 of the box, the positive or negative side
-        static constexpr UInt_32 faceBit(const ASizeT axis, const bool positive) noexcept
+        [[nodiscard]] static constexpr UInt_32 faceBit(const ASizeT axis, const bool positive) noexcept
         {
             return 1u << (2u * static_cast<UInt_32>(axis) + (positive ? 1u : 0u));
         }
 
-        LightInfo();
+        LightInfo() noexcept;
 
         // A box light (halfExtents), not a point or sphere light
-        bool isBox() const noexcept;
+        [[nodiscard]] bool isBox() const noexcept;
 
         // A directional light (direction)
-        bool isDirectional() const noexcept;
+        [[nodiscard]] bool isDirectional() const noexcept;
 
         // A spot light (spot)
-        bool isSpot() const noexcept;
+        [[nodiscard]] bool isSpot() const noexcept;
 
         // A disc or tube light (shape)
-        bool isShape() const noexcept;
+        [[nodiscard]] bool isShape() const noexcept;
 
         // A form light (form)
-        bool isForm() const noexcept;
+        [[nodiscard]] bool isForm() const noexcept;
 
         // A photometric light (photometric)
-        bool isPhotometric() const noexcept;
+        [[nodiscard]] bool isPhotometric() const noexcept;
 
         // `brightness` is calibrated against the same Y convention as spectrumToXYZ:
         // brightness=X produces a spectrum whose Y component is X, equivalent in
         // perceived luminance to an RGB(X, X, X) light (D65 of luminance X, spectral::rgbToIlluminant).
         // Two lights with the same brightness look equally bright regardless of color.
-        static LightInfo blackbody(Float temperatureKelvin, Float brightness) noexcept;
-        static LightInfo d65(Float brightness) noexcept;
-        static LightInfo illuminantA(Float brightness) noexcept;
+        [[nodiscard]] static LightInfo blackbody(Float temperatureKelvin, Float brightness) noexcept;
+        [[nodiscard]] static LightInfo d65(Float brightness) noexcept;
+        [[nodiscard]] static LightInfo illuminantA(Float brightness) noexcept;
     };
 }

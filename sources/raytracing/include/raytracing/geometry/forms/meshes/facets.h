@@ -11,7 +11,7 @@
 namespace raytracer {
   // Removes the facets without area (coincident or collinear vertices, up to rounding): they can't be hit, and their
   // normal is zero or noise. Returns the number of removed facets.
-  vectorization::ASizeT removeDegenerateFacets(
+  [[nodiscard]] vectorization::ASizeT removeDegenerateFacets(
       const std::vector<vectorization::Float4> &vertices, std::vector<vectorization::UInt3> &facetIndices
   ) noexcept;
 
@@ -34,7 +34,7 @@ namespace raytracer {
   // A geometry node per facet, owned by the caller
   void computeNodes(const std::vector<primitives::Facet> &facets, PGeometryNodeList &nodes) noexcept;
 
-  vectorization::Float computeFacetIntersection(
+  [[nodiscard]] vectorization::Float computeFacetIntersection(
       const vectorization::ASizeT intersected, const vectorization::Float4 &texCoordsAndDistance,
       const primitives::RayCast &rayCast, const std::vector<primitives::FacetTexCoords4> &texCoords,
       const std::vector<vectorization::Float4> &flatNormals, const std::vector<primitives::FacetNormals> &smoothNormals,

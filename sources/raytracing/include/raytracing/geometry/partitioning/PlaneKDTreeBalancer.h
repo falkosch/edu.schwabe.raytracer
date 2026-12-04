@@ -13,7 +13,7 @@ namespace raytracer
     // sides, whose boxes end at the plane.
     class PlaneKDTreeBalancer : public KDTreeBalancer
     {
-        bool split(
+        [[nodiscard]] bool split(
             const KDTreeBuildParameters& parameters, Subtree subtree, Subtree& childA, Subtree& childB
         ) const override;
 
@@ -24,7 +24,7 @@ namespace raytracer
             std::unique_ptr<PGeometryNodeList>& rightGeometry
         );
 
-        virtual const KDTreePlane findSplitter(
+        [[nodiscard]] virtual const KDTreePlane findSplitter(
             const KDTreeBuildParameters& parameters, ASizeT treeDepth, const AxisAlignedBoundingBox& bounding,
             const PGeometryNodeList& geometry, const KDTreePlane* parentSplitter
         ) const = 0;

@@ -34,22 +34,23 @@ namespace raytracer
 
         explicit PixelRays(const RaytraceConfiguration& configuration);
 
-        Float4 pixelNearTopLeft(const Float4& pixelCoordinates) const;
+        [[nodiscard]] Float4 pixelNearTopLeft(const Float4& pixelCoordinates) const noexcept;
 
-        Float4 pixelFarTopLeft(const Float4& pixelCoordinates) const;
+        [[nodiscard]] Float4 pixelFarTopLeft(const Float4& pixelCoordinates) const noexcept;
 
         Ray setupRayOfSampleInPixel(
             Size2::ValueType sample, const Float4& pixelNearTopLeft, const Float4& pixelFarTopLeft
-        ) const;
+        ) const noexcept;
 
-        void samplePixel(Float4* pixel, const Float4& sample) const;
+        void samplePixel(Float4* pixel, const Float4& sample) const noexcept;
 
-        Float4 superSampledPixelDepth(const Float4& sampledDepth) const;
+        [[nodiscard]] Float4 superSampledPixelDepth(const Float4& sampledDepth) const noexcept;
 
-        Size2::ValueType pixelSubSamplesCount() const;
+        [[nodiscard]] Size2::ValueType pixelSubSamplesCount() const noexcept;
 
-        static Size2::ValueType imageIndexOfPixel(const Size2& coordsOfPixel, const Size2& resolution);
+        [[nodiscard]] static Size2::ValueType
+        imageIndexOfPixel(const Size2& coordsOfPixel, const Size2& resolution) noexcept;
 
-        static Float4 samplePixelDepth(const Float4& sampledPixelDepth, const Float4& depth);
+        static Float4 samplePixelDepth(const Float4& sampledPixelDepth, const Float4& depth) noexcept;
     };
 }

@@ -98,25 +98,25 @@ namespace raytracer
         // The points of the polygon and its images for the xi of 8 samples in [0, 1)^2, one per lane, relative to the
         // point: equal areas get equal areas of xi, the parts and their triangles side by side along x; the bounces of
         // each lane's part
-        Float3x8 samplePoints(const Float8& xiX, const Float8& xiY) const noexcept;
+        [[nodiscard]] Float3x8 samplePoints(const Float8& xiX, const Float8& xiY) const noexcept;
         Float3x8 samplePoints(const Float8& xiX, const Float8& xiY, Float8& sampleBounces) const noexcept;
 
         // The distances from the point along 8 unit directions towards the opening to the shutter's plane, where the
         // shadow rays end (a tube light's: where they enter the tube)
-        Float8 shutterDistances(const Float3x8& directions) const noexcept;
+        [[nodiscard]] Float8 shutterDistances(const Float3x8& directions) const noexcept;
 
         // The distance along one unit direction
-        Float shutterDistance(const Float4& direction) const noexcept;
+        [[nodiscard]] Float shutterDistance(const Float4& direction) const noexcept;
 
         // Whether the polygon holds the point of its plane at u, v (around the shutter's center, along its sides)
-        bool contains(Float pointU, Float pointV) const noexcept;
+        [[nodiscard]] bool contains(Float pointU, Float pointV) const noexcept;
 
         // The bounces of the part (the polygon or an image) that holds the point at u, v, -1 where none does
-        int containingBounces(Float pointU, Float pointV) const noexcept;
+        [[nodiscard]] int containingBounces(Float pointU, Float pointV) const noexcept;
 
         // The point of the polygon for a highlight (Karis 2013), relative to the point: the polygon's point closest to
         // where the ray from the point in the reflected direction meets the shutter's plane
-        Float4 representativePoint(const Float4& reflectedDirection) const noexcept;
+        [[nodiscard]] Float4 representativePoint(const Float4& reflectedDirection) const noexcept;
 
     private:
         // the polygon's triangles (0, i + 1, i + 2): where each begins in the total area, and its area (in lanes: as
@@ -149,13 +149,13 @@ namespace raytracer
         );
 
         // The points of this part alone
-        Float3x8 sampleOwn(const Float8& xiX, const Float8& xiY) const noexcept;
+        [[nodiscard]] Float3x8 sampleOwn(const Float8& xiX, const Float8& xiY) const noexcept;
 
         // The polygon's point at u, v (around the anchor) relative to the point
-        Float4 at(Float pointU, Float pointV) const noexcept;
+        [[nodiscard]] Float4 at(Float pointU, Float pointV) const noexcept;
 
         // Whether the polygon holds the point at u, v around the anchor
-        bool containsAround(Float pointU, Float pointV) const noexcept;
+        [[nodiscard]] bool containsAround(Float pointU, Float pointV) const noexcept;
     };
 #ifdef _MSC_VER
 #pragma warning(pop)

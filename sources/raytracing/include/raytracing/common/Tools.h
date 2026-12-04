@@ -6,6 +6,6 @@ namespace raytracer {
   using namespace vectorization;
 
   struct Tools {
-    static UInt_64 seed();
+    [[nodiscard]] static UInt_64 seed() noexcept;
   };
 }

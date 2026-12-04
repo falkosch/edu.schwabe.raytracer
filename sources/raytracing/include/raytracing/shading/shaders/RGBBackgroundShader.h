@@ -9,10 +9,10 @@ namespace raytracer
         RGBS color;
 
     public:
-        explicit RGBBackgroundShader(const RGBS& c);
+        explicit RGBBackgroundShader(const RGBS& c) noexcept;
 
         ~RGBBackgroundShader() override;
 
-        spectral::Spectrum sample(const SceneShader& sceneShader, const BackgroundQuery& query) const override;
+        spectral::Spectrum sample(const SceneShader& sceneShader, const BackgroundQuery& query) const noexcept override;
     };
 }

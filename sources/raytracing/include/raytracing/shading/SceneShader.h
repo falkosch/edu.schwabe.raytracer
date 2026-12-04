@@ -32,33 +32,35 @@ namespace raytracer
         using BackgroundShader = Shader<SceneShader, BackgroundQuery, spectral::Spectrum>;
         using LightsCollection = std::vector<std::unique_ptr<LightInfo>>;
 
-        SceneShader();
+        SceneShader() noexcept;
 
-        explicit SceneShader(std::unique_ptr<const KDTreeTraverser<SceneIntersection>> treeTraverser);
+        explicit SceneShader(std::unique_ptr<const KDTreeTraverser<SceneIntersection>> treeTraverser) noexcept;
 
         ~SceneShader() override;
 
-        const BackgroundShader* getBackgroundShader() const;
-        void setBackgroundShader(std::unique_ptr<const BackgroundShader> value);
+        [[nodiscard]] const BackgroundShader* getBackgroundShader() const noexcept;
+        void setBackgroundShader(std::unique_ptr<const BackgroundShader> value) noexcept;
 
-        RGBS getAmbientLight() const;
-        void setAmbientLight(const RGBS& value);
+        RGBS getAmbientLight() const noexcept;
+        void setAmbientLight(const RGBS& value) noexcept;
 
-        const LightsCollection& getLights() const;
-        LightsCollection& getLights();
+        [[nodiscard]] const LightsCollection& getLights() const noexcept;
+        [[nodiscard]] LightsCollection& getLights() noexcept;
 
         // Precomputes the spectral data of a hero wavelength, including this scene's ambient light and light spectra.
-        SpectralContext createSpectralContext(Float heroLambda) const;
+        [[nodiscard]] SpectralContext createSpectralContext(Float heroLambda) const;
 
         // Samples the lighting of a facet in the scene.
-        spectral::Spectrum sampleBackground(const Float4& rayDirection, const SpectralContext& spectralContext) const;
+        spectral::Spectrum
+        sampleBackground(const Float4& rayDirection, const SpectralContext& spectralContext) const noexcept;
 
         // The environment image the background shows, which lights the scene as a light too; none for a colour
-        const EnvironmentShader* environment() const;
+        [[nodiscard]] const EnvironmentShader* environment() const noexcept;
 
         // Samples the lighting of a facet in the scene.
-        LightShading
-        sample(const SceneShaderContainment& containment, const SceneIntersection& intersection) const override;
+        [[nodiscard]] LightShading sample(
+            const SceneShaderContainment& containment, const SceneIntersection& intersection
+        ) const noexcept override;
 
         // Computes the lighting of a facet in the scene, with up to sphereLightSamples shadow rays to an area light (a
         // sphere or box light). glossyRays is the number of glossy reflection rays the intersection traces (0 for
@@ -69,28 +71,29 @@ namespace raytracer
         // light weighed by its picks per their expected number (unbiased; 0 takes every light). An environment
         // background lights as a light too (sampleEnvironmentLight), its diffuse light weighed against the diffuseRays
         // the intersection gathers its indirect light with (0: none).
-        LightShading sampleLighting(
+        [[nodiscard]] LightShading sampleLighting(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff,
             Float roughness, const brdf::SpecularFresnel& fresnel,
             const SceneIntersection& intersection, ASizeT sphereLightSamples, ASizeT glossyRays,
             ASizeT pointLightSamples, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics,
             ASizeT diffuseRays = 0
-        ) const;
+        ) const noexcept;
 
         // How an environment light (an environment background) and the rays that find the background share its light
         // in a direction (multiple importance sampling, the power heuristic): the weight of the environment light's
         // shadow rays (lightSamples of them, the density of the environment's sampler) against the other strategy's
         // rays (their count and density per solid angle: the diffuse rays' cos / pi, the glossy rays' VNDF); the
         // other strategy's weight is 1 minus it. Without shadow rays (lightSamples 0) the rays take it all.
-        static Float environmentWeight(ASizeT lightSamples, Float lightDensity, ASizeT rays, Float rayDensity);
+        [[nodiscard]] static Float
+        environmentWeight(ASizeT lightSamples, Float lightDensity, ASizeT rays, Float rayDensity) noexcept;
 
         // Scale visibilityCutoff by the ray's importance (Raytrace::importance), which allows us to filter out
         // unnecessary lighting that doesn't add visible changes to the scene.
-        static Float4 adaptedVisibilityCutoff(Float visibilityCutoff, Float importance);
+        static Float4 adaptedVisibilityCutoff(Float visibilityCutoff, Float importance) noexcept;
 
         // The number of shadow rays to an area light: up to maxSamples, fewer the less the intersection adds to the
         // pixel (the incident ray's visibility index)
-        static ASizeT areaLightSamples(ASizeT maxSamples, Float visibilityIndex);
+        [[nodiscard]] static ASizeT areaLightSamples(ASizeT maxSamples, Float visibilityIndex) noexcept;
 
         // How sampleLighting's shadow rays estimate the highlight of an area light towards one of its points (toPoint,
         // relative to the intersection), for a glossy reflection ray that found the light's emitter there:
@@ -108,10 +111,10 @@ namespace raytracer
             spectral::Spectrum radiance;
         };
 
-        LightPointDensity lightPointDensity(
+        [[nodiscard]] LightPointDensity lightPointDensity(
             const LightInfo& light, const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff,
             const SceneIntersection& intersection, const Float4& toPoint
-        ) const;
+        ) const noexcept;
 
         // What lightPointDensity takes from the light and the intersection alone, for the glossy rays of one hit that
         // find the same light's emitter: the light's cap or faces as the intersection sees them and whether
@@ -136,32 +139,35 @@ namespace raytracer
             std::optional<SurfaceLightView> view{};
         };
 
-        LightPointSampler lightPointSampler(
+        [[nodiscard]] LightPointSampler lightPointSampler(
             const LightInfo& light, const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff,
             const SceneIntersection& intersection
-        ) const;
+        ) const noexcept;
 
         // lightPointDensity towards a point of the sampler's light
-        static LightPointDensity lightPointDensity(const LightPointSampler& sampler, const Float4& toPoint);
+        [[nodiscard]] static LightPointDensity
+        lightPointDensity(const LightPointSampler& sampler, const Float4& toPoint) noexcept;
 
         // lightPointDensity towards a point of a spot light's opening (the sampler's patch): the emitter seen through it
         // (SpotLightGeometry::openingView: the honeycomb's and the gobo's transmission, a mirrored hull's reflectance
         // to its bounces), the black hull elsewhere; the density of the part of the opening the shadow rays spread over
         // (the direct part and the images; for a mirrored hull's traced bounces the whole opening), none where they
         // don't
-        static LightPointDensity spotPointDensity(const LightPointSampler& sampler, const Float4& toPoint);
+        [[nodiscard]] static LightPointDensity
+        spotPointDensity(const LightPointSampler& sampler, const Float4& toPoint) noexcept;
 
         // The share of the emitter's light that a view through a spot's opening gets, per wavelength: the view's
         // factor, a coloured gobo's colour and a mirrored hull's reflectance to its bounces
         static spectral::SpectralVector openingShare(
             const SpotLightGeometry& spot, const SpotLightGeometry::OpeningView& view,
             const spectral::SpectralVector& hullReflectance, const SpectralContext& spectralContext
-        );
+        ) noexcept;
 
         // lightPointDensity towards a point of a disc, tube or form light (the sampler's patch: its outline, or its
         // view): its radiance where it glows towards the ray, the density of the outline's point the direction meets,
         // or of the form's point
-        static LightPointDensity shapePointDensity(const LightPointSampler& sampler, const Float4& toPoint);
+        [[nodiscard]] static LightPointDensity
+        shapePointDensity(const LightPointSampler& sampler, const Float4& toPoint) noexcept;
 
     private:
         // The unshadowed light of a point light (or of a sphere light, a directional light or a spot's point emitter)
@@ -197,9 +203,9 @@ namespace raytracer
             Float fresnelTerm;
         };
 
-        static PointLightIncidence pointLightIncidence(
+        [[nodiscard]] static PointLightIncidence pointLightIncidence(
             const LightInfo& light, const SceneIntersection& intersection, const Float4& adaptedVisibilityCutoff
-        );
+        ) noexcept;
 
         // Adds the light of a point light (or of a sphere light from its center, a hard shadow, or of a directional
         // light) to lighting, times the weight of its pick (1 where every light is taken): its diffuse light and its
@@ -213,14 +219,14 @@ namespace raytracer
             const LightInfo& light, const PointLightIncidence& incidence, const PointLightHighlight* highlight,
             const spectral::SpectralVector& compensation, Float weight, ASizeT coneSamples, RayCast& shadowRay,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
-        ) const;
+        ) const noexcept;
 
         // The fraction of the light that reaches the intersection along the shadow ray, per wavelength
         spectral::SpectralVector computeLitAreaFraction(
             const RayCast& shadowRay, const SceneIntersection& intersection, ASizeT lightIndex,
             const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache,
             StatisticsCookie& statistics
-        ) const;
+        ) const noexcept;
 
         // The lit fraction along one shadow ray to the center of the cap of a sphere light (LightInfo::radius) that is
         // visible from the intersection, or where the horizon cuts it to the middle of the part above it: a hard
@@ -229,7 +235,7 @@ namespace raytracer
             RayCast shadowRay, const SceneIntersection& intersection, ASizeT lightIndex, const LightInfo& light,
             const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache,
             StatisticsCookie& statistics
-        ) const;
+        ) const noexcept;
 
         // The lit fraction of a directional light of an angular radius (LightInfo::angularRadius): the mean of up to
         // maxSamples shadow rays into its cone (uniform in solid angle, fewer the less the intersection adds to the
@@ -238,7 +244,7 @@ namespace raytracer
             RayCast shadowRay, const Raytrace& incidentRay, const SceneIntersection& intersection, ASizeT lightIndex,
             const LightInfo& light, ASizeT maxSamples, PerLightShadowCache::ShadowCacheType& shadowCache,
             StatisticsCookie& statistics
-        ) const;
+        ) const noexcept;
 
         // Adds the lighting of a sphere light (LightInfo::radius) to lighting, with up to maxSamples shadow rays
         // (SphereLightCap): its exact irradiance (its form factor, also where the horizon cuts it) times the lit
@@ -251,7 +257,7 @@ namespace raytracer
             const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,
             const LightInfo& light, ASizeT maxSamples, ASizeT glossyRays,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
-        ) const;
+        ) const noexcept;
 
         // Adds the lighting of a box light (LightInfo::halfExtents) to lighting: the exact irradiance of its faces that
         // the intersection sees (BoxLightFaces) times their lit fraction, from up to maxSamples shadow rays to points
@@ -267,17 +273,17 @@ namespace raytracer
             const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,
             const LightInfo& light, ASizeT maxSamples, ASizeT glossyRays,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
-        ) const;
+        ) const noexcept;
 
         // The weight a disc, tube or form light is sampled with at the intersection: 0 to leave it out, as one that
         // lies below the horizon. At the hits of diffuse rays, where its irradiance costs more than the few shadow
         // rays, a ray into its middle tells (with more than a few lights) whether it is probably hidden: then it is
         // sampled only for a share of the hits, with the weight that keeps the mean.
-        Float shapeLightWeight(
+        [[nodiscard]] Float shapeLightWeight(
             const Raytrace& incidentRay, const SceneIntersection& intersection, ASizeT lightIndex,
             const LightInfo& light, RayCast& shadowRay, PerLightShadowCache::ShadowCacheType& shadowCache,
             StatisticsCookie& statistics
-        ) const;
+        ) const noexcept;
 
         // Adds the lighting of a light that SpotLightPatch outlines to lighting: a spot light with an emitter of an area
         // (LightInfo::spot), a disc or tube light (LightInfo::shape), a convex form light (LightInfo::form). The exact
@@ -297,7 +303,7 @@ namespace raytracer
             const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,
             const LightInfo& light, ASizeT maxSamples, ASizeT glossyRays,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
-        ) const;
+        ) const noexcept;
 
         // Adds the lighting of a form light that isn't lit by its outline (LightInfo::form: a torus, a capped torus, a
         // link or a flat-sided form) to lighting: its irradiance without shadows (SurfaceLightView) times its lit
@@ -311,7 +317,7 @@ namespace raytracer
             const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,
             const LightInfo& light, ASizeT maxSamples, ASizeT glossyRays,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
-        ) const;
+        ) const noexcept;
 
         // Adds the light of an environment background (its sampler: directions by its brightness) to lighting: up to
         // maxSamples shadow rays (fewer the less the intersection adds to the pixel) to its directions, unshadowed ones
@@ -323,7 +329,7 @@ namespace raytracer
             const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT maxSamples,
             ASizeT glossyRays, ASizeT diffuseRays, PerLightShadowCache::ShadowCacheType& shadowCache,
             StatisticsCookie& statistics, LightShading& lighting
-        ) const;
+        ) const noexcept;
 
         // Follows a shadow ray through transmissive objects up to the light: each object lets the Fresnel transmission
         // of its entry and exit pass (the exact equations, at the ray's angle on the outer side) and absorbs along the
@@ -332,15 +338,15 @@ namespace raytracer
         spectral::SpectralVector transmitShadowRay(
             const RayCast& shadowRay, const SceneIntersection& intersection, ASizeT lightIndex,
             const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache
-        ) const;
+        ) const noexcept;
 
         // Calculates the diffuse intensity according to Lambert's cosine law (Lambertian reflection). Vector
         // lightDirection is the direction from the facet to the light source. Vector normal is the normal-vector
         // at the facet.
-        static Float4 lambertDiffuseIntensity(const Float4& lightDirection, const Float4& normal);
+        static Float4 lambertDiffuseIntensity(const Float4& lightDirection, const Float4& normal) noexcept;
 
         // The diffuse intensity (Lambert's cosine) of a point light's intensity at the distance: falling off as the
         // inverse square of the distance
-        static Float4 inverseSquareIntensity(const Float4& lightDistance, const Float4& diffuseIntensity);
+        static Float4 inverseSquareIntensity(const Float4& lightDistance, const Float4& diffuseIntensity) noexcept;
     };
 }

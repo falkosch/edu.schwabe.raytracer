@@ -15,7 +15,7 @@ namespace raytracer
     namespace
     {
         // the process's CPU time, kernel and user, of all its threads
-        double processCpuSeconds()
+        [[nodiscard]] double processCpuSeconds() noexcept
         {
             FILETIME creation, exit, kernel, user;
             if (!GetProcessTimes(GetCurrentProcess(), &creation, &exit, &kernel, &user))
@@ -38,7 +38,7 @@ namespace raytracer
         start();
     }
 
-    void PassLoad::start()
+    void PassLoad::start() noexcept
     {
         if (!enabled)
         {
@@ -48,7 +48,7 @@ namespace raytracer
         started = Clock::now();
     }
 
-    void PassLoad::threadDone()
+    void PassLoad::threadDone() noexcept
     {
         const auto thread = static_cast<size_t>(omp_get_thread_num());
         if (thread < threads.size())

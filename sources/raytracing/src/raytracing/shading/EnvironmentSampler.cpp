@@ -11,7 +11,7 @@ namespace raytracer
         constexpr auto BelowOne = static_cast<Float>(0.99999994);
 
         // The columns of a grid for an image of as many texels per turn: an even number
-        ASizeT columnsFor(const ASizeT texelsPerTurn) noexcept
+        [[nodiscard]] ASizeT columnsFor(const ASizeT texelsPerTurn) noexcept
         {
             return std::clamp(
                 texelsPerTurn + texelsPerTurn % Two<ASizeT>(), EnvironmentSampler::MinColumns,
@@ -20,7 +20,7 @@ namespace raytracer
         }
 
         // The value rounded up to a multiple of the step
-        ASizeT roundUp(const ASizeT value, const ASizeT step) noexcept
+        [[nodiscard]] ASizeT roundUp(const ASizeT value, const ASizeT step) noexcept
         {
             return (value + step - One<ASizeT>()) / step * step;
         }

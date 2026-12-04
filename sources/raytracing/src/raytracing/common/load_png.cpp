@@ -15,7 +15,8 @@ namespace raytracer
   namespace
   {
     // Decodes with an initialized COM; the COM objects are released before the caller uninitializes it
-    bool decodePNG(const std::string& filename, int& width, int& height, std::vector<unsigned char>& bgrData)
+    [[nodiscard]] bool
+    decodePNG(const std::string& filename, int& width, int& height, std::vector<unsigned char>& bgrData)
     {
       using Microsoft::WRL::ComPtr;
 

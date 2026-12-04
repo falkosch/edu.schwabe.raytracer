@@ -17,6 +17,7 @@
 #include "raytracing/shading/spectral/spectrum.h"
 
 #include <bit>
+#include <cassert>
 
 // #define DISABLE_SHADOWING
 
@@ -25,7 +26,7 @@ namespace raytracer
     namespace
     {
         // The shader of a transmissive occluder, or nullptr: objects without an ObjectShader block the light
-        const ObjectShader* transmissiveShader(const SceneIntersection& intersection)
+        [[nodiscard]] const ObjectShader* transmissiveShader(const SceneIntersection& intersection) noexcept
         {
             const auto* shader = dynamic_cast<const ObjectShader*>(intersection.object);
             return shader && anyTrue3(shader->sampleTransmittance(intersection) > Zero<Float4>()) ? shader : nullptr;
@@ -40,7 +41,7 @@ namespace raytracer
         spectral::SpectralVector interfaceTransmission(
             const ObjectShader& shader, const SceneIntersection& at, const Float4& eta,
             const SpectralContext& spectralContext, const Float cosine
-        )
+        ) noexcept
         {
             const auto lobe = brdf::SpecularFresnel::dielectricInterface(
                 spectralContext.reflectanceFromRGB(shader.sampleReflectance(at)).data, eta
@@ -58,7 +59,7 @@ namespace raytracer
         // without a lobe
         spectral::SpectralVector diffuseShare(
             const brdf::SpecularFresnel& fresnel, const Float roughness, const Float cosine
-        )
+        ) noexcept
         {
             if (!fresnel.reflects())
             {
@@ -75,7 +76,7 @@ namespace raytracer
         Float8 glossyRayPdf(
             const SceneIntersection& intersection, const Float NoV, const Float8& NoL, const Float8& surfaceCosine,
             const Float8& NoH, const Float roughness
-        )
+        ) noexcept
         {
             if (!(x(intersection.smoothedNdotI) < Zero<Float>()) || !(NoV > Zero<Float>()))
             {
@@ -86,7 +87,7 @@ namespace raytracer
         }
 
         // A sphere light's radiance per its emittance: the intensity spread over the sphere's cross section
-        Float sphereLightRadianceScale(const LightInfo& light)
+        [[nodiscard]] Float sphereLightRadianceScale(const LightInfo& light) noexcept
         {
             return One<Float>() / (Pi<Float>() * sqr(light.radius));
         }
@@ -98,13 +99,13 @@ namespace raytracer
         constexpr ASizeT SurfaceHighlightPoints = 64;
 
         // A spot light with an emitter of an area, which samplePatchLight lights
-        bool isAreaSpot(const LightInfo& light)
+        [[nodiscard]] bool isAreaSpot(const LightInfo& light) noexcept
         {
             return light.isSpot() && !light.spot->pointEmitter();
         }
 
         // A light of a shape that lights as its outline: a disc or tube light, a convex form light
-        bool isOutlinedLight(const LightInfo& light)
+        [[nodiscard]] bool isOutlinedLight(const LightInfo& light) noexcept
         {
             return light.isShape() || (light.isForm() && light.form->convex());
         }
@@ -116,13 +117,13 @@ namespace raytracer
         constexpr ASizeT AlwaysSampledLights = 4;
 
         // A light that samplePatchLight lights: a spot with an emitter of an area, a light of an outline
-        bool isPatchLight(const LightInfo& light)
+        [[nodiscard]] bool isPatchLight(const LightInfo& light) noexcept
         {
             return isAreaSpot(light) || isOutlinedLight(light);
         }
 
         // A light that sampleSurfaceLight lights: a form light that isn't convex or flat-sided
-        bool isSurfaceLight(const LightInfo& light)
+        [[nodiscard]] bool isSurfaceLight(const LightInfo& light) noexcept
         {
             return light.isForm() && !light.form->convex();
         }
@@ -131,14 +132,14 @@ namespace raytracer
         // light, per wavelength, as a gel of that colour; 1 for white
         spectral::SpectralVector goboShare(
             const bool colored, const Float4& color, const SpectralContext& spectralContext
-        )
+        ) noexcept
         {
             return colored ? spectralContext.reflectanceFromRGB(color).data : One<spectral::SpectralVector>();
         }
 
         // The most irradiance per radiance a patch light brings: that of its patch's parts (the images of a mirrored
         // hull times its reflectance, at most reflectanceMax per bounce)
-        Float patchIrradianceBound(const SpotLightPatch& patch, const Float reflectanceMax)
+        [[nodiscard]] Float patchIrradianceBound(const SpotLightPatch& patch, const Float reflectanceMax) noexcept
         {
             auto bound = patch.projectedSolidAngle;
             for (const auto& image : patch.images)
@@ -151,10 +152,10 @@ namespace raytracer
         // The most irradiance per radiance the traced bounces of a spot's mirrored hull bring to a point (fromShutter,
         // relative to the shutter's center, height over its plane): all of the opening glowing with the light of the
         // fewest bounces that are traced; 0 for a hull that doesn't mirror and behind the shutter
-        Float tracedIrradianceBound(
+        [[nodiscard]] Float tracedIrradianceBound(
             const SpotLightGeometry& spot, const Float4& fromShutter, const Float height, const Float4& N,
             const Float reflectanceMax
-        )
+        ) noexcept
         {
             if (!spot.hasReflector() || !(height > Zero<Float>()))
             {
@@ -183,7 +184,7 @@ namespace raytracer
         // "Area light sources for real-time graphics"; Lagarde and de Rousiers 2014, "Moving Frostbite to PBR"), from
         // the cosine between the normal and the direction to its center and the squared sine of its angular radius,
         // (r / d)^2. Where the horizon doesn't cut it, pi (r / d)^2 cos(theta), or 0 below the horizon.
-        Float sphereIrradiance(const Float cosTheta, const Float sinSigmaSqr)
+        [[nodiscard]] Float sphereIrradiance(const Float cosTheta, const Float sinSigmaSqr) noexcept
         {
             if (sqr(cosTheta) > sinSigmaSqr)
             {
@@ -199,43 +200,43 @@ namespace raytracer
         }
     }
 
-    SceneShader::SceneShader() : SceneGeometry(), backgroundShader(), ambientLight(), lights()
+    SceneShader::SceneShader() noexcept : SceneGeometry(), backgroundShader(), ambientLight(), lights()
     {
     }
 
-    SceneShader::SceneShader(std::unique_ptr<const KDTreeTraverser<SceneIntersection>> treeTraverser)
+    SceneShader::SceneShader(std::unique_ptr<const KDTreeTraverser<SceneIntersection>> treeTraverser) noexcept
         : SceneGeometry(std::move(treeTraverser)), backgroundShader(), ambientLight(), lights()
     {
     }
 
     SceneShader::~SceneShader() = default;
 
-    const SceneShader::BackgroundShader* SceneShader::getBackgroundShader() const
+    const SceneShader::BackgroundShader* SceneShader::getBackgroundShader() const noexcept
     {
         return backgroundShader.get();
     }
 
-    void SceneShader::setBackgroundShader(std::unique_ptr<const BackgroundShader> value)
+    void SceneShader::setBackgroundShader(std::unique_ptr<const BackgroundShader> value) noexcept
     {
         backgroundShader = std::move(value);
     }
 
-    RGBS SceneShader::getAmbientLight() const
+    RGBS SceneShader::getAmbientLight() const noexcept
     {
         return ambientLight;
     }
 
-    void SceneShader::setAmbientLight(const RGBS& value)
+    void SceneShader::setAmbientLight(const RGBS& value) noexcept
     {
         ambientLight = value;
     }
 
-    const SceneShader::LightsCollection& SceneShader::getLights() const
+    const SceneShader::LightsCollection& SceneShader::getLights() const noexcept
     {
         return lights;
     }
 
-    SceneShader::LightsCollection& SceneShader::getLights()
+    SceneShader::LightsCollection& SceneShader::getLights() noexcept
     {
         return lights;
     }
@@ -247,14 +248,14 @@ namespace raytracer
 
     spectral::Spectrum SceneShader::sampleBackground(
         const Float4& rayDirection, const SpectralContext& spectralContext
-    ) const
+    ) const noexcept
     {
         return backgroundShader->sample(*this, BackgroundQuery{rayDirection, spectralContext});
     }
 
     // Computes the lighting of a facet in the scene.
     LightShading
-    SceneShader::sample(const SceneShaderContainment& containment, const SceneIntersection& intersection) const
+    SceneShader::sample(const SceneShaderContainment& containment, const SceneIntersection& intersection) const noexcept
     {
         return sampleLighting(
             containment.incidentRay,
@@ -269,7 +270,7 @@ namespace raytracer
         const RayCast& shadowRay, const SceneIntersection& intersection, const ASizeT lightIndex,
         const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache,
         StatisticsCookie& statistics
-    ) const
+    ) const noexcept
     {
         SceneIntersection shadowNearest = intersection;
 
@@ -316,7 +317,7 @@ namespace raytracer
         RayCast shadowRay, const SceneIntersection& intersection, const ASizeT lightIndex, const LightInfo& light,
         const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache,
         StatisticsCookie& statistics
-    ) const
+    ) const noexcept
     {
         // ending just before the sphere, the ray can't hit the light's own emissive sphere
         const auto toCenter = SphereLightCap(light, intersection.vertex).centerPoint();
@@ -347,7 +348,7 @@ namespace raytracer
         RayCast shadowRay, const Raytrace& incidentRay, const SceneIntersection& intersection, const ASizeT lightIndex,
         const LightInfo& light, const ASizeT maxSamples, PerLightShadowCache::ShadowCacheType& shadowCache,
         StatisticsCookie& statistics
-    ) const
+    ) const noexcept
     {
         constexpr UInt_32 SeedOffset = 0x1000u;
 
@@ -397,7 +398,7 @@ namespace raytracer
         const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT lightIndex,
         const LightInfo& light, const ASizeT maxSamples, const ASizeT glossyRays,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
-    ) const
+    ) const noexcept
     {
         constexpr UInt_32 SeedOffset = 0x1000u;
 
@@ -538,7 +539,7 @@ namespace raytracer
     spectral::SpectralVector SceneShader::transmitShadowRay(
         const RayCast& shadowRay, const SceneIntersection& intersection, const ASizeT lightIndex,
         const SpectralContext& spectralContext, PerLightShadowCache::ShadowCacheType& shadowCache
-    ) const
+    ) const noexcept
     {
         constexpr ASizeT MaxObjects = 8;
         const auto& direction = shadowRay.ray.direction;
@@ -608,7 +609,7 @@ namespace raytracer
         const SceneIntersection& intersection, const ASizeT sphereLightSamples, const ASizeT glossyRays,
         const ASizeT pointLightSamples, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics,
         const ASizeT diffuseRays
-    ) const
+    ) const noexcept
     {
         // the picks among the point lights take the incident ray's seed with this value (the Raytracer derives its
         // secondary rays' seeds from 0 to 0x8fff)
@@ -890,14 +891,14 @@ namespace raytracer
         return lighting;
     }
 
-    const EnvironmentShader* SceneShader::environment() const
+    const EnvironmentShader* SceneShader::environment() const noexcept
     {
         return dynamic_cast<const EnvironmentShader*>(backgroundShader.get());
     }
 
     Float SceneShader::environmentWeight(
         const ASizeT lightSamples, const Float lightDensity, const ASizeT rays, const Float rayDensity
-    )
+    ) noexcept
     {
         if (lightSamples == Zero<ASizeT>())
         {
@@ -911,7 +912,7 @@ namespace raytracer
         const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT maxSamples,
         const ASizeT glossyRays, const ASizeT diffuseRays, PerLightShadowCache::ShadowCacheType& shadowCache,
         StatisticsCookie& statistics, LightShading& lighting
-    ) const
+    ) const noexcept
     {
         constexpr UInt_32 EnvironmentSeed = 0x7000u;
         const auto& sampler = environmentShader.sampler();
@@ -920,12 +921,9 @@ namespace raytracer
         {
             return;
         }
-        // the shadow cache's slot after the lights'
+        // the shadow cache's slot after the lights' (RaytracerCache has it)
         const auto slot = lights.size();
-        if (shadowCache.size() <= slot)
-        {
-            shadowCache.resize(slot + One<ASizeT>());
-        }
+        assert(slot < shadowCache.size());
         const auto& spectralContext = *incidentRay.spectralContext;
         const auto N = intersection.smoothedNormal;
         const auto glossy = fresnel.reflects() && roughness > brdf::MirrorRoughness;
@@ -1020,7 +1018,7 @@ namespace raytracer
 
     SceneShader::PointLightIncidence SceneShader::pointLightIncidence(
         const LightInfo& light, const SceneIntersection& intersection, const Float4& adaptedVisibilityCutoff
-    )
+    ) noexcept
     {
         auto incidence = PointLightIncidence();
         incidence.lit = false;
@@ -1099,7 +1097,7 @@ namespace raytracer
         const LightInfo& light, const PointLightIncidence& incidence, const PointLightHighlight* const highlight,
         const spectral::SpectralVector& compensation, const Float weight, const ASizeT coneSamples, RayCast& shadowRay,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
-    ) const
+    ) const noexcept
     {
         const auto& spectralContext = *incidentRay.spectralContext;
         const auto directional = light.isDirectional();
@@ -1180,7 +1178,7 @@ namespace raytracer
         const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT lightIndex,
         const LightInfo& light, const ASizeT maxSamples, const ASizeT glossyRays,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
-    ) const
+    ) const noexcept
     {
         constexpr UInt_32 SeedOffset = 0x1000u;
 
@@ -1374,7 +1372,7 @@ namespace raytracer
         const Raytrace& incidentRay, const SceneIntersection& intersection, const ASizeT lightIndex,
         const LightInfo& light, RayCast& shadowRay, PerLightShadowCache::ShadowCacheType& shadowCache,
         StatisticsCookie& statistics
-    ) const
+    ) const noexcept
     {
         // the seeds of the rays into the lights' middles, beyond those of the rays and of the point lights' picks
         constexpr UInt_32 HiddenLightSeed = 0xd000u;
@@ -1418,7 +1416,7 @@ namespace raytracer
         const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT lightIndex,
         const LightInfo& light, const ASizeT maxSamples, const ASizeT glossyRays,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
-    ) const
+    ) const noexcept
     {
         constexpr UInt_32 SeedOffset = 0x1000u;
         constexpr UInt_32 ReflectedSeedOffset = 0x6000u;
@@ -1819,7 +1817,7 @@ namespace raytracer
         const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT lightIndex,
         const LightInfo& light, const ASizeT maxSamples, const ASizeT glossyRays,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
-    ) const
+    ) const noexcept
     {
         constexpr UInt_32 SeedOffset = 0x1000u;
 
@@ -2006,12 +2004,12 @@ namespace raytracer
         }
     }
 
-    Float4 SceneShader::adaptedVisibilityCutoff(const Float visibilityCutoff, const Float importance)
+    Float4 SceneShader::adaptedVisibilityCutoff(const Float visibilityCutoff, const Float importance) noexcept
     {
         return Float4(visibilityCutoff / importance);
     }
 
-    ASizeT SceneShader::areaLightSamples(const ASizeT maxSamples, const Float visibilityIndex)
+    ASizeT SceneShader::areaLightSamples(const ASizeT maxSamples, const Float visibilityIndex) noexcept
     {
         const auto samplesLimit = static_cast<Float>(maxSamples);
         return static_cast<ASizeT>(
@@ -2022,7 +2020,7 @@ namespace raytracer
     SceneShader::LightPointDensity SceneShader::lightPointDensity(
         const LightInfo& light, const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff,
         const SceneIntersection& intersection, const Float4& toPoint
-    ) const
+    ) const noexcept
     {
         return lightPointDensity(
             lightPointSampler(light, incidentRay, adaptedVisibilityCutoff, intersection), toPoint
@@ -2032,7 +2030,7 @@ namespace raytracer
     SceneShader::LightPointSampler SceneShader::lightPointSampler(
         const LightInfo& light, const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff,
         const SceneIntersection& intersection
-    ) const
+    ) const noexcept
     {
         auto sampler = LightPointSampler{
             nullptr, intersection.vertex, spectral::Spectrum::zero(), false, false, std::nullopt, std::nullopt,
@@ -2126,7 +2124,7 @@ namespace raytracer
 
     SceneShader::LightPointDensity SceneShader::lightPointDensity(
         const LightPointSampler& sampler, const Float4& toPoint
-    )
+    ) noexcept
     {
         const auto noLight = LightPointDensity{false, Zero<Float>(), spectral::Spectrum::zero()};
         if (!sampler.light)
@@ -2182,7 +2180,7 @@ namespace raytracer
 
     SceneShader::LightPointDensity SceneShader::shapePointDensity(
         const LightPointSampler& sampler, const Float4& toPoint
-    )
+    ) noexcept
     {
         const auto& light = *sampler.light;
         // on the shape where it glows towards the ray (an emitter moved away from its light isn't)
@@ -2218,7 +2216,7 @@ namespace raytracer
 
     SceneShader::LightPointDensity SceneShader::spotPointDensity(
         const LightPointSampler& sampler, const Float4& toPoint
-    )
+    ) noexcept
     {
         const auto& light = *sampler.light;
         const auto& spot = *light.spot;
@@ -2262,7 +2260,7 @@ namespace raytracer
     spectral::SpectralVector SceneShader::openingShare(
         const SpotLightGeometry& spot, const SpotLightGeometry::OpeningView& view,
         const spectral::SpectralVector& hullReflectance, const SpectralContext& spectralContext
-    )
+    ) noexcept
     {
         auto share = goboShare(spot.hasColoredGobo(), view.goboColor, spectralContext)
             * spectral::SpectralVector(view.factor);
@@ -2273,12 +2271,12 @@ namespace raytracer
         return share;
     }
 
-    Float4 SceneShader::lambertDiffuseIntensity(const Float4& lightDirection, const Float4& normal)
+    Float4 SceneShader::lambertDiffuseIntensity(const Float4& lightDirection, const Float4& normal) noexcept
     {
         return dotv(normal, lightDirection);
     }
 
-    Float4 SceneShader::inverseSquareIntensity(const Float4& lightDistance, const Float4& diffuseIntensity)
+    Float4 SceneShader::inverseSquareIntensity(const Float4& lightDistance, const Float4& diffuseIntensity) noexcept
     {
         return diffuseIntensity / (lightDistance * lightDistance);
     }

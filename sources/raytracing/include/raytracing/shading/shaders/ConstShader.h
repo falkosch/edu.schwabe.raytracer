@@ -10,18 +10,18 @@ namespace raytracer
         OutputType constant;
 
     public:
-        explicit ConstShader(const OutputType& constantIn) : constant(constantIn)
+        explicit ConstShader(const OutputType& constantIn) noexcept : constant(constantIn)
         {
         }
 
         ~ConstShader() override = default;
 
-        OutputType sample(const ContainmentType&, const IntersectionType&) const override
+        [[nodiscard]] OutputType sample(const ContainmentType&, const IntersectionType&) const noexcept override
         {
             return constant;
         }
 
-        const OutputType& getConstant() const
+        [[nodiscard]] const OutputType& getConstant() const noexcept
         {
             return constant;
         }

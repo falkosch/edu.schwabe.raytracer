@@ -16,6 +16,6 @@ namespace raytracer {
 
     const ObjectGeometry *object;
 
-    SceneIntersection();
+    SceneIntersection() noexcept;
   };
 }

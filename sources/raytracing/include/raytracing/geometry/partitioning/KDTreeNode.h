@@ -14,17 +14,17 @@ namespace raytracer {
 
     std::unique_ptr<KDTreeNodeChildren> children;
 
-    KDTreeNode();
+    KDTreeNode() noexcept;
 
     ~KDTreeNode();
 
-    void clear();
+    void clear() noexcept;
 
-    bool isNonEmptyLeaf() const;
+    [[nodiscard]] bool isNonEmptyLeaf() const noexcept;
 
-    ASizeT depth() const;
+    [[nodiscard]] ASizeT depth() const noexcept;
 
-    ASizeT nodeCount() const;
+    [[nodiscard]] ASizeT nodeCount() const noexcept;
 
     // Adds two new children to this node and makes this node an empty node by deleting the geometryNodes.
     void grow(

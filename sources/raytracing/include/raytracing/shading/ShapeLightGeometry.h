@@ -24,23 +24,23 @@ namespace raytracer
         bool twoSided;
 
         // A disc of radius 0.1 facing down, glowing from its front
-        ShapeLightGeometry();
+        ShapeLightGeometry() noexcept;
 
         // The area that glows: the disc's (both of its sides for a two-sided one), the tube's side and caps
-        Float emittingArea() const noexcept;
+        [[nodiscard]] Float emittingArea() const noexcept;
 
         // Half the shape's longest extent, along it: the tube's half length along its axis or a radius across it
-        Float4 longestHalfExtent() const noexcept;
+        [[nodiscard]] Float4 longestHalfExtent() const noexcept;
 
         // The radius of a sphere around the light's position that holds the shape
-        Float boundingRadius() const noexcept;
+        [[nodiscard]] Float boundingRadius() const noexcept;
 
         // The distances along 8 rays from a point outside the tube (relative to its center) in unit directions to
         // where they enter it, infinite where they miss it
-        Float8 tubeEntries(const Float4& fromCenter, const Float3x8& directions) const noexcept;
+        [[nodiscard]] Float8 tubeEntries(const Float4& fromCenter, const Float3x8& directions) const noexcept;
 
         // Whether a point (relative to the light's position) lies on the shape's glowing surface, within the tolerance,
         // and glows towards a ray in the direction there (a one-sided disc from its front only)
-        bool glowsAt(const Float4& fromCenter, const Float4& direction, Float tolerance) const noexcept;
+        [[nodiscard]] bool glowsAt(const Float4& fromCenter, const Float4& direction, Float tolerance) const noexcept;
     };
 }

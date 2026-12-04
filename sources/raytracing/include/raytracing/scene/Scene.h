@@ -17,18 +17,18 @@ namespace raytracer
     public:
         typedef std::vector<std::unique_ptr<SceneObject>> SceneList;
 
-        Scene();
+        Scene() noexcept;
 
         Scene(
             std::unique_ptr<const KDTreeTraverser<SceneIntersection>> treeTraverser,
             std::unique_ptr<const KDTreeBalancer> treeBalancer
-        );
+        ) noexcept;
 
         ~Scene() override;
 
-        const SceneList& getSceneObjects() const;
+        [[nodiscard]] const SceneList& getSceneObjects() const noexcept;
 
-        SceneList& getSceneObjects();
+        [[nodiscard]] SceneList& getSceneObjects() noexcept;
 
         void buildSceneGraph() override;
 

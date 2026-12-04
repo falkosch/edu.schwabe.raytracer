@@ -248,18 +248,14 @@ namespace raytracer::test {
 
     TEST_METHOD(textureCoordinatesWrapTheSideAndMapTheCaps) {
       const CappedCone cone(One<Float>(), One<Float>());
-      FacetIntersection side{};
       // the side at +x: a quarter turn from -z towards +x, halfway up
-      cone.findNearestIntersection(
-          rayCast(Float4(static_cast<Float>(3), Zero<Float>(), Zero<Float>(), One<Float>()), -OneX<Float4>()), nullptr,
-          side
+      const auto side = nearestHit(
+          cone, rayCast(Float4(static_cast<Float>(3), Zero<Float>(), Zero<Float>(), One<Float>()), -OneX<Float4>())
       );
       Assert::AreEqual(static_cast<Float>(0.75), x(side.texCoords), static_cast<Float>(1e-5), L"u", LINE_INFO());
       Assert::AreEqual(Half<Float>(), y(side.texCoords), static_cast<Float>(1e-6), L"v", LINE_INFO());
-      FacetIntersection top{};
-      cone.findNearestIntersection(
-          rayCast(Float4(Half<Float>(), static_cast<Float>(3), -Half<Float>(), One<Float>()), -OneY<Float4>()), nullptr,
-          top
+      const auto top = nearestHit(
+          cone, rayCast(Float4(Half<Float>(), static_cast<Float>(3), -Half<Float>(), One<Float>()), -OneY<Float4>())
       );
       Assert::AreEqual(static_cast<Float>(0.75), x(top.texCoords), static_cast<Float>(1e-6), L"cap u", LINE_INFO());
       Assert::AreEqual(static_cast<Float>(0.75), y(top.texCoords), static_cast<Float>(1e-6), L"cap v", LINE_INFO());

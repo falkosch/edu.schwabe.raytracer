@@ -22,9 +22,9 @@ namespace raytracer
         Float maxRadius;
         ASizeT context;
 
-        IrradianceRecord();
+        IrradianceRecord() noexcept;
 
         // The radius the record is valid by: R, at most maxRadius
-        Float validRadius() const noexcept;
+        [[nodiscard]] Float validRadius() const noexcept;
     };
 }

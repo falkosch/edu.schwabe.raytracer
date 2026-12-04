@@ -14,26 +14,26 @@ static const auto Log = logging::scope("Scene");
 
 namespace raytracer
 {
-    Scene::Scene() : SceneShader(), sceneObjects(), treeBalancer()
+    Scene::Scene() noexcept : SceneShader(), sceneObjects(), treeBalancer()
     {
     }
 
     Scene::Scene(
         std::unique_ptr<const KDTreeTraverser<SceneIntersection>> treeTraverserIn,
         std::unique_ptr<const KDTreeBalancer> treeBalancerIn
-    )
+    ) noexcept
         : SceneShader(std::move(treeTraverserIn)), sceneObjects(), treeBalancer(std::move(treeBalancerIn))
     {
     }
 
     Scene::~Scene() = default;
 
-    Scene::SceneList& Scene::getSceneObjects()
+    Scene::SceneList& Scene::getSceneObjects() noexcept
     {
         return sceneObjects;
     }
 
-    const Scene::SceneList& Scene::getSceneObjects() const
+    const Scene::SceneList& Scene::getSceneObjects() const noexcept
     {
         return sceneObjects;
     }

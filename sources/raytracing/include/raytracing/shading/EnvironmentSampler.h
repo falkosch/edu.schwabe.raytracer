@@ -30,17 +30,17 @@ namespace raytracer
         );
 
         // The cells along the azimuth
-        ASizeT columnCount() const noexcept;
+        [[nodiscard]] ASizeT columnCount() const noexcept;
 
         // Whether the environment is black (nothing to sample)
-        bool black() const noexcept;
+        [[nodiscard]] bool black() const noexcept;
 
         // The directions of 8 samples for xi in [0, 1)^2, one per lane, and their densities per solid angle
         Float3x8 sample(const Float8& xiX, const Float8& xiY, Float8& densities) const noexcept;
 
         // The densities per solid angle of 8 unit directions, and of one
-        Float8 density(const Float3x8& directions) const noexcept;
-        Float density(const Float4& direction) const noexcept;
+        [[nodiscard]] Float8 density(const Float3x8& directions) const noexcept;
+        [[nodiscard]] Float density(const Float4& direction) const noexcept;
 
     private:
         ASizeT columns;

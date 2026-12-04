@@ -15,12 +15,12 @@ namespace raytracer
     {
     public:
         // Finds out whether the image has colours
-        explicit SpotGobo(std::unique_ptr<const HDRImage> image);
+        explicit SpotGobo(std::unique_ptr<const HDRImage> image) noexcept;
 
-        const HDRImage& getImage() const noexcept;
+        [[nodiscard]] const HDRImage& getImage() const noexcept;
 
         // Whether any texel's channels differ
-        bool isColored() const noexcept;
+        [[nodiscard]] bool isColored() const noexcept;
 
     private:
         std::unique_ptr<const HDRImage> image;

@@ -5,7 +5,7 @@
 
 namespace raytracer
 {
-    PhotometricLightGeometry::PhotometricLightGeometry()
+    PhotometricLightGeometry::PhotometricLightGeometry() noexcept
         : profile(), axis(-OneY<Float4>()), tangentU(OneX<Float4>()), tangentV(OneZ<Float4>()),
           tiltFactor(One<Float>())
     {

@@ -28,27 +28,27 @@ namespace raytracer
 
     Bitmap::~Bitmap() = default;
 
-    Bitmap::VectorType::ValueType& Bitmap::operator[](const ASizeT index)
+    Bitmap::VectorType::ValueType& Bitmap::operator[](const ASizeT index) noexcept
     {
         return data[index];
     }
 
-    const Bitmap::VectorType::ValueType& Bitmap::operator[](const ASizeT index) const
+    const Bitmap::VectorType::ValueType& Bitmap::operator[](const ASizeT index) const noexcept
     {
         return data[index];
     }
 
-    Size2 Bitmap::getResolution() const
+    Size2 Bitmap::getResolution() const noexcept
     {
         return resolution;
     }
 
-    ASizeT Bitmap::getStride() const
+    ASizeT Bitmap::getStride() const noexcept
     {
         return stride;
     }
 
-    BITMAPINFO Bitmap::getBITMAPINFO() const
+    BITMAPINFO Bitmap::getBITMAPINFO() const noexcept
     {
         const BITMAPINFO sysBitmapInfo{
             {
@@ -73,7 +73,7 @@ namespace raytracer
         return sysBitmapInfo;
     }
 
-    BITMAP Bitmap::getBITMAP() const
+    BITMAP Bitmap::getBITMAP() const noexcept
     {
         const auto [bmiHeader, bmiColors] = this->getBITMAPINFO();
         const BITMAP sysBitmap{

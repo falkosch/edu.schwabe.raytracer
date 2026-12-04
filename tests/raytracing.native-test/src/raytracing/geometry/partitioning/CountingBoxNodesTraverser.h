@@ -11,7 +11,7 @@ namespace raytracer::test {
     Float findNearestIntersection(
         GeometryNodeSpan geometryNodes, const RayCast &rayCast, const FacetIntersection *const origin,
         FacetIntersection &intersectionOut
-    ) const override {
+    ) const noexcept override {
       ++leafCalls;
       return BoxNodesTraverser::findNearestIntersection(geometryNodes, rayCast, origin, intersectionOut);
     }
@@ -19,7 +19,7 @@ namespace raytracer::test {
     Float findAnyIntersection(
         GeometryNodeSpan geometryNodes, const RayCast &rayCast, const FacetIntersection *const origin,
         FacetIntersection &intersectionOut
-    ) const override {
+    ) const noexcept override {
       ++leafCalls;
       return BoxNodesTraverser::findAnyIntersection(geometryNodes, rayCast, origin, intersectionOut);
     }

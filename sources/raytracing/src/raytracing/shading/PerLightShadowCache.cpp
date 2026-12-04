@@ -3,14 +3,14 @@
 
 namespace raytracer
 {
-    PerLightShadowCache::PerLightShadowCache() : lastShadowedByFacet(), lastShadowedByObject()
+    PerLightShadowCache::PerLightShadowCache() noexcept : lastShadowedByFacet(), lastShadowedByObject()
     {
     }
 
     PerLightShadowCache::PerLightShadowCache(
         const Intersectable<RayCast, FacetIntersection>& lastShadowedByFacetIn,
         const ObjectGeometry& lastShadowedByObjectIn
-    )
+    ) noexcept
         : lastShadowedByFacet(&lastShadowedByFacetIn), lastShadowedByObject(&lastShadowedByObjectIn)
     {
     }

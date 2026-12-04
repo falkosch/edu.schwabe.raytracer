@@ -13,7 +13,7 @@ namespace raytracer
     // (Wald, Boulos and Shirley 2007, "Ray Tracing Deformable Scenes Using Dynamic Bounding Volume Hierarchies").
     class ObjectSAHKDTreeBalancer : public KDTreeBalancer
     {
-        bool split(
+        [[nodiscard]] bool split(
             const KDTreeBuildParameters& parameters, Subtree subtree, Subtree& childA, Subtree& childB
         ) const override;
 

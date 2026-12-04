@@ -28,21 +28,21 @@ namespace raytracer
 
         // The point of the cap for xi in [0, 1)^2 (x, y), relative to the point: equal areas of xi get equal areas of the
         // disk. xi = 0 gives the cap's center (centerPoint, apart by rounding).
-        Float4 samplePoint(const Float4& xi) const noexcept;
+        [[nodiscard]] Float4 samplePoint(const Float4& xi) const noexcept;
 
         // The points of the cap for the xi of 8 samples, one per lane: samplePoint's steps lane-wise, apart from it by
         // rounding
-        Float3x8 samplePoints(const Float8& xiX, const Float8& xiY) const noexcept;
+        [[nodiscard]] Float3x8 samplePoints(const Float8& xiX, const Float8& xiY) const noexcept;
 
         // The cap's center relative to the point: the light's point closest to the point
-        Float4 centerPoint() const noexcept;
+        [[nodiscard]] Float4 centerPoint() const noexcept;
 
         // The density per solid angle of the directions to the points samplePoint gives, at a point of the cap relative
         // to the point. 0 for a point off the cap; it grows towards the cap's rim, where the sphere is seen edge-on, and
         // stays finite there.
-        Float solidAnglePdf(const Float4& toPoint) const noexcept;
+        [[nodiscard]] Float solidAnglePdf(const Float4& toPoint) const noexcept;
 
         // The densities at 8 points at once, one per lane
-        Float8 solidAnglePdf(const Float3x8& toPoints) const noexcept;
+        [[nodiscard]] Float8 solidAnglePdf(const Float3x8& toPoints) const noexcept;
     };
 }

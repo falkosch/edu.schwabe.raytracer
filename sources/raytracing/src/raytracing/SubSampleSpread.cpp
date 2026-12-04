@@ -3,7 +3,7 @@
 
 namespace raytracer
 {
-    SubSampleSpread::SubSampleSpread() : count(), sum(), sumOfSquares()
+    SubSampleSpread::SubSampleSpread() noexcept : count(), sum(), sumOfSquares()
     {
     }
 

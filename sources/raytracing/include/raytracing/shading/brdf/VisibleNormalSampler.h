@@ -24,10 +24,10 @@ namespace raytracer::brdf
         VisibleNormalSampler(const Float4& N, const Float4& V, Float alpha) noexcept;
 
         // The microfacet normal for two uniform numbers xi (in xy)
-        Float4 sample(const Float4& xi) const noexcept;
+        [[nodiscard]] Float4 sample(const Float4& xi) const noexcept;
 
         // The microfacet normals for the uniform numbers of 8 samples, one per lane: sample's steps lane-wise, apart
         // from it by rounding
-        Float3x8 sample(const Float8& xiX, const Float8& xiY) const noexcept;
+        [[nodiscard]] Float3x8 sample(const Float8& xiX, const Float8& xiY) const noexcept;
     };
 }

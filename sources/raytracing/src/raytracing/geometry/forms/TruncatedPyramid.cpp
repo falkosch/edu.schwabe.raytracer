@@ -8,11 +8,11 @@
 
 namespace raytracer
 {
-    TruncatedPyramid::TruncatedPyramid() : TruncatedPyramid(One<Float2>(), One<Float2>())
+    TruncatedPyramid::TruncatedPyramid() noexcept : TruncatedPyramid(One<Float2>(), One<Float2>())
     {
     }
 
-    TruncatedPyramid::TruncatedPyramid(const Float2& bottomHalfSizeIn, const Float2& topHalfSizeIn)
+    TruncatedPyramid::TruncatedPyramid(const Float2& bottomHalfSizeIn, const Float2& topHalfSizeIn) noexcept
         : bottomHalfSize(bottomHalfSizeIn), topHalfSize(topHalfSizeIn), planes(), laneNormals(), laneDistances()
     {
         assert(x(bottomHalfSize) >= Zero<Float>() && y(bottomHalfSize) >= Zero<Float>());
@@ -55,7 +55,7 @@ namespace raytracer
 
     TruncatedPyramid::~TruncatedPyramid() = default;
 
-    AxisAlignedBoundingBox TruncatedPyramid::getBounding() const
+    AxisAlignedBoundingBox TruncatedPyramid::getBounding() const noexcept
     {
         const auto halfX = max(x(bottomHalfSize), x(topHalfSize));
         const auto halfZ = max(y(bottomHalfSize), y(topHalfSize));
@@ -64,7 +64,7 @@ namespace raytracer
         );
     }
 
-    ASizeT TruncatedPyramid::getFaceCount() const
+    ASizeT TruncatedPyramid::getFaceCount() const noexcept
     {
         return PlaneCount;
     }
@@ -97,10 +97,10 @@ namespace raytracer
         return {crossing.distance, crossing.side == ConvexCrossing::Entry ? argmax(entries) : argmin(exits)};
     }
 
-    Float computeFacetIntersection(
+    [[nodiscard]] Float computeFacetIntersection(
         const TruncatedPyramid::Hit& hit, const RayCast& rayCast, const TruncatedPyramid& pyramid,
         FacetIntersection& intersectionOut
-    )
+    ) noexcept
     {
         if (outOfReach(rayCast, hit.distance))
         {
@@ -122,7 +122,7 @@ namespace raytracer
 
     Float TruncatedPyramid::findNearestIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return computeFacetIntersection(
             convexPolyhedronIntersection(rayCast, laneNormals, laneDistances, reinterpret_cast<ASizeT>(this)), rayCast,
@@ -132,7 +132,7 @@ namespace raytracer
 
     Float TruncatedPyramid::findAnyIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return findNearestIntersection(rayCast, nullptr, intersectionOut);
     }

@@ -72,29 +72,29 @@ namespace raytracer
 
     ~Bitmap();
 
-    VectorType::ValueType& operator[](ASizeT index);
+    [[nodiscard]] VectorType::ValueType& operator[](ASizeT index) noexcept;
 
-    const VectorType::ValueType& operator[](ASizeT index) const;
+    [[nodiscard]] const VectorType::ValueType& operator[](ASizeT index) const noexcept;
 
-    Size2 getResolution() const;
+    [[nodiscard]] Size2 getResolution() const noexcept;
 
-    ASizeT getStride() const;
+    [[nodiscard]] ASizeT getStride() const noexcept;
 
-    BITMAPINFO getBITMAPINFO() const;
+    [[nodiscard]] BITMAPINFO getBITMAPINFO() const noexcept;
 
-    BITMAP getBITMAP() const;
+    [[nodiscard]] BITMAP getBITMAP() const noexcept;
 
-    bool saveAsBMP(const std::string& filename) const;
+    [[nodiscard]] bool saveAsBMP(const std::string& filename) const;
 
-    bool saveAsPNG(const std::string& filename) const;
+    [[nodiscard]] bool saveAsPNG(const std::string& filename) const;
 
     // Loads an uncompressed 24-bit BMP file as saveAsBMP writes it (bottom-up or top-down rows); nullptr on failure
-    static std::unique_ptr<Bitmap> loadBMP(const std::string& filename);
+    [[nodiscard]] static std::unique_ptr<Bitmap> loadBMP(const std::string& filename);
 
     // Loads a PNG file of any pixel format, the alpha channel dropped; nullptr on failure
-    static std::unique_ptr<Bitmap> loadPNG(const std::string& filename);
+    [[nodiscard]] static std::unique_ptr<Bitmap> loadPNG(const std::string& filename);
 
     // Loads a binary PPM file (P6); nullptr on failure
-    static std::unique_ptr<Bitmap> loadPPM(const std::string& filename);
+    [[nodiscard]] static std::unique_ptr<Bitmap> loadPPM(const std::string& filename);
   };
 }

@@ -14,14 +14,14 @@ namespace raytracer
         constexpr auto MinAxisCosine = static_cast<Float>(1e-12);
     }
 
-    PointLightLanes::Block::Block()
+    PointLightLanes::Block::Block() noexcept
         : positions(), emittanceSums(Zero<Float8>()), plain(), axes(), tangentsU(), tangentsV(), lengths(Zero<Float8>()),
           shutterHalfU(Zero<Float8>()), shutterHalfV(Zero<Float8>()), honeycombSlopes(Zero<Float8>()),
           spotFlags(Zero<Float8>()), discFlags(Zero<Float8>()), spots()
     {
     }
 
-    PointLightLanes::PointLightLanes() : blocks()
+    PointLightLanes::PointLightLanes() noexcept : blocks()
     {
     }
 

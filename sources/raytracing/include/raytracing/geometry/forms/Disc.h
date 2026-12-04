@@ -15,23 +15,23 @@ namespace raytracer
     // along -z seen from above, both in [0, 1].
     struct Disc : Form
     {
-        Disc();
+        Disc() noexcept;
 
         ~Disc() override;
 
-        AxisAlignedBoundingBox getBounding() const override;
+        AxisAlignedBoundingBox getBounding() const noexcept override;
 
-        ASizeT getFaceCount() const override;
+        [[nodiscard]] ASizeT getFaceCount() const noexcept override;
 
-        Float findNearestIntersection(
+        [[nodiscard]] Float findNearestIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float findAnyIntersection(
+        [[nodiscard]] Float findAnyIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float getIndividualIntersectionCosts() const override
+        [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override
         {
             return static_cast<Float>(6.9);
         }
@@ -40,5 +40,5 @@ namespace raytracer
     // The distance along the ray (its direction of any length) to the unit disc in the plane y = 0: the ray's
     // maxDistance where it misses it (parallel, behind it, outside the radius, out of reach) and for a ray that starts
     // on the disc itself (originId), which can't meet it again
-    Float discIntersection(const RayCast& rayCast, Size2::ValueType originId) noexcept;
+    [[nodiscard]] Float discIntersection(const RayCast& rayCast, Size2::ValueType originId) noexcept;
 }

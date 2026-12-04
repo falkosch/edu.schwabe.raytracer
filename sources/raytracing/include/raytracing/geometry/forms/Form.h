@@ -11,14 +11,14 @@ namespace raytracer {
   public:
     ~Form() override;
 
-    virtual bool isInfinite() const;
+    [[nodiscard]] virtual bool isInfinite() const noexcept;
 
-    virtual AxisAlignedBoundingBox getBounding() const;
+    virtual AxisAlignedBoundingBox getBounding() const noexcept;
 
-    virtual ASizeT getFaceCount() const;
+    [[nodiscard]] virtual ASizeT getFaceCount() const noexcept;
 
-    AxisAlignedBoundingBox includeInBounding(const AxisAlignedBoundingBox &aabb) const override;
+    AxisAlignedBoundingBox includeInBounding(const AxisAlignedBoundingBox &aabb) const noexcept override;
 
-    bool overlaps(const AxisAlignedBoundingBox &aabb) const override;
+    [[nodiscard]] bool overlaps(const AxisAlignedBoundingBox &aabb) const noexcept override;
   };
 }

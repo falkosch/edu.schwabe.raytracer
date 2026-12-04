@@ -22,11 +22,11 @@ namespace raytracer
     Int iPermutationsCount, iPermutationsCountS1;
     Float fPermutationsCount;
 
-    void setup(const Float& v, Int4& b, Float4& r) const;
+    void setup(const Float& v, Int4& b, Float4& r) const noexcept;
 
-    static Float4 randomGradient(const Int4& scale, const Int4& offset, const Float4& normalization);
+    static Float4 randomGradient(const Int4& scale, const Int4& offset, const Float4& normalization) noexcept;
 
-    static Float4 splineCurve(const Float4& t);
+    static Float4 splineCurve(const Float4& t) noexcept;
 
   public:
     PerlinNoiseGenerator(UInt_64 seed);
@@ -41,11 +41,11 @@ namespace raytracer
       }
     }
 
-    Float noise(Float v) const override;
-    Float noise(const Float4& v) const override;
-    Float noise2(const Float4& v) const override;
-    Float noise3(const Float4& v) const override;
-    Float noise4(const Float4& v) const override;
-    Float deviation() const override;
+    [[nodiscard]] Float noise(Float v) const noexcept override;
+    [[nodiscard]] Float noise(const Float4& v) const noexcept override;
+    [[nodiscard]] Float noise2(const Float4& v) const noexcept override;
+    [[nodiscard]] Float noise3(const Float4& v) const noexcept override;
+    [[nodiscard]] Float noise4(const Float4& v) const noexcept override;
+    [[nodiscard]] Float deviation() const noexcept override;
   };
 }

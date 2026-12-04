@@ -26,41 +26,41 @@ namespace raytracer
     // View frustum far-plane top left anchor point and near-plane extents (see the conventions above)
     Float4 vfFarTopLeft, vfFarRightDirection, vfFarBottomDirection;
 
-    void updateView();
+    void updateView() noexcept;
 
   public:
-    Camera();
+    Camera() noexcept;
 
     virtual ~Camera();
 
-    void setProjection(const Float& fov, const Float2& screenSize, const Float2& projectionPlanes);
+    void setProjection(const Float& fov, const Float2& screenSize, const Float2& projectionPlanes) noexcept;
 
-    void resetView();
+    void resetView() noexcept;
 
-    const MFloat4x4& getViewMatrix() const;
+    [[nodiscard]] const MFloat4x4& getViewMatrix() const noexcept;
 
-    void setViewMatrix(const MFloat4x4& matrix);
+    void setViewMatrix(const MFloat4x4& matrix) noexcept;
 
     // Turns the camera about its position: x is the yaw, y the pitch and z the roll, in degrees
-    void rotate(const Float3& yawPitchRoll);
+    void rotate(const Float3& yawPitchRoll) noexcept;
 
     // Moves the scene by viewTranslation in view space, so the camera moves by -viewTranslation
-    void translate(const Float3& viewTranslation);
+    void translate(const Float3& viewTranslation) noexcept;
 
-    void scale(const Float3& scale);
+    void scale(const Float3& scale) noexcept;
 
-    const Float4 getWorldPosition() const;
+    [[nodiscard]] const Float4 getWorldPosition() const noexcept;
 
-    const Float4 getVFNearTopLeft() const;
+    [[nodiscard]] const Float4 getVFNearTopLeft() const noexcept;
 
-    const Float4 getVFNearRightDirection() const;
+    [[nodiscard]] const Float4 getVFNearRightDirection() const noexcept;
 
-    const Float4 getVFNearBottomDirection() const;
+    [[nodiscard]] const Float4 getVFNearBottomDirection() const noexcept;
 
-    const Float4 getVFFarTopLeft() const;
+    [[nodiscard]] const Float4 getVFFarTopLeft() const noexcept;
 
-    const Float4 getVFFarRightDirection() const;
+    [[nodiscard]] const Float4 getVFFarRightDirection() const noexcept;
 
-    const Float4 getVFFarBottomDirection() const;
+    [[nodiscard]] const Float4 getVFFarBottomDirection() const noexcept;
   };
 }

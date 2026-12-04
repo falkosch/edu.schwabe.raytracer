@@ -25,8 +25,8 @@ namespace raytracer
         UInt_64 intersectionTicks;
         UInt_64 shadingTicks;
 
-        StatisticsCookie();
+        StatisticsCookie() noexcept;
 
-        void merge(const StatisticsCookie& other);
+        void merge(const StatisticsCookie& other) noexcept;
     };
 }

@@ -5,7 +5,7 @@ namespace raytracer
 {
     namespace
     {
-        Size2 calculateSuperSamplingLengths(const Size2::ValueType superSamplingFactor)
+        Size2 calculateSuperSamplingLengths(const Size2::ValueType superSamplingFactor) noexcept
         {
             const auto superSamplingLength = superSamplingFactor + One<Size2::ValueType>();
             return Size2(superSamplingLength, superSamplingLength * superSamplingLength);
@@ -49,14 +49,14 @@ namespace raytracer
             multiplyAdd(Half<Float4>(), ssFarRightDir + ssFarBottomDir, configuration.camera->getVFFarTopLeft());
     }
 
-    Float4 PixelRays::pixelNearTopLeft(const Float4& pixelCoordinates) const
+    Float4 PixelRays::pixelNearTopLeft(const Float4& pixelCoordinates) const noexcept
     {
         return multiplyAdd(
             nearBottomDir, yyyy(pixelCoordinates), multiplyAdd(nearRightDir, xxxx(pixelCoordinates), nearTopLeft)
         );
     }
 
-    Float4 PixelRays::pixelFarTopLeft(const Float4& pixelCoordinates) const
+    Float4 PixelRays::pixelFarTopLeft(const Float4& pixelCoordinates) const noexcept
     {
         return multiplyAdd(
             farBottomDir, yyyy(pixelCoordinates), multiplyAdd(farRightDir, xxxx(pixelCoordinates), farTopLeft)
@@ -65,7 +65,7 @@ namespace raytracer
 
     Ray PixelRays::setupRayOfSampleInPixel(
         const Size2::ValueType sample, const Float4& pixelNearTopLeft, const Float4& pixelFarTopLeft
-    ) const
+    ) const noexcept
     {
         const auto& sampleCoords = sampleCoordinates[sample];
         const auto origin = multiplyAdd(
@@ -82,27 +82,27 @@ namespace raytracer
         );
     }
 
-    void PixelRays::samplePixel(Float4* const pixel, const Float4& sample) const
+    void PixelRays::samplePixel(Float4* const pixel, const Float4& sample) const noexcept
     {
         store(multiplyAdd(sample, ssAvg, Float4(pixel)), pixel);
     }
 
-    Float4 PixelRays::superSampledPixelDepth(const Float4& sampledDepth) const
+    Float4 PixelRays::superSampledPixelDepth(const Float4& sampledDepth) const noexcept
     {
         return log3(xy_zw(sampledDepth, sampledDepth * ssAvg));
     }
 
-    Size2::ValueType PixelRays::pixelSubSamplesCount() const
+    Size2::ValueType PixelRays::pixelSubSamplesCount() const noexcept
     {
         return y(ssLength);
     }
 
-    Size2::ValueType PixelRays::imageIndexOfPixel(const Size2& coordsOfPixel, const Size2& resolution)
+    Size2::ValueType PixelRays::imageIndexOfPixel(const Size2& coordsOfPixel, const Size2& resolution) noexcept
     {
         return x(coordsOfPixel) + y(coordsOfPixel) * x(resolution);
     }
 
-    Float4 PixelRays::samplePixelDepth(const Float4& sampledPixelDepth, const Float4& depth)
+    Float4 PixelRays::samplePixelDepth(const Float4& sampledPixelDepth, const Float4& depth) noexcept
     {
         return xz_xz(xx_yy(min(depth, sampledPixelDepth), max(depth, sampledPixelDepth)), depth);
     }

@@ -35,18 +35,18 @@ namespace raytracer
         static constexpr ASizeT OutlineCorners = 32;
 
         // The form's, or none if it isn't one of these
-        static std::optional<ConvexEmitter> of(const Form& form);
+        [[nodiscard]] static std::optional<ConvexEmitter> of(const Form& form) noexcept;
 
         // Half its size along x, y and z (w 0)
-        Float4 halfExtents() const noexcept;
+        [[nodiscard]] Float4 halfExtents() const noexcept;
 
         // The point that lies farthest out in each of 8 directions of any length, on the outline's scaled circles and
         // balls
-        Float3x8 supportPoints(const Float3x8& directions) const noexcept;
+        [[nodiscard]] Float3x8 supportPoints(const Float3x8& directions) const noexcept;
 
         // From a point to the center of the ball that comes nearest to it (for the quartic sphere against its normal,
         // where the line from the point to its center meets it): the normal of a plane that separates the point from
         // the solid. w is positive for a point outside, how far the ball stays away.
-        Float4 toNearestCenter(const Float4& point) const noexcept;
+        [[nodiscard]] Float4 toNearestCenter(const Float4& point) const noexcept;
     };
 }

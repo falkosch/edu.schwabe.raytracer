@@ -18,25 +18,25 @@ namespace raytracer
             Float hollowness;
             Float product;
 
-            explicit Sheets(const Goursat& goursat)
+            explicit Sheets(const Goursat& goursat) noexcept
                 : hollowness(goursat.hollowness),
                   product(static_cast<Float>(3) * sqr(goursat.hollowness) - goursat.squaredRadius)
             {
             }
 
             // the greatest sum of fourth powers with a crossing
-            Float edge() const
+            [[nodiscard]] Float edge() const noexcept
             {
                 return product > Zero<Float>() ? sqr(hollowness) / product : Infinity<Float>();
             }
 
             // Whether the surface has an inner side that shows: from the holes' edges on inwards
-            bool open() const
+            [[nodiscard]] bool open() const noexcept
             {
                 return edge() < One<Float>();
             }
 
-            Float4 pointAt(const Float4& direction, const bool inner) const
+            [[nodiscard]] Float4 pointAt(const Float4& direction, const bool inner) const noexcept
             {
                 const auto squares = direction * direction;
                 const auto fourthPowers = dot3(squares, squares);

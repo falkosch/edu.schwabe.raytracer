@@ -51,28 +51,30 @@ namespace raytracer
 
         // The form as a light's shape, or none for one that can't be: a plane, a mesh of too many facets
         // (FacetEmitter::MaxFacets)
-        static std::optional<FormLightGeometry> of(std::shared_ptr<const Form> form, const MFloat4x4& model);
+        [[nodiscard]] static std::optional<FormLightGeometry>
+        of(std::shared_ptr<const Form> form, const MFloat4x4& model);
 
         // Its emitter if it lights as its outline, else null
-        const ConvexEmitter* convex() const noexcept;
+        [[nodiscard]] const ConvexEmitter* convex() const noexcept;
 
         // The distances along 8 rays from a point outside it (relative to its center) in unit directions to where they
         // meet it, infinite where they miss it
-        Float8 distances(const Float4& fromCenter, const Float3x8& directions) const noexcept;
+        [[nodiscard]] Float8 distances(const Float4& fromCenter, const Float3x8& directions) const noexcept;
 
         // The distances to where they leave it for the first time
-        Float8 exitDistances(const Float4& fromCenter, const Float3x8& directions) const noexcept;
+        [[nodiscard]] Float8 exitDistances(const Float4& fromCenter, const Float3x8& directions) const noexcept;
 
         // The distance along one ray
-        Float distance(const Float4& fromCenter, const Float4& direction) const noexcept;
+        [[nodiscard]] Float distance(const Float4& fromCenter, const Float4& direction) const noexcept;
 
         // Whether the ray from a point (relative to its center) over the distance in the direction ends on its surface,
         // within the tolerance, where it glows towards the point
-        bool glowsAt(const Float4& fromCenter, const Float4& direction, Float distance, Float tolerance) const noexcept;
+        [[nodiscard]] bool
+        glowsAt(const Float4& fromCenter, const Float4& direction, Float distance, Float tolerance) const noexcept;
 
     private:
         // The distances to the nearest side of the surface that the culling orientation leaves (none culled: 0)
-        Float8
+        [[nodiscard]] Float8
         seenDistances(const Float4& fromCenter, const Float3x8& directions, Int cullingOrientation) const noexcept;
     };
 }

@@ -15,11 +15,11 @@ namespace raytracer
     // runs (leaving the tube or not), the farthest one of that facing within a small part of the tube's radius (per the
     // ray's unit of distance) around its start, the way that the rounding of the start moves it at most. The start, 0,
     // where there is none ahead.
-    Float ownTubeCrossing(const Float8& crossings, bool leaving, Float tubeRadius) noexcept;
+    [[nodiscard]] Float ownTubeCrossing(const Float8& crossings, bool leaving, Float tubeRadius) noexcept;
 
     // The nearest crossing beyond the start whose face isn't culled, positive infinity where there is none
-    Float nearestTubeCrossing(const RayCast& rayCast, const Float8& crossings, Float start) noexcept;
+    [[nodiscard]] Float nearestTubeCrossing(const RayCast& rayCast, const Float8& crossings, Float start) noexcept;
 
     // Such a crossing as the distance of a form's test: the ray's maxDistance where there is none within it
-    Float tubeDistance(const RayCast& rayCast, Float crossing) noexcept;
+    [[nodiscard]] Float tubeDistance(const RayCast& rayCast, Float crossing) noexcept;
 }

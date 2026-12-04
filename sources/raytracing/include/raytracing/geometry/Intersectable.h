@@ -10,12 +10,12 @@ namespace raytracer {
     virtual ~Intersectable() {
     }
 
-    virtual Float findNearestIntersection(
+    [[nodiscard]] virtual Float findNearestIntersection(
         const RayType &ray, const IntersectionType *originIntersection, IntersectionType &intersectionOut
-    ) const = 0;
+    ) const noexcept = 0;
 
-    virtual Float findAnyIntersection(
+    [[nodiscard]] virtual Float findAnyIntersection(
         const RayType &ray, const IntersectionType *originIntersection, IntersectionType &intersectionOut
-    ) const = 0;
+    ) const noexcept = 0;
   };
 }

@@ -13,24 +13,24 @@ namespace raytracer
     // of the face whose axis is nearest to the normal.
     struct QuarticSphere : Form
     {
-        QuarticSphere();
+        QuarticSphere() noexcept;
 
         ~QuarticSphere() override;
 
         // The outward unit normal at a point of the surface
         static Float4 normalAt(const Float4& point) noexcept;
 
-        AxisAlignedBoundingBox getBounding() const override;
+        AxisAlignedBoundingBox getBounding() const noexcept override;
 
-        Float findNearestIntersection(
+        [[nodiscard]] Float findNearestIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float findAnyIntersection(
+        [[nodiscard]] Float findAnyIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float getIndividualIntersectionCosts() const override
+        [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override
         {
             return static_cast<Float>(185);
         }
@@ -40,5 +40,5 @@ namespace raytracer
     // front face) unless front faces are culled, else the exit (a back face) unless those are, and not the one where a
     // ray starts on it itself (originId); the ray's maxDistance where it misses. The quartic is convex along the ray:
     // its lowest point tells whether the ray hits, and a few steps from there to either side where.
-    Float quarticSphereIntersection(const RayCast& rayCast, Size2::ValueType originId) noexcept;
+    [[nodiscard]] Float quarticSphereIntersection(const RayCast& rayCast, Size2::ValueType originId) noexcept;
 }

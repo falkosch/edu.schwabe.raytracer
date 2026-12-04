@@ -13,7 +13,7 @@ namespace raytracer
     {
     }
 
-    void RaytracerCache::resetShadowCache()
+    void RaytracerCache::resetShadowCache() noexcept
     {
         std::fill(shadowCache.begin(), shadowCache.end(), PerLightShadowCache());
     }

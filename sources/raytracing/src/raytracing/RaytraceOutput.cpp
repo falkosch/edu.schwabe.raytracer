@@ -3,7 +3,7 @@
 
 namespace raytracer
 {
-  RaytraceOutput::RaytraceOutput()
+  RaytraceOutput::RaytraceOutput() noexcept
     : image(), timingMap(), depthMap(), passIndexMap(), state(), durationSeconds(), statistics()
   {
   }

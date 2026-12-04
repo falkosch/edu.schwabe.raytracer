@@ -83,6 +83,6 @@ namespace raytracer {
     // smooth; rare bright paths (caustics through mirrors and glass, highlights) are left to the hits' own rays.
     bool irradianceCaching;
 
-    RaytraceBaseParameters();
+    RaytraceBaseParameters() noexcept;
   };
 }

@@ -30,11 +30,11 @@ namespace raytracer
     public:
         ~WideKDTreeTraverser() override = default;
 
-        Float findNearestIntersection(
+        [[nodiscard]] Float findNearestIntersection(
             const GeometryNodesTraverser<IntersectionInfoType>& geometryNodesTraverser, const KDTreeRoot& root,
             const RayCast& rayCast, const IntersectionInfoType* const originIntersection,
             IntersectionInfoType& intersectionOut
-        ) const override
+        ) const noexcept override
         {
             if (!enterRoot(rayCast, root))
             {
@@ -119,11 +119,11 @@ namespace raytracer
             }
         }
 
-        Float findAnyIntersection(
+        [[nodiscard]] Float findAnyIntersection(
             const GeometryNodesTraverser<IntersectionInfoType>& geometryNodesTraverser, const KDTreeRoot& root,
             const RayCast& rayCast, const IntersectionInfoType* const originIntersection,
             IntersectionInfoType& intersectionOut
-        ) const override
+        ) const noexcept override
         {
             if (!enterRoot(rayCast, root))
             {
@@ -180,7 +180,7 @@ namespace raytracer
 
     private:
         // true if the ray overlaps the root's box; counts the root as a visited node like NaiveKDTreeTraverser
-        static bool enterRoot(const RayCast& rayCast, const KDTreeRoot& root) noexcept
+        [[nodiscard]] static bool enterRoot(const RayCast& rayCast, const KDTreeRoot& root) noexcept
         {
             if (!overlaps(rayCast, root.rootBounding))
             {

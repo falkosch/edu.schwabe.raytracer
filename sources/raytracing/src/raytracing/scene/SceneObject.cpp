@@ -5,53 +5,54 @@
 
 namespace raytracer
 {
-  SceneObject::SceneObject(std::string idIn) : ObjectShader(), bounding(), ownedForm(), form(), id(std::move(idIn))
+  SceneObject::SceneObject(std::string idIn) noexcept
+      : ObjectShader(), bounding(), ownedForm(), form(), id(std::move(idIn))
   {
     resetModelMatrix();
   }
 
   SceneObject::~SceneObject() = default;
 
-  const std::string& SceneObject::getId() const
+  const std::string& SceneObject::getId() const noexcept
   {
     return id;
   }
 
-  UInt_32 SceneObject::getPassIndex() const
+  UInt_32 SceneObject::getPassIndex() const noexcept
   {
     return passIndex;
   }
 
-  void SceneObject::setPassIndex(const UInt_32 value)
+  void SceneObject::setPassIndex(const UInt_32 value) noexcept
   {
     passIndex = value;
   }
 
-  const Form* SceneObject::getForm() const
+  const Form* SceneObject::getForm() const noexcept
   {
     return form;
   }
 
-  Form* SceneObject::getForm()
+  Form* SceneObject::getForm() noexcept
   {
     return const_cast<Form*>(form);
   }
 
-  void SceneObject::setForm(std::unique_ptr<const Form> value)
+  void SceneObject::setForm(std::unique_ptr<const Form> value) noexcept
   {
     this->ownedForm = std::move(value);
     this->form = this->ownedForm.get();
     updateBounding();
   }
 
-  void SceneObject::setForm(const Form* borrowed)
+  void SceneObject::setForm(const Form* borrowed) noexcept
   {
     this->ownedForm.reset();
     this->form = borrowed;
     updateBounding();
   }
 
-  void SceneObject::updateBounding()
+  void SceneObject::updateBounding() noexcept
   {
     if (form)
     {
@@ -59,19 +60,19 @@ namespace raytracer
     }
   }
 
-  AxisAlignedBoundingBox SceneObject::includeInBounding(const AxisAlignedBoundingBox& aabb) const
+  AxisAlignedBoundingBox SceneObject::includeInBounding(const AxisAlignedBoundingBox& aabb) const noexcept
   {
     return extendBy(aabb, bounding);
   }
 
-  bool SceneObject::overlaps(const AxisAlignedBoundingBox& aabb) const
+  bool SceneObject::overlaps(const AxisAlignedBoundingBox& aabb) const noexcept
   {
     return primitives::overlaps(aabb, bounding);
   }
 
   Float SceneObject::transformIntersection(
     const RayCast& rayCast, const FacetIntersection& facetIntersection, FacetIntersection& intersectionOut
-  ) const
+  ) const noexcept
   {
     // transform intersection point in msVertex to world-space
     const Float4 msVertex = facetIntersection.msVertex;
@@ -100,9 +101,9 @@ namespace raytracer
   namespace
   {
     // The intersection the ray starts at if it lies on the object, otherwise null
-    const FacetIntersection* originOnObject(
+    [[nodiscard]] const FacetIntersection* originOnObject(
       const SceneObject& object, const RayCast& rayCast, const FacetIntersection* const originIntersection
-    )
+    ) noexcept
     {
       return x(rayCast.originIds) == reinterpret_cast<ASizeT>(&object) ? originIntersection : nullptr;
     }
@@ -112,7 +113,7 @@ namespace raytracer
     // depend on its reach. Other objects don't leave out anything, also if they share the form.
     RayCast transformRayCastToObjectSpace(
       const RayCast& rayCast, const FacetIntersection* const ownOrigin, const MFloat4x4& transposeInverseModelMatrix
-    )
+    ) noexcept
     {
       if (ownOrigin)
       {
@@ -130,7 +131,7 @@ namespace raytracer
   // relation, so we won't normalize the object-space direction.
   Float SceneObject::findNearestIntersection(
     const RayCast& r, const FacetIntersection* const originIntersection, FacetIntersection& intersectionOut
-  ) const
+  ) const noexcept
   {
     // check for intersections with the Form
     const auto* const ownOrigin = originOnObject(*this, r, originIntersection);
@@ -147,7 +148,7 @@ namespace raytracer
 
   Float SceneObject::findAnyIntersection(
     const RayCast& r, const FacetIntersection* const originIntersection, FacetIntersection& intersectionOut
-  ) const
+  ) const noexcept
   {
     // check for intersections with the Form
     const auto* const ownOrigin = originOnObject(*this, r, originIntersection);

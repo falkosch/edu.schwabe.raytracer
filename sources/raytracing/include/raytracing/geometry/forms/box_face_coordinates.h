@@ -13,5 +13,5 @@ namespace raytracer
     Float4 boxFaceCoordinates(const Float4& point, const AxisAlignedBoundingBox& bounding, ASizeT face) noexcept;
 
     // The face whose axis is nearest to the normal
-    ASizeT boxFaceOf(const Float4& normal) noexcept;
+    [[nodiscard]] ASizeT boxFaceOf(const Float4& normal) noexcept;
 }

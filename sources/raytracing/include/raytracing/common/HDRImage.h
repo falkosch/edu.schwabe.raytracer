@@ -44,31 +44,34 @@ namespace raytracer
 
         ~HDRImage() override;
 
-        VectorType* getData();
+        [[nodiscard]] VectorType* getData() noexcept;
 
-        const VectorType* getData() const;
+        [[nodiscard]] const VectorType* getData() const noexcept;
 
-        VectorType& operator[](ASizeT index) override;
+        [[nodiscard]] VectorType& operator[](ASizeT index) noexcept override;
 
-        const VectorType& operator[](ASizeT index) const override;
+        [[nodiscard]] const VectorType& operator[](ASizeT index) const noexcept override;
 
-        const Size2 getResolution() const override;
+        [[nodiscard]] const Size2 getResolution() const noexcept override;
 
-        void minMax(VectorType& min, VectorType& max, SelectorFunction minSelector, SelectorFunction maxSelector) const;
+        void minMax(
+            VectorType& min, VectorType& max, SelectorFunction minSelector, SelectorFunction maxSelector
+        ) const noexcept;
 
-        void normalizeEachChannel();
+        void normalizeEachChannel() noexcept;
 
-        void compressChannels();
+        void compressChannels() noexcept;
 
         // Texel i's center lies at (i + 0.5) / resolution, row 0 at the bottom (v = 0)
-        Float4 sampleBilinear(const Float4& texCoords, TextureWrap wrap = TextureWrap::Repeat) const;
+        [[nodiscard]] Float4
+        sampleBilinear(const Float4& texCoords, TextureWrap wrap = TextureWrap::Repeat) const noexcept;
 
         // Saves x, y and z of each pixel (red, green, blue) as a Portable Float Map: PF, little-endian float32, the
         // bottom row first as in the image
-        bool saveAsPFM(const std::string& filename) const;
+        [[nodiscard]] bool saveAsPFM(const std::string& filename) const;
 
         // Loads a Portable Float Map, color (PF) or grayscale (Pf, into all three channels), of either byte order; w
         // is 0. The scale's magnitude is ignored. nullptr on failure
-        static std::unique_ptr<HDRImage> loadPFM(const std::string& filename);
+        [[nodiscard]] static std::unique_ptr<HDRImage> loadPFM(const std::string& filename);
     };
 }

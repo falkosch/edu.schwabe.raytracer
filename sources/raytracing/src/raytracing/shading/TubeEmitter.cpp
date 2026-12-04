@@ -43,7 +43,7 @@ namespace raytracer
             Float8 span;
         };
 
-        Spread spreadBy(
+        [[nodiscard]] Spread spreadBy(
             const TubeEmitter::Part& part, const TubeEmitter::SeenPart& seen, const Float8& nearest
         ) noexcept
         {
@@ -69,7 +69,7 @@ namespace raytracer
         }
 
         // The spread by the center line's distance, the same in all lanes
-        Spread centerSpread(const TubeEmitter::Part& part, const TubeEmitter::SeenPart& seen) noexcept
+        [[nodiscard]] Spread centerSpread(const TubeEmitter::Part& part, const TubeEmitter::SeenPart& seen) noexcept
         {
             const auto line = part.kind == TubeEmitter::PartKind::Line;
             const auto farthest = seen.nearest + Two<Float>() * seen.growth;
@@ -111,7 +111,7 @@ namespace raytracer
 
         // The spread by the distance of the surface, at a share of half the angle the tube is seen under to either
         // side, where the center line is nearest
-        Spread surfaceSpread(
+        [[nodiscard]] Spread surfaceSpread(
             const TubeEmitter::Part& part, const TubeEmitter::SeenPart& seen, const Float tubeRadius,
             const Float8& shares
         ) noexcept
@@ -139,7 +139,7 @@ namespace raytracer
         };
 
         // A circle's sections, by the angles between them and the point's direction
-        Sections arcSections(
+        [[nodiscard]] Sections arcSections(
             const TubeEmitter::Part& part, const TubeEmitter::SeenPart& seen, const Float8& cosines,
             const Float8& sines, const Float8& versines, const Float8& densities
         ) noexcept
@@ -154,7 +154,7 @@ namespace raytracer
         }
 
         // A line's sections, by how far along it they lie from the point's foot
-        Sections lineSections(
+        [[nodiscard]] Sections lineSections(
             const TubeEmitter::Part& part, const TubeEmitter::SeenPart& seen, const Float8& offsets,
             const Float8& densities
         ) noexcept
@@ -180,7 +180,7 @@ namespace raytracer
         }
 
         // The points of the sections at shares of half the angle the tube is seen under there
-        TubeEmitter::Samples sampleSections(
+        [[nodiscard]] TubeEmitter::Samples sampleSections(
             const TubeEmitter::SeenPart& seen, const Sections& sections, const Float tubeRadius, const Float8& shares
         ) noexcept
         {
@@ -222,7 +222,7 @@ namespace raytracer
 
         // A circle's or a line's points: by the center line's distance, of a near one the second half of the sample
         // variable along it by the surface's, each with the density of both
-        TubeEmitter::Samples sampleTube(
+        [[nodiscard]] TubeEmitter::Samples sampleTube(
             const TubeEmitter::Part& part, const TubeEmitter::SeenPart& seen, const Float tubeRadius,
             const Float8& along, const Float8& xiY
         ) noexcept
@@ -265,7 +265,7 @@ namespace raytracer
 
         // An end: directions spread evenly over the cone of the whole ball, those that meet its other half light
         // nothing
-        TubeEmitter::Samples sampleEnd(
+        [[nodiscard]] TubeEmitter::Samples sampleEnd(
             const TubeEmitter::Part& part, const TubeEmitter::SeenPart& seen, const Float tubeRadius, const Float8& xiX,
             const Float8& xiY, const Float edgeWidth
         ) noexcept
@@ -302,13 +302,14 @@ namespace raytracer
             return {toPoints, counted * Float8(Two<Float>() * Pi<Float>() * versine / seen.share)};
         }
 
-        TubeEmitter::Part arc(const Float4& center, const Float4& direction, const Float radius, const Float halfAngle)
+        [[nodiscard]] TubeEmitter::Part
+        arc(const Float4& center, const Float4& direction, const Float radius, const Float halfAngle) noexcept
         {
             return {TubeEmitter::PartKind::Arc, center, direction, radius, halfAngle};
         }
     }
 
-    std::optional<TubeEmitter> TubeEmitter::of(const Form& form)
+    std::optional<TubeEmitter> TubeEmitter::of(const Form& form) noexcept
     {
         TubeEmitter tube{};
         if (const auto* const torus = dynamic_cast<const Torus*>(&form))

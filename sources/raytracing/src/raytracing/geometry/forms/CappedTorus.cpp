@@ -33,11 +33,11 @@ namespace raytracer
         const Float8 Overlap{static_cast<Float>(-1e-5)};
     }
 
-    CappedTorus::CappedTorus() : CappedTorus(static_cast<Float>(0.25), static_cast<Float>(0.75) * Pi<Float>())
+    CappedTorus::CappedTorus() noexcept : CappedTorus(static_cast<Float>(0.25), static_cast<Float>(0.75) * Pi<Float>())
     {
     }
 
-    CappedTorus::CappedTorus(const Float tubeRadiusIn, const Float halfAngleIn)
+    CappedTorus::CappedTorus(const Float tubeRadiusIn, const Float halfAngleIn) noexcept
         : tubeRadius(min(tubeRadiusIn, Half<Float>())), halfAngle(min(halfAngleIn, Pi<Float>())),
           endSine(max(vectorization::sin(halfAngle), Zero<Float>())), endCosine(vectorization::cos(halfAngle))
     {
@@ -52,7 +52,7 @@ namespace raytracer
         return One<Float>() - tubeRadius;
     }
 
-    AxisAlignedBoundingBox CappedTorus::getBounding() const
+    AxisAlignedBoundingBox CappedTorus::getBounding() const noexcept
     {
         const auto width = endCosine <= Zero<Float>() ? One<Float>() : majorRadius() * endSine + tubeRadius;
         const auto end = tubeRadius - majorRadius() * endCosine;
@@ -135,7 +135,7 @@ namespace raytracer
     {
         // The way along the tube from one end to the other, per the whole: along its center between the ends, as far as
         // that has turned, and around the spheres beyond them, as far as the normal leans along the tube
-        Float4 alongCappedTorus(const CappedTorus& torus, const Float4& angles)
+        Float4 alongCappedTorus(const CappedTorus& torus, const Float4& angles) noexcept
         {
             const Float4 radii(torus.majorRadius(), Zero<Float>(), torus.tubeRadius, Zero<Float>());
             const Float4 ends(torus.halfAngle, Zero<Float>(), Half<Float>() * Pi<Float>(), Zero<Float>());
@@ -143,9 +143,9 @@ namespace raytracer
         }
     }
 
-    Float computeFacetIntersection(
+    [[nodiscard]] Float computeFacetIntersection(
         const Float d, const RayCast& rayCast, const CappedTorus& torus, FacetIntersection& intersectionOut
-    )
+    ) noexcept
     {
         if (outOfReach(rayCast, d))
         {
@@ -166,7 +166,7 @@ namespace raytracer
 
     Float CappedTorus::findNearestIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return computeFacetIntersection(
             cappedTorusIntersection(rayCast, *this, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
@@ -175,7 +175,7 @@ namespace raytracer
 
     Float CappedTorus::findAnyIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return findNearestIntersection(rayCast, nullptr, intersectionOut);
     }

@@ -16,7 +16,7 @@ namespace raytracer
         // fewer values than a digit has sort faster by comparisons
         constexpr ASizeT RadixSortSize = 512;
 
-        ASizeT digitOf(const IndexedValue& value, const ASizeT pass) noexcept
+        [[nodiscard]] ASizeT digitOf(const IndexedValue& value, const ASizeT pass) noexcept
         {
             return static_cast<ASizeT>(value.key >> (pass * DigitBits)) & (Digits - 1);
         }

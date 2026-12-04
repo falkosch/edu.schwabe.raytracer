@@ -13,14 +13,14 @@ namespace raytracer
     // Photopic Y value matching spectrumToXYZ's convention (Σ(SPD·ȳ)/Σ(ȳ)). Used to
     // normalize SPDs so `brightness=X` lands the spectrum's Y at X — equivalent in
     // perceived luminance to RGB(X, X, X), whose spectrum is D65 of luminance X (spectral::rgbToIlluminant).
-    static Float photopicLuminance(const Float8& spd) noexcept
+    [[nodiscard]] static Float photopicLuminance(const Float8& spd) noexcept
     {
         const auto wavelengths = spectral::wavelengthsAt(spectral::LAMBDA_MIN);
         const auto cmf = spectral::cmfAt(wavelengths);
         return horizontalSum(spd * cmf.yBar) / horizontalSum(cmf.yBar);
     }
 
-    LightInfo::LightInfo()
+    LightInfo::LightInfo() noexcept
         : position(OneW<Float4>()), emittance(), radius(Zero<Float>()), halfExtents(Zero<Float4>()),
           orientation(Identity<MFloat4x4>()), emittingFaces(AllFaces), direction(Zero<Float4>()),
           angularRadius(Zero<Float>()), spot(), shape(), form(), photometric(), kind(EmitterKind::RGB),

@@ -17,7 +17,7 @@ namespace raytracer
   {
     static void computeFacetIntersection(
       const Float d, const AxisAlignedBoundingBox& bounding, RayCast& rayCast, FacetIntersection& intersectionOut
-    )
+    ) noexcept
     {
       if (outOfReach(rayCast, d))
       {
@@ -54,7 +54,7 @@ namespace raytracer
     static void traverse(
       const KDTreeRoot& root, const RayCast& rayCast, const bool stopAtFirstHit, RayCast& tr,
       IntersectionInfoType& intersectionOut
-    )
+    ) noexcept
     {
       std::array<DeferredChild, KDTreeRoot::MaxDepth> deferred;
       auto deferredCount = ASizeT{0};
@@ -123,11 +123,11 @@ namespace raytracer
   public:
     ~VoxelizationKDTreeTraverser() override = default;
 
-    Float findNearestIntersection(
+    [[nodiscard]] Float findNearestIntersection(
       const GeometryNodesTraverser<IntersectionInfoType>& /*geometryNodesTraverser*/, const KDTreeRoot& root,
       const RayCast& rayCast, const IntersectionInfoType* const /*originIntersection*/,
       IntersectionInfoType& intersectionOut
-    ) const override
+    ) const noexcept override
     {
       if (!overlaps(rayCast, root.rootBounding))
       {
@@ -140,11 +140,11 @@ namespace raytracer
       return tr.maxDistance;
     }
 
-    Float findAnyIntersection(
+    [[nodiscard]] Float findAnyIntersection(
       const GeometryNodesTraverser<IntersectionInfoType>& /*geometryNodesTraverser*/, const KDTreeRoot& root,
       const RayCast& rayCast, const IntersectionInfoType* const /*originIntersection*/,
       IntersectionInfoType& intersectionOut
-    ) const override
+    ) const noexcept override
     {
       if (!overlaps(rayCast, root.rootBounding))
       {

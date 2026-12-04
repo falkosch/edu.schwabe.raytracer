@@ -22,7 +22,7 @@ static const auto Log = logging::scope("Mesh");
 
 namespace raytracer
 {
-  Mesh::Mesh()
+  Mesh::Mesh() noexcept
     : bounding(), vertices(), vertexNormals(), facetIndices(), facets(), texCoords(), flatNormals(), smoothNormals(),
       planeNormals(), facetEdges(), leafPlaneNormalBlocks(), leafFacetIndices(), nodes(), graph(), weightedNormals(),
       traverser(), balancer()
@@ -32,7 +32,7 @@ namespace raytracer
   Mesh::Mesh(
     std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
     std::unique_ptr<const KDTreeBalancer> balancer
-  )
+  ) noexcept
     : bounding(), vertices(), vertexNormals(), facetIndices(), facets(), texCoords(), flatNormals(), smoothNormals(),
       planeNormals(), facetEdges(), leafPlaneNormalBlocks(), leafFacetIndices(), nodes(), graph(), weightedNormals(),
       traverser(std::move(traverser)), balancer(std::move(balancer))
@@ -44,19 +44,19 @@ namespace raytracer
     clear();
   }
 
-  AxisAlignedBoundingBox Mesh::getBounding() const
+  AxisAlignedBoundingBox Mesh::getBounding() const noexcept
   {
     return bounding;
   }
 
-  ASizeT Mesh::getFaceCount() const
+  ASizeT Mesh::getFaceCount() const noexcept
   {
     return static_cast<ASizeT>(facets.size());
   }
 
   Float Mesh::findNearestIntersection(
     const RayCast& rayCast, const FacetIntersection* const originIntersection, FacetIntersection& intersectionOut
-  ) const
+  ) const noexcept
   {
     // a mesh without a traverser tests every facet, also when setTreeBalancer gave it a KD-tree
     if (graph && traverser)
@@ -68,7 +68,7 @@ namespace raytracer
 
   Float Mesh::findAnyIntersection(
     const RayCast& rayCast, const FacetIntersection* const originIntersection, FacetIntersection& intersectionOut
-  ) const
+  ) const noexcept
   {
     // a mesh without a traverser tests every facet, also when setTreeBalancer gave it a KD-tree
     if (graph && traverser)
@@ -86,7 +86,7 @@ namespace raytracer
 
     // Offset of geometryNodes in graph->leafGeometry, or NoLeafOffset if the span lies elsewhere (e.g. the node list of
     // a mesh without KD-tree).
-    ASizeT leafOffsetOf(const KDTreeRoot* const graph, const GeometryNodeSpan geometryNodes) noexcept
+    [[nodiscard]] ASizeT leafOffsetOf(const KDTreeRoot* const graph, const GeometryNodeSpan geometryNodes) noexcept
     {
       if (!graph)
       {
@@ -103,7 +103,7 @@ namespace raytracer
     }
 
     // the components of a block's vectors, vector i in lane i
-    std::array<FacetLanes, 4> toLanes(const std::array<Float4, BlockWidth>& vectors) noexcept
+    [[nodiscard]] std::array<FacetLanes, 4> toLanes(const std::array<Float4, BlockWidth>& vectors) noexcept
     {
       const auto lower = Float4x4(vectors.data());
       const auto upper = Float4x4(vectors.data() + Float4x4::SIZE_SOA);
@@ -114,7 +114,7 @@ namespace raytracer
     }
 
     // Entry of the origin's facet in the leaf starting at offset, or NoEntry.
-    ASizeT originEntryOf(
+    [[nodiscard]] ASizeT originEntryOf(
       const GeometryNodeSpan geometryNodes, const ASizeT offset, const FacetIntersection* const originIntersection
     ) noexcept
     {
@@ -133,7 +133,7 @@ namespace raytracer
 
     // planeNormals.v0 is the facet's unnormalized flat normal (flatNormals = normalize3(planeNormals.v0)), so its
     // determinant has the flat normal's sign
-    bool culled(const FacetNormals& planeNormals, const RayCast& rayCast) noexcept
+    [[nodiscard]] bool culled(const FacetNormals& planeNormals, const RayCast& rayCast) noexcept
     {
       const auto frontfaced = isNegative(dot3v(planeNormals.v0, rayCast.ray.direction));
       const auto culledBack = (!frontfaced) & backfaceCulled(rayCast);
@@ -142,7 +142,8 @@ namespace raytracer
     }
 
     // bit i set where entry first + i lies in [begin, end) and isn't the origin's entry
-    unsigned candidateLanes(const ASizeT first, const ASizeT begin, const ASizeT end, const ASizeT originEntry) noexcept
+    [[nodiscard]] unsigned
+    candidateLanes(const ASizeT first, const ASizeT begin, const ASizeT end, const ASizeT originEntry) noexcept
     {
       const auto low = begin > first ? begin - first : ASizeT{0};
       const auto high = std::min(end - first, BlockWidth);
@@ -307,7 +308,7 @@ namespace raytracer
   Float Mesh::findNearestIntersection(
     const GeometryNodeSpan geometryNodes, const RayCast& rayCast, const FacetIntersection* const originIntersection,
     FacetIntersection& intersectionOut
-  ) const
+  ) const noexcept
   {
     if (outOfReach(rayCast, Zero<Float>()))
     {
@@ -344,7 +345,7 @@ namespace raytracer
   Float Mesh::findAnyIntersection(
     const GeometryNodeSpan geometryNodes, const RayCast& rayCast, const FacetIntersection* const originIntersection,
     FacetIntersection& intersectionOut
-  ) const
+  ) const noexcept
   {
     if (outOfReach(rayCast, Zero<Float>()))
     {
@@ -470,7 +471,7 @@ namespace raytracer
     return mesh;
   }
 
-  bool readMeshFileContent(std::ifstream file, std::string& stringOut)
+  [[nodiscard]] bool readMeshFileContent(std::ifstream file, std::string& stringOut)
   {
     if (file.is_open())
     {
@@ -490,7 +491,7 @@ namespace raytracer
     }
   }
 
-  bool readAndCheckHeaderInOFF(std::istringstream& fileStream, std::string& line)
+  [[nodiscard]] bool readAndCheckHeaderInOFF(std::istringstream& fileStream, std::string& line)
   {
     while (std::getline(fileStream, line))
     {
@@ -820,12 +821,12 @@ namespace raytracer
     Log.info([] { return "done"; });
   }
 
-  const std::vector<Float4>& Mesh::getVertices() const
+  const std::vector<Float4>& Mesh::getVertices() const noexcept
   {
     return vertices;
   }
 
-  const std::vector<Facet>& Mesh::getFacets() const
+  const std::vector<Facet>& Mesh::getFacets() const noexcept
   {
     return facets;
   }
@@ -921,12 +922,12 @@ namespace raytracer
     }
   }
 
-  const KDTreeRoot* Mesh::getGraph() const
+  const KDTreeRoot* Mesh::getGraph() const noexcept
   {
     return graph.get();
   }
 
-  void Mesh::clear()
+  void Mesh::clear() noexcept
   {
     graph.reset();
 

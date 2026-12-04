@@ -79,33 +79,34 @@ namespace raytracer
 
     HDRImage::~HDRImage() = default;
 
-    HDRImage::VectorType* HDRImage::getData()
+    HDRImage::VectorType* HDRImage::getData() noexcept
     {
         return data.get();
     }
 
-    const HDRImage::VectorType* HDRImage::getData() const
+    const HDRImage::VectorType* HDRImage::getData() const noexcept
     {
         return data.get();
     }
 
-    HDRImage::VectorType& HDRImage::operator[](const ASizeT index)
+    HDRImage::VectorType& HDRImage::operator[](const ASizeT index) noexcept
     {
         return data[index];
     }
 
-    const HDRImage::VectorType& HDRImage::operator[](const ASizeT index) const
+    const HDRImage::VectorType& HDRImage::operator[](const ASizeT index) const noexcept
     {
         return data[index];
     }
 
-    const Size2 HDRImage::getResolution() const
+    const Size2 HDRImage::getResolution() const noexcept
     {
         return resolution;
     }
 
-    void
-    HDRImage::minMax(VectorType& min, VectorType& max, SelectorFunction minSelector, SelectorFunction maxSelector) const
+    void HDRImage::minMax(
+        VectorType& min, VectorType& max, SelectorFunction minSelector, SelectorFunction maxSelector
+    ) const noexcept
     {
         const int count = static_cast<int>(x(resolution) * y(resolution));
 
@@ -128,7 +129,7 @@ namespace raytracer
         }
     }
 
-    void HDRImage::compressChannels()
+    void HDRImage::compressChannels() noexcept
     {
         struct Selectors
         {
@@ -168,7 +169,7 @@ namespace raytracer
         }
     }
 
-    void HDRImage::normalizeEachChannel()
+    void HDRImage::normalizeEachChannel() noexcept
     {
         struct Selectors
         {
@@ -211,7 +212,7 @@ namespace raytracer
         data = std::make_unique<VectorType[]>(size);
     }
 
-    Float4 HDRImage::sampleBilinear(const Float4& texCoords, const TextureWrap wrap) const
+    Float4 HDRImage::sampleBilinear(const Float4& texCoords, const TextureWrap wrap) const noexcept
     {
         using Lane = Int4::ValueType;
 

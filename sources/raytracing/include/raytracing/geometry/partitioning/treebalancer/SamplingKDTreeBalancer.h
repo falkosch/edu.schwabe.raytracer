@@ -13,22 +13,24 @@ namespace raytracer
         ~SamplingKDTreeBalancer() override;
 
     protected:
-        static const AxisAlignedBoundingBox geometryNodeBox(const GeometryNode& node);
+        static const AxisAlignedBoundingBox geometryNodeBox(const GeometryNode& node) noexcept;
 
-        static const KDTreePlane
-        sampleSplittingPlane(ASizeT axis, const AxisAlignedBoundingBox& bounding, const Float4& sample);
+        [[nodiscard]] static const KDTreePlane
+        sampleSplittingPlane(ASizeT axis, const AxisAlignedBoundingBox& bounding, const Float4& sample) noexcept;
 
-        static const KDTreePlane
-        sampleSplittingPlane(ASizeT axis, const Float4& offset, const Float4& normalization, const Float4& sample);
+        [[nodiscard]] static const KDTreePlane sampleSplittingPlane(
+            ASizeT axis, const Float4& offset, const Float4& normalization, const Float4& sample
+        ) noexcept;
 
-        static const KDTreePlane
-        sampleSplittingPlane(ASizeT axis, Float offset, Float normalization, Float sample);
+        [[nodiscard]] static const KDTreePlane
+        sampleSplittingPlane(ASizeT axis, Float offset, Float normalization, Float sample) noexcept;
 
-        static const Float4 geometryNodeMinimumPredicate(const GeometryNode& node);
+        static const Float4 geometryNodeMinimumPredicate(const GeometryNode& node) noexcept;
 
-        static const Float4 geometryNodeMaximumPredicate(const GeometryNode& node);
+        static const Float4 geometryNodeMaximumPredicate(const GeometryNode& node) noexcept;
 
         // the geometry by ascending minimum on the axis; equal ones stay in order
-        static const PGeometryNodeList geometrySortByMinimum(ASizeT axis, const PGeometryNodeList& geometry);
+        [[nodiscard]] static const PGeometryNodeList
+        geometrySortByMinimum(ASizeT axis, const PGeometryNodeList& geometry);
     };
 }

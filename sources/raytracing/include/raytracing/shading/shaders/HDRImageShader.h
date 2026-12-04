@@ -11,10 +11,11 @@ namespace raytracer {
     TextureWrap wrap;
 
   public:
-    HDRImageShader(const HDRImage &image, TextureWrap wrap = TextureWrap::Repeat);
+    HDRImageShader(const HDRImage &image, TextureWrap wrap = TextureWrap::Repeat) noexcept;
 
     ~HDRImageShader() override;
 
-    Float4 sample(const ObjectShader &objectShader, const FacetIntersection &intersection) const override;
+    [[nodiscard]] Float4
+    sample(const ObjectShader &objectShader, const FacetIntersection &intersection) const noexcept override;
   };
 }

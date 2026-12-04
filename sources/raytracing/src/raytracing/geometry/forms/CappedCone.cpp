@@ -20,11 +20,11 @@ namespace raytracer
         const Float4 CapHeights{NegativeOne<Float>(), One<Float>(), Zero<Float>(), Zero<Float>()};
     }
 
-    CappedCone::CappedCone() : CappedCone(One<Float>(), Zero<Float>())
+    CappedCone::CappedCone() noexcept : CappedCone(One<Float>(), Zero<Float>())
     {
     }
 
-    CappedCone::CappedCone(const Float bottomRadiusIn, const Float topRadiusIn)
+    CappedCone::CappedCone(const Float bottomRadiusIn, const Float topRadiusIn) noexcept
         : bottomRadius(bottomRadiusIn), topRadius(topRadiusIn)
     {
         assert(bottomRadius >= Zero<Float>() && topRadius >= Zero<Float>() && bottomRadius + topRadius > Zero<Float>());
@@ -37,7 +37,7 @@ namespace raytracer
 
     CappedCone::~CappedCone() = default;
 
-    AxisAlignedBoundingBox CappedCone::getBounding() const
+    AxisAlignedBoundingBox CappedCone::getBounding() const noexcept
     {
         const auto radius = max(bottomRadius, topRadius);
         return AxisAlignedBoundingBox(
@@ -46,7 +46,7 @@ namespace raytracer
         );
     }
 
-    ASizeT CappedCone::getFaceCount() const
+    ASizeT CappedCone::getFaceCount() const noexcept
     {
         return ASizeT{3};
     }
@@ -121,9 +121,9 @@ namespace raytracer
         return select(surface >= Bottom, capNormal, normalize3(gradient));
     }
 
-    Float computeFacetIntersection(
+    [[nodiscard]] Float computeFacetIntersection(
         const CappedCone::Hit& hit, const RayCast& rayCast, const CappedCone& cone, FacetIntersection& intersectionOut
-    )
+    ) noexcept
     {
         if (outOfReach(rayCast, hit.distance))
         {
@@ -152,7 +152,7 @@ namespace raytracer
 
     Float CappedCone::findNearestIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return computeFacetIntersection(
             cappedConeIntersection(rayCast, *this, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
@@ -161,7 +161,7 @@ namespace raytracer
 
     Float CappedCone::findAnyIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return findNearestIntersection(rayCast, nullptr, intersectionOut);
     }

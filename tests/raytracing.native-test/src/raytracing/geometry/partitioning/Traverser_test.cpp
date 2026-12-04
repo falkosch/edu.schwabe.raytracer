@@ -273,8 +273,10 @@ namespace raytracer::test {
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       FacetIntersection intersection{};
 
-      traverser.findNearestIntersection(fix.nodesTraverser, *fix.root, rayCast, nullptr, intersection);
+      const auto distance =
+          traverser.findNearestIntersection(fix.nodesTraverser, *fix.root, rayCast, nullptr, intersection);
 
+      Assert::AreEqual(static_cast<Float>(6.5), distance, static_cast<Float>(0.001), L"distance", LINE_INFO());
       Assert::AreEqual(
           static_cast<Float>(-3.5), x(intersection.vertex), static_cast<Float>(0.001), L"hit point x", LINE_INFO()
       );

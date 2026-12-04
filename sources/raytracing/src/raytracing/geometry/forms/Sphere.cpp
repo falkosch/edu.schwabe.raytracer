@@ -4,24 +4,25 @@
 #include <cassert>
 
 namespace raytracer {
-  Sphere::Sphere() : bounding(OneW<Float4>(), One<Float>()) {
+  Sphere::Sphere() noexcept : bounding(OneW<Float4>(), One<Float>()) {
   }
 
-  Sphere::Sphere(const BoundingSphere &boundingSphere) : bounding(boundingSphere) {
+  Sphere::Sphere(const BoundingSphere &boundingSphere) noexcept : bounding(boundingSphere) {
   }
 
-  Sphere::Sphere(const Float4 &center, const Float radius) : bounding(center, radius) {
+  Sphere::Sphere(const Float4 &center, const Float radius) noexcept : bounding(center, radius) {
     assert(radius > Zero<Float>());
   }
 
   Sphere::~Sphere() = default;
 
-  AxisAlignedBoundingBox Sphere::getBounding() const {
+  AxisAlignedBoundingBox Sphere::getBounding() const noexcept {
     return primitives::bounding(bounding);
   }
 
-  Float
-  computeFacetIntersection(const Float d, const RayCast &rayCast, const Sphere &s, FacetIntersection &intersectionOut) {
+  [[nodiscard]] Float computeFacetIntersection(
+      const Float d, const RayCast &rayCast, const Sphere &s, FacetIntersection &intersectionOut
+  ) noexcept {
     if (outOfReach(rayCast, d)) {
       return rayCast.maxDistance;
     }
@@ -39,7 +40,7 @@ namespace raytracer {
 
   Float Sphere::findNearestIntersection(
       const RayCast &rayCast, const FacetIntersection *const, FacetIntersection &intersectionOut
-  ) const {
+  ) const noexcept {
     return computeFacetIntersection(
         nearestIntersection(rayCast, bounding, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
     );
@@ -47,7 +48,7 @@ namespace raytracer {
 
   Float Sphere::findAnyIntersection(
       const RayCast &rayCast, const FacetIntersection *const, FacetIntersection &intersectionOut
-  ) const {
+  ) const noexcept {
     return computeFacetIntersection(
         nearestIntersection(rayCast, bounding, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
     );

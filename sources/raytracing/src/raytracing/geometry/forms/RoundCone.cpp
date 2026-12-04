@@ -26,11 +26,11 @@ namespace raytracer
         constexpr auto MinSideMargin = static_cast<Float>(1e-4);
     }
 
-    RoundCone::RoundCone() : RoundCone(Half<Float>(), Half<Float>())
+    RoundCone::RoundCone() noexcept : RoundCone(Half<Float>(), Half<Float>())
     {
     }
 
-    RoundCone::RoundCone(const Float bottomRadiusIn, const Float topRadiusIn)
+    RoundCone::RoundCone(const Float bottomRadiusIn, const Float topRadiusIn) noexcept
         : bottomRadius(clamp(bottomRadiusIn, Zero<Float>(), One<Float>())),
           topRadius(clamp(topRadiusIn, Zero<Float>(), One<Float>()))
     {
@@ -82,7 +82,7 @@ namespace raytracer
 
     RoundCone::~RoundCone() = default;
 
-    AxisAlignedBoundingBox RoundCone::getBounding() const
+    AxisAlignedBoundingBox RoundCone::getBounding() const noexcept
     {
         const auto radius = max(bottomRadius, topRadius);
         return AxisAlignedBoundingBox(
@@ -165,7 +165,7 @@ namespace raytracer
     {
         // u around the axis, v the way along the meridian: around the bottom sphere up to the side, up the side, around
         // the top sphere, as far as the normal has turned and the center of the sphere at the point has risen
-        Float4 roundConeCoordinates(const RoundCone& cone, const Float4& point, const Float4& normal)
+        Float4 roundConeCoordinates(const RoundCone& cone, const Float4& point, const Float4& normal) noexcept
         {
             // the azimuth from -z towards +x and the normal's angle over the horizon
             const auto angles = atan2(
@@ -186,9 +186,9 @@ namespace raytracer
         }
     }
 
-    Float computeFacetIntersection(
+    [[nodiscard]] Float computeFacetIntersection(
         const Float d, const RayCast& rayCast, const RoundCone& cone, FacetIntersection& intersectionOut
-    )
+    ) noexcept
     {
         if (outOfReach(rayCast, d))
         {
@@ -208,7 +208,7 @@ namespace raytracer
 
     Float RoundCone::findNearestIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return computeFacetIntersection(
             roundConeIntersection(rayCast, *this, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
@@ -217,7 +217,7 @@ namespace raytracer
 
     Float RoundCone::findAnyIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return findNearestIntersection(rayCast, nullptr, intersectionOut);
     }

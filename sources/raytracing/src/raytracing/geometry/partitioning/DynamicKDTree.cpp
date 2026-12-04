@@ -15,18 +15,18 @@ namespace raytracer
 {
     namespace
     {
-        AxisAlignedBoundingBox boundingOf(const GeometryNode& geometry)
+        AxisAlignedBoundingBox boundingOf(const GeometryNode& geometry) noexcept
         {
             return geometry.includeInBounding(AxisAlignedBoundingBox());
         }
 
-        bool isEmpty(const KDTreeNode& node)
+        [[nodiscard]] bool isEmpty(const KDTreeNode& node) noexcept
         {
             return !node.children && !node.isNonEmptyLeaf();
         }
 
         // Makes the node the other one, which may lie in the node's subtree.
-        void replace(KDTreeNode& node, KDTreeNode& by)
+        void replace(KDTreeNode& node, KDTreeNode& by) noexcept
         {
             auto geometryNodes = std::move(by.geometryNodes);
             auto children = std::move(by.children);
@@ -128,7 +128,9 @@ namespace raytracer
                     return false;
                 }
             }
-            remove(nodes, bounding, node, known->second);
+            // the tree holds all geometry it knows
+            [[maybe_unused]] const auto removed = remove(nodes, bounding, node, known->second);
+            assert(removed);
             insert(node, current, depthLimit);
             known->second = current;
         }
@@ -244,7 +246,7 @@ namespace raytracer
         const KDTreeNode& node, const AxisAlignedBoundingBox& nodeBounding,
         const AxisAlignedBoundingBox& insertedBounding, const Float insertedCost, const Float inheritedCost,
         const std::uint64_t path, const ASizeT depth, Position& best
-    ) const
+    ) const noexcept
     {
         const auto area = surfaceArea(nodeBounding);
         const auto grownArea = surfaceArea(extendBy(nodeBounding, insertedBounding));
@@ -306,7 +308,7 @@ namespace raytracer
         }
     }
 
-    Float DynamicKDTree::leafCost(const KDTreeNode& leaf) const
+    Float DynamicKDTree::leafCost(const KDTreeNode& leaf) const noexcept
     {
         auto costs = One<Float>();
         for (const auto* node : *leaf.geometryNodes)
@@ -316,7 +318,7 @@ namespace raytracer
         return intersectionCostFactor * costs;
     }
 
-    Float DynamicKDTree::treeCost(const KDTreeNode& node, const AxisAlignedBoundingBox& nodeBounding) const
+    Float DynamicKDTree::treeCost(const KDTreeNode& node, const AxisAlignedBoundingBox& nodeBounding) const noexcept
     {
         const auto area = surfaceArea(nodeBounding);
         if (!node.children)

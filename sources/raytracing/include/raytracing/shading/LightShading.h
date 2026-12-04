@@ -14,8 +14,8 @@ namespace raytracer
         spectral::Spectrum reflected;
         spectral::Spectrum transmitted;
 
-        LightShading();
+        LightShading() noexcept;
 
-        explicit LightShading(const spectral::Spectrum& ambient);
+        explicit LightShading(const spectral::Spectrum& ambient) noexcept;
     };
 }

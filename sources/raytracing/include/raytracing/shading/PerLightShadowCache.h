@@ -18,10 +18,10 @@ namespace raytracer {
     // the object that has shadowed this light source last time.
     const ObjectGeometry *lastShadowedByObject;
 
-    PerLightShadowCache();
+    PerLightShadowCache() noexcept;
 
     PerLightShadowCache(
         const Intersectable<RayCast, FacetIntersection> &lastShadowedByFacet, const ObjectGeometry &lastShadowedByObject
-    );
+    ) noexcept;
   };
 }

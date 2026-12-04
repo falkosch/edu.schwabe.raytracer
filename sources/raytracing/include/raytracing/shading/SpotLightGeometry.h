@@ -90,32 +90,32 @@ namespace raytracer
 
         // A point emitter aimed down (-y), behind a disc shutter of radius 0.05 at the length 0.1, without honeycomb,
         // tilt, lens, barn doors, gel or gobo
-        SpotLightGeometry();
+        SpotLightGeometry() noexcept;
 
-        Float emitterArea() const noexcept;
-        Float shutterArea() const noexcept;
+        [[nodiscard]] Float emitterArea() const noexcept;
+        [[nodiscard]] Float shutterArea() const noexcept;
 
         // Whether the emitter is a point (it has no area)
-        bool pointEmitter() const noexcept;
+        [[nodiscard]] bool pointEmitter() const noexcept;
 
         // Whether the shutter is tilted, has a lens, has barn doors
-        bool tilted() const noexcept;
-        bool hasLens() const noexcept;
-        bool hasBarnDoors() const noexcept;
+        [[nodiscard]] bool tilted() const noexcept;
+        [[nodiscard]] bool hasLens() const noexcept;
+        [[nodiscard]] bool hasBarnDoors() const noexcept;
 
         // Whether a gel colours or a gobo shapes the light (colours it too), whether the hull mirrors it
-        bool hasGel() const noexcept;
-        bool hasGobo() const noexcept;
-        bool hasColoredGobo() const noexcept;
-        bool hasReflector() const noexcept;
+        [[nodiscard]] bool hasGel() const noexcept;
+        [[nodiscard]] bool hasGobo() const noexcept;
+        [[nodiscard]] bool hasColoredGobo() const noexcept;
+        [[nodiscard]] bool hasReflector() const noexcept;
 
         // Whether a mirrored hull's paths of up to MaxImageBounces are mirror images (SpotLightPatch: rectangles behind
         // an untilted shutter without a lens, flat walls) rather than traced samples
-        bool mirrorImages() const noexcept;
+        [[nodiscard]] bool mirrorImages() const noexcept;
 
         // The most bounces whose paths the traced samples leave out: the mirror images' where the hull has them, else 0
         // (the emitter seen straight)
-        ASizeT untracedBounces() const noexcept;
+        [[nodiscard]] ASizeT untracedBounces() const noexcept;
 
         // Lines the hull with a mirror of the reflectance (its walls from the luminaire as it is: set the outlines,
         // length and tilt first); a zero reflectance takes it out
@@ -123,55 +123,56 @@ namespace raytracer
 
         // Whether a point emitter's light needs more than the point lights' lanes (PointLightLanes: a cone through a
         // parallel shutter): a tilt, a lens, barn doors or a gobo
-        bool extended() const noexcept;
+        [[nodiscard]] bool extended() const noexcept;
 
         // The emitter's center relative to the shutter's (the light's position): length behind it along the axis
-        Float4 emitterOffset() const noexcept;
+        [[nodiscard]] Float4 emitterOffset() const noexcept;
 
         // The shutter's frame as the rows of a matrix: the directions of its sides u and v and its normal out of the
         // hull (u x v = normal), the spot's tangents and axis for a shutter that isn't tilted
-        MFloat4x4 shutterFrame() const noexcept;
-        Float4 shutterNormal() const noexcept;
-        Float4 shutterTangentU() const noexcept;
-        Float4 shutterTangentV() const noexcept;
+        [[nodiscard]] MFloat4x4 shutterFrame() const noexcept;
+        [[nodiscard]] Float4 shutterNormal() const noexcept;
+        [[nodiscard]] Float4 shutterTangentU() const noexcept;
+        [[nodiscard]] Float4 shutterTangentV() const noexcept;
 
         // The share of light in the unit direction (out of the shutter) that the honeycomb lets pass, 1 without one; 0
         // for a direction that doesn't leave through the shutter's plane
-        Float transmission(const Float4& direction) const noexcept;
+        [[nodiscard]] Float transmission(const Float4& direction) const noexcept;
 
         // The transmission of 8 directions, one per lane
-        Float8 transmission(const Float3x8& directions) const noexcept;
+        [[nodiscard]] Float8 transmission(const Float3x8& directions) const noexcept;
 
         // An offset's coordinates in the spot's frame: along tangentU, tangentV and the axis (x, y, z; w 0)
-        Float4 frameCoordinates(const Float4& offset) const noexcept;
+        [[nodiscard]] Float4 frameCoordinates(const Float4& offset) const noexcept;
 
         // An offset's coordinates in the shutter's frame: along its sides and its normal (x, y, z; w 0)
-        Float4 shutterCoordinates(const Float4& offset) const noexcept;
+        [[nodiscard]] Float4 shutterCoordinates(const Float4& offset) const noexcept;
 
         // Whether a point at the coordinates along the sides (x and y of frameCoordinates from the emitter's center, or
         // of shutterCoordinates from the shutter's; z is left out) lies within the emitter's or the shutter's outline,
         // widened by the margin
-        bool withinEmitter(const Float4& coordinates) const noexcept;
-        bool withinShutter(const Float4& coordinates, Float margin) const noexcept;
+        [[nodiscard]] bool withinEmitter(const Float4& coordinates) const noexcept;
+        [[nodiscard]] bool withinShutter(const Float4& coordinates, Float margin) const noexcept;
 
         // The half sizes of the space between the barn doors' flaps at a height over the shutter's plane (x, y): from
         // the shutter's bounding rectangle at 0 to the barn doors' opening at barnDoorDistance
-        Float4 barnDoorReach(Float height) const noexcept;
+        [[nodiscard]] Float4 barnDoorReach(Float height) const noexcept;
 
         // Whether a point at the coordinates in the shutter's frame (shutterCoordinates), no farther from the shutter's
         // plane than the barn doors' opening, lies between the flaps
-        bool betweenBarnDoors(const Float4& coordinates) const noexcept;
+        [[nodiscard]] bool betweenBarnDoors(const Float4& coordinates) const noexcept;
 
         // Whether the straight way from 8 points of the shutter (along its sides) to the point in front of it (in the
         // shutter's frame) passes the barn doors, 1 or 0 per lane: through their opening, or between the flaps for a
         // point closer than it; 1 without barn doors
-        Float8 barnDoorTransmissions(const Float8& u, const Float8& v, const Float4& point) const noexcept;
+        [[nodiscard]] Float8
+        barnDoorTransmissions(const Float8& u, const Float8& v, const Float4& point) const noexcept;
 
         // The way into the hull of a ray that goes through the shutter's plane at a point (relative to its center) in
         // the direction (of any length, into the hull), and of 8 such rays: bent by the lens towards its axis, by the
         // point's offset times the lens's power. Not a unit direction: it goes 1 deep along the shutter's normal.
-        Float4 intoHull(const Float4& onShutter, const Float4& direction) const noexcept;
-        Float3x8 intoHull(const Float3x8& onShutter, const Float3x8& directions) const noexcept;
+        [[nodiscard]] Float4 intoHull(const Float4& onShutter, const Float4& direction) const noexcept;
+        [[nodiscard]] Float3x8 intoHull(const Float3x8& onShutter, const Float3x8& directions) const noexcept;
 
         // A gobo's transmission: of the channel it lets pass most, and each channel's per that one (1, 1, 1 for a
         // greyscale gobo; linear RGB, w 0), of one ray and of 8, one per lane
@@ -190,16 +191,16 @@ namespace raytracer
         // The gobo's transmission at a point of its plane, at the coordinates along the plane's sides from its center
         // (x, y: of frameCoordinates from the emitter's center for the gate, of shutterCoordinates from the shutter's
         // for the shutter's plane); 1 without a gobo
-        GoboTransmission goboTransmission(const Float4& coordinates) const noexcept;
+        [[nodiscard]] GoboTransmission goboTransmission(const Float4& coordinates) const noexcept;
 
         // The gobo's transmission for the light along a ray from a point of the shutter's plane (relative to its center)
         // in the unit direction into the hull, and along 8 such rays: where the ray crosses the gobo's plane, bent by the
         // lens on its way to the gate; 0 for a ray that doesn't go into the hull, 1 without a gobo
-        GoboTransmission goboAlong(const Float4& onShutter, const Float4& direction) const noexcept;
-        GoboTransmissions goboAlong(const Float3x8& onShutter, const Float3x8& directions) const noexcept;
+        [[nodiscard]] GoboTransmission goboAlong(const Float4& onShutter, const Float4& direction) const noexcept;
+        [[nodiscard]] GoboTransmissions goboAlong(const Float3x8& onShutter, const Float3x8& directions) const noexcept;
 
         // The gobo's transmission at 8 points of its plane (along its sides, as goboTransmission has them); 1 without
-        GoboTransmissions goboAt(const Float8& u, const Float8& v) const noexcept;
+        [[nodiscard]] GoboTransmissions goboAt(const Float8& u, const Float8& v) const noexcept;
 
         // What a ray sees of the emitter at a point of the opening: the share of its radiance, the honeycomb's and the
         // gobo's transmission along the ray (of the gobo's peak channel: a coloured gobo's colour apart, 1, 1, 1
@@ -217,7 +218,7 @@ namespace raytracer
         // meets the emitter: the factor 0 where it meets the black hull, where barn doors block it, for a ray from
         // behind the shutter's plane and for a point emitter (no radiance to see). The opening glows by it: a spot's
         // emitter object (ObjectShader::setLightEmitter) is its opening, the same in every direction, times this.
-        OpeningView openingView(
+        [[nodiscard]] OpeningView openingView(
             const Float4& fromShutter, const Float4& direction, const Float4& originFromShutter
         ) const noexcept;
 
@@ -237,12 +238,12 @@ namespace raytracer
             Float4 goboColor;
         };
 
-        PointEmitterIncidence pointEmitterIncidence(const Float4& fromShutter) const noexcept;
+        [[nodiscard]] PointEmitterIncidence pointEmitterIncidence(const Float4& fromShutter) const noexcept;
 
         // The share of a point emitter's intensity along the axis that reaches a point (relative to the shutter's
         // center) through a shutter without tilt, lens or barn doors (not extended): the cosine to the axis times the
         // honeycomb's transmission where the line from the emitter through the point passes the shutter and the point
         // lies in front of the shutter, 0 elsewhere
-        Float pointEmitterFactor(const Float4& fromShutter) const noexcept;
+        [[nodiscard]] Float pointEmitterFactor(const Float4& fromShutter) const noexcept;
     };
 }

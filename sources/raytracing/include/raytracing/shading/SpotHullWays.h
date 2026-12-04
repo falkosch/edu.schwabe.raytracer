@@ -33,7 +33,7 @@ namespace raytracer
         // The ways from a point (fromShutter: relative to the shutter's center) with the normal N through the points of
         // the opening for xi in [0, 1)^2, uniform over it, with at least minBounces up to
         // SpotLightGeometry::MaxTracedBounces (the spot has a hull)
-        static SpotHullWays trace(
+        [[nodiscard]] static SpotHullWays trace(
             const SpotLightGeometry& spot, const Float4& fromShutter, const Float4& N, const Float8& xiX,
             const Float8& xiY, ASizeT minBounces
         ) noexcept;

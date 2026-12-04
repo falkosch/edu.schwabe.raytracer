@@ -27,7 +27,7 @@ namespace raytracer
         };
 
         // the geometry's bounding boxes, in its order
-        static std::vector<AxisAlignedBoundingBox> geometryNodeBoxes(const PGeometryNodeList& geometry);
+        [[nodiscard]] static std::vector<AxisAlignedBoundingBox> geometryNodeBoxes(const PGeometryNodeList& geometry);
 
     private:
         void build(const KDTreeBuildParameters& parameters, const Subtree& root) const;
@@ -35,7 +35,7 @@ namespace raytracer
         void buildSubtree(const KDTreeBuildParameters& parameters, const Subtree& subtree) const;
 
         // Grows the subtree's node by two children; false where it stays a leaf.
-        virtual bool split(
+        [[nodiscard]] virtual bool split(
             const KDTreeBuildParameters& parameters, Subtree subtree, Subtree& childA, Subtree& childB
         ) const = 0;
 
@@ -43,7 +43,7 @@ namespace raytracer
         virtual ~KDTreeBalancer();
 
         // nullptr without geometry
-        virtual std::unique_ptr<KDTreeRoot> build(const PGeometryNodeList& rootGeometry) const;
+        [[nodiscard]] virtual std::unique_ptr<KDTreeRoot> build(const PGeometryNodeList& rootGeometry) const;
 
         // The same by other parameters for at least one geometry node, keeping the pointer-based tree that rootOut is
         // flattened from. Both trees get new content.
@@ -53,27 +53,28 @@ namespace raytracer
         ) const;
 
         // the parameters of a tree of that much geometry, with leaves for meshes, whose facets are tested in blocks
-        static KDTreeBuildParameters buildParameters(ASizeT geometrySize);
+        [[nodiscard]] static KDTreeBuildParameters buildParameters(ASizeT geometrySize) noexcept;
 
-        static bool isTerminal(
+        [[nodiscard]] static bool isTerminal(
             const KDTreeBuildParameters& parameters, ASizeT treeDepth, const AxisAlignedBoundingBox& bounding,
             const PGeometryNodeList& geometry
-        );
+        ) noexcept;
 
         // true if keeping the node as a leaf is at most as expensive as the split
-        static bool isTerminalPostCheck(
+        [[nodiscard]] static bool isTerminalPostCheck(
             const KDTreeBuildParameters& parameters, const AxisAlignedBoundingBox& bounding,
             const PGeometryNodeList& geometry, const AxisAlignedBoundingBox& leftBounding,
             const AxisAlignedBoundingBox& rightBounding, const PGeometryNodeList& leftGeometry,
             const PGeometryNodeList& rightGeometry
-        );
+        ) noexcept;
 
-        static Float calculateSplitCost(
+        [[nodiscard]] static Float calculateSplitCost(
             const KDTreeBuildParameters& parameters, const AxisAlignedBoundingBox& parentBounding,
             const AxisAlignedBoundingBox& leftBounding, const AxisAlignedBoundingBox& rightBounding,
             const PGeometryNodeList& leftGeometry, const PGeometryNodeList& rightGeometry
-        );
+        ) noexcept;
 
-        static Float calculateLeafCost(const KDTreeBuildParameters& parameters, const PGeometryNodeList& geometry);
+        [[nodiscard]] static Float
+        calculateLeafCost(const KDTreeBuildParameters& parameters, const PGeometryNodeList& geometry) noexcept;
     };
 }

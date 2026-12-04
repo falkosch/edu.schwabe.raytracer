@@ -45,30 +45,30 @@ namespace raytracer
         };
 
         // No lights
-        PointLightLanes();
+        PointLightLanes() noexcept;
 
         // The lights with their emitted spectra (SpectralContext::lightEmittance)
         PointLightLanes(const std::vector<std::unique_ptr<LightInfo>>& lights, const SpectrumList& lightEmittance);
 
         // Whether the light is a plain point light, which the lanes cover
-        bool isPlain(ASizeT lightIndex) const noexcept;
+        [[nodiscard]] bool isPlain(ASizeT lightIndex) const noexcept;
 
         // Whether any of the lights firstLight to firstLight + 7 is one (firstLight a multiple of BlockSize)
-        bool anyPlain(ASizeT firstLight) const noexcept;
+        [[nodiscard]] bool anyPlain(ASizeT firstLight) const noexcept;
 
         // A bit per lane of the lights firstLight to firstLight + 7 that holds a spot (firstLight a multiple of
         // BlockSize)
-        UInt_32 spotLanes(ASizeT firstLight) const noexcept;
+        [[nodiscard]] UInt_32 spotLanes(ASizeT firstLight) const noexcept;
 
         // The incidence of the lights firstLight to firstLight + 7 (firstLight a multiple of BlockSize) at the
         // intersection, as SceneShader::pointLightIncidence tells it for one light, apart from it by rounding
-        Incidence incidence(
+        [[nodiscard]] Incidence incidence(
             ASizeT firstLight, const SceneIntersection& intersection, const Float4& adaptedVisibilityCutoff
         ) const noexcept;
 
         // The weights of the picks among these lights alone: incidence's pickWeights in weights (aligned for 8 lanes)
         // and its lit bits
-        UInt_32 pickWeights(
+        [[nodiscard]] UInt_32 pickWeights(
             ASizeT firstLight, const SceneIntersection& intersection, const Float4& adaptedVisibilityCutoff,
             Float* weights
         ) const noexcept;
@@ -95,7 +95,7 @@ namespace raytracer
             Float8 discFlags;
             UInt_32 spots;
 
-            Block();
+            Block() noexcept;
         };
 
         std::vector<Block, AlignedAllocator<Block>> blocks;

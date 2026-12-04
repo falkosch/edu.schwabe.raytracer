@@ -79,13 +79,14 @@ namespace raytracer
         // least 1 in 16 of the rays take stay whole.
         constexpr auto RecordOutlierFactor = static_cast<Float>(16);
 
-        UInt_32 reflectionSeed(const UInt_32 seed, const ASizeT sample)
+        [[nodiscard]] UInt_32 reflectionSeed(const UInt_32 seed, const ASizeT sample) noexcept
         {
             return deriveSeed(seed, static_cast<UInt_32>(sample) + One<UInt_32>());
         }
 
         // The seed of a pixel's sub-sample; seedOffset 0 keeps the default pattern (sub-samples stay below the stride)
-        UInt_32 primarySeed(const ASizeT imageIndex, const ASizeT subSample, const UInt_32 seedOffset)
+        [[nodiscard]] UInt_32
+        primarySeed(const ASizeT imageIndex, const ASizeT subSample, const UInt_32 seedOffset) noexcept
         {
             constexpr UInt_32 SeedOffsetStride = 0x10000u;
             return deriveSeed(
@@ -95,9 +96,9 @@ namespace raytracer
 
         // The number of glossy reflection rays of a rough surface: up to glossySamples, fewer the less the reflection
         // adds to the pixel and the narrower its lobe
-        ASizeT glossyReflectionSamples(
+        [[nodiscard]] ASizeT glossyReflectionSamples(
             const ASizeT glossySamples, const Float reflectionVisibilityIndex, const Float roughness
-        )
+        ) noexcept
         {
             const auto lobeWidth = min(One<Float>(), Two<Float>() * Two<Float>() * roughness);
             const auto maxSamples = static_cast<Float>(glossySamples);
@@ -108,7 +109,8 @@ namespace raytracer
 
         // The number of diffuse rays of a hit: up to diffuseSamples, fewer the less its diffuse reflection adds to the
         // pixel
-        ASizeT diffuseReflectionSamples(const ASizeT diffuseSamples, const Float diffuseVisibilityIndex)
+        [[nodiscard]] ASizeT
+        diffuseReflectionSamples(const ASizeT diffuseSamples, const Float diffuseVisibilityIndex) noexcept
         {
             const auto maxSamples = static_cast<Float>(diffuseSamples);
             return static_cast<ASizeT>(
@@ -119,24 +121,24 @@ namespace raytracer
         // A microfacet tilted by an angle turns the refracted ray by about |1 - eta| times it (eta the ratio of the
         // refraction indices), the reflected one by twice it: the refracted lobe is as wide as a reflected lobe of this
         // roughness
-        Float refractedLobeRoughness(const Float roughness, const Float etaRatio)
+        [[nodiscard]] Float refractedLobeRoughness(const Float roughness, const Float etaRatio) noexcept
         {
             return roughness * Half<Float>() * vectorization::abs(One<Float>() - etaRatio);
         }
 
         // The weight of the reflection (the specular lobe's reflectance towards the viewer, its weight included), on
         // which the reflected rays' visibility index and importance and the cutoff of the reflection depend
-        Float reflectionWeightOf(const BRDFParameters& brdf)
+        [[nodiscard]] Float reflectionWeightOf(const BRDFParameters& brdf) noexcept
         {
             return spectral::spectralMax(brdf.reflectanceCoefficient);
         }
 
         // The number of glossy reflection rays traceReflection will trace at the hit, 0 for none: the light's
         // highlights weigh their shadow rays against them
-        ASizeT glossyRaysOf(
+        [[nodiscard]] ASizeT glossyRaysOf(
             const Raytrace& raytrace, const Float maxDistance, const RaytraceConfiguration& configuration,
             const BRDFParameters& brdf
-        )
+        ) noexcept
         {
             const auto roughness = x(brdf.surface.roughness);
             const auto reflectionWeight = reflectionWeightOf(brdf);
@@ -155,10 +157,10 @@ namespace raytracer
         // interpolates), against which an environment light weighs its diffuse light: diffuseSamples where it gathers,
         // 0 where it doesn't (the count is the same for every hit, so that the rays and the environment light's shadow
         // rays weigh a direction alike)
-        ASizeT diffuseRaysOf(
+        [[nodiscard]] ASizeT diffuseRaysOf(
             const Raytrace& raytrace, const Float maxDistance, const RaytraceConfiguration& configuration,
             const BRDFParameters& brdf
-        )
+        ) noexcept
         {
             const auto diffuseWeight = spectral::spectralMax(brdf.surface.diffusion);
             if (configuration.diffuseSamples == Zero<ASizeT>() || raytrace.diffuseBounce
@@ -173,7 +175,7 @@ namespace raytracer
         // What the specular lobe leaves of light from all directions alike (1 without a lobe), for the diffuse base
         // under it: the share of the irradiance the diffuse rays gather (the records keep the irradiance itself, for
         // any material)
-        spectral::SpectralVector uniformDiffuseShare(const BRDFParameters& brdf)
+        spectral::SpectralVector uniformDiffuseShare(const BRDFParameters& brdf) noexcept
         {
             if (!brdf.fresnel.reflects())
             {
@@ -184,7 +186,7 @@ namespace raytracer
 
         // What a transmissive surface's diffusion leaves of the light its specular lobe lets pass: the transmission and
         // the diffuse reflection share it (1 - the diffusion, at least 0)
-        spectral::SpectralVector undiffusedShare(const BRDFParameters& brdf)
+        spectral::SpectralVector undiffusedShare(const BRDFParameters& brdf) noexcept
         {
             return max(One<spectral::SpectralVector>() - brdf.surface.diffusion.data, Zero<spectral::SpectralVector>());
         }
@@ -199,7 +201,7 @@ namespace raytracer
             const SceneShader::LightPointSampler& lightSampler, const Float4& toPoint,
             const spectral::SpectralVector& reflectance, const Float masking, const Float glossyPdf,
             const ASizeT glossyRays, const ASizeT lightSamples
-        )
+        ) noexcept
         {
             const auto density = SceneShader::lightPointDensity(lightSampler, toPoint);
             if (!density.emits)
@@ -246,12 +248,12 @@ namespace raytracer
         return progress;
     }
 
-    RaytraceConfiguration Raytracer::getRunning() const
+    RaytraceConfiguration Raytracer::getRunning() const noexcept
     {
         return running;
     }
 
-    void Raytracer::requestUpdate()
+    void Raytracer::requestUpdate() noexcept
     {
         // No-op: rendering is now driven by the background worker thread.
         // Kept for interface compatibility.
@@ -360,7 +362,7 @@ namespace raytracer
         return newRunId;
     }
 
-    Int_64 perPixelTiming()
+    [[nodiscard]] Int_64 perPixelTiming() noexcept
     {
         LARGE_INTEGER start;
         QueryPerformanceCounter(&start);
@@ -368,7 +370,7 @@ namespace raytracer
     }
 
     // Timing for each pixel: Read end-time and calculate differences
-    Float4 perPixelTiming(const Int_64 start)
+    Float4 perPixelTiming(const Int_64 start) noexcept
     {
         LARGE_INTEGER stop;
         QueryPerformanceCounter(&stop);
@@ -381,7 +383,7 @@ namespace raytracer
     // The hero wavelengths a sub-sample takes, one per pixel in turn: with fewer sub-samples than a context has
     // wavelengths (spectral::SPECTRAL_SAMPLES), so many that a pixel's neighbourhood takes them all, where the image is
     // denoised (the denoiser averages them; elsewhere their dither would show on saturated colours); otherwise one
-    ASizeT contextsPerSubSample(const Size2::ValueType subSamplesCount, const bool denoised)
+    [[nodiscard]] ASizeT contextsPerSubSample(const Size2::ValueType subSamplesCount, const bool denoised) noexcept
     {
         assert(subSamplesCount >= spectral::SPECTRAL_SAMPLES || spectral::SPECTRAL_SAMPLES % subSamplesCount == 0);
         return denoised && subSamplesCount < spectral::SPECTRAL_SAMPLES ? spectral::SPECTRAL_SAMPLES / subSamplesCount
@@ -391,7 +393,7 @@ namespace raytracer
     // The pixel's one of a sub-sample's contexts, by Roberts' R2 sequence over the pixels (a dither: every 5 x 5
     // pixels, the denoiser's first pass, take all 8, every 3 x 3 at least 6). A lattice such as (x + 3 y) mod 8 takes
     // all 8 in every 3 x 3 pixels, but shows as diagonal stripes before denoising.
-    ASizeT pixelContext(const Size2& pixel, const ASizeT contexts)
+    [[nodiscard]] ASizeT pixelContext(const Size2& pixel, const ASizeT contexts) noexcept
     {
         constexpr auto R2X = static_cast<Float>(0.7548776662);
         constexpr auto R2Y = static_cast<Float>(0.5698402910);
@@ -407,7 +409,7 @@ namespace raytracer
     // the whole visible range would give 1, 2, 4 or 8 sub-samples the same 8 wavelengths, and strata of the
     // sub-samples alone would give every pixel the same 8 or 32 (a fixed quadrature that shifts saturated colours).
     // Context round * subSamplesCount * perSubSample + s * perSubSample + c is the sub-sample s's context c.
-    SpectralContexts createSpectralContexts(
+    [[nodiscard]] SpectralContexts createSpectralContexts(
         const SceneShader& sceneShader, const Size2::ValueType subSamplesCount, const ASizeT perSubSample,
         const ASizeT rounds
     )
@@ -441,7 +443,7 @@ namespace raytracer
 
         // Distribution ray tracing samples (glossy reflections, area lights, diffuse rays); Whitted ray tracing
         // doesn't: nothing to sample adaptively, nothing to denoise
-        bool isDistributed(const RaytraceConfiguration& configuration)
+        [[nodiscard]] bool isDistributed(const RaytraceConfiguration& configuration) noexcept
         {
             return configuration.glossySamples > Zero<ASizeT>() || configuration.sphereLightSamples > Zero<ASizeT>()
                 || configuration.diffuseSamples > Zero<ASizeT>();
@@ -456,7 +458,7 @@ namespace raytracer
         void forEachTile(
             const ImageTiles& tiles, RaytracerCache& cache, RenderProgress& progress, const Cancelled& cancelled,
             const TraceTile& traceTile
-        )
+        ) noexcept
         {
 #pragma omp for schedule(dynamic, 1) nowait
             for (int position = Zero<int>(); position < tiles.count(); ++position)
@@ -549,13 +551,13 @@ namespace raytracer
         }
 
         // Whether a newer request stopped the render: its threads then leave the remaining records and tiles
-        bool cancelled() const
+        [[nodiscard]] bool cancelled() const noexcept
         {
             return newestRunId && newestRunId->load(std::memory_order_relaxed) != runId
                 && progress.tilesRendered() >= protectedTiles;
         }
 
-        void addMoments(const ASizeT imageIndex, const Float4& rgb)
+        void addMoments(const ASizeT imageIndex, const Float4& rgb) noexcept
         {
             const auto l = ATrousDenoiser::compressedLuminance(rgb);
             moments[imageIndex] += Float4(One<Float>(), l, l * l, Zero<Float>());
@@ -575,7 +577,7 @@ namespace raytracer
     bool Raytracer::trace()
     {
         // the specular lobes' albedo tables, computed in parallel on their first use: not inside the parallel regions
-        brdf::SpecularAlbedo::tables();
+        (void)brdf::SpecularAlbedo::tables();
         auto traceLoad = PassLoad("trace", running.logPassLoad);
 
         auto frame = Frame(running, *progress, runId, previousCancelled);
@@ -694,7 +696,8 @@ namespace raytracer
                     raytrace.strataSeed = primarySeed(imageIndex, Zero<ASizeT>(), running.seedOffset);
                     raytrace.stratum = static_cast<UInt_32>(s);
                     cache.recording = &slots[slot];
-                    trace(raytrace, cache);
+                    // for the record: the pixel's light isn't needed
+                    (void)trace(raytrace, cache);
                     cache.recording = nullptr;
                     origins[slot] = ray.origin;
                     frame.progress.advance(One<ASizeT>());

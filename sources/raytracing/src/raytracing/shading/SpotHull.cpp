@@ -17,7 +17,7 @@ namespace raytracer
 
         // An outline in the spot's frame: a rectangle's 4 corners or a disc's DiscCorners on its circle, counterclockwise
         // about the axis, at center + u * alongU + v * alongV (8 corners at a time)
-        std::vector<Float4, AlignedAllocator<Float4>> outline(
+        [[nodiscard]] std::vector<Float4, AlignedAllocator<Float4>> outline(
             const SpotShape shape, const Float4& halfSize, const Float4& center, const Float4& alongU,
             const Float4& alongV
         )

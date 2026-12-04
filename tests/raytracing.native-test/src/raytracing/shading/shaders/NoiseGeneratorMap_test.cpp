@@ -24,27 +24,27 @@ namespace raytracer::test {
           : low(lowIn), high(highIn), value(valueIn), standardDeviation(deviationIn) {
       }
 
-      Float noise(Float) const override {
+      Float noise(Float) const noexcept override {
         return Zero<Float>();
       }
 
-      Float noise(const Float4 &) const override {
+      Float noise(const Float4 &) const noexcept override {
         return Zero<Float>();
       }
 
-      Float noise2(const Float4 &) const override {
+      Float noise2(const Float4 &) const noexcept override {
         return Zero<Float>();
       }
 
-      Float noise3(const Float4 &v) const override {
+      Float noise3(const Float4 &v) const noexcept override {
         return x(v) >= low && x(v) < high ? value : Zero<Float>();
       }
 
-      Float noise4(const Float4 &) const override {
+      Float noise4(const Float4 &) const noexcept override {
         return Zero<Float>();
       }
 
-      Float deviation() const override {
+      Float deviation() const noexcept override {
         return standardDeviation;
       }
     };

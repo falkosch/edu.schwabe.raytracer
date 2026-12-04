@@ -8,7 +8,7 @@ namespace raytracer
 
     // A new seed from a seed and a value, e.g. a pixel index or the number of a sample: integer hashing only, so the
     // same on every compiler
-    UInt_32 deriveSeed(UInt_32 seed, UInt_32 value) noexcept;
+    [[nodiscard]] UInt_32 deriveSeed(UInt_32 seed, UInt_32 value) noexcept;
 
     // deriveSeed(seed, firstValue + i) in lane i, for the 8 values from firstValue on: the same hash in SIMD lanes
     UInt8_32 deriveSeeds(UInt_32 seed, UInt_32 firstValue) noexcept;
@@ -34,5 +34,5 @@ namespace raytracer
     // The sequence index of a ray's sample when the rays of several strata (the sub-samples of a pixel) share one
     // sequence: stratum s takes the points s * samples to (s + 1) * samples - 1. samples must be the number of
     // samples the hit takes, not their maximum: a fixed stride would spread few samples per hit along a line.
-    ASizeT stratifiedIndex(UInt_32 stratum, ASizeT samples, ASizeT sample) noexcept;
+    [[nodiscard]] ASizeT stratifiedIndex(UInt_32 stratum, ASizeT samples, ASizeT sample) noexcept;
 }

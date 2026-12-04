@@ -24,20 +24,21 @@ namespace raytracer
         // The least cosine between a unit normal on a tilted cap and the cap's normal: the cap's flat facets have it
         static constexpr auto TiltedCapCosine = static_cast<Float>(0.999);
 
-        TopCapShader(const OutputType& onCapIn, const OutputType& elsewhereIn)
+        TopCapShader(const OutputType& onCapIn, const OutputType& elsewhereIn) noexcept
             : onCap(onCapIn), elsewhere(elsewhereIn), capNormal(OneY<Float4>()), minCosine(CapNormalY)
         {
         }
 
         // A top cap of the unit model-space normal (a tilted one)
-        TopCapShader(const OutputType& onCapIn, const OutputType& elsewhereIn, const Float4& capNormalIn)
+        TopCapShader(const OutputType& onCapIn, const OutputType& elsewhereIn, const Float4& capNormalIn) noexcept
             : onCap(onCapIn), elsewhere(elsewhereIn), capNormal(capNormalIn), minCosine(TiltedCapCosine)
         {
         }
 
         ~TopCapShader() override = default;
 
-        OutputType sample(const ContainmentType&, const IntersectionType& intersection) const override
+        [[nodiscard]] OutputType
+        sample(const ContainmentType&, const IntersectionType& intersection) const noexcept override
         {
             return dot3(intersection.msSurfaceNormal, capNormal) > minCosine ? onCap : elsewhere;
         }

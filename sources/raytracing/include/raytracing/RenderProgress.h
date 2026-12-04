@@ -35,38 +35,38 @@ namespace raytracer
         );
 
         // The render's threads: a pass of that many items (records, tiles) begins
-        void beginPass(Pass pass, ASizeT items);
+        void beginPass(Pass pass, ASizeT items) noexcept;
 
         // Items of the pass that aren't tiles are done
-        void advance(ASizeT items);
+        void advance(ASizeT items) noexcept;
 
         // The tile's pixels are written, for the pass
-        void tileRendered(int tile);
+        void tileRendered(int tile) noexcept;
 
         // The render is over
-        void finish();
+        void finish() noexcept;
 
         // RaytraceConfiguration::runId of the render
-        ASizeT runId() const;
+        [[nodiscard]] ASizeT runId() const noexcept;
 
         // The image the render writes to
-        const std::shared_ptr<const HDRImage>& image() const;
+        [[nodiscard]] const std::shared_ptr<const HDRImage>& image() const noexcept;
 
-        const ImageTiles& tiles() const;
+        [[nodiscard]] const ImageTiles& tiles() const noexcept;
 
         // RaytraceParameters::cancellable of the render: a newer request stops it
-        bool cancellable() const;
+        [[nodiscard]] bool cancellable() const noexcept;
 
         // How many tiles had their pixels written so far (each once per pass that wrote it)
-        ASizeT tilesRendered() const;
+        [[nodiscard]] ASizeT tilesRendered() const noexcept;
 
-        Pass pass() const;
+        [[nodiscard]] Pass pass() const noexcept;
 
         // The share of the pass's items done, in [0, 1]
-        Float fraction() const;
+        [[nodiscard]] Float fraction() const noexcept;
 
         // How often the tile was rendered so far
-        UInt_32 tileRenders(int tile) const;
+        [[nodiscard]] UInt_32 tileRenders(int tile) const noexcept;
 
     private:
         ASizeT run;

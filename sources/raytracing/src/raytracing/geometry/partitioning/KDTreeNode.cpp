@@ -2,31 +2,31 @@
 #include "raytracing/geometry/partitioning/KDTreeNodeChildren.h"
 
 namespace raytracer {
-  KDTreeNode::KDTreeNode() : geometryNodes(), children() {
+  KDTreeNode::KDTreeNode() noexcept : geometryNodes(), children() {
   }
 
   KDTreeNode::~KDTreeNode() {
     clear();
   }
 
-  void KDTreeNode::clear() {
+  void KDTreeNode::clear() noexcept {
     children.reset();
     geometryNodes.reset();
   }
 
-  bool KDTreeNode::isNonEmptyLeaf() const
+  bool KDTreeNode::isNonEmptyLeaf() const noexcept
   {
       return geometryNodes && !geometryNodes->empty();
   }
 
-  ASizeT KDTreeNode::depth() const {
+  ASizeT KDTreeNode::depth() const noexcept {
     if (!children) {
       return One<ASizeT>();
     }
     return One<ASizeT>() + std::max(children->childA.depth(), children->childB.depth());
   }
 
-  ASizeT KDTreeNode::nodeCount() const {
+  ASizeT KDTreeNode::nodeCount() const noexcept {
     if (!children) {
       return One<ASizeT>();
     }

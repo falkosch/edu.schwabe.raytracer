@@ -7,18 +7,18 @@ namespace raytracer
     {
         // The face of the disc the ray hits: the side it comes from (a front face, its outward normal towards the ray),
         // or where front faces are culled the side it leaves through (a back face)
-        Float4 discFaceNormal(const RayCast& rayCast)
+        Float4 discFaceNormal(const RayCast& rayCast) noexcept
         {
             const auto fromAbove = yyyy(rayCast.ray.direction) < Zero<Float4>();
             return select(fromAbove ^ frontfaceCulledv(rayCast), OneY<Float4>(), -OneY<Float4>());
         }
     }
 
-    Disc::Disc() = default;
+    Disc::Disc() noexcept = default;
 
     Disc::~Disc() = default;
 
-    AxisAlignedBoundingBox Disc::getBounding() const
+    AxisAlignedBoundingBox Disc::getBounding() const noexcept
     {
         return AxisAlignedBoundingBox(
             Float4(NegativeOne<Float>(), Zero<Float>(), NegativeOne<Float>(), One<Float>()),
@@ -26,7 +26,7 @@ namespace raytracer
         );
     }
 
-    ASizeT Disc::getFaceCount() const
+    ASizeT Disc::getFaceCount() const noexcept
     {
         return One<ASizeT>();
     }
@@ -48,9 +48,9 @@ namespace raytracer
         return x(select(hits, t, Float4(rayCast.maxDistance)));
     }
 
-    Float computeFacetIntersection(
+    [[nodiscard]] Float computeFacetIntersection(
         const Float d, const RayCast& rayCast, const Disc& disc, FacetIntersection& intersectionOut
-    )
+    ) noexcept
     {
         if (outOfReach(rayCast, d))
         {
@@ -73,7 +73,7 @@ namespace raytracer
 
     Float Disc::findNearestIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return computeFacetIntersection(
             discIntersection(rayCast, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
@@ -82,7 +82,7 @@ namespace raytracer
 
     Float Disc::findAnyIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return computeFacetIntersection(
             discIntersection(rayCast, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut

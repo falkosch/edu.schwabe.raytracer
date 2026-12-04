@@ -14,7 +14,7 @@ namespace raytracer
         // Chris Wellons' lowbias32 integer hash, for a scalar (UInt_32) or for every lane of UInt4, UInt8_32: one
         // definition, so that the SIMD lanes hash exactly like the scalar
         template <typename V>
-        V hash(V x) noexcept
+        [[nodiscard]] V hash(V x) noexcept
         {
             x ^= x >> 16u;
             x *= V(0x7feb352du);

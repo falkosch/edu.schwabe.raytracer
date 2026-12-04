@@ -5,14 +5,14 @@ namespace raytracer
 {
     thread_local StatisticsCookie* StatisticsCookie::current = nullptr;
 
-    StatisticsCookie::StatisticsCookie()
+    StatisticsCookie::StatisticsCookie() noexcept
         : primaryRays(), missedPrimaryRays(), secondaryRays(), missedSecondaryRays(), shadowRays(), missedShadowRays(),
           objectShadowRays(), objectMissedShadowRays(), kdTreeNodesVisited(), sceneRootOverlapMisses(),
           intersectionTicks(), shadingTicks()
     {
     }
 
-    void StatisticsCookie::merge(const StatisticsCookie& other)
+    void StatisticsCookie::merge(const StatisticsCookie& other) noexcept
     {
         this->primaryRays += other.primaryRays;
         this->missedPrimaryRays += other.missedPrimaryRays;

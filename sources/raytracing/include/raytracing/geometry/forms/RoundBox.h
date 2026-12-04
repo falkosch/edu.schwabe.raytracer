@@ -22,26 +22,26 @@ namespace raytracer
         Float3x8 coreLanes;
 
         // A cube from -1 to 1 with a rounding of 0.2
-        RoundBox();
+        RoundBox() noexcept;
 
-        RoundBox(const Float3& halfExtents, Float radius);
+        RoundBox(const Float3& halfExtents, Float radius) noexcept;
 
         ~RoundBox() override;
 
         // The outward unit normal at a point of the surface
-        Float4 normalAt(const Float4& point) const noexcept;
+        [[nodiscard]] Float4 normalAt(const Float4& point) const noexcept;
 
-        AxisAlignedBoundingBox getBounding() const override;
+        AxisAlignedBoundingBox getBounding() const noexcept override;
 
-        Float findNearestIntersection(
+        [[nodiscard]] Float findNearestIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float findAnyIntersection(
+        [[nodiscard]] Float findAnyIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float getIndividualIntersectionCosts() const override
+        [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override
         {
             return static_cast<Float>(83);
         }
@@ -52,5 +52,6 @@ namespace raytracer
     // starts on it itself (originId); the ray's maxDistance where it misses. The squared distance from the core is
     // convex along the ray and a quadratic between the planes of the core's faces: the test finds the pieces in which
     // it falls below the squared radius and rises above it again, and solves those two.
-    Float roundBoxIntersection(const RayCast& rayCast, const RoundBox& box, Size2::ValueType originId) noexcept;
+    [[nodiscard]] Float
+    roundBoxIntersection(const RayCast& rayCast, const RoundBox& box, Size2::ValueType originId) noexcept;
 }

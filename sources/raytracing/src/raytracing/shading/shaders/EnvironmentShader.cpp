@@ -13,9 +13,9 @@ namespace raytracer
         // How many of the image's texels a full turn takes where the projection shows it finest: a latitude-longitude
         // map along its width (and twice its height), the discs at their centers, by how far their radius goes per
         // radian
-        ASizeT texelsPerTurn(
+        [[nodiscard]] ASizeT texelsPerTurn(
             const HDRImage& image, const EnvironmentProjection projection, const Float horizonRadius
-        )
+        ) noexcept
         {
             const auto resolution = image.getResolution();
             const auto size = static_cast<Float>(std::max(x(resolution), y(resolution)));
@@ -60,17 +60,17 @@ namespace raytracer
 
     EnvironmentShader::~EnvironmentShader() = default;
 
-    spectral::Spectrum EnvironmentShader::sample(const SceneShader&, const BackgroundQuery& query) const
+    spectral::Spectrum EnvironmentShader::sample(const SceneShader&, const BackgroundQuery& query) const noexcept
     {
         return query.spectralContext.fromRGB(rgb(query.direction));
     }
 
-    Float4 EnvironmentShader::rgb(const Float4& direction) const
+    Float4 EnvironmentShader::rgb(const Float4& direction) const noexcept
     {
         return environmentImage->sampleBilinear(environmentCoordinates(projection, direction, horizonRadius), wrap);
     }
 
-    const EnvironmentSampler& EnvironmentShader::sampler() const
+    const EnvironmentSampler& EnvironmentShader::sampler() const noexcept
     {
         return directions;
     }

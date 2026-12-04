@@ -21,32 +21,32 @@ namespace raytracer
         Float endCosine;
 
         // Three quarters of a torus with a tube of radius 0.25
-        CappedTorus();
+        CappedTorus() noexcept;
 
-        CappedTorus(Float tubeRadius, Float halfAngle);
+        CappedTorus(Float tubeRadius, Float halfAngle) noexcept;
 
         ~CappedTorus() override;
 
         // The distance of the tube's center from the axis
-        Float majorRadius() const noexcept;
+        [[nodiscard]] Float majorRadius() const noexcept;
 
         // The unit direction from the axis to the tube's center that is nearest to a point
-        Float4 outwardsAt(const Float4& point) const noexcept;
+        [[nodiscard]] Float4 outwardsAt(const Float4& point) const noexcept;
 
         // The outward unit normal at a point of the surface
-        Float4 normalAt(const Float4& point) const noexcept;
+        [[nodiscard]] Float4 normalAt(const Float4& point) const noexcept;
 
-        AxisAlignedBoundingBox getBounding() const override;
+        AxisAlignedBoundingBox getBounding() const noexcept override;
 
-        Float findNearestIntersection(
+        [[nodiscard]] Float findNearestIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float findAnyIntersection(
+        [[nodiscard]] Float findAnyIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float getIndividualIntersectionCosts() const override
+        [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override
         {
             return static_cast<Float>(248);
         }
@@ -54,5 +54,6 @@ namespace raytracer
 
     // The distance along the ray (its direction of any length) to the capped torus, as a torus' test: its crossings of
     // the whole torus between the ends and of the spheres at the ends beyond those
-    Float cappedTorusIntersection(const RayCast& rayCast, const CappedTorus& torus, Size2::ValueType originId) noexcept;
+    [[nodiscard]] Float
+    cappedTorusIntersection(const RayCast& rayCast, const CappedTorus& torus, Size2::ValueType originId) noexcept;
 }

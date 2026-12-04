@@ -128,9 +128,7 @@ namespace raytracer::test {
     TEST_METHOD(textureCoordinatesRunAlongTheTube) {
       const Link link(Half<Float>(), static_cast<Float>(0.125));
       const auto uAt = [&](const Float4 &origin, const Float4 &direction) {
-        FacetIntersection hit{};
-        link.findNearestIntersection(rayCast(origin, direction), nullptr, hit);
-        return x(hit.texCoords);
+        return x(nearestHit(link, rayCast(origin, direction)).texCoords);
       };
       // all the way: two half circles of radius 0.375 and two straight parts of length 1
       const auto whole = static_cast<Float>(0.75) * Pi<Float>() + Two<Float>();

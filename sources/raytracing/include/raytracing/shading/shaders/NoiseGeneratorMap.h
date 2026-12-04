@@ -20,7 +20,7 @@ namespace raytracer
         // The grey the summed octaves' deviation adds to the middle grey 1/2: two deviations reach 0 and 1
         static constexpr auto Contrast = static_cast<Float>(0.25);
 
-        NoiseGeneratorMap(const NoiseGenerator& generatorIn) : generator(&generatorIn), scale()
+        NoiseGeneratorMap(const NoiseGenerator& generatorIn) noexcept : generator(&generatorIn), scale()
         {
             // The octaves are nearly independent: their sum deviates by the root of the summed squared weights
             auto squaredWeights = Zero<Float>();
@@ -35,7 +35,7 @@ namespace raytracer
 
         ~NoiseGeneratorMap() override = default;
 
-        Float4 sample(const ObjectShader&, const FacetIntersection& intersection) const override
+        [[nodiscard]] Float4 sample(const ObjectShader&, const FacetIntersection& intersection) const noexcept override
         {
             auto noise = Zero<Float>();
             auto frequency = One<Float4>();

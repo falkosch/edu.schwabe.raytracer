@@ -18,36 +18,36 @@ namespace raytracer
         Float tubeRadius;
 
         // Half as wide as long, with a tube of radius 0.15
-        Link();
+        Link() noexcept;
 
-        Link(Float halfWidth, Float tubeRadius);
+        Link(Float halfWidth, Float tubeRadius) noexcept;
 
         ~Link() override;
 
         // The radius of the half circles around which the tube's center runs
-        Float majorRadius() const noexcept;
+        [[nodiscard]] Float majorRadius() const noexcept;
 
         // Half the length of the straight parts: the half circles' centers lie at x = +-halfLength
-        Float halfLength() const noexcept;
+        [[nodiscard]] Float halfLength() const noexcept;
 
         // The unit direction to the tube's center that is nearest to a point, from the center of its half circle or
         // across the straight parts
-        Float4 outwardsAt(const Float4& point) const noexcept;
+        [[nodiscard]] Float4 outwardsAt(const Float4& point) const noexcept;
 
         // The outward unit normal at a point of the surface
-        Float4 normalAt(const Float4& point) const noexcept;
+        [[nodiscard]] Float4 normalAt(const Float4& point) const noexcept;
 
-        AxisAlignedBoundingBox getBounding() const override;
+        AxisAlignedBoundingBox getBounding() const noexcept override;
 
-        Float findNearestIntersection(
+        [[nodiscard]] Float findNearestIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float findAnyIntersection(
+        [[nodiscard]] Float findAnyIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float getIndividualIntersectionCosts() const override
+        [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override
         {
             return static_cast<Float>(310);
         }
@@ -55,5 +55,5 @@ namespace raytracer
 
     // The distance along the ray (its direction of any length) to the link, as a torus' test: its crossings of the two
     // tori beyond the straight parts' ends and of the two cylinders between those
-    Float linkIntersection(const RayCast& rayCast, const Link& link, Size2::ValueType originId) noexcept;
+    [[nodiscard]] Float linkIntersection(const RayCast& rayCast, const Link& link, Size2::ValueType originId) noexcept;
 }

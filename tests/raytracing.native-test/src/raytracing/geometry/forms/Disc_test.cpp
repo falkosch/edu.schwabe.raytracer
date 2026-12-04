@@ -1,5 +1,7 @@
 #include "raytracing_tests.h"
 
+#include "form_ray_checks.h"
+
 #include <raytracing/geometry/forms/Disc.h>
 
 namespace raytracer::test {
@@ -57,9 +59,8 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(insideATransmissiveObjectTheRaySeesTheFarSide) {
-      FacetIntersection hit{};
-      Disc().findNearestIntersection(
-          insideRayCast(Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>()), -OneY<Float4>()), nullptr, hit
+      const auto hit = nearestHit(
+          Disc(), insideRayCast(Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>()), -OneY<Float4>())
       );
       Assert::AreEqual(NegativeOne<Float>(), y(hit.surfaceNormal), L"a back face", LINE_INFO());
     }
@@ -129,18 +130,14 @@ namespace raytracer::test {
 
     TEST_METHOD(textureCoordinatesMapItAsTheBoxsTopAndBottom) {
       const Disc disc{};
-      FacetIntersection top{};
-      disc.findNearestIntersection(
-          rayCast(Float4(Half<Float>(), One<Float>(), -Half<Float>(), One<Float>()), -OneY<Float4>()), nullptr, top
-      );
+      const auto top =
+          nearestHit(disc, rayCast(Float4(Half<Float>(), One<Float>(), -Half<Float>(), One<Float>()), -OneY<Float4>()));
       Assert::AreEqual(static_cast<Float>(0.75), x(top.texCoords), static_cast<Float>(1e-6), L"u along x", LINE_INFO());
       Assert::AreEqual(
           static_cast<Float>(0.75), y(top.texCoords), static_cast<Float>(1e-6), L"v along -z from above", LINE_INFO()
       );
-      FacetIntersection bottom{};
-      disc.findNearestIntersection(
-          rayCast(Float4(Half<Float>(), NegativeOne<Float>(), -Half<Float>(), One<Float>()), OneY<Float4>()), nullptr,
-          bottom
+      const auto bottom = nearestHit(
+          disc, rayCast(Float4(Half<Float>(), NegativeOne<Float>(), -Half<Float>(), One<Float>()), OneY<Float4>())
       );
       Assert::AreEqual(
           static_cast<Float>(0.25), y(bottom.texCoords), static_cast<Float>(1e-6), L"v along +z from below", LINE_INFO()

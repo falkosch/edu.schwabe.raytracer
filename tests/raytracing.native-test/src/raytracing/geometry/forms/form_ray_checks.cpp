@@ -25,6 +25,13 @@ namespace raytracer::test {
     return form.findNearestIntersection(rayCast, nullptr, hit);
   }
 
+  FacetIntersection nearestHit(const Form &form, const RayCast &rayCast) {
+    FacetIntersection hit{};
+    const auto distance = form.findNearestIntersection(rayCast, nullptr, hit);
+    Assert::IsTrue(distance < rayCast.maxDistance, L"the ray hits the form", LINE_INFO());
+    return hit;
+  }
+
   void assertDirection(const Float4 &expected, const Float4 &actual, const wchar_t *message) {
     Assert::AreEqual(Zero<Float>(), length3(expected - actual), static_cast<Float>(1e-5), message, LINE_INFO());
   }

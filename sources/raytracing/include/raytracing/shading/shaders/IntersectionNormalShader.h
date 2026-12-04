@@ -7,10 +7,11 @@ namespace raytracer {
 
   class IntersectionNormalShader : public Shader<ObjectShader, FacetIntersection, Float4> {
   public:
-    IntersectionNormalShader();
+    IntersectionNormalShader() noexcept;
 
     ~IntersectionNormalShader() override;
 
-    Float4 sample(const ObjectShader &objectShader, const FacetIntersection &intersection) const override;
+    [[nodiscard]] Float4
+    sample(const ObjectShader &objectShader, const FacetIntersection &intersection) const noexcept override;
   };
 }

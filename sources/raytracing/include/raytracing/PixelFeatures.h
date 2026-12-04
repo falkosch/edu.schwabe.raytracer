@@ -16,6 +16,6 @@ namespace raytracer
         Float4 albedo;
         Float depth;
 
-        PixelFeatures();
+        PixelFeatures() noexcept;
     };
 }

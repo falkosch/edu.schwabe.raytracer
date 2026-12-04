@@ -17,7 +17,7 @@ namespace raytracer
         constexpr auto Upright = static_cast<Float>(0.999);
 
         // The plane over points that is 0 at the corner lowest along the direction and 1 at the highest
-        Float4 spanPlane(const std::vector<Float4>& corners, const Float4& direction)
+        Float4 spanPlane(const std::vector<Float4>& corners, const Float4& direction) noexcept
         {
             auto first = Infinity<Float>();
             auto last = NegativeInfinity<Float>();
@@ -30,7 +30,7 @@ namespace raytracer
             return blend<false, false, false, true>(zeroW(direction), Float4(-first)) / Float4(last - first);
         }
 
-        SlabSolid::Face faceOf(const std::initializer_list<SlabSolid::Corner> corners)
+        [[nodiscard]] SlabSolid::Face faceOf(const std::initializer_list<SlabSolid::Corner> corners)
         {
             SlabSolid::Face face{};
             for (const auto& corner : corners)
@@ -91,12 +91,12 @@ namespace raytracer
 
     SlabSolid::~SlabSolid() = default;
 
-    AxisAlignedBoundingBox SlabSolid::getBounding() const
+    AxisAlignedBoundingBox SlabSolid::getBounding() const noexcept
     {
         return bounding;
     }
 
-    ASizeT SlabSolid::getFaceCount() const
+    ASizeT SlabSolid::getFaceCount() const noexcept
     {
         auto count = Zero<ASizeT>();
         for (const auto& face : faces)
@@ -139,9 +139,9 @@ namespace raytracer
         return {crossing.distance, 2 * slab + (enters ? One<ASizeT>() - against : against)};
     }
 
-    Float computeFacetIntersection(
+    [[nodiscard]] Float computeFacetIntersection(
         const SlabSolid::Hit& hit, const RayCast& rayCast, const SlabSolid& solid, FacetIntersection& intersectionOut
-    )
+    ) noexcept
     {
         if (outOfReach(rayCast, hit.distance))
         {
@@ -161,7 +161,7 @@ namespace raytracer
 
     Float SlabSolid::findNearestIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return computeFacetIntersection(
             slabSolidIntersection(rayCast, *this, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
@@ -170,7 +170,7 @@ namespace raytracer
 
     Float SlabSolid::findAnyIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return findNearestIntersection(rayCast, nullptr, intersectionOut);
     }

@@ -1,5 +1,7 @@
 #include "raytracing_tests.h"
 
+#include "form_ray_checks.h"
+
 namespace raytracer::test {
   TEST_CLASS(BoxTest) {
   public:
@@ -123,9 +125,7 @@ namespace raytracer::test {
       const Box box{};
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      box.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(box, rayCast);
 
       Assert::AreEqual(Zero<Float>(), x(intersection.surfaceNormal), L"normal x", LINE_INFO());
       Assert::AreEqual(Zero<Float>(), y(intersection.surfaceNormal), L"normal y", LINE_INFO());
@@ -139,9 +139,7 @@ namespace raytracer::test {
           Float4{NegativeOne<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>()}
       };
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      box.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(box, rayCast);
 
       Assert::AreEqual(One<Float>(), x(intersection.surfaceNormal), L"normal x should face +x", LINE_INFO());
       Assert::AreEqual(Zero<Float>(), y(intersection.surfaceNormal), L"normal y", LINE_INFO());
@@ -152,9 +150,7 @@ namespace raytracer::test {
       const Box box{};
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      box.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(box, rayCast);
 
       Assert::AreEqual(Zero<Float>(), x(intersection.vertex), L"vertex x", LINE_INFO());
       Assert::AreEqual(Zero<Float>(), y(intersection.vertex), L"vertex y", LINE_INFO());
@@ -165,9 +161,7 @@ namespace raytracer::test {
       const Box box{};
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      box.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(box, rayCast);
 
       Assert::IsTrue(intersection.node == &box, L"node should point to box", LINE_INFO());
     }
@@ -231,9 +225,7 @@ namespace raytracer::test {
           Float4{Zero<Float>(), Zero<Float>(), NegativeOne<Float>(), Zero<Float>()}
       };
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      box.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(box, rayCast);
 
       Assert::AreEqual(Zero<Float>(), x(intersection.surfaceNormal), L"normal x", LINE_INFO());
       Assert::AreEqual(Zero<Float>(), y(intersection.surfaceNormal), L"normal y", LINE_INFO());
@@ -244,9 +236,7 @@ namespace raytracer::test {
       const Box box{};
       const Ray ray{Float4{static_cast<Float>(-5), Zero<Float>(), Zero<Float>(), Zero<Float>()}, OneX<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      box.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(box, rayCast);
 
       Assert::AreEqual(NegativeOne<Float>(), x(intersection.surfaceNormal), L"normal x should face -x", LINE_INFO());
       Assert::AreEqual(Zero<Float>(), y(intersection.surfaceNormal), L"normal y", LINE_INFO());
@@ -260,9 +250,7 @@ namespace raytracer::test {
           Float4{Zero<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>()}
       };
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      box.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(box, rayCast);
 
       Assert::AreEqual(Zero<Float>(), x(intersection.surfaceNormal), L"normal x", LINE_INFO());
       Assert::AreEqual(One<Float>(), y(intersection.surfaceNormal), L"normal y should face +y", LINE_INFO());
@@ -273,9 +261,7 @@ namespace raytracer::test {
       const Box box{};
       const Ray ray{Float4{Zero<Float>(), static_cast<Float>(-5), Zero<Float>(), Zero<Float>()}, OneY<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      box.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(box, rayCast);
 
       Assert::AreEqual(Zero<Float>(), x(intersection.surfaceNormal), L"normal x", LINE_INFO());
       Assert::AreEqual(NegativeOne<Float>(), y(intersection.surfaceNormal), L"normal y should face -y", LINE_INFO());
@@ -311,9 +297,7 @@ namespace raytracer::test {
       const Box box{};
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      box.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(box, rayCast);
 
       Assert::IsTrue(
           x(intersection.texCoords) >= Zero<Float>() && x(intersection.texCoords) <= One<Float>(),
@@ -337,10 +321,8 @@ namespace raytracer::test {
               Float4{NegativeOne<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>()}},
           Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)
       };
-      FacetIntersection intersectionZ{}, intersectionX{};
-
-      box.findNearestIntersection(rayCastZ, nullptr, intersectionZ);
-      box.findNearestIntersection(rayCastX, nullptr, intersectionX);
+      const auto intersectionZ = nearestHit(box, rayCastZ);
+      const auto intersectionX = nearestHit(box, rayCastX);
 
       Assert::AreNotEqual(x(intersectionZ.texCoords), x(intersectionX.texCoords), L"u should differ for different faces", LINE_INFO());
     }
@@ -349,9 +331,7 @@ namespace raytracer::test {
       const RayCast rayCast{
           Ray{origin, direction}, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)
       };
-      FacetIntersection intersection{};
-      box.findNearestIntersection(rayCast, nullptr, intersection);
-      return intersection.texCoords;
+      return nearestHit(box, rayCast).texCoords;
     }
 
     TEST_METHOD(perFaceTexCoordsAreUprightOnEachFace) {
@@ -406,9 +386,7 @@ namespace raytracer::test {
               Float4{Zero<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>()}},
           Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)
       };
-      FacetIntersection intersection{};
-
-      box.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(box, rayCast);
 
       Assert::AreEqual(Zero<Float>(), x(intersection.surfaceNormal), L"normal x", LINE_INFO());
       Assert::AreEqual(One<Float>(), y(intersection.surfaceNormal), L"normal y of the top face", LINE_INFO());
@@ -434,9 +412,7 @@ namespace raytracer::test {
       const Box box{};
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      box.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(box, rayCast);
 
       Assert::AreEqual(z(intersection.surfaceNormal), z(intersection.smoothedNormal), L"smoothed should match surface on box", LINE_INFO());
     }

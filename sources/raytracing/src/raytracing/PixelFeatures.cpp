@@ -3,7 +3,7 @@
 
 namespace raytracer
 {
-    PixelFeatures::PixelFeatures() : normal(Zero<Float4>()), albedo(Zero<Float4>()), depth(Zero<Float>())
+    PixelFeatures::PixelFeatures() noexcept : normal(Zero<Float4>()), albedo(Zero<Float4>()), depth(Zero<Float>())
     {
     }
 }

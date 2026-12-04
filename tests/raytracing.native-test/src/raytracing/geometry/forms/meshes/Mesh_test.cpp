@@ -1,5 +1,7 @@
 #include "raytracing_tests.h"
 
+#include "../form_ray_checks.h"
+
 #include <raytracing/common/float_array.h>
 
 #include <array>
@@ -33,7 +35,7 @@ namespace raytracer::test {
           const GeometryNodesTraverser<FacetIntersection> &geometryNodesTraverser, const KDTreeRoot &root,
           const RayCast &rayCast, const FacetIntersection *const originIntersection,
           FacetIntersection &intersectionOut
-      ) const override {
+      ) const noexcept override {
         ++queries;
         return traverser.findNearestIntersection(
             geometryNodesTraverser, root, rayCast, originIntersection, intersectionOut
@@ -44,7 +46,7 @@ namespace raytracer::test {
           const GeometryNodesTraverser<FacetIntersection> &geometryNodesTraverser, const KDTreeRoot &root,
           const RayCast &rayCast, const FacetIntersection *const originIntersection,
           FacetIntersection &intersectionOut
-      ) const override {
+      ) const noexcept override {
         ++queries;
         return traverser.findAnyIntersection(
             geometryNodesTraverser, root, rayCast, originIntersection, intersectionOut
@@ -322,9 +324,7 @@ namespace raytracer::test {
           Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
       };
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      mesh->findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(*mesh, rayCast);
 
       Assert::AreEqual(
           Zero<Float>(), x(intersection.surfaceNormal), static_cast<Float>(0.001), L"normal x", LINE_INFO()
@@ -344,9 +344,7 @@ namespace raytracer::test {
           Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
       };
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      mesh->findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(*mesh, rayCast);
 
       Assert::AreEqual(Zero<Float>(), x(intersection.vertex), static_cast<Float>(0.001), L"vertex x", LINE_INFO());
       Assert::AreEqual(
@@ -361,9 +359,7 @@ namespace raytracer::test {
           Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
       };
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      mesh->findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(*mesh, rayCast);
 
       Assert::AreEqual(One<Float>(), w(intersection.texCoords), static_cast<Float>(0.001), L"texCoord w", LINE_INFO());
     }
@@ -460,9 +456,7 @@ namespace raytracer::test {
           Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
       };
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection priorHit{};
-
-      mesh->findNearestIntersection(rayCast, nullptr, priorHit);
+      const auto priorHit = nearestHit(*mesh, rayCast);
       Assert::IsNotNull(priorHit.node, L"first cast should record an intersected node", LINE_INFO());
 
       FacetIntersection followUp{};
@@ -477,9 +471,7 @@ namespace raytracer::test {
           Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
       };
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      mesh->findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(*mesh, rayCast);
 
       Assert::AreEqual(z(intersection.surfaceNormal), z(intersection.smoothedNormal), static_cast<Float>(0.001),
                        L"smoothed normal z should match surface normal", LINE_INFO());
@@ -491,9 +483,7 @@ namespace raytracer::test {
           Float4{Zero<Float>(), static_cast<Float>(-0.25), static_cast<Float>(-5), One<Float>()}, OneZ<Float4>()
       };
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      mesh->findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(*mesh, rayCast);
 
       Assert::AreEqual(z(intersection.vertex), z(intersection.msVertex), static_cast<Float>(0.001),
                        L"msVertex should match vertex in untransformed mesh", LINE_INFO());

@@ -27,7 +27,7 @@ namespace raytracer
         };
 
         // the split on the axis that costs the least; of equally cheap ones, the one with the smallest child A
-        ObjectSplit findSplit(
+        [[nodiscard]] ObjectSplit findSplit(
             const ASizeT axis, const std::vector<AxisAlignedBoundingBox>& boxes, const std::vector<Float>& costs
         )
         {

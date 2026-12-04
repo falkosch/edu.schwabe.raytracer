@@ -695,7 +695,8 @@ namespace raytracer::test {
       const auto fourByFour = render(3, true, spread);
       Assert::AreEqual(x(fourByFour), x(single), static_cast<Float>(0.005) * x(fourByFour), L"red", LINE_INFO());
       Assert::AreEqual(y(fourByFour), y(single), static_cast<Float>(0.02) * y(fourByFour), L"green", LINE_INFO());
-      render(0, false, spread);
+      // for the spread
+      (void)render(0, false, spread);
       Assert::AreEqual(Zero<Float>(), spread, L"undenoised: the same wavelengths", LINE_INFO());
     }
 

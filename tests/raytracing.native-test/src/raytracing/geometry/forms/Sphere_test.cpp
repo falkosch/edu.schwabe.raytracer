@@ -1,5 +1,7 @@
 #include "raytracing_tests.h"
 
+#include "form_ray_checks.h"
+
 namespace raytracer::test {
   TEST_CLASS(SphereTest) {
   public:
@@ -93,9 +95,7 @@ namespace raytracer::test {
       const Sphere sphere{Zero<Float4>(), One<Float>()};
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      sphere.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(sphere, rayCast);
 
       // tolerance: the normalized normal may be off in the last bit
       Assert::AreEqual(
@@ -114,9 +114,7 @@ namespace raytracer::test {
       const Sphere sphere{Zero<Float4>(), One<Float>()};
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      sphere.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(sphere, rayCast);
 
       Assert::AreEqual(Zero<Float>(), x(intersection.vertex), L"vertex x", LINE_INFO());
       Assert::AreEqual(Zero<Float>(), y(intersection.vertex), L"vertex y", LINE_INFO());
@@ -239,9 +237,7 @@ namespace raytracer::test {
       const Sphere sphere{Zero<Float4>(), One<Float>()};
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      sphere.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(sphere, rayCast);
 
       // vectorization::atan2(z,x) wraps std::atan2(x,z): atan2(0,-1)=π → u = π*(1/2π)+0.5 = 1.0
       Assert::AreEqual(
@@ -258,9 +254,7 @@ namespace raytracer::test {
       const Sphere sphere{Zero<Float4>(), One<Float>()};
       const Ray ray{Float4{static_cast<Float>(-5), Zero<Float>(), Zero<Float>(), Zero<Float>()}, OneX<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      sphere.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(sphere, rayCast);
 
       // vectorization::atan2(0,-1) wraps std::atan2(-1,0)=-π/2 → u = -π/2*(1/2π)+0.5 = 0.25
       Assert::AreEqual(
@@ -300,9 +294,7 @@ namespace raytracer::test {
       const Sphere sphere{Zero<Float4>(), One<Float>()};
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      sphere.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(sphere, rayCast);
 
       Assert::AreEqual(z(intersection.surfaceNormal), z(intersection.smoothedNormal), L"smoothed should match surface on sphere", LINE_INFO());
       Assert::AreEqual(x(intersection.surfaceNormal), x(intersection.smoothedNormal), L"smoothed x should match surface", LINE_INFO());
@@ -312,9 +304,7 @@ namespace raytracer::test {
       const Sphere sphere{Zero<Float4>(), One<Float>()};
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
-      FacetIntersection intersection{};
-
-      sphere.findNearestIntersection(rayCast, nullptr, intersection);
+      const auto intersection = nearestHit(sphere, rayCast);
 
       Assert::AreEqual(z(intersection.vertex), z(intersection.msVertex), L"msVertex z should match vertex z", LINE_INFO());
       Assert::AreEqual(z(intersection.surfaceNormal), z(intersection.msSurfaceNormal), L"msSurfaceNormal should match surfaceNormal", LINE_INFO());

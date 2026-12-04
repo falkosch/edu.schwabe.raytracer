@@ -17,16 +17,16 @@ namespace raytracer
     public:
         ImageTiles(const Size2& resolution, Size2::ValueType tileSize);
 
-        int count() const;
+        [[nodiscard]] int count() const noexcept;
 
         // The tile's first pixel
-        Size2 startOf(int tile) const;
+        [[nodiscard]] Size2 startOf(int tile) const noexcept;
 
         // The pixels per row and the rows of the tile that starts there
-        Size2 extentOf(const Size2& start) const;
+        [[nodiscard]] Size2 extentOf(const Size2& start) const noexcept;
 
         // The tile at the position (0 to count() - 1) of the spiral from the center tile outwards
-        int spiralTile(int position) const;
+        [[nodiscard]] int spiralTile(int position) const noexcept;
 
     private:
         Size2 resolution;

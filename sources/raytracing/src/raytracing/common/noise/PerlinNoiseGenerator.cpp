@@ -48,12 +48,13 @@ namespace raytracer {
     }
   }
 
-  Float4 PerlinNoiseGenerator::randomGradient(const Int4 &scale, const Int4 &offset, const Float4 &normalization) {
+  Float4
+  PerlinNoiseGenerator::randomGradient(const Int4 &scale, const Int4 &offset, const Float4 &normalization) noexcept {
     const auto t = Int4(rand(), rand(), rand(), rand());
     return convert<Float4>(t % scale - offset) * normalization;
   }
 
-  void PerlinNoiseGenerator::setup(const Float &v, Int4 &b, Float4 &r) const {
+  void PerlinNoiseGenerator::setup(const Float &v, Int4 &b, Float4 &r) const noexcept {
     // the cell below v, also for negative v (a truncating cast would repeat the cell above zero)
     const Int bOffset = static_cast<Int>(vectorization::floor(v));
     const Float t = v - static_cast<Float>(bOffset);
@@ -61,21 +62,21 @@ namespace raytracer {
     r = Float4(t, t - One<Float>());
   }
 
-  Float4 PerlinNoiseGenerator::splineCurve(const Float4 &t) {
+  Float4 PerlinNoiseGenerator::splineCurve(const Float4 &t) noexcept {
     return t * t * (Float4(3) - t - t);
   }
 
-  Float PerlinNoiseGenerator::noise(const Float4 &v) const {
+  Float PerlinNoiseGenerator::noise(const Float4 &v) const noexcept {
     return this->noise4(v);
   }
 
-  Float PerlinNoiseGenerator::deviation() const {
+  Float PerlinNoiseGenerator::deviation() const noexcept {
     // measured over 200000 random points of noise3 (0.17 in a plane z = 0 of the lattice); the extremes reach about
     // 3.5 times as far
     return static_cast<Float>(0.18);
   }
 
-  Float PerlinNoiseGenerator::noise(const Float v) const {
+  Float PerlinNoiseGenerator::noise(const Float v) const noexcept {
     Int4 bx;
     Float4 rx;
     setup(v, bx, rx);
@@ -83,7 +84,7 @@ namespace raytracer {
     return mix(x(uv), y(uv), x(splineCurve(rx)));
   }
 
-  Float PerlinNoiseGenerator::noise2(const Float4 &v) const {
+  Float PerlinNoiseGenerator::noise2(const Float4 &v) const noexcept {
     Int4 bx, by;
     Float4 rx, ry;
     setup(x(v), bx, rx);
@@ -99,7 +100,7 @@ namespace raytracer {
     return mix(a, b, y(s));
   }
 
-  Float PerlinNoiseGenerator::noise3(const Float4 &v) const {
+  Float PerlinNoiseGenerator::noise3(const Float4 &v) const noexcept {
     // the cell below v, also for negative v, and the offsets from its lower and its upper corner
     const auto cell = floor(v);
     const auto lower = v - cell;
@@ -132,7 +133,7 @@ namespace raytracer {
     return mix(x(alongY), y(alongY), z(s));
   }
 
-  Float PerlinNoiseGenerator::noise4(const Float4 &v) const {
+  Float PerlinNoiseGenerator::noise4(const Float4 &v) const noexcept {
     Int4 bx, by, bz, bw;
     Float4 rx, ry, rz, rw;
     setup(x(v), bx, rx);

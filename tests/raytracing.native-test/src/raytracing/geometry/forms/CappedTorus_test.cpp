@@ -130,18 +130,14 @@ namespace raytracer::test {
 
     TEST_METHOD(textureCoordinatesRunFromEndToEnd) {
       const CappedTorus half(static_cast<Float>(0.25), Half<Float>() * Pi<Float>());
-      FacetIntersection middle{};
-      half.findNearestIntersection(
-          rayCast(Float4(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3), One<Float>()), OneZ<Float4>()), nullptr,
-          middle
+      const auto middle = nearestHit(
+          half, rayCast(Float4(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3), One<Float>()), OneZ<Float4>())
       );
       Assert::AreEqual(Half<Float>(), x(middle.texCoords), static_cast<Float>(1e-5), L"u halfway", LINE_INFO());
       Assert::AreEqual(Half<Float>(), y(middle.texCoords), static_cast<Float>(1e-5), L"v on the outside", LINE_INFO());
       // where the end towards +x begins: the half circle of radius 0.75 and one of the ends' quarter circles of 0.25
-      FacetIntersection end{};
-      half.findNearestIntersection(
-          rayCast(Float4(static_cast<Float>(3), Zero<Float>(), Zero<Float>(), One<Float>()), -OneX<Float4>()), nullptr,
-          end
+      const auto end = nearestHit(
+          half, rayCast(Float4(static_cast<Float>(3), Zero<Float>(), Zero<Float>(), One<Float>()), -OneX<Float4>())
       );
       Assert::AreEqual(
           static_cast<Float>(0.875), x(end.texCoords), static_cast<Float>(1e-5), L"u where the sphere begins",

@@ -17,6 +17,6 @@ namespace raytracer {
     // How many levels deep is the recursion allowed to be.
     ASizeT maxTreeDepth;
 
-    KDTreeBuildParameters();
+    KDTreeBuildParameters() noexcept;
   };
 }

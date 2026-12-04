@@ -33,21 +33,21 @@ namespace raytracer
         IrradianceCache(const SpectralContext* contexts, ASizeT contextCount, ASizeT contextsPerSet, Float accuracy);
 
         // The index of the spectral context, or contextCount for one without records
-        ASizeT contextIndex(const SpectralContext* context) const noexcept;
+        [[nodiscard]] ASizeT contextIndex(const SpectralContext* context) const noexcept;
 
-        ASizeT getContextCount() const noexcept;
+        [[nodiscard]] ASizeT getContextCount() const noexcept;
 
-        ASizeT getSetCount() const noexcept;
+        [[nodiscard]] ASizeT getSetCount() const noexcept;
 
-        Float getAccuracy() const noexcept;
+        [[nodiscard]] Float getAccuracy() const noexcept;
 
         // The number of records of all contexts
-        ASizeT size() const noexcept;
+        [[nodiscard]] ASizeT size() const noexcept;
 
         // The irradiance at the point of the normal interpolated from the records of the context's set valid there
         // (at the context's wavelengths), and their coverage: the sum of their weights times the accuracy (1 for a
         // single record at half its validity radius); 0 where no record is valid (irradiance stays)
-        Float interpolate(
+        [[nodiscard]] Float interpolate(
             ASizeT context, const Float4& position, const Float4& normal, spectral::Spectrum& irradiance
         ) const noexcept;
 
@@ -68,7 +68,7 @@ namespace raytracer
             UInt_32 indices[Size];
             UInt_32 count;
 
-            RecordLanes();
+            RecordLanes() noexcept;
 
             // Reads the lanes' records again (their radii shrink with each level)
             void read(const std::vector<IrradianceRecord>& setRecords) noexcept;
@@ -92,7 +92,7 @@ namespace raytracer
         std::vector<std::vector<IrradianceRecord>> records;
         std::vector<std::vector<Level>> levels;
 
-        static UInt_64 cellKey(const Int4& cell) noexcept;
+        [[nodiscard]] static UInt_64 cellKey(const Int4& cell) noexcept;
 
         // R_i <= R_j + |x_i - x_j| for every pair of the records
         static void clampByNeighbours(std::vector<IrradianceRecord>& setRecords);

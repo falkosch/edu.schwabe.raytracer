@@ -19,26 +19,26 @@ namespace raytracer
         Float rounding;
 
         // A cylinder of radius 1 with a rounding of 0.2
-        RoundedCylinder();
+        RoundedCylinder() noexcept;
 
-        RoundedCylinder(Float radius, Float rounding);
+        RoundedCylinder(Float radius, Float rounding) noexcept;
 
         ~RoundedCylinder() override;
 
         // The outward unit normal at a point of the surface
-        Float4 normalAt(const Float4& point) const noexcept;
+        [[nodiscard]] Float4 normalAt(const Float4& point) const noexcept;
 
-        AxisAlignedBoundingBox getBounding() const override;
+        AxisAlignedBoundingBox getBounding() const noexcept override;
 
-        Float findNearestIntersection(
+        [[nodiscard]] Float findNearestIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float findAnyIntersection(
+        [[nodiscard]] Float findAnyIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float getIndividualIntersectionCosts() const override
+        [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override
         {
             return static_cast<Float>(88);
         }
@@ -49,7 +49,7 @@ namespace raytracer
     // a ray starts on it itself (originId); the ray's maxDistance where it misses. The ray's span in the sharp
     // cylinder, and where that begins or ends at a rim, the way on to the rim's torus: the squared distance from the
     // core is convex along the ray, and a parabola that touches it finds the torus in a few steps.
-    Float roundedCylinderIntersection(
+    [[nodiscard]] Float roundedCylinderIntersection(
         const RayCast& rayCast, const RoundedCylinder& cylinder, Size2::ValueType originId
     ) noexcept;
 }

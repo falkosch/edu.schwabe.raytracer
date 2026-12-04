@@ -12,13 +12,13 @@ namespace raytracer
     public:
         static constexpr ASizeT GeometryNodesSizeThreshold = 25;
 
-        FixedIterationsSAHKDTreeBalancer();
+        FixedIterationsSAHKDTreeBalancer() noexcept;
 
-        FixedIterationsSAHKDTreeBalancer(ASizeT geometryNodesSizeThreshold);
+        FixedIterationsSAHKDTreeBalancer(ASizeT geometryNodesSizeThreshold) noexcept;
 
         ~FixedIterationsSAHKDTreeBalancer() override;
 
-        const KDTreePlane findSplitter(
+        [[nodiscard]] const KDTreePlane findSplitter(
             const KDTreeBuildParameters& parameters, ASizeT treeDepth, const AxisAlignedBoundingBox& bounding,
             const PGeometryNodeList& geometry, const KDTreePlane* parentSplitter
         ) const override;

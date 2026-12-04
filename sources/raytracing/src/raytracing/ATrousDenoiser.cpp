@@ -30,7 +30,7 @@ namespace raytracer
         constexpr auto LuminanceEpsilon = static_cast<Float>(1e-4);
 
         template <typename Values>
-        void computeLuminance(const Values& colors, std::vector<Float>& luminance)
+        void computeLuminance(const Values& colors, std::vector<Float>& luminance) noexcept
         {
 #pragma omp parallel for
             for (int i = 0; i < static_cast<int>(colors.size()); ++i)
@@ -217,7 +217,7 @@ namespace raytracer
         taps.kernels[i] = kernel;
     }
 
-    void ATrousDenoiser::estimateVariance(const std::vector<Float>& luminance, Pixels& colors) const
+    void ATrousDenoiser::estimateVariance(const std::vector<Float>& luminance, Pixels& colors) const noexcept
     {
 #pragma omp parallel for
         for (int py = 0; py < height; ++py)
@@ -257,7 +257,7 @@ namespace raytracer
         }
     }
 
-    void ATrousDenoiser::varianceOfMeans(const HDRImage& moments, Pixels& colors) const
+    void ATrousDenoiser::varianceOfMeans(const HDRImage& moments, Pixels& colors) const noexcept
     {
 #pragma omp parallel for
         for (int i = 0; i < static_cast<int>(colors.size()); ++i)
@@ -275,7 +275,7 @@ namespace raytracer
 
     void ATrousDenoiser::filterPass(
         const int step, const Pixels& in, const std::vector<Float>& luminance, Pixels& out
-    ) const
+    ) const noexcept
     {
 #pragma omp parallel for
         for (int py = 0; py < height; ++py)

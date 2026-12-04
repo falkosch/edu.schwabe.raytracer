@@ -3,7 +3,7 @@
 
 namespace raytracer
 {
-    RaytraceConfiguration::RaytraceConfiguration() : RaytraceParameters(), RaytraceOutput(), runId()
+    RaytraceConfiguration::RaytraceConfiguration() noexcept : RaytraceParameters(), RaytraceOutput(), runId()
     {
     }
 }

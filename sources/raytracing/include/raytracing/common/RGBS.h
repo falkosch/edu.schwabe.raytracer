@@ -6,7 +6,7 @@ namespace raytracer
 {
     using namespace vectorization;
 
-    struct RGBS
+    struct [[nodiscard]] RGBS
     {
         Float4 value;
 
@@ -16,7 +16,7 @@ namespace raytracer
 
         RGBS(Float r, Float g, Float b) noexcept;
 
-        Float4 rgb() const noexcept;
+        [[nodiscard]] Float4 rgb() const noexcept;
 
         RGBS operator+(const RGBS& other) const noexcept;
 
@@ -38,9 +38,9 @@ namespace raytracer
 
         RGBS& operator/=(const RGBS& other) noexcept;
 
-        bool operator==(const RGBS& other) const noexcept;
+        [[nodiscard]] bool operator==(const RGBS& other) const noexcept;
 
-        bool operator!=(const RGBS& other) const noexcept;
+        [[nodiscard]] bool operator!=(const RGBS& other) const noexcept;
     };
 
     RGBS operator*(Float scalar, const RGBS& rgbs) noexcept;

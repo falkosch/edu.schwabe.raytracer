@@ -11,25 +11,25 @@ namespace raytracer
   class ObjectGeometry : public GeometryNode
   {
   public:
-    ObjectGeometry();
+    ObjectGeometry() noexcept;
 
     ~ObjectGeometry() override;
 
-    void resetModelMatrix();
+    void resetModelMatrix() noexcept;
 
-    void rotate(const Float3& rotation);
+    void rotate(const Float3& rotation) noexcept;
 
-    void translate(const Float3& translation);
+    void translate(const Float3& translation) noexcept;
 
-    void scale(const Float3& scale);
+    void scale(const Float3& scale) noexcept;
 
   protected:
     MFloat4x4 modelMatrix, transposeInverseModelMatrix;
 
     TransformInfo transformInfo;
 
-    void updateModelMatrix();
+    void updateModelMatrix() noexcept;
 
-    virtual void updateBounding() = 0;
+    virtual void updateBounding() noexcept = 0;
   };
 }

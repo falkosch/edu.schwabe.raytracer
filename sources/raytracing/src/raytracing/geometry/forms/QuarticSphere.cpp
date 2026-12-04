@@ -29,11 +29,11 @@ namespace raytracer
         constexpr ASizeT Steps = 3;
     }
 
-    QuarticSphere::QuarticSphere() = default;
+    QuarticSphere::QuarticSphere() noexcept = default;
 
     QuarticSphere::~QuarticSphere() = default;
 
-    AxisAlignedBoundingBox QuarticSphere::getBounding() const
+    AxisAlignedBoundingBox QuarticSphere::getBounding() const noexcept
     {
         return AxisAlignedBoundingBox(oneW(NegativeOne<Float4>()), One<Float4>());
     }
@@ -113,9 +113,9 @@ namespace raytracer
         return normalize3(zeroW(point * point * point));
     }
 
-    Float computeFacetIntersection(
+    [[nodiscard]] Float computeFacetIntersection(
         const Float d, const RayCast& rayCast, const QuarticSphere& sphere, FacetIntersection& intersectionOut
-    )
+    ) noexcept
     {
         if (outOfReach(rayCast, d))
         {
@@ -135,7 +135,7 @@ namespace raytracer
 
     Float QuarticSphere::findNearestIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return computeFacetIntersection(
             quarticSphereIntersection(rayCast, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
@@ -144,7 +144,7 @@ namespace raytracer
 
     Float QuarticSphere::findAnyIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return findNearestIntersection(rayCast, nullptr, intersectionOut);
     }

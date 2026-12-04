@@ -28,7 +28,7 @@ namespace raytracer
         constexpr auto NoRecordPosition = static_cast<Float>(1e18);
     }
 
-    IrradianceCache::RecordLanes::RecordLanes()
+    IrradianceCache::RecordLanes::RecordLanes() noexcept
         : positions(Float3(NoRecordPosition)), normals(Zero<Float3>()), radii(One<Float8>()), indices(), count()
     {
     }

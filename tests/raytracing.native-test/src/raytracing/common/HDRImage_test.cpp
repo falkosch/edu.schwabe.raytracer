@@ -457,8 +457,8 @@ namespace raytracer::test {
         }
         // NaN and infinite coordinates give no meaningful color, but must not read outside the image
         for (const auto coordinate : {nan, infinity, -infinity}) {
-          image.sampleBilinear(Float4{coordinate, coordinate, Zero<Float>(), Zero<Float>()}, wrap);
-          image.sampleBilinear(Float4{static_cast<Float>(0.25), coordinate, Zero<Float>(), Zero<Float>()}, wrap);
+          (void)image.sampleBilinear(Float4{coordinate, coordinate, Zero<Float>(), Zero<Float>()}, wrap);
+          (void)image.sampleBilinear(Float4{static_cast<Float>(0.25), coordinate, Zero<Float>(), Zero<Float>()}, wrap);
         }
       }
     }

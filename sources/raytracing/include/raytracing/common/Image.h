@@ -12,10 +12,10 @@ namespace raytracer
     public:
         virtual ~Image() = default;
 
-        virtual ImageElementType& operator[](ASizeT index) = 0;
+        [[nodiscard]] virtual ImageElementType& operator[](ASizeT index) noexcept = 0;
 
-        virtual const ImageElementType& operator[](ASizeT index) const = 0;
+        [[nodiscard]] virtual const ImageElementType& operator[](ASizeT index) const noexcept = 0;
 
-        virtual const Size2 getResolution() const = 0;
+        [[nodiscard]] virtual const Size2 getResolution() const noexcept = 0;
     };
 }

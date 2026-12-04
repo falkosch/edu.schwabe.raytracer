@@ -29,25 +29,26 @@ namespace raytracer
             Float4::VectorBoolType missed;
 
             // whether there is none
-            bool empty() const noexcept;
+            [[nodiscard]] bool empty() const noexcept;
 
             // Their distances along the line (of those missed, any)
-            Float4 distances() const noexcept;
+            [[nodiscard]] Float4 distances() const noexcept;
 
             // Their distances after a last step on the solid's own surface, by a function of the place there (zero on
             // the surface) and its slope along the line: it keeps the digits that the quartic's coefficients lose.
             // Positive infinity for those missed.
-            Float4 refined(const Float4& values, const Float4& slopes) const noexcept;
+            [[nodiscard]] Float4 refined(const Float4& values, const Float4& slopes) const noexcept;
         };
 
         Float4 p;
         Float4 q;
         Float4 c;
 
-        Extrema extrema() const noexcept;
+        [[nodiscard]] Extrema extrema() const noexcept;
 
         // The crossings, by its values at the extrema (which the solid's own function gives with more digits than the
         // coefficients) and a distance to either side of 0 that none lies beyond
-        Crossings crossings(const Extrema& extrema, const Float4& values, const Float4& reach) const noexcept;
+        [[nodiscard]] Crossings
+        crossings(const Extrema& extrema, const Float4& values, const Float4& reach) const noexcept;
     };
 }

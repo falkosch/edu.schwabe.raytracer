@@ -44,7 +44,7 @@ namespace raytracer
 
         // The mesh meshes/<identifier>.off, loaded once with a KD-tree of the mesh balancer; a file that doesn't load
         // gives a mesh without faces
-        Mesh* getMesh(const std::string& identifier);
+        [[nodiscard]] Mesh* getMesh(const std::string& identifier);
 
         // The KD-tree balancer of the meshes (object SAH to start with): the meshes loaded so far rebuild their
         // trees with one of their own, those loaded later get one
@@ -52,26 +52,26 @@ namespace raytracer
 
         // The image textures/<identifier>.ppm, loaded once, decoded from sRGB (getPPM) or as it is (getLinearPPM);
         // nullptr where the file doesn't load
-        HDRImage* getPPM(const std::string& identifier);
+        [[nodiscard]] HDRImage* getPPM(const std::string& identifier);
 
-        HDRImage* getLinearPPM(const std::string& identifier);
+        [[nodiscard]] HDRImage* getLinearPPM(const std::string& identifier);
 
         // The gobo of the image gobos/<identifier>.ppm (a spot's transmission texture), loaded once, decoded from sRGB;
         // nullptr where the file doesn't load
-        std::shared_ptr<const SpotGobo> getGobo(const std::string& identifier);
+        [[nodiscard]] std::shared_ptr<const SpotGobo> getGobo(const std::string& identifier);
 
         // The photometric profile ies/<identifier>.ies (an IES LM-63 file, the tilt file it may name beside it), read
         // once; nullptr where it doesn't read
-        std::shared_ptr<const PhotometricProfile> getProfile(const std::string& identifier);
+        [[nodiscard]] std::shared_ptr<const PhotometricProfile> getProfile(const std::string& identifier);
 
     private:
         std::function<std::unique_ptr<const KDTreeBalancer>()> meshTreeBalancer;
 
-        HDRImage* loadPPM(const std::string& file, const std::string& cacheKey, bool srgbColorConversion);
+        [[nodiscard]] HDRImage* loadPPM(const std::string& file, const std::string& cacheKey, bool srgbColorConversion);
 
     protected:
         std::vector<std::string, AlignedAllocator<std::string>> revertedNormalsCheckList;
 
-        bool hasRevertedNormals(const std::string& identifier) const;
+        [[nodiscard]] bool hasRevertedNormals(const std::string& identifier) const noexcept;
     };
 }

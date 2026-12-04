@@ -14,7 +14,7 @@ namespace raytracer::spectral
         Float rcpYBarSum;
     };
 
-    XYZContext makeXYZContext(Float heroLambda) noexcept;
+    [[nodiscard]] XYZContext makeXYZContext(Float heroLambda) noexcept;
 
     Float4 spectrumToXYZ(const Spectrum& s, const XYZContext& ctx) noexcept;
 

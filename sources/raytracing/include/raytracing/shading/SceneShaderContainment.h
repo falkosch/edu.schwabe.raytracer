@@ -29,6 +29,8 @@ namespace raytracer
         PerLightShadowCache::ShadowCacheType* shadowCache;
         StatisticsCookie* statistics;
 
-        SceneShaderContainment(PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics);
+        SceneShaderContainment(
+            PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics
+        ) noexcept;
     };
 }

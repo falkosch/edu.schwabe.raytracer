@@ -19,11 +19,11 @@ namespace raytracer
         const Float4 Across{One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>()};
     }
 
-    Torus::Torus() : Torus(static_cast<Float>(0.25))
+    Torus::Torus() noexcept : Torus(static_cast<Float>(0.25))
     {
     }
 
-    Torus::Torus(const Float tubeRadiusIn) : tubeRadius(min(tubeRadiusIn, Half<Float>()))
+    Torus::Torus(const Float tubeRadiusIn) noexcept : tubeRadius(min(tubeRadiusIn, Half<Float>()))
     {
         assert(tubeRadiusIn > Zero<Float>() && tubeRadiusIn <= Half<Float>());
     }
@@ -35,7 +35,7 @@ namespace raytracer
         return One<Float>() - tubeRadius;
     }
 
-    AxisAlignedBoundingBox Torus::getBounding() const
+    AxisAlignedBoundingBox Torus::getBounding() const noexcept
     {
         return AxisAlignedBoundingBox(
             Float4(NegativeOne<Float>(), -tubeRadius, NegativeOne<Float>(), One<Float>()),
@@ -72,9 +72,9 @@ namespace raytracer
         return normalize3(zeroW(point) - across * (Float4(majorRadius()) / (fromAxis + Nudge)));
     }
 
-    Float computeFacetIntersection(
+    [[nodiscard]] Float computeFacetIntersection(
         const Float d, const RayCast& rayCast, const Torus& torus, FacetIntersection& intersectionOut
-    )
+    ) noexcept
     {
         if (outOfReach(rayCast, d))
         {
@@ -96,7 +96,7 @@ namespace raytracer
 
     Float Torus::findNearestIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return computeFacetIntersection(
             torusIntersection(rayCast, *this, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
@@ -105,7 +105,7 @@ namespace raytracer
 
     Float Torus::findAnyIntersection(
         const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
-    ) const
+    ) const noexcept
     {
         return findNearestIntersection(rayCast, nullptr, intersectionOut);
     }

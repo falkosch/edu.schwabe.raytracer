@@ -37,30 +37,30 @@ namespace raytracer
         Float4 meridian;
 
         // A capsule of radius 0.5: two units long, one across
-        RoundCone();
+        RoundCone() noexcept;
 
-        RoundCone(Float bottomRadius, Float topRadius);
+        RoundCone(Float bottomRadius, Float topRadius) noexcept;
 
         ~RoundCone() override;
 
         // The height (broadcast) of the center of the sphere that touches the surface in the point from inside: one of
         // those between the form's two spheres, whose hull it is
-        Float4 centerAt(const Float4& point) const noexcept;
+        [[nodiscard]] Float4 centerAt(const Float4& point) const noexcept;
 
         // The outward unit normal at a point of the surface
-        Float4 normalAt(const Float4& point) const noexcept;
+        [[nodiscard]] Float4 normalAt(const Float4& point) const noexcept;
 
-        AxisAlignedBoundingBox getBounding() const override;
+        AxisAlignedBoundingBox getBounding() const noexcept override;
 
-        Float findNearestIntersection(
+        [[nodiscard]] Float findNearestIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float findAnyIntersection(
+        [[nodiscard]] Float findAnyIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
-        ) const override;
+        ) const noexcept override;
 
-        Float getIndividualIntersectionCosts() const override
+        [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override
         {
             return static_cast<Float>(54);
         }
@@ -70,5 +70,6 @@ namespace raytracer
     // front face) unless front faces are culled, else the exit (a back face) unless those are, and not the one where a
     // ray starts on it itself (originId); the ray's maxDistance where it misses. The ray's span from the first entry to
     // the last exit of the two spheres and the truncated cone between them, which together fill the convex solid.
-    Float roundConeIntersection(const RayCast& rayCast, const RoundCone& cone, Size2::ValueType originId) noexcept;
+    [[nodiscard]] Float
+    roundConeIntersection(const RayCast& rayCast, const RoundCone& cone, Size2::ValueType originId) noexcept;
 }

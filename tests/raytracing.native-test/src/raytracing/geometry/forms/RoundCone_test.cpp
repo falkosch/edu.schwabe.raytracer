@@ -82,14 +82,10 @@ namespace raytracer::test {
 
     TEST_METHOD(theSidesNormalLeansWithTheRadii) {
       // centers at y = -0.4 and 0.8, 1.2 apart, the radii 0.4 apart: the side's normal leans up by the sine 1 / 3
-      FacetIntersection hit{};
-      RoundCone(static_cast<Float>(0.6), static_cast<Float>(0.2))
-          .findNearestIntersection(
-              rayCast(
-                  Float4(static_cast<Float>(-3), static_cast<Float>(0.2), Zero<Float>(), One<Float>()), OneX<Float4>()
-              ),
-              nullptr, hit
-          );
+      const auto hit = nearestHit(
+          RoundCone(static_cast<Float>(0.6), static_cast<Float>(0.2)),
+          rayCast(Float4(static_cast<Float>(-3), static_cast<Float>(0.2), Zero<Float>(), One<Float>()), OneX<Float4>())
+      );
       assertDirection(
           Float4(
               -std::sqrt(static_cast<Float>(8)) / static_cast<Float>(3), static_cast<Float>(1.0 / 3.0), Zero<Float>(),
@@ -212,30 +208,25 @@ namespace raytracer::test {
 
     TEST_METHOD(textureCoordinatesRunUpTheMeridian) {
       const RoundCone capsule(Half<Float>(), Half<Float>());
-      FacetIntersection side{};
-      capsule.findNearestIntersection(
-          rayCast(Float4(static_cast<Float>(3), Zero<Float>(), Zero<Float>(), One<Float>()), -OneX<Float4>()), nullptr,
-          side
+      const auto side = nearestHit(
+          capsule, rayCast(Float4(static_cast<Float>(3), Zero<Float>(), Zero<Float>(), One<Float>()), -OneX<Float4>())
       );
       Assert::AreEqual(static_cast<Float>(0.75), x(side.texCoords), static_cast<Float>(1e-5), L"u at +x", LINE_INFO());
       Assert::AreEqual(Half<Float>(), y(side.texCoords), static_cast<Float>(1e-5), L"v halfway up", LINE_INFO());
       // where the side ends, at y = 0.5: a quarter circle of radius 0.5 and 1 of the whole, two of them and 1
-      FacetIntersection seam{};
-      capsule.findNearestIntersection(
+      const auto seam = nearestHit(
+          capsule,
           rayCast(
               Float4(static_cast<Float>(3), static_cast<Float>(0.49999), Zero<Float>(), One<Float>()), -OneX<Float4>()
-          ),
-          nullptr, seam
+          )
       );
       const auto quarterCircle = static_cast<Float>(0.25) * Pi<Float>();
       Assert::AreEqual(
           (quarterCircle + One<Float>()) / (Two<Float>() * quarterCircle + One<Float>()), y(seam.texCoords),
           static_cast<Float>(1e-4), L"v where the sphere begins", LINE_INFO()
       );
-      FacetIntersection top{};
-      capsule.findNearestIntersection(
-          rayCast(Float4(Zero<Float>(), static_cast<Float>(3), Zero<Float>(), One<Float>()), -OneY<Float4>()), nullptr,
-          top
+      const auto top = nearestHit(
+          capsule, rayCast(Float4(Zero<Float>(), static_cast<Float>(3), Zero<Float>(), One<Float>()), -OneY<Float4>())
       );
       Assert::AreEqual(One<Float>(), y(top.texCoords), static_cast<Float>(1e-5), L"v at the top", LINE_INFO());
     }

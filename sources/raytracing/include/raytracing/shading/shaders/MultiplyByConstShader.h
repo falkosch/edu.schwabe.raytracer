@@ -12,24 +12,25 @@ namespace raytracer
         const OtherShader* otherShader;
 
     public:
-        MultiplyByConstShader(const OutputType& constantIn, const OtherShader& otherShaderIn)
+        MultiplyByConstShader(const OutputType& constantIn, const OtherShader& otherShaderIn) noexcept
             : constant(constantIn), otherShader(&otherShaderIn)
         {
         }
 
         ~MultiplyByConstShader() override = default;
 
-        OutputType sample(const ContainmentType& containment, const IntersectionType& intersection) const override
+        [[nodiscard]] OutputType
+        sample(const ContainmentType& containment, const IntersectionType& intersection) const noexcept override
         {
             return constant * otherShader->sample(containment, intersection);
         }
 
-        const OutputType& getConstant() const
+        [[nodiscard]] const OutputType& getConstant() const noexcept
         {
             return constant;
         }
 
-        const OtherShader& getOtherShader() const
+        [[nodiscard]] const OtherShader& getOtherShader() const noexcept
         {
             return *otherShader;
         }

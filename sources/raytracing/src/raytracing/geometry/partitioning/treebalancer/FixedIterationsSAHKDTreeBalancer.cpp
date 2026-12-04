@@ -6,12 +6,12 @@
 
 namespace raytracer
 {
-    FixedIterationsSAHKDTreeBalancer::FixedIterationsSAHKDTreeBalancer()
+    FixedIterationsSAHKDTreeBalancer::FixedIterationsSAHKDTreeBalancer() noexcept
         : geometryNodesSizeThreshold(GeometryNodesSizeThreshold)
     {
     }
 
-    FixedIterationsSAHKDTreeBalancer::FixedIterationsSAHKDTreeBalancer(ASizeT geometryNodesSizeThresholdIn)
+    FixedIterationsSAHKDTreeBalancer::FixedIterationsSAHKDTreeBalancer(ASizeT geometryNodesSizeThresholdIn) noexcept
         : geometryNodesSizeThreshold(geometryNodesSizeThresholdIn)
     {
     }
