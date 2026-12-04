@@ -19,6 +19,8 @@ namespace vectorization {
     using PackedType = SOAVectorType::PackedType;
     using ValueType = SOAVectorType::ValueType;
     using BoolType = BoolTypes<ValueType>::Type;
+    // a mask per lane, as the soa vector type's comparisons give it
+    using VectorBoolType = SOAVectorType::VectorBoolType;
 
     static constexpr ASizeT SIZE_SOA = SOAVectorType::SIZE;
     static constexpr ASizeT SIZE_AOS = AOSVectorType::SIZE;

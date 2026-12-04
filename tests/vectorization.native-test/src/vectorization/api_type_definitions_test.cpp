@@ -20,6 +20,7 @@ namespace vectorization::test {
       assertSame<v_f64_3x4, Float3x4>(L"Float3x4");
       assertSame<v_f64_3x8, Float3x8>(L"Float3x8");
       assertSame<v_f64_4x4, Float4x4>(L"Float4x4");
+      assertSame<v_f64_4x8, Float4x8>(L"Float4x8");
       assertSame<v_i64_2, Int2>(L"Int2");
       assertSame<v_i64_3, Int3>(L"Int3");
       assertSame<v_i64_4, Int4>(L"Int4");
@@ -42,6 +43,7 @@ namespace vectorization::test {
       assertSame<v_f32_3x4, Float3x4>(L"Float3x4");
       assertSame<v_f32_3x8, Float3x8>(L"Float3x8");
       assertSame<v_f32_4x4, Float4x4>(L"Float4x4");
+      assertSame<v_f32_4x8, Float4x8>(L"Float4x8");
       assertSame<v_i32_2, Int2>(L"Int2");
       assertSame<v_i32_3, Int3>(L"Int3");
       assertSame<v_i32_4, Int4>(L"Int4");
@@ -74,11 +76,13 @@ namespace vectorization::test {
       assertSame<v_f32_3x4, Float3x4_32>(L"Float3x4_32");
       assertSame<v_f32_3x8, Float3x8_32>(L"Float3x8_32");
       assertSame<v_f32_4x4, Float4x4_32>(L"Float4x4_32");
+      assertSame<v_f32_4x8, Float4x8_32>(L"Float4x8_32");
       assertSame<v_f64_2, Float2_64>(L"Float2_64");
       assertSame<v_f64_3, Float3_64>(L"Float3_64");
       assertSame<v_f64_3x4, Float3x4_64>(L"Float3x4_64");
       assertSame<v_f64_3x8, Float3x8_64>(L"Float3x8_64");
       assertSame<v_f64_4x4, Float4x4_64>(L"Float4x4_64");
+      assertSame<v_f64_4x8, Float4x8_64>(L"Float4x8_64");
     }
   };
 }

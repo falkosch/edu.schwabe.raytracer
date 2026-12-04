@@ -1,0 +1,12 @@
+#include "vectorization/v_f32_3x8.h"
+
+#include "vectorization/v_f32_8/selects.h"
+
+namespace vectorization {
+  v_f32_3x8 select(const v_f32_3x8::VectorBoolType &mask, const v_f32_3x8 &onTrue, const v_f32_3x8 &onFalse) noexcept {
+    return v_f32_3x8(
+        select(mask, onTrue.soaX, onFalse.soaX), select(mask, onTrue.soaY, onFalse.soaY),
+        select(mask, onTrue.soaZ, onFalse.soaZ)
+    );
+  }
+}

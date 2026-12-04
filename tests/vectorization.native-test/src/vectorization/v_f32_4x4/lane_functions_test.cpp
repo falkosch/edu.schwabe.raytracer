@@ -43,6 +43,14 @@ namespace vectorization::test {
       }
     }
 
+    static v_f32_4 scales() {
+      return v_f32_4(0.5f, 1.0f, 1.5f, 2.0f);
+    }
+
+    static Float_32 scaleOf(const ASizeT lane) {
+      return 0.5f + 0.5f * static_cast<Float_32>(lane);
+    }
+
   public:
     TEST_METHOD(constructsFromAosVectorsLaneByLane) {
       v_f32_4 vectors[v_f32_4x4::SIZE_SOA];
@@ -97,6 +105,71 @@ namespace vectorization::test {
       });
       forEachLane(mix(sample(), other(), v_f32_4x4(v_f32_4(0.25f, 0.25f, 0.25f, 0.25f))), 1e-4f, [](const ASizeT lane) {
         return sampleVector(lane) + (otherVector(lane) - sampleVector(lane)) * 0.25f;
+      });
+    }
+
+    TEST_METHOD(dotWithOneVectorTakesItInEveryLane) {
+      const auto single = v_f32_4(0.3f, -0.4f, 0.5f, -0.6f);
+      forEachLane(dot(sample(), single), 1e-4f, [&](const ASizeT lane) {
+        return dot(sampleVector(lane), single);
+      });
+    }
+
+    TEST_METHOD(reflectTakesEachLanesCosine) {
+      const auto normals = normalize(other());
+      forEachLane(reflect(sample(), normals, dot(normals, sample())), 1e-4f, [](const ASizeT lane) {
+        return reflect(sampleVector(lane), normalize(otherVector(lane)));
+      });
+    }
+
+    TEST_METHOD(scalesEachLanesVectorByItsScale) {
+      // a v_f32_4 is a scale per lane here, not an aos vector
+      forEachLane(sample() * scales(), 0.0f, [](const ASizeT lane) {
+        return sampleVector(lane) * v_f32_4(scaleOf(lane));
+      });
+      forEachLane(scales() * sample(), 0.0f, [](const ASizeT lane) {
+        return sampleVector(lane) * v_f32_4(scaleOf(lane));
+      });
+      forEachLane(sample() / scales(), 1e-5f, [](const ASizeT lane) {
+        return sampleVector(lane) / v_f32_4(scaleOf(lane));
+      });
+      auto scaled = sample();
+      scaled *= scales();
+      forEachLane(scaled, 0.0f, [](const ASizeT lane) {
+        return sampleVector(lane) * v_f32_4(scaleOf(lane));
+      });
+      auto divided = sample();
+      divided /= scales();
+      forEachLane(divided, 1e-5f, [](const ASizeT lane) {
+        return sampleVector(lane) / v_f32_4(scaleOf(lane));
+      });
+    }
+
+    TEST_METHOD(multiplyAddAndMixTakeEachLanesScale) {
+      forEachLane(multiplyAdd(sample(), scales(), other()), 1e-4f, [](const ASizeT lane) {
+        return sampleVector(lane) * v_f32_4(scaleOf(lane)) + otherVector(lane);
+      });
+      forEachLane(mix(sample(), other(), scales() * v_f32_4(0.25f)), 1e-4f, [](const ASizeT lane) {
+        return sampleVector(lane) + (otherVector(lane) - sampleVector(lane)) * v_f32_4(scaleOf(lane) * 0.25f);
+      });
+    }
+
+    TEST_METHOD(multipliesEachLanesRowVectorWithAMatrix) {
+      const auto matrix = m_f32_4x4(
+          v_f32_4(0.0f, 0.0f, 1.0f, 0.0f), v_f32_4(2.0f, 0.0f, 0.0f, 0.0f), v_f32_4(0.0f, 3.0f, 0.0f, 0.0f),
+          v_f32_4(0.0f, 0.0f, 0.0f, 4.0f)
+      );
+      forEachLane(sample() * matrix, 0.0f, [](const ASizeT lane) {
+        const auto v = sampleVector(lane);
+        return v_f32_4(2.0f * v[1], 3.0f * v[2], v[0], 4.0f * v[3]);
+      });
+    }
+
+    TEST_METHOD(compoundAssignmentsReturnTheirTarget) {
+      auto sum = sample();
+      (sum += other()) += other();
+      forEachLane(sum, 0.0f, [](const ASizeT lane) {
+        return sampleVector(lane) + otherVector(lane) + otherVector(lane);
       });
     }
   };

@@ -68,11 +68,12 @@ namespace vectorization {
     const auto zero = Zero<SOAVectorType>();
     const auto reflectsTotally = cosSqrPhiT < zero;
     const auto alongNormal = etaNdotI + sqrt(max(cosSqrPhiT, zero));
-    return v_f32_3x4(
-        select(reflectsTotally, zero, multiplySub(eta, incident.soaX, alongNormal * normal.soaX)),
-        select(reflectsTotally, zero, multiplySub(eta, incident.soaY, alongNormal * normal.soaY)),
-        select(reflectsTotally, zero, multiplySub(eta, incident.soaZ, alongNormal * normal.soaZ))
+    const auto refracted = v_f32_3x4(
+        multiplySub(eta, incident.soaX, alongNormal * normal.soaX),
+        multiplySub(eta, incident.soaY, alongNormal * normal.soaY),
+        multiplySub(eta, incident.soaZ, alongNormal * normal.soaZ)
     );
+    return select(reflectsTotally, Zero<v_f32_3x4>(), refracted);
   }
 
   v_f32_3x4 multiplyAdd(const v_f32_3x4 &a, const v_f32_3x4 &b, const v_f32_3x4 &c) noexcept {
@@ -83,6 +84,10 @@ namespace vectorization {
 
   v_f32_3x4 multiplyAdd(const v_f32_3x4 &a, const v_f32_3x4::SOAVectorType &b, const v_f32_3x4 &c) noexcept {
     return v_f32_3x4(multiplyAdd(a.soaX, b, c.soaX), multiplyAdd(a.soaY, b, c.soaY), multiplyAdd(a.soaZ, b, c.soaZ));
+  }
+
+  v_f32_3x4 mix(const v_f32_3x4 &a, const v_f32_3x4 &b, const v_f32_3x4 &factor) noexcept {
+    return multiplyAdd(b - a, factor, a);
   }
 
   v_f32_3x4 mix(const v_f32_3x4 &a, const v_f32_3x4 &b, const v_f32_3x4::SOAVectorType &factor) noexcept {

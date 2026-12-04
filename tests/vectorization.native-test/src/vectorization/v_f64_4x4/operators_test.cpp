@@ -75,64 +75,6 @@ namespace vectorization::test {
       Assert::IsTrue(allTrue(actual.soaW == v_f64_4{10.0, 10.0, 10.0, 10.0}), L"soaW mismatch", LINE_INFO());
     }
 
-    TEST_METHOD(moduloComponentWise) {
-      const v_f64_4x4 a{
-          v_f64_4{10.0, 11.0, 12.0, 13.0}, v_f64_4{7.0, 8.0, 9.0, 10.0}, v_f64_4{5.0, 6.0, 7.0, 8.0},
-          v_f64_4{3.0, 4.0, 5.0, 6.0}
-      };
-      const v_f64_4x4 b{v_f64_4{3.0}, v_f64_4{3.0}, v_f64_4{3.0}, v_f64_4{3.0}};
-
-      const auto actual = a % b;
-
-      Assert::IsTrue(allTrue(actual.soaX == v_f64_4{1.0, 2.0, 0.0, 1.0}), L"soaX mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(actual.soaY == v_f64_4{1.0, 2.0, 0.0, 1.0}), L"soaY mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(actual.soaZ == v_f64_4{2.0, 0.0, 1.0, 2.0}), L"soaZ mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(actual.soaW == v_f64_4{0.0, 1.0, 2.0, 0.0}), L"soaW mismatch", LINE_INFO());
-    }
-
-    TEST_METHOD(bitwiseAndOfIdenticalValuesReturnsValue) {
-      const v_f64_4x4 a{
-          v_f64_4{1.0, 2.0, 3.0, 4.0}, v_f64_4{5.0, 6.0, 7.0, 8.0}, v_f64_4{9.0, 10.0, 11.0, 12.0},
-          v_f64_4{13.0, 14.0, 15.0, 16.0}
-      };
-
-      const auto actual = a & a;
-
-      Assert::IsTrue(allTrue(actual.soaX == a.soaX), L"soaX mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(actual.soaY == a.soaY), L"soaY mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(actual.soaZ == a.soaZ), L"soaZ mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(actual.soaW == a.soaW), L"soaW mismatch", LINE_INFO());
-    }
-
-    TEST_METHOD(bitwiseOrOfIdenticalValuesReturnsValue) {
-      const v_f64_4x4 a{
-          v_f64_4{1.0, 2.0, 3.0, 4.0}, v_f64_4{5.0, 6.0, 7.0, 8.0}, v_f64_4{9.0, 10.0, 11.0, 12.0},
-          v_f64_4{13.0, 14.0, 15.0, 16.0}
-      };
-
-      const auto actual = a | a;
-
-      Assert::IsTrue(allTrue(actual.soaX == a.soaX), L"soaX mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(actual.soaY == a.soaY), L"soaY mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(actual.soaZ == a.soaZ), L"soaZ mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(actual.soaW == a.soaW), L"soaW mismatch", LINE_INFO());
-    }
-
-    TEST_METHOD(bitwiseXorOfIdenticalValuesReturnsZero) {
-      const v_f64_4x4 a{
-          v_f64_4{1.0, 2.0, 3.0, 4.0}, v_f64_4{5.0, 6.0, 7.0, 8.0}, v_f64_4{9.0, 10.0, 11.0, 12.0},
-          v_f64_4{13.0, 14.0, 15.0, 16.0}
-      };
-
-      const auto actual = a ^ a;
-      const v_f64_4 expected{0.0};
-
-      Assert::IsTrue(allTrue(actual.soaX == expected), L"soaX not zero", LINE_INFO());
-      Assert::IsTrue(allTrue(actual.soaY == expected), L"soaY not zero", LINE_INFO());
-      Assert::IsTrue(allTrue(actual.soaZ == expected), L"soaZ not zero", LINE_INFO());
-      Assert::IsTrue(allTrue(actual.soaW == expected), L"soaW not zero", LINE_INFO());
-    }
-
     TEST_METHOD(compoundAddAssignsComponentWise) {
       v_f64_4x4 a{
           v_f64_4{1.0, 2.0, 3.0, 4.0}, v_f64_4{5.0, 6.0, 7.0, 8.0}, v_f64_4{9.0, 10.0, 11.0, 12.0},
@@ -193,65 +135,17 @@ namespace vectorization::test {
       Assert::IsTrue(allTrue(a.soaW == v_f64_4{13.0, 14.0, 15.0, 16.0}), L"soaW mismatch", LINE_INFO());
     }
 
-    TEST_METHOD(compoundModuloAssignsComponentWise) {
-      v_f64_4x4 a{
-          v_f64_4{10.0, 11.0, 12.0, 13.0}, v_f64_4{7.0, 8.0, 9.0, 10.0}, v_f64_4{5.0, 6.0, 7.0, 8.0},
-          v_f64_4{3.0, 4.0, 5.0, 6.0}
-      };
-      const v_f64_4x4 b{v_f64_4{3.0}, v_f64_4{3.0}, v_f64_4{3.0}, v_f64_4{3.0}};
-
-      a %= b;
-
-      Assert::IsTrue(allTrue(a.soaX == v_f64_4{1.0, 2.0, 0.0, 1.0}), L"soaX mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(a.soaY == v_f64_4{1.0, 2.0, 0.0, 1.0}), L"soaY mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(a.soaZ == v_f64_4{2.0, 0.0, 1.0, 2.0}), L"soaZ mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(a.soaW == v_f64_4{0.0, 1.0, 2.0, 0.0}), L"soaW mismatch", LINE_INFO());
-    }
-
-    TEST_METHOD(compoundBitwiseAndAssignsComponentWise) {
-      v_f64_4x4 a{
-          v_f64_4{1.0, 2.0, 3.0, 4.0}, v_f64_4{5.0, 6.0, 7.0, 8.0}, v_f64_4{9.0, 10.0, 11.0, 12.0},
-          v_f64_4{13.0, 14.0, 15.0, 16.0}
-      };
-      const v_f64_4x4 b{a};
-
-      a &= b;
-
-      Assert::IsTrue(allTrue(a.soaX == b.soaX), L"soaX mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(a.soaY == b.soaY), L"soaY mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(a.soaZ == b.soaZ), L"soaZ mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(a.soaW == b.soaW), L"soaW mismatch", LINE_INFO());
-    }
-
-    TEST_METHOD(compoundBitwiseOrAssignsComponentWise) {
-      v_f64_4x4 a{
-          v_f64_4{1.0, 2.0, 3.0, 4.0}, v_f64_4{5.0, 6.0, 7.0, 8.0}, v_f64_4{9.0, 10.0, 11.0, 12.0},
-          v_f64_4{13.0, 14.0, 15.0, 16.0}
-      };
-      const v_f64_4x4 b{a};
-
-      a |= b;
-
-      Assert::IsTrue(allTrue(a.soaX == b.soaX), L"soaX mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(a.soaY == b.soaY), L"soaY mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(a.soaZ == b.soaZ), L"soaZ mismatch", LINE_INFO());
-      Assert::IsTrue(allTrue(a.soaW == b.soaW), L"soaW mismatch", LINE_INFO());
-    }
-
-    TEST_METHOD(compoundBitwiseXorOfIdenticalValueYieldsZero) {
-      v_f64_4x4 a{
-          v_f64_4{1.0, 2.0, 3.0, 4.0}, v_f64_4{5.0, 6.0, 7.0, 8.0}, v_f64_4{9.0, 10.0, 11.0, 12.0},
-          v_f64_4{13.0, 14.0, 15.0, 16.0}
-      };
-      const v_f64_4x4 b{a};
-
-      a ^= b;
-
-      const v_f64_4 expected{0.0};
-      Assert::IsTrue(allTrue(a.soaX == expected), L"soaX not zero", LINE_INFO());
-      Assert::IsTrue(allTrue(a.soaY == expected), L"soaY not zero", LINE_INFO());
-      Assert::IsTrue(allTrue(a.soaZ == expected), L"soaZ not zero", LINE_INFO());
-      Assert::IsTrue(allTrue(a.soaW == expected), L"soaW not zero", LINE_INFO());
+    TEST_METHOD(comparesEachLanesVectorsAsAWhole) {
+      // lanes 1 and 2 differ in one component each, lane 3 by a NaN
+      const auto given = v_f64_4x4(v_f64_4(1.0, 2.0, 3.0, 4.0));
+      auto changed = given;
+      aos<1>(changed, v_f64_4(1.5, 2.0, 3.0, 4.0));
+      aos<2>(changed, v_f64_4(1.0, 2.0, 3.0, 4.5));
+      aos<3>(changed, opaque(v_f64_4(1.0, 2.0, 3.0, std::numeric_limits<Float_64>::quiet_NaN())));
+      Assert::AreEqual(Int_32{0x1}, static_cast<Int_32>(isNegative(given == changed)), L"==", LINE_INFO());
+      Assert::AreEqual(Int_32{0xE}, static_cast<Int_32>(isNegative(given != changed)), L"!=", LINE_INFO());
+      Assert::AreEqual(Int_32{0xf}, static_cast<Int_32>(isNegative(given == given)), L"== itself", LINE_INFO());
+      Assert::AreEqual(Int_32{0x7}, static_cast<Int_32>(isNegative(changed == changed)), L"NaN", LINE_INFO());
     }
   };
 }

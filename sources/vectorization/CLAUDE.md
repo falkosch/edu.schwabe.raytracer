@@ -14,7 +14,7 @@ SIMD wrapper library over SSE4.2/AVX2/FMA intrinsics based on a 3-tier architect
 | Tier       | Paths                                                                                                                                                                        |
 |------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Basic tier | `architecture/`, `functions/`, `accessors/`, `blends/`, `selects/`, `swizzles/`, `swizzled_blends/`, `constants/`, `conversions/`                                            |
-| Mid tier   | `v_f32_2/`, `v_f32_3/`, `v_f32_4/`, `v_f32_8/`, `v_f64_2/`, `v_f64_3/`, `v_f64_4/`, `v_f64_8/`, `v_i8_16/`, `v_i8_32/`, `v_i16_8/`, `v_i16_16/`, `v_i32_2/`, `v_i32_3/`, `v_i32_4/`, `v_i32_8/`, `v_i64_2/`, `v_i64_3/`, `v_i64_4/`, `v_i64_8/`, `v_ui8_16/`, `v_ui8_32/`, `v_ui16_8/`, `v_ui16_16/`, `v_ui32_2/`, `v_ui32_3/`, `v_ui32_4/`, `v_ui32_8/`, `v_ui64_2/`, `v_ui64_3/`, `v_ui64_4/`, `v_ui64_8/`, `v_f32_3x4/`, `v_f32_3x8/`, `v_f32_4x4/`, `v_f64_3x4/`, `v_f64_3x8/`, `v_f64_4x4/`, `m_f32_4x4/`, `m_i32_4x4/`, `m_ui32_4x4/`, `m_f64_4x4/`, `m_i64_4x4/`, `m_ui64_4x4/` |
+| Mid tier   | `v_f32_2/`, `v_f32_3/`, `v_f32_4/`, `v_f32_8/`, `v_f64_2/`, `v_f64_3/`, `v_f64_4/`, `v_f64_8/`, `v_i8_16/`, `v_i8_32/`, `v_i16_8/`, `v_i16_16/`, `v_i32_2/`, `v_i32_3/`, `v_i32_4/`, `v_i32_8/`, `v_i64_2/`, `v_i64_3/`, `v_i64_4/`, `v_i64_8/`, `v_ui8_16/`, `v_ui8_32/`, `v_ui16_8/`, `v_ui16_16/`, `v_ui32_2/`, `v_ui32_3/`, `v_ui32_4/`, `v_ui32_8/`, `v_ui64_2/`, `v_ui64_3/`, `v_ui64_4/`, `v_ui64_8/`, `v_f32_3x4/`, `v_f32_3x8/`, `v_f32_4x4/`, `v_f32_4x8/`, `v_f64_3x4/`, `v_f64_3x8/`, `v_f64_4x4/`, `v_f64_4x8/`, `m_f32_4x4/`, `m_i32_4x4/`, `m_ui32_4x4/`, `m_f64_4x4/`, `m_i64_4x4/`, `m_ui64_4x4/` |
 | API tier   | `api_type_definitions.h`                                                                                                                                                     |
 
 Consumers CAN broad-include via `#include <vectorization.h>`.
@@ -156,14 +156,14 @@ around to 64 bits.
 
 With `VECTORIZATION_HIGH_PRECISION` (the `high-precision` preset) the API aliases name the 64-bit types: `Float` is
 `Float_64`, `Float2` `v_f64_2`, `Float3` `v_f64_3`, `Float4` `v_f64_4`, `Float8` `v_f64_8`, `Float3x4` `v_f64_3x4`,
-`Float3x8` `v_f64_3x8`, `Float4x4` `v_f64_4x4`, `MFloat4x4` `m_f64_4x4`, `Int4` and `Int8` `v_i64_4` and `v_i64_8`,
-`UInt2`, `UInt4` and `UInt8` `v_ui64_2`, `v_ui64_4` and `v_ui64_8`, `MInt4x4` and `MUInt4x4` `m_i64_4x4` and
-`m_ui64_4x4` (`api_type_definitions_test.cpp` checks either set). Each 64-bit type has its 32-bit counterpart's API, so
-that code written against the aliases compiles in both precisions:
+`Float3x8` `v_f64_3x8`, `Float4x4` `v_f64_4x4`, `Float4x8` `v_f64_4x8`, `MFloat4x4` `m_f64_4x4`, `Int4` and `Int8`
+`v_i64_4` and `v_i64_8`, `UInt2`, `UInt4` and `UInt8` `v_ui64_2`, `v_ui64_4` and `v_ui64_8`, `MInt4x4` and `MUInt4x4`
+`m_i64_4x4` and `m_ui64_4x4` (`api_type_definitions_test.cpp` checks either set). Each 64-bit type has its 32-bit
+counterpart's API, so that code written against the aliases compiles in both precisions:
 
 
-- `m_f64_4x4` is `m_f32_4x4` in double precision, `v_f64_3x4`, `v_f64_3x8` and `v_f64_4x4` are the SoA types' (see
-  "SoA types"). The tests of a 64-bit type are its 32-bit counterpart's, ported.
+- `m_f64_4x4` is `m_f32_4x4` in double precision, `v_f64_3x4`, `v_f64_3x8`, `v_f64_4x4` and `v_f64_4x8` are the SoA
+  types' (see "SoA types"). The tests of a 64-bit type are its 32-bit counterpart's, ported.
 - `Float2` and `Float4` are `v_f32_2` and `v_f32_4` in single precision, `v_f64_2` and `v_f64_4` in high precision:
   pass one for the other with `convert<Float4>` (z and w 0) / `convert<Float2>` (x and y). `Int2` and `UInt2` are
   `v_i32_2` and `v_ui32_2`, or `v_i64_2` and `v_ui64_2`. There is no `Float1` or `Int1`: a scalar is `Float` or `Int`.
@@ -188,33 +188,40 @@ that code written against the aliases compiles in both precisions:
 
 ### SoA types
 
-`v_f32_3x8`, `v_f32_3x4` and `v_f32_4x4` are structures of arrays of a fixed size: one soa vector per component (`soaX`,
-`soaY`, `soaZ`, `soaW`), lane i of them holding vector i. The name gives the components of a vector times the vectors
-(lanes): `v_f32_3x8` is eight `v_f32_3` in three `v_f32_8`, `v_f32_3x4` four `v_f32_3` in three `v_f32_4`, `v_f32_4x4`
-four `v_f32_4` in four `v_f32_4`. API aliases: `Float3x8`, `Float3x4`, `Float4x4`. `v_f64_3x8` (eight `v_f64_3` in three
-`v_f64_8`) and `v_f64_4x4` (four `v_f64_4` in four `v_f64_4`) are the same in double precision (`Float3x8_64`,
-`Float4x4_64`; `Float3x8` and `Float4x4` in high precision), transposed by `v_f64_4x4`'s `transpose`. `v_f32_3x4` and
-`v_f64_3x4` (`Float3x4_32`, `Float3x4_64`) are the 3x8 types with four lanes, one `v_f32_4` or `v_f64_4` per component
-(the SSE 4.2 level's and the AVX level's width): one `transpose` converts all their lanes.
+`v_f32_3x8`, `v_f32_3x4`, `v_f32_4x4` and `v_f32_4x8` are structures of arrays of a fixed size: one soa vector per
+component (`soaX`, `soaY`, `soaZ`, `soaW`), lane i of them holding vector i. The name gives the components of a vector
+times the vectors (lanes): `v_f32_3x8` is eight `v_f32_3` in three `v_f32_8`, `v_f32_3x4` four `v_f32_3` in three
+`v_f32_4`, `v_f32_4x4` four `v_f32_4` in four `v_f32_4`, `v_f32_4x8` eight `v_f32_4` (homogeneous points, colours) in
+four `v_f32_8`. API aliases: `Float3x8`, `Float3x4`, `Float4x4`, `Float4x8`. `v_f64_3x8`, `v_f64_3x4`, `v_f64_4x4` and
+`v_f64_4x8` are the same in double precision (`Float3x8_64`, ...; `Float3x8`, ... in high precision), transposed by
+`v_f64_4x4`'s `transpose`. The types with four lanes have one `v_f32_4` or `v_f64_4` per component (the SSE 4.2 level's
+and the AVX level's width): one `transpose` converts all their lanes; those with eight lanes take one per half.
 
-- **Members:** `SOAVectorType`, `AOSVectorType`, `SIZE_SOA` (lanes), `SIZE_AOS` (components), `SIZE`.
+- **Members:** `SOAVectorType`, `AOSVectorType`, `VectorBoolType` (the soa vector type's mask: one per lane),
+  `SIZE_SOA` (lanes), `SIZE_AOS` (components), `SIZE`.
 - **Construction:** from the soa vectors, from one aos vector (broadcast into every lane), from `SIZE_SOA` aos
   vectors (`vectors[i]` into lane i), from `SIZE` values in soa order; `store(src, AOSVectorType*)` gives the lanes
   back as aos vectors. The conversions go through `v_f32_4x4`'s `transpose`, without scalar construction.
 - **Accessors:** `aos<Index>` reads or writes a lane's vector, `soa<Index>` a component's soa vector.
 - **Functions** take each lane's aos vector as one vector: `dot`, `length`, `rlength`, `distance` return a soa
-  vector (one value per lane), `normalize`, `reflect`, `multiplyAdd`, `mix` (and `v_f32_3x8`'s `cross` and
-  `refractEta`, with the ratio of the refraction indices per lane and the zero vector in the lanes that reflect
-  totally) the type.
+  vector (one value per lane), `normalize`, `reflect`, `multiplyAdd`, `mix` (and the three-component types' `cross`
+  and `refractEta`, with the ratio of the refraction indices per lane and the zero vector in the lanes that reflect
+  totally) the type. `transpose` is the 4x4 types' own.
 - Don't fill a soa vector through memory in smaller pieces than it is read in (floats or halves stored, the whole
   vector loaded): the store can't be forwarded to the load, and the stall costs more than the lanes gain. Build it
   in registers: `v_f32_8(lower, upper)` joins two `v_f32_4` halves.
-- **Operators** are component-wise. `v_f32_3x8` also takes a soa vector as a scale per lane (`v * scale`,
-  `v / divisor` with one reciprocal per lane, `multiplyAdd(a, scale, c)`, `mix(a, b, factor)`, `dot(a, aosVector)`)
-  and multiplies each lane's row vector (x, y, z, 0) with an `m_f32_4x4` (`v * matrix`). `v_f32_4x4` has no such
-  overloads: its soa and aos vector types are both `v_f32_4`, so a scale per lane is a `v_f32_4x4` of it.
+- **Operators** are component-wise (`+`, `-`, `*`, `/` and their assignments, which return the target; no bitwise or
+  modulo operators). A soa vector is a scale per lane (`v * scale`, `v / divisor` with one reciprocal per lane,
+  `multiplyAdd(a, scale, c)`, `mix(a, b, factor)`; `multiplyAdd` and `mix` also per component), an aos vector the
+  one vector of `dot(a, aosVector)`; each lane's row vector (x, y, z, 0), or (x, y, z, w), times an `m_f32_4x4` is
+  `v * matrix`. The 4x4 types' soa and aos vector types are both `v_f32_4` (`v_f64_4`): there the function, not the
+  type, tells which a `v_f32_4` is.
+- **Masks:** `a == b` and `a != b` compare each lane's vectors as a whole (equal in all components; `!=` also where
+  one is NaN) and give a `VectorBoolType`, as the soa vector type's comparisons do (`dot(a, b) < zero`).
+  `select(mask, onTrue, onFalse)` (`selects.h`) takes each lane's vector by its lane of the mask, whatever its
+  components.
 - New SoA types follow the same file set (`api.h`, `type.h`, `accessors.h`, `constants.h`, `functions.h`,
-  `operators.h`), names and tests; a new width or precision gets its own type, not a template parameter.
+  `operators.h`, `selects.h`), names and tests; a new width or precision gets its own type, not a template parameter.
 
 ### Third-party dependencies
 

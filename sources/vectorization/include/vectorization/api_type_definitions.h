@@ -22,18 +22,20 @@
 
 #include "v_f32_2.h"
 #include "v_f32_3.h"
-#include "v_f32_4.h"
-#include "v_f32_8.h"
 #include "v_f32_3x4.h"
 #include "v_f32_3x8.h"
+#include "v_f32_4.h"
 #include "v_f32_4x4.h"
+#include "v_f32_4x8.h"
+#include "v_f32_8.h"
 
-#include "v_i64_3.h"
-#include "v_ui64_3.h"
 #include "v_f64_3.h"
 #include "v_f64_3x4.h"
 #include "v_f64_3x8.h"
 #include "v_f64_4x4.h"
+#include "v_f64_4x8.h"
+#include "v_i64_3.h"
+#include "v_ui64_3.h"
 
 #include "v_i64_8.h"
 #include "v_ui64_8.h"
@@ -97,6 +99,7 @@ namespace vectorization
     using Float3x4_32 = v_f32_3x4;
     using Float3x8_32 = v_f32_3x8;
     using Float4x4_32 = v_f32_4x4;
+    using Float4x8_32 = v_f32_4x8;
 
     using Float2_64 = v_f64_2;
     using Float3_64 = v_f64_3;
@@ -106,6 +109,7 @@ namespace vectorization
     using Float3x4_64 = v_f64_3x4;
     using Float3x8_64 = v_f64_3x8;
     using Float4x4_64 = v_f64_4x4;
+    using Float4x8_64 = v_f64_4x8;
 
     // Architecture dependent size vector type
 
@@ -146,6 +150,7 @@ namespace vectorization
     using Float3x4 = Float3x4_64;
     using Float3x8 = Float3x8_64;
     using Float4x4 = Float4x4_64;
+    using Float4x8 = Float4x8_64;
 
     using MUInt4x4 = m_ui64_4x4;
     using MInt4x4 = m_i64_4x4;
@@ -176,6 +181,7 @@ namespace vectorization
     using Float3x4 = Float3x4_32;
     using Float3x8 = Float3x8_32;
     using Float4x4 = Float4x4_32;
+    using Float4x8 = Float4x8_32;
 
     using MUInt4x4 = m_ui32_4x4;
     using MInt4x4 = m_i32_4x4;

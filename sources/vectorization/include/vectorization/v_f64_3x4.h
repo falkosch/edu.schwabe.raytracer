@@ -8,3 +8,4 @@
 #include "v_f64_3x4/constants.h"
 #include "v_f64_3x4/functions.h"
 #include "v_f64_3x4/operators.h"
+#include "v_f64_3x4/selects.h"

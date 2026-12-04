@@ -1177,10 +1177,7 @@ namespace raytracer
             const auto inImage = shares >= Float8(start);
             const auto within = clamp((shares - Float8(start)) / Float8(image.area), Zero<Float8>(), Float8(BelowOne));
             const auto imagePoints = image.sampleOwn(within, xiY);
-            points = Float3x8(
-                select(inImage, imagePoints.soaX, points.soaX), select(inImage, imagePoints.soaY, points.soaY),
-                select(inImage, imagePoints.soaZ, points.soaZ)
-            );
+            points = select(inImage, imagePoints, points);
             sampleBounces = select(inImage, Float8(static_cast<Float>(image.bounces)), sampleBounces);
             start += image.area;
         }

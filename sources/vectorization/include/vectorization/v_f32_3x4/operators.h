@@ -28,4 +28,9 @@ namespace vectorization {
   v_f32_3x4 &operator/=(v_f32_3x4 &a, const v_f32_3x4 &b) noexcept;
   v_f32_3x4 &operator*=(v_f32_3x4 &v, const v_f32_3x4::SOAVectorType &scale) noexcept;
   v_f32_3x4 &operator/=(v_f32_3x4 &v, const v_f32_3x4::SOAVectorType &divisor) noexcept;
+
+  // Lane by lane, each lane's vectors as a whole: true where all their components are equal (==), where any differs
+  // (!=, also where one is NaN)
+  v_f32_3x4::VectorBoolType operator==(const v_f32_3x4 &a, const v_f32_3x4 &b) noexcept;
+  v_f32_3x4::VectorBoolType operator!=(const v_f32_3x4 &a, const v_f32_3x4 &b) noexcept;
 }

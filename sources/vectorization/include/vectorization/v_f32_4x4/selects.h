@@ -1,0 +1,8 @@
+#pragma once
+
+#include "type.h"
+
+namespace vectorization {
+  // Lane by lane: lane i of the result is onTrue's vector where lane i of the mask is true, onFalse's otherwise
+  v_f32_4x4 select(const v_f32_4x4::VectorBoolType &mask, const v_f32_4x4 &onTrue, const v_f32_4x4 &onFalse) noexcept;
+}

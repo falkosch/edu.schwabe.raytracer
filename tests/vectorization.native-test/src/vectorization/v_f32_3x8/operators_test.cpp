@@ -112,5 +112,18 @@ namespace vectorization::test {
       divided /= scales();
       forEachLane(divided, 1e-5f, [](const ASizeT lane) { return sampleVector(lane) / v_f32_3(scaleOf(lane)); });
     }
+
+    TEST_METHOD(comparesEachLanesVectorsAsAWhole) {
+      // lanes 1 and 2 differ in one component each, lane 3 by a NaN
+      const auto given = v_f32_3x8(v_f32_3(1.0f, 2.0f, 3.0f));
+      auto changed = given;
+      aos<1>(changed, v_f32_3(1.5f, 2.0f, 3.0f));
+      aos<2>(changed, v_f32_3(1.0f, 2.0f, 3.5f));
+      aos<3>(changed, opaque(v_f32_3(1.0f, 2.0f, std::numeric_limits<Float_32>::quiet_NaN())));
+      Assert::AreEqual(Int_32{0xf1}, static_cast<Int_32>(isNegative(given == changed)), L"==", LINE_INFO());
+      Assert::AreEqual(Int_32{0xE}, static_cast<Int_32>(isNegative(given != changed)), L"!=", LINE_INFO());
+      Assert::AreEqual(Int_32{0xff}, static_cast<Int_32>(isNegative(given == given)), L"== itself", LINE_INFO());
+      Assert::AreEqual(Int_32{0xf7}, static_cast<Int_32>(isNegative(changed == changed)), L"NaN", LINE_INFO());
+    }
   };
 }

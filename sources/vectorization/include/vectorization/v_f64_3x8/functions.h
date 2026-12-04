@@ -39,6 +39,8 @@ namespace vectorization {
   // a * b + c with each lane's scale b
   v_f64_3x8 multiplyAdd(const v_f64_3x8 &a, const v_f64_3x8::SOAVectorType &b, const v_f64_3x8 &c) noexcept;
 
+  // a + (b - a) * factor per component
+  v_f64_3x8 mix(const v_f64_3x8 &a, const v_f64_3x8 &b, const v_f64_3x8 &factor) noexcept;
   // a + (b - a) * factor with each lane's factor
   v_f64_3x8 mix(const v_f64_3x8 &a, const v_f64_3x8 &b, const v_f64_3x8::SOAVectorType &factor) noexcept;
 }

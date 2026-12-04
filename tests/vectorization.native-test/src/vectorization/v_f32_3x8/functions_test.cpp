@@ -148,6 +148,13 @@ namespace vectorization::test {
       });
     }
 
+    TEST_METHOD(mixInterpolatesComponentWise) {
+      const auto factors = v_f32_3x8(v_f32_3(0.25f, 0.5f, 0.75f));
+      forEachLane(mix(sample(), other(), factors), 1e-4f, [](const ASizeT lane) {
+        return sampleVector(lane) + (otherVector(lane) - sampleVector(lane)) * v_f32_3(0.25f, 0.5f, 0.75f);
+      });
+    }
+
     TEST_METHOD(mixInterpolatesByEachLanesFactor) {
       const auto factors = scales() * v_f32_8(0.25f);
       forEachLane(mix(sample(), other(), factors), 1e-4f, [](const ASizeT lane) {

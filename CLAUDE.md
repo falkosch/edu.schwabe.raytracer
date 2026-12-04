@@ -92,8 +92,8 @@ Mid-tier vector types: `v_f32_2` (two components, `Float2`), `v_f32_3` and `v_f6
 `v_i32_3`, `v_i32_4`, `v_i32_8`, `v_i64_2`, `v_i64_3`, `v_i64_4` and their unsigned counterparts `v_ui8_16` to
 `v_ui64_4` (`v_i32_2`, `v_i32_3` and `v_i64_3` the masks of `v_f32_2`, `v_f32_3` and `v_f64_3`), `v_i64_8` (`v_f64_8`'s
 masks) and `v_ui64_8`, the matrices `m_f32_4x4`, `m_i32_4x4`, `m_ui32_4x4`, `m_f64_4x4`, `m_i64_4x4`, `m_ui64_4x4`, and
-the structures of arrays `v_f32_3x4`, `v_f32_3x8`, `v_f32_4x4`, `v_f64_3x4`, `v_f64_3x8`, `v_f64_4x4` (`Float3x4`,
-`Float3x8`, `Float4x4`).
+the structures of arrays `v_f32_3x4`, `v_f32_3x8`, `v_f32_4x4`, `v_f32_4x8`, `v_f64_3x4`, `v_f64_3x8`, `v_f64_4x4`,
+`v_f64_4x8` (`Float3x4`, `Float3x8`, `Float4x4`, `Float4x8`).
 
 API tier aliases (`Float4`, `MFloat4x4`, etc.) default to single precision; define
 `VECTORIZATION_HIGH_PRECISION` (the `high-precision` preset) to switch to double: every alias then names a 64-bit type

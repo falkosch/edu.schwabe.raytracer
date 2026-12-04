@@ -53,9 +53,11 @@
 #include "vectorization/v_f32_3x4.h"
 #include "vectorization/v_f32_3x8.h"
 #include "vectorization/v_f32_4x4.h"
+#include "vectorization/v_f32_4x8.h"
 #include "vectorization/v_f64_3x4.h"
 #include "vectorization/v_f64_3x8.h"
 #include "vectorization/v_f64_4x4.h"
+#include "vectorization/v_f64_4x8.h"
 
 #include "vectorization/m_f32_4x4.h"
 #include "vectorization/m_i32_4x4.h"

@@ -460,11 +460,7 @@ namespace raytracer
                 partSamples = sampleTube(part, seen, tubeRadius, within, xiY);
             }
             samples.solidAngles = select(inPart, partSamples.solidAngles, samples.solidAngles);
-            samples.toPoints = Float3x8(
-                select(inPart, partSamples.toPoints.soaX, samples.toPoints.soaX),
-                select(inPart, partSamples.toPoints.soaY, samples.toPoints.soaY),
-                select(inPart, partSamples.toPoints.soaZ, samples.toPoints.soaZ)
-            );
+            samples.toPoints = select(inPart, partSamples.toPoints, samples.toPoints);
         }
         return samples;
     }
@@ -597,15 +593,8 @@ namespace raytracer
             }
             const auto points = multiplyAdd(normals, Float8(tubeRadius), centers);
             const auto inPart = xiX >= Float8(start);
-            const auto chosen = [&inPart](const Float3x8& here, const Float3x8& before)
-            {
-                return Float3x8(
-                    select(inPart, here.soaX, before.soaX), select(inPart, here.soaY, before.soaY),
-                    select(inPart, here.soaZ, before.soaZ)
-                );
-            };
-            surface.points = chosen(points, surface.points);
-            surface.normals = chosen(normals, surface.normals);
+            surface.points = select(inPart, points, surface.points);
+            surface.normals = select(inPart, normals, surface.normals);
             surface.areas = select(inPart, areas, surface.areas);
             start += share;
         }

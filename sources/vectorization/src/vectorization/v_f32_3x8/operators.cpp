@@ -3,6 +3,7 @@
 #include "vectorization/v_f32_3/type.h"
 #include "vectorization/v_f32_8/functions.h"
 #include "vectorization/v_f32_8/operators.h"
+#include "vectorization/v_i32_8/operators.h"
 
 namespace vectorization {
   v_f32_3x8 operator-(const v_f32_3x8 &v) noexcept {
@@ -72,5 +73,13 @@ namespace vectorization {
   v_f32_3x8 &operator/=(v_f32_3x8 &v, const v_f32_3x8::SOAVectorType &divisor) noexcept {
     v = v / divisor;
     return v;
+  }
+
+  v_f32_3x8::VectorBoolType operator==(const v_f32_3x8 &a, const v_f32_3x8 &b) noexcept {
+    return (a.soaX == b.soaX) & (a.soaY == b.soaY) & (a.soaZ == b.soaZ);
+  }
+
+  v_f32_3x8::VectorBoolType operator!=(const v_f32_3x8 &a, const v_f32_3x8 &b) noexcept {
+    return (a.soaX != b.soaX) | (a.soaY != b.soaY) | (a.soaZ != b.soaZ);
   }
 }

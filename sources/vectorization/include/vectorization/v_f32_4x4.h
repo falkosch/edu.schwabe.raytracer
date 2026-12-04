@@ -8,3 +8,4 @@
 #include "v_f32_4x4/constants.h"
 #include "v_f32_4x4/functions.h"
 #include "v_f32_4x4/operators.h"
+#include "v_f32_4x4/selects.h"

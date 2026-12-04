@@ -199,17 +199,26 @@ set(SOURCES
         src/vectorization/v_f32_3x4/constants.cpp
         src/vectorization/v_f32_3x4/functions.cpp
         src/vectorization/v_f32_3x4/operators.cpp
+        src/vectorization/v_f32_3x4/selects.cpp
         src/vectorization/v_f32_3x4/type.cpp
         src/vectorization/v_f32_3x8/accessors.cpp
         src/vectorization/v_f32_3x8/constants.cpp
         src/vectorization/v_f32_3x8/functions.cpp
         src/vectorization/v_f32_3x8/operators.cpp
+        src/vectorization/v_f32_3x8/selects.cpp
         src/vectorization/v_f32_3x8/type.cpp
         src/vectorization/v_f32_4x4/accessors.cpp
         src/vectorization/v_f32_4x4/constants.cpp
         src/vectorization/v_f32_4x4/functions.cpp
         src/vectorization/v_f32_4x4/operators.cpp
+        src/vectorization/v_f32_4x4/selects.cpp
         src/vectorization/v_f32_4x4/type.cpp
+        src/vectorization/v_f32_4x8/accessors.cpp
+        src/vectorization/v_f32_4x8/constants.cpp
+        src/vectorization/v_f32_4x8/functions.cpp
+        src/vectorization/v_f32_4x8/operators.cpp
+        src/vectorization/v_f32_4x8/selects.cpp
+        src/vectorization/v_f32_4x8/type.cpp
         src/vectorization/v_f32_8/accessors.cpp
         src/vectorization/v_f32_8/blends.cpp
         src/vectorization/v_f32_8/constants.cpp
@@ -247,11 +256,13 @@ set(SOURCES
         src/vectorization/v_f64_3x4/constants.cpp
         src/vectorization/v_f64_3x4/functions.cpp
         src/vectorization/v_f64_3x4/operators.cpp
+        src/vectorization/v_f64_3x4/selects.cpp
         src/vectorization/v_f64_3x4/type.cpp
         src/vectorization/v_f64_3x8/accessors.cpp
         src/vectorization/v_f64_3x8/constants.cpp
         src/vectorization/v_f64_3x8/functions.cpp
         src/vectorization/v_f64_3x8/operators.cpp
+        src/vectorization/v_f64_3x8/selects.cpp
         src/vectorization/v_f64_3x8/type.cpp
         src/vectorization/v_f64_4/accessors.cpp
         src/vectorization/v_f64_4/blends.cpp
@@ -268,7 +279,14 @@ set(SOURCES
         src/vectorization/v_f64_4x4/constants.cpp
         src/vectorization/v_f64_4x4/functions.cpp
         src/vectorization/v_f64_4x4/operators.cpp
+        src/vectorization/v_f64_4x4/selects.cpp
         src/vectorization/v_f64_4x4/type.cpp
+        src/vectorization/v_f64_4x8/accessors.cpp
+        src/vectorization/v_f64_4x8/constants.cpp
+        src/vectorization/v_f64_4x8/functions.cpp
+        src/vectorization/v_f64_4x8/operators.cpp
+        src/vectorization/v_f64_4x8/selects.cpp
+        src/vectorization/v_f64_4x8/type.cpp
         src/vectorization/v_f64_8/accessors.cpp
         src/vectorization/v_f64_8/blends.cpp
         src/vectorization/v_f64_8/constants.cpp
@@ -731,6 +749,7 @@ set(HEADERS
         include/vectorization/v_f32_3x4/constants.h
         include/vectorization/v_f32_3x4/functions.h
         include/vectorization/v_f32_3x4/operators.h
+        include/vectorization/v_f32_3x4/selects.h
         include/vectorization/v_f32_3x4/type.h
         include/vectorization/v_f32_3x8.h
         include/vectorization/v_f32_3x8/accessors.h
@@ -738,6 +757,7 @@ set(HEADERS
         include/vectorization/v_f32_3x8/constants.h
         include/vectorization/v_f32_3x8/functions.h
         include/vectorization/v_f32_3x8/operators.h
+        include/vectorization/v_f32_3x8/selects.h
         include/vectorization/v_f32_3x8/type.h
         include/vectorization/v_f32_4x4.h
         include/vectorization/v_f32_4x4/accessors.h
@@ -745,7 +765,16 @@ set(HEADERS
         include/vectorization/v_f32_4x4/constants.h
         include/vectorization/v_f32_4x4/functions.h
         include/vectorization/v_f32_4x4/operators.h
+        include/vectorization/v_f32_4x4/selects.h
         include/vectorization/v_f32_4x4/type.h
+        include/vectorization/v_f32_4x8.h
+        include/vectorization/v_f32_4x8/accessors.h
+        include/vectorization/v_f32_4x8/api.h
+        include/vectorization/v_f32_4x8/constants.h
+        include/vectorization/v_f32_4x8/functions.h
+        include/vectorization/v_f32_4x8/operators.h
+        include/vectorization/v_f32_4x8/selects.h
+        include/vectorization/v_f32_4x8/type.h
         include/vectorization/v_f32_8.h
         include/vectorization/v_f32_8/accessors.h
         include/vectorization/v_f32_8/api.h
@@ -767,6 +796,7 @@ set(HEADERS
         include/vectorization/v_f64_3x4/constants.h
         include/vectorization/v_f64_3x4/functions.h
         include/vectorization/v_f64_3x4/operators.h
+        include/vectorization/v_f64_3x4/selects.h
         include/vectorization/v_f64_3x4/type.h
         include/vectorization/v_f64_3x8.h
         include/vectorization/v_f64_2/accessors.h
@@ -798,6 +828,7 @@ set(HEADERS
         include/vectorization/v_f64_3x8/constants.h
         include/vectorization/v_f64_3x8/functions.h
         include/vectorization/v_f64_3x8/operators.h
+        include/vectorization/v_f64_3x8/selects.h
         include/vectorization/v_f64_3x8/type.h
         include/vectorization/v_f64_4.h
         include/vectorization/v_f64_4x4.h
@@ -818,7 +849,16 @@ set(HEADERS
         include/vectorization/v_f64_4x4/constants.h
         include/vectorization/v_f64_4x4/functions.h
         include/vectorization/v_f64_4x4/operators.h
+        include/vectorization/v_f64_4x4/selects.h
         include/vectorization/v_f64_4x4/type.h
+        include/vectorization/v_f64_4x8.h
+        include/vectorization/v_f64_4x8/accessors.h
+        include/vectorization/v_f64_4x8/api.h
+        include/vectorization/v_f64_4x8/constants.h
+        include/vectorization/v_f64_4x8/functions.h
+        include/vectorization/v_f64_4x8/operators.h
+        include/vectorization/v_f64_4x8/selects.h
+        include/vectorization/v_f64_4x8/type.h
         include/vectorization/v_f64_8.h
         include/vectorization/v_f64_8/accessors.h
         include/vectorization/v_f64_8/api.h

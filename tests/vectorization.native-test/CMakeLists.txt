@@ -191,18 +191,27 @@ set(SOURCES
         src/vectorization/v_f32_3x4/constants_test.cpp
         src/vectorization/v_f32_3x4/functions_test.cpp
         src/vectorization/v_f32_3x4/operators_test.cpp
+        src/vectorization/v_f32_3x4/selects_test.cpp
         src/vectorization/v_f32_3x4/type_test.cpp
         src/vectorization/v_f32_3x8/accessors_test.cpp
         src/vectorization/v_f32_3x8/constants_test.cpp
         src/vectorization/v_f32_3x8/functions_test.cpp
         src/vectorization/v_f32_3x8/operators_test.cpp
+        src/vectorization/v_f32_3x8/selects_test.cpp
         src/vectorization/v_f32_3x8/type_test.cpp
         src/vectorization/v_f32_4x4/accessors_test.cpp
         src/vectorization/v_f32_4x4/constants_test.cpp
         src/vectorization/v_f32_4x4/functions_test.cpp
         src/vectorization/v_f32_4x4/lane_functions_test.cpp
         src/vectorization/v_f32_4x4/operators_test.cpp
+        src/vectorization/v_f32_4x4/selects_test.cpp
         src/vectorization/v_f32_4x4/type_test.cpp
+        src/vectorization/v_f32_4x8/accessors_test.cpp
+        src/vectorization/v_f32_4x8/constants_test.cpp
+        src/vectorization/v_f32_4x8/functions_test.cpp
+        src/vectorization/v_f32_4x8/operators_test.cpp
+        src/vectorization/v_f32_4x8/selects_test.cpp
+        src/vectorization/v_f32_4x8/type_test.cpp
         src/vectorization/v_f32_8/accessors_test.cpp
         src/vectorization/v_f32_8/blends_test.cpp
         src/vectorization/v_f32_8/constants_test.cpp
@@ -286,11 +295,13 @@ set(SOURCES
         src/vectorization/v_f64_3x4/constants_test.cpp
         src/vectorization/v_f64_3x4/functions_test.cpp
         src/vectorization/v_f64_3x4/operators_test.cpp
+        src/vectorization/v_f64_3x4/selects_test.cpp
         src/vectorization/v_f64_3x4/type_test.cpp
         src/vectorization/v_f64_3x8/accessors_test.cpp
         src/vectorization/v_f64_3x8/constants_test.cpp
         src/vectorization/v_f64_3x8/functions_test.cpp
         src/vectorization/v_f64_3x8/operators_test.cpp
+        src/vectorization/v_f64_3x8/selects_test.cpp
         src/vectorization/v_f64_3x8/type_test.cpp
         src/vectorization/v_f64_4/accessors_test.cpp
         src/vectorization/v_f64_4/blends_test.cpp
@@ -308,7 +319,14 @@ set(SOURCES
         src/vectorization/v_f64_4x4/functions_test.cpp
         src/vectorization/v_f64_4x4/lane_functions_test.cpp
         src/vectorization/v_f64_4x4/operators_test.cpp
+        src/vectorization/v_f64_4x4/selects_test.cpp
         src/vectorization/v_f64_4x4/type_test.cpp
+        src/vectorization/v_f64_4x8/accessors_test.cpp
+        src/vectorization/v_f64_4x8/constants_test.cpp
+        src/vectorization/v_f64_4x8/functions_test.cpp
+        src/vectorization/v_f64_4x8/operators_test.cpp
+        src/vectorization/v_f64_4x8/selects_test.cpp
+        src/vectorization/v_f64_4x8/type_test.cpp
         src/vectorization/v_f64_8/accessors_test.cpp
         src/vectorization/v_f64_8/blends_test.cpp
         src/vectorization/v_f64_8/constants_test.cpp

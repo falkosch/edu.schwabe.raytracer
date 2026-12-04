@@ -21,6 +21,10 @@ namespace vectorization {
     );
   }
 
+  v_f32_4x4::SOAVectorType dot(const v_f32_4x4 &a, const v_f32_4x4::AOSVectorType &b) noexcept {
+    return dot(a, v_f32_4x4(b));
+  }
+
   v_f32_4x4::SOAVectorType length(const v_f32_4x4 &v) noexcept {
     return sqrt(dot(v, v));
   }
@@ -34,12 +38,15 @@ namespace vectorization {
   }
 
   v_f32_4x4 normalize(const v_f32_4x4 &v) noexcept {
-    const auto scale = reciprocal(length(v));
-    return v_f32_4x4(v.soaX * scale, v.soaY * scale, v.soaZ * scale, v.soaW * scale);
+    return v / length(v);
   }
 
   v_f32_4x4 reflect(const v_f32_4x4 &incident, const v_f32_4x4 &normal) noexcept {
-    const auto NdotI = dot(normal, incident);
+    return reflect(incident, normal, dot(normal, incident));
+  }
+
+  v_f32_4x4
+  reflect(const v_f32_4x4 &incident, const v_f32_4x4 &normal, const v_f32_4x4::SOAVectorType &NdotI) noexcept {
     const auto twice = NdotI + NdotI;
     return v_f32_4x4(
         negativeMultiplyAdd(normal.soaX, twice, incident.soaX), negativeMultiplyAdd(normal.soaY, twice, incident.soaY),
@@ -54,7 +61,18 @@ namespace vectorization {
     );
   }
 
+  v_f32_4x4 multiplyAdd(const v_f32_4x4 &a, const v_f32_4x4::SOAVectorType &b, const v_f32_4x4 &c) noexcept {
+    return v_f32_4x4(
+        multiplyAdd(a.soaX, b, c.soaX), multiplyAdd(a.soaY, b, c.soaY), multiplyAdd(a.soaZ, b, c.soaZ),
+        multiplyAdd(a.soaW, b, c.soaW)
+    );
+  }
+
   v_f32_4x4 mix(const v_f32_4x4 &a, const v_f32_4x4 &b, const v_f32_4x4 &factor) noexcept {
+    return multiplyAdd(b - a, factor, a);
+  }
+
+  v_f32_4x4 mix(const v_f32_4x4 &a, const v_f32_4x4 &b, const v_f32_4x4::SOAVectorType &factor) noexcept {
     return multiplyAdd(b - a, factor, a);
   }
 }
