@@ -24,7 +24,7 @@ namespace vectorization {
     PackedType components;
 
     v_ui64_4() noexcept;
-    v_ui64_4(const PackedType &vector) noexcept;
+    explicit(false) v_ui64_4(const PackedType &vector) noexcept;
     explicit v_ui64_4(ValueType scalar) noexcept;
     // The lanes not given are 0.
     explicit v_ui64_4(ValueType x, ValueType y) noexcept;

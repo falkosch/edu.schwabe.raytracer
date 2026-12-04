@@ -116,6 +116,7 @@ namespace vectorization::test {
       Assert::AreEqual(expected, actual, L"conversion mismatch", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(convertsPacked8UInt_32ToFloat32LikeTheHalves) {
       // the high bit set (0x80000000 and above) as well as small and 24-bit values, in lane order
       alignas(YMM_ALIGNMENT) constexpr std::array<UInt_32, VectorSizes::X8> given{
@@ -137,5 +138,6 @@ namespace vectorization::test {
       Assert::AreEqual(2147483648.0f, actual[4], L"2^31", LINE_INFO());
       Assert::AreEqual(4294967296.0f, actual[7], L"2^32 - 1 rounds to 2^32", LINE_INFO());
     }
+#endif
   };
 }

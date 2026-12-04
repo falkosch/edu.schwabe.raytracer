@@ -1,7 +1,6 @@
 #include "vectorization/v_f64_2/functions.h"
 
 #include "vectorization/v_f64_2/accessors.h"
-#include "vectorization/v_f64_2/blends.h"
 #include "vectorization/v_f64_2/constants.h"
 #include "vectorization/v_f64_2/operators.h"
 #include "vectorization/v_f64_2/swizzles.h"
@@ -14,7 +13,6 @@
 #include "vectorization/functions/add_subtract.h"
 #include "vectorization/functions/broadcast.h"
 #include "vectorization/functions/ceil.h"
-#include "vectorization/functions/clamp.h"
 #include "vectorization/functions/compare.h"
 #include "vectorization/functions/floor.h"
 #include "vectorization/functions/fract.h"

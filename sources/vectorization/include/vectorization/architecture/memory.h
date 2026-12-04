@@ -4,8 +4,9 @@
 
 #pragma once
 
-#include "compiler_intrinsics.h"
+#include "compiler_definitions.h"
 
+#include <cstddef>
 #include <new>
 #include <type_traits>
 
@@ -47,10 +48,10 @@ namespace vectorization
         using size_type = std::size_t;
         using is_always_equal = std::true_type;
 
-        AlignedAllocator<T>() noexcept = default;
+        AlignedAllocator() noexcept = default;
 
         template <class U>
-        AlignedAllocator<T>(const AlignedAllocator<U>& /*unused*/) noexcept
+        explicit(false) AlignedAllocator(const AlignedAllocator<U>& /*unused*/) noexcept
         {
         }
 
@@ -66,7 +67,7 @@ namespace vectorization
             return false;
         }
 
-        pointer allocate(const size_type arrayLength) const
+        static pointer allocate(const size_type arrayLength)
         {
             if (arrayLength == 0)
             {
@@ -87,7 +88,7 @@ namespace vectorization
             return static_cast<pointer>(allocated);
         }
 
-        void deallocate(pointer allocated, const size_type /*unused*/) const
+        static void deallocate(pointer allocated, const size_type /*unused*/)
         {
             if (allocated != nullptr)
             {

@@ -98,8 +98,8 @@ namespace vectorization {
 
     // blend both full 256 bit according to the original indices
     return blend<
-        (X1 >= VectorIndices::X5), (X2 >= VectorIndices::X5), (X3 >= VectorIndices::X5), (X4 >= VectorIndices::X5),
-        (X5 >= VectorIndices::X5), (X6 >= VectorIndices::X5), (X7 >= VectorIndices::X5), (X8 >= VectorIndices::X5)>(
+        X1 >= VectorIndices::X5, X2 >= VectorIndices::X5, X3 >= VectorIndices::X5, X4 >= VectorIndices::X5,
+        X5 >= VectorIndices::X5, X6 >= VectorIndices::X5, X7 >= VectorIndices::X5, X8 >= VectorIndices::X5>(
         swizzledLo, swizzledHi
     );
   }

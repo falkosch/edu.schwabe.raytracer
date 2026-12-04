@@ -5,7 +5,6 @@
 #include "vectorization/v_f32_4/swizzles.h"
 
 #include "vectorization/functions/horizontal_add.h"
-#include "vectorization/functions/multiply_add.h"
 
 namespace vectorization {
   m_f32_4x4 operator*(const m_f32_4x4 &matrix, const m_f32_4x4::ValueType scale) noexcept {

@@ -5,7 +5,6 @@
 #endif
 
 #include <cassert>
-#include <cstdint>
 #include <cstring>
 
 namespace vectorization {
@@ -16,11 +15,10 @@ namespace vectorization {
   }
 
 #ifdef ARCH_X64
-  v_i64_2::v_i64_2(const ValueType scalar) noexcept : components(_mm_set1_epi64x(static_cast<long long>(scalar))) {
+  v_i64_2::v_i64_2(const ValueType scalar) noexcept : components(_mm_set1_epi64x(scalar)) {
   }
 
-  v_i64_2::v_i64_2(const ValueType x, const ValueType y) noexcept
-      : components(_mm_set_epi64x(static_cast<long long>(y), static_cast<long long>(x))) {
+  v_i64_2::v_i64_2(const ValueType x, const ValueType y) noexcept : components(_mm_set_epi64x(y, x)) {
   }
 #else
   v_i64_2::v_i64_2(const v_i64_2::ValueType scalar) noexcept : components() {

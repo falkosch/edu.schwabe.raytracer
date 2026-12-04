@@ -27,6 +27,7 @@ namespace vectorization::test {
       }
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(bitwiseNotPackedFloat8_256) {
       const auto zero = _mm256_setzero_ps();
       const auto notZero = bitwiseNot(zero);
@@ -48,6 +49,7 @@ namespace vectorization::test {
         Assert::AreEqual(0.0, roundTrip[i], L"~~0 should be zero", LINE_INFO());
       }
     }
+#endif
 
     TEST_METHOD(bitwiseNotIsInvolution) {
       const auto v = _mm_set_ps(4.0f, 3.0f, 2.0f, 1.0f);
@@ -71,6 +73,7 @@ namespace vectorization::test {
       }
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(bitwiseNotPackedInts256) {
       const auto zero = _mm256_setzero_si256();
       const auto notZero = bitwiseNot(zero);
@@ -80,6 +83,7 @@ namespace vectorization::test {
         Assert::AreEqual(Int_32{-1}, actual[i], L"~0 should be all-ones", LINE_INFO());
       }
     }
+#endif
 
     // bitwiseAnd — float types
 
@@ -113,6 +117,7 @@ namespace vectorization::test {
       Assert::AreEqual(static_cast<Int_32>(0xFF00), actual[3], L"lane 3", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(bitwiseAndPackedInts256) {
       const auto a = _mm256_set1_epi32(0x0F0F0F0F);
       const auto b = _mm256_set1_epi32(static_cast<Int_32>(0xF0F0F0F0));
@@ -122,6 +127,7 @@ namespace vectorization::test {
         Assert::AreEqual(Int_32{0}, actual[i], L"disjoint bits AND to zero", LINE_INFO());
       }
     }
+#endif
 
     // bitwiseOr
 
@@ -144,6 +150,7 @@ namespace vectorization::test {
       }
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(bitwiseOrPackedInts256) {
       const auto a = _mm256_set1_epi32(0x0F0F0F0F);
       const auto b = _mm256_set1_epi32(static_cast<Int_32>(0xF0F0F0F0));
@@ -153,6 +160,7 @@ namespace vectorization::test {
         Assert::AreEqual(Int_32{-1}, actual[i], L"complementary bits OR to all-ones", LINE_INFO());
       }
     }
+#endif
 
     // bitwiseXor
 
@@ -175,6 +183,7 @@ namespace vectorization::test {
       }
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(bitwiseXorPackedInts256WithSelf) {
       const auto v = _mm256_set_epi32(8, 7, 6, 5, 4, 3, 2, 1);
       alignas(YMM_ALIGNMENT) std::array<Int_32, VectorSizes::X8> actual{};
@@ -183,6 +192,7 @@ namespace vectorization::test {
         Assert::AreEqual(Int_32{0}, actual[i], L"x XOR x should be 0", LINE_INFO());
       }
     }
+#endif
 
     // bitwiseAndNot: (~a) & b
 
@@ -207,6 +217,7 @@ namespace vectorization::test {
       }
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(bitwiseAndNotPackedInts256) {
       const auto mask = _mm256_set1_epi32(0x0F0F0F0F);
       const auto value = _mm256_set1_epi32(static_cast<Int_32>(0xFFFFFFFF));
@@ -257,5 +268,6 @@ namespace vectorization::test {
         Assert::AreEqual(0.0, actual[i], L"x XOR x should be 0", LINE_INFO());
       }
     }
+#endif
   };
 }

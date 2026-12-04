@@ -1,6 +1,6 @@
 #pragma once
 
-#include "vectorization/architecture.h"
+#include <type_traits>
 
 namespace vectorization {
   template <typename T>

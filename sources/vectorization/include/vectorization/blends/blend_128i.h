@@ -6,9 +6,11 @@ namespace vectorization {
   // The selectors as bits, the first one as the lowest
   template <bool... Selects>
   consteval int blendMaskBits() noexcept {
+    constexpr bool selects[]{Selects...};
     auto bits = 0;
-    auto position = 0;
-    ((bits |= static_cast<int>(Selects) << position++), ...);
+    for (ASizeT i = 0; i < sizeof...(Selects); ++i) {
+      bits |= static_cast<int>(selects[i]) << i;
+    }
     return bits;
   }
 
@@ -21,7 +23,7 @@ namespace vectorization {
     } else if constexpr ((Selects && ...)) {
       return b;
     } else {
-      return _mm_blend_epi16(a, b, (blendMaskBits<Selects...>()));
+      return _mm_blend_epi16(a, b, blendMaskBits<Selects...>());
     }
   }
 

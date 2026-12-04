@@ -88,10 +88,7 @@ namespace vectorization {
   v_ui32_3 replaceComponent(const v_ui32_3 &vector, const v_ui32_3 &replacement, const ASizeT index) noexcept {
     assert(index < v_ui32_3::SIZE);
     // the lane whose index equals index, as a mask
-    const v_ui32_4 indices(
-        static_cast<UInt_32>(VectorIndices::X), static_cast<UInt_32>(VectorIndices::Y),
-        static_cast<UInt_32>(VectorIndices::Z), static_cast<UInt_32>(VectorIndices::W)
-    );
+    const v_ui32_4 indices(VectorIndices::X, VectorIndices::Y, VectorIndices::Z, VectorIndices::W);
     return blendMasked(
                v_ui32_4(vector.components), v_ui32_4(replacement.components),
                indices == v_ui32_4(static_cast<UInt_32>(index))

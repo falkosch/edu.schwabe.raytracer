@@ -16,8 +16,6 @@
 #include "vectorization/functions/add_subtract.h"
 #include "vectorization/functions/atan2.h"
 #include "vectorization/functions/ceil.h"
-#include "vectorization/functions/clamp.h"
-#include "vectorization/functions/divide.h"
 #include "vectorization/functions/floor.h"
 #include "vectorization/functions/fract.h"
 #include "vectorization/functions/highest_lane.h"

@@ -1,6 +1,7 @@
 #pragma once
 
-#include "type.h"
+#include "blends.h"
+#include "swizzles.h"
 
 #include "vectorization/swizzled_blends.h"
 

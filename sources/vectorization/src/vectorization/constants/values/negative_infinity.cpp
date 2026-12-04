@@ -21,6 +21,7 @@ namespace vectorization
         return _mm_castsi128_ps(_mm_slli_epi32(MaskAll<PackedInts_128>(), 23));
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     template <>
     PackedFloat4_256 NegativeInfinity<PackedFloat4_256>() noexcept
     {
@@ -42,6 +43,7 @@ namespace vectorization
         return _mm256_set_m128(v, v);
 #endif
     }
+#endif
 
     template <>
     Float_32 NegativeInfinity<Float_32>() noexcept

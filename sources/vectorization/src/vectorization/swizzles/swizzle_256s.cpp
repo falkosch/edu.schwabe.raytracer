@@ -1,6 +1,7 @@
 #include "vectorization/swizzles/swizzle_256s.h"
 
 namespace vectorization {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
   PackedFloat8_256
   swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::Z, VectorIndices::W>(const PackedFloat8_256 &values
@@ -175,4 +176,5 @@ namespace vectorization {
       VectorIndices::X7, VectorIndices::X8>(const PackedFloat8_256 &values) noexcept {
     return _mm256_permute2f128_ps(values, values, 0b00010001);
   }
+#endif
 }

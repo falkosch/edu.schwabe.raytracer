@@ -45,6 +45,7 @@ namespace vectorization {
     return _mm_andnot_pd(NegativeZero<PackedFloat2_128>(), values);
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedFloat8_256 abs(const PackedFloat8_256 &values) noexcept {
     return _mm256_andnot_ps(NegativeZero<PackedFloat8_256>(), values);
   }
@@ -52,4 +53,5 @@ namespace vectorization {
   PackedFloat4_256 abs(const PackedFloat4_256 &values) noexcept {
     return _mm256_andnot_pd(NegativeZero<PackedFloat4_256>(), values);
   }
+#endif
 }

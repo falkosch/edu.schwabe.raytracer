@@ -3,10 +3,13 @@
 #include "vectorization/swizzles/swizzle_256s.h"
 
 namespace vectorization {
-  inline PackedFloat8_256 hi128_lo128(const PackedFloat8_256 &values) {
-    return swizzle<
-        VectorIndices::X5, VectorIndices::X6, VectorIndices::X7, VectorIndices::X8, VectorIndices::X5,
-        VectorIndices::X6, VectorIndices::X7, VectorIndices::X8>(values);
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+  namespace {
+    PackedFloat8_256 hi128_lo128(const PackedFloat8_256 &values) {
+      return swizzle<
+          VectorIndices::X5, VectorIndices::X6, VectorIndices::X7, VectorIndices::X8, VectorIndices::X5,
+          VectorIndices::X6, VectorIndices::X7, VectorIndices::X8>(values);
+    }
   }
 
   template <>
@@ -96,4 +99,5 @@ namespace vectorization {
   Float_32 x8(const PackedFloat8_256 &values) noexcept {
     return component<VectorIndices::X8>(values);
   }
+#endif
 }

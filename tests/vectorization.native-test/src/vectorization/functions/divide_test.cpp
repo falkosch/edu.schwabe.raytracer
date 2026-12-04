@@ -1,6 +1,7 @@
 #include "vectorization_tests.h"
 
 namespace vectorization::test {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   TEST_CLASS(DivideTest) {
   public:
     TEST_METHOD(dividesSigned8BitLanesTruncating) {
@@ -95,4 +96,5 @@ namespace vectorization::test {
       );
     }
   };
+#endif
 }

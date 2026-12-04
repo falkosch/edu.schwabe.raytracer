@@ -1,4 +1,4 @@
-#include "vectorization/blends/blend_128d.h"
+#include "vectorization/blends/blend_masked_128d.h"
 
 namespace vectorization {
   PackedFloat2_128 blendMasked(

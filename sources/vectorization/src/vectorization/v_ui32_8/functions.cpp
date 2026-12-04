@@ -12,25 +12,28 @@
 
 namespace vectorization
 {
-    // Swaps the 128-bit halves: {x5, x6, x7, x8, x1, x2, x3, x4}
-    inline v_ui32_8 swapHalves(const v_ui32_8& v) noexcept
+    namespace
     {
+        // Swaps the 128-bit halves: {x5, x6, x7, x8, x1, x2, x3, x4}
+        v_ui32_8 swapHalves(const v_ui32_8& v) noexcept
+        {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-        return _mm256_permute2f128_si256(v.components, v.components, 0x01);
+            return _mm256_permute2f128_si256(v.components, v.components, 0x01);
 #else
-        return {{v.components.hi, v.components.lo}};
+            return {{v.components.hi, v.components.lo}};
 #endif
-    }
+        }
 
-    // One bit per lane, set where the lane is a set comparison mask
-    inline Int_32 laneBits(const v_ui32_8& mask) noexcept
-    {
+        // One bit per lane, set where the lane is a set comparison mask
+        Int_32 laneBits(const v_ui32_8& mask) noexcept
+        {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-        return _mm256_movemask_ps(_mm256_castsi256_ps(mask.components));
+            return _mm256_movemask_ps(_mm256_castsi256_ps(mask.components));
 #else
-        return _mm_movemask_ps(_mm_castsi128_ps(mask.components.lo))
-            | (_mm_movemask_ps(_mm_castsi128_ps(mask.components.hi)) << 4);
+            return _mm_movemask_ps(_mm_castsi128_ps(mask.components.lo))
+                | (_mm_movemask_ps(_mm_castsi128_ps(mask.components.hi)) << 4);
 #endif
+        }
     }
 
     v_ui32_8 sqr(const v_ui32_8& v) noexcept

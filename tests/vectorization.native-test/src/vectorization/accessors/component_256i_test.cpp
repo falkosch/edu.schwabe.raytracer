@@ -1,6 +1,7 @@
 #include "vectorization_tests.h"
 
 namespace vectorization::test {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   TEST_CLASS(Component256iTest) {
   public:
     TEST_METHOD(readsComponentsOf8BitLanes) {
@@ -25,4 +26,5 @@ namespace vectorization::test {
       });
     }
   };
+#endif
 }

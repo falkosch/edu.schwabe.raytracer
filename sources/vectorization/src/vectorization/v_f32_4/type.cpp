@@ -5,7 +5,6 @@
 
 #include <array>
 #include <cassert>
-#include <cstdint>
 
 namespace vectorization {
   v_f32_4::v_f32_4() noexcept : components(Zero<PackedType>()) {

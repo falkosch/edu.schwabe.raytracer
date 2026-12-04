@@ -57,6 +57,7 @@ namespace vectorization {
     return _mm_min_pd(a, b);
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedFloat8_256 min(const PackedFloat8_256 &a, const PackedFloat8_256 &b) noexcept {
     return _mm256_min_ps(a, b);
   }
@@ -64,4 +65,5 @@ namespace vectorization {
   PackedFloat4_256 min(const PackedFloat4_256 &a, const PackedFloat4_256 &b) noexcept {
     return _mm256_min_pd(a, b);
   }
+#endif
 }

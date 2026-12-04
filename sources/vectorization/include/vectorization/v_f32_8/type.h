@@ -31,7 +31,7 @@ namespace vectorization
         PackedType components{};
 
         v_f32_8() noexcept;
-        v_f32_8(const PackedType& vector) noexcept;
+        explicit(false) v_f32_8(const PackedType& vector) noexcept;
         // Broadcasts 4-lanes packed type to span the 8 lanes (xmm -> xmm x xmm = ymm).
         explicit v_f32_8(const HalfPackedType& half_to_broadcast) noexcept;
         // Broadcasts half vector type to span the full vector, so that v[i] == v[i+HALF_SIZE].

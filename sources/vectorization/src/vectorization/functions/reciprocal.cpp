@@ -58,6 +58,7 @@ namespace vectorization {
     return _mm_div_pd(One<PackedFloat2_128>(), values);
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedFloat8_256 reciprocal(const PackedFloat8_256 &values) noexcept {
 #ifdef VECTORIZATION_APPROXIMATIONS
 #ifdef VECTORIZATION_FINE_APPROXIMATIONS
@@ -76,4 +77,5 @@ namespace vectorization {
   PackedFloat4_256 reciprocal(const PackedFloat4_256 &values) noexcept {
     return _mm256_div_pd(One<PackedFloat4_256>(), values);
   }
+#endif
 }

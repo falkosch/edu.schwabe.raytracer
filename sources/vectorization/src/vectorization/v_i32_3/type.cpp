@@ -33,8 +33,8 @@ namespace vectorization {
   v_i32_3::v_i32_3(const ValueType *const values) noexcept
       // x and y as one 64-bit load, z inserted: nothing past the third integer is read
       : components(_mm_insert_epi32(
-            _mm_loadl_epi64(reinterpret_cast<const PackedInts_128 *>(values)),
-            static_cast<int>(values[VectorIndices::Z]), VectorIndices::Z
+            _mm_loadl_epi64(reinterpret_cast<const PackedInts_128 *>(values)), values[VectorIndices::Z],
+            VectorIndices::Z
         )) {
   }
 
@@ -73,6 +73,6 @@ namespace vectorization {
 
   void store(const v_i32_3 &src, v_i32_3::ValueType *const dst) noexcept {
     _mm_storel_epi64(reinterpret_cast<PackedInts_128 *>(dst), src.components);
-    dst[VectorIndices::Z] = static_cast<v_i32_3::ValueType>(_mm_extract_epi32(src.components, VectorIndices::Z));
+    dst[VectorIndices::Z] = _mm_extract_epi32(src.components, VectorIndices::Z);
   }
 }

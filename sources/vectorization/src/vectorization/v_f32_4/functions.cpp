@@ -7,7 +7,6 @@
 #include "vectorization/v_f32_4/blends.h"
 #include "vectorization/v_f32_4/constants.h"
 #include "vectorization/v_f32_4/operators.h"
-#include "vectorization/v_f32_4/selects.h"
 #include "vectorization/v_f32_4/swizzled_blends.h"
 #include "vectorization/v_f32_4/swizzles.h"
 
@@ -464,11 +463,10 @@ namespace vectorization
     ASizeT argmin3(const v_f32_4& v) noexcept
     {
         using VBT = v_f32_4::VectorBoolType;
-        using BT = v_f32_4::BoolType;
         const VBT mask = xyxy(v) < zzyy(v);
         const VBT argXY = blendMasked(
-            VBT(static_cast<BT>(VectorIndices::Z)),
-            VBT(static_cast<BT>(VectorIndices::X), static_cast<BT>(VectorIndices::Y)),
+            VBT(VectorIndices::Z),
+            VBT(VectorIndices::X, VectorIndices::Y),
             xyxy(mask) /* x(v) < z(v), y(v) < z(v) */
         );
         return static_cast<ASizeT>(x(blendMasked(yyyy(argXY), argXY, zzzz(mask) /* x(v) < y(v) */)));
@@ -477,11 +475,10 @@ namespace vectorization
     ASizeT argmax3(const v_f32_4& v) noexcept
     {
         using VBT = v_f32_4::VectorBoolType;
-        using BT = v_f32_4::BoolType;
         const VBT mask = xyxy(v) > zzyy(v);
         const VBT argXY = blendMasked(
-            VBT(static_cast<BT>(VectorIndices::Z)),
-            VBT(static_cast<BT>(VectorIndices::X), static_cast<BT>(VectorIndices::Y)),
+            VBT(VectorIndices::Z),
+            VBT(VectorIndices::X, VectorIndices::Y),
             xyxy(mask) /* x(v) > z(v), y(v) > z(v) */
         );
         return static_cast<ASizeT>(x(blendMasked(yyyy(argXY), argXY, zzzz(mask) /* x(v) > y(v) */)));

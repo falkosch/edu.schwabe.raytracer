@@ -266,11 +266,13 @@ namespace vectorization {
   }
 
   ASizeT argmin(const v_f32_2 &v) noexcept {
-    return highestLane(movemask(compareEqual(v.components, minv(v).components)) & (VectorBits::X | VectorBits::Y));
+    const auto laneBits = movemask(compareEqual(v.components, minv(v).components));
+    return highestLane(laneBits & static_cast<Int_32>(VectorBits::X | VectorBits::Y));
   }
 
   ASizeT argmax(const v_f32_2 &v) noexcept {
-    return highestLane(movemask(compareEqual(v.components, maxv(v).components)) & (VectorBits::X | VectorBits::Y));
+    const auto laneBits = movemask(compareEqual(v.components, maxv(v).components));
+    return highestLane(laneBits & static_cast<Int_32>(VectorBits::X | VectorBits::Y));
   }
 
   bool anyTrue(const v_f32_2 &v) noexcept {

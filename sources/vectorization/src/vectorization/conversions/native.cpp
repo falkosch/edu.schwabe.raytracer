@@ -38,7 +38,7 @@ namespace vectorization {
 
   template <>
   Int_64 convert<Int_64>(const Int_32 v) noexcept {
-    return static_cast<Int_64>(v);
+    return v;
   }
 
   template <>
@@ -63,12 +63,12 @@ namespace vectorization {
 
   template <>
   Int_64 convert<Int_64>(const UInt_32 v) noexcept {
-    return static_cast<Int_64>(v);
+    return v;
   }
 
   template <>
   UInt_64 convert<UInt_64>(const UInt_32 v) noexcept {
-    return static_cast<UInt_64>(v);
+    return v;
   }
 
   template <>
@@ -78,7 +78,7 @@ namespace vectorization {
 
   template <>
   Float_64 convert<Float_64>(const UInt_32 v) noexcept {
-    return static_cast<Float_64>(v);
+    return v;
   }
 
   template <>
@@ -188,7 +188,7 @@ namespace vectorization {
 
   template <>
   Float_64 convert<Float_64>(const Float_32 v) noexcept {
-    return static_cast<Float_64>(v);
+    return v;
   }
 
   template <>

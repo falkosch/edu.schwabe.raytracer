@@ -57,6 +57,7 @@ namespace vectorization {
     return reciprocal(sqrt(values));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedFloat8_256 rsqrt(const PackedFloat8_256 &values) noexcept {
 #ifdef VECTORIZATION_APPROXIMATIONS
 #ifdef VECTORIZATION_FINE_APPROXIMATIONS
@@ -76,4 +77,5 @@ namespace vectorization {
   PackedFloat4_256 rsqrt(const PackedFloat4_256 &values) noexcept {
     return reciprocal(sqrt(values));
   }
+#endif
 }

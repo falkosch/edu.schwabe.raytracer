@@ -1,6 +1,7 @@
 #include "vectorization_tests.h"
 
 namespace vectorization::test {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   TEST_CLASS(Blend256iTest) {
   public:
     TEST_METHOD(blends16BitLanes) {
@@ -114,4 +115,5 @@ namespace vectorization::test {
       );
     }
   };
+#endif
 }

@@ -1,6 +1,7 @@
 #include "vectorization_tests.h"
 
 namespace vectorization::test {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   TEST_CLASS(Component256dTest) {
   public:
     TEST_METHOD(readsComponent) {
@@ -54,4 +55,5 @@ namespace vectorization::test {
       }
     }
   };
+#endif
 }

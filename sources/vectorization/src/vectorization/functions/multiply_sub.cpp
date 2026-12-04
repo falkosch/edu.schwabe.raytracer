@@ -37,6 +37,7 @@ namespace vectorization
 #endif
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     PackedFloat8_256 multiplySub(const PackedFloat8_256& a, const PackedFloat8_256& b,
                                  const PackedFloat8_256& c) noexcept
     {
@@ -56,6 +57,7 @@ namespace vectorization
         return subtract(multiply(a, b), c);
 #endif
     }
+#endif
 
     PackedFloat4_128 multiplySubX(const PackedFloat4_128& a, const PackedFloat4_128& b,
                                   const PackedFloat4_128& c) noexcept

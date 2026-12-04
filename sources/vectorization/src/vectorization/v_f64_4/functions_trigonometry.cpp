@@ -10,8 +10,6 @@
 #include <cmath>
 
 #include "vectorization/functions/exp.h"
-#include "vectorization/functions/log.h"
-#include "vectorization/functions/pow.h"
 
 namespace vectorization {
   v_f64_4 log(const v_f64_4 &v) noexcept {

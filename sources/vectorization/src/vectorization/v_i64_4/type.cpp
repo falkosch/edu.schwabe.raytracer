@@ -1,7 +1,6 @@
 #include "vectorization/v_i64_4.h"
 
 #include <cassert>
-#include <cstdint>
 #include <cstring>
 
 namespace vectorization {

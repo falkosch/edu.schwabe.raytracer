@@ -46,6 +46,7 @@ namespace vectorization::test
             Assert::AreEqual(11.0, actual[1], L"y lane", LINE_INFO());
         }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
         TEST_METHOD(multiplySubsPackedFloat8)
         {
             const auto a = _mm256_set_ps(8.0f, 7.0f, 6.0f, 5.0f, 4.0f, 3.0f, 2.0f, 1.0f);
@@ -73,6 +74,7 @@ namespace vectorization::test
             Assert::AreEqual(8.75, actual[2], L"z lane", LINE_INFO());
             Assert::AreEqual(11.75, actual[3], L"w lane", LINE_INFO());
         }
+#endif
 
         TEST_METHOD(multiplySubXOperatesOnXLaneOnly)
         {

@@ -8,8 +8,10 @@ namespace vectorization {
 
   const PackedFloat2_128 SelfOcclusionEpsilon_PackedFloat2_128 = _mm_set1_pd(Float_64{SELF_OCCLUSION_EPSILON});
   const PackedFloat4_128 SelfOcclusionEpsilon_PackedFloat4_128 = _mm_set1_ps(Float_32{SELF_OCCLUSION_EPSILON});
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   const PackedFloat4_256 SelfOcclusionEpsilon_PackedFloat4_256 = _mm256_set1_pd(Float_64{SELF_OCCLUSION_EPSILON});
   const PackedFloat8_256 SelfOcclusionEpsilon_PackedFloat8_256 = _mm256_set1_ps(Float_32{SELF_OCCLUSION_EPSILON});
+#endif
 
   template <>
   Float_32 SelfOcclusionEpsilon<Float_32>() noexcept {
@@ -31,6 +33,7 @@ namespace vectorization {
     return SelfOcclusionEpsilon_PackedFloat4_128;
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
   PackedFloat4_256 SelfOcclusionEpsilon<PackedFloat4_256>() noexcept {
     return SelfOcclusionEpsilon_PackedFloat4_256;
@@ -40,4 +43,5 @@ namespace vectorization {
   PackedFloat8_256 SelfOcclusionEpsilon<PackedFloat8_256>() noexcept {
     return SelfOcclusionEpsilon_PackedFloat8_256;
   }
+#endif
 }

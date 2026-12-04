@@ -16,7 +16,7 @@ namespace vectorization {
     PackedType components;
 
     v_f32_4() noexcept;
-    v_f32_4(const PackedType &vector) noexcept;
+    explicit(false) v_f32_4(const PackedType &vector) noexcept;
     explicit v_f32_4(ValueType scalar) noexcept;
     explicit v_f32_4(ValueType x, ValueType y) noexcept;
     explicit v_f32_4(ValueType x, ValueType y, ValueType z) noexcept;

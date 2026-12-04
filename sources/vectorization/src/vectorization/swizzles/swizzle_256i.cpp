@@ -1,6 +1,7 @@
 #include "vectorization/swizzles/swizzle_256i.h"
 
 namespace vectorization {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
   PackedInts_256
   swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::Z, VectorIndices::W>(const PackedInts_256 &values
@@ -142,4 +143,5 @@ namespace vectorization {
     return _mm256_permute2f128_si256(values, values, 0b00010001);
 #endif
   }
+#endif
 }

@@ -13,21 +13,23 @@
 #include "vectorization/functions/highest_lane.h"
 
 namespace vectorization {
-  // One bit per lane, set where the lane is a set comparison mask
-  inline Int_32 laneBits(const v_ui8_32 &mask) noexcept {
+  namespace {
+    // One bit per lane, set where the lane is a set comparison mask
+    Int_32 laneBits(const v_ui8_32 &mask) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
-    return _mm256_movemask_epi8(mask.components);
+      return _mm256_movemask_epi8(mask.components);
 #else
-    return _mm_movemask_epi8(lowerHalf(mask).components)
-           | _mm_movemask_epi8(upperHalf(mask).components) << v_ui8_32::HALF_SIZE;
+      return _mm_movemask_epi8(lowerHalf(mask).components)
+             | _mm_movemask_epi8(upperHalf(mask).components) << v_ui8_32::HALF_SIZE;
 #endif
-  }
+    }
 
-  // The even-indexed components of even and the odd-indexed ones of odd
-  inline v_ui8_32 alternate(const v_ui8_32 &even, const v_ui8_32 &odd) noexcept {
-    return blend<
-        false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false,
-        true, false, true, false, true, false, true, false, true, false, true, false, true, false, true>(even, odd);
+    // The even-indexed components of even and the odd-indexed ones of odd
+    v_ui8_32 alternate(const v_ui8_32 &even, const v_ui8_32 &odd) noexcept {
+      return blend<
+          false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false,
+          true, false, true, false, true, false, true, false, true, false, true, false, true, false, true>(even, odd);
+    }
   }
 
   v_ui8_32 andnot(const v_ui8_32 &a, const v_ui8_32 &b) noexcept {

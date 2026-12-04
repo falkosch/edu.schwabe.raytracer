@@ -49,6 +49,7 @@ namespace vectorization::test
             Assert::AreEqual(-11.0, actual[1], L"y lane", LINE_INFO());
         }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
         TEST_METHOD(negativeMultiplyAddsPackedFloat8)
         {
             // a*b = {2, 4, 6, 8, 10, 12, 14, 16}
@@ -78,6 +79,7 @@ namespace vectorization::test
             Assert::AreEqual(-8.75, actual[2], L"z lane", LINE_INFO());
             Assert::AreEqual(-11.75, actual[3], L"w lane", LINE_INFO());
         }
+#endif
 
         TEST_METHOD(negativeMultiplyAddXOperatesOnXLaneOnly)
         {

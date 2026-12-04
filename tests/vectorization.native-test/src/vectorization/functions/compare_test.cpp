@@ -19,6 +19,7 @@ namespace vectorization::test {
       Assert::AreEqual(0x1, mask, L"lane 0 is less", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(compareLessPackedFloat8_256) {
       const auto a = _mm256_set_ps(1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f);
       const auto b = _mm256_set_ps(8.0f, 7.0f, 6.0f, 5.0f, 4.0f, 3.0f, 2.0f, 1.0f);
@@ -32,6 +33,7 @@ namespace vectorization::test {
       const auto mask = _mm256_movemask_pd(compareLess(a, b));
       Assert::AreEqual(0xC, mask, L"upper 2 lanes are less", LINE_INFO());
     }
+#endif
 
     // compareGreater
 
@@ -49,6 +51,7 @@ namespace vectorization::test {
       Assert::AreEqual(0x2, mask, L"lane 1 is greater", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(compareGreaterPackedFloat8_256) {
       const auto a = _mm256_set_ps(1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f);
       const auto b = _mm256_set_ps(8.0f, 7.0f, 6.0f, 5.0f, 4.0f, 3.0f, 2.0f, 1.0f);
@@ -62,6 +65,7 @@ namespace vectorization::test {
       const auto mask = _mm256_movemask_pd(compareGreater(a, b));
       Assert::AreEqual(0x3, mask, L"lower 2 lanes are greater", LINE_INFO());
     }
+#endif
 
     // compareLessEqual
 
@@ -79,6 +83,7 @@ namespace vectorization::test {
       Assert::AreEqual(0x3, mask, L"both lanes are less-or-equal", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(compareLessEqualPackedFloat8_256) {
       const auto a = _mm256_set_ps(1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f);
       const auto b = _mm256_set_ps(8.0f, 7.0f, 6.0f, 5.0f, 4.0f, 3.0f, 2.0f, 1.0f);
@@ -92,6 +97,7 @@ namespace vectorization::test {
       const auto mask = _mm256_movemask_pd(compareLessEqual(a, b));
       Assert::AreEqual(0xC, mask, L"lanes 2,3 are less-or-equal", LINE_INFO());
     }
+#endif
 
     // compareGreaterEqual
 
@@ -109,6 +115,7 @@ namespace vectorization::test {
       Assert::AreEqual(0x2, mask, L"lane 1 is greater-or-equal", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(compareGreaterEqualPackedFloat8_256) {
       const auto a = _mm256_set_ps(1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f);
       const auto b = _mm256_set_ps(8.0f, 7.0f, 6.0f, 5.0f, 4.0f, 3.0f, 2.0f, 1.0f);
@@ -122,6 +129,7 @@ namespace vectorization::test {
       const auto mask = _mm256_movemask_pd(compareGreaterEqual(a, b));
       Assert::AreEqual(0x7, mask, L"lanes 0,1,2 are greater-or-equal", LINE_INFO());
     }
+#endif
 
     // compareEqual
 
@@ -139,6 +147,7 @@ namespace vectorization::test {
       Assert::AreEqual(0x2, mask, L"lane 1 is equal", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(compareEqualPackedFloat8_256) {
       const auto a = _mm256_set_ps(1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f);
       const auto b = _mm256_set_ps(1.0f, 2.0f, 3.0f, 4.0f, 0.0f, 0.0f, 0.0f, 0.0f);
@@ -151,6 +160,7 @@ namespace vectorization::test {
       const auto mask = _mm256_movemask_pd(compareEqual(v, v));
       Assert::AreEqual(0xF, mask, L"all lanes equal to self", LINE_INFO());
     }
+#endif
 
     // compareNotEqual
 
@@ -168,6 +178,7 @@ namespace vectorization::test {
       Assert::AreEqual(0x1, mask, L"lane 0 is not-equal", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(compareNotEqualPackedFloat8_256) {
       const auto v = _mm256_set_ps(1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f);
       const auto mask = _mm256_movemask_ps(compareNotEqual(v, v));
@@ -180,6 +191,7 @@ namespace vectorization::test {
       const auto mask = _mm256_movemask_pd(compareNotEqual(a, b));
       Assert::AreEqual(0x5, mask, L"lanes 0,2 differ", LINE_INFO());
     }
+#endif
 
     // Edge case: equal values are not less
 
@@ -210,6 +222,7 @@ namespace vectorization::test {
             L"compareEqual32", LINE_INFO()
         );
       });
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
       forEachSamplePair<v_i32_8>([](const v_i32_8 &a, const v_i32_8 &b) {
         const auto expected = [&](const ASizeT i) {
           return laneMask(a[i] == b[i]);
@@ -224,6 +237,7 @@ namespace vectorization::test {
             L"compareEqual32", LINE_INFO()
         );
       });
+#endif
     }
 
     TEST_METHOD(compareEqual64PackedInts) {
@@ -235,16 +249,18 @@ namespace vectorization::test {
             actual, L"compareEqual64", LINE_INFO()
         );
       };
+      const v_i64_2 a(Int_64{5}, Int_64{5});
+      const v_i64_2 b(Int_64{5} + (Int_64{1} << 32), Int_64{5});
+      expect(a, b, v_i64_2(compareEqual64(a.components, b.components)));
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
       // equal, different in the lower, in the upper and in both halves
-      const v_i64_4 a(Int_64{5}, Int_64{5}, Int_64{5}, Int_64{-1});
-      const v_i64_4 b(Int_64{5}, Int_64{6}, Int_64{5} + (Int_64{1} << 32), Int_64{0});
+      const v_i64_4 c(Int_64{5}, Int_64{5}, Int_64{5}, Int_64{-1});
+      const v_i64_4 d(Int_64{5}, Int_64{6}, Int_64{5} + (Int_64{1} << 32), Int_64{0});
       expect(
-          a, b,
-          std::bit_cast<v_i64_4>(compareEqual64(std::bit_cast<PackedInts_256>(a), std::bit_cast<PackedInts_256>(b)))
+          c, d,
+          std::bit_cast<v_i64_4>(compareEqual64(std::bit_cast<PackedInts_256>(c), std::bit_cast<PackedInts_256>(d)))
       );
-      const v_i64_2 c(Int_64{5}, Int_64{5});
-      const v_i64_2 d(Int_64{5} + (Int_64{1} << 32), Int_64{5});
-      expect(c, d, v_i64_2(compareEqual64(c.components, d.components)));
+#endif
     }
   };
 }

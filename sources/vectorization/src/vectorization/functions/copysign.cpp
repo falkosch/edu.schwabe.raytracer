@@ -2,7 +2,6 @@
 
 #include "vectorization/accessors/component_128d.h"
 #include "vectorization/accessors/component_128s.h"
-#include "vectorization/constants/masks.h"
 #include "vectorization/constants/values.h"
 
 namespace vectorization {
@@ -22,6 +21,7 @@ namespace vectorization {
     return x(copySign(_mm_set_sd(value)));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedFloat8_256 copySign(const PackedFloat8_256 &values) noexcept {
     return _mm256_or_ps(One<PackedFloat8_256>(), _mm256_and_ps(NegativeZero<PackedFloat8_256>(), values));
   }
@@ -29,4 +29,5 @@ namespace vectorization {
   PackedFloat4_256 copySign(const PackedFloat4_256 &values) noexcept {
     return _mm256_or_pd(One<PackedFloat4_256>(), _mm256_and_pd(NegativeZero<PackedFloat4_256>(), values));
   }
+#endif
 }

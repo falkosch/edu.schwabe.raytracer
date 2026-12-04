@@ -27,7 +27,7 @@ namespace vectorization {
     PackedType components;
 
     v_ui8_32() noexcept;
-    v_ui8_32(const PackedType &vector) noexcept;
+    explicit(false) v_ui8_32(const PackedType &vector) noexcept;
     // Broadcasts the half into both halves, so that v[i] == v[i + HALF_SIZE]
     explicit v_ui8_32(const HalfPackedType &half_to_broadcast) noexcept;
     explicit v_ui8_32(const HalfVectorType &half_to_broadcast) noexcept;

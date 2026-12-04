@@ -3,7 +3,6 @@
 #include "vectorization/constants/values/zero.h"
 
 #include <cassert>
-#include <cstdint>
 
 namespace vectorization {
   v_ui8_16::v_ui8_16() noexcept : components(Zero<PackedType>()) {

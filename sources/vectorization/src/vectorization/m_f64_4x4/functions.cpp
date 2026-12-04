@@ -9,7 +9,6 @@
 
 #include "vectorization/functions/cos.h"
 #include "vectorization/functions/floor.h"
-#include "vectorization/functions/multiply_add.h"
 #include "vectorization/functions/reciprocal.h"
 #include "vectorization/functions/sin.h"
 #include "vectorization/functions/tan.h"

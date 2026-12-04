@@ -1,6 +1,7 @@
 #include "vectorization/swizzled_blends/swizzled_blend_2x2_256d.h"
 
 namespace vectorization {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedFloat4_256 xx_xx(const PackedFloat4_256 &a, const PackedFloat4_256 &b) noexcept {
     return swizzledBlend2x2<VectorIndices::X, VectorIndices::X, VectorIndices::X, VectorIndices::X>(a, b);
   }
@@ -48,4 +49,5 @@ namespace vectorization {
   PackedFloat4_256 ww_ww(const PackedFloat4_256 &a, const PackedFloat4_256 &b) noexcept {
     return swizzledBlend2x2<VectorIndices::W, VectorIndices::W, VectorIndices::W, VectorIndices::W>(a, b);
   }
+#endif
 }

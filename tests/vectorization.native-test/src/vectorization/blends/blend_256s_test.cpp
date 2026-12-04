@@ -1,6 +1,7 @@
 #include "vectorization_tests.h"
 
 namespace vectorization::test {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   TEST_CLASS(Blend256sTest) {
   public:
     TEST_METHOD(genericallyBlendsIdentitiesForTwoFloat4_32) {
@@ -373,4 +374,5 @@ namespace vectorization::test {
       }
     }
   };
+#endif
 }

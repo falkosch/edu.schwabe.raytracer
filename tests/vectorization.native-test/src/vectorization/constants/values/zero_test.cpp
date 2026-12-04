@@ -65,6 +65,7 @@ namespace vectorization::test {
       Assert::AreEqual(expected, actual);
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(returnsPackedInts_256) {
       Assert::AreEqual(size_t{0}, bitCount(Zero<PackedInts_256>()));
     }
@@ -82,5 +83,6 @@ namespace vectorization::test {
       _mm256_store_ps(actual.data(), Zero<PackedFloat8_256>());
       Assert::AreEqual(expected, actual);
     }
+#endif
   };
 }

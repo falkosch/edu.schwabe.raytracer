@@ -8,7 +8,6 @@
 #include "vectorization/blends/blend_masked_128s.h"
 #include "vectorization/blends/blend_masked_256d.h"
 #include "vectorization/blends/blend_masked_256s.h"
-#include "vectorization/constants/masks.h"
 #include "vectorization/constants/values.h"
 
 namespace vectorization {
@@ -21,7 +20,7 @@ namespace vectorization {
   }
 
   Int_32 sign(const Int_32 value) noexcept {
-    return static_cast<Int_32>((value > Zero<Int_32>()) - (value < Zero<Int_32>()));
+    return (value > Zero<Int_32>()) - (value < Zero<Int_32>());
   }
 
   Int_64 sign(const Int_64 value) noexcept {
@@ -58,6 +57,7 @@ namespace vectorization {
     );
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   // _CMP_EQ_UQ: NaN input produces sign(NaN)=0, matching the 128-bit _mm_cmpeq_ps unordered behavior
   PackedFloat8_256 sign(const PackedFloat8_256 &values) noexcept {
     return blendMasked(
@@ -72,4 +72,5 @@ namespace vectorization {
         _mm256_cmp_pd(Zero<PackedFloat4_256>(), _mm256_andnot_pd(NegativeZero<PackedFloat4_256>(), values), _CMP_EQ_UQ)
     );
   }
+#endif
 }

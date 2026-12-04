@@ -30,25 +30,25 @@ namespace vectorization {
 
   v_i64_3 operator^(const v_i64_3 &a, const v_i64_3 &b) noexcept;
 
-  v_i64_3 operator<<(const v_i64_3 &a, const Int_32 count) noexcept;
+  v_i64_3 operator<<(const v_i64_3 &a, Int_32 count) noexcept;
 
-  v_i64_3 operator<<(const v_i64_3 &a, const UInt_32 count) noexcept;
+  v_i64_3 operator<<(const v_i64_3 &a, UInt_32 count) noexcept;
 
-  v_i64_3 operator<<(const v_i64_3 &a, const Int_64 count) noexcept;
+  v_i64_3 operator<<(const v_i64_3 &a, Int_64 count) noexcept;
 
-  v_i64_3 operator<<(const v_i64_3 &a, const UInt_64 count) noexcept;
+  v_i64_3 operator<<(const v_i64_3 &a, UInt_64 count) noexcept;
 
   v_i64_3 operator<<(const v_i64_3 &a, const v_i64_3 &b) noexcept;
 
   v_i64_3 operator<<(const v_i64_3 &a, const v_ui64_3 &b) noexcept;
 
-  v_i64_3 operator>>(const v_i64_3 &a, const Int_32 count) noexcept;
+  v_i64_3 operator>>(const v_i64_3 &a, Int_32 count) noexcept;
 
-  v_i64_3 operator>>(const v_i64_3 &a, const UInt_32 count) noexcept;
+  v_i64_3 operator>>(const v_i64_3 &a, UInt_32 count) noexcept;
 
-  v_i64_3 operator>>(const v_i64_3 &a, const Int_64 count) noexcept;
+  v_i64_3 operator>>(const v_i64_3 &a, Int_64 count) noexcept;
 
-  v_i64_3 operator>>(const v_i64_3 &a, const UInt_64 count) noexcept;
+  v_i64_3 operator>>(const v_i64_3 &a, UInt_64 count) noexcept;
 
   v_i64_3 operator>>(const v_i64_3 &a, const v_i64_3 &b) noexcept;
 
@@ -82,25 +82,25 @@ namespace vectorization {
 
   v_i64_3 &operator^=(v_i64_3 &a, const v_i64_3 &b) noexcept;
 
-  v_i64_3 &operator<<=(v_i64_3 &a, const Int_32 count) noexcept;
+  v_i64_3 &operator<<=(v_i64_3 &a, Int_32 count) noexcept;
 
-  v_i64_3 &operator<<=(v_i64_3 &a, const UInt_32 count) noexcept;
+  v_i64_3 &operator<<=(v_i64_3 &a, UInt_32 count) noexcept;
 
-  v_i64_3 &operator<<=(v_i64_3 &a, const Int_64 count) noexcept;
+  v_i64_3 &operator<<=(v_i64_3 &a, Int_64 count) noexcept;
 
-  v_i64_3 &operator<<=(v_i64_3 &a, const UInt_64 count) noexcept;
+  v_i64_3 &operator<<=(v_i64_3 &a, UInt_64 count) noexcept;
 
   v_i64_3 &operator<<=(v_i64_3 &a, const v_i64_3 &b) noexcept;
 
   v_i64_3 &operator<<=(v_i64_3 &a, const v_ui64_3 &b) noexcept;
 
-  v_i64_3 &operator>>=(v_i64_3 &a, const Int_32 count) noexcept;
+  v_i64_3 &operator>>=(v_i64_3 &a, Int_32 count) noexcept;
 
-  v_i64_3 &operator>>=(v_i64_3 &a, const UInt_32 count) noexcept;
+  v_i64_3 &operator>>=(v_i64_3 &a, UInt_32 count) noexcept;
 
-  v_i64_3 &operator>>=(v_i64_3 &a, const Int_64 count) noexcept;
+  v_i64_3 &operator>>=(v_i64_3 &a, Int_64 count) noexcept;
 
-  v_i64_3 &operator>>=(v_i64_3 &a, const UInt_64 count) noexcept;
+  v_i64_3 &operator>>=(v_i64_3 &a, UInt_64 count) noexcept;
 
   v_i64_3 &operator>>=(v_i64_3 &a, const v_i64_3 &b) noexcept;
 

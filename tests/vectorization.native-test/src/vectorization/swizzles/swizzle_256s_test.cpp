@@ -1,6 +1,7 @@
 #include "vectorization_tests.h"
 
 namespace vectorization::test {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   TEST_CLASS(Swizzle256sTest) {
   public:
     TEST_METHOD(genericallySwizzlesIdentityAndItsReverseForPackedFloat_128x2) {
@@ -555,4 +556,5 @@ namespace vectorization::test {
       }
     }
   };
+#endif
 }

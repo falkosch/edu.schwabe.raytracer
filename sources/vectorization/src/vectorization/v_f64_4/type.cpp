@@ -1,10 +1,8 @@
 #include "vectorization/v_f64_4/type.h"
 
 #include "vectorization/constants/values/zero.h"
-#include "vectorization/functions/broadcast.h"
 
 #include <cassert>
-#include <cstdint>
 #include <cstring>
 
 namespace vectorization {

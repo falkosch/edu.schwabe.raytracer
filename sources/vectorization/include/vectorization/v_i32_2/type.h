@@ -20,7 +20,7 @@ namespace vectorization {
     PackedType components;
 
     v_i32_2() noexcept;
-    v_i32_2(const PackedType &vector) noexcept;
+    explicit(false) v_i32_2(const PackedType &vector) noexcept;
     explicit v_i32_2(ValueType scalar) noexcept;
     explicit v_i32_2(ValueType x, ValueType y) noexcept;
     explicit v_i32_2(const PackedType *vector) noexcept;

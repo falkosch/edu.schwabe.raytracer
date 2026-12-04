@@ -29,6 +29,7 @@ namespace vectorization {
     return multiplyAdd(subtract(y, x), factor, x);
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedFloat8_256 mix(const PackedFloat8_256 &x, const PackedFloat8_256 &y, const Float_32 factor) noexcept {
     return mix(x, y, _mm256_set1_ps(factor));
   }
@@ -44,4 +45,5 @@ namespace vectorization {
   PackedFloat4_256 mix(const PackedFloat4_256 &x, const PackedFloat4_256 &y, const PackedFloat4_256 &factor) noexcept {
     return multiplyAdd(subtract(y, x), factor, x);
   }
+#endif
 }

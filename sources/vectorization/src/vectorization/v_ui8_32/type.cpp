@@ -5,7 +5,6 @@
 #include "vectorization/constants/values/zero.h"
 
 #include <cassert>
-#include <cstdint>
 
 namespace vectorization {
   v_ui8_32::v_ui8_32() noexcept

@@ -2,7 +2,6 @@
 
 #include "vectorization/v_i32_8/accessors.h"
 #include "vectorization/v_i32_8/blends.h"
-#include "vectorization/v_i32_8/constants.h"
 #include "vectorization/v_i32_8/operators.h"
 #include "vectorization/v_i32_8/swizzles.h"
 
@@ -12,14 +11,17 @@
 
 namespace vectorization
 {
-    // Swaps the 128-bit halves: {x5, x6, x7, x8, x1, x2, x3, x4}
-    inline v_i32_8 swapHalves(const v_i32_8& v) noexcept
+    namespace
     {
+        // Swaps the 128-bit halves: {x5, x6, x7, x8, x1, x2, x3, x4}
+        v_i32_8 swapHalves(const v_i32_8& v) noexcept
+        {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-        return _mm256_permute2f128_si256(v.components, v.components, 0x01);
+            return _mm256_permute2f128_si256(v.components, v.components, 0x01);
 #else
-        return {{v.components.hi, v.components.lo}};
+            return {{v.components.hi, v.components.lo}};
 #endif
+        }
     }
 
     v_i32_8 andnot(const v_i32_8& a, const v_i32_8& b) noexcept

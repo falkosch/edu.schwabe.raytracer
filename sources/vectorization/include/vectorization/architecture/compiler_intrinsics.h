@@ -16,9 +16,9 @@
 #include <cstddef>
 #include <cstdint>
 
-#define BLEND_MASK_INT4_32(X, Y, Z, W)                                                                 \
-  (((X & 1) << 0) | ((X & 1) << 1) | ((Y & 1) << 2) | ((Y & 1) << 3) | ((Z & 1) << 4) | ((Z & 1) << 5) \
-   | ((W & 1) << 6) | ((W & 1) << 7))
+#define BLEND_MASK_INT4_32(X, Y, Z, W)                                       \
+  ((((X) & 1) << 0) | (((X) & 1) << 1) | (((Y) & 1) << 2) | (((Y) & 1) << 3) \
+   | (((Z) & 1) << 4) | (((Z) & 1) << 5) | (((W) & 1) << 6) | (((W) & 1) << 7))
 
 // GCC doesn't know avxintrin.h macros for some reason
 #ifndef _mm256_set_m128

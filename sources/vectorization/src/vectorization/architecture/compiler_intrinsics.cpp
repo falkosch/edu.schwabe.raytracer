@@ -27,6 +27,7 @@ namespace vectorization {
     return _mm_add_ps(_mm_cvtepi32_ps(low31), _mm_and_ps(hadHighBit, highBitFloat));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedFloat8_256 _mm256_cvtepu32_ps(const PackedInts_256 &values) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     // the steps of _mm_cvtepu32_ps in 256 bits, so that every lane rounds the same
@@ -43,6 +44,7 @@ namespace vectorization {
     return _mm256_set_m128(hi, lo);
 #endif
   }
+#endif
 
   Int_64 _mm_popcnt_u64(const UInt_64 value) noexcept {
     // see https://stackoverflow.com/a/17355341
@@ -55,14 +57,16 @@ namespace vectorization {
 #endif
   }
 
-  inline UInt_64 x_64(const PackedInts_128 &values) noexcept {
+  namespace {
+    UInt_64 x_64(const PackedInts_128 &values) noexcept {
 #ifdef ARCH_X64
-    return static_cast<UInt_64>(_mm_cvtsi128_si64(values));
+      return static_cast<UInt_64>(_mm_cvtsi128_si64(values));
 #else
-    std::array<UInt_64, 2> bits;
-    std::memcpy(bits.data(), &values, sizeof values);
-    return bits.front();
+      std::array<UInt_64, 2> bits;
+      std::memcpy(bits.data(), &values, sizeof values);
+      return bits.front();
 #endif
+    }
   }
 
   Int_64 _mm_popcnt_si128(const PackedInts_128 &values) noexcept {
@@ -70,9 +74,11 @@ namespace vectorization {
     return _mm_popcnt_u64(x_64(values)) + _mm_popcnt_u64(x_64(_mm_unpackhi_epi64(values, values)));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   Int_64 _mm256_popcnt_si256(const PackedInts_256 &values) noexcept {
     return _mm_popcnt_si128(_mm256_castsi256_si128(values)) + _mm_popcnt_si128(_mm256_extractf128_si256(values, 1));
   }
+#endif
 
   Int_64 _mm_popcnt_pd(const PackedFloat2_128 &values) noexcept {
     return _mm_popcnt_si128(_mm_castpd_si128(values));
@@ -82,6 +88,7 @@ namespace vectorization {
     return _mm_popcnt_si128(_mm_castps_si128(values));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   Int_64 _mm256_popcnt_ps(const PackedFloat8_256 &values) noexcept {
     return _mm256_popcnt_si256(_mm256_castps_si256(values));
   }
@@ -89,4 +96,5 @@ namespace vectorization {
   Int_64 _mm256_popcnt_pd(const PackedFloat4_256 &values) noexcept {
     return _mm256_popcnt_si256(_mm256_castpd_si256(values));
   }
+#endif
 }

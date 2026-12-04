@@ -1,6 +1,7 @@
-#include "vectorization/blends/blend_256s.h"
+#include "vectorization/blends/blend_masked_256s.h"
 
 namespace vectorization {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedFloat8_256 blendMasked(
       const PackedFloat8_256 &onBitNotSet, const PackedFloat8_256 &onBitSet, const PackedFloat8_256 &mask
   ) noexcept {
@@ -12,4 +13,5 @@ namespace vectorization {
   ) noexcept {
     return blendMasked(onBitNotSet, onBitSet, _mm256_castsi256_ps(mask));
   }
+#endif
 }

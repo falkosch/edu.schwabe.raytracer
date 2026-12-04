@@ -76,10 +76,16 @@ namespace vectorization {
   }
 
   v_f64_3x4::VectorBoolType operator==(const v_f64_3x4 &a, const v_f64_3x4 &b) noexcept {
-    return (a.soaX == b.soaX) & (a.soaY == b.soaY) & (a.soaZ == b.soaZ);
+    const auto equalX = a.soaX == b.soaX;
+    const auto equalY = a.soaY == b.soaY;
+    const auto equalZ = a.soaZ == b.soaZ;
+    return equalX & equalY & equalZ;
   }
 
   v_f64_3x4::VectorBoolType operator!=(const v_f64_3x4 &a, const v_f64_3x4 &b) noexcept {
-    return (a.soaX != b.soaX) | (a.soaY != b.soaY) | (a.soaZ != b.soaZ);
+    const auto differX = a.soaX != b.soaX;
+    const auto differY = a.soaY != b.soaY;
+    const auto differZ = a.soaZ != b.soaZ;
+    return differX | differY | differZ;
   }
 }

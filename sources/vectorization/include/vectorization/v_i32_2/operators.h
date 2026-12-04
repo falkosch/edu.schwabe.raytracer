@@ -30,17 +30,17 @@ namespace vectorization {
 
   v_i32_2 operator^(const v_i32_2 &a, const v_i32_2 &b) noexcept;
 
-  v_i32_2 operator<<(const v_i32_2 &a, const Int_32 count) noexcept;
+  v_i32_2 operator<<(const v_i32_2 &a, Int_32 count) noexcept;
 
-  v_i32_2 operator<<(const v_i32_2 &a, const UInt_32 count) noexcept;
+  v_i32_2 operator<<(const v_i32_2 &a, UInt_32 count) noexcept;
 
   v_i32_2 operator<<(const v_i32_2 &a, const v_i32_2 &b) noexcept;
 
   v_i32_2 operator<<(const v_i32_2 &a, const v_ui32_2 &b) noexcept;
 
-  v_i32_2 operator>>(const v_i32_2 &a, const Int_32 count) noexcept;
+  v_i32_2 operator>>(const v_i32_2 &a, Int_32 count) noexcept;
 
-  v_i32_2 operator>>(const v_i32_2 &a, const UInt_32 count) noexcept;
+  v_i32_2 operator>>(const v_i32_2 &a, UInt_32 count) noexcept;
 
   v_i32_2 operator>>(const v_i32_2 &a, const v_i32_2 &b) noexcept;
 
@@ -74,17 +74,17 @@ namespace vectorization {
 
   v_i32_2 &operator^=(v_i32_2 &a, const v_i32_2 &b) noexcept;
 
-  v_i32_2 &operator<<=(v_i32_2 &a, const Int_32 count) noexcept;
+  v_i32_2 &operator<<=(v_i32_2 &a, Int_32 count) noexcept;
 
-  v_i32_2 &operator<<=(v_i32_2 &a, const UInt_32 count) noexcept;
+  v_i32_2 &operator<<=(v_i32_2 &a, UInt_32 count) noexcept;
 
   v_i32_2 &operator<<=(v_i32_2 &a, const v_i32_2 &b) noexcept;
 
   v_i32_2 &operator<<=(v_i32_2 &a, const v_ui32_2 &b) noexcept;
 
-  v_i32_2 &operator>>=(v_i32_2 &a, const Int_32 count) noexcept;
+  v_i32_2 &operator>>=(v_i32_2 &a, Int_32 count) noexcept;
 
-  v_i32_2 &operator>>=(v_i32_2 &a, const UInt_32 count) noexcept;
+  v_i32_2 &operator>>=(v_i32_2 &a, UInt_32 count) noexcept;
 
   v_i32_2 &operator>>=(v_i32_2 &a, const v_i32_2 &b) noexcept;
 

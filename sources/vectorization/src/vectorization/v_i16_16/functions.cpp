@@ -12,12 +12,14 @@
 #include "vectorization/functions/highest_lane.h"
 
 namespace vectorization {
-  // The even-indexed components of even and the odd-indexed ones of odd
-  inline v_i16_16 alternate(const v_i16_16 &even, const v_i16_16 &odd) noexcept {
-    return blend<
-        false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true>(
-        even, odd
-    );
+  namespace {
+    // The even-indexed components of even and the odd-indexed ones of odd
+    v_i16_16 alternate(const v_i16_16 &even, const v_i16_16 &odd) noexcept {
+      return blend<
+          false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true>(
+          even, odd
+      );
+    }
   }
 
   v_i16_16 andnot(const v_i16_16 &a, const v_i16_16 &b) noexcept {

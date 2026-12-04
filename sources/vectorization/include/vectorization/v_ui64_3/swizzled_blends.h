@@ -4,7 +4,6 @@
 
 #include "vectorization/v_ui64_4/blends.h"
 #include "vectorization/v_ui64_4/swizzled_blends.h"
-#include "vectorization/v_ui64_4/swizzles.h"
 
 namespace vectorization {
   // generic swizzled blend: swizzles both vectors alike, then takes each component from a (false) or from b (true)

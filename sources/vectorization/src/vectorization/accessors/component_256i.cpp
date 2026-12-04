@@ -3,12 +3,15 @@
 #include "vectorization/swizzles/swizzle_256i.h"
 
 namespace vectorization {
-  inline PackedInts_256 hi128_lo128(const PackedInts_256 &values) {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+  namespace {
+    PackedInts_256 hi128_lo128(const PackedInts_256 &values) {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
-    return _mm256_permute2x128_si256(values, values, 0b00000001);
+      return _mm256_permute2x128_si256(values, values, 0b00000001);
 #else
-    return _mm256_permute2f128_si256(values, values, 0b00000001);
+      return _mm256_permute2f128_si256(values, values, 0b00000001);
 #endif
+    }
   }
 
   template <>
@@ -82,4 +85,5 @@ namespace vectorization {
   Int_32 x8(const PackedInts_256 &values) noexcept {
     return component<VectorIndices::X8>(values);
   }
+#endif
 }

@@ -4,10 +4,13 @@
 
 namespace vectorization
 {
-    // One bit per lane, set where the lane is a set comparison mask
-    inline Int_32 laneBits(const v_ui64_2& mask) noexcept
+    namespace
     {
-        return _mm_movemask_pd(_mm_castsi128_pd(mask.components));
+        // One bit per lane, set where the lane is a set comparison mask
+        Int_32 laneBits(const v_ui64_2& mask) noexcept
+        {
+            return _mm_movemask_pd(_mm_castsi128_pd(mask.components));
+        }
     }
 
     v_ui64_2 sqr(const v_ui64_2& v) noexcept

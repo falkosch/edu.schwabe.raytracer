@@ -2,7 +2,6 @@
 
 #include "vectorization/functions/narrow.h"
 #include "vectorization/selects/selects_generic.h"
-#include "vectorization/selects/selects_scalar.h"
 
 #include <limits>
 
@@ -84,8 +83,8 @@ namespace vectorization {
   template <>
   v_ui64_2 convert<v_ui64_2>(const v_f32_4 &v) noexcept {
 #ifdef ARCH_X64
-    const auto x = static_cast<Int_64>(_mm_cvtss_si64(v.components));
-    const auto y = static_cast<Int_64>(_mm_cvtss_si64(yyww(v).components));
+    const auto x = _mm_cvtss_si64(v.components);
+    const auto y = _mm_cvtss_si64(yyww(v).components);
     return v_ui64_2(convert<UInt_64>(x), convert<UInt_64>(y));
 #else
     return v_ui64_2(convert<UInt_64>(x(v)), convert<UInt_64>(y(v)));
@@ -628,8 +627,8 @@ namespace vectorization {
 #else
     const auto lower = v.components.lo;
 #endif
-    const auto x = static_cast<Int_64>(_mm_cvtsd_si64(lower));
-    const auto y = static_cast<Int_64>(_mm_cvtsd_si64(_mm_unpackhi_pd(lower, lower)));
+    const auto x = _mm_cvtsd_si64(lower);
+    const auto y = _mm_cvtsd_si64(_mm_unpackhi_pd(lower, lower));
     return v_ui64_2(convert<UInt_64>(x), convert<UInt_64>(y));
 #else
     return v_ui64_2(convert<UInt_64>(x(v)), convert<UInt_64>(y(v)));

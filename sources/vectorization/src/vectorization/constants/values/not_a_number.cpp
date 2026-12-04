@@ -27,6 +27,7 @@ namespace vectorization
         return _mm_castsi128_pd(_mm_slli_epi64(_mm_srli_epi64(MaskAll<PackedInts_128>(), 51), 51));
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     template <>
     PackedFloat4_256 NotANumber<PackedFloat4_256>() noexcept
     {
@@ -48,6 +49,7 @@ namespace vectorization
         return _mm256_set_m128(v, v);
 #endif
     }
+#endif
 
     template <>
     Float_32 NotANumber<Float_32>() noexcept

@@ -39,6 +39,7 @@ namespace vectorization
 #endif
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     PackedFloat8_256
     negativeMultiplySub(const PackedFloat8_256& a, const PackedFloat8_256& b, const PackedFloat8_256& c) noexcept
     {
@@ -58,6 +59,7 @@ namespace vectorization
         return subtract(_mm256_xor_pd(NegativeZero<PackedFloat4_256>(), multiply(a, b)), c);
 #endif
     }
+#endif
 
     PackedFloat4_128
     negativeMultiplySubX(const PackedFloat4_128& a, const PackedFloat4_128& b, const PackedFloat4_128& c) noexcept

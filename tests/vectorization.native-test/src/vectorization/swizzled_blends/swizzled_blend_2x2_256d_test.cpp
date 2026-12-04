@@ -1,6 +1,7 @@
 #include "vectorization_tests.h"
 
 namespace vectorization::test {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   TEST_CLASS(SwizzledBlends2x2_256dTest) {
   public:
     TEST_METHOD(genericallySwizzleBlendsIdentityAndItsReverse) {
@@ -213,4 +214,5 @@ namespace vectorization::test {
       }
     }
   };
+#endif
 }

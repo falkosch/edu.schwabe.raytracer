@@ -1,7 +1,6 @@
 #include "vectorization/v_ui32_8.h"
 
 #include <cassert>
-#include <cstdint>
 
 namespace vectorization {
   v_ui32_8::v_ui32_8() noexcept

@@ -24,6 +24,7 @@ namespace vectorization::test {
       );
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(multiplies256BitsOfEitherSignedness) {
       assertForSamplePairs<v_i8_32>(
           [](const Int_64 a, const Int_64 b) {
@@ -48,5 +49,6 @@ namespace vectorization::test {
           L"unsigned", LINE_INFO()
       );
     }
+#endif
   };
 }

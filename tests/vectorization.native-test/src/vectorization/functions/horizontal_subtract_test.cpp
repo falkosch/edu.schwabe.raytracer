@@ -27,6 +27,7 @@ namespace vectorization::test {
       Assert::AreEqual(13.0, actual[1], L"b[0]-b[1]", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(horizontalSubtractsPackedFloat8) {
       // _mm256_hsub_ps operates per 128-bit lane:
       // result[0] = a[0]-a[1], result[1] = a[2]-a[3], result[2] = b[0]-b[1], result[3] = b[2]-b[3]
@@ -57,6 +58,7 @@ namespace vectorization::test {
       Assert::AreEqual(-1.0, actual[2], L"a[2]-a[3]", LINE_INFO());
       Assert::AreEqual(-1.0, actual[3], L"b[2]-b[3]", LINE_INFO());
     }
+#endif
 
     TEST_METHOD(horizontalSubtractsUniformProducesZero) {
       const auto a = _mm_set_ps1(5.0f);

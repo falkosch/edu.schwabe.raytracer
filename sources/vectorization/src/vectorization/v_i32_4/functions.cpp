@@ -247,24 +247,27 @@ namespace vectorization
         return highestLane(isNegative(zeroW(v == max3v(v))));
     }
 
-    inline bool testAllZero(const v_i32_4& v) noexcept
+    namespace
     {
-        return !!_mm_testz_si128(v.components, MaskAll<v_i32_4::PackedType>());
-    }
+        bool testAllZero(const v_i32_4& v) noexcept
+        {
+            return !!_mm_testz_si128(v.components, MaskAll<v_i32_4::PackedType>());
+        }
 
-    inline bool testAllZero3(const v_i32_4& v) noexcept
-    {
-        return !!_mm_testz_si128(v.components, MaskXYZ<v_i32_4>().components);
-    }
+        bool testAllZero3(const v_i32_4& v) noexcept
+        {
+            return !!_mm_testz_si128(v.components, MaskXYZ<v_i32_4>().components);
+        }
 
-    inline bool testAllOnes(const v_i32_4& v) noexcept
-    {
-        return !!_mm_testc_si128(v.components, MaskAll<v_i32_4::PackedType>());
-    }
+        bool testAllOnes(const v_i32_4& v) noexcept
+        {
+            return !!_mm_testc_si128(v.components, MaskAll<v_i32_4::PackedType>());
+        }
 
-    inline bool testAllOnes3(const v_i32_4& v) noexcept
-    {
-        return !!_mm_testc_si128(v.components, MaskXYZ<v_i32_4>().components);
+        bool testAllOnes3(const v_i32_4& v) noexcept
+        {
+            return !!_mm_testc_si128(v.components, MaskXYZ<v_i32_4>().components);
+        }
     }
 
     bool anyTrue(const v_i32_4& v) noexcept

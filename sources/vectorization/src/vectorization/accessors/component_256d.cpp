@@ -3,6 +3,7 @@
 #include "vectorization/swizzles/swizzle_256d.h"
 
 namespace vectorization {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
   Float_64 component<VectorIndices::X>(const PackedFloat4_256 &values) noexcept {
     return _mm256_cvtsd_f64(values);
@@ -54,4 +55,5 @@ namespace vectorization {
   Float_64 x4(const PackedFloat4_256 &values) noexcept {
     return component<VectorIndices::X4>(values);
   }
+#endif
 }

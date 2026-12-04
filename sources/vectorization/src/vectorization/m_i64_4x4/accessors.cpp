@@ -5,16 +5,18 @@
 #include "vectorization/v_i64_4/swizzles.h"
 
 namespace vectorization {
-  // a.x b.x a.y b.y
-  inline v_i64_4 interleaveXY(const v_i64_4 &a, const v_i64_4 &b) noexcept {
-    return swizzledBlend<
-        VectorIndices::X, VectorIndices::X, VectorIndices::Y, VectorIndices::Y, false, true, false, true>(a, b);
-  }
+  namespace {
+    // a.x b.x a.y b.y
+    v_i64_4 interleaveXY(const v_i64_4 &a, const v_i64_4 &b) noexcept {
+      return swizzledBlend<
+          VectorIndices::X, VectorIndices::X, VectorIndices::Y, VectorIndices::Y, false, true, false, true>(a, b);
+    }
 
-  // a.z b.z a.w b.w
-  inline v_i64_4 interleaveZW(const v_i64_4 &a, const v_i64_4 &b) noexcept {
-    return swizzledBlend<
-        VectorIndices::Z, VectorIndices::Z, VectorIndices::W, VectorIndices::W, false, true, false, true>(a, b);
+    // a.z b.z a.w b.w
+    v_i64_4 interleaveZW(const v_i64_4 &a, const v_i64_4 &b) noexcept {
+      return swizzledBlend<
+          VectorIndices::Z, VectorIndices::Z, VectorIndices::W, VectorIndices::W, false, true, false, true>(a, b);
+    }
   }
 
   template <>

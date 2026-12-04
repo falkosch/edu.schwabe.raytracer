@@ -19,6 +19,7 @@ namespace vectorization {
     return _mm_xor_pd(NegativeZero<PackedFloat2_128>(), v);
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedFloat8_256 negate(const PackedFloat8_256 &v) noexcept {
     return _mm256_xor_ps(NegativeZero<PackedFloat8_256>(), v);
   }
@@ -26,4 +27,5 @@ namespace vectorization {
   PackedFloat4_256 negate(const PackedFloat4_256 &v) noexcept {
     return _mm256_xor_pd(NegativeZero<PackedFloat4_256>(), v);
   }
+#endif
 }

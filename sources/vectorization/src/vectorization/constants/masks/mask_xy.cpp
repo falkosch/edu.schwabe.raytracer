@@ -14,6 +14,7 @@ namespace vectorization {
     return MaskAll<PackedFloat2_128>();
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
   PackedFloat8_256 MaskXY<PackedFloat8_256>() noexcept {
     return _mm256_blend_ps(MaskNone<PackedFloat8_256>(), MaskAll<PackedFloat8_256>(), 0b00110011);
@@ -23,4 +24,5 @@ namespace vectorization {
   PackedFloat4_256 MaskXY<PackedFloat4_256>() noexcept {
     return _mm256_blend_pd(MaskNone<PackedFloat4_256>(), MaskAll<PackedFloat4_256>(), 0b0011);
   }
+#endif
 }

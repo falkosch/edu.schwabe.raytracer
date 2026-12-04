@@ -11,40 +11,42 @@
 #include "vectorization/functions/highest_lane.h"
 
 namespace vectorization {
-  // The component that is the lowest unsigned number once the given bits are flipped, in x1; the other lanes are
-  // unspecified. Flipping none gives the minimum, flipping all the maximum.
-  inline v_ui8_16 lowestToX1(const v_ui8_16 &v, const v_ui8_16::PackedType &flippedBits) noexcept {
-    const auto ascending = _mm_xor_si128(v.components, flippedBits);
-    // the lower one of both bytes of each 16-bit lane in its lower byte, 0 in the upper one
-    const auto lowerOfPairs = _mm_min_epu8(ascending, _mm_srli_epi16(ascending, 8));
-    return _mm_xor_si128(_mm_minpos_epu16(lowerOfPairs), flippedBits);
-  }
+  namespace {
+    // The component that is the lowest unsigned number once the given bits are flipped, in x1; the other lanes are
+    // unspecified. Flipping none gives the minimum, flipping all the maximum.
+    v_ui8_16 lowestToX1(const v_ui8_16 &v, const v_ui8_16::PackedType &flippedBits) noexcept {
+      const auto ascending = _mm_xor_si128(v.components, flippedBits);
+      // the lower one of both bytes of each 16-bit lane in its lower byte, 0 in the upper one
+      const auto lowerOfPairs = _mm_min_epu8(ascending, _mm_srli_epi16(ascending, 8));
+      return _mm_xor_si128(_mm_minpos_epu16(lowerOfPairs), flippedBits);
+    }
 
-  inline v_ui8_16 minimumToX1(const v_ui8_16 &v) noexcept {
-    return lowestToX1(v, Zero<v_ui8_16::PackedType>());
-  }
+    v_ui8_16 minimumToX1(const v_ui8_16 &v) noexcept {
+      return lowestToX1(v, Zero<v_ui8_16::PackedType>());
+    }
 
-  inline v_ui8_16 maximumToX1(const v_ui8_16 &v) noexcept {
-    return lowestToX1(v, MaskAll<v_ui8_16::PackedType>());
-  }
+    v_ui8_16 maximumToX1(const v_ui8_16 &v) noexcept {
+      return lowestToX1(v, MaskAll<v_ui8_16::PackedType>());
+    }
 
-  // The sum of the components in x1, the other lanes are unspecified
-  inline v_ui8_16 sumToX1(const v_ui8_16 &v) noexcept {
-    const auto sumsOf8 = _mm_sad_epu8(v.components, Zero<v_ui8_16::PackedType>());
-    return _mm_add_epi8(sumsOf8, _mm_unpackhi_epi64(sumsOf8, sumsOf8));
-  }
+    // The sum of the components in x1, the other lanes are unspecified
+    v_ui8_16 sumToX1(const v_ui8_16 &v) noexcept {
+      const auto sumsOf8 = _mm_sad_epu8(v.components, Zero<v_ui8_16::PackedType>());
+      return _mm_add_epi8(sumsOf8, _mm_unpackhi_epi64(sumsOf8, sumsOf8));
+    }
 
-  // One bit per lane, set where the lane is a set comparison mask
-  inline Int_32 laneBits(const v_ui8_16 &mask) noexcept {
-    return _mm_movemask_epi8(mask.components);
-  }
+    // One bit per lane, set where the lane is a set comparison mask
+    Int_32 laneBits(const v_ui8_16 &mask) noexcept {
+      return _mm_movemask_epi8(mask.components);
+    }
 
-  // The even-indexed components of even and the odd-indexed ones of odd
-  inline v_ui8_16 alternate(const v_ui8_16 &even, const v_ui8_16 &odd) noexcept {
-    return blend<
-        false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true>(
-        even, odd
-    );
+    // The even-indexed components of even and the odd-indexed ones of odd
+    v_ui8_16 alternate(const v_ui8_16 &even, const v_ui8_16 &odd) noexcept {
+      return blend<
+          false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true>(
+          even, odd
+      );
+    }
   }
 
   v_ui8_16 andnot(const v_ui8_16 &a, const v_ui8_16 &b) noexcept {

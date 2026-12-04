@@ -1,6 +1,7 @@
 #include "vectorization_tests.h"
 
 namespace vectorization::test {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   TEST_CLASS(Select256dTest) {
   public:
     TEST_METHOD(selectsOneOfTwoPackedFloat4_256WithBoolConditionMask) {
@@ -57,4 +58,5 @@ namespace vectorization::test {
       }
     }
   };
+#endif
 }

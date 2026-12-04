@@ -59,6 +59,7 @@ namespace vectorization::test {
       Assert::AreEqual(ASizeT{0}, bitCount(MaskNone<PackedFloat2_128>()));
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(returnsPackedInts_256Mask) {
       Assert::AreEqual(ASizeT{0}, bitCount(MaskNone<PackedInts_256>()));
     }
@@ -70,5 +71,6 @@ namespace vectorization::test {
     TEST_METHOD(returnsPackedFloat4_256Mask) {
       Assert::AreEqual(ASizeT{0}, bitCount(MaskNone<PackedFloat4_256>()));
     }
+#endif
   };
 }

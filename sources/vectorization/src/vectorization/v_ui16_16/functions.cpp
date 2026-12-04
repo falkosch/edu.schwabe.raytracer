@@ -13,17 +13,19 @@
 #include "vectorization/functions/highest_lane.h"
 
 namespace vectorization {
-  // One bit per lane, set where the lane is a set comparison mask
-  inline Int_32 laneBits(const v_ui16_16 &mask) noexcept {
-    return _mm_movemask_epi8(_mm_packs_epi16(lowerHalf(mask).components, upperHalf(mask).components));
-  }
+  namespace {
+    // One bit per lane, set where the lane is a set comparison mask
+    Int_32 laneBits(const v_ui16_16 &mask) noexcept {
+      return _mm_movemask_epi8(_mm_packs_epi16(lowerHalf(mask).components, upperHalf(mask).components));
+    }
 
-  // The even-indexed components of even and the odd-indexed ones of odd
-  inline v_ui16_16 alternate(const v_ui16_16 &even, const v_ui16_16 &odd) noexcept {
-    return blend<
-        false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true>(
-        even, odd
-    );
+    // The even-indexed components of even and the odd-indexed ones of odd
+    v_ui16_16 alternate(const v_ui16_16 &even, const v_ui16_16 &odd) noexcept {
+      return blend<
+          false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true>(
+          even, odd
+      );
+    }
   }
 
   v_ui16_16 andnot(const v_ui16_16 &a, const v_ui16_16 &b) noexcept {

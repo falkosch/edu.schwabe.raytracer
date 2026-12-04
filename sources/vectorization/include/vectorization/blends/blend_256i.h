@@ -40,9 +40,9 @@ namespace vectorization {
     } else if constexpr ((Selects && ...)) {
       return b;
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
-    } else if constexpr ((blendMask & 0xFF) == (blendMask >> 8)) {
+    } else if constexpr ((blendMask & 0xFF) == blendMask >> 8) {
       // the instruction blends both halves by the same eight bits
-      return _mm256_blend_epi16(a, b, (blendMask & 0xFF));
+      return _mm256_blend_epi16(a, b, blendMask & 0xFF);
 #endif
     } else {
       return blendMasked(a, b, _mm256_setr_epi16(static_cast<short>(Selects ? -1 : 0)...));

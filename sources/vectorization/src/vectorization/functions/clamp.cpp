@@ -61,6 +61,7 @@ namespace vectorization {
     return _mm_max_pd(lower, _mm_min_pd(values, upper));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedFloat8_256
   clamp(const PackedFloat8_256 &values, const PackedFloat8_256 &lower, const PackedFloat8_256 &upper) noexcept {
     return _mm256_max_ps(lower, _mm256_min_ps(values, upper));
@@ -70,4 +71,5 @@ namespace vectorization {
   clamp(const PackedFloat4_256 &values, const PackedFloat4_256 &lower, const PackedFloat4_256 &upper) noexcept {
     return _mm256_max_pd(lower, _mm256_min_pd(values, upper));
   }
+#endif
 }

@@ -1,6 +1,7 @@
 #include "vectorization/blends/blend_masked_256i.h"
 
 namespace vectorization {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256
   blendMasked(const PackedInts_256 &onBitNotSet, const PackedInts_256 &onBitSet, const PackedInts_256 &mask) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
@@ -16,4 +17,5 @@ namespace vectorization {
     return _mm256_set_m128i(upper, lower);
 #endif
   }
+#endif
 }

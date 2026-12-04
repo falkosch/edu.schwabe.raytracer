@@ -30,6 +30,7 @@ namespace vectorization::test {
       Assert::AreEqual(expected, actual);
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(returnsPackedFloat4_256) {
       const std::array expected{
           std::numeric_limits<Float_64>::infinity(), std::numeric_limits<Float_64>::infinity(),
@@ -49,5 +50,6 @@ namespace vectorization::test {
       _mm256_store_ps(actual.data(), Infinity<PackedFloat8_256>());
       Assert::AreEqual(expected, actual);
     }
+#endif
   };
 }

@@ -1,6 +1,7 @@
 #include "vectorization/blends/blend_256s.h"
 
 namespace vectorization {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
   PackedFloat8_256 blend<
       false, false, false, false, false, false, false,
@@ -14,4 +15,5 @@ namespace vectorization {
   ) noexcept {
     return b;
   }
+#endif
 }

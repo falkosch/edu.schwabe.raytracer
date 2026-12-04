@@ -23,6 +23,7 @@ namespace vectorization::test {
       Assert::AreEqual(12.0, actual[1], L"y lane", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(multipliesPackedFloat8) {
       const auto a = _mm256_set_ps(8.0f, 7.0f, 6.0f, 5.0f, 4.0f, 3.0f, 2.0f, 1.0f);
       const auto b = _mm256_set_ps(2.0f, 2.0f, 2.0f, 2.0f, 2.0f, 2.0f, 2.0f, 2.0f);
@@ -43,6 +44,7 @@ namespace vectorization::test {
       Assert::AreEqual(12.0, actual[2], L"z lane", LINE_INFO());
       Assert::AreEqual(20.0, actual[3], L"w lane", LINE_INFO());
     }
+#endif
 
     TEST_METHOD(multiplyXOperatesOnXLaneOnly) {
       const auto a = _mm_set_ps(40.0f, 30.0f, 20.0f, 10.0f);

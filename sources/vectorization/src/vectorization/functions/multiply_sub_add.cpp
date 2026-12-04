@@ -22,6 +22,7 @@ namespace vectorization {
 #endif
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedFloat8_256 multiplySubAdd(const PackedFloat8_256 &a, const PackedFloat8_256 &b, const PackedFloat8_256 &c) noexcept {
 #if VECTORIZATION_FMA
     return _mm256_fmsubadd_ps(a, b, c);
@@ -37,4 +38,5 @@ namespace vectorization {
     return addSubtract(multiply(a, b), _mm256_xor_pd(NegativeZero<PackedFloat4_256>(), c));
 #endif
   }
+#endif
 }

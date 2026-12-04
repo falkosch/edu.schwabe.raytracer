@@ -32,6 +32,7 @@ namespace vectorization
         return _mm_mul_pd(values, values);
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     PackedFloat8_256 sqr(const PackedFloat8_256& values) noexcept
     {
         return _mm256_mul_ps(values, values);
@@ -41,4 +42,5 @@ namespace vectorization
     {
         return _mm256_mul_pd(values, values);
     }
+#endif
 }

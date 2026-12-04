@@ -8,7 +8,7 @@ namespace vectorization {
   template <>
   v_i64_2::ValueType component<VectorIndices::X>(const v_i64_2 &vector) noexcept {
 #ifdef ARCH_X64
-    return static_cast<v_i64_2::ValueType>(_mm_cvtsi128_si64(vector.components));
+    return _mm_cvtsi128_si64(vector.components);
 #else
     std::array<v_i64_2::ValueType, v_i64_2::SIZE> components;
     std::memcpy(components.data(), &vector.components, sizeof(v_i64_2::PackedType));
@@ -19,7 +19,7 @@ namespace vectorization {
   template <>
   v_i64_2::ValueType component<VectorIndices::Y>(const v_i64_2 &vector) noexcept {
 #ifdef ARCH_X64
-    return static_cast<v_i64_2::ValueType>(_mm_extract_epi64(vector.components, VectorIndices::Y));
+    return _mm_extract_epi64(vector.components, VectorIndices::Y);
 #else
     std::array<v_i64_2::ValueType, v_i64_2::SIZE> components;
     std::memcpy(components.data(), &vector.components, sizeof(v_i64_2::PackedType));
@@ -38,7 +38,7 @@ namespace vectorization {
   template <>
   v_i64_2 replaceComponent<VectorIndices::X>(const v_i64_2 &vector, const v_i64_2::ValueType scalar) noexcept {
 #ifdef ARCH_X64
-    return _mm_insert_epi64(vector.components, static_cast<long long>(scalar), VectorIndices::X);
+    return _mm_insert_epi64(vector.components, scalar, VectorIndices::X);
 #else
     return v_i64_2(scalar, y(vector));
 #endif
@@ -47,7 +47,7 @@ namespace vectorization {
   template <>
   v_i64_2 replaceComponent<VectorIndices::Y>(const v_i64_2 &vector, const v_i64_2::ValueType scalar) noexcept {
 #ifdef ARCH_X64
-    return _mm_insert_epi64(vector.components, static_cast<long long>(scalar), VectorIndices::Y);
+    return _mm_insert_epi64(vector.components, scalar, VectorIndices::Y);
 #else
     return v_i64_2(x(vector), scalar);
 #endif

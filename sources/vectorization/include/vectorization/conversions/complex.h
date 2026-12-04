@@ -1,13 +1,9 @@
 #pragma once
 
 #include "native.h"
-#include "vectorization/m_f32_4x4.h"
-#include "vectorization/m_i32_4x4.h"
-#include "vectorization/m_ui32_4x4.h"
 #include "vectorization/v_f32_2.h"
 #include "vectorization/v_f32_3.h"
 #include "vectorization/v_f32_4.h"
-#include "vectorization/v_f32_4x4.h"
 #include "vectorization/v_f32_8.h"
 #include "vectorization/v_f64_2.h"
 #include "vectorization/v_f64_3.h"
@@ -22,9 +18,7 @@
 #include "vectorization/v_i64_2.h"
 #include "vectorization/v_i64_3.h"
 #include "vectorization/v_i64_4.h"
-#include "vectorization/v_i64_8.h"
 #include "vectorization/v_i8_16.h"
-#include "vectorization/v_i8_32.h"
 #include "vectorization/v_ui16_16.h"
 #include "vectorization/v_ui16_8.h"
 #include "vectorization/v_ui32_2.h"
@@ -35,7 +29,6 @@
 #include "vectorization/v_ui64_3.h"
 #include "vectorization/v_ui64_4.h"
 #include "vectorization/v_ui8_16.h"
-#include "vectorization/v_ui8_32.h"
 
 namespace vectorization {
   template <>

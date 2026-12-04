@@ -11,14 +11,14 @@ namespace vectorization {
   }
 
   v_ui64_8::v_ui64_8(const HalfPackedType &half_to_broadcast) noexcept
-      : components{half_to_broadcast, half_to_broadcast} {
+      : components{.lo = half_to_broadcast, .hi = half_to_broadcast} {
   }
 
   v_ui64_8::v_ui64_8(const HalfVectorType &half_to_broadcast) noexcept : v_ui64_8(half_to_broadcast.components) {
   }
 
   v_ui64_8::v_ui64_8(const HalfVectorType &lower, const HalfVectorType &upper) noexcept
-      : components{lower.components, upper.components} {
+      : components{.lo = lower.components, .hi = upper.components} {
   }
 
   v_ui64_8::v_ui64_8(const ValueType scalar) noexcept : v_ui64_8(HalfVectorType(scalar)) {

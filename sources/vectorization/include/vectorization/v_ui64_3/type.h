@@ -19,7 +19,7 @@ namespace vectorization {
     PackedType components;
 
     v_ui64_3() noexcept;
-    v_ui64_3(const PackedType &vector) noexcept;
+    explicit(false) v_ui64_3(const PackedType &vector) noexcept;
     explicit v_ui64_3(ValueType scalar) noexcept;
     explicit v_ui64_3(ValueType x, ValueType y) noexcept;
     explicit v_ui64_3(ValueType x, ValueType y, ValueType z) noexcept;

@@ -37,6 +37,7 @@ namespace vectorization {
     return _mm_or_ps(One<PackedFloat4_128>(), NegativeZero<PackedFloat4_128>());
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
   PackedFloat4_256 NegativeOne<PackedFloat4_256>() noexcept {
     return _mm256_or_pd(One<PackedFloat4_256>(), NegativeZero<PackedFloat4_256>());
@@ -46,6 +47,7 @@ namespace vectorization {
   PackedFloat8_256 NegativeOne<PackedFloat8_256>() noexcept {
     return _mm256_or_ps(One<PackedFloat8_256>(), NegativeZero<PackedFloat8_256>());
   }
+#endif
 
   template <>
   Float_32 NegativeOne<Float_32>() noexcept {

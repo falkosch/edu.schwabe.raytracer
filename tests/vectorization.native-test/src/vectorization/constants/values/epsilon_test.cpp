@@ -25,6 +25,7 @@ namespace vectorization::test {
       Assert::AreNotEqual(notExpected, actual);
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(returnsPackedFloat4_256) {
       constexpr std::array notExpected{0.0, 0.0, 0.0, 0.0};
       alignas(YMM_ALIGNMENT) std::array<Float_64, VectorSizes::W> actual{};
@@ -38,5 +39,6 @@ namespace vectorization::test {
       _mm256_store_ps(actual.data(), Epsilon<PackedFloat8_256>());
       Assert::AreNotEqual(notExpected, actual);
     }
+#endif
   };
 }

@@ -1,7 +1,6 @@
 #include "vectorization/v_ui32_8/blends.h"
 
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-#include "vectorization/blends/blend_256i.h"
 #include "vectorization/blends/blend_masked_256i.h"
 #else
 #include "vectorization/blends/blend_masked_128i.h"

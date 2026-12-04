@@ -52,6 +52,7 @@ namespace vectorization {
     return _mm_sub_pd(a, _mm_mul_pd(b, floor(divide(a, b))));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedFloat8_256 modulo(const PackedFloat8_256 &a, const PackedFloat8_256 &b) noexcept {
     return _mm256_sub_ps(a, _mm256_mul_ps(b, floor(divide(a, b))));
   }
@@ -59,4 +60,5 @@ namespace vectorization {
   PackedFloat4_256 modulo(const PackedFloat4_256 &a, const PackedFloat4_256 &b) noexcept {
     return _mm256_sub_pd(a, _mm256_mul_pd(b, floor(divide(a, b))));
   }
+#endif
 }

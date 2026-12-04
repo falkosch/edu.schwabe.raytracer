@@ -74,6 +74,7 @@ namespace vectorization {
     return _mm_setzero_pd();
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
   PackedInts_256 MaskNone<PackedInts_256>() noexcept {
     return _mm256_setzero_si256();
@@ -88,4 +89,5 @@ namespace vectorization {
   PackedFloat4_256 MaskNone<PackedFloat4_256>() noexcept {
     return _mm256_setzero_pd();
   }
+#endif
 }

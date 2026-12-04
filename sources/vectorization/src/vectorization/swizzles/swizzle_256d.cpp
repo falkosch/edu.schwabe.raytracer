@@ -1,6 +1,7 @@
 #include "vectorization/swizzles/swizzle_256d.h"
 
 namespace vectorization {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
   PackedFloat4_256
   swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::Z, VectorIndices::W>(const PackedFloat4_256 &values
@@ -126,4 +127,5 @@ namespace vectorization {
   PackedFloat4_256 wzyx(const PackedFloat4_256 &values) noexcept {
     return swizzle<VectorIndices::W, VectorIndices::Z, VectorIndices::Y, VectorIndices::X>(values);
   }
+#endif
 }

@@ -49,6 +49,7 @@ namespace vectorization
         );
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     template <>
     PackedFloat4_256 NegativeTwo<PackedFloat4_256>() noexcept
     {
@@ -74,6 +75,7 @@ namespace vectorization
         return _mm256_set_m128(v, v);
 #endif
     }
+#endif
 
     template <>
     Float_32 NegativeTwo<Float_32>() noexcept

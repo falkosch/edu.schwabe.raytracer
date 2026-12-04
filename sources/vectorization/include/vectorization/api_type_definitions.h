@@ -29,6 +29,7 @@
 #include "v_f32_4x8.h"
 #include "v_f32_8.h"
 
+#include "v_f64_2.h"
 #include "v_f64_3.h"
 #include "v_f64_3x4.h"
 #include "v_f64_3x8.h"

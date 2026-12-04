@@ -9,6 +9,13 @@ namespace vectorization::test {
       Assert::IsTrue(allTrue(given == actual), L"identity swizzle mismatch", LINE_INFO());
     }
 
+    TEST_METHOD(swizzlesBothHalvesByAnyIndices) {
+      const v_ui32_8 given{10u, 20u, 30u, 40u, 50u, 60u, 70u, 80u};
+      const auto actual = swizzle<VectorIndices::W, VectorIndices::X, VectorIndices::Y, VectorIndices::Z>(given);
+      const v_ui32_8 expected{40u, 10u, 20u, 30u, 80u, 50u, 60u, 70u};
+      Assert::IsTrue(allTrue(expected == actual), L"swizzle mismatch", LINE_INFO());
+    }
+
     TEST_METHOD(broadcastSwizzles) {
       const v_ui32_8 given{10u, 20u, 30u, 40u, 50u, 60u, 70u, 80u};
 

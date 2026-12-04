@@ -62,6 +62,7 @@ namespace vectorization {
     return static_cast<ASizeT>(_mm_popcnt_ps(values));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   ASizeT bitCount(const PackedInts_256 &values) noexcept {
     return static_cast<ASizeT>(_mm256_popcnt_si256(values));
   }
@@ -73,4 +74,5 @@ namespace vectorization {
   ASizeT bitCount(const PackedFloat8_256 &values) noexcept {
     return static_cast<ASizeT>(_mm256_popcnt_ps(values));
   }
+#endif
 }

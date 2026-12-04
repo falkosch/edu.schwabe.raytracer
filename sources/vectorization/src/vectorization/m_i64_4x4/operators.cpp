@@ -28,11 +28,11 @@ namespace vectorization {
     // The products' sums (x + y) + (z + w), as the 32-bit matrices' horizontal adds take them
     const auto products =
         transpose(m_i64_4x4(vector * matrix.row0, vector * matrix.row1, vector * matrix.row2, vector * matrix.row3));
-    return (products.row0 + products.row1) + (products.row2 + products.row3);
+    return products.row0 + products.row1 + (products.row2 + products.row3);
   }
 
   m_i64_4x4::ColumnVectorType operator*(const m_i64_4x4::ColumnVectorType &vector, const m_i64_4x4 &matrix) noexcept {
-    return (xxxx(vector) * matrix.row0 + yyyy(vector) * matrix.row1)
+    return xxxx(vector) * matrix.row0 + yyyy(vector) * matrix.row1
            + (zzzz(vector) * matrix.row2 + wwww(vector) * matrix.row3);
   }
 }

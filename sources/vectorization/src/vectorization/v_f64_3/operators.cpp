@@ -3,7 +3,6 @@
 #include "vectorization/v_f64_3/accessors.h"
 
 #include "vectorization/v_f64_4/constants.h"
-#include "vectorization/v_f64_4/functions.h"
 #include "vectorization/v_f64_4/operators.h"
 #include "vectorization/v_i64_4/type.h"
 #include "vectorization/v_ui64_4/type.h"

@@ -1,6 +1,7 @@
 #pragma once
 
-#include "type.h"
+#include "blends.h"
+#include "swizzles.h"
 
 namespace vectorization {
   template <ASizeT X, ASizeT Y, ASizeT Z, ASizeT W, bool SelectX, bool SelectY, bool SelectZ, bool SelectW>

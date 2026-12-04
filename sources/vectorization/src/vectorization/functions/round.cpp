@@ -21,6 +21,7 @@ namespace vectorization {
     return _mm_round_pd(values, _MM_FROUND_TO_NEAREST_INT);
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedFloat8_256 round(const PackedFloat8_256 &values) noexcept {
     return _mm256_round_ps(values, _MM_FROUND_TO_NEAREST_INT);
   }
@@ -28,4 +29,5 @@ namespace vectorization {
   PackedFloat4_256 round(const PackedFloat4_256 &values) noexcept {
     return _mm256_round_pd(values, _MM_FROUND_TO_NEAREST_INT);
   }
+#endif
 }

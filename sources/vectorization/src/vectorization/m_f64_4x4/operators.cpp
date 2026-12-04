@@ -4,8 +4,6 @@
 #include "vectorization/v_f64_4/operators.h"
 #include "vectorization/v_f64_4/swizzles.h"
 
-#include "vectorization/functions/multiply_add.h"
-
 namespace vectorization {
   m_f64_4x4 operator*(const m_f64_4x4 &matrix, const m_f64_4x4::ValueType scale) noexcept {
     const auto broadcast = m_f64_4x4::RowVectorType(scale);
@@ -30,7 +28,7 @@ namespace vectorization {
     // The products' sums (x + y) + (z + w), as the 32-bit matrices' horizontal adds take them
     const auto products =
         transpose(m_f64_4x4(vector * matrix.row0, vector * matrix.row1, vector * matrix.row2, vector * matrix.row3));
-    return (products.row0 + products.row1) + (products.row2 + products.row3);
+    return products.row0 + products.row1 + (products.row2 + products.row3);
   }
 
   m_f64_4x4::ColumnVectorType operator*(const m_f64_4x4::ColumnVectorType &vector, const m_f64_4x4 &matrix) noexcept {

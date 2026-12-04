@@ -9,6 +9,7 @@ namespace vectorization {
     return _mm_mul_pd(a, b);
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedFloat8_256 multiply(const PackedFloat8_256 &a, const PackedFloat8_256 &b) noexcept {
     return _mm256_mul_ps(a, b);
   }
@@ -16,6 +17,7 @@ namespace vectorization {
   PackedFloat4_256 multiply(const PackedFloat4_256 &a, const PackedFloat4_256 &b) noexcept {
     return _mm256_mul_pd(a, b);
   }
+#endif
 
   PackedFloat4_128 multiplyX(const PackedFloat4_128 &a, const PackedFloat4_128 &b) noexcept {
     return _mm_mul_ss(a, b);
@@ -35,6 +37,7 @@ namespace vectorization {
     return _mm_or_si128(even, odd);
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 multiply8(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     const auto lowerBytes = _mm256_set1_epi16(0x00FF);
@@ -48,4 +51,5 @@ namespace vectorization {
     );
 #endif
   }
+#endif
 }

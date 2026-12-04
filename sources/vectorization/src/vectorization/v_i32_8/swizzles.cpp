@@ -1,9 +1,5 @@
 #include "vectorization/v_i32_8/swizzles.h"
 
-#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-#include "vectorization/swizzles/swizzle_256i.h"
-#endif
-
 namespace vectorization {
   template <>
   v_i32_8 swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::Z, VectorIndices::W>(const v_i32_8 &v) noexcept {

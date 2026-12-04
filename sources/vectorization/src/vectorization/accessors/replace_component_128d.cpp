@@ -3,8 +3,6 @@
 #include "vectorization/blends/blend_masked_128d.h"
 #include "vectorization/functions/broadcast.h"
 
-#include <cassert>
-
 namespace vectorization {
   template <>
   PackedFloat2_128

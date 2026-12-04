@@ -10,8 +10,10 @@ namespace vectorization {
 
   const PackedFloat2_128 ReciprocalPi_PackedFloat2_128 = _mm_set1_pd(Float_64{RECIPROCAL_PI});
   const PackedFloat4_128 ReciprocalPi_PackedFloat4_128 = _mm_set1_ps(Float_32{RECIPROCAL_PI});
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   const PackedFloat4_256 ReciprocalPi_PackedFloat4_256 = _mm256_set1_pd(Float_64{RECIPROCAL_PI});
   const PackedFloat8_256 ReciprocalPi_PackedFloat8_256 = _mm256_set1_ps(Float_32{RECIPROCAL_PI});
+#endif
 
   template <>
   Float_32 ReciprocalPi<Float_32>() noexcept {
@@ -33,6 +35,7 @@ namespace vectorization {
     return ReciprocalPi_PackedFloat4_128;
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
   PackedFloat4_256 ReciprocalPi<PackedFloat4_256>() noexcept {
     return ReciprocalPi_PackedFloat4_256;
@@ -42,4 +45,5 @@ namespace vectorization {
   PackedFloat8_256 ReciprocalPi<PackedFloat8_256>() noexcept {
     return ReciprocalPi_PackedFloat8_256;
   }
+#endif
 }

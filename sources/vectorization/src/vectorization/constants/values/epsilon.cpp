@@ -12,24 +12,27 @@ static const auto Log = logging::scope("Epsilon");
 
 namespace vectorization
 {
-    template <typename T>
-    T benchmarkMachineEpsilon() noexcept
+    namespace
     {
-        T f = One<T>();
-        T e = f;
-        while (f + One<T>() != One<T>())
+        template <typename T>
+        T benchmarkMachineEpsilon() noexcept
         {
-            e = f;
-            f *= Half<T>();
+            T f = One<T>();
+            T e = f;
+            while (f + One<T>() != One<T>())
+            {
+                e = f;
+                f *= Half<T>();
+            }
+            Log.info([name = std::string(typeid(T).name()), e]
+            {
+                // std::to_string uses fixed notation with 6 decimals, which prints these as 0.000000
+                std::ostringstream message;
+                message << "Machine epsilon for " << name << " is " << e;
+                return message.str();
+            });
+            return e;
         }
-        Log.info([name = std::string(typeid(T).name()), e]
-        {
-            // std::to_string uses fixed notation with 6 decimals, which prints these as 0.000000
-            std::ostringstream message;
-            message << "Machine epsilon for " << name << " is " << e;
-            return message.str();
-        });
-        return e;
     }
 
     const Float_32 Epsilon_Float_32 = benchmarkMachineEpsilon<Float_32>();
@@ -59,6 +62,7 @@ namespace vectorization
         return _mm_set1_ps(Epsilon_Float_32);
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     template <>
     PackedFloat4_256 Epsilon<PackedFloat4_256>() noexcept
     {
@@ -70,4 +74,5 @@ namespace vectorization
     {
         return _mm256_set1_ps(Epsilon_Float_32);
     }
+#endif
 }

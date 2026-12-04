@@ -1,8 +1,6 @@
 #pragma once
 
 #include "vectorization/architecture.h"
-#include "vectorization/blends.h"
-#include "vectorization/swizzles.h"
 
 namespace vectorization {
   // Special case swizzled blend of two vectors, in which only the first

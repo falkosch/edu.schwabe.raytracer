@@ -57,6 +57,7 @@ namespace vectorization {
     return _mm_max_pd(a, b);
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedFloat8_256 max(const PackedFloat8_256 &a, const PackedFloat8_256 &b) noexcept {
     return _mm256_max_ps(a, b);
   }
@@ -64,4 +65,5 @@ namespace vectorization {
   PackedFloat4_256 max(const PackedFloat4_256 &a, const PackedFloat4_256 &b) noexcept {
     return _mm256_max_pd(a, b);
   }
+#endif
 }

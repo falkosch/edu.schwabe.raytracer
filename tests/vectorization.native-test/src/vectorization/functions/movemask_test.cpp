@@ -33,6 +33,7 @@ namespace vectorization::test {
       Assert::AreEqual(Int_32{0x2}, movemask(v), L"lane 1 is negative", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(movemaskPackedFloat8_256AllZero) {
       const auto v = _mm256_set1_ps(0.0f);
       Assert::AreEqual(Int_32{0}, movemask(v), L"all-zero has no sign bits", LINE_INFO());
@@ -62,6 +63,7 @@ namespace vectorization::test {
       const auto v = _mm256_set_pd(-1.0, 2.0, -3.0, 4.0);
       Assert::AreEqual(Int_32{0xA}, movemask(v), L"lanes 1,3 are negative", LINE_INFO());
     }
+#endif
 
     TEST_METHOD(movemaskDetectsNegativeZero) {
       // -0 from its bit pattern, hidden from constant folding

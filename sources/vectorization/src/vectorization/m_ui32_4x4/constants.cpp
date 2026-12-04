@@ -1,6 +1,5 @@
 #include "vectorization/m_ui32_4x4.h"
 
-#include "vectorization/constants/masks.h"
 #include "vectorization/constants/values.h"
 
 namespace vectorization {

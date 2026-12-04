@@ -13,6 +13,7 @@ namespace vectorization::test {
       );
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(returnsPackedFloat8_256Mask) {
       const auto actual = MaskZ<PackedFloat8_256>();
       Assert::AreEqual(
@@ -32,5 +33,6 @@ namespace vectorization::test {
           ASizeT{0}, bitCount(swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::W, VectorIndices::W>(actual))
       );
     }
+#endif
   };
 }

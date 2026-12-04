@@ -1,6 +1,7 @@
 #include "vectorization_tests.h"
 
 namespace vectorization::test {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   TEST_CLASS(Select256iTest) {
   public:
     TEST_METHOD(selectsOneOfTwoPackedInts_128WithBoolConditionMask) {
@@ -9,7 +10,7 @@ namespace vectorization::test {
 
       {
         const auto actual = select(true, givenTruthy, givenFalsy);
-        const auto matchExpected = _mm256_cmpeq_epi32(givenTruthy, actual);
+        const auto matchExpected = compareEqual32(givenTruthy, actual);
         Assert::AreEqual(
             1, _mm256_testc_si256(matchExpected, MaskAll<PackedInts_256>()), L"select value mismatch", LINE_INFO()
         );
@@ -17,11 +18,12 @@ namespace vectorization::test {
 
       {
         const auto actual = select(false, givenTruthy, givenFalsy);
-        const auto matchExpected = _mm256_cmpeq_epi32(givenFalsy, actual);
+        const auto matchExpected = compareEqual32(givenFalsy, actual);
         Assert::AreEqual(
             1, _mm256_testc_si256(matchExpected, MaskAll<PackedInts_256>()), L"select value mismatch", LINE_INFO()
         );
       }
     }
   };
+#endif
 }

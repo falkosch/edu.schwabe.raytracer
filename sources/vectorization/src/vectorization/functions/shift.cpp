@@ -18,6 +18,7 @@ namespace vectorization {
 #endif
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftLeft32(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_sllv_epi32(a, b);
@@ -26,6 +27,7 @@ namespace vectorization {
                             shiftLeft32(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)));
 #endif
   }
+#endif
 
   // -- shiftLeft32 scalar uniform --
 
@@ -37,6 +39,7 @@ namespace vectorization {
     return shiftLeft32(a, static_cast<Int_32>(count));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftLeft32(const PackedInts_256 &a, const Int_32 count) noexcept {
     const auto shift = _mm_cvtsi32_si128(count);
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
@@ -50,6 +53,7 @@ namespace vectorization {
   PackedInts_256 shiftLeft32(const PackedInts_256 &a, const UInt_32 count) noexcept {
     return shiftLeft32(a, static_cast<Int_32>(count));
   }
+#endif
 
   // -- shiftRightLogical32 per-lane --
 
@@ -66,6 +70,7 @@ namespace vectorization {
 #endif
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightLogical32(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_srlv_epi32(a, b);
@@ -75,6 +80,7 @@ namespace vectorization {
         shiftRightLogical32(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)));
 #endif
   }
+#endif
 
   // -- shiftRightLogical32 scalar uniform --
 
@@ -86,6 +92,7 @@ namespace vectorization {
     return shiftRightLogical32(a, static_cast<Int_32>(count));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightLogical32(const PackedInts_256 &a, const Int_32 count) noexcept {
     const auto shift = _mm_cvtsi32_si128(count);
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
@@ -99,6 +106,7 @@ namespace vectorization {
   PackedInts_256 shiftRightLogical32(const PackedInts_256 &a, const UInt_32 count) noexcept {
     return shiftRightLogical32(a, static_cast<Int_32>(count));
   }
+#endif
 
   // -- shiftRightArithmetic32 per-lane --
 
@@ -116,6 +124,7 @@ namespace vectorization {
 #endif
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightArithmetic32(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_srav_epi32(a, b);
@@ -125,6 +134,7 @@ namespace vectorization {
         shiftRightArithmetic32(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)));
 #endif
   }
+#endif
 
   // -- shiftRightArithmetic32 scalar uniform --
 
@@ -136,6 +146,7 @@ namespace vectorization {
     return shiftRightArithmetic32(a, static_cast<Int_32>(count));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightArithmetic32(const PackedInts_256 &a, const Int_32 count) noexcept {
     const auto shift = _mm_cvtsi32_si128(count);
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
@@ -149,6 +160,7 @@ namespace vectorization {
   PackedInts_256 shiftRightArithmetic32(const PackedInts_256 &a, const UInt_32 count) noexcept {
     return shiftRightArithmetic32(a, static_cast<Int_32>(count));
   }
+#endif
 
   // -- shiftLeft64 per-lane --
 
@@ -165,6 +177,7 @@ namespace vectorization {
 #endif
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftLeft64(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_sllv_epi64(a, b);
@@ -173,6 +186,7 @@ namespace vectorization {
                             shiftLeft64(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)));
 #endif
   }
+#endif
 
   // -- shiftLeft64 scalar uniform --
 
@@ -184,6 +198,7 @@ namespace vectorization {
     return shiftLeft64(a, static_cast<Int_64>(count));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftLeft64(const PackedInts_256 &a, const Int_64 count) noexcept {
     const auto shift = _mm_cvtsi64_si128(count);
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
@@ -197,6 +212,7 @@ namespace vectorization {
   PackedInts_256 shiftLeft64(const PackedInts_256 &a, const UInt_64 count) noexcept {
     return shiftLeft64(a, static_cast<Int_64>(count));
   }
+#endif
 
   // -- shiftRightLogical64 per-lane --
 
@@ -213,6 +229,7 @@ namespace vectorization {
 #endif
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightLogical64(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_srlv_epi64(a, b);
@@ -222,6 +239,7 @@ namespace vectorization {
         shiftRightLogical64(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)));
 #endif
   }
+#endif
 
   // -- shiftRightLogical64 scalar uniform --
 
@@ -233,6 +251,7 @@ namespace vectorization {
     return shiftRightLogical64(a, static_cast<Int_64>(count));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightLogical64(const PackedInts_256 &a, const Int_64 count) noexcept {
     const auto shift = _mm_cvtsi64_si128(count);
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
@@ -246,6 +265,7 @@ namespace vectorization {
   PackedInts_256 shiftRightLogical64(const PackedInts_256 &a, const UInt_64 count) noexcept {
     return shiftRightLogical64(a, static_cast<Int_64>(count));
   }
+#endif
 
   // -- shiftRightArithmetic64 per-lane (no intrinsic before AVX-512VL) --
 
@@ -259,11 +279,13 @@ namespace vectorization {
     return ::_mm_load_si128(reinterpret_cast<const __m128i *>(va));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightArithmetic64(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
     return _mm256_set_m128i(
         shiftRightArithmetic64(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
         shiftRightArithmetic64(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)));
   }
+#endif
 
   // -- shiftRightArithmetic64 scalar uniform (no intrinsic before AVX-512VL) --
 
@@ -280,6 +302,7 @@ namespace vectorization {
     return shiftRightArithmetic64(a, static_cast<Int_64>(count));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightArithmetic64(const PackedInts_256 &a, const Int_64 count) noexcept {
     return _mm256_set_m128i(shiftRightArithmetic64(_mm256_extractf128_si256(a, 1), count),
                             shiftRightArithmetic64(_mm256_castsi256_si128(a), count));
@@ -288,6 +311,7 @@ namespace vectorization {
   PackedInts_256 shiftRightArithmetic64(const PackedInts_256 &a, const UInt_64 count) noexcept {
     return shiftRightArithmetic64(a, static_cast<Int_64>(count));
   }
+#endif
 
   // -- 16-bit lanes --
 
@@ -296,12 +320,14 @@ namespace vectorization {
   // AVX2 the shifts by 1, 2, 4, 8 (and 16) are blended by the bits of the counts.
 
 #if VECTORIZATION_INTRINSICS_LEVEL < VECTORIZATION_AVX2
-  // shifted in the 16-bit lanes whose count has the given bit, a in the others
-  inline PackedInts_128 blendByCountBit16(
-      const PackedInts_128 &a, const PackedInts_128 &shifted, const PackedInts_128 &counts, const short bit
-  ) noexcept {
-    const auto bits = _mm_set1_epi16(bit);
-    return _mm_blendv_epi8(a, shifted, _mm_cmpeq_epi16(_mm_and_si128(counts, bits), bits));
+  namespace {
+    // shifted in the 16-bit lanes whose count has the given bit, a in the others
+    PackedInts_128 blendByCountBit16(
+        const PackedInts_128 &a, const PackedInts_128 &shifted, const PackedInts_128 &counts, const short bit
+    ) noexcept {
+      const auto bits = _mm_set1_epi16(bit);
+      return _mm_blendv_epi8(a, shifted, _mm_cmpeq_epi16(_mm_and_si128(counts, bits), bits));
+    }
   }
 #endif
 
@@ -324,6 +350,7 @@ namespace vectorization {
 #endif
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftLeft16(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     const auto even = _mm256_sllv_epi32(a, _mm256_blend_epi16(b, _mm256_setzero_si256(), 0b10101010));
@@ -337,6 +364,7 @@ namespace vectorization {
     );
 #endif
   }
+#endif
 
   // -- shiftLeft16 scalar uniform --
 
@@ -348,6 +376,7 @@ namespace vectorization {
     return shiftLeft16(a, static_cast<Int_32>(count));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftLeft16(const PackedInts_256 &a, const Int_32 count) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_sll_epi16(a, _mm_cvtsi32_si128(count));
@@ -361,6 +390,7 @@ namespace vectorization {
   PackedInts_256 shiftLeft16(const PackedInts_256 &a, const UInt_32 count) noexcept {
     return shiftLeft16(a, static_cast<Int_32>(count));
   }
+#endif
 
   // -- shiftRightLogical16 per-lane --
 
@@ -382,6 +412,7 @@ namespace vectorization {
 #endif
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightLogical16(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     const auto zero = _mm256_setzero_si256();
@@ -396,6 +427,7 @@ namespace vectorization {
     );
 #endif
   }
+#endif
 
   // -- shiftRightLogical16 scalar uniform --
 
@@ -407,6 +439,7 @@ namespace vectorization {
     return shiftRightLogical16(a, static_cast<Int_32>(count));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightLogical16(const PackedInts_256 &a, const Int_32 count) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_srl_epi16(a, _mm_cvtsi32_si128(count));
@@ -421,6 +454,7 @@ namespace vectorization {
   PackedInts_256 shiftRightLogical16(const PackedInts_256 &a, const UInt_32 count) noexcept {
     return shiftRightLogical16(a, static_cast<Int_32>(count));
   }
+#endif
 
   // -- shiftRightArithmetic16 per-lane --
 
@@ -441,6 +475,7 @@ namespace vectorization {
 #endif
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightArithmetic16(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     const auto signExtendedEven = _mm256_srai_epi32(_mm256_slli_epi32(a, 16), 16);
@@ -454,6 +489,7 @@ namespace vectorization {
     );
 #endif
   }
+#endif
 
   // -- shiftRightArithmetic16 scalar uniform --
 
@@ -465,6 +501,7 @@ namespace vectorization {
     return shiftRightArithmetic16(a, static_cast<Int_32>(count));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightArithmetic16(const PackedInts_256 &a, const Int_32 count) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm256_sra_epi16(a, _mm_cvtsi32_si128(count));
@@ -479,19 +516,24 @@ namespace vectorization {
   PackedInts_256 shiftRightArithmetic16(const PackedInts_256 &a, const UInt_32 count) noexcept {
     return shiftRightArithmetic16(a, static_cast<Int_32>(count));
   }
+#endif
 
   // -- 8-bit lanes --
 
   // There are no 8-bit shifts: the lanes are shifted in their 16-bit lanes, the even ones in the lower byte, the odd
   // ones in the upper byte.
 
-  // The lower bytes of the 16-bit lanes of even, the upper ones of odd
-  inline PackedInts_128 joinBytes(const PackedInts_128 &even, const PackedInts_128 &odd) noexcept {
-    return _mm_blendv_epi8(odd, even, _mm_set1_epi16(0x00FF));
-  }
+  namespace {
+    // The lower bytes of the 16-bit lanes of even, the upper ones of odd
+    PackedInts_128 joinBytes(const PackedInts_128 &even, const PackedInts_128 &odd) noexcept {
+      return _mm_blendv_epi8(odd, even, _mm_set1_epi16(0x00FF));
+    }
 
-  inline PackedInts_256 joinBytes(const PackedInts_256 &even, const PackedInts_256 &odd) noexcept {
-    return blendMasked(odd, even, _mm256_set1_epi16(0x00FF));
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    PackedInts_256 joinBytes(const PackedInts_256 &even, const PackedInts_256 &odd) noexcept {
+      return blendMasked(odd, even, _mm256_set1_epi16(0x00FF));
+    }
+#endif
   }
 
   // -- shiftLeft8 per-lane --
@@ -503,6 +545,7 @@ namespace vectorization {
     return joinBytes(even, odd);
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftLeft8(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     const auto lowerBytes = _mm256_set1_epi16(0x00FF);
@@ -516,6 +559,7 @@ namespace vectorization {
     );
 #endif
   }
+#endif
 
   // -- shiftLeft8 scalar uniform --
 
@@ -530,6 +574,7 @@ namespace vectorization {
     return shiftLeft8(a, static_cast<Int_32>(count));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftLeft8(const PackedInts_256 &a, const Int_32 count) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     const auto lowerBytes = _mm256_set1_epi16(0x00FF);
@@ -546,6 +591,7 @@ namespace vectorization {
   PackedInts_256 shiftLeft8(const PackedInts_256 &a, const UInt_32 count) noexcept {
     return shiftLeft8(a, static_cast<Int_32>(count));
   }
+#endif
 
   // -- shiftRightLogical8 per-lane --
 
@@ -556,6 +602,7 @@ namespace vectorization {
     return joinBytes(even, odd);
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightLogical8(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     const auto lowerBytes = _mm256_set1_epi16(0x00FF);
@@ -569,6 +616,7 @@ namespace vectorization {
     );
 #endif
   }
+#endif
 
   // -- shiftRightLogical8 scalar uniform --
 
@@ -583,6 +631,7 @@ namespace vectorization {
     return shiftRightLogical8(a, static_cast<Int_32>(count));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightLogical8(const PackedInts_256 &a, const Int_32 count) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     const auto lowerBytes = _mm256_set1_epi16(0x00FF);
@@ -599,6 +648,7 @@ namespace vectorization {
   PackedInts_256 shiftRightLogical8(const PackedInts_256 &a, const UInt_32 count) noexcept {
     return shiftRightLogical8(a, static_cast<Int_32>(count));
   }
+#endif
 
   // -- shiftRightArithmetic8 per-lane --
 
@@ -610,6 +660,7 @@ namespace vectorization {
     return joinBytes(even, odd);
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightArithmetic8(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     const auto lowerBytes = _mm256_set1_epi16(0x00FF);
@@ -625,6 +676,7 @@ namespace vectorization {
     );
 #endif
   }
+#endif
 
   // -- shiftRightArithmetic8 scalar uniform --
 
@@ -639,6 +691,7 @@ namespace vectorization {
     return shiftRightArithmetic8(a, static_cast<Int_32>(count));
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightArithmetic8(const PackedInts_256 &a, const Int_32 count) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     // the even lanes are shifted in the upper byte as well, where their sign is the 16-bit lane's
@@ -656,4 +709,5 @@ namespace vectorization {
   PackedInts_256 shiftRightArithmetic8(const PackedInts_256 &a, const UInt_32 count) noexcept {
     return shiftRightArithmetic8(a, static_cast<Int_32>(count));
   }
+#endif
 }

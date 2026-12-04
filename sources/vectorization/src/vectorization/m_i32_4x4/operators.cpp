@@ -31,7 +31,7 @@ namespace vectorization {
   }
 
   m_i32_4x4::ColumnVectorType operator*(const m_i32_4x4::ColumnVectorType &vector, const m_i32_4x4 &matrix) noexcept {
-    return (xxxx(vector) * matrix.row0 + yyyy(vector) * matrix.row1)
+    return xxxx(vector) * matrix.row0 + yyyy(vector) * matrix.row1
            + (zzzz(vector) * matrix.row2 + wwww(vector) * matrix.row3);
   }
 }

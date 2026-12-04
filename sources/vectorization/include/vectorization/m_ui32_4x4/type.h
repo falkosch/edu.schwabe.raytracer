@@ -1,7 +1,5 @@
 #pragma once
 
-#include "api.h"
-
 #include "vectorization/v_ui32_4/type.h"
 
 #include "vectorization/architecture.h"

@@ -76,10 +76,18 @@ namespace vectorization {
   }
 
   v_f64_4x8::VectorBoolType operator==(const v_f64_4x8 &a, const v_f64_4x8 &b) noexcept {
-    return (a.soaX == b.soaX) & (a.soaY == b.soaY) & (a.soaZ == b.soaZ) & (a.soaW == b.soaW);
+    const auto equalX = a.soaX == b.soaX;
+    const auto equalY = a.soaY == b.soaY;
+    const auto equalZ = a.soaZ == b.soaZ;
+    const auto equalW = a.soaW == b.soaW;
+    return equalX & equalY & equalZ & equalW;
   }
 
   v_f64_4x8::VectorBoolType operator!=(const v_f64_4x8 &a, const v_f64_4x8 &b) noexcept {
-    return (a.soaX != b.soaX) | (a.soaY != b.soaY) | (a.soaZ != b.soaZ) | (a.soaW != b.soaW);
+    const auto differX = a.soaX != b.soaX;
+    const auto differY = a.soaY != b.soaY;
+    const auto differZ = a.soaZ != b.soaZ;
+    const auto differW = a.soaW != b.soaW;
+    return differX | differY | differZ | differW;
   }
 }

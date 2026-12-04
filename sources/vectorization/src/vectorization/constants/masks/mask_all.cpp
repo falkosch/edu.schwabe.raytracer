@@ -74,6 +74,7 @@ namespace vectorization {
     return _mm_castsi128_pd(MaskAll<PackedInts_128>());
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
   PackedInts_256 MaskAll<PackedInts_256>() noexcept {
     return _mm256_set1_epi64x(-1);
@@ -88,4 +89,5 @@ namespace vectorization {
   PackedFloat4_256 MaskAll<PackedFloat4_256>() noexcept {
     return _mm256_castsi256_pd(MaskAll<PackedInts_256>());
   }
+#endif
 }

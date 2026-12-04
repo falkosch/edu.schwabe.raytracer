@@ -65,7 +65,7 @@ namespace vectorization {
 
   Float_32
   blendMasked(const Float_32 onBitNotSet, const Float_32 onBitSet, const BoolTypes<Float_32>::Type mask) noexcept {
-    return x(blendMasked(_mm_set_ss(onBitNotSet), _mm_set_ss(onBitSet), _mm_set1_epi32(static_cast<int>(mask))));
+    return x(blendMasked(_mm_set_ss(onBitNotSet), _mm_set_ss(onBitSet), _mm_set1_epi32(mask)));
   }
 
   Float_64

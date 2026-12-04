@@ -1,6 +1,7 @@
 #include "vectorization_tests.h"
 
 namespace vectorization::test {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   TEST_CLASS(SwizzledBlendMasked256dTest) {
   public:
     TEST_METHOD(variadicSwizzledBlendsIdentityOfTwoFloat4_64WithFloat4_64BitMask) {
@@ -181,4 +182,5 @@ namespace vectorization::test {
       }
     }
   };
+#endif
 }

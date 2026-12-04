@@ -11,14 +11,16 @@
 #include "vectorization/functions/modulo.h"
 
 namespace vectorization {
-  // One bit per lane, set where the lane is a set comparison mask
-  inline Int_32 laneBits(const v_ui64_4 &mask) noexcept {
+  namespace {
+    // One bit per lane, set where the lane is a set comparison mask
+    Int_32 laneBits(const v_ui64_4 &mask) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-    return _mm256_movemask_pd(_mm256_castsi256_pd(mask.components));
+      return _mm256_movemask_pd(_mm256_castsi256_pd(mask.components));
 #else
-    return _mm_movemask_pd(_mm_castsi128_pd(mask.components.lo))
-        | (_mm_movemask_pd(_mm_castsi128_pd(mask.components.hi)) << 2);
+      return _mm_movemask_pd(_mm_castsi128_pd(mask.components.lo))
+          | (_mm_movemask_pd(_mm_castsi128_pd(mask.components.hi)) << 2);
 #endif
+    }
   }
 
   v_ui64_4 zeroW(const v_ui64_4 &v) noexcept {

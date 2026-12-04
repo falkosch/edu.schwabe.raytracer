@@ -16,6 +16,7 @@ namespace vectorization::test {
       Assert::AreEqual(Int_32{64}, actual[3], L"8<<3", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(shiftLeft32PerLane256) {
       const auto a = _mm256_set_epi32(8, 7, 6, 5, 4, 3, 2, 1);
       const auto b = _mm256_set_epi32(0, 1, 2, 3, 4, 5, 6, 7);
@@ -30,6 +31,7 @@ namespace vectorization::test {
       Assert::AreEqual(Int_32{7 << 1}, actual[6], L"7<<1", LINE_INFO());
       Assert::AreEqual(Int_32{8}, actual[7], L"8<<0", LINE_INFO());
     }
+#endif
 
     TEST_METHOD(shiftLeft32ScalarUniform128) {
       const auto a = _mm_set_epi32(4, 3, 2, 1);
@@ -51,6 +53,7 @@ namespace vectorization::test {
       Assert::AreEqual(Int_32{32}, actual[3], L"4<<3", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(shiftLeft32ScalarUniform256) {
       const auto a = _mm256_set_epi32(8, 7, 6, 5, 4, 3, 2, 1);
       alignas(YMM_ALIGNMENT) std::array<Int_32, VectorSizes::X8> actual{};
@@ -59,6 +62,7 @@ namespace vectorization::test {
       Assert::AreEqual(Int_32{4}, actual[1], L"2<<1", LINE_INFO());
       Assert::AreEqual(Int_32{16}, actual[7], L"8<<1", LINE_INFO());
     }
+#endif
 
     TEST_METHOD(shiftLeft32ByZero) {
       const auto a = _mm_set_epi32(4, 3, 2, 1);
@@ -95,6 +99,7 @@ namespace vectorization::test {
       Assert::AreEqual(UInt_32{0x08000000u}, actual[3], L"0x80000000>>4 zero-fills", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(shiftRightLogical32PerLane256) {
       const auto a = _mm256_set_epi32(256, 128, 64, 32, 16, 8, 4, 2);
       const auto b = _mm256_set_epi32(1, 1, 1, 1, 1, 1, 1, 1);
@@ -103,6 +108,7 @@ namespace vectorization::test {
       Assert::AreEqual(UInt_32{1}, actual[0], L"2>>1", LINE_INFO());
       Assert::AreEqual(UInt_32{128}, actual[7], L"256>>1", LINE_INFO());
     }
+#endif
 
     TEST_METHOD(shiftRightLogical32ScalarUniform128) {
       const auto a = _mm_set_epi32(16, 8, 4, 2);
@@ -138,6 +144,7 @@ namespace vectorization::test {
       Assert::AreEqual(Int_32{4}, actual[3], L"64>>4", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(shiftRightArithmetic32PerLane256SignExtends) {
       const auto a = _mm256_set1_epi32(-128);
       const auto b = _mm256_set_epi32(7, 6, 5, 4, 3, 2, 1, 0);
@@ -147,6 +154,7 @@ namespace vectorization::test {
       Assert::AreEqual(Int_32{-64}, actual[1], L"-128>>1", LINE_INFO());
       Assert::AreEqual(Int_32{-1}, actual[7], L"-128>>7", LINE_INFO());
     }
+#endif
 
     TEST_METHOD(shiftRightArithmetic32ScalarUniform128) {
       const auto a = _mm_set_epi32(-16, -8, 8, 16);
@@ -169,6 +177,7 @@ namespace vectorization::test {
       Assert::AreEqual(Int_64{12}, actual[1], L"3<<2", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(shiftLeft64PerLane256) {
       const auto a = _mm256_set_epi64x(Int_64{1}, Int_64{2}, Int_64{3}, Int_64{4});
       const auto b = _mm256_set_epi64x(Int_64{3}, Int_64{2}, Int_64{1}, Int_64{0});
@@ -179,6 +188,7 @@ namespace vectorization::test {
       Assert::AreEqual(Int_64{8}, actual[2], L"2<<2", LINE_INFO());
       Assert::AreEqual(Int_64{8}, actual[3], L"1<<3", LINE_INFO());
     }
+#endif
 
     TEST_METHOD(shiftLeft64ScalarUniform128) {
       const auto a = _mm_set_epi64x(Int_64{5}, Int_64{3});
@@ -188,6 +198,7 @@ namespace vectorization::test {
       Assert::AreEqual(Int_64{20}, actual[1], L"5<<2", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(shiftLeft64ScalarUniform256) {
       const auto a = _mm256_set_epi64x(Int_64{4}, Int_64{3}, Int_64{2}, Int_64{1});
       alignas(YMM_ALIGNMENT) std::array<Int_64, VectorSizes::W> actual{};
@@ -197,6 +208,7 @@ namespace vectorization::test {
       Assert::AreEqual(Int_64{6}, actual[2], L"3<<1", LINE_INFO());
       Assert::AreEqual(Int_64{8}, actual[3], L"4<<1", LINE_INFO());
     }
+#endif
 
     // -- shiftRightLogical64 --
 
@@ -246,6 +258,7 @@ namespace vectorization::test {
       Assert::AreEqual(Int_64{8}, actual[1], L"32>>2", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(shiftRightArithmetic64PerLane256SignExtends) {
       const auto a = _mm256_set_epi64x(Int_64{-64}, Int_64{-32}, Int_64{-16}, Int_64{-8});
       const auto b = _mm256_set_epi64x(Int_64{3}, Int_64{2}, Int_64{1}, Int_64{0});
@@ -256,6 +269,7 @@ namespace vectorization::test {
       Assert::AreEqual(Int_64{-8}, actual[2], L"-32>>2", LINE_INFO());
       Assert::AreEqual(Int_64{-8}, actual[3], L"-64>>3", LINE_INFO());
     }
+#endif
 
     TEST_METHOD(shiftRightArithmetic64ScalarUniform128) {
       const auto a = _mm_set_epi64x(Int_64{-16}, Int_64{16});
@@ -265,6 +279,7 @@ namespace vectorization::test {
       Assert::AreEqual(Int_64{-4}, actual[1], L"-16>>2 sign-extends", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(shiftRightArithmetic64ScalarUniform256) {
       const auto a = _mm256_set_epi64x(Int_64{-128}, Int_64{-64}, Int_64{64}, Int_64{128});
       alignas(YMM_ALIGNMENT) std::array<Int_64, VectorSizes::W> actual{};
@@ -274,6 +289,7 @@ namespace vectorization::test {
       Assert::AreEqual(Int_64{-32}, actual[2], L"-64>>1 sign-extends", LINE_INFO());
       Assert::AreEqual(Int_64{-64}, actual[3], L"-128>>1 sign-extends", LINE_INFO());
     }
+#endif
 
     // -- over-width shifts --
 
@@ -361,6 +377,7 @@ namespace vectorization::test {
           },
           L"128 bits", LINE_INFO()
       );
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
       assertForSamplePairs<v_ui8_32>(
           [](const Int_64 a, const Int_64 b) {
             return shiftedLeft(a, static_cast<UInt_8>(b), 8);
@@ -372,6 +389,7 @@ namespace vectorization::test {
           },
           L"256 bits", LINE_INFO()
       );
+#endif
     }
 
     TEST_METHOD(shiftLeft8ScalarUniform) {
@@ -385,6 +403,7 @@ namespace vectorization::test {
               expected, v_ui8_16(shiftLeft8(v.components, static_cast<UInt_32>(count))), L"UInt_32 count", LINE_INFO()
           );
         });
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
         forEachSample<v_ui8_32>([&](const v_ui8_32 &v) {
           const auto expected = [&](const ASizeT i) {
             return shiftedLeft(v[i], static_cast<UInt_32>(count), 8);
@@ -399,6 +418,7 @@ namespace vectorization::test {
               L"UInt_32 count", LINE_INFO()
           );
         });
+#endif
       }
     }
 
@@ -412,6 +432,7 @@ namespace vectorization::test {
           },
           L"128 bits", LINE_INFO()
       );
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
       assertForSamplePairs<v_ui8_32>(
           [](const Int_64 a, const Int_64 b) {
             return shiftedRight(a, static_cast<UInt_8>(b), 8);
@@ -423,6 +444,7 @@ namespace vectorization::test {
           },
           L"256 bits", LINE_INFO()
       );
+#endif
     }
 
     TEST_METHOD(shiftRightLogical8ScalarUniform) {
@@ -439,6 +461,7 @@ namespace vectorization::test {
               LINE_INFO()
           );
         });
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
         forEachSample<v_ui8_32>([&](const v_ui8_32 &v) {
           const auto expected = [&](const ASizeT i) {
             return shiftedRight(v[i], static_cast<UInt_32>(count), 8);
@@ -455,6 +478,7 @@ namespace vectorization::test {
               L"UInt_32 count", LINE_INFO()
           );
         });
+#endif
       }
     }
 
@@ -468,6 +492,7 @@ namespace vectorization::test {
           },
           L"128 bits", LINE_INFO()
       );
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
       assertForSamplePairs<v_i8_32>(
           [](const Int_64 a, const Int_64 b) {
             return shiftedRight(a, static_cast<UInt_8>(b), 8);
@@ -479,6 +504,7 @@ namespace vectorization::test {
           },
           L"256 bits", LINE_INFO()
       );
+#endif
     }
 
     TEST_METHOD(shiftRightArithmetic8ScalarUniform) {
@@ -495,6 +521,7 @@ namespace vectorization::test {
               LINE_INFO()
           );
         });
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
         forEachSample<v_i8_32>([&](const v_i8_32 &v) {
           const auto expected = [&](const ASizeT i) {
             return shiftedRight(v[i], static_cast<UInt_32>(count), 8);
@@ -511,6 +538,7 @@ namespace vectorization::test {
               L"UInt_32 count", LINE_INFO()
           );
         });
+#endif
       }
     }
 
@@ -524,6 +552,7 @@ namespace vectorization::test {
           },
           L"128 bits", LINE_INFO()
       );
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
       assertForSamplePairs<v_ui16_16>(
           [](const Int_64 a, const Int_64 b) {
             return shiftedLeft(a, static_cast<UInt_16>(b), 16);
@@ -535,6 +564,7 @@ namespace vectorization::test {
           },
           L"256 bits", LINE_INFO()
       );
+#endif
     }
 
     TEST_METHOD(shiftLeft16ScalarUniform) {
@@ -548,6 +578,7 @@ namespace vectorization::test {
               expected, v_ui16_8(shiftLeft16(v.components, static_cast<UInt_32>(count))), L"UInt_32 count", LINE_INFO()
           );
         });
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
         forEachSample<v_ui16_16>([&](const v_ui16_16 &v) {
           const auto expected = [&](const ASizeT i) {
             return shiftedLeft(v[i], static_cast<UInt_32>(count), 16);
@@ -562,6 +593,7 @@ namespace vectorization::test {
               L"UInt_32 count", LINE_INFO()
           );
         });
+#endif
       }
     }
 
@@ -575,6 +607,7 @@ namespace vectorization::test {
           },
           L"128 bits", LINE_INFO()
       );
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
       assertForSamplePairs<v_ui16_16>(
           [](const Int_64 a, const Int_64 b) {
             return shiftedRight(a, static_cast<UInt_16>(b), 16);
@@ -586,6 +619,7 @@ namespace vectorization::test {
           },
           L"256 bits", LINE_INFO()
       );
+#endif
     }
 
     TEST_METHOD(shiftRightLogical16ScalarUniform) {
@@ -602,6 +636,7 @@ namespace vectorization::test {
               LINE_INFO()
           );
         });
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
         forEachSample<v_ui16_16>([&](const v_ui16_16 &v) {
           const auto expected = [&](const ASizeT i) {
             return shiftedRight(v[i], static_cast<UInt_32>(count), 16);
@@ -618,6 +653,7 @@ namespace vectorization::test {
               L"UInt_32 count", LINE_INFO()
           );
         });
+#endif
       }
     }
 
@@ -631,6 +667,7 @@ namespace vectorization::test {
           },
           L"128 bits", LINE_INFO()
       );
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
       assertForSamplePairs<v_i16_16>(
           [](const Int_64 a, const Int_64 b) {
             return shiftedRight(a, static_cast<UInt_16>(b), 16);
@@ -642,6 +679,7 @@ namespace vectorization::test {
           },
           L"256 bits", LINE_INFO()
       );
+#endif
     }
 
     TEST_METHOD(shiftRightArithmetic16ScalarUniform) {
@@ -658,6 +696,7 @@ namespace vectorization::test {
               LINE_INFO()
           );
         });
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
         forEachSample<v_i16_16>([&](const v_i16_16 &v) {
           const auto expected = [&](const ASizeT i) {
             return shiftedRight(v[i], static_cast<UInt_32>(count), 16);
@@ -675,6 +714,7 @@ namespace vectorization::test {
               L"UInt_32 count", LINE_INFO()
           );
         });
+#endif
       }
     }
   };

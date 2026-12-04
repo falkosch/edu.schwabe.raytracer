@@ -16,7 +16,7 @@ namespace vectorization {
     PackedType components;
 
     v_f64_2() noexcept;
-    v_f64_2(const PackedType &vector) noexcept;
+    explicit(false) v_f64_2(const PackedType &vector) noexcept;
     explicit v_f64_2(ValueType scalar) noexcept;
     explicit v_f64_2(ValueType x, ValueType y) noexcept;
     explicit v_f64_2(const PackedType *vector) noexcept;

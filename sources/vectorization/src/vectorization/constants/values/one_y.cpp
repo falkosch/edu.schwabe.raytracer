@@ -21,6 +21,7 @@ namespace vectorization {
     );
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
   PackedFloat4_256 OneY<PackedFloat4_256>() noexcept {
     return blend<false, true, false, false>(Zero<PackedFloat4_256>(), One<PackedFloat4_256>());
@@ -30,4 +31,5 @@ namespace vectorization {
   PackedFloat8_256 OneY<PackedFloat8_256>() noexcept {
     return blend<false, true, false, false>(Zero<PackedFloat8_256>(), One<PackedFloat8_256>());
   }
+#endif
 }

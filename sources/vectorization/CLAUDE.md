@@ -185,6 +185,10 @@ counterpart's API, so that code written against the aliases compiles in both pre
   a `v_f32_2`). Those of a type that keeps its components in a wider register are that register's swizzle with
   the unused lanes left unspecified: `xxx(v3)` is `xxxx` of `v3.components`. A broadcast into more lanes converts
   first (`xxxx(convert<Float4>(v3))`). Wider types (`v_f32_8`, ...) swizzle each 4-lane half.
+- `swizzledBlend` swizzles both vectors alike, then takes each component from a (false) or from b (true). The 8-lane
+  types take four indices for both halves and a selector per lane.
+- Helpers that only their source file uses go into an anonymous namespace.
+- Constructors that convert a packed type to its wrapper are implicit on purpose: `explicit(false)`.
 
 ### SoA types
 
@@ -256,7 +260,8 @@ and the AVX level's width): one `transpose` converts all their lanes; those with
   becomes `VECTORIZATION_AVX2` (6).
 - To test the AVX and SSE 4.2 levels, configure a throwaway build directory from the `release` preset and replace
   `/arch:AVX2` in its generated `build.ninja` with `/arch:AVX` or `/arch:SSE4.2`: MSVC keeps the highest `/arch` it is
-  given, so an added flag (or `_CL_`) doesn't lower it.
+  given, so an added flag (or `_CL_`) doesn't lower it. With clang-cl (the `clang-release` preset) it is `/arch:AVX` or
+  `/clang:-msse4.2` (it ignores `/arch:SSE4.2`). Unlike MSVC, clang rejects an intrinsic the level doesn't have.
 - `_mm_set_ss` and `_mm_set_sd` may come with garbage in the upper lanes: MSVC 14.52 at `/arch:SSE4.2` with LTCG
   passes the register of a vector's lane on as it is, upper lane included. Use only their lowest lane, or
   `std::bit_cast` the scalar (`bitCount` of a float counted too many bits).
@@ -270,6 +275,9 @@ and the AVX level's width): one `transpose` converts all their lanes; those with
       // SSE4.2 fallback
     #endif
     ```
+    - Basic tier: definitions of functions and constants with 256-bit packed types (and their tests) MUST be guarded
+      with `#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX`. Their declarations aren't: using one below AVX is
+      a linker error.
     - Basic tier: Code using AVX-native packed types (e.g. `__m256`, `PackedFloat8_256`) MUST guard AVX2 intrinsics:
         ```cpp
         #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
@@ -291,6 +299,8 @@ and the AVX level's width): one `transpose` converts all their lanes; those with
             };
         #endif
         ```
+- `lzcnt`, `tzcnt` and the BMI instructions need the AVX2 level: older CPUs run `lzcnt` as `bsr`, with another result
+  and without a fault (`highestLane`).
 - FMA intrinsics (outside the `multiplyAdd`/`multiplySub` wrapper functions) MUST be guarded with:
     ```cpp
     #if VECTORIZATION_FMA

@@ -82,8 +82,8 @@ namespace vectorization {
     const auto swizzledHi = _mm256_permute2x128_si256(swizzledX1toX4, swizzledX5toX8, 0b00110001);
 
     return blend<
-        (X1 >= VectorIndices::X5), (X2 >= VectorIndices::X5), (X3 >= VectorIndices::X5), (X4 >= VectorIndices::X5),
-        (X5 >= VectorIndices::X5), (X6 >= VectorIndices::X5), (X7 >= VectorIndices::X5), (X8 >= VectorIndices::X5)>(
+        X1 >= VectorIndices::X5, X2 >= VectorIndices::X5, X3 >= VectorIndices::X5, X4 >= VectorIndices::X5,
+        X5 >= VectorIndices::X5, X6 >= VectorIndices::X5, X7 >= VectorIndices::X5, X8 >= VectorIndices::X5>(
         swizzledLo, swizzledHi
     );
   }

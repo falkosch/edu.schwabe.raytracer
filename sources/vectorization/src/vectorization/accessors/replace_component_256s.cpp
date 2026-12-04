@@ -7,6 +7,7 @@
 #include <cassert>
 
 namespace vectorization {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   template <>
   PackedFloat8_256
   replaceComponent<VectorIndices::X1>(const PackedFloat8_256 &values, const Float_32 replacement) noexcept {
@@ -123,4 +124,5 @@ namespace vectorization {
   replaceComponent(const PackedFloat8_256 &values, const Float_32 replacement, const ASizeT index) noexcept {
     return replaceComponent(values, _mm256_set1_ps(replacement), index);
   }
+#endif
 }

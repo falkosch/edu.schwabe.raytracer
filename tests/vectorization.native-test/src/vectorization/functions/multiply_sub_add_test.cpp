@@ -28,6 +28,7 @@ namespace vectorization::test {
       Assert::AreEqual(11.0, actual[1], L"y lane: a*b-c", LINE_INFO());
     }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     TEST_METHOD(multiplySubAddsPackedFloat8) {
       // a*b = {2, 4, 6, 8, 10, 12, 14, 16}
       // even=add, odd=sub: {2+0.5, 4-0.5, 6+0.5, 8-0.5, 10+0.5, 12-0.5, 14+0.5, 16-0.5}
@@ -59,6 +60,7 @@ namespace vectorization::test {
       Assert::AreEqual(9.25, actual[2], L"z lane: a*b+c", LINE_INFO());
       Assert::AreEqual(11.75, actual[3], L"w lane: a*b-c", LINE_INFO());
     }
+#endif
 
     TEST_METHOD(multiplySubAddWithZero) {
       const auto a = _mm_set_ps(4.0f, 3.0f, 2.0f, 1.0f);

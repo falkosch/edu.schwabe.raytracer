@@ -9,6 +9,7 @@ namespace vectorization {
     return _mm_movemask_pd(v);
   }
 
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   Int_32 movemask(const PackedFloat8_256 &v) noexcept {
     return _mm256_movemask_ps(v);
   }
@@ -16,4 +17,5 @@ namespace vectorization {
   Int_32 movemask(const PackedFloat4_256 &v) noexcept {
     return _mm256_movemask_pd(v);
   }
+#endif
 }

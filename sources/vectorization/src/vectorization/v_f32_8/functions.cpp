@@ -1,7 +1,6 @@
 #include "vectorization/v_f32_8/functions.h"
 
 #include "vectorization/v_f32_8/accessors.h"
-#include "vectorization/v_f32_8/blends.h"
 #include "vectorization/v_f32_8/constants.h"
 #include "vectorization/v_f32_8/operators.h"
 #include "vectorization/v_f32_8/swizzles.h"
@@ -11,8 +10,6 @@
 #include "vectorization/functions/abs.h"
 #include "vectorization/functions/add_subtract.h"
 #include "vectorization/functions/ceil.h"
-#include "vectorization/functions/clamp.h"
-#include "vectorization/functions/divide.h"
 #include "vectorization/functions/floor.h"
 #include "vectorization/functions/fract.h"
 #include "vectorization/functions/is_nan.h"
@@ -40,14 +37,17 @@
 
 namespace vectorization
 {
-    // Copies the lower half into the upper one: {x1, x2, x3, x4, x1, x2, x3, x4}
-    inline v_f32_8 lowerHalves(const v_f32_8& v) noexcept
+    namespace
     {
+        // Copies the lower half into the upper one: {x1, x2, x3, x4, x1, x2, x3, x4}
+        v_f32_8 lowerHalves(const v_f32_8& v) noexcept
+        {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
-        return _mm256_permute2f128_ps(v.components, v.components, 0x00);
+            return _mm256_permute2f128_ps(v.components, v.components, 0x00);
 #else
-        return {{v.components.lo, v.components.lo}};
+            return {{v.components.lo, v.components.lo}};
 #endif
+        }
     }
 
     v_f32_8 min(const v_f32_8& a, const v_f32_8& b) noexcept

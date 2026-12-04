@@ -5,7 +5,6 @@
 #endif
 
 #include <cassert>
-#include <cstdint>
 #include <cstring>
 
 namespace vectorization {

@@ -3,7 +3,6 @@
 #include "vectorization/v_f64_4/constants.h"
 #include "vectorization/v_f64_4/functions.h"
 #include "vectorization/v_f64_4/operators.h"
-#include "vectorization/v_f64_4/selects.h"
 
 namespace vectorization {
   v_f64_3x4::SOAVectorType dot(const v_f64_3x4 &a, const v_f64_3x4 &b) noexcept {
