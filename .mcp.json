@@ -13,6 +13,13 @@
         "BLENDER_MCP_PORT": "9876",
         "BLENDER_PATH": "C:\\Program Files\\Blender Foundation\\Blender 5.3\\blender.exe"
       }
+    },
+    "clion": {
+      "url": "http://127.0.0.1:64362/stream",
+      "type": "http",
+      "headers": {
+        "IJ_MCP_LAUNCH_ORIGIN": "${IJ_MCP_LAUNCH_ORIGIN:-}"
+      }
     }
   }
 }
