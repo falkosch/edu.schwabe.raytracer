@@ -4,19 +4,19 @@
 
 namespace vectorization {
   template <ASizeT Index>
-  v_ui32_2::ValueType component(const v_ui32_2 &vector) noexcept;
+  [[nodiscard]] v_ui32_2::ValueType component(const v_ui32_2 &vector) noexcept;
 
   template <>
-  v_ui32_2::ValueType component<VectorIndices::X>(const v_ui32_2 &vector) noexcept;
+  [[nodiscard]] v_ui32_2::ValueType component<VectorIndices::X>(const v_ui32_2 &vector) noexcept;
 
   template <>
-  v_ui32_2::ValueType component<VectorIndices::Y>(const v_ui32_2 &vector) noexcept;
+  [[nodiscard]] v_ui32_2::ValueType component<VectorIndices::Y>(const v_ui32_2 &vector) noexcept;
 
-  v_ui32_2::ValueType x(const v_ui32_2 &vector) noexcept;
-  v_ui32_2::ValueType y(const v_ui32_2 &vector) noexcept;
+  [[nodiscard]] v_ui32_2::ValueType x(const v_ui32_2 &vector) noexcept;
+  [[nodiscard]] v_ui32_2::ValueType y(const v_ui32_2 &vector) noexcept;
 
-  v_ui32_2::ValueType x1(const v_ui32_2 &vector) noexcept;
-  v_ui32_2::ValueType x2(const v_ui32_2 &vector) noexcept;
+  [[nodiscard]] v_ui32_2::ValueType x1(const v_ui32_2 &vector) noexcept;
+  [[nodiscard]] v_ui32_2::ValueType x2(const v_ui32_2 &vector) noexcept;
 
   template <ASizeT Index>
   v_ui32_2 replaceComponent(const v_ui32_2 &vector, v_ui32_2::ValueType scalar) noexcept;

@@ -9,7 +9,7 @@ namespace vectorization {
   // unspecified: constructors and operations may leave anything there, no operation lets it influence a result, and
   // nothing may rely on it. It is the mask type of v_f32_3: comparisons return it, and its allTrue, anyTrue,
   // allFalse and anyFalse test the three lanes.
-  struct v_i32_3 {
+  struct [[nodiscard]] v_i32_3 {
     static constexpr ASizeT SIZE = VectorSizes::Z;
     using ValueType = Int_32;
     using BoolType = v_i32_4::BoolType;
@@ -32,10 +32,10 @@ namespace vectorization {
 
     VectorType &operator=(const PackedType &vector) noexcept;
 
-    ValueType &operator[](int index) noexcept;
-    const ValueType &operator[](int index) const noexcept;
-    ValueType &operator[](ASizeT index) noexcept;
-    const ValueType &operator[](ASizeT index) const noexcept;
+    [[nodiscard]] ValueType &operator[](int index) noexcept;
+    [[nodiscard]] const ValueType &operator[](int index) const noexcept;
+    [[nodiscard]] ValueType &operator[](ASizeT index) noexcept;
+    [[nodiscard]] const ValueType &operator[](ASizeT index) const noexcept;
   };
 
   void store(const v_i32_3 &src, v_i32_3 *dst) noexcept;

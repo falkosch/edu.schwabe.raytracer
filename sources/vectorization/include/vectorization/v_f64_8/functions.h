@@ -4,7 +4,7 @@
 
 namespace vectorization {
   // One bit per lane (VectorBits::X1 ... X8), set where the lane is negative: where its sign bit is set
-  v_f64_8::BoolType isNegative(const v_f64_8 &v) noexcept;
+  [[nodiscard]] v_f64_8::BoolType isNegative(const v_f64_8 &v) noexcept;
 
   v_f64_8::VectorBoolType isNaN(const v_f64_8 &v) noexcept;
   v_f64_8::VectorBoolType isNaN(const v_f64_8 &a, const v_f64_8 &b) noexcept;
@@ -23,27 +23,27 @@ namespace vectorization {
 
   v_f64_8 min(const v_f64_8 &a, const v_f64_8 &b) noexcept;
   v_f64_8 minv(const v_f64_8 &v) noexcept;
-  v_f64_8::ValueType min(const v_f64_8 &v) noexcept;
+  [[nodiscard]] v_f64_8::ValueType min(const v_f64_8 &v) noexcept;
 
   v_f64_8 max(const v_f64_8 &a, const v_f64_8 &b) noexcept;
   v_f64_8 maxv(const v_f64_8 &v) noexcept;
-  v_f64_8::ValueType max(const v_f64_8 &v) noexcept;
+  [[nodiscard]] v_f64_8::ValueType max(const v_f64_8 &v) noexcept;
 
   v_f64_8 horizontalSumv(const v_f64_8 &v) noexcept;
-  v_f64_8::ValueType horizontalSum(const v_f64_8 &v) noexcept;
+  [[nodiscard]] v_f64_8::ValueType horizontalSum(const v_f64_8 &v) noexcept;
 
   v_f64_8 dotv(const v_f64_8 &a, const v_f64_8 &b) noexcept;
-  v_f64_8::ValueType dot(const v_f64_8 &a, const v_f64_8 &b) noexcept;
+  [[nodiscard]] v_f64_8::ValueType dot(const v_f64_8 &a, const v_f64_8 &b) noexcept;
 
   v_f64_8 lengthv(const v_f64_8 &v) noexcept;
-  v_f64_8::ValueType length(const v_f64_8 &v) noexcept;
+  [[nodiscard]] v_f64_8::ValueType length(const v_f64_8 &v) noexcept;
   v_f64_8 rlengthv(const v_f64_8 &v) noexcept;
-  v_f64_8::ValueType rlength(const v_f64_8 &v) noexcept;
+  [[nodiscard]] v_f64_8::ValueType rlength(const v_f64_8 &v) noexcept;
 
   v_f64_8 normalize(const v_f64_8 &v) noexcept;
 
   v_f64_8 distancev(const v_f64_8 &a, const v_f64_8 &b) noexcept;
-  v_f64_8::ValueType distance(const v_f64_8 &a, const v_f64_8 &b) noexcept;
+  [[nodiscard]] v_f64_8::ValueType distance(const v_f64_8 &a, const v_f64_8 &b) noexcept;
 
   v_f64_8 reflect(const v_f64_8 &incident, const v_f64_8 &normal) noexcept;
   v_f64_8 reflect(const v_f64_8 &incident, const v_f64_8 &normal, const v_f64_8 &NdotI) noexcept;
@@ -83,12 +83,12 @@ namespace vectorization {
 
   // Index of the smallest/largest component; of several equal ones, the highest index. With NaN components the
   // index is unspecified, but a valid one.
-  ASizeT argmin(const v_f64_8 &v) noexcept;
-  ASizeT argmax(const v_f64_8 &v) noexcept;
+  [[nodiscard]] ASizeT argmin(const v_f64_8 &v) noexcept;
+  [[nodiscard]] ASizeT argmax(const v_f64_8 &v) noexcept;
 
   // A component is true if its sign bit is set, like isNegative tests it and comparison masks set it.
-  bool anyTrue(const v_f64_8 &v) noexcept;
-  bool anyFalse(const v_f64_8 &v) noexcept;
-  bool allTrue(const v_f64_8 &v) noexcept;
-  bool allFalse(const v_f64_8 &v) noexcept;
+  [[nodiscard]] bool anyTrue(const v_f64_8 &v) noexcept;
+  [[nodiscard]] bool anyFalse(const v_f64_8 &v) noexcept;
+  [[nodiscard]] bool allTrue(const v_f64_8 &v) noexcept;
+  [[nodiscard]] bool allFalse(const v_f64_8 &v) noexcept;
 }

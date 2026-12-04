@@ -15,7 +15,7 @@ namespace vectorization
     namespace
     {
         template <typename T>
-        T benchmarkMachineEpsilon() noexcept
+        [[nodiscard]] T benchmarkMachineEpsilon() noexcept
         {
             T f = One<T>();
             T e = f;

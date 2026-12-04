@@ -17,7 +17,7 @@ namespace vectorization {
   namespace {
     // One bit per lane (VectorBits::X1 ... X8), set where the lane is a set comparison mask: the signs of the lanes as
     // v_i64_8's
-    Int_32 laneBits(const v_ui64_8 &mask) noexcept {
+    [[nodiscard]] Int_32 laneBits(const v_ui64_8 &mask) noexcept {
       return static_cast<Int_32>(isNegative(std::bit_cast<v_i64_8>(mask)));
     }
   }

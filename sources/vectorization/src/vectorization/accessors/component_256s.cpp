@@ -5,7 +5,7 @@
 namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   namespace {
-    PackedFloat8_256 hi128_lo128(const PackedFloat8_256 &values) {
+    [[nodiscard]] PackedFloat8_256 hi128_lo128(const PackedFloat8_256 &values) noexcept {
       return swizzle<
           VectorIndices::X5, VectorIndices::X6, VectorIndices::X7, VectorIndices::X8, VectorIndices::X5,
           VectorIndices::X6, VectorIndices::X7, VectorIndices::X8>(values);

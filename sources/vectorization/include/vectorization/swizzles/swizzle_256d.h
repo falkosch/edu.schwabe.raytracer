@@ -5,7 +5,7 @@
 namespace vectorization {
   template <ASizeT X, ASizeT Y, ASizeT Z, ASizeT W>
   // generic swizzle
-  PackedFloat4_256 swizzle(const PackedFloat4_256 &values) noexcept {
+  [[nodiscard]] PackedFloat4_256 swizzle(const PackedFloat4_256 &values) noexcept {
     static_assert(X < VectorSizes::W, "Index X is out of range");
     static_assert(Y < VectorSizes::W, "Index Y is out of range");
     static_assert(Z < VectorSizes::W, "Index Z is out of range");
@@ -28,62 +28,62 @@ namespace vectorization {
 
   template <>
   // pass-through swizzle
-  PackedFloat4_256
+  [[nodiscard]] PackedFloat4_256
   swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::Z, VectorIndices::W>(const PackedFloat4_256 &values
   ) noexcept;
 
   template <>
   // duplicate lo swizzle
-  PackedFloat4_256
+  [[nodiscard]] PackedFloat4_256
   swizzle<VectorIndices::X, VectorIndices::X, VectorIndices::Z, VectorIndices::Z>(const PackedFloat4_256 &values
   ) noexcept;
 
   template <>
   // permute lanes lo-lo swizzle
-  PackedFloat4_256
+  [[nodiscard]] PackedFloat4_256
   swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::X, VectorIndices::Y>(const PackedFloat4_256 &values
   ) noexcept;
 
   template <>
   // unpack hi swizzle
-  PackedFloat4_256
+  [[nodiscard]] PackedFloat4_256
   swizzle<VectorIndices::Y, VectorIndices::Y, VectorIndices::W, VectorIndices::W>(const PackedFloat4_256 &values
   ) noexcept;
 
   template <>
   // permute lanes hi-lo swizzle
-  PackedFloat4_256
+  [[nodiscard]] PackedFloat4_256
   swizzle<VectorIndices::Z, VectorIndices::W, VectorIndices::X, VectorIndices::Y>(const PackedFloat4_256 &values
   ) noexcept;
 
   template <>
   // permute lanes hi-hi swizzle
-  PackedFloat4_256
+  [[nodiscard]] PackedFloat4_256
   swizzle<VectorIndices::Z, VectorIndices::W, VectorIndices::Z, VectorIndices::W>(const PackedFloat4_256 &values
   ) noexcept;
 
-  PackedFloat4_256 xxxx(const PackedFloat4_256 &values) noexcept;
-  PackedFloat4_256 xxxz(const PackedFloat4_256 &values) noexcept;
-  PackedFloat4_256 xxyy(const PackedFloat4_256 &values) noexcept;
-  PackedFloat4_256 xxzz(const PackedFloat4_256 &values) noexcept;
-  PackedFloat4_256 xyxy(const PackedFloat4_256 &values) noexcept;
-  PackedFloat4_256 xzzz(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 xxxx(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 xxxz(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 xxyy(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 xxzz(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 xyxy(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 xzzz(const PackedFloat4_256 &values) noexcept;
 
-  PackedFloat4_256 yyyy(const PackedFloat4_256 &values) noexcept;
-  PackedFloat4_256 yxxy(const PackedFloat4_256 &values) noexcept;
-  PackedFloat4_256 yxwz(const PackedFloat4_256 &values) noexcept;
-  PackedFloat4_256 yyww(const PackedFloat4_256 &values) noexcept;
-  PackedFloat4_256 yzxw(const PackedFloat4_256 &values) noexcept;
-  PackedFloat4_256 yzwx(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 yyyy(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 yxxy(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 yxwz(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 yyww(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 yzxw(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 yzwx(const PackedFloat4_256 &values) noexcept;
 
-  PackedFloat4_256 zzzz(const PackedFloat4_256 &values) noexcept;
-  PackedFloat4_256 zxyw(const PackedFloat4_256 &values) noexcept;
-  PackedFloat4_256 zzyy(const PackedFloat4_256 &values) noexcept;
-  PackedFloat4_256 zzww(const PackedFloat4_256 &values) noexcept;
-  PackedFloat4_256 zwxy(const PackedFloat4_256 &values) noexcept;
-  PackedFloat4_256 zwzw(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 zzzz(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 zxyw(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 zzyy(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 zzww(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 zwxy(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 zwzw(const PackedFloat4_256 &values) noexcept;
 
-  PackedFloat4_256 wwww(const PackedFloat4_256 &values) noexcept;
-  PackedFloat4_256 wxyz(const PackedFloat4_256 &values) noexcept;
-  PackedFloat4_256 wzyx(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 wwww(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 wxyz(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] PackedFloat4_256 wzyx(const PackedFloat4_256 &values) noexcept;
 }

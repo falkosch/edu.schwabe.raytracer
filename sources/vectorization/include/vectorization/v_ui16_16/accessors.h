@@ -16,7 +16,7 @@ namespace vectorization {
   v_ui16_16::HalfVectorType upperHalf(const v_ui16_16 &v) noexcept;
 
   template <ASizeT Index>
-  v_ui16_16::ValueType component(const v_ui16_16 &v) noexcept {
+  [[nodiscard]] v_ui16_16::ValueType component(const v_ui16_16 &v) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     return static_cast<v_ui16_16::ValueType>(component16<Index>(v.components));
 #else
@@ -28,22 +28,22 @@ namespace vectorization {
 #endif
   }
 
-  v_ui16_16::ValueType x1(const v_ui16_16 &v) noexcept;
-  v_ui16_16::ValueType x2(const v_ui16_16 &v) noexcept;
-  v_ui16_16::ValueType x3(const v_ui16_16 &v) noexcept;
-  v_ui16_16::ValueType x4(const v_ui16_16 &v) noexcept;
-  v_ui16_16::ValueType x5(const v_ui16_16 &v) noexcept;
-  v_ui16_16::ValueType x6(const v_ui16_16 &v) noexcept;
-  v_ui16_16::ValueType x7(const v_ui16_16 &v) noexcept;
-  v_ui16_16::ValueType x8(const v_ui16_16 &v) noexcept;
-  v_ui16_16::ValueType x9(const v_ui16_16 &v) noexcept;
-  v_ui16_16::ValueType x10(const v_ui16_16 &v) noexcept;
-  v_ui16_16::ValueType x11(const v_ui16_16 &v) noexcept;
-  v_ui16_16::ValueType x12(const v_ui16_16 &v) noexcept;
-  v_ui16_16::ValueType x13(const v_ui16_16 &v) noexcept;
-  v_ui16_16::ValueType x14(const v_ui16_16 &v) noexcept;
-  v_ui16_16::ValueType x15(const v_ui16_16 &v) noexcept;
-  v_ui16_16::ValueType x16(const v_ui16_16 &v) noexcept;
+  [[nodiscard]] v_ui16_16::ValueType x1(const v_ui16_16 &v) noexcept;
+  [[nodiscard]] v_ui16_16::ValueType x2(const v_ui16_16 &v) noexcept;
+  [[nodiscard]] v_ui16_16::ValueType x3(const v_ui16_16 &v) noexcept;
+  [[nodiscard]] v_ui16_16::ValueType x4(const v_ui16_16 &v) noexcept;
+  [[nodiscard]] v_ui16_16::ValueType x5(const v_ui16_16 &v) noexcept;
+  [[nodiscard]] v_ui16_16::ValueType x6(const v_ui16_16 &v) noexcept;
+  [[nodiscard]] v_ui16_16::ValueType x7(const v_ui16_16 &v) noexcept;
+  [[nodiscard]] v_ui16_16::ValueType x8(const v_ui16_16 &v) noexcept;
+  [[nodiscard]] v_ui16_16::ValueType x9(const v_ui16_16 &v) noexcept;
+  [[nodiscard]] v_ui16_16::ValueType x10(const v_ui16_16 &v) noexcept;
+  [[nodiscard]] v_ui16_16::ValueType x11(const v_ui16_16 &v) noexcept;
+  [[nodiscard]] v_ui16_16::ValueType x12(const v_ui16_16 &v) noexcept;
+  [[nodiscard]] v_ui16_16::ValueType x13(const v_ui16_16 &v) noexcept;
+  [[nodiscard]] v_ui16_16::ValueType x14(const v_ui16_16 &v) noexcept;
+  [[nodiscard]] v_ui16_16::ValueType x15(const v_ui16_16 &v) noexcept;
+  [[nodiscard]] v_ui16_16::ValueType x16(const v_ui16_16 &v) noexcept;
 
   template <ASizeT Index>
   v_ui16_16 replaceComponent(const v_ui16_16 &v, const v_ui16_16::ValueType s) noexcept {

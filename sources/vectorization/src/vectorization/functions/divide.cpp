@@ -118,7 +118,7 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     // Truncated quotients of 32-bit lanes that hold 16-bit values, a division by 0 gives the lowest 32-bit value
-    PackedInts_256 divideWidened16(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
+    [[nodiscard]] PackedInts_256 divideWidened16(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
       return _mm256_cvttps_epi32(_mm256_div_ps(_mm256_cvtepi32_ps(a), _mm256_cvtepi32_ps(b)));
     }
 #endif

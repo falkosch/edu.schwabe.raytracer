@@ -5,40 +5,40 @@
 namespace vectorization {
 
   template <ASizeT Index>
-  v_f32_8::ValueType component(const v_f32_8 &v) noexcept;
+  [[nodiscard]] v_f32_8::ValueType component(const v_f32_8 &v) noexcept;
 
   template <>
-  v_f32_8::ValueType component<VectorIndices::X1>(const v_f32_8 &v) noexcept;
+  [[nodiscard]] v_f32_8::ValueType component<VectorIndices::X1>(const v_f32_8 &v) noexcept;
 
   template <>
-  v_f32_8::ValueType component<VectorIndices::X2>(const v_f32_8 &v) noexcept;
+  [[nodiscard]] v_f32_8::ValueType component<VectorIndices::X2>(const v_f32_8 &v) noexcept;
 
   template <>
-  v_f32_8::ValueType component<VectorIndices::X3>(const v_f32_8 &v) noexcept;
+  [[nodiscard]] v_f32_8::ValueType component<VectorIndices::X3>(const v_f32_8 &v) noexcept;
 
   template <>
-  v_f32_8::ValueType component<VectorIndices::X4>(const v_f32_8 &v) noexcept;
+  [[nodiscard]] v_f32_8::ValueType component<VectorIndices::X4>(const v_f32_8 &v) noexcept;
 
   template <>
-  v_f32_8::ValueType component<VectorIndices::X5>(const v_f32_8 &v) noexcept;
+  [[nodiscard]] v_f32_8::ValueType component<VectorIndices::X5>(const v_f32_8 &v) noexcept;
 
   template <>
-  v_f32_8::ValueType component<VectorIndices::X6>(const v_f32_8 &v) noexcept;
+  [[nodiscard]] v_f32_8::ValueType component<VectorIndices::X6>(const v_f32_8 &v) noexcept;
 
   template <>
-  v_f32_8::ValueType component<VectorIndices::X7>(const v_f32_8 &v) noexcept;
+  [[nodiscard]] v_f32_8::ValueType component<VectorIndices::X7>(const v_f32_8 &v) noexcept;
 
   template <>
-  v_f32_8::ValueType component<VectorIndices::X8>(const v_f32_8 &v) noexcept;
+  [[nodiscard]] v_f32_8::ValueType component<VectorIndices::X8>(const v_f32_8 &v) noexcept;
 
-  v_f32_8::ValueType x1(const v_f32_8 &v) noexcept;
-  v_f32_8::ValueType x2(const v_f32_8 &v) noexcept;
-  v_f32_8::ValueType x3(const v_f32_8 &v) noexcept;
-  v_f32_8::ValueType x4(const v_f32_8 &v) noexcept;
-  v_f32_8::ValueType x5(const v_f32_8 &v) noexcept;
-  v_f32_8::ValueType x6(const v_f32_8 &v) noexcept;
-  v_f32_8::ValueType x7(const v_f32_8 &v) noexcept;
-  v_f32_8::ValueType x8(const v_f32_8 &v) noexcept;
+  [[nodiscard]] v_f32_8::ValueType x1(const v_f32_8 &v) noexcept;
+  [[nodiscard]] v_f32_8::ValueType x2(const v_f32_8 &v) noexcept;
+  [[nodiscard]] v_f32_8::ValueType x3(const v_f32_8 &v) noexcept;
+  [[nodiscard]] v_f32_8::ValueType x4(const v_f32_8 &v) noexcept;
+  [[nodiscard]] v_f32_8::ValueType x5(const v_f32_8 &v) noexcept;
+  [[nodiscard]] v_f32_8::ValueType x6(const v_f32_8 &v) noexcept;
+  [[nodiscard]] v_f32_8::ValueType x7(const v_f32_8 &v) noexcept;
+  [[nodiscard]] v_f32_8::ValueType x8(const v_f32_8 &v) noexcept;
 
   template <ASizeT Index>
   v_f32_8 replaceComponent(const v_f32_8 &v, v_f32_8::ValueType s) noexcept;

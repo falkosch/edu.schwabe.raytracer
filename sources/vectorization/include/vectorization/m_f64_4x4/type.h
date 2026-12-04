@@ -7,7 +7,7 @@
 #include <array>
 
 namespace vectorization {
-  struct m_f64_4x4 {
+  struct [[nodiscard]] m_f64_4x4 {
     using MatrixType = m_f64_4x4;
     using TransposeType = m_f64_4x4;
     using RowVectorType = v_f64_4;
@@ -34,9 +34,9 @@ namespace vectorization {
 
     MatrixType &operator=(const RowVectorType::PackedType &row) noexcept;
 
-    ValueType &operator[](int index) noexcept;
-    const ValueType &operator[](int index) const noexcept;
-    ValueType &operator[](ASizeT index) noexcept;
-    const ValueType &operator[](ASizeT index) const noexcept;
+    [[nodiscard]] ValueType &operator[](int index) noexcept;
+    [[nodiscard]] const ValueType &operator[](int index) const noexcept;
+    [[nodiscard]] ValueType &operator[](ASizeT index) noexcept;
+    [[nodiscard]] const ValueType &operator[](ASizeT index) const noexcept;
   };
 }

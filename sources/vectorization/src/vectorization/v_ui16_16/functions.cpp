@@ -15,7 +15,7 @@
 namespace vectorization {
   namespace {
     // One bit per lane, set where the lane is a set comparison mask
-    Int_32 laneBits(const v_ui16_16 &mask) noexcept {
+    [[nodiscard]] Int_32 laneBits(const v_ui16_16 &mask) noexcept {
       return _mm_movemask_epi8(_mm_packs_epi16(lowerHalf(mask).components, upperHalf(mask).components));
     }
 

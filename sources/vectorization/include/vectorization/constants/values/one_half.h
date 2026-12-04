@@ -4,23 +4,23 @@
 
 namespace vectorization {
   template <typename T>
-  T OneHalf() noexcept;
+  [[nodiscard]] T OneHalf() noexcept;
 
   template <>
-  Float_32 OneHalf<Float_32>() noexcept;
+  [[nodiscard]] Float_32 OneHalf<Float_32>() noexcept;
 
   template <>
-  Float_64 OneHalf<Float_64>() noexcept;
+  [[nodiscard]] Float_64 OneHalf<Float_64>() noexcept;
 
   template <>
-  PackedFloat4_128 OneHalf<PackedFloat4_128>() noexcept;
+  [[nodiscard]] PackedFloat4_128 OneHalf<PackedFloat4_128>() noexcept;
 
   template <>
-  PackedFloat2_128 OneHalf<PackedFloat2_128>() noexcept;
+  [[nodiscard]] PackedFloat2_128 OneHalf<PackedFloat2_128>() noexcept;
 
   template <>
-  PackedFloat8_256 OneHalf<PackedFloat8_256>() noexcept;
+  [[nodiscard]] PackedFloat8_256 OneHalf<PackedFloat8_256>() noexcept;
 
   template <>
-  PackedFloat4_256 OneHalf<PackedFloat4_256>() noexcept;
+  [[nodiscard]] PackedFloat4_256 OneHalf<PackedFloat4_256>() noexcept;
 }

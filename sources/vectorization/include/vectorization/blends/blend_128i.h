@@ -5,7 +5,7 @@
 namespace vectorization {
   // The selectors as bits, the first one as the lowest
   template <bool... Selects>
-  consteval int blendMaskBits() noexcept {
+  [[nodiscard]] consteval int blendMaskBits() noexcept {
     constexpr bool selects[]{Selects...};
     auto bits = 0;
     for (ASizeT i = 0; i < sizeof...(Selects); ++i) {
@@ -16,7 +16,7 @@ namespace vectorization {
 
   // Blends 16-bit lanes: lane i comes from b where selector i is true, from a otherwise
   template <bool... Selects>
-  PackedInts_128 blend16(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
+  [[nodiscard]] PackedInts_128 blend16(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
     static_assert(sizeof...(Selects) == VectorSizes::X8, "One selector per lane");
     if constexpr (!(Selects || ...)) {
       return a;
@@ -29,7 +29,7 @@ namespace vectorization {
 
   // Blends 8-bit lanes: lane i comes from b where selector i is true, from a otherwise
   template <bool... Selects>
-  PackedInts_128 blend8(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
+  [[nodiscard]] PackedInts_128 blend8(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
     static_assert(sizeof...(Selects) == VectorSizes::X16, "One selector per lane");
     if constexpr (!(Selects || ...)) {
       return a;

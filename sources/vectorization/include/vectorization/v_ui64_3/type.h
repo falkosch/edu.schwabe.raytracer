@@ -8,7 +8,7 @@ namespace vectorization {
   // Three unsigned int64 components in the register(s) of a v_ui64_4, the integer companion of v_f64_3. The fourth lane
   // is unspecified: constructors and operations may leave anything there, no operation lets it influence a result, and
   // nothing may rely on it. Its comparisons return it as their mask, like v_ui64_4's.
-  struct v_ui64_3 {
+  struct [[nodiscard]] v_ui64_3 {
     static constexpr ASizeT SIZE = VectorSizes::Z;
     using ValueType = UInt_64;
     using BoolType = v_ui64_4::BoolType;
@@ -31,10 +31,10 @@ namespace vectorization {
 
     VectorType &operator=(const PackedType &vector) noexcept;
 
-    ValueType &operator[](int index) noexcept;
-    const ValueType &operator[](int index) const noexcept;
-    ValueType &operator[](ASizeT index) noexcept;
-    const ValueType &operator[](ASizeT index) const noexcept;
+    [[nodiscard]] ValueType &operator[](int index) noexcept;
+    [[nodiscard]] const ValueType &operator[](int index) const noexcept;
+    [[nodiscard]] ValueType &operator[](ASizeT index) noexcept;
+    [[nodiscard]] const ValueType &operator[](ASizeT index) const noexcept;
   };
 
   void store(const v_ui64_3 &src, v_ui64_3 *dst) noexcept;

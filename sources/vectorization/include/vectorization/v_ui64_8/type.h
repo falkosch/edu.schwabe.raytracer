@@ -6,7 +6,7 @@
 
 namespace vectorization {
   // Two v_ui64_4: v_i64_8's unsigned counterpart, with the function set of the unsigned integer types
-  struct v_ui64_8 {
+  struct [[nodiscard]] v_ui64_8 {
     static constexpr ASizeT SIZE = VectorSizes::X8;
     static constexpr ASizeT HALF_SIZE = VectorSizes::W;
     using ValueType = UInt_64;
@@ -40,10 +40,10 @@ namespace vectorization {
 
     VectorType &operator=(const PackedType &vector) noexcept;
 
-    ValueType &operator[](int index) noexcept;
-    const ValueType &operator[](int index) const noexcept;
-    ValueType &operator[](ASizeT index) noexcept;
-    const ValueType &operator[](ASizeT index) const noexcept;
+    [[nodiscard]] ValueType &operator[](int index) noexcept;
+    [[nodiscard]] const ValueType &operator[](int index) const noexcept;
+    [[nodiscard]] ValueType &operator[](ASizeT index) noexcept;
+    [[nodiscard]] const ValueType &operator[](ASizeT index) const noexcept;
   };
 
   void store(const v_ui64_8 &src, v_ui64_8 *dst) noexcept;

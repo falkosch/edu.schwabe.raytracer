@@ -61,7 +61,7 @@ namespace vectorization {
   using PackedFloat4_256 = __m256d;
   using PackedInts_256 = __m256i;
 
-  PackedInts_128 _mm_load_si128(const UInt_32 *values) noexcept;
+  [[nodiscard]] PackedInts_128 _mm_load_si128(const UInt_32 *values) noexcept;
 
   /**
    * @brief converts unsigned ints to floats. _mm_cvtepu32_ps() is first supported in AVX-512, so that this function is
@@ -69,7 +69,7 @@ namespace vectorization {
    * @param values unsigned ints to convert
    * @return float representation of values
    */
-  PackedFloat4_128 _mm_cvtepu32_ps(const PackedInts_128 &values) noexcept;
+  [[nodiscard]] PackedFloat4_128 _mm_cvtepu32_ps(const PackedInts_128 &values) noexcept;
 
   /**
    * @brief converts 8 unsigned ints to floats, each lane as _mm_cvtepu32_ps() converts it (AVX2 in 256 bits, AVX by
@@ -77,15 +77,15 @@ namespace vectorization {
    * @param values unsigned ints to convert
    * @return float representation of values
    */
-  PackedFloat8_256 _mm256_cvtepu32_ps(const PackedInts_256 &values) noexcept;
+  [[nodiscard]] PackedFloat8_256 _mm256_cvtepu32_ps(const PackedInts_256 &values) noexcept;
 
-  Int_64 _mm_popcnt_u64(UInt_64 value) noexcept;
+  [[nodiscard]] Int_64 _mm_popcnt_u64(UInt_64 value) noexcept;
 
-  Int_64 _mm_popcnt_si128(const PackedInts_128 &values) noexcept;
-  Int_64 _mm_popcnt_ps(const PackedFloat4_128 &values) noexcept;
-  Int_64 _mm_popcnt_pd(const PackedFloat2_128 &values) noexcept;
+  [[nodiscard]] Int_64 _mm_popcnt_si128(const PackedInts_128 &values) noexcept;
+  [[nodiscard]] Int_64 _mm_popcnt_ps(const PackedFloat4_128 &values) noexcept;
+  [[nodiscard]] Int_64 _mm_popcnt_pd(const PackedFloat2_128 &values) noexcept;
 
-  Int_64 _mm256_popcnt_si256(const PackedInts_256 &values) noexcept;
-  Int_64 _mm256_popcnt_ps(const PackedFloat8_256 &values) noexcept;
-  Int_64 _mm256_popcnt_pd(const PackedFloat4_256 &values) noexcept;
+  [[nodiscard]] Int_64 _mm256_popcnt_si256(const PackedInts_256 &values) noexcept;
+  [[nodiscard]] Int_64 _mm256_popcnt_ps(const PackedFloat8_256 &values) noexcept;
+  [[nodiscard]] Int_64 _mm256_popcnt_pd(const PackedFloat4_256 &values) noexcept;
 }

@@ -8,7 +8,7 @@ namespace vectorization {
   v_i8_16 andnot(const v_i8_16 &a, const v_i8_16 &b) noexcept;
 
   // Returns a bitmask indicating components with negative values, one bit per component (VectorBits::X1 ... X16).
-  Int_32 isNegative(const v_i8_16 &v) noexcept;
+  [[nodiscard]] Int_32 isNegative(const v_i8_16 &v) noexcept;
 
   v_i8_16 abs(const v_i8_16 &v) noexcept;
 
@@ -16,24 +16,24 @@ namespace vectorization {
 
   v_i8_16 min(const v_i8_16 &a, const v_i8_16 &b) noexcept;
   v_i8_16 minv(const v_i8_16 &v) noexcept;
-  v_i8_16::ValueType min(const v_i8_16 &v) noexcept;
+  [[nodiscard]] v_i8_16::ValueType min(const v_i8_16 &v) noexcept;
 
   v_i8_16 max(const v_i8_16 &a, const v_i8_16 &b) noexcept;
   v_i8_16 maxv(const v_i8_16 &v) noexcept;
-  v_i8_16::ValueType max(const v_i8_16 &v) noexcept;
+  [[nodiscard]] v_i8_16::ValueType max(const v_i8_16 &v) noexcept;
 
   v_i8_16 horizontalSumv(const v_i8_16 &v) noexcept;
-  v_i8_16::ValueType horizontalSum(const v_i8_16 &v) noexcept;
+  [[nodiscard]] v_i8_16::ValueType horizontalSum(const v_i8_16 &v) noexcept;
 
   v_i8_16 dotv(const v_i8_16 &a, const v_i8_16 &b) noexcept;
-  v_i8_16::ValueType dot(const v_i8_16 &a, const v_i8_16 &b) noexcept;
+  [[nodiscard]] v_i8_16::ValueType dot(const v_i8_16 &a, const v_i8_16 &b) noexcept;
 
   // Integer lengths and distances are Manhattan lengths: the sum of the absolute component values.
   v_i8_16 lengthv(const v_i8_16 &v) noexcept;
-  v_i8_16::ValueType length(const v_i8_16 &v) noexcept;
+  [[nodiscard]] v_i8_16::ValueType length(const v_i8_16 &v) noexcept;
 
   v_i8_16 distancev(const v_i8_16 &a, const v_i8_16 &b) noexcept;
-  v_i8_16::ValueType distance(const v_i8_16 &a, const v_i8_16 &b) noexcept;
+  [[nodiscard]] v_i8_16::ValueType distance(const v_i8_16 &a, const v_i8_16 &b) noexcept;
 
   // a * b + c
   v_i8_16 multiplyAdd(const v_i8_16 &a, const v_i8_16 &b, const v_i8_16 &c) noexcept;
@@ -57,13 +57,13 @@ namespace vectorization {
   v_i8_16 clamp(const v_i8_16 &v, const v_i8_16 &lower, const v_i8_16 &upper) noexcept;
 
   // Index of the smallest/largest component; of several equal ones, the highest index.
-  ASizeT argmin(const v_i8_16 &v) noexcept;
-  ASizeT argmax(const v_i8_16 &v) noexcept;
+  [[nodiscard]] ASizeT argmin(const v_i8_16 &v) noexcept;
+  [[nodiscard]] ASizeT argmax(const v_i8_16 &v) noexcept;
 
   // The tests are bitwise: allTrue needs all bits of the tested components set, anyTrue any bit, allFalse none and
   // anyFalse not all. Comparison masks set all or none of a component's bits.
-  bool anyTrue(const v_i8_16 &v) noexcept;
-  bool anyFalse(const v_i8_16 &v) noexcept;
-  bool allTrue(const v_i8_16 &v) noexcept;
-  bool allFalse(const v_i8_16 &v) noexcept;
+  [[nodiscard]] bool anyTrue(const v_i8_16 &v) noexcept;
+  [[nodiscard]] bool anyFalse(const v_i8_16 &v) noexcept;
+  [[nodiscard]] bool allTrue(const v_i8_16 &v) noexcept;
+  [[nodiscard]] bool allFalse(const v_i8_16 &v) noexcept;
 }

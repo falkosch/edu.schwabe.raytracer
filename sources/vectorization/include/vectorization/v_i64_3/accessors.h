@@ -4,24 +4,24 @@
 
 namespace vectorization {
   template <ASizeT Index>
-  v_i64_3::ValueType component(const v_i64_3 &vector) noexcept;
+  [[nodiscard]] v_i64_3::ValueType component(const v_i64_3 &vector) noexcept;
 
   template <>
-  v_i64_3::ValueType component<VectorIndices::X>(const v_i64_3 &vector) noexcept;
+  [[nodiscard]] v_i64_3::ValueType component<VectorIndices::X>(const v_i64_3 &vector) noexcept;
 
   template <>
-  v_i64_3::ValueType component<VectorIndices::Y>(const v_i64_3 &vector) noexcept;
+  [[nodiscard]] v_i64_3::ValueType component<VectorIndices::Y>(const v_i64_3 &vector) noexcept;
 
   template <>
-  v_i64_3::ValueType component<VectorIndices::Z>(const v_i64_3 &vector) noexcept;
+  [[nodiscard]] v_i64_3::ValueType component<VectorIndices::Z>(const v_i64_3 &vector) noexcept;
 
-  v_i64_3::ValueType x(const v_i64_3 &vector) noexcept;
-  v_i64_3::ValueType y(const v_i64_3 &vector) noexcept;
-  v_i64_3::ValueType z(const v_i64_3 &vector) noexcept;
+  [[nodiscard]] v_i64_3::ValueType x(const v_i64_3 &vector) noexcept;
+  [[nodiscard]] v_i64_3::ValueType y(const v_i64_3 &vector) noexcept;
+  [[nodiscard]] v_i64_3::ValueType z(const v_i64_3 &vector) noexcept;
 
-  v_i64_3::ValueType x1(const v_i64_3 &vector) noexcept;
-  v_i64_3::ValueType x2(const v_i64_3 &vector) noexcept;
-  v_i64_3::ValueType x3(const v_i64_3 &vector) noexcept;
+  [[nodiscard]] v_i64_3::ValueType x1(const v_i64_3 &vector) noexcept;
+  [[nodiscard]] v_i64_3::ValueType x2(const v_i64_3 &vector) noexcept;
+  [[nodiscard]] v_i64_3::ValueType x3(const v_i64_3 &vector) noexcept;
 
   template <ASizeT Index>
   v_i64_3 replaceComponent(const v_i64_3 &vector, v_i64_3::ValueType scalar) noexcept;

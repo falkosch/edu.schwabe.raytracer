@@ -7,67 +7,67 @@
 namespace vectorization {
   // generic swizzled blend
   template <ASizeT X, ASizeT Y, bool SelectX, bool SelectY>
-  PackedFloat2_128 swizzledBlend(const PackedFloat2_128 &a, const PackedFloat2_128 &b) noexcept {
+  [[nodiscard]] PackedFloat2_128 swizzledBlend(const PackedFloat2_128 &a, const PackedFloat2_128 &b) noexcept {
     return blend<SelectX, SelectY>(swizzle<X, Y>(a), swizzle<X, Y>(b));
   }
 
   // x(a), x(a)
   template <>
-  PackedFloat2_128 swizzledBlend<VectorIndices::X, VectorIndices::X, false, false>(
+  [[nodiscard]] PackedFloat2_128 swizzledBlend<VectorIndices::X, VectorIndices::X, false, false>(
       const PackedFloat2_128 &a, const PackedFloat2_128 &b
   ) noexcept;
 
   // x(b), x(b)
   template <>
-  PackedFloat2_128 swizzledBlend<VectorIndices::X, VectorIndices::X, true, true>(
+  [[nodiscard]] PackedFloat2_128 swizzledBlend<VectorIndices::X, VectorIndices::X, true, true>(
       const PackedFloat2_128 &a, const PackedFloat2_128 &b
   ) noexcept;
 
   // x(a), x(b)
   template <>
-  PackedFloat2_128 swizzledBlend<VectorIndices::X, VectorIndices::X, false, true>(
+  [[nodiscard]] PackedFloat2_128 swizzledBlend<VectorIndices::X, VectorIndices::X, false, true>(
       const PackedFloat2_128 &a, const PackedFloat2_128 &b
   ) noexcept;
 
   // x(b), x(a)
   template <>
-  PackedFloat2_128 swizzledBlend<VectorIndices::X, VectorIndices::X, true, false>(
+  [[nodiscard]] PackedFloat2_128 swizzledBlend<VectorIndices::X, VectorIndices::X, true, false>(
       const PackedFloat2_128 &a, const PackedFloat2_128 &b
   ) noexcept;
 
   // y(a), y(b)
   template <>
-  PackedFloat2_128 swizzledBlend<VectorIndices::Y, VectorIndices::Y, false, true>(
+  [[nodiscard]] PackedFloat2_128 swizzledBlend<VectorIndices::Y, VectorIndices::Y, false, true>(
       const PackedFloat2_128 &a, const PackedFloat2_128 &b
   ) noexcept;
 
   // y(b), y(a)
   template <>
-  PackedFloat2_128 swizzledBlend<VectorIndices::Y, VectorIndices::Y, true, false>(
+  [[nodiscard]] PackedFloat2_128 swizzledBlend<VectorIndices::Y, VectorIndices::Y, true, false>(
       const PackedFloat2_128 &a, const PackedFloat2_128 &b
   ) noexcept;
 
   // y(a), x(a)
   template <>
-  PackedFloat2_128 swizzledBlend<VectorIndices::Y, VectorIndices::X, false, false>(
+  [[nodiscard]] PackedFloat2_128 swizzledBlend<VectorIndices::Y, VectorIndices::X, false, false>(
       const PackedFloat2_128 &a, const PackedFloat2_128 &b
   ) noexcept;
 
   // y(a), x(b)
   template <>
-  PackedFloat2_128 swizzledBlend<VectorIndices::Y, VectorIndices::X, false, true>(
+  [[nodiscard]] PackedFloat2_128 swizzledBlend<VectorIndices::Y, VectorIndices::X, false, true>(
       const PackedFloat2_128 &a, const PackedFloat2_128 &b
   ) noexcept;
 
   // y(b), x(a)
   template <>
-  PackedFloat2_128 swizzledBlend<VectorIndices::Y, VectorIndices::X, true, false>(
+  [[nodiscard]] PackedFloat2_128 swizzledBlend<VectorIndices::Y, VectorIndices::X, true, false>(
       const PackedFloat2_128 &a, const PackedFloat2_128 &b
   ) noexcept;
 
   // y(b), x(b)
   template <>
-  PackedFloat2_128 swizzledBlend<VectorIndices::Y, VectorIndices::X, true, true>(
+  [[nodiscard]] PackedFloat2_128 swizzledBlend<VectorIndices::Y, VectorIndices::X, true, true>(
       const PackedFloat2_128 &a, const PackedFloat2_128 &b
   ) noexcept;
 }

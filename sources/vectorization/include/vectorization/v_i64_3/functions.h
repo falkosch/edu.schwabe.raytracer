@@ -10,30 +10,30 @@ namespace vectorization {
 
   v_i64_3 minv(const v_i64_3 &v) noexcept;
 
-  v_i64_3::ValueType min(const v_i64_3 &v) noexcept;
+  [[nodiscard]] v_i64_3::ValueType min(const v_i64_3 &v) noexcept;
 
   v_i64_3 max(const v_i64_3 &a, const v_i64_3 &b) noexcept;
 
   v_i64_3 maxv(const v_i64_3 &v) noexcept;
 
-  v_i64_3::ValueType max(const v_i64_3 &v) noexcept;
+  [[nodiscard]] v_i64_3::ValueType max(const v_i64_3 &v) noexcept;
 
   v_i64_3 horizontalSumv(const v_i64_3 &v) noexcept;
 
-  v_i64_3::ValueType horizontalSum(const v_i64_3 &v) noexcept;
+  [[nodiscard]] v_i64_3::ValueType horizontalSum(const v_i64_3 &v) noexcept;
 
   v_i64_3 dotv(const v_i64_3 &a, const v_i64_3 &b) noexcept;
 
-  v_i64_3::ValueType dot(const v_i64_3 &a, const v_i64_3 &b) noexcept;
+  [[nodiscard]] v_i64_3::ValueType dot(const v_i64_3 &a, const v_i64_3 &b) noexcept;
 
   // Integer lengths and distances are Manhattan lengths: the sum of the absolute component values
   v_i64_3 lengthv(const v_i64_3 &v) noexcept;
 
-  v_i64_3::ValueType length(const v_i64_3 &v) noexcept;
+  [[nodiscard]] v_i64_3::ValueType length(const v_i64_3 &v) noexcept;
 
   v_i64_3 distancev(const v_i64_3 &a, const v_i64_3 &b) noexcept;
 
-  v_i64_3::ValueType distance(const v_i64_3 &a, const v_i64_3 &b) noexcept;
+  [[nodiscard]] v_i64_3::ValueType distance(const v_i64_3 &a, const v_i64_3 &b) noexcept;
 
   // a * b + c; the family wraps around on overflow like the operators
   v_i64_3 multiplyAdd(const v_i64_3 &a, const v_i64_3 &b, const v_i64_3 &c) noexcept;
@@ -64,22 +64,22 @@ namespace vectorization {
   v_i64_3 clamp(const v_i64_3 &v, const v_i64_3 &lower, const v_i64_3 &upper) noexcept;
 
   // Index of the smallest/largest component; of several equal ones, the highest index
-  ASizeT argmin(const v_i64_3 &v) noexcept;
+  [[nodiscard]] ASizeT argmin(const v_i64_3 &v) noexcept;
 
-  ASizeT argmax(const v_i64_3 &v) noexcept;
+  [[nodiscard]] ASizeT argmax(const v_i64_3 &v) noexcept;
 
   // The tests are bitwise over x, y and z: allTrue needs all their bits set, anyTrue any bit, allFalse none and
   // anyFalse not all. Comparison masks set all or none of a component's bits.
-  bool anyTrue(const v_i64_3 &v) noexcept;
+  [[nodiscard]] bool anyTrue(const v_i64_3 &v) noexcept;
 
-  bool anyFalse(const v_i64_3 &v) noexcept;
+  [[nodiscard]] bool anyFalse(const v_i64_3 &v) noexcept;
 
-  bool allTrue(const v_i64_3 &v) noexcept;
+  [[nodiscard]] bool allTrue(const v_i64_3 &v) noexcept;
 
-  bool allFalse(const v_i64_3 &v) noexcept;
+  [[nodiscard]] bool allFalse(const v_i64_3 &v) noexcept;
 
   // A bitmask of VectorBits with a set bit for each negative component, of x, y and z
-  v_i64_3::BoolType isNegative(const v_i64_3 &v) noexcept;
+  [[nodiscard]] v_i64_3::BoolType isNegative(const v_i64_3 &v) noexcept;
 
   v_i64_3 abs(const v_i64_3 &v) noexcept;
 

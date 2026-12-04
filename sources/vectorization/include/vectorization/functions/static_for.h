@@ -21,7 +21,7 @@ namespace vectorization {
   template <ASizeT N>
   struct StaticFor<N, N> {
     template <typename Lambda>
-    static constexpr void apply(const Lambda & /* iteratee */) {
+    static constexpr void apply(const Lambda & /* iteratee */) noexcept {
     }
   };
 

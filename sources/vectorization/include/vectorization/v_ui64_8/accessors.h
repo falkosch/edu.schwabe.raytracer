@@ -11,7 +11,7 @@ namespace vectorization {
   v_ui64_8::HalfVectorType upperHalf(const v_ui64_8 &v) noexcept;
 
   template <ASizeT Index>
-  v_ui64_8::ValueType component(const v_ui64_8 &v) noexcept {
+  [[nodiscard]] v_ui64_8::ValueType component(const v_ui64_8 &v) noexcept {
     if constexpr (Index < v_ui64_8::HALF_SIZE) {
       return component<Index>(lowerHalf(v));
     } else {
@@ -19,14 +19,14 @@ namespace vectorization {
     }
   }
 
-  v_ui64_8::ValueType x1(const v_ui64_8 &v) noexcept;
-  v_ui64_8::ValueType x2(const v_ui64_8 &v) noexcept;
-  v_ui64_8::ValueType x3(const v_ui64_8 &v) noexcept;
-  v_ui64_8::ValueType x4(const v_ui64_8 &v) noexcept;
-  v_ui64_8::ValueType x5(const v_ui64_8 &v) noexcept;
-  v_ui64_8::ValueType x6(const v_ui64_8 &v) noexcept;
-  v_ui64_8::ValueType x7(const v_ui64_8 &v) noexcept;
-  v_ui64_8::ValueType x8(const v_ui64_8 &v) noexcept;
+  [[nodiscard]] v_ui64_8::ValueType x1(const v_ui64_8 &v) noexcept;
+  [[nodiscard]] v_ui64_8::ValueType x2(const v_ui64_8 &v) noexcept;
+  [[nodiscard]] v_ui64_8::ValueType x3(const v_ui64_8 &v) noexcept;
+  [[nodiscard]] v_ui64_8::ValueType x4(const v_ui64_8 &v) noexcept;
+  [[nodiscard]] v_ui64_8::ValueType x5(const v_ui64_8 &v) noexcept;
+  [[nodiscard]] v_ui64_8::ValueType x6(const v_ui64_8 &v) noexcept;
+  [[nodiscard]] v_ui64_8::ValueType x7(const v_ui64_8 &v) noexcept;
+  [[nodiscard]] v_ui64_8::ValueType x8(const v_ui64_8 &v) noexcept;
 
   template <ASizeT Index>
   v_ui64_8 replaceComponent(const v_ui64_8 &v, const v_ui64_8::ValueType s) noexcept {

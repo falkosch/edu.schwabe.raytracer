@@ -16,7 +16,7 @@ namespace vectorization {
   v_ui8_32::HalfVectorType upperHalf(const v_ui8_32 &v) noexcept;
 
   template <ASizeT Index>
-  v_ui8_32::ValueType component(const v_ui8_32 &v) noexcept {
+  [[nodiscard]] v_ui8_32::ValueType component(const v_ui8_32 &v) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     return static_cast<v_ui8_32::ValueType>(component8<Index>(v.components));
 #else
@@ -28,38 +28,38 @@ namespace vectorization {
 #endif
   }
 
-  v_ui8_32::ValueType x1(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x2(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x3(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x4(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x5(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x6(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x7(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x8(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x9(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x10(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x11(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x12(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x13(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x14(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x15(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x16(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x17(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x18(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x19(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x20(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x21(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x22(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x23(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x24(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x25(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x26(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x27(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x28(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x29(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x30(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x31(const v_ui8_32 &v) noexcept;
-  v_ui8_32::ValueType x32(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x1(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x2(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x3(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x4(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x5(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x6(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x7(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x8(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x9(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x10(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x11(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x12(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x13(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x14(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x15(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x16(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x17(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x18(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x19(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x20(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x21(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x22(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x23(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x24(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x25(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x26(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x27(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x28(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x29(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x30(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x31(const v_ui8_32 &v) noexcept;
+  [[nodiscard]] v_ui8_32::ValueType x32(const v_ui8_32 &v) noexcept;
 
   template <ASizeT Index>
   v_ui8_32 replaceComponent(const v_ui8_32 &v, const v_ui8_32::ValueType s) noexcept {

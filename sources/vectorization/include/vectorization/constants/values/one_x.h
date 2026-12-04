@@ -2,5 +2,5 @@
 
 namespace vectorization {
   template <typename V>
-  V OneX() noexcept;
+  [[nodiscard]] V OneX() noexcept;
 }

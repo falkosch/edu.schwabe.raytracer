@@ -3,7 +3,7 @@
 #include "vectorization/architecture.h"
 
 namespace vectorization {
-  struct v_i32_8 {
+  struct [[nodiscard]] v_i32_8 {
     static constexpr ASizeT SIZE = VectorSizes::X8;
     static constexpr ASizeT HALF_SIZE = VectorSizes::W;
     using ValueType = Int_32;
@@ -35,10 +35,10 @@ namespace vectorization {
 
     v_i32_8 &operator=(const PackedType &vector) noexcept;
 
-    ValueType &operator[](int index) noexcept;
-    const ValueType &operator[](int index) const noexcept;
-    ValueType &operator[](ASizeT index) noexcept;
-    const ValueType &operator[](ASizeT index) const noexcept;
+    [[nodiscard]] ValueType &operator[](int index) noexcept;
+    [[nodiscard]] const ValueType &operator[](int index) const noexcept;
+    [[nodiscard]] ValueType &operator[](ASizeT index) noexcept;
+    [[nodiscard]] const ValueType &operator[](ASizeT index) const noexcept;
   };
 
   void store(const v_i32_8 &src, v_i32_8 *dst) noexcept;

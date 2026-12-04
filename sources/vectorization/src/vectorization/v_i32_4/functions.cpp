@@ -249,22 +249,22 @@ namespace vectorization
 
     namespace
     {
-        bool testAllZero(const v_i32_4& v) noexcept
+        [[nodiscard]] bool testAllZero(const v_i32_4& v) noexcept
         {
             return !!_mm_testz_si128(v.components, MaskAll<v_i32_4::PackedType>());
         }
 
-        bool testAllZero3(const v_i32_4& v) noexcept
+        [[nodiscard]] bool testAllZero3(const v_i32_4& v) noexcept
         {
             return !!_mm_testz_si128(v.components, MaskXYZ<v_i32_4>().components);
         }
 
-        bool testAllOnes(const v_i32_4& v) noexcept
+        [[nodiscard]] bool testAllOnes(const v_i32_4& v) noexcept
         {
             return !!_mm_testc_si128(v.components, MaskAll<v_i32_4::PackedType>());
         }
 
-        bool testAllOnes3(const v_i32_4& v) noexcept
+        [[nodiscard]] bool testAllOnes3(const v_i32_4& v) noexcept
         {
             return !!_mm_testc_si128(v.components, MaskXYZ<v_i32_4>().components);
         }

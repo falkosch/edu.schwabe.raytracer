@@ -8,7 +8,7 @@ namespace vectorization {
   // Two float32 components in one SSE register. The upper two lanes of the register are unspecified: constructors and
   // operations may leave anything there (also NaN or infinity), no operation lets them influence a result, and nothing
   // may rely on them.
-  struct v_f32_2 {
+  struct [[nodiscard]] v_f32_2 {
     static constexpr ASizeT SIZE = VectorSizes::Y;
     using ValueType = Float_32;
     using BoolType = v_i32_2::BoolType;
@@ -31,10 +31,10 @@ namespace vectorization {
 
     VectorType &operator=(const PackedType &vector) noexcept;
 
-    ValueType &operator[](int index) noexcept;
-    const ValueType &operator[](int index) const noexcept;
-    ValueType &operator[](ASizeT index) noexcept;
-    const ValueType &operator[](ASizeT index) const noexcept;
+    [[nodiscard]] ValueType &operator[](int index) noexcept;
+    [[nodiscard]] const ValueType &operator[](int index) const noexcept;
+    [[nodiscard]] ValueType &operator[](ASizeT index) noexcept;
+    [[nodiscard]] const ValueType &operator[](ASizeT index) const noexcept;
   };
 
   void store(const v_f32_2 &src, v_f32_2 *dst) noexcept;

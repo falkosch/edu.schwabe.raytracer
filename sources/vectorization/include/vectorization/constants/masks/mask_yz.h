@@ -4,14 +4,14 @@
 
 namespace vectorization {
   template <typename V>
-  V MaskYZ() noexcept;
+  [[nodiscard]] V MaskYZ() noexcept;
 
   template <>
-  PackedFloat4_128 MaskYZ<PackedFloat4_128>() noexcept;
+  [[nodiscard]] PackedFloat4_128 MaskYZ<PackedFloat4_128>() noexcept;
 
   template <>
-  PackedFloat8_256 MaskYZ<PackedFloat8_256>() noexcept;
+  [[nodiscard]] PackedFloat8_256 MaskYZ<PackedFloat8_256>() noexcept;
 
   template <>
-  PackedFloat4_256 MaskYZ<PackedFloat4_256>() noexcept;
+  [[nodiscard]] PackedFloat4_256 MaskYZ<PackedFloat4_256>() noexcept;
 }

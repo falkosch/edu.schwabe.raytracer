@@ -25,7 +25,7 @@ namespace vectorization
         }
 
         // One bit per lane, set where the lane is a set comparison mask
-        Int_32 laneBits(const v_ui32_8& mask) noexcept
+        [[nodiscard]] Int_32 laneBits(const v_ui32_8& mask) noexcept
         {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
             return _mm256_movemask_ps(_mm256_castsi256_ps(mask.components));

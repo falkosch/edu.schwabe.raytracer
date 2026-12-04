@@ -10,24 +10,24 @@ namespace vectorization
 
     v_ui32_8 min(const v_ui32_8& a, const v_ui32_8& b) noexcept;
     v_ui32_8 minv(const v_ui32_8& v) noexcept;
-    v_ui32_8::ValueType min(const v_ui32_8& v) noexcept;
+    [[nodiscard]] v_ui32_8::ValueType min(const v_ui32_8& v) noexcept;
 
     v_ui32_8 max(const v_ui32_8& a, const v_ui32_8& b) noexcept;
     v_ui32_8 maxv(const v_ui32_8& v) noexcept;
-    v_ui32_8::ValueType max(const v_ui32_8& v) noexcept;
+    [[nodiscard]] v_ui32_8::ValueType max(const v_ui32_8& v) noexcept;
 
     v_ui32_8 horizontalSumv(const v_ui32_8& v) noexcept;
-    v_ui32_8::ValueType horizontalSum(const v_ui32_8& v) noexcept;
+    [[nodiscard]] v_ui32_8::ValueType horizontalSum(const v_ui32_8& v) noexcept;
 
     v_ui32_8 dotv(const v_ui32_8& a, const v_ui32_8& b) noexcept;
-    v_ui32_8::ValueType dot(const v_ui32_8& a, const v_ui32_8& b) noexcept;
+    [[nodiscard]] v_ui32_8::ValueType dot(const v_ui32_8& a, const v_ui32_8& b) noexcept;
 
     // Integer lengths and distances are Manhattan lengths: the sum of the absolute component values.
     v_ui32_8 lengthv(const v_ui32_8& v) noexcept;
-    v_ui32_8::ValueType length(const v_ui32_8& v) noexcept;
+    [[nodiscard]] v_ui32_8::ValueType length(const v_ui32_8& v) noexcept;
 
     v_ui32_8 distancev(const v_ui32_8& a, const v_ui32_8& b) noexcept;
-    v_ui32_8::ValueType distance(const v_ui32_8& a, const v_ui32_8& b) noexcept;
+    [[nodiscard]] v_ui32_8::ValueType distance(const v_ui32_8& a, const v_ui32_8& b) noexcept;
 
     // The multiply-add family wraps around on overflow like the integer operators.
     // a * b + c
@@ -52,13 +52,13 @@ namespace vectorization
     v_ui32_8 clamp(const v_ui32_8& v, const v_ui32_8& lower, const v_ui32_8& upper) noexcept;
 
     // Index of the smallest/largest component; of several equal ones, the highest index.
-    ASizeT argmin(const v_ui32_8& v) noexcept;
-    ASizeT argmax(const v_ui32_8& v) noexcept;
+    [[nodiscard]] ASizeT argmin(const v_ui32_8& v) noexcept;
+    [[nodiscard]] ASizeT argmax(const v_ui32_8& v) noexcept;
 
     // The tests are bitwise: allTrue needs all bits of the tested components set, anyTrue any bit, allFalse none and
     // anyFalse not all. Comparison masks set all or none of a component's bits.
-    bool anyTrue(const v_ui32_8& v) noexcept;
-    bool anyFalse(const v_ui32_8& v) noexcept;
-    bool allTrue(const v_ui32_8& v) noexcept;
-    bool allFalse(const v_ui32_8& v) noexcept;
+    [[nodiscard]] bool anyTrue(const v_ui32_8& v) noexcept;
+    [[nodiscard]] bool anyFalse(const v_ui32_8& v) noexcept;
+    [[nodiscard]] bool allTrue(const v_ui32_8& v) noexcept;
+    [[nodiscard]] bool allFalse(const v_ui32_8& v) noexcept;
 }

@@ -11,7 +11,7 @@ namespace vectorization {
   // this->soaY = y1, y2, y3, y4
   // this->soaZ = z1, z2, z3, z4
   // Named like v_f64_4x4: the components of a vector times the vectors (lanes).
-  struct v_f64_3x4 {
+  struct [[nodiscard]] v_f64_3x4 {
     using SOAVectorType = v_f64_4;
     using AOSVectorType = v_f64_3;
     using PackedType = SOAVectorType::PackedType;

@@ -8,7 +8,7 @@
 namespace vectorization {
   template <bool SelectX1, bool SelectX2, bool SelectX3, bool SelectX4,
             bool SelectX5, bool SelectX6, bool SelectX7, bool SelectX8>
-  PackedInts_256 blend(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
+  [[nodiscard]] PackedInts_256 blend(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
     constexpr auto blendMask = (SelectX1 & 1) | ((SelectX2 & 1) << 1) | ((SelectX3 & 1) << 2) | ((SelectX4 & 1) << 3)
                                | ((SelectX5 & 1) << 4) | ((SelectX6 & 1) << 5) | ((SelectX7 & 1) << 6)
                                | ((SelectX8 & 1) << 7);
@@ -22,17 +22,17 @@ namespace vectorization {
   }
 
   template <>
-  PackedInts_256 blend<false, false, false, false, false, false, false, false>(
+  [[nodiscard]] PackedInts_256 blend<false, false, false, false, false, false, false, false>(
       const PackedInts_256 &a, const PackedInts_256 &b
   ) noexcept;
 
   template <>
-  PackedInts_256
+  [[nodiscard]] PackedInts_256
   blend<true, true, true, true, true, true, true, true>(const PackedInts_256 &a, const PackedInts_256 &b) noexcept;
 
   // Blends 16-bit lanes: lane i comes from b where selector i is true, from a otherwise
   template <bool... Selects>
-  PackedInts_256 blend16(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
+  [[nodiscard]] PackedInts_256 blend16(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
     static_assert(sizeof...(Selects) == VectorSizes::X16, "One selector per lane");
     [[maybe_unused]] constexpr auto blendMask = blendMaskBits<Selects...>();
     if constexpr (!(Selects || ...)) {
@@ -51,7 +51,7 @@ namespace vectorization {
 
   // Blends 8-bit lanes: lane i comes from b where selector i is true, from a otherwise
   template <bool... Selects>
-  PackedInts_256 blend8(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
+  [[nodiscard]] PackedInts_256 blend8(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
     static_assert(sizeof...(Selects) == VectorSizes::X32, "One selector per lane");
     if constexpr (!(Selects || ...)) {
       return a;

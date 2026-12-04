@@ -58,7 +58,7 @@ namespace vectorization {
   }
 
   namespace {
-    UInt_64 x_64(const PackedInts_128 &values) noexcept {
+    [[nodiscard]] UInt_64 x_64(const PackedInts_128 &values) noexcept {
 #ifdef ARCH_X64
       return static_cast<UInt_64>(_mm_cvtsi128_si64(values));
 #else

@@ -525,12 +525,12 @@ namespace vectorization {
 
   namespace {
     // The lower bytes of the 16-bit lanes of even, the upper ones of odd
-    PackedInts_128 joinBytes(const PackedInts_128 &even, const PackedInts_128 &odd) noexcept {
+    [[nodiscard]] PackedInts_128 joinBytes(const PackedInts_128 &even, const PackedInts_128 &odd) noexcept {
       return _mm_blendv_epi8(odd, even, _mm_set1_epi16(0x00FF));
     }
 
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
-    PackedInts_256 joinBytes(const PackedInts_256 &even, const PackedInts_256 &odd) noexcept {
+    [[nodiscard]] PackedInts_256 joinBytes(const PackedInts_256 &even, const PackedInts_256 &odd) noexcept {
       return blendMasked(odd, even, _mm256_set1_epi16(0x00FF));
     }
 #endif

@@ -3,7 +3,7 @@
 #include "vectorization/architecture.h"
 
 namespace vectorization {
-  struct v_i64_2 {
+  struct [[nodiscard]] v_i64_2 {
     static constexpr ASizeT SIZE = VectorSizes::Y;
     using ValueType = Int_64;
     using BoolType = ValueType;
@@ -25,9 +25,9 @@ namespace vectorization {
 
     v_i64_2 &operator=(const PackedType &vector) noexcept;
 
-    ValueType &operator[](int index) noexcept;
-    const ValueType &operator[](int index) const noexcept;
-    ValueType &operator[](ASizeT index) noexcept;
-    const ValueType &operator[](ASizeT index) const noexcept;
+    [[nodiscard]] ValueType &operator[](int index) noexcept;
+    [[nodiscard]] const ValueType &operator[](int index) const noexcept;
+    [[nodiscard]] ValueType &operator[](ASizeT index) noexcept;
+    [[nodiscard]] const ValueType &operator[](ASizeT index) const noexcept;
   };
 }

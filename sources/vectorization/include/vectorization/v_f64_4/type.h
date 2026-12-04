@@ -5,7 +5,7 @@
 #include "vectorization/architecture.h"
 
 namespace vectorization {
-  struct v_f64_4 {
+  struct [[nodiscard]] v_f64_4 {
     static constexpr ASizeT SIZE = VectorSizes::W;
     static constexpr ASizeT HALF_SIZE = VectorSizes::Y;
     using ValueType = Float_64;
@@ -38,10 +38,10 @@ namespace vectorization {
 
     VectorType &operator=(const PackedType &vector) noexcept;
 
-    ValueType &operator[](int index) noexcept;
-    const ValueType &operator[](int index) const noexcept;
-    ValueType &operator[](ASizeT index) noexcept;
-    const ValueType &operator[](ASizeT index) const noexcept;
+    [[nodiscard]] ValueType &operator[](int index) noexcept;
+    [[nodiscard]] const ValueType &operator[](int index) const noexcept;
+    [[nodiscard]] ValueType &operator[](ASizeT index) noexcept;
+    [[nodiscard]] const ValueType &operator[](ASizeT index) const noexcept;
   };
 
   void store(const v_f64_4 &src, v_f64_4 *dst) noexcept;

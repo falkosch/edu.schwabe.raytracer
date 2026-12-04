@@ -10,7 +10,7 @@ namespace vectorization {
   // this->soaY = y1, y2, y3, y4
   // this->soaZ = z1, z2, z3, z4
   // this->soaW = w1, w2, w3, w4
-  struct v_f32_4x4 {
+  struct [[nodiscard]] v_f32_4x4 {
     using SOAVectorType = v_f32_4;
     using AOSVectorType = v_f32_4;
     using PackedType = SOAVectorType::PackedType;

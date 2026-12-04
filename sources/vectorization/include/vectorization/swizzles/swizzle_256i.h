@@ -7,7 +7,7 @@
 
 namespace vectorization {
   template <ASizeT X, ASizeT Y, ASizeT Z, ASizeT W>
-  PackedInts_256 swizzle(const PackedInts_256 &values) noexcept {
+  [[nodiscard]] PackedInts_256 swizzle(const PackedInts_256 &values) noexcept {
     static_assert(X < VectorSizes::W, "Index X is out of range");
     static_assert(Y < VectorSizes::W, "Index Y is out of range");
     static_assert(Z < VectorSizes::W, "Index Z is out of range");
@@ -22,47 +22,47 @@ namespace vectorization {
   }
 
   template <>
-  PackedInts_256
+  [[nodiscard]] PackedInts_256
   swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::Z, VectorIndices::W>(const PackedInts_256 &values
   ) noexcept;
 
   template <>
-  PackedInts_256
+  [[nodiscard]] PackedInts_256
   swizzle<VectorIndices::X, VectorIndices::X, VectorIndices::Y, VectorIndices::Y>(const PackedInts_256 &values
   ) noexcept;
 
   template <>
-  PackedInts_256
+  [[nodiscard]] PackedInts_256
   swizzle<VectorIndices::Y, VectorIndices::Y, VectorIndices::W, VectorIndices::W>(const PackedInts_256 &values
   ) noexcept;
 
   template <>
-  PackedInts_256
+  [[nodiscard]] PackedInts_256
   swizzle<VectorIndices::Z, VectorIndices::Z, VectorIndices::W, VectorIndices::W>(const PackedInts_256 &values
   ) noexcept;
 
   template <>
-  PackedInts_256
+  [[nodiscard]] PackedInts_256
   swizzle<VectorIndices::X, VectorIndices::Y, VectorIndices::X, VectorIndices::Y>(const PackedInts_256 &values
   ) noexcept;
 
   template <>
-  PackedInts_256
+  [[nodiscard]] PackedInts_256
   swizzle<VectorIndices::Z, VectorIndices::W, VectorIndices::Z, VectorIndices::W>(const PackedInts_256 &values
   ) noexcept;
 
-  PackedInts_256 xxxx(const PackedInts_256 &values) noexcept;
-  PackedInts_256 yyyy(const PackedInts_256 &values) noexcept;
-  PackedInts_256 zzzz(const PackedInts_256 &values) noexcept;
-  PackedInts_256 wwww(const PackedInts_256 &values) noexcept;
-  PackedInts_256 xxyy(const PackedInts_256 &values) noexcept;
-  PackedInts_256 xyxy(const PackedInts_256 &values) noexcept;
-  PackedInts_256 yyww(const PackedInts_256 &values) noexcept;
-  PackedInts_256 zzww(const PackedInts_256 &values) noexcept;
-  PackedInts_256 zwzw(const PackedInts_256 &values) noexcept;
+  [[nodiscard]] PackedInts_256 xxxx(const PackedInts_256 &values) noexcept;
+  [[nodiscard]] PackedInts_256 yyyy(const PackedInts_256 &values) noexcept;
+  [[nodiscard]] PackedInts_256 zzzz(const PackedInts_256 &values) noexcept;
+  [[nodiscard]] PackedInts_256 wwww(const PackedInts_256 &values) noexcept;
+  [[nodiscard]] PackedInts_256 xxyy(const PackedInts_256 &values) noexcept;
+  [[nodiscard]] PackedInts_256 xyxy(const PackedInts_256 &values) noexcept;
+  [[nodiscard]] PackedInts_256 yyww(const PackedInts_256 &values) noexcept;
+  [[nodiscard]] PackedInts_256 zzww(const PackedInts_256 &values) noexcept;
+  [[nodiscard]] PackedInts_256 zwzw(const PackedInts_256 &values) noexcept;
 
   template <ASizeT X1, ASizeT X2, ASizeT X3, ASizeT X4, ASizeT X5, ASizeT X6, ASizeT X7, ASizeT X8>
-  PackedInts_256 swizzle(const PackedInts_256 &values) noexcept {
+  [[nodiscard]] PackedInts_256 swizzle(const PackedInts_256 &values) noexcept {
     static_assert(X1 < VectorSizes::X8, "Index X1 is out of range");
     static_assert(X2 < VectorSizes::X8, "Index X2 is out of range");
     static_assert(X3 < VectorSizes::X8, "Index X3 is out of range");
@@ -89,28 +89,28 @@ namespace vectorization {
   }
 
   template <>
-  PackedInts_256 swizzle<
+  [[nodiscard]] PackedInts_256 swizzle<
       VectorIndices::X1, VectorIndices::X2, VectorIndices::X3, VectorIndices::X4, VectorIndices::X5, VectorIndices::X6,
       VectorIndices::X7, VectorIndices::X8>(const PackedInts_256 &values) noexcept;
 
   template <>
-  PackedInts_256 swizzle<
+  [[nodiscard]] PackedInts_256 swizzle<
       VectorIndices::X5, VectorIndices::X6, VectorIndices::X7, VectorIndices::X8, VectorIndices::X1, VectorIndices::X2,
       VectorIndices::X3, VectorIndices::X4>(const PackedInts_256 &values) noexcept;
 
   template <>
-  PackedInts_256 swizzle<
+  [[nodiscard]] PackedInts_256 swizzle<
       VectorIndices::X1, VectorIndices::X2, VectorIndices::X3, VectorIndices::X4, VectorIndices::X1, VectorIndices::X2,
       VectorIndices::X3, VectorIndices::X4>(const PackedInts_256 &values) noexcept;
 
   template <>
-  PackedInts_256 swizzle<
+  [[nodiscard]] PackedInts_256 swizzle<
       VectorIndices::X5, VectorIndices::X6, VectorIndices::X7, VectorIndices::X8, VectorIndices::X5, VectorIndices::X6,
       VectorIndices::X7, VectorIndices::X8>(const PackedInts_256 &values) noexcept;
 
   // Swizzles the 16-bit lanes of both 128-bit halves by the same indices (0 to 7, within the half)
   template <ASizeT... Indices>
-  PackedInts_256 swizzle16(const PackedInts_256 &values) noexcept {
+  [[nodiscard]] PackedInts_256 swizzle16(const PackedInts_256 &values) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     static_assert(sizeof...(Indices) == VectorSizes::X8, "One index per lane of a half");
     static_assert(((Indices < VectorSizes::X8) && ...), "Index is out of range");
@@ -126,7 +126,7 @@ namespace vectorization {
 
   // Swizzles the 8-bit lanes of both 128-bit halves by the same indices (0 to 15, within the half)
   template <ASizeT... Indices>
-  PackedInts_256 swizzle8(const PackedInts_256 &values) noexcept {
+  [[nodiscard]] PackedInts_256 swizzle8(const PackedInts_256 &values) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     static_assert(sizeof...(Indices) == VectorSizes::X16, "One index per lane of a half");
     static_assert(((Indices < VectorSizes::X16) && ...), "Index is out of range");
@@ -141,7 +141,7 @@ namespace vectorization {
 
   // The 16-bit lane Index (0 to 15) in all lanes of both halves
   template <ASizeT Index>
-  PackedInts_256 broadcast16(const PackedInts_256 &values) noexcept {
+  [[nodiscard]] PackedInts_256 broadcast16(const PackedInts_256 &values) noexcept {
     static_assert(Index < VectorSizes::X16, "Index is out of range");
     const auto half = _mm256_extractf128_si256(values, Index / VectorSizes::X8);
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
@@ -154,7 +154,7 @@ namespace vectorization {
 
   // The 8-bit lane Index (0 to 31) in all lanes of both halves
   template <ASizeT Index>
-  PackedInts_256 broadcast8(const PackedInts_256 &values) noexcept {
+  [[nodiscard]] PackedInts_256 broadcast8(const PackedInts_256 &values) noexcept {
     static_assert(Index < VectorSizes::X32, "Index is out of range");
     const auto half = _mm256_extractf128_si256(values, Index / VectorSizes::X16);
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2

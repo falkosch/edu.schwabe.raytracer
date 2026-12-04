@@ -27,17 +27,17 @@ namespace vectorization
 
     void free(void*& data, const std::nothrow_t& nothrow) noexcept;
 
-    void* alloc(std::size_t size) noexcept;
+    [[nodiscard]] void* alloc(std::size_t size) noexcept;
 
-    void* alloc(std::size_t size, const std::nothrow_t& nothrow) noexcept;
+    [[nodiscard]] void* alloc(std::size_t size, const std::nothrow_t& nothrow) noexcept;
 
-    void* alloc(std::size_t size, std::align_val_t alignment) noexcept;
+    [[nodiscard]] void* alloc(std::size_t size, std::align_val_t alignment) noexcept;
 
-    void* alloc(std::size_t size, std::align_val_t alignment, const std::nothrow_t& nothrow) noexcept;
+    [[nodiscard]] void* alloc(std::size_t size, std::align_val_t alignment, const std::nothrow_t& nothrow) noexcept;
 
-    void* alloc(std::size_t size, std::size_t alignment) noexcept;
+    [[nodiscard]] void* alloc(std::size_t size, std::size_t alignment) noexcept;
 
-    void* alloc(std::size_t size, std::size_t alignment, const std::nothrow_t& nothrow) noexcept;
+    [[nodiscard]] void* alloc(std::size_t size, std::size_t alignment, const std::nothrow_t& nothrow) noexcept;
 
     template <class T>
     struct AlignedAllocator
@@ -56,18 +56,18 @@ namespace vectorization
         }
 
         template <class U>
-        bool operator==(const AlignedAllocator<U>& /*unused*/) const
+        [[nodiscard]] bool operator==(const AlignedAllocator<U>& /*unused*/) const noexcept
         {
             return true;
         }
 
         template <class U>
-        bool operator!=(const AlignedAllocator<U>& /*unused*/) const
+        [[nodiscard]] bool operator!=(const AlignedAllocator<U>& /*unused*/) const noexcept
         {
             return false;
         }
 
-        static pointer allocate(const size_type arrayLength)
+        [[nodiscard]] static pointer allocate(const size_type arrayLength)
         {
             if (arrayLength == 0)
             {
@@ -88,7 +88,7 @@ namespace vectorization
             return static_cast<pointer>(allocated);
         }
 
-        static void deallocate(pointer allocated, const size_type /*unused*/)
+        static void deallocate(pointer allocated, const size_type /*unused*/) noexcept
         {
             if (allocated != nullptr)
             {
@@ -98,12 +98,12 @@ namespace vectorization
         }
 
         // templated alloc
-        static pointer allocElements(const size_type arrayLength, const size_type alignment)
+        [[nodiscard]] static pointer allocElements(const size_type arrayLength, const size_type alignment) noexcept
         {
             return static_cast<pointer const>(vectorization::alloc(sizeof(T) * arrayLength, alignment));
         }
 
-        static pointer allocElements(const size_type arrayLength)
+        [[nodiscard]] static pointer allocElements(const size_type arrayLength) noexcept
         {
             return allocElements(arrayLength, __alignof(T));
         }
