@@ -45,7 +45,7 @@ both changes.
 
 The block code takes its lane type from one alias, `FacetLanes = Float8` in `Mesh.h`. A block is then 8 entries,
 12 `Float8` (384 B, 6 cache lines). Under `VECTORIZATION_HIGH_PRECISION` this needs a double `Float8` (`v_f64_8`, see
-`implement-planned-vector-types.md`), like the spectral code that already uses `Float8`.
+`DONE/implement-planned-vector-types.md`), like the spectral code that already uses `Float8`.
 
 - Results unchanged at 8 lanes: same hits and checksums, `MeshTest::leafBlocksMatchNodeLoop` passes, and the Cornell
   box image is byte-identical. The 8-wide multiply-adds use the same fused instructions as the 4-wide ones.
