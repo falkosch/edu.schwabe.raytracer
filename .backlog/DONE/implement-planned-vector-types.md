@@ -225,7 +225,7 @@ Deferred on 2026-11-21: high precision isn't built today.
 - **Conversions:** `v_f32_4` and `v_f32_8` to double precision and back, 32-bit integers to double precision.
 - **Aliases:** `Float8_64`, `Int8_64`, and `Float8` = `Float8_64` with `VECTORIZATION_HIGH_PRECISION`. High precision
   still doesn't compile: `m_f64_4x4`, `m_i64_4x4`, `m_ui64_4x4` and the double SoA types are missing (see
-  `vectorization-three-component-and-soa-types.md`). With stand-in declarations of the matrices, the headers do.
+  `DONE/vectorization-three-component-and-soa-types.md`). With stand-in declarations of the matrices, the headers do.
 - **Tests:** compared with scalar references lane by lane, like the 8/16-bit types.
 
 ### Gaps found while implementing the 8/16-bit types
@@ -262,7 +262,7 @@ Deferred on 2026-11-21: high precision isn't built today.
 
 Decided: no wrapper per vector type. The SoA types come as callers need them, each its own type: `v_f32_3x8` is the one
 that the raytracer needed so far. Further shapes and double precision are in
-`vectorization-three-component-and-soa-types.md`.
+`DONE/vectorization-three-component-and-soa-types.md`.
 
 ## Existing infrastructure (readiness)
 

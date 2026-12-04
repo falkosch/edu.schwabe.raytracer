@@ -1,7 +1,4 @@
-# Three-component vector types and SoA types (done parts)
-
-Carved out of `.backlog/vectorization-three-component-and-soa-types.md`. Other SoA shapes and the SoA types' masks stay
-open there.
+# Three-component vector types and SoA types
 
 ## Scope
 
@@ -158,6 +155,47 @@ a shape of four lanes in both precisions.
   warnings and passes its tests (vectorization 3695, primitives 69, raytracing 895, scenemodel 132, raytracerui 33);
   the vectorization tests pass at the AVX and SSE 4.2 levels too. Nothing renders with the new types, so no renders.
 
+## Scope: the other shapes, `v_f32_4x4`'s older parts and the masks
+
+The last open points of the SoA types (2026-12-04):
+
+- **Other shapes** as callers need them: `v_f32_4x8` (homogeneous points or `Float4`s 8 at a time; `v_f32_3x4` and
+  `v_f64_3x4` are done). Each its own type with the same file set, names and tests.
+- **`v_f32_4x4`'s older parts:** its compound assignment operators return by value, it has bitwise and modulo
+  operators that `v_f32_3x8` leaves out, and no scale per lane (its soa and aos vector types are the same type, so
+  the overloads would be ambiguous in meaning). Align the two once a caller of `v_f32_4x4` shows which way.
+- **Masks:** the SoA types have no comparisons or `select` yet; the samples' code compares the soa vectors it gets
+  from `dot`. Lane-wise `select(mask, a, b)` on the types would shorten `v_f32_3x8`'s `refractEta`, which selects
+  per soa vector (`DONE/simd-scalar-hot-paths.md`, `traceRoughTransmission`).
+
+### Resolution
+
+- **`v_f32_4x8`** (`Float4x8_32`) and **`v_f64_4x8`** (`Float4x8_64`; `Float4x8` names either): eight `v_f32_4` in
+  four `v_f32_8`, eight `v_f64_4` in four `v_f64_8`, with the 3x8 types' API over four components (without `cross` and
+  `refractEta`). Their conversions from and to the aos vectors are a 4x4 type per half, whose constructor and `store`
+  transpose. `v_f64_4x8` is `v_f32_4x8` with the double-precision types, its tests with double literals. No code uses
+  them yet.
+- **`v_f32_4x4` and `v_f64_4x4`** have the 3x8 types' operators and functions now, the 4x8 types' less `transpose`:
+  the compound assignments return the target, the bitwise and modulo operators went (no code used them; their tests
+  with them), and a `v_f32_4` (`v_f64_4`) is a soa vector in the overloads of a scale or factor per lane (`v * scale`,
+  `v / divisor`, `multiplyAdd(a, scale, c)`, `mix(a, b, factor)`, `reflect(incident, normal, NdotI)`) and the aos
+  vector in `dot(a, aosVector)`. `v * matrix` multiplies each lane's row vector with an `m_f32_4x4`. The function
+  tells which a `v_f32_4` is, where the types can't. The three-component types got the per-component `mix` that the
+  4x4 types had: the SoA types share one function set, apart from `transpose` (4x4) and `cross` and `refractEta`
+  (three components).
+- **Masks:** every SoA type has a `VectorBoolType` (its soa vector type's mask), `==` and `!=` over each lane's vectors
+  as a whole (`!=` also where one is NaN), and `select(mask, onTrue, onFalse)` lane by lane (`selects.h`, now part of
+  the SoA types' file set). The three-component types' `refractEta` selects the zero vector with it, and so do
+  `SpotLightPatch::samplePoints` (the mirror images' points) and `TubeEmitter::sample` and `surfacePoints` (a part's
+  samples), which selected per soa vector before. No comparisons per component: they would need SoA mask types, and
+  no code asks for them.
+- `api_type_definitions_test.cpp` checks `Float4x8` in both precisions and `Float4x8_32` and `Float4x8_64`.
+- **Verification:** every preset (release, high-precision, debug, clang-release) builds without errors or new
+  warnings and passes its tests (vectorization 3763, primitives 69, raytracing 895, scenemodel 132, raytracerui 33);
+  the vectorization tests pass at the AVX and SSE 4.2 levels too. The raytracing code selects the same lanes as
+  before, so no renders.
+
 ## Commits
 
 - `cdc4b86` feat: vector types for both precisions, strict floating point, high-precision build
+- `71a1d51` feat: eight-lane four-component SoA types, comparisons and select for all SoA types
