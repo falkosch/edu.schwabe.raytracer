@@ -6,7 +6,7 @@
 namespace primitives {
   using namespace vectorization;
 
-  struct Facet {
+  struct [[nodiscard]] Facet {
     Float4 v0, v1, v2;
 
     Facet() noexcept;

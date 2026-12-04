@@ -5,7 +5,7 @@
 namespace primitives {
   using namespace vectorization;
 
-  struct SplittingPlane {
+  struct [[nodiscard]] SplittingPlane {
     Float4 normalDistance;
 
     SplittingPlane() noexcept;
@@ -16,8 +16,9 @@ namespace primitives {
   AxisAlignedBoundingBox bounding(const SplittingPlane &plane) noexcept;
 
   // Checks for an intersection of a box with this plane.
-  bool overlaps(const AxisAlignedBoundingBox &box, const SplittingPlane &plane) noexcept;
-  bool overlaps(const RayCast &rayCast, const SplittingPlane &plane) noexcept;
+  [[nodiscard]] bool overlaps(const AxisAlignedBoundingBox &box, const SplittingPlane &plane) noexcept;
+  [[nodiscard]] bool overlaps(const RayCast &rayCast, const SplittingPlane &plane) noexcept;
 
-  Float nearestIntersection(const RayCast &rayCast, const SplittingPlane &plane, Size2::ValueType originId) noexcept;
+  [[nodiscard]] Float
+  nearestIntersection(const RayCast &rayCast, const SplittingPlane &plane, Size2::ValueType originId) noexcept;
 }

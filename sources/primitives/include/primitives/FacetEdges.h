@@ -7,7 +7,7 @@
 namespace primitives {
   using namespace vectorization;
 
-  struct FacetEdges {
+  struct [[nodiscard]] FacetEdges {
     // vector from A to B or "v1 - v0"
     Float4 edge1;
     // vector from A to C or "v2 - v0"

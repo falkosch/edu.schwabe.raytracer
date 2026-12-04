@@ -8,7 +8,7 @@ namespace primitives {
   /**
    * Ray origin and direction, with a precomputed reciprocal direction
    */
-  struct Ray {
+  struct [[nodiscard]] Ray {
     Float4 origin, direction, reciprocalDirection;
 
     Ray() noexcept;

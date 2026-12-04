@@ -5,7 +5,7 @@
 namespace primitives {
   using namespace vectorization;
 
-  struct BoundingSphere {
+  struct [[nodiscard]] BoundingSphere {
     // contains the XYZ-coords of the sphere's center and the radius as the w-component
     Float4 centerRadius;
 
@@ -15,7 +15,8 @@ namespace primitives {
 
   AxisAlignedBoundingBox bounding(const BoundingSphere &sphere) noexcept;
 
-  bool overlaps(const RayCast &rayCast, const BoundingSphere &sphere) noexcept;
+  [[nodiscard]] bool overlaps(const RayCast &rayCast, const BoundingSphere &sphere) noexcept;
 
-  Float nearestIntersection(const RayCast &rayCast, const BoundingSphere &sphere, Size2::ValueType originId) noexcept;
+  [[nodiscard]] Float
+  nearestIntersection(const RayCast &rayCast, const BoundingSphere &sphere, Size2::ValueType originId) noexcept;
 }

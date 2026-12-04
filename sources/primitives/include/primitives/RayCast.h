@@ -9,7 +9,7 @@ namespace primitives
     /**
      * Ray with culling orientation, origin ids, and a max distance
      */
-    struct RayCast
+    struct [[nodiscard]] RayCast
     {
         Ray ray;
 
@@ -36,21 +36,21 @@ namespace primitives
     RayCast toObjectSpace(const RayCast& rayCast, const MFloat4x4& inverseModelMatrix) noexcept;
 
     Float4::VectorBoolType backfaceCulledv(const RayCast& rayCast) noexcept;
-    bool backfaceCulled(const RayCast& rayCast) noexcept;
+    [[nodiscard]] bool backfaceCulled(const RayCast& rayCast) noexcept;
 
     Float4::VectorBoolType frontfaceCulledv(const RayCast& rayCast) noexcept;
-    bool frontfaceCulled(const RayCast& rayCast) noexcept;
+    [[nodiscard]] bool frontfaceCulled(const RayCast& rayCast) noexcept;
 
     Float4::VectorBoolType notCulledv(const RayCast& rayCast) noexcept;
-    bool notCulled(const RayCast& rayCast) noexcept;
+    [[nodiscard]] bool notCulled(const RayCast& rayCast) noexcept;
 
-    Int cullingOrientation(const RayCast& rayCast) noexcept;
+    [[nodiscard]] Int cullingOrientation(const RayCast& rayCast) noexcept;
 
     Float4::VectorBoolType cullingOrientationToMask(Int cullingOrientation) noexcept;
 
-    bool selfOcclusion(const RayCast& rayCast, Size2::ValueType toCheckId) noexcept;
+    [[nodiscard]] bool selfOcclusion(const RayCast& rayCast, Size2::ValueType toCheckId) noexcept;
 
-    bool outOfReach(const RayCast& rayCast, Float t) noexcept;
+    [[nodiscard]] bool outOfReach(const RayCast& rayCast, Float t) noexcept;
     Float4::VectorBoolType outOfReach(const RayCast& rayCast, const Float4& t) noexcept;
     Float8::VectorBoolType outOfReach(const RayCast& rayCast, const Float8& t) noexcept;
 
