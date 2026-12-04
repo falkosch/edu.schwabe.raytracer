@@ -9,7 +9,7 @@ namespace logging {
 
   class LogScope {
   public:
-    explicit LogScope(std::string scopeName);
+    explicit LogScope(std::string scopeName) noexcept;
 
     void error(std::function<std::string()> messageFactory) const;
     void warn(std::function<std::string()> messageFactory) const;
@@ -22,6 +22,6 @@ namespace logging {
     void enqueue(LogLevel level, std::function<std::string()> messageFactory) const;
   };
 
-  LogScope scope(const std::string &name);
+  [[nodiscard]] LogScope scope(const std::string &name);
 
 }

@@ -14,7 +14,7 @@ namespace logging {
 
     void push(DisplayLine line);
 
-    std::vector<DisplayLine> snapshot() const;
+    [[nodiscard]] std::vector<DisplayLine> snapshot() const;
 
     void clear();
 

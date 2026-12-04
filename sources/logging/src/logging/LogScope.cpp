@@ -5,7 +5,7 @@
 
 namespace logging {
 
-  LogScope::LogScope(std::string scopeName)
+  LogScope::LogScope(std::string scopeName) noexcept
       : scopeName_(std::move(scopeName)) {
   }
 

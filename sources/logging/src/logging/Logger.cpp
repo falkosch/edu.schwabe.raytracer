@@ -71,7 +71,7 @@ namespace logging
     }
   }
 
-  DisplayBuffer& Logger::displayBuffer()
+  DisplayBuffer& Logger::displayBuffer() noexcept
   {
     return displayBuffer_;
   }

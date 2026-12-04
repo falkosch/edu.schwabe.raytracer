@@ -17,7 +17,7 @@ namespace logging
     class Logger
     {
     public:
-        static Logger& instance();
+        [[nodiscard]] static Logger& instance();
 
         void enqueue(LogEntry entry);
 
@@ -27,7 +27,7 @@ namespace logging
 
         void stop();
 
-        DisplayBuffer& displayBuffer();
+        [[nodiscard]] DisplayBuffer& displayBuffer() noexcept;
 
     private:
         Logger();
@@ -50,6 +50,6 @@ namespace logging
 
         void workerLoop(const std::stop_token& stopToken);
         void processEntry(const LogEntry& entry);
-        std::string formatEntry(const LogEntry& entry) const;
+        [[nodiscard]] std::string formatEntry(const LogEntry& entry) const;
     };
 }
