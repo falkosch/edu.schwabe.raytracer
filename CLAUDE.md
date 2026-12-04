@@ -399,3 +399,16 @@ headers (e.g. `save_png.cpp`) must be excluded via `SKIP_PRECOMPILE_HEADERS` to 
   (`raytracing/common/float_array.h`), a colour space's 3 x 3 coefficients through `colorMatrix({...})`. The same goes
   for the tests, their expected values and tolerances. Fixed-precision code (`Float_32`, `v_f32_4`, ...) and the std,
   Windows, OpenGL and ImGui types keep their own literals.
+- Every function whose result is the reason to call it MUST be `[[nodiscard]]`, on its first declaration: free, static
+  and `const` member functions, operators that return a new value, factories, functions that report a failure, helpers
+  in anonymous namespaces. An override needs it as well. The types that are values in themselves have the attribute on
+  the type (the vectorization library's vectors and matrices, `primitives`' types, `RGBS`, `Spectrum`), and functions
+  that return one by value don't repeat it, except `const` member functions that return it by an alias (`Float4`,
+  `Size2`, `SpectralVector`): clang-tidy's `modernize-use-nodiscard`, which checks the `const` member functions only,
+  doesn't look through aliases. Not for functions called for their effect, whose result is a by-product: assignments,
+  `Raytracer::trigger`, the explorer's rows, `SceneSession::open` and the like (`lastError()` keeps the failure). A
+  dropped result that the compilers report is a bug, or the function shouldn't be marked: no `(void)` without a reason.
+- Functions (constructors too) that only compute from their arguments and members, or read and write members, MUST be
+  `noexcept`: intersections, bounds, samples, noise, colours, getters and setters. Not those that allocate (also by
+  copying a string or a vector), read or write files, start threads, lock, or call a `std::function`. A virtual
+  function is `noexcept` only where every override can be, the tests' included.

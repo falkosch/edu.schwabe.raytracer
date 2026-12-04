@@ -314,6 +314,10 @@ and the AVX level's width): one `transpose` converts all their lanes; those with
 
 - All functions are free functions in the `vectorization` namespace.
 - All are `noexcept`.
+- The vector, matrix and SoA types carry `[[nodiscard]]` themselves (`struct [[nodiscard]] v_f32_4`), so a function that
+  returns one by value doesn't repeat it. Every function that returns a scalar, a packed type, a template parameter or a
+  reference to a component has it on its declaration, each explicit specialization too (MSVC doesn't take it over from
+  the primary template). Not the assignments (`=`, `+=`, ...) and the stream operators.
 - Packed-type parameters are `const`; scalars are by value.
 - 3-component variants use a `3` suffix: `dot3()`, `length3()`, `normalize3()`.
 - Vector-result variants use a `v` suffix: `dotv()` returns a broadcast vector, `dot()` extracts a scalar.
