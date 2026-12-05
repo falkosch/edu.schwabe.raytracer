@@ -261,8 +261,8 @@ from a request until that run is done (`PROGRESS_TIMER_ID`, 30 times a second, n
 `OpenGLWindowsRaytracerUI::onRenderProgress`
 reads `Raytracer::getProgress()` and `showRenderedTiles` uploads the tiles rendered or refined since the last tick
 (tone-mapped as the finished image will be) over the image shown before, stretched and dimmed to 80 %
-(`UNFINISHED_DIM`). The tiles come in a spiral from the center; a preview's are not denoised yet. The finished image
-replaces the texture as before. The Metrics panel shows the running render's pass and its share done.
+(`UNFINISHED_DIM`). The tiles come in a spiral from the center; a preview's tiles are not denoised yet. The finished
+image replaces the texture as before. The Metrics panel shows the running render's pass and its share done.
 
 The same slow kinds of renders are cancellable (`RaytraceParameters::cancellable`): a newer request stops them at
 their next tile. Their finished tiles stay: `mergedImage` holds what the window shows so far, undimmed (the last

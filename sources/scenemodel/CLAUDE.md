@@ -3,9 +3,9 @@
 Static library: the scene as the user sees and edits it (the UX model), its scene files, and the compiler into the
 raytracer's scene (the technical model). Depends on `raytracing` and Boost.JSON (vcpkg). Namespace `scenemodel`.
 
-Keep the two models apart: names, colours as picked, Euler angles, brightness units and notes live here, never in
+Keep the two models apart: names, colors as picked, Euler angles, brightness units and notes live here, never in
 `LightInfo`, `SceneObject` or the shaders. The model is plain data with `operator==`, so the compiler can diff two
-models. Its vectors are `Float3` (positions, scales, angles, colour values) and `Float2` (a pyramid's sides, a spot's
+models. Its vectors are `Float3` (positions, scales, angles, color values) and `Float2` (a pyramid's sides, a spot's
 outline sizes, barn doors and tilt, a texture's scale and translation), whose `==` yields a mask per component: the
 structs that hold one (`CameraModel`, `Color`, `FormModel`, `LightModel`, `PlacementModel`, `MaterialModel`,
 `SpotModel`, `SpotOutlineModel`, `SpotBarnDoorsModel`, `TextureTransformModel`) compare every member by hand in their
@@ -15,17 +15,17 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
 
 ## Model (`include/scenemodel/`)
 
-- `SceneModel` -- name, description, `CameraModel`, `BackgroundModel` (a colour or an environment image, which lights
+- `SceneModel` -- name, description, `CameraModel`, `BackgroundModel` (a color or an environment image, which lights
   the scene as a light too), `AmbientLightModel`, `LightModel`s, `ObjectModel`s
 - `CameraModel` -- position, look-at point (level with the horizon: no roll) and vertical field of view; the defaults
   are the start camera the scenes were composed for. `camera_compilation.h` turns it into the raytracer camera's view
   matrix (`compileCamera`) and a view back into a model (`cameraOfView`, at a look-at distance). The UI applies it,
   the compiler doesn't
-- `Color` -- a colour as picked: its `ColorSpace` (sRGB, linear sRGB, XYZ, xyY, HSV, blackbody, D65, A) and its values
+- `Color` -- a color as picked: its `ColorSpace` (sRGB, linear sRGB, XYZ, xyY, HSV, blackbody, D65, A) and its values
   there. `color_conversion.h` converts between them (the raytracer's sRGB/XYZ matrices; the spectral spaces integrate
-  their spectrum against the CIE 1931 colour matching functions, at luminance 1; `correlatedColorTemperature` finds the
+  their spectrum against the CIE 1931 color matching functions, at luminance 1; `correlatedColorTemperature` finds the
   nearest blackbody in CIE 1960 uv)
-- `LightModel` -- point, sphere, box, directional, spot, disc, tube, form or photometric light; colour (only its
+- `LightModel` -- point, sphere, box, directional, spot, disc, tube, form or photometric light; color (only its
   chromaticity counts) and brightness: a point or sphere light of brightness 1 lights a white surface facing it at the
   distance 1 to white, a directional one everywhere, a box, disc, tube or form light emits a point light's light spread
   over its glowing area, a spot's bare emitter lights a white surface on its axis like a point light (its hull and
@@ -35,17 +35,17 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   `compileLight` builds its `FormLightGeometry`, whose form the glowing object shares. A mesh comes from the resources
   (`SceneCompiler::lightMesh`); one of more than 576 faces only glows, with a warning in the log. A photometric light
   aims and rolls as a spot does and names its profile (`data/ies/<profile>.ies`, which `SceneCompiler` loads); its
-  brightest direction lights as a point light of its brightness, less where the file's lamp dims with the tilt. A spot
-  light has a target (it stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter
+  brightest direction lights as a point light of its brightness, less where the file's lamp dims with the tilt. A
+  spotlight has a target (it stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter
   (`SpotOutlineModel`: a disc's radius or a rectangle's size, `SpotOutlineShape`), the length between them, a lens's
   focus (optional), barn doors (`SpotBarnDoorsModel`, optional: the opening's size and distance), the shutter's tilt
   (degrees about u and v, a lens tilting with it; `compileSpot` turns it less where the shutter would reach behind the
   emitter), the filter (`SpotFilter`: passthrough or a honeycomb with its cut-off angle), a gel (a `Color`, optional: a
   transmission per channel), a gobo (`SpotGoboModel`, optional: an image of `data/gobos`, its `GoboPlane` and rotation,
-  its colours a transmission per channel; `SceneCompiler` loads the image), a reflector (a `Color`, optional: the hull's
+  its colors a transmission per channel; `SceneCompiler` loads the image), a reflector (a `Color`, optional: the hull's
   mirror lining, its reflectance per bounce; `compileSpot` builds the raytracer's `SpotHull`) and whether its housing
   shows. `compileSpot` turns it into the raytracer's `SpotLightGeometry` (the axis towards the target, the side u level
-  with the horizon, rolled), `spotRotation` into the Euler angles that turn a form around the y axis into its frame,
+  with the horizon, rolled), `spotRotation` into the Euler angles that turn a form around the y-axis into its frame,
   `spotAxisBrightness` tells how bright it lights a white surface on its axis 1 from the shutter (with the mirrored
   hull's bounces, the gel and the gobo's luminance where the gobo is given), `spotAngles` where its beam goes to each
   side far away (`SpotAngles`: the field and the part that is even, with the lens, the tilt and the barn doors; without
@@ -68,7 +68,7 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
 `data/scenes/*.json`, described by `data/scenes/scene.schema.json`. The reader allows comments and trailing commas,
 rejects unknown keys and reports the first error with its path (`lights[2].color: ...`). The writer leaves out
 defaults, puts what fits in 120 columns on one line, writes floats at their shortest (they read back the same) and
-8-bit sRGB colours as `#rrggbb`; reading what it wrote gives the same model, and writing that again the same text.
+8-bit sRGB colors as `#rrggbb`; reading what it wrote gives the same model, and writing that again the same text.
 Boost.JSON's reader opts the library into exceptions (`/EHsc`); only its non-throwing overloads are used. vcpkg builds
 Boost.JSON with MSVC: under clang-cl, `scene_json.cpp` undefines `BOOST_JSON_NO_DESTROY` before the headers, so that
 they declare the default memory resource as the library defines it (else clang-cl doesn't link).
@@ -85,12 +85,12 @@ whose top face lies in the shutter's plane, turned with its tilt) or with its ho
 outline (a point emitter's center) to the shutter's (a `CappedCone` between discs, a `TruncatedPyramid` between
 rectangles, `Mesh::buildLoftMesh` between a disc and a rectangle and for a tilted shutter or barn doors: its top tilted,
 the flaps as slabs), black paint (0.04) glowing from its top cap (`TopCapShader`, the emitter's radiance: the raytracer
-makes it depend on the direction); a change of its placement or luminaire replaces its form. Otherwise it updates lights
-(in place: the emitters keep pointing at them), placements, materials (the object's shaders recompiled), texture
+makes it depend on the direction); a change of its placement or luminaire replaces its form. Otherwise, it updates
+lights (in place: the emitters keep pointing at them), placements, materials (the object's shaders recompiled), texture
 transforms, the ambient light and the background, and updates the scene graph for the objects and glowing objects that
 moved (`Scene::updateSceneGraph`). The inner shaders of products live in the compiler per object (replaced after the
 shaders that sample them), the noise generators by kind and seed. `compileLight` and `emitterRadiance` turn a
-`LightModel` into a `LightInfo` (spectral colours keep their `EmitterKind`) and the radiance its emitter shows. A
+`LightModel` into a `LightInfo` (spectral colors keep their `EmitterKind`) and the radiance its emitter shows. A
 rebuild gives each object its pass index (`pass_index.h`: 1 + the model object's index, `LightPassIndexFlag` with the
 light's index for a glowing object), which the render writes per pixel, so the UI picks the model's object or light a
 pixel shows. `objectInfos()` and `lightInfos()` publish what the scene knows of the objects and the lights' glowing
@@ -99,7 +99,7 @@ any thread.
 
 ## Tests
 
-`tests/scenemodel.native-test`: colour conversions, light compilation (units, power kept on resize), form compilation
+`tests/scenemodel.native-test`: color conversions, light compilation (units, power kept on resize), form compilation
 (sizes, parameters), the camera's view matrix (the start camera, round trips), material types, reading, writing and
 round trips (also of every file in `data/scenes`), the compiler's rebuilds and in-place updates (lights, placements,
 materials), its pass indices and the glowing objects' bounds. `scene_schema_test` validates with jsoncons (vcpkg, a
