@@ -78,20 +78,25 @@ namespace primitives
         return r;
     }
 
-    template <ASizeT RowIndex>
-    struct TransformationHelper
+    namespace
     {
-        static void
-        apply(AxisAlignedBoundingBox& out, const AxisAlignedBoundingBox& toTransform, const MFloat4x4& m) noexcept
+        template <ASizeT RowIndex>
+        struct TransformationHelper
         {
-            const auto f = row<RowIndex>(m);
-            const auto a = f * toTransform.minimum, b = f * toTransform.maximum;
-            const auto minDistanceSum = horizontalSum3v(min(a, b));
-            const auto maxDistanceSum = horizontalSum3v(max(a, b));
-            out.minimum = replaceComponent<RowIndex>(out.minimum, component<RowIndex>(out.minimum + minDistanceSum));
-            out.maximum = replaceComponent<RowIndex>(out.maximum, component<RowIndex>(out.maximum + maxDistanceSum));
-        }
-    };
+            static void
+            apply(AxisAlignedBoundingBox& out, const AxisAlignedBoundingBox& toTransform, const MFloat4x4& m) noexcept
+            {
+                const auto f = row<RowIndex>(m);
+                const auto a = f * toTransform.minimum, b = f * toTransform.maximum;
+                const auto minDistanceSum = horizontalSum3v(min(a, b));
+                const auto maxDistanceSum = horizontalSum3v(max(a, b));
+                out.minimum =
+                    replaceComponent<RowIndex>(out.minimum, component<RowIndex>(out.minimum + minDistanceSum));
+                out.maximum =
+                    replaceComponent<RowIndex>(out.maximum, component<RowIndex>(out.maximum + maxDistanceSum));
+            }
+        };
+    }
 
     AxisAlignedBoundingBox transform(const AxisAlignedBoundingBox& box, const MFloat4x4& by) noexcept
     {
@@ -125,45 +130,48 @@ namespace primitives
         return allFalse3(minimumAIsBeforeMaximumB | minimumBIsBeforeMaximumA);
     }
 
-    // The distances per axis where the ray crosses the plane by which it enters the box's slab, and the one by which it
-    // leaves it, told by the direction's sign. Along a slab (a direction of 0) they are infinite, with the sign that
-    // tells whether the ray runs inside of it; in one of its planes, 0 * infinity is a NaN, which max and min replace
-    // by their second operand: the plane belongs to the box, the slab doesn't limit the ray.
-    inline Float4 slabEntries(const Ray& ray, const AxisAlignedBoundingBox& box) noexcept
+    namespace
     {
-        const auto planes = blendMasked(box.minimum, box.maximum, ray.reciprocalDirection);
-        return max((planes - ray.origin) * ray.reciprocalDirection, NegativeInfinity<Float4>());
-    }
+        // The distances per axis where the ray crosses the plane by which it enters the box's slab, and the one by
+        // which it leaves it, told by the direction's sign. Along a slab (a direction of 0) they are infinite, with the
+        // sign that tells whether the ray runs inside of it; in one of its planes, 0 * infinity is a NaN, which max and
+        // min replace by their second operand: the plane belongs to the box, the slab doesn't limit the ray.
+        inline Float4 slabEntries(const Ray& ray, const AxisAlignedBoundingBox& box) noexcept
+        {
+            const auto planes = blendMasked(box.minimum, box.maximum, ray.reciprocalDirection);
+            return max((planes - ray.origin) * ray.reciprocalDirection, NegativeInfinity<Float4>());
+        }
 
-    inline Float4 slabExits(const Ray& ray, const AxisAlignedBoundingBox& box) noexcept
-    {
-        const auto planes = blendMasked(box.maximum, box.minimum, ray.reciprocalDirection);
-        return min((planes - ray.origin) * ray.reciprocalDirection, Infinity<Float4>());
-    }
+        inline Float4 slabExits(const Ray& ray, const AxisAlignedBoundingBox& box) noexcept
+        {
+            const auto planes = blendMasked(box.maximum, box.minimum, ray.reciprocalDirection);
+            return min((planes - ray.origin) * ray.reciprocalDirection, Infinity<Float4>());
+        }
 
-    /**
-     * @see Based on: "A Cross-Platform Framework for Interactive Ray Tracing", Geimer and Müller.
-     * @param ray ray
-     * @param a first box to test
-     * @param b second box to test
-     * @return .x: near distance to "a", .y: far distance to "a", .z: near distance to "b", .w: far distance to "b"
-     */
-    inline Float4 computeBoxIntersectionCoefficients(
-        const Ray& ray, const AxisAlignedBoundingBox& a, const AxisAlignedBoundingBox& b
-    ) noexcept
-    {
-        auto vMinA = slabEntries(ray, a);
-        auto vMaxA = slabExits(ray, a);
-        auto vMinB = slabEntries(ray, b);
-        auto vMaxB = slabExits(ray, b);
+        /**
+         * @see Based on: "A Cross-Platform Framework for Interactive Ray Tracing", Geimer and Müller.
+         * @param ray ray
+         * @param a first box to test
+         * @param b second box to test
+         * @return .x: near distance to "a", .y: far distance to "a", .z: near distance to "b", .w: far distance to "b"
+         */
+        inline Float4 computeBoxIntersectionCoefficients(
+            const Ray& ray, const AxisAlignedBoundingBox& a, const AxisAlignedBoundingBox& b
+        ) noexcept
+        {
+            auto vMinA = slabEntries(ray, a);
+            auto vMaxA = slabExits(ray, a);
+            auto vMinB = slabEntries(ray, b);
+            auto vMaxB = slabExits(ray, b);
 
-        auto hA = xy_xy(vMinA, vMaxA);
-        auto hB = xy_xy(vMinB, vMaxB);
-        auto hX = xz_xz(hA, hB);
-        auto hY = yw_yw(hA, hB);
-        auto hZ = xz_xz(zw_zw(vMinA, vMaxA), zw_zw(vMinB, vMaxB));
+            auto hA = xy_xy(vMinA, vMaxA);
+            auto hB = xy_xy(vMinB, vMaxB);
+            auto hX = xz_xz(hA, hB);
+            auto hY = yw_yw(hA, hB);
+            auto hZ = xz_xz(zw_zw(vMinA, vMaxA), zw_zw(vMinB, vMaxB));
 
-        return blend<false, true, false, true>(max(hZ, max(hX, hY)), min(hZ, min(hX, hY)));
+            return blend<false, true, false, true>(max(hZ, max(hX, hY)), min(hZ, min(hX, hY)));
+        }
     }
 
     Float4::VectorBoolType
@@ -194,28 +202,32 @@ namespace primitives
             & andnot(andnot(negativeNearDistances, outOfReach(rayCast, nearDistances)), positiveFarDistances);
     }
 
-    // The near distance t0 is set to "t.x". The far distance t1 is set "t.y" while "t.z" and "t.w" will be set to zero.
-    inline Float4 computeBoxIntersectionCoefficients(const Ray& ray, const AxisAlignedBoundingBox& box) noexcept
+    namespace
     {
-        // based on: "A Cross-Platform Framework for Interactive Ray Tracing", Geimer and Müller.
-        const auto vMin = slabEntries(ray, box);
-        const auto vMax = slabExits(ray, box);
-        const auto vXYx2 = xy_xy(vMin, vMax);
-        const auto vXZx2 = xz_xz(vMin, vMax);
-        const auto hMinXXYZx2 = min(vXYx2, vXZx2);
-        const auto hMaxXXYZx2 = max(vXYx2, vXZx2);
-        // x = t0, y = t1, z = w = 0
-        return xz_xz(xy_zw(max(hMaxXXYZx2, yyww(hMaxXXYZx2)), min(hMinXXYZx2, yyww(hMinXXYZx2))), Zero<Float4>());
-    }
+        // The near distance t0 is set to "t.x". The far distance t1 is set "t.y" while "t.z" and "t.w" will be set to
+        // zero.
+        inline Float4 computeBoxIntersectionCoefficients(const Ray& ray, const AxisAlignedBoundingBox& box) noexcept
+        {
+            // based on: "A Cross-Platform Framework for Interactive Ray Tracing", Geimer and Müller.
+            const auto vMin = slabEntries(ray, box);
+            const auto vMax = slabExits(ray, box);
+            const auto vXYx2 = xy_xy(vMin, vMax);
+            const auto vXZx2 = xz_xz(vMin, vMax);
+            const auto hMinXXYZx2 = min(vXYx2, vXZx2);
+            const auto hMaxXXYZx2 = max(vXYx2, vXZx2);
+            // x = t0, y = t1, z = w = 0
+            return xz_xz(xy_zw(max(hMaxXXYZx2, yyww(hMaxXXYZx2)), min(hMinXXYZx2, yyww(hMinXXYZx2))), Zero<Float4>());
+        }
 
-    /**
-     * Compares box intersection near distance and far distance
-     * @param c .x: near distance, .y: far distance, .z: 0
-     * @return .x: c.x \< c.x = always false, .y: c.y \< c.x, .z: c.x \< c.z, .w: c.y \< c.z
-     */
-    inline Float4::VectorBoolType testBoxIntersectionCoefficients(const Float4& c) noexcept
-    {
-        return xyxy(c) < xxzz(c);
+        /**
+         * Compares box intersection near distance and far distance
+         * @param c .x: near distance, .y: far distance, .z: 0
+         * @return .x: c.x \< c.x = always false, .y: c.y \< c.x, .z: c.x \< c.z, .w: c.y \< c.z
+         */
+        inline Float4::VectorBoolType testBoxIntersectionCoefficients(const Float4& c) noexcept
+        {
+            return xyxy(c) < xxzz(c);
+        }
     }
 
     bool overlaps(const RayCast& rayCast, const AxisAlignedBoundingBox& box) noexcept

@@ -3,8 +3,6 @@
 using namespace vectorization;
 
 namespace primitives {
-  auto SIGN_MASK = blend<false, true, false, true>(NegativeZero<Float4>(), Zero<Float4>());
-
   SplittingPlane::SplittingPlane() noexcept : normalDistance(OneZ<Float4>()) {
   }
 
@@ -20,22 +18,26 @@ namespace primitives {
     return {};
   }
 
-  // x = signed distance to plane
-  // y = ray dot normal
-  // z = -ray dot normal
-  // w = ray dot normal
-  inline Float4 computePlaneIntersectionCoefficients(const Ray &ray, const SplittingPlane &plane) noexcept {
-    const auto orientation = dot3v(ray.direction, plane.normalDistance);
-    const auto signedDistance = dotv(ray.origin, plane.normalDistance) / orientation;
-    return x_yzw(signedDistance, orientation) ^ SIGN_MASK;
-  }
+  namespace {
+    auto SIGN_MASK = blend<false, true, false, true>(NegativeZero<Float4>(), Zero<Float4>());
 
-  // x = (signed distance to plane <= 0)
-  // y = (ray dot normal <= 0)
-  // z = (ray dot normal > 0)
-  // w = (ray dot normal <= 0)
-  inline Float4::VectorBoolType testPlaneIntersectionCoefficients(const Float4 &coefficients) noexcept {
-    return coefficients < Zero<Float4>();
+    // x = signed distance to plane
+    // y = ray dot normal
+    // z = -ray dot normal
+    // w = ray dot normal
+    inline Float4 computePlaneIntersectionCoefficients(const Ray &ray, const SplittingPlane &plane) noexcept {
+      const auto orientation = dot3v(ray.direction, plane.normalDistance);
+      const auto signedDistance = dotv(ray.origin, plane.normalDistance) / orientation;
+      return x_yzw(signedDistance, orientation) ^ SIGN_MASK;
+    }
+
+    // x = (signed distance to plane <= 0)
+    // y = (ray dot normal <= 0)
+    // z = (ray dot normal > 0)
+    // w = (ray dot normal <= 0)
+    inline Float4::VectorBoolType testPlaneIntersectionCoefficients(const Float4 &coefficients) noexcept {
+      return coefficients < Zero<Float4>();
+    }
   }
 
   bool overlaps(const AxisAlignedBoundingBox &box, const SplittingPlane &plane) noexcept {
