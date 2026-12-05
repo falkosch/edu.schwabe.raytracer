@@ -9,8 +9,7 @@ namespace raytracer {
   template <typename IntersectionInfoType>
   class KDTreeTraverser {
   public:
-    virtual ~KDTreeTraverser() {
-    }
+    virtual ~KDTreeTraverser() = default;
 
     [[nodiscard]] virtual Float findNearestIntersection(
         const GeometryNodesTraverser<IntersectionInfoType> &geometryNodesTraverser, const KDTreeRoot &root,

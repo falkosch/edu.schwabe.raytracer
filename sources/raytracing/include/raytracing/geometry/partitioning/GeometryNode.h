@@ -22,7 +22,7 @@ namespace raytracer {
     [[nodiscard]] virtual Float getIndividualIntersectionCosts() const noexcept = 0;
   };
 
-  typedef std::vector<GeometryNode *, AlignedAllocator<GeometryNode *>> PGeometryNodeList;
+  using PGeometryNodeList = std::vector<GeometryNode *, AlignedAllocator<GeometryNode *>>;
 
   // the geometry nodes of one KD-tree leaf (or any other list of them), without owning them
   using GeometryNodeSpan = std::span<GeometryNode *const>;

@@ -97,7 +97,7 @@ namespace raytracer
         // build with heap-allocated nodes first (the final size is unknown), then copy into the flat arrays
         nodes.clear();
         nodes.geometryNodes = std::make_unique<PGeometryNodeList>(rootGeometry);
-        build(parameters, Subtree{&nodes, bounding, Zero<ASizeT>(), KDTreePlane()});
+        build(parameters, Subtree{bounding, &nodes, Zero<ASizeT>(), KDTreePlane()});
         rootOut.assign(nodes, bounding);
 
         const auto cycles1 = __rdtsc();
@@ -143,7 +143,7 @@ namespace raytracer
 
             // the next level are the nodes that were split off
             level.clear();
-            std::copy_if(next.cbegin(), next.cend(), std::back_inserter(level), [](const Subtree& subtree)
+            std::ranges::copy_if(next, std::back_inserter(level), [](const Subtree& subtree)
             {
                 return subtree.node != nullptr;
             });

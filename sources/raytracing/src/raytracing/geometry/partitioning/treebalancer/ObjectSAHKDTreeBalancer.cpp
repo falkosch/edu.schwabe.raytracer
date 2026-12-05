@@ -88,7 +88,7 @@ namespace raytracer
 
         const auto boxes = geometryNodeBoxes(geometry);
         std::vector<Float> costs(size);
-        std::transform(geometry.cbegin(), geometry.cend(), costs.begin(), [](const GeometryNode* const node)
+        std::ranges::transform(geometry, costs.begin(), [](const GeometryNode* const node)
         {
             return node->getIndividualIntersectionCosts();
         });
@@ -124,8 +124,8 @@ namespace raytracer
 
         subtree.node->grow(boundingA, std::move(geometryA), boundingB, std::move(geometryB));
         const auto childDepth = subtree.treeDepth + One<ASizeT>();
-        childA = Subtree{&subtree.node->children->childA, boundingA, childDepth, KDTreePlane()};
-        childB = Subtree{&subtree.node->children->childB, boundingB, childDepth, KDTreePlane()};
+        childA = Subtree{boundingA, &subtree.node->children->childA, childDepth, KDTreePlane()};
+        childB = Subtree{boundingB, &subtree.node->children->childB, childDepth, KDTreePlane()};
         return true;
     }
 }

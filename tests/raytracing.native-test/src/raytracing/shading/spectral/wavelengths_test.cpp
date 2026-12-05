@@ -108,10 +108,10 @@ namespace raytracer::test
             {
                 const auto w = wavelengthsAt(lambda);
                 const Float lanes[] = {x1(w), x2(w), x3(w), x4(w), x5(w), x6(w), x7(w), x8(w)};
-                for (ASizeT i = 0; i < SPECTRAL_SAMPLES; ++i)
+                for (const auto lane : lanes)
                 {
-                    Assert::IsTrue(lanes[i] >= static_cast<Float>(380), L"lane >= 380", LINE_INFO());
-                    Assert::IsTrue(lanes[i] < static_cast<Float>(780), L"lane < 780", LINE_INFO());
+                    Assert::IsTrue(lane >= static_cast<Float>(380), L"lane >= 380", LINE_INFO());
+                    Assert::IsTrue(lane < static_cast<Float>(780), L"lane < 780", LINE_INFO());
                 }
             }
         }

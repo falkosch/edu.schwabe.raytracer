@@ -34,11 +34,11 @@ namespace raytracer
         // a ball around the center
         struct Part
         {
-            PartKind kind{};
             Float4 center{};
             Float4 direction{};
             Float radius{};
             Float halfExtent{};
+            PartKind kind{};
         };
 
         static constexpr ASizeT MaxParts = 4;
@@ -51,6 +51,11 @@ namespace raytracer
             Float share{};
             Float start{};
 
+            // The squared distance to the center line where it is nearest (with the whole circle), and by how much it
+            // grows per versine of the angle from there (a circle) or squared length (a line: 1)
+            Float nearest{};
+            Float growth{};
+
             // The point relative to the part's center: its direction across the axis, how far it lies there (a line:
             // from the line, along the part's direction; an end: the direction to its center and the distance) and
             // above the plane; a line: how far along it
@@ -59,24 +64,20 @@ namespace raytracer
             Float height{};
             Float along{};
 
-            // The squared distance to the center line where it is nearest (with the whole circle), and by how much it
-            // grows per versine of the angle from there (a circle) or squared length (a line: 1)
-            Float nearest{};
-            Float growth{};
+            // Where the part begins and ends from there: sines and cosines of half the angles (x, y), or the lengths;
+            // closed for a whole circle, which has neither
+            Float4 endSines{};
+            Float4 endCosines{};
+
+            // the sample variable along it, by the center line's distance: where it begins and how far it goes
+            Float first{};
+            Float span{};
 
             // Half the angle the tube is seen under in that section (0 from within it), and whether the distance of its
             // surface differs there from the center line's: within NearReach times its radius
             Float halfWidth{};
             bool isNear{};
-
-            // Where the part begins and ends from there: sines and cosines of half the angles (x, y), or the lengths
-            Float4 endSines{};
-            Float4 endCosines{};
             bool closed{};
-
-            // the sample variable along it, by the center line's distance: where it begins and how far it goes
-            Float first{};
-            Float span{};
         };
 
         // What a point sees of the tube, whether it faces it or not
@@ -101,9 +102,9 @@ namespace raytracer
             Float8 areas;
         };
 
-        Float tubeRadius;
         Part parts[MaxParts];
         ASizeT partCount;
+        Float tubeRadius;
 
         // The form's, or none if it isn't one of these
         [[nodiscard]] static std::optional<TubeEmitter> of(const Form& form) noexcept;

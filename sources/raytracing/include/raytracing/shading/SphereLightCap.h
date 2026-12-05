@@ -15,10 +15,11 @@ namespace raytracer
     {
         Float4 origin;
         Float4 center;
-        Float radius;
 
         // a basis with w towards the light's center
         Float4 u, v, w;
+
+        Float radius;
         Float centerDistance;
 
         // the radius of the disk the cap projects to, in units of the light's radius: the sine of the cap's angle

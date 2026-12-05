@@ -152,13 +152,13 @@ namespace raytracer
     }
 
     SpotLightGeometry::SpotLightGeometry() noexcept
-        : axis(-OneY<Float4>()), tangentU(OneX<Float4>()), tangentV(OneZ<Float4>()), emitterShape(SpotShape::Disc),
-          emitterHalfSize(Zero<Float4>()), shutterShape(SpotShape::Disc),
+        : axis(-OneY<Float4>()), tangentU(OneX<Float4>()), tangentV(OneZ<Float4>()), emitterHalfSize(Zero<Float4>()),
           shutterHalfSize(Float4(static_cast<Float>(0.05), static_cast<Float>(0.05), Zero<Float>(), Zero<Float>())),
-          length(static_cast<Float>(0.1)), honeycombSlope(Zero<Float>()),
-          shutterTilt(Float4(One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>())), lensPower(Zero<Float>()),
-          barnDoorHalfSize(Zero<Float4>()), barnDoorDistance(Zero<Float>()), gel(zeroW(One<Float4>())), gobo(nullptr),
-          goboPlane(SpotGoboPlane::Gate), goboTurn(OneX<Float4>()), hullReflectance(Zero<Float4>()), hull()
+          emitterShape(SpotShape::Disc), shutterShape(SpotShape::Disc), gobo(nullptr), goboPlane(SpotGoboPlane::Gate),
+          goboTurn(OneX<Float4>()), shutterTilt(Float4(One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>())),
+          barnDoorHalfSize(Zero<Float4>()), barnDoorDistance(Zero<Float>()), length(static_cast<Float>(0.1)),
+          honeycombSlope(Zero<Float>()), lensPower(Zero<Float>()), gel(zeroW(One<Float4>())),
+          hullReflectance(Zero<Float4>()), hull()
     {
     }
 
@@ -428,7 +428,7 @@ namespace raytracer
         const Float4& fromShutter, const Float4& direction, const Float4& originFromShutter
     ) const noexcept
     {
-        const auto black = OpeningView{Zero<Float>(), noGoboColor(), Zero<ASizeT>()};
+        const auto black = OpeningView{noGoboColor(), Zero<Float>(), Zero<ASizeT>()};
         const auto frame = shutterFrame();
         const auto heading = frame * zeroW(direction);
         const auto onOpening = frame * zeroW(fromShutter);
@@ -446,7 +446,7 @@ namespace raytracer
         const auto viewThrough = [&](const Float4& onEmitter, const ASizeT bounces) -> OpeningView
         {
             const auto passed = goboTransmission(select(gate, onEmitter, onOpening));
-            return {transmission(-direction) * passed.peak, passed.color, bounces};
+            return {passed.color, transmission(-direction) * passed.peak, bounces};
         };
 
         // in the spot's frame: the ray's way into the hull, bent by the lens, down to the emitter's plane length behind

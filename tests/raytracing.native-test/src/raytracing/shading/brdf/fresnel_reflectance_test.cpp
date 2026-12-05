@@ -160,7 +160,9 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(reflectanceInUnitRange) {
-      for (auto negNdotI = Zero<Float>(); negNdotI <= One<Float>(); negNdotI += static_cast<Float>(0.1)) {
+      // 0 to 1 in steps of 0.1
+      for (auto step = Zero<ASizeT>(); step <= 10; ++step) {
+        const auto negNdotI = static_cast<Float>(step) * static_cast<Float>(0.1);
         const Float r = fresnelLessDenseToDense(negNdotI, One<Float>(), OneHalf<Float>());
         Assert::IsTrue(r >= Zero<Float>() && r <= One<Float>(), L"reflectance must be in [0,1]", LINE_INFO());
       }

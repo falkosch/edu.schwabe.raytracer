@@ -15,7 +15,7 @@ namespace raytracer
     class Scene : public SceneShader
     {
     public:
-        typedef std::vector<std::unique_ptr<SceneObject>> SceneList;
+        using SceneList = std::vector<std::unique_ptr<SceneObject>>;
 
         Scene() noexcept;
 

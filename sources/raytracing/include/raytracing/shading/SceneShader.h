@@ -122,21 +122,21 @@ namespace raytracer
         // light, a light that isn't the scene's).
         struct LightPointSampler
         {
-            const LightInfo* light;
-            Float4 vertex;
             spectral::Spectrum radiance;
+            Float4 vertex;
+            std::optional<SphereLightCap> cap;
+            std::optional<BoxLightFaces> faces;
+            std::optional<SpotLightPatch> patch;
+            // a form light that isn't lit by its outline
+            std::optional<SurfaceLightView> view{};
+            // a spot's mirrored hull: its reflectance per bounce; the wavelengths of a coloured gobo
+            spectral::SpectralVector reflectance{};
+            const SpectralContext* spectralContext{};
+            const LightInfo* light;
             // whether the shadow rays sample the light's highlight at the intersection, and that of a mirrored hull's
             // traced bounces
             bool sampled;
             bool traced;
-            std::optional<SphereLightCap> cap;
-            std::optional<BoxLightFaces> faces;
-            std::optional<SpotLightPatch> patch;
-            // a spot's mirrored hull: its reflectance per bounce; the wavelengths of a coloured gobo
-            spectral::SpectralVector reflectance{};
-            const SpectralContext* spectralContext{};
-            // a form light that isn't lit by its outline
-            std::optional<SurfaceLightView> view{};
         };
 
         [[nodiscard]] LightPointSampler lightPointSampler(

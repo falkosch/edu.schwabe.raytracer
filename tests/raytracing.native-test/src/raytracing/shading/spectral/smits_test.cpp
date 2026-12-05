@@ -22,10 +22,10 @@ namespace raytracer::test
             const auto w = wavelengthsAt(static_cast<Float>(380));
             const auto s = rgbToSpectrum(zeroW(One<Float4>()), w);
             const Float vals[] = {x1(s), x2(s), x3(s), x4(s), x5(s), x6(s), x7(s), x8(s)};
-            for (ASizeT i = 0; i < SPECTRAL_SAMPLES; ++i)
+            for (const auto lane : vals)
             {
                 Assert::AreEqual(
-                    One<Float>(), vals[i], static_cast<Float>(0.1), L"white spectrum near 1.0", LINE_INFO()
+                    One<Float>(), lane, static_cast<Float>(0.1), L"white spectrum near 1.0", LINE_INFO()
                 );
             }
         }
@@ -82,10 +82,10 @@ namespace raytracer::test
             const auto w = wavelengthsAt(static_cast<Float>(380));
             const auto s = rgbToSpectrum(Zero<Float4>(), w);
             const Float vals[] = {x1(s), x2(s), x3(s), x4(s), x5(s), x6(s), x7(s), x8(s)};
-            for (ASizeT i = 0; i < SPECTRAL_SAMPLES; ++i)
+            for (const auto lane : vals)
             {
                 Assert::AreEqual(
-                    Zero<Float>(), vals[i], static_cast<Float>(1e-6), L"black spectrum is zero", LINE_INFO()
+                    Zero<Float>(), lane, static_cast<Float>(1e-6), L"black spectrum is zero", LINE_INFO()
                 );
             }
         }
@@ -118,9 +118,9 @@ namespace raytracer::test
                     {
                         const auto s = rgbToSpectrum(Float4{r, g, b, Zero<Float>()}, w);
                         const Float vals[] = {x1(s), x2(s), x3(s), x4(s), x5(s), x6(s), x7(s), x8(s)};
-                        for (ASizeT i = 0; i < SPECTRAL_SAMPLES; ++i)
+                        for (const auto lane : vals)
                         {
-                            Assert::IsTrue(vals[i] >= Zero<Float>(), L"non-negative output", LINE_INFO());
+                            Assert::IsTrue(lane >= Zero<Float>(), L"non-negative output", LINE_INFO());
                         }
                     }
                 }
@@ -188,8 +188,10 @@ namespace raytracer::test
             // every RGB reflectance of a grid, and one beyond white (an HDR texture's), at hero wavelengths across the
             // visible range
             const auto values = floatArray({0.0, 0.25, 0.5, 0.75, 1.0, 1.5});
-            for (auto hero = static_cast<Float>(380); hero < static_cast<Float>(780); hero += static_cast<Float>(12.5))
+            // 380 to 767.5 nm in steps of 12.5
+            for (auto step = Zero<ASizeT>(); step < 32; ++step)
             {
+                const auto hero = static_cast<Float>(380) + static_cast<Float>(12.5) * static_cast<Float>(step);
                 const auto basis = smitsBasisAt(wavelengthsAt(hero));
                 for (const Float r : values)
                 {
@@ -210,8 +212,10 @@ namespace raytracer::test
         {
             // Smits' white upsamples to 1.06 at every wavelength; as a reflectance it is 1 at its brightest
             auto brightest = Zero<Float>();
-            for (auto hero = static_cast<Float>(380); hero < static_cast<Float>(780); hero += static_cast<Float>(12.5))
+            // 380 to 767.5 nm in steps of 12.5
+            for (auto step = Zero<ASizeT>(); step < 32; ++step)
             {
+                const auto hero = static_cast<Float>(380) + static_cast<Float>(12.5) * static_cast<Float>(step);
                 const auto s = rgbToReflectance(zeroW(One<Float4>()), smitsBasisAt(wavelengthsAt(hero)));
                 Assert::IsTrue(allTrue(s >= Float8(static_cast<Float>(0.995))), L"about 1", LINE_INFO());
                 brightest = max(brightest, spectralMax(s));
@@ -230,8 +234,10 @@ namespace raytracer::test
             // illuminant's luminance
             auto xyz = Zero<Float4>();
             auto illuminantXYZ = Zero<Float4>();
-            for (auto hero = static_cast<Float>(380); hero < static_cast<Float>(430); hero += One<Float>())
+            // 380 to 429 nm
+            for (auto step = Zero<ASizeT>(); step < 50; ++step)
             {
+                const auto hero = static_cast<Float>(380 + step);
                 const auto wavelengths = wavelengthsAt(hero);
                 const auto context = makeXYZContext(hero);
                 const auto d65 = illuminantAt(Illuminant::D65, wavelengths);
@@ -293,9 +299,9 @@ namespace raytracer::test
             const auto w = wavelengthsAt(static_cast<Float>(740));
             const auto s = rgbToSpectrum(zeroW(Half<Float4>()), w);
             const Float vals[] = {x1(s), x2(s), x3(s), x4(s), x5(s), x6(s), x7(s), x8(s)};
-            for (ASizeT i = 0; i < SPECTRAL_SAMPLES; ++i)
+            for (const auto lane : vals)
             {
-                Assert::IsTrue(vals[i] >= Zero<Float>(), L"non-negative with wrapped wavelengths", LINE_INFO());
+                Assert::IsTrue(lane >= Zero<Float>(), L"non-negative with wrapped wavelengths", LINE_INFO());
             }
         }
     };

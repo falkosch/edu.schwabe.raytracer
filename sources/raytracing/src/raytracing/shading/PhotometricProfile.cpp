@@ -82,7 +82,7 @@ namespace raytracer
             }
             const auto count = reader.nextCount();
             return count && reader.read(*count, angles) && reader.read(*count, factors)
-                && std::is_sorted(angles.begin(), angles.end());
+                && std::ranges::is_sorted(angles);
         }
 
         // Where 8 values fall among the ascending angles: the index of the interval's start (0 to count - 2) and the
@@ -206,8 +206,8 @@ namespace raytracer
         {
             return std::nullopt;
         }
-        if (!std::is_sorted(profile.verticalAngles.begin(), profile.verticalAngles.end())
-            || !std::is_sorted(profile.horizontalAngles.begin(), profile.horizontalAngles.end()))
+        if (!std::ranges::is_sorted(profile.verticalAngles)
+            || !std::ranges::is_sorted(profile.horizontalAngles))
         {
             return std::nullopt;
         }

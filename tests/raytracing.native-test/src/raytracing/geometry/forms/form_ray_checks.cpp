@@ -37,7 +37,7 @@ namespace raytracer::test {
   }
 
   namespace {
-    typedef std::function<double(double, double, double)> Distance;
+    using Distance = std::function<double(double, double, double)>;
 
     // A ray in double precision, its direction of length 1
     struct ReferenceRay {
@@ -57,7 +57,7 @@ namespace raytracer::test {
         }
       }
 
-      double distanceAt(const Distance &distance, const double t) const {
+      [[nodiscard]] double distanceAt(const Distance &distance, const double t) const {
         return distance(origin[0] + t * direction[0], origin[1] + t * direction[1], origin[2] + t * direction[2]);
       }
     };
@@ -224,7 +224,7 @@ namespace raytracer::test {
         continue;
       }
       const auto fromSurface = crossingsOf(distance, ReferenceRay(Ray{hit.msVertex, onwards}), -0.01);
-      const auto own = std::find_if(fromSurface.begin(), fromSurface.end(), [&](const Crossing &crossing) {
+      const auto own = std::ranges::find_if(fromSurface, [&](const Crossing &crossing) {
         return crossing.entry == (leaving < Zero<Float>()) && std::abs(crossing.t) < 2e-4;
       });
       if (own == fromSurface.end()) {

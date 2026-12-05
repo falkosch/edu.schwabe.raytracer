@@ -23,7 +23,7 @@ namespace raytracer
         KDTreeBounding::split(splitPlane, parentBounding, leftBounding, rightBounding);
 
         auto leftGeometry = PGeometryNodeList();
-        std::copy_if(geometry.cbegin(), geometry.cend(), std::back_inserter(leftGeometry), [=](auto geometryNode)
+        std::ranges::copy_if(geometry, std::back_inserter(leftGeometry), [=](auto geometryNode)
         {
             return SAHKDTreeBalancer::geometryNodeBounding(*geometryNode).minimum[axis] <= splitCoordOnAxis;
         });
@@ -35,7 +35,7 @@ namespace raytracer
         }
 
         auto rightGeometry = PGeometryNodeList();
-        std::copy_if(geometry.cbegin(), geometry.cend(), std::back_inserter(rightGeometry), [=](auto geometryNode)
+        std::ranges::copy_if(geometry, std::back_inserter(rightGeometry), [=](auto geometryNode)
         {
             return SAHKDTreeBalancer::geometryNodeBounding(*geometryNode).maximum[axis] >= splitCoordOnAxis;
         });

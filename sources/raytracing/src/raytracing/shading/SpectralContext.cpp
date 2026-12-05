@@ -8,9 +8,9 @@
 namespace raytracer
 {
     SpectralContext::SpectralContext(const Float heroLambdaIn) noexcept
-        : heroLambda(heroLambdaIn), wavelengths(spectral::wavelengthsAt(heroLambdaIn)),
-          smitsBasis(spectral::smitsBasisAt(wavelengths)), xyz(spectral::makeXYZContext(heroLambdaIn)),
-          ambient(spectral::Spectrum::zero()), lightEmittance(), pointLights()
+        : wavelengths(spectral::wavelengthsAt(heroLambdaIn)), smitsBasis(spectral::smitsBasisAt(wavelengths)),
+          xyz(spectral::makeXYZContext(heroLambdaIn)), ambient(spectral::Spectrum::zero()), heroLambda(heroLambdaIn),
+          lightEmittance(), pointLights()
     {
     }
 

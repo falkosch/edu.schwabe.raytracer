@@ -51,6 +51,13 @@ namespace raytracer
         alignas(YMM_ALIGNMENT) Float v[MaxVertices];
         ASizeT vertexCount;
 
+        // A mirrored hull with flat walls (SpotLightGeometry::mirrorImages): the parts of the opening through which the
+        // point sees the emitter after bounces off the walls, up to MaxImageBounces of them (the emitter and the walls,
+        // mirrored by the walls before, seen from the point on the opening: their projections intersected), as patches
+        // of their own in the same plane and frame; empty otherwise. The light through each takes the reflectance to
+        // its bounces.
+        std::vector<SpotLightPatch> images;
+
         // the polygon's reference point relative to the point, at the anchor in the shutter's plane (along its sides
         // from its center, x and y: the center of the smaller of the emitter's image and the shutter, so that the
         // corners stay precise), the shutter's sides and its normal out of the hull
@@ -68,26 +75,19 @@ namespace raytracer
         // irradiance per radiance: the integral of the cosine to the point's normal over the polygon's solid angle
         Float projectedSolidAngle;
 
-        // the polygon's centroid relative to the point
-        Float4 centroid;
-
-        // The bounces off a mirrored hull's walls that this part's light takes: 0 for the emitter seen straight
-        ASizeT bounces;
-
-        // A mirrored hull with flat walls (SpotLightGeometry::mirrorImages): the parts of the opening through which the
-        // point sees the emitter after bounces off the walls, up to MaxImageBounces of them (the emitter and the walls,
-        // mirrored by the walls before, seen from the point on the opening: their projections intersected), as patches
-        // of their own in the same plane and frame; empty otherwise. The light through each takes the reflectance to
-        // its bounces.
-        std::vector<SpotLightPatch> images;
-
         // the area of the polygon and its images, which the samples spread over
         Float totalArea;
 
-        // a tube light seen from its side: the tube (whose surface the shadow rays end at), its center relative to the
-        // point; none otherwise
-        const ShapeLightGeometry* tube;
+        // the polygon's centroid relative to the point
+        Float4 centroid;
+
+        // a tube light seen from its side: its center relative to the point and the tube (whose surface the shadow rays
+        // end at); none otherwise
         Float4 tubeCenter;
+        const ShapeLightGeometry* tube;
+
+        // The bounces off a mirrored hull's walls that this part's light takes: 0 for the emitter seen straight
+        ASizeT bounces;
 
         // a form light (whose surface the shadow rays end at), its center relative to the point in origin; none
         // otherwise
@@ -119,11 +119,11 @@ namespace raytracer
         [[nodiscard]] Float4 representativePoint(const Float4& reflectedDirection) const noexcept;
 
     private:
-        // the polygon's triangles (0, i + 1, i + 2): where each begins in the total area, and its area (in lanes: as
-        // many as the corners)
+        // the polygon's triangles (0, i + 1, i + 2): how many, where each begins in the total area, and its area (in
+        // lanes: as many as the corners)
+        ASizeT triangleCount;
         alignas(YMM_ALIGNMENT) Float triangleStarts[MaxVertices];
         alignas(YMM_ALIGNMENT) Float triangleAreas[MaxVertices];
-        ASizeT triangleCount;
 
         // The outline of a disc or tube light
         void shapeOutline(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept;

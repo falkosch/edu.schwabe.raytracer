@@ -502,11 +502,13 @@ namespace raytracer
         // sub-samples to judge a pixel by their spread (against the noise of the distribution ray tracing)
         ASizeT adaptiveRounds;
         bool denoising;
-        ASizeT perSubSample;
-        SpectralContexts spectralContexts;
+        // whether the denoiser keeps the moments of the sub-samples (below)
+        bool subSampleMoments;
         // the sub-sample whose hit names the pixel's object in the pass index map: the middle one (the center one for
         // an odd number of sub-samples per row)
         UInt_32 passIndexSubSample;
+        ASizeT perSubSample;
+        SpectralContexts spectralContexts;
         std::unique_ptr<IrradianceCache> irradianceCache;
         AdaptiveRounds adaptive;
         // the denoiser's guides per pixel, summed over the hits of its first round's sub-samples: normal (x, y, z) and
@@ -514,7 +516,6 @@ namespace raytracer
         // compressed luminance for the variance of the pixel's mean (count, sum, sum of squares), every round's
         HDRImage guides;
         HDRImage albedos;
-        bool subSampleMoments;
         HDRImage moments;
 
         Frame(
@@ -537,15 +538,16 @@ namespace raytracer
                       : Zero<ASizeT>()
               ),
               denoising(configuration.denoise && isDistributed(configuration)),
+              subSampleMoments(denoising && subSamplesCount > One<Size2::ValueType>()),
+              passIndexSubSample(static_cast<UInt_32>(subSamplesCount / 2)),
               perSubSample(contextsPerSubSample(subSamplesCount, denoising)),
               spectralContexts(
                   createSpectralContexts(*configuration.sceneShader, subSamplesCount, perSubSample, adaptiveRounds)
               ),
-              passIndexSubSample(static_cast<UInt_32>(subSamplesCount / 2)), irradianceCache(),
+              irradianceCache(),
               adaptive(adaptiveRounds > Zero<ASizeT>() ? configuration.image->getResolution() : Zero<Size2>()),
               guides(denoising ? configuration.image->getResolution() : Zero<Size2>()),
               albedos(denoising ? configuration.image->getResolution() : Zero<Size2>()),
-              subSampleMoments(denoising && subSamplesCount > One<Size2::ValueType>()),
               moments(subSampleMoments ? configuration.image->getResolution() : Zero<Size2>())
         {
         }

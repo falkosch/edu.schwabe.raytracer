@@ -10,7 +10,7 @@ namespace raytracer {
 
   // per light shadowing information
   struct PerLightShadowCache {
-    typedef std::vector<PerLightShadowCache, AlignedAllocator<PerLightShadowCache>> ShadowCacheType;
+    using ShadowCacheType = std::vector<PerLightShadowCache, AlignedAllocator<PerLightShadowCache>>;
 
     // the facet that has shadowed this light source last time.
     const Intersectable<RayCast, FacetIntersection> *lastShadowedByFacet;

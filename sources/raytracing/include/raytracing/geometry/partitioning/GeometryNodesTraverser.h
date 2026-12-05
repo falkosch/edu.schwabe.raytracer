@@ -9,8 +9,7 @@ namespace raytracer {
   template <typename IntersectionInfoType>
   class GeometryNodesTraverser {
   public:
-    virtual ~GeometryNodesTraverser() {
-    }
+    virtual ~GeometryNodesTraverser() = default;
 
     // Finds the nearest intersection of a Ray within a geometry.
     [[nodiscard]] virtual Float findNearestIntersection(

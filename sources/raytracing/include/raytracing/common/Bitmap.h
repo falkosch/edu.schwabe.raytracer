@@ -16,12 +16,12 @@ namespace raytracer
   class Bitmap final
   {
   public:
-    typedef struct _BitmapVectorType
+    struct VectorType
     {
       static constexpr ASizeT SIZE = VectorSizes::Z;
-      typedef UInt_8 ValueType;
-      typedef UInt_8 BoolType;
-    } VectorType;
+      using ValueType = UInt_8;
+      using BoolType = UInt_8;
+    };
 
   private:
     Size2 resolution;
@@ -40,8 +40,8 @@ namespace raytracer
     template <typename ImageVectorType>
     explicit Bitmap(const Image<ImageVectorType>& image) : resolution(image.getResolution()), stride(), data()
     {
-      typedef VectorType::ValueType BitmapValueType;
-      typedef std::numeric_limits<BitmapValueType> BitmapValueLimits;
+      using BitmapValueType = VectorType::ValueType;
+      using BitmapValueLimits = std::numeric_limits<BitmapValueType>;
 
       init();
       const auto BMIN = Int4(convert<Int4::ValueType>(BitmapValueLimits::lowest()));

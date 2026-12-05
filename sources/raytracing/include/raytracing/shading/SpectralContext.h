@@ -24,8 +24,6 @@ namespace raytracer
     {
         using SpectrumList = std::vector<spectral::Spectrum, AlignedAllocator<spectral::Spectrum>>;
 
-        Float heroLambda;
-
         // The 8 hero-sampled wavelengths
         Float8 wavelengths;
 
@@ -37,6 +35,8 @@ namespace raytracer
 
         // Upsampled ambient light; zero for a context without scene lighting
         spectral::Spectrum ambient;
+
+        Float heroLambda;
 
         // Emitted spectrum of each light, in SceneShader::getLights() order; empty for a context without scene lighting
         SpectrumList lightEmittance;

@@ -3,9 +3,7 @@
 
 namespace raytracer
 {
-    IntersectionNormalShader::IntersectionNormalShader() noexcept
-    {
-    }
+    IntersectionNormalShader::IntersectionNormalShader() noexcept = default;
 
     IntersectionNormalShader::~IntersectionNormalShader() = default;
 

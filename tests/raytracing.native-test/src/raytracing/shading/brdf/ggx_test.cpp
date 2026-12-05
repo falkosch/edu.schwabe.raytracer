@@ -32,8 +32,10 @@ namespace raytracer::test
 
         TEST_METHOD(ggxDNonNegative)
         {
-            for (auto NoH = Zero<Float>(); NoH <= One<Float>(); NoH += static_cast<Float>(0.1))
+            // 0 to 1 in steps of 0.1
+            for (auto step = Zero<ASizeT>(); step <= 10; ++step)
             {
+                const auto NoH = static_cast<Float>(step) * static_cast<Float>(0.1);
                 const auto d = ggxD(NoH, Half<Float>());
                 Assert::IsTrue(d >= Zero<Float>(), L"D always non-negative", LINE_INFO());
             }
@@ -41,8 +43,10 @@ namespace raytracer::test
 
         TEST_METHOD(ggxG_smithNonNegative)
         {
-            for (auto a = static_cast<Float>(0.1); a <= One<Float>(); a += static_cast<Float>(0.1))
+            // 0.1 to 1 in steps of 0.1
+            for (auto step = One<ASizeT>(); step <= 10; ++step)
             {
+                const auto a = static_cast<Float>(step) * static_cast<Float>(0.1);
                 const auto g = ggxG_smith(Half<Float>(), Half<Float>(), a);
                 Assert::IsTrue(g >= Zero<Float>(), L"G always non-negative", LINE_INFO());
             }

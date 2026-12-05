@@ -22,9 +22,6 @@ namespace raytracer
         // Lighting contributions at intersection
         LightShading lighting;
 
-        // Direction of transmitted ray
-        Float4 transmissionDirection;
-
         // The Fresnel reflectance of the specular lobe (its weight included), for highlights and reflections alike
         brdf::SpecularFresnel fresnel;
 
@@ -40,6 +37,9 @@ namespace raytracer
 
         // Beer-Lambert absorption weight per wavelength
         spectral::SpectralVector fractionTransmitted;
+
+        // Direction of transmitted ray
+        Float4 transmissionDirection;
 
         // Distance from ray origin to intersection
         Float viewDistance;

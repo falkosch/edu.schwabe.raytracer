@@ -21,14 +21,14 @@ namespace raytracer
     class Resources
     {
     public:
-        typedef ConstShader<ObjectShader, FacetIntersection, Float4> ConstMaterialShader;
+        using ConstMaterialShader = ConstShader<ObjectShader, FacetIntersection, Float4>;
 
-        typedef BoxFacesShader<ObjectShader, FacetIntersection, Float4> BoxFacesMaterialShader;
+        using BoxFacesMaterialShader = BoxFacesShader<ObjectShader, FacetIntersection, Float4>;
 
-        typedef TopCapShader<ObjectShader, FacetIntersection, Float4> TopCapMaterialShader;
+        using TopCapMaterialShader = TopCapShader<ObjectShader, FacetIntersection, Float4>;
 
-        typedef MultiplyByConstShader<ObjectShader, FacetIntersection, Float4, ObjectShader::MaterialShader>
-        MultiplyByConstMaterialShader;
+        using MultiplyByConstMaterialShader =
+            MultiplyByConstShader<ObjectShader, FacetIntersection, Float4, ObjectShader::MaterialShader>;
 
         Resources();
 

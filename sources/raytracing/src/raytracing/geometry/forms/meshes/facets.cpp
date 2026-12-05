@@ -3,6 +3,8 @@
 
 #include "raytracing/geometry/forms/meshes/MeshGeometryNode.h"
 
+#include <algorithm>
+
 
 namespace raytracer
 {
@@ -104,7 +106,7 @@ namespace raytracer
 
         // The vertices' sums in the facets' order, on one thread: sums per thread would add in an order that changes
         // with the number of threads, and the normals (and with them the image) in their last bits
-        std::fill(vertexNormals.begin(), vertexNormals.end(), Zero<Float4>());
+        std::ranges::fill(vertexNormals, Zero<Float4>());
         for (auto index = Zero<ASizeT>(); index < facetsCount; ++index)
         {
             auto& indices = facetIndices[index];

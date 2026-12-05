@@ -91,7 +91,7 @@ namespace raytracer
         if (sceneGraph)
         {
             PGeometryNodeList finite;
-            std::copy_if(moved.begin(), moved.end(), std::back_inserter(finite), [](const SceneObject* const object)
+            std::ranges::copy_if(moved, std::back_inserter(finite), [](const SceneObject* const object)
             {
                 return !object->getForm()->isInfinite();
             });

@@ -42,14 +42,14 @@ namespace raytracer
         meshes["cube"] = Mesh::buildCubeMesh();
 
         // revertedNormalsCheckList.push_back("meshes/cone.off");
-        std::sort(revertedNormalsCheckList.begin(), revertedNormalsCheckList.end());
+        std::ranges::sort(revertedNormalsCheckList);
     }
 
     Resources::~Resources() = default;
 
     bool Resources::hasRevertedNormals(const std::string& identifier) const noexcept
     {
-        return std::binary_search(revertedNormalsCheckList.cbegin(), revertedNormalsCheckList.cend(), identifier);
+        return std::ranges::binary_search(revertedNormalsCheckList, identifier);
     }
 
     Mesh* Resources::getMesh(const std::string& identifier)

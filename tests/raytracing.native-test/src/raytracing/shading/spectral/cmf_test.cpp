@@ -48,8 +48,10 @@ namespace raytracer::test
 
         TEST_METHOD(allValuesNonNegative)
         {
-            for (auto hero = static_cast<Float>(380); hero < static_cast<Float>(780); hero += static_cast<Float>(50))
+            // 380 to 730 nm in steps of 50
+            for (auto step = Zero<ASizeT>(); step < 8; ++step)
             {
+                const auto hero = static_cast<Float>(380 + 50 * step);
                 const auto w = wavelengthsAt(hero);
                 const auto cmf = cmfAt(w);
                 const Float xvals[] = {

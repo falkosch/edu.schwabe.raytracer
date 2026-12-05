@@ -82,7 +82,6 @@ namespace raytracer
         {
             Float3x8 positions;
             Float8 emittanceSums;
-            UInt_32 plain;
 
             Float3x8 axes;
             Float3x8 tangentsU;
@@ -93,6 +92,8 @@ namespace raytracer
             Float8 honeycombSlopes;
             Float8 spotFlags;
             Float8 discFlags;
+
+            UInt_32 plain;
             UInt_32 spots;
 
             Block() noexcept;

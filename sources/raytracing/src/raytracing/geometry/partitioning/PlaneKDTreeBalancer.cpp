@@ -68,8 +68,8 @@ namespace raytracer
             // grow tree by new children
             auto& node = *subtree.node;
             node.grow(leftBounding, std::move(leftGeometry), rightBounding, std::move(rightGeometry));
-            childA = Subtree{&node.children->childA, leftBounding, treeDepthNext, splitter};
-            childB = Subtree{&node.children->childB, rightBounding, treeDepthNext, splitter};
+            childA = Subtree{leftBounding, &node.children->childA, treeDepthNext, splitter};
+            childB = Subtree{rightBounding, &node.children->childB, treeDepthNext, splitter};
             return true;
         }
         return false;

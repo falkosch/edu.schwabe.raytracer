@@ -15,12 +15,12 @@ namespace raytracer
     // its outline seen from there does (SpotLightPatch: the disc, the tube's silhouette).
     struct ShapeLightGeometry
     {
-        ShapeLightKind kind;
         Float4 axis;
         Float4 tangentU;
         Float4 tangentV;
         Float radius;
         Float halfLength;
+        ShapeLightKind kind;
         bool twoSided;
 
         // A disc of radius 0.1 facing down, glowing from its front

@@ -26,7 +26,7 @@ namespace raytracer
     {
         if (values.size() < RadixSortSize)
         {
-            std::stable_sort(values.begin(), values.end(), [](const IndexedValue& a, const IndexedValue& b)
+            std::ranges::stable_sort(values, [](const IndexedValue& a, const IndexedValue& b)
             {
                 return a.key < b.key;
             });

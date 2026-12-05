@@ -785,9 +785,9 @@ namespace raytracer
     }
 
     SpotLightPatch::SpotLightPatch(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept
-        : u(), v(), vertexCount(), origin(), anchor(), tangentU(), tangentV(), normal(), height(), area(),
-          projectedSolidAngle(), centroid(), bounces(), images(), totalArea(), tube(), tubeCenter(), form(),
-          triangleStarts(), triangleAreas(), triangleCount()
+        : u(), v(), vertexCount(), images(), origin(), anchor(), tangentU(), tangentV(), normal(), height(), area(),
+          projectedSolidAngle(), totalArea(), centroid(), tubeCenter(), tube(), bounces(), form(), triangleCount(),
+          triangleStarts(), triangleAreas()
     {
         if (light.isForm())
         {
@@ -877,9 +877,9 @@ namespace raytracer
         const SpotLightPatch& parent, const Float (&partU)[MaxVertices], const Float (&partV)[MaxVertices],
         const ASizeT count, const ASizeT partBounces, const Float4& pointNormal
     ) noexcept
-        : vertexCount(count), origin(parent.origin), anchor(parent.anchor), tangentU(parent.tangentU),
+        : vertexCount(count), images(), origin(parent.origin), anchor(parent.anchor), tangentU(parent.tangentU),
           tangentV(parent.tangentV), normal(parent.normal), height(parent.height), area(), projectedSolidAngle(),
-          centroid(), bounces(partBounces), images(), totalArea(), tube(), tubeCenter(), form(), triangleCount()
+          totalArea(), centroid(), tubeCenter(), tube(), bounces(partBounces), form(), triangleCount()
     {
         // around the parent's anchor, 8 corners at a time (the corners' and triangles' lanes are written before they
         // are read: no need to clear them)
@@ -1068,8 +1068,8 @@ namespace raytracer
             alignas(YMM_ALIGNMENT) Float u[MaxVertices];
             alignas(YMM_ALIGNMENT) Float v[MaxVertices];
             ASizeT count;
-            MFloat4x4 mirror;
             ASizeT lastWall;
+            MFloat4x4 mirror;
         };
         std::vector<Window> windows(1);
         windows.reserve(Walls);

@@ -40,10 +40,26 @@ namespace raytracer
 
         // a disc of the radius x, or a rectangle of the half sizes x along tangentU and y along tangentV (the shutter's
         // along its own sides)
-        SpotShape emitterShape;
         Float4 emitterHalfSize;
-        SpotShape shutterShape;
         Float4 shutterHalfSize;
+        SpotShape emitterShape;
+        SpotShape shutterShape;
+
+        // A gobo: a transmission texture (opaque beyond it; none without) in the gate over the emitter or in the
+        // shutter's plane (goboPlane), spanning the bounding square of the plane's outline, turned by the angle whose
+        // cosine and sine goboTurn holds (x, y)
+        std::shared_ptr<const SpotGobo> gobo;
+        SpotGoboPlane goboPlane;
+        Float4 goboTurn;
+
+        // The shutter's tilt against the emitter: the cosine and the sine of its turn about its side u (x, y), then of
+        // its turn about its side v (z, w); (1, 0, 1, 0) for a shutter parallel to the emitter
+        Float4 shutterTilt;
+
+        // Barn doors: the half sizes of their rectangular opening along the shutter's sides (x, y; zero for none),
+        // barnDoorDistance in front of the shutter's plane
+        Float4 barnDoorHalfSize;
+        Float barnDoorDistance;
 
         // the distance between the emitter's and the shutter's centers along the axis
         Float length;
@@ -54,28 +70,12 @@ namespace raytracer
         // sides (its components along them per its cosine to the shutter's normal).
         Float honeycombSlope;
 
-        // The shutter's tilt against the emitter: the cosine and the sine of its turn about its side u (x, y), then of
-        // its turn about its side v (z, w); (1, 0, 1, 0) for a shutter parallel to the emitter
-        Float4 shutterTilt;
-
         // A thin converging lens that fills the shutter, in its plane: 1 / its focal length, 0 for none
         Float lensPower;
-
-        // Barn doors: the half sizes of their rectangular opening along the shutter's sides (x, y; zero for none),
-        // barnDoorDistance in front of the shutter's plane
-        Float4 barnDoorHalfSize;
-        Float barnDoorDistance;
 
         // A colour gel in the shutter: its transmission per linear sRGB channel ((1, 1, 1) for none, w 0). The light's
         // spectrum takes its reflectance spectrum (SpectralContext), the glowing opening's radiance its colour.
         Float4 gel;
-
-        // A gobo: a transmission texture (opaque beyond it; none without) in the gate over the emitter or in the
-        // shutter's plane (goboPlane), spanning the bounding square of the plane's outline, turned by the angle whose
-        // cosine and sine goboTurn holds (x, y)
-        std::shared_ptr<const SpotGobo> gobo;
-        SpotGoboPlane goboPlane;
-        Float4 goboTurn;
 
         // A mirror lining the hull: its reflectance per bounce (linear sRGB, w 0) and its walls (buildHull); none for the
         // black hull
@@ -208,8 +208,8 @@ namespace raytracer
         // reflectance the caller takes to them
         struct OpeningView
         {
-            Float factor;
             Float4 goboColor;
+            Float factor;
             ASizeT bounces;
         };
 

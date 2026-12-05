@@ -59,9 +59,8 @@ namespace raytracer
     }
 
     SpotHull::SpotHull(const SpotLightGeometry& spot)
-        : emitterShape(spot.emitterShape), emitterHalfSize(spot.emitterHalfSize), length(spot.length),
-          shutterNormal(spot.frameCoordinates(spot.shutterNormal())), cone(), emitterRadius(), slope(), planes(),
-          scale()
+        : shutterNormal(spot.frameCoordinates(spot.shutterNormal())), emitterHalfSize(spot.emitterHalfSize),
+          length(spot.length), emitterShape(spot.emitterShape), cone(), emitterRadius(), slope(), scale(), planes()
     {
         assert(!spot.pointEmitter());
         const auto sides = Float4(One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());

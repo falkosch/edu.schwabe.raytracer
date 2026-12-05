@@ -2033,8 +2033,8 @@ namespace raytracer
     ) const noexcept
     {
         auto sampler = LightPointSampler{
-            nullptr, intersection.vertex, spectral::Spectrum::zero(), false, false, std::nullopt, std::nullopt,
-            std::nullopt
+            spectral::Spectrum::zero(), intersection.vertex, std::nullopt, std::nullopt, std::nullopt, std::nullopt, {},
+            nullptr, nullptr, false, false
         };
         auto lightIndex = Zero<ASizeT>();
         while (lightIndex < lights.size() && lights[lightIndex].get() != &light)

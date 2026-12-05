@@ -14,9 +14,9 @@ namespace raytracer
 
         spectral::Spectrum specular;
 
-        Float4 roughness;
-
         spectral::Spectrum transmittance;
+
+        Float4 roughness;
 
         Float4 refractionEta;
 

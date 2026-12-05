@@ -13,8 +13,8 @@ namespace raytracer
     class HDRImage : public Image<Float4>
     {
     public:
-        typedef Float4 VectorType;
-        typedef const VectorType (*const SelectorFunction)(const VectorType&, const VectorType&);
+        using VectorType = Float4;
+        using SelectorFunction = const VectorType (*const)(const VectorType&, const VectorType&);
 
     private:
         Size2 resolution;

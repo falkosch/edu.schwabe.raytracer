@@ -7,8 +7,7 @@ namespace raytracer {
 
   class NoiseGenerator {
   public:
-    virtual ~NoiseGenerator() {
-    }
+    virtual ~NoiseGenerator() = default;
 
     [[nodiscard]] virtual Float noise(Float v) const noexcept = 0;
     [[nodiscard]] virtual Float noise(const Float4 &v) const noexcept = 0;

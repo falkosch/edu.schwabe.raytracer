@@ -3,6 +3,8 @@
 
 #include "raytracing/shading/SceneShader.h"
 
+#include <algorithm>
+
 namespace raytracer
 {
     RaytracerCache::RaytracerCache(const RaytraceConfiguration& configurationIn)
@@ -15,6 +17,6 @@ namespace raytracer
 
     void RaytracerCache::resetShadowCache() noexcept
     {
-        std::fill(shadowCache.begin(), shadowCache.end(), PerLightShadowCache());
+        std::ranges::fill(shadowCache, PerLightShadowCache());
     }
 }

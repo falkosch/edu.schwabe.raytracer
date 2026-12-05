@@ -42,9 +42,9 @@ namespace raytracer
     HDRImage::HDRImage(const Bitmap& bitmap, const bool srgbColorConversion)
         : resolution(bitmap.getResolution()), resolutionf(), data()
     {
-        typedef Bitmap::VectorType::ValueType BitmapValueType;
-        typedef std::numeric_limits<BitmapValueType> BitmapValueLimits;
-        typedef VectorType::ValueType ImageValueType;
+        using BitmapValueType = Bitmap::VectorType::ValueType;
+        using BitmapValueLimits = std::numeric_limits<BitmapValueType>;
+        using ImageValueType = VectorType::ValueType;
 
         init();
         constexpr BitmapValueType MIN = BitmapValueLimits::lowest();

@@ -17,9 +17,9 @@ namespace raytracer::test
             const auto w = wavelengthsAt(static_cast<Float>(380));
             const auto spd = illuminantAt(Illuminant::D65, w);
             const Float vals[] = {x1(spd), x2(spd), x3(spd), x4(spd), x5(spd), x6(spd), x7(spd), x8(spd)};
-            for (ASizeT i = 0; i < SPECTRAL_SAMPLES; ++i)
+            for (const auto lane : vals)
             {
-                Assert::IsTrue(vals[i] > Zero<Float>(), L"D65 positive across visible", LINE_INFO());
+                Assert::IsTrue(lane > Zero<Float>(), L"D65 positive across visible", LINE_INFO());
             }
         }
 
@@ -53,9 +53,9 @@ namespace raytracer::test
             const auto w = wavelengthsAt(static_cast<Float>(400));
             const auto spd = illuminantAt(Illuminant::A, w);
             const Float vals[] = {x1(spd), x2(spd), x3(spd), x4(spd), x5(spd), x6(spd), x7(spd), x8(spd)};
-            for (ASizeT i = 0; i < SPECTRAL_SAMPLES; ++i)
+            for (const auto lane : vals)
             {
-                Assert::IsTrue(vals[i] > Zero<Float>(), L"illuminant A positive", LINE_INFO());
+                Assert::IsTrue(lane > Zero<Float>(), L"illuminant A positive", LINE_INFO());
             }
         }
 

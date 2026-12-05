@@ -542,7 +542,7 @@ namespace raytracer
       }
       if (horizontalSum(doubleAreas) < Zero<Float>())
       {
-        std::reverse(outline.begin(), outline.end());
+        std::ranges::reverse(outline);
       }
     };
     counterclockwise(bottom);

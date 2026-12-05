@@ -22,14 +22,6 @@ namespace raytracer
         Float4 position;
         RGBS emittance; // used when kind == RGB; ignored otherwise
 
-        // 0 for a point light. Otherwise a spherical area light of this radius around the position: shadow rays to
-        // points spread over its cap visible from the intersection give soft shadows. Show it by an emissive sphere of
-        // the same center and radius, marked by ObjectShader::setLightEmitter with this light: mirrors reflect that
-        // sphere, rough surfaces get the light's highlight from the shadow rays and from the glossy reflection rays
-        // that find the sphere, weighed against each other (multiple importance sampling; without shadow rays, from
-        // the center with the lobe widened by the light's size, and the glossy rays skip the sphere).
-        Float radius;
-
         // Zero for a point or sphere light. Otherwise a box light: half the size of a box around the position along its
         // axes, the columns of orientation. Its emitting faces (emittingFaces) emit the light's spectrum as their
         // radiance (per area and solid angle, not an intensity): the irradiance is the faces' form factor, their
@@ -39,10 +31,6 @@ namespace raytracer
         Float4 halfExtents;
         MFloat4x4 orientation;
 
-        // The faces of a box light that emit, faceBit(axis, positive) for each: the face at +halfExtents[axis] (or
-        // at -halfExtents[axis]) along the axis-th column of orientation.
-        UInt_32 emittingFaces;
-
         // Zero for a point, sphere or box light. Otherwise a directional light, a distant one like the sun: the unit
         // direction towards it, the same from every point (the position is unused). Its emittance is its irradiance on
         // a surface facing it, without falloff. Its angular radius (in radians; 0 for a delta light) gives soft shadows
@@ -50,6 +38,18 @@ namespace raytracer
         // that mirrors could show.
         Float4 direction;
         Float angularRadius;
+
+        // 0 for a point light. Otherwise a spherical area light of this radius around the position: shadow rays to
+        // points spread over its cap visible from the intersection give soft shadows. Show it by an emissive sphere of
+        // the same center and radius, marked by ObjectShader::setLightEmitter with this light: mirrors reflect that
+        // sphere, rough surfaces get the light's highlight from the shadow rays and from the glossy reflection rays
+        // that find the sphere, weighed against each other (multiple importance sampling; without shadow rays, from
+        // the center with the lobe widened by the light's size, and the glossy rays skip the sphere).
+        Float radius;
+
+        // The faces of a box light that emit, faceBit(axis, positive) for each: the face at +halfExtents[axis] (or
+        // at -halfExtents[axis]) along the axis-th column of orientation.
+        UInt_32 emittingFaces;
 
         // Empty for the other lights. Otherwise a spot light (no radius, box or direction): its position is the
         // shutter's center, its emittance the emitter's radiance, or a point emitter's intensity along the axis. Its

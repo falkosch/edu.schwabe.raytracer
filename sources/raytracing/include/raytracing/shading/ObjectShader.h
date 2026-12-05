@@ -15,7 +15,7 @@ namespace raytracer
     class ObjectShader : public ObjectGeometry, public Shader<SceneShader, SceneIntersection, SurfaceShading>
     {
     public:
-        typedef Shader<ObjectShader, FacetIntersection, Float4> MaterialShader;
+        using MaterialShader = Shader<ObjectShader, FacetIntersection, Float4>;
 
         ObjectShader() noexcept;
 

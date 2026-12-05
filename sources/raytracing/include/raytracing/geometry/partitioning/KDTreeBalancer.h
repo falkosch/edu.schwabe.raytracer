@@ -19,8 +19,8 @@ namespace raytracer
         // a node to be built down to its leaves: its geometry lies in the node
         struct Subtree
         {
-            KDTreeNode* node{};
             AxisAlignedBoundingBox bounding;
+            KDTreeNode* node{};
             ASizeT treeDepth{};
             // the split that made the node, unless it is the root or split without a plane
             KDTreePlane parentSplitter;

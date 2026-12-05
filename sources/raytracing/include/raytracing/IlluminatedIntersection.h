@@ -10,9 +10,9 @@ namespace raytracer
 
     struct IlluminatedIntersection
     {
-        Float4 depth;
-
         spectral::Spectrum color;
+
+        Float4 depth;
 
         // The area light whose emitter a ray of Raytrace::weighsEmitters hit (color is zero then), nullptr otherwise
         const LightInfo* emitterLight;

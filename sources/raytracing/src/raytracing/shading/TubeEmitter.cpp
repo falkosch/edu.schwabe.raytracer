@@ -305,7 +305,7 @@ namespace raytracer
         [[nodiscard]] TubeEmitter::Part
         arc(const Float4& center, const Float4& direction, const Float radius, const Float halfAngle) noexcept
         {
-            return {TubeEmitter::PartKind::Arc, center, direction, radius, halfAngle};
+            return {center, direction, radius, halfAngle, TubeEmitter::PartKind::Arc};
         }
     }
 
@@ -332,8 +332,8 @@ namespace raytracer
                     const auto outwards =
                         Float4(side * torus->endSine, Zero<Float>(), -torus->endCosine, Zero<Float>());
                     tube.parts[tube.partCount++] = {
-                        PartKind::End, outwards * Float4(torus->majorRadius()), turned(outwards) * Float4(side),
-                        Zero<Float>(), Zero<Float>()
+                        outwards * Float4(torus->majorRadius()), turned(outwards) * Float4(side), Zero<Float>(),
+                        Zero<Float>(), PartKind::End
                     };
                 }
             }
@@ -352,8 +352,8 @@ namespace raytracer
                 if (link->halfLength() > Zero<Float>())
                 {
                     tube.parts[tube.partCount++] = {
-                        PartKind::Line, Zero<Float4>(), OneZ<Float4>() * Float4(side), link->majorRadius(),
-                        link->halfLength()
+                        Zero<Float4>(), OneZ<Float4>() * Float4(side), link->majorRadius(), link->halfLength(),
+                        PartKind::Line
                     };
                 }
             }

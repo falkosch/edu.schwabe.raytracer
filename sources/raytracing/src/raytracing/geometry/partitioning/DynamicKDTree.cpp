@@ -150,7 +150,7 @@ namespace raytracer
         if (!node.children)
         {
             auto& leafGeometry = *node.geometryNodes;
-            const auto position = std::find(leafGeometry.cbegin(), leafGeometry.cend(), toRemove);
+            const auto position = std::ranges::find(leafGeometry, toRemove);
             if (position == leafGeometry.cend())
             {
                 return false;

@@ -15,7 +15,7 @@ namespace raytracer::test {
     public:
       ReferenceSimplexNoiseGenerator() : SimplexNoiseGenerator(0u) {
         static constexpr std::array<Int, N> T{0x15, 0x38, 0x32, 0x2c, 0x0d, 0x13, 0x07, 0x2a};
-        std::copy(T.cbegin(), T.cend(), simplexGrid);
+        std::ranges::copy(T, simplexGrid);
       }
     };
 

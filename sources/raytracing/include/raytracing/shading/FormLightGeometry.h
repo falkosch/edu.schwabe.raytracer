@@ -35,15 +35,15 @@ namespace raytracer
         MFloat4x4 inverseModel;
         MFloat4x4 transposedInverseModel;
 
-        // by how much the model scales volumes
-        Float volumeScale;
+        std::variant<ConvexEmitter, TubeEmitter, FacetEmitter> emitter;
 
         // half the form's longest extent, along it in the world, and the radius of a sphere around the light's position
         // that holds the form
         Float4 longestHalfExtent;
         Float boundingRadius;
 
-        std::variant<ConvexEmitter, TubeEmitter, FacetEmitter> emitter;
+        // by how much the model scales volumes
+        Float volumeScale;
 
         // The area of a convex solid that sends as much light: its own without the part of its light that the form
         // itself is in the way of, a disc's front

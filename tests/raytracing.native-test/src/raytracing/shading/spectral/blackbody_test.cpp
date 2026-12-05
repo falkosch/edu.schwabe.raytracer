@@ -31,9 +31,9 @@ namespace raytracer::test
                 const auto w = wavelengthsAt(static_cast<Float>(380));
                 const auto b = blackbody(T, w);
                 const Float vals[] = {x1(b), x2(b), x3(b), x4(b), x5(b), x6(b), x7(b), x8(b)};
-                for (ASizeT i = 0; i < SPECTRAL_SAMPLES; ++i)
+                for (const auto lane : vals)
                 {
-                    Assert::IsTrue(vals[i] > Zero<Float>(), L"positive output", LINE_INFO());
+                    Assert::IsTrue(lane > Zero<Float>(), L"positive output", LINE_INFO());
                 }
             }
         }
@@ -105,11 +105,11 @@ namespace raytracer::test
             const auto w = wavelengthsAt(static_cast<Float>(380));
             const auto b = blackbody(static_cast<Float>(50000), w);
             const Float vals[] = {x1(b), x2(b), x3(b), x4(b), x5(b), x6(b), x7(b), x8(b)};
-            for (ASizeT i = 0; i < SPECTRAL_SAMPLES; ++i)
+            for (const auto lane : vals)
             {
-                Assert::IsFalse(std::isnan(vals[i]), L"no NaN at extreme temperature", LINE_INFO());
-                Assert::IsFalse(std::isinf(vals[i]), L"no Inf at extreme temperature", LINE_INFO());
-                Assert::IsTrue(vals[i] > Zero<Float>(), L"positive at extreme temperature", LINE_INFO());
+                Assert::IsFalse(std::isnan(lane), L"no NaN at extreme temperature", LINE_INFO());
+                Assert::IsFalse(std::isinf(lane), L"no Inf at extreme temperature", LINE_INFO());
+                Assert::IsTrue(lane > Zero<Float>(), L"positive at extreme temperature", LINE_INFO());
             }
         }
 
@@ -118,10 +118,10 @@ namespace raytracer::test
             const auto w = wavelengthsAt(static_cast<Float>(500));
             const auto b = blackbody(One<Float>(), w);
             const Float vals[] = {x1(b), x2(b), x3(b), x4(b), x5(b), x6(b), x7(b), x8(b)};
-            for (ASizeT i = 0; i < SPECTRAL_SAMPLES; ++i)
+            for (const auto lane : vals)
             {
-                Assert::IsFalse(std::isnan(vals[i]), L"no NaN at 1K", LINE_INFO());
-                Assert::IsTrue(vals[i] >= Zero<Float>(), L"non-negative at 1K", LINE_INFO());
+                Assert::IsFalse(std::isnan(lane), L"no NaN at 1K", LINE_INFO());
+                Assert::IsTrue(lane >= Zero<Float>(), L"non-negative at 1K", LINE_INFO());
             }
         }
 
@@ -130,10 +130,10 @@ namespace raytracer::test
             const auto w = wavelengthsAt(static_cast<Float>(740));
             const auto b = blackbody(static_cast<Float>(5778), w);
             const Float vals[] = {x1(b), x2(b), x3(b), x4(b), x5(b), x6(b), x7(b), x8(b)};
-            for (ASizeT i = 0; i < SPECTRAL_SAMPLES; ++i)
+            for (const auto lane : vals)
             {
-                Assert::IsTrue(vals[i] > Zero<Float>(), L"positive with wrapped wavelengths", LINE_INFO());
-                Assert::IsFalse(std::isnan(vals[i]), L"no NaN with wrapped wavelengths", LINE_INFO());
+                Assert::IsTrue(lane > Zero<Float>(), L"positive with wrapped wavelengths", LINE_INFO());
+                Assert::IsFalse(std::isnan(lane), L"no NaN with wrapped wavelengths", LINE_INFO());
             }
         }
     };

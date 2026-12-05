@@ -9,8 +9,7 @@ namespace raytracer {
   public:
     SimplexNoiseGenerator(unsigned int seed) noexcept;
 
-    ~SimplexNoiseGenerator() override {
-    }
+    ~SimplexNoiseGenerator() override = default;
 
     [[nodiscard]] Float noise(Float v) const noexcept override;
     [[nodiscard]] Float noise(const Float4 &v) const noexcept override;

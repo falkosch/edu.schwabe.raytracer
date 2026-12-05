@@ -16,10 +16,10 @@ namespace raytracer
     // intensity in its brightest direction with the lamp's full output; without a profile it lights none.
     struct PhotometricLightGeometry
     {
-        std::shared_ptr<const PhotometricProfile> profile;
         Float4 axis;
         Float4 tangentU;
         Float4 tangentV;
+        std::shared_ptr<const PhotometricProfile> profile;
 
         // The lamp's output by the luminaire's tilt (PhotometricProfile::tiltFactor): 1 for all of it
         Float tiltFactor;

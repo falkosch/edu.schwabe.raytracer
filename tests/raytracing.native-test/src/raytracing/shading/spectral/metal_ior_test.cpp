@@ -23,9 +23,9 @@ namespace raytracer::test
                     x1(ior.n), x2(ior.n), x3(ior.n), x4(ior.n),
                     x5(ior.n), x6(ior.n), x7(ior.n), x8(ior.n)
                 };
-                for (ASizeT i = 0; i < SPECTRAL_SAMPLES; ++i)
+                for (const auto lane : nvals)
                 {
-                    Assert::IsTrue(nvals[i] > Zero<Float>(), L"n > 0", LINE_INFO());
+                    Assert::IsTrue(lane > Zero<Float>(), L"n > 0", LINE_INFO());
                 }
             }
         }
@@ -41,9 +41,9 @@ namespace raytracer::test
                     x1(ior.k), x2(ior.k), x3(ior.k), x4(ior.k),
                     x5(ior.k), x6(ior.k), x7(ior.k), x8(ior.k)
                 };
-                for (ASizeT i = 0; i < SPECTRAL_SAMPLES; ++i)
+                for (const auto lane : kvals)
                 {
-                    Assert::IsTrue(kvals[i] >= Zero<Float>(), L"k >= 0", LINE_INFO());
+                    Assert::IsTrue(lane >= Zero<Float>(), L"k >= 0", LINE_INFO());
                 }
             }
         }

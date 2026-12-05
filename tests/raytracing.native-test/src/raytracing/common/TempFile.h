@@ -23,6 +23,6 @@ namespace raytracer::test {
     TempFile(const TempFile&) = delete;
     TempFile& operator=(const TempFile&) = delete;
 
-    std::string str() const { return path.string(); }
+    [[nodiscard]] std::string str() const { return path.string(); }
   };
 }
