@@ -59,8 +59,6 @@ namespace scenemodel
         raytracer::Scene* scene;
         raytracer::Resources* resources;
 
-        std::optional<SceneModel> applied;
-
         // By the model's objects (nullptr where an object wasn't compiled) and lights (emitters: nullptr for point and
         // directional lights)
         std::vector<raytracer::SceneObject*> objects;
@@ -71,6 +69,8 @@ namespace scenemodel
         // generators of noise shaders. They live as long as the shaders that use them.
         std::vector<std::vector<std::unique_ptr<const MaterialShader>>> objectShaders;
         std::map<std::pair<NoiseKind, int>, std::unique_ptr<const raytracer::NoiseGenerator>> noiseGenerators;
+
+        std::optional<SceneModel> applied;
 
         mutable std::mutex infosMutex;
         std::vector<CompiledObjectInfo> infos;

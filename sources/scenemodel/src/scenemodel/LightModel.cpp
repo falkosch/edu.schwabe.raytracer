@@ -8,12 +8,13 @@ namespace scenemodel
         [[nodiscard]] bool sameMembers(const LightModel& a, const LightModel& b) noexcept
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
-            const auto& [name, description, type, position, direction, angularRadius, anchor, color, brightness, radius,
-                         length, twoSided, size, rotation, emittingFaces, target, roll, spot, form, scale, profile] = a;
-            const auto& [otherName, otherDescription, otherType, otherPosition, otherDirection, otherAngularRadius,
-                         otherAnchor, otherColor, otherBrightness, otherRadius, otherLength, otherTwoSided, otherSize,
-                         otherRotation, otherEmittingFaces, otherTarget, otherRoll, otherSpot, otherForm, otherScale,
-                         otherProfile] = b;
+            const auto& [name, description, type, angularRadius, emittingFaces, roll, position, direction, anchor,
+                         color, brightness, radius, length, twoSided, size, rotation, target, spot, form, scale,
+                         profile] = a;
+            const auto& [otherName, otherDescription, otherType, otherAngularRadius, otherEmittingFaces, otherRoll,
+                         otherPosition, otherDirection, otherAnchor, otherColor, otherBrightness, otherRadius,
+                         otherLength, otherTwoSided, otherSize, otherRotation, otherTarget, otherSpot, otherForm,
+                         otherScale, otherProfile] = b;
             const auto sameAnchor = anchor.has_value() == otherAnchor.has_value()
                 && (!anchor || allTrue(*anchor == *otherAnchor));
             return name == otherName && description == otherDescription && type == otherType

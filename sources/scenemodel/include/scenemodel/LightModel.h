@@ -30,6 +30,12 @@ namespace scenemodel
         std::string description;
         LightType type{LightType::Point};
 
+        // Directional lights' angular radius, box lights' glowing faces, and spot and photometric lights' roll (each
+        // with the light's other members below)
+        Float angularRadius{};
+        UInt_32 emittingFaces{AllFaces};
+        Float roll{};
+
         // Point, sphere, box and spot lights (a spot's shutter's center)
         Float3 position{};
 
@@ -38,7 +44,6 @@ namespace scenemodel
         // overlay draws its box and direction at and that picks it as a point light's box, or none (only the explorer
         // selects it)
         Float3 direction{OneY<Float3>()};
-        Float angularRadius{};
         std::optional<Float3> anchor{};
 
         // Its chromaticity (the colour's own luminance doesn't count) and brightness
@@ -58,13 +63,11 @@ namespace scenemodel
         // that glow, faceBit for each
         Float3 size{One<Float3>()};
         Float3 rotation{};
-        UInt_32 emittingFaces{AllFaces};
 
         // Spot lights: the point it aims at (it stays when the light moves), the roll in degrees about its axis (the
         // rectangles' sides) and the luminaire, which shows as its glowing opening or its housing; photometric lights
         // aim and roll the same way (their nadir at the target, the plane C = 0 along the side u)
         Float3 target{};
-        Float roll{};
         SpotModel spot{};
 
         // Form lights: an object's form (no plane) and its scale along its axes before the rotation; a disc glows from

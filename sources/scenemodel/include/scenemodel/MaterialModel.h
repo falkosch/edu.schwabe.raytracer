@@ -21,8 +21,8 @@ namespace scenemodel
     // and zero elsewhere. The refraction indices go from vacuum into the ior (1: vacuum, opaque materials ignore it).
     struct MaterialModel
     {
-        MaterialType type{MaterialType::Matte};
         Color color{Color::grey(static_cast<Float>(0.8))};
+        MaterialType type{MaterialType::Matte};
         Float specular{static_cast<Float>(0.04)};
         Float roughness{static_cast<Float>(0.2)};
         Float ior{One<Float>()};

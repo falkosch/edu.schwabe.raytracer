@@ -13,8 +13,8 @@ namespace scenemodel
         [[nodiscard]] bool sameMembers(const MaterialModel& a, const MaterialModel& b)
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
-            const auto& [type, color, specular, roughness, ior, absorption, channels] = a;
-            const auto& [otherType, otherColor, otherSpecular, otherRoughness, otherIor, otherAbsorption,
+            const auto& [color, type, specular, roughness, ior, absorption, channels] = a;
+            const auto& [otherColor, otherType, otherSpecular, otherRoughness, otherIor, otherAbsorption,
                          otherChannels] = b;
             return type == otherType && color == otherColor && specular == otherSpecular
                 && roughness == otherRoughness && ior == otherIor && allTrue(absorption == otherAbsorption)

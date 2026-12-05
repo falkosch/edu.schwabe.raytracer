@@ -27,24 +27,25 @@ namespace scenemodel
         SpotOutlineModel shutter{SpotOutlineShape::Disc, static_cast<Float>(0.1), Float2(static_cast<Float>(0.2))};
         Float length{static_cast<Float>(0.2)};
 
+        // Whether its housing shows (a black body from the emitter's outline to the shutter's, seen by the camera and
+        // in mirrors, casting shadows of other lights) or only its glowing opening
+        bool housing{false};
+
         // the filter in the shutter, and a honeycomb's cut-off angle in degrees from the axis
         SpotFilter filter{SpotFilter::Passthrough};
         Float cutoffAngle{static_cast<Float>(30)};
 
-        // A colour gel in the shutter (its colour as picked: a transmission per channel, its own luminance counts: it
-        // takes light away), or none
-        std::optional<Color> gel{};
-
         // A gobo, or none
         std::optional<SpotGoboModel> gobo{};
-
-        // A mirror lining the hull (its reflectance per bounce, a colour as picked), or none: the black hull
-        std::optional<Color> reflector{};
 
         // A lens in the shutter (a profile spot): the distance along the axis in front of the shutter where it projects
         // the emitter's outline sharp (its focus), or none. Tilted with the shutter, it turns the plane of that sharp
         // image.
         std::optional<Float> focus{};
+
+        // A colour gel in the shutter (its colour as picked: a transmission per channel, its own luminance counts: it
+        // takes light away), or none
+        std::optional<Color> gel{};
 
         // Barn doors in front of the shutter, or none
         std::optional<SpotBarnDoorsModel> barnDoors{};
@@ -53,9 +54,8 @@ namespace scenemodel
         // shutter parallel to the emitter)
         Float2 tilt{};
 
-        // Whether its housing shows (a black body from the emitter's outline to the shutter's, seen by the camera and
-        // in mirrors, casting shadows of other lights) or only its glowing opening
-        bool housing{false};
+        // A mirror lining the hull (its reflectance per bounce, a colour as picked), or none: the black hull
+        std::optional<Color> reflector{};
 
         // Compares every member (Float2's == yields a mask per component, so it can't be defaulted)
         [[nodiscard]] bool operator==(const SpotModel& other) const noexcept;

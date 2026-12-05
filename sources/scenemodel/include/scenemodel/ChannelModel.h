@@ -18,21 +18,21 @@ namespace scenemodel
     {
         ChannelKind kind{ChannelKind::Constant};
 
-        // Constant
-        Color color{};
+        // Noise: the generator, its seed and octaves (1 to 8)
+        NoiseKind noise{NoiseKind::Perlin};
+        int seed{42};
+        int octaves{4};
 
         // Texture: the image in data/textures (without .ppm), decoded from sRGB unless linear, and its wrapping
         std::string texture;
         bool linear{};
         raytracer::TextureWrap wrap{raytracer::TextureWrap::Repeat};
 
-        // Noise: the generator, its seed and octaves (1 to 8)
-        NoiseKind noise{NoiseKind::Perlin};
-        int seed{42};
-        int octaves{4};
-
         // Product: the factors
         std::vector<ChannelModel> factors;
+
+        // Constant
+        Color color{};
 
         [[nodiscard]] bool operator==(const ChannelModel&) const = default;
 

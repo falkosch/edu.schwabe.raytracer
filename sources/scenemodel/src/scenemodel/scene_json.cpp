@@ -665,7 +665,7 @@ namespace scenemodel
                     form = FormModel::of(enumeration(value, FormKinds));
                     if (form.kind == FormKind::Mesh)
                     {
-                        fail("a mesh needs an object: {\"type\": \"mesh\", \"name\": ...}");
+                        fail(R"(a mesh needs an object: {"type": "mesh", "name": ...})");
                     }
                     return form;
                 }

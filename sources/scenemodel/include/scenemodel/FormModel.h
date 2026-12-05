@@ -48,13 +48,14 @@ namespace scenemodel
         // Link: its whole width along z, at most 2 (its length)
         Float width{One<Float>()};
 
+        // Goursat: from -1 (round) over 0 (the quartic sphere), 0.37 (hollow inside) and 0.41 (a hole in each face) to
+        // 0.5 (eight parts) and 0.9
+        Float hollowness{static_cast<Float>(0.45)};
+
         // Pyramid: the whole sides along x and z
         Float2 bottomSize{Two<Float2>()};
         Float2 topSize{};
 
-        // Goursat: from -1 (round) over 0 (the quartic sphere), 0.37 (hollow inside) and 0.41 (a hole in each face) to
-        // 0.5 (eight parts) and 0.9
-        Float hollowness{static_cast<Float>(0.45)};
 
         // The form as a scene file names it without parameters: each kind with proportions that show what it is
         [[nodiscard]] static FormModel of(FormKind kind);
