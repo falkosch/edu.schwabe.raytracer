@@ -29,12 +29,12 @@ namespace logging
 
         [[nodiscard]] DisplayBuffer& displayBuffer() noexcept;
 
+        Logger(const Logger&) = delete;
+        Logger& operator=(const Logger&) = delete;
+
     private:
         Logger();
         ~Logger();
-
-        Logger(const Logger&) = delete;
-        Logger& operator=(const Logger&) = delete;
 
         std::chrono::steady_clock::time_point startTime_;
 
