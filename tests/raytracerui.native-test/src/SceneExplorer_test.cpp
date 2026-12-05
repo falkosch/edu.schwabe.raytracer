@@ -146,8 +146,8 @@ namespace raytracerui::test
 
             SceneExplorer* explorer;
             SceneSession* session;
-            SceneExplorer::View view{compileCamera(CameraModel{}), static_cast<Float>(45)};
             ImGuiTestEngine* engine{};
+            SceneExplorer::View view{compileCamera(CameraModel{}), static_cast<Float>(45)};
             Test current;
 
             void drawPanel()

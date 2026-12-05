@@ -116,18 +116,18 @@ namespace raytracerui::test
                 picker.setImage(observer.map, session.compiledLayout());
             }
 
-            ScreenProjection projection() const
+            [[nodiscard]] ScreenProjection projection() const
             {
                 return {camera, Size2(200, 200)};
             }
 
             // Where the point of the world shows in the window
-            Float2 windowOf(const Float3& point) const
+            [[nodiscard]] Float2 windowOf(const Float3& point) const
             {
                 return *projection().toWindow(Float4(point[0], point[1], point[2], One<Float>()));
             }
 
-            SceneSelection pick(const Float2& window, const InteractionMode mode) const
+            [[nodiscard]] SceneSelection pick(const Float2& window, const InteractionMode mode) const
             {
                 return picker.pick(window, mode, session, projection());
             }

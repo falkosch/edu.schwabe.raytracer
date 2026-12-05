@@ -60,12 +60,12 @@ namespace raytracerui::test
                 interactionMode = mode;
             }
 
-            const SceneSelection& hoveredItem() const
+            [[nodiscard]] const SceneSelection& hoveredItem() const
             {
                 return hovered;
             }
 
-            HWND window() const
+            [[nodiscard]] HWND window() const
             {
                 return hWnd;
             }

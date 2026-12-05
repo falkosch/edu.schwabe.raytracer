@@ -264,7 +264,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
 
     std::wstring wpath(currentPath.data());
     std::string path(wpath.size(), '\0');
-    std::transform(wpath.begin(), wpath.end(), path.begin(), [](wchar_t c) { return static_cast<char>(c); });
+    std::ranges::transform(wpath, path.begin(), [](wchar_t c) { return static_cast<char>(c); });
     Log.info([path] { return "Working directory: " + path; });
 
     auto sceneIndex = Zero<ASizeT>();
