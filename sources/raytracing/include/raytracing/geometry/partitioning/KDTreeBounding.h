@@ -12,6 +12,6 @@ namespace raytracer {
         AxisAlignedBoundingBox &rightBounding
     ) noexcept;
 
-    static const AxisAlignedBoundingBox findMinimumBoundingOfGeometry(const PGeometryNodeList &geometry) noexcept;
+    static AxisAlignedBoundingBox findMinimumBoundingOfGeometry(const PGeometryNodeList &geometry) noexcept;
   };
 }

@@ -41,7 +41,7 @@ namespace raytracer
             Float8 diffuseIntensities;
             Float8 attenuatedDiffuseIntensities;
             Float8 pickWeights;
-            UInt_32 lit;
+            UInt_32 lit{};
         };
 
         // No lights

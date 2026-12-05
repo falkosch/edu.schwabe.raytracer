@@ -43,8 +43,8 @@ namespace raytracer::brdf
     Float4 fresnelReflectance(const bool totalInternalReflection, const Float4& negNdotI, const Float4& eta) noexcept
     {
         // entering less dense material and TIR is the case
-        const auto enteringLessDense = !!isNegative(wwww(eta) - zzzz(eta));
-        if (totalInternalReflection & enteringLessDense)
+        if (const auto enteringLessDense = !!isNegative(wwww(eta) - zzzz(eta));
+            totalInternalReflection & enteringLessDense)
         {
             return One<Float4>();
         }

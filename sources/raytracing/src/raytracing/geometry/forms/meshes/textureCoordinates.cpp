@@ -1,3 +1,4 @@
+#include "raytracing/geometry/forms/meshes/textureCoordinates.h"
 #include "../../../../stdafx.h"
 #include "raytracing/geometry/forms/meshes/facets.h"
 

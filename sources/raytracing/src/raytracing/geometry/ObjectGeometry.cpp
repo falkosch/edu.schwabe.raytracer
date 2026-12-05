@@ -3,9 +3,7 @@
 
 namespace raytracer
 {
-    ObjectGeometry::ObjectGeometry() noexcept : modelMatrix(), transposeInverseModelMatrix(), transformInfo()
-    {
-    }
+    ObjectGeometry::ObjectGeometry() noexcept = default;
 
     ObjectGeometry::~ObjectGeometry() = default;
 

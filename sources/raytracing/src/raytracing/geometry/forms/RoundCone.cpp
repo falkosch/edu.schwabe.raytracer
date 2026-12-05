@@ -50,8 +50,7 @@ namespace raytracer
         // The side leans by the angle whose sine is the radii's difference per the centers' distance: 1 where the
         // larger sphere fills the form and holds the other one, which then shows alone (both lanes hold it, the side's
         // cone has no radius).
-        const auto larger = max(bottom, top);
-        if (larger > One<Float>() - MinSideMargin)
+        if (const auto larger = max(bottom, top); larger > One<Float>() - MinSideMargin)
         {
             const auto center = bottom > top ? bottomCenter : topCenter;
             bottomCenter = topCenter = center;
@@ -184,26 +183,26 @@ namespace raytracer
                 blend<false, true, false, false>(u, way / zzzz(cone.meridian)), OneW<Float4>()
             );
         }
-    }
 
-    [[nodiscard]] Float computeFacetIntersection(
-        const Float d, const RayCast& rayCast, const RoundCone& cone, FacetIntersection& intersectionOut
-    ) noexcept
-    {
-        if (outOfReach(rayCast, d))
+        [[nodiscard]] Float computeFacetIntersection(
+            const Float d, const RayCast& rayCast, const RoundCone& cone, FacetIntersection& intersectionOut
+        ) noexcept
         {
-            return rayCast.maxDistance;
+            if (outOfReach(rayCast, d))
+            {
+                return rayCast.maxDistance;
+            }
+            const auto msVertex = point(rayCast.ray, d);
+            const auto normal = cone.normalAt(msVertex);
+            intersectionOut.msVertex = msVertex;
+            intersectionOut.msSurfaceNormal = normal;
+            intersectionOut.vertex = msVertex;
+            intersectionOut.surfaceNormal = normal;
+            intersectionOut.smoothedNormal = normal;
+            intersectionOut.texCoords = roundConeCoordinates(cone, msVertex, normal);
+            intersectionOut.node = &cone;
+            return d;
         }
-        const auto msVertex = point(rayCast.ray, d);
-        const auto normal = cone.normalAt(msVertex);
-        intersectionOut.msVertex = msVertex;
-        intersectionOut.msSurfaceNormal = normal;
-        intersectionOut.vertex = msVertex;
-        intersectionOut.surfaceNormal = normal;
-        intersectionOut.smoothedNormal = normal;
-        intersectionOut.texCoords = roundConeCoordinates(cone, msVertex, normal);
-        intersectionOut.node = &cone;
-        return d;
     }
 
     Float RoundCone::findNearestIntersection(

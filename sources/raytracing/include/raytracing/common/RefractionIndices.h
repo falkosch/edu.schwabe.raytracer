@@ -15,6 +15,6 @@ namespace raytracer {
     static const Float Glass;
     static const Float Diamond;
 
-    static const Float4 refractionEta(const Float indexA, const Float indexB) noexcept;
+    static Float4 refractionEta(Float indexA, Float indexB) noexcept;
   };
 }

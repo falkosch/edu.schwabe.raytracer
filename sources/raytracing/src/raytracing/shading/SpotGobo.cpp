@@ -1,8 +1,6 @@
 #include "raytracing/shading/SpotGobo.h"
 #include "../../stdafx.h"
 
-#include <cassert>
-
 namespace raytracer
 {
     namespace
@@ -13,8 +11,7 @@ namespace raytracer
             const auto count = x(resolution) * y(resolution);
             for (auto index = Zero<ASizeT>(); index < count; ++index)
             {
-                const auto& texel = image[index];
-                if (anyTrue3(texel != xxxx(texel)))
+                if (const auto& texel = image[index]; anyTrue3(texel != xxxx(texel)))
                 {
                     return true;
                 }

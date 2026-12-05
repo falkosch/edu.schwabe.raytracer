@@ -50,7 +50,7 @@ namespace raytracer
         // B), beside which it gets a leaf of its own, or a leaf that takes it in
         struct Position
         {
-            Float cost;
+            Float cost{};
             std::uint64_t path{};
             ASizeT depth{};
             bool join{};

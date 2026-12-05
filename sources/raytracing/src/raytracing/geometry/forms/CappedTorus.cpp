@@ -81,7 +81,7 @@ namespace raytracer
 
         // the spheres at the ends: where the ray comes nearest to their centers, and half its way through them
         const auto endX = majorRadius * Float4(torus.endSine) * Ends;
-        const auto endZ = (majorRadius * Float4(torus.endCosine)) ^ SignBit;
+        const auto endZ = majorRadius * Float4(torus.endCosine) ^ SignBit;
         const auto middles = multiplyAdd(xxxx(direction), endX, zzzz(direction) * endZ);
         const auto offsetX = multiplyAdd(xxxx(direction), middles, xxxx(nearestPoint)) - endX;
         const auto offsetY = multiplyAdd(yyyy(direction), middles, yyyy(nearestPoint));
@@ -141,27 +141,27 @@ namespace raytracer
             const Float4 ends(torus.halfAngle, Zero<Float>(), Half<Float>() * Pi<Float>(), Zero<Float>());
             return multiplyAdd(Half<Float4>(), dot3v(angles, radii) / dot3v(ends, radii), Half<Float4>());
         }
-    }
 
-    [[nodiscard]] Float computeFacetIntersection(
-        const Float d, const RayCast& rayCast, const CappedTorus& torus, FacetIntersection& intersectionOut
-    ) noexcept
-    {
-        if (outOfReach(rayCast, d))
+        [[nodiscard]] Float computeFacetIntersection(
+            const Float d, const RayCast& rayCast, const CappedTorus& torus, FacetIntersection& intersectionOut
+        ) noexcept
         {
-            return rayCast.maxDistance;
+            if (outOfReach(rayCast, d))
+            {
+                return rayCast.maxDistance;
+            }
+            const auto msVertex = point(rayCast.ray, d);
+            const auto normal = torus.normalAt(msVertex);
+            intersectionOut.msVertex = msVertex;
+            intersectionOut.msSurfaceNormal = normal;
+            intersectionOut.vertex = msVertex;
+            intersectionOut.surfaceNormal = normal;
+            intersectionOut.smoothedNormal = normal;
+            const auto angles = tubeAngles(normal, torus.outwardsAt(msVertex));
+            intersectionOut.texCoords = tubeCoordinates(alongCappedTorus(torus, angles), angles);
+            intersectionOut.node = &torus;
+            return d;
         }
-        const auto msVertex = point(rayCast.ray, d);
-        const auto normal = torus.normalAt(msVertex);
-        intersectionOut.msVertex = msVertex;
-        intersectionOut.msSurfaceNormal = normal;
-        intersectionOut.vertex = msVertex;
-        intersectionOut.surfaceNormal = normal;
-        intersectionOut.smoothedNormal = normal;
-        const auto angles = tubeAngles(normal, torus.outwardsAt(msVertex));
-        intersectionOut.texCoords = tubeCoordinates(alongCappedTorus(torus, angles), angles);
-        intersectionOut.node = &torus;
-        return d;
     }
 
     Float CappedTorus::findNearestIntersection(

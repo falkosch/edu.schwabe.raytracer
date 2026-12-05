@@ -66,7 +66,7 @@ namespace raytracer
         // the ray's span in the box around it, that of its three slabs
         const auto perDirection = clamp(rayCast.ray.reciprocalDirection, FarAway ^ SignBit, FarAway);
         const auto reach = abs(perDirection);
-        const auto middles = (origin * perDirection) ^ SignBit;
+        const auto middles = origin * perDirection ^ SignBit;
         const auto outer = reach * box.halfExtents;
         const auto outerEntry = max3v(middles - outer);
         const auto outerExit = min3v(middles + outer);
@@ -157,24 +157,27 @@ namespace raytracer
         return normalize3(position - clamp(position, -core, core));
     }
 
-    [[nodiscard]] Float computeFacetIntersection(
-        const Float d, const RayCast& rayCast, const RoundBox& box, FacetIntersection& intersectionOut
-    ) noexcept
+    namespace
     {
-        if (outOfReach(rayCast, d))
+        [[nodiscard]] Float computeFacetIntersection(
+            const Float d, const RayCast& rayCast, const RoundBox& box, FacetIntersection& intersectionOut
+        ) noexcept
         {
-            return rayCast.maxDistance;
+            if (outOfReach(rayCast, d))
+            {
+                return rayCast.maxDistance;
+            }
+            const auto msVertex = point(rayCast.ray, d);
+            const auto normal = box.normalAt(msVertex);
+            intersectionOut.msVertex = msVertex;
+            intersectionOut.msSurfaceNormal = normal;
+            intersectionOut.vertex = msVertex;
+            intersectionOut.surfaceNormal = normal;
+            intersectionOut.smoothedNormal = normal;
+            intersectionOut.texCoords = boxFaceCoordinates(msVertex, box.getBounding(), boxFaceOf(normal));
+            intersectionOut.node = &box;
+            return d;
         }
-        const auto msVertex = point(rayCast.ray, d);
-        const auto normal = box.normalAt(msVertex);
-        intersectionOut.msVertex = msVertex;
-        intersectionOut.msSurfaceNormal = normal;
-        intersectionOut.vertex = msVertex;
-        intersectionOut.surfaceNormal = normal;
-        intersectionOut.smoothedNormal = normal;
-        intersectionOut.texCoords = boxFaceCoordinates(msVertex, box.getBounding(), boxFaceOf(normal));
-        intersectionOut.node = &box;
-        return d;
     }
 
     Float RoundBox::findNearestIntersection(

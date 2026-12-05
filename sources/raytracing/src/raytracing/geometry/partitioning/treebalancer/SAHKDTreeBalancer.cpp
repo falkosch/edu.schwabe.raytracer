@@ -14,7 +14,7 @@ namespace raytracer
         const KDTreeBuildParameters& parameters, const Float4& position, ASizeT axis,
         const PGeometryNodeList& geometry, const AxisAlignedBoundingBox& parentBounding, Float& bestCost,
         KDTreePlane& bestPlane
-    ) const
+    )
     {
         const auto splitCoordOnAxis = position[axis];
         const auto splitPlane = sampleSplittingPlane(axis, parentBounding, position);
@@ -58,7 +58,7 @@ namespace raytracer
         const KDTreeBuildParameters& parameters, ASizeT axis, const PGeometryNodeList& geometry,
         const std::vector<AxisAlignedBoundingBox>& boxes, const AxisAlignedBoundingBox& parentBounding,
         const std::vector<Float>& candidates, Float& bestCost, KDTreePlane& bestPlane
-    ) const
+    )
     {
         const auto N = geometry.size();
         if (N == Zero<ASizeT>() || candidates.empty())
@@ -172,7 +172,7 @@ namespace raytracer
         }
     }
 
-    const AxisAlignedBoundingBox SAHKDTreeBalancer::geometryNodeBounding(const GeometryNode& node) noexcept
+    AxisAlignedBoundingBox SAHKDTreeBalancer::geometryNodeBounding(const GeometryNode& node) noexcept
     {
         return node.includeInBounding(AxisAlignedBoundingBox());
     }

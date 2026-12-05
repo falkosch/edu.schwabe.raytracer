@@ -2,13 +2,10 @@
 #include "../../stdafx.h"
 
 namespace raytracer {
-  SceneGeometry::SceneGeometry() noexcept
-      : treeTraverser(), sceneGraph(), finiteSceneObjectsAsGeometryNodes(), infiniteSceneObjectsAsGeometryNodes() {
-  }
+  SceneGeometry::SceneGeometry() noexcept = default;
 
   SceneGeometry::SceneGeometry(std::unique_ptr<const KDTreeTraverser<SceneIntersection>> treeTraverserIn) noexcept
-      : treeTraverser(std::move(treeTraverserIn)), sceneGraph(), finiteSceneObjectsAsGeometryNodes(),
-        infiniteSceneObjectsAsGeometryNodes() {
+      : treeTraverser(std::move(treeTraverserIn)) {
   }
 
   SceneGeometry::~SceneGeometry() = default;
@@ -61,13 +58,15 @@ namespace raytracer {
     return d;
   }
 
-  void transformIntersection(
-      const RayCast &rayCast, const ObjectGeometry *const objectGeometry, SceneIntersection &intersectionOut
-  ) noexcept {
-    const Float4 NdotI = dotv(intersectionOut.smoothedNormal, rayCast.ray.direction);
-    intersectionOut.smoothedNdotI = NdotI;
-    intersectionOut.reflectedDirection = reflect(rayCast.ray.direction, intersectionOut.smoothedNormal, NdotI);
-    intersectionOut.object = objectGeometry;
+  namespace {
+    void transformIntersection(
+        const RayCast &rayCast, const ObjectGeometry *const objectGeometry, SceneIntersection &intersectionOut
+    ) noexcept {
+      const Float4 NdotI = dotv(intersectionOut.smoothedNormal, rayCast.ray.direction);
+      intersectionOut.smoothedNdotI = NdotI;
+      intersectionOut.reflectedDirection = reflect(rayCast.ray.direction, intersectionOut.smoothedNormal, NdotI);
+      intersectionOut.object = objectGeometry;
+    }
   }
 
   Float SceneGeometry::findNearestIntersection(
@@ -77,7 +76,7 @@ namespace raytracer {
     // iterate through all SceneObjects
     RayCast tr = r;
 
-    for (auto geometryNode : geometryNodes) {
+    for (const auto geometryNode : geometryNodes) {
       const auto objectGeometry = dynamic_cast<const ObjectGeometry *const>(geometryNode);
 
       // check for intersections
@@ -97,7 +96,7 @@ namespace raytracer {
       SceneIntersection &intersectionOut
   ) const noexcept {
     // iterate through all SceneObjects
-    for (auto geometryNode : geometryNodes) {
+    for (const auto geometryNode : geometryNodes) {
       const auto objectGeometry = dynamic_cast<const ObjectGeometry *const>(geometryNode);
 
       // check for intersections

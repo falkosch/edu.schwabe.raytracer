@@ -178,7 +178,7 @@ namespace raytracer
         // greyscale gobo; linear RGB, w 0), of one ray and of 8, one per lane
         struct GoboTransmission
         {
-            Float peak;
+            Float peak{};
             Float4 color;
         };
 
@@ -209,8 +209,8 @@ namespace raytracer
         struct OpeningView
         {
             Float4 goboColor;
-            Float factor;
-            ASizeT bounces;
+            Float factor{};
+            ASizeT bounces{};
         };
 
         // What a ray in the direction (of any length, into the shutter's opening) from its origin sees at a point of
@@ -232,9 +232,9 @@ namespace raytracer
         struct PointEmitterIncidence
         {
             Float4 direction;
-            Float distance;
-            Float shadowDistance;
-            Float factor;
+            Float distance{};
+            Float shadowDistance{};
+            Float factor{};
             Float4 goboColor;
         };
 

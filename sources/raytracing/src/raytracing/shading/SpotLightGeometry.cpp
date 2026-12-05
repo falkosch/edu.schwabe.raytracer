@@ -158,7 +158,7 @@ namespace raytracer
           goboTurn(OneX<Float4>()), shutterTilt(Float4(One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>())),
           barnDoorHalfSize(Zero<Float4>()), barnDoorDistance(Zero<Float>()), length(static_cast<Float>(0.1)),
           honeycombSlope(Zero<Float>()), lensPower(Zero<Float>()), gel(zeroW(One<Float4>())),
-          hullReflectance(Zero<Float4>()), hull()
+          hullReflectance(Zero<Float4>())
     {
     }
 
@@ -433,8 +433,8 @@ namespace raytracer
         const auto heading = frame * zeroW(direction);
         const auto onOpening = frame * zeroW(fromShutter);
         // on the opening, in the shutter's plane (not on a barn door's flap in front of it), from in front of it
-        const auto tolerance = OpeningTolerance * (length + max(shutterHalfSize * sideLanes()));
-        if (pointEmitter() || !(z(heading) < Zero<Float>()) || vectorization::abs(z(onOpening)) > tolerance)
+        if (const auto tolerance = OpeningTolerance * (length + max(shutterHalfSize * sideLanes()));
+            pointEmitter() || !(z(heading) < Zero<Float>()) || vectorization::abs(z(onOpening)) > tolerance)
         {
             return black;
         }
@@ -445,19 +445,18 @@ namespace raytracer
         const auto gate = goboPlane == SpotGoboPlane::Gate;
         const auto viewThrough = [&](const Float4& onEmitter, const ASizeT bounces) -> OpeningView
         {
-            const auto passed = goboTransmission(select(gate, onEmitter, onOpening));
-            return {passed.color, transmission(-direction) * passed.peak, bounces};
+            const auto [peak, color] = goboTransmission(select(gate, onEmitter, onOpening));
+            return {color, transmission(-direction) * peak, bounces};
         };
 
         // in the spot's frame: the ray's way into the hull, bent by the lens, down to the emitter's plane length behind
         // the shutter's center, where it goes that way
         const auto at = frameCoordinates(fromShutter);
         const auto into = frameCoordinates(intoHull(fromShutter, direction));
-        const auto depths = -zzzz(into);
-        if (x(depths) > Zero<Float>())
+        if (const auto depths = -zzzz(into); x(depths) > Zero<Float>())
         {
-            const auto onEmitter = multiplyAdd(into, (Float4(length) + zzzz(at)) / depths, at);
-            if (withinEmitter(onEmitter))
+            if (const auto onEmitter = multiplyAdd(into, (Float4(length) + zzzz(at)) / depths, at);
+                withinEmitter(onEmitter))
             {
                 return viewThrough(onEmitter, Zero<ASizeT>());
             }
@@ -468,19 +467,19 @@ namespace raytracer
         }
 
         // the mirrored hull: on from the opening along the bent ray through the bounces
-        const auto paths = hull->trace(
+        const auto [hits, bounces, emitterU, emitterV] = hull->trace(
             Float3x8(convert<Float3>(at)), Float3x8(convert<Float3>(normalize3(into))), MaxTracedBounces
         );
-        if ((paths.hits & One<UInt_32>()) == Zero<UInt_32>())
+        if ((hits & One<UInt_32>()) == Zero<UInt_32>())
         {
             return black;
         }
         alignas(YMM_ALIGNMENT) Float pathBounces[Float8::SIZE];
         alignas(YMM_ALIGNMENT) Float pathU[Float8::SIZE];
         alignas(YMM_ALIGNMENT) Float pathV[Float8::SIZE];
-        store(paths.bounces, pathBounces);
-        store(paths.emitterU, pathU);
-        store(paths.emitterV, pathV);
+        store(bounces, pathBounces);
+        store(emitterU, pathU);
+        store(emitterV, pathV);
         return viewThrough(
             Float4(pathU[0], pathV[0], Zero<Float>(), Zero<Float>()), static_cast<ASizeT>(pathBounces[0])
         );
@@ -494,9 +493,10 @@ namespace raytracer
         const auto through = [&](const Float4& onShutter, const Float factor)
         {
             // the gobo in the gate: at the point emitter, the emitter's center
-            const auto passed = goboTransmission(select(goboPlane == SpotGoboPlane::Gate, Zero<Float4>(), onShutter));
-            incidence.factor = factor * passed.peak;
-            incidence.goboColor = passed.color;
+            const auto [peak, color] =
+                goboTransmission(select(goboPlane == SpotGoboPlane::Gate, Zero<Float4>(), onShutter));
+            incidence.factor = factor * peak;
+            incidence.goboColor = color;
         };
         Float4 u, v, normal;
         shutterAxes(*this, u, v, normal);

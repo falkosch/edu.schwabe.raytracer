@@ -31,7 +31,7 @@ namespace raytracer
     SurfaceLightView::SurfaceLightView(
         const LightInfo& light, const Float4& point, const Float4& pointNormal
     ) noexcept
-        : projectedSolidAngle(), geometry(&*light.form), fromCenter(zeroW(point - light.position)), view()
+        : projectedSolidAngle(), geometry(&*light.form), fromCenter(zeroW(point - light.position))
     {
         if (const auto* const facets = std::get_if<FacetEmitter>(&geometry->emitter))
         {
@@ -94,12 +94,11 @@ namespace raytracer
         if (const auto* const seen = std::get_if<FacetEmitter::View>(&view))
         {
             const auto& facets = std::get<FacetEmitter>(geometry->emitter);
-            const auto samples = facets.sample(*seen, fromCenter, xiX, xiY);
-            const auto distances = length(samples.toPoints);
-            const auto directions = samples.toPoints / max(distances, Float8(Tiny));
+            const auto [toPoints, solidAngles] = facets.sample(*seen, fromCenter, xiX, xiY);
+            const auto distances = length(toPoints);
+            const auto directions = toPoints / max(distances, Float8(Tiny));
             return {
-                directions, facets.depth > Zero<Float>() ? onSurface(directions, distances) : distances,
-                samples.solidAngles
+                directions, facets.depth > Zero<Float>() ? onSurface(directions, distances) : distances, solidAngles
             };
         }
         return sampleTube(xiX, xiY, SharpEdgeWidth);

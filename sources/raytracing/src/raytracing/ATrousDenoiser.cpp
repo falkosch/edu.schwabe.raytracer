@@ -257,7 +257,7 @@ namespace raytracer
         }
     }
 
-    void ATrousDenoiser::varianceOfMeans(const HDRImage& moments, Pixels& colors) const noexcept
+    void ATrousDenoiser::varianceOfMeans(const HDRImage& moments, Pixels& colors) noexcept
     {
 #pragma omp parallel for
         for (int i = 0; i < static_cast<int>(colors.size()); ++i)

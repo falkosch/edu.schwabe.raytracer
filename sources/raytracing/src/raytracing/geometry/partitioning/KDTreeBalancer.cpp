@@ -5,13 +5,12 @@
 
 #include <algorithm>
 #include <cassert>
-#include <cstdint>
 #include <intrin.h>
 #include <iterator>
 #include <logging.h>
 #include <numeric>
 #include <omp.h>
-#include <sstream>
+#include <string>
 
 static const auto Log = logging::scope("KDTree");
 
@@ -61,7 +60,7 @@ namespace raytracer
 
     KDTreeBuildParameters KDTreeBalancer::buildParameters(const ASizeT geometrySize) noexcept
     {
-        auto parameters = KDTreeBuildParameters();
+        KDTreeBuildParameters parameters;
         parameters.costParameters = Float4(static_cast<Float>(4.68375), One<Float>());
         parameters.maxNodesSize = ASizeT{16};
         parameters.maxTreeDepth =
@@ -129,8 +128,7 @@ namespace raytracer
             for (int i = Zero<int>(); i < levelSize; ++i)
             {
                 const auto index = static_cast<ASizeT>(i);
-                const auto& subtree = level[index];
-                if (subtree.node->geometryNodes->size() <= subtreeSize)
+                if (const auto& subtree = level[index]; subtree.node->geometryNodes->size() <= subtreeSize)
                 {
                     buildSubtree(parameters, subtree);
                 }
@@ -152,8 +150,7 @@ namespace raytracer
 
     void KDTreeBalancer::buildSubtree(const KDTreeBuildParameters& parameters, const Subtree& subtree) const
     {
-        Subtree childA, childB;
-        if (split(parameters, subtree, childA, childB))
+        if (Subtree childA, childB; split(parameters, subtree, childA, childB))
         {
             buildSubtree(parameters, childA);
             buildSubtree(parameters, childB);

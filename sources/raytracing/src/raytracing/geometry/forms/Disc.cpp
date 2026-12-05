@@ -48,27 +48,30 @@ namespace raytracer
         return x(select(hits, t, Float4(rayCast.maxDistance)));
     }
 
-    [[nodiscard]] Float computeFacetIntersection(
-        const Float d, const RayCast& rayCast, const Disc& disc, FacetIntersection& intersectionOut
-    ) noexcept
+    namespace
     {
-        if (outOfReach(rayCast, d))
+        [[nodiscard]] Float computeFacetIntersection(
+            const Float d, const RayCast& rayCast, const Disc& disc, FacetIntersection& intersectionOut
+        ) noexcept
         {
-            return rayCast.maxDistance;
+            if (outOfReach(rayCast, d))
+            {
+                return rayCast.maxDistance;
+            }
+            const auto msVertex = blend<false, true, false, false>(point(rayCast.ray, d), Zero<Float4>());
+            const auto normal = discFaceNormal(rayCast);
+            intersectionOut.msVertex = msVertex;
+            intersectionOut.msSurfaceNormal = normal;
+            intersectionOut.vertex = msVertex;
+            intersectionOut.surfaceNormal = normal;
+            intersectionOut.smoothedNormal = normal;
+            // as the box's top face (-z up) and bottom face (+z up)
+            const auto coordinates = Half<Float4>()
+                * (One<Float4>() + blend<false, true, false, false>(xxxx(msVertex), -yyyy(normal) * zzzz(msVertex)));
+            intersectionOut.texCoords = blend<false, false, true, true>(coordinates, OneW<Float4>());
+            intersectionOut.node = &disc;
+            return d;
         }
-        const auto msVertex = blend<false, true, false, false>(point(rayCast.ray, d), Zero<Float4>());
-        const auto normal = discFaceNormal(rayCast);
-        intersectionOut.msVertex = msVertex;
-        intersectionOut.msSurfaceNormal = normal;
-        intersectionOut.vertex = msVertex;
-        intersectionOut.surfaceNormal = normal;
-        intersectionOut.smoothedNormal = normal;
-        // as the box's top face (-z up) and bottom face (+z up)
-        const auto coordinates = Half<Float4>()
-            * (One<Float4>() + blend<false, true, false, false>(xxxx(msVertex), -yyyy(normal) * zzzz(msVertex)));
-        intersectionOut.texCoords = blend<false, false, true, true>(coordinates, OneW<Float4>());
-        intersectionOut.node = &disc;
-        return d;
     }
 
     Float Disc::findNearestIntersection(

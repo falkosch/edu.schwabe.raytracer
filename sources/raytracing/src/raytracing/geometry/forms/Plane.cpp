@@ -2,11 +2,11 @@
 #include "../../../stdafx.h"
 
 namespace raytracer {
-  Plane::Plane() noexcept : plane(), baseVectors() {
+  Plane::Plane() noexcept {
     reconstructFacetEdgesFromPlaneEquation(plane.normalDistance);
   }
 
-  Plane::Plane(const Float4 &origin, const Float4 &normal) noexcept : plane(origin, normal), baseVectors() {
+  Plane::Plane(const Float4 &origin, const Float4 &normal) noexcept : plane(origin, normal) {
     reconstructFacetEdgesFromPlaneEquation(plane.normalDistance);
   }
 
@@ -14,7 +14,7 @@ namespace raytracer {
       : plane(origin, cross3(baseVectorsIn.edge1, baseVectorsIn.edge2)), baseVectors(baseVectorsIn) {
   }
 
-  Plane::Plane(const Float4 &planeEquation) noexcept : plane(planeEquation), baseVectors() {
+  Plane::Plane(const Float4 &planeEquation) noexcept : plane(planeEquation) {
     reconstructFacetEdgesFromPlaneEquation(planeEquation);
   }
 
@@ -36,23 +36,25 @@ namespace raytracer {
     baseVectors.edge2 = cross3(normal, base0);
   }
 
-  [[nodiscard]] Float computeFacetIntersection(
-      const Float d, const RayCast &rayCast, const Plane &p, FacetIntersection &intersectionOut
-  ) noexcept {
-    if (outOfReach(rayCast, d)) {
-      return rayCast.maxDistance;
-    }
+  namespace {
+    [[nodiscard]] Float computeFacetIntersection(
+        const Float d, const RayCast &rayCast, const Plane &p, FacetIntersection &intersectionOut
+    ) noexcept {
+      if (outOfReach(rayCast, d)) {
+        return rayCast.maxDistance;
+      }
 
-    const Float4 msVertex = point(rayCast.ray, d);
-    const Float4 normal = zeroW(p.plane.normalDistance);
-    intersectionOut.msVertex = msVertex;
-    intersectionOut.msSurfaceNormal = normal;
-    intersectionOut.vertex = msVertex;
-    intersectionOut.surfaceNormal = normal;
-    intersectionOut.smoothedNormal = normal;
-    intersectionOut.texCoords = mapOrthogonal(msVertex, p.baseVectors.edge1, p.baseVectors.edge2);
-    intersectionOut.node = &p;
-    return d;
+      const Float4 msVertex = point(rayCast.ray, d);
+      const Float4 normal = zeroW(p.plane.normalDistance);
+      intersectionOut.msVertex = msVertex;
+      intersectionOut.msSurfaceNormal = normal;
+      intersectionOut.vertex = msVertex;
+      intersectionOut.surfaceNormal = normal;
+      intersectionOut.smoothedNormal = normal;
+      intersectionOut.texCoords = mapOrthogonal(msVertex, p.baseVectors.edge1, p.baseVectors.edge2);
+      intersectionOut.node = &p;
+      return d;
+    }
   }
 
   Float Plane::findNearestIntersection(

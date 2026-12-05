@@ -134,8 +134,7 @@ namespace raytracer
                 const auto candidate = nearestOnSegment(
                     face.vertices[i], face.vertices[(i + One<ASizeT>()) % face.vertexCount]
                 );
-                const auto distanceSquared = dot3(candidate, candidate);
-                if (distanceSquared < nearestDistanceSquared)
+                if (const auto distanceSquared = dot3(candidate, candidate); distanceSquared < nearestDistanceSquared)
                 {
                     nearest = candidate;
                     nearestDistanceSquared = distanceSquared;
@@ -146,8 +145,7 @@ namespace raytracer
     }
 
     BoxLightFaces::Face::Face() noexcept
-        : vertices(), vertexCount(), triangleAreas(), area(), projectedSolidAngle(), normal(), center(), tangentU(),
-          tangentV()
+        : vertices(), vertexCount(), triangleAreas(), area(), projectedSolidAngle()
     {
     }
 
@@ -265,16 +263,16 @@ namespace raytracer
         for (auto f = Zero<ASizeT>(); f < faceCount; ++f)
         {
             const auto& face = faces[f];
-            const auto& local = locals[f];
+            const auto& [localX, localY] = locals[f];
             const auto scale = length3(face.tangentU) * length3(face.tangentV);
             for (auto i = Zero<ASizeT>(); i + Two<ASizeT>() < face.vertexCount; ++i, ++triangles)
             {
-                firstsX[triangles] = local.x[0];
-                firstsY[triangles] = local.y[0];
-                secondsX[triangles] = local.x[i + One<ASizeT>()];
-                secondsY[triangles] = local.y[i + One<ASizeT>()];
-                thirdsX[triangles] = local.x[i + Two<ASizeT>()];
-                thirdsY[triangles] = local.y[i + Two<ASizeT>()];
+                firstsX[triangles] = localX[0];
+                firstsY[triangles] = localY[0];
+                secondsX[triangles] = localX[i + One<ASizeT>()];
+                secondsY[triangles] = localY[i + One<ASizeT>()];
+                thirdsX[triangles] = localX[i + Two<ASizeT>()];
+                thirdsY[triangles] = localY[i + Two<ASizeT>()];
                 triangleScales[triangles] = scale;
             }
             const auto centerCrossU = convert<Float3>(cross3(face.center, face.tangentU));
@@ -288,10 +286,10 @@ namespace raytracer
             auto previous = face.vertexCount - One<ASizeT>();
             for (auto i = Zero<ASizeT>(); i < face.vertexCount; ++i, ++edges)
             {
-                startsX[edges] = local.x[previous];
-                startsY[edges] = local.y[previous];
-                endsX[edges] = local.x[i];
-                endsY[edges] = local.y[i];
+                startsX[edges] = localX[previous];
+                startsY[edges] = localY[previous];
+                endsX[edges] = localX[i];
+                endsY[edges] = localY[i];
                 centerCrossUs[edges] = centerCrossU;
                 centerCrossVs[edges] = centerCrossV;
                 planeNormals[edges] = planeNormal;
@@ -333,7 +331,8 @@ namespace raytracer
             const auto bY = Float8(endsY + first);
             const auto edgeNormals = multiplyAdd(
                 Float3x8(centerCrossUs + first), bX - aX,
-                multiplyAdd(Float3x8(centerCrossVs + first), bY - aY, Float3x8(planeNormals + first) * (aX * bY - aY * bX))
+                multiplyAdd(Float3x8(centerCrossVs + first), bY - aY,
+                            Float3x8(planeNormals + first) * (aX * bY - aY * bX))
             );
             const auto cosines = Float8(centerDotCenters + first) + (aX + bX) * Float8(centerDotUs + first)
                 + (aY + bY) * Float8(centerDotVs + first) + aX * bX * Float8(uDotUs + first)
@@ -354,7 +353,7 @@ namespace raytracer
         for (auto f = Zero<ASizeT>(); f < clipped; ++f)
         {
             auto& face = faces[f];
-            const auto& local = locals[f];
+            const auto& [localX, localY] = locals[f];
             face.area = Zero<Float>();
             auto centroidX = Zero<Float>();
             auto centroidY = Zero<Float>();
@@ -362,8 +361,8 @@ namespace raytracer
             {
                 face.triangleAreas[i] = areas[triangle];
                 face.area += areas[triangle];
-                centroidX += areas[triangle] * (local.x[0] + local.x[i + One<ASizeT>()] + local.x[i + Two<ASizeT>()]);
-                centroidY += areas[triangle] * (local.y[0] + local.y[i + One<ASizeT>()] + local.y[i + Two<ASizeT>()]);
+                centroidX += areas[triangle] * (localX[0] + localX[i + One<ASizeT>()] + localX[i + Two<ASizeT>()]);
+                centroidY += areas[triangle] * (localY[0] + localY[i + One<ASizeT>()] + localY[i + Two<ASizeT>()]);
             }
             auto sum = Zero<Float>();
             for (auto i = Zero<ASizeT>(); i < face.vertexCount; ++i, ++edge)
@@ -378,13 +377,14 @@ namespace raytracer
 
             // a face small for its distance lights by the far field: Lambert's terms cancel to first order around it,
             // which rounding would dominate
-            const auto centerDistanceSquared = dot3(face.center, face.center);
-            if (dot3(face.tangentU, face.tangentU) + dot3(face.tangentV, face.tangentV)
+            if (const auto centerDistanceSquared = dot3(face.center, face.center);
+                dot3(face.tangentU, face.tangentU) + dot3(face.tangentV, face.tangentV)
                 < sqr(FarFieldReach) * centerDistanceSquared)
             {
                 const auto perThirdArea = One<Float>() / (static_cast<Float>(3) * face.area);
                 const auto toCentroid =
-                    face.center + face.tangentU * (centroidX * perThirdArea) + face.tangentV * (centroidY * perThirdArea);
+                    face.center + face.tangentU * (centroidX * perThirdArea) + face.tangentV * (centroidY *
+                        perThirdArea);
                 const auto distanceSquared = dot3(toCentroid, toCentroid);
                 const auto distance = vectorization::sqrt(distanceSquared);
                 const auto cosine = max(dot3(toCentroid, normal) / distance, Zero<Float>());
@@ -495,8 +495,7 @@ namespace raytracer
         for (auto f = One<ASizeT>(); f < faceCount; ++f)
         {
             const auto candidate = nearestOnFace(faces[f]);
-            const auto distanceSquared = dot3(candidate, candidate);
-            if (distanceSquared < nearestDistanceSquared)
+            if (const auto distanceSquared = dot3(candidate, candidate); distanceSquared < nearestDistanceSquared)
             {
                 face = f;
                 nearest = candidate;

@@ -4,28 +4,31 @@
 
 namespace raytracer::spectral
 {
-    struct MetalConstants
+    namespace
     {
-        Float n;
-        Float k;
-    };
-
-    [[nodiscard]] static MetalConstants getPlaceholderConstants(const Metal metal) noexcept
-    {
-        switch (metal)
+        struct MetalConstants
         {
-        case Metal::Cu: return {static_cast<Float>(0.27), static_cast<Float>(3.60)};
-        case Metal::Au: return {static_cast<Float>(0.18), static_cast<Float>(3)};
-        case Metal::Al: return {OneHalf<Float>(), static_cast<Float>(7.60)};
-        case Metal::Fe: return {static_cast<Float>(2.87), static_cast<Float>(3.35)};
-        case Metal::Ag: return {static_cast<Float>(0.05), static_cast<Float>(4)};
+            Float n;
+            Float k;
+        };
+
+        [[nodiscard]] MetalConstants getPlaceholderConstants(const Metal metal) noexcept
+        {
+            switch (metal)
+            {
+            case Metal::Cu: return {static_cast<Float>(0.27), static_cast<Float>(3.60)};
+            case Metal::Au: return {static_cast<Float>(0.18), static_cast<Float>(3)};
+            case Metal::Al: return {OneHalf<Float>(), static_cast<Float>(7.60)};
+            case Metal::Fe: return {static_cast<Float>(2.87), static_cast<Float>(3.35)};
+            case Metal::Ag: return {static_cast<Float>(0.05), static_cast<Float>(4)};
+            }
+            return {One<Float>(), static_cast<Float>(3)};
         }
-        return {One<Float>(), static_cast<Float>(3)};
     }
 
     ComplexIOR metalIOR(const Metal metal, const Float8& /*wavelengths*/) noexcept
     {
-        const auto constants = getPlaceholderConstants(metal);
-        return ComplexIOR{Float8(constants.n), Float8(constants.k)};
+        const auto [n, k] = getPlaceholderConstants(metal);
+        return ComplexIOR{Float8(n), Float8(k)};
     }
 }

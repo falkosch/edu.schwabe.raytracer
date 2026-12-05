@@ -21,10 +21,9 @@ namespace raytracer
     }
 
     LightInfo::LightInfo() noexcept
-        : position(OneW<Float4>()), emittance(), halfExtents(Zero<Float4>()), orientation(Identity<MFloat4x4>()),
+        : position(OneW<Float4>()), halfExtents(Zero<Float4>()), orientation(Identity<MFloat4x4>()),
           direction(Zero<Float4>()), angularRadius(Zero<Float>()), radius(Zero<Float>()), emittingFaces(AllFaces),
-          spot(), shape(), form(), photometric(), kind(EmitterKind::RGB), temperatureKelvin(Zero<Float>()),
-          intensity(One<Float>())
+          kind(EmitterKind::RGB), temperatureKelvin(Zero<Float>()), intensity(One<Float>())
     {
     }
 

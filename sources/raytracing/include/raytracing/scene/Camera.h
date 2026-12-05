@@ -49,18 +49,18 @@ namespace raytracer
 
     void scale(const Float3& scale) noexcept;
 
-    [[nodiscard]] const Float4 getWorldPosition() const noexcept;
+    [[nodiscard]] Float4 getWorldPosition() const noexcept;
 
-    [[nodiscard]] const Float4 getVFNearTopLeft() const noexcept;
+    [[nodiscard]] Float4 getVFNearTopLeft() const noexcept;
 
-    [[nodiscard]] const Float4 getVFNearRightDirection() const noexcept;
+    [[nodiscard]] Float4 getVFNearRightDirection() const noexcept;
 
-    [[nodiscard]] const Float4 getVFNearBottomDirection() const noexcept;
+    [[nodiscard]] Float4 getVFNearBottomDirection() const noexcept;
 
-    [[nodiscard]] const Float4 getVFFarTopLeft() const noexcept;
+    [[nodiscard]] Float4 getVFFarTopLeft() const noexcept;
 
-    [[nodiscard]] const Float4 getVFFarRightDirection() const noexcept;
+    [[nodiscard]] Float4 getVFFarRightDirection() const noexcept;
 
-    [[nodiscard]] const Float4 getVFFarBottomDirection() const noexcept;
+    [[nodiscard]] Float4 getVFFarBottomDirection() const noexcept;
   };
 }

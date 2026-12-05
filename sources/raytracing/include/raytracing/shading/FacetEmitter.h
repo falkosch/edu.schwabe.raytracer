@@ -40,7 +40,7 @@ namespace raytracer
             Float4 firstEdge;
             Float4 secondEdge;
             Float4 normal;
-            Float area;
+            Float area{};
         };
 
         // The facets as a point sees them: where each one's share of the light begins (and the last one's ends), and
@@ -48,7 +48,7 @@ namespace raytracer
         struct View
         {
             alignas(YMM_ALIGNMENT) Float starts[MaxFacets + Float8::SIZE];
-            Float projectedSolidAngle;
+            Float projectedSolidAngle{};
         };
 
         // Points of the facets relative to the point that sees them, and the solid angle per unit of the two sample

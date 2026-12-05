@@ -20,22 +20,24 @@ namespace raytracer {
     return primitives::bounding(bounding);
   }
 
-  [[nodiscard]] Float computeFacetIntersection(
-      const Float d, const RayCast &rayCast, const Sphere &s, FacetIntersection &intersectionOut
-  ) noexcept {
-    if (outOfReach(rayCast, d)) {
-      return rayCast.maxDistance;
+  namespace {
+    [[nodiscard]] Float computeFacetIntersection(
+        const Float d, const RayCast &rayCast, const Sphere &s, FacetIntersection &intersectionOut
+    ) noexcept {
+      if (outOfReach(rayCast, d)) {
+        return rayCast.maxDistance;
+      }
+      const Float4 msVertex = point(rayCast.ray, d);
+      const Float4 normal = normalize3(msVertex - s.bounding.centerRadius);
+      intersectionOut.msVertex = msVertex;
+      intersectionOut.msSurfaceNormal = normal;
+      intersectionOut.vertex = msVertex;
+      intersectionOut.surfaceNormal = normal;
+      intersectionOut.smoothedNormal = normal;
+      intersectionOut.texCoords = mapSpherical(normal);
+      intersectionOut.node = &s;
+      return d;
     }
-    const Float4 msVertex = point(rayCast.ray, d);
-    const Float4 normal = normalize3(msVertex - s.bounding.centerRadius);
-    intersectionOut.msVertex = msVertex;
-    intersectionOut.msSurfaceNormal = normal;
-    intersectionOut.vertex = msVertex;
-    intersectionOut.surfaceNormal = normal;
-    intersectionOut.smoothedNormal = normal;
-    intersectionOut.texCoords = mapSpherical(normal);
-    intersectionOut.node = &s;
-    return d;
   }
 
   Float Sphere::findNearestIntersection(

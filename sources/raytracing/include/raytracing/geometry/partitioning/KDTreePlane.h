@@ -15,14 +15,14 @@ namespace raytracer {
 
     KDTreePlane() noexcept;
 
-    KDTreePlane(const Float t, const ASizeT splitAxis) noexcept;
+    KDTreePlane(Float t, ASizeT splitAxis) noexcept;
 
-    [[nodiscard]] const Float4 splitMax(const Float4 &min, const Float4 &max) const noexcept;
+    [[nodiscard]] Float4 splitMax(const Float4 &min, const Float4 &max) const noexcept;
 
-    [[nodiscard]] const Float4 splitMin(const Float4 &min, const Float4 &max) const noexcept;
+    [[nodiscard]] Float4 splitMin(const Float4 &min, const Float4 &max) const noexcept;
 
-    [[nodiscard]] const Float4 splitMax(const AxisAlignedBoundingBox &aabb) const noexcept;
+    [[nodiscard]] Float4 splitMax(const AxisAlignedBoundingBox &aabb) const noexcept;
 
-    [[nodiscard]] const Float4 splitMin(const AxisAlignedBoundingBox &aabb) const noexcept;
+    [[nodiscard]] Float4 splitMin(const AxisAlignedBoundingBox &aabb) const noexcept;
   };
 }

@@ -81,7 +81,7 @@ namespace raytracer
             blend<false, false, true, true>(yyyy(origin) - CapHeights, blend<false, false, false, true>(q, c));
         const auto divisors =
             Nudge + blend<false, false, true, true>(yyyy(direction), blend<false, false, false, true>(a, q));
-        const auto crossings = (numerators / divisors) ^ SignBit;
+        const auto crossings = numerators / divisors ^ SignBit;
         const auto swapped = yxwz(crossings);
         const auto bounds = blend<false, true, false, true>(min(crossings, swapped), max(crossings, swapped));
         const auto side = zwzw(bounds);
@@ -135,7 +135,7 @@ namespace raytracer
             const auto reduced = multiplySub(g, g, f * h);
             missed = (reduced < Zero<Float4>()) | ((g >= Zero<Float4>()) & (f > Zero<Float4>()));
             const auto toRoot = f / (sqrt(max(reduced, Zero<Float4>())) - g);
-            const auto toLowest = (g / h) ^ SignBit;
+            const auto toLowest = g / h ^ SignBit;
             const auto further = blendMasked(toRoot, toLowest, missed);
             inwards = inwards + further;
             if ((isNegative(atRim & (abs(further) > LastStep * rounding)) & 3) == 0)
@@ -169,26 +169,29 @@ namespace raytracer
         return normalize3(position - blend<false, true, false, false>(across, along));
     }
 
-    [[nodiscard]] Float computeFacetIntersection(
-        const Float d, const RayCast& rayCast, const RoundedCylinder& cylinder, FacetIntersection& intersectionOut
-    ) noexcept
+    namespace
     {
-        if (outOfReach(rayCast, d))
+        [[nodiscard]] Float computeFacetIntersection(
+            const Float d, const RayCast& rayCast, const RoundedCylinder& cylinder, FacetIntersection& intersectionOut
+        ) noexcept
         {
-            return rayCast.maxDistance;
+            if (outOfReach(rayCast, d))
+            {
+                return rayCast.maxDistance;
+            }
+            const auto msVertex = point(rayCast.ray, d);
+            const auto normal = cylinder.normalAt(msVertex);
+            intersectionOut.msVertex = msVertex;
+            intersectionOut.msSurfaceNormal = normal;
+            intersectionOut.vertex = msVertex;
+            intersectionOut.surfaceNormal = normal;
+            intersectionOut.smoothedNormal = normal;
+            const auto onCap = vectorization::abs(y(normal)) > Sin45<Float>();
+            intersectionOut.texCoords = onCap ? cylinderCapCoordinates(msVertex, normal, Float4(cylinder.radius))
+                                              : cylinderSideCoordinates(msVertex);
+            intersectionOut.node = &cylinder;
+            return d;
         }
-        const auto msVertex = point(rayCast.ray, d);
-        const auto normal = cylinder.normalAt(msVertex);
-        intersectionOut.msVertex = msVertex;
-        intersectionOut.msSurfaceNormal = normal;
-        intersectionOut.vertex = msVertex;
-        intersectionOut.surfaceNormal = normal;
-        intersectionOut.smoothedNormal = normal;
-        const auto onCap = vectorization::abs(y(normal)) > Sin45<Float>();
-        intersectionOut.texCoords = onCap ? cylinderCapCoordinates(msVertex, normal, Float4(cylinder.radius))
-                                          : cylinderSideCoordinates(msVertex);
-        intersectionOut.node = &cylinder;
-        return d;
     }
 
     Float RoundedCylinder::findNearestIntersection(

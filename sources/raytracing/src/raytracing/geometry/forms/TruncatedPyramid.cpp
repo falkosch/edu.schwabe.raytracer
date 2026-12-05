@@ -13,7 +13,7 @@ namespace raytracer
     }
 
     TruncatedPyramid::TruncatedPyramid(const Float2& bottomHalfSizeIn, const Float2& topHalfSizeIn) noexcept
-        : bottomHalfSize(bottomHalfSizeIn), topHalfSize(topHalfSizeIn), planes(), laneNormals(), laneDistances()
+        : bottomHalfSize(bottomHalfSizeIn), topHalfSize(topHalfSizeIn), planes()
     {
         assert(x(bottomHalfSize) >= Zero<Float>() && y(bottomHalfSize) >= Zero<Float>());
         assert(x(topHalfSize) >= Zero<Float>() && y(topHalfSize) >= Zero<Float>());
@@ -93,31 +93,34 @@ namespace raytracer
         {
             return miss;
         }
-        const auto crossing = seenCrossing(rayCast, Float4(entry, exit), originId);
-        return {crossing.distance, crossing.side == ConvexCrossing::Entry ? argmax(entries) : argmin(exits)};
+        const auto [distance, side] = seenCrossing(rayCast, Float4(entry, exit), originId);
+        return {distance, side == ConvexCrossing::Entry ? argmax(entries) : argmin(exits)};
     }
 
-    [[nodiscard]] Float computeFacetIntersection(
-        const TruncatedPyramid::Hit& hit, const RayCast& rayCast, const TruncatedPyramid& pyramid,
-        FacetIntersection& intersectionOut
-    ) noexcept
+    namespace
     {
-        if (outOfReach(rayCast, hit.distance))
+        [[nodiscard]] Float computeFacetIntersection(
+            const TruncatedPyramid::Hit& hit, const RayCast& rayCast, const TruncatedPyramid& pyramid,
+            FacetIntersection& intersectionOut
+        ) noexcept
         {
-            return rayCast.maxDistance;
-        }
-        const auto msVertex = point(rayCast.ray, hit.distance);
-        const auto normal = zeroW(pyramid.planes[hit.plane]);
-        intersectionOut.msVertex = msVertex;
-        intersectionOut.msSurfaceNormal = normal;
-        intersectionOut.vertex = msVertex;
-        intersectionOut.surfaceNormal = normal;
-        intersectionOut.smoothedNormal = normal;
+            if (outOfReach(rayCast, hit.distance))
+            {
+                return rayCast.maxDistance;
+            }
+            const auto msVertex = point(rayCast.ray, hit.distance);
+            const auto normal = zeroW(pyramid.planes[hit.plane]);
+            intersectionOut.msVertex = msVertex;
+            intersectionOut.msSurfaceNormal = normal;
+            intersectionOut.vertex = msVertex;
+            intersectionOut.surfaceNormal = normal;
+            intersectionOut.smoothedNormal = normal;
 
-        // the planes in the order of the box's faces, their face's axis that of its plane
-        intersectionOut.texCoords = boxFaceCoordinates(msVertex, pyramid.getBounding(), hit.plane);
-        intersectionOut.node = &pyramid;
-        return hit.distance;
+            // the planes in the order of the box's faces, their face's axis that of its plane
+            intersectionOut.texCoords = boxFaceCoordinates(msVertex, pyramid.getBounding(), hit.plane);
+            intersectionOut.node = &pyramid;
+            return hit.distance;
+        }
     }
 
     Float TruncatedPyramid::findNearestIntersection(

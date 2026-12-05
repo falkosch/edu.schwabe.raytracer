@@ -12,7 +12,7 @@ namespace raytracer
     const Float RefractionIndices::Glass = OneHalf<Float>();
     const Float RefractionIndices::Diamond = static_cast<Float>(2.42);
 
-    const Float4 RefractionIndices::refractionEta(const Float indexA, const Float indexB) noexcept
+    Float4 RefractionIndices::refractionEta(const Float indexA, const Float indexB) noexcept
     {
         return Float4(indexA / indexB, indexB / indexA, indexA, indexB);
     }

@@ -127,7 +127,7 @@ namespace raytracer
         const auto onSide = [&](const std::uint8_t side)
         {
             auto result = std::make_unique<PGeometryNodeList>();
-            result->reserve(static_cast<ASizeT>(std::count_if(sides.cbegin(), sides.cend(), [side](const auto s)
+            result->reserve(static_cast<ASizeT>(std::ranges::count_if(sides, [side](const auto s)
             {
                 return (s & side) != 0;
             })));

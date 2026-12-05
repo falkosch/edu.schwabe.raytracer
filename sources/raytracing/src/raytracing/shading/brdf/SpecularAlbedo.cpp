@@ -189,8 +189,7 @@ namespace raytracer::brdf
                         reflected[side] += static_cast<Float_64>(F * ggxG_smith(cosine, NoL, roughness) / G1);
                     }
                     const auto T = refractEta(-V, microfacet, -VoH, xxxx(eta));
-                    const auto NoT = -z(T);
-                    if (!allTrue3(!T) && NoT > Zero<Float>())
+                    if (const auto NoT = -z(T); !allTrue3(!T) && NoT > Zero<Float>())
                     {
                         transmitted[side] +=
                             static_cast<Float_64>((One<Float>() - F) * ggxG_smith(cosine, NoT, roughness) / G1);

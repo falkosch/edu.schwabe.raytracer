@@ -3,7 +3,7 @@
 
 namespace raytracer
 {
-    KDTreeBuildParameters::KDTreeBuildParameters() noexcept : costParameters(), maxNodesSize(), maxTreeDepth()
+    KDTreeBuildParameters::KDTreeBuildParameters() noexcept : maxNodesSize(), maxTreeDepth()
     {
     }
 }

@@ -24,12 +24,13 @@ namespace raytracer
 
     void setup(const Float& v, Int4& b, Float4& r) const noexcept;
 
-    static Float4 randomGradient(const Int4& scale, const Int4& offset, const Float4& normalization) noexcept;
+    static Float4 randomGradient(UInt_32& randomState, const Int4& scale, const Int4& offset,
+                                 const Float4& normalization) noexcept;
 
     static Float4 splineCurve(const Float4& t) noexcept;
 
   public:
-    PerlinNoiseGenerator(UInt_64 seed);
+    explicit PerlinNoiseGenerator(UInt_64 seed);
 
     ~PerlinNoiseGenerator() override
     {

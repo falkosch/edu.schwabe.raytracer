@@ -7,8 +7,6 @@
 namespace raytracer
 {
     ObjectShader::ObjectShader() noexcept
-        : ObjectGeometry(), textureMatrix(), textureTransformInfo(), diffusionShader(), reflectanceShader(),
-          specularShader(), roughnessShader(), transmittanceShader(), refractionEtaShader(), emittanceShader()
     {
         resetTextureMatrix();
     }

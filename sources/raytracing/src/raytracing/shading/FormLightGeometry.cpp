@@ -119,15 +119,15 @@ namespace raytracer
                     {
                         const auto place = placesX[lane] * count;
                         const auto index = min(static_cast<ASizeT>(place), facets->facets.size() - One<ASizeT>());
-                        const auto& facet = facets->facets[index];
+                        const auto& [corner, firstEdge, secondEdge, normal, area] = facets->facets[index];
                         const auto root =
                             std::sqrt(clamp(place - static_cast<Float>(index), Zero<Float>(), One<Float>()));
-                        const auto point = facet.corner
-                            + facet.firstEdge * Float4(root * (One<Float>() - placesY[lane]))
-                            + facet.secondEdge * Float4(root * placesY[lane]);
+                        const auto point = corner
+                            + firstEdge * Float4(root * (One<Float>() - placesY[lane]))
+                            + secondEdge * Float4(root * placesY[lane]);
                         points[lane] = convert<Float3>(geometry.inverseModel * point);
-                        normals[lane] = convert<Float3>(geometry.transposedModel * facet.normal);
-                        pointAreas[lane] = facet.area * count;
+                        normals[lane] = convert<Float3>(geometry.transposedModel * normal);
+                        pointAreas[lane] = area * count;
                     }
                 }
                 else
@@ -275,9 +275,8 @@ namespace raytracer
         const Float4& fromCenter, const Float4& direction, const Float distanceThere, const Float tolerance
     ) const noexcept
     {
-        const auto* const convexEmitter = convex();
-        if (convexEmitter && convexEmitter->oneSided
-            && !(y(inverseModel * zeroW(fromCenter)) > Zero<Float>()))
+        if (const auto* const convexEmitter = convex();
+            convexEmitter && convexEmitter->oneSided && !(y(inverseModel * zeroW(fromCenter)) > Zero<Float>()))
         {
             return false;
         }

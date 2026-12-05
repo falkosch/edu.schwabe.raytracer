@@ -11,7 +11,7 @@ namespace raytracer
 
     MedianKDTreeBalancer::~MedianKDTreeBalancer() = default;
 
-    const KDTreePlane MedianKDTreeBalancer::findSplitter(
+    KDTreePlane MedianKDTreeBalancer::findSplitter(
         const KDTreeBuildParameters&, const ASizeT, const AxisAlignedBoundingBox& bounding,
         const PGeometryNodeList& geometry, const KDTreePlane*
     ) const

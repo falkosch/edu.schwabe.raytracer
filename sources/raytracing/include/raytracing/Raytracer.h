@@ -29,7 +29,7 @@ namespace raytracer
 
         [[nodiscard]] RaytraceConfiguration getRunning() const noexcept;
 
-        void requestUpdate() noexcept;
+        static void requestUpdate() noexcept;
 
         // Requests a render with the parameters, replacing any requested before; returns the id of its run
         // (RaytraceConfiguration::runId)
@@ -92,7 +92,7 @@ namespace raytracer
 
         static void refinePixel(Frame& frame, const Size2& pixel, ASizeT rounds, RaytracerCache& cache);
 
-        void denoise(Frame& frame);
+        void denoise(Frame& frame) const;
 
         [[nodiscard]] static IlluminatedIntersection trace(const Raytrace& raytrace, RaytracerCache& cache);
 

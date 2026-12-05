@@ -11,7 +11,7 @@ namespace raytracer
 
     ArithmeticMeanKDTreeBalancer::~ArithmeticMeanKDTreeBalancer() = default;
 
-    const KDTreePlane ArithmeticMeanKDTreeBalancer::findSplitter(
+    KDTreePlane ArithmeticMeanKDTreeBalancer::findSplitter(
         const KDTreeBuildParameters&, const ASizeT, const AxisAlignedBoundingBox& bounding,
         const PGeometryNodeList& geometry, const KDTreePlane*
     ) const

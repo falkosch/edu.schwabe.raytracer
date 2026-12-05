@@ -6,8 +6,8 @@ namespace raytracer
     RenderProgress::RenderProgress(
         const ASizeT runId, std::shared_ptr<const HDRImage> image, const ImageTiles& tiles, const bool cancellable
     )
-        : run(runId), renderedImage(std::move(image)), imageTiles(tiles), stoppable(cancellable), renderedTiles(),
-          currentPass(Pass::Pending), passItems(), doneItems(), renders(static_cast<size_t>(tiles.count()))
+        : run(runId), renderedImage(std::move(image)), imageTiles(tiles), stoppable(cancellable),
+          currentPass(Pass::Pending), renders(static_cast<size_t>(tiles.count()))
     {
     }
 

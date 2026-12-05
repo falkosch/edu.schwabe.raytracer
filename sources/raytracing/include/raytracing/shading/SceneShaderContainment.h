@@ -5,7 +5,6 @@
 #include "PerLightShadowCache.h"
 #include "Raytrace.h"
 #include "brdf/SpecularFresnel.h"
-#include "spectral/wavelengths.h"
 
 namespace raytracer
 {

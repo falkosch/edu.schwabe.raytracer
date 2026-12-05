@@ -32,9 +32,9 @@ namespace raytracer
 
         // the boxes' planes in pairs across x, y and z: minimum x, maximum x, minimum y, ...
         std::array<KDTreeWideLanes, 6> planes;
-        std::array<KDTreeLink, Width> links;
+        std::array<KDTreeLink, Width> links{};
         // bit i set for each used lane
-        std::uint32_t lanes;
+        std::uint32_t lanes{};
     };
 #ifdef _MSC_VER
 #pragma warning(pop)

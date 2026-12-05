@@ -2,8 +2,7 @@
 #include "../../../stdafx.h"
 
 namespace raytracer {
-  KDTreeNodeChildren::KDTreeNodeChildren() noexcept : boundingA(), boundingB(), childA(), childB() {
-  }
+  KDTreeNodeChildren::KDTreeNodeChildren() noexcept = default;
 
   KDTreeNodeChildren::~KDTreeNodeChildren() = default;
 }

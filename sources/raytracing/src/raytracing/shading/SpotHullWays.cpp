@@ -40,21 +40,21 @@ namespace raytracer
         const auto tangentV3 = convert<Float3>(spot.tangentV);
         const auto axis3 = convert<Float3>(spot.axis);
         const auto into = spot.intoHull(onShutter, ways.directions);
-        const auto paths = spot.hull->trace(
+        const auto [pathHits, pathBounces, emitterU, emitterV] = spot.hull->trace(
             Float3x8(dot(onShutter, tangentU3), dot(onShutter, tangentV3), dot(onShutter, axis3)),
             normalize(Float3x8(dot(into, tangentU3), dot(into, tangentV3), dot(into, axis3))),
             SpotLightGeometry::MaxTracedBounces
         );
-        ways.bounces = paths.bounces;
+        ways.bounces = pathBounces;
         // the gobo where the paths meet its plane: the gate where they meet the emitter
         const auto gate = spot.goboPlane == SpotGoboPlane::Gate;
-        const auto gobo = spot.goboAt(select(gate, paths.emitterU, onU), select(gate, paths.emitterV, onV));
-        ways.transmissions = spot.transmission(-ways.directions) * gobo.peaks
+        const auto [peaks, colors] = spot.goboAt(select(gate, emitterU, onU), select(gate, emitterV, onV));
+        ways.transmissions = spot.transmission(-ways.directions) * peaks
             * spot.barnDoorTransmissions(onU, onV, spot.shutterCoordinates(fromShutter));
-        ways.goboColors = gobo.colors;
+        ways.goboColors = colors;
         const auto counted = (ways.NoLs > Zero<Float8>()) & (ways.openingCosines > Zero<Float8>())
-            & (paths.bounces >= Float8(static_cast<Float>(minBounces))) & (ways.transmissions > Zero<Float8>());
-        ways.hits = paths.hits & static_cast<UInt_32>(isNegative(counted));
+            & (pathBounces >= Float8(static_cast<Float>(minBounces))) & (ways.transmissions > Zero<Float8>());
+        ways.hits = pathHits & static_cast<UInt_32>(isNegative(counted));
         return ways;
     }
 }

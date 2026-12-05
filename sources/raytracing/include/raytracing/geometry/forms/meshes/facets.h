@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../../partitioning/KDTreeBalancer.h"
+#include "../../partitioning/GeometryNode.h"
 #include "../../partitioning/KDTreeTraverser.h"
 
 #include <primitives.h>
@@ -35,7 +35,7 @@ namespace raytracer {
   void computeNodes(const std::vector<primitives::Facet> &facets, PGeometryNodeList &nodes) noexcept;
 
   [[nodiscard]] vectorization::Float computeFacetIntersection(
-      const vectorization::ASizeT intersected, const vectorization::Float4 &texCoordsAndDistance,
+      vectorization::ASizeT intersected, const vectorization::Float4 &uvAndDistance,
       const primitives::RayCast &rayCast, const std::vector<primitives::FacetTexCoords4> &texCoords,
       const std::vector<vectorization::Float4> &flatNormals, const std::vector<primitives::FacetNormals> &smoothNormals,
       const PGeometryNodeList &nodes, FacetIntersection &intersectionOut

@@ -68,7 +68,7 @@ namespace raytracer
         void estimateVariance(const std::vector<Float>& luminance, Pixels& colors) const noexcept;
 
         // The variance of each pixel's mean (w of colors) from the moments of its sub-samples
-        void varianceOfMeans(const HDRImage& moments, Pixels& colors) const noexcept;
+        static void varianceOfMeans(const HDRImage& moments, Pixels& colors) noexcept;
 
         // One pass of the filter at the step (the kernel's spread): colours (x, y, z) and their variance (w)
         void filterPass(int step, const Pixels& in, const std::vector<Float>& luminance, Pixels& out) const noexcept;

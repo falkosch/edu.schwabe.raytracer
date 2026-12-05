@@ -121,8 +121,7 @@ namespace raytracer
         for (auto i = int{0}; i < static_cast<int>(vertices.size()); i++)
         {
             auto index = static_cast<ASizeT>(i);
-            const auto& accumulated = vertexNormals[index];
-            if (!allTrue3(accumulated == Zero<Float4>()))
+            if (const auto& accumulated = vertexNormals[index]; !allTrue3(accumulated == Zero<Float4>()))
             {
                 vertexNormals[index] = normalize3(accumulated);
             }
@@ -160,7 +159,7 @@ namespace raytracer
     }
 
     Float computeFacetIntersection(
-        const ASizeT index, const Float4& uvAndDistance, const RayCast& rayCast,
+        const ASizeT intersected, const Float4& uvAndDistance, const RayCast& rayCast,
         const std::vector<FacetTexCoords4>& texCoords, const std::vector<Float4>& flatNormals,
         const std::vector<FacetNormals>& smoothNormals, const PGeometryNodeList& nodes,
         FacetIntersection& intersectionOut
@@ -178,13 +177,13 @@ namespace raytracer
         intersectionOut.msVertex = vertex;
         intersectionOut.vertex = vertex;
 
-        auto& surfaceNormal = flatNormals[index];
+        auto& surfaceNormal = flatNormals[intersected];
         intersectionOut.msSurfaceNormal = surfaceNormal;
         intersectionOut.surfaceNormal = surfaceNormal;
 
-        intersectionOut.smoothedNormal = normalize3(baryCenter(uvAndDistance, smoothNormals[index]));
-        intersectionOut.texCoords = xy_zw(baryCenter(uvAndDistance, texCoords[index]), OneW<Float4>());
-        intersectionOut.node = nodes[index];
+        intersectionOut.smoothedNormal = normalize3(baryCenter(uvAndDistance, smoothNormals[intersected]));
+        intersectionOut.texCoords = xy_zw(baryCenter(uvAndDistance, texCoords[intersected]), OneW<Float4>());
+        intersectionOut.node = nodes[intersected];
 
         return z(uvAndDistance);
     }

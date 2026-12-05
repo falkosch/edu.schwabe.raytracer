@@ -14,7 +14,7 @@ namespace raytracer::brdf
 
         // the view direction in the frame, stretched by alpha in the tangent plane
         alphaStretch = xy_zw(Float4(alpha), OneZ<Float4>());
-        const auto Vh = normalize3((frame * V) * alphaStretch);
+        const auto Vh = normalize3(frame * V * alphaStretch);
 
         // the frame around Vh: T1 = (-y, x, 0, 0) / length in the tangent plane, or x where Vh is the normal
         const auto VhSquared = sqr(Vh);

@@ -14,7 +14,7 @@ namespace raytracer
     {
     public:
         using VectorType = Float4;
-        using SelectorFunction = const VectorType (*const)(const VectorType&, const VectorType&);
+        using SelectorFunction = VectorType (*const)(const VectorType&, const VectorType&);
 
     private:
         Size2 resolution;

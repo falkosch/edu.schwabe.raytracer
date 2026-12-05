@@ -68,17 +68,17 @@ namespace raytracer
         while (!KDTreeRoot::isLeaf(traversal))
         {
           if (StatisticsCookie::current) ++StatisticsCookie::current->kdTreeNodesVisited;
-          const KDTreeChildBoundings& boundings = root.childBoundings[traversal];
-          const KDTreeChildLinks& children = root.childLinks[traversal];
-          const Float4::VectorBoolType leftRightHit = overlaps(tr, boundings.boundingA, boundings.boundingB);
+          const auto& [boundingA, boundingB] = root.childBoundings[traversal];
+          const auto& [childA, childB] = root.childLinks[traversal];
+          const Float4::VectorBoolType leftRightHit = overlaps(tr, boundingA, boundingB);
 
           if (allTrue(leftRightHit))
           {
             // child A first, child B once A's subtree is done
             assert(deferredCount < deferred.size());
-            deferred[deferredCount++] = DeferredChild{children.childB, &boundings.boundingB};
-            traversal = children.childA;
-            lastHitBounding = &boundings.boundingA;
+            deferred[deferredCount++] = DeferredChild{childB, &boundingB};
+            traversal = childA;
+            lastHitBounding = &boundingA;
             continue;
           }
 
@@ -92,13 +92,13 @@ namespace raytracer
           // select one of the nodes as next iteration step
           if (x(leftRightHit))
           {
-            traversal = children.childA;
-            lastHitBounding = &boundings.boundingA;
+            traversal = childA;
+            lastHitBounding = &boundingA;
           }
           else
           {
-            traversal = children.childB;
-            lastHitBounding = &boundings.boundingB;
+            traversal = childB;
+            lastHitBounding = &boundingB;
           }
         }
 

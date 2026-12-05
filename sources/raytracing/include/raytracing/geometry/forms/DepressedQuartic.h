@@ -17,7 +17,7 @@ namespace raytracer
         struct Extrema
         {
             Float4 distances;
-            bool single;
+            bool single{};
         };
 
         // The two spans as (entry, exit, entry, exit): the distances of the spans' lowest points and the ways from

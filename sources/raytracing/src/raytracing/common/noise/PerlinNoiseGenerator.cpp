@@ -4,12 +4,21 @@
 #include "raytracing/common/Tools.h"
 
 namespace raytracer {
+  namespace {
+    // the UCRT's rand(), which MSVC and clang-cl both use, on a state of its own (srand(seed) sets it to seed), so
+    // that the permutations and gradients stay those of srand and rand
+    [[nodiscard]] Int crtRand(UInt_32 &state) noexcept {
+      state = state * 214013 + 2531011;
+      return static_cast<Int>((state >> 16) & 0x7fff);
+    }
+  }
+
   PerlinNoiseGenerator::PerlinNoiseGenerator(const UInt_64 seed)
-      : gradients1(), gradients2(), gradients3(), gradients4(), permutations(),
-        permutationsCount(DefaultPermutationsCount), iPermutationsCount(static_cast<Int>(DefaultPermutationsCount)),
+      : permutations(), permutationsCount(DefaultPermutationsCount),
+        iPermutationsCount(static_cast<Int>(DefaultPermutationsCount)),
         iPermutationsCountS1(static_cast<Int>(DefaultPermutationsCount - One<ASizeT>())),
         fPermutationsCount(static_cast<Float>(DefaultPermutationsCount)) {
-    srand(static_cast<UInt_32>(seed));
+    auto randomState = static_cast<UInt_32>(seed);
     const auto permutationsOffset = Int4(iPermutationsCount);
     const Int4 permutationsScale = permutationsOffset + permutationsOffset;
     const auto permutationsNormalization = Float4(reciprocal(fPermutationsCount));
@@ -24,7 +33,8 @@ namespace raytracer {
 
     // Initialize permutation and gradients tables
     for (ASizeT i = Zero<ASizeT>(); i < permutationsCount; ++i) {
-      const Float4 randomPick = randomGradient(permutationsScale, permutationsOffset, permutationsNormalization);
+      const Float4 randomPick =
+          randomGradient(randomState, permutationsScale, permutationsOffset, permutationsNormalization);
       permutations[i] = static_cast<Int>(i);
       gradients1[i] = randomPick;
       // for multidimensional gradients, the gradients are normalized to still nicely fit into the [-1,1] range
@@ -35,7 +45,7 @@ namespace raytracer {
 
     // make the random permutations
     for (ASizeT i = Zero<ASizeT>(); i < permutationsCount; ++i)
-      std::swap(permutations[i], permutations[rand() % iPermutationsCount]);
+      std::swap(permutations[i], permutations[crtRand(randomState) % iPermutationsCount]);
 
     // replicate values for the upper table-part
     for (ASizeT i = Zero<ASizeT>(); i < permutationsCountExtended - permutationsCount; ++i) {
@@ -48,9 +58,14 @@ namespace raytracer {
     }
   }
 
-  Float4
-  PerlinNoiseGenerator::randomGradient(const Int4 &scale, const Int4 &offset, const Float4 &normalization) noexcept {
-    const auto t = Int4(rand(), rand(), rand(), rand());
+  Float4 PerlinNoiseGenerator::randomGradient(UInt_32 &randomState, const Int4 &scale, const Int4 &offset,
+                                              const Float4 &normalization) noexcept {
+    // the lanes drawn from w to x, the order in which MSVC and clang-cl evaluated Int4(rand(), rand(), rand(), rand())
+    const auto w = crtRand(randomState);
+    const auto z = crtRand(randomState);
+    const auto y = crtRand(randomState);
+    const auto x = crtRand(randomState);
+    const auto t = Int4(x, y, z, w);
     return convert<Float4>(t % scale - offset) * normalization;
   }
 

@@ -113,24 +113,27 @@ namespace raytracer
         return normalize3(zeroW(point * point * point));
     }
 
-    [[nodiscard]] Float computeFacetIntersection(
-        const Float d, const RayCast& rayCast, const QuarticSphere& sphere, FacetIntersection& intersectionOut
-    ) noexcept
+    namespace
     {
-        if (outOfReach(rayCast, d))
+        [[nodiscard]] Float computeFacetIntersection(
+            const Float d, const RayCast& rayCast, const QuarticSphere& sphere, FacetIntersection& intersectionOut
+        ) noexcept
         {
-            return rayCast.maxDistance;
+            if (outOfReach(rayCast, d))
+            {
+                return rayCast.maxDistance;
+            }
+            const auto msVertex = point(rayCast.ray, d);
+            const auto normal = QuarticSphere::normalAt(msVertex);
+            intersectionOut.msVertex = msVertex;
+            intersectionOut.msSurfaceNormal = normal;
+            intersectionOut.vertex = msVertex;
+            intersectionOut.surfaceNormal = normal;
+            intersectionOut.smoothedNormal = normal;
+            intersectionOut.texCoords = boxFaceCoordinates(msVertex, sphere.getBounding(), boxFaceOf(normal));
+            intersectionOut.node = &sphere;
+            return d;
         }
-        const auto msVertex = point(rayCast.ray, d);
-        const auto normal = QuarticSphere::normalAt(msVertex);
-        intersectionOut.msVertex = msVertex;
-        intersectionOut.msSurfaceNormal = normal;
-        intersectionOut.vertex = msVertex;
-        intersectionOut.surfaceNormal = normal;
-        intersectionOut.smoothedNormal = normal;
-        intersectionOut.texCoords = boxFaceCoordinates(msVertex, sphere.getBounding(), boxFaceOf(normal));
-        intersectionOut.node = &sphere;
-        return d;
     }
 
     Float QuarticSphere::findNearestIntersection(

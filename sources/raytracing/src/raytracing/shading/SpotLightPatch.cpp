@@ -78,7 +78,7 @@ namespace raytracer
 
             DiscCorners() noexcept : u(), v(), cornerRadius(), inscribedRadius()
             {
-                const auto edges = static_cast<double>(DiscEdges);
+                constexpr auto edges = static_cast<double>(DiscEdges);
                 const auto step = 2.0 * std::numbers::pi / edges;
                 const auto radius = std::sqrt(2.0 * std::numbers::pi / (edges * std::sin(step)));
                 cornerRadius = static_cast<Float>(radius);
@@ -155,8 +155,8 @@ namespace raytracer
                 const auto corners = laneIndices() < Float8(static_cast<Float>(count - first));
                 insideLanes += select(corners & (heights >= Zero<Float8>()), One<Float8>(), Zero<Float8>());
             }
-            const auto inside = static_cast<ASizeT>(horizontalSum(insideLanes));
-            if (inside == count || inside == Zero<ASizeT>())
+            if (const auto inside = static_cast<ASizeT>(horizontalSum(insideLanes));
+                inside == count || inside == Zero<ASizeT>())
             {
                 return inside;
             }
@@ -785,9 +785,8 @@ namespace raytracer
     }
 
     SpotLightPatch::SpotLightPatch(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept
-        : u(), v(), vertexCount(), images(), origin(), anchor(), tangentU(), tangentV(), normal(), height(), area(),
-          projectedSolidAngle(), totalArea(), centroid(), tubeCenter(), tube(), bounces(), form(), triangleCount(),
-          triangleStarts(), triangleAreas()
+        : u(), v(), vertexCount(), height(), area(), projectedSolidAngle(), totalArea(), tube(), bounces(), form(),
+          triangleCount(), triangleStarts(), triangleAreas()
     {
         if (light.isForm())
         {
@@ -877,9 +876,9 @@ namespace raytracer
         const SpotLightPatch& parent, const Float (&partU)[MaxVertices], const Float (&partV)[MaxVertices],
         const ASizeT count, const ASizeT partBounces, const Float4& pointNormal
     ) noexcept
-        : vertexCount(count), images(), origin(parent.origin), anchor(parent.anchor), tangentU(parent.tangentU),
+        : vertexCount(count), origin(parent.origin), anchor(parent.anchor), tangentU(parent.tangentU),
           tangentV(parent.tangentV), normal(parent.normal), height(parent.height), area(), projectedSolidAngle(),
-          totalArea(), centroid(), tubeCenter(), tube(), bounces(partBounces), form(), triangleCount()
+          totalArea(), tube(), bounces(partBounces), form(), triangleCount()
     {
         // around the parent's anchor, 8 corners at a time (the corners' and triangles' lanes are written before they
         // are read: no need to clear them)
@@ -1067,8 +1066,8 @@ namespace raytracer
         {
             alignas(YMM_ALIGNMENT) Float u[MaxVertices];
             alignas(YMM_ALIGNMENT) Float v[MaxVertices];
-            ASizeT count;
-            ASizeT lastWall;
+            ASizeT count{};
+            ASizeT lastWall{};
             MFloat4x4 mirror;
         };
         std::vector<Window> windows(1);
@@ -1123,8 +1122,8 @@ namespace raytracer
                     }
                     alignas(YMM_ALIGNMENT) Float imageU[MaxVertices];
                     alignas(YMM_ALIGNMENT) Float imageV[MaxVertices];
-                    const auto imageCount = projectFromPoint(image.data(), 4, inShutter, limit, imageU, imageV);
-                    if (imageCount >= 3)
+                    if (const auto imageCount = projectFromPoint(image.data(), 4, inShutter, limit, imageU, imageV);
+                        imageCount >= 3)
                     {
                         alignas(YMM_ALIGNMENT) Float partU[MaxVertices];
                         alignas(YMM_ALIGNMENT) Float partV[MaxVertices];
@@ -1133,8 +1132,8 @@ namespace raytracer
                         const auto partCount = clipByPolygon(partU, partV, through.count, imageU, imageV, imageCount);
                         if (partCount >= 3)
                         {
-                            SpotLightPatch part(*this, partU, partV, partCount, depth + One<ASizeT>(), pointNormal);
-                            if (part.area > Zero<Float>())
+                            if (SpotLightPatch part(*this, partU, partV, partCount, depth + One<ASizeT>(), pointNormal);
+                                part.area > Zero<Float>())
                             {
                                 images.push_back(std::move(part));
                             }
@@ -1293,8 +1292,8 @@ namespace raytracer
         // in its plane, the side facing the point
         const auto acrossLength = length3(fromCenter - shape.axis * along);
         const auto disc = shape.kind == ShapeLightKind::Disc;
-        const auto beyondCap = !disc && acrossLength <= shape.radius * static_cast<Float>(1.0001);
-        if (disc || beyondCap)
+        if (const auto beyondCap = !disc && acrossLength <= shape.radius * static_cast<Float>(1.0001);
+            disc || beyondCap)
         {
             const auto front = x(along) > Zero<Float>();
             const auto capOffset = select(disc, Zero<Float4>(), Float4(shape.halfLength));

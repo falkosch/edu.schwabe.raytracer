@@ -2,8 +2,6 @@
 
 #include "../Shader.h"
 
-#include <vectorization.h>
-
 namespace raytracer
 {
     template <

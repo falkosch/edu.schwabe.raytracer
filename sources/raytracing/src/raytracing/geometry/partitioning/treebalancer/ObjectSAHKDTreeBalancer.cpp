@@ -99,24 +99,24 @@ namespace raytracer
         {
             splits[static_cast<ASizeT>(axis)] = findSplit(static_cast<ASizeT>(axis), boxes, costs);
         }
-        const auto& best = *std::ranges::min_element(splits, {}, &ObjectSplit::cost);
+        const auto& [bestCost, bestSizeA, bestOrder] = *std::ranges::min_element(splits, {}, &ObjectSplit::cost);
 
         // not where a leaf costs at most as much; boxes without an area cost nothing either way
         const auto area = surfaceArea(subtree.bounding);
-        const auto splitCost = x(parameters.costParameters) * area + y(parameters.costParameters) * best.cost;
-        if (calculateLeafCost(parameters, geometry) * area <= splitCost)
+        if (const auto splitCost = x(parameters.costParameters) * area + y(parameters.costParameters) * bestCost;
+            calculateLeafCost(parameters, geometry) * area <= splitCost)
         {
             return false;
         }
 
         auto geometryA = std::make_unique<PGeometryNodeList>(), geometryB = std::make_unique<PGeometryNodeList>();
-        geometryA->reserve(best.sizeA);
-        geometryB->reserve(size - best.sizeA);
+        geometryA->reserve(bestSizeA);
+        geometryB->reserve(size - bestSizeA);
         auto boundingA = AxisAlignedBoundingBox(), boundingB = AxisAlignedBoundingBox();
         for (auto i = Zero<ASizeT>(); i < size; ++i)
         {
-            const auto node = best.order[i].index;
-            const auto toA = i < best.sizeA;
+            const auto node = bestOrder[i].index;
+            const auto toA = i < bestSizeA;
             auto& bounding = toA ? boundingA : boundingB;
             bounding = extendBy(bounding, boxes[node]);
             (toA ? geometryA : geometryB)->push_back(geometry[node]);

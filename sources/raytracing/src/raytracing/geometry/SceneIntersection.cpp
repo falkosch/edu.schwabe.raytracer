@@ -4,7 +4,7 @@
 namespace raytracer
 {
     SceneIntersection::SceneIntersection() noexcept
-        : FacetIntersection(), smoothedNdotI(), reflectedDirection(), object()
+        : object()
     {
     }
 }

@@ -20,9 +20,6 @@ namespace raytracer
         // The directions across the axis
         const Float4 Across{One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>()};
 
-        // Per pair of crossings: the entry and the exit
-        const Float4 Sides{NegativeOne<Float>(), One<Float>(), NegativeOne<Float>(), One<Float>()};
-
         // Per half circle its direction, and per crossing of the straight parts theirs across
         const Float8 HalfCircles{One<Float4>(), NegativeOne<Float4>()};
         const Float4 Lines{One<Float>(), One<Float>(), NegativeOne<Float>(), NegativeOne<Float>()};
@@ -102,8 +99,8 @@ namespace raytracer
         );
         const auto discriminants = multiplySub(b, b, a * c);
         const auto q = b + (sqrt(max(discriminants, Zero<Float4>())) | (b & SignBit));
-        const auto first = (q / a) ^ SignBit;
-        const auto second = (c / (q + Nudge)) ^ SignBit;
+        const auto first = q / a ^ SignBit;
+        const auto second = c / (q + Nudge) ^ SignBit;
         const auto lineDistances = blend<false, true, false, true>(min(first, second), max(first, second));
         const auto lineX = multiplyAdd(xxxx(direction), lineDistances, xxxx(nearestPoint));
         const auto onLines = andnot(
@@ -162,27 +159,27 @@ namespace raytracer
             const auto way = blendMasked(turned + line, (half | (line & SignBit)) - line, behind);
             return multiplyAdd(Half<Float4>(), way / half, Half<Float4>());
         }
-    }
 
-    [[nodiscard]] Float computeFacetIntersection(
-        const Float d, const RayCast& rayCast, const Link& link, FacetIntersection& intersectionOut
-    ) noexcept
-    {
-        if (outOfReach(rayCast, d))
+        [[nodiscard]] Float computeFacetIntersection(
+            const Float d, const RayCast& rayCast, const Link& link, FacetIntersection& intersectionOut
+        ) noexcept
         {
-            return rayCast.maxDistance;
+            if (outOfReach(rayCast, d))
+            {
+                return rayCast.maxDistance;
+            }
+            const auto msVertex = point(rayCast.ray, d);
+            const auto normal = link.normalAt(msVertex);
+            intersectionOut.msVertex = msVertex;
+            intersectionOut.msSurfaceNormal = normal;
+            intersectionOut.vertex = msVertex;
+            intersectionOut.surfaceNormal = normal;
+            intersectionOut.smoothedNormal = normal;
+            const auto angles = tubeAngles(normal, link.outwardsAt(msVertex));
+            intersectionOut.texCoords = tubeCoordinates(alongLink(link, msVertex, angles), angles);
+            intersectionOut.node = &link;
+            return d;
         }
-        const auto msVertex = point(rayCast.ray, d);
-        const auto normal = link.normalAt(msVertex);
-        intersectionOut.msVertex = msVertex;
-        intersectionOut.msSurfaceNormal = normal;
-        intersectionOut.vertex = msVertex;
-        intersectionOut.surfaceNormal = normal;
-        intersectionOut.smoothedNormal = normal;
-        const auto angles = tubeAngles(normal, link.outwardsAt(msVertex));
-        intersectionOut.texCoords = tubeCoordinates(alongLink(link, msVertex, angles), angles);
-        intersectionOut.node = &link;
-        return d;
     }
 
     Float Link::findNearestIntersection(

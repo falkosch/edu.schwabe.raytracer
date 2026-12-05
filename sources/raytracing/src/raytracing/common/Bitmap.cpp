@@ -16,12 +16,12 @@ static const auto Log = logging::scope("Bitmap");
 
 namespace raytracer
 {
-    Bitmap::Bitmap() : resolution(One<ASizeT>()), stride(), data()
+    Bitmap::Bitmap() : resolution(One<ASizeT>()), stride()
     {
         init();
     }
 
-    Bitmap::Bitmap(const Size2& resolution) : resolution(resolution), stride(), data()
+    Bitmap::Bitmap(const Size2& resolution) : resolution(resolution), stride()
     {
         init();
     }
@@ -141,7 +141,7 @@ namespace raytracer
         using BitmapValueLimits = std::numeric_limits<BitmapValueType>;
         constexpr BitmapValueType scaleMin = BitmapValueLimits::lowest();
         constexpr BitmapValueType scaleMax = BitmapValueLimits::max();
-        const auto scale = Int4((scaleMax - scaleMin) / convert<Int4::ValueType>(static_cast<UInt_64>(rawMaxValue)));
+        const auto scale = Int4((scaleMax - scaleMin) / convert<Int4::ValueType>(rawMaxValue));
         const auto scaleOffset = Int4(-convert<Int4::ValueType>(scaleMin));
         const auto heighti = convert<int>(y(resolution));
 
@@ -162,10 +162,10 @@ namespace raytracer
                     * scale;
 
                 // swap r,g,b to b,g,r
-                BitmapValueType* dataLoaded = &(loaded->data[scanline + j]);
-                *(dataLoaded++) = static_cast<BitmapValueType>(z(texel));
-                *(dataLoaded++) = static_cast<BitmapValueType>(y(texel));
-                *(dataLoaded) = static_cast<BitmapValueType>(x(texel));
+                BitmapValueType* dataLoaded = &loaded->data[scanline + j];
+                *dataLoaded++ = static_cast<BitmapValueType>(z(texel));
+                *dataLoaded++ = static_cast<BitmapValueType>(y(texel));
+                *dataLoaded = static_cast<BitmapValueType>(x(texel));
             }
         }
 
@@ -194,7 +194,7 @@ namespace raytracer
             Log.error([fn = filename] { return "File " + fn + " is not a BMP file"; });
             return nullptr;
         }
-        const auto bitCount = static_cast<ASizeT>(VectorType::SIZE * sizeof(VectorType::ValueType)) << ASizeT{3};
+        constexpr auto bitCount = (VectorType::SIZE * sizeof(VectorType::ValueType)) << ASizeT{3};
         if (infoHeader.biPlanes != WORD{1} || infoHeader.biBitCount != bitCount
             || infoHeader.biCompression != BI_RGB || infoHeader.biWidth <= LONG{0}
             || infoHeader.biHeight == LONG{0})
@@ -252,31 +252,34 @@ namespace raytracer
         return loaded;
     }
 
-    template <typename T, ASizeT ByteSize>
-    void writeObject(std::ostream& file, const T& object)
+    namespace
     {
-        constexpr auto CharCount = ByteSize / sizeof(std::ofstream::char_type);
-        std::array<std::ofstream::char_type, CharCount> buffer{};
-        std::memcpy(buffer.data(), &object, ByteSize);
-        file.write(buffer.data(), CharCount);
-    }
+        template <typename T, ASizeT ByteSize>
+        void writeObject(std::ostream& file, const T& object)
+        {
+            constexpr auto CharCount = ByteSize / sizeof(std::ofstream::char_type);
+            std::array<std::ofstream::char_type, CharCount> buffer{};
+            std::memcpy(buffer.data(), &object, ByteSize);
+            file.write(buffer.data(), CharCount);
+        }
 
-    template <typename T>
-    void writeVariadicObject(std::ostream& file, const T& object, const ASizeT byteSize)
-    {
-        const auto charCount = byteSize / sizeof(std::ofstream::char_type);
-        std::vector<std::ofstream::char_type> buffer(charCount);
-        std::memcpy(buffer.data(), &object, byteSize);
-        file.write(buffer.data(), static_cast<streamsize>(charCount));
-    }
+        template <typename T>
+        void writeVariadicObject(std::ostream& file, const T& object, const ASizeT byteSize)
+        {
+            const auto charCount = byteSize / sizeof(std::ofstream::char_type);
+            std::vector<std::ofstream::char_type> buffer(charCount);
+            std::memcpy(buffer.data(), &object, byteSize);
+            file.write(buffer.data(), static_cast<streamsize>(charCount));
+        }
 
-    template <typename T>
-    void writeVariadicData(std::ostream& file, const T* const data, const ASizeT byteSize)
-    {
-        const auto charCount = byteSize / sizeof(std::ofstream::char_type);
-        std::vector<std::ofstream::char_type> buffer(charCount);
-        std::memcpy(buffer.data(), data, byteSize);
-        file.write(buffer.data(), static_cast<streamsize>(charCount));
+        template <typename T>
+        void writeVariadicData(std::ostream& file, const T* const data, const ASizeT byteSize)
+        {
+            const auto charCount = byteSize / sizeof(std::ofstream::char_type);
+            std::vector<std::ofstream::char_type> buffer(charCount);
+            std::memcpy(buffer.data(), data, byteSize);
+            file.write(buffer.data(), static_cast<streamsize>(charCount));
+        }
     }
 
     bool Bitmap::saveAsPNG(const std::string& filename) const

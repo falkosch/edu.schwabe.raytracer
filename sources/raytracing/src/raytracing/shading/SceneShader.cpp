@@ -10,7 +10,6 @@
 #include "raytracing/shading/SpotLightPatch.h"
 #include "raytracing/shading/tangent_frame.h"
 #include "raytracing/shading/beer_lambert_transmittance.h"
-#include "raytracing/shading/brdf/fresnel_reflectance.h"
 #include "raytracing/shading/brdf/ggx.h"
 #include "raytracing/shading/power_heuristic.h"
 #include "raytracing/shading/sampling.h"
@@ -200,12 +199,10 @@ namespace raytracer
         }
     }
 
-    SceneShader::SceneShader() noexcept : SceneGeometry(), backgroundShader(), ambientLight(), lights()
-    {
-    }
+    SceneShader::SceneShader() noexcept = default;
 
     SceneShader::SceneShader(std::unique_ptr<const KDTreeTraverser<SceneIntersection>> treeTraverser) noexcept
-        : SceneGeometry(std::move(treeTraverser)), backgroundShader(), ambientLight(), lights()
+        : SceneGeometry(std::move(treeTraverser))
     {
     }
 
@@ -332,8 +329,7 @@ namespace raytracer
         const auto direction = toCenterDirection / centerDistance;
         const auto& normal = intersection.surfaceNormal;
         const auto sinSigma = min(light.radius / centerDistance, One<Float>());
-        const auto sinElevation = dot3(direction, normal);
-        if (sinElevation < sinSigma)
+        if (const auto sinElevation = dot3(direction, normal); sinElevation < sinSigma)
         {
             const auto top = std::asin(clamp(sinElevation, NegativeOne<Float>(), One<Float>())) + std::asin(sinSigma);
             const auto middle = Half<Float>() * max(top, Zero<Float>());
@@ -527,8 +523,8 @@ namespace raytracer
             return;
         }
         const auto perWeight = spectral::SpectralVector(One<Float>() / weights);
-        const auto litAreaFraction = lit * perWeight;
-        if (spectral::spectralMax(litAreaFraction) < x(adaptedVisibilityCutoff))
+        if (const auto litAreaFraction = lit * perWeight;
+            spectral::spectralMax(litAreaFraction) < x(adaptedVisibilityCutoff))
         {
             return;
         }
@@ -702,8 +698,8 @@ namespace raytracer
                     continue;
                 }
                 ++pointLights;
-                const auto incidence = pointLightIncidence(light, intersection, adaptedVisibilityCutoff);
-                if (incidence.lit)
+                if (const auto incidence = pointLightIncidence(light, intersection, adaptedVisibilityCutoff);
+                    incidence.lit)
                 {
                     weightSum += pickWeight(incidence, lightIndex);
                 }
@@ -1026,18 +1022,19 @@ namespace raytracer
         // its shadow ray ends at the shutter, its cone takes its share
         if (light.isSpot())
         {
-            const auto spot = light.spot->pointEmitterIncidence(intersection.vertex - light.position);
-            incidence.direction = spot.direction;
-            incidence.distance = Float4(spot.distance);
-            incidence.shadowDistance = Float4(spot.shadowDistance);
-            incidence.goboColor = spot.goboColor;
+            const auto [direction, distance, shadowDistance, factor, goboColor] =
+                light.spot->pointEmitterIncidence(intersection.vertex - light.position);
+            incidence.direction = direction;
+            incidence.distance = Float4(distance);
+            incidence.shadowDistance = Float4(shadowDistance);
+            incidence.goboColor = goboColor;
             incidence.colored = light.spot->hasColoredGobo();
-            if (!(spot.factor > Zero<Float>()) || isNegative(dotv(incidence.direction, intersection.surfaceNormal)))
+            if (!(factor > Zero<Float>()) || isNegative(dotv(incidence.direction, intersection.surfaceNormal)))
             {
                 return incidence;
             }
             incidence.diffuseIntensity = lambertDiffuseIntensity(incidence.direction, intersection.smoothedNormal);
-            incidence.attenuatedDiffuseIntensity = incidence.diffuseIntensity * Float4(spot.factor);
+            incidence.attenuatedDiffuseIntensity = incidence.diffuseIntensity * Float4(factor);
             incidence.lit = !allTrue(incidence.attenuatedDiffuseIntensity < adaptedVisibilityCutoff);
             return incidence;
         }
@@ -1109,7 +1106,7 @@ namespace raytracer
         const auto shadowDistance = x(incidence.shadowDistance);
         shadowRay.maxDistance =
             light.isSpot() ? shadowDistance - shadowDistance * static_cast<Float>(1e-3) : shadowDistance;
-        auto litAreaFraction = Zero<spectral::SpectralVector>();
+        spectral::SpectralVector litAreaFraction;
         if (directional && light.angularRadius > Zero<Float>() && coneSamples > Zero<ASizeT>())
         {
             litAreaFraction = computeLitConeFraction(
@@ -1140,8 +1137,8 @@ namespace raytracer
 
         lighting.diffuse += lightContribution * diffuseShare(fresnel, roughness, x(incidence.diffuseIntensity));
         // a mirror reflects a sphere light's emissive sphere instead
-        const auto isSphereLight = light.radius > Zero<Float>();
-        if (fresnel.reflects() && (!isSphereLight || roughness > brdf::MirrorRoughness))
+        if (const auto isSphereLight = light.radius > Zero<Float>();
+            fresnel.reflects() && (!isSphereLight || roughness > brdf::MirrorRoughness))
         {
             const auto V = -incidentRay.rayCast.ray.direction;
             const auto N = intersection.smoothedNormal;
@@ -1358,8 +1355,8 @@ namespace raytracer
             const auto perSample = spectral::SpectralVector(faces.area / static_cast<Float>(samples));
             lighting.specular += radiance * (highlight * perSample);
         }
-        const auto litFraction = lit * spectral::SpectralVector(One<Float>() / weights);
-        if (spectral::spectralMax(litFraction) * faces.projectedSolidAngle * ReciprocalPi<Float>() * radianceMax
+        if (const auto litFraction = lit * spectral::SpectralVector(One<Float>() / weights);
+            spectral::spectralMax(litFraction) * faces.projectedSolidAngle * ReciprocalPi<Float>() * radianceMax
             < x(adaptedVisibilityCutoff))
         {
             return;
@@ -1374,9 +1371,6 @@ namespace raytracer
         StatisticsCookie& statistics
     ) const noexcept
     {
-        // the seeds of the rays into the lights' middles, beyond those of the rays and of the point lights' picks
-        constexpr UInt_32 HiddenLightSeed = 0xd000u;
-
         const auto toLight = zeroW(light.position - intersection.vertex);
         const auto boundingRadius = light.isForm() ? light.form->boundingRadius : light.shape->boundingRadius();
         if (dot3(intersection.smoothedNormal, toLight) <= -boundingRadius)
@@ -1386,6 +1380,9 @@ namespace raytracer
 #ifndef DISABLE_SHADOWING
         if (incidentRay.diffuseBounce && lights.size() > AlwaysSampledLights)
         {
+            // the seeds of the rays into the lights' middles, beyond those of the rays and of the point lights' picks
+            constexpr UInt_32 HiddenLightSeed = 0xd000u;
+
             const auto xi = sequencePoint2D(
                 deriveSeed(incidentRay.seed, HiddenLightSeed + static_cast<UInt_32>(lightIndex)), Zero<ASizeT>()
             );
@@ -1596,9 +1593,9 @@ namespace raytracer
             auto transmission = One<spectral::SpectralVector>();
             if (spot)
             {
-                const auto gobo = spot->goboAlong(part.centroid + fromShutter, toCentroid);
-                transmission = goboShare(coloredGobo, gobo.color, spectralContext)
-                    * spectral::SpectralVector(spot->transmission(-toCentroid) * gobo.peak);
+                const auto [peak, color] = spot->goboAlong(part.centroid + fromShutter, toCentroid);
+                transmission = goboShare(coloredGobo, color, spectralContext)
+                    * spectral::SpectralVector(spot->transmission(-toCentroid) * peak);
             }
             const auto litFraction = traceTo(toCentroid, shadow) * transmission;
             const auto share = diffuseShare(fresnel, roughness, dot3(N, toCentroid));
@@ -1685,10 +1682,10 @@ namespace raytracer
                     auto passed = One<Float8>();
                     if (spot)
                     {
-                        const auto gobo =
+                        const auto [peaks, colors] =
                             spot->goboAlong(toPoints + Float3x8(convert<Float3>(fromShutter)), pointDirections);
-                        passed = spot->transmission(-pointDirections) * gobo.peaks;
-                        store(gobo.colors, goboColors);
+                        passed = spot->transmission(-pointDirections) * peaks;
+                        store(colors, goboColors);
                     }
                     store(passed, transmissions);
                     store(pointBounces, sampleBounces);
@@ -1731,8 +1728,8 @@ namespace raytracer
                     lighting.specular += radiance * (highlight * perSample);
                 }
                 const auto safeWeights = max(weights, Epsilon<spectral::SpectralVector>());
-                const auto litFraction = lit / safeWeights;
-                if (!(spectral::spectralMax(litFraction * exact) * ReciprocalPi<Float>() * radianceMax
+                if (const auto litFraction = lit / safeWeights;
+                    !(spectral::spectralMax(litFraction * exact) * ReciprocalPi<Float>() * radianceMax
                       < x(adaptedVisibilityCutoff)))
                 {
                     lighting.diffuse += radiance * (coupledLit / safeWeights * exact);
@@ -1942,26 +1939,26 @@ namespace raytracer
             {
                 Float8 xiX, xiY;
                 sequencePoints2D(sequenceOffset, stratifiedIndex(incidentRay.stratum, samples, sample), xiX, xiY);
-                const auto points = view.sample(xiX, xiY);
-                const auto pointNoL = dot(points.directions, convert<Float3>(N));
-                store(points.directions, directions);
-                store(points.distances, distances);
+                const auto [pointDirections, pointDistances, pointSolidAngles] = view.sample(xiX, xiY);
+                const auto pointNoL = dot(pointDirections, convert<Float3>(N));
+                store(pointDirections, directions);
+                store(pointDistances, distances);
                 store(pointNoL, NoLs);
-                store(pointNoL * points.solidAngles, irradianceWeights);
+                store(pointNoL * pointSolidAngles, irradianceWeights);
                 if (glossy)
                 {
-                    const auto H = normalize(points.directions + Float3x8(convert<Float3>(V)));
+                    const auto H = normalize(pointDirections + Float3x8(convert<Float3>(V)));
                     const auto NoH = max(dot(H, convert<Float3>(N)), Zero<Float8>());
                     const auto DG = brdf::evaluateGGX_DG(NoV, max(pointNoL, Zero<Float8>()), NoH, roughness);
                     const auto misWeights =
                         glossyRays > Zero<ASizeT>()
                             ? powerHeuristic(
                                 static_cast<Float>(samples),
-                                One<Float8>() / max(points.solidAngles, Float8(Epsilon<Float>() * Epsilon<Float>())),
+                                One<Float8>() / max(pointSolidAngles, Float8(Epsilon<Float>() * Epsilon<Float>())),
                                 static_cast<Float>(glossyRays),
                                 glossyRayPdf(
                                     intersection, NoV, pointNoL,
-                                    dot(points.directions, convert<Float3>(intersection.surfaceNormal)), NoH, roughness
+                                    dot(pointDirections, convert<Float3>(intersection.surfaceNormal)), NoH, roughness
                                 )
                             )
                             : One<Float8>();
@@ -2135,8 +2132,8 @@ namespace raytracer
         if (sampler.cap)
         {
             // on the sphere, which an emitter moved away from its light isn't
-            const auto fromCenter = length3(sampler.vertex + toPoint - light.position);
-            if (vectorization::abs(fromCenter - light.radius)
+            if (const auto fromCenter = length3(sampler.vertex + toPoint - light.position);
+                vectorization::abs(fromCenter - light.radius)
                 > static_cast<Float>(1e-3) * light.radius + static_cast<Float>(1e-4))
             {
                 return noLight;
@@ -2206,8 +2203,8 @@ namespace raytracer
             return {true, Zero<Float>(), sampler.radiance};
         }
         const auto toPlane = patch.height / cosine;
-        const auto onPlane = direction * toPlane - patch.origin;
-        if (!patch.contains(dot3(onPlane, patch.tangentU), dot3(onPlane, patch.tangentV)))
+        if (const auto onPlane = direction * toPlane - patch.origin;
+            !patch.contains(dot3(onPlane, patch.tangentU), dot3(onPlane, patch.tangentV)))
         {
             return {true, Zero<Float>(), sampler.radiance};
         }

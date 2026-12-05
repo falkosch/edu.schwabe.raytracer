@@ -13,14 +13,12 @@ namespace raytracer {
 
     [[nodiscard]] virtual Float findNearestIntersection(
         const GeometryNodesTraverser<IntersectionInfoType> &geometryNodesTraverser, const KDTreeRoot &root,
-        const RayCast &rayCast, const IntersectionInfoType *const originIntersection,
-        IntersectionInfoType &intersectionOut
+        const RayCast &rayCast, const IntersectionInfoType *originIntersection, IntersectionInfoType &intersectionOut
     ) const noexcept = 0;
 
     [[nodiscard]] virtual Float findAnyIntersection(
         const GeometryNodesTraverser<IntersectionInfoType> &geometryNodesTraverser, const KDTreeRoot &root,
-        const RayCast &rayCast, const IntersectionInfoType *const originIntersection,
-        IntersectionInfoType &intersectionOut
+        const RayCast &rayCast, const IntersectionInfoType *originIntersection, IntersectionInfoType &intersectionOut
     ) const noexcept = 0;
   };
 }

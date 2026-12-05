@@ -9,5 +9,5 @@ namespace raytracer::spectral
 {
     using namespace vectorization;
 
-    [[nodiscard]] ComplexIOR metalIOR(Metal id, const Float8& wavelengths) noexcept;
+    [[nodiscard]] ComplexIOR metalIOR(Metal metal, const Float8& wavelengths) noexcept;
 }

@@ -8,7 +8,6 @@
 #include "raytracing/geometry/forms/meshes/Mesh.h"
 
 #include <algorithm>
-#include <bit>
 
 namespace raytracer
 {
@@ -185,9 +184,8 @@ namespace raytracer
             facet.firstEdge = zeroW(model * zeroW(formFacet.v1 - formFacet.v0));
             facet.secondEdge = zeroW(model * zeroW(formFacet.v2 - formFacet.v0));
             const auto normal = cross3(facet.firstEdge, facet.secondEdge);
-            const auto doubleArea = length3(normal);
             // a side of no size has facets without area
-            if (doubleArea > Tiny)
+            if (const auto doubleArea = length3(normal); doubleArea > Tiny)
             {
                 facet.normal = normal / doubleArea;
                 facet.area = Half<Float>() * doubleArea;
@@ -208,12 +206,12 @@ namespace raytracer
             alignas(YMM_ALIGNMENT) Float areas[Lanes]{};
             for (auto lane = Zero<ASizeT>(); lane < min(Lanes, emitter.facets.size() - first); ++lane)
             {
-                const auto& facet = emitter.facets[first + lane];
-                corners[lane] = convert<Float3>(facet.corner);
-                firstEdges[lane] = convert<Float3>(facet.firstEdge);
-                secondEdges[lane] = convert<Float3>(facet.secondEdge);
-                normals[lane] = convert<Float3>(facet.normal);
-                areas[lane] = facet.area;
+                const auto& [corner, firstEdge, secondEdge, normal, area] = emitter.facets[first + lane];
+                corners[lane] = convert<Float3>(corner);
+                firstEdges[lane] = convert<Float3>(firstEdge);
+                secondEdges[lane] = convert<Float3>(secondEdge);
+                normals[lane] = convert<Float3>(normal);
+                areas[lane] = area;
             }
             emitter.blocks.push_back({
                 Float3x8(corners), Float3x8(firstEdges), Float3x8(secondEdges), Float3x8(normals), Float8(areas)
@@ -324,13 +322,13 @@ namespace raytracer
                 --index;
             }
             const auto light = starts[index + One<ASizeT>()] - starts[index];
-            const auto& facet = facets[index];
-            corners[lane] = convert<Float3>(facet.corner - zeroW(point));
-            firstEdges[lane] = convert<Float3>(facet.firstEdge);
-            secondEdges[lane] = convert<Float3>(facet.secondEdge);
-            normals[lane] = convert<Float3>(facet.normal);
+            const auto& [corner, firstEdge, secondEdge, normal, area] = facets[index];
+            corners[lane] = convert<Float3>(corner - zeroW(point));
+            firstEdges[lane] = convert<Float3>(firstEdge);
+            secondEdges[lane] = convert<Float3>(secondEdge);
+            normals[lane] = convert<Float3>(normal);
             within[lane] = light > Zero<Float>() ? (places[lane] - starts[index]) / light : Zero<Float>();
-            areasPerShare[lane] = light > Zero<Float>() ? facet.area * view.projectedSolidAngle / light : Zero<Float>();
+            areasPerShare[lane] = light > Zero<Float>() ? area * view.projectedSolidAngle / light : Zero<Float>();
         }
         // equal areas of a triangle by the square root of one variable
         const auto roots = sqrt(clamp(Float8(within), Zero<Float8>(), One<Float8>()));
@@ -360,26 +358,25 @@ namespace raytracer
         auto share = One<Float>();
         for (auto blockIndex = Zero<ASizeT>(); blockIndex < blocks.size(); ++blockIndex)
         {
-            const auto& block = blocks[blockIndex];
-            const auto toCorners = block.corners - point3;
-            const auto facing = -dot(direction, block.normals);
+            const auto& [corners, firstEdges, secondEdges, normals, areas] = blocks[blockIndex];
+            const auto toCorners = corners - point3;
+            const auto facing = -dot(direction, normals);
             // how far the point is off the facets' planes, and the shares of their edges where the direction meets them
             // (barycentric)
-            const auto heights = -dot(toCorners, block.normals);
+            const auto heights = -dot(toCorners, normals);
             const auto offsets = abs(heights - facing);
             const auto shares = heights / max(facing, Float8(Tiny));
             const auto fromCorner = direction * shares - toCorners;
-            const auto perDoubleArea = Half<Float8>() / max(block.areas, Float8(Tiny));
-            const auto first = dot(cross(fromCorner, block.secondEdges), block.normals) * perDoubleArea;
-            const auto second = dot(cross(block.firstEdges, fromCorner), block.normals) * perDoubleArea;
+            const auto perDoubleArea = Half<Float8>() / max(areas, Float8(Tiny));
+            const auto first = dot(cross(fromCorner, secondEdges), normals) * perDoubleArea;
+            const auto second = dot(cross(firstEdges, fromCorner), normals) * perDoubleArea;
             constexpr auto Margin = static_cast<Float>(1e-4);
             const auto inside = (first >= Float8(-Margin)) & (second >= Float8(-Margin))
                 & (first + second <= Float8(One<Float>() + Margin));
-            const auto holds = inside & (facing > Zero<Float8>()) & (block.areas > Zero<Float8>());
+            const auto holds = inside & (facing > Zero<Float8>()) & (areas > Zero<Float8>());
             const auto heldOffsets = select(holds, offsets, Infinity<Float8>());
             const auto lane = argmin(heldOffsets);
-            const auto offset = min(heldOffsets);
-            if (offset < nearest)
+            if (const auto offset = min(heldOffsets); offset < nearest)
             {
                 nearest = offset;
                 found = blockIndex * Lanes + lane;

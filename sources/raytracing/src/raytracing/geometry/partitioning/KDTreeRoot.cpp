@@ -62,10 +62,10 @@ namespace raytracer
                 links[count++] = child;
                 return;
             }
-            const auto& childBoxes = root.childBoundings[child];
-            const auto& grandchildren = root.childLinks[child];
-            addLanes(root, childBoxes.boundingA, grandchildren.childA, levels - One<ASizeT>(), boxes, links, count);
-            addLanes(root, childBoxes.boundingB, grandchildren.childB, levels - One<ASizeT>(), boxes, links, count);
+            const auto& [boundingA, boundingB] = root.childBoundings[child];
+            const auto& [childA, childB] = root.childLinks[child];
+            addLanes(root, boundingA, childA, levels - One<ASizeT>(), boxes, links, count);
+            addLanes(root, boundingB, childB, levels - One<ASizeT>(), boxes, links, count);
         }
 
         // Builds the wide node for a binary inner node from its descendants KDTreeWideNode::Levels levels down,
@@ -110,8 +110,7 @@ namespace raytracer
     }
 
     KDTreeRoot::KDTreeRoot() noexcept
-        : rootBounding(), rootLink(LeafFlag), childBoundings(), childLinks(), leaves(), leafGeometry(), treeDepth(),
-          wideRootLink(LeafFlag), wideNodes()
+        : rootLink(LeafFlag), treeDepth(), wideRootLink(LeafFlag)
     {
     }
 
@@ -173,8 +172,8 @@ namespace raytracer
         };
         for (auto inner = childLinks.size(); inner-- > Zero<ASizeT>();)
         {
-            const auto& links = childLinks[inner];
-            childBoundings[inner] = KDTreeChildBoundings{boundingOf(links.childA), boundingOf(links.childB)};
+            const auto& [childA, childB] = childLinks[inner];
+            childBoundings[inner] = KDTreeChildBoundings{boundingOf(childA), boundingOf(childB)};
         }
         rootBounding = boundingOf(rootLink);
         buildWideNodes();
@@ -213,8 +212,8 @@ namespace raytracer
     GeometryNodeSpan KDTreeRoot::geometryOf(const KDTreeLink leafLink) const noexcept
     {
         assert(isLeaf(leafLink));
-        const auto& leaf = leaves[leafLink & ~LeafFlag];
-        return GeometryNodeSpan(leafGeometry.data() + leaf.offset, leaf.count);
+        const auto& [offset, count] = leaves[leafLink & ~LeafFlag];
+        return GeometryNodeSpan(leafGeometry.data() + offset, count);
     }
 
     ASizeT KDTreeRoot::depth() const noexcept

@@ -3,10 +3,7 @@
 
 namespace raytracer
 {
-    SurfaceShading::SurfaceShading() noexcept
-        : diffusion(), reflectance(), specular(), transmittance(), roughness(), refractionEta(), emittance()
-    {
-    }
+    SurfaceShading::SurfaceShading() noexcept = default;
 
     SurfaceShading::SurfaceShading(
         const spectral::Spectrum& diffusion, const spectral::Spectrum& reflectance,

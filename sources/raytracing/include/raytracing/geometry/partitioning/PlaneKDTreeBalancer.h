@@ -24,7 +24,7 @@ namespace raytracer
             std::unique_ptr<PGeometryNodeList>& rightGeometry
         );
 
-        [[nodiscard]] virtual const KDTreePlane findSplitter(
+        [[nodiscard]] virtual KDTreePlane findSplitter(
             const KDTreeBuildParameters& parameters, ASizeT treeDepth, const AxisAlignedBoundingBox& bounding,
             const PGeometryNodeList& geometry, const KDTreePlane* parentSplitter
         ) const = 0;

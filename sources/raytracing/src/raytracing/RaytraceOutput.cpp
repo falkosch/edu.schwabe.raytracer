@@ -4,7 +4,7 @@
 namespace raytracer
 {
   RaytraceOutput::RaytraceOutput() noexcept
-    : image(), timingMap(), depthMap(), passIndexMap(), state(), durationSeconds(), statistics()
+    : state(), durationSeconds()
   {
   }
 }

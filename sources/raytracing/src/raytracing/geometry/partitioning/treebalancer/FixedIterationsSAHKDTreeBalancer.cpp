@@ -11,14 +11,16 @@ namespace raytracer
     {
     }
 
-    FixedIterationsSAHKDTreeBalancer::FixedIterationsSAHKDTreeBalancer(ASizeT geometryNodesSizeThresholdIn) noexcept
+    FixedIterationsSAHKDTreeBalancer::FixedIterationsSAHKDTreeBalancer(
+        const ASizeT geometryNodesSizeThresholdIn
+    ) noexcept
         : geometryNodesSizeThreshold(geometryNodesSizeThresholdIn)
     {
     }
 
     FixedIterationsSAHKDTreeBalancer::~FixedIterationsSAHKDTreeBalancer() = default;
 
-    const KDTreePlane FixedIterationsSAHKDTreeBalancer::
+    KDTreePlane FixedIterationsSAHKDTreeBalancer::
     findSplitter(const KDTreeBuildParameters& parameters, const ASizeT, const AxisAlignedBoundingBox& bounding,
                  const PGeometryNodeList& geometry, const KDTreePlane*)
     const

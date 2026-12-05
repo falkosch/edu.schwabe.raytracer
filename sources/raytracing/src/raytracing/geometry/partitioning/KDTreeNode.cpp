@@ -2,8 +2,7 @@
 #include "raytracing/geometry/partitioning/KDTreeNodeChildren.h"
 
 namespace raytracer {
-  KDTreeNode::KDTreeNode() noexcept : geometryNodes(), children() {
-  }
+  KDTreeNode::KDTreeNode() noexcept = default;
 
   KDTreeNode::~KDTreeNode() {
     clear();

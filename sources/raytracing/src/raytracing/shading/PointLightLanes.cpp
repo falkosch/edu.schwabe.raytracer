@@ -15,15 +15,13 @@ namespace raytracer
     }
 
     PointLightLanes::Block::Block() noexcept
-        : positions(), emittanceSums(Zero<Float8>()), axes(), tangentsU(), tangentsV(), lengths(Zero<Float8>()),
-          shutterHalfU(Zero<Float8>()), shutterHalfV(Zero<Float8>()), honeycombSlopes(Zero<Float8>()),
-          spotFlags(Zero<Float8>()), discFlags(Zero<Float8>()), plain(), spots()
+        : emittanceSums(Zero<Float8>()), lengths(Zero<Float8>()), shutterHalfU(Zero<Float8>()),
+          shutterHalfV(Zero<Float8>()), honeycombSlopes(Zero<Float8>()), spotFlags(Zero<Float8>()),
+          discFlags(Zero<Float8>()), plain(), spots()
     {
     }
 
-    PointLightLanes::PointLightLanes() noexcept : blocks()
-    {
-    }
+    PointLightLanes::PointLightLanes() noexcept = default;
 
     PointLightLanes::PointLightLanes(
         const std::vector<std::unique_ptr<LightInfo>>& lights, const SpectrumList& lightEmittance

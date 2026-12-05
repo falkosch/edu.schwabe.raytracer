@@ -162,10 +162,11 @@ namespace raytracer
             const BRDFParameters& brdf
         ) noexcept
         {
-            const auto diffuseWeight = spectral::spectralMax(brdf.surface.diffusion);
-            if (configuration.diffuseSamples == Zero<ASizeT>() || raytrace.diffuseBounce
+            if (const auto diffuseWeight = spectral::spectralMax(brdf.surface.diffusion);
+                configuration.diffuseSamples == Zero<ASizeT>() || raytrace.diffuseBounce
                 || raytrace.traceDepth >= configuration.maxTraceDepth || maxDistance <= Zero<Float>()
-                || !(diffuseWeight > Zero<Float>()) || raytrace.importance * diffuseWeight < configuration.visibilityCutoff)
+                || !(diffuseWeight > Zero<Float>()) || raytrace.importance * diffuseWeight < configuration.
+                visibilityCutoff)
             {
                 return Zero<ASizeT>();
             }
@@ -203,21 +204,20 @@ namespace raytracer
             const ASizeT glossyRays, const ASizeT lightSamples
         ) noexcept
         {
-            const auto density = SceneShader::lightPointDensity(lightSampler, toPoint);
-            if (!density.emits)
+            const auto [emits, pdf, radiance] = SceneShader::lightPointDensity(lightSampler, toPoint);
+            if (!emits)
             {
                 return Zero<spectral::SpectralVector>();
             }
             const auto weight = powerHeuristic(
-                static_cast<Float>(glossyRays), glossyPdf, static_cast<Float>(lightSamples), density.pdf
+                static_cast<Float>(glossyRays), glossyPdf, static_cast<Float>(lightSamples), pdf
             );
-            return density.radiance.data * reflectance * spectral::SpectralVector(masking * weight);
+            return radiance.data * reflectance * spectral::SpectralVector(masking * weight);
         }
     }
 
     Raytracer::Raytracer()
-        : runId(0), running(), current(), mutex(), workAvailable(),
-          workerThread([this](const std::stop_token& stopToken) { workerLoop(stopToken); })
+        : runId(0), workerThread([this](const std::stop_token& stopToken) { workerLoop(stopToken); })
     {
     }
 
@@ -310,8 +310,8 @@ namespace raytracer
             QueryPerformanceCounter(&stop);
             previousCancelled = !completed;
 
-            const auto timeDuration = static_cast<Int_64>(stop.QuadPart - start.QuadPart);
-            const auto timeFrequency = static_cast<Int_64>(frequency.QuadPart);
+            const auto timeDuration = stop.QuadPart - start.QuadPart;
+            const auto timeFrequency = frequency.QuadPart;
             running.durationSeconds = convert<Float_64>(timeDuration) / convert<Float_64>(timeFrequency);
             if (!completed)
             {
@@ -362,79 +362,82 @@ namespace raytracer
         return newRunId;
     }
 
-    [[nodiscard]] Int_64 perPixelTiming() noexcept
-    {
-        LARGE_INTEGER start;
-        QueryPerformanceCounter(&start);
-        return static_cast<Int_64>(start.QuadPart);
-    }
-
-    // Timing for each pixel: Read end-time and calculate differences
-    Float4 perPixelTiming(const Int_64 start) noexcept
-    {
-        LARGE_INTEGER stop;
-        QueryPerformanceCounter(&stop);
-        const auto timeStop = static_cast<Int_64>(stop.QuadPart);
-        return Float4(vectorization::log(convert<Float4::ValueType>(timeStop - start + Int_64{1})));
-    }
-
-    using SpectralContexts = std::vector<SpectralContext, AlignedAllocator<SpectralContext>>;
-
-    // The hero wavelengths a sub-sample takes, one per pixel in turn: with fewer sub-samples than a context has
-    // wavelengths (spectral::SPECTRAL_SAMPLES), so many that a pixel's neighbourhood takes them all, where the image is
-    // denoised (the denoiser averages them; elsewhere their dither would show on saturated colours); otherwise one
-    [[nodiscard]] ASizeT contextsPerSubSample(const Size2::ValueType subSamplesCount, const bool denoised) noexcept
-    {
-        assert(subSamplesCount >= spectral::SPECTRAL_SAMPLES || spectral::SPECTRAL_SAMPLES % subSamplesCount == 0);
-        return denoised && subSamplesCount < spectral::SPECTRAL_SAMPLES ? spectral::SPECTRAL_SAMPLES / subSamplesCount
-                                                                        : One<ASizeT>();
-    }
-
-    // The pixel's one of a sub-sample's contexts, by Roberts' R2 sequence over the pixels (a dither: every 5 x 5
-    // pixels, the denoiser's first pass, take all 8, every 3 x 3 at least 6). A lattice such as (x + 3 y) mod 8 takes
-    // all 8 in every 3 x 3 pixels, but shows as diagonal stripes before denoising.
-    [[nodiscard]] ASizeT pixelContext(const Size2& pixel, const ASizeT contexts) noexcept
-    {
-        constexpr auto R2X = static_cast<Float>(0.7548776662);
-        constexpr auto R2Y = static_cast<Float>(0.5698402910);
-        const auto position = fract(R2X * static_cast<Float>(x(pixel)) + R2Y * static_cast<Float>(y(pixel)));
-        return min(static_cast<ASizeT>(position * static_cast<Float>(contexts)), contexts - One<ASizeT>());
-    }
-
-    // Every ray of a path keeps the hero wavelength of its primary ray, which depends on the pixel sub-sample and,
-    // with perSubSample contexts per sub-sample, on the pixel (pixelContext). So a frame needs one SpectralContext per
-    // sub-sample and pixel context, shared by all pixels, and per round of adaptive sampling: round 0 at the centers
-    // of the strata, the further rounds shifted within them (by the golden ratio's fraction from round to round). The
-    // strata divide one wavelength step (DELTA_LAMBDA): a context's 8 wavelengths lie a step apart, so that strata of
-    // the whole visible range would give 1, 2, 4 or 8 sub-samples the same 8 wavelengths, and strata of the
-    // sub-samples alone would give every pixel the same 8 or 32 (a fixed quadrature that shifts saturated colours).
-    // Context round * subSamplesCount * perSubSample + s * perSubSample + c is the sub-sample s's context c.
-    [[nodiscard]] SpectralContexts createSpectralContexts(
-        const SceneShader& sceneShader, const Size2::ValueType subSamplesCount, const ASizeT perSubSample,
-        const ASizeT rounds
-    )
-    {
-        constexpr auto GoldenRatioFraction = static_cast<Float>(0.6180339887);
-        const auto strata = subSamplesCount * perSubSample;
-        auto contexts = SpectralContexts();
-        contexts.reserve(strata * (rounds + One<ASizeT>()));
-        for (auto round = Zero<ASizeT>(); round <= rounds; ++round)
-        {
-            const auto shift = round == Zero<ASizeT>()
-                                   ? Half<Float>()
-                                   : fract(Half<Float>() + GoldenRatioFraction * static_cast<Float>(round));
-            for (auto stratum = Zero<ASizeT>(); stratum < strata; ++stratum)
-            {
-                const auto heroLambda = spectral::LAMBDA_MIN
-                    + (static_cast<Float>(stratum) + shift) / static_cast<Float>(strata) * spectral::DELTA_LAMBDA;
-                contexts.push_back(sceneShader.createSpectralContext(heroLambda));
-            }
-        }
-        return contexts;
-    }
-
     namespace
     {
+        [[nodiscard]] Int_64 perPixelTiming() noexcept
+        {
+            LARGE_INTEGER start;
+            QueryPerformanceCounter(&start);
+            return start.QuadPart;
+        }
+
+        // Timing for each pixel: Read end-time and calculate differences
+        Float4 perPixelTiming(const Int_64 start) noexcept
+        {
+            LARGE_INTEGER stop;
+            QueryPerformanceCounter(&stop);
+            const auto timeStop = stop.QuadPart;
+            return Float4(vectorization::log(convert<Float4::ValueType>(timeStop - start + Int_64{1})));
+        }
+
+        using SpectralContexts = std::vector<SpectralContext, AlignedAllocator<SpectralContext>>;
+
+        // The hero wavelengths a sub-sample takes, one per pixel in turn: with fewer sub-samples than a context has
+        // wavelengths (spectral::SPECTRAL_SAMPLES), so many that a pixel's neighbourhood takes them all, where the
+        // image is denoised (the denoiser averages them; elsewhere their dither would show on saturated colours);
+        // otherwise one
+        [[nodiscard]] ASizeT contextsPerSubSample(const Size2::ValueType subSamplesCount, const bool denoised) noexcept
+        {
+            assert(subSamplesCount >= spectral::SPECTRAL_SAMPLES || spectral::SPECTRAL_SAMPLES % subSamplesCount == 0);
+            return denoised && subSamplesCount < spectral::SPECTRAL_SAMPLES
+                       ? spectral::SPECTRAL_SAMPLES / subSamplesCount
+                       : One<ASizeT>();
+        }
+
+        // The pixel's one of a sub-sample's contexts, by Roberts' R2 sequence over the pixels (a dither: every 5 x 5
+        // pixels, the denoiser's first pass, take all 8, every 3 x 3 at least 6). A lattice such as (x + 3 y) mod 8
+        // takes all 8 in every 3 x 3 pixels, but shows as diagonal stripes before denoising.
+        [[nodiscard]] ASizeT pixelContext(const Size2& pixel, const ASizeT contexts) noexcept
+        {
+            constexpr auto R2X = static_cast<Float>(0.7548776662);
+            constexpr auto R2Y = static_cast<Float>(0.5698402910);
+            const auto position = fract(R2X * static_cast<Float>(x(pixel)) + R2Y * static_cast<Float>(y(pixel)));
+            return min(static_cast<ASizeT>(position * static_cast<Float>(contexts)), contexts - One<ASizeT>());
+        }
+
+        // Every ray of a path keeps the hero wavelength of its primary ray, which depends on the pixel sub-sample and,
+        // with perSubSample contexts per sub-sample, on the pixel (pixelContext). So a frame needs one SpectralContext
+        // per sub-sample and pixel context, shared by all pixels, and per round of adaptive sampling: round 0 at the
+        // centers of the strata, the further rounds shifted within them (by the golden ratio's fraction from round to
+        // round). The strata divide one wavelength step (DELTA_LAMBDA): a context's 8 wavelengths lie a step apart, so
+        // that strata of the whole visible range would give 1, 2, 4 or 8 sub-samples the same 8 wavelengths, and strata
+        // of the sub-samples alone would give every pixel the same 8 or 32 (a fixed quadrature that shifts saturated
+        // colours). Context round * subSamplesCount * perSubSample + s * perSubSample + c is the sub-sample s's
+        // context c.
+        [[nodiscard]] SpectralContexts createSpectralContexts(
+            const SceneShader& sceneShader, const Size2::ValueType subSamplesCount, const ASizeT perSubSample,
+            const ASizeT rounds
+        )
+        {
+            constexpr auto GoldenRatioFraction = static_cast<Float>(0.6180339887);
+            const auto strata = subSamplesCount * perSubSample;
+            auto contexts = SpectralContexts();
+            contexts.reserve(strata * (rounds + One<ASizeT>()));
+            for (auto round = Zero<ASizeT>(); round <= rounds; ++round)
+            {
+                const auto shift = round == Zero<ASizeT>()
+                                       ? Half<Float>()
+                                       : fract(Half<Float>() + GoldenRatioFraction * static_cast<Float>(round));
+                for (auto stratum = Zero<ASizeT>(); stratum < strata; ++stratum)
+                {
+                    const auto heroLambda = spectral::LAMBDA_MIN
+                        + (static_cast<Float>(stratum) + shift) / static_cast<Float>(strata) * spectral::DELTA_LAMBDA;
+                    contexts.push_back(sceneShader.createSpectralContext(heroLambda));
+                }
+            }
+            return contexts;
+        }
+
         // adaptive sampling judges a pixel by the spread of its sub-samples, which needs a few of them
         constexpr Size2::ValueType AdaptiveSubSamples = 4;
 
@@ -469,8 +472,7 @@ namespace raytracer
                 }
                 cache.resetShadowCache();
                 const auto tile = tiles.spiralTile(position);
-                const auto start = tiles.startOf(tile);
-                if (traceTile(start, tiles.extentOf(start)))
+                if (const auto start = tiles.startOf(tile); traceTile(start, tiles.extentOf(start)))
                 {
                     progress.tileRendered(tile);
                 }
@@ -527,7 +529,7 @@ namespace raytracer
               protectedTiles(
                   afterCancelledRun && configuration.centerFirst
                       ? (static_cast<ASizeT>(progressIn.tiles().count()) + ProtectedTilesShare - One<ASizeT>())
-                          / ProtectedTilesShare
+                      / ProtectedTilesShare
                       : Zero<ASizeT>()
               ),
               rays(configuration), tiles(configuration.resolution, configuration.tileSize),
@@ -544,7 +546,6 @@ namespace raytracer
               spectralContexts(
                   createSpectralContexts(*configuration.sceneShader, subSamplesCount, perSubSample, adaptiveRounds)
               ),
-              irradianceCache(),
               adaptive(adaptiveRounds > Zero<ASizeT>() ? configuration.image->getResolution() : Zero<Size2>()),
               guides(denoising ? configuration.image->getResolution() : Zero<Size2>()),
               albedos(denoising ? configuration.image->getResolution() : Zero<Size2>()),
@@ -580,7 +581,7 @@ namespace raytracer
     {
         // the specular lobes' albedo tables, computed in parallel on their first use: not inside the parallel regions
         (void)brdf::SpecularAlbedo::tables();
-        auto traceLoad = PassLoad("trace", running.logPassLoad);
+        const auto traceLoad = PassLoad("trace", running.logPassLoad);
 
         auto frame = Frame(running, *progress, runId, previousCancelled);
         traceIrradianceRecords(frame);
@@ -594,7 +595,7 @@ namespace raytracer
         }
         const auto completed = !frame.cancelled();
 
-        running.state = (running.runId == runId.load());
+        running.state = running.runId == runId.load();
         running.timingMap->normalizeEachChannel();
         running.depthMap->normalizeEachChannel();
         frame.progress.finish();
@@ -688,8 +689,7 @@ namespace raytracer
                         + deriveSeed(static_cast<UInt_32>(imageIndex), RecordContextSeed) % perSubSample;
                     const auto pixelXYf = convert<Float4>(pixel);
                     const auto ray = rays.setupRayOfSampleInPixel(
-                        static_cast<Size2::ValueType>(s), rays.pixelNearTopLeft(pixelXYf),
-                        rays.pixelFarTopLeft(pixelXYf)
+                        s, rays.pixelNearTopLeft(pixelXYf), rays.pixelFarTopLeft(pixelXYf)
                     );
                     auto raytrace = Raytrace(
                         RayCast(ray, cullingMask, Zero<Size2>(), running.maxDistance), nullptr, Zero<ASizeT>(),
@@ -993,14 +993,14 @@ namespace raytracer
     }
 
     // Denoises the image by the guides the first round left (RaytraceBaseParameters::denoise)
-    void Raytracer::denoise(Frame& frame)
+    void Raytracer::denoise(Frame& frame) const
     {
         if (!frame.denoising)
         {
             return;
         }
         frame.progress.beginPass(RenderProgress::Pass::Denoising, Zero<ASizeT>());
-        auto denoisingLoad = PassLoad("denoising", running.logPassLoad);
+        const auto denoisingLoad = PassLoad("denoising", running.logPassLoad);
         auto& guides = frame.guides;
         auto& albedos = frame.albedos;
         // the guides' means over the hits; pixels without any keep depth 0
@@ -1152,8 +1152,7 @@ namespace raytracer
             features.depth += brdf.viewDistance;
             if (!(spectral::spectralMax(brdf.surface.diffusion) > Zero<Float>()))
             {
-                const auto transmits = transmissive && !totalInternalReflection;
-                if (transmits && !microfacetEta)
+                if (const auto transmits = transmissive && !totalInternalReflection; transmits && !microfacetEta)
                 {
                     transmittedFeatures = raytrace.features;
                 }

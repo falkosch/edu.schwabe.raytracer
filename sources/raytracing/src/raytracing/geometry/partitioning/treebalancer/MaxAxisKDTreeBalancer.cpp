@@ -9,7 +9,7 @@ namespace raytracer
 
     MaxAxisKDTreeBalancer::~MaxAxisKDTreeBalancer() = default;
 
-    const KDTreePlane MaxAxisKDTreeBalancer::findSplitter(
+    KDTreePlane MaxAxisKDTreeBalancer::findSplitter(
         const KDTreeBuildParameters&, const ASizeT, const AxisAlignedBoundingBox& bounding, const PGeometryNodeList&,
         const KDTreePlane*
     ) const

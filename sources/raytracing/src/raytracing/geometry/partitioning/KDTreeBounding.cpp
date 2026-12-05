@@ -15,8 +15,7 @@ namespace raytracer {
     rightBounding = AxisAlignedBoundingBox(splitter.splitMin(toSplit.minimum, toSplit.maximum), toSplit.maximum);
   }
 
-  const AxisAlignedBoundingBox
-  KDTreeBounding::findMinimumBoundingOfGeometry(const PGeometryNodeList &geometry) noexcept {
+  AxisAlignedBoundingBox KDTreeBounding::findMinimumBoundingOfGeometry(const PGeometryNodeList &geometry) noexcept {
     const int geometrySize = static_cast<int>(geometry.size());
     auto bounding = AxisAlignedBoundingBox();
 

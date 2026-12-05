@@ -22,20 +22,13 @@ static const auto Log = logging::scope("Mesh");
 
 namespace raytracer
 {
-  Mesh::Mesh() noexcept
-    : bounding(), vertices(), vertexNormals(), facetIndices(), facets(), texCoords(), flatNormals(), smoothNormals(),
-      planeNormals(), facetEdges(), leafPlaneNormalBlocks(), leafFacetIndices(), nodes(), graph(), weightedNormals(),
-      traverser(), balancer()
-  {
-  }
+  Mesh::Mesh() noexcept = default;
 
   Mesh::Mesh(
     std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
     std::unique_ptr<const KDTreeBalancer> balancer
   ) noexcept
-    : bounding(), vertices(), vertexNormals(), facetIndices(), facets(), texCoords(), flatNormals(), smoothNormals(),
-      planeNormals(), facetEdges(), leafPlaneNormalBlocks(), leafFacetIndices(), nodes(), graph(), weightedNormals(),
-      traverser(std::move(traverser)), balancer(std::move(balancer))
+    : traverser(std::move(traverser)), balancer(std::move(balancer))
   {
   }
 
@@ -51,7 +44,7 @@ namespace raytracer
 
   ASizeT Mesh::getFaceCount() const noexcept
   {
-    return static_cast<ASizeT>(facets.size());
+    return facets.size();
   }
 
   Float Mesh::findNearestIntersection(
@@ -94,7 +87,7 @@ namespace raytracer
       }
       const auto* const begin = graph->leafGeometry.data();
       const auto* const end = begin + graph->leafGeometry.size();
-      const auto less = std::less<GeometryNode* const*>();
+      constexpr auto less = std::less<GeometryNode* const*>();
       if (less(geometryNodes.data(), begin) || less(end, geometryNodes.data() + geometryNodes.size()))
       {
         return NoLeafOffset;
@@ -136,8 +129,8 @@ namespace raytracer
     [[nodiscard]] bool culled(const FacetNormals& planeNormals, const RayCast& rayCast) noexcept
     {
       const auto frontfaced = isNegative(dot3v(planeNormals.v0, rayCast.ray.direction));
-      const auto culledBack = (!frontfaced) & backfaceCulled(rayCast);
-      const auto culledFront = (!!frontfaced) & frontfaceCulled(rayCast);
+      const auto culledBack = !frontfaced & backfaceCulled(rayCast);
+      const auto culledFront = !!frontfaced & frontfaceCulled(rayCast);
       return static_cast<bool>(culledBack | culledFront);
     }
 
@@ -183,8 +176,7 @@ namespace raytracer
         auto nearestLane = -1;
         for (auto hits = test.hits; hits != 0; hits &= hits - 1)
         {
-          const auto lane = std::countr_zero(hits);
-          if (distances[lane] < nearestDistance)
+          if (const auto lane = std::countr_zero(hits); distances[lane] < nearestDistance)
           {
             nearestDistance = distances[lane];
             nearestLane = lane;
@@ -220,10 +212,10 @@ namespace raytracer
         for (auto hits = test.hits; hits != 0; hits &= hits - 1)
         {
           const auto lane = std::countr_zero(hits);
-          const auto facetTexCoordsAndDistance = texCoordsAndDistance(test, lane);
 
           // check whether the distance in t is nearer than the distance in preserved d
-          if (z(facetTexCoordsAndDistance < maxDistance))
+          if (const auto facetTexCoordsAndDistance = texCoordsAndDistance(test, lane);
+              z(facetTexCoordsAndDistance < maxDistance))
           {
             hitEntry = first + static_cast<ASizeT>(lane);
             return facetTexCoordsAndDistance;
@@ -471,36 +463,39 @@ namespace raytracer
     return mesh;
   }
 
-  [[nodiscard]] bool readMeshFileContent(std::ifstream file, std::string& stringOut)
+  namespace
   {
-    if (file.is_open())
+    [[nodiscard]] bool readMeshFileContent(std::ifstream file, std::string& stringOut)
     {
-      stringOut = std::string{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-      file.close();
-      return true;
-    }
-    return false;
-  }
-
-  void readNextNonEmptyLineInOFF(std::istringstream& fileStream, std::string& line)
-  {
-    line = "";
-    while (line.empty())
-    {
-      std::getline(fileStream, line);
-    }
-  }
-
-  [[nodiscard]] bool readAndCheckHeaderInOFF(std::istringstream& fileStream, std::string& line)
-  {
-    while (std::getline(fileStream, line))
-    {
-      if (line == "OFF" || line == "OFF\r")
+      if (file.is_open())
       {
+        stringOut = std::string{std::istreambuf_iterator(file), std::istreambuf_iterator<char>()};
+        file.close();
         return true;
       }
+      return false;
     }
-    return false;
+
+    void readNextNonEmptyLineInOFF(std::istringstream& fileStream, std::string& line)
+    {
+      line = "";
+      while (line.empty())
+      {
+        std::getline(fileStream, line);
+      }
+    }
+
+    [[nodiscard]] bool readAndCheckHeaderInOFF(std::istringstream& fileStream, std::string& line)
+    {
+      while (std::getline(fileStream, line))
+      {
+        if (line == "OFF" || line == "OFF\r")
+        {
+          return true;
+        }
+      }
+      return false;
+    }
   }
 
   std::unique_ptr<Mesh> Mesh::buildLoftMesh(
@@ -674,18 +669,13 @@ namespace raytracer
       const auto& v0 = mesh->vertices[x(indices)];
       const auto& v1 = mesh->vertices[y(indices)];
       const auto& v2 = mesh->vertices[z(indices)];
-      const auto normal = cross3(v1 - v0, v2 - v0);
-      if (dot3(normal, (v0 + v1 + v2) / static_cast<Float>(3) - inside) < Zero<Float>())
+      if (const auto normal = cross3(v1 - v0, v2 - v0);
+          dot3(normal, (v0 + v1 + v2) / static_cast<Float>(3) - inside) < Zero<Float>())
       {
         indices = UInt3(x(indices), z(indices), y(indices));
       }
     }
 
-    // the slabs' six faces, each with points of its own, two triangles counterclockwise seen from outside: away from the
-    // slab's center
-    constexpr std::array<std::array<ASizeT, 4>, 6> SlabFaces{{
-      {0, 1, 2, 3}, {4, 5, 6, 7}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}
-    }};
     for (const auto& slab : slabs)
     {
       auto center = Zero<Float4>();
@@ -694,6 +684,11 @@ namespace raytracer
         center += corner;
       }
       center = center / static_cast<Float>(slab.size());
+      // the slabs' six faces, each with points of its own, two triangles counterclockwise seen from outside: away from
+      // the slab's center
+      constexpr std::array<std::array<ASizeT, 4>, 6> SlabFaces{{
+        {0, 1, 2, 3}, {4, 5, 6, 7}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}
+      }};
       for (const auto& face : SlabFaces)
       {
         const auto first = static_cast<UInt_32>(mesh->vertices.size());

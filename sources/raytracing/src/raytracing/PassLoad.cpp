@@ -32,7 +32,7 @@ namespace raytracer
     }
 
     PassLoad::PassLoad(const char* const nameIn, const bool enabledIn)
-        : name(nameIn), enabled(enabledIn), started(), cpuSecondsStarted(),
+        : name(nameIn), enabled(enabledIn), cpuSecondsStarted(),
           threads(enabledIn ? static_cast<size_t>(omp_get_max_threads()) : size_t{0})
     {
         start();
@@ -50,15 +50,14 @@ namespace raytracer
 
     void PassLoad::threadDone() noexcept
     {
-        const auto thread = static_cast<size_t>(omp_get_thread_num());
-        if (thread < threads.size())
+        if (const auto thread = static_cast<size_t>(omp_get_thread_num()); thread < threads.size())
         {
             threads[thread].time = Clock::now();
             threads[thread].done = true;
         }
     }
 
-    void PassLoad::finish()
+    void PassLoad::finish() const
     {
         if (!enabled)
         {
@@ -73,13 +72,13 @@ namespace raytracer
 
         auto count = 0;
         auto busyMin = 0.0, busyMax = 0.0, busySum = 0.0;
-        for (const auto& thread : threads)
+        for (const auto& [time, done] : threads)
         {
-            if (!thread.done)
+            if (!done)
             {
                 continue;
             }
-            const auto busy = seconds(thread.time - started);
+            const auto busy = seconds(time - started);
             busyMin = count == 0 ? busy : std::min(busyMin, busy);
             busyMax = std::max(busyMax, busy);
             busySum += busy;

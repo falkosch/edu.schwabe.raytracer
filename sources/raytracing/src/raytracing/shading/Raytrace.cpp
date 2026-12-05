@@ -4,8 +4,7 @@
 namespace raytracer
 {
     Raytrace::Raytrace() noexcept
-        : rayCast(), originIntersection(), traceDepth(), visibilityIndex(), importance(), spectralContext(), seed(),
-          strataSeed(),
+        : originIntersection(), traceDepth(), visibilityIndex(), importance(), spectralContext(), seed(), strataSeed(),
           stratum(), glossy(), diffuseBounce(), weighsEmitters(), features(), passIndex()
     {
     }

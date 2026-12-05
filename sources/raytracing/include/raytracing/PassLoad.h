@@ -23,7 +23,7 @@ namespace raytracer
         void threadDone() noexcept;
 
         // The pass is over, all threads done: logs the pass
-        void finish();
+        void finish() const;
 
     private:
         using Clock = std::chrono::steady_clock;
@@ -31,7 +31,7 @@ namespace raytracer
         struct ThreadDone
         {
             Clock::time_point time;
-            bool done;
+            bool done{};
         };
 
         const char* name;

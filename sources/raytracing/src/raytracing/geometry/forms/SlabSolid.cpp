@@ -33,9 +33,9 @@ namespace raytracer
         [[nodiscard]] SlabSolid::Face faceOf(const std::initializer_list<SlabSolid::Corner> corners)
         {
             SlabSolid::Face face{};
-            for (const auto& corner : corners)
+            for (const auto& [x, y, z] : corners)
             {
-                face.corners.emplace_back(corner.x, corner.y, corner.z, One<Float>());
+                face.corners.emplace_back(x, y, z, One<Float>());
             }
             if (face.corners.empty())
             {
@@ -130,33 +130,37 @@ namespace raytracer
         {
             return {rayCast.maxDistance, Zero<ASizeT>()};
         }
-        const auto crossing = seenCrossing(rayCast, Float4(entry, exit), originId);
+        const auto [distance, side] = seenCrossing(rayCast, Float4(entry, exit), originId);
 
         // it enters through the face that the slab's normal points out of where it runs against the normal
-        const auto enters = crossing.side == ConvexCrossing::Entry;
+        const auto enters = side == ConvexCrossing::Entry;
         const auto slab = enters ? argmax(entries) : argmin(exits);
         const auto against = static_cast<ASizeT>(isNegative(facings) >> slab & 1);
-        return {crossing.distance, 2 * slab + (enters ? One<ASizeT>() - against : against)};
+        return {distance, 2 * slab + (enters ? One<ASizeT>() - against : against)};
     }
 
-    [[nodiscard]] Float computeFacetIntersection(
-        const SlabSolid::Hit& hit, const RayCast& rayCast, const SlabSolid& solid, FacetIntersection& intersectionOut
-    ) noexcept
+    namespace
     {
-        if (outOfReach(rayCast, hit.distance))
+        [[nodiscard]] Float computeFacetIntersection(
+            const SlabSolid::Hit& hit, const RayCast& rayCast, const SlabSolid& solid,
+            FacetIntersection& intersectionOut
+        ) noexcept
         {
-            return rayCast.maxDistance;
+            if (outOfReach(rayCast, hit.distance))
+            {
+                return rayCast.maxDistance;
+            }
+            const auto msVertex = point(rayCast.ray, hit.distance);
+            const auto& face = solid.faces[hit.face];
+            intersectionOut.msVertex = msVertex;
+            intersectionOut.msSurfaceNormal = face.normal;
+            intersectionOut.vertex = msVertex;
+            intersectionOut.surfaceNormal = face.normal;
+            intersectionOut.smoothedNormal = face.normal;
+            intersectionOut.texCoords = mapOrthogonal(oneW(msVertex), face.uPlane, face.vPlane);
+            intersectionOut.node = &solid;
+            return hit.distance;
         }
-        const auto msVertex = point(rayCast.ray, hit.distance);
-        const auto& face = solid.faces[hit.face];
-        intersectionOut.msVertex = msVertex;
-        intersectionOut.msSurfaceNormal = face.normal;
-        intersectionOut.vertex = msVertex;
-        intersectionOut.surfaceNormal = face.normal;
-        intersectionOut.smoothedNormal = face.normal;
-        intersectionOut.texCoords = mapOrthogonal(oneW(msVertex), face.uPlane, face.vPlane);
-        intersectionOut.node = &solid;
-        return hit.distance;
     }
 
     Float SlabSolid::findNearestIntersection(

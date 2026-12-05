@@ -5,7 +5,7 @@
 
 #include <algorithm>
 #include <iterator>
-#include <sstream>
+#include <string>
 
 // disables the generation of a BVH for the scene objects (the scene tree)
 // #define DISABLE_BVH
@@ -14,15 +14,13 @@ static const auto Log = logging::scope("Scene");
 
 namespace raytracer
 {
-    Scene::Scene() noexcept : SceneShader(), sceneObjects(), treeBalancer()
-    {
-    }
+    Scene::Scene() noexcept = default;
 
     Scene::Scene(
         std::unique_ptr<const KDTreeTraverser<SceneIntersection>> treeTraverserIn,
         std::unique_ptr<const KDTreeBalancer> treeBalancerIn
     ) noexcept
-        : SceneShader(std::move(treeTraverserIn)), sceneObjects(), treeBalancer(std::move(treeBalancerIn))
+        : SceneShader(std::move(treeTraverserIn)), treeBalancer(std::move(treeBalancerIn))
     {
     }
 
@@ -80,7 +78,7 @@ namespace raytracer
 #endif
     }
 
-    void Scene::updateSceneGraph(const std::span<SceneObject* const> moved)
+    void Scene::updateSceneGraph(const std::span<SceneObject* const> moved) const
     {
         for (auto* const object : moved)
         {

@@ -38,7 +38,7 @@ namespace raytracer
     explicit Bitmap(const Size2& resolution);
 
     template <typename ImageVectorType>
-    explicit Bitmap(const Image<ImageVectorType>& image) : resolution(image.getResolution()), stride(), data()
+    explicit Bitmap(const Image<ImageVectorType>& image) : resolution(image.getResolution()), stride()
     {
       using BitmapValueType = VectorType::ValueType;
       using BitmapValueLimits = std::numeric_limits<BitmapValueType>;
@@ -63,8 +63,8 @@ namespace raytracer
           const auto scaled = clamp(convert<Int4>(image[scanlineIn + sx] * VMAX + VMIN), BMIN, BMAX);
           BitmapValueType* dataOut = &data[scanlineOut + sx * VectorType::SIZE];
           // need to swap r,g,b to b,g,r
-          *(dataOut++) = convert<BitmapValueType>(z(scaled)); // blue
-          *(dataOut++) = convert<BitmapValueType>(y(scaled)); // green
+          *dataOut++ = convert<BitmapValueType>(z(scaled)); // blue
+          *dataOut++ = convert<BitmapValueType>(y(scaled)); // green
           *dataOut = convert<BitmapValueType>(x(scaled)); // red
         }
       }

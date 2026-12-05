@@ -6,7 +6,7 @@
 namespace raytracer
 {
   SceneObject::SceneObject(std::string idIn) noexcept
-      : ObjectShader(), bounding(), ownedForm(), form(), id(std::move(idIn))
+      : form(), id(std::move(idIn))
   {
     resetModelMatrix();
   }

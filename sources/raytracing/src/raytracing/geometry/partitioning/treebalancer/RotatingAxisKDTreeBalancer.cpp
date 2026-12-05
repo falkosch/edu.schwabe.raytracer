@@ -9,7 +9,7 @@ namespace raytracer
 
     RotatingAxisKDTreeBalancer::~RotatingAxisKDTreeBalancer() = default;
 
-    const KDTreePlane RotatingAxisKDTreeBalancer::findSplitter(
+    KDTreePlane RotatingAxisKDTreeBalancer::findSplitter(
         const KDTreeBuildParameters&, const ASizeT treeDepth, const AxisAlignedBoundingBox&, const PGeometryNodeList&,
         const KDTreePlane*
     ) const

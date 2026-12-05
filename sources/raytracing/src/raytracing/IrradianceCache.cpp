@@ -4,6 +4,7 @@
 #include "raytracing/shading/SpectralContext.h"
 
 #include <cassert>
+#include <ranges>
 
 namespace raytracer
 {
@@ -126,10 +127,10 @@ namespace raytracer
         auto weightSum = Zero<Float>();
         const auto queryPosition = Float3x8(convert<Float3>(position));
         const auto queryNormal = Float3x8(convert<Float3>(normal));
-        for (const auto& level : levels[set])
+        for (const auto& [cellSize, cells] : levels[set])
         {
-            const auto cell = level.cells.find(cellKey(convert<Int4>(floor(position / Float4(level.cellSize)))));
-            if (cell == level.cells.end())
+            const auto cell = cells.find(cellKey(convert<Int4>(floor(position / Float4(cellSize)))));
+            if (cell == cells.end())
             {
                 continue;
             }
@@ -255,9 +256,9 @@ namespace raytracer
             clampByNeighbours(setRecords);
             for (auto& earlier : levels[set])
             {
-                for (auto& cell : earlier.cells)
+                for (auto& cell : earlier.cells | std::views::values)
                 {
-                    for (auto& lanes : cell.second)
+                    for (auto& lanes : cell)
                     {
                         lanes.read(setRecords);
                     }
@@ -292,9 +293,9 @@ namespace raytracer
                     }
                 }
             }
-            for (auto& cell : level.cells)
+            for (auto& cell : level.cells | std::views::values)
             {
-                for (auto& lanes : cell.second)
+                for (auto& lanes : cell)
                 {
                     lanes.read(setRecords);
                 }

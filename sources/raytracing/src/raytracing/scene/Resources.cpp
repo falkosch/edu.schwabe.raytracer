@@ -26,7 +26,7 @@ static const auto Log = logging::scope("Resources");
 namespace raytracer
 {
     Resources::Resources()
-        : meshes(), textures(), meshTreeBalancer([]
+        : meshTreeBalancer([]
         {
             // return std::make_unique<RotatingAxisKDTreeBalancer>();
             // return std::make_unique<MaxAxisKDTreeBalancer>();
@@ -35,7 +35,7 @@ namespace raytracer
             // return std::make_unique<FixedIterationsSAHKDTreeBalancer>(5);
             // return std::make_unique<BruteForceSAHKDTreeBalancer>();
             return std::make_unique<ObjectSAHKDTreeBalancer>();
-        }), revertedNormalsCheckList()
+        })
     {
         meshes["triangle"] = Mesh::buildTriangleMesh();
         meshes["plane"] = Mesh::buildPlaneMesh();
@@ -154,7 +154,7 @@ namespace raytracer
             {
                 return std::nullopt;
             }
-            return std::string{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+            return std::string{std::istreambuf_iterator(file), std::istreambuf_iterator<char>()};
         };
         std::shared_ptr<const PhotometricProfile> loaded;
         if (const auto text = read(identifier + ".ies"))
@@ -174,9 +174,9 @@ namespace raytracer
                 }
                 return data;
             };
-            if (auto profile = PhotometricProfile::parse(*text, tiltFile))
+            if (const auto profile = PhotometricProfile::parse(*text, tiltFile))
             {
-                loaded = std::make_shared<const PhotometricProfile>(std::move(*profile));
+                loaded = std::make_shared<const PhotometricProfile>(*profile);
             }
         }
         profiles[identifier] = loaded;

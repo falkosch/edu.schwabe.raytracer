@@ -37,11 +37,11 @@ namespace raytracer {
     AxisAlignedBoundingBox getBounding() const noexcept override;
 
     [[nodiscard]] Float findNearestIntersection(
-        const RayCast &rayCast, const FacetIntersection *const originIntersection, FacetIntersection &intersectionOut
+        const RayCast &rayCast, const FacetIntersection *originIntersection, FacetIntersection &intersectionOut
     ) const noexcept override;
 
     [[nodiscard]] Float findAnyIntersection(
-        const RayCast &rayCast, const FacetIntersection *const originIntersection, FacetIntersection &intersectionOut
+        const RayCast &rayCast, const FacetIntersection *originIntersection, FacetIntersection &intersectionOut
     ) const noexcept override;
 
     [[nodiscard]] ASizeT getFaceCount() const noexcept override;

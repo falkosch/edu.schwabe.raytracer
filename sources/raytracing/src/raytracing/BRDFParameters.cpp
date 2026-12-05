@@ -3,8 +3,6 @@
 
 namespace raytracer {
   BRDFParameters::BRDFParameters() noexcept
-      : intersection(), surface(), lighting(), fresnel(), reflectanceCoefficient(),
-        diffuseCoupling(One<spectral::SpectralVector>()), fractionTransmitted(), transmissionDirection(),
-        viewDistance() {
+      : diffuseCoupling(One<spectral::SpectralVector>()), viewDistance() {
   }
 }

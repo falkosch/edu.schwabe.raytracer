@@ -171,8 +171,7 @@ namespace raytracer
         {
             if (const auto data = tiltFile(tiltValue))
             {
-                NumberReader tiltReader{*data};
-                if (!readTilt(tiltReader, profile.tiltAngles, profile.tiltFactors))
+                if (NumberReader tiltReader{*data}; !readTilt(tiltReader, profile.tiltAngles, profile.tiltFactors))
                 {
                     return std::nullopt;
                 }

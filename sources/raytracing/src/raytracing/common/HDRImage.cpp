@@ -12,7 +12,6 @@
 
 #ifndef MSVC
 #include <memory>
-#include <type_traits>
 #endif
 
 static const auto Log = logging::scope("HDRImage");
@@ -29,18 +28,18 @@ namespace raytracer
         constexpr ASizeT PFMColorChannels = 3;
     }
 
-    HDRImage::HDRImage() : resolution(One<ASizeT>()), resolutionf(), data()
+    HDRImage::HDRImage() : resolution(One<ASizeT>())
     {
         init();
     }
 
-    HDRImage::HDRImage(const Size2& resolutionIn) : resolution(resolutionIn), resolutionf(), data()
+    HDRImage::HDRImage(const Size2& resolutionIn) : resolution(resolutionIn)
     {
         init();
     }
 
     HDRImage::HDRImage(const Bitmap& bitmap, const bool srgbColorConversion)
-        : resolution(bitmap.getResolution()), resolutionf(), data()
+        : resolution(bitmap.getResolution())
     {
         using BitmapValueType = Bitmap::VectorType::ValueType;
         using BitmapValueLimits = std::numeric_limits<BitmapValueType>;
@@ -133,12 +132,12 @@ namespace raytracer
     {
         struct Selectors
         {
-            static const VectorType min(const VectorType& a, const VectorType& b)
+            static VectorType min(const VectorType& a, const VectorType& b)
             {
                 return select(length3(a) <= length3(b), a, b);
             }
 
-            static const VectorType max(const VectorType& a, const VectorType& b)
+            static VectorType max(const VectorType& a, const VectorType& b)
             {
                 return select(length3(a) >= length3(b), a, b);
             }
@@ -173,12 +172,12 @@ namespace raytracer
     {
         struct Selectors
         {
-            static const VectorType min(const VectorType& a, const VectorType& b)
+            static VectorType min(const VectorType& a, const VectorType& b)
             {
                 return vectorization::min(a, b);
             }
 
-            static const VectorType max(const VectorType& a, const VectorType& b)
+            static VectorType max(const VectorType& a, const VectorType& b)
             {
                 return vectorization::max(a, b);
             }

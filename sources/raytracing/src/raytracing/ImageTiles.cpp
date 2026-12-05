@@ -54,7 +54,7 @@ namespace raytracer
     Size2 ImageTiles::startOf(const int tile) const noexcept
     {
         const auto index = static_cast<Size2::ValueType>(tile);
-        return Size2((index % x(tiles)) * tileSize, (index / x(tiles)) * tileSize);
+        return Size2(index % x(tiles) * tileSize, index / x(tiles) * tileSize);
     }
 
     Size2 ImageTiles::extentOf(const Size2& start) const noexcept

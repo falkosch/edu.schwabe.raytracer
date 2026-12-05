@@ -4,10 +4,19 @@
 #include <vectorization.h>
 
 namespace raytracer {
+  namespace {
+    // the UCRT's rand(), which MSVC and clang-cl both use, on a state of its own (srand(seed) sets it to seed), so
+    // that the hash table stays that of srand and rand
+    [[nodiscard]] Int crtRand(UInt_32 &state) noexcept {
+      state = state * 214013 + 2531011;
+      return static_cast<Int>((state >> 16) & 0x7fff);
+    }
+  }
+
   SimplexNoiseGenerator::SimplexNoiseGenerator(const unsigned int seed) noexcept : simplexGrid() {
-    srand(seed);
+    auto randomState = static_cast<UInt_32>(seed);
     for (ASizeT i{0}; i < N; ++i) {
-      simplexGrid[i] = rand() % static_cast<Int>(B);
+      simplexGrid[i] = crtRand(randomState) % static_cast<Int>(B);
     }
   }
 
@@ -78,7 +87,7 @@ namespace raytracer {
     return sum;
   }
 
-  Float SimplexNoiseGenerator::kernels(const Float4x4 &offsets, const Int4 &hashes) const noexcept {
+  Float SimplexNoiseGenerator::kernels(const Float4x4 &offsets, const Int4 &hashes) noexcept {
     // one corner per lane: only x, y and z of the offsets (their w lanes hold leftovers of the skewing). The squared
     // kernel radius 0.6 is the reference's; it reaches slightly beyond the simplex (0.5 would end at its faces), which
     // leaves steps of up to about 1e-3 at the faces, small against the output range of about +-0.3. A corner farther

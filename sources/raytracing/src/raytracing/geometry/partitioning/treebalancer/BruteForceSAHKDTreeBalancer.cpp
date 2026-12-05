@@ -8,7 +8,7 @@ namespace raytracer
 {
     BruteForceSAHKDTreeBalancer::~BruteForceSAHKDTreeBalancer() = default;
 
-    const KDTreePlane BruteForceSAHKDTreeBalancer::
+    KDTreePlane BruteForceSAHKDTreeBalancer::
     findSplitter(const KDTreeBuildParameters& parameters, ASizeT, const AxisAlignedBoundingBox& bounding,
                  const PGeometryNodeList& geometry, const KDTreePlane*)
     const

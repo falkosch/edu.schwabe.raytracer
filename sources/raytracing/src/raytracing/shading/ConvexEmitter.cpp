@@ -24,7 +24,7 @@ namespace raytracer
         {
             static const auto scale = []
             {
-                const auto step = 2.0 * std::numbers::pi / static_cast<double>(ConvexEmitter::OutlineCorners);
+                constexpr auto step = 2.0 * std::numbers::pi / static_cast<double>(ConvexEmitter::OutlineCorners);
                 return static_cast<Float>(std::sqrt(step / std::sin(step)));
             }();
             return scale;

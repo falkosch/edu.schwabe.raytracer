@@ -47,16 +47,16 @@ namespace raytracer {
       return form ? form->getIndividualIntersectionCosts() : One<Float>();
     }
 
+    AxisAlignedBoundingBox includeInBounding(const AxisAlignedBoundingBox &aabb) const noexcept override;
+
+    [[nodiscard]] bool overlaps(const AxisAlignedBoundingBox &aabb) const noexcept override;
+
   protected:
     AxisAlignedBoundingBox bounding;
     std::unique_ptr<const Form> ownedForm;
     const Form *form;
     std::string id;
     UInt_32 passIndex{};
-
-    AxisAlignedBoundingBox includeInBounding(const AxisAlignedBoundingBox &aabb) const noexcept override;
-
-    [[nodiscard]] bool overlaps(const AxisAlignedBoundingBox &aabb) const noexcept override;
 
     [[nodiscard]] Float transformIntersection(
         const RayCast &rayCast, const FacetIntersection &facetIntersection, FacetIntersection &intersectionOut

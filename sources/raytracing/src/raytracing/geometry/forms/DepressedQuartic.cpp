@@ -74,8 +74,7 @@ namespace raytracer
         // the roots of t^3 + p/2 t + q/4
         const auto u = p * Float4(static_cast<Float>(-1.0 / 6.0));
         const auto v = q * Float4(static_cast<Float>(-1.0 / 8.0));
-        const auto reduced = negativeMultiplyAdd(u * u, u, v * v);
-        if (isNegative(reduced) == 0)
+        if (const auto reduced = negativeMultiplyAdd(u * u, u, v * v); isNegative(reduced) == 0)
         {
             const auto root = cbrt(max(abs(v) + sqrt(reduced), Nudge)) | (v & SignBit);
             return {root + u / root, true};

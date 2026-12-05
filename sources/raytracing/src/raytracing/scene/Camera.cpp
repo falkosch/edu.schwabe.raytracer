@@ -4,8 +4,7 @@
 namespace raytracer
 {
   Camera::Camera() noexcept
-    : projectionMatrix(Identity<MFloat4x4>()), viewMatrix(Zero<MFloat4x4>()), worldPosition(), vfNearTopLeft(),
-      vfNearRightDirection(), vfNearBottomDirection(), vfFarTopLeft(), vfFarRightDirection(), vfFarBottomDirection()
+    : projectionMatrix(Identity<MFloat4x4>()), viewMatrix(Zero<MFloat4x4>())
   {
     resetView();
   }
@@ -35,22 +34,22 @@ namespace raytracer
     updateView();
   }
 
-  void Camera::translate(const Float3& translationIn) noexcept
+  void Camera::translate(const Float3& viewTranslation) noexcept
   {
     const MFloat4x4 transViewMatrix = transpose(this->viewMatrix);
     this->viewMatrix =
-      transpose(replaceRow<VectorIndices::W>(transViewMatrix, transViewMatrix.row3 + convert<Float4>(translationIn)));
+      transpose(replaceRow<VectorIndices::W>(transViewMatrix, transViewMatrix.row3 + convert<Float4>(viewTranslation)));
     updateView();
   }
 
-  void Camera::rotate(const Float3& rotationIn) noexcept
+  void Camera::rotate(const Float3& yawPitchRoll) noexcept
   {
     const MFloat4x4 rotateMatrix = vectorization::rotate(
       vectorization::rotate(
-        vectorization::rotate(Identity<MFloat4x4>(), z(rotationIn), OneZ<Float4>()), y(rotationIn),
+        vectorization::rotate(Identity<MFloat4x4>(), z(yawPitchRoll), OneZ<Float4>()), y(yawPitchRoll),
         OneX<Float4>()
       ), // Switch of X and Y rotation vectors is okay
-      x(rotationIn), OneY<Float4>()
+      x(yawPitchRoll), OneY<Float4>()
     );
     this->viewMatrix = rotateMatrix * this->viewMatrix;
     updateView();
@@ -63,37 +62,37 @@ namespace raytracer
     updateView();
   }
 
-  const Float4 Camera::getWorldPosition() const noexcept
+  Float4 Camera::getWorldPosition() const noexcept
   {
     return worldPosition;
   }
 
-  const Float4 Camera::getVFNearTopLeft() const noexcept
+  Float4 Camera::getVFNearTopLeft() const noexcept
   {
     return vfNearTopLeft;
   }
 
-  const Float4 Camera::getVFNearRightDirection() const noexcept
+  Float4 Camera::getVFNearRightDirection() const noexcept
   {
     return vfNearRightDirection;
   }
 
-  const Float4 Camera::getVFNearBottomDirection() const noexcept
+  Float4 Camera::getVFNearBottomDirection() const noexcept
   {
     return vfNearBottomDirection;
   }
 
-  const Float4 Camera::getVFFarTopLeft() const noexcept
+  Float4 Camera::getVFFarTopLeft() const noexcept
   {
     return vfFarTopLeft;
   }
 
-  const Float4 Camera::getVFFarRightDirection() const noexcept
+  Float4 Camera::getVFFarRightDirection() const noexcept
   {
     return vfFarRightDirection;
   }
 
-  const Float4 Camera::getVFFarBottomDirection() const noexcept
+  Float4 Camera::getVFFarBottomDirection() const noexcept
   {
     return vfFarBottomDirection;
   }

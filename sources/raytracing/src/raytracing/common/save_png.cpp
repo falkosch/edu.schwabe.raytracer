@@ -78,8 +78,8 @@ namespace raytracer
     const auto strideBytes = static_cast<UINT>(stride);
     for (UINT row = 0; row < h; ++row)
     {
-      const auto srcRow = (h - 1 - row) * strideBytes;
-      if (FAILED(frame->WritePixels(1, strideBytes, strideBytes, const_cast<BYTE *>(bgrData + srcRow))))
+      if (const auto srcRow = (h - 1 - row) * strideBytes;
+          FAILED(frame->WritePixels(1, strideBytes, strideBytes, const_cast<BYTE *>(bgrData + srcRow))))
       {
         Log.error([r = row] { return "PNG pixel write failed at row " + std::to_string(r); });
         if (comOwned) CoUninitialize();

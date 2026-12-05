@@ -11,7 +11,7 @@ namespace raytracer {
     TextureWrap wrap;
 
   public:
-    HDRImageShader(const HDRImage &image, TextureWrap wrap = TextureWrap::Repeat) noexcept;
+    explicit HDRImageShader(const HDRImage &image, TextureWrap wrap = TextureWrap::Repeat) noexcept;
 
     ~HDRImageShader() override;
 

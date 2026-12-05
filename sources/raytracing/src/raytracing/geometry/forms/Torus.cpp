@@ -72,26 +72,29 @@ namespace raytracer
         return normalize3(zeroW(point) - across * (Float4(majorRadius()) / (fromAxis + Nudge)));
     }
 
-    [[nodiscard]] Float computeFacetIntersection(
-        const Float d, const RayCast& rayCast, const Torus& torus, FacetIntersection& intersectionOut
-    ) noexcept
+    namespace
     {
-        if (outOfReach(rayCast, d))
+        [[nodiscard]] Float computeFacetIntersection(
+            const Float d, const RayCast& rayCast, const Torus& torus, FacetIntersection& intersectionOut
+        ) noexcept
         {
-            return rayCast.maxDistance;
+            if (outOfReach(rayCast, d))
+            {
+                return rayCast.maxDistance;
+            }
+            const auto msVertex = point(rayCast.ray, d);
+            const auto normal = torus.normalAt(msVertex);
+            intersectionOut.msVertex = msVertex;
+            intersectionOut.msSurfaceNormal = normal;
+            intersectionOut.vertex = msVertex;
+            intersectionOut.surfaceNormal = normal;
+            intersectionOut.smoothedNormal = normal;
+            const auto angles = tubeAngles(normal, normalize3(msVertex * Across));
+            const auto turned = multiplyAdd(angles, Half<Float4>() * Float4(ReciprocalPi<Float>()), Half<Float4>());
+            intersectionOut.texCoords = tubeCoordinates(xxxx(turned), angles);
+            intersectionOut.node = &torus;
+            return d;
         }
-        const auto msVertex = point(rayCast.ray, d);
-        const auto normal = torus.normalAt(msVertex);
-        intersectionOut.msVertex = msVertex;
-        intersectionOut.msSurfaceNormal = normal;
-        intersectionOut.vertex = msVertex;
-        intersectionOut.surfaceNormal = normal;
-        intersectionOut.smoothedNormal = normal;
-        const auto angles = tubeAngles(normal, normalize3(msVertex * Across));
-        const auto turned = multiplyAdd(angles, Half<Float4>() * Float4(ReciprocalPi<Float>()), Half<Float4>());
-        intersectionOut.texCoords = tubeCoordinates(xxxx(turned), angles);
-        intersectionOut.node = &torus;
-        return d;
     }
 
     Float Torus::findNearestIntersection(

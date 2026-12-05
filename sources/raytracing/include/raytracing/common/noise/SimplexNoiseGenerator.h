@@ -7,7 +7,7 @@ namespace raytracer {
 
   class SimplexNoiseGenerator : public NoiseGenerator {
   public:
-    SimplexNoiseGenerator(unsigned int seed) noexcept;
+    explicit SimplexNoiseGenerator(unsigned int seed) noexcept;
 
     ~SimplexNoiseGenerator() override = default;
 
@@ -25,7 +25,7 @@ namespace raytracer {
 
     // The sum of the kernels of the simplex's four corners, one per lane: their offsets from the point (the
     // corners' vectors) and their hashes
-    [[nodiscard]] Float kernels(const Float4x4 &offsets, const Int4 &hashes) const noexcept;
+    [[nodiscard]] static Float kernels(const Float4x4 &offsets, const Int4 &hashes) noexcept;
 
     [[nodiscard]] Int shuffle(const Int3 &ijk) const noexcept;
   };

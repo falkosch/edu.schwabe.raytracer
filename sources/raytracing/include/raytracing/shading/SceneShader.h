@@ -106,8 +106,8 @@ namespace raytracer
         //   the emitter's times the honeycomb's transmission, black where the ray meets the hull)
         struct LightPointDensity
         {
-            bool emits;
-            Float pdf;
+            bool emits{};
+            Float pdf{};
             spectral::Spectrum radiance;
         };
 
@@ -132,11 +132,11 @@ namespace raytracer
             // a spot's mirrored hull: its reflectance per bounce; the wavelengths of a coloured gobo
             spectral::SpectralVector reflectance{};
             const SpectralContext* spectralContext{};
-            const LightInfo* light;
+            const LightInfo* light{};
             // whether the shadow rays sample the light's highlight at the intersection, and that of a mirrored hull's
             // traced bounces
-            bool sampled;
-            bool traced;
+            bool sampled{};
+            bool traced{};
         };
 
         [[nodiscard]] LightPointSampler lightPointSampler(
@@ -184,9 +184,9 @@ namespace raytracer
             Float4 shadowDistance;
             Float4 diffuseIntensity;
             Float4 attenuatedDiffuseIntensity;
-            bool lit;
+            bool lit{};
             // a coloured gobo's colour (its transmission per its peak channel's, which the intensities hold)
-            bool colored;
+            bool colored{};
             Float4 goboColor;
         };
 

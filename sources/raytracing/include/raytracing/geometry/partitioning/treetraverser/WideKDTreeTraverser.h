@@ -68,9 +68,9 @@ namespace raytracer
                     }
                     const auto& node = root.wideNodes[traversal];
                     auto entryDistances = KDTreeWideLanes();
-                    const auto hits = overlappedLanes(rayCastOut, ray, node, entryDistances);
 
-                    if (hits != Zero<unsigned>())
+                    if (const auto hits = overlappedLanes(rayCastOut, ray, node, entryDistances);
+                        hits != Zero<unsigned>())
                     {
                         // the hit lanes, sorted by entry distance (lane order on a tie)
                         std::array<Deferred, Width> sorted;
@@ -109,8 +109,7 @@ namespace raytracer
                     {
                         return rayCastOut.maxDistance;
                     }
-                    const auto& next = deferred[--deferredCount];
-                    if (next.entryDistance < rayCastOut.maxDistance)
+                    if (const auto& next = deferred[--deferredCount]; next.entryDistance < rayCastOut.maxDistance)
                     {
                         traversal = next.link;
                         break;

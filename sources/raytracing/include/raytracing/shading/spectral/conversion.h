@@ -11,7 +11,7 @@ namespace raytracer::spectral
     struct XYZContext
     {
         CmfSample cmf;
-        Float rcpYBarSum;
+        Float rcpYBarSum{};
     };
 
     [[nodiscard]] XYZContext makeXYZContext(Float heroLambda) noexcept;

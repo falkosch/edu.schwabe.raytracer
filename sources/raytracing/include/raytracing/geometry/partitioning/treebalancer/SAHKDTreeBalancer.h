@@ -15,20 +15,20 @@ namespace raytracer
         ~SAHKDTreeBalancer() override;
 
     protected:
-        void testSplit(
+        static void testSplit(
             const KDTreeBuildParameters& parameters, const Float4& position, ASizeT axis,
             const PGeometryNodeList& geometry, const AxisAlignedBoundingBox& parentBounding, Float& bestCost,
             KDTreePlane& bestPlane
-        ) const;
+        );
 
         // Evaluates the splits at the candidates' coordinates on the axis, boxes being the geometry's bounding boxes
         // (geometryNodeBoxes). Of equally cheap splits, the first candidate's wins.
-        void sweepFindBestSplit(
+        static void sweepFindBestSplit(
             const KDTreeBuildParameters& parameters, ASizeT axis, const PGeometryNodeList& geometry,
             const std::vector<AxisAlignedBoundingBox>& boxes, const AxisAlignedBoundingBox& parentBounding,
             const std::vector<Float>& candidates, Float& bestCost, KDTreePlane& bestPlane
-        ) const;
+        );
 
-        static const AxisAlignedBoundingBox geometryNodeBounding(const GeometryNode& node) noexcept;
+        static AxisAlignedBoundingBox geometryNodeBounding(const GeometryNode& node) noexcept;
     };
 }

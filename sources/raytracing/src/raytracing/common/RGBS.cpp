@@ -3,9 +3,7 @@
 
 namespace raytracer
 {
-    RGBS::RGBS() noexcept : value()
-    {
-    }
+    RGBS::RGBS() noexcept = default;
 
     RGBS::RGBS(const Float4& v) noexcept : value(v)
     {

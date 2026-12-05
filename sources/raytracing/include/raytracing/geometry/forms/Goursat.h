@@ -17,7 +17,7 @@ namespace raytracer
     struct Goursat : Form
     {
         inline static const auto MinHollowness = NegativeOne<Float>();
-        inline static const auto MaxHollowness = static_cast<Float>(0.9);
+        static constexpr auto MaxHollowness = static_cast<Float>(0.9);
 
         Float hollowness;
 

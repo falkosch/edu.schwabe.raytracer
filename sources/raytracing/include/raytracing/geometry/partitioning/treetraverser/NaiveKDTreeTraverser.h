@@ -57,11 +57,10 @@ namespace raytracer
                     {
                         ++StatisticsCookie::current->kdTreeNodesVisited;
                     }
-                    const KDTreeChildBoundings& boundings = root.childBoundings[traversal];
-                    const KDTreeChildLinks& children = root.childLinks[traversal];
+                    const auto& [boundingA, boundingB] = root.childBoundings[traversal];
+                    const auto& [childA, childB] = root.childLinks[traversal];
                     auto entryDistances = Float4();
-                    const auto leftRightHit =
-                        overlaps(rayCastOut, boundings.boundingA, boundings.boundingB, entryDistances);
+                    const auto leftRightHit = overlaps(rayCastOut, boundingA, boundingB, entryDistances);
 
                     if (allTrue(leftRightHit))
                     {
@@ -72,13 +71,13 @@ namespace raytracer
                         assert(deferredCount < deferred.size());
                         if (z(entryDistances) < x(entryDistances))
                         {
-                            deferred[deferredCount++] = children.childA;
-                            traversal = children.childB;
+                            deferred[deferredCount++] = childA;
+                            traversal = childB;
                         }
                         else
                         {
-                            deferred[deferredCount++] = children.childB;
-                            traversal = children.childA;
+                            deferred[deferredCount++] = childB;
+                            traversal = childA;
                         }
                         continue;
                     }
@@ -91,7 +90,7 @@ namespace raytracer
                     }
 
                     // select one of the nodes as next iteration step
-                    traversal = x(leftRightHit) ? children.childA : children.childB;
+                    traversal = x(leftRightHit) ? childA : childB;
                 }
 
                 // At a leaf node, its geometry nodes are tested for intersection. A hit shortens rayCastOut, which
@@ -145,16 +144,16 @@ namespace raytracer
                     {
                         ++StatisticsCookie::current->kdTreeNodesVisited;
                     }
-                    const KDTreeChildBoundings& boundings = root.childBoundings[traversal];
-                    const KDTreeChildLinks& children = root.childLinks[traversal];
-                    const auto leftRightHit = overlaps(rayCastOut, boundings.boundingA, boundings.boundingB);
+                    const auto& [boundingA, boundingB] = root.childBoundings[traversal];
+                    const auto& [childA, childB] = root.childLinks[traversal];
+                    const auto leftRightHit = overlaps(rayCastOut, boundingA, boundingB);
 
                     if (allTrue(leftRightHit))
                     {
                         // child A first, child B once A's subtree is done
                         assert(deferredCount < deferred.size());
-                        deferred[deferredCount++] = children.childB;
-                        traversal = children.childA;
+                        deferred[deferredCount++] = childB;
+                        traversal = childA;
                         continue;
                     }
 
@@ -166,7 +165,7 @@ namespace raytracer
                     }
 
                     // select one of the nodes as next iteration step
-                    traversal = x(leftRightHit) ? children.childA : children.childB;
+                    traversal = x(leftRightHit) ? childA : childB;
                 }
 
                 // At a leaf node, its geometry nodes are tested for intersection.
