@@ -1,50 +1,51 @@
 {
   "$schema": "scene.schema.json",
   "name": "Photometric",
-  "description": "Photometric lights from IES profiles aimed at the wall: a narrow downlight with a sphere's hard shadow in its pool, a batwing's ring of light around a dim centre and a wall washer's lopsided wash; a floodlight of type B photometry (its angles around the beam) throws a wide band on the floor, its lamp dimmed by its tilt",
+  "description": "A showroom of four bays, one luminaire from the IES profiles of data/ies in each, in colors that alternate between warm and cool from bay to bay (2700 K, 6500 K, 2000 K, a pale blue): a downlight's bright pool on the floor below it (a sphere with its shadow in it), a batwing's even light over the whole floor and on the walls, a wall washer in the ceiling lighting the back wall from the top down, and a floodlight on the floor throwing its light up the wall",
+  "camera": {"position": [0, 1.15, 6.3], "lookAt": [0, -0.25, -0.8], "fieldOfView": 52},
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
   "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
   "lights": [
     {
       "name": "downlight",
-      "description": "A narrow downlight aimed at the wall: a soft round pool, the sphere's shadow in it",
+      "description": "Accent light: most of its light straight down, falling off to the sides, a bright pool on the floor around the sphere and dark walls",
       "type": "photometric",
-      "position": [-1.0, 0.6, 0.3],
-      "target": [-1.0, 0.0, -1.5],
+      "position": [-1.95, 0.25, -0.8],
+      "target": [-1.95, -1, -0.8],
       "profile": "downlight",
-      "color": {"blackbody": 3000},
-      "brightness": 2.5
+      "color": {"blackbody": 2700},
+      "brightness": 2.2
     },
     {
       "name": "batwing",
-      "description": "Its peak 40 to 64 degrees off the axis: a ring on the wall around a dim centre, wider across",
+      "description": "General light: less straight down than to the sides, up to 40 degrees off the axis by 1 / cos^3, so that the floor below is lit evenly, out to the walls, with no bright spot under the lamp",
       "type": "photometric",
-      "position": [0.0, 0.6, 0.3],
-      "target": [0.0, 0.0, -1.5],
+      "position": [-0.65, 0.25, -0.8],
+      "target": [-0.65, -1, -0.8],
       "profile": "batwing",
-      "color": {"illuminant": "D65"},
+      "color": {"blackbody": 6500},
       "brightness": 1.5
     },
     {
       "name": "wall washer",
-      "description": "Aimed at the wall, thrown towards one side (its plane C = 0 turned up by the roll): a lopsided wash",
+      "description": "Wall light: in the ceiling 0.5 in front of the back wall, aimed down, its beam thrown towards the wall (its plane C = 0 turned there by the roll): the wall bright from the top down, little on the floor",
       "type": "photometric",
-      "position": [1.0, 0.6, 0.3],
-      "target": [1.0, 0.0, -1.5],
+      "position": [0.65, 1.42, -1],
+      "target": [0.65, -1, -1],
       "roll": 90,
       "profile": "wallwasher",
-      "color": {"blackbody": 4000},
-      "brightness": 2.5
+      "color": {"blackbody": 2000},
+      "brightness": 1.2
     },
     {
       "name": "floodlight",
-      "description": "A floodlight aimed at the floor from the front: a wide band with soft ends, thrown towards the wall",
+      "description": "Facade light of type B photometry (its angles around the beam): low in front, a wide beam thrown up the back wall, its lamp dimmed by its tilt",
       "type": "photometric",
-      "position": [0.0, 0.0, 1.2],
-      "target": [0.0, -1.0, 0.2],
+      "position": [1.95, -0.85, 0.3],
+      "target": [1.95, 0.4, -1.5],
       "profile": "floodlight",
-      "color": {"blackbody": 5000},
-      "brightness": 0.6
+      "color": {"hsv": [205, 0.5, 1]},
+      "brightness": 2.2
     }
   ],
   "objects": [
@@ -55,15 +56,89 @@
       "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
     },
     {
+      "name": "ceiling",
+      "description": "Hides the walls above the bays, so that each luminaire lights its own bay",
+      "form": "plane",
+      "placement": {"rotation": [90, 0, 0], "translation": [0, 1.5, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
       "name": "back wall",
       "form": "plane",
       "placement": {"translation": [0, 0, -1.5]},
       "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
     },
     {
+      "name": "partition 1",
+      "form": "box",
+      "placement": {"scale": [0.02, 1.25, 1], "translation": [-2.6, 0.25, -0.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "partition 2",
+      "form": "box",
+      "placement": {"scale": [0.02, 1.25, 1], "translation": [-1.3, 0.25, -0.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "partition 3",
+      "form": "box",
+      "placement": {"scale": [0.02, 1.25, 1], "translation": [0, 0.25, -0.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "partition 4",
+      "form": "box",
+      "placement": {"scale": [0.02, 1.25, 1], "translation": [1.3, 0.25, -0.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "partition 5",
+      "form": "box",
+      "placement": {"scale": [0.02, 1.25, 1], "translation": [2.6, 0.25, -0.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "downlight housing",
+      "form": "cylinder",
+      "placement": {"scale": [0.08, 0.04, 0.08], "translation": [-1.95, 0.3, -0.8]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
+    },
+    {
+      "name": "batwing housing",
+      "form": "cylinder",
+      "placement": {"scale": [0.08, 0.04, 0.08], "translation": [-0.65, 0.3, -0.8]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
+    },
+    {
+      "name": "downlight stem",
+      "form": "cylinder",
+      "placement": {"scale": [0.01, 0.6, 0.01], "translation": [-1.95, 0.9, -0.8]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
+    },
+    {
+      "name": "batwing stem",
+      "form": "cylinder",
+      "placement": {"scale": [0.01, 0.6, 0.01], "translation": [-0.65, 0.9, -0.8]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
+    },
+    {
+      "name": "wall washer housing",
+      "form": "cylinder",
+      "placement": {"scale": [0.06, 0.04, 0.06], "translation": [0.65, 1.48, -1]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
+    },
+    {
+      "name": "floodlight housing",
+      "form": "box",
+      "placement": {"scale": [0.12, 0.06, 0.06], "rotation": [30, 0, 0], "translation": [1.95, -0.92, 0.36]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
+    },
+    {
       "name": "white sphere",
+      "description": "In the downlight's pool: its hard shadow",
       "form": "sphere",
-      "placement": {"scale": 0.15, "translation": [-1.0, 0.25, -0.7]},
+      "placement": {"scale": 0.15, "translation": [-1.8, -0.85, -0.8]},
       "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
     }
   ]

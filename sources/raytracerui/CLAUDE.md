@@ -145,9 +145,12 @@ any scene as one).
   plane, the box frame for the meshes: its shadow of a ball on a stand on the niche's wall, its shape in a chrome ball
 - `neon` (`scenes/neon.json`) -- a neon sign of form lights (capsules, a capped torus, a link) over a wet floor, with
   chrome, brushed metal, lacquer and gold in front of it and a ring lamp that shows in their highlights
-- `photometric` (`scenes/photometric.json`) -- photometric lights from the IES profiles of `data/ies` aimed at a wall:
-  a narrow downlight with a sphere's shadow in its pool, a batwing, a wall washer's lopsided wash, and a floodlight of
-  type B, its lamp dimmed by its tilt, whose band lies on the floor
+- `photometric` (`scenes/photometric.json`) -- a showroom of four bays between partitions under a ceiling, one
+  luminaire of the IES profiles of `data/ies` doing its job in each, the colors alternating between warm and cool
+  (2700 K, 6500 K, 2000 K, a pale blue; gray housings show where they hang: the lights themselves have no body): a
+  downlight's pool on the floor (accent, a sphere's shadow in it), a batwing's even light over the floor (general
+  light: 1 / cos^3 up to 40 degrees), a wall washer in the ceiling lighting the back wall from the top down, and a
+  floodlight of type B on the floor throwing its light up the wall (facade), its lamp dimmed by its tilt
 - `halloween` (`scenes/halloween.json`) -- the second showcase, a Cornell box on Halloween night: a china bunny on a
   thin pedestal, bound by two taut loops of links around its body with a padlock, chained to the walls and to an iron
   ball, picked out by narrow spots; a neon sign (one mesh light), candles and a lantern (round cones as flames), a
