@@ -79,10 +79,10 @@ namespace scenemodel
         void rebuild(const SceneModel& model);
 
         // Updates the light in place; true where its emitter moved or changed its size
-        [[nodiscard]] bool updateLight(ASizeT index, const LightModel& previous, const LightModel& light);
+        [[nodiscard]] bool updateLight(ASizeT index, const LightModel& previous, const LightModel& light) const;
 
         // The object of its form, placed: setMaterial and setTextureTransform shade it
-        [[nodiscard]] std::unique_ptr<raytracer::SceneObject> createObject(const ObjectModel& model);
+        [[nodiscard]] std::unique_ptr<raytracer::SceneObject> createObject(const ObjectModel& model) const;
 
         // Compiles the material into the shaders of the model's object of that index
         void setMaterial(ASizeT index, const MaterialModel& material);
@@ -91,7 +91,7 @@ namespace scenemodel
         setTextureTransform(raytracer::SceneObject& object, const TextureTransformModel& transform) noexcept;
 
         [[nodiscard]] std::unique_ptr<raytracer::SceneObject>
-        createEmitter(const LightModel& light, raytracer::LightInfo& info);
+        createEmitter(const LightModel& light, const raytracer::LightInfo& info) const;
 
         // compileLight with what comes from the resources: a spot's gobo, a photometric light's profile, a form light's
         // mesh
@@ -108,7 +108,7 @@ namespace scenemodel
 
         void setEmitterMaterial(raytracer::SceneObject& emitter, const LightModel& light) const;
 
-        void setBackground(const BackgroundModel& background);
+        void setBackground(const BackgroundModel& background) const;
 
         // The channel's shader; the shaders it samples without owning them go to inner
         [[nodiscard]] std::unique_ptr<const MaterialShader> compileChannel(

@@ -112,8 +112,8 @@ namespace scenemodel
             const auto first = (-spot.barnDoorHalfSize - offsets) / divisors;
             const auto second = (spot.barnDoorHalfSize - offsets) / divisors;
             const auto unused = blend<false, false, true, true>(parallel, Zero<Float4>() <= Zero<Float4>());
-            const auto missed = parallel & (abs(offsets) > spot.barnDoorHalfSize);
-            if (anyTrue(blend<false, false, true, true>(missed, Zero<Float4>() > Zero<Float4>())))
+            if (const auto missed = parallel & (abs(offsets) > spot.barnDoorHalfSize);
+                anyTrue(blend<false, false, true, true>(missed, Zero<Float4>() > Zero<Float4>())))
             {
                 return std::nullopt;
             }

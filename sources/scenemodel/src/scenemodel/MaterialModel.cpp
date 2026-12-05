@@ -38,7 +38,7 @@ namespace scenemodel
 
     ChannelModel MaterialModel::typeChannel(const MaterialChannel channel) const
     {
-        const auto colored = ChannelModel::constant(color);
+        auto colored = ChannelModel::constant(color);
         switch (channel)
         {
         case MaterialChannel::Diffusion:

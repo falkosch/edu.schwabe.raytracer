@@ -113,7 +113,7 @@ namespace scenemodel
             return text(found != names.end() ? found->name : names.front().name);
         }
 
-        [[nodiscard]] std::string listed(std::initializer_list<std::string_view> names)
+        [[nodiscard]] std::string listed(const std::initializer_list<std::string_view> names)
         {
             std::string text;
             auto index = Zero<ASizeT>();
@@ -389,8 +389,8 @@ namespace scenemodel
             {
                 const auto digits = text.starts_with('#') ? std::string_view{text}.substr(1) : std::string_view{text};
                 unsigned value{};
-                const auto [end, status] = std::from_chars(digits.data(), digits.data() + digits.size(), value, 16);
-                if (digits.size() != 6 || status != std::errc{} || end != digits.data() + digits.size())
+                if (const auto [end, status] = std::from_chars(digits.data(), digits.data() + digits.size(), value, 16);
+                    digits.size() != 6 || status != std::errc{} || end != digits.data() + digits.size())
                 {
                     fail("expected a colour as #rrggbb");
                     return Zero<Float3>();
@@ -742,7 +742,7 @@ namespace scenemodel
 
             [[nodiscard]] ObjectModel sceneObject(const json::value& value)
             {
-                ObjectModel model;
+                ObjectModel model{};
                 const auto* found = object(value);
                 if (!found)
                 {
@@ -894,7 +894,7 @@ namespace scenemodel
 
             [[nodiscard]] LightModel light(const json::value& value)
             {
-                LightModel light;
+                LightModel light{};
                 const auto* found = object(value);
                 if (!found)
                 {
@@ -1090,7 +1090,7 @@ namespace scenemodel
 
             [[nodiscard]] SceneModel scene(const json::value& value)
             {
-                SceneModel scene;
+                SceneModel scene{};
                 const auto* found = object(value);
                 if (!found)
                 {
@@ -1767,8 +1767,8 @@ namespace scenemodel
         {
             std::string compact;
             appendCompact(compact, value);
-            const auto container = value.is_object() || value.is_array();
-            if (!container || column + compact.size() + 1 <= LineWidth)
+            if (const auto container = value.is_object() || value.is_array();
+                !container || column + compact.size() + 1 <= LineWidth)
             {
                 text += compact;
                 return;

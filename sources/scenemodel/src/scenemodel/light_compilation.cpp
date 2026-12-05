@@ -11,7 +11,6 @@
 
 #include <algorithm>
 #include <bit>
-#include <cmath>
 
 namespace scenemodel
 {
@@ -356,11 +355,11 @@ namespace scenemodel
         }
         if (light.spot.barnDoors)
         {
-            const auto& doors = *light.spot.barnDoors;
+            const auto& [size, distance] = *light.spot.barnDoors;
             spot.barnDoorHalfSize = max(
-                convert<Float4>(doors.size) * Half<Float4>(), Zero<Float4>()
+                convert<Float4>(size) * Half<Float4>(), Zero<Float4>()
             );
-            spot.barnDoorDistance = std::max(doors.distance, Zero<Float>());
+            spot.barnDoorDistance = std::max(distance, Zero<Float>());
         }
         // the gel's transmission per channel; the gobo's plane and turn (its image comes from the scene's resources)
         if (light.spot.gel)
@@ -465,11 +464,11 @@ namespace scenemodel
                 const auto pointWeights =
                     -dot(directions, convert<Float3>(patch.normal)) * dot(directions, convert<Float3>(-spot.axis))
                     / distancesSquared;
-                const auto passing = spot.goboAlong(toPoints + fromShutter, directions);
-                const auto passed = pointWeights * spot.transmission(-directions) * passing.peaks;
+                const auto [peaks, colors] = spot.goboAlong(toPoints + fromShutter, directions);
+                const auto passed = pointWeights * spot.transmission(-directions) * peaks;
                 weighed += Float4(
-                    horizontalSum(passed * passing.colors.soaX), horizontalSum(passed * passing.colors.soaY),
-                    horizontalSum(passed * passing.colors.soaZ), Zero<Float>()
+                    horizontalSum(passed * colors.soaX), horizontalSum(passed * colors.soaY),
+                    horizontalSum(passed * colors.soaZ), Zero<Float>()
                 );
                 weights += horizontalSum(pointWeights);
             }

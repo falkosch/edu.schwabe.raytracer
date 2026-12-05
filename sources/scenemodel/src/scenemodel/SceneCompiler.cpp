@@ -131,7 +131,7 @@ namespace scenemodel
         // reach of both, which the housing's form is scaled by (1 in z and w)
         struct SpotOutlines
         {
-            SpotShape emitterShape;
+            SpotShape emitterShape{SpotShape::Disc};
             Float4 emitter;
             Float4 shutter;
             Float4 reach;
@@ -215,7 +215,8 @@ namespace scenemodel
                 );
                 // (u / reach u, 1 + along the axis / half length, -v / reach v)
                 const auto inSpot = swizzle<0, 2, 1, 3>(spot.frameCoordinates(offset));
-                const auto perUnit = Float4(One<Float>() / x(reach), One<Float>() / halfLength, -One<Float>() / y(reach),
+                const auto perUnit = Float4(One<Float>() / x(reach), One<Float>() / halfLength,
+                                            -One<Float>() / y(reach),
                                             Zero<Float>());
                 return multiplyAdd(inSpot, perUnit, Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>()));
             }
@@ -296,10 +297,10 @@ namespace scenemodel
                 }
                 return std::make_unique<Box>();
             }
-            const auto outlines = spotOutlines(spot);
-            const auto emitter = outlines.emitter / outlines.reach;
-            const auto shutter = outlines.shutter / outlines.reach;
-            if (!spot.tilted() && !spot.hasBarnDoors() && outlines.emitterShape == spot.shutterShape)
+            const auto [emitterShape, emitterOutline, shutterOutline, reach] = spotOutlines(spot);
+            const auto emitter = emitterOutline / reach;
+            const auto shutter = shutterOutline / reach;
+            if (!spot.tilted() && !spot.hasBarnDoors() && emitterShape == spot.shutterShape)
             {
                 if (spot.shutterShape == SpotShape::Disc)
                 {
@@ -307,7 +308,7 @@ namespace scenemodel
                 }
                 return std::make_unique<TruncatedPyramid>(convert<Float2>(emitter), convert<Float2>(shutter));
             }
-            const HousingFrame frame{spot, outlines.reach, housingHalfLength(spot)};
+            const HousingFrame frame{spot, reach, housingHalfLength(spot)};
             std::function<Float4(const Float2&)> topPlacement;
             if (spot.tilted())
             {
@@ -316,13 +317,13 @@ namespace scenemodel
                 {
                     return frame.modelPoint(
                         swizzle<0, 1, 2, 2>(convert<Float4>(point)) *
-                            Float4(x(frame.reach), -y(frame.reach), Zero<Float>(), Zero<Float>())
+                        Float4(x(frame.reach), -y(frame.reach), Zero<Float>(), Zero<Float>())
                     );
                 };
             }
             return Mesh::buildLoftMesh(
-                housingOutline(outlines.emitterShape, outlines.emitter, outlines.reach),
-                housingOutline(spot.shutterShape, outlines.shutter, outlines.reach),
+                housingOutline(emitterShape, emitterOutline, reach),
+                housingOutline(spot.shutterShape, shutterOutline, reach),
                 std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
                 std::make_unique<BruteForceSAHKDTreeBalancer>(), topPlacement, barnDoorSlabs(frame)
             );
@@ -347,7 +348,8 @@ namespace scenemodel
             const auto spot = compileSpot(light);
             const auto alongAxis = [](const Float4& across, const Float halfHeight)
             {
-                return convert<Float3>(blend<false, true, false, false>(swizzle<0, 2, 1, 3>(across), Float4(halfHeight)));
+                return convert<Float3>(
+                    blend<false, true, false, false>(swizzle<0, 2, 1, 3>(across), Float4(halfHeight)));
             };
             const auto shutter = max(spot.shutterHalfSize, Float4(MinEmitterExtent));
             // how far behind the shutter's plane the object's center lies, and the frame it turns into
@@ -399,7 +401,8 @@ namespace scenemodel
                 // length along
                 const auto radius = Float4(std::max(light.radius, MinEmitterExtent));
                 const auto halfLength = select(
-                    light.type == LightType::Tube, Float4(std::max(Half<Float>() * light.length, MinEmitterExtent)), radius
+                    light.type == LightType::Tube, Float4(std::max(Half<Float>() * light.length, MinEmitterExtent)),
+                    radius
                 );
                 emitter.scale(convert<Float3>(blend<false, true, false, false>(radius, halfLength)));
                 emitter.rotate(light.rotation);
@@ -579,7 +582,7 @@ namespace scenemodel
         scene->buildSceneGraph();
     }
 
-    bool SceneCompiler::updateLight(const ASizeT index, const LightModel& previous, const LightModel& light)
+    bool SceneCompiler::updateLight(const ASizeT index, const LightModel& previous, const LightModel& light) const
     {
         // assigned in place: the emitter keeps pointing at the light
         *lights[index] = compiledLight(light);
@@ -613,7 +616,7 @@ namespace scenemodel
         return true;
     }
 
-    std::unique_ptr<SceneObject> SceneCompiler::createObject(const ObjectModel& model)
+    std::unique_ptr<SceneObject> SceneCompiler::createObject(const ObjectModel& model) const
     {
         auto object = std::make_unique<SceneObject>(objectId(model, objects.size()));
         if (auto form = compileForm(model.form))
@@ -666,7 +669,7 @@ namespace scenemodel
         }
     }
 
-    std::unique_ptr<SceneObject> SceneCompiler::createEmitter(const LightModel& light, LightInfo& info)
+    std::unique_ptr<SceneObject> SceneCompiler::createEmitter(const LightModel& light, const LightInfo& info) const
     {
         auto emitter = std::make_unique<SceneObject>(lightId(light, lights.size()));
         if (light.type == LightType::Sphere)
@@ -819,7 +822,7 @@ namespace scenemodel
         return mesh && mesh->getFaceCount() > Zero<ASizeT>() ? mesh : nullptr;
     }
 
-    void SceneCompiler::setBackground(const BackgroundModel& background)
+    void SceneCompiler::setBackground(const BackgroundModel& background) const
     {
         if (background.kind == BackgroundKind::Environment)
         {
@@ -846,12 +849,14 @@ namespace scenemodel
     {
         switch (channel.kind)
         {
-        case ChannelKind::Constant: return std::make_unique<Resources::ConstMaterialShader>(constantValue(channel.color));
+        case ChannelKind::Constant: return std::make_unique<Resources::ConstMaterialShader>(
+                constantValue(channel.color));
 
         case ChannelKind::Texture:
             {
-                const auto* image = channel.linear ? resources->getLinearPPM(channel.texture)
-                                                   : resources->getPPM(channel.texture);
+                const auto* image = channel.linear
+                                        ? resources->getLinearPPM(channel.texture)
+                                        : resources->getPPM(channel.texture);
                 if (!image)
                 {
                     Log.error([texture = channel.texture]

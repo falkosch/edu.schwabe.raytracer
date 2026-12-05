@@ -175,7 +175,7 @@ namespace scenemodel
     Float3 illuminantXYZ(const ColorSpace space, const Float kelvin) noexcept
     {
         const auto temperature = std::clamp(kelvin, MinKelvin, MaxKelvin);
-        const auto step = raytracer::spectral::DELTA_LAMBDA / static_cast<Float>(IntegrationSteps);
+        constexpr auto step = raytracer::spectral::DELTA_LAMBDA / static_cast<Float>(IntegrationSteps);
         auto sums = Zero<Float4>();
         for (auto index = 0; index < IntegrationSteps; ++index)
         {
@@ -183,10 +183,10 @@ namespace scenemodel
                 raytracer::spectral::LAMBDA_MIN + (static_cast<Float>(index) + Half<Float>()) * step
             );
             const auto spectrum = illuminantSpectrum(space, temperature, wavelengths);
-            const auto cmf = raytracer::spectral::cmfAt(wavelengths);
+            const auto [xBar, yBar, zBar] = raytracer::spectral::cmfAt(wavelengths);
             sums += Float4(
-                horizontalSum(spectrum * cmf.xBar), horizontalSum(spectrum * cmf.yBar),
-                horizontalSum(spectrum * cmf.zBar), Zero<Float>()
+                horizontalSum(spectrum * xBar), horizontalSum(spectrum * yBar), horizontalSum(spectrum * zBar),
+                Zero<Float>()
             );
         }
         if (!(y(sums) > Zero<Float>()))
@@ -206,8 +206,8 @@ namespace scenemodel
             const auto [u, v] = uv(illuminantXYZ(ColorSpace::Blackbody, static_cast<Float>(1e6) / mired));
             return sqr(u - target[0]) + sqr(v - target[1]);
         };
-        const auto minMired = static_cast<Float>(1e6) / MaxKelvin;
-        const auto maxMired = static_cast<Float>(1e6) / MinKelvin;
+        constexpr auto minMired = static_cast<Float>(1e6) / MaxKelvin;
+        constexpr auto maxMired = static_cast<Float>(1e6) / MinKelvin;
         constexpr auto ScanSteps = 64;
         const auto scanStep = (maxMired - minMired) / static_cast<Float>(ScanSteps);
         auto best = minMired;

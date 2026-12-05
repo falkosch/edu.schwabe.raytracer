@@ -15,7 +15,7 @@ namespace scenemodel
         {
             return std::unexpected(path.generic_string() + ": cannot be opened");
         }
-        const std::string text{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+        const std::string text{std::istreambuf_iterator{file}, std::istreambuf_iterator<char>{}};
         auto scene = readSceneJson(text);
         if (!scene)
         {
