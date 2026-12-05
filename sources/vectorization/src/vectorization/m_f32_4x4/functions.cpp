@@ -2,6 +2,7 @@
 
 #include "vectorization/v_f32_4/accessors.h"
 #include "vectorization/v_f32_4/blends.h"
+#include "vectorization/v_f32_4/constants.h"
 #include "vectorization/v_f32_4/functions.h"
 #include "vectorization/v_f32_4/operators.h"
 #include "vectorization/v_f32_4/swizzled_blends.h"

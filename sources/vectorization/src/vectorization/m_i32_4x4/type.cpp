@@ -4,6 +4,7 @@
 #include "vectorization/constants/values/one_x.h"
 #include "vectorization/constants/values/one_y.h"
 #include "vectorization/constants/values/one_z.h"
+#include "vectorization/v_i32_4/constants.h"
 
 #include <array>
 #include <cassert>

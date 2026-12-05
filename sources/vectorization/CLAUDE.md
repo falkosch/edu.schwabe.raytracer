@@ -195,7 +195,7 @@ counterpart's API, so that code written against the aliases compiles in both pre
 `v_f32_3x8`, `v_f32_3x4`, `v_f32_4x4` and `v_f32_4x8` are structures of arrays of a fixed size: one soa vector per
 component (`soaX`, `soaY`, `soaZ`, `soaW`), lane i of them holding vector i. The name gives the components of a vector
 times the vectors (lanes): `v_f32_3x8` is eight `v_f32_3` in three `v_f32_8`, `v_f32_3x4` four `v_f32_3` in three
-`v_f32_4`, `v_f32_4x4` four `v_f32_4` in four `v_f32_4`, `v_f32_4x8` eight `v_f32_4` (homogeneous points, colours) in
+`v_f32_4`, `v_f32_4x4` four `v_f32_4` in four `v_f32_4`, `v_f32_4x8` eight `v_f32_4` (homogeneous points, colors) in
 four `v_f32_8`. API aliases: `Float3x8`, `Float3x4`, `Float4x4`, `Float4x8`. `v_f64_3x8`, `v_f64_3x4`, `v_f64_4x4` and
 `v_f64_4x8` are the same in double precision (`Float3x8_64`, ...; `Float3x8`, ... in high precision), transposed by
 `v_f64_4x4`'s `transpose`. The types with four lanes have one `v_f32_4` or `v_f64_4` per component (the SSE 4.2 level's
@@ -231,7 +231,7 @@ and the AVX level's width): one `transpose` converts all their lanes; those with
 
 - `3rdparty/sse_mathfun.h` — SSE float32 transcendentals (sin, cos, exp, log)
 - `3rdparty/avx_mathfun.h` — AVX float32 transcendentals (8-lane variants)
-- On top of them in the mid tier (`functions_trigonometry.h` of `v_f32_3`, `v_f32_4`, `v_f32_8`; written with the
+- On top of them in the mid-tier (`functions_trigonometry.h` of `v_f32_3`, `v_f32_4`, `v_f32_8`; written with the
   types' own operations, so they have no code per intrinsics level):
     - `pow(v, exponent)` is `exp(exponent * log(v))` lane-wise: 0 to a positive power is 0, to the power 0 it is 1,
       to a negative one infinite; a negative base gives NaN whatever the exponent (unlike `std::pow`). For a single
@@ -360,5 +360,5 @@ Shared semantics:
 - `select` by a vector mask, integer or float, takes a lane that is 0 (or -0) as false and any other as true;
   `blendMasked` goes by the lanes' highest bit. Comparison masks mean the same to both.
 - `refract` takes the ratio for entering in the first and for leaving in the second component of `eta`.
-- Integer types call intrinsics in the mid tier: `__m128i`/`__m256i` carry no element type for basic-tier overloads.
+- Integer types call intrinsics in the mid-tier: `__m128i`/`__m256i` carry no element type for basic-tier overloads.
   No AVX-512 intrinsics (`_mm_min_epi64`, `_mm_abs_epi64`, `_mm_mullo_epi64`); emulate them.

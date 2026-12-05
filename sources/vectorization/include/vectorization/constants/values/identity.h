@@ -2,5 +2,5 @@
 
 namespace vectorization {
   template <typename M>
-  [[nodiscard]] M Identity() noexcept;
+  [[nodiscard]] M Identity() noexcept = delete;
 }

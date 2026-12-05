@@ -4,10 +4,10 @@
 
 namespace vectorization {
   template <typename U>
-  [[nodiscard]] U convert(bool v) noexcept;
+  [[nodiscard]] U convert(bool v) noexcept = delete;
 
   template <typename U>
-  [[nodiscard]] U convert(bool a, bool b) noexcept;
+  [[nodiscard]] U convert(bool a, bool b) noexcept = delete;
 
   template <typename U>
   [[nodiscard]] U convert(Int_32 v) noexcept;
