@@ -126,9 +126,9 @@ namespace raytracerui
         const auto columns = static_cast<Float>(x(resolution));
         const auto rows = static_cast<Float>(y(resolution));
         const auto column = std::min(static_cast<ASizeT>(std::floor(wx / windowWidth * columns)),
-                                     static_cast<ASizeT>(x(resolution)) - One<ASizeT>());
+                                     x(resolution) - One<ASizeT>());
         const auto row = std::min(static_cast<ASizeT>(std::floor((windowHeight - wy) / windowHeight * rows)),
-                                  static_cast<ASizeT>(y(resolution)) - One<ASizeT>());
+                                  y(resolution) - One<ASizeT>());
         return Size2(column, row);
     }
 

@@ -103,7 +103,7 @@ namespace raytracerui
         clay.specular = static_cast<Float>(0.04);
         clay.roughness = Half<Float>();
 
-        const auto rows = (static_cast<int>(meshes.size()) + Columns - 1) / Columns;
+        constexpr auto rows = (static_cast<int>(meshes.size()) + Columns - 1) / Columns;
         for (auto index = 0; index < static_cast<int>(meshes.size()); ++index)
         {
             const auto& [name, rotation] = meshes[static_cast<ASizeT>(index)];

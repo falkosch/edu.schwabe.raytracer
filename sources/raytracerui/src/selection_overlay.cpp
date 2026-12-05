@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <ranges>
 #include <utility>
 #include <vector>
 
@@ -251,8 +252,7 @@ namespace raytracerui
             {
                 return;
             }
-            const auto& light = lights[item.index];
-            if (light.type == scenemodel::LightType::Spot)
+            if (const auto& light = lights[item.index]; light.type == scenemodel::LightType::Spot)
             {
                 drawSpotCone(drawList, light, projection, color);
             }
@@ -285,8 +285,8 @@ namespace raytracerui
         std::vector<std::pair<Float, primitives::AxisAlignedBoundingBox>> faint;
         const auto addFaint = [&](const ASizeT index, const std::optional<primitives::AxisAlignedBoundingBox>& box)
         {
-            const auto item = SceneSelection{kind, index};
-            if (box && item != session.selection && item != hovered && projection.mayShow(*box))
+            if (const auto item = SceneSelection{kind, index};
+                box && item != session.selection && item != hovered && projection.mayShow(*box))
             {
                 faint.emplace_back(projection.depth(primitives::center(*box)), *box);
             }
@@ -310,7 +310,7 @@ namespace raytracerui
             }
         }
         std::ranges::sort(faint, {}, &std::pair<Float, primitives::AxisAlignedBoundingBox>::first);
-        for (const auto& [depth, box] : faint)
+        for (const auto& box : faint | std::views::values)
         {
             if (drawList.VtxBuffer.Size >= FaintVertexBudget)
             {

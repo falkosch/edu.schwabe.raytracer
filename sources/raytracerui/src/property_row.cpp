@@ -53,8 +53,8 @@ namespace raytracerui
     void sameLineIfFits(const float width)
     {
         // after an item the cursor starts the next line: the room left there ends at the right edge
-        const auto right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-        if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <= right)
+        if (const auto right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+            ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <= right)
         {
             ImGui::SameLine();
         }

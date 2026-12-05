@@ -14,7 +14,10 @@ namespace raytracerui
 {
     const Float WindowsRaytracerUI::MOUSE_SENSITIVITY = static_cast<Float>(0.02);
 
-    std::map<HWND, WindowsRaytracerUI*> createUIs{};
+    namespace
+    {
+        std::map<HWND, WindowsRaytracerUI*> createUIs{};
+    }
 
     WNDCLASSEX WindowsRaytracerUI::windowClass{
         sizeof(WNDCLASSEX),
@@ -35,8 +38,7 @@ namespace raytracerui
         Raytracer& raytracerIn, const RaytraceParameters& parametersIn, const Size2& fastPreviewSizeIn,
         SceneSession& sessionIn, const bool hidden
     )
-        : RaytracerUI(raytracerIn, parametersIn, fastPreviewSizeIn), previousMousePosition(),
-          activeDrag(DragTypes::None),
+        : RaytracerUI(raytracerIn, parametersIn, fastPreviewSizeIn), activeDrag(DragTypes::None),
           hWnd(), session(&sessionIn), cameraGeneration(sessionIn.generation())
     {
         windowHidden = hidden;
@@ -150,8 +152,7 @@ namespace raytracerui
         cursorOverImage = true;
         // the cursor at the center of its pixel
         const auto window = convert<Float2>(position) + Half<Float2>();
-        const auto picked = picker.pick(window, interactionMode, *session, screenProjection());
-        if (picked != hovered)
+        if (const auto picked = picker.pick(window, interactionMode, *session, screenProjection()); picked != hovered)
         {
             hovered = picked;
             InvalidateRect(hWnd, nullptr, FALSE);
@@ -204,7 +205,7 @@ namespace raytracerui
         switch (wParam)
         {
         case 'Q':
-            parameters.cullingOrientation = ((parameters.cullingOrientation + 2) % 3) - 1;
+            parameters.cullingOrientation = (parameters.cullingOrientation + 2) % 3 - 1;
             Log.info([v = parameters.cullingOrientation] { return "Culling orientation: " + std::to_string(v); });
             break;
 
@@ -345,8 +346,8 @@ namespace raytracerui
         if (leftClickPending)
         {
             // a click until the cursor moves further away: then a drag from where the button went down
-            const auto moved = position - pressPosition;
-            if (std::abs(x(moved)) <= CLICK_TOLERANCE && std::abs(y(moved)) <= CLICK_TOLERANCE)
+            if (const auto moved = position - pressPosition;
+                std::abs(x(moved)) <= CLICK_TOLERANCE && std::abs(y(moved)) <= CLICK_TOLERANCE)
             {
                 return;
             }
@@ -532,7 +533,7 @@ namespace raytracerui
     }
 
     LRESULT CALLBACK
-    WindowsRaytracerUI::DelegatingWndProc(const HWND hwnd, const UINT msg, const WPARAM wparam, const LPARAM lparam)
+    WindowsRaytracerUI::DelegatingWndProc(HWND hwnd, const UINT msg, const WPARAM wparam, const LPARAM lparam)
     {
         if (const auto targetedUIIterator = createUIs.find(hwnd); targetedUIIterator != createUIs.end())
         {

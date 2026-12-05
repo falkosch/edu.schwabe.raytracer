@@ -104,8 +104,6 @@ namespace raytracerui
         // The light or object under the cursor, which the overlay outlines in the hover colour
         SceneSelection hovered{};
 
-        void triggerRaytracing(bool fastPreview) override;
-
         // Moves the view to the scene model's camera (position, look-at point, field of view)
         void applySceneCamera() noexcept;
 
@@ -142,6 +140,8 @@ namespace raytracerui
         );
 
         ~WindowsRaytracerUI() override;
+
+        void triggerRaytracing(bool fastPreview) override;
 
         // Closes the (hidden) window once the first image is rendered and saved (--exit-after-render).
         void setExitAfterFirstImage(bool value) noexcept;

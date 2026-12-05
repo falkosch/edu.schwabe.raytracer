@@ -130,127 +130,132 @@ namespace
         const auto count = argument.substr(option.size());
         return static_cast<ASizeT>(std::strtoul(count.c_str(), nullptr, 10));
     }
+
+    // Windows throttles a process it takes for background work (no window in the foreground, as with
+    // --exit-after-render or behind another window): on the i9-14900KF its threads then crowd on the 16 efficiency
+    // cores while the performance cores idle. The render is the app's purpose: opt out of the throttling (high QoS),
+    // whatever the window's state. The process priority still orders it against other processes.
+    void keepFullExecutionSpeed()
+    {
+        PROCESS_POWER_THROTTLING_STATE throttling{
+            .Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+            .ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+            .StateMask = 0
+        };
+        SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &throttling, sizeof(throttling));
+    }
 }
 
 namespace raytracerui
 {
-    // Unattended runs (--exit-after-render) have nobody to answer the modal dialog of a failed assert or debug CRT
-    // check: print the message to stderr instead, write the log and abort.
-    void reportFailuresWithoutDialogs()
+    namespace
     {
-        _set_error_mode(_OUT_TO_STDERR);
-        _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
-        _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
-        _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
-        _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
-        _CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR);
-        std::signal(SIGABRT, [](int)
+        // Unattended runs (--exit-after-render) have nobody to answer the modal dialog of a failed assert or debug CRT
+        // check: print the message to stderr instead, write the log and abort.
+        void reportFailuresWithoutDialogs()
         {
-            Log.error([] { return "Aborted by a failed assertion or runtime check, see stderr"; });
-            logging::Logger::instance().stop();
-        });
+            _set_error_mode(_OUT_TO_STDERR);
+            _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+            _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
+            _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
+            _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
+            _CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR);
+            std::signal(SIGABRT, [](int)
+            {
+                Log.error([] { return "Aborted by a failed assertion or runtime check, see stderr"; });
+                logging::Logger::instance().stop();
+            });
+        }
+
+        [[nodiscard]] LRESULT runRaytracerUI(
+            const ASizeT sceneIndex, const std::string& sceneFile, const Float exposure,
+            const RaytraceBaseParameters& tracing, const ASizeT superSampling, const ASizeT tileSize,
+            const bool fullRender,
+            const bool fullRenderDenoise, const bool exitAfterRender
+        )
+        {
+            Resources resources{};
+            Scene scene{
+                std::make_unique<WideKDTreeTraverser<SceneIntersection>>(),
+                std::make_unique<BruteForceSAHKDTreeBalancer>()
+            };
+
+            // outlives the raytracer, which renders with it until it stops
+            Camera camera{};
+
+            Raytracer raytracer{};
+
+            // the start scene, compiled before the first render
+            SceneSession session{
+                scene, resources, [&raytracer](std::function<void()> work) { raytracer.enqueueWork(std::move(work)); }
+            };
+            const auto opened = sceneFile.empty()
+                                    ? session.open(sceneCatalog()[sceneIndex], static_cast<int>(sceneIndex), true)
+                                    : session.openFile(sceneFile, true);
+            if (!opened)
+            {
+                return LRESULT{2};
+            }
+
+            // the view of the start scene's camera
+            const auto& sceneCamera = session.model().camera;
+            camera.setProjection(sceneCamera.fieldOfView, PERSPECTIVE_Z_PLANE_EXTENDS, PERSPECTIVE_Z_PLANES);
+            camera.setViewMatrix(scenemodel::compileCamera(sceneCamera));
+
+            RaytraceParameters parameters{};
+            parameters.visibilityCutoff = tracing.visibilityCutoff;
+            parameters.maxDistance = MAX_DISTANCE;
+            parameters.maxTraceDepth = tracing.maxTraceDepth;
+            parameters.glossySamples = tracing.glossySamples;
+            parameters.sphereLightSamples = tracing.sphereLightSamples;
+            parameters.diffuseSamples = tracing.diffuseSamples;
+            parameters.manyLightSamples = tracing.manyLightSamples;
+            parameters.seedOffset = tracing.seedOffset;
+            parameters.glossyClamp = tracing.glossyClamp;
+            parameters.regularizePaths = tracing.regularizePaths;
+            parameters.logPassLoad = tracing.logPassLoad;
+            parameters.adaptiveRounds = tracing.adaptiveRounds;
+            parameters.adaptiveThreshold = tracing.adaptiveThreshold;
+            parameters.denoise = tracing.denoise;
+            parameters.irradianceCaching = tracing.irradianceCaching;
+            parameters.sceneShader = &scene;
+            parameters.cullingOrientation = CULLING_ORIENTATION;
+            parameters.perspectiveZPlanes = PERSPECTIVE_Z_PLANES;
+            parameters.perspectiveFOV = sceneCamera.fieldOfView;
+            parameters.samplingFactor = SAMPLING_FACTOR;
+            parameters.superSamplingFactor = superSampling;
+            parameters.tileSize = tileSize;
+            parameters.camera = &camera;
+
+            // a render that exits shows no window
+            auto ui = std::make_unique<
+                OpenGLWindowsRaytracerUI>(raytracer, parameters, FAST_PREVIEW_SIZE, session, exitAfterRender);
+            ui->setExposure(exposure);
+            ui->setFullRenderSuperSamplingFactor(FULL_RENDER_SUPER_SAMPLING_FACTOR);
+            ui->setFullRenderDenoise(fullRenderDenoise);
+            if (fullRender)
+            {
+                ui->setFullFirstRender();
+            }
+            ui->setExitAfterFirstImage(exitAfterRender);
+            WPARAM returnCode{};
+            try
+            {
+                returnCode = ui->run();
+            }
+            catch (const std::exception& exception)
+            {
+                std::string what = exception.what();
+                Log.error([what] { return what; });
+            }
+            catch (...)
+            {
+                Log.error([] { return "non standard exception occurred"; });
+            }
+
+            return static_cast<LRESULT>(returnCode);
+        }
     }
-
-    [[nodiscard]] LRESULT runRaytracerUI(
-        const ASizeT sceneIndex, const std::string& sceneFile, const Float exposure,
-        const RaytraceBaseParameters& tracing, const ASizeT superSampling, const ASizeT tileSize,
-        const bool fullRender,
-        const bool fullRenderDenoise, const bool exitAfterRender
-    )
-    {
-        Resources resources{};
-        Scene scene{
-            std::make_unique<WideKDTreeTraverser<SceneIntersection>>(), std::make_unique<BruteForceSAHKDTreeBalancer>()
-        };
-
-        // outlives the raytracer, which renders with it until it stops
-        Camera camera{};
-
-        Raytracer raytracer{};
-
-        // the start scene, compiled before the first render
-        SceneSession session{
-            scene, resources, [&raytracer](std::function<void()> work) { raytracer.enqueueWork(std::move(work)); }
-        };
-        const auto opened = sceneFile.empty()
-                                ? session.open(sceneCatalog()[sceneIndex], static_cast<int>(sceneIndex), true)
-                                : session.openFile(sceneFile, true);
-        if (!opened)
-        {
-            return LRESULT{2};
-        }
-
-        // the view of the start scene's camera
-        const auto& sceneCamera = session.model().camera;
-        camera.setProjection(sceneCamera.fieldOfView, PERSPECTIVE_Z_PLANE_EXTENDS, PERSPECTIVE_Z_PLANES);
-        camera.setViewMatrix(scenemodel::compileCamera(sceneCamera));
-
-        RaytraceParameters parameters{};
-        parameters.visibilityCutoff = tracing.visibilityCutoff;
-        parameters.maxDistance = MAX_DISTANCE;
-        parameters.maxTraceDepth = tracing.maxTraceDepth;
-        parameters.glossySamples = tracing.glossySamples;
-        parameters.sphereLightSamples = tracing.sphereLightSamples;
-        parameters.diffuseSamples = tracing.diffuseSamples;
-        parameters.manyLightSamples = tracing.manyLightSamples;
-        parameters.seedOffset = tracing.seedOffset;
-        parameters.glossyClamp = tracing.glossyClamp;
-        parameters.regularizePaths = tracing.regularizePaths;
-        parameters.logPassLoad = tracing.logPassLoad;
-        parameters.adaptiveRounds = tracing.adaptiveRounds;
-        parameters.adaptiveThreshold = tracing.adaptiveThreshold;
-        parameters.denoise = tracing.denoise;
-        parameters.irradianceCaching = tracing.irradianceCaching;
-        parameters.sceneShader = &scene;
-        parameters.cullingOrientation = CULLING_ORIENTATION;
-        parameters.perspectiveZPlanes = PERSPECTIVE_Z_PLANES;
-        parameters.perspectiveFOV = sceneCamera.fieldOfView;
-        parameters.samplingFactor = SAMPLING_FACTOR;
-        parameters.superSamplingFactor = superSampling;
-        parameters.tileSize = tileSize;
-        parameters.camera = &camera;
-
-        // a render that exits shows no window
-        auto ui = std::make_unique<
-            OpenGLWindowsRaytracerUI>(raytracer, parameters, FAST_PREVIEW_SIZE, session, exitAfterRender);
-        ui->setExposure(exposure);
-        ui->setFullRenderSuperSamplingFactor(FULL_RENDER_SUPER_SAMPLING_FACTOR);
-        ui->setFullRenderDenoise(fullRenderDenoise);
-        if (fullRender)
-        {
-            ui->setFullFirstRender();
-        }
-        ui->setExitAfterFirstImage(exitAfterRender);
-        WPARAM returnCode{};
-        try
-        {
-            returnCode = ui->run();
-        }
-        catch (const std::exception& exception)
-        {
-            std::string what = exception.what();
-            Log.error([what] { return what; });
-        }
-        catch (...)
-        {
-            Log.error([] { return "non standard exception occurred"; });
-        }
-
-        return static_cast<LRESULT>(returnCode);
-    }
-}
-
-// Windows throttles a process it takes for background work (no window in the foreground, as with
-// --exit-after-render or behind another window): on the i9-14900KF its threads then crowd on the 16 efficiency cores
-// while the performance cores idle. The render is the app's purpose: opt out of the throttling (high QoS), whatever
-// the window's state. The process priority still orders it against other processes.
-void keepFullExecutionSpeed()
-{
-    PROCESS_POWER_THROTTLING_STATE throttling{};
-    throttling.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
-    throttling.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
-    throttling.StateMask = 0;
-    SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &throttling, sizeof(throttling));
 }
 
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
@@ -259,12 +264,12 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     logging::Logger::instance().start();
     keepFullExecutionSpeed();
 
-    std::array<TCHAR, MAX_PATH + 1> currentPath{0};
+    std::array<TCHAR, MAX_PATH + 1> currentPath{};
     GetCurrentDirectory(MAX_PATH, currentPath.data());
 
     std::wstring wpath(currentPath.data());
     std::string path(wpath.size(), '\0');
-    std::ranges::transform(wpath, path.begin(), [](wchar_t c) { return static_cast<char>(c); });
+    std::ranges::transform(wpath, path.begin(), [](const wchar_t c) { return static_cast<char>(c); });
     Log.info([path] { return "Working directory: " + path; });
 
     auto sceneIndex = Zero<ASizeT>();

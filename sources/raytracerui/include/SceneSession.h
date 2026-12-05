@@ -36,14 +36,14 @@ namespace raytracerui
         // rendering starts) or through the work queue. On a failure (a scene file that doesn't read) the current scene
         // stays and lastError() says why.
         bool open(const SceneEntry& entry, int catalogIndex, bool immediately = false);
-        bool openFile(const std::filesystem::path& path, bool immediately = false);
+        bool openFile(const std::filesystem::path& file, bool immediately = false);
 
         // Opens the scene again from its file or code, discarding the edits
         bool reload();
 
         // Saves the scene to its file, or to another one (which becomes its file)
         bool save();
-        bool saveAs(const std::filesystem::path& path);
+        bool saveAs(const std::filesystem::path& file);
 
         [[nodiscard]] const scenemodel::SceneModel& model() const noexcept;
 

@@ -115,7 +115,7 @@ namespace raytracerui
         // Material); its border widens it for deeper rows
         constexpr float LabelDepth = 3.f;
 
-        const ImVec4 ErrorColor{1.f, 0.4f, 0.4f, 1.f};
+        constexpr ImVec4 ErrorColor{1.f, 0.4f, 0.4f, 1.f};
 
         template <typename Enum, ASizeT Count>
         [[nodiscard]] const char* nameOf(const std::array<Option<Enum>, Count>& options, const Enum value) noexcept
@@ -186,8 +186,7 @@ namespace raytracerui
                 {
                     for (const auto& name : names)
                     {
-                        const auto selected = name == value;
-                        if (ImGui::Selectable(name.c_str(), selected) && !selected)
+                        if (const auto selected = name == value; ImGui::Selectable(name.c_str(), selected) && !selected)
                         {
                             value = name;
                             changed = true;
@@ -295,8 +294,8 @@ namespace raytracerui
                 const auto wrapWidth = ImGui::GetContentRegionAvail().x - 2.f * style.FramePadding.x;
                 const auto textHeight = std::clamp(ImGui::CalcTextSize(notes.c_str(), nullptr, false, wrapWidth).y,
                                                    lineHeight, 8.f * lineHeight);
-                const ImVec2 size{-FLT_MIN, textHeight + 2.f * style.FramePadding.y};
-                if (ImGui::InputTextMultiline("##value", &notes, size, ImGuiInputTextFlags_WordWrap))
+                if (const ImVec2 size{-FLT_MIN, textHeight + 2.f * style.FramePadding.y};
+                    ImGui::InputTextMultiline("##value", &notes, size, ImGuiInputTextFlags_WordWrap))
                 {
                     session.markEdited();
                 }
@@ -464,7 +463,7 @@ namespace raytracerui
 
         // A scene file picked in the file dialog, or none
         [[nodiscard]] std::optional<std::filesystem::path>
-        pickSceneFile(const HWND owner, const bool save, const std::string& start)
+        pickSceneFile(HWND owner, const bool save, const std::string& start)
         {
             std::array<char, MAX_PATH> filename{};
             std::ranges::copy(start.substr(0, filename.size() - 1), filename.begin());
@@ -478,8 +477,7 @@ namespace raytracerui
             dialog.lpstrDefExt = "json";
             // the working directory (data/) stays: meshes and textures load from it
             dialog.Flags = OFN_NOCHANGEDIR | (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
-            const auto picked = save ? GetSaveFileNameA(&dialog) : GetOpenFileNameA(&dialog);
-            if (!picked)
+            if (const auto picked = save ? GetSaveFileNameA(&dialog) : GetOpenFileNameA(&dialog); !picked)
             {
                 return std::nullopt;
             }
@@ -724,7 +722,7 @@ namespace raytracerui
                 return false;
             }
             const auto shutterShare =
-                spot.focus ? std::optional<Float>(spot.length / std::max(*spot.focus, static_cast<Float>(1e-3)))
+                spot.focus ? std::optional(spot.length / std::max(*spot.focus, static_cast<Float>(1e-3)))
                            : std::nullopt;
             const auto help = std::string{
                 spot.focus ? "The full angles far from the light: full light within the beam, none beyond the field; "
@@ -791,7 +789,7 @@ namespace raytracerui
                                [&] { return ImGui::Checkbox("##value", &lens); });
             if (changed)
             {
-                spot.focus = lens ? std::optional<Float>(static_cast<Float>(3)) : std::nullopt;
+                spot.focus = lens ? std::optional(static_cast<Float>(3)) : std::nullopt;
             }
             if (spot.focus)
             {
@@ -805,7 +803,7 @@ namespace raytracerui
                     "from the shutter's bounding rectangle (shown with the housing)",
                     [&] { return ImGui::Checkbox("##value", &doors); }))
             {
-                spot.barnDoors = doors ? std::optional<SpotBarnDoorsModel>(SpotBarnDoorsModel{}) : std::nullopt;
+                spot.barnDoors = doors ? std::optional(SpotBarnDoorsModel{}) : std::nullopt;
                 changed = true;
             }
             if (spot.barnDoors)
@@ -831,7 +829,7 @@ namespace raytracerui
                            "luminance counts: it takes light away)",
                     [&] { return ImGui::Checkbox("##value", &gel); }))
             {
-                spot.gel = gel ? std::optional<Color>(
+                spot.gel = gel ? std::optional(
                                      Color::linearSRGB(One<Float>(), static_cast<Float>(0.3), static_cast<Float>(0.05))
                                  )
                                : std::nullopt;
@@ -846,7 +844,7 @@ namespace raytracerui
                             "gate or the shutter's plane, spanning that outline's bounding square",
                     [&] { return ImGui::Checkbox("##value", &gobo); }))
             {
-                spot.gobo = gobo ? std::optional<SpotGoboModel>(SpotGoboModel{
+                spot.gobo = gobo ? std::optional(SpotGoboModel{
                                        gobos.empty() ? std::string{} : gobos.front(), GoboPlane::Gate, Zero<Float>()
                                    })
                                  : std::nullopt;
@@ -868,7 +866,7 @@ namespace raytracerui
                     [&] { return ImGui::Checkbox("##value", &mirrored); }))
             {
                 spot.reflector = mirrored
-                                     ? std::optional<Color>(Color::linearSRGB(
+                                     ? std::optional(Color::linearSRGB(
                                            static_cast<Float>(0.9), static_cast<Float>(0.9), static_cast<Float>(0.9)
                                        ))
                                      : std::nullopt;
@@ -1067,7 +1065,7 @@ namespace raytracerui
         }
     }
 
-    SceneExplorer::SceneExplorer(const HWND ownerIn) noexcept : owner(ownerIn)
+    SceneExplorer::SceneExplorer(HWND ownerIn) noexcept : owner(ownerIn)
     {
     }
 
@@ -1126,9 +1124,9 @@ namespace raytracerui
                 ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch);
 
                 notesRow(session, session.edit().description, "The scene's, shown as its name's tooltip");
-                const auto environment = drawEnvironment(session, view);
-                changes.scene |= environment.scene;
-                changes.camera |= environment.camera;
+                const auto [sceneChanged, cameraChanged] = drawEnvironment(session, view);
+                changes.scene |= sceneChanged;
+                changes.camera |= cameraChanged;
                 changes.scene |= drawLights(session, reveal);
                 changes.scene |= drawObjects(session, reveal);
                 ImGui::EndTable();
@@ -1239,8 +1237,8 @@ namespace raytracerui
         }
         auto& model = session.edit();
 
-        auto& camera = model.camera;
-        if (groupNode("Camera", "from " + vector(camera.position), ImGuiTreeNodeFlags_DefaultOpen))
+        if (auto& camera = model.camera;
+            groupNode("Camera", "from " + vector(camera.position), ImGuiTreeNodeFlags_DefaultOpen))
         {
             auto cameraChanged = dragRow(
                 "Position", camera.position, 0.01f, -FLT_MAX, FLT_MAX, "%.3f",
@@ -1482,7 +1480,7 @@ namespace raytracerui
                     return false;
                 }
                 // where the light was
-                light.anchor = anchored ? std::optional<Float3>(light.position) : std::nullopt;
+                light.anchor = anchored ? std::optional(light.position) : std::nullopt;
                 return true;
             });
             if (light.anchor)
@@ -1662,20 +1660,19 @@ namespace raytracerui
 
     bool SceneExplorer::drawObject(SceneSession& session, const ASizeT index) const
     {
-        auto& object = session.edit().objects[index];
+        auto& [name, description, form, placement, material, transform] = session.edit().objects[index];
         const auto infos = session.objectInfos();
         const auto* info = index < infos.size() ? &infos[index] : nullptr;
 
-        auto changed = nameRow(object.name, "Enter renames the object");
-        notesRow(session, object.description, "Saved with the scene, shown as the object's tooltip");
+        auto changed = nameRow(name, "Enter renames the object");
+        notesRow(session, description, "Saved with the scene, shown as the object's tooltip");
         if (info && !info->compiled)
         {
             noteRow("Not in the scene: its mesh wasn't found (see the log)", &ErrorColor);
         }
 
-        changed |= drawForm(object.form, false, info ? *info : CompiledObjectInfo{});
+        changed |= drawForm(form, false, info ? *info : CompiledObjectInfo{});
 
-        auto& placement = object.placement;
         if (groupNode("Placement", "", ImGuiTreeNodeFlags_DefaultOpen))
         {
             if (dragRow("Scale", placement.scale, 0.005f, -FLT_MAX, FLT_MAX, "%.3f"))
@@ -1692,13 +1689,12 @@ namespace raytracerui
             ImGui::TreePop();
         }
 
-        if (groupNode("Material", nameOf(MaterialTypes, object.material.type), ImGuiTreeNodeFlags_DefaultOpen))
+        if (groupNode("Material", nameOf(MaterialTypes, material.type), ImGuiTreeNodeFlags_DefaultOpen))
         {
-            changed |= drawMaterial(object.material);
+            changed |= drawMaterial(material);
             ImGui::TreePop();
         }
 
-        auto& transform = object.textureTransform;
         ImGui::SetNextItemOpen(transform != TextureTransformModel{}, ImGuiCond_Once);
         if (groupNode("Texture transform", ""))
         {
@@ -1775,8 +1771,8 @@ namespace raytracerui
             {
                 const auto channel = static_cast<MaterialChannel>(index);
                 auto& overridden = material.channelOverride(channel);
-                const auto summary = channelText(overridden ? *overridden : material.typeChannel(channel));
-                if (!groupNode(ChannelNames[index], overridden ? summary : summary + " (the type's)"))
+                if (const auto summary = channelText(overridden ? *overridden : material.typeChannel(channel));
+                    !groupNode(ChannelNames[index], overridden ? summary : summary + " (the type's)"))
                 {
                     continue;
                 }
@@ -1833,8 +1829,7 @@ namespace raytracerui
         case ChannelKind::Constant:
             if (scalar && isGrey(channel.color))
             {
-                auto value = channel.color.values[0];
-                if (sliderRow("Value", value, 0.f, 1.f, "%.3f"))
+                if (auto value = channel.color.values[0]; sliderRow("Value", value, 0.f, 1.f, "%.3f"))
                 {
                     channel.color = Color::grey(value);
                     changed = true;

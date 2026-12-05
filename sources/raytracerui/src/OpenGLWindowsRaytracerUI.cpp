@@ -79,7 +79,7 @@ namespace raytracerui
 
         glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
 
-        auto projection = ortho(1.0f, 0.0f, 0.0f, 1.0f);
+        const auto projection = ortho(1.0f, 0.0f, 0.0f, 1.0f);
         glMatrixMode(GL_PROJECTION);
         glLoadMatrixf(reinterpret_cast<const GLfloat*const>(&projection));
 
@@ -154,7 +154,7 @@ namespace raytracerui
         wglSwapLayerBuffers(hDC, WGL_SWAP_MAIN_PLANE);
     }
 
-    void OpenGLWindowsRaytracerUI::onTogglePanel(WPARAM key)
+    void OpenGLWindowsRaytracerUI::onTogglePanel(const WPARAM key)
     {
         switch (key)
         {
@@ -260,14 +260,14 @@ namespace raytracerui
 
         if (showExplorer)
         {
-            const auto changes = explorer.draw(
+            const auto [sceneChanged, cameraChanged] = explorer.draw(
                 *session, showExplorer, {parameters.camera->getViewMatrix(), parameters.perspectiveFOV}
             );
-            if (changes.camera)
+            if (cameraChanged)
             {
                 applySceneCamera();
             }
-            if (changes.scene || changes.camera)
+            if (sceneChanged || cameraChanged)
             {
                 triggerRaytracing(true);
             }
@@ -302,8 +302,7 @@ namespace raytracerui
                     static constexpr const char* PASS_NAMES[] = {
                         "starting", "irradiance records", "first round", "adaptive rounds", "denoising"
                     };
-                    const auto pass = progress->pass();
-                    if (pass == RenderProgress::Pass::Done)
+                    if (const auto pass = progress->pass(); pass == RenderProgress::Pass::Done)
                     {
                         ImGui::TextUnformatted("Rendering: done");
                     }
@@ -380,12 +379,12 @@ namespace raytracerui
                 // Scene Info (collapsible): the raytracer's scene as compiled last
                 if (ImGui::TreeNode("Scene Info"))
                 {
-                    const auto info = session->statistics();
-                    ImGui::Text("Objects: %zu", static_cast<size_t>(info.objects));
-                    ImGui::Text("Lights:  %zu", static_cast<size_t>(info.lights));
-                    ImGui::Text("Faces:   %zu", static_cast<size_t>(info.faces));
-                    ImGui::Text("KD-Tree: %zu nodes, depth %zu", static_cast<size_t>(info.treeNodes),
-                                static_cast<size_t>(info.treeDepth));
+                    const auto [objects, lights, faces, treeNodes, treeDepth] = session->statistics();
+                    ImGui::Text("Objects: %zu", static_cast<size_t>(objects));
+                    ImGui::Text("Lights:  %zu", static_cast<size_t>(lights));
+                    ImGui::Text("Faces:   %zu", static_cast<size_t>(faces));
+                    ImGui::Text("KD-Tree: %zu nodes, depth %zu", static_cast<size_t>(treeNodes),
+                                static_cast<size_t>(treeDepth));
                     ImGui::TreePop();
                 }
 
@@ -504,8 +503,8 @@ namespace raytracerui
                 // the pixels per side of the image tiles the threads take
                 auto tileSize = static_cast<int>(parameters.tileSize);
                 if (ImGui::SliderInt(
-                        "Tile Size", &tileSize, static_cast<int>(MIN_TILE_SIZE), static_cast<int>(MAX_TILE_SIZE)
-                    ))
+                    "Tile Size", &tileSize, static_cast<int>(MIN_TILE_SIZE), static_cast<int>(MAX_TILE_SIZE)
+                ))
                 {
                     parameters.tileSize = static_cast<ASizeT>(tileSize);
                     changed = true;
@@ -629,7 +628,7 @@ namespace raytracerui
                         std::string ext = path.substr(path.find_last_of('.') + 1);
                         std::ranges::transform(ext, ext.begin(), ::tolower);
 
-                        const auto res = (ext == "png") ? output->saveAsPNG(path) : output->saveAsBMP(path);
+                        const auto res = ext == "png" ? output->saveAsPNG(path) : output->saveAsBMP(path);
                         Log.info([path, res] { return "Saved image to " + path + "; result: " + std::to_string(res); });
                     }
                 }
@@ -718,7 +717,6 @@ namespace raytracerui
 
         if (kind == SelectionKind::Object && index < model.objects.size())
         {
-            constexpr std::array FormNames{"sphere", "box", "plane", "mesh"};
             const auto& object = model.objects[index];
             const auto info = session->objectInfo(index);
             ImGui::Text("Object: %s", nameOf(object.name));
@@ -728,6 +726,7 @@ namespace raytracerui
             }
             else
             {
+                constexpr std::array FormNames{"sphere", "box", "plane", "mesh"};
                 ImGui::Text("Form:   %s", FormNames.at(static_cast<size_t>(object.form.kind)));
             }
             if (!info.compiled)

@@ -23,7 +23,7 @@ namespace raytracerui
         struct View
         {
             MFloat4x4 matrix;
-            Float fieldOfView;
+            Float fieldOfView{};
         };
 
         // What drawing the panel changed: the scene (committed: render it), the scene's camera (move the view to it)

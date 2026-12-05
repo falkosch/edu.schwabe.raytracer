@@ -16,7 +16,7 @@ namespace raytracerui
         Raytracer& raytracer, const RaytraceParameters& parameters, const Size2& fastPreviewSize
     ) noexcept
         : parameters(parameters), screenSize(One<Size2>()), fastPreviewSize(fastPreviewSize), showMapIndex(),
-          disableFastPreview(), frameCount(), outputHDR(), output(), raytracer(&raytracer)
+          disableFastPreview(), frameCount(), raytracer(&raytracer)
     {
         this->parameters.observer = this;
     }

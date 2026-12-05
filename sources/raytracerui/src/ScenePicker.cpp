@@ -45,15 +45,15 @@ namespace raytracerui
                     continue;
                 }
                 const auto box = lightBox(light, {}, projection);
-                const auto bounds = box ? projection.windowBounds(*box) : std::nullopt;
-                if (!bounds || x(window) < x(bounds->first) || x(window) > x(bounds->second)
+                if (const auto bounds = box ? projection.windowBounds(*box) : std::nullopt;
+                    !bounds || x(window) < x(bounds->first) || x(window) > x(bounds->second)
                     || y(window) < y(bounds->first) || y(window) > y(bounds->second))
                 {
                     continue;
                 }
                 const auto& center = anchored ? *light.anchor : light.position;
-                const auto depth = projection.depth(Float4(center[0], center[1], center[2], One<Float>()));
-                if (depth < nearest)
+                if (const auto depth = projection.depth(Float4(center[0], center[1], center[2], One<Float>()));
+                    depth < nearest)
                 {
                     nearest = depth;
                     picked = {SelectionKind::Light, index};
@@ -75,7 +75,7 @@ namespace raytracerui
         {
             return {};
         }
-        const auto passIndex = map->at(static_cast<ASizeT>(x(*pixel)), static_cast<ASizeT>(y(*pixel)));
+        const auto passIndex = map->at(x(*pixel), y(*pixel));
         if (const auto object = scenemodel::objectOfPassIndex(passIndex);
             picksObjects && object && *object < model.objects.size())
         {

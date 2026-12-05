@@ -1,6 +1,6 @@
 #pragma once
 
-#include <raytracing.h>
+#include <vectorization.h>
 
 namespace raytracerui
 {
