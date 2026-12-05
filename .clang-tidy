@@ -1,6 +1,38 @@
 ---
-Checks: 'clang-diagnostic-*,clang-analyzer-*,modernize-use-auto,modernize-use-nodiscard'
+Checks:
+  - 'clang-diagnostic-*'
+  - 'clang-analyzer-*'
+  - 'bugprone-exception-escape'
+  - 'bugprone-unused-return-value'
+  - 'performance-noexcept-*'
+  - 'modernize-*'
+  # the buffers of SIMD loads and stores
+  - '-modernize-avoid-c-arrays'
+  # the alignments are macros for the compilers' attributes
+  - '-modernize-macro-to-enum'
+  # initializes the numbers and pointers in the class, the vectors still in the constructor
+  - '-modernize-use-default-member-init'
+  # nothing gained for small structs and tables
+  - '-modernize-use-designated-initializers'
+  # nothing gained for vectors, which are copied anyway
+  - '-modernize-use-emplace'
+  # std::cmp_less isn't allowed in the condition of an OpenMP loop
+  - '-modernize-use-integer-sign-comparison'
+  # takes values of the spectral tables for constants
+  - '-modernize-use-std-numbers'
+  # the casts give the type of index, not the enumeration's own
+  - '-modernize-use-to-underlying'
+  # matters of style
+  - '-modernize-return-braced-init-list'
+  - '-modernize-use-trailing-return-type'
+  - '-modernize-use-transparent-functors'
+CheckOptions:
+  # a dropped result with a reason
+  bugprone-unused-return-value.AllowCastToVoid: true
+  # std::lock_guard is fine for one mutex
+  modernize-use-scoped-lock.WarnOnSingleLocks: false
 WarningsAsErrors: ''
-HeaderFilterRegex: ''
+HeaderFilterRegex: '(sources|tests)[/\\]'
+ExcludeHeaderFilterRegex: '[/\\]3rdparty[/\\]'
 FormatStyle: file
 ...

@@ -4,7 +4,13 @@ BasedOnStyle: LLVM
 
 ColumnLimit: 120
 
-AlignAfterOpenBracket: BlockIndent
+AlignAfterOpenBracket: true
+BreakAfterOpenBracketBracedList: true
+BreakAfterOpenBracketFunction: true
+BreakAfterOpenBracketIf: true
+BreakBeforeCloseBracketBracedList: true
+BreakBeforeCloseBracketFunction: true
+BreakBeforeCloseBracketIf: true
 AlignEscapedNewlines: Left
 AllowShortFunctionsOnASingleLine: None
 AllowShortLambdasOnASingleLine: None

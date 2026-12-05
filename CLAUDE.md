@@ -333,7 +333,8 @@ an output format) don't need it. A backlog item may ask for more (e.g. `.backlog
 ## Code Style
 
 - Formatting: `.clang-format` (LLVM-based, 120-column limit)
-- Linting: `.clang-tidy` (clang-diagnostic-*, clang-analyzer-*)
+- Linting: `.clang-tidy` (clang-diagnostic-*, clang-analyzer-*, modernize-* but the checks it excludes with the reason,
+  and the checks on `noexcept` and dropped results)
 - Compiler warnings: `/W4` (MSVC)
 - Defines always set: `UNICODE`, `_UNICODE`, `WIN32_LEAN_AND_MEAN`, `NOMINMAX`
 
