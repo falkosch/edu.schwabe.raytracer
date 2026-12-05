@@ -59,7 +59,7 @@ namespace benchmarks
                 const auto start = __rdtsc();
                 for (auto i = std::uint64_t{0}; i < pieceLength; ++i)
                 {
-                    value = (value * multiplier) ^ (value >> 7);
+                    value = value * multiplier ^ (value >> 7);
                 }
                 fastestTicks = std::min(fastestTicks, __rdtsc() - start);
             }
@@ -81,7 +81,7 @@ namespace benchmarks
             const auto chunkCount = (rayCasts.size() + ChunkSize - 1) / ChunkSize;
 
             std::vector<std::uint64_t> chunkTicks(chunkCount);
-            std::vector<double> bestChunkCoreCycles(chunkCount, std::numeric_limits<double>::max());
+            std::vector bestChunkCoreCycles(chunkCount, std::numeric_limits<double>::max());
 
             // warm-up
             tracePass<query>(mesh, rayCasts, chunkTicks);

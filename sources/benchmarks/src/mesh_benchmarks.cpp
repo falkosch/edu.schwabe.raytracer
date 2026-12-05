@@ -176,8 +176,7 @@ namespace benchmarks
 
         for (const auto& meshFile : meshFiles)
         {
-            auto error = std::error_code();
-            if (!std::filesystem::exists(meshFile, error))
+            if (auto error = std::error_code(); !std::filesystem::exists(meshFile, error))
             {
                 Log.warn([meshFile]
                 {

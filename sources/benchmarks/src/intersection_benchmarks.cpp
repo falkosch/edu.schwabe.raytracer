@@ -30,216 +30,220 @@ using namespace raytracer;
 
 namespace benchmarks
 {
-  [[nodiscard]] ARCH_NOINLINE bool
-  benchmarkAABBOverlaps(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
+  namespace
   {
-    auto boundingBox1 = AxisAlignedBoundingBox(
-        oneW(NegativeOne<Float4>()), Float4(Two<Float>(), One<Float>(), One<Float>(), One<Float>())
-    );
-    const auto boundingBox2 = AxisAlignedBoundingBox(
-        Float4(NegativeOne<Float>(), NegativeOne<Float>(), One<Float>(), One<Float>()),
-        Float4(One<Float>(), One<Float>(), Two<Float>(), One<Float>())
-    );
-
-    auto dummy = Float4::VectorBoolType();
-    for (auto i{VectorIndices::X}; i < iterations; ++i)
+    [[nodiscard]] ARCH_NOINLINE bool
+    benchmarkAABBOverlaps(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
     {
-      boundingBox1.minimum = replaceX(boundingBox1.minimum, x(-boundingBox1.minimum));
-      dummy = dummy | overlaps(rayCasts[0], boundingBox1, boundingBox2);
-      dummy = dummy | overlaps(rayCasts[1], boundingBox1, boundingBox2);
-      dummy = dummy | overlaps(rayCasts[2], boundingBox1, boundingBox2);
-      dummy = dummy | overlaps(rayCasts[3], boundingBox1, boundingBox2);
-    }
-    return allTrue(dummy);
-  }
-
-  [[nodiscard]] ARCH_NOINLINE Float
-  benchmarkAABB(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
-  {
-    auto boundingBox = AxisAlignedBoundingBox(
-        oneW(NegativeOne<Float4>()), Float4(Two<Float>(), One<Float>(), One<Float>(), One<Float>())
-    );
-
-    auto dummy = Zero<Float>();
-    for (auto i{VectorIndices::X}; i < iterations; ++i)
-    {
-      boundingBox.minimum = replaceX(boundingBox.minimum, x(-boundingBox.minimum));
-      dummy += nearestIntersection(rayCasts[0], boundingBox, MaskAll<Size2::ValueType>());
-      dummy += nearestIntersection(rayCasts[1], boundingBox, MaskAll<Size2::ValueType>());
-      dummy += nearestIntersection(rayCasts[2], boundingBox, MaskAll<Size2::ValueType>());
-      dummy += nearestIntersection(rayCasts[3], boundingBox, MaskAll<Size2::ValueType>());
-    }
-    return dummy;
-  }
-
-  [[nodiscard]] ARCH_NOINLINE Float
-  benchmarkSphere(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
-  {
-    auto boundingSphere = BoundingSphere(OneW<Float4>(), Half<Float>());
-
-    auto dummy = Zero<Float>();
-    for (auto i{VectorIndices::X}; i < iterations; ++i)
-    {
-      boundingSphere.centerRadius = replaceX(boundingSphere.centerRadius, x(-boundingSphere.centerRadius));
-      dummy += nearestIntersection(rayCasts[0], boundingSphere, MaskAll<Size2::ValueType>());
-      dummy += nearestIntersection(rayCasts[1], boundingSphere, MaskAll<Size2::ValueType>());
-      dummy += nearestIntersection(rayCasts[2], boundingSphere, MaskAll<Size2::ValueType>());
-      dummy += nearestIntersection(rayCasts[3], boundingSphere, MaskAll<Size2::ValueType>());
-    }
-    return dummy;
-  }
-
-  [[nodiscard]] ARCH_NOINLINE Float
-  benchmarkPlane(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
-  {
-    auto splittingPlane = SplittingPlane(oneW(Float4(static_cast<Float>(-0.1))), normalize3(zeroW(One<Float4>())));
-
-    auto dummy = Zero<Float>();
-    for (auto i{VectorIndices::X}; i < iterations; ++i)
-    {
-      splittingPlane.normalDistance = replaceW(splittingPlane.normalDistance, w(-splittingPlane.normalDistance));
-      dummy += nearestIntersection(rayCasts[0], splittingPlane, MaskAll<Size2::ValueType>());
-      dummy += nearestIntersection(rayCasts[1], splittingPlane, MaskAll<Size2::ValueType>());
-      dummy += nearestIntersection(rayCasts[2], splittingPlane, MaskAll<Size2::ValueType>());
-      dummy += nearestIntersection(rayCasts[3], splittingPlane, MaskAll<Size2::ValueType>());
-    }
-    return dummy;
-  }
-
-  // The forms' closed-form tests, each varied per iteration (as the primitives above) so that nothing is hoisted
-  [[nodiscard]] ARCH_NOINLINE Float benchmarkDisc(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
-  {
-    auto casts = rayCasts;
-    auto dummy = Zero<Float>();
-    for (auto i{VectorIndices::X}; i < iterations; ++i)
-    {
-      casts[0].ray.origin = replaceY(casts[0].ray.origin, -y(casts[0].ray.origin));
-      dummy += discIntersection(casts[0], MaskAll<Size2::ValueType>());
-      dummy += discIntersection(casts[1], MaskAll<Size2::ValueType>());
-      dummy += discIntersection(casts[2], MaskAll<Size2::ValueType>());
-      dummy += discIntersection(casts[3], MaskAll<Size2::ValueType>());
-    }
-    return dummy;
-  }
-
-  [[nodiscard]] ARCH_NOINLINE Float
-  benchmarkCappedCone(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
-  {
-    CappedCone cone(One<Float>(), Half<Float>());
-    auto dummy = Zero<Float>();
-    for (auto i{VectorIndices::X}; i < iterations; ++i)
-    {
-      cone.offsets = Float4(Zero<Float>(), static_cast<Float>(1.55), Zero<Float>(), Zero<Float>()) - cone.offsets;
-      dummy += cappedConeIntersection(rayCasts[0], cone, MaskAll<Size2::ValueType>()).distance;
-      dummy += cappedConeIntersection(rayCasts[1], cone, MaskAll<Size2::ValueType>()).distance;
-      dummy += cappedConeIntersection(rayCasts[2], cone, MaskAll<Size2::ValueType>()).distance;
-      dummy += cappedConeIntersection(rayCasts[3], cone, MaskAll<Size2::ValueType>()).distance;
-    }
-    return dummy;
-  }
-
-  [[nodiscard]] ARCH_NOINLINE Float
-  benchmarkTruncatedPyramid(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
-  {
-    const TruncatedPyramid pyramid(
-        Float2(One<Float>(), static_cast<Float>(0.8)), Float2(Half<Float>(), static_cast<Float>(0.4))
-    );
-    auto distances = pyramid.laneDistances;
-    auto dummy = Zero<Float>();
-    for (auto i{VectorIndices::X}; i < iterations; ++i)
-    {
-      distances = Two<Float8>() - distances;
-      dummy += convexPolyhedronIntersection(rayCasts[0], pyramid.laneNormals, distances, MaskAll<Size2::ValueType>())
-                 .distance;
-      dummy += convexPolyhedronIntersection(rayCasts[1], pyramid.laneNormals, distances, MaskAll<Size2::ValueType>())
-                 .distance;
-      dummy += convexPolyhedronIntersection(rayCasts[2], pyramid.laneNormals, distances, MaskAll<Size2::ValueType>())
-                 .distance;
-      dummy += convexPolyhedronIntersection(rayCasts[3], pyramid.laneNormals, distances, MaskAll<Size2::ValueType>())
-                 .distance;
-    }
-    return dummy;
-  }
-
-  // Rays through a form's bounding box in all directions, evenly spread (the multiples of irrational numbers): as a
-  // scene's tree tests them, unlike the few along the axes, which meet the flat and the symmetric parts
-  [[nodiscard]] std::array<RayCast, 256> raysThrough(const AxisAlignedBoundingBox& bounding) noexcept
-  {
-    const auto spread = [](const ASizeT index, const Float offset)
-    {
-      const auto steps = Float4(
-          static_cast<Float>(0.8191725), static_cast<Float>(0.6710436), static_cast<Float>(0.5497005), Zero<Float>()
+      auto boundingBox1 = AxisAlignedBoundingBox(
+          oneW(NegativeOne<Float4>()), Float4(Two<Float>(), One<Float>(), One<Float>(), One<Float>())
       );
-      const auto fractions = fract(multiplyAdd(steps, Float4(static_cast<Float>(index + 1)), Float4(offset)));
-      return Two<Float4>() * fractions - One<Float4>();
-    };
-    std::array<RayCast, 256> rayCasts;
-    for (auto i = Zero<ASizeT>(); i < rayCasts.size(); ++i)
-    {
-      const auto origin = oneW(Float4(static_cast<Float>(4)) * normalize3(spread(i, static_cast<Float>(0.17))));
-      const auto middle = Half<Float4>() * (bounding.minimum + bounding.maximum);
-      const auto target = multiplyAdd(Half<Float4>() * extents(bounding), spread(i, Half<Float>()), middle);
-      rayCasts[i] = RayCast(
-          Ray(origin, normalize3(zeroW(target - origin))), cullingOrientationToMask(-1), Zero<Size2>(),
-          static_cast<Float>(1000)
+      const auto boundingBox2 = AxisAlignedBoundingBox(
+          Float4(NegativeOne<Float>(), NegativeOne<Float>(), One<Float>(), One<Float>()),
+          Float4(One<Float>(), One<Float>(), Two<Float>(), One<Float>())
       );
-    }
-    return rayCasts;
-  }
 
-  // A form's test by its free function, over the rays through its bounding box
-  template <typename FormType, auto Intersection>
-  [[nodiscard]] ARCH_NOINLINE Float benchmarkForm(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
-  {
-    const FormType form{};
-    const auto casts = raysThrough(form.getBounding());
-    auto dummy = Zero<Float>();
-    for (auto i = Zero<ASizeT>(); i < rayCasts.size() * iterations; ++i)
+      auto dummy = Float4::VectorBoolType();
+      for (auto i{VectorIndices::X}; i < iterations; ++i)
+      {
+        boundingBox1.minimum = replaceX(boundingBox1.minimum, x(-boundingBox1.minimum));
+        dummy = dummy | overlaps(rayCasts[0], boundingBox1, boundingBox2);
+        dummy = dummy | overlaps(rayCasts[1], boundingBox1, boundingBox2);
+        dummy = dummy | overlaps(rayCasts[2], boundingBox1, boundingBox2);
+        dummy = dummy | overlaps(rayCasts[3], boundingBox1, boundingBox2);
+      }
+      return allTrue(dummy);
+    }
+
+    [[nodiscard]] ARCH_NOINLINE Float
+    benchmarkAABB(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
     {
-      dummy += Intersection(casts[i % casts.size()], form, MaskAll<Size2::ValueType>());
+      auto boundingBox = AxisAlignedBoundingBox(
+          oneW(NegativeOne<Float4>()), Float4(Two<Float>(), One<Float>(), One<Float>(), One<Float>())
+      );
+
+      auto dummy = Zero<Float>();
+      for (auto i{VectorIndices::X}; i < iterations; ++i)
+      {
+        boundingBox.minimum = replaceX(boundingBox.minimum, x(-boundingBox.minimum));
+        dummy += nearestIntersection(rayCasts[0], boundingBox, MaskAll<Size2::ValueType>());
+        dummy += nearestIntersection(rayCasts[1], boundingBox, MaskAll<Size2::ValueType>());
+        dummy += nearestIntersection(rayCasts[2], boundingBox, MaskAll<Size2::ValueType>());
+        dummy += nearestIntersection(rayCasts[3], boundingBox, MaskAll<Size2::ValueType>());
+      }
+      return dummy;
     }
-    return dummy;
-  }
 
-  [[nodiscard]] Float
-  slabSolidDistance(const RayCast& rayCast, const SlabSolid& solid, const Size2::ValueType originId) noexcept
-  {
-    return slabSolidIntersection(rayCast, solid, originId).distance;
-  }
-
-  [[nodiscard]] Float
-  quarticSphereDistance(const RayCast& rayCast, const QuarticSphere&, const Size2::ValueType originId) noexcept
-  {
-    return quarticSphereIntersection(rayCast, originId);
-  }
-
-  [[nodiscard]] ARCH_NOINLINE Float benchmarkMeshFacet(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
-  {
-    auto mesh = Mesh::buildTriangleMesh();
-    auto f1 = FacetIntersection();
-    auto f2 = FacetIntersection();
-
-    auto dummy = Zero<Float>();
-    for (auto i{VectorIndices::X}; i < iterations; ++i)
+    [[nodiscard]] ARCH_NOINLINE Float
+    benchmarkSphere(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
     {
-      dummy += mesh->findNearestIntersection(rayCasts[0], &f1, f2);
-      dummy += mesh->findNearestIntersection(rayCasts[1], &f1, f2);
-      dummy += mesh->findNearestIntersection(rayCasts[2], &f1, f2);
-      dummy += mesh->findNearestIntersection(rayCasts[3], &f1, f2);
+      auto boundingSphere = BoundingSphere(OneW<Float4>(), Half<Float>());
+
+      auto dummy = Zero<Float>();
+      for (auto i{VectorIndices::X}; i < iterations; ++i)
+      {
+        boundingSphere.centerRadius = replaceX(boundingSphere.centerRadius, x(-boundingSphere.centerRadius));
+        dummy += nearestIntersection(rayCasts[0], boundingSphere, MaskAll<Size2::ValueType>());
+        dummy += nearestIntersection(rayCasts[1], boundingSphere, MaskAll<Size2::ValueType>());
+        dummy += nearestIntersection(rayCasts[2], boundingSphere, MaskAll<Size2::ValueType>());
+        dummy += nearestIntersection(rayCasts[3], boundingSphere, MaskAll<Size2::ValueType>());
+      }
+      return dummy;
     }
 
-    return dummy;
+    [[nodiscard]] ARCH_NOINLINE Float
+    benchmarkPlane(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
+    {
+      auto splittingPlane = SplittingPlane(oneW(Float4(static_cast<Float>(-0.1))), normalize3(zeroW(One<Float4>())));
+
+      auto dummy = Zero<Float>();
+      for (auto i{VectorIndices::X}; i < iterations; ++i)
+      {
+        splittingPlane.normalDistance = replaceW(splittingPlane.normalDistance, w(-splittingPlane.normalDistance));
+        dummy += nearestIntersection(rayCasts[0], splittingPlane, MaskAll<Size2::ValueType>());
+        dummy += nearestIntersection(rayCasts[1], splittingPlane, MaskAll<Size2::ValueType>());
+        dummy += nearestIntersection(rayCasts[2], splittingPlane, MaskAll<Size2::ValueType>());
+        dummy += nearestIntersection(rayCasts[3], splittingPlane, MaskAll<Size2::ValueType>());
+      }
+      return dummy;
+    }
+
+    // The forms' closed-form tests, each varied per iteration (as the primitives above) so that nothing is hoisted
+    [[nodiscard]] ARCH_NOINLINE Float benchmarkDisc(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
+    {
+      auto casts = rayCasts;
+      auto dummy = Zero<Float>();
+      for (auto i{VectorIndices::X}; i < iterations; ++i)
+      {
+        casts[0].ray.origin = replaceY(casts[0].ray.origin, -y(casts[0].ray.origin));
+        dummy += discIntersection(casts[0], MaskAll<Size2::ValueType>());
+        dummy += discIntersection(casts[1], MaskAll<Size2::ValueType>());
+        dummy += discIntersection(casts[2], MaskAll<Size2::ValueType>());
+        dummy += discIntersection(casts[3], MaskAll<Size2::ValueType>());
+      }
+      return dummy;
+    }
+
+    [[nodiscard]] ARCH_NOINLINE Float
+    benchmarkCappedCone(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
+    {
+      CappedCone cone(One<Float>(), Half<Float>());
+      auto dummy = Zero<Float>();
+      for (auto i{VectorIndices::X}; i < iterations; ++i)
+      {
+        cone.offsets = Float4(Zero<Float>(), static_cast<Float>(1.55), Zero<Float>(), Zero<Float>()) - cone.offsets;
+        dummy += cappedConeIntersection(rayCasts[0], cone, MaskAll<Size2::ValueType>()).distance;
+        dummy += cappedConeIntersection(rayCasts[1], cone, MaskAll<Size2::ValueType>()).distance;
+        dummy += cappedConeIntersection(rayCasts[2], cone, MaskAll<Size2::ValueType>()).distance;
+        dummy += cappedConeIntersection(rayCasts[3], cone, MaskAll<Size2::ValueType>()).distance;
+      }
+      return dummy;
+    }
+
+    [[nodiscard]] ARCH_NOINLINE Float
+    benchmarkTruncatedPyramid(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
+    {
+      const TruncatedPyramid pyramid(
+          Float2(One<Float>(), static_cast<Float>(0.8)), Float2(Half<Float>(), static_cast<Float>(0.4))
+      );
+      auto distances = pyramid.laneDistances;
+      auto dummy = Zero<Float>();
+      for (auto i{VectorIndices::X}; i < iterations; ++i)
+      {
+        distances = Two<Float8>() - distances;
+        dummy += convexPolyhedronIntersection(rayCasts[0], pyramid.laneNormals, distances, MaskAll<Size2::ValueType>())
+                   .distance;
+        dummy += convexPolyhedronIntersection(rayCasts[1], pyramid.laneNormals, distances, MaskAll<Size2::ValueType>())
+                   .distance;
+        dummy += convexPolyhedronIntersection(rayCasts[2], pyramid.laneNormals, distances, MaskAll<Size2::ValueType>())
+                   .distance;
+        dummy += convexPolyhedronIntersection(rayCasts[3], pyramid.laneNormals, distances, MaskAll<Size2::ValueType>())
+                   .distance;
+      }
+      return dummy;
+    }
+
+    // Rays through a form's bounding box in all directions, evenly spread (the multiples of irrational numbers): as a
+    // scene's tree tests them, unlike the few along the axes, which meet the flat and the symmetric parts
+    [[nodiscard]] std::array<RayCast, 256> raysThrough(const AxisAlignedBoundingBox& bounding) noexcept
+    {
+      const auto spread = [](const ASizeT index, const Float offset)
+      {
+        const auto steps = Float4(
+            static_cast<Float>(0.8191725), static_cast<Float>(0.6710436), static_cast<Float>(0.5497005), Zero<Float>()
+        );
+        const auto fractions = fract(multiplyAdd(steps, Float4(static_cast<Float>(index + 1)), Float4(offset)));
+        return Two<Float4>() * fractions - One<Float4>();
+      };
+      std::array<RayCast, 256> rayCasts;
+      for (auto i = Zero<ASizeT>(); i < rayCasts.size(); ++i)
+      {
+        const auto origin = oneW(Float4(static_cast<Float>(4)) * normalize3(spread(i, static_cast<Float>(0.17))));
+        const auto middle = Half<Float4>() * (bounding.minimum + bounding.maximum);
+        const auto target = multiplyAdd(Half<Float4>() * extents(bounding), spread(i, Half<Float>()), middle);
+        rayCasts[i] = RayCast(
+            Ray(origin, normalize3(zeroW(target - origin))), cullingOrientationToMask(-1), Zero<Size2>(),
+            static_cast<Float>(1000)
+        );
+      }
+      return rayCasts;
+    }
+
+    // A form's test by its free function, over the rays through its bounding box
+    template <typename FormType, auto Intersection>
+    [[nodiscard]] ARCH_NOINLINE Float benchmarkForm(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
+    {
+      const FormType form{};
+      const auto casts = raysThrough(form.getBounding());
+      auto dummy = Zero<Float>();
+      for (auto i = Zero<ASizeT>(); i < rayCasts.size() * iterations; ++i)
+      {
+        dummy += Intersection(casts[i % casts.size()], form, MaskAll<Size2::ValueType>());
+      }
+      return dummy;
+    }
+
+    [[nodiscard]] Float
+    slabSolidDistance(const RayCast& rayCast, const SlabSolid& solid, const Size2::ValueType originId) noexcept
+    {
+      return slabSolidIntersection(rayCast, solid, originId).distance;
+    }
+
+    [[nodiscard]] Float
+    quarticSphereDistance(const RayCast& rayCast, const QuarticSphere&, const Size2::ValueType originId) noexcept
+    {
+      return quarticSphereIntersection(rayCast, originId);
+    }
+
+    [[nodiscard]] ARCH_NOINLINE Float
+    benchmarkMeshFacet(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
+    {
+      auto mesh = Mesh::buildTriangleMesh();
+      auto f1 = FacetIntersection();
+      auto f2 = FacetIntersection();
+
+      auto dummy = Zero<Float>();
+      for (auto i{VectorIndices::X}; i < iterations; ++i)
+      {
+        dummy += mesh->findNearestIntersection(rayCasts[0], &f1, f2);
+        dummy += mesh->findNearestIntersection(rayCasts[1], &f1, f2);
+        dummy += mesh->findNearestIntersection(rayCasts[2], &f1, f2);
+        dummy += mesh->findNearestIntersection(rayCasts[3], &f1, f2);
+      }
+
+      return dummy;
+    }
   }
 
   void runIntersectionBenchmarks(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
   {
-    auto benchmarkSome = [&rayCasts](auto benchmarkFn, const std::string& name, const ASizeT iterations)
+    auto benchmarkSome = [&rayCasts](auto benchmarkFn, const std::string& name, const ASizeT runs)
     {
-      const auto timeFactor = reciprocal(static_cast<Float_64>(4 * iterations));
+      const auto timeFactor = reciprocal(static_cast<Float_64>(4 * runs));
       Log.info([name] { return "Running: " + name; });
       const auto wallStart = std::chrono::steady_clock::now();
       const auto start = __rdtsc();
-      auto dummy = benchmarkFn(rayCasts, iterations);
+      auto dummy = benchmarkFn(rayCasts, runs);
       (void)dummy;
       const auto cycles = static_cast<Float_64>(__rdtsc() - start) * timeFactor;
       const auto wallSeconds =

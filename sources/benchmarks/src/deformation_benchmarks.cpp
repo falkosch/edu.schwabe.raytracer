@@ -18,7 +18,6 @@
 #include <filesystem>
 #include <intrin.h>
 #include <memory>
-#include <numbers>
 #include <random>
 #include <string>
 #include <system_error>
@@ -166,7 +165,7 @@ namespace benchmarks
             const auto bounding = mesh->getBounding();
 
             auto generator = std::mt19937{42};
-            auto uniform = std::uniform_real_distribution<float>{-1.f, 1.f};
+            auto uniform = std::uniform_real_distribution{-1.f, 1.f};
             std::vector<Float4> noise;
             for (auto i = Zero<ASizeT>(); i < rest.size(); ++i)
             {
@@ -251,8 +250,7 @@ namespace benchmarks
     {
         for (const auto& meshFile : meshFiles)
         {
-            auto error = std::error_code();
-            if (!std::filesystem::exists(meshFile, error))
+            if (auto error = std::error_code(); !std::filesystem::exists(meshFile, error))
             {
                 Log.warn([meshFile]
                 {

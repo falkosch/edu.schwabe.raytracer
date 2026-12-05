@@ -74,10 +74,11 @@ namespace benchmarks
         {
             for (auto i = Zero<int>(); i < ObjectsPerAxis * ObjectsPerAxis * ObjectsPerAxis; ++i)
             {
+                const auto layer = i / (ObjectsPerAxis * ObjectsPerAxis);
                 const Float3 position(
                     static_cast<Float>(i % ObjectsPerAxis),
                     static_cast<Float>(i / ObjectsPerAxis % ObjectsPerAxis),
-                    static_cast<Float>(i / (ObjectsPerAxis * ObjectsPerAxis))
+                    static_cast<Float>(layer)
                 );
                 auto object = std::make_unique<SceneObject>("object " + std::to_string(i));
                 if (i % 2 == 0)
@@ -110,8 +111,8 @@ namespace benchmarks
             for (const auto& rayCast : rayCasts)
             {
                 auto intersection = SceneIntersection();
-                const auto distance = scene.findNearestIntersection(rayCast, nullptr, intersection);
-                if (distance < rayCast.maxDistance)
+                if (const auto distance = scene.findNearestIntersection(rayCast, nullptr, intersection);
+                    distance < rayCast.maxDistance)
                 {
                     ++costs.hits;
                     costs.distanceSum += static_cast<double>(distance);
@@ -147,10 +148,10 @@ namespace benchmarks
             addObjects(scene);
             scene.buildSceneGraph();
             const auto space = scene.getSceneGraph()->rootBounding;
-            const auto rays = createIncoherentRays(space);
+            const auto rayCasts = createIncoherentRays(space).rayCasts;
 
             auto generator = std::mt19937{42};
-            auto uniform = std::uniform_real_distribution<float>{-1.f, 1.f};
+            auto uniform = std::uniform_real_distribution{-1.f, 1.f};
             const auto random = [&]
             {
                 const auto x = static_cast<Float>(uniform(generator));
@@ -193,7 +194,8 @@ namespace benchmarks
                 scene.updateSceneGraph(moved);
                 updates.push_back(__rdtsc() - start);
             }
-            const auto updated = traceRays(scene, rays.rayCasts, repetitions);
+            const auto [updatedCycles, updatedNodesVisited, updatedHits, updatedDistanceSum] =
+                traceRays(scene, rayCasts, repetitions);
 
             std::vector<std::uint64_t> builds;
             for (auto build = Zero<ASizeT>(); build < repetitions; ++build)
@@ -202,7 +204,8 @@ namespace benchmarks
                 scene.buildSceneGraph();
                 builds.push_back(__rdtsc() - start);
             }
-            const auto built = traceRays(scene, rays.rayCasts, repetitions);
+            const auto [builtCycles, builtNodesVisited, builtHits, builtDistanceSum] =
+                traceRays(scene, rayCasts, repetitions);
 
             Log.info([=, u = median(updates), longest = std::ranges::max(updates), b = median(builds)]
             {
@@ -216,16 +219,16 @@ namespace benchmarks
             {
                 return text(
                     "  after %zu updates: %.0f cycles/ray, %.2f nodes/ray; built anew: %.0f cycles/ray, %.2f nodes/ray",
-                    Frames, updated.cycles, updated.nodesVisited, built.cycles, built.nodesVisited
+                    Frames, updatedCycles, updatedNodesVisited, builtCycles, builtNodesVisited
                 );
             });
-            if (updated.hits != built.hits || updated.distanceSum != built.distanceSum)
+            if (updatedHits != builtHits || updatedDistanceSum != builtDistanceSum)
             {
                 Log.warn([=]
                 {
                     return text(
-                        "  other hits: %zu, distance sum %f; built anew: %zu, distance sum %f", updated.hits,
-                        updated.distanceSum, built.hits, built.distanceSum
+                        "  other hits: %zu, distance sum %f; built anew: %zu, distance sum %f", updatedHits,
+                        updatedDistanceSum, builtHits, builtDistanceSum
                     );
                 });
             }
@@ -234,7 +237,7 @@ namespace benchmarks
 
     void runSceneBenchmarks(const ASizeT repetitions)
     {
-        constexpr auto Objects = static_cast<ASizeT>(ObjectsPerAxis * ObjectsPerAxis * ObjectsPerAxis);
+        constexpr auto Objects = static_cast<ASizeT>(ObjectsPerAxis) * ObjectsPerAxis * ObjectsPerAxis;
         for (const auto& scenario : {
                  Scenario{"1 object drifts", One<ASizeT>(), Motion::Drift},
                  Scenario{"1 object jumps", One<ASizeT>(), Motion::Jump},

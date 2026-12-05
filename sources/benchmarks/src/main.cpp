@@ -97,8 +97,7 @@ namespace
 
         for (auto i = 1; i < argc; ++i)
         {
-            const auto argument = std::string_view(argv[i]);
-            if (argument.starts_with(dataPrefix))
+            if (const auto argument = std::string_view(argv[i]); argument.starts_with(dataPrefix))
             {
                 const auto directory = std::filesystem::path(argument.substr(dataPrefix.size()));
                 auto error = std::error_code();
@@ -107,7 +106,10 @@ namespace
                 {
                     Log.error([d = directory.string(), m = error.message()]
                     {
-                        return "Cannot change to data directory " + d + ": " + m;
+                        auto message = "Cannot change to data directory " + d;
+                        message += ": ";
+                        message += m;
+                        return message;
                     });
                     return false;
                 }
@@ -211,8 +213,6 @@ int main(const int argc, char* argv[])
     const auto cpuFrequency = measureCPUClockFrequency();
     Log.info([cpuFrequency] { return "CPU clock frequency: " + std::to_string(cpuFrequency) + " Hz"; });
 
-    constexpr ASizeT iterations{100000000};
-
     const std::array rayCasts = {
         RayCast(
             Ray(Float4(Zero<Float>(), Zero<Float>(), NegativeTwo<Float>(), One<Float>()), OneZ<Float4>()),
@@ -237,6 +237,7 @@ int main(const int argc, char* argv[])
 
     if (options.runIntersections)
     {
+        constexpr ASizeT iterations{100000000};
         benchmarks::runIntersectionBenchmarks(rayCasts, iterations);
     }
 

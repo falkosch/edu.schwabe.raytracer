@@ -19,8 +19,7 @@ namespace benchmarks
         StatisticsCookie::current = &statistics;
         for (const auto& rayCast : rayCasts)
         {
-            const auto distance = trace(query, mesh, rayCast, intersection);
-            if (distance < rayCast.maxDistance)
+            if (const auto distance = trace(query, mesh, rayCast, intersection); distance < rayCast.maxDistance)
             {
                 ++result.hits;
                 if (query == Query::Nearest)
