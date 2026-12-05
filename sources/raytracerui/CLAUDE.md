@@ -37,20 +37,20 @@ MessageLoopBasedUI (abstract, Windows message loop)
   directional light's anchor; none for directional lights without one), `drawSelectionOverlay` draws the edges of the
   mode's objects or lights into ImGui's background draw list (behind the panels): every one faintly (the nearest first,
   up to 60000 vertices: the OpenGL 2 backend doesn't split draw lists beyond 16-bit indices), the hovered one light
-  blue, the selection orange, a hovered or selected spot light with its beam (the shutter in its tilted plane, the barn
+  blue, the selection orange, a hovered or selected spotlight with its beam (the shutter in its tilted plane, the barn
   doors' opening, and at the target's distance the outlines of the field and the beam, through a lens as its focus has
   them), a directional light with its direction (an arrow of 80 pixels from where the light comes from to its anchor);
   nothing in Camera mode
 - `SceneExplorer` -- the F5 panel: one tree in a table of two columns (the labels in a resizable column fitted to the
   longest label at a material's depth, the values filling the rest). The scene's notes, environment (camera: position,
-  look-at point, field of view, *Use current view*, *Back to it*; ambient light; background colour or environment
+  look-at point, field of view, *Use current view*, *Back to it*; ambient light; background color or environment
   image), then the lights and objects, each a node whose children are its properties: a light's name, notes, type,
   position or direction (and a directional light's anchor), a spot's target, emitter, shutter, roll, length, beam and
   field angles (editable where both outlines have one shape, also with a lens: they set the sizes at the length; where
   the shapes differ, the shutter tilts or barn doors cut the beam, notes tell where it goes to each side,
-  `scenemodel::spotAngles`), lens and focus, barn doors (opening, distance), tilt, filter, gel and its colour, gobo (an
+  `scenemodel::spotAngles`), lens and focus, barn doors (opening, distance), tilt, filter, gel and its color, gobo (an
   image of `data/gobos`, its plane and rotation), reflector and its reflectance, housing and its on-axis brightness
-  (with the bounces and the gobo), a photometric light's target, roll and profile (the files of `data/ies`), colour,
+  (with the bounces and the gobo), a photometric light's target, roll and profile (the files of `data/ies`), color,
   brightness, radius, length, two-sided, size, rotation, glowing faces; an object's name, notes, form (the mesh files of
   `data/meshes`, faces and bounds from `SceneCompiler::objectInfos`), placement, material (type, parameters, channel
   overrides down to the factors of products, with the images of `data/textures`) and texture transform. A click on a
@@ -63,8 +63,8 @@ MessageLoopBasedUI (abstract, Windows message loop)
   Dear ImGui Test Engine drives its buttons, combos, drags, sliders, checkboxes and text fields there)
 - `property_row.h` -- the table's rows (`propertyRow`: the label, then the value's column), combos as wide as their
   longest entry (`comboWidth`), buttons and checkboxes that wrap where the column ends (`sameLineIfFits`)
-- `colorRows` (`color_picker.h`) -- a colour in the space it was picked in, as rows: the space's combo with the swatch
-  after it, then its values; picking another space converts it (`scenemodel::convertColor`). A light's colour hides
+- `colorRows` (`color_picker.h`) -- a color in the space it was picked in, as rows: the space's combo with the swatch
+  after it, then its values; picking another space converts it (`scenemodel::convertColor`). A light's color hides
   the luminance values (its brightness sets them)
 
 ## Configuration (main.cpp)
@@ -93,7 +93,7 @@ MessageLoopBasedUI (abstract, Windows message loop)
 `SceneCatalog.cpp` lists every scene with its command-line id, dropdown label and source: a scene file in `data/`
 (`data/scenes/<id>.json`, described by `data/scenes/scene.schema.json`) or a function that builds the scene model in
 code. The dropdown and `--scene=<id>` both use it. Append new scenes there (and keep the order, the dropdown index
-follows it). Scenes are scene files unless they are generated: write new ones as JSON (the explorer's Save As writes
+follows it). Scenes are scene files unless they are generated: write new ones as JSON (the explorer's "Save As" writes
 any scene as one).
 
 - `cornell-box` (`scenes/cornell-box.json`) -- default; Cornell box lit by a warm white box light set into the ceiling
@@ -124,7 +124,7 @@ any scene as one).
   Halloween's); loading takes about 10 s
 - `showcase` (`scenes/showcase.json`) -- studio demo: glass dragon, gold bunny, chrome sphere on marble, diamond, lit
   by a round softbox (a sphere light) and a rectangular fill softbox (a box light emitting from its front face)
-- `spots` (`scenes/spots.json`) -- spot lights as pools on a wall: a point emitter (a hard edge), a disc emitter (a
+- `spots` (`scenes/spots.json`) -- spotlights as pools on a wall: a point emitter (a hard edge), a disc emitter (a
   soft edge), rolled rectangles and a honeycomb; a wash on the floor (a disc emitter wider than its square shutter)
   with a chrome ball in it that mirrors its glowing opening, and a warm key spot on a sphere with its shadow. The soft
   edge, the rectangles and the wash show their housings (a capped cone, a truncated pyramid, a loft mesh). Its ambient
@@ -134,7 +134,7 @@ any scene as one).
   barn doors, gobos (a window in a profile spot's gate, a breakup in a point emitter's shutter through a green gel,
   dots slightly out of focus through a red gel), a tilted shutter's pool and a point emitter in a lens's focus
   lighting a parallel beam on the floor
-- `spot-projections` (`scenes/spot-projections.json`) -- coloured gobos: a stained-glass rose projected sharp on the
+- `spot-projections` (`scenes/spot-projections.json`) -- colored gobos: a stained-glass rose projected sharp on the
   wall, a kaleidoscope of it through a mirrored tube with a lens, and two projectors aimed at the floor at a slant, the
   one sharp in a band only, the other all over, its lens tilted (Scheimpflug)
 - `spot-reflectors` (`scenes/spot-reflectors.json`) -- mirrored hulls beside a black one: a cone (traced bounces), a
@@ -153,11 +153,11 @@ any scene as one).
   ball, picked out by narrow spots; a neon sign (one mesh light), candles and a lantern (round cones as flames), a
   jack-o'-lantern lit from inside, a glowing brew (a disc light), a moon projected by a gobo, a ghost that lets light
   through, a spider lifting its top hat. Its 15 lights take their time (8 s for the preview, 80 s for a full render);
-  its meshes were modelled for it with Blender
+  its meshes were modeled for it with Blender.
 
 Opening a scene (the dropdown, `--scene`, the explorer's Open and Reload) moves the view to its camera
 (`scenemodel::CameraModel`; the field of view comes with it), R and the Config panel's Reset Camera move it back; scenes
-without a camera in their file have the start camera they were composed for (from [0, 0, 3.2] at the origin, 45
+without a camera in their file have the start camera they were composed for (from `[0, 0, 3.2]` at the origin, 45
 degrees). Their lights' brightness is the scene model's (`scenemodel::LightModel`): a point light of brightness 1
 lights a white surface facing it at the distance 1 to white; sphere and box lights emit as much light as a point light
 of their brightness, so resizing them keeps the light. Point and sphere lights fall off as the inverse square of the
@@ -193,12 +193,12 @@ its Whitted render is the brighter one without it; Halloween 0.027). The explore
 - `--irradiance-caching=<0|1>` -- replace `IRRADIANCE_CACHING`: diffuse hits interpolate records of the irradiance
   instead of tracing diffuse rays (faster where diffuse rays dominate and smoother; a Config checkbox)
 - `--denoise=<0|1>`, `--full-render-denoise=<0|1>` -- replace `DENOISE` and `FULL_RENDER_DENOISE`: denoise fast
-  previews and full renders, guided by the normals, depths and albedos of the pixels' surfaces (full renders would
+  previews and full renders, guided by the normals, depth and albedo of the pixels' surfaces (full renders would
   lose glossy detail; Config checkboxes). Whitted ray tracing isn't denoised
 - `--glossy-clamp=<x>` -- replace `GLOSSY_CLAMP`, the most radiance one glossy reflection ray or diffuse ray adds
   (against fireflies; 0 for no limit; a Config slider). Biased: 4 halves the noise and darkens caustics and glossy
   reflections of lights (measured 2026-11-25: up to 6 percentage points more than unclamped, the Showcase's glass
-  dragon; `.backlog/DONE/rendering-physical-material-model.md`, section 11); without it they speckle
+  dragon; `.backlog/DONE/rendering-physical-material-model.md`, section 11); without it, they speckle
 - `--pass-load` -- log how busy the threads were in each pass of a render (`PassLoad`'s `Pass ...` lines: the
   threads' busy times, imbalance, tail, cores busy by CPU time), for the CPU load check of a change; also a Config
   checkbox (Log Pass Load)
@@ -207,16 +207,16 @@ its Whitted render is the brighter one without it; Halloween 0.027). The explore
 - `--super-sampling=<n>` -- replace `SUPER_SAMPLING_FACTOR`, (n+1)x(n+1) samples per pixel (a full render takes at
   least `FULL_RENDER_SUPER_SAMPLING`), e.g. `--full-render --super-sampling=7 --irradiance-caching=0` for a reference
   image
-- `--tile-size=<n>` -- replace `TILE_SIZE`, the pixels per side of the image tiles the threads take one at a time
-  (also a slider in the Config panel; 8 measured best, `.backlog/DONE/rendering-image-tiles.md`). The image doesn't
+- `--tile-size=<n>` -- replace `TILE_SIZE`, the pixels per side of the image tiles the threads take one at a time (also
+  a slider in the Config panel; 8 measured best, `.backlog/DONE/rendering-image-tiles.md`). The image doesn't
   depend on it, the shadow cache's counters do (each tile starts with a fresh one)
 - `--seed=<n>` -- another sample pattern of the distribution ray tracing (0 is the default): renders with two seeds
   measure the noise
 - `--visibility-cutoff=<x>` -- replace `VISIBILITY_CUTOFF` (1/512), the least share of the pixel for which rays and
   lights are still traced; smaller values measure what the cutoff loses
 - `--adaptive-rounds=<n>`, `--adaptive-threshold=<x>` -- replace `ADAPTIVE_ROUNDS` and `ADAPTIVE_THRESHOLD`: a pixel
-  of at least 2 x 2 sub-samples (a full render) takes up to n further rounds of sub-samples where the standard error
-  of its neighbours' means exceeds x in display values (1/255 is about one 8-bit step), as many as bring it below x;
+  of at least 2 x 2 subsamples (a full render) takes up to n further rounds of subsamples where the standard error
+  of its neighbors' means exceeds x in display values (1/255 is about one 8-bit step), as many as bring it below x;
   0 rounds is off (also sliders in the Config panel, the threshold in 8-bit steps). Whitted ray tracing doesn't
   sample adaptively
 
@@ -266,8 +266,8 @@ replaces the texture as before. The Metrics panel shows the running render's pas
 
 The same slow kinds of renders are cancellable (`RaytraceParameters::cancellable`): a newer request stops them at
 their next tile. Their finished tiles stay: `mergedImage` holds what the window shows so far, undimmed (the last
-finished image with the tiles of running and cancelled renders over it), and the next render that shows its tiles
-starts over it, dimmed, until a finished image replaces it. A fast preview that follows a cancelled render renders
+finished image with the tiles of running and canceled renders over it), and the next render that shows its tiles
+starts over it, dimmed, until a finished image replaces it. A fast preview that follows a canceled render renders
 the middle of its image (a quarter of its tiles, `RaytraceParameters::centerFirst`) before a newer request can stop
 it, and the window shows those tiles: while a camera key is held and the previews are slow, the middle of the view
 follows, the rest when the movement stops. Full renders stop at once. Quick previews always finish, so the whole

@@ -101,7 +101,7 @@ stand in for them) and `v_i64_3`, `v_ui64_3` (`Int3_64`, `UInt3_64`) are `v_i32_
 in the same register(s): the "All types" functions and the signed ones' `isNegative` and `abs`, shifts by a count or by
 either signedness, `/` and `%` one lane at a time (the fourth lane is never divided), `{x, y, z}` on a stream.
 `convert<>` takes them from and to their four-lane types (dropping w, or with w = 0 or the given w), between the
-signednesses (the bits) and between `v_f32_3` and `v_i32_3` (to the nearest, ties to even) or `v_ui32_3`, `v_f64_3` and
+signedness (the bits) and between `v_f32_3` and `v_i32_3` (to the nearest, ties to even) or `v_ui32_3`, `v_f64_3` and
 `v_i64_3`.
 
 ### 2-component types

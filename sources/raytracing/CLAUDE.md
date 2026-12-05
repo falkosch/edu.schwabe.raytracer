@@ -12,30 +12,30 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
    cost is uneven), in the order of a spiral from the image's center (`ImageTiles::spiralTile`), and with a fresh
    shadow cache (`RaytracerCache::resetShadowCache`), as the records in chunks of 16: a tile traces the same way
    whichever thread takes it, so the counters don't depend on the scheduling. `PixelRays` interpolates the pixels' and
-   sub-samples' primary rays on the camera's planes, where they are traced. With `logPassLoad`, `PassLoad` logs how
+   subsamples' primary rays on the camera's planes, where they are traced. With `logPassLoad`, `PassLoad` logs how
    busy the threads were in each pass (a `Pass ...` line: the threads' busy times, the imbalance, the tail, the cores
    busy by CPU time). `RenderProgress` (`Raytracer::getProgress()`, one per run) tells a UI how far the run is while
    it runs: the pass, the share of its items done, and per tile how often it was rendered (counted after its pixels
    are written, so a reader that has seen the count may read the tile's pixels in the run's image). A newer request
    stops a render whose parameters say `cancellable` at its next tile or record: its observer doesn't get the
    unfinished image (other renders finish and are delivered, `RaytraceOutput::state` telling that a newer request
-   waits). A render after a cancelled one whose parameters say `centerFirst` renders a quarter of its tiles first
+   waits). A render after a canceled one whose parameters say `centerFirst` renders a quarter of its tiles first
    (`ProtectedTilesShare`), so that requests in a row don't keep every render from showing anything
-3. Primary rays are generated from `Camera` frustum parameters; each sub-sample gets a stratified
+3. Primary rays are generated from `Camera` frustum parameters; each subsample gets a stratified
    `heroLambda` for hero-wavelength spectral sampling (Wilkie 2014), the strata dividing one wavelength step
    (`DELTA_LAMBDA`: a context's 8 wavelengths lie a step apart, so strata of the whole range would repeat the same 8
-   wavelengths for 1, 2, 4 or 8 sub-samples). With fewer sub-samples than 8 in a denoised image, each sub-sample's
+   wavelengths for 1, 2, 4 or 8 subsamples). With fewer subsamples than 8 in a denoised image, each subsample's
    stratum splits into 8 / n, and the pixels take them in turn (`pixelContext`: Roberts' R2 sequence over the pixels,
    every 5 x 5 pixels take all), since the same 8 wavelengths in every pixel are a fixed quadrature that shifts
-   saturated colours (the Cornell box's red wall was +6 % in previews). Undenoised images (Whitted ray tracing,
-   `denoise` off) keep that quadrature: their pixels' dither would show on saturated colours. Per frame, the
-   raytracer builds one `SpectralContext` per sub-sample and pixel context (wavelengths, Smits basis, CMF/XYZ context,
-   ambient and light spectra), and every `Raytrace` points to the context of its sub-sample and pixel
+   saturated colors (the Cornell box's red wall was +6 % in previews). Undenoised images (Whitted ray tracing,
+   `denoise` off) keep that quadrature: their pixels' dither would show on saturated colors. Per frame, the
+   raytracer builds one `SpectralContext` per subsample and pixel context (wavelengths, Smits basis, CMF/XYZ context,
+   ambient and light spectra), and every `Raytrace` points to the context of its subsample and pixel
 4. KD-tree traversal finds nearest geometry intersection
 5. `ObjectShader::shade()` evaluates 7 material channels, upsamples RGB to `Spectrum` via the context's Smits basis:
-   the reflectances (diffusion, reflectance, specular) within [0, 1] at every wavelength, white at 1
+   the reflectances (diffusion, reflectance, specular) within `[0, 1]` at every wavelength, white at 1
    (`SpectralContext::reflectanceFromRGB`, `spectral::rgbToReflectance`: Smits' white is 1.06), the emittance as a
-   light (`fromRGB`, as the RGB lights, backgrounds and the ambient light: `spectral::rgbToIlluminant`, an sRGB colour
+   light (`fromRGB`, as the RGB lights, backgrounds and the ambient light: `spectral::rgbToIlluminant`, an sRGB color
    under D65, so that white is D65 of luminance 1 and displays as sRGB white; Smits' flat white is illuminant E and
    displays warm), the absorption lengths as Smits' spectra (`absorptionLengthsFromRGB`)
 6. `SceneShader::sampleLighting()` computes per-light contributions in spectral domain (the diffuse irradiance,
@@ -43,9 +43,9 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
    of diffuse rays (`Raytrace::diffuseBounce`), `manyLightSamples` (0 in the library) bounds the shadow rays to point
    lights: with more of them, systematic sampling picks that many by their unshadowed diffuse light, each picked light
    weighed by its picks per their expected number (unbiased; exact for the diffuse light without shadows). The plain
-   point lights (no radius, no box, not directional, and spot lights with a point emitter behind a plain shutter: no
-   tilt, lens or barn doors) come 8 lights at a time
-   (`PointLightLanes`, in the `SpectralContext`: their positions component-wise and their emittance summed over the
+   point lights (no radius, no box, not directional, and spotlights with a point emitter behind a plain shutter: no
+   tilt, lens or barn doors) come 8 lights at a time (`PointLightLanes`, in the `SpectralContext`: their positions
+   component-wise and their emittance summed over the
    wavelengths): their directions, distances and cosines, the weights of the picks and the terms of their highlights
    in lanes, a spot's cone (its shutter, cosine and honeycomb) in blocks that hold one, their shadow rays one by one
    (`addPointLight`); the other lights go through `pointLightIncidence`
@@ -54,7 +54,7 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
    absorption
 8. Reflection/transmission rays are traced recursively up to `maxTraceDepth`; the `SpectralContext` propagates. A
    surface rougher than `brdf::MirrorRoughness` reflects up to `glossySamples` VNDF-sampled rays
-   (`traceGlossyReflection`, fewer the less the reflection adds to the pixel); `Raytrace::seed` (pixel and sub-sample,
+   (`traceGlossyReflection`, fewer the less the reflection adds to the pixel); `Raytrace::seed` (pixel and subsample,
    `shading/sampling.h`) makes the sampling deterministic. `RaytraceBaseParameters::glossySamples` and
    `sphereLightSamples` cap the rays of this distribution ray tracing (default 16; the latter for sphere and box
    lights); 0 is Whitted ray tracing (mirror reflections, hard shadows). The seeds and sequence shifts hash in SIMD
@@ -67,7 +67,7 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
    their rays traced one by one, with the angular part of each ray's Fresnel reflectance from its block
    (`SpecularFresnel::angularTerms`, `reflectanceOf`). A glossy ray that finds an emitter takes its terms from its
    block's lanes, and the light as the hit sees it once per hit (`SceneShader::lightPointSampler`). The
-   sub-samples of a pixel share one sample sequence (`Raytrace::strataSeed`, `stratum`, `stratifiedIndex`);
+   subsamples of a pixel share one sample sequence (`Raytrace::strataSeed`, `stratum`, `stratifiedIndex`);
    `seedOffset` picks another sample pattern. Against
    fireflies, `glossyClamp` limits the radiance of one glossy ray (`spectral::limitPeak`), and `regularizePaths` keeps
    `Raytrace::glossy` along mirror and refraction chains (both biased, off by default in the library). The sample
@@ -103,29 +103,29 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
    the irradiance of 16 times `diffuseSamples` rays, at least 256, each limited to 16 times their mean against rare
    bright paths (`IrradianceRecord`, with the harmonic mean distance of the rays that hit as the radius, at least
    1.5 pixels, valid by at most twice the grid: `maxRadius`) at the primary hits of each first-round
-   sub-sample, on grids of 32 down to 4 pixels where the coarser grids' records don't cover the hit fully
+   subsample, on grids of 32 down to 4 pixels where the coarser grids' records don't cover the hit fully
    (`RaytracerCache::recording`); a level's rays see only the coarser levels' records, so the records don't depend on
-   the threads. Each level clamps the radii by the neighbours' (R_i <= R_j + |x_i - x_j|, Krivanek et al. 2006; 8
-   neighbours per step), so
+   the threads. Each level clamps the radii by the neighbors' (`R_i <= R_j + |x_i - x_j|`, Krivanek et al. 2006; 8
+   neighbors per step), so
    that a record in a seam, whose rays pass through the other surface, can't spread; the clamp takes the radii
    without their caps (a fine grid's cap would shrink the coarser records it was placed between, and open holes that
-   no level fills). Each sub-sample has records of its own, each record at one of the sub-sample's contexts (by a
-   hash of its pixel). Diffuse hits of the same sub-sample interpolate the records valid there, those of its other
+   no level fills). Each subsample has records of its own, each record at one of the subsample's contexts (by a
+   hash of its pixel). Diffuse hits of the same subsample interpolate the records valid there, those of its other
    contexts at their own wavelengths (`IrradianceCache`, `spectral::shiftWavelengths`: linear between the record's
    wavelengths, 50 nm apart; accuracy 0.1, the normals' term at half Ward's weight, so valid up to 16 degrees from a
-   record's normal; weights 1 / eps - 1 / a, one grid per level, whose cells keep their records' points, normals and
+   record's normal; weights `1 / eps - 1 / a`, one grid per level, whose cells keep their records' points, normals and
    radii component-wise so that a query tests 8 records at once): where their coverage (the weight sum times a)
    reaches 0.5 instead of tracing diffuse rays, below it blended with the rays by the coverage, so that no seam shows
    between the two.
    Adaptive sampling (`adaptiveRounds`, `adaptiveThreshold`, off in the library and for Whitted ray
-   tracing), in two passes: every pixel of at least 2 x 2 sub-samples takes its first round and keeps the spread of
+   tracing), in two passes: every pixel of at least 2 x 2 subsamples takes its first round and keeps the spread of
    its display luminance (`SubSampleSpread`, the standard error of the mean); then each takes the further rounds that
-   its neighbours' spread asks for (`AdaptiveRounds`: the root mean square of their errors, never its own, which would
+   its neighbors' spread asks for (`AdaptiveRounds`: the root-mean-square of their errors, never its own, which would
    bias it dark where rare bright rays dominate), on the grid shifted by Roberts' R2 sequence, at hero wavelengths of
    their own (one set of `SpectralContext`s per round), continuing the pixel's sample sequence
-9. Output: `spectrumToXYZ` (with the context's XYZ context) `→ xyzToDisplayRGB` per pixel → HDRImage
-   (sRGB-linear) + depth map + timing map + pass index map (`PassIndexMap`: the `SceneObject::getPassIndex` of the
-   object each pixel's middle sub-sample of the first round hits first, 0 for the background; `Raytrace::passIndex`
+9. Output: `spectrumToXYZ` (with the context's XYZ context) `→ xyzToDisplayRGB` per pixel → HDRImage (sRGB-linear) +
+   depth map + timing map + pass index map (`PassIndexMap`: the `SceneObject::getPassIndex` of the
+   object each pixel's middle subsample of the first round hits first, 0 for the background; `Raytrace::passIndex`
    points into it for that primary ray only), which the UI picks objects in
 10. Denoising (`denoise`, off in the library and for Whitted ray tracing): the primary rays leave their guides
     (`PixelFeatures` via `Raytrace::features`: the normal, albedo and path length of the first hit that isn't a
@@ -133,8 +133,8 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
     wavelength), summed per pixel; `ATrousDenoiser` filters the image with them (edge-avoiding a-trous
     wavelets, Dammertz et al. 2010, with SVGF's edge-stopping weights, Schied et al. 2017; a pixel's taps are gathered
     and their weights computed 8 at a time, one `exp` per 8 taps). The luminance weight
-    compares against the variance of each pixel's mean from its sub-samples, or with one sub-sample against the
-    variance around it among pixels of the same surface
+    compares against the variance of each pixel's mean from its subsamples, or with one subsample against the
+    surrounding variance among pixels of the same surface
 
 ## Subsystems
 
@@ -182,7 +182,7 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
       another file, maybe later
     - Texture coordinates: u around the axis, v up the side (`cylinder_coordinates.h`, the caps mapped from above), or
       per face (`box_face_coordinates.h`), or along and around the tube
-    - Spot lights' openings and housings are discs, capped cones and truncated pyramids
+    - Spotlights' openings and housings are discs, capped cones and truncated pyramids
     - The forms cover the shapes of https://iquilezles.org/articles/intersectors/ (a box frame, which isn't among them,
       is the mesh `data/meshes/box_frame.off`, its vertices per face, as the loader smooths the normals of shared ones).
       A flat-sided form takes a fifth to a third of the time of a mesh of its faces
@@ -255,7 +255,7 @@ Traversers (template on intersection type):
   (`raytracerui`'s `main.cpp`) use it (nearest: the hit child entered first, the others deferred with their entry
   distance and dropped on pop when beyond a hit; any-hit: lane order, which visits the leaves in the naive traverser's
   order)
-- `VoxelizationKDTreeTraverser<T>` -- debug view: intersects the leaf boundings instead of their geometry
+- `VoxelizationKDTreeTraverser<T>` -- debug view: intersects the leaf bounding instead of their geometry
 
 ### Shading (`shading/`)
 
@@ -269,8 +269,8 @@ Traversers (template on intersection type):
       to, lifted onto it, and their density per solid angle), lighting by its exact form factor, also where the horizon
       cuts it (Snyder 1996), times the lit fraction of the rays, each weighed by its cosine per density (ratio
       estimator); without samples one ray to the cap's center, or to the middle of the part above the horizon; rough
-      surfaces get its highlight from the same rays with the sphere's radiance (the intensity over its cross
-      section), or without samples from its center with the lobe widened by its size (Karis 2013)
+      surfaces get its highlight from the same rays with the sphere's radiance (the intensity over its cross-section),
+      or without samples from its center with the lobe widened by its size (Karis 2013)
     - a box light (`LightInfo::halfExtents`, `orientation`, `emittingFaces`; a zero extent gives a rectangle) to the
       area of its emitting faces that the hit sees, clipped at its horizon (`BoxLightFaces`: the box's corners, the
       polygons' triangles and the form factor's edges 8 at a time in lanes, the edges' angles by the library's vector
@@ -325,7 +325,7 @@ Traversers (template on intersection type):
       shutter's, with a tilted top and the barn doors' flaps as slabs), glowing from its top cap (`TopCapShader`, a
       tilted cap by its normal): its radiance depends on the direction, the emitter's where the ray traced on into the
       hull (bent by the lens) meets it, black elsewhere, from behind and where barn doors hide it, times the honeycomb's
-      transmission (`SpotLightGeometry::openingView`: the factor, the gobo's colour and the bounces, which
+      transmission (`SpotLightGeometry::openingView`: the factor, the gobo's color and the bounces, which
       `openingShare` turns into a spectrum, applied in `Raytracer::trace` with the ray's origin; `lightPointDensity`
       takes the same on the part of the opening the shadow rays spread over). A spot lights nothing of its own luminaire
       (the opening's back faces the emitter): `sampleLighting` skips it there, the lanes' own spot by its lane
@@ -380,7 +380,7 @@ Traversers (template on intersection type):
 - `ObjectShader` -- per-object: 7 `MaterialShader` slots (diffusion, reflectance, specular, roughness,
   transmittance, refractionEta, emittance) + texture transform
 - `SpectralContext` -- per hero wavelength: wavelengths, Smits basis, XYZ context, ambient and per-light spectra;
-  built once per sub-sample (and pixel context, with fewer than 8 sub-samples) and frame
+  built once per subsample (and pixel context, with fewer than 8 subsamples) and frame
   (`SceneShader::createSpectralContext()`)
 - `Shader<C, I, O>` -- template base for all shaders (Containment, Intersection -> Output)
 - `tangentFrame()` (`tangent_frame.h`) -- the orthonormal frame around a normal as the rows of an `MFloat4x4`
@@ -417,7 +417,7 @@ Traversers (template on intersection type):
 
 - `ggxD()` -- Trowbridge-Reitz normal distribution
 - `ggxG_smith()` -- Smith height-correlated geometry term
-- `ggxV_smith()` -- Smith height-correlated visibility term (G / 4NoVNoL, with NoV * NoL cancelled)
+- `ggxV_smith()` -- Smith height-correlated visibility term (G / 4NoVNoL, with NoV * NoL canceled)
 - `evaluateGGX()` -- full microfacet BRDF (D * G * F / 4NoVNoL)
 - `evaluateGGX_DG()` -- BRDF without Fresnel (D * G / 4NoVNoL), from precomputed NoV, NoL, NoH
 - `schlickFresnelSpectral()` -- per-wavelength Schlick approximation on Spectrum
@@ -428,14 +428,15 @@ Traversers (template on intersection type):
 - `SpecularFresnel` -- the Fresnel reflectance of a hit's specular lobe, one law for its highlights, mirror and glossy
   reflections and the emitters its glossy rays find: Schlick's of the specular channel (opaque surfaces, conductors; an
   F0 of 0 is no lobe) or the indices' (transmissive surfaces, dielectric interfaces), times the reflectance channel as
-  the lobe's weight (clamped to [0, 1], as OpenPBR's `specular_weight`); a dielectric interface transmits what the lobe
+  the lobe's weight (clamped to `[0, 1]`, as OpenPBR's `specular_weight`); a dielectric interface transmits what the
+  lobe
   leaves. `multipleScattering()` compensates what the single-scattering lobe loses between its microfacets (Turquin
   2019, a factor at the view direction: 1 + F0 (1 - E_1) / E_1, or 1 / (E_R + E_T) for both lobes of a dielectric
   interface; a white furnace keeps all the light), `directionalAlbedo()` and `averageAlbedo()` include it
 - `SpecularAlbedo` -- tables of the GGX lobe's directional albedo E(mu, alpha) and its cosine-weighted mean (single
   scattering; the means of the compensated lobes): for Schlick's Fresnel (E_1 of F = 1 and E_5 of the (1 - cos)^5
   term) and for dielectric interfaces from either side (reflected and transmitted), computed once in parallel by VNDF
-  samples (`Raytracer::trace` builds them before its parallel regions), 32 cosines by 32 roughnesses by 16 index
+  samples (`Raytracer::trace` builds them before its parallel regions), 32 cosines by 32 roughness by 16 index
   ratios
 - `applyBRDF()` (`apply_brdf.h`) -- the radiance of a hit from its `BRDFParameters`; the diffuse part is Lambert's
   BRDF, the diffusion / pi times the direct irradiance (a white surface under light from all directions reflects
@@ -450,7 +451,7 @@ Traversers (template on intersection type):
 - `sampleGGX()` -- VNDF importance sampling (Heitz 2018), for the glossy reflections; `sampleGGXNormal()` its
   microfacet normal, for rough refraction; `pdfGGX()` the density of its directions, `smithG1()` Smith's masking
 - `VisibleNormalSampler` -- what `sampleGGXNormal()` computes from N, V and alpha alone (the tangent frame, the
-  stretched view direction and the frame around it), once per hit; `sample()` gives the microfacet normal of one xi
+  stretched view direction and the surrounding frame), once per hit; `sample()` gives the microfacet normal of one xi
   or of 8 in lanes
 - `ggxD()`, `ggxG_smith()`, `ggxV_smith()`, `evaluateGGX_DG()`, `smithG1()`, `pdfGGX()` and `sampleLambert()` have
   `Float8` overloads for 8 directions of one hit at once (results apart from the scalar ones by rounding)
@@ -465,7 +466,7 @@ Traversers (template on intersection type):
 ### Common (`common/`)
 
 - `RGBS` -- RGB color wrapper over Float4 with arithmetic operators
-- `HDRImage` -- Float4-per-pixel image with bilinear sampling (texel i's center at (i + 0.5) / resolution, row 0 at
+- `HDRImage` -- Float4-per-pixel image with bilinear sampling (texel `i`'s center at `(i + 0.5) / resolution`, row 0 at
   v = 0). `TextureWrap::Repeat` tiles (default), `ClampV` keeps the rows of images that span a sphere once apart at
   the poles, `Clamp` keeps both axes at the edges; `HDRImageShader` takes the mode. No mipmaps: minified textures
   alias
@@ -477,10 +478,10 @@ Traversers (template on intersection type):
 - `PerlinNoiseGenerator`, `SimplexNoiseGenerator` -- procedural noise (Simplex follows Ken Perlin's reference, but
   with a seeded hash table; `deviation()` is the measured standard deviation of `noise3`: 0.18 Perlin, 0.11
   Simplex). `noise3` takes a cell's corners in SIMD lanes (Perlin's 8 in two groups of 4, the simplex's 4 and the 8
-  bits of each corner's hash). `NoiseGeneratorMap` sums octaves of `noise3`, octave i at frequency 2^i weighing
+  bits of each corner's hash). `NoiseGeneratorMap` sums octaves of `noise3`, octave i at frequency `2^i` weighing
   `Gain`^i (0.6, so the
   finer octaves show), and maps the sum per the generator's deviation and the octaves' summed deviation (the root of
-  their squared weights) around the middle grey: two deviations reach 0 and 1 (`Contrast` 0.25), alike for every
+  their squared weights) around the middle gray: two deviations reach 0 and 1 (`Contrast` 0.25), alike for every
   generator and octave count
 - `RefractionIndices` -- physical IOR constants (Vacuum, Air, Water, Glass, Diamond, etc.)
 - `StatisticsCookie` -- ray counts, KD-tree visits, cycle timings
