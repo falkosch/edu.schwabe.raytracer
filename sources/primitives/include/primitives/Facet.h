@@ -14,7 +14,8 @@ namespace primitives {
     explicit Facet(const Float4 &v0, const Float4 &v1, const Float4 &v2) noexcept;
   };
 
-  typedef Facet FacetTexCoords4, FacetNormals;
+  using FacetTexCoords4 = Facet;
+  using FacetNormals = Facet;
 
   AxisAlignedBoundingBox bounding(const Facet &facet) noexcept;
 

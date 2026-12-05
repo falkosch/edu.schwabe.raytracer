@@ -134,7 +134,7 @@ namespace primitives::test {
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 1), static_cast<Float>(100)};
       const AxisAlignedBoundingBox box{zeroW(NegativeOne<Float4>()), zeroW(One<Float4>())};
-      const Float distance = nearestIntersection(rayCast, box, Size2::ValueType(0));
+      const Float distance = nearestIntersection(rayCast, box, Zero<Size2::ValueType>());
       Assert::AreEqual(static_cast<Float>(4), distance, L"nearest intersection should be at distance 4", LINE_INFO());
     }
 
@@ -142,7 +142,7 @@ namespace primitives::test {
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneY<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       const AxisAlignedBoundingBox box{zeroW(NegativeOne<Float4>()), zeroW(One<Float4>())};
-      const Float distance = nearestIntersection(rayCast, box, Size2::ValueType(0));
+      const Float distance = nearestIntersection(rayCast, box, Zero<Size2::ValueType>());
       Assert::AreEqual(
           static_cast<Float>(100), distance, L"missed intersection should return maxDistance", LINE_INFO()
       );
@@ -194,7 +194,7 @@ namespace primitives::test {
                 Assert::AreEqual(meets, overlaps(rayCast, box), message.c_str(), LINE_INFO());
                 Assert::AreEqual(
                     meets ? static_cast<Float>(3) : static_cast<Float>(100),
-                    nearestIntersection(rayCast, box, Size2::ValueType(0)), message.c_str(), LINE_INFO()
+                    nearestIntersection(rayCast, box, Zero<Size2::ValueType>()), message.c_str(), LINE_INFO()
                 );
                 auto entryDistances = Zero<Float4>();
                 const auto first = isNegative(overlaps(rayCast, box, missed, entryDistances));
@@ -213,7 +213,7 @@ namespace primitives::test {
                 Assert::AreEqual(meets, overlaps(inside, box), message.c_str(), LINE_INFO());
                 Assert::AreEqual(
                     meets ? Half<Float>() * (box.maximum[axis] - box.minimum[axis]) : static_cast<Float>(100),
-                    nearestIntersection(inside, box, Size2::ValueType(0)), message.c_str(), LINE_INFO()
+                    nearestIntersection(inside, box, Zero<Size2::ValueType>()), message.c_str(), LINE_INFO()
                 );
               }
             }

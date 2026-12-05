@@ -48,7 +48,7 @@ namespace primitives::test {
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 1), static_cast<Float>(100)};
       const BoundingSphere sphere{Zero<Float4>(), One<Float>()};
-      const Float distance = nearestIntersection(rayCast, sphere, Size2::ValueType(0));
+      const Float distance = nearestIntersection(rayCast, sphere, Zero<Size2::ValueType>());
       Assert::AreEqual(static_cast<Float>(4), distance, L"nearest intersection should be at distance 4", LINE_INFO());
     }
 
@@ -56,7 +56,7 @@ namespace primitives::test {
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneY<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
       const BoundingSphere sphere{Zero<Float4>(), One<Float>()};
-      const Float distance = nearestIntersection(rayCast, sphere, Size2::ValueType(0));
+      const Float distance = nearestIntersection(rayCast, sphere, Zero<Size2::ValueType>());
       Assert::AreEqual(
           static_cast<Float>(100), distance, L"missed intersection should return maxDistance", LINE_INFO()
       );
