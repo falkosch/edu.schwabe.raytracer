@@ -229,7 +229,11 @@ namespace vectorization::test
             );
             Assert::IsTrue(
                 allTrue(
-                    v_ui32_4{UInt_32(-60), UInt_32(-140), UInt_32(-240), UInt_32(-360)} == negativeMultiplySub(a, b, c)
+                    v_ui32_4{
+                        static_cast<UInt_32>(-60), static_cast<UInt_32>(-140), static_cast<UInt_32>(-240),
+                        static_cast<UInt_32>(-360)
+                    }
+                    == negativeMultiplySub(a, b, c)
                 ),
                 L"negativeMultiplySub", LINE_INFO()
             );
@@ -257,7 +261,9 @@ namespace vectorization::test
             Assert::AreEqual(ASizeT{3}, argmin(v_ui32_4{3u, 1u, 4u, 0u}), L"argmin W mismatch", LINE_INFO());
             Assert::AreEqual(ASizeT{2}, argmax(v_ui32_4{3u, 1u, 4u, 2u}), L"argmax mismatch", LINE_INFO());
             // above INT32_MAX: compared unsigned
-            Assert::AreEqual(ASizeT{0}, argmax(v_ui32_4{UInt_32(-1), 1u, 4u, 2u}), L"argmax X mismatch", LINE_INFO());
+            Assert::AreEqual(
+                ASizeT{0}, argmax(v_ui32_4{MaskAll<UInt_32>(), 1u, 4u, 2u}), L"argmax X mismatch", LINE_INFO()
+            );
         }
 
         TEST_METHOD(picksHighestIndexOfEqualExtrema)
@@ -294,17 +300,26 @@ namespace vectorization::test
 
         TEST_METHOD(checksAnyFalse3)
         {
-            Assert::IsTrue(anyFalse3(v_ui32_4{UInt_32(-1), 0u, UInt_32(-1), UInt_32(-1)}), L"should detect false in Y",
-                           LINE_INFO());
-            Assert::IsFalse(anyFalse3(v_ui32_4{UInt_32(-1), UInt_32(-1), UInt_32(-1), 0u}), L"W should be ignored",
-                            LINE_INFO());
+            Assert::IsTrue(
+                anyFalse3(v_ui32_4{MaskAll<UInt_32>(), 0u, MaskAll<UInt_32>(), MaskAll<UInt_32>()}),
+                L"should detect false in Y", LINE_INFO()
+            );
+            Assert::IsFalse(
+                anyFalse3(v_ui32_4{MaskAll<UInt_32>(), MaskAll<UInt_32>(), MaskAll<UInt_32>(), 0u}),
+                L"W should be ignored", LINE_INFO()
+            );
         }
 
         TEST_METHOD(checksAllTrue3)
         {
-            Assert::IsTrue(allTrue3(v_ui32_4{UInt_32(-1), UInt_32(-1), UInt_32(-1), 0u}), L"W should be ignored",
-                           LINE_INFO());
-            Assert::IsFalse(allTrue3(v_ui32_4{UInt_32(-1), 0u, UInt_32(-1), UInt_32(-1)}), L"Y is zero", LINE_INFO());
+            Assert::IsTrue(
+                allTrue3(v_ui32_4{MaskAll<UInt_32>(), MaskAll<UInt_32>(), MaskAll<UInt_32>(), 0u}),
+                L"W should be ignored", LINE_INFO()
+            );
+            Assert::IsFalse(
+                allTrue3(v_ui32_4{MaskAll<UInt_32>(), 0u, MaskAll<UInt_32>(), MaskAll<UInt_32>()}), L"Y is zero",
+                LINE_INFO()
+            );
         }
 
         TEST_METHOD(checksAllFalse3)

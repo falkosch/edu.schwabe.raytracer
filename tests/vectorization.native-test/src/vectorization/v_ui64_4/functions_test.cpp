@@ -169,7 +169,13 @@ namespace vectorization::test {
       );
       // -(a * b) - c wraps around
       Assert::IsTrue(
-          allTrue(v_ui64_4{UInt_64(-60), UInt_64(-140), UInt_64(-240), UInt_64(-360)} == negativeMultiplySub(a, b, c)),
+          allTrue(
+              v_ui64_4{
+                  static_cast<UInt_64>(-60), static_cast<UInt_64>(-140), static_cast<UInt_64>(-240),
+                  static_cast<UInt_64>(-360)
+              }
+              == negativeMultiplySub(a, b, c)
+          ),
           L"negativeMultiplySub", LINE_INFO()
       );
     }

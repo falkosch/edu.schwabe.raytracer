@@ -206,8 +206,8 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(testLessThanWithNegatives) {
-      const v_i32_8 a{-5, 0, 5, Int_32(0x80000000), -1, 1, Int_32(0x7FFFFFFF), 0};
-      const v_i32_8 b{-1, 0, -5, 0, 0, -1, Int_32(0x80000000), 0};
+      const v_i32_8 a{-5, 0, 5, static_cast<Int_32>(0x80000000), -1, 1, 0x7FFFFFFF, 0};
+      const v_i32_8 b{-1, 0, -5, 0, 0, -1, static_cast<Int_32>(0x80000000), 0};
       const auto actual = a < b;
       Assert::AreEqual(Int_32{-1}, x1(actual), L"-5 < -1 true", LINE_INFO());
       Assert::AreEqual(Int_32{0}, x2(actual), L"0 < 0 false", LINE_INFO());
@@ -220,8 +220,8 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(testGreaterThanWithNegatives) {
-      const v_i32_8 a{-1, 0, -5, 0, 0, -1, Int_32(0x80000000), 0};
-      const v_i32_8 b{-5, 0, 5, Int_32(0x80000000), -1, 1, Int_32(0x7FFFFFFF), 0};
+      const v_i32_8 a{-1, 0, -5, 0, 0, -1, static_cast<Int_32>(0x80000000), 0};
+      const v_i32_8 b{-5, 0, 5, static_cast<Int_32>(0x80000000), -1, 1, 0x7FFFFFFF, 0};
       const auto actual = a > b;
       Assert::AreEqual(Int_32{-1}, x1(actual), L"-1 > -5 true", LINE_INFO());
       Assert::AreEqual(Int_32{0}, x2(actual), L"0 > 0 false", LINE_INFO());

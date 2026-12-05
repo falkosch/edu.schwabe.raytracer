@@ -117,9 +117,9 @@ namespace vectorization::test
             const auto c = opaque(_mm_set_ps1(1.0f));
             alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::W> actual{};
             _mm_store_ps(actual.data(), multiplyAdd(a, b, c));
-            for (ASizeT i = 0; i < actual.size(); ++i)
+            for (const auto lane : actual)
             {
-                Assert::IsTrue(std::isnan(actual[i]), L"inf*0+1 should be NaN", LINE_INFO());
+                Assert::IsTrue(std::isnan(lane), L"inf*0+1 should be NaN", LINE_INFO());
             }
         }
     };

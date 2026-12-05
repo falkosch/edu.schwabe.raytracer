@@ -182,14 +182,19 @@ namespace vectorization::test {
       const v_ui32_4 a{1, 2, 3, 4};
       const v_ui32_4 b{2, 2, 2, 5};
       const auto result = a <= b;
-      Assert::IsTrue(allTrue(result == v_ui32_4{UInt_32(-1), UInt_32(-1), 0, UInt_32(-1)}), L"<= mismatch", LINE_INFO());
+      Assert::IsTrue(
+          allTrue(result == v_ui32_4{MaskAll<UInt_32>(), MaskAll<UInt_32>(), 0, MaskAll<UInt_32>()}), L"<= mismatch",
+          LINE_INFO()
+      );
     }
 
     TEST_METHOD(testGreaterThanOrEqualOperator) {
       const v_ui32_4 a{1, 2, 3, 4};
       const v_ui32_4 b{2, 2, 2, 5};
       const auto result = a >= b;
-      Assert::IsTrue(allTrue(result == v_ui32_4{0, UInt_32(-1), UInt_32(-1), 0}), L">= mismatch", LINE_INFO());
+      Assert::IsTrue(
+          allTrue(result == v_ui32_4{0, MaskAll<UInt_32>(), MaskAll<UInt_32>(), 0}), L">= mismatch", LINE_INFO()
+      );
     }
 
     TEST_METHOD(testCompoundSubtractAssignOperator) {

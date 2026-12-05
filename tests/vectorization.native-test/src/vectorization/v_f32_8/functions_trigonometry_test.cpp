@@ -133,7 +133,9 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(cbrtMatchesStdCbrtOverTheBinades) {
-      for (auto value = 1e-24f; value < 1e27f; value *= 1.0173f) {
+      // from 1e-24 by 1.73 % each up to 1e27
+      auto value = 1e-24f;
+      for (auto step = 0; step < 6847; ++step, value *= 1.0173f) {
         const auto actual = cbrt(v_f32_8(value, -value, 8.0f * value, value, value, 0.0f, -8.0f * value, value));
         const auto expected = std::cbrt(value);
         const auto tolerance = 3e-7f * expected;
@@ -151,7 +153,9 @@ namespace vectorization::test {
     TEST_METHOD(sinAndCosKeepTheirAccuracyAtLargeAngles) {
       // the range reduction subtracts a multiple of pi / 4 in three parts, in this order: reordered, the error grows
       // with the angle (2e-4 at 8000)
-      for (auto angle = -8000.0f; angle < 8000.0f; angle += 1.37f) {
+      // from -8000 by 1.37 each up to 8000
+      auto angle = -8000.0f;
+      for (auto step = 0; step < 11679; ++step, angle += 1.37f) {
         const auto expectedSin = static_cast<Float_32>(std::sin(static_cast<double>(angle)));
         const auto expectedCos = static_cast<Float_32>(std::cos(static_cast<double>(angle)));
         v_f32_8 sines, cosines;

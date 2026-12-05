@@ -79,7 +79,9 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(cbrtMatchesStdCbrtOverTheBinades) {
-      for (auto value = 1e-300; value < 1e300; value *= 1.0173) {
+      // from 1e-300 by 1.73 % each up to 1e300
+      auto value = 1e-300;
+      for (auto step = 0; step < 80548; ++step, value *= 1.0173) {
         const auto actual = cbrt(v_f64_4(value, -value, 8.0 * value, 0.0));
         const auto expected = std::cbrt(value);
         const auto tolerance = 5e-16 * expected;

@@ -74,7 +74,7 @@ namespace vectorization::test {
 
     TEST_METHOD(constructsFromAndStoresToMemory) {
       alignas(YMM_ALIGNMENT) std::array<Int_64, v_i64_8::SIZE> values;
-      std::iota(values.begin(), values.end(), Int_64{1});
+      std::ranges::iota(values, Int_64{1});
       const v_i64_8 given(values.data());
       assertLanes(
           [&](const ASizeT i) {

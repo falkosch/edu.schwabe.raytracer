@@ -71,8 +71,8 @@ namespace vectorization::test {
       const auto b = _mm_set_ps1(Zero<Float_32>());
       alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::W> actual{};
       _mm_store_ps(actual.data(), multiply(a, b));
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::AreEqual(0.0f, actual[i], L"a * 0 should be 0", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::AreEqual(0.0f, lane, L"a * 0 should be 0", LINE_INFO());
       }
     }
 

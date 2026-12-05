@@ -64,8 +64,8 @@ namespace vectorization::test {
       const auto a = _mm_set_ps1(5.0f);
       alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::W> actual{};
       _mm_store_ps(actual.data(), horizontalSubtract(a, a));
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::AreEqual(0.0f, actual[i], L"uniform hsub should be zero", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::AreEqual(0.0f, lane, L"uniform hsub should be zero", LINE_INFO());
       }
     }
   };

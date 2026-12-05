@@ -258,14 +258,19 @@ namespace vectorization::test {
       const v_ui64_4 a{1, 2, 3, 4};
       const v_ui64_4 b{2, 2, 2, 5};
       const auto result = a <= b;
-      Assert::IsTrue(allTrue(result == v_ui64_4{UInt_64(-1), UInt_64(-1), 0, UInt_64(-1)}), L"<= mismatch", LINE_INFO());
+      Assert::IsTrue(
+          allTrue(result == v_ui64_4{MaskAll<UInt_64>(), MaskAll<UInt_64>(), 0, MaskAll<UInt_64>()}), L"<= mismatch",
+          LINE_INFO()
+      );
     }
 
     TEST_METHOD(testGreaterThanOrEqualOperator) {
       const v_ui64_4 a{1, 2, 3, 4};
       const v_ui64_4 b{2, 2, 2, 5};
       const auto result = a >= b;
-      Assert::IsTrue(allTrue(result == v_ui64_4{0, UInt_64(-1), UInt_64(-1), 0}), L">= mismatch", LINE_INFO());
+      Assert::IsTrue(
+          allTrue(result == v_ui64_4{0, MaskAll<UInt_64>(), MaskAll<UInt_64>(), 0}), L">= mismatch", LINE_INFO()
+      );
     }
 
     TEST_METHOD(testCompoundMultiplyAssignOperator) {

@@ -173,9 +173,11 @@ namespace vectorization::test
             Assert::IsTrue(
                 allTrue(
                     v_ui32_8{
-                        UInt_32(-3), UInt_32(-5), UInt_32(-7), UInt_32(-9), UInt_32(-11), UInt_32(-13), UInt_32(-15),
-                        UInt_32(-17)
-                    } == negativeMultiplySub(a, b, c)
+                        static_cast<UInt_32>(-3), static_cast<UInt_32>(-5), static_cast<UInt_32>(-7),
+                        static_cast<UInt_32>(-9), static_cast<UInt_32>(-11), static_cast<UInt_32>(-13),
+                        static_cast<UInt_32>(-15), static_cast<UInt_32>(-17)
+                    }
+                    == negativeMultiplySub(a, b, c)
                 ),
                 L"negativeMultiplySub", LINE_INFO()
             );

@@ -82,8 +82,8 @@ namespace vectorization::test {
       const auto b = opaque(_mm_set_ps1(NegativeInfinity<Float_32>()));
       alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::W> actual{};
       _mm_store_ps(actual.data(), add(a, b));
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::IsTrue(std::isnan(actual[i]), L"inf + (-inf) should be NaN", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::IsTrue(std::isnan(lane), L"inf + (-inf) should be NaN", LINE_INFO());
       }
     }
 
@@ -92,8 +92,8 @@ namespace vectorization::test {
       const auto neg = opaque(_mm_set_ps1(NegativeZero<Float_32>()));
       alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::W> actual{};
       _mm_store_ps(actual.data(), add(pos, neg));
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::AreEqual(0.0f, actual[i], L"+0 + (-0) should be +0", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::AreEqual(0.0f, lane, L"+0 + (-0) should be +0", LINE_INFO());
       }
     }
   };

@@ -180,7 +180,9 @@ namespace vectorization::test
             );
             // -(a * b) - c wraps around
             Assert::IsTrue(
-                allTrue(v_ui64_2{UInt_64(-160), UInt_64(-260)} == negativeMultiplySub(a, b, c)),
+                allTrue(
+                    v_ui64_2{static_cast<UInt_64>(-160), static_cast<UInt_64>(-260)} == negativeMultiplySub(a, b, c)
+                ),
                 L"negativeMultiplySub", LINE_INFO()
             );
         }
@@ -204,10 +206,10 @@ namespace vectorization::test
         TEST_METHOD(findsArgMinAndArgMax)
         {
             // above INT64_MAX: compared unsigned
-            const v_ui64_2 given{UInt_64{5}, UInt_64(-1)};
+            const v_ui64_2 given{UInt_64{5}, MaskAll<UInt_64>()};
             Assert::AreEqual(ASizeT{0}, argmin(given), L"argmin mismatch", LINE_INFO());
             Assert::AreEqual(ASizeT{1}, argmax(given), L"argmax mismatch", LINE_INFO());
-            const v_ui64_2 swapped{UInt_64(-1), UInt_64{5}};
+            const v_ui64_2 swapped{MaskAll<UInt_64>(), UInt_64{5}};
             Assert::AreEqual(ASizeT{1}, argmin(swapped), L"argmin Y mismatch", LINE_INFO());
             Assert::AreEqual(ASizeT{0}, argmax(swapped), L"argmax X mismatch", LINE_INFO());
         }

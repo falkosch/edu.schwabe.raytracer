@@ -115,9 +115,9 @@ namespace vectorization::test
             alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::W> actual{};
             _mm_store_ps(actual.data(), negativeMultiplyAdd(a, b, c));
             // -(inf*0)+1 = -NaN+1 = NaN
-            for (ASizeT i = 0; i < actual.size(); ++i)
+            for (const auto lane : actual)
             {
-                Assert::IsTrue(std::isnan(actual[i]), L"-(inf*0)+1 should be NaN", LINE_INFO());
+                Assert::IsTrue(std::isnan(lane), L"-(inf*0)+1 should be NaN", LINE_INFO());
             }
         }
     };

@@ -176,8 +176,8 @@ namespace vectorization {
       const m_f32_4x4::ValueType left, const m_f32_4x4::ValueType right, const m_f32_4x4::ValueType top,
       const m_f32_4x4::ValueType bottom
   ) noexcept {
-    typedef m_f32_4x4::ValueType T;
-    typedef m_f32_4x4::RowVectorType RV;
+    using T = m_f32_4x4::ValueType;
+    using RV = m_f32_4x4::RowVectorType;
 
     const auto rRL = reciprocal(right - left);
     const auto rTB = reciprocal(top - bottom);
@@ -194,8 +194,8 @@ namespace vectorization {
   ) noexcept {
     // Code adapted from glm::perspectiveFov.
     // See http://schabby.de/projection-matrix/
-    typedef m_f32_4x4::ValueType T;
-    typedef m_f32_4x4::RowVectorType RV;
+    using T = m_f32_4x4::ValueType;
+    using RV = m_f32_4x4::RowVectorType;
 
     const auto H = -reciprocal(tan(Half<T>() * DegreeToRadian<T>() * fov));
     const auto R = reciprocal(near - far);

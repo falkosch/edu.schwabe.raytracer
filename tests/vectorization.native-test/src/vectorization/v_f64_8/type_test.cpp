@@ -1,7 +1,5 @@
 #include "vectorization_tests.h"
 
-#include <numeric>
-
 namespace vectorization::test {
   TEST_CLASS(v_f64_8_TypeTest) {
   public:
@@ -75,8 +73,7 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(constructsFromAndStoresToMemory) {
-      alignas(YMM_ALIGNMENT) std::array<Float_64, v_f64_8::SIZE> values;
-      std::iota(values.begin(), values.end(), Float_64{1});
+      alignas(YMM_ALIGNMENT) std::array<Float_64, v_f64_8::SIZE> values{1, 2, 3, 4, 5, 6, 7, 8};
       const v_f64_8 given(values.data());
       assertLanes(
           [&](const ASizeT i) {

@@ -145,7 +145,9 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(cbrtMatchesStdCbrtOverTheBinades) {
-      for (auto value = 1e-24f; value < 1e27f; value *= 1.0173f) {
+      // from 1e-24 by 1.73 % each up to 1e27
+      auto value = 1e-24f;
+      for (auto step = 0; step < 6847; ++step, value *= 1.0173f) {
         const auto actual = cbrt(v_f32_4(value, -value, 8.0f * value, value));
         const auto expected = std::cbrt(value);
         const auto tolerance = 3e-7f * expected;
@@ -188,7 +190,9 @@ namespace vectorization::test {
     TEST_METHOD(powMatchesStdPowOverBasesAndExponents) {
       // exp(exponent * log(base)): the relative error grows with |exponent * log(base)|
       for (const auto exponent : {-2.5f, -1.0f, -0.25f, 0.0f, 1.0f / 2.4f, 1.0f / 2.2f, 0.5f, 1.0f, 2.4f, 5.0f}) {
-        for (auto base = 1e-4f; base < 1e4f; base *= 1.37f) {
+        // from 1e-4 by 37 % each up to 1e4
+        auto base = 1e-4f;
+        for (auto step = 0; step < 59; ++step, base *= 1.37f) {
           const auto actual = pow(v_f32_4(base), v_f32_4(exponent));
           const auto expected = std::pow(base, exponent);
           const auto tolerance = 1e-5f * expected;
@@ -322,7 +326,9 @@ namespace vectorization::test {
     TEST_METHOD(sinAndCosKeepTheirAccuracyAtLargeAngles) {
       // the range reduction subtracts a multiple of pi / 4 in three parts, in this order: reordered, the error grows
       // with the angle (2e-4 at 8000)
-      for (auto angle = -8000.0f; angle < 8000.0f; angle += 1.37f) {
+      // from -8000 by 1.37 each up to 8000
+      auto angle = -8000.0f;
+      for (auto step = 0; step < 11679; ++step, angle += 1.37f) {
         const auto expectedSin = static_cast<Float_32>(std::sin(static_cast<double>(angle)));
         const auto expectedCos = static_cast<Float_32>(std::cos(static_cast<double>(angle)));
         v_f32_4 sines, cosines;
@@ -337,7 +343,9 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(sinKeepsItsRelativeAccuracyNextToPi) {
-      for (auto distance = -0.01f; distance < 0.01f; distance += 1.1e-4f) {
+      // from -0.01 by 1.1e-4 each up to 0.01
+      auto distance = -0.01f;
+      for (auto step = 0; step < 182; ++step, distance += 1.1e-4f) {
         const auto angle = Pi<Float_32>() + distance;
         const auto expected = static_cast<Float_32>(std::sin(static_cast<double>(angle)));
         const auto actual = x(vectorization::sin(v_f32_4(angle)));

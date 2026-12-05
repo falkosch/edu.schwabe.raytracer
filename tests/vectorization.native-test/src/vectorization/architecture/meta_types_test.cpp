@@ -75,7 +75,7 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(definesPackedTypesForInt_8) {
-      typedef Int_8 TypeUnderTest;
+      using TypeUnderTest = Int_8;
 
       Assert::IsTrue(std::is_void_v<PackedTypes<TypeUnderTest, 8>::Type>, L"Bad packed type definition", LINE_INFO());
 
@@ -93,7 +93,7 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(definesPackedTypesForInt_16) {
-      typedef Int_16 TypeUnderTest;
+      using TypeUnderTest = Int_16;
 
       Assert::IsTrue(std::is_void_v<PackedTypes<TypeUnderTest, 4>::Type>, L"Bad packed type definition", LINE_INFO());
 
@@ -109,7 +109,7 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(definesPackedTypesForInt_32) {
-      typedef Int_32 TypeUnderTest;
+      using TypeUnderTest = Int_32;
 
       Assert::IsTrue(std::is_void_v<PackedTypes<TypeUnderTest, 2>::Type>, L"Bad packed type definition", LINE_INFO());
 
@@ -123,7 +123,7 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(definesPackedTypesForInt_64) {
-      typedef Int_64 TypeUnderTest;
+      using TypeUnderTest = Int_64;
 
       Assert::IsTrue(std::is_void_v<PackedTypes<TypeUnderTest, 1>::Type>, L"Bad packed type definition", LINE_INFO());
 
@@ -137,7 +137,7 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(definesPackedTypesForUInt_8) {
-      typedef UInt_8 TypeUnderTest;
+      using TypeUnderTest = UInt_8;
 
       Assert::IsTrue(std::is_void_v<PackedTypes<TypeUnderTest, 8>::Type>, L"Bad packed type definition", LINE_INFO());
 
@@ -155,7 +155,7 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(definesPackedTypesForUInt_16) {
-      typedef UInt_16 TypeUnderTest;
+      using TypeUnderTest = UInt_16;
 
       Assert::IsTrue(std::is_void_v<PackedTypes<TypeUnderTest, 4>::Type>, L"Bad packed type definition", LINE_INFO());
 
@@ -171,7 +171,7 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(definesPackedTypesForUInt_32) {
-      typedef UInt_32 TypeUnderTest;
+      using TypeUnderTest = UInt_32;
 
       Assert::IsTrue(std::is_void_v<PackedTypes<TypeUnderTest, 2>::Type>, L"Bad packed type definition", LINE_INFO());
 
@@ -185,7 +185,7 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(definesPackedTypesForUInt_64) {
-      typedef UInt_64 TypeUnderTest;
+      using TypeUnderTest = UInt_64;
 
       Assert::IsTrue(std::is_void_v<PackedTypes<TypeUnderTest, 1>::Type>, L"Bad packed type definition", LINE_INFO());
 
@@ -199,7 +199,7 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(definesPackedTypesForFloat_32) {
-      typedef Float_32 TypeUnderTest;
+      using TypeUnderTest = Float_32;
 
       Assert::IsTrue(std::is_void_v<PackedTypes<TypeUnderTest, 2>::Type>, L"Bad packed type definition", LINE_INFO());
 
@@ -213,7 +213,7 @@ namespace vectorization::test {
     }
 
     TEST_METHOD(definesPackedTypesForFloat_64) {
-      typedef Float_64 TypeUnderTest;
+      using TypeUnderTest = Float_64;
 
       Assert::IsTrue(std::is_void_v<PackedTypes<TypeUnderTest, 1>::Type>, L"Bad packed type definition", LINE_INFO());
 

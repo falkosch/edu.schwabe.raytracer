@@ -11,8 +11,8 @@ namespace vectorization::test {
       Assert::AreEqual(0xF, _mm_movemask_ps(notZero), L"~0 has all sign bits set", LINE_INFO());
       alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::W> roundTrip{};
       _mm_store_ps(roundTrip.data(), bitwiseNot(notZero));
-      for (ASizeT i = 0; i < roundTrip.size(); ++i) {
-        Assert::AreEqual(0.0f, roundTrip[i], L"~~0 should be zero", LINE_INFO());
+      for (const auto lane : roundTrip) {
+        Assert::AreEqual(0.0f, lane, L"~~0 should be zero", LINE_INFO());
       }
     }
 
@@ -22,8 +22,8 @@ namespace vectorization::test {
       Assert::AreEqual(0x3, _mm_movemask_pd(notZero), L"~0 has all sign bits set", LINE_INFO());
       alignas(YMM_ALIGNMENT) std::array<Float_64, VectorSizes::X2> roundTrip{};
       _mm_store_pd(roundTrip.data(), bitwiseNot(notZero));
-      for (ASizeT i = 0; i < roundTrip.size(); ++i) {
-        Assert::AreEqual(0.0, roundTrip[i], L"~~0 should be zero", LINE_INFO());
+      for (const auto lane : roundTrip) {
+        Assert::AreEqual(0.0, lane, L"~~0 should be zero", LINE_INFO());
       }
     }
 
@@ -34,8 +34,8 @@ namespace vectorization::test {
       Assert::AreEqual(0xFF, _mm256_movemask_ps(notZero), L"~0 has all sign bits set", LINE_INFO());
       alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::X8> roundTrip{};
       _mm256_store_ps(roundTrip.data(), bitwiseNot(notZero));
-      for (ASizeT i = 0; i < roundTrip.size(); ++i) {
-        Assert::AreEqual(0.0f, roundTrip[i], L"~~0 should be zero", LINE_INFO());
+      for (const auto lane : roundTrip) {
+        Assert::AreEqual(0.0f, lane, L"~~0 should be zero", LINE_INFO());
       }
     }
 
@@ -45,8 +45,8 @@ namespace vectorization::test {
       Assert::AreEqual(0xF, _mm256_movemask_pd(notZero), L"~0 has all sign bits set", LINE_INFO());
       alignas(YMM_ALIGNMENT) std::array<Float_64, VectorSizes::W> roundTrip{};
       _mm256_store_pd(roundTrip.data(), bitwiseNot(notZero));
-      for (ASizeT i = 0; i < roundTrip.size(); ++i) {
-        Assert::AreEqual(0.0, roundTrip[i], L"~~0 should be zero", LINE_INFO());
+      for (const auto lane : roundTrip) {
+        Assert::AreEqual(0.0, lane, L"~~0 should be zero", LINE_INFO());
       }
     }
 #endif
@@ -68,8 +68,8 @@ namespace vectorization::test {
       const auto notZero = bitwiseNot(zero);
       alignas(YMM_ALIGNMENT) std::array<Int_32, VectorSizes::W> actual{};
       _mm_storeu_si128(reinterpret_cast<__m128i *>(actual.data()), notZero);
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::AreEqual(Int_32{-1}, actual[i], L"~0 should be all-ones", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::AreEqual(Int_32{-1}, lane, L"~0 should be all-ones", LINE_INFO());
       }
     }
 
@@ -79,8 +79,8 @@ namespace vectorization::test {
       const auto notZero = bitwiseNot(zero);
       alignas(YMM_ALIGNMENT) std::array<Int_32, VectorSizes::X8> actual{};
       _mm256_store_si256(reinterpret_cast<__m256i *>(actual.data()), notZero);
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::AreEqual(Int_32{-1}, actual[i], L"~0 should be all-ones", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::AreEqual(Int_32{-1}, lane, L"~0 should be all-ones", LINE_INFO());
       }
     }
 #endif
@@ -101,8 +101,8 @@ namespace vectorization::test {
       const auto zero = _mm_setzero_ps();
       alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::W> actual{};
       _mm_store_ps(actual.data(), bitwiseAnd(v, zero));
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::AreEqual(0.0f, actual[i], L"x AND 0 should be 0", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::AreEqual(0.0f, lane, L"x AND 0 should be 0", LINE_INFO());
       }
     }
 
@@ -123,8 +123,8 @@ namespace vectorization::test {
       const auto b = _mm256_set1_epi32(static_cast<Int_32>(0xF0F0F0F0));
       alignas(YMM_ALIGNMENT) std::array<Int_32, VectorSizes::X8> actual{};
       _mm256_store_si256(reinterpret_cast<__m256i *>(actual.data()), bitwiseAnd(a, b));
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::AreEqual(Int_32{0}, actual[i], L"disjoint bits AND to zero", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::AreEqual(Int_32{0}, lane, L"disjoint bits AND to zero", LINE_INFO());
       }
     }
 #endif
@@ -145,8 +145,8 @@ namespace vectorization::test {
       const auto b = _mm_set1_epi32(static_cast<Int_32>(0xF0F0F0F0));
       alignas(YMM_ALIGNMENT) std::array<Int_32, VectorSizes::W> actual{};
       _mm_storeu_si128(reinterpret_cast<__m128i *>(actual.data()), bitwiseOr(a, b));
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::AreEqual(Int_32{-1}, actual[i], L"complementary bits OR to all-ones", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::AreEqual(Int_32{-1}, lane, L"complementary bits OR to all-ones", LINE_INFO());
       }
     }
 
@@ -156,8 +156,8 @@ namespace vectorization::test {
       const auto b = _mm256_set1_epi32(static_cast<Int_32>(0xF0F0F0F0));
       alignas(YMM_ALIGNMENT) std::array<Int_32, VectorSizes::X8> actual{};
       _mm256_store_si256(reinterpret_cast<__m256i *>(actual.data()), bitwiseOr(a, b));
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::AreEqual(Int_32{-1}, actual[i], L"complementary bits OR to all-ones", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::AreEqual(Int_32{-1}, lane, L"complementary bits OR to all-ones", LINE_INFO());
       }
     }
 #endif
@@ -168,8 +168,8 @@ namespace vectorization::test {
       const auto v = _mm_set_ps(4.0f, 3.0f, 2.0f, 1.0f);
       alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::W> actual{};
       _mm_store_ps(actual.data(), bitwiseXor(v, v));
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::AreEqual(0.0f, actual[i], L"x XOR x should be 0", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::AreEqual(0.0f, lane, L"x XOR x should be 0", LINE_INFO());
       }
     }
 
@@ -178,8 +178,8 @@ namespace vectorization::test {
       const auto b = _mm_set1_epi32(static_cast<Int_32>(0xF0F0F0F0));
       alignas(YMM_ALIGNMENT) std::array<Int_32, VectorSizes::W> actual{};
       _mm_storeu_si128(reinterpret_cast<__m128i *>(actual.data()), bitwiseXor(a, b));
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::AreEqual(Int_32{-1}, actual[i], L"complementary bits XOR to all-ones", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::AreEqual(Int_32{-1}, lane, L"complementary bits XOR to all-ones", LINE_INFO());
       }
     }
 
@@ -188,8 +188,8 @@ namespace vectorization::test {
       const auto v = _mm256_set_epi32(8, 7, 6, 5, 4, 3, 2, 1);
       alignas(YMM_ALIGNMENT) std::array<Int_32, VectorSizes::X8> actual{};
       _mm256_store_si256(reinterpret_cast<__m256i *>(actual.data()), bitwiseXor(v, v));
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::AreEqual(Int_32{0}, actual[i], L"x XOR x should be 0", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::AreEqual(Int_32{0}, lane, L"x XOR x should be 0", LINE_INFO());
       }
     }
 #endif
@@ -212,8 +212,8 @@ namespace vectorization::test {
       const auto value = _mm_set1_epi32(static_cast<Int_32>(0xFFFFFFFF));
       alignas(YMM_ALIGNMENT) std::array<Int_32, VectorSizes::W> actual{};
       _mm_storeu_si128(reinterpret_cast<__m128i *>(actual.data()), bitwiseAndNot(mask, value));
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::AreEqual(static_cast<Int_32>(0xF0F0F0F0), actual[i], L"(~0x0F) & 0xFF = 0xF0", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::AreEqual(static_cast<Int_32>(0xF0F0F0F0), lane, L"(~0x0F) & 0xFF = 0xF0", LINE_INFO());
       }
     }
 
@@ -223,8 +223,8 @@ namespace vectorization::test {
       const auto value = _mm256_set1_epi32(static_cast<Int_32>(0xFFFFFFFF));
       alignas(YMM_ALIGNMENT) std::array<Int_32, VectorSizes::X8> actual{};
       _mm256_store_si256(reinterpret_cast<__m256i *>(actual.data()), bitwiseAndNot(mask, value));
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::AreEqual(static_cast<Int_32>(0xF0F0F0F0), actual[i], L"(~0x0F) & 0xFF = 0xF0", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::AreEqual(static_cast<Int_32>(0xF0F0F0F0), lane, L"(~0x0F) & 0xFF = 0xF0", LINE_INFO());
       }
     }
 
@@ -235,8 +235,8 @@ namespace vectorization::test {
       const auto zero = _mm256_setzero_ps();
       alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::X8> actual{};
       _mm256_store_ps(actual.data(), bitwiseAnd(v, zero));
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::AreEqual(0.0f, actual[i], L"x AND 0 should be 0", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::AreEqual(0.0f, lane, L"x AND 0 should be 0", LINE_INFO());
       }
     }
 
@@ -255,8 +255,8 @@ namespace vectorization::test {
       const auto v = _mm256_set_ps(8.0f, 7.0f, 6.0f, 5.0f, 4.0f, 3.0f, 2.0f, 1.0f);
       alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::X8> actual{};
       _mm256_store_ps(actual.data(), bitwiseXor(v, v));
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::AreEqual(0.0f, actual[i], L"x XOR x should be 0", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::AreEqual(0.0f, lane, L"x XOR x should be 0", LINE_INFO());
       }
     }
 
@@ -264,8 +264,8 @@ namespace vectorization::test {
       const auto v = _mm256_set_pd(4.0, 3.0, 2.0, 1.0);
       alignas(YMM_ALIGNMENT) std::array<Float_64, VectorSizes::W> actual{};
       _mm256_store_pd(actual.data(), bitwiseXor(v, v));
-      for (ASizeT i = 0; i < actual.size(); ++i) {
-        Assert::AreEqual(0.0, actual[i], L"x XOR x should be 0", LINE_INFO());
+      for (const auto lane : actual) {
+        Assert::AreEqual(0.0, lane, L"x XOR x should be 0", LINE_INFO());
       }
     }
 #endif
