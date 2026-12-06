@@ -25,7 +25,7 @@ namespace raytracer
         // Zero for a point or sphere light. Otherwise a box light: half the size of a box around the position along its
         // axes, the columns of orientation. Its emitting faces (emittingFaces) emit the light's spectrum as their
         // radiance (per area and solid angle, not an intensity): the irradiance is the faces' form factor, their
-        // shadows are soft (up to sphereLightSamples shadow rays). A zero component gives a rectangle, emitting from
+        // shadows are soft (up to areaLightRays shadow rays). A zero component gives a rectangle, emitting from
         // its two sides. Show it by an emissive box of the same placement, marked by ObjectShader::setLightEmitter, as
         // with sphere lights.
         Float4 halfExtents;
@@ -34,7 +34,7 @@ namespace raytracer
         // Zero for a point, sphere or box light. Otherwise a directional light, a distant one like the sun: the unit
         // direction towards it, the same from every point (the position is unused). Its emittance is its irradiance on
         // a surface facing it, without falloff. Its angular radius (in radians; 0 for a delta light) gives soft shadows
-        // (up to sphereLightSamples shadow rays into its cone) and widens its highlight (Karis 2013). It has no emitter
+        // (up to areaLightRays shadow rays into its cone) and widens its highlight (Karis 2013). It has no emitter
         // that mirrors could show.
         Float4 direction;
         Float angularRadius;
@@ -54,17 +54,17 @@ namespace raytracer
         // Empty for the other lights. Otherwise a spot light (no radius, box or direction): its position is the
         // shutter's center, its emittance the emitter's radiance, or a point emitter's intensity along the axis. Its
         // light comes through the part of the opening that sees the emitter (SpotLightPatch, soft shadows by up to
-        // sphereLightSamples shadow rays), a point emitter's in a hard-edged cone. Its emitter object is its opening
+        // areaLightRays shadow rays), a point emitter's in a hard-edged cone. Its emitter object is its opening
         // or housing, which glows by the direction (SpotLightGeometry::openingView).
         std::optional<SpotLightGeometry> spot;
 
         // Empty for the other lights. Otherwise a disc or tube light (no radius, box, direction or spot): its position is
         // the shape's center, its emittance the shape's radiance. Its light is the shape's outline seen from the point
-        // (SpotLightPatch, soft shadows by up to sphereLightSamples shadow rays); its emitter object is the shape.
+        // (SpotLightPatch, soft shadows by up to areaLightRays shadow rays); its emitter object is the shape.
         std::optional<ShapeLightGeometry> shape;
 
         // Empty for the other lights. Otherwise a form light (no radius, box, direction, spot or shape): its position
-        // is the form's center, its emittance the form's radiance, soft shadows by up to sphereLightSamples shadow
+        // is the form's center, its emittance the form's radiance, soft shadows by up to areaLightRays shadow
         // rays; its emitter object is the form. A form that isn't convex needs it: its parts hide each other as any
         // object does.
         std::optional<FormLightGeometry> form;

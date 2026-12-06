@@ -426,10 +426,10 @@ namespace raytracerui
                     changed = true;
                 }
 
-                auto sphereLightSamples = static_cast<int>(parameters.sphereLightSamples);
-                if (ImGui::SliderInt("Area Light Rays", &sphereLightSamples, 0, 64))
+                auto areaLightRays = static_cast<int>(parameters.areaLightRays);
+                if (ImGui::SliderInt("Area Light Rays", &areaLightRays, 0, 64))
                 {
-                    parameters.sphereLightSamples = static_cast<ASizeT>(sphereLightSamples);
+                    parameters.areaLightRays = static_cast<ASizeT>(areaLightRays);
                     changed = true;
                 }
 

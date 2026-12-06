@@ -123,7 +123,7 @@ cd data
 | `--exit-after-render`                                                  | render without a window, save `ray-traced.png` and exit                                                                          |
 | `--exposure=<stops>`                                                   | brighten or darken the image                                                                                                     |
 | `--super-sampling=<n>`                                                 | (n+1) x (n+1) samples per pixel                                                                                                  |
-| `--glossy-samples=0 --sphere-light-samples=0 --diffuse-samples=0`      | classic Whitted ray tracing: mirror reflections, hard shadows, no interreflection (much faster)                                  |
+| `--glossy-samples=0 --area-light-rays=0 --diffuse-samples=0`           | classic Whitted ray tracing: mirror reflections, hard shadows, no interreflection (much faster)                                  |
 | `--denoise=<0\|1>`, `--irradiance-caching=<0\|1>`, `--seed=<n>`        | switch the previews' denoiser or the irradiance cache, or pick another sample pattern                                            |
 
 The gallery's images come from `raytracerui.exe --scene=<id> --full-render --exit-after-render`.

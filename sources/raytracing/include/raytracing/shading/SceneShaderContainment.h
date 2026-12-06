@@ -17,8 +17,8 @@ namespace raytracer
         brdf::SpecularFresnel fresnel;
         Float roughness;
         Float visibilityCutoff;
-        // the most shadow rays to an area light (RaytraceBaseParameters::sphereLightSamples)
-        ASizeT sphereLightSamples;
+        // the most shadow rays to an area light (RaytraceBaseParameters::areaLightRays)
+        ASizeT areaLightRays;
         // the glossy reflection rays of the intersection, against which area lights weigh their highlights (0: none)
         ASizeT glossyRays;
         // the most point lights whose shadow rays the intersection traces (0: all)

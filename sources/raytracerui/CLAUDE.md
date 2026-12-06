@@ -82,7 +82,7 @@ MessageLoopBasedUI (abstract, Windows message loop)
 | `SUPER_SAMPLING`             | 0             | 0     |
 | `FULL_RENDER_SUPER_SAMPLING` | 2 (3x3)       | 0     |
 | `GLOSSY_SAMPLES`             | 16            | 16    |
-| `SPHERE_LIGHT_SAMPLES`       | 16            | 16    |
+| `AREA_LIGHT_RAYS`            | 16            | 16    |
 | `DIFFUSE_SAMPLES`            | 16            | 16    |
 | `MANY_LIGHT_SAMPLES`         | 16            | 16    |
 | `GLOSSY_CLAMP`               | 4             | 4     |
@@ -199,7 +199,7 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
 - `--full-render` -- the first image is a full render (like Enter) instead of a fast preview
 - `--exposure=<stops>` -- scale the displayed image by 2^stops (also a slider in the Config panel)
 - `--max-trace-depth=<n>` -- replace `MAX_TRACE_DEPTH`, e.g. to trace reflections in a debug build
-- `--glossy-samples=<n>`, `--sphere-light-samples=<n>` -- replace `GLOSSY_SAMPLES` and `SPHERE_LIGHT_SAMPLES`, the most
+- `--glossy-samples=<n>`, `--area-light-rays=<n>` -- replace `GLOSSY_SAMPLES` and `AREA_LIGHT_RAYS`, the most
   reflection rays per glossy hit and shadow rays per area light, sphere or box (distribution ray tracing; also sliders
   in the Config panel). 0 for both and `--diffuse-samples=0` is Whitted ray tracing: mirror reflections and hard
   shadows

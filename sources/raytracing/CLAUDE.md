@@ -56,7 +56,7 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
    surface rougher than `brdf::MirrorRoughness` reflects up to `glossySamples` VNDF-sampled rays
    (`traceGlossyReflection`, fewer the less the reflection adds to the pixel); `Raytrace::seed` (pixel and subsample,
    `shading/sampling.h`) makes the sampling deterministic. `RaytraceBaseParameters::glossySamples` and
-   `sphereLightSamples` cap the rays of this distribution ray tracing (default 16; the latter for sphere and box
+   `areaLightRays` cap the rays of this distribution ray tracing (default 16; the latter for sphere and box
    lights); 0 is Whitted ray tracing (mirror reflections, hard shadows). The seeds and sequence shifts hash in SIMD
    lanes (`deriveSeeds`, 8 at a time; `sequenceOffset2D`, once per hit; the sequence sums in 0.32 fixed point, so
    its points are the same in lanes and on every compiler), and the samples of a hit are computed 8 at a
@@ -356,7 +356,7 @@ Traversers (template on intersection type):
   collection, shadow computation. Shadow rays pass transmissive objects (what their specular lobe and diffusion leave,
   and the absorption along the straight chord, no caustics). A surface seen from inside its object gets no light from
   outside (`sampleLighting`: a shadow ray starts where it leaves the object, so it wouldn't find it). Area lights get up
-  to `sphereLightSamples` shadow rays:
+  to `areaLightRays` shadow rays:
     - a sphere light (`LightInfo::radius`) to its visible cap (`SphereLightCap`: points of the disk the cap projects
       to, lifted onto it, and their density per solid angle), lighting by its exact form factor, also where the horizon
       cuts it (Snyder 1996), times the lit fraction of the rays, each weighed by its cosine per density (ratio
@@ -502,7 +502,7 @@ Traversers (template on intersection type):
   full turn takes texels where the projection is finest, 256 to 2048, and half as many rows, each weighed by its mean
   luminance over at least 4 x 2 directions, one per texel; built in parallel, 30 ms at the finest; a direction evenly
   in a cell picked by the weights) gives
-  `SceneShader::sampleEnvironmentLight` up to `sphereLightSamples` shadow rays (to infinity, the shadow cache's slot
+  `SceneShader::sampleEnvironmentLight` up to `areaLightRays` shadow rays (to infinity, the shadow cache's slot
   after the lights'), its diffuse light weighed against the hit's diffuse rays (`diffuseSamples` where it gathers,
   `diffuseRaysOf`) and its highlight against the glossy rays by the power heuristic (`environmentWeight`: the
   strategies' counts the most samples, alike for the rays that find the background, which `Raytracer` weighs back).

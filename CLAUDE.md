@@ -321,7 +321,7 @@ an output format) don't need it. A backlog item may ask for more (e.g. `.backlog
   to judge aliasing, glossy reflections and soft shadows.
   `--exposure=<stops>` brightens or darkens the image, `--max-trace-depth=<n>` traces secondary rays also in debug
   builds (`MAX_TRACE_DEPTH` is 0 there).
-  `--glossy-samples=0 --sphere-light-samples=0 --diffuse-samples=0` turns the distribution ray tracing off (Whitted:
+  `--glossy-samples=0 --area-light-rays=0 --diffuse-samples=0` turns the distribution ray tracing off (Whitted:
   mirror reflections, hard shadows, no interreflection: the scenes' ambient light, its stand-in, is 0), which also
   makes renders much faster.
 - Noise, also only when asked: render the same image with `--seed=0` and `--seed=1` (other sample patterns) and

@@ -192,7 +192,7 @@ namespace raytracer::test {
       parameters.perspectiveFOV = FieldOfView;
       parameters.samplingFactor = One<Float>();
       parameters.superSamplingFactor = superSampling;
-      parameters.sphereLightSamples = denoised ? 1 : 0;
+      parameters.areaLightRays = denoised ? 1 : 0;
       parameters.denoise = denoised;
       parameters.observer = &observer;
       parameters.camera = &camera;
@@ -268,7 +268,7 @@ namespace raytracer::test {
       parameters.perspectiveFOV = FieldOfView;
       parameters.samplingFactor = One<Float>();
       parameters.superSamplingFactor = 3;
-      parameters.sphereLightSamples = 64;
+      parameters.areaLightRays = 64;
       parameters.tileSize = 8;
       parameters.cancellable = cancellable;
       parameters.centerFirst = true;
@@ -341,7 +341,7 @@ namespace raytracer::test {
         }
         RaytraceParameters parameters{};
         // the glossy rays are many more: they shrink with the lobe's reflectance (0.04 of glass at normal incidence)
-        parameters.sphereLightSamples = light ? 256 : 0;
+        parameters.areaLightRays = light ? 256 : 0;
         parameters.glossySamples = light ? 0 : 2048;
         return rgbSum(renderWallCenter(scene, parameters, 15));
       };
@@ -564,7 +564,7 @@ namespace raytracer::test {
         scene.getSceneObjects().push_back(std::move(emitter));
         RaytraceParameters parameters{};
         parameters.glossySamples = 64;
-        parameters.sphereLightSamples = 16;
+        parameters.areaLightRays = 16;
         return rgbSum(renderWallCenter(scene, parameters, 3));
       };
       const auto plain = render(false);

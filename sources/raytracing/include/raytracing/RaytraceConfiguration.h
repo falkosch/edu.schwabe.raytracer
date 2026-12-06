@@ -21,7 +21,7 @@ namespace raytracer {
       this->sceneShader = parameters.sceneShader;
       this->cullingOrientation = parameters.cullingOrientation;
       this->glossySamples = parameters.glossySamples;
-      this->sphereLightSamples = parameters.sphereLightSamples;
+      this->areaLightRays = parameters.areaLightRays;
       this->diffuseSamples = parameters.diffuseSamples;
       this->manyLightSamples = parameters.manyLightSamples;
       this->seedOffset = parameters.seedOffset;

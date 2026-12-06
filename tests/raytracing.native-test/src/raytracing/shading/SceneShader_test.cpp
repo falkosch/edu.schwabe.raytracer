@@ -47,7 +47,7 @@ namespace raytracer::test {
     // wavelengths.
     static Float diffuseBelowSphere(
         const Float4 &transmittance, const Float refractionIndex, const Float sphereRadius = Half<Float>(),
-        const Float lightRadius = Zero<Float>(), const ASizeT sphereLightSamples = 16
+        const Float lightRadius = Zero<Float>(), const ASizeT areaLightRays = 16
     ) {
       Scene scene{};
       auto sphere = std::make_unique<SceneObject>("sphere");
@@ -90,7 +90,7 @@ namespace raytracer::test {
       StatisticsCookie statistics{};
 
       const auto lighting = scene.sampleLighting(
-          incident, Float4(static_cast<Float>(1e-6)), Half<Float>(), brdf::SpecularFresnel(), floor, sphereLightSamples,
+          incident, Float4(static_cast<Float>(1e-6)), Half<Float>(), brdf::SpecularFresnel(), floor, areaLightRays,
           0, 0, shadowCache, statistics
       );
       return horizontalSum(lighting.diffuse.data) / static_cast<Float>(8);

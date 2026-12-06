@@ -41,7 +41,7 @@ constexpr ASizeT SUPER_SAMPLING_FACTOR = 0;
 // distribution ray tracing: the most reflection rays per glossy hit and shadow rays per area light (sphere or box
 // light), 0 for Whitted
 constexpr ASizeT GLOSSY_SAMPLES = 16;
-constexpr ASizeT SPHERE_LIGHT_SAMPLES = 16;
+constexpr ASizeT AREA_LIGHT_RAYS = 16;
 
 // diffuse interreflection (one bounce): the most rays a diffuse hit gathers the light of other surfaces with, in place
 // of the ambient light; 0 for none
@@ -90,9 +90,9 @@ constexpr ASizeT TILE_SIZE = 8;
 
 // Command-line options: --scene=<id> picks the start scene (ids in tests/SceneCatalog.cpp; or a scene file, a path
 // ending in .json), --exposure=<stops> scales
-// the displayed image by 2^stops, --max-trace-depth=<n>, --glossy-samples=<n>, --sphere-light-samples=<n>,
+// the displayed image by 2^stops, --max-trace-depth=<n>, --glossy-samples=<n>, --area-light-rays=<n>,
 // --diffuse-samples=<n>, --many-light-samples=<n> and --super-sampling=<n> replace MAX_TRACE_DEPTH, GLOSSY_SAMPLES,
-// SPHERE_LIGHT_SAMPLES, DIFFUSE_SAMPLES, MANY_LIGHT_SAMPLES and SUPER_SAMPLING_FACTOR,
+// AREA_LIGHT_RAYS, DIFFUSE_SAMPLES, MANY_LIGHT_SAMPLES and SUPER_SAMPLING_FACTOR,
 // --full-render renders the first image like Enter does (at least FULL_RENDER_SUPER_SAMPLING_FACTOR), --seed=<n> picks
 // another sample pattern of the distribution ray tracing (0 is the default), --adaptive-rounds=<n> and
 // --adaptive-threshold=<x> replace ADAPTIVE_ROUNDS and ADAPTIVE_THRESHOLD, --denoise=<0|1>,
@@ -105,7 +105,7 @@ constexpr std::string_view SCENE_OPTION = "--scene=";
 constexpr std::string_view EXPOSURE_OPTION = "--exposure=";
 constexpr std::string_view MAX_TRACE_DEPTH_OPTION = "--max-trace-depth=";
 constexpr std::string_view GLOSSY_SAMPLES_OPTION = "--glossy-samples=";
-constexpr std::string_view SPHERE_LIGHT_SAMPLES_OPTION = "--sphere-light-samples=";
+constexpr std::string_view AREA_LIGHT_RAYS_OPTION = "--area-light-rays=";
 constexpr std::string_view DIFFUSE_SAMPLES_OPTION = "--diffuse-samples=";
 constexpr std::string_view MANY_LIGHT_SAMPLES_OPTION = "--many-light-samples=";
 constexpr std::string_view SEED_OPTION = "--seed=";
@@ -211,7 +211,7 @@ namespace raytracerui
             parameters.maxDistance = MAX_DISTANCE;
             parameters.maxTraceDepth = tracing.maxTraceDepth;
             parameters.glossySamples = tracing.glossySamples;
-            parameters.sphereLightSamples = tracing.sphereLightSamples;
+            parameters.areaLightRays = tracing.areaLightRays;
             parameters.diffuseSamples = tracing.diffuseSamples;
             parameters.manyLightSamples = tracing.manyLightSamples;
             parameters.seedOffset = tracing.seedOffset;
@@ -285,7 +285,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     tracing.visibilityCutoff = VISIBILITY_CUTOFF;
     tracing.maxTraceDepth = MAX_TRACE_DEPTH;
     tracing.glossySamples = GLOSSY_SAMPLES;
-    tracing.sphereLightSamples = SPHERE_LIGHT_SAMPLES;
+    tracing.areaLightRays = AREA_LIGHT_RAYS;
     tracing.diffuseSamples = DIFFUSE_SAMPLES;
     tracing.manyLightSamples = MANY_LIGHT_SAMPLES;
     tracing.glossyClamp = GLOSSY_CLAMP;
@@ -331,9 +331,9 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
         {
             tracing.glossySamples = parseCount(argument, GLOSSY_SAMPLES_OPTION);
         }
-        else if (argument.starts_with(SPHERE_LIGHT_SAMPLES_OPTION))
+        else if (argument.starts_with(AREA_LIGHT_RAYS_OPTION))
         {
-            tracing.sphereLightSamples = parseCount(argument, SPHERE_LIGHT_SAMPLES_OPTION);
+            tracing.areaLightRays = parseCount(argument, AREA_LIGHT_RAYS_OPTION);
         }
         else if (argument.starts_with(DIFFUSE_SAMPLES_OPTION))
         {

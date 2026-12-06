@@ -24,7 +24,7 @@ namespace raytracer {
     // Whitted ray tracing: one mirror ray (rough surfaces keep their highlights), one shadow ray to the area light's
     // nearest point (hard shadows).
     ASizeT glossySamples;
-    ASizeT sphereLightSamples;
+    ASizeT areaLightRays;
 
     // Diffuse interreflection (one bounce): the most rays a diffuse hit gathers the light of other surfaces with,
     // fewer the less it adds to the pixel. They replace the ambient light at that hit; their own hits keep it. 0 is

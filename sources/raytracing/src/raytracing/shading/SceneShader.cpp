@@ -258,7 +258,7 @@ namespace raytracer
             containment.incidentRay,
             adaptedVisibilityCutoff(containment.visibilityCutoff, containment.incidentRay.importance),
             containment.roughness, containment.fresnel,
-            intersection, containment.sphereLightSamples, containment.glossyRays, containment.pointLightSamples,
+            intersection, containment.areaLightRays, containment.glossyRays, containment.pointLightSamples,
             *containment.shadowCache, *containment.statistics, containment.diffuseRays
         );
     }
@@ -602,7 +602,7 @@ namespace raytracer
     LightShading SceneShader::sampleLighting(
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff,
         const Float roughness, const brdf::SpecularFresnel& fresnel,
-        const SceneIntersection& intersection, const ASizeT sphereLightSamples, const ASizeT glossyRays,
+        const SceneIntersection& intersection, const ASizeT areaLightRays, const ASizeT glossyRays,
         const ASizeT pointLightSamples, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics,
         const ASizeT diffuseRays
     ) const noexcept
@@ -619,10 +619,10 @@ namespace raytracer
 
         const auto& spectralContext = *incidentRay.spectralContext;
         // area lights with shadow rays of their own sample their light themselves
-        const auto sampledArea = [sphereLightSamples](const LightInfo& light)
+        const auto sampledArea = [areaLightRays](const LightInfo& light)
         {
             return light.isBox() || isAreaSpot(light)
-                || (light.radius > Zero<Float>() && sphereLightSamples > Zero<ASizeT>());
+                || (light.radius > Zero<Float>() && areaLightRays > Zero<ASizeT>());
         };
         // a point light's share of the picks: its unshadowed diffuse light
         const auto pickWeight = [&spectralContext](const PointLightIncidence& incidence, const ASizeT lightIndex)
@@ -776,7 +776,7 @@ namespace raytracer
             {
                 sampleBoxLight(
                     incidentRay, adaptedVisibilityCutoff, roughness, fresnel, intersection, lightIndex, light,
-                    sphereLightSamples, glossyRays, shadowCache, statistics, lighting
+                    areaLightRays, glossyRays, shadowCache, statistics, lighting
                 );
                 continue;
             }
@@ -793,7 +793,7 @@ namespace raytracer
                         isSurfaceLight(light) ? &SceneShader::sampleSurfaceLight : &SceneShader::samplePatchLight;
                     (this->*sampleShape)(
                         incidentRay, adaptedVisibilityCutoff, roughness, fresnel, intersection, lightIndex, light,
-                        sphereLightSamples, glossyRays, shadowCache, statistics, shapeLighting
+                        areaLightRays, glossyRays, shadowCache, statistics, shapeLighting
                     );
                     lighting.diffuse += shapeLighting.diffuse * spectral::SpectralVector(weight);
                     lighting.specular += shapeLighting.specular * spectral::SpectralVector(weight);
@@ -809,7 +809,7 @@ namespace raytracer
                 }
                 samplePatchLight(
                     incidentRay, adaptedVisibilityCutoff, roughness, fresnel, intersection, lightIndex, light,
-                    sphereLightSamples, glossyRays, shadowCache, statistics, lighting
+                    areaLightRays, glossyRays, shadowCache, statistics, lighting
                 );
                 continue;
             }
@@ -818,7 +818,7 @@ namespace raytracer
             {
                 sampleSphereLight(
                     incidentRay, adaptedVisibilityCutoff, roughness, fresnel, intersection, lightIndex, light,
-                    sphereLightSamples, glossyRays, shadowCache, statistics, lighting
+                    areaLightRays, glossyRays, shadowCache, statistics, lighting
                 );
                 continue;
             }
@@ -870,7 +870,7 @@ namespace raytracer
             }
             addPointLight(
                 incidentRay, adaptedVisibilityCutoff, roughness, fresnel, intersection, lightIndex, light, incidence,
-                inLanes ? &highlight : nullptr, compensation, weight, sphereLightSamples, shadowRay, shadowCache,
+                inLanes ? &highlight : nullptr, compensation, weight, areaLightRays, shadowRay, shadowCache,
                 statistics, lighting
             );
         }
@@ -879,7 +879,7 @@ namespace raytracer
         if (const auto* const environmentShader = environment())
         {
             sampleEnvironmentLight(
-                *environmentShader, incidentRay, roughness, fresnel, intersection, sphereLightSamples, glossyRays,
+                *environmentShader, incidentRay, roughness, fresnel, intersection, areaLightRays, glossyRays,
                 diffuseRays, shadowCache, statistics, lighting
             );
         }

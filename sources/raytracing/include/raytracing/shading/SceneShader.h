@@ -62,7 +62,7 @@ namespace raytracer
             const SceneShaderContainment& containment, const SceneIntersection& intersection
         ) const noexcept override;
 
-        // Computes the lighting of a facet in the scene, with up to sphereLightSamples shadow rays to an area light (a
+        // Computes the lighting of a facet in the scene, with up to areaLightRays shadow rays to an area light (a
         // sphere or box light). glossyRays is the number of glossy reflection rays the intersection traces (0 for
         // none): with shadow rays, the highlights of area lights weigh them against those rays by multiple importance
         // sampling, which add the light where they find the emitter (Raytracer::traceGlossyReflection).
@@ -74,7 +74,7 @@ namespace raytracer
         [[nodiscard]] LightShading sampleLighting(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff,
             Float roughness, const brdf::SpecularFresnel& fresnel,
-            const SceneIntersection& intersection, ASizeT sphereLightSamples, ASizeT glossyRays,
+            const SceneIntersection& intersection, ASizeT areaLightRays, ASizeT glossyRays,
             ASizeT pointLightSamples, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics,
             ASizeT diffuseRays = 0
         ) const noexcept;

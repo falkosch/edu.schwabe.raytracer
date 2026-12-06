@@ -448,7 +448,7 @@ namespace raytracer
         // doesn't: nothing to sample adaptively, nothing to denoise
         [[nodiscard]] bool isDistributed(const RaytraceConfiguration& configuration) noexcept
         {
-            return configuration.glossySamples > Zero<ASizeT>() || configuration.sphereLightSamples > Zero<ASizeT>()
+            return configuration.glossySamples > Zero<ASizeT>() || configuration.areaLightRays > Zero<ASizeT>()
                 || configuration.diffuseSamples > Zero<ASizeT>();
         }
 
@@ -1121,7 +1121,7 @@ namespace raytracer
         }
 
         // the area lights weigh the shadow rays of their highlights against the glossy rays
-        const auto glossyRays = cache.configuration.sphereLightSamples > Zero<ASizeT>()
+        const auto glossyRays = cache.configuration.areaLightRays > Zero<ASizeT>()
                                     ? glossyRaysOf(raytrace, maxDistance, cache.configuration, brdf)
                                     : Zero<ASizeT>();
         const auto adapted_visibility_cutoff = SceneShader::adaptedVisibilityCutoff(
@@ -1131,7 +1131,7 @@ namespace raytracer
             raytrace.diffuseBounce ? cache.configuration.manyLightSamples : Zero<ASizeT>();
         brdf.lighting = cache.configuration.sceneShader->sampleLighting(
             raytrace, adapted_visibility_cutoff, x(brdf.surface.roughness), brdf.fresnel,
-            brdf.intersection, cache.configuration.sphereLightSamples, glossyRays, pointLightSamples,
+            brdf.intersection, cache.configuration.areaLightRays, glossyRays, pointLightSamples,
             cache.shadowCache, cache.statistics, diffuseRaysOf(raytrace, maxDistance, cache.configuration, brdf)
         );
 
@@ -1266,9 +1266,9 @@ namespace raytracer
             glossyReflectionSamples(cache.configuration.glossySamples, reflectionVisibilityIndex, roughness);
         const auto sampleVisibilityIndex = reflectionVisibilityIndex / static_cast<Float>(samples);
         // the shadow rays of the area lights at this hit, against which the rays weigh the emitters they find
-        const auto weighsEmitters = cache.configuration.sphereLightSamples > Zero<ASizeT>();
+        const auto weighsEmitters = cache.configuration.areaLightRays > Zero<ASizeT>();
         const auto lightSamples =
-            SceneShader::areaLightSamples(cache.configuration.sphereLightSamples, incidentRaytrace.visibilityIndex);
+            SceneShader::areaLightSamples(cache.configuration.areaLightRays, incidentRaytrace.visibilityIndex);
         const auto lightCutoff =
             SceneShader::adaptedVisibilityCutoff(cache.configuration.visibilityCutoff, incidentRaytrace.importance);
         const auto perMicrofacet = !brdf.fresnel.isDielectric() || microfacetEta;
@@ -1389,7 +1389,7 @@ namespace raytracer
                 && outOfReach(reflectedRaytrace.rayCast, x(reflectedHit.depth)))
             {
                 weight *= One<Float>() - SceneShader::environmentWeight(
-                    cache.configuration.sphereLightSamples, environment->sampler().density(direction), samples,
+                    cache.configuration.areaLightRays, environment->sampler().density(direction), samples,
                     densities[lane]
                 );
             }
@@ -1534,7 +1534,7 @@ namespace raytracer
             if (missed && environment)
             {
                 ray = ray * (One<Float>() - SceneShader::environmentWeight(
-                    configuration.sphereLightSamples, environment->sampler().density(direction),
+                    configuration.areaLightRays, environment->sampler().density(direction),
                     configuration.diffuseSamples, max(dot3(direction, N), Zero<Float>()) * ReciprocalPi<Float>()
                 ));
             }
