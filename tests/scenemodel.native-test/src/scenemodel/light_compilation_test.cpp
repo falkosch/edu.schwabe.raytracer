@@ -554,8 +554,10 @@ namespace scenemodel::test
                     || (form.kind != FormKind::Mesh && namesMesh(form));
                 Assert::AreEqual(!plane, info.isForm(), L"its form", LINE_INFO());
                 Assert::AreEqual(!plane, rgbLuminance(info.emittance.rgb()) > Zero<Float>(), L"its light", LINE_INFO());
+                // a layer of many holes still glows
+                const auto glows = !plane || (form.kind == FormKind::CSGLayer && !namesMesh(form));
                 Assert::AreEqual(
-                    !plane, rgbLuminance(emitterRadiance(model)) > Zero<Float>(), L"its glow", LINE_INFO()
+                    glows, rgbLuminance(emitterRadiance(model)) > Zero<Float>(), L"its glow", LINE_INFO()
                 );
                 model.scale = Zero<Float3>();
                 Assert::IsTrue(std::isfinite(emittedLuminance(model)), L"of hardly any size", LINE_INFO());
@@ -598,8 +600,11 @@ namespace scenemodel::test
             // the perforated plate: its 16 holes take more facets than a light has, 4 don't
             auto model = light(LightType::Form);
             model.form = FormModel::of(FormKind::CSGLayer);
-            Assert::IsFalse(compileLight(model).isForm(), L"4 x 4 holes", LINE_INFO());
-            Assert::AreEqual(Zero<Float>(), rgbLuminance(emitterRadiance(model)), L"no glow", LINE_INFO());
+            const auto tooFine = compileLight(model);
+            Assert::IsFalse(tooFine.isForm(), L"4 x 4 holes", LINE_INFO());
+            Assert::AreEqual(
+                Zero<Float>(), rgbLuminance(tooFine.emittance.rgb()), L"no light for shadow rays", LINE_INFO()
+            );
             auto& holes = model.form.cutouts.front();
             holes.count = {2, 1, 2};
             holes.spacing = Float3(One<Float>(), Zero<Float>(), One<Float>());
@@ -607,6 +612,47 @@ namespace scenemodel::test
             const auto info = compileLight(model);
             Assert::IsTrue(info.isForm(), L"2 x 2 holes", LINE_INFO());
             Assert::IsTrue(rgbLuminance(info.emittance.rgb()) > Zero<Float>(), L"its light", LINE_INFO());
+        }
+
+        TEST_METHOD(aCSGFormTooFineForALightGlowsByItsSurfacesArea)
+        {
+            // the perforated plate of 2 x 0.3 x 2 with 16 holes: a point light's light spread over its surface
+            auto model = light(LightType::Form);
+            model.form = FormModel::of(FormKind::CSGLayer);
+            const auto glowing = glowingForm(model);
+            Assert::IsTrue(glowing.has_value() && glowing->form, L"its form", LINE_INFO());
+            // less than the plate's faces and the holes' walls at their widest, more than its sides alone
+            Assert::IsTrue(glowing->area > static_cast<Float>(2.4), L"more than the sides", LINE_INFO());
+            Assert::IsTrue(glowing->area < static_cast<Float>(20), L"less than plate and walls", LINE_INFO());
+            Assert::AreEqual(
+                Pi<Float>() * model.brightness * static_cast<Float>(4) / glowing->area,
+                rgbLuminance(emitterRadiance(model)), static_cast<Float>(1e-4), L"its radiance", LINE_INFO()
+            );
+            Assert::AreEqual(
+                rgbLuminance(emitterRadiance(model)), rgbLuminance(areaEmitterRadiance(model, glowing->area)),
+                static_cast<Float>(1e-5), L"by the area", LINE_INFO()
+            );
+
+            // twice the size: four times the area, the same light
+            auto larger = model;
+            larger.scale = model.scale * Two<Float>();
+            const auto largerGlowing = glowingForm(larger);
+            Assert::IsTrue(largerGlowing.has_value(), L"larger", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(4) * glowing->area, largerGlowing->area, static_cast<Float>(1e-3) * glowing->area,
+                L"its area", LINE_INFO()
+            );
+
+            // none for other forms, nor for a CSG form without an end
+            auto sphere = model;
+            sphere.form = FormModel::of(FormKind::Sphere);
+            Assert::IsFalse(glowingForm(sphere).has_value(), L"a sphere", LINE_INFO());
+            auto endless = model;
+            endless.form = FormModel::of(FormKind::CSG);
+            endless.form.operation = raytracer::CSGOperation::Union;
+            endless.form.operands[1].form = FormModel::of(FormKind::Plane);
+            Assert::IsFalse(glowingForm(endless).has_value(), L"without an end", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), rgbLuminance(emitterRadiance(endless)), L"no glow", LINE_INFO());
         }
 
         TEST_METHOD(meshLightsFitTheirSizeAndOnlyGlowWhereTheyAreTooFine)

@@ -272,7 +272,7 @@
             "position": {"$ref": "#/$defs/vector3", "description": "Its center", "default": [0, 0, 0]},
             "form": {
               "$ref": "#/$defs/form",
-              "description": "Any form but the plane. A CSG form lights by the parts of its operands' surfaces on its own, as facets (up to 576: a form of many curved operands emits nothing), its operands' materials left out; one that isn't finite emits nothing",
+              "description": "Any form but the plane. A CSG form lights by the parts of its operands' surfaces on its own, as facets (up to 576: a form of many curved operands only glows, without shadow rays to it; one without an end emits nothing), its operands' materials left out; one that isn't finite emits nothing",
               "not": {
                 "anyOf": [
                   {"const": "plane"},

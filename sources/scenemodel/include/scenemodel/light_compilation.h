@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AmbientLightModel.h"
+#include "GlowingForm.h"
 #include "LightModel.h"
 #include "form_compilation.h"
 
@@ -9,6 +10,7 @@
 #include <raytracing/shading/SpotGobo.h>
 
 #include <memory>
+#include <optional>
 
 namespace scenemodel
 {
@@ -60,7 +62,8 @@ namespace scenemodel
 
     // The raytracer's light: placement and emittance; spectral colours keep their spectrum (EmitterKind), the others
     // emit linear sRGB. A form light whose form can't be a light's (a mesh of too many faces, a plane, a CSG form
-    // that isn't finite or whose surface takes too many facets, none) emits nothing.
+    // that isn't finite or whose surface takes too many facets, none) emits nothing: there are no shadow rays to it
+    // (a mesh and a CSG form with a glowingForm still glow).
     [[nodiscard]] raytracer::LightInfo compileLight(
         const LightModel& light, const raytracer::Mesh* mesh = nullptr, const MeshLookup& meshes = nullptr
     );
@@ -70,6 +73,19 @@ namespace scenemodel
     Float4 emitterRadiance(
         const LightModel& light, const raytracer::Mesh* mesh = nullptr, const MeshLookup& meshes = nullptr
     );
+
+    // That of a box, disc, tube or form light whose emitting area is known (a form light's FormLightGeometry's, its
+    // GlowingForm's): what a point light of its brightness sends, spread over the area
+    Float4 areaEmitterRadiance(const LightModel& light, Float emittingArea) noexcept;
+
+    // A form light's CSG form as one that only glows, for where its surface takes too many facets for a light's
+    // shape (compileLight gives it no FormLightGeometry): the form and the area of the facets of GlowDetail steps
+    // that stand for it, placed as the light places it. None for other forms, and for a CSG form without such facets
+    // (one that isn't finite, a layer of more operands than csgFacets takes, an operand that doesn't compile).
+    [[nodiscard]] std::optional<GlowingForm> glowingForm(const LightModel& light, const MeshLookup& meshes = nullptr);
+
+    // The steps around a full turn of the facets a glowing form's area comes from
+    inline constexpr ASizeT GlowDetail = 96;
 
     // The radiance (linear sRGB, w 0) of the ambient light
     Float4 ambientRadiance(const AmbientLightModel& ambient) noexcept;

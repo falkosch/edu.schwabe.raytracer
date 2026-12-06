@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CompiledObjectInfo.h"
+#include "GlowingForm.h"
 #include "NoiseKind.h"
 #include "SceneModel.h"
 #include "form_compilation.h"
@@ -65,6 +66,9 @@ namespace scenemodel
         std::vector<raytracer::SceneObject*> objects;
         std::vector<raytracer::LightInfo*> lights;
         std::vector<raytracer::SceneObject*> emitters;
+        // per light: the form of its glowing object where the light has none (a GlowingForm's), which the object
+        // borrows
+        std::vector<std::shared_ptr<const raytracer::Form>> glowForms;
 
         // By the model's objects: the shaders that their shaders sample without owning them (products); and the noise
         // generators of noise shaders. They live as long as the shaders that use them.
@@ -80,7 +84,7 @@ namespace scenemodel
         void rebuild(const SceneModel& model);
 
         // Updates the light in place; true where its emitter moved or changed its size
-        [[nodiscard]] bool updateLight(ASizeT index, const LightModel& previous, const LightModel& light) const;
+        [[nodiscard]] bool updateLight(ASizeT index, const LightModel& previous, const LightModel& light);
 
         // The object of its form, placed: setMaterial and setTextureTransform shade it
         [[nodiscard]] std::unique_ptr<raytracer::SceneObject> createObject(const ObjectModel& model) const;
@@ -96,8 +100,9 @@ namespace scenemodel
         static void
         setTextureTransform(raytracer::SceneObject& object, const TextureTransformModel& transform) noexcept;
 
-        [[nodiscard]] std::unique_ptr<raytracer::SceneObject>
-        createEmitter(const LightModel& light, const raytracer::LightInfo& info) const;
+        [[nodiscard]] std::unique_ptr<raytracer::SceneObject> createEmitter(
+            const LightModel& light, const raytracer::LightInfo& info, const std::optional<GlowingForm>& glowing
+        ) const;
 
         // compileLight with what comes from the resources: a spot's gobo, a photometric light's profile, a form light's
         // mesh
@@ -109,13 +114,24 @@ namespace scenemodel
         // The resources' meshes by their names, for the CSG forms' operands
         [[nodiscard]] MeshLookup meshLookup() const;
 
+        // The form that glows for a form light whose CSG form is no light's shape (the compiled light has none), with
+        // a warning in the log, also where there is none
+        [[nodiscard]] std::optional<GlowingForm>
+        glowingFormOf(const LightModel& light, const raytracer::LightInfo& info) const;
+
         // Gives a form light's emitter object its form, the light's, and makes it the light's emitter; a mesh of too
-        // many faces for a light's shape keeps glowing only
+        // many faces for a light's shape and a glowing form keep glowing only
         void setEmitterForm(
-            raytracer::SceneObject& emitter, const LightModel& light, const raytracer::LightInfo& info
+            raytracer::SceneObject& emitter, const LightModel& light, const raytracer::LightInfo& info,
+            const std::optional<GlowingForm>& glowing
         ) const;
 
-        void setEmitterMaterial(raytracer::SceneObject& emitter, const LightModel& light) const;
+        // The emitter object's shaders: the light's radiance, a form light's by the area its compiled light or its
+        // glowing form already has
+        void setEmitterMaterial(
+            raytracer::SceneObject& emitter, const LightModel& light, const raytracer::LightInfo& info,
+            const std::optional<GlowingForm>& glowing
+        ) const;
 
         void setBackground(const BackgroundModel& background) const;
 

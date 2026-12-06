@@ -843,6 +843,60 @@ namespace scenemodel::test
             std::filesystem::current_path(previous);
         }
 
+        TEST_METHOD(aCSGFormLightTooFineForALightGlowsWithoutShadowRays)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            // the perforated plate with its 16 holes
+            LightModel plate;
+            plate.name = "plate";
+            plate.type = LightType::Form;
+            plate.position = Float3(Zero<Float>(), Two<Float>(), Zero<Float>());
+            plate.form = FormModel::of(FormKind::CSGLayer);
+            model.lights.push_back(plate);
+            compiler.apply(model);
+
+            const auto& objects = scene.getSceneObjects();
+            const auto& lights = scene.getLights();
+            Assert::AreEqual(ASizeT{1}, objects.size(), L"its glowing object", LINE_INFO());
+            Assert::IsFalse(lights.at(0)->isForm(), L"no light's shape", LINE_INFO());
+            const auto* const object = objects.at(0).get();
+            Assert::IsTrue(object->getForm() != nullptr, L"its form", LINE_INFO());
+            Assert::IsTrue(object->getEmittedLight() == nullptr, L"no shadow rays to it", LINE_INFO());
+            const auto above = Float4(Zero<Float>(), static_cast<Float>(5), Zero<Float>(), One<Float>());
+            raytracer::FacetIntersection hit{};
+            Assert::AreEqual(
+                static_cast<Float>(2.85), hitDistance(*object, above, -OneY<Float4>(), hit),
+                static_cast<Float>(1e-4), L"from above", LINE_INFO()
+            );
+            Assert::IsTrue(object->emitsAt(hit), L"it glows", LINE_INFO());
+
+            // brighter and larger: in place, with a form of its own again
+            model.lights[0].brightness = Two<Float>();
+            model.lights[0].scale = Float3(Two<Float>());
+            compiler.apply(model);
+            Assert::IsTrue(objects.at(0).get() == object, L"the same object", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(2.7), hitDistance(*object, above, -OneY<Float4>(), hit), static_cast<Float>(1e-4),
+                L"twice as thick", LINE_INFO()
+            );
+            Assert::IsTrue(object->emitsAt(hit), L"it still glows", LINE_INFO());
+
+            // fewer holes: a light's shape, the scene anew
+            auto& holes = model.lights[0].form.cutouts.front();
+            holes.count = {2, 1, 2};
+            holes.spacing = Float3(One<Float>(), Zero<Float>(), One<Float>());
+            holes.placement.scale = Float3(static_cast<Float>(0.3));
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{1}, objects.size(), L"one object", LINE_INFO());
+            Assert::IsTrue(lights.at(0)->isForm(), L"a light", LINE_INFO());
+            Assert::IsTrue(
+                objects.at(0)->getEmittedLight() == lights.at(0).get(), L"with shadow rays", LINE_INFO()
+            );
+        }
+
         TEST_METHOD(formLightsGlowFromTheirForms)
         {
             const auto previous = std::filesystem::current_path();

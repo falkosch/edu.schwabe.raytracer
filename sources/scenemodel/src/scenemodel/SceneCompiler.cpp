@@ -10,6 +10,7 @@
 #include <raytracing/geometry/forms/CappedCone.h>
 #include <raytracing/geometry/forms/Disc.h>
 #include <raytracing/geometry/forms/TruncatedPyramid.h>
+#include <raytracing/geometry/forms/csg/csg_facets.h>
 #include <raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h>
 #include <raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h>
 #include <raytracing/common/noise/SimplexNoiseGenerator.h>
@@ -424,7 +425,7 @@ namespace scenemodel
         }
 
         // Places the object as the model says: the mesh fitted to its size, scaled, rotated, translated to its anchor
-        void placeObject(SceneObject& object, const ObjectModel& model) noexcept
+        void placeObject(SceneObject& object, const ObjectModel& model)
         {
             const auto& placement = model.placement;
             const auto* form = object.getForm();
@@ -540,6 +541,7 @@ namespace scenemodel
         objects.clear();
         lights.clear();
         emitters.clear();
+        glowForms.clear();
 
         setBackground(model.background);
         scene->setAmbientLight(RGBS(ambientRadiance(model.ambient)));
@@ -548,16 +550,18 @@ namespace scenemodel
         {
             const auto& light = model.lights[index];
             auto info = std::make_unique<LightInfo>(compiledLight(light));
+            const auto glowing = glowingFormOf(light, *info);
             SceneObject* emitter = nullptr;
-            if (hasEmitter(light) && (light.type != LightType::Form || info->form || lightMesh(light)))
+            if (hasEmitter(light) && (light.type != LightType::Form || info->form || glowing || lightMesh(light)))
             {
-                auto created = createEmitter(light, *info);
+                auto created = createEmitter(light, *info, glowing);
                 created->setPassIndex(lightPassIndex(index));
                 emitter = created.get();
                 sceneObjects.push_back(std::move(created));
             }
             lights.push_back(info.get());
             emitters.push_back(emitter);
+            glowForms.push_back(glowing ? glowing->form : nullptr);
             sceneLights.push_back(std::move(info));
         }
 
@@ -581,7 +585,7 @@ namespace scenemodel
         scene->buildSceneGraph();
     }
 
-    bool SceneCompiler::updateLight(const ASizeT index, const LightModel& previous, const LightModel& light) const
+    bool SceneCompiler::updateLight(const ASizeT index, const LightModel& previous, const LightModel& light)
     {
         // assigned in place: the emitter keeps pointing at the light
         *lights[index] = compiledLight(light);
@@ -590,11 +594,13 @@ namespace scenemodel
         {
             return false;
         }
-        setEmitterMaterial(*emitter, light);
+        const auto glowing = glowingFormOf(light, *lights[index]);
+        setEmitterMaterial(*emitter, light, *lights[index], glowing);
         if (light.type == LightType::Form)
         {
-            // the light's form is a new one
-            setEmitterForm(*emitter, light, *lights[index]);
+            // the light's form is a new one; the former glowing form goes after the emitter has let go of it
+            setEmitterForm(*emitter, light, *lights[index], glowing);
+            glowForms[index] = glowing ? glowing->form : nullptr;
         }
         if (light.type == LightType::Spot)
         {
@@ -690,7 +696,9 @@ namespace scenemodel
         }
     }
 
-    std::unique_ptr<SceneObject> SceneCompiler::createEmitter(const LightModel& light, const LightInfo& info) const
+    std::unique_ptr<SceneObject> SceneCompiler::createEmitter(
+        const LightModel& light, const LightInfo& info, const std::optional<GlowingForm>& glowing
+    ) const
     {
         auto emitter = std::make_unique<SceneObject>(lightId(light, lights.size()));
         if (light.type == LightType::Sphere)
@@ -720,25 +728,32 @@ namespace scenemodel
         emitter->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
             RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Vacuum)
         ));
-        setEmitterMaterial(*emitter, light);
+        setEmitterMaterial(*emitter, light, info, glowing);
         emitter->setLightEmitter(&info);
         if (light.type == LightType::Form)
         {
-            setEmitterForm(*emitter, light, info);
+            setEmitterForm(*emitter, light, info, glowing);
         }
         placeEmitter(*emitter, light);
         return emitter;
     }
 
-    void SceneCompiler::setEmitterForm(SceneObject& emitter, const LightModel& light, const LightInfo& info) const
+    void SceneCompiler::setEmitterForm(
+        SceneObject& emitter, const LightModel& light, const LightInfo& info, const std::optional<GlowingForm>& glowing
+    ) const
     {
-        emitter.setForm(info.form ? info.form->form.get() : lightMesh(light));
+        emitter.setForm(info.form ? info.form->form.get() : glowing ? glowing->form.get() : lightMesh(light));
         emitter.setLightEmitter(info.form ? &info : nullptr);
     }
 
-    void SceneCompiler::setEmitterMaterial(SceneObject& emitter, const LightModel& light) const
+    void SceneCompiler::setEmitterMaterial(
+        SceneObject& emitter, const LightModel& light, const LightInfo& info, const std::optional<GlowingForm>& glowing
+    ) const
     {
-        const auto radiance = emitterRadiance(light, lightMesh(light), meshLookup());
+        // a form light's geometry is built already: its area, not another one's (5 to 100 ms for a CSG form)
+        const auto radiance = info.form  ? areaEmitterRadiance(light, info.form->emittingArea)
+                              : glowing ? areaEmitterRadiance(light, glowing->area)
+                                        : emitterRadiance(light, lightMesh(light), meshLookup());
         if (light.type == LightType::Box)
         {
             // the box glows from the light's emitting faces only; the others are the housing
@@ -790,16 +805,6 @@ namespace scenemodel
     {
         const auto* const mesh = lightMesh(light);
         auto info = compileLight(light, mesh, meshLookup());
-        if (light.type == LightType::Form && !info.form
-            && (light.form.kind == FormKind::CSG || light.form.kind == FormKind::CSGLayer))
-        {
-            Log.warn([]
-            {
-                return "Form light: its CSG form can't be a light (it isn't finite, a mesh of it isn't closed, or its "
-                       "surface takes more than "
-                    + std::to_string(FacetEmitter::MaxFacets) + " facets): it emits nothing";
-            });
-        }
         if (light.type == LightType::Form && light.form.kind == FormKind::Mesh)
         {
             if (!mesh)
@@ -841,6 +846,34 @@ namespace scenemodel
             }
         }
         return info;
+    }
+
+    std::optional<GlowingForm> SceneCompiler::glowingFormOf(const LightModel& light, const LightInfo& info) const
+    {
+        if (light.type != LightType::Form || info.form
+            || (light.form.kind != FormKind::CSG && light.form.kind != FormKind::CSGLayer))
+        {
+            return std::nullopt;
+        }
+        auto glowing = glowingForm(light, meshLookup());
+        if (glowing)
+        {
+            Log.warn([]
+            {
+                return "Form light: its CSG form's surface takes more than " + std::to_string(FacetEmitter::MaxFacets)
+                    + " facets: it glows without shadow rays";
+            });
+        }
+        else
+        {
+            Log.warn([]
+            {
+                return std::string("Form light: its CSG form can't be a light (it isn't finite, a mesh of it isn't "
+                                   "closed, or a layer has more than ")
+                    + std::to_string(MostFacetedOperands) + " operands): it emits nothing";
+            });
+        }
+        return glowing;
     }
 
     MeshLookup SceneCompiler::meshLookup() const

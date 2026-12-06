@@ -4,6 +4,7 @@
 #include "scenemodel/color_conversion.h"
 #include "scenemodel/form_compilation.h"
 
+#include <raytracing/geometry/forms/form_facets.h>
 #include <raytracing/shading/FormLightGeometry.h>
 #include <raytracing/shading/SpotHullWays.h>
 #include <raytracing/shading/SpotLightPatch.h>
@@ -55,11 +56,11 @@ namespace scenemodel
             return vectorization::scale(orientationOf(light.rotation), formScale(light, form));
         }
 
-        // The area of a mesh's faces, placed by the matrix
-        [[nodiscard]] Float meshArea(const raytracer::Mesh& mesh, const MFloat4x4& matrix) noexcept
+        // The area of the facets, placed by the matrix
+        [[nodiscard]] Float placedArea(const std::vector<primitives::Facet>& facets, const MFloat4x4& matrix) noexcept
         {
             auto area = Zero<Float>();
-            for (const auto& facet : mesh.getFacets())
+            for (const auto& facet : facets)
             {
                 const auto firstEdge = matrix * zeroW(facet.v1 - facet.v0);
                 const auto secondEdge = matrix * zeroW(facet.v2 - facet.v0);
@@ -87,8 +88,13 @@ namespace scenemodel
                 return areaLuminance(light, geometry->emittingArea);
             }
             return light.form.kind == FormKind::Mesh && mesh
-                       ? areaLuminance(light, meshArea(*mesh, formMatrix(light, *mesh)))
+                       ? areaLuminance(light, placedArea(mesh->getFacets(), formMatrix(light, *mesh)))
                        : Zero<Float>();
+        }
+
+        [[nodiscard]] bool isCSG(const FormModel& form) noexcept
+        {
+            return form.kind == FormKind::CSG || form.kind == FormKind::CSGLayer;
         }
 
         [[nodiscard]] std::optional<raytracer::FormLightGeometry>
@@ -299,7 +305,13 @@ namespace scenemodel
         }
         if (light.type == LightType::Form)
         {
-            return formLuminance(light, formGeometry(light, mesh, meshes), mesh);
+            const auto geometry = formGeometry(light, mesh, meshes);
+            if (!geometry && isCSG(light.form))
+            {
+                const auto glowing = glowingForm(light, meshes);
+                return glowing ? areaLuminance(light, glowing->area) : Zero<Float>();
+            }
+            return formLuminance(light, geometry, mesh);
         }
         if (light.type == LightType::Spot)
         {
@@ -589,6 +601,30 @@ namespace scenemodel
             }
         default: return Zero<Float4>();
         }
+    }
+
+    Float4 areaEmitterRadiance(const LightModel& light, const Float emittingArea) noexcept
+    {
+        return convert<Float4>(unitLuminanceColor(light.color)) * Float4(areaLuminance(light, emittingArea));
+    }
+
+    std::optional<GlowingForm> glowingForm(const LightModel& light, const MeshLookup& meshes)
+    {
+        if (light.type != LightType::Form || !isCSG(light.form))
+        {
+            return std::nullopt;
+        }
+        auto form = compileForm(light.form, meshes);
+        if (!form)
+        {
+            return std::nullopt;
+        }
+        const auto area = placedArea(raytracer::formFacets(*form, GlowDetail), formMatrix(light, *form));
+        if (!(area > Zero<Float>()))
+        {
+            return std::nullopt;
+        }
+        return GlowingForm{std::move(form), area};
     }
 
     Float4 ambientRadiance(const AmbientLightModel& ambient) noexcept
