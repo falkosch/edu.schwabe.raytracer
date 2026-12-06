@@ -7,6 +7,8 @@ set(SOURCES
         src/SceneSession_test.cpp
         src/ScreenProjection_test.cpp
         src/WindowsRaytracerUI_test.cpp
+        src/image_file_format_test.cpp
+        src/save_image_file_test.cpp
         src/selection_overlay_test.cpp
         src/test_module.cpp
 )

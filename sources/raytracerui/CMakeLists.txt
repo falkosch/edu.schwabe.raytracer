@@ -12,7 +12,9 @@ set(SOURCES
         src/WindowsRaytracerUI.cpp
         src/color_picker.cpp
         src/create_balancer.cpp
+        src/image_file_format.cpp
         src/property_row.cpp
+        src/save_image_file.cpp
         src/selection_box.cpp
         src/selection_overlay.cpp
         src/tests/SceneCatalog.cpp
@@ -23,6 +25,7 @@ set(SOURCES
 set(HEADERS
         include/ButtonStates.h
         include/DragTypes.h
+        include/ImageFileFormat.h
         include/InteractionMode.h
         include/MessageLoopBasedUI.h
         include/MouseButtons.h
@@ -40,7 +43,9 @@ set(HEADERS
         include/WindowsRaytracerUI.h
         include/color_picker.h
         include/create_balancer.h
+        include/image_file_format.h
         include/property_row.h
+        include/save_image_file.h
         include/selection_box.h
         include/selection_overlay.h
         include/tests/SceneCatalog.h

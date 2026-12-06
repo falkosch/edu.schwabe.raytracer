@@ -4,3 +4,6 @@ textures/
 *.bmp
 *.png
 *.log
+*.pfm
+*.hdr
+*.exr

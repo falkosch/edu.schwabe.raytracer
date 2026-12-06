@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Bitmap.h"
+#include "EXRPixelType.h"
 #include "TextureWrap.h"
 
 #include <memory>
@@ -73,5 +74,21 @@ namespace raytracer
         // Loads a Portable Float Map, color (PF) or grayscale (Pf, into all three channels), of either byte order; w
         // is 0. The scale's magnitude is ignored. nullptr on failure
         [[nodiscard]] static std::unique_ptr<HDRImage> loadPFM(const std::string& filename);
+
+        // Saves x, y and z of each pixel as a Radiance RGBE file (.hdr, saveRadianceHDR): about 1 % precision, 0 for
+        // negative values, the top row first
+        [[nodiscard]] bool saveAsHDR(const std::string& filename) const;
+
+        // Loads a Radiance RGBE file (loadRadianceHDR): run-length encoded, flat and old-style run-length encoded
+        // scanlines, any orientation; w is 0. nullptr on failure
+        [[nodiscard]] static std::unique_ptr<HDRImage> loadHDR(const std::string& filename);
+
+        // Saves x, y and z of each pixel as an OpenEXR file's R, G and B channels (saveEXR): half or 32-bit floats, ZIP
+        // compressed, the top row first
+        [[nodiscard]] bool saveAsEXR(const std::string& filename, EXRPixelType pixelType = EXRPixelType::Half) const;
+
+        // Loads an OpenEXR file's R, G and B channels, or its only channel into all three (loadEXR); w is 0. nullptr on
+        // failure
+        [[nodiscard]] static std::unique_ptr<HDRImage> loadEXR(const std::string& filename);
     };
 }

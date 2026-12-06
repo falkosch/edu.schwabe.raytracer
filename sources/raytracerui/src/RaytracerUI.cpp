@@ -1,6 +1,8 @@
 #include "RaytracerUI.h"
 #include "stdafx.h"
 
+#include "save_image_file.h"
+
 #include <logging.h>
 #include <raytracing/shading/color/primaries.h>
 #include <raytracing/shading/color/view_transform.h>
@@ -91,6 +93,11 @@ namespace raytracerui
         firstImageRunId = lastFullRenderRunId;
     }
 
+    void RaytracerUI::setFirstImageHDRFile(const std::string& filename)
+    {
+        firstImageHDRFile = filename;
+    }
+
     void RaytracerUI::notifyUpdate(const RaytraceConfiguration& configuration)
     {
         // fast previews requested before the full render of the first image
@@ -129,6 +136,7 @@ namespace raytracerui
         });
 
         outputHDR = selectOutputImage(configuration);
+        outputSceneLinear = outputHDR;
 
         if (showMapIndex == 0 && outputHDR)
         {
@@ -153,6 +161,12 @@ namespace raytracerui
             Log.info([] { return "Saving ray-traced image ..."; });
             const auto res = output->saveAsPNG("ray-traced.png");
             Log.info([res] { return "ray-traced.png saved: " + std::to_string(res); });
+            if (!firstImageHDRFile.empty())
+            {
+                // scene-referred, for comparisons in float: no exposure, 32-bit floats also in OpenEXR
+                const auto saved = saveImageFile(firstImageHDRFile, *outputSceneLinear, *output, EXRPixelType::Float);
+                Log.info([fn = firstImageHDRFile, saved] { return fn + " saved: " + std::to_string(saved); });
+            }
         }
     }
 

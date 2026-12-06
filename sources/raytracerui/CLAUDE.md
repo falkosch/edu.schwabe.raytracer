@@ -182,6 +182,9 @@ its Whitted render is the brighter one without it; Halloween 0.027). The explore
 - `--exit-after-render` -- render without showing the window (it stays hidden) and exit once the first image is
   saved as `ray-traced.png`, e.g. `raytracerui.exe --scene=showcase --exit-after-render` from `data/` to render a
   scene without interaction. Failed asserts then print to stderr instead of opening a dialog
+- `--save-hdr=<file>` -- save the first image also scene-referred, besides `ray-traced.png`: as a `.pfm`, `.hdr`
+  (Radiance RGBE) or `.exr` file (32-bit floats) by the extension (`saveImageFile`), so that test renders compare in
+  float. The shown map before the exposure and the view transform: for the image the render's sRGB-linear one
 - `--full-render` -- the first image is a full render (like Enter) instead of a fast preview
 - `--exposure=<stops>` -- scale the displayed image by 2^stops (also a slider in the Config panel)
 - `--max-trace-depth=<n>` -- replace `MAX_TRACE_DEPTH`, e.g. to trace reflections in a debug build
@@ -245,6 +248,11 @@ its Whitted render is the brighter one without it; Halloween 0.027). The explore
 HDR output (sRGB-linear from the spectral pipeline, denoised by the raytracer where `DENOISE` asks) → exposure → AgX
 tone map (its output is already encoded for the display) → OpenGL texture.
 Display modes: tone-mapped image (0), timing heatmap (1), depth map (2).
+
+The Config panel's Save As saves by the extension (`saveImageFile`, `imageFileFormat`): PNG and BMP the image as
+shown (8 bits, exposed and tone-mapped), PFM, Radiance HDR and OpenEXR (half or 32-bit floats, by the filter picked)
+the shown map before the exposure and the view transform (`RaytracerUI::outputSceneLinear`: the image scene-referred,
+sRGB-linear; a viewer applies its own exposure and view transform).
 
 ## Process
 

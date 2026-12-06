@@ -471,6 +471,13 @@ Traversers (template on intersection type):
   the poles, `Clamp` keeps both axes at the edges; `HDRImageShader` takes the mode. No mipmaps: minified textures
   alias
 - `HDRImage::saveAsPFM()`, `loadPFM()` -- Portable Float Map file I/O (PF/Pf, either byte order on load)
+- `HDRImage::saveAsHDR()`, `loadHDR()` -- Radiance RGBE files (`save_radiance_hdr.h`, `load_radiance_hdr.h`, no
+  library): 8-bit mantissas sharing an exponent, Radiance's rounding (truncated on writing, the middle of the step on
+  reading: within 2^-8 of the pixel's largest channel), run-length encoded scanlines for widths 8 to 32767; reading
+  also flat and old-style encoded scanlines and any orientation of the resolution line. The file's top row first
+- `HDRImage::saveAsEXR()`, `loadEXR()` -- OpenEXR files through tinyexr (`save_exr.h`, `load_exr.h`, the only files
+  that include it): R, G and B as half or 32-bit floats (`EXRPixelType`), ZIP compressed, the top row first; reading
+  scanlines or tiles, a file of one channel into all three
 - `Bitmap` -- LDR image (8-bit per channel), laid out as a Windows DIB: b,g,r per pixel, the bottom row first.
   `saveAsBMP`/`loadBMP` (uncompressed 24-bit), `saveAsPNG`/`loadPNG`, `loadPPM`; `HDRImage(Bitmap)` and
   `Bitmap(Image)` convert between the channel orders

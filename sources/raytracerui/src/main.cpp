@@ -1,5 +1,6 @@
 #include "stdafx.h"
 
+#include "image_file_format.h"
 #include "tests/SceneCatalog.h"
 
 #include "OpenGLWindowsRaytracerUI.h"
@@ -97,7 +98,9 @@ constexpr ASizeT TILE_SIZE = 8;
 // --adaptive-threshold=<x> replace ADAPTIVE_ROUNDS and ADAPTIVE_THRESHOLD, --denoise=<0|1>,
 // --full-render-denoise=<0|1> and --irradiance-caching=<0|1> replace DENOISE, FULL_RENDER_DENOISE and
 // IRRADIANCE_CACHING, --pass-load logs the threads' load per pass, --tile-size=<n> replaces TILE_SIZE,
-// --exit-after-render renders without showing the window and exits once the first image is saved as ray-traced.png.
+// --exit-after-render renders without showing the window and exits once the first image is saved as ray-traced.png,
+// --save-hdr=<file> saves the first image also scene-referred (no exposure, before the view transform) as a .pfm, .hdr
+// or .exr file (32-bit floats).
 constexpr std::string_view SCENE_OPTION = "--scene=";
 constexpr std::string_view EXPOSURE_OPTION = "--exposure=";
 constexpr std::string_view MAX_TRACE_DEPTH_OPTION = "--max-trace-depth=";
@@ -119,6 +122,7 @@ constexpr std::string_view IRRADIANCE_CACHING_OPTION = "--irradiance-caching=";
 constexpr std::string_view TILE_SIZE_OPTION = "--tile-size=";
 constexpr std::string_view FULL_RENDER_OPTION = "--full-render";
 constexpr std::string_view EXIT_AFTER_RENDER_OPTION = "--exit-after-render";
+constexpr std::string_view SAVE_HDR_OPTION = "--save-hdr=";
 
 static const auto Log = logging::scope("Main");
 
@@ -171,7 +175,7 @@ namespace raytracerui
             const ASizeT sceneIndex, const std::string& sceneFile, const Float exposure,
             const RaytraceBaseParameters& tracing, const ASizeT superSampling, const ASizeT tileSize,
             const bool fullRender,
-            const bool fullRenderDenoise, const bool exitAfterRender
+            const bool fullRenderDenoise, const bool exitAfterRender, const std::string& hdrFile
         )
         {
             Resources resources{};
@@ -238,6 +242,7 @@ namespace raytracerui
                 ui->setFullFirstRender();
             }
             ui->setExitAfterFirstImage(exitAfterRender);
+            ui->setFirstImageHDRFile(hdrFile);
             WPARAM returnCode{};
             try
             {
@@ -293,6 +298,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     auto fullRender = false;
     auto fullRenderDenoise = FULL_RENDER_DENOISE;
     auto exitAfterRender = false;
+    std::string hdrFile;
     std::istringstream arguments{commandLine};
     for (std::string argument; arguments >> argument;)
     {
@@ -396,6 +402,18 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
         {
             exitAfterRender = true;
         }
+        else if (argument.starts_with(SAVE_HDR_OPTION))
+        {
+            const auto file = argument.substr(SAVE_HDR_OPTION.size());
+            if (raytracerui::isHighDynamicRange(raytracerui::imageFileFormat(file)))
+            {
+                hdrFile = file;
+            }
+            else
+            {
+                Log.error([file] { return "Not saving '" + file + "': --save-hdr takes a .pfm, .hdr or .exr file"; });
+            }
+        }
         else
         {
             Log.warn([argument] { return "Ignoring unknown argument '" + argument + "'"; });
@@ -413,7 +431,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     const auto result = static_cast<int>(
         raytracerui::runRaytracerUI(
             sceneIndex, sceneFile, exposure, tracing, superSampling, tileSize, fullRender, fullRenderDenoise,
-            exitAfterRender
+            exitAfterRender, hdrFile
         )
     );
     logging::Logger::instance().stop();

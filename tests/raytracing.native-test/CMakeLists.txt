@@ -3,6 +3,10 @@ project("raytracing.native-test" LANGUAGES CXX VERSION 1.0.0)
 set(SOURCES
         src/raytracing/common/Bitmap_test.cpp
         src/raytracing/common/HDRImage_test.cpp
+        src/raytracing/common/load_exr_test.cpp
+        src/raytracing/common/load_radiance_hdr_test.cpp
+        src/raytracing/common/save_exr_test.cpp
+        src/raytracing/common/save_radiance_hdr_test.cpp
         src/raytracing/common/RGBS_test.cpp
         src/raytracing/common/float_array_test.cpp
         src/raytracing/common/noise/PerlinNoiseGenerator_test.cpp
@@ -110,7 +114,10 @@ add_dependencies(${PROJECT_NAME} raytracing)
 
 target_link_directories(${PROJECT_NAME} PRIVATE "$ENV{VCInstallDir}/Auxiliary/VS/UnitTest/lib")
 
-target_link_libraries(${PROJECT_NAME} PRIVATE raytracing)
+# the EXR tests write and parse files with tinyexr itself
+find_package(tinyexr CONFIG REQUIRED)
+
+target_link_libraries(${PROJECT_NAME} PRIVATE raytracing unofficial::tinyexr::tinyexr)
 
 target_include_directories(${PROJECT_NAME}
         PRIVATE

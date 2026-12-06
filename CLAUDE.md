@@ -20,8 +20,9 @@ assertions pass for NaN under MSVC (`.backlog/DONE/fp-fast-ieee-compliance.md`),
 ## Build Commands
 
 All configurations live in `CMakePresets.json` (CMake ≥ 4.0, Ninja generator, vcpkg manifest mode for GLEW, ImGui,
-Boost.JSON and jsoncons, the scene schema's validator in the tests). The `VCPKG_DIR` environment variable must point
-to the directory containing `vcpkg.exe`, which should also be on `PATH`. Visual Studio and CLion both read the presets.
+Boost.JSON, jsoncons, the scene schema's validator in the tests, and tinyexr, OpenEXR files without exceptions). The
+`VCPKG_DIR` environment variable must point to the directory containing `vcpkg.exe`, which should also be on `PATH`.
+Visual Studio and CLion both read the presets.
 `vcpkg.json` requires Boost.JSON 1.92 or later (Boost 1.84 doesn't build with MSVC 19.52) and builds ImGui with Dear
 ImGui Test Engine (the `test-engine` feature, under its own license: free for individuals, education and open source),
 whose hooks are then in the app's ImGui too, idle without an engine.
@@ -158,6 +159,7 @@ Showcase, Spots, Spot Optics, Spot Projections, Spot Reflectors, Light Shapes, F
 second showcase Halloween; all but Procedural and Meshes (built in code) are scene files in `data/scenes`. Opening a
 scene moves the view to its camera, R resets it there.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;
+`--save-hdr=<file>` saves that image also scene-referred (PFM, Radiance HDR or OpenEXR, by the extension);
 `--full-render`, `--exposure=<stops>` and `--max-trace-depth=<n>` are listed in `sources/raytracerui/CLAUDE.md`.
 Runtime-configurable: KD-tree balancer, trace depth, super-sampling, tile size, FOV, interaction mode
 (Camera/Object/Light), display mode (image/timing/depth). ImGui panels toggled via F1-F5; F5 is the scene explorer

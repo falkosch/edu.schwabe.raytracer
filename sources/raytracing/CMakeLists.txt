@@ -26,10 +26,14 @@ set(SOURCES
         src/raytracing/common/RefractionIndices.cpp
         src/raytracing/common/StatisticsCookie.cpp
         src/raytracing/common/Tools.cpp
+        src/raytracing/common/load_exr.cpp
         src/raytracing/common/load_png.cpp
+        src/raytracing/common/load_radiance_hdr.cpp
         src/raytracing/common/noise/PerlinNoiseGenerator.cpp
         src/raytracing/common/noise/SimplexNoiseGenerator.cpp
+        src/raytracing/common/save_exr.cpp
         src/raytracing/common/save_png.cpp
+        src/raytracing/common/save_radiance_hdr.cpp
         src/raytracing/geometry/FacetIntersection.cpp
         src/raytracing/geometry/ObjectGeometry.cpp
         src/raytracing/geometry/SceneGeometry.cpp
@@ -176,6 +180,7 @@ set(HEADERS
         include/raytracing/RenderProgress.h
         include/raytracing/SubSampleSpread.h
         include/raytracing/common/Bitmap.h
+        include/raytracing/common/EXRPixelType.h
         include/raytracing/common/float_array.h
         include/raytracing/common/HDRImage.h
         include/raytracing/common/Image.h
@@ -185,6 +190,10 @@ set(HEADERS
         include/raytracing/common/TextureWrap.h
         include/raytracing/common/StatisticsCookie.h
         include/raytracing/common/Tools.h
+        include/raytracing/common/load_exr.h
+        include/raytracing/common/load_radiance_hdr.h
+        include/raytracing/common/save_exr.h
+        include/raytracing/common/save_radiance_hdr.h
         include/raytracing/common/noise/NoiseGenerator.h
         include/raytracing/common/noise/PerlinNoiseGenerator.h
         include/raytracing/common/noise/SimplexNoiseGenerator.h
@@ -329,7 +338,11 @@ source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX "Files" REGULAR_EXPRESSION 
 
 add_dependencies(${PROJECT_NAME} vectorization primitives)
 
+# OpenEXR files through tinyexr, only in save_exr.cpp and load_exr.cpp
+find_package(tinyexr CONFIG REQUIRED)
+
 target_link_libraries(${PROJECT_NAME} PUBLIC vectorization primitives ole32 windowscodecs)
+target_link_libraries(${PROJECT_NAME} PRIVATE unofficial::tinyexr::tinyexr)
 
 target_include_directories(${PROJECT_NAME} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 

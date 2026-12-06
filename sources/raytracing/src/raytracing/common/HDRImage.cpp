@@ -1,6 +1,10 @@
 #include "raytracing/common/HDRImage.h"
 #include "../../stdafx.h"
 
+#include "raytracing/common/load_exr.h"
+#include "raytracing/common/load_radiance_hdr.h"
+#include "raytracing/common/save_exr.h"
+#include "raytracing/common/save_radiance_hdr.h"
 #include "raytracing/shading/color/primaries.h"
 #include "raytracing/shading/color/view_transform.h"
 
@@ -341,5 +345,26 @@ namespace raytracer
             return "Image " + fn + "; " + std::to_string(width) + "x" + std::to_string(height) + " loaded.";
         });
         return loaded;
+    }
+
+    bool HDRImage::saveAsHDR(const std::string& filename) const
+    {
+        return saveRadianceHDR(*this, filename);
+    }
+
+    std::unique_ptr<HDRImage> HDRImage::loadHDR(const std::string& filename)
+    {
+        return loadRadianceHDR(filename);
+    }
+
+    bool HDRImage::saveAsEXR(const std::string& filename, const EXRPixelType pixelType) const
+    {
+        return saveEXR(*this, filename, pixelType);
+    }
+
+    std::unique_ptr<HDRImage> HDRImage::loadEXR(const std::string& filename)
+    {
+        // the free function, not this one
+        return raytracer::loadEXR(filename);
     }
 }

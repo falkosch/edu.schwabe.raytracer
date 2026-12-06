@@ -5,6 +5,7 @@
 #include <raytracing.h>
 
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace raytracerui
@@ -56,7 +57,14 @@ namespace raytracerui
 
         std::shared_ptr<const HDRImage> outputHDR;
 
+        // the shown map before the exposure and the view transform (for the image, the render's sRGB-linear image):
+        // what the HDR formats save
+        std::shared_ptr<const HDRImage> outputSceneLinear;
+
         std::unique_ptr<const Bitmap> output;
+
+        // the file the first image is saved to scene-referred besides ray-traced.png (--save-hdr), empty for none
+        std::string firstImageHDRFile;
 
 
         Raytracer* raytracer;
@@ -78,6 +86,10 @@ namespace raytracerui
 
         // makes a full render the first image (saved as ray-traced.png), instead of the first fast preview
         void setFullFirstRender();
+
+        // saves the first image also scene-referred to this file, as PFM, Radiance HDR or OpenEXR of 32-bit floats by
+        // its extension (saveImageFile)
+        void setFirstImageHDRFile(const std::string& filename);
 
         void notifyUpdate(const RaytraceConfiguration& configuration) override;
 

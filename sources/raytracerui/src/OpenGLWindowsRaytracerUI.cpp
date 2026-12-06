@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "create_balancer.h"
+#include "save_image_file.h"
 #include "selection_overlay.h"
 #include "tests/SceneCatalog.h"
 
@@ -608,13 +609,19 @@ namespace raytracerui
                     triggerRaytracing(false);
                 }
 
-                if (output && ImGui::Button("Save As..."))
+                if (output && outputSceneLinear && ImGui::Button("Save As..."))
                 {
+                    // PNG and BMP save the image as shown; the HDR formats the shown map before the exposure and the
+                    // view transform (the image scene-referred, sRGB-linear), by the extension; OpenEXR in the
+                    // channel type of the filter picked (the last one 32-bit floats, else half floats)
+                    constexpr DWORD EXRFloatFilter = 6;
                     char filename[MAX_PATH] = "ray-traced.png";
                     OPENFILENAMEA ofn{};
                     ofn.lStructSize = sizeof(ofn);
                     ofn.hwndOwner = hWnd;
-                    ofn.lpstrFilter = "PNG Files (*.png)\0*.png\0BMP Files (*.bmp)\0*.bmp\0";
+                    ofn.lpstrFilter = "PNG Files (*.png)\0*.png\0BMP Files (*.bmp)\0*.bmp\0"
+                        "Portable Float Map (*.pfm)\0*.pfm\0Radiance HDR (*.hdr)\0*.hdr\0"
+                        "OpenEXR, half floats (*.exr)\0*.exr\0OpenEXR, 32-bit floats (*.exr)\0*.exr\0";
                     ofn.lpstrFile = filename;
                     ofn.nMaxFile = MAX_PATH;
                     ofn.lpstrInitialDir = "data";
@@ -624,11 +631,10 @@ namespace raytracerui
 
                     if (GetSaveFileNameA(&ofn))
                     {
-                        std::string path(filename);
-                        std::string ext = path.substr(path.find_last_of('.') + 1);
-                        std::ranges::transform(ext, ext.begin(), ::tolower);
-
-                        const auto res = ext == "png" ? output->saveAsPNG(path) : output->saveAsBMP(path);
+                        const std::string path(filename);
+                        const auto pixelType =
+                            ofn.nFilterIndex == EXRFloatFilter ? EXRPixelType::Float : EXRPixelType::Half;
+                        const auto res = saveImageFile(path, *outputSceneLinear, *output, pixelType);
                         Log.info([path, res] { return "Saved image to " + path + "; result: " + std::to_string(res); });
                     }
                 }

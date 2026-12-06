@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <string>
 #include <vector>
@@ -230,6 +231,94 @@ namespace raytracer::test {
       writePFM(temp.path, "PF\n1 1\n0.0\n", {1.0f, 2.0f, 3.0f}, false);
       Assert::IsNull(HDRImage::loadPFM(temp.str()).get(), L"zero scale", LINE_INFO());
       Assert::IsNull(HDRImage::loadPFM("this_file_should_not_exist_xyzzy.pfm").get(), L"missing file", LINE_INFO());
+    }
+
+    TEST_METHOD(saveAsHDRLoadHDRRoundTrip) {
+      // within RGBE's precision: each channel within 2^-8 of the pixel's largest one; values beyond [0, 1], tiny and
+      // huge ones, black. 9 pixels wide (run-length encoded scanlines) and 3 (flat ones)
+      const Float4 texels[] = {
+          Zero<Float4>(),
+          Float4{static_cast<Float>(1e-30), static_cast<Float>(3e-31), Zero<Float>(), Zero<Float>()},
+          Float4{static_cast<Float>(1e30), static_cast<Float>(5e29), static_cast<Float>(1e28), Zero<Float>()},
+          Float4{static_cast<Float>(0.25), static_cast<Float>(3.7), static_cast<Float>(12.5), Zero<Float>()},
+          Float4{One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>()},
+          Float4{static_cast<Float>(100), static_cast<Float>(0.01), One<Float>(), Zero<Float>()},
+          Float4{static_cast<Float>(0.7), static_cast<Float>(0.7), static_cast<Float>(0.7), Zero<Float>()},
+      };
+      constexpr ASizeT TexelCount = std::size(texels);
+      for (const ASizeT width : {ASizeT{9}, ASizeT{3}}) {
+        TempFile temp{".hdr"};
+        HDRImage image{Size2{width, 2}};
+        for (ASizeT i = 0; i < 2 * width; ++i) {
+          image[i] = texels[i % TexelCount] * static_cast<Float>(1 + i / TexelCount);
+        }
+        Assert::IsTrue(image.saveAsHDR(temp.str()), L"saveAsHDR succeeds", LINE_INFO());
+
+        const auto loaded = HDRImage::loadHDR(temp.str());
+        Assert::IsNotNull(loaded.get(), L"loadHDR succeeds", LINE_INFO());
+        Assert::AreEqual(width, x(loaded->getResolution()), L"width", LINE_INFO());
+        Assert::AreEqual(static_cast<Size2::ValueType>(2), y(loaded->getResolution()), L"height", LINE_INFO());
+        for (ASizeT i = 0; i < 2 * width; ++i) {
+          const auto tolerance = max3(image[i]) / static_cast<Float>(256) * static_cast<Float>(1 + 1e-6);
+          const auto difference = abs(zeroW(image[i]) - (*loaded)[i]);
+          Assert::IsTrue(max3(difference) <= tolerance, L"within the precision", LINE_INFO());
+          Assert::AreEqual(Zero<Float>(), w((*loaded)[i]), L"w is 0", LINE_INFO());
+        }
+        assertTexel(Zero<Float4>(), (*loaded)[0], L"black stays black");
+      }
+    }
+
+    TEST_METHOD(saveAsEXRLoadEXRRoundTripWithFloats) {
+      // exact, as 32-bit floats: negative, tiny, huge and infinite values, black; w isn't stored
+      TempFile temp{".exr"};
+      HDRImage image{Size2{3, 2}};
+      image[0] = Zero<Float4>();
+      image[1] =
+          Float4{std::ldexp(One<Float>(), -100), std::ldexp(One<Float>(), 100), NegativeOne<Float>(), One<Float>()};
+      image[2] = Float4{std::numeric_limits<Float>::infinity(), static_cast<Float>(0.1), static_cast<Float>(1e-30),
+                        Zero<Float>()};
+      image[3] = Float4{static_cast<Float>(3.7), static_cast<Float>(12.5), static_cast<Float>(-1e20), Two<Float>()};
+      image[4] = Float4(static_cast<Float>(65536));
+      image[5] = Float4{static_cast<Float>(0.7), static_cast<Float>(1e-3), static_cast<Float>(1e5), Zero<Float>()};
+      Assert::IsTrue(image.saveAsEXR(temp.str(), EXRPixelType::Float), L"saveAsEXR succeeds", LINE_INFO());
+
+      const auto loaded = HDRImage::loadEXR(temp.str());
+      Assert::IsNotNull(loaded.get(), L"loadEXR succeeds", LINE_INFO());
+      Assert::AreEqual(static_cast<Size2::ValueType>(3), x(loaded->getResolution()), L"width", LINE_INFO());
+      Assert::AreEqual(static_cast<Size2::ValueType>(2), y(loaded->getResolution()), L"height", LINE_INFO());
+      for (ASizeT i = 0; i < 6; ++i) {
+        assertTexel(zeroW(convert<Float4>(convert<Float4_32>(image[i]))), (*loaded)[i], L"texel");
+      }
+    }
+
+    TEST_METHOD(saveAsEXRLoadEXRRoundTripWithHalfFloats) {
+      // within half floats' precision: 2^-11 of the value for normal halves, 2^-25 below them (6.1e-5); values beyond
+      // 65504 become infinite
+      TempFile temp{".exr"};
+      HDRImage image{Size2{2, 2}};
+      image[0] = Zero<Float4>();
+      image[1] = Float4{static_cast<Float>(1e-6), static_cast<Float>(3e-4), static_cast<Float>(-0.37), Zero<Float>()};
+      image[2] = Float4{static_cast<Float>(3.7), static_cast<Float>(12.5), static_cast<Float>(60000), Zero<Float>()};
+      image[3] = Float4{static_cast<Float>(0.7), static_cast<Float>(1e5), static_cast<Float>(1000.3), Zero<Float>()};
+      Assert::IsTrue(image.saveAsEXR(temp.str(), EXRPixelType::Half), L"saveAsEXR succeeds", LINE_INFO());
+
+      const auto loaded = HDRImage::loadEXR(temp.str());
+      Assert::IsNotNull(loaded.get(), L"loadEXR succeeds", LINE_INFO());
+      assertTexel(Zero<Float4>(), (*loaded)[0], L"black");
+      Assert::IsTrue(std::isinf(y((*loaded)[3])), L"beyond the range", LINE_INFO());
+      for (const ASizeT i : {ASizeT{1}, ASizeT{2}, ASizeT{3}}) {
+        const Float originals[] = {x(image[i]), y(image[i]), z(image[i])};
+        const Float values[] = {x((*loaded)[i]), y((*loaded)[i]), z((*loaded)[i])};
+        for (int c = 0; c < 3; ++c) {
+          if (std::abs(originals[c]) > static_cast<Float>(65504)) {
+            continue;
+          }
+          const auto tolerance =
+              std::max(std::abs(originals[c]) * std::ldexp(One<Float>(), -11), std::ldexp(One<Float>(), -25));
+          Assert::AreEqual(originals[c], values[c], tolerance, L"within the precision", LINE_INFO());
+        }
+        Assert::AreEqual(Zero<Float>(), w((*loaded)[i]), L"w is 0", LINE_INFO());
+      }
     }
 
     TEST_METHOD(hdrToBitmapClampsValuesGreaterThanOne) {
