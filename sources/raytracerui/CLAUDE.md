@@ -257,7 +257,8 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
 ## Image pipeline
 
 HDR output (sRGB-linear from the spectral pipeline, denoised by the raytracer where `DENOISE` asks) → exposure → AgX
-tone map (its output is already encoded for the display) → OpenGL texture.
+tone map (its output is already encoded for the display; colors brighter than white keep a tint up to 8 times its
+luminance, `color::agx`) → OpenGL texture.
 Display modes: tone-mapped image (0), timing heatmap (1), depth map (2).
 
 The Config panel's Save As saves by the extension (`saveImageFile`, `imageFileFormat`): PNG and BMP the image as

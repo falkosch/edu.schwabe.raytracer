@@ -563,8 +563,12 @@ Traversers (template on intersection type):
 ### Color (`shading/color/`)
 
 - `primaries.h` -- sRGB/Rec.2020 <-> XYZ matrices, Bradford chromatic adaptation
-- `view_transform.h` -- `agx()` (Sobotka AgX, output already display-encoded), `acesFilmic()` (Narkowicz 2015),
-  `srgbEncode()`/`srgbDecode()`
+- `view_transform.h` -- `agx()` (Sobotka AgX, output already display-encoded; colors brighter than display white keep
+  a tint: over two stops from white on they go 0.4 of the way to their own proportions at the brightness a grey of
+  their brightest channel gets, and from 8 times white's luminance on, over four stops, back to AgX's white, so a
+  colored light's surface is a pale tint of its color unless it is very bright, as Blender's AgX shows its lamps: the
+  scenes' lights are 5 to 100 times white, where AgX alone is nearly white; greys and colors up to white are AgX's
+  own), `acesFilmic()` (Narkowicz 2015), `srgbEncode()`/`srgbDecode()`
 
 ### Common (`common/`)
 

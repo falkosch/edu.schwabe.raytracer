@@ -33,9 +33,9 @@ namespace raytracer::color
         -0.0529716355144438, -0.0980434728690828, 1.1510347523642640
     });
 
-    Float4 agx(const Float4& linearRGB) noexcept
+    // The transform itself: channel by channel, so colors beyond its range lose their hue on the way to white
+    [[nodiscard]] static Float4 agxBase(const Float4& clamped) noexcept
     {
-        const auto clamped = max(linearRGB, Float4{static_cast<Float>(1e-10)});
         const auto inset = g_AgXInsetMatrix * clamped;
 
         // Vectorized log2 encoding via ln(x) * log2(e), clamped to [0,1]
@@ -55,6 +55,38 @@ namespace raytracer::color
 
         const auto result = g_AgXOutsetMatrix * sigmoided;
         return clamp(result, Zero<Float4>(), One<Float4>());
+    }
+
+    Float4 agx(const Float4& linearRGB) noexcept
+    {
+        // the stops above display white over which a color goes from the transform's own towards the one of its hue,
+        // and how far: all the way, a light is a flat patch of its color (as with Blender's Filmic); the transform
+        // alone has lights from a few times white on nearly white, where Blender's scenes show them pale but tinted
+        static constexpr auto HueStops = static_cast<Float>(2);
+        static constexpr auto HueShare = static_cast<Float>(0.4);
+        // the stops of luminance above display white from which, and over which, it goes on to white
+        static constexpr auto WhiteFromStops = static_cast<Float>(3);
+        static constexpr auto WhiteOverStops = static_cast<Float>(4);
+        static constexpr auto DisplayGamma = static_cast<Float>(2.2);
+
+        const auto clamped = max(linearRGB, Float4{static_cast<Float>(1e-10)});
+        const auto base = agxBase(clamped);
+
+        // the color's own proportions at the brightness the transform gives a grey of its brightest channel
+        const auto brightest = max(max(clamped, yzxw(clamped)), zxyw(clamped));
+        const auto kept = pow(clamped / brightest, reciprocal(DisplayGamma)) * agxBase(brightest);
+
+        const auto hue = clamp(log(brightest) * (LOG2_E / HueStops), Zero<Float4>(), One<Float4>()) * HueShare;
+
+        // a light much brighter than white is white to a camera and to the eye: back to the transform's own, which
+        // is white there, by the luminance, so that lights of one brightness and any color go white together
+        const auto weights =
+            Float4(static_cast<Float>(0.2126), static_cast<Float>(0.7152), static_cast<Float>(0.0722), Zero<Float>());
+        const auto luminance = Float4(dot3(clamped, weights));
+        const auto white = clamp(
+            (log(luminance) * LOG2_E - Float4(WhiteFromStops)) / WhiteOverStops, Zero<Float4>(), One<Float4>()
+        );
+        return clamp(base + (kept - base) * hue * (One<Float4>() - white), Zero<Float4>(), One<Float4>());
     }
 
     // IEC 61966-2-1 sRGB OETF: linear -> sRGB (piecewise, vectorized)

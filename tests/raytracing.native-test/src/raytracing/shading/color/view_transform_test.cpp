@@ -179,5 +179,47 @@ namespace raytracer::test
             Assert::IsTrue(y(mapped) > static_cast<Float>(0.4), L"white maps above mid", LINE_INFO());
             Assert::IsTrue(z(mapped) > static_cast<Float>(0.4), L"white maps above mid", LINE_INFO());
         }
+
+        TEST_METHOD(agxShowsBrightColorsTintedAndVeryBrightOnesWhite)
+        {
+            const auto weights = Float4(
+                static_cast<Float>(0.2126), static_cast<Float>(0.7152), static_cast<Float>(0.0722), Zero<Float>()
+            );
+            const auto least = [](const Float4 &mapped) noexcept
+            {
+                return std::min({x(mapped), y(mapped), z(mapped)});
+            };
+            const auto most = [](const Float4 &mapped) noexcept
+            {
+                return std::max({x(mapped), y(mapped), z(mapped)});
+            };
+            // a light's surface of 8 times display white's luminance: a tint of its color; of 128 times: white
+            for (const auto &color : {OneX<Float4>(), OneY<Float4>(), OneZ<Float4>()})
+            {
+                const auto luminance = dot3(color, weights);
+                const auto bright = agx(color * (static_cast<Float>(8) / luminance));
+                const auto between = agx(color * (static_cast<Float>(32) / luminance));
+                const auto veryBright = agx(color * (static_cast<Float>(128) / luminance));
+
+                Assert::IsTrue(most(bright) > static_cast<Float>(0.95), L"bright", LINE_INFO());
+                Assert::IsTrue(least(bright) < static_cast<Float>(0.8), L"tinted", LINE_INFO());
+                Assert::IsTrue(least(bright) > static_cast<Float>(0.3), L"pale", LINE_INFO());
+                Assert::IsTrue(least(between) > least(bright), L"paler with the brightness", LINE_INFO());
+                Assert::IsTrue(least(veryBright) > static_cast<Float>(0.95), L"white", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(agxKeepsTheOrderOfABrightColorsChannels)
+        {
+            const auto orange = agx(Float4(static_cast<Float>(8), Two<Float>(), Zero<Float>(), Zero<Float>()));
+            Assert::IsTrue(x(orange) > y(orange) && y(orange) > z(orange), L"orange", LINE_INFO());
+        }
+
+        TEST_METHOD(agxKeepsBrightGreys)
+        {
+            const auto grey = agx(zeroW(Float4(static_cast<Float>(50))));
+            Assert::AreEqual(x(grey), y(grey), static_cast<Float>(1e-3), L"grey", LINE_INFO());
+            Assert::IsTrue(x(grey) > static_cast<Float>(0.95), L"grey: white", LINE_INFO());
+        }
     };
 }
