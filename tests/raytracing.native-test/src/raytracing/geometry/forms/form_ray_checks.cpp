@@ -20,6 +20,38 @@ namespace raytracer::test {
     return RayCast{Ray{point, direction}, culling, Size2(0, reinterpret_cast<ASizeT>(&form)), static_cast<Float>(100)};
   }
 
+  RayCast rayCastFromHit(const FacetIntersection &hit, const Float4 &direction, const Int orientation) {
+    const auto culling =
+        orientation == 0 ? Zero<Float4::VectorBoolType>() : cullingOrientationToMask(orientation);
+    return RayCast{
+        Ray{hit.msVertex, direction}, culling, Size2(0, reinterpret_cast<ASizeT>(hit.node)), static_cast<Float>(100)
+    };
+  }
+
+  Float firstSeenSpanBound(const Form &form, const RayCast &rayCast) {
+    SpanList spans;
+    form.findSpans(rayCast, spans);
+    Assert::IsTrue(spans.knownUntil == Infinity<Float>(), L"all spans fit", LINE_INFO());
+    auto previous = NegativeInfinity<Float>();
+    for (const auto &span : spans) {
+      Assert::IsTrue(span.entry.distance <= span.exit.distance, L"a span's entry before its exit", LINE_INFO());
+      Assert::IsTrue(
+          spans.begin() == &span || previous < span.entry.distance, L"spans in order and apart", LINE_INFO()
+      );
+      Assert::IsTrue(span.exit.distance > Zero<Float>(), L"spans that end ahead", LINE_INFO());
+      previous = span.exit.distance;
+    }
+    for (const auto &span : spans) {
+      if (!frontfaceCulled(rayCast) && span.entry.distance >= Zero<Float>()) {
+        return min(span.entry.distance, rayCast.maxDistance);
+      }
+      if (!backfaceCulled(rayCast) && span.exit.distance > Zero<Float>()) {
+        return min(span.exit.distance, rayCast.maxDistance);
+      }
+    }
+    return rayCast.maxDistance;
+  }
+
   Float nearestDistance(const Form &form, const RayCast &rayCast) {
     FacetIntersection hit{};
     return form.findNearestIntersection(rayCast, nullptr, hit);
@@ -122,6 +154,9 @@ namespace raytracer::test {
       FacetIntersection hit{};
       const auto t = form.findNearestIntersection(rayCast, nullptr, hit);
       const auto hits = t < rayCast.maxDistance;
+      if (form.isSolid()) {
+        Assert::AreEqual(t, firstSeenSpanBound(form, rayCast), describe(rayCast, L"spans").c_str(), LINE_INFO());
+      }
       if (expected == crossings.end()) {
         // a hit only where the ray grazes the form
         Assert::IsTrue(
@@ -168,7 +203,8 @@ namespace raytracer::test {
           );
         }
       }
-      for (auto axis = 0; axis < 2; ++axis) {
+      // in [0, 1], but where a plane tiles them (a CSG node's half-space)
+      for (auto axis = 0; axis < 2 && !dynamic_cast<const Plane *>(hit.node); ++axis) {
         Assert::IsTrue(
             hit.texCoords[axis] >= static_cast<Float>(-1e-5)
                 && hit.texCoords[axis] <= One<Float>() + static_cast<Float>(1e-5),
@@ -232,7 +268,7 @@ namespace raytracer::test {
       }
       for (const auto orientation : {-1, 0, 1}) {
         assertHitsFirst(
-            form, distance, rayCastFrom(form, hit.msVertex, onwards, orientation), fromSurface,
+            form, distance, rayCastFromHit(hit, onwards, orientation), fromSurface,
             static_cast<ASizeT>(own - fromSurface.begin()) + 1
         );
       }

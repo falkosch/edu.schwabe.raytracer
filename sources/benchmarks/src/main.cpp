@@ -1,3 +1,4 @@
+#include "csg_benchmarks.h"
 #include "deformation_benchmarks.h"
 #include "intersection_benchmarks.h"
 #include "mesh_benchmarks.h"
@@ -71,12 +72,13 @@ namespace
         bool runMeshes = true;
         bool runScenes = true;
         bool runDeformations = true;
+        bool runCSG = true;
         ASizeT meshRepetitions = 15;
         int core = -1;
         std::vector<std::string> meshFiles;
     };
 
-    constexpr auto Usage = "usage: benchmarks [--data=<dir>] [--only=intersections|meshes|scenes|deformations] "
+    constexpr auto Usage = "usage: benchmarks [--data=<dir>] [--only=intersections|meshes|scenes|deformations|csg] "
         "[--repetitions=<n>] [--core=<n>] [--mesh=<file>]...";
 
     template <typename T>
@@ -119,24 +121,35 @@ namespace
                 options.runMeshes = false;
                 options.runScenes = false;
                 options.runDeformations = false;
+                options.runCSG = false;
             }
             else if (argument == "--only=meshes")
             {
                 options.runIntersections = false;
                 options.runScenes = false;
                 options.runDeformations = false;
+                options.runCSG = false;
             }
             else if (argument == "--only=scenes")
             {
                 options.runIntersections = false;
                 options.runMeshes = false;
                 options.runDeformations = false;
+                options.runCSG = false;
             }
             else if (argument == "--only=deformations")
             {
                 options.runIntersections = false;
                 options.runMeshes = false;
                 options.runScenes = false;
+                options.runCSG = false;
+            }
+            else if (argument == "--only=csg")
+            {
+                options.runIntersections = false;
+                options.runMeshes = false;
+                options.runScenes = false;
+                options.runDeformations = false;
             }
             else if (argument.starts_with(repetitionsPrefix))
             {
@@ -197,6 +210,10 @@ int main(const int argc, char* argv[])
     if (options.runDeformations)
     {
         benchmarks::runDeformationBenchmarks(options.meshFiles, options.meshRepetitions);
+    }
+    if (options.runCSG)
+    {
+        benchmarks::runCSGBenchmarks();
     }
     if (!options.runIntersections && !options.runMeshes)
     {

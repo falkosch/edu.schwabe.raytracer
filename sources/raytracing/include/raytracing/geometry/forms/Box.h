@@ -28,6 +28,14 @@ namespace raytracer {
         const RayCast &rayCast, const FacetIntersection *originIntersection, FacetIntersection &intersectionOut
     ) const noexcept override;
 
+    [[nodiscard]] bool isSolid() const noexcept override;
+
+    void findSpans(const RayCast &rayCast, SpanList &spansOut) const noexcept override;
+
+    void spanIntersection(
+        const RayCast &rayCast, const SpanBound &bound, FacetIntersection &intersectionOut
+    ) const noexcept override;
+
     [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override {
       return static_cast<Float>(8.885920);
     }

@@ -1,6 +1,7 @@
 #include "intersection_benchmarks.h"
 
 #include <chrono>
+#include <memory>
 #include <intrin.h>
 #include <logging.h>
 #include <string>
@@ -16,10 +17,12 @@
 #include <raytracing/geometry/forms/RoundBox.h>
 #include <raytracing/geometry/forms/RoundCone.h>
 #include <raytracing/geometry/forms/RoundedCylinder.h>
+#include <raytracing/geometry/forms/Sphere.h>
 #include <raytracing/geometry/forms/Torus.h>
 #include <raytracing/geometry/forms/TriangularPrism.h>
 #include <raytracing/geometry/forms/TruncatedPyramid.h>
 #include <raytracing/geometry/forms/Wedge.h>
+#include <raytracing/geometry/forms/csg/CSGNode.h>
 #include <raytracing/geometry/forms/meshes/Mesh.h>
 
 static const auto Log = logging::scope("Benchmark");
@@ -215,6 +218,51 @@ namespace benchmarks
       return quarticSphereIntersection(rayCast, originId);
     }
 
+    // A form's test with its hit record (findNearestIntersection), over the rays through its bounding box
+    [[nodiscard]] ARCH_NOINLINE Float benchmarkHits(const Form& form, const ASizeT iterations) noexcept
+    {
+      const auto casts = raysThrough(form.getBounding());
+      FacetIntersection hit{};
+      auto dummy = Zero<Float>();
+      for (auto i = Zero<ASizeT>(); i < 4 * iterations; ++i)
+      {
+        dummy += form.findNearestIntersection(casts[i % casts.size()], nullptr, hit);
+      }
+      return dummy;
+    }
+
+    // A death star of two spheres in the node's own space, the second one with a transform of its own
+    [[nodiscard]] std::unique_ptr<CSGNode> deathStar(const bool placed)
+    {
+        const auto center =
+            Float4(static_cast<Float>(0.7), static_cast<Float>(0.3), static_cast<Float>(0.4), One<Float>());
+        const auto radius = static_cast<Float>(0.6);
+        TransformInfo transform;
+        transform.translation = convert<Float3>(center);
+        transform.scale = Float3(radius);
+        return std::make_unique<CSGNode>(
+            CSGOperation::Difference, CSGOperand(std::make_unique<Sphere>()),
+            placed ? CSGOperand(std::make_unique<Sphere>(), transform)
+                   : CSGOperand(std::make_unique<Sphere>(center, radius))
+        );
+    }
+
+    // the sphere with its hit record over the death star's rays, against which the node's costs count
+    [[nodiscard]] Float benchmarkSphereHits(const std::array<RayCast, 4>&, const ASizeT iterations)
+    {
+      return benchmarkHits(Sphere(), iterations);
+    }
+
+    [[nodiscard]] Float benchmarkDeathStar(const std::array<RayCast, 4>&, const ASizeT iterations)
+    {
+      return benchmarkHits(*deathStar(false), iterations);
+    }
+
+    [[nodiscard]] Float benchmarkPlacedDeathStar(const std::array<RayCast, 4>&, const ASizeT iterations)
+    {
+      return benchmarkHits(*deathStar(true), iterations);
+    }
+
     [[nodiscard]] ARCH_NOINLINE Float
     benchmarkMeshFacet(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
     {
@@ -286,5 +334,8 @@ namespace benchmarks
     benchmarkSlower(benchmarkForm<QuarticSphere, quarticSphereDistance>, "Ray-QuarticSphere nearest intersection");
     benchmarkSlower(benchmarkForm<Goursat, goursatIntersection>, "Ray-Goursat nearest intersection");
     benchmark(benchmarkMeshFacet, "Ray-Triangle (Mesh Facet) nearest intersection");
+    benchmarkSlower(benchmarkSphereHits, "Ray-Sphere nearest intersection with its record");
+    benchmarkSlower(benchmarkDeathStar, "Ray-CSG death star (sphere - sphere) with its record");
+    benchmarkSlower(benchmarkPlacedDeathStar, "Ray-CSG death star, the second sphere placed, with its record");
   }
 }

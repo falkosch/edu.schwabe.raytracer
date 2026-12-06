@@ -1,6 +1,8 @@
 #include "raytracing/geometry/ObjectGeometry.h"
 #include "../../stdafx.h"
 
+#include "raytracing/geometry/transform_matrix.h"
+
 namespace raytracer
 {
     ObjectGeometry::ObjectGeometry() noexcept = default;
@@ -33,20 +35,7 @@ namespace raytracer
 
     void ObjectGeometry::updateModelMatrix() noexcept
     {
-        // transforms are applied in reverse order, like in OGL!
-        const MFloat4x4 tModelMatrix = vectorization::scale(
-            vectorization::rotate(
-                vectorization::rotate(
-                    vectorization::rotate(
-                        vectorization::translate(Identity<MFloat4x4>(), transformInfo.translation),
-                        z(transformInfo.rotation), OneZ<Float4>()
-                    ),
-                    y(transformInfo.rotation), OneY<Float4>()
-                ),
-                x(transformInfo.rotation), OneX<Float4>()
-            ),
-            transformInfo.scale
-        );
+        const MFloat4x4 tModelMatrix = transformMatrix(transformInfo);
         this->modelMatrix = tModelMatrix;
         this->transposeInverseModelMatrix = transpose(inverse(tModelMatrix));
         updateBounding();

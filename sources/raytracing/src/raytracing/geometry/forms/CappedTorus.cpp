@@ -5,6 +5,7 @@
 #include "raytracing/geometry/forms/torus_crossings.h"
 #include "raytracing/geometry/forms/tube_coordinates.h"
 #include "raytracing/geometry/forms/tube_crossing.h"
+#include "raytracing/geometry/forms/tube_spans.h"
 
 #include <cassert>
 
@@ -62,56 +63,70 @@ namespace raytracer
         );
     }
 
+    namespace
+    {
+        // The crossings of the ray's line with the solid (as tube_crossing.h has them, positive infinity where there
+        // are none) and where the ray starts (ownTubeCrossing: its own crossing where it starts on the solid, else 0)
+        [[nodiscard]] Float8 cappedTorusLanes(
+            const RayCast& rayCast, const CappedTorus& torus, const Size2::ValueType originId, Float& startOut
+        ) noexcept
+        {
+            startOut = Zero<Float>();
+            // per unit, from where the ray comes nearest to the center
+            const auto perLength = rlength3v(rayCast.ray.direction);
+            const auto direction = rayCast.ray.direction * perLength;
+            const auto shift = closestApproach(rayCast.ray);
+            const auto nearestPoint = point(rayCast.ray, shift);
+            if (x(dot3v(nearestPoint, nearestPoint)) >= One<Float>())
+            {
+                return Infinity<Float8>();
+            }
+            const auto majorRadius = Float4(torus.majorRadius());
+            const auto tubeRadius = Float4(torus.tubeRadius);
+            const auto torusLanes = torusCrossings(nearestPoint, direction, majorRadius, tubeRadius);
+
+            // the spheres at the ends: where the ray comes nearest to their centers, and half its way through them
+            const auto endX = majorRadius * Float4(torus.endSine) * Ends;
+            const auto endZ = majorRadius * Float4(torus.endCosine) ^ SignBit;
+            const auto middles = multiplyAdd(xxxx(direction), endX, zzzz(direction) * endZ);
+            const auto offsetX = multiplyAdd(xxxx(direction), middles, xxxx(nearestPoint)) - endX;
+            const auto offsetY = multiplyAdd(yyyy(direction), middles, yyyy(nearestPoint));
+            const auto offsetZ = multiplyAdd(zzzz(direction), middles, zzzz(nearestPoint)) - endZ;
+            const auto squaredOffsets = multiplyAdd(offsetX, offsetX, multiplyAdd(offsetY, offsetY, offsetZ * offsetZ));
+            const auto squaredHalves = multiplySub(tubeRadius, tubeRadius, squaredOffsets);
+            const auto halves = sqrt(max(squaredHalves, Zero<Float4>()));
+            const auto sphereLanes = blendMasked(
+                multiplyAdd(halves, Sides, middles), Infinity<Float4>(), squaredHalves <= Zero<Float4>()
+            );
+
+            // On the surface are the torus' crossings in the angle between the ends, and the spheres' ones outside of
+            // it, on their end's side: there no other part of the tube is nearer
+            const Float8 distances(torusLanes, sphereLanes);
+            const auto pointX = multiplyAdd(Float8(xxxx(direction)), distances, Float8(xxxx(nearestPoint)));
+            const auto pointZ = multiplyAdd(Float8(zzzz(direction)), distances, Float8(zzzz(nearestPoint)));
+            const auto fromAxis = sqrt(multiplyAdd(pointX, pointX, pointZ * pointZ));
+            const auto within = multiplyAdd(fromAxis, Float8(torus.endCosine), pointZ) * Parts;
+            const auto onSurface = (within <= -Overlap) & (pointX * EndLanes >= Overlap);
+            const auto crossings = blendMasked(
+                Infinity<Float8>(), multiplyAdd(distances, Float8(perLength), Float8(shift)), onSurface
+            );
+
+            if (selfOcclusion(rayCast, originId))
+            {
+                const auto leaving = dot3(torus.normalAt(rayCast.ray.origin), direction) > Zero<Float>();
+                startOut = ownTubeCrossing(crossings, leaving, torus.tubeRadius * x(perLength));
+            }
+            return crossings;
+        }
+    }
+
     Float cappedTorusIntersection(
         const RayCast& rayCast, const CappedTorus& torus, const Size2::ValueType originId
     ) noexcept
     {
-        // per unit, from where the ray comes nearest to the center
-        const auto perLength = rlength3v(rayCast.ray.direction);
-        const auto direction = rayCast.ray.direction * perLength;
-        const auto shift = closestApproach(rayCast.ray);
-        const auto nearestPoint = point(rayCast.ray, shift);
-        if (x(dot3v(nearestPoint, nearestPoint)) >= One<Float>())
-        {
-            return rayCast.maxDistance;
-        }
-        const auto majorRadius = Float4(torus.majorRadius());
-        const auto tubeRadius = Float4(torus.tubeRadius);
-        const auto torusLanes = torusCrossings(nearestPoint, direction, majorRadius, tubeRadius);
-
-        // the spheres at the ends: where the ray comes nearest to their centers, and half its way through them
-        const auto endX = majorRadius * Float4(torus.endSine) * Ends;
-        const auto endZ = majorRadius * Float4(torus.endCosine) ^ SignBit;
-        const auto middles = multiplyAdd(xxxx(direction), endX, zzzz(direction) * endZ);
-        const auto offsetX = multiplyAdd(xxxx(direction), middles, xxxx(nearestPoint)) - endX;
-        const auto offsetY = multiplyAdd(yyyy(direction), middles, yyyy(nearestPoint));
-        const auto offsetZ = multiplyAdd(zzzz(direction), middles, zzzz(nearestPoint)) - endZ;
-        const auto squaredOffsets = multiplyAdd(offsetX, offsetX, multiplyAdd(offsetY, offsetY, offsetZ * offsetZ));
-        const auto squaredHalves = multiplySub(tubeRadius, tubeRadius, squaredOffsets);
-        const auto halves = sqrt(max(squaredHalves, Zero<Float4>()));
-        const auto sphereLanes = blendMasked(
-            multiplyAdd(halves, Sides, middles), Infinity<Float4>(), squaredHalves <= Zero<Float4>()
-        );
-
-        // On the surface are the torus' crossings in the angle between the ends, and the spheres' ones outside of it,
-        // on their end's side: there no other part of the tube is nearer
-        const Float8 distances(torusLanes, sphereLanes);
-        const auto pointX = multiplyAdd(Float8(xxxx(direction)), distances, Float8(xxxx(nearestPoint)));
-        const auto pointZ = multiplyAdd(Float8(zzzz(direction)), distances, Float8(zzzz(nearestPoint)));
-        const auto fromAxis = sqrt(multiplyAdd(pointX, pointX, pointZ * pointZ));
-        const auto within = multiplyAdd(fromAxis, Float8(torus.endCosine), pointZ) * Parts;
-        const auto onSurface = (within <= -Overlap) & (pointX * EndLanes >= Overlap);
-        const auto crossings = blendMasked(
-            Infinity<Float8>(), multiplyAdd(distances, Float8(perLength), Float8(shift)), onSurface
-        );
-
         auto start = Zero<Float>();
-        if (selfOcclusion(rayCast, originId))
-        {
-            const auto leaving = dot3(torus.normalAt(rayCast.ray.origin), direction) > Zero<Float>();
-            start = ownTubeCrossing(crossings, leaving, torus.tubeRadius * x(perLength));
-        }
-        return tubeDistance(rayCast, nearestTubeCrossing(rayCast, crossings, start));
+        const auto lanes = cappedTorusLanes(rayCast, torus, originId, start);
+        return tubeDistance(rayCast, nearestTubeCrossing(rayCast, lanes, start));
     }
 
     Float4 CappedTorus::outwardsAt(const Float4& point) const noexcept
@@ -142,14 +157,10 @@ namespace raytracer
             return multiplyAdd(Half<Float4>(), dot3v(angles, radii) / dot3v(ends, radii), Half<Float4>());
         }
 
-        [[nodiscard]] Float computeFacetIntersection(
+        void surfaceAt(
             const Float d, const RayCast& rayCast, const CappedTorus& torus, FacetIntersection& intersectionOut
         ) noexcept
         {
-            if (outOfReach(rayCast, d))
-            {
-                return rayCast.maxDistance;
-            }
             const auto msVertex = point(rayCast.ray, d);
             const auto normal = torus.normalAt(msVertex);
             intersectionOut.msVertex = msVertex;
@@ -160,6 +171,17 @@ namespace raytracer
             const auto angles = tubeAngles(normal, torus.outwardsAt(msVertex));
             intersectionOut.texCoords = tubeCoordinates(alongCappedTorus(torus, angles), angles);
             intersectionOut.node = &torus;
+        }
+
+        [[nodiscard]] Float computeFacetIntersection(
+            const Float d, const RayCast& rayCast, const CappedTorus& torus, FacetIntersection& intersectionOut
+        ) noexcept
+        {
+            if (outOfReach(rayCast, d))
+            {
+                return rayCast.maxDistance;
+            }
+            surfaceAt(d, rayCast, torus, intersectionOut);
             return d;
         }
     }
@@ -178,5 +200,24 @@ namespace raytracer
     ) const noexcept
     {
         return findNearestIntersection(rayCast, nullptr, intersectionOut);
+    }
+
+    bool CappedTorus::isSolid() const noexcept
+    {
+        return true;
+    }
+
+    void CappedTorus::findSpans(const RayCast& rayCast, SpanList& spansOut) const noexcept
+    {
+        auto start = Zero<Float>();
+        const auto lanes = cappedTorusLanes(rayCast, *this, reinterpret_cast<ASizeT>(this), start);
+        addTubeSpans(rayCast, lanes, start, spansOut);
+    }
+
+    void CappedTorus::spanIntersection(
+        const RayCast& rayCast, const SpanBound& bound, FacetIntersection& intersectionOut
+    ) const noexcept
+    {
+        surfaceAt(bound.distance, rayCast, *this, intersectionOut);
     }
 }

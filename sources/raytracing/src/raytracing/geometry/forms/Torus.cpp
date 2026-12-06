@@ -5,6 +5,7 @@
 #include "raytracing/geometry/forms/torus_crossings.h"
 #include "raytracing/geometry/forms/tube_coordinates.h"
 #include "raytracing/geometry/forms/tube_crossing.h"
+#include "raytracing/geometry/forms/tube_spans.h"
 
 #include <cassert>
 
@@ -43,24 +44,38 @@ namespace raytracer
         );
     }
 
+    namespace
+    {
+        // The crossings of the ray's line with the solid (as tube_crossing.h has them, positive infinity where there
+        // are none) and where the ray starts (ownTubeCrossing: its own crossing where it starts on the solid, else 0)
+        [[nodiscard]] Float8 torusLanes(
+            const RayCast& rayCast, const Torus& torus, const Size2::ValueType originId, Float& startOut
+        ) noexcept
+        {
+            startOut = Zero<Float>();
+            // per unit, from where the ray comes nearest to the center
+            const auto perLength = rlength3v(rayCast.ray.direction);
+            const auto direction = rayCast.ray.direction * perLength;
+            const auto shift = closestApproach(rayCast.ray);
+            const auto nearestPoint = point(rayCast.ray, shift);
+            const auto crossings = multiplyAdd(
+                torusCrossings(nearestPoint, direction, Float4(torus.majorRadius()), Float4(torus.tubeRadius)),
+                perLength, shift
+            );
+            const auto lanes = Float8(crossings, Infinity<Float4>());
+            if (selfOcclusion(rayCast, originId))
+            {
+                const auto leaving = dot3(torus.normalAt(rayCast.ray.origin), direction) > Zero<Float>();
+                startOut = ownTubeCrossing(lanes, leaving, torus.tubeRadius * x(perLength));
+            }
+            return lanes;
+        }
+    }
+
     Float torusIntersection(const RayCast& rayCast, const Torus& torus, const Size2::ValueType originId) noexcept
     {
-        // per unit, from where the ray comes nearest to the center
-        const auto perLength = rlength3v(rayCast.ray.direction);
-        const auto direction = rayCast.ray.direction * perLength;
-        const auto shift = closestApproach(rayCast.ray);
-        const auto nearestPoint = point(rayCast.ray, shift);
-        const auto crossings = multiplyAdd(
-            torusCrossings(nearestPoint, direction, Float4(torus.majorRadius()), Float4(torus.tubeRadius)), perLength,
-            shift
-        );
-        const auto lanes = Float8(crossings, Infinity<Float4>());
         auto start = Zero<Float>();
-        if (selfOcclusion(rayCast, originId))
-        {
-            const auto leaving = dot3(torus.normalAt(rayCast.ray.origin), direction) > Zero<Float>();
-            start = ownTubeCrossing(lanes, leaving, torus.tubeRadius * x(perLength));
-        }
+        const auto lanes = torusLanes(rayCast, torus, originId, start);
         return tubeDistance(rayCast, nearestTubeCrossing(rayCast, lanes, start));
     }
 
@@ -74,14 +89,10 @@ namespace raytracer
 
     namespace
     {
-        [[nodiscard]] Float computeFacetIntersection(
+        void surfaceAt(
             const Float d, const RayCast& rayCast, const Torus& torus, FacetIntersection& intersectionOut
         ) noexcept
         {
-            if (outOfReach(rayCast, d))
-            {
-                return rayCast.maxDistance;
-            }
             const auto msVertex = point(rayCast.ray, d);
             const auto normal = torus.normalAt(msVertex);
             intersectionOut.msVertex = msVertex;
@@ -93,6 +104,17 @@ namespace raytracer
             const auto turned = multiplyAdd(angles, Half<Float4>() * Float4(ReciprocalPi<Float>()), Half<Float4>());
             intersectionOut.texCoords = tubeCoordinates(xxxx(turned), angles);
             intersectionOut.node = &torus;
+        }
+
+        [[nodiscard]] Float computeFacetIntersection(
+            const Float d, const RayCast& rayCast, const Torus& torus, FacetIntersection& intersectionOut
+        ) noexcept
+        {
+            if (outOfReach(rayCast, d))
+            {
+                return rayCast.maxDistance;
+            }
+            surfaceAt(d, rayCast, torus, intersectionOut);
             return d;
         }
     }
@@ -111,5 +133,24 @@ namespace raytracer
     ) const noexcept
     {
         return findNearestIntersection(rayCast, nullptr, intersectionOut);
+    }
+
+    bool Torus::isSolid() const noexcept
+    {
+        return true;
+    }
+
+    void Torus::findSpans(const RayCast& rayCast, SpanList& spansOut) const noexcept
+    {
+        auto start = Zero<Float>();
+        const auto lanes = torusLanes(rayCast, *this, reinterpret_cast<ASizeT>(this), start);
+        addTubeSpans(rayCast, lanes, start, spansOut);
+    }
+
+    void Torus::spanIntersection(
+        const RayCast& rayCast, const SpanBound& bound, FacetIntersection& intersectionOut
+    ) const noexcept
+    {
+        surfaceAt(bound.distance, rayCast, *this, intersectionOut);
     }
 }

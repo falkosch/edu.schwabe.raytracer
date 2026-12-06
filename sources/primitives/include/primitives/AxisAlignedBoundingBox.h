@@ -59,4 +59,8 @@ namespace primitives
 
   [[nodiscard]] Float
   nearestIntersection(const RayCast& rayCast, const AxisAlignedBoundingBox& box, Size2::ValueType originId) noexcept;
+
+  // The distances along the ray's line (its direction of any length) where it enters (x) and leaves (y) the box, the
+  // span a CSG operand has; z and w 0. x > y where it misses.
+  Float4 crossings(const Ray& ray, const AxisAlignedBoundingBox& box) noexcept;
 }

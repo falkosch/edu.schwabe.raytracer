@@ -19,6 +19,12 @@
 #include <raytracing/geometry/forms/TriangularPrism.h>
 #include <raytracing/geometry/forms/TruncatedPyramid.h>
 #include <raytracing/geometry/forms/Wedge.h>
+#include <raytracing/geometry/forms/csg/CSGLayer.h>
+#include <raytracing/geometry/forms/csg/CSGNode.h>
+
+#include <algorithm>
+#include <bit>
+#include <optional>
 
 namespace scenemodel
 {
@@ -49,6 +55,168 @@ namespace scenemodel
                 select(top > Zero<Float2>(), bottom, max(bottom, Float2(MinExtent))), top
             );
         }
+
+        // Where an operand's placement puts its form
+        [[nodiscard]] TransformInfo operandTransform(const FormOperandModel& operand, const Form& form) noexcept
+        {
+            const auto& placement = operand.placement;
+            TransformInfo transform;
+            transform.scale = placement.scale;
+            transform.rotation = placement.rotation;
+            transform.translation = placement.translation;
+            if (placement.anchor == Anchor::Bottom && !form.isInfinite())
+            {
+                transform.translation +=
+                    Float3(Zero<Float>(), bottomLift(operand.form, form, placement.scale), Zero<Float>());
+            }
+            return transform;
+        }
+
+        // A CSG form's operand, placed as the model says; none where its form isn't a solid
+        [[nodiscard]] std::optional<CSGOperand> compileOperand(const FormOperandModel& operand)
+        {
+            std::unique_ptr<const Form> form = compileForm(operand.form);
+            if (!form || !form->isSolid())
+            {
+                return std::nullopt;
+            }
+            const auto transform = operandTransform(operand, *form);
+            return CSGOperand(std::move(form), transform);
+        }
+
+        // The copies of a CSG layer's operand on its grid, each with a form of its own; false where its form isn't a
+        // finite solid
+        [[nodiscard]] bool compileCopies(
+            const FormOperandModel& operand, const bool cutout, std::vector<CSGLayerOperand>& operandsOut
+        )
+        {
+            const auto& [nx, ny, nz] = operand.count;
+            const auto counts = Float3(static_cast<Float>(std::max(nx, 1)), static_cast<Float>(std::max(ny, 1)),
+                                       static_cast<Float>(std::max(nz, 1)));
+            // the copies around the placement's translation
+            const auto first = -Half<Float3>() * (counts - One<Float3>()) * operand.spacing;
+            for (auto i = 0; i < std::max(nx, 1); ++i)
+            {
+                for (auto j = 0; j < std::max(ny, 1); ++j)
+                {
+                    for (auto k = 0; k < std::max(nz, 1); ++k)
+                    {
+                        std::unique_ptr<const Form> form = compileForm(operand.form);
+                        if (!form || !form->isSolid() || form->isInfinite())
+                        {
+                            return false;
+                        }
+                        auto transform = operandTransform(operand, *form);
+                        transform.translation +=
+                            first + Float3(static_cast<Float>(i), static_cast<Float>(j), static_cast<Float>(k))
+                                * operand.spacing;
+                        operandsOut.emplace_back(std::move(form), transform, cutout);
+                    }
+                }
+            }
+            return true;
+        }
+
+        [[nodiscard]] std::unique_ptr<Form> compileLayer(const FormModel& model)
+        {
+            const auto count = layerOperandCount(model);
+            if (model.operands.empty() || count > FormModel::MaxLayerOperands
+                || operandBits(model) > SpanBound::OperandBits)
+            {
+                return nullptr;
+            }
+            std::vector<CSGLayerOperand> operands;
+            operands.reserve(count);
+            for (const auto cutout : {false, true})
+            {
+                for (const auto& operand : cutout ? model.cutouts : model.operands)
+                {
+                    if (!compileCopies(operand, cutout, operands))
+                    {
+                        return nullptr;
+                    }
+                }
+            }
+            return std::make_unique<CSGLayer>(std::move(operands));
+        }
+
+        [[nodiscard]] std::unique_ptr<Form> compileCSG(const FormModel& model)
+        {
+            if (model.operands.size() != Two<ASizeT>() || csgDepth(model) > CSGNode::MaxDepth
+                || operandBits(model) > SpanBound::OperandBits)
+            {
+                return nullptr;
+            }
+            auto first = compileOperand(model.operands.front());
+            auto second = compileOperand(model.operands.back());
+            if (!first || !second)
+            {
+                return nullptr;
+            }
+            return std::make_unique<CSGNode>(model.operation, std::move(*first), std::move(*second));
+        }
+    }
+
+    ASizeT csgDepth(const FormModel& model) noexcept
+    {
+        if (model.kind != FormKind::CSG)
+        {
+            return Zero<ASizeT>();
+        }
+        auto depth = Zero<ASizeT>();
+        for (const auto& operand : model.operands)
+        {
+            depth = std::max(depth, csgDepth(operand.form));
+        }
+        return depth + One<ASizeT>();
+    }
+
+    ASizeT layerOperandCount(const FormModel& model) noexcept
+    {
+        auto count = Zero<ASizeT>();
+        if (model.kind == FormKind::CSGLayer)
+        {
+            for (const auto* operands : {&model.operands, &model.cutouts})
+            {
+                for (const auto& operand : *operands)
+                {
+                    count += operand.copies();
+                }
+            }
+        }
+        return count;
+    }
+
+    ASizeT operandBits(const FormModel& model) noexcept
+    {
+        auto inner = Zero<ASizeT>();
+        for (const auto* operands : {&model.operands, &model.cutouts})
+        {
+            for (const auto& operand : *operands)
+            {
+                inner = std::max(inner, operandBits(operand.form));
+            }
+        }
+        switch (model.kind)
+        {
+        case FormKind::CSG:
+            return One<ASizeT>() + inner;
+        case FormKind::CSGLayer:
+            {
+                const auto count = layerOperandCount(model);
+                return (count > One<ASizeT>() ? static_cast<ASizeT>(std::bit_width(count - One<ASizeT>()))
+                                              : Zero<ASizeT>()) + inner;
+            }
+        default:
+            return Zero<ASizeT>();
+        }
+    }
+
+    Float bottomLift(const FormModel& model, const Form& form, const Float3& scale) noexcept
+    {
+        const auto& bounds = form.getBounding();
+        return model.kind == FormKind::CSG || model.kind == FormKind::CSGLayer ? -y(scale) * y(bounds.minimum)
+                                           : Half<Float>() * y(scale) * y(extents(bounds));
     }
 
     std::unique_ptr<Form> compileForm(const FormModel& model)
@@ -117,6 +285,10 @@ namespace scenemodel
             return std::make_unique<Goursat>(
                 clamp(model.hollowness, Float{Goursat::MinHollowness}, Float{Goursat::MaxHollowness})
             );
+        case FormKind::CSG:
+            return compileCSG(model);
+        case FormKind::CSGLayer:
+            return compileLayer(model);
         case FormKind::Mesh:
             break;
         }

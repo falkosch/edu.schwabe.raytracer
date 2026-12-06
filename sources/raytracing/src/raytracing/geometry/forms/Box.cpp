@@ -1,6 +1,8 @@
 #include "raytracing/geometry/forms/Box.h"
 #include "../../../stdafx.h"
 
+#include "raytracing/geometry/forms/convex_span.h"
+
 namespace raytracer {
   Box::Box() noexcept : Box(BoxTextureMapping::PerFace) {
   }
@@ -42,13 +44,7 @@ namespace raytracer {
       return Float4(u, v, Zero<Float>(), One<Float>());
     }
 
-    [[nodiscard]] Float computeFacetIntersection(
-        const Float d, const RayCast &rayCast, const Box &b, FacetIntersection &intersectionOut
-    ) noexcept {
-      if (outOfReach(rayCast, d)) {
-        return rayCast.maxDistance;
-      }
-
+    void surfaceAt(const Float d, const RayCast &rayCast, const Box &b, FacetIntersection &intersectionOut) noexcept {
       const Float4 msVertex = point(rayCast.ray, d);
       const Float4 orientation = msVertex - center(b.bounding);
       // relative to the half lengths, the largest component tells the face also for boxes that aren't cubes
@@ -62,7 +58,15 @@ namespace raytracer {
                                       ? mapSpherical(normalize(orientation))
                                       : faceCoordinates(msVertex, normal, b.bounding);
       intersectionOut.node = &b;
+    }
 
+    [[nodiscard]] Float computeFacetIntersection(
+        const Float d, const RayCast &rayCast, const Box &b, FacetIntersection &intersectionOut
+    ) noexcept {
+      if (outOfReach(rayCast, d)) {
+        return rayCast.maxDistance;
+      }
+      surfaceAt(d, rayCast, b, intersectionOut);
       return d;
     }
   }
@@ -81,5 +85,22 @@ namespace raytracer {
     return computeFacetIntersection(
         nearestIntersection(rayCast, bounding, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
     );
+  }
+
+  bool Box::isSolid() const noexcept {
+    return true;
+  }
+
+  void Box::findSpans(const RayCast &rayCast, SpanList &spansOut) const noexcept {
+    addConvexSpan(
+        rayCast, crossings(rayCast.ray, bounding), reinterpret_cast<ASizeT>(this), Zero<UInt_32>(), Zero<UInt_32>(),
+        spansOut
+    );
+  }
+
+  void Box::spanIntersection(
+      const RayCast &rayCast, const SpanBound &bound, FacetIntersection &intersectionOut
+  ) const noexcept {
+    surfaceAt(bound.distance, rayCast, *this, intersectionOut);
   }
 }

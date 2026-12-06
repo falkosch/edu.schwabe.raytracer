@@ -137,8 +137,13 @@ namespace raytracerui::test
                 {
                     return {};
                 }
-                const std::string_view log{registered->Output.Log.GetText()};
-                return wide(name) + L" failed: " + (log.empty() ? std::wstring{L"it didn't finish"} : wide(log));
+                // the end of the log, where it failed (the test executor shows a few thousand characters)
+                constexpr auto ShownLog = std::size_t{1500};
+                std::string_view log{registered->Output.Log.GetText()};
+                const auto cut = log.size() > ShownLog;
+                log = cut ? log.substr(log.size() - ShownLog) : log;
+                return wide(name) + L" failed: "
+                    + (log.empty() ? std::wstring{L"it didn't finish"} : (cut ? L"..." : L"") + wide(log));
             }
 
         private:
@@ -263,10 +268,11 @@ namespace raytracerui::test
                      FormKind::Cone, FormKind::Capsule, FormKind::RoundCone, FormKind::RoundBox,
                      FormKind::RoundedCylinder, FormKind::Torus, FormKind::CappedTorus, FormKind::Link,
                      FormKind::Pyramid, FormKind::Wedge, FormKind::TriangularPrism, FormKind::HexagonalPrism,
-                     FormKind::Octahedron, FormKind::QuarticSphere, FormKind::Goursat, FormKind::Mesh
+                     FormKind::Octahedron, FormKind::QuarticSphere, FormKind::Goursat, FormKind::Mesh, FormKind::CSG,
+                     FormKind::CSGLayer
                  })
             {
-                if (kind != FormKind::Plane)
+                if (kind != FormKind::Plane && kind != FormKind::CSG && kind != FormKind::CSGLayer)
                 {
                     LightModel light;
                     light.type = LightType::Form;
@@ -567,6 +573,77 @@ namespace raytracerui::test
                 ctx->ItemInputValue(ctx->GetID("Form/Hollowness/##value", node), 2.f);
                 IM_CHECK(object().form.kind == FormKind::Goursat);
                 IM_CHECK(object().form.hollowness == raytracer::Goursat::MaxHollowness);
+
+                // a CSG form: its operation, its operands' forms and placements
+                ctx->ItemClick(ctx->GetID("Form/Kind/##value", node));
+                ctx->ItemClick("//$FOCUSED/CSG");
+                IM_CHECK(object().form.kind == FormKind::CSG);
+                IM_CHECK(object().form.operands == FormModel::of(FormKind::CSG).operands);
+                ctx->ItemClick(ctx->GetID("Form/Operation/##value", node));
+                ctx->ItemClick("//$FOCUSED/Intersection");
+                IM_CHECK(object().form.operation == raytracer::CSGOperation::Intersection);
+                ctx->ItemClick(ctx->GetID("Form/Second operand/Kind/##value", node));
+                ctx->ItemClick("//$FOCUSED/Torus");
+                IM_CHECK(object().form.operands[1].form.kind == FormKind::Torus);
+                ctx->ItemInputValue(ctx->GetID("Form/Second operand/Tube radius/##value", node), 0.1f);
+                IM_CHECK(object().form.operands[1].form.tubeRadius == static_cast<Float>(0.1f));
+                ctx->ItemClick(ctx->GetID("Form/Second operand/Placement/Placed by/##value", node));
+                ctx->ItemClick("//$FOCUSED/Its bottom");
+                IM_CHECK(object().form.operands[1].placement.anchor == Anchor::Bottom);
+                IM_CHECK(session.objectInfo(index).compiled);
+                // a disc isn't a solid, a mesh not yet an operand
+                ctx->ItemClick(ctx->GetID("Form/First operand/Kind/##value", node));
+                IM_CHECK(ctx->ItemInfo("//$FOCUSED/Disc", ImGuiTestOpFlags_NoError).ID == 0);
+                IM_CHECK(ctx->ItemInfo("//$FOCUSED/Mesh", ImGuiTestOpFlags_NoError).ID == 0);
+                ctx->ItemClick("//$FOCUSED/Box");
+                IM_CHECK(object().form.operands[0].form.kind == FormKind::Box);
+
+                // a CSG layer: its positives and cutouts, each on its grid, added and removed
+                ctx->ItemClick(ctx->GetID("Form/Kind/##value", node));
+                ctx->ItemClick("//$FOCUSED/CSG layer");
+                IM_CHECK(object().form.kind == FormKind::CSGLayer);
+                IM_CHECK(object().form.operands == FormModel::of(FormKind::CSGLayer).operands);
+                IM_CHECK(object().form.cutouts == FormModel::of(FormKind::CSGLayer).cutouts);
+                IM_CHECK(session.objectInfo(index).compiled);
+                const auto cutout = [&](const std::string& path)
+                {
+                    return ctx->GetID(("Form/Cutouts/###list/$$0/###operand/" + path).c_str(), node);
+                };
+                ctx->ItemInputValue(cutout("Count/##value/$$1"), 3);
+                IM_CHECK(object().form.cutouts[0].count[1] == 3);
+                ctx->ItemInputValue(cutout("Count/##value/$$0"), 0);
+                IM_CHECK(object().form.cutouts[0].count[0] == 1);
+                ctx->ItemInputValue(cutout("Spacing/##value/$$1"), 0.25f);
+                IM_CHECK(object().form.cutouts[0].spacing[1] == static_cast<Float>(0.25f));
+                // finite solids: not a plane, a disc or a mesh
+                ctx->ItemClick(cutout("Kind/##value"));
+                IM_CHECK(ctx->ItemInfo("//$FOCUSED/Plane", ImGuiTestOpFlags_NoError).ID == 0);
+                IM_CHECK(ctx->ItemInfo("//$FOCUSED/Disc", ImGuiTestOpFlags_NoError).ID == 0);
+                IM_CHECK(ctx->ItemInfo("//$FOCUSED/Mesh", ImGuiTestOpFlags_NoError).ID == 0);
+                ctx->ItemClick("//$FOCUSED/Sphere");
+                IM_CHECK(object().form.cutouts[0].form.kind == FormKind::Sphere);
+                ctx->ItemClick(ctx->GetID("Form/Cutouts/###list/Add cutout", node));
+                IM_CHECK(object().form.cutouts.size() == 2);
+                IM_CHECK(object().form.cutouts[1] == FormModel::of(FormKind::CSGLayer).cutouts[0]);
+                IM_CHECK(session.objectInfo(index).compiled);
+                ctx->ItemClick(ctx->GetID("Form/Positives/###list/$$0/###operand/Remove", node));
+                IM_CHECK(object().form.operands.empty());
+                IM_CHECK(!session.objectInfo(index).compiled);
+                ctx->ItemClick(ctx->GetID("Form/Positives/###list/Add positive", node));
+                IM_CHECK(object().form.operands == FormModel::of(FormKind::CSGLayer).operands);
+                IM_CHECK(session.objectInfo(index).compiled);
+                // another kind and back: the layer's operands are kept for it
+                ctx->ItemClick(ctx->GetID("Form/Kind/##value", node));
+                ctx->ItemClick("//$FOCUSED/Torus");
+                ctx->ItemClick(ctx->GetID("Form/Kind/##value", node));
+                ctx->ItemClick("//$FOCUSED/CSG layer");
+                IM_CHECK(object().form.cutouts.size() == 2);
+                IM_CHECK(object().form.cutouts[0].count[1] == 3);
+                // a CSG form takes the default operands, not the layer's
+                ctx->ItemClick(ctx->GetID("Form/Kind/##value", node));
+                ctx->ItemClick("//$FOCUSED/CSG");
+                IM_CHECK(object().form.operands == FormModel::of(FormKind::CSG).operands);
+                IM_CHECK(object().form.cutouts.empty());
 
                 ctx->ItemClick(ctx->GetID("Form/Kind/##value", node));
                 ctx->ItemClick("//$FOCUSED/Sphere");

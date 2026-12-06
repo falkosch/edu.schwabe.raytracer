@@ -272,8 +272,13 @@
             "position": {"$ref": "#/$defs/vector3", "description": "Its center", "default": [0, 0, 0]},
             "form": {
               "$ref": "#/$defs/form",
-              "description": "Any form but the plane",
-              "not": {"anyOf": [{"const": "plane"}, {"type": "object", "properties": {"type": {"const": "plane"}}}]}
+              "description": "Any form but the plane and CSG forms",
+              "not": {
+                "anyOf": [
+                  {"enum": ["plane", "csg", "csg-layer"]},
+                  {"type": "object", "properties": {"type": {"enum": ["plane", "csg", "csg-layer"]}}}
+                ]
+              }
             },
             "scale": {
               "description": "One factor for all axes or one per axis",
@@ -390,13 +395,13 @@
       }
     },
     "form": {
-      "description": "The unit sphere, the box from -1 to 1, the plane z = 0 facing +z, the disc of radius 1 in the plane y = 0 facing +y, the closed cylinder of radius 1 along y from -1 to 1, forms with proportions of their own (each from -1 to 1 along its longest side or its axis by default), or a mesh of data/meshes",
+      "description": "The unit sphere, the box from -1 to 1, the plane z = 0 facing +z, the disc of radius 1 in the plane y = 0 facing +y, the closed cylinder of radius 1 along y from -1 to 1, forms with proportions of their own (each from -1 to 1 along its longest side or its axis by default), a Boolean combination of two solids (CSG), solids without others (a CSG layer), or a mesh of data/meshes",
       "oneOf": [
         {
           "enum": [
             "sphere", "box", "plane", "disc", "cylinder", "cone", "capsule", "round-cone", "round-box",
             "rounded-cylinder", "torus", "capped-torus", "link", "pyramid", "wedge", "triangular-prism", "hexagonal-prism",
-            "octahedron", "quartic-sphere", "goursat"
+            "octahedron", "quartic-sphere", "goursat", "csg", "csg-layer"
           ]
         },
         {
@@ -555,8 +560,73 @@
               "description": "The size its largest extent is scaled to, before the placement's scale"
             }
           }
+        },
+        {
+          "description": "Constructive solid geometry: the solid where either operand is (union), where both are (intersection) or where the first is and the second isn't (difference); by default a death star, the sphere without a smaller one at the front, right and top. CSG forms nest up to 16 deep",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "csg"},
+            "operation": {"enum": ["union", "intersection", "difference"], "default": "difference"},
+            "operands": {"type": "array", "items": {"$ref": "#/$defs/operand"}, "minItems": 2, "maxItems": 2}
+          }
+        },
+        {
+          "description": "Constructive solid geometry of many solids (a layer): the solid where a positive is and no cutout, each of them repeated on its grid; by default a perforated plate, a flat box with 4 x 4 round holes. Up to 1048576 solids, the grids' copies counted",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "csg-layer"},
+            "positives": {"type": "array", "items": {"$ref": "#/$defs/layerOperand"}},
+            "cutouts": {"type": "array", "items": {"$ref": "#/$defs/layerOperand"}}
+          }
         }
       ]
+    },
+    "operand": {
+      "description": "A solid placed in the CSG form's space",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["form"],
+      "properties": {
+        "form": {
+          "$ref": "#/$defs/form",
+          "description": "Any form but the disc and meshes",
+          "not": {
+            "anyOf": [{"const": "disc"}, {"type": "object", "properties": {"type": {"enum": ["disc", "mesh"]}}}]
+          }
+        },
+        "placement": {"$ref": "#/$defs/placement"}
+      }
+    },
+    "layerOperand": {
+      "description": "A finite solid placed in the CSG layer's space, repeated on a grid around where it is placed",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["form"],
+      "properties": {
+        "form": {
+          "$ref": "#/$defs/form",
+          "description": "Any form but the plane, the disc and meshes",
+          "not": {
+            "anyOf": [
+              {"enum": ["plane", "disc"]}, {"type": "object", "properties": {"type": {"enum": ["plane", "disc", "mesh"]}}}
+            ]
+          }
+        },
+        "placement": {"$ref": "#/$defs/placement"},
+        "count": {
+          "description": "The copies along x, y and z",
+          "type": "array",
+          "items": {"type": "integer", "minimum": 1, "maximum": 1048576},
+          "minItems": 3,
+          "maxItems": 3,
+          "default": [1, 1, 1]
+        },
+        "spacing": {"$ref": "#/$defs/vector3", "description": "From copy to copy along x, y and z", "default": [0, 0, 0]}
+      }
     },
     "pyramidSize": {
       "description": "The whole sides along x and z, or one number for both",

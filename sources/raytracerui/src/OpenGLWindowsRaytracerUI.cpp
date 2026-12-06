@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "create_balancer.h"
+#include "form_name.h"
 #include "save_image_file.h"
 #include "selection_overlay.h"
 #include "tests/SceneCatalog.h"
@@ -726,15 +727,7 @@ namespace raytracerui
             const auto& object = model.objects[index];
             const auto info = session->objectInfo(index);
             ImGui::Text("Object: %s", nameOf(object.name));
-            if (object.form.kind == scenemodel::FormKind::Mesh)
-            {
-                ImGui::Text("Form:   mesh %s", object.form.mesh.c_str());
-            }
-            else
-            {
-                constexpr std::array FormNames{"sphere", "box", "plane", "mesh"};
-                ImGui::Text("Form:   %s", FormNames.at(static_cast<size_t>(object.form.kind)));
-            }
+            ImGui::Text("Form:   %s", formName(object.form).c_str());
             if (!info.compiled)
             {
                 ImGui::TextDisabled("Not in the scene (its mesh file is missing)");

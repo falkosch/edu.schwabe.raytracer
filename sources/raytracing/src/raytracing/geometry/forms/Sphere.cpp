@@ -1,6 +1,8 @@
 #include "raytracing/geometry/forms/Sphere.h"
 #include "../../../stdafx.h"
 
+#include "raytracing/geometry/forms/convex_span.h"
+
 #include <cassert>
 
 namespace raytracer {
@@ -21,21 +23,27 @@ namespace raytracer {
   }
 
   namespace {
+      void
+      surfaceAt(const Float d, const RayCast& rayCast, const Sphere& s, FacetIntersection& intersectionOut) noexcept
+      {
+          const Float4 msVertex = point(rayCast.ray, d);
+          const Float4 normal = normalize3(msVertex - s.bounding.centerRadius);
+          intersectionOut.msVertex = msVertex;
+          intersectionOut.msSurfaceNormal = normal;
+          intersectionOut.vertex = msVertex;
+          intersectionOut.surfaceNormal = normal;
+          intersectionOut.smoothedNormal = normal;
+          intersectionOut.texCoords = mapSpherical(normal);
+          intersectionOut.node = &s;
+      }
+
     [[nodiscard]] Float computeFacetIntersection(
         const Float d, const RayCast &rayCast, const Sphere &s, FacetIntersection &intersectionOut
     ) noexcept {
       if (outOfReach(rayCast, d)) {
         return rayCast.maxDistance;
       }
-      const Float4 msVertex = point(rayCast.ray, d);
-      const Float4 normal = normalize3(msVertex - s.bounding.centerRadius);
-      intersectionOut.msVertex = msVertex;
-      intersectionOut.msSurfaceNormal = normal;
-      intersectionOut.vertex = msVertex;
-      intersectionOut.surfaceNormal = normal;
-      intersectionOut.smoothedNormal = normal;
-      intersectionOut.texCoords = mapSpherical(normal);
-      intersectionOut.node = &s;
+      surfaceAt(d, rayCast, s, intersectionOut);
       return d;
     }
   }
@@ -54,5 +62,25 @@ namespace raytracer {
     return computeFacetIntersection(
         nearestIntersection(rayCast, bounding, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
     );
+  }
+
+  bool Sphere::isSolid() const noexcept {
+    return true;
+  }
+
+  void Sphere::findSpans(const RayCast &rayCast, SpanList &spansOut) const noexcept {
+    // the sphere's test takes a direction of length 1: its distances are per that length
+    const auto perLength = rlength3v(rayCast.ray.direction);
+    const auto unitRay = Ray(rayCast.ray.origin, rayCast.ray.direction * perLength);
+    addConvexSpan(
+        rayCast, crossings(unitRay, bounding) * perLength, reinterpret_cast<ASizeT>(this), Zero<UInt_32>(),
+        Zero<UInt_32>(), spansOut
+    );
+  }
+
+  void Sphere::spanIntersection(
+      const RayCast &rayCast, const SpanBound &bound, FacetIntersection &intersectionOut
+  ) const noexcept {
+    surfaceAt(bound.distance, rayCast, *this, intersectionOut);
   }
 }

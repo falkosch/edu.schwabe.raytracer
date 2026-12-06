@@ -5,6 +5,7 @@
 #include "raytracing/geometry/forms/torus_crossings.h"
 #include "raytracing/geometry/forms/tube_coordinates.h"
 #include "raytracing/geometry/forms/tube_crossing.h"
+#include "raytracing/geometry/forms/tube_spans.h"
 
 #include <cassert>
 
@@ -60,67 +61,88 @@ namespace raytracer
         );
     }
 
+    namespace
+    {
+        // The crossings of the ray's line with the solid (as tube_crossing.h has them, positive infinity where there
+        // are none) and where the ray starts (ownTubeCrossing: its own crossing where it starts on the solid, else 0)
+        void linkLanes(
+            const RayCast& rayCast, const Link& link, const Size2::ValueType originId, Float8& torusLanesOut,
+            Float8& lineLanesOut, Float& startOut
+        ) noexcept
+        {
+            startOut = Zero<Float>();
+            // per unit, from where the ray comes nearest to the center
+            const auto perLength = rlength3v(rayCast.ray.direction);
+            const auto direction = rayCast.ray.direction * perLength;
+            const auto shift = closestApproach(rayCast.ray);
+            const auto nearestPoint = point(rayCast.ray, shift);
+            if (x(dot3v(nearestPoint, nearestPoint)) >= One<Float>())
+            {
+                return;
+            }
+            const auto majorRadius = Float4(link.majorRadius());
+            const auto tubeRadius = Float4(link.tubeRadius);
+            const auto halfLength = Float4(link.halfLength());
+
+            // the tori around the half circles' centers, from where the ray comes nearest to them, seen beyond their
+            // planes
+            const auto center = blend<true, false, false, false>(Zero<Float4>(), halfLength);
+            const auto toCenter = xxxx(direction) * halfLength;
+            const auto nearestPointPlus = multiplyAdd(direction, toCenter, nearestPoint - center);
+            const auto nearestPointMinus = negativeMultiplyAdd(direction, toCenter, nearestPoint + center);
+            const Float8 torusDistances(
+                torusCrossings(nearestPointPlus, direction, majorRadius, tubeRadius) + toCenter,
+                torusCrossings(nearestPointMinus, direction, majorRadius, tubeRadius) - toCenter
+            );
+            const auto torusX = multiplyAdd(Float8(xxxx(direction)), torusDistances, Float8(xxxx(nearestPoint)));
+            const auto onHalfCircles = torusX * HalfCircles >= Float8(link.halfLength() - Overlap);
+
+            // The straight parts, the cylinders along x at z = +-majorRadius: their quadratics a t^2 + 2 b t + c, seen
+            // between the planes; the least nudge off 0 takes the crossings of a ray along them far away
+            const auto directionAlong = blend<true, false, false, false>(direction, Zero<Float4>());
+            const auto a = dot3v(directionAlong, directionAlong) + Nudge;
+            const auto offsetZ = negativeMultiplyAdd(majorRadius, Lines, zzzz(nearestPoint));
+            const auto offsetY = yyyy(nearestPoint);
+            const auto b = multiplyAdd(yyyy(direction), offsetY, zzzz(direction) * offsetZ);
+            const auto c = multiplyAdd(
+                offsetY, offsetY, multiplySub(offsetZ, offsetZ, tubeRadius * tubeRadius)
+            );
+            const auto discriminants = multiplySub(b, b, a * c);
+            const auto q = b + (sqrt(max(discriminants, Zero<Float4>())) | (b & SignBit));
+            const auto first = q / a ^ SignBit;
+            const auto second = c / (q + Nudge) ^ SignBit;
+            const auto lineDistances = blend<false, true, false, true>(min(first, second), max(first, second));
+            const auto lineX = multiplyAdd(xxxx(direction), lineDistances, xxxx(nearestPoint));
+            const auto onLines = andnot(
+                discriminants <= Zero<Float4>(), abs(lineX) <= halfLength + Float4(Overlap)
+            );
+
+            const auto scale = Float8(perLength);
+            const auto offset = Float8(shift);
+            const auto torusLanes =
+                blendMasked(Infinity<Float8>(), multiplyAdd(torusDistances, scale, offset), onHalfCircles);
+            const Float8 lineLanes(
+                blendMasked(Infinity<Float4>(), multiplyAdd(lineDistances, perLength, shift), onLines),
+                Infinity<Float4>()
+            );
+            torusLanesOut = torusLanes;
+            lineLanesOut = lineLanes;
+            if (selfOcclusion(rayCast, originId))
+            {
+                const auto leaving = dot3(link.normalAt(rayCast.ray.origin), direction) > Zero<Float>();
+                const auto radius = link.tubeRadius * x(perLength);
+                startOut =
+                    max(ownTubeCrossing(torusLanes, leaving, radius), ownTubeCrossing(lineLanes, leaving, radius));
+            }
+        }
+    }
+
     Float linkIntersection(const RayCast& rayCast, const Link& link, const Size2::ValueType originId) noexcept
     {
-        // per unit, from where the ray comes nearest to the center
-        const auto perLength = rlength3v(rayCast.ray.direction);
-        const auto direction = rayCast.ray.direction * perLength;
-        const auto shift = closestApproach(rayCast.ray);
-        const auto nearestPoint = point(rayCast.ray, shift);
-        if (x(dot3v(nearestPoint, nearestPoint)) >= One<Float>())
-        {
-            return rayCast.maxDistance;
-        }
-        const auto majorRadius = Float4(link.majorRadius());
-        const auto tubeRadius = Float4(link.tubeRadius);
-        const auto halfLength = Float4(link.halfLength());
-
-        // the tori around the half circles' centers, from where the ray comes nearest to them, seen beyond their planes
-        const auto center = blend<true, false, false, false>(Zero<Float4>(), halfLength);
-        const auto toCenter = xxxx(direction) * halfLength;
-        const auto nearestPointPlus = multiplyAdd(direction, toCenter, nearestPoint - center);
-        const auto nearestPointMinus = negativeMultiplyAdd(direction, toCenter, nearestPoint + center);
-        const Float8 torusDistances(
-            torusCrossings(nearestPointPlus, direction, majorRadius, tubeRadius) + toCenter,
-            torusCrossings(nearestPointMinus, direction, majorRadius, tubeRadius) - toCenter
-        );
-        const auto torusX = multiplyAdd(Float8(xxxx(direction)), torusDistances, Float8(xxxx(nearestPoint)));
-        const auto onHalfCircles = torusX * HalfCircles >= Float8(link.halfLength() - Overlap);
-
-        // The straight parts, the cylinders along x at z = +-majorRadius: their quadratics a t^2 + 2 b t + c, seen
-        // between the planes; the least nudge off 0 takes the crossings of a ray along them far away
-        const auto directionAlong = blend<true, false, false, false>(direction, Zero<Float4>());
-        const auto a = dot3v(directionAlong, directionAlong) + Nudge;
-        const auto offsetZ = negativeMultiplyAdd(majorRadius, Lines, zzzz(nearestPoint));
-        const auto offsetY = yyyy(nearestPoint);
-        const auto b = multiplyAdd(yyyy(direction), offsetY, zzzz(direction) * offsetZ);
-        const auto c = multiplyAdd(
-            offsetY, offsetY, multiplySub(offsetZ, offsetZ, tubeRadius * tubeRadius)
-        );
-        const auto discriminants = multiplySub(b, b, a * c);
-        const auto q = b + (sqrt(max(discriminants, Zero<Float4>())) | (b & SignBit));
-        const auto first = q / a ^ SignBit;
-        const auto second = c / (q + Nudge) ^ SignBit;
-        const auto lineDistances = blend<false, true, false, true>(min(first, second), max(first, second));
-        const auto lineX = multiplyAdd(xxxx(direction), lineDistances, xxxx(nearestPoint));
-        const auto onLines = andnot(
-            discriminants <= Zero<Float4>(), abs(lineX) <= halfLength + Float4(Overlap)
-        );
-
-        const auto scale = Float8(perLength);
-        const auto offset = Float8(shift);
-        const auto torusLanes =
-            blendMasked(Infinity<Float8>(), multiplyAdd(torusDistances, scale, offset), onHalfCircles);
-        const Float8 lineLanes(
-            blendMasked(Infinity<Float4>(), multiplyAdd(lineDistances, perLength, shift), onLines), Infinity<Float4>()
-        );
+        auto torusLanes = Infinity<Float8>();
+        auto lineLanes = Infinity<Float8>();
         auto start = Zero<Float>();
-        if (selfOcclusion(rayCast, originId))
-        {
-            const auto leaving = dot3(link.normalAt(rayCast.ray.origin), direction) > Zero<Float>();
-            const auto radius = link.tubeRadius * x(perLength);
-            start = max(ownTubeCrossing(torusLanes, leaving, radius), ownTubeCrossing(lineLanes, leaving, radius));
-        }
+        linkLanes(rayCast, link, originId, torusLanes, lineLanes, start);
         return tubeDistance(
             rayCast,
             min(nearestTubeCrossing(rayCast, torusLanes, start), nearestTubeCrossing(rayCast, lineLanes, start))
@@ -160,14 +182,10 @@ namespace raytracer
             return multiplyAdd(Half<Float4>(), way / half, Half<Float4>());
         }
 
-        [[nodiscard]] Float computeFacetIntersection(
+        void surfaceAt(
             const Float d, const RayCast& rayCast, const Link& link, FacetIntersection& intersectionOut
         ) noexcept
         {
-            if (outOfReach(rayCast, d))
-            {
-                return rayCast.maxDistance;
-            }
             const auto msVertex = point(rayCast.ray, d);
             const auto normal = link.normalAt(msVertex);
             intersectionOut.msVertex = msVertex;
@@ -178,6 +196,17 @@ namespace raytracer
             const auto angles = tubeAngles(normal, link.outwardsAt(msVertex));
             intersectionOut.texCoords = tubeCoordinates(alongLink(link, msVertex, angles), angles);
             intersectionOut.node = &link;
+        }
+
+        [[nodiscard]] Float computeFacetIntersection(
+            const Float d, const RayCast& rayCast, const Link& link, FacetIntersection& intersectionOut
+        ) noexcept
+        {
+            if (outOfReach(rayCast, d))
+            {
+                return rayCast.maxDistance;
+            }
+            surfaceAt(d, rayCast, link, intersectionOut);
             return d;
         }
     }
@@ -196,5 +225,26 @@ namespace raytracer
     ) const noexcept
     {
         return findNearestIntersection(rayCast, nullptr, intersectionOut);
+    }
+
+    bool Link::isSolid() const noexcept
+    {
+        return true;
+    }
+
+    void Link::findSpans(const RayCast& rayCast, SpanList& spansOut) const noexcept
+    {
+        auto torusLanes = Infinity<Float8>();
+        auto lineLanes = Infinity<Float8>();
+        auto start = Zero<Float>();
+        linkLanes(rayCast, *this, reinterpret_cast<ASizeT>(this), torusLanes, lineLanes, start);
+        addTubeSpans(rayCast, torusLanes, lineLanes, start, spansOut);
+    }
+
+    void Link::spanIntersection(
+        const RayCast& rayCast, const SpanBound& bound, FacetIntersection& intersectionOut
+    ) const noexcept
+    {
+        surfaceAt(bound.distance, rayCast, *this, intersectionOut);
     }
 }

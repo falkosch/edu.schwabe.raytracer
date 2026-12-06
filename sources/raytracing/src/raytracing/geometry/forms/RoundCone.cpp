@@ -3,6 +3,7 @@
 
 #include "raytracing/geometry/forms/ConvexCrossing.h"
 #include "raytracing/geometry/forms/closest_approach.h"
+#include "raytracing/geometry/forms/convex_span.h"
 
 #include <cassert>
 
@@ -90,62 +91,74 @@ namespace raytracer
         );
     }
 
+    namespace
+    {
+        // Where a span function finds none: x > y
+        const Float4 Miss{One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>()};
+
+        // The span of the ray's line in the solid: where it enters it (x) and leaves it (y), x > y where it misses
+        [[nodiscard]] Float4 roundConeSpan(const RayCast& rayCast, const RoundCone& cone) noexcept
+        {
+            const auto& direction = rayCast.ray.direction;
+            const auto shift = closestApproach(rayCast.ray);
+            const auto origin = multiplyAdd(shift, direction, rayCast.ray.origin);
+
+            // the three surfaces' quadratics a t^2 + 2 b t + c, one per lane: what lies across the axis is the same for
+            // all, what lies along it each surface's own; the least nudge off 0 gives a ray along the side (a = 0) its
+            // other crossing far away
+            const auto directionAcross = direction * Across;
+            const auto originAcross = origin * Across;
+            const auto along = cone.slopes * yyyy(direction);
+            const auto from = multiplyAdd(cone.slopes, yyyy(origin), cone.offsets);
+            const auto signedAlong = cone.signs * along;
+            const auto a = multiplyAdd(signedAlong, along, dot3v(directionAcross, directionAcross) + Nudge);
+            const auto b = multiplyAdd(signedAlong, from, dot3v(directionAcross, originAcross));
+            const auto c =
+                multiplyAdd(cone.signs * from, from, dot3v(originAcross, originAcross) - cone.squaredRadii);
+            const auto discriminants = multiplySub(b, b, a * c);
+            // the lanes of surfaces the ray doesn't cross (a ray steeper than the side always crosses its cone)
+            const auto missed = andnot(a < Zero<Float4>(), discriminants < Zero<Float4>());
+            if ((isNegative(missed) & 7) == 7)
+            {
+                return Miss;
+            }
+            const auto roots = sqrt(max(discriminants, Zero<Float4>()));
+            const auto q = b + (roots | (b & SignBit));
+
+            // Their roots -q / a and -c / q, the crossings of the planes where the side begins and ends in the last
+            // lane
+            const auto slab = yyyy(origin) - cone.sideHeights;
+            const auto first = blend<false, false, false, true>(q, xxxx(slab))
+                / (Nudge + blend<false, false, false, true>(a, yyyy(direction)));
+            const auto second = blend<false, false, false, true>(c, yyyy(slab))
+                / (Nudge + blend<false, false, false, true>(q, yyyy(direction)));
+            auto entries = shift - max(first, second);
+            auto exits = shift - min(first, second);
+            if ((isNegative(a) & 1) != 0)
+            {
+                // steeper than the side: inside it from the second crossing on where the ray runs along the nappe as
+                // that widens, or up to the first one
+                const auto widens = x(along) > Zero<Float>();
+                const auto sideEntry = select(widens, exits, NegativeInfinity<Float4>());
+                const auto sideExit = select(widens, Infinity<Float4>(), entries);
+                entries = blend<true, false, false, false>(entries, sideEntry);
+                exits = blend<true, false, false, false>(exits, sideExit);
+            }
+
+            // the truncated cone between the spheres: inside the side and between its planes
+            const auto coneEntry = max(entries, wwww(entries));
+            const auto coneExit = min(exits, wwww(exits));
+            const auto empty = blend<false, false, false, true>(missed, MaskAll<Float4::VectorBoolType>())
+                | blend<true, false, false, false>(Zero<Float4::VectorBoolType>(), coneEntry > coneExit);
+            const auto partEntries = blendMasked(blend<true, false, false, false>(entries, coneEntry), NoEntry, empty);
+            const auto partExits = blendMasked(blend<true, false, false, false>(exits, coneExit), NoExit, empty);
+            return blend<false, true, false, false>(minv(partEntries), maxv(partExits));
+        }
+    }
+
     Float roundConeIntersection(const RayCast& rayCast, const RoundCone& cone, const Size2::ValueType originId) noexcept
     {
-        const auto& direction = rayCast.ray.direction;
-        const auto shift = closestApproach(rayCast.ray);
-        const auto origin = multiplyAdd(shift, direction, rayCast.ray.origin);
-
-        // the three surfaces' quadratics a t^2 + 2 b t + c, one per lane: what lies across the axis is the same for
-        // all, what lies along it each surface's own; the least nudge off 0 gives a ray along the side (a = 0) its
-        // other crossing far away
-        const auto directionAcross = direction * Across;
-        const auto originAcross = origin * Across;
-        const auto along = cone.slopes * yyyy(direction);
-        const auto from = multiplyAdd(cone.slopes, yyyy(origin), cone.offsets);
-        const auto signedAlong = cone.signs * along;
-        const auto a = multiplyAdd(signedAlong, along, dot3v(directionAcross, directionAcross) + Nudge);
-        const auto b = multiplyAdd(signedAlong, from, dot3v(directionAcross, originAcross));
-        const auto c =
-            multiplyAdd(cone.signs * from, from, dot3v(originAcross, originAcross) - cone.squaredRadii);
-        const auto discriminants = multiplySub(b, b, a * c);
-        // the lanes of surfaces the ray doesn't cross (a ray steeper than the side always crosses its cone)
-        const auto missed = andnot(a < Zero<Float4>(), discriminants < Zero<Float4>());
-        if ((isNegative(missed) & 7) == 7)
-        {
-            return rayCast.maxDistance;
-        }
-        const auto roots = sqrt(max(discriminants, Zero<Float4>()));
-        const auto q = b + (roots | (b & SignBit));
-
-        // Their roots -q / a and -c / q, the crossings of the planes where the side begins and ends in the last lane
-        const auto slab = yyyy(origin) - cone.sideHeights;
-        const auto first = blend<false, false, false, true>(q, xxxx(slab))
-            / (Nudge + blend<false, false, false, true>(a, yyyy(direction)));
-        const auto second = blend<false, false, false, true>(c, yyyy(slab))
-            / (Nudge + blend<false, false, false, true>(q, yyyy(direction)));
-        auto entries = shift - max(first, second);
-        auto exits = shift - min(first, second);
-        if ((isNegative(a) & 1) != 0)
-        {
-            // steeper than the side: inside it from the second crossing on where the ray runs along the nappe as that
-            // widens, or up to the first one
-            const auto widens = x(along) > Zero<Float>();
-            const auto sideEntry = select(widens, exits, NegativeInfinity<Float4>());
-            const auto sideExit = select(widens, Infinity<Float4>(), entries);
-            entries = blend<true, false, false, false>(entries, sideEntry);
-            exits = blend<true, false, false, false>(exits, sideExit);
-        }
-
-        // the truncated cone between the spheres: inside the side and between its planes
-        const auto coneEntry = max(entries, wwww(entries));
-        const auto coneExit = min(exits, wwww(exits));
-        const auto empty = blend<false, false, false, true>(missed, MaskAll<Float4::VectorBoolType>())
-            | blend<true, false, false, false>(Zero<Float4::VectorBoolType>(), coneEntry > coneExit);
-        const auto partEntries = blendMasked(blend<true, false, false, false>(entries, coneEntry), NoEntry, empty);
-        const auto partExits = blendMasked(blend<true, false, false, false>(exits, coneExit), NoExit, empty);
-        const auto span = blend<false, true, false, false>(minv(partEntries), maxv(partExits));
-        return seenCrossing(rayCast, span, originId).distance;
+        return seenCrossing(rayCast, roundConeSpan(rayCast, cone), originId).distance;
     }
 
     Float4 RoundCone::centerAt(const Float4& point) const noexcept
@@ -184,14 +197,10 @@ namespace raytracer
             );
         }
 
-        [[nodiscard]] Float computeFacetIntersection(
+        void surfaceAt(
             const Float d, const RayCast& rayCast, const RoundCone& cone, FacetIntersection& intersectionOut
         ) noexcept
         {
-            if (outOfReach(rayCast, d))
-            {
-                return rayCast.maxDistance;
-            }
             const auto msVertex = point(rayCast.ray, d);
             const auto normal = cone.normalAt(msVertex);
             intersectionOut.msVertex = msVertex;
@@ -201,6 +210,17 @@ namespace raytracer
             intersectionOut.smoothedNormal = normal;
             intersectionOut.texCoords = roundConeCoordinates(cone, msVertex, normal);
             intersectionOut.node = &cone;
+        }
+
+        [[nodiscard]] Float computeFacetIntersection(
+            const Float d, const RayCast& rayCast, const RoundCone& cone, FacetIntersection& intersectionOut
+        ) noexcept
+        {
+            if (outOfReach(rayCast, d))
+            {
+                return rayCast.maxDistance;
+            }
+            surfaceAt(d, rayCast, cone, intersectionOut);
             return d;
         }
     }
@@ -219,5 +239,25 @@ namespace raytracer
     ) const noexcept
     {
         return findNearestIntersection(rayCast, nullptr, intersectionOut);
+    }
+
+    bool RoundCone::isSolid() const noexcept
+    {
+        return true;
+    }
+
+    void RoundCone::findSpans(const RayCast& rayCast, SpanList& spansOut) const noexcept
+    {
+        addConvexSpan(
+            rayCast, roundConeSpan(rayCast, *this), reinterpret_cast<ASizeT>(this), Zero<UInt_32>(), Zero<UInt_32>(),
+            spansOut
+        );
+    }
+
+    void RoundCone::spanIntersection(
+        const RayCast& rayCast, const SpanBound& bound, FacetIntersection& intersectionOut
+    ) const noexcept
+    {
+        surfaceAt(bound.distance, rayCast, *this, intersectionOut);
     }
 }

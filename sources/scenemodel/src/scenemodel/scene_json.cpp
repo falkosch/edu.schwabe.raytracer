@@ -1,6 +1,10 @@
 #include "scenemodel/scene_json.h"
 #include "../stdafx.h"
 
+#include "scenemodel/form_compilation.h"
+
+#include <raytracing/geometry/forms/csg/CSGNode.h>
+
 // vcpkg builds Boost.JSON with MSVC, whose default memory resource is a union (holder); clang-cl reads the headers with
 // [[clang::no_destroy]] and declares it as the class itself, which the library doesn't define. Without the attribute,
 // clang-cl declares it as the library defines it.
@@ -64,7 +68,14 @@ namespace scenemodel
             Named{FormKind::Link, "link"}, Named{FormKind::Pyramid, "pyramid"}, Named{FormKind::Wedge, "wedge"},
             Named{FormKind::TriangularPrism, "triangular-prism"}, Named{FormKind::HexagonalPrism, "hexagonal-prism"},
             Named{FormKind::Octahedron, "octahedron"}, Named{FormKind::QuarticSphere, "quartic-sphere"},
-            Named{FormKind::Goursat, "goursat"}, Named{FormKind::Mesh, "mesh"},
+            Named{FormKind::Goursat, "goursat"}, Named{FormKind::Mesh, "mesh"}, Named{FormKind::CSG, "csg"},
+            Named{FormKind::CSGLayer, "csg-layer"},
+        };
+
+        constexpr std::array CSGOperations{
+            Named{raytracer::CSGOperation::Union, "union"},
+            Named{raytracer::CSGOperation::Intersection, "intersection"},
+            Named{raytracer::CSGOperation::Difference, "difference"},
         };
 
         constexpr std::array BoxMappings{
@@ -695,11 +706,136 @@ namespace scenemodel
                     field(*found, "name", [&](const auto& v) { form.mesh = string(v); });
                     field(*found, "fit", [&](const auto& v) { form.fit = positive(v); });
                     break;
+                case FormKind::CSG:
+                    keys(*found, {"type", "operation", "operands"});
+                    field(*found, "operation", [&](const auto& v)
+                    {
+                        form.operation = enumeration(v, CSGOperations);
+                    });
+                    field(*found, "operands", [&](const auto& v) { form.operands = operands(v); });
+                    if (csgDepth(form) > raytracer::CSGNode::MaxDepth)
+                    {
+                        fail(std::format("CSG forms nest at most {} deep", raytracer::CSGNode::MaxDepth));
+                    }
+                    operandBitsFit(form);
+                    break;
+                case FormKind::CSGLayer:
+                    keys(*found, {"type", "positives", "cutouts"});
+                    field(*found, "positives", [&](const auto& v) { form.operands = layerOperands(v); });
+                    field(*found, "cutouts", [&](const auto& v) { form.cutouts = layerOperands(v); });
+                    if (layerOperandCount(form) > FormModel::MaxLayerOperands)
+                    {
+                        fail(std::format("a CSG layer has at most {} solids, its grids' copies counted",
+                                         FormModel::MaxLayerOperands));
+                    }
+                    operandBitsFit(form);
+                    break;
                 default:
                     formParameters(*found, form);
                     break;
                 }
                 return form;
+            }
+
+            // Whether the CSG forms within each other tell their operands apart in the bits a span has for them
+            void operandBitsFit(const FormModel& form)
+            {
+                if (ok() && operandBits(form) > raytracer::SpanBound::OperandBits)
+                {
+                    fail(std::format("the CSG forms within each other need more than {} bits to tell their operands "
+                                     "apart (a node takes one, a layer as many as its solids' count needs)",
+                                     raytracer::SpanBound::OperandBits));
+                }
+            }
+
+            // A CSG layer's positives or cutouts, each a finite solid with its placement, repeated on its grid
+            [[nodiscard]] std::vector<FormOperandModel> layerOperands(const json::value& value)
+            {
+                std::vector<FormOperandModel> operands;
+                const auto* found = array(value);
+                if (!found)
+                {
+                    return operands;
+                }
+                elements(*found, [&](const auto& element)
+                {
+                    FormOperandModel operand;
+                    if (const auto* fields = object(element))
+                    {
+                        keys(*fields, {"form", "placement", "count", "spacing"});
+                        if (!fields->contains("form"))
+                        {
+                            fail("missing key 'form'");
+                        }
+                        field(*fields, "form", [&](const auto& v)
+                        {
+                            operand.form = form(v);
+                            if (operand.form.kind == FormKind::Plane || operand.form.kind == FormKind::Disc
+                                || operand.form.kind == FormKind::Mesh)
+                            {
+                                fail("a layer's operand is a finite solid: not a plane, a disc or a mesh");
+                            }
+                        });
+                        field(*fields, "placement", [&](const auto& v) { operand.placement = placement(v); });
+                        field(*fields, "count", [&](const auto& v)
+                        {
+                            const auto* counts = v.if_array();
+                            if (!counts || counts->size() != operand.count.size())
+                            {
+                                fail("expected an array of 3 whole numbers, the copies along x, y and z");
+                                return;
+                            }
+                            for (auto index = Zero<ASizeT>(); index < operand.count.size(); ++index)
+                            {
+                                Scope scope{*this, "[" + std::to_string(index) + "]"};
+                                operand.count[index] =
+                                    integer((*counts)[index], 1, static_cast<int>(FormModel::MaxLayerOperands));
+                            }
+                        });
+                        field(*fields, "spacing", [&](const auto& v) { operand.spacing = vector3(v, false); });
+                    }
+                    operands.push_back(std::move(operand));
+                });
+                return operands;
+            }
+
+            // A CSG form's two operands, each a solid with its placement
+            [[nodiscard]] std::vector<FormOperandModel> operands(const json::value& value)
+            {
+                std::vector<FormOperandModel> operands;
+                const auto* found = array(value);
+                if (!found)
+                {
+                    return operands;
+                }
+                if (found->size() != Two<ASizeT>())
+                {
+                    fail("expected two operands (the first the one a difference keeps)");
+                    return operands;
+                }
+                elements(*found, [&](const auto& element)
+                {
+                    FormOperandModel operand;
+                    if (const auto* fields = object(element))
+                    {
+                        keys(*fields, {"form", "placement"});
+                        if (!fields->contains("form"))
+                        {
+                            fail("missing key 'form'");
+                        }
+                        field(*fields, "form", [&](const auto& v)
+                        {
+                            operand.form = form(v);
+                            if (operand.form.kind == FormKind::Disc || operand.form.kind == FormKind::Mesh)
+                            {
+                                fail("an operand is a solid: not a disc or a mesh");
+                            }
+                        });
+                        field(*fields, "placement", [&](const auto& v) { operand.placement = placement(v); });
+                    }
+                    operands.push_back(std::move(operand));
+                });
+                return operands;
             }
 
             [[nodiscard]] PlacementModel placement(const json::value& value)
@@ -992,6 +1128,10 @@ namespace scenemodel
                     if (light.form.kind == FormKind::Plane)
                     {
                         fail("a plane can't be a light: it has no end");
+                    }
+                    if (light.form.kind == FormKind::CSG || light.form.kind == FormKind::CSGLayer)
+                    {
+                        fail("a CSG form can't be a light");
                     }
                 });
                 field(*found, "scale", [&](const auto& v)
@@ -1343,7 +1483,41 @@ namespace scenemodel
             return object;
         }
 
-        [[nodiscard]] json::value form(const FormModel& form)
+        [[nodiscard]] json::value placement(const PlacementModel& placement);
+
+        [[nodiscard]] json::value form(const FormModel& form);
+
+        // A CSG form's operand: its form and placement, a CSG layer's its grid
+        [[nodiscard]] json::value operand(const FormOperandModel& operand)
+        {
+            json::object object;
+            object["form"] = form(operand.form);
+            if (auto placed = placement(operand.placement); !placed.as_object().empty())
+            {
+                object["placement"] = std::move(placed);
+            }
+            if (operand.count != FormOperandModel().count)
+            {
+                object["count"] = json::array{operand.count[0], operand.count[1], operand.count[2]};
+            }
+            if (anyTrue(operand.spacing != Zero<Float3>()))
+            {
+                object["spacing"] = numbers(operand.spacing);
+            }
+            return object;
+        }
+
+        [[nodiscard]] json::value operands(const std::vector<FormOperandModel>& operands)
+        {
+            json::array array;
+            for (const auto& each : operands)
+            {
+                array.push_back(operand(each));
+            }
+            return array;
+        }
+
+        json::value form(const FormModel& form)
         {
             if (form.kind == FormKind::Mesh)
             {
@@ -1416,6 +1590,26 @@ namespace scenemodel
                 break;
             case FormKind::Goursat:
                 numberField("hollowness", &FormModel::hollowness);
+                break;
+            case FormKind::CSG:
+                if (form.operation != defaults.operation)
+                {
+                    object["operation"] = nameOf(CSGOperations, form.operation);
+                }
+                if (form.operands != defaults.operands)
+                {
+                    object["operands"] = operands(form.operands);
+                }
+                break;
+            case FormKind::CSGLayer:
+                if (form.operands != defaults.operands)
+                {
+                    object["positives"] = operands(form.operands);
+                }
+                if (form.cutouts != defaults.cutouts)
+                {
+                    object["cutouts"] = operands(form.cutouts);
+                }
                 break;
             default:
                 break;
@@ -1808,6 +2002,9 @@ namespace scenemodel
         options.allow_comments = true;
         options.allow_trailing_commas = true;
         options.numbers = json::number_precision::precise;
+        // CSG forms nested as deep as they may: three levels each (the form, its operands, an operand), below the
+        // object's four and above its placement's two (Boost.JSON's default is 32)
+        options.max_depth = 64;
         boost::system::error_code error;
         const auto parsed = json::parse(json::string_view{text.data(), text.size()}, error, {}, options);
         if (error)

@@ -1,0 +1,75 @@
+#pragma once
+
+#include "../Form.h"
+#include "CSGOperand.h"
+#include "CSGOperation.h"
+
+namespace raytracer
+{
+    using namespace vectorization;
+    using namespace primitives;
+
+    // Constructive solid geometry by ray classification (Roth 1982): the union, intersection or difference of two
+    // solids, each placed by its own transform, from the spans of the ray's line inside them (Form::findSpans), as
+    // exact as its operands. Operands are solids (Form::isSolid), CSG nodes among them, up to MaxDepth nodes deep. Its
+    // surface is theirs where it bounds the combination: a subtracted operand's with its normals turned inwards. Its
+    // intersections' node is the operand's form that is hit, its texture coordinates are that form's.
+    class CSGNode : public Form
+    {
+    public:
+        // Fewer than SpanBound::OperandBits, for the spans on the stack (two lists per node)
+        static constexpr ASizeT MaxDepth = 16;
+
+        // The merge's cycles, beyond the operands' tests (intersection_benchmarks.cpp)
+        static constexpr auto MergeCosts = static_cast<Float>(40);
+
+        CSGNode(CSGOperation operation, CSGOperand first, CSGOperand second) noexcept;
+
+        ~CSGNode() override;
+
+        [[nodiscard]] CSGOperation getOperation() const noexcept;
+
+        [[nodiscard]] const CSGOperand& getFirst() const noexcept;
+
+        [[nodiscard]] const CSGOperand& getSecond() const noexcept;
+
+        // How many nodes deep it is: 1 where neither operand is a node
+        [[nodiscard]] ASizeT getDepth() const noexcept;
+
+        [[nodiscard]] bool isInfinite() const noexcept override;
+
+        AxisAlignedBoundingBox getBounding() const noexcept override;
+
+        [[nodiscard]] ASizeT getFaceCount() const noexcept override;
+
+        [[nodiscard]] bool isSolid() const noexcept override;
+
+        // One more than its operands' (in place of CSG nodes, layers may take more than a bit each)
+        [[nodiscard]] ASizeT getOperandBits() const noexcept override;
+
+        void findSpans(const RayCast& rayCast, SpanList& spansOut) const noexcept override;
+
+        void spanIntersection(
+            const RayCast& rayCast, const SpanBound& bound, FacetIntersection& intersectionOut
+        ) const noexcept override;
+
+        [[nodiscard]] Float findNearestIntersection(
+            const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
+        ) const noexcept override;
+
+        [[nodiscard]] Float findAnyIntersection(
+            const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
+        ) const noexcept override;
+
+        [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override;
+
+    private:
+        CSGOperation operation;
+        CSGOperand first;
+        CSGOperand second;
+        AxisAlignedBoundingBox bounding;
+        ASizeT depth;
+        ASizeT operandBits;
+        bool infinite;
+    };
+}

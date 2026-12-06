@@ -1,7 +1,7 @@
 {
   "$schema": "scene.schema.json",
   "name": "Forms",
-  "description": "Every form type with the checker texture: spheres, boxes, cylinders, cones, capsules, rings and their rounded variants, flat-sided solids, quartic surfaces, planes; a box frame, the sphere and the cone as meshes; each object (but the planes) in a pair with a twin on its right whose diffuse color is its world-space surface normal",
+  "description": "Every form type with the checker texture: spheres, boxes, cylinders, cones, capsules, rings and their rounded variants, flat-sided solids, quartic surfaces, planes; a box frame, the sphere and the cone as meshes; under the bench Boolean combinations (CSG): a glass lens, a death star, a box with a hole, a cut sphere; each object (but the planes) in a pair with a twin on its right whose diffuse color is its world-space surface normal",
   "camera": {"position": [0, 0.8, 3.7], "lookAt": [0, 0.12, -1]},
   "background": {"color": {"linear-srgb": [0.02, 0.025, 0.035]}},
   "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.049},
@@ -637,6 +637,165 @@
       "name": "cone mesh, normals as colors",
       "form": {"type": "mesh", "name": "cone", "fit": 0.3},
       "placement": {"translation": [1.15, -0.85, -0.1]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "glass lens",
+      "description": "The intersection of two spheres",
+      "form": {
+        "type": "csg",
+        "operation": "intersection",
+        "operands": [
+          {"form": "sphere", "placement": {"translation": [0, 0, -0.8]}},
+          {"form": "sphere", "placement": {"translation": [0, 0, 0.8]}}
+        ]
+      },
+      "placement": {"scale": 0.22, "rotation": [0, 60, 0], "translation": [-1.05, -0.868, -0.95]},
+      "material": {"type": "dielectric", "ior": 1.5}
+    },
+    {
+      "name": "lens, normals as colors",
+      "form": {
+        "type": "csg",
+        "operation": "intersection",
+        "operands": [
+          {"form": "sphere", "placement": {"translation": [0, 0, -0.8]}},
+          {"form": "sphere", "placement": {"translation": [0, 0, 0.8]}}
+        ]
+      },
+      "placement": {"scale": 0.22, "rotation": [0, 60, 0], "translation": [-0.75, -0.868, -0.95]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "death star",
+      "description": "The sphere without a smaller one",
+      "form": "csg",
+      "placement": {"scale": 0.13, "rotation": [0, -30, 0], "translation": [-0.45, -0.87, -0.95]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "death star, normals as colors",
+      "form": "csg",
+      "placement": {"scale": 0.13, "rotation": [0, -30, 0], "translation": [-0.15, -0.87, -0.95]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "box with a hole",
+      "description": "The box without a cylinder",
+      "form": {
+        "type": "csg",
+        "operands": [
+          {"form": "box"}, {"form": "cylinder", "placement": {"scale": [0.5, 1.5, 0.5], "rotation": [90, 0, 0]}}
+        ]
+      },
+      "placement": {"scale": 0.1, "rotation": [0, 25, 0], "translation": [0.15, -0.9, -0.95]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "box with a hole, normals as colors",
+      "form": {
+        "type": "csg",
+        "operands": [
+          {"form": "box"}, {"form": "cylinder", "placement": {"scale": [0.5, 1.5, 0.5], "rotation": [90, 0, 0]}}
+        ]
+      },
+      "placement": {"scale": 0.1, "rotation": [0, 25, 0], "translation": [0.45, -0.9, -0.95]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "cut sphere",
+      "description": "The intersection of the sphere and a plane's half-space",
+      "form": {
+        "type": "csg",
+        "operation": "intersection",
+        "operands": [{"form": "sphere"}, {"form": "plane", "placement": {"rotation": [-60, 0, 0], "translation": [0, 0.3, 0]}}]
+      },
+      "placement": {"scale": 0.13, "translation": [0.75, -0.87, -0.95]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "cut sphere, normals as colors",
+      "form": {
+        "type": "csg",
+        "operation": "intersection",
+        "operands": [{"form": "sphere"}, {"form": "plane", "placement": {"rotation": [-60, 0, 0], "translation": [0, 0.3, 0]}}]
+      },
+      "placement": {"scale": 0.13, "translation": [1.05, -0.87, -0.95]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "box minus spheres",
+      "description": "A CSG layer: the box without a grid of 3 x 3 x 3 overlapping spheres",
+      "form": {
+        "type": "csg-layer",
+        "positives": [{"form": "box"}],
+        "cutouts": [{"form": "sphere", "placement": {"scale": 0.42}, "count": [3, 3, 3], "spacing": [0.7, 0.7, 0.7]}]
+      },
+      "placement": {"scale": 0.09, "rotation": [0, 25, 0], "translation": [-0.15, -0.91, 0.5]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "box minus spheres, normals as colors",
+      "form": {
+        "type": "csg-layer",
+        "positives": [{"form": "box"}],
+        "cutouts": [{"form": "sphere", "placement": {"scale": 0.42}, "count": [3, 3, 3], "spacing": [0.7, 0.7, 0.7]}]
+      },
+      "placement": {"scale": 0.09, "rotation": [0, 25, 0], "translation": [0.15, -0.91, 0.5]},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},

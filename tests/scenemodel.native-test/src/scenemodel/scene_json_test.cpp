@@ -275,6 +275,84 @@ namespace scenemodel::test
             assertError(R"({"camera": {"fieldOfView": 180}})",
                         "camera.fieldOfView: expected an angle above 0 and below 180");
             assertError(R"({"camera": {"target": [0, 0, 0]}})", "camera: unknown key 'target'");
+            assertError(
+                R"({"lights": [{"type": "form", "form": "csg"}]})", "lights[0].form: a CSG form can't be a light"
+            );
+            assertError(R"({"objects": [{"form": {"type": "csg", "operation": "xor"}}]})",
+                        "objects[0].form.operation: unknown value 'xor'");
+            assertError(R"({"objects": [{"form": {"type": "csg", "operands": [{"form": "sphere"}]}}]})",
+                        "objects[0].form.operands: expected two operands");
+            assertError(
+                R"({"objects": [{"form": {"type": "csg", "operands": [{"form": "sphere"}, {"form": "disc"}]}}]})",
+                "objects[0].form.operands[1].form: an operand is a solid"
+            );
+            assertError(
+                R"({"objects": [{"form": {"type": "csg", "operands": [{"form": "sphere"}, {"placement": {}}]}}]})",
+                "objects[0].form.operands[1]: missing key 'form'"
+            );
+            assertError(R"({"objects": [{"form": {"type": "csg", "operands": ["sphere", "box"]}}]})",
+                        "objects[0].form.operands[0]: expected an object");
+        }
+
+        TEST_METHOD(csgFormsNestAtMostAsDeepAsTheRaytracerTakesThem)
+        {
+            // the default CSG form as the second operand of the default CSG form, and so on
+            const auto nested = [](const ASizeT depth)
+            {
+                std::string text = R"("csg")";
+                for (auto level = One<ASizeT>(); level < depth; ++level)
+                {
+                    text = R"({"type": "csg", "operands": [{"form": "sphere"}, {"form": )" + text + "}]}";
+                }
+                return R"({"objects": [{"form": )" + text + "}]}";
+            };
+            const auto deepest = readOk(nested(raytracer::CSGNode::MaxDepth));
+            Assert::AreEqual(raytracer::CSGNode::MaxDepth, csgDepth(deepest.objects[0].form), L"read", LINE_INFO());
+            Assert::IsTrue(compileForm(deepest.objects[0].form) != nullptr, L"compiled", LINE_INFO());
+            assertError(nested(raytracer::CSGNode::MaxDepth + One<ASizeT>()), "CSG forms nest at most 16 deep");
+        }
+
+        TEST_METHOD(csgLayersTakeFiniteSolidsOnGrids)
+        {
+            const auto plate = readOk(
+                R"({"objects": [{"form": {"type": "csg-layer", "positives": [{"form": "box", "placement": {"scale": )"
+                R"([1, 0.15, 1]}}], "cutouts": [{"form": "cylinder", "placement": {"scale": [0.15, 0.3, 0.15]}, )"
+                R"("count": [4, 1, 4], "spacing": [0.5, 0, 0.5]}]}}]})"
+            );
+            Assert::IsTrue(plate.objects[0].form == FormModel::of(FormKind::CSGLayer), L"the perforated plate",
+                           LINE_INFO());
+            assertError(R"({"objects": [{"form": {"type": "csg-layer", "cutouts": [{"form": "plane"}]}}]})",
+                        "objects[0].form.cutouts[0].form: a layer's operand is a finite solid");
+            assertError(
+                R"({"objects": [{"form": {"type": "csg-layer", "cutouts": [{"form": "sphere", "count": [2, 0, 1]}]}}]})",
+                "objects[0].form.cutouts[0].count[1]: expected a whole number from 1 to 1048576"
+            );
+            assertError(
+                R"({"objects": [{"form": {"type": "csg-layer", "cutouts": [{"form": "sphere", "count": [1024, 1024, )"
+                R"(2]}]}}]})",
+                "objects[0].form: a CSG layer has at most 1048576 solids, its grids' copies counted"
+            );
+            assertError(R"({"lights": [{"type": "form", "form": "csg-layer"}]})",
+                        "lights[0].form: a CSG form can't be a light");
+            assertError(
+                R"({"objects": [{"form": {"type": "csg", "operands": [{"form": "sphere"}, {"form": "box", )"
+                R"("count": [2, 1, 1]}]}}]})",
+                "objects[0].form.operands[1]: unknown key 'count'"
+            );
+
+            // 2^20 solids take 20 bits, 12 CSG nodes around them 12 more, a 13th one too many
+            const auto nested = [](const ASizeT depth)
+            {
+                std::string text = R"({"type": "csg-layer", "positives": [{"form": "sphere", "count": [1024, 1024, )"
+                                   R"(1]}], "cutouts": []})";
+                for (auto level = Zero<ASizeT>(); level < depth; ++level)
+                {
+                    text = R"({"type": "csg", "operands": [{"form": "sphere"}, {"form": )" + text + "}]}";
+                }
+                return R"({"objects": [{"form": )" + text + "}]}";
+            };
+            Assert::AreEqual(ASizeT{32}, operandBits(readOk(nested(12)).objects[0].form), L"all bits", LINE_INFO());
+            assertError(nested(13), "objects[0].form: the CSG forms within each other need more than 32 bits");
         }
 
         TEST_METHOD(scenesWithoutCameraHaveTheStartCamera)

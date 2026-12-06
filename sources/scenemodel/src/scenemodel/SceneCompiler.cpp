@@ -433,9 +433,8 @@ namespace scenemodel
             auto translation = placement.translation;
             if (placement.anchor == Anchor::Bottom && !form->isInfinite())
             {
-                // forms are centered on their origin: half their height lifts the bottom to the translation
-                const auto halfHeight = Half<Float>() * y(scale) * y(extents(form->getBounding()));
-                translation = Float3(x(translation), y(translation) + halfHeight, z(translation));
+                translation = Float3(x(translation), y(translation) + bottomLift(model.form, *form, scale),
+                                     z(translation));
             }
             object.resetModelMatrix();
             object.scale(scale);
@@ -622,6 +621,12 @@ namespace scenemodel
         if (auto form = compileForm(model.form))
         {
             object->setForm(std::move(form));
+        }
+        else if (model.form.kind != FormKind::Mesh)
+        {
+            // a CSG form or layer whose operands don't fit, not the mesh it keeps the name of
+            Log.error([name = model.name] { return "Object '" + name + "': its CSG form doesn't compile"; });
+            return nullptr;
         }
         else
         {

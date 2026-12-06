@@ -39,6 +39,7 @@ set(SOURCES
         src/raytracing/geometry/SceneGeometry.cpp
         src/raytracing/geometry/SceneIntersection.cpp
         src/raytracing/geometry/TransformInfo.cpp
+        src/raytracing/geometry/transform_matrix.cpp
         src/raytracing/geometry/forms/Box.cpp
         src/raytracing/geometry/forms/CappedCone.cpp
         src/raytracing/geometry/forms/CappedTorus.cpp
@@ -56,6 +57,7 @@ set(SOURCES
         src/raytracing/geometry/forms/RoundCone.cpp
         src/raytracing/geometry/forms/RoundedCylinder.cpp
         src/raytracing/geometry/forms/SlabSolid.cpp
+        src/raytracing/geometry/forms/SpanList.cpp
         src/raytracing/geometry/forms/Sphere.cpp
         src/raytracing/geometry/forms/Torus.cpp
         src/raytracing/geometry/forms/TriangularPrism.cpp
@@ -63,11 +65,18 @@ set(SOURCES
         src/raytracing/geometry/forms/Wedge.cpp
         src/raytracing/geometry/forms/box_face_coordinates.cpp
         src/raytracing/geometry/forms/closest_approach.cpp
+        src/raytracing/geometry/forms/convex_span.cpp
         src/raytracing/geometry/forms/cylinder_coordinates.cpp
         src/raytracing/geometry/forms/goursat_facets.cpp
         src/raytracing/geometry/forms/torus_crossings.cpp
         src/raytracing/geometry/forms/tube_coordinates.cpp
         src/raytracing/geometry/forms/tube_crossing.cpp
+        src/raytracing/geometry/forms/tube_spans.cpp
+        src/raytracing/geometry/forms/csg/CSGLayer.cpp
+        src/raytracing/geometry/forms/csg/CSGLayerOperand.cpp
+        src/raytracing/geometry/forms/csg/CSGNode.cpp
+        src/raytracing/geometry/forms/csg/CSGOperand.cpp
+        src/raytracing/geometry/forms/csg/merge_spans.cpp
         src/raytracing/geometry/forms/meshes/Mesh.cpp
         src/raytracing/geometry/forms/meshes/MeshGeometryNode.cpp
         src/raytracing/geometry/forms/meshes/facets.cpp
@@ -203,6 +212,7 @@ set(HEADERS
         include/raytracing/geometry/SceneGeometry.h
         include/raytracing/geometry/SceneIntersection.h
         include/raytracing/geometry/TransformInfo.h
+        include/raytracing/geometry/transform_matrix.h
         include/raytracing/geometry/forms/Box.h
         include/raytracing/geometry/forms/BoxTextureMapping.h
         include/raytracing/geometry/forms/CappedCone.h
@@ -221,6 +231,9 @@ set(HEADERS
         include/raytracing/geometry/forms/RoundCone.h
         include/raytracing/geometry/forms/RoundedCylinder.h
         include/raytracing/geometry/forms/SlabSolid.h
+        include/raytracing/geometry/forms/Span.h
+        include/raytracing/geometry/forms/SpanBound.h
+        include/raytracing/geometry/forms/SpanList.h
         include/raytracing/geometry/forms/Sphere.h
         include/raytracing/geometry/forms/Torus.h
         include/raytracing/geometry/forms/TriangularPrism.h
@@ -228,10 +241,18 @@ set(HEADERS
         include/raytracing/geometry/forms/Wedge.h
         include/raytracing/geometry/forms/box_face_coordinates.h
         include/raytracing/geometry/forms/closest_approach.h
+        include/raytracing/geometry/forms/convex_span.h
         include/raytracing/geometry/forms/cylinder_coordinates.h
         include/raytracing/geometry/forms/torus_crossings.h
         include/raytracing/geometry/forms/tube_coordinates.h
         include/raytracing/geometry/forms/tube_crossing.h
+        include/raytracing/geometry/forms/tube_spans.h
+        include/raytracing/geometry/forms/csg/CSGLayer.h
+        include/raytracing/geometry/forms/csg/CSGLayerOperand.h
+        include/raytracing/geometry/forms/csg/CSGNode.h
+        include/raytracing/geometry/forms/csg/CSGOperand.h
+        include/raytracing/geometry/forms/csg/CSGOperation.h
+        include/raytracing/geometry/forms/csg/merge_spans.h
         include/raytracing/geometry/forms/meshes/Mesh.h
         include/raytracing/geometry/forms/meshes/MeshGeometryNode.h
         include/raytracing/geometry/forms/meshes/facets.h

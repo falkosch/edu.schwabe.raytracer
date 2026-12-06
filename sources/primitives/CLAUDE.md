@@ -28,6 +28,10 @@ All intersection functions follow the pattern:
 `AxisAlignedBoundingBox` additionally provides: `extendBy`, `clamp`, `transform` (Arvo's Graphics Gems method),
 `surfaceArea`, `center`, `halfLengths`.
 
+`crossings(ray, box)` and `crossings(ray, sphere)` give the distances where the ray's line enters and leaves the shape,
+whether behind its start or ahead, without culling or reach: the span a CSG operand has (raytracing's `findSpans`). A
+box's x > y where the line misses it; a sphere's are negative infinity where the line misses it or it lies behind.
+
 `RayCast` provides culling helpers (`backfaceCulled`, `frontfaceCulled`, `notCulled`, `cullingOrientation`) and
 self-occlusion detection via `originIds`: a ray that starts on a shape (the shape's id is the second of them) doesn't
 meet it there, by the shape and not by an epsilon. It never meets a plane again, a box or sphere only where it leaves it

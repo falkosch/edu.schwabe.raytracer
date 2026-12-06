@@ -19,4 +19,9 @@ namespace primitives {
 
   [[nodiscard]] Float
   nearestIntersection(const RayCast &rayCast, const BoundingSphere &sphere, Size2::ValueType originId) noexcept;
+
+  // The distances along the ray's line (its direction of length 1) where it enters (x and z) and leaves (y and w) the
+  // sphere, the span a CSG operand has: negative infinity in all lanes where it misses or the sphere lies behind its
+  // start
+  Float4 crossings(const Ray &ray, const BoundingSphere &sphere) noexcept;
 }

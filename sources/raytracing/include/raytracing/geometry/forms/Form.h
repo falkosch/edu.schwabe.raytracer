@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../partitioning/GeometryNode.h"
+#include "SpanList.h"
 
 #include <primitives.h>
 
@@ -20,5 +21,23 @@ namespace raytracer {
     AxisAlignedBoundingBox includeInBounding(const AxisAlignedBoundingBox &aabb) const noexcept override;
 
     [[nodiscard]] bool overlaps(const AxisAlignedBoundingBox &aabb) const noexcept override;
+
+    // Whether it bounds a solid, whose spans findSpans gives: the operands of a CSG node must (a disc doesn't)
+    [[nodiscard]] virtual bool isSolid() const noexcept;
+
+    // How many of SpanBound::operands' bits its spans take for the operands of the CSG forms in it: none where it isn't
+    // one
+    [[nodiscard]] virtual ASizeT getOperandBits() const noexcept;
+
+    // The spans of the ray's line inside the solid, in their order along it (for a CSG node): those that end ahead of
+    // the ray's start and begin within its reach. Culling doesn't apply. A ray that starts on the form itself (its
+    // origin ids) starts outside where it leaves the solid there, else inside it (the span's entry behind it). The
+    // ray's direction may have any length. None where the form isn't a solid.
+    virtual void findSpans(const RayCast &rayCast, SpanList &spansOut) const noexcept;
+
+    // The intersection at a bound of those spans, of the same ray cast: the surface there, its normal outwards
+    virtual void spanIntersection(
+        const RayCast &rayCast, const SpanBound &bound, FacetIntersection &intersectionOut
+    ) const noexcept;
   };
 }

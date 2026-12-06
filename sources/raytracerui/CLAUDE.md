@@ -52,8 +52,10 @@ MessageLoopBasedUI (abstract, Windows message loop)
   image of `data/gobos`, its plane and rotation), reflector and its reflectance, housing and its on-axis brightness
   (with the bounces and the gobo), a photometric light's target, roll and profile (the files of `data/ies`), color,
   brightness, radius, length, two-sided, size, rotation, glowing faces; an object's name, notes, form (the mesh files of
-  `data/meshes`, faces and bounds from `SceneCompiler::objectInfos`), placement, material (type, parameters, channel
-  overrides down to the factors of products, with the images of `data/textures`) and texture transform. A click on a
+  `data/meshes`, a CSG form's operation and its operands' forms and placements, a CSG layer's positives and cutouts,
+  each with its form, placement and grid (count and spacing per axis), added and removed, faces and bounds from
+  `SceneCompiler::objectInfos`), placement, material (type, parameters, channel overrides down to the factors of
+  products, with the images of `data/textures`) and texture transform. A click on a
   node's label selects and opens it, its arrow opens and closes it; a selection made by *Add light*, *Add object* (in
   the middle of the view, at the camera's look-at distance), *Duplicate* or *Delete* opens its node and scrolls there.
   The closed nodes of a list draw through `ImGuiListClipper` (the Procedural scene's 343 lights and 8000 objects stay
@@ -110,8 +112,10 @@ any scene as one).
   the quartic sphere, the round box and the box, on shelves above it the cylinder, the rounded cylinder, the capsule,
   the round cone and the disc, then the torus, the capped torus, the link, Goursat's surface and a box frame (a mesh),
   then the pyramid, the wedge, the prisms and the octahedron, on the floor an ellipsoid, a tilted cube and the cone
-  (analytic and mesh); each object (but the planes) in a pair with a twin on its right whose diffuse color is its
-  world-space surface normal (the `normals` channel)
+  (analytic and mesh), under the bench CSG forms: a glass lens (two spheres intersected), a death star (a sphere
+  without another), a box with a hole (without a cylinder) and a sphere cut by a plane, in front on the floor a CSG
+  layer (a box without 3 x 3 x 3 overlapping spheres); each object (but the planes) in a pair with a twin on its right
+  whose diffuse color is its world-space surface normal (the `normals` channel)
 - `lighting` (`scenes/lighting.json`) -- every emitter kind as light pools on a wall, RGB lights with colored shadows,
   an orange sphere light with soft shadows, a cyan light bar (a box light glowing on all faces)
 - `shading` (`scenes/shading.json`) -- the shader classes and texture transforms (ESO's Paranal night sky as all-sky

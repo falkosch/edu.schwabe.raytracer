@@ -31,12 +31,12 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   over its glowing area, a spot's bare emitter lights a white surface on its axis like a point light (its hull and
   shutter only take light away). Resizing keeps the light. A disc light has a radius, a rotation (its front the rotated
   +y) and may glow from both sides; a tube light a radius, a length along the rotated y and a rotation (`compileShape`).
-  A form light has an object's `FormModel` (any but the plane), a scale per axis and a rotation, as objects have them;
-  `compileLight` builds its `FormLightGeometry`, whose form the glowing object shares. A mesh comes from the resources
-  (`SceneCompiler::lightMesh`); one of more than 576 faces only glows, with a warning in the log. A photometric light
-  aims and rolls as a spot does and names its profile (`data/ies/<profile>.ies`, which `SceneCompiler` loads); its
-  brightest direction lights as a point light of its brightness, less where the file's lamp dims with the tilt. A
-  spotlight has a target (it stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter
+  A form light has an object's `FormModel` (any but the plane and CSG forms), a scale per axis and a rotation, as
+  objects have them; `compileLight` builds its `FormLightGeometry`, whose form the glowing object shares. A mesh comes
+  from the resources (`SceneCompiler::lightMesh`); one of more than 576 faces only glows, with a warning in the log. A
+  photometric light aims and rolls as a spot does and names its profile (`data/ies/<profile>.ies`, which `SceneCompiler`
+  loads); its brightest direction lights as a point light of its brightness, less where the file's lamp dims with the
+  tilt. A spotlight has a target (it stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter
   (`SpotOutlineModel`: a disc's radius or a rectangle's size, `SpotOutlineShape`), the length between them, a lens's
   focus (optional), barn doors (`SpotBarnDoorsModel`, optional: the opening's size and distance), the shutter's tilt
   (degrees about u and v, a lens tilting with it; `compileSpot` turns it less where the shutter would reach behind the
@@ -55,11 +55,22 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   bottom: `Anchor`), `MaterialModel`, `TextureTransformModel`
 - `FormModel` -- a `FormKind` (sphere, box with its texture mapping, plane, disc, cylinder, cone, capsule, round cone,
   round box, rounded cylinder, torus, capped torus, link, pyramid, wedge, triangular and hexagonal prism, octahedron,
-  quartic sphere, Goursat's surface, mesh fitted to a size) with the proportions the
+  quartic sphere, Goursat's surface, mesh fitted to a size, CSG, CSG layer) with the proportions the
   placement's scale can't give it, as whole sizes and degrees. `FormModel::of(kind)` has a kind's defaults, some of
   them its own: start from it instead of setting `kind` alone. `form_compilation.h` (`compileForm`) makes the
   raytracer's form: a cylinder is a `CappedCone`, a capsule a `RoundCone`, a pyramid a `TruncatedPyramid`; parameters
-  that don't fit together (a rounding larger than the box) are taken as far as they do
+  that don't fit together (a rounding larger than the box) are taken as far as they do. A CSG form has an operation
+  (union, intersection, difference: the raytracer's `CSGOperation`) and two `FormOperandModel`s, a solid (not a disc
+  or a mesh) with its `PlacementModel` in the CSG form's space, CSG forms among them up to `CSGNode::MaxDepth` deep
+  (`csgDepth`); its default is a death star. It compiles to a `CSGNode` (none where an operand isn't a solid).
+  A CSG layer has positives (`operands`) and `cutouts`, `FormOperandModel`s that are finite solids (not a plane, a
+  disc or a mesh; CSG forms and layers among them), each repeated on its grid (`count` and `spacing` per axis, the
+  copies around where its placement puts it, each with a form of its own); its default is a perforated plate. It
+  compiles to a `CSGLayer`, positives first (none without positives or with more than `FormModel::MaxLayerOperands` =
+  2^20 solids in all, `layerOperandCount`). The operand bits of nodes and layers within each other (`operandBits`: a
+  node takes one, a layer its index's) fit in `SpanBound::OperandBits` = 32, or the form doesn't compile.
+  `bottomLift` is how far the bottom anchor lifts a form: half its height, but a CSG form's bounds are its operands'
+  and may lie off its origin, so by their bottom
 - `MaterialModel` -- a `MaterialType` (matte, plastic, metal, dielectric, emissive) sets the channels from its
   parameters (`typeChannel`); `ChannelModel` overrides replace them (constant, texture, noise, normals, product)
 
@@ -69,9 +80,13 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
 rejects unknown keys and reports the first error with its path (`lights[2].color: ...`). The writer leaves out
 defaults, puts what fits in 120 columns on one line, writes floats at their shortest (they read back the same) and
 8-bit sRGB colors as `#rrggbb`; reading what it wrote gives the same model, and writing that again the same text.
-Boost.JSON's reader opts the library into exceptions (`/EHsc`); only its non-throwing overloads are used. vcpkg builds
-Boost.JSON with MSVC: under clang-cl, `scene_json.cpp` undefines `BOOST_JSON_NO_DESTROY` before the headers, so that
-they declare the default memory resource as the library defines it (else clang-cl doesn't link).
+A CSG form is `{"type": "csg", "operation": ..., "operands": [{"form": ..., "placement": ...}, ...]}`; the reader takes
+JSON 64 levels deep (Boost.JSON's default is 32), as deep as CSG forms nest. A CSG layer is
+`{"type": "csg-layer", "positives": [...], "cutouts": [...]}`, each operand `{"form": ..., "placement": ...,
+"count": [nx, ny, nz], "spacing": [dx, dy, dz]}`. Boost.JSON's reader opts the library into
+exceptions (`/EHsc`); only its non-throwing overloads are used. vcpkg builds Boost.JSON with MSVC: under clang-cl,
+`scene_json.cpp` undefines `BOOST_JSON_NO_DESTROY` before the headers, so that they declare the default memory resource
+as the library defines it (else clang-cl doesn't link).
 
 ## Compiler (`SceneCompiler`, `light_compilation.h`)
 

@@ -128,7 +128,9 @@ a-trous denoiser guided by normals, depths and albedos. View transform: spectrum
 - **Scene**: Scene, SceneObject, Camera, Resources (OFF mesh loading, HDR/PPM textures)
 - **Forms**: Sphere, Box, Plane, Disc, CappedCone (cylinder, cone), RoundCone (capsule), RoundBox, RoundedCylinder,
   Torus, CappedTorus, Link, TruncatedPyramid, HexagonalPrism, TriangularPrism, Wedge, Octahedron, QuarticSphere,
-  Goursat (quartic surfaces), Mesh (triangle mesh with KD-tree acceleration; a loft between two outlines)
+  Goursat (quartic surfaces), Mesh (triangle mesh with KD-tree acceleration; a loft between two outlines), CSGNode
+  (union, intersection or difference of two placed solids, by the spans of the ray inside them), CSGLayer (many
+  positive solids minus many cutouts, front to back through a KD-tree over them, up to the first hit)
 - **KD-Tree**: Balancers (ObjectSAH, the meshes' default: splits the facets, not space; BruteForceSAH, the scene's;
   FixedIterationsSAH, Median, ArithmeticMean, MaxAxis, RotatingAxis) and traversers (Naive with an explicit stack, Wide
   over the tree's eight-wide view for meshes and the scene, Voxelization debug view) over a flat-array tree
@@ -186,7 +188,7 @@ bounds in all directions (what the forms' `getIndividualIntersectionCosts()` com
 Mesh benchmarks (`mesh_benchmarks.cpp`) time KD-tree traversal plus the leaf loop on `meshes/teapot.off` and
 `meshes/dragon2.off` (coherent and incoherent ray sets, nearest and any hit) and log leaf statistics, per-ray counters
 and hit checksums. Options: `--data=<dir>` (working directory for the mesh files),
-`--only=intersections|meshes|scenes|deformations`, `--repetitions=<n>`, `--core=<n>`, `--mesh=<file>` (repeatable).
+`--only=intersections|meshes|scenes|deformations|csg`, `--repetitions=<n>`, `--core=<n>`, `--mesh=<file>` (repeatable).
 Compare variants by the median "best" core cycles/ray over 5 alternating runs each; see
 `.backlog/DONE/mesh-traversal-benchmark.md` for the baseline and its noise.
 
@@ -198,6 +200,12 @@ that build a tree together take about ten times as long.
 Deformation benchmarks (`deformation_benchmarks.cpp`, `--only=deformations`, also before that) wave, twist, bend and
 crumple the meshes over 64 frames and back, and compare the frames with new trees, and the rays in the deformed mesh
 with those in a mesh with a new tree (a warning where they hit something else).
+
+CSG benchmarks (`csg_benchmarks.cpp`, `--only=csg`, also before that) build the test models of "CSG Ray Tracing
+Revisited" (spheres on a plate, cut out of it, a box minus overlapping spheres; 10 to 10^5 operands) as a CSG layer, a
+layer whose operands keep matrices and a balanced tree of CSG nodes (up to 2^15 operands), and log their cycles per ray
+(and the estimate the scene's SAH takes), build times and bytes per operand (`allocation_counter.cpp` counts what
+operator new hands out), with a warning where the layer and the nodes hit something else.
 
 ## Threading Model
 

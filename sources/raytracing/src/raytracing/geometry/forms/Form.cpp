@@ -23,4 +23,23 @@ namespace raytracer {
   bool Form::overlaps(const AxisAlignedBoundingBox &aabb) const noexcept {
     return primitives::overlaps(aabb, getBounding());
   }
+
+  bool Form::isSolid() const noexcept {
+    return false;
+  }
+
+  ASizeT Form::getOperandBits() const noexcept {
+    return Zero<ASizeT>();
+  }
+
+  void Form::findSpans(const RayCast &, SpanList &) const noexcept {
+  }
+
+  void Form::spanIntersection(
+      const RayCast &rayCast, const SpanBound &bound, FacetIntersection &intersectionOut
+  ) const noexcept {
+    intersectionOut.msVertex = point(rayCast.ray, bound.distance);
+    intersectionOut.vertex = intersectionOut.msVertex;
+    intersectionOut.node = this;
+  }
 }

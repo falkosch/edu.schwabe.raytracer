@@ -186,7 +186,50 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
     - The forms cover the shapes of https://iquilezles.org/articles/intersectors/ (a box frame, which isn't among them,
       is the mesh `data/meshes/box_frame.off`, its vertices per face, as the loader smooths the normals of shared ones).
       A flat-sided form takes a fifth to a third of the time of a mesh of its faces
-    - The tests check each form against its signed distance function (`form_ray_checks.h`)
+    - The tests check each form against its signed distance function (`form_ray_checks.h`), a solid's first span (see
+      CSG) against its nearest hits
+- CSG (`geometry/forms/csg/`): `CSGNode` is the union, intersection or difference (`CSGOperation`) of two
+  `CSGOperand`s, each a solid form (owned or borrowed) with its own `TransformInfo` (`transformMatrix`,
+  `geometry/transform_matrix.h`, which `ObjectGeometry` places objects with too), by ray classification (Roth 1982).
+  Solids (`Form::isSolid`: the analytic forms but the disc, CSG nodes; meshes not yet) list the spans of the ray's line
+  inside them (`findSpans` into a `SpanList`: up to 16 `Span`s on the stack, each bound a `SpanBound` with its distance,
+  the surface (a face or plane index), the path of operand bits down to the form and whether it is flipped; a full list
+  keeps how far it is known, `knownUntil`). Convex forms add their one span by `addConvexSpan`, the forms a ray crosses
+  twice their lanes of crossings by `addTubeSpans`, the plane the half-space behind it (a span from or to infinity); a
+  span that began before the ray starts from negative infinity, the ray's own surface left out by self-occlusion
+  (`originIds.y` is the hit's leaf form, `FacetIntersection::node`). `mergeSpans` combines two lists by the operation
+  (a subtracted operand's entries are exits and flipped), only spans that end ahead; the node's hit is the first bound
+  that its culling lets it see (an entry from 0 on where front faces count, an exit beyond 0 where back faces do), and
+  where a list was full it asks again beyond `knownUntil`. An operand whose bounds the ray misses within its reach is
+  skipped. `spanIntersection` gives a bound's hit record: the leaf form's (`node`, texture coordinates), its normals
+  brought out of the operands' spaces and flipped where the bound is. Bounds: a union both operands', an intersection
+  their overlap (a half-space doesn't bound), a difference the first's. At most `CSGNode::MaxDepth` (16) nodes deep;
+  one material per object. Costs: the operands' plus `CSGNode::MergeCosts` (40 cycles: the death star of
+  `intersection_benchmarks.cpp` takes 219 cycles with its hit record, a sphere 90; placing an operand adds at most
+  10). A form's nearest test and its spans share their crossings; the flat-sided forms' shared part takes the rest of
+  the test as a lambda (`polyhedronSpan`, `slabSpan`), as returning its lanes made the truncated pyramid twice as slow.
+  `CSGLayer` (Mostajabodaveh et al. 2017) is the union of many positive solids without the union of many cutouts, for
+  thousands of operands: `CSGLayerOperand`s, each a finite solid of its own placed by nothing, by its translation and
+  uniform scale (one `Float4`) or by the two matrices where it turns, stretches or mirrors. They lie in a KD-tree
+  (`ObjectSAHKDTreeBalancer`, leaves of up to 4), which the ray traverses nearest first. The operands of a leaf give
+  their spans, whose bounds are events in one sorted buffer (`MaxEvents` = 64), taken with two counters (inside a
+  positive, inside a cutout: their Algorithm 1) up to the frontier, the nearest entry of the subtrees still deferred, so
+  that the overlapping leaves give their events in order; the first change of the inside that the culling sees is the
+  hit, and the traversal stops there: a ray costs the operands along it up to its hit, not all of them. After a leaf the
+  nearest subtree deferred comes next, not the latest (taken as a stack, a large positive deferred beside the cutouts
+  held the frontier back until the ray had passed them all: 50000 cycles per ray into a box without 10^5 spheres, now
+  2500). Events at one distance count together (touching and coincident surfaces are no surface), an operand the ray
+  starts in counts as entered (its span from negative infinity), a full buffer drops its farthest events and looks again
+  beyond them (`knownUntil`). The operand within a layer is an index in the low bits of `SpanBound::operands`
+  (`bit_width(n - 1)` of them), its form's bits above it: nodes and layers nest within each other as far as
+  `SpanBound::OperandBits` (32) go (`Form::getOperandBits`). Its bounds are its positives'. Costs:
+  `CSGLayer::TraversalCosts` plus its tree's SAH cost per ray through the root box, an operand's its form's plus
+  `CSGLayerOperand::SweepCosts`. `csg_benchmarks.cpp`, from 10 to 10^5 operands: a plate with spheres on it or cut out
+  of it 400 to 800 cycles per ray, a box without a 3D grid of overlapping spheres 600 to 2500 (balanced trees of CSG
+  nodes, up to 10^4 operands: 700 to 4000 and 1000 to 48000); 170 to 230 bytes per operand (300 to 370 with matrices,
+  450 to 500 in CSG nodes), built in 65 ms at 10^5. A few rays that graze spheres a thousandth of their distance across
+  hit them elsewhere than CSG nodes do, either way: the sphere's test loses its digits there
+  (`geometry-sphere-test-precision.md`)
 - `Mesh` loads `.off` files, builds per-mesh KD-tree, stores vertices/facets/normals/texcoords. Its leaf loops read
   the plane normals in `leafGeometry` order, component-wise in blocks of 8 (primitives' `FacetLanes`,
   `FacetNormalsBlock`), and test a block at once with `intersectionsHavel` (`nearestIntersectionHavel`'s steps

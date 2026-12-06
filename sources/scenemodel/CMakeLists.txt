@@ -5,6 +5,7 @@ set(SOURCES
         src/scenemodel/ChannelModel.cpp
         src/scenemodel/Color.cpp
         src/scenemodel/FormModel.cpp
+        src/scenemodel/FormOperandModel.cpp
         src/scenemodel/LightModel.cpp
         src/scenemodel/MaterialModel.cpp
         src/scenemodel/PlacementModel.cpp
@@ -37,6 +38,7 @@ set(HEADERS
         include/scenemodel/CompiledObjectInfo.h
         include/scenemodel/FormKind.h
         include/scenemodel/FormModel.h
+        include/scenemodel/FormOperandModel.h
         include/scenemodel/LightModel.h
         include/scenemodel/LightType.h
         include/scenemodel/MaterialChannel.h

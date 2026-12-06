@@ -11,6 +11,7 @@ set(SOURCES
         src/ScreenProjection.cpp
         src/WindowsRaytracerUI.cpp
         src/color_picker.cpp
+        src/form_name.cpp
         src/create_balancer.cpp
         src/image_file_format.cpp
         src/property_row.cpp
@@ -42,6 +43,7 @@ set(HEADERS
         include/TreeBalancerChoice.h
         include/WindowsRaytracerUI.h
         include/color_picker.h
+        include/form_name.h
         include/create_balancer.h
         include/image_file_format.h
         include/property_row.h

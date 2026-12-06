@@ -37,13 +37,7 @@ namespace raytracer {
   }
 
   namespace {
-    [[nodiscard]] Float computeFacetIntersection(
-        const Float d, const RayCast &rayCast, const Plane &p, FacetIntersection &intersectionOut
-    ) noexcept {
-      if (outOfReach(rayCast, d)) {
-        return rayCast.maxDistance;
-      }
-
+    void surfaceAt(const Float d, const RayCast &rayCast, const Plane &p, FacetIntersection &intersectionOut) noexcept {
       const Float4 msVertex = point(rayCast.ray, d);
       const Float4 normal = zeroW(p.plane.normalDistance);
       intersectionOut.msVertex = msVertex;
@@ -53,6 +47,15 @@ namespace raytracer {
       intersectionOut.smoothedNormal = normal;
       intersectionOut.texCoords = mapOrthogonal(msVertex, p.baseVectors.edge1, p.baseVectors.edge2);
       intersectionOut.node = &p;
+    }
+
+    [[nodiscard]] Float computeFacetIntersection(
+        const Float d, const RayCast &rayCast, const Plane &p, FacetIntersection &intersectionOut
+    ) noexcept {
+      if (outOfReach(rayCast, d)) {
+        return rayCast.maxDistance;
+      }
+      surfaceAt(d, rayCast, p, intersectionOut);
       return d;
     }
   }
@@ -71,5 +74,43 @@ namespace raytracer {
     return computeFacetIntersection(
         nearestIntersection(rayCast, plane, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
     );
+  }
+
+  bool Plane::isSolid() const noexcept {
+    return true;
+  }
+
+  void Plane::findSpans(const RayCast &rayCast, SpanList &spansOut) const noexcept {
+    // The solid is the half-space behind the plane, where the plane's equation is negative. A ray against the normal
+    // enters it, one along the normal leaves it; one that starts on the plane only enters it.
+    const auto facing = dot3(rayCast.ray.direction, plane.normalDistance);
+    const auto height = dot(rayCast.ray.origin, plane.normalDistance);
+    const auto none = Zero<UInt_32>();
+    if (selfOcclusion(rayCast, reinterpret_cast<ASizeT>(this))) {
+      if (facing < Zero<Float>()) {
+        spansOut.add(NegativeInfinity<Float>(), none, Infinity<Float>(), none);
+      }
+      return;
+    }
+    if (facing == Zero<Float>()) {
+      if (height < Zero<Float>()) {
+        spansOut.add(NegativeInfinity<Float>(), none, Infinity<Float>(), none);
+      }
+      return;
+    }
+    const auto crossing = -height / facing;
+    if (facing < Zero<Float>()) {
+      if (!(crossing >= rayCast.maxDistance)) {
+        spansOut.add(crossing, none, Infinity<Float>(), none);
+      }
+    } else if (crossing > Zero<Float>()) {
+      spansOut.add(NegativeInfinity<Float>(), none, crossing, none);
+    }
+  }
+
+  void Plane::spanIntersection(
+      const RayCast &rayCast, const SpanBound &bound, FacetIntersection &intersectionOut
+  ) const noexcept {
+    surfaceAt(bound.distance, rayCast, *this, intersectionOut);
   }
 }

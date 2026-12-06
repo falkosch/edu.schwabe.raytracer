@@ -271,4 +271,9 @@ namespace primitives
         // reject c.x if c.x < 0 or selfOccluded or frontfaceCulled
         return x(blendMasked(c, tt, zwzw(check) | selfOccluded | frontfaceCulledv(rayCast)));
     }
+
+    Float4 crossings(const Ray& ray, const AxisAlignedBoundingBox& box) noexcept
+    {
+        return computeBoxIntersectionCoefficients(ray, box);
+    }
 }

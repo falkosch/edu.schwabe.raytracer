@@ -3,6 +3,7 @@
 
 #include "raytracing/geometry/forms/ConvexCrossing.h"
 #include "raytracing/geometry/forms/closest_approach.h"
+#include "raytracing/geometry/forms/convex_span.h"
 #include "raytracing/geometry/forms/cylinder_coordinates.h"
 
 #include <cassert>
@@ -51,9 +52,18 @@ namespace raytracer
         return ASizeT{3};
     }
 
-    CappedCone::Hit
-    cappedConeIntersection(const RayCast& rayCast, const CappedCone& cone, const Size2::ValueType originId) noexcept
+    namespace
     {
+        // The span of the ray's line in the cone (x > y where it misses) and the surfaces where it enters and leaves
+        struct ConeSpan
+        {
+            Float4 span;
+            ASizeT entrySurface;
+            ASizeT exitSurface;
+        };
+
+        [[nodiscard]] ConeSpan coneSpan(const RayCast& rayCast, const CappedCone& cone) noexcept
+        {
         const auto& direction = rayCast.ray.direction;
         const auto shift = closestApproach(rayCast.ray);
         const auto origin = multiplyAdd(shift, direction, rayCast.ray.origin);
@@ -72,7 +82,9 @@ namespace raytracer
         const auto steep = isNegative(a) != 0;
         if (!steep && isNegative(discriminant) != 0)
         {
-            return {rayCast.maxDistance, CappedCone::Side};
+            return {
+                Float4(One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>()), CappedCone::Side, CappedCone::Side
+            };
         }
         const auto root = sqrt(max(discriminant, Zero<Float4>()));
         const auto q = b + (root | (b & SignBit));
@@ -102,14 +114,24 @@ namespace raytracer
 
         // inside the cone: between the planes and inside the side, from the later entry to the earlier exit
         const auto span = blend<false, true, false, false>(max(caps, side), min(caps, side));
-        const auto [distance, crossingSide] = seenCrossing(rayCast, span, originId);
 
-        // its surface: a cap where that bounds the span, the bottom or the top as the ray runs up or down
+        // its surfaces: a cap where that bounds the span, the bottom or the top as the ray runs up or down
         const auto capBounds = isNegative(blend<false, true, false, false>(caps > side, caps < side));
-        const auto onCap = (capBounds >> crossingSide & 1) != 0;
         const auto upwards = y(direction) > Zero<Float>();
-        const auto cap = upwards == (crossingSide == ConvexCrossing::Entry) ? CappedCone::Bottom : CappedCone::Top;
-        return {distance, onCap ? cap : CappedCone::Side};
+        const auto entryCap = upwards ? CappedCone::Bottom : CappedCone::Top;
+        const auto exitCap = upwards ? CappedCone::Top : CappedCone::Bottom;
+        return {
+            span, (capBounds & 1) != 0 ? entryCap : CappedCone::Side, (capBounds & 2) != 0 ? exitCap : CappedCone::Side
+        };
+        }
+    }
+
+    CappedCone::Hit
+    cappedConeIntersection(const RayCast& rayCast, const CappedCone& cone, const Size2::ValueType originId) noexcept
+    {
+        const auto [span, entrySurface, exitSurface] = coneSpan(rayCast, cone);
+        const auto [distance, crossingSide] = seenCrossing(rayCast, span, originId);
+        return {distance, crossingSide == ConvexCrossing::Entry ? entrySurface : exitSurface};
     }
 
     Float4 CappedCone::normalAt(const Float4& point, const ASizeT surface) const noexcept
@@ -123,15 +145,11 @@ namespace raytracer
 
     namespace
     {
-        [[nodiscard]] Float computeFacetIntersection(
+        void surfaceAt(
             const CappedCone::Hit& hit, const RayCast& rayCast, const CappedCone& cone,
             FacetIntersection& intersectionOut
         ) noexcept
         {
-            if (outOfReach(rayCast, hit.distance))
-            {
-                return rayCast.maxDistance;
-            }
             const auto msVertex = point(rayCast.ray, hit.distance);
             const auto normal = cone.normalAt(msVertex, hit.surface);
             intersectionOut.msVertex = msVertex;
@@ -150,6 +168,18 @@ namespace raytracer
                 intersectionOut.texCoords = cylinderCapCoordinates(msVertex, normal, Float4(radius));
             }
             intersectionOut.node = &cone;
+        }
+
+        [[nodiscard]] Float computeFacetIntersection(
+            const CappedCone::Hit& hit, const RayCast& rayCast, const CappedCone& cone,
+            FacetIntersection& intersectionOut
+        ) noexcept
+        {
+            if (outOfReach(rayCast, hit.distance))
+            {
+                return rayCast.maxDistance;
+            }
+            surfaceAt(hit, rayCast, cone, intersectionOut);
             return hit.distance;
         }
     }
@@ -168,5 +198,26 @@ namespace raytracer
     ) const noexcept
     {
         return findNearestIntersection(rayCast, nullptr, intersectionOut);
+    }
+
+    bool CappedCone::isSolid() const noexcept
+    {
+        return true;
+    }
+
+    void CappedCone::findSpans(const RayCast& rayCast, SpanList& spansOut) const noexcept
+    {
+        const auto [span, entrySurface, exitSurface] = coneSpan(rayCast, *this);
+        addConvexSpan(
+            rayCast, span, reinterpret_cast<ASizeT>(this), static_cast<UInt_32>(entrySurface),
+            static_cast<UInt_32>(exitSurface), spansOut
+        );
+    }
+
+    void CappedCone::spanIntersection(
+        const RayCast& rayCast, const SpanBound& bound, FacetIntersection& intersectionOut
+    ) const noexcept
+    {
+        surfaceAt(Hit{bound.distance, bound.surface}, rayCast, *this, intersectionOut);
     }
 }

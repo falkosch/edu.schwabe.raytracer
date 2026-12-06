@@ -75,4 +75,8 @@ namespace primitives {
     // reject t.x if frontfaceCulled or overlaps or selfOccluded
     return x(blendMasked(coefficients, tt, selfOccluded | frontfaceCulledv(rayCast)));
   }
+
+  Float4 crossings(const Ray &ray, const BoundingSphere &sphere) noexcept {
+    return computeSphereIntersectionCoefficients(ray, sphere);
+  }
 }

@@ -1,0 +1,399 @@
+#include "raytracing_tests.h"
+
+#include "../form_ray_checks.h"
+
+#include <raytracing/geometry/forms/Box.h>
+#include <raytracing/geometry/forms/CappedCone.h>
+#include <raytracing/geometry/forms/Plane.h>
+#include <raytracing/geometry/forms/Sphere.h>
+#include <raytracing/geometry/forms/Torus.h>
+#include <raytracing/geometry/forms/csg/CSGNode.h>
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+
+namespace raytracer::test
+{
+    namespace
+    {
+        TransformInfo placement(const Float3& translation, const Float3& scale = One<Float3>(),
+                                const Float3& rotation = Zero<Float3>())
+        {
+            TransformInfo transform;
+            transform.translation = translation;
+            transform.scale = scale;
+            transform.rotation = rotation;
+            return transform;
+        }
+
+        CSGOperand operand(std::unique_ptr<const Form> form, const TransformInfo& transform = TransformInfo())
+        {
+            return CSGOperand(std::move(form), transform);
+        }
+
+        std::unique_ptr<CSGNode> node(const CSGOperation operation, CSGOperand first, CSGOperand second)
+        {
+            return std::make_unique<CSGNode>(operation, std::move(first), std::move(second));
+        }
+
+        Float3 at(const double x, const double y, const double z)
+        {
+            return Float3(static_cast<Float>(x), static_cast<Float>(y), static_cast<Float>(z));
+        }
+
+        Float4 point4(const double x, const double y, const double z)
+        {
+            return Float4(static_cast<Float>(x), static_cast<Float>(y), static_cast<Float>(z), One<Float>());
+        }
+
+        // Signed distances in double precision (iq's), combined by min and max: bounds that the reference may step by
+        double sphere(const double x, const double y, const double z, const double radius)
+        {
+            return std::sqrt(x * x + y * y + z * z) - radius;
+        }
+
+        double box(const double x, const double y, const double z, const double hx, const double hy, const double hz)
+        {
+            const auto qx = std::abs(x) - hx;
+            const auto qy = std::abs(y) - hy;
+            const auto qz = std::abs(z) - hz;
+            const auto ox = std::max(qx, 0.0);
+            const auto oy = std::max(qy, 0.0);
+            const auto oz = std::max(qz, 0.0);
+            return std::sqrt(ox * ox + oy * oy + oz * oz) + std::min(std::max(qx, std::max(qy, qz)), 0.0);
+        }
+
+        // around y, from -height to height
+        double cylinder(const double x, const double y, const double z, const double radius, const double height)
+        {
+            const auto dx = std::sqrt(x * x + z * z) - radius;
+            const auto dy = std::abs(y) - height;
+            const auto ox = std::max(dx, 0.0);
+            const auto oy = std::max(dy, 0.0);
+            return std::min(std::max(dx, dy), 0.0) + std::sqrt(ox * ox + oy * oy);
+        }
+
+        double torus(const double x, const double y, const double z, const double major, const double tube)
+        {
+            const auto across = std::sqrt(x * x + z * z) - major;
+            return std::sqrt(across * across + y * y) - tube;
+        }
+
+        // A lens: two unit spheres 0.6 above and below the origin, intersected
+        std::unique_ptr<CSGNode> lens()
+        {
+            return node(
+                CSGOperation::Intersection, operand(std::make_unique<Sphere>(), placement(at(0, -0.6, 0))),
+                operand(std::make_unique<Sphere>(), placement(at(0, 0.6, 0)))
+            );
+        }
+
+        // A death star: the unit sphere without a sphere of radius 0.6 at (0.7, 0.3, 0.4), scaled from the unit one
+        std::unique_ptr<CSGNode> deathStar()
+        {
+            return node(
+                CSGOperation::Difference, operand(std::make_unique<Sphere>()),
+                operand(std::make_unique<Sphere>(), placement(at(0.7, 0.3, 0.4), Float3(static_cast<Float>(0.6))))
+            );
+        }
+
+        double deathStarDistance(const double x, const double y, const double z)
+        {
+            return std::max(sphere(x, y, z, 1.0), -sphere(x - 0.7, y - 0.3, z - 0.4, 0.6));
+        }
+    }
+
+    TEST_CLASS(CSGNodeTest)
+    {
+    public:
+        TEST_METHOD(aLensIsWhereBothSpheresAre)
+        {
+            const auto form = lens();
+            assertMatchesSignedDistance(*form, [](const double x, const double y, const double z)
+            {
+                return std::max(sphere(x, y + 0.6, z, 1.0), sphere(x, y - 0.6, z, 1.0));
+            });
+            // from above: the upper face is the lower sphere's
+            const auto hit = nearestHit(*form, rayCast(point4(0, 3, 0), -OneY<Float4>()));
+            Assert::AreEqual(static_cast<Float>(0.4), y(hit.msVertex), static_cast<Float>(1e-5), L"top", LINE_INFO());
+            assertDirection(OneY<Float4>(), hit.surfaceNormal, L"up");
+            Assert::IsTrue(hit.node == &form->getFirst().getForm(), L"the lower sphere's surface", LINE_INFO());
+        }
+
+        TEST_METHOD(aLensSeenFromInsideShowsItsBackFaces)
+        {
+            const auto form = lens();
+            // a refracted ray inside the glass sees the exit only
+            Assert::AreEqual(
+                static_cast<Float>(0.4), nearestDistance(*form, culledRayCast(OneW<Float4>(), OneY<Float4>(), 1)),
+                static_cast<Float>(1e-5), L"exit", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(100), nearestDistance(*form, culledRayCast(OneW<Float4>(), OneY<Float4>(), -1)),
+                L"no front face ahead", LINE_INFO()
+            );
+        }
+
+        TEST_METHOD(aDeathStarIsTheSphereWithoutTheOther)
+        {
+            const auto form = deathStar();
+            assertMatchesSignedDistance(*form, deathStarDistance);
+        }
+
+        TEST_METHOD(theSubtractedSurfaceFacesOutOfTheDifference)
+        {
+            // a unit sphere without one of radius 0.5 around (0, 0, 1): a crater on +z
+            const auto form = node(
+                CSGOperation::Difference, operand(std::make_unique<Sphere>()),
+                operand(
+                    std::make_unique<Sphere>(
+                        Float4(Zero<Float>(), Zero<Float>(), One<Float>(), One<Float>()), Half<Float>()
+                    )
+                )
+            );
+            const auto hit = nearestHit(*form, rayCast(point4(0, 0, 3), -OneZ<Float4>()));
+            Assert::AreEqual(
+                Half<Float>(), z(hit.msVertex), static_cast<Float>(1e-5), L"the crater's floor", LINE_INFO()
+            );
+            assertDirection(OneZ<Float4>(), hit.surfaceNormal, L"out of the crater's floor");
+            assertDirection(OneZ<Float4>(), hit.msSurfaceNormal, L"in model space");
+            assertDirection(OneZ<Float4>(), hit.smoothedNormal, L"smoothed");
+            Assert::IsTrue(hit.node == &form->getSecond().getForm(), L"the subtracted sphere's surface", LINE_INFO());
+        }
+
+        TEST_METHOD(aHollowSphereIsSeenThroughFromItsInnerSurface)
+        {
+            // a shell between the radii 0.5 and 1, as glass: a ray inside the shell, out of it into the cavity, on
+            // through the cavity to its far wall
+            const auto form = node(
+                CSGOperation::Difference, operand(std::make_unique<Sphere>()),
+                operand(std::make_unique<Sphere>(), placement(Zero<Float3>(), Float3(Half<Float>())))
+            );
+            const auto origin = point4(0, 0, -2);
+            const auto entry = nearestHit(*form, rayCast(origin, OneZ<Float4>()));
+            Assert::AreEqual(NegativeOne<Float>(), z(entry.msVertex), static_cast<Float>(1e-5), L"entry", LINE_INFO());
+            const auto inside = rayCastFromHit(entry, OneZ<Float4>(), 1);
+            FacetIntersection exit{};
+            Assert::AreEqual(
+                Half<Float>(), form->findNearestIntersection(inside, nullptr, exit), static_cast<Float>(1e-5),
+                L"into the cavity", LINE_INFO()
+            );
+            assertDirection(OneZ<Float4>(), exit.surfaceNormal, L"the cavity's wall faces into it");
+            const auto through = rayCastFromHit(exit, OneZ<Float4>(), -1);
+            FacetIntersection wall{};
+            Assert::AreEqual(
+                One<Float>(), form->findNearestIntersection(through, nullptr, wall), static_cast<Float>(1e-5),
+                L"the far wall", LINE_INFO()
+            );
+            assertDirection(-OneZ<Float4>(), wall.surfaceNormal, L"facing back into the cavity");
+            Assert::IsTrue(wall.node == &form->getSecond().getForm(), L"the inner sphere's surface", LINE_INFO());
+        }
+
+        TEST_METHOD(aBoxWithoutACylinder)
+        {
+            // a scaled operand: the cylinder of radius 0.5 through the box along y
+            const auto form = node(
+                CSGOperation::Difference, operand(std::make_unique<Box>()),
+                operand(
+                    std::make_unique<CappedCone>(One<Float>(), One<Float>()),
+                    placement(Zero<Float3>(), at(0.5, 1.5, 0.5))
+                )
+            );
+            assertMatchesSignedDistance(*form, [](const double x, const double y, const double z)
+            {
+                return std::max(box(x, y, z, 1.0, 1.0, 1.0), -cylinder(x, y, z, 0.5, 1.5));
+            });
+            // down the hole
+            Assert::AreEqual(
+                static_cast<Float>(100), nearestDistance(*form, rayCast(point4(0, 3, 0), -OneY<Float4>())), L"hole",
+                LINE_INFO()
+            );
+        }
+
+        TEST_METHOD(aSphereCutByAPlane)
+        {
+            // the half-space below z = 0.3, turned by 90 degrees about x: below y = 0.3
+            const auto form = node(
+                CSGOperation::Intersection, operand(std::make_unique<Sphere>()),
+                operand(std::make_unique<Plane>(), placement(at(0, 0.3, 0), One<Float3>(), at(-90, 0, 0)))
+            );
+            assertMatchesSignedDistance(*form, [](const double x, const double y, const double z)
+            {
+                return std::max(sphere(x, y, z, 1.0), y - 0.3);
+            });
+            Assert::IsFalse(form->isInfinite(), L"finite", LINE_INFO());
+        }
+
+        TEST_METHOD(aBoxWithoutATorus)
+        {
+            // an operand a ray crosses twice
+            const auto form = node(
+                CSGOperation::Difference,
+                operand(std::make_unique<Box>(point4(-0.9, -0.15, -0.9), point4(0.9, 0.15, 0.9))),
+                operand(std::make_unique<Torus>(static_cast<Float>(0.25)))
+            );
+            assertMatchesSignedDistance(*form, [](const double x, const double y, const double z)
+            {
+                return std::max(box(x, y, z, 0.9, 0.15, 0.9), -torus(x, y, z, 0.75, 0.25));
+            });
+        }
+
+        TEST_METHOD(nestedNodes)
+        {
+            // the CSG logo: the box and the sphere intersected, without the union of three cylinders along the axes
+            auto cylinders = node(
+                CSGOperation::Union,
+                operand(node(
+                    CSGOperation::Union,
+                    operand(
+                        std::make_unique<CappedCone>(One<Float>(), One<Float>()),
+                        placement(Zero<Float3>(), at(0.5, 2, 0.5))
+                    ),
+                    operand(
+                        std::make_unique<CappedCone>(One<Float>(), One<Float>()),
+                        placement(Zero<Float3>(), at(0.5, 2, 0.5), at(90, 0, 0))
+                    )
+                )),
+                operand(
+                    std::make_unique<CappedCone>(One<Float>(), One<Float>()),
+                    placement(Zero<Float3>(), at(0.5, 2, 0.5), at(0, 0, 90))
+                )
+            );
+            const auto form = node(
+                CSGOperation::Difference,
+                operand(node(
+                    CSGOperation::Intersection, operand(std::make_unique<Box>()),
+                    operand(std::make_unique<Sphere>(), placement(Zero<Float3>(), Float3(static_cast<Float>(1.3))))
+                )),
+                operand(std::move(cylinders))
+            );
+            Assert::AreEqual(static_cast<ASizeT>(3), form->getDepth(), L"depth", LINE_INFO());
+            assertMatchesSignedDistance(*form, [](const double x, const double y, const double z)
+            {
+                const auto rounded = std::max(box(x, y, z, 1.0, 1.0, 1.0), sphere(x, y, z, 1.3));
+                const auto crossing = std::min(
+                    cylinder(x, y, z, 0.5, 2.0), std::min(cylinder(x, z, y, 0.5, 2.0), cylinder(y, x, z, 0.5, 2.0))
+                );
+                return std::max(rounded, -crossing);
+            });
+        }
+
+        TEST_METHOD(aPlacedNodeAsAnOperand)
+        {
+            // the death star moved, scaled and turned inside another node
+            const auto form = node(
+                CSGOperation::Union,
+                operand(deathStar(), placement(at(0.2, 0, 0), Float3(Half<Float>()), at(0, 30, 0))),
+                operand(std::make_unique<Box>(), placement(at(-0.5, 0, 0), Float3(static_cast<Float>(0.25))))
+            );
+            assertMatchesSignedDistance(*form, [](const double x, const double y, const double z)
+            {
+                // back into the death star's space: moved, turned by -30 degrees about y, scaled by 2
+                const auto px = x - 0.2;
+                const auto angle = -30.0 * 3.14159265358979323846 / 180.0;
+                const auto rx = std::cos(angle) * px + std::sin(angle) * z;
+                const auto rz = -std::sin(angle) * px + std::cos(angle) * z;
+                const auto star = 0.5 * deathStarDistance(2.0 * rx, 2.0 * y, 2.0 * rz);
+                return std::min(star, box(x + 0.5, y, z, 0.25, 0.25, 0.25));
+            });
+        }
+
+        TEST_METHOD(boundsPerOperation)
+        {
+            const auto unit = [] { return operand(std::make_unique<Sphere>()); };
+            const auto moved = [] { return operand(std::make_unique<Sphere>(), placement(at(1, 0, 0))); };
+            const auto unionBounds = node(CSGOperation::Union, unit(), moved())->getBounding();
+            Assert::AreEqual(NegativeOne<Float>(), x(unionBounds.minimum), L"union min", LINE_INFO());
+            Assert::AreEqual(Two<Float>(), x(unionBounds.maximum), L"union max", LINE_INFO());
+            const auto intersectionBounds = node(CSGOperation::Intersection, unit(), moved())->getBounding();
+            Assert::AreEqual(Zero<Float>(), x(intersectionBounds.minimum), L"intersection min", LINE_INFO());
+            Assert::AreEqual(One<Float>(), x(intersectionBounds.maximum), L"intersection max", LINE_INFO());
+            const auto differenceBounds = node(CSGOperation::Difference, unit(), moved())->getBounding();
+            Assert::AreEqual(NegativeOne<Float>(), x(differenceBounds.minimum), L"difference min", LINE_INFO());
+            Assert::AreEqual(One<Float>(), x(differenceBounds.maximum), L"difference max", LINE_INFO());
+        }
+
+        TEST_METHOD(infiniteWhereAHalfSpaceRemains)
+        {
+            const auto sphere = [] { return operand(std::make_unique<Sphere>()); };
+            const auto plane = [] { return operand(std::make_unique<Plane>()); };
+            Assert::IsTrue(node(CSGOperation::Union, sphere(), plane())->isInfinite(), L"union", LINE_INFO());
+            Assert::IsFalse(
+                node(CSGOperation::Intersection, sphere(), plane())->isInfinite(), L"intersection", LINE_INFO()
+            );
+            Assert::IsFalse(
+                node(CSGOperation::Difference, sphere(), plane())->isInfinite(), L"sphere without", LINE_INFO()
+            );
+            Assert::IsTrue(
+                node(CSGOperation::Difference, plane(), sphere())->isInfinite(), L"plane without", LINE_INFO()
+            );
+            // a pit in the floor: from above into it, and along the floor's inside never out
+            const auto pit = node(CSGOperation::Difference, plane(), sphere());
+            Assert::AreEqual(
+                static_cast<Float>(4), nearestDistance(*pit, rayCast(point4(0, 0, 3), -OneZ<Float4>())),
+                static_cast<Float>(1e-5), L"the pit's bottom", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(100), nearestDistance(*pit, culledRayCast(point4(3, 0, -2), OneX<Float4>(), 1)),
+                L"the half-space has no exit", LINE_INFO()
+            );
+        }
+
+        TEST_METHOD(countsTheOperandsFaces)
+        {
+            const auto form = node(
+                CSGOperation::Difference, operand(std::make_unique<CappedCone>()), operand(std::make_unique<Sphere>())
+            );
+            Assert::AreEqual(static_cast<ASizeT>(3), form->getFaceCount(), L"faces", LINE_INFO());
+            Assert::AreEqual(One<ASizeT>(), form->getDepth(), L"depth", LINE_INFO());
+            Assert::IsTrue(form->isSolid(), L"a solid", LINE_INFO());
+            Assert::IsTrue(
+                form->getIndividualIntersectionCosts()
+                    > CappedCone().getIndividualIntersectionCosts() + Sphere().getIndividualIntersectionCosts(),
+                L"costs", LINE_INFO()
+            );
+        }
+
+        TEST_METHOD(looksOnBeyondTheSpansItsListsHold)
+        {
+            // 32 small spheres along x in a tree of unions, whose lists hold 16 spans, cut to those from x = 19.5 on
+            std::vector<std::unique_ptr<const Form>> level;
+            for (auto index = 0; index < 32; ++index)
+            {
+                level.push_back(std::make_unique<Sphere>(point4(index, 0, 0), static_cast<Float>(0.4)));
+            }
+            while (level.size() > 1)
+            {
+                std::vector<std::unique_ptr<const Form>> next;
+                for (ASizeT index = 0; index < level.size(); index += 2)
+                {
+                    next.push_back(node(
+                        CSGOperation::Union, operand(std::move(level[index])), operand(std::move(level[index + 1]))
+                    ));
+                }
+                level = std::move(next);
+            }
+            const auto form = node(
+                CSGOperation::Intersection, operand(std::move(level.front())),
+                operand(std::make_unique<Box>(point4(19.5, -1, -1), point4(40, 1, 1)))
+            );
+            const auto cast = RayCast(
+                Ray(point4(-1, 0, 0), OneX<Float4>()), Zero<Float4::VectorBoolType>(), Size2(0, 0),
+                static_cast<Float>(1000)
+            );
+            Assert::AreEqual(
+                static_cast<Float>(20.6), nearestDistance(*form, cast), static_cast<Float>(1e-4), L"the 21st sphere",
+                LINE_INFO()
+            );
+            const auto backwards = RayCast(
+                Ray(point4(40, 0, 0), -OneX<Float4>()), Zero<Float4::VectorBoolType>(), Size2(0, 0),
+                static_cast<Float>(1000)
+            );
+            Assert::AreEqual(
+                static_cast<Float>(8.6), nearestDistance(*form, backwards), static_cast<Float>(1e-4),
+                L"the last sphere", LINE_INFO()
+            );
+        }
+    };
+}

@@ -1,7 +1,9 @@
 project(benchmarks LANGUAGES CXX VERSION 1.0.0)
 
 set(SOURCES
+        src/allocation_counter.cpp
         src/counting_leaf_traverser.cpp
+        src/csg_benchmarks.cpp
         src/deformation_benchmarks.cpp
         src/intersection_benchmarks.cpp
         src/leaf_statistics.cpp
@@ -15,7 +17,9 @@ set(SOURCES
 )
 
 set(HEADERS
+        include/allocation_counter.h
         include/counting_leaf_traverser.h
+        include/csg_benchmarks.h
         include/deformation_benchmarks.h
         include/intersection_benchmarks.h
         include/leaf_statistics.h

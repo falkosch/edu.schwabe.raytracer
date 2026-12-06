@@ -39,6 +39,9 @@ namespace scenemodel::test
                 {L"topSize x", [](FormModel& form) { form.topSize[0] += One<Float>(); }},
                 {L"topSize z", [](FormModel& form) { form.topSize[1] += One<Float>(); }},
                 {L"hollowness", [](FormModel& form) { form.hollowness += static_cast<Float>(0.1); }},
+                {L"operation", [](FormModel& form) { form.operation = raytracer::CSGOperation::Union; }},
+                {L"operands", [](FormModel& form) { form.operands.emplace_back(); }},
+                {L"cutouts", [](FormModel& form) { form.cutouts.emplace_back(); }},
             };
             for (const auto& [name, change] : changes)
             {
@@ -47,6 +50,23 @@ namespace scenemodel::test
                 Assert::IsFalse(changed == FormModel{}, name, LINE_INFO());
                 Assert::IsTrue(changed != FormModel{}, name, LINE_INFO());
             }
+        }
+
+        TEST_METHOD(comparesTheOperandsFormsAndPlacements)
+        {
+            const auto csg = FormModel::of(FormKind::CSG);
+            Assert::IsTrue(csg == FormModel::of(FormKind::CSG), L"equal", LINE_INFO());
+            auto reshaped = csg;
+            reshaped.operands[0].form.kind = FormKind::Box;
+            Assert::IsFalse(reshaped == csg, L"an operand's form", LINE_INFO());
+            auto moved = csg;
+            moved.operands[1].placement.translation[0] += One<Float>();
+            Assert::IsFalse(moved == csg, L"an operand's placement", LINE_INFO());
+            auto nested = csg;
+            nested.operands[1].form = FormModel::of(FormKind::CSG);
+            auto nestedMoved = nested;
+            nestedMoved.operands[1].form.operands[0].placement.anchor = Anchor::Bottom;
+            Assert::IsFalse(nestedMoved == nested, L"a nested operand's placement", LINE_INFO());
         }
     };
 }

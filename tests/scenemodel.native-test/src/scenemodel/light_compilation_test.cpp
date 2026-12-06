@@ -527,14 +527,15 @@ namespace scenemodel::test
             );
         }
 
-        TEST_METHOD(everyFormButThePlaneIsALight)
+        TEST_METHOD(everyFormButThePlaneAndCSGFormsIsALight)
         {
             for (const auto& form : plainAndChangedForms())
             {
                 auto model = light(LightType::Form);
                 model.form = form;
                 const auto info = compileLight(model);
-                const auto plane = form.kind == FormKind::Plane;
+                const auto plane =
+                    form.kind == FormKind::Plane || form.kind == FormKind::CSG || form.kind == FormKind::CSGLayer;
                 Assert::AreEqual(!plane, info.isForm(), L"its form", LINE_INFO());
                 Assert::AreEqual(!plane, rgbLuminance(info.emittance.rgb()) > Zero<Float>(), L"its light", LINE_INFO());
                 Assert::AreEqual(

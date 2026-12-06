@@ -12,6 +12,7 @@
 #include "scenemodel/CompiledObjectInfo.h"
 #include "scenemodel/FormKind.h"
 #include "scenemodel/FormModel.h"
+#include "scenemodel/FormOperandModel.h"
 #include "scenemodel/LightModel.h"
 #include "scenemodel/LightType.h"
 #include "scenemodel/MaterialChannel.h"

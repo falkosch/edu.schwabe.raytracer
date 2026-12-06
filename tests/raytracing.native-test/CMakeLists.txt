@@ -27,12 +27,16 @@ set(SOURCES
         src/raytracing/geometry/forms/RoundCone_test.cpp
         src/raytracing/geometry/forms/RoundedCylinder_test.cpp
         src/raytracing/geometry/forms/SlabSolid_test.cpp
+        src/raytracing/geometry/forms/SpanList_test.cpp
         src/raytracing/geometry/forms/Sphere_test.cpp
         src/raytracing/geometry/forms/Torus_test.cpp
         src/raytracing/geometry/forms/TriangularPrism_test.cpp
         src/raytracing/geometry/forms/TruncatedPyramid_test.cpp
         src/raytracing/geometry/forms/Wedge_test.cpp
         src/raytracing/geometry/forms/form_ray_checks.cpp
+        src/raytracing/geometry/forms/csg/CSGLayer_test.cpp
+        src/raytracing/geometry/forms/csg/CSGNode_test.cpp
+        src/raytracing/geometry/forms/csg/merge_spans_test.cpp
         src/raytracing/geometry/forms/meshes/Mesh_test.cpp
         src/raytracing/geometry/forms/goursat_facets_test.cpp
         src/raytracing/geometry/partitioning/Balancer_test.cpp

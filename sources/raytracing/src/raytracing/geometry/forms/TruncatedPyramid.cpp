@@ -3,6 +3,7 @@
 
 #include "raytracing/geometry/forms/ConvexCrossing.h"
 #include "raytracing/geometry/forms/box_face_coordinates.h"
+#include "raytracing/geometry/forms/convex_span.h"
 
 #include <cassert>
 
@@ -69,45 +70,65 @@ namespace raytracer
         return PlaneCount;
     }
 
+    namespace
+    {
+        // The span of the ray's line in the polyhedron, and per plane where the ray enters its half-space and where it
+        // leaves it (infinite where it doesn't): onSpan(span, entries, exits), onMiss() where it misses. It enters the
+        // polyhedron through the plane of the largest entry, leaves it through that of the smallest exit
+        template <typename OnMiss, typename OnSpan>
+        auto polyhedronSpan(
+            const RayCast& rayCast, const Float3x8& normals, const Float8& distances, const OnMiss& onMiss,
+            const OnSpan& onSpan
+        ) noexcept
+        {
+            // per plane: how the ray runs against its normal, how far inside its half-space it starts, where it crosses
+            // it
+            const auto facings = dot(normals, convert<Float3>(rayCast.ray.direction));
+            const auto insides = distances - dot(normals, convert<Float3>(rayCast.ray.origin));
+            // running along a plane outside it, the ray misses
+            if (anyTrue((facings == Zero<Float8>()) & (insides < Zero<Float8>())))
+            {
+                return onMiss();
+            }
+            const auto crossings = insides / facings;
+            // the entry is the last plane the ray enters, the exit the first it leaves (the planes it runs along, a NaN
+            // or an infinity, take part in neither)
+            const auto entries = select(facings < Zero<Float8>(), crossings, NegativeInfinity<Float8>());
+            const auto exits = select(facings > Zero<Float8>(), crossings, Infinity<Float8>());
+            const auto entry = max(entries);
+            const auto exit = min(exits);
+            if (entry > exit || exit < Zero<Float>())
+            {
+                return onMiss();
+            }
+            return onSpan(Float4(entry, exit), entries, exits);
+        }
+    }
+
     TruncatedPyramid::Hit convexPolyhedronIntersection(
         const RayCast& rayCast, const Float3x8& normals, const Float8& distances, const Size2::ValueType originId
     ) noexcept
     {
-        const auto miss = TruncatedPyramid::Hit{rayCast.maxDistance, Zero<ASizeT>()};
-        // per plane: how the ray runs against its normal, how far inside its half-space it starts, where it crosses it
-        const auto facings = dot(normals, convert<Float3>(rayCast.ray.direction));
-        const auto insides = distances - dot(normals, convert<Float3>(rayCast.ray.origin));
-        // running along a plane outside it, the ray misses
-        if (anyTrue((facings == Zero<Float8>()) & (insides < Zero<Float8>())))
-        {
-            return miss;
-        }
-        const auto crossings = insides / facings;
-        // the entry is the last plane the ray enters, the exit the first it leaves (the planes it runs along, a NaN or
-        // an infinity, take part in neither)
-        const auto entries = select(facings < Zero<Float8>(), crossings, NegativeInfinity<Float8>());
-        const auto exits = select(facings > Zero<Float8>(), crossings, Infinity<Float8>());
-        const auto entry = max(entries);
-        const auto exit = min(exits);
-        if (entry > exit || exit < Zero<Float>())
-        {
-            return miss;
-        }
-        const auto [distance, side] = seenCrossing(rayCast, Float4(entry, exit), originId);
-        return {distance, side == ConvexCrossing::Entry ? argmax(entries) : argmin(exits)};
+        return polyhedronSpan(
+            rayCast, normals, distances,
+            [&] { return TruncatedPyramid::Hit{rayCast.maxDistance, Zero<ASizeT>()}; },
+            [&](const Float4& span, const Float8& entries, const Float8& exits)
+            {
+                const auto [distance, side] = seenCrossing(rayCast, span, originId);
+                return TruncatedPyramid::Hit{
+                    distance, side == ConvexCrossing::Entry ? argmax(entries) : argmin(exits)
+                };
+            }
+        );
     }
 
     namespace
     {
-        [[nodiscard]] Float computeFacetIntersection(
+        void surfaceAt(
             const TruncatedPyramid::Hit& hit, const RayCast& rayCast, const TruncatedPyramid& pyramid,
             FacetIntersection& intersectionOut
         ) noexcept
         {
-            if (outOfReach(rayCast, hit.distance))
-            {
-                return rayCast.maxDistance;
-            }
             const auto msVertex = point(rayCast.ray, hit.distance);
             const auto normal = zeroW(pyramid.planes[hit.plane]);
             intersectionOut.msVertex = msVertex;
@@ -119,6 +140,18 @@ namespace raytracer
             // the planes in the order of the box's faces, their face's axis that of its plane
             intersectionOut.texCoords = boxFaceCoordinates(msVertex, pyramid.getBounding(), hit.plane);
             intersectionOut.node = &pyramid;
+        }
+
+        [[nodiscard]] Float computeFacetIntersection(
+            const TruncatedPyramid::Hit& hit, const RayCast& rayCast, const TruncatedPyramid& pyramid,
+            FacetIntersection& intersectionOut
+        ) noexcept
+        {
+            if (outOfReach(rayCast, hit.distance))
+            {
+                return rayCast.maxDistance;
+            }
+            surfaceAt(hit, rayCast, pyramid, intersectionOut);
             return hit.distance;
         }
     }
@@ -138,5 +171,31 @@ namespace raytracer
     ) const noexcept
     {
         return findNearestIntersection(rayCast, nullptr, intersectionOut);
+    }
+
+    bool TruncatedPyramid::isSolid() const noexcept
+    {
+        return true;
+    }
+
+    void TruncatedPyramid::findSpans(const RayCast& rayCast, SpanList& spansOut) const noexcept
+    {
+        polyhedronSpan(
+            rayCast, laneNormals, laneDistances, [] {},
+            [&](const Float4& span, const Float8& entries, const Float8& exits)
+            {
+                addConvexSpan(
+                    rayCast, span, reinterpret_cast<ASizeT>(this), static_cast<UInt_32>(argmax(entries)),
+                    static_cast<UInt_32>(argmin(exits)), spansOut
+                );
+            }
+        );
+    }
+
+    void TruncatedPyramid::spanIntersection(
+        const RayCast& rayCast, const SpanBound& bound, FacetIntersection& intersectionOut
+    ) const noexcept
+    {
+        surfaceAt(Hit{bound.distance, bound.surface}, rayCast, *this, intersectionOut);
     }
 }

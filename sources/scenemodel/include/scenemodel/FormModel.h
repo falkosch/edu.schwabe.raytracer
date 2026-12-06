@@ -3,14 +3,18 @@
 #include "FormKind.h"
 
 #include <raytracing/geometry/forms/BoxTextureMapping.h>
+#include <raytracing/geometry/forms/csg/CSGOperation.h>
 
 #include <vectorization.h>
 
 #include <string>
+#include <vector>
 
 namespace scenemodel
 {
     using namespace vectorization;
+
+    struct FormOperandModel;
 
     // The form of an object, of the size FormKind tells; the placement scales it. The parameters are the proportions a
     // scale can't give it; those that don't fit together (a rounding larger than the box) are taken as far as they do
@@ -56,6 +60,17 @@ namespace scenemodel
         Float2 bottomSize{Two<Float2>()};
         Float2 topSize{};
 
+        // CSG: the operation, and its two operands (solids: not a disc or a mesh), the first the one a difference
+        // keeps; of CSG forms nested at most raytracer::CSGNode::MaxDepth deep
+        raytracer::CSGOperation operation{raytracer::CSGOperation::Difference};
+        std::vector<FormOperandModel> operands;
+
+        // CSG layer: its positive solids are the operands, the solids it takes away from them these (finite solids: not
+        // a plane, a disc or a mesh), each repeated on its grid; up to MaxLayerOperands in all
+        std::vector<FormOperandModel> cutouts;
+
+        // A CSG layer's most solids, its copies on the grids counted
+        static constexpr ASizeT MaxLayerOperands = ASizeT{1} << 20;
 
         // The form as a scene file names it without parameters: each kind with proportions that show what it is
         [[nodiscard]] static FormModel of(FormKind kind);
@@ -64,3 +79,6 @@ namespace scenemodel
         [[nodiscard]] bool operator==(const FormModel& other) const noexcept;
     };
 }
+
+// the operands' type, complete wherever a form model is copied or compared
+#include "FormOperandModel.h"

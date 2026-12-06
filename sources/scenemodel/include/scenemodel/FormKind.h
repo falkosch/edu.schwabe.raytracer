@@ -67,5 +67,12 @@ namespace scenemodel
 
         // A mesh file
         Mesh,
+
+        // A Boolean combination of two solids, each placed in the form's space (constructive solid geometry)
+        CSG,
+
+        // The union of solids without the union of others, the cutouts, each placed in the form's space and repeated on
+        // a grid: constructive solid geometry of many solids
+        CSGLayer,
     };
 }
