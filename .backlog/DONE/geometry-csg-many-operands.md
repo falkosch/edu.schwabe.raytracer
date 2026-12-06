@@ -149,7 +149,8 @@ all of them.
   operands they pass: at 10^4 operands 4 to 7 times as fast on the plates, 24 times in the overlapping cutouts. The nodes
   build faster (no tree to sort). Up to 15 of the 4096 rays hit the layer elsewhere than the nodes or the layer with
   matrices: rays that graze spheres a hundredth to a thousandth of their distance across, where the sphere's test loses
-  its digits; a brute-force check in double precision found either side wrong (`geometry-sphere-test-precision.md`).
+  its digits; a brute-force check in double precision found either side wrong
+  (`DONE/geometry-sphere-test-precision.md`).
 - Tests: `CSGLayer_test` compares layers with the equivalent `CSGNode` trees over 600 rays each (nearest hits, normals,
   spans, rays from the hits): positives only, cutouts, overlapping cutouts, each placement (unplaced, moved and scaled,
   turned, stretched, mirrored), the origin inside a positive, a cutout or both, touching and coincident surfaces, glass
@@ -160,11 +161,12 @@ all of them.
 - Forms scene: in front on the floor a box without 3 x 3 x 3 overlapping spheres with its normal-colored twin
   (`docs/screenshots/forms.png`). Cornell box, Lighting and Showcase render byte-identical to HEAD with the same
   counters.
-- Found on the way: the sphere's test loses its digits on small spheres far away (`geometry-sphere-test-precision.md`),
-  and `CSGNode`'s cost estimate sums all its operands (done since: `DONE/geometry-csg-modeling.md`).
+- Found on the way: the sphere's test loses its digits on small spheres far away
+  (`DONE/geometry-sphere-test-precision.md`), and `CSGNode`'s cost estimate sums all its operands (done since:
+  `DONE/geometry-csg-modeling.md`).
 
 ## Related backlog items
 
 - `DONE/geometry-csg-modeling.md`: spans, `CSGNode`, `mergeSpans`, meshes as operands, the node's cost estimate.
 - `DONE/geometry-scene-tree-object-sah.md`: the balancers, also for a tree over a layer's operands.
-- `geometry-sphere-test-precision.md`: the sphere's test on small spheres far away, found by the benchmarks.
+- `DONE/geometry-sphere-test-precision.md`: the sphere's test on small spheres far away, found by the benchmarks.
