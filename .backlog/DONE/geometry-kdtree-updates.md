@@ -1,7 +1,7 @@
 # Updating KD-trees for moving objects and animated scenes
 
-Moved from `.backlog/geometry-kdtree-updates.md`. Open is the scene's balancer:
-`geometry-scene-tree-object-sah.md`.
+Moved from `.backlog/geometry-kdtree-updates.md`. The scene's balancer followed in
+`DONE/geometry-scene-tree-object-sah.md`.
 
 ## Motivation
 

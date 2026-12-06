@@ -166,5 +166,5 @@ all of them.
 ## Related backlog items
 
 - `DONE/geometry-csg-modeling.md`: spans, `CSGNode`, `mergeSpans`, meshes as operands, the node's cost estimate.
-- `geometry-scene-tree-object-sah.md`: the balancers, also for a tree over a layer's operands.
+- `DONE/geometry-scene-tree-object-sah.md`: the balancers, also for a tree over a layer's operands.
 - `geometry-sphere-test-precision.md`: the sphere's test on small spheres far away, found by the benchmarks.
