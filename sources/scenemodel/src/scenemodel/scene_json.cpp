@@ -3,6 +3,7 @@
 
 #include "scenemodel/form_compilation.h"
 
+#include <raytracing/geometry/forms/Lathe.h>
 #include <raytracing/geometry/forms/csg/CSGNode.h>
 
 // vcpkg builds Boost.JSON with MSVC, whose default memory resource is a union (holder); clang-cl reads the headers with
@@ -68,7 +69,8 @@ namespace scenemodel
             Named{FormKind::Link, "link"}, Named{FormKind::Pyramid, "pyramid"}, Named{FormKind::Wedge, "wedge"},
             Named{FormKind::TriangularPrism, "triangular-prism"}, Named{FormKind::HexagonalPrism, "hexagonal-prism"},
             Named{FormKind::Octahedron, "octahedron"}, Named{FormKind::QuarticSphere, "quartic-sphere"},
-            Named{FormKind::Goursat, "goursat"}, Named{FormKind::Mesh, "mesh"}, Named{FormKind::CSG, "csg"},
+            Named{FormKind::Goursat, "goursat"}, Named{FormKind::Lathe, "lathe"}, Named{FormKind::Mesh, "mesh"},
+            Named{FormKind::CSG, "csg"},
             Named{FormKind::CSGLayer, "csg-layer"},
         };
 
@@ -585,6 +587,32 @@ namespace scenemodel
                 return found;
             }
 
+            // A lathe's profile: from 2 to raytracer::Lathe::MaxPoints points (radius, height), the radii at least 0
+            std::vector<Float2> profile(const json::value& value)
+            {
+                std::vector<Float2> points;
+                const auto* found = array(value);
+                if (!found)
+                {
+                    return points;
+                }
+                if (found->size() < Two<ASizeT>() || found->size() > raytracer::Lathe::MaxPoints)
+                {
+                    fail(std::format("expected from 2 to {} points (radius, height)", raytracer::Lathe::MaxPoints));
+                    return points;
+                }
+                elements(*found, [&](const auto& element)
+                {
+                    const auto point = vector2(element, false);
+                    if (x(point) < Zero<Float>())
+                    {
+                        fail("expected a radius of at least 0");
+                    }
+                    points.push_back(point);
+                });
+                return points;
+            }
+
             // The parameters of an analytic form, each left out at its kind's default
             void formParameters(const json::object& found, FormModel& form)
             {
@@ -647,6 +675,18 @@ namespace scenemodel
                     keys(found, {"type", "bottomSize", "topSize"});
                     field(found, "bottomSize", [&](const auto& v) { form.bottomSize = sides(v); });
                     field(found, "topSize", [&](const auto& v) { form.topSize = sides(v); });
+                    break;
+                case FormKind::Lathe:
+                    keys(found, {"type", "profile", "smoothing"});
+                    field(found, "profile", [&](const auto& v) { form.profile = profile(v); });
+                    field(found, "smoothing", [&](const auto& v)
+                    {
+                        form.smoothing = number(v);
+                        if (!(form.smoothing >= Zero<Float>() && form.smoothing <= static_cast<Float>(180)))
+                        {
+                            fail("expected a number from 0 to 180");
+                        }
+                    });
                     break;
                 case FormKind::Goursat:
                     keys(found, {"type", "hollowness"});
@@ -762,7 +802,7 @@ namespace scenemodel
                     FormOperandModel operand;
                     if (const auto* fields = object(element))
                     {
-                        keys(*fields, {"form", "placement", "count", "spacing"});
+                        keys(*fields, {"form", "placement", "material", "count", "spacing"});
                         if (!fields->contains("form"))
                         {
                             fail("missing key 'form'");
@@ -770,13 +810,13 @@ namespace scenemodel
                         field(*fields, "form", [&](const auto& v)
                         {
                             operand.form = form(v);
-                            if (operand.form.kind == FormKind::Plane || operand.form.kind == FormKind::Disc
-                                || operand.form.kind == FormKind::Mesh)
+                            if (operand.form.kind == FormKind::Plane || operand.form.kind == FormKind::Disc)
                             {
-                                fail("a layer's operand is a finite solid: not a plane, a disc or a mesh");
+                                fail("a layer's operand is a finite solid: not a plane or a disc");
                             }
                         });
                         field(*fields, "placement", [&](const auto& v) { operand.placement = placement(v); });
+                        field(*fields, "material", [&](const auto& v) { operand.material = material(v); });
                         field(*fields, "count", [&](const auto& v)
                         {
                             const auto* counts = v.if_array();
@@ -818,7 +858,7 @@ namespace scenemodel
                     FormOperandModel operand;
                     if (const auto* fields = object(element))
                     {
-                        keys(*fields, {"form", "placement"});
+                        keys(*fields, {"form", "placement", "material"});
                         if (!fields->contains("form"))
                         {
                             fail("missing key 'form'");
@@ -826,12 +866,13 @@ namespace scenemodel
                         field(*fields, "form", [&](const auto& v)
                         {
                             operand.form = form(v);
-                            if (operand.form.kind == FormKind::Disc || operand.form.kind == FormKind::Mesh)
+                            if (operand.form.kind == FormKind::Disc)
                             {
-                                fail("an operand is a solid: not a disc or a mesh");
+                                fail("an operand is a solid: not a disc");
                             }
                         });
                         field(*fields, "placement", [&](const auto& v) { operand.placement = placement(v); });
+                        field(*fields, "material", [&](const auto& v) { operand.material = material(v); });
                     }
                     operands.push_back(std::move(operand));
                 });
@@ -1128,10 +1169,6 @@ namespace scenemodel
                     if (light.form.kind == FormKind::Plane)
                     {
                         fail("a plane can't be a light: it has no end");
-                    }
-                    if (light.form.kind == FormKind::CSG || light.form.kind == FormKind::CSGLayer)
-                    {
-                        fail("a CSG form can't be a light");
                     }
                 });
                 field(*found, "scale", [&](const auto& v)
@@ -1487,7 +1524,7 @@ namespace scenemodel
 
         [[nodiscard]] json::value form(const FormModel& form);
 
-        // A CSG form's operand: its form and placement, a CSG layer's its grid
+        // A CSG form's operand: its form, placement and material, a CSG layer's its grid
         [[nodiscard]] json::value operand(const FormOperandModel& operand)
         {
             json::object object;
@@ -1495,6 +1532,10 @@ namespace scenemodel
             if (auto placed = placement(operand.placement); !placed.as_object().empty())
             {
                 object["placement"] = std::move(placed);
+            }
+            if (operand.material)
+            {
+                object["material"] = material(*operand.material);
             }
             if (operand.count != FormOperandModel().count)
             {
@@ -1590,6 +1631,18 @@ namespace scenemodel
                 break;
             case FormKind::Goursat:
                 numberField("hollowness", &FormModel::hollowness);
+                break;
+            case FormKind::Lathe:
+                if (!sameProfile(form.profile, defaults.profile))
+                {
+                    json::array points;
+                    for (const auto& point : form.profile)
+                    {
+                        points.push_back(numbers(point));
+                    }
+                    object["profile"] = std::move(points);
+                }
+                numberField("smoothing", &FormModel::smoothing);
                 break;
             case FormKind::CSG:
                 if (form.operation != defaults.operation)

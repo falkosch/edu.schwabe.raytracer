@@ -15,8 +15,9 @@ namespace raytracer
     // A flat-sided form as the shape of a light (FormLightGeometry): its facets in world space, relative to the light's
     // position, each lighting by its exact form factor (Lambert's, clipped at the horizon). Shadow rays go to the
     // facets by the light they bring, to points spread evenly over them. Facets that hide others do so as any object,
-    // by the shadow rays. Goursat's surface lights as facets between points of it, and as much as the surface itself;
-    // its shadow rays go through them to the surface (SurfaceLightView).
+    // by the shadow rays. Goursat's surface, a lathe and a CSG form of curved operands light as facets between points
+    // of them, and as much as the surfaces themselves; their shadow rays go through them to the surfaces
+    // (SurfaceLightView).
     struct FacetEmitter
     {
         // a box frame has 96, an open Goursat surface 576, finer meshes are too many to weigh at every hit
@@ -67,8 +68,10 @@ namespace raytracer
         Float depth{Zero<Float>()};
         Float areaScale{One<Float>()};
 
-        // The form's, its points placed by the matrix (a box's, a truncated pyramid's, a slab solid's, a mesh's or a
-        // Goursat surface's), or none if it isn't one of these or has too many facets
+        // The form's, its points placed by the matrix (a box's, a truncated pyramid's, a slab solid's, a mesh's, a
+        // Goursat surface's, a lathe's, or a finite CSG node's or layer's: the parts of its operands' facets on its
+        // surface, csgFacets, of as many steps around a full turn as fit, 48 to 4), or none if it isn't one of these or
+        // has too many facets
         [[nodiscard]] static std::optional<FacetEmitter> of(const Form& form, const MFloat4x4& model);
 
         [[nodiscard]] Float area() const noexcept;

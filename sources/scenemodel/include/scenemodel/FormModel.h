@@ -60,13 +60,19 @@ namespace scenemodel
         Float2 bottomSize{Two<Float2>()};
         Float2 topSize{};
 
-        // CSG: the operation, and its two operands (solids: not a disc or a mesh), the first the one a difference
-        // keeps; of CSG forms nested at most raytracer::CSGNode::MaxDepth deep
+        // Lathe: the profile's points (radius, height), turned around the y axis, in the form's space (up the axis from
+        // -1 to 1, as the other forms are), at most raytracer::Lathe::MaxPoints; and the largest turn of the profile at
+        // a point, in degrees, across which its normals are smoothed
+        std::vector<Float2> profile;
+        Float smoothing{};
+
+        // CSG: the operation, and its two operands (solids: not a disc; a mesh where it is closed), the first the one a
+        // difference keeps; of CSG forms nested at most raytracer::CSGNode::MaxDepth deep
         raytracer::CSGOperation operation{raytracer::CSGOperation::Difference};
         std::vector<FormOperandModel> operands;
 
         // CSG layer: its positive solids are the operands, the solids it takes away from them these (finite solids: not
-        // a plane, a disc or a mesh), each repeated on its grid; up to MaxLayerOperands in all
+        // a plane or a disc; closed meshes), each repeated on its grid; up to MaxLayerOperands in all
         std::vector<FormOperandModel> cutouts;
 
         // A CSG layer's most solids, its copies on the grids counted
@@ -78,6 +84,16 @@ namespace scenemodel
         // Compares every member (Float2's and Float3's == yield a mask per component, so it can't be defaulted)
         [[nodiscard]] bool operator==(const FormModel& other) const noexcept;
     };
+}
+
+namespace scenemodel
+{
+    // Whether two lathe profiles have the same points (Float2's == yields a mask per component)
+    [[nodiscard]] bool sameProfile(const std::vector<Float2>& a, const std::vector<Float2>& b) noexcept;
+
+    // Whether two forms are the same but for what their operands' materials are (FormOperandModel::material, nested
+    // ones too), which changes in place; which operands have one is the form's (the compiled form numbers them)
+    [[nodiscard]] bool sameShape(const FormModel& a, const FormModel& b);
 }
 
 // the operands' type, complete wherever a form model is copied or compared

@@ -7,6 +7,7 @@
 #include "TextureTransformInfo.h"
 
 #include <memory>
+#include <vector>
 
 namespace raytracer
 {
@@ -16,6 +17,19 @@ namespace raytracer
     {
     public:
         using MaterialShader = Shader<ObjectShader, FacetIntersection, Float4>;
+
+        // A material's channels, each set: the object's own, or one that operands of its CSG form name
+        // (FacetIntersection::material)
+        struct Material
+        {
+            std::unique_ptr<const MaterialShader> diffusion;
+            std::unique_ptr<const MaterialShader> reflectance;
+            std::unique_ptr<const MaterialShader> specular;
+            std::unique_ptr<const MaterialShader> roughness;
+            std::unique_ptr<const MaterialShader> transmittance;
+            std::unique_ptr<const MaterialShader> refractionEta;
+            std::unique_ptr<const MaterialShader> emittance;
+        };
 
         ObjectShader() noexcept;
 
@@ -41,6 +55,14 @@ namespace raytracer
 
         [[nodiscard]] const MaterialShader* getEmittanceShader() const noexcept;
         void setEmittanceShader(std::unique_ptr<const MaterialShader> value) noexcept;
+
+        // All of its own channels at once
+        void setMaterial(Material value) noexcept;
+
+        // The materials that operands of its CSG form name, the first as 1: the channels sampled at a hit are its
+        // material's (FacetIntersection::material), its own where that is 0 or beyond these
+        [[nodiscard]] const std::vector<Material>& getOperandMaterials() const noexcept;
+        void setOperandMaterials(std::vector<Material> value) noexcept;
 
         // The emissive object of an area light (a sphere light's sphere, LightInfo::radius, or a box light's box,
         // LightInfo::halfExtents), or nullptr: glossy reflections get the light by its highlight and see the object
@@ -82,16 +104,14 @@ namespace raytracer
 
         TextureTransformInfo textureTransformInfo;
 
-        std::unique_ptr<const MaterialShader> diffusionShader;
-        std::unique_ptr<const MaterialShader> reflectanceShader;
-        std::unique_ptr<const MaterialShader> specularShader;
-        std::unique_ptr<const MaterialShader> roughnessShader;
-        std::unique_ptr<const MaterialShader> transmittanceShader;
-        std::unique_ptr<const MaterialShader> refractionEtaShader;
-        std::unique_ptr<const MaterialShader> emittanceShader;
+        Material material;
+        std::vector<Material> operandMaterials;
 
         const LightInfo* emittedLight{};
 
         void updateTextureMatrix() noexcept;
+
+        // The material of the hit
+        [[nodiscard]] const Material& materialAt(const FacetIntersection& intersection) const noexcept;
     };
 }

@@ -130,8 +130,14 @@ namespace benchmarks
     Timing timeQuery(const Query query, const Mesh& mesh, const std::vector<RayCast>& rayCasts,
                      const ASizeT repetitions)
     {
-        return query == Query::Nearest
-                   ? timeQuery<Query::Nearest>(mesh, rayCasts, repetitions)
-                   : timeQuery<Query::Any>(mesh, rayCasts, repetitions);
+        switch (query)
+        {
+        case Query::Nearest:
+            return timeQuery<Query::Nearest>(mesh, rayCasts, repetitions);
+        case Query::Any:
+            return timeQuery<Query::Any>(mesh, rayCasts, repetitions);
+        default:
+            return timeQuery<Query::Spans>(mesh, rayCasts, repetitions);
+        }
     }
 }

@@ -33,6 +33,11 @@ namespace raytracer
         return *form;
     }
 
+    bool CSGOperand::isBorrowed() const noexcept
+    {
+        return !ownedForm;
+    }
+
     bool CSGOperand::isPlaced() const noexcept
     {
         return placed;
@@ -64,5 +69,15 @@ namespace raytracer
     Float4 CSGOperand::toNodeSpace(const Float4& normal) const noexcept
     {
         return placed ? normalize3(transposeInverseModelMatrix * normal) : normal;
+    }
+
+    UInt_32 CSGOperand::getMaterial() const noexcept
+    {
+        return material;
+    }
+
+    void CSGOperand::setMaterial(const UInt_32 value) noexcept
+    {
+        material = value;
     }
 }

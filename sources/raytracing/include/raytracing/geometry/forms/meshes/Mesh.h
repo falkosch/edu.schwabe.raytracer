@@ -23,6 +23,10 @@ namespace raytracer {
     static constexpr auto RebuildCostRatio = static_cast<Float>(1.25);
     static constexpr ASizeT MaxRefits = 32;
 
+    // How many crossings of a ray's line with its facets findSpans sorts at once, the nearest ones: beyond them, the
+    // spans are known from where the ray looks again (SpanList::knownUntil)
+    static constexpr ASizeT MaxCrossings = 64;
+
     Mesh() noexcept;
 
     Mesh(
@@ -45,6 +49,23 @@ namespace raytracer {
     ) const noexcept override;
 
     [[nodiscard]] ASizeT getFaceCount() const noexcept override;
+
+    // Where it is closed (isClosed): then it bounds a solid, an operand of CSG forms
+    [[nodiscard]] bool isSolid() const noexcept override;
+
+    // The spans between its facets' crossings with the ray's line, all of them up to where it leaves the mesh's box
+    // through the KD-tree, sorted: an entry where a facet faces the ray, an exit where it faces away. A crossing near a
+    // facet's edges, where the rounding of the facet block test's coordinates could let it pass between two facets,
+    // decides by the watertight test (Woop et al. 2013). Crossings at one distance (an edge or vertex that several
+    // facets share) count as one, by the way most of them go. The ray starts
+    // inside by how often it leaves the mesh ahead more than it enters it (the winding number), so that nested and
+    // overlapping parts count as one solid. Only a closed mesh has spans; none where it isn't.
+    void findSpans(const RayCast &rayCast, SpanList &spansOut) const noexcept override;
+
+    // The intersection at a bound of its spans: the facet (the bound's surface) where the ray's line crosses it
+    void spanIntersection(
+        const RayCast &rayCast, const SpanBound &bound, FacetIntersection &intersectionOut
+    ) const noexcept override;
 
     [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override {
       return static_cast<Float>(9.377283);
@@ -80,6 +101,12 @@ namespace raytracer {
 
     // KD-tree over the facets; nullptr if the mesh was built without a balancer
     [[nodiscard]] const KDTreeRoot *getGraph() const noexcept;
+
+    // Whether its facets close up into the surface of a solid: each edge (between two of the vertices' positions, so
+    // that facets with points of their own join too) run along by as many facets one way as the other, as where each
+    // edge lies between two facets counterclockwise seen from outside. Facets without area left out by the loading
+    // don't count; a deformation keeps it as it was.
+    [[nodiscard]] bool isClosed() const noexcept;
 
     // Builders and test methods. With a traverser and a balancer, the mesh intersects through a KD-tree over its facets
     // as a loaded one does; without them, it tests every facet.
@@ -151,6 +178,8 @@ namespace raytracer {
     // what a ray through the graph's box cost by the SAH when the graph was built, and how often it was refitted since
     Float builtCost{};
     ASizeT refits{};
+
+    bool closed{};
 
     // each facet's part in its vertices' normals, kept from deform() to deform(): the memory costs more than the sums
     std::vector<FacetNormals> weightedNormals;

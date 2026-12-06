@@ -39,6 +39,8 @@ namespace scenemodel::test
                 {L"topSize x", [](FormModel& form) { form.topSize[0] += One<Float>(); }},
                 {L"topSize z", [](FormModel& form) { form.topSize[1] += One<Float>(); }},
                 {L"hollowness", [](FormModel& form) { form.hollowness += static_cast<Float>(0.1); }},
+                {L"profile", [](FormModel& form) { form.profile.emplace_back(One<Float>(), Zero<Float>()); }},
+                {L"smoothing", [](FormModel& form) { form.smoothing += One<Float>(); }},
                 {L"operation", [](FormModel& form) { form.operation = raytracer::CSGOperation::Union; }},
                 {L"operands", [](FormModel& form) { form.operands.emplace_back(); }},
                 {L"cutouts", [](FormModel& form) { form.cutouts.emplace_back(); }},
@@ -67,6 +69,25 @@ namespace scenemodel::test
             auto nestedMoved = nested;
             nestedMoved.operands[1].form.operands[0].placement.anchor = Anchor::Bottom;
             Assert::IsFalse(nestedMoved == nested, L"a nested operand's placement", LINE_INFO());
+        }
+
+        // What an operand's material is changes in place, whether it has one changes the compiled form
+        TEST_METHOD(sameShapeLeavesOutWhatTheOperandsMaterialsAre)
+        {
+            auto csg = FormModel::of(FormKind::CSG);
+            csg.operands[1].form = FormModel::of(FormKind::CSG);
+            Assert::IsTrue(sameShape(csg, csg), L"the same", LINE_INFO());
+            Assert::IsFalse(sameShape(csg, FormModel::of(FormKind::Sphere)), L"another kind", LINE_INFO());
+            auto own = csg;
+            own.operands[1].form.operands[1].material = MaterialModel{};
+            Assert::IsFalse(sameShape(own, csg), L"a nested operand with a material of its own", LINE_INFO());
+            auto recoloured = own;
+            recoloured.operands[1].form.operands[1].material->color = Color::grey(Half<Float>());
+            Assert::IsFalse(recoloured == own, L"not equal", LINE_INFO());
+            Assert::IsTrue(sameShape(recoloured, own), L"but the same shape", LINE_INFO());
+            auto moved = recoloured;
+            moved.operands[1].form.operands[1].placement.translation[0] += One<Float>();
+            Assert::IsFalse(sameShape(moved, own), L"moved too", LINE_INFO());
         }
     };
 }

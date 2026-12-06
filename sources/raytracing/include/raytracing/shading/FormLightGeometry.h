@@ -21,8 +21,8 @@ namespace raytracer
     // the plane, scaled and rotated, glowing outwards from its whole surface (a disc from its front). The light's
     // emittance is its radiance. How it lights a point depends on the form: a convex one as its outline (ConvexEmitter,
     // SpotLightPatch), a torus, capped torus or link from the points of its tube that face the point (TubeEmitter), a
-    // flat-sided one by its facets and Goursat's surface by facets that stand for it (FacetEmitter; all these through
-    // SurfaceLightView).
+    // flat-sided one by its facets, Goursat's surface and a lathe by facets that stand for them (FacetEmitter; all
+    // these through SurfaceLightView).
     struct FormLightGeometry
     {
         // the form, whose surface the shadow rays end at

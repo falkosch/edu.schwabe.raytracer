@@ -70,8 +70,12 @@ namespace raytracerui
         bool drawLight(SceneSession& session, ASizeT index) const;
         bool drawObject(SceneSession& session, ASizeT index) const;
 
-        // A form's kind, proportions and bounds, an object's or a light's
-        bool drawForm(scenemodel::FormModel& form, bool ofLight, const scenemodel::CompiledObjectInfo& info) const;
+        // A form's kind, proportions and bounds, an object's or a light's; around is the object's material, which a CSG
+        // operand's own starts from
+        bool drawForm(
+            scenemodel::FormModel& form, bool ofLight, const scenemodel::CompiledObjectInfo& info,
+            const scenemodel::MaterialModel& around
+        ) const;
 
         bool drawMaterial(scenemodel::MaterialModel& material) const;
 

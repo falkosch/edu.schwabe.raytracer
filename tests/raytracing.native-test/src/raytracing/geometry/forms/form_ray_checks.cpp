@@ -1,5 +1,7 @@
 #include "form_ray_checks.h"
 
+#include <raytracing/geometry/forms/meshes/MeshGeometryNode.h>
+
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -203,8 +205,10 @@ namespace raytracer::test {
           );
         }
       }
-      // in [0, 1], but where a plane tiles them (a CSG node's half-space)
-      for (auto axis = 0; axis < 2 && !dynamic_cast<const Plane *>(hit.node); ++axis) {
+      // in [0, 1], but where a plane or a mesh tiles them (a CSG node's half-space, a mesh's planar mapping)
+      for (auto axis = 0;
+           axis < 2 && !dynamic_cast<const Plane *>(hit.node) && !dynamic_cast<const MeshGeometryNode *>(hit.node);
+           ++axis) {
         Assert::IsTrue(
             hit.texCoords[axis] >= static_cast<Float>(-1e-5)
                 && hit.texCoords[axis] <= One<Float>() + static_cast<Float>(1e-5),

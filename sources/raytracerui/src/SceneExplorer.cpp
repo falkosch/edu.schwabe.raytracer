@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -43,7 +44,7 @@ namespace raytracerui
         constexpr std::array<Option<SpotFilter>, 2> SpotFilters{
             {{SpotFilter::Passthrough, "Passthrough"}, {SpotFilter::Honeycomb, "Honeycomb"}}
         };
-        constexpr std::array<Option<FormKind>, 23> FormKinds{
+        constexpr std::array<Option<FormKind>, 24> FormKinds{
             {{FormKind::Sphere, "Sphere"}, {FormKind::Box, "Box"}, {FormKind::Plane, "Plane"}, {FormKind::Disc, "Disc"},
              {FormKind::Cylinder, "Cylinder"}, {FormKind::Cone, "Cone"}, {FormKind::Capsule, "Capsule"},
              {FormKind::RoundCone, "Round cone"}, {FormKind::RoundBox, "Round box"},
@@ -51,8 +52,8 @@ namespace raytracerui
              {FormKind::CappedTorus, "Capped torus"}, {FormKind::Link, "Link"}, {FormKind::Pyramid, "Pyramid"},
              {FormKind::Wedge, "Wedge"}, {FormKind::TriangularPrism, "Triangular prism"},
              {FormKind::HexagonalPrism, "Hexagonal prism"}, {FormKind::Octahedron, "Octahedron"},
-             {FormKind::QuarticSphere, "Quartic sphere"}, {FormKind::Goursat, "Goursat"}, {FormKind::CSG, "CSG"},
-             {FormKind::CSGLayer, "CSG layer"}, {FormKind::Mesh, "Mesh"}}
+             {FormKind::QuarticSphere, "Quartic sphere"}, {FormKind::Goursat, "Goursat"}, {FormKind::Lathe, "Lathe"},
+             {FormKind::CSG, "CSG"}, {FormKind::CSGLayer, "CSG layer"}, {FormKind::Mesh, "Mesh"}}
         };
         // The form kinds but those left out
         template <ASizeT Count>
@@ -69,14 +70,12 @@ namespace raytracerui
             }
             return kinds;
         }
-        // A light's forms: all but the plane and CSG forms
-        constexpr auto LightFormKinds =
-            FormKindsWithout(std::array{FormKind::Plane, FormKind::CSG, FormKind::CSGLayer});
-        // A CSG form's operands: the solids, not the disc or a mesh
-        constexpr auto OperandFormKinds = FormKindsWithout(std::array{FormKind::Disc, FormKind::Mesh});
+        // A light's forms: all but the plane
+        constexpr auto LightFormKinds = FormKindsWithout(std::array{FormKind::Plane});
+        // A CSG form's operands: the solids, not the disc (a mesh only where it is closed)
+        constexpr auto OperandFormKinds = FormKindsWithout(std::array{FormKind::Disc});
         // A CSG layer's: the finite solids, not the plane either
-        constexpr auto LayerOperandFormKinds =
-            FormKindsWithout(std::array{FormKind::Plane, FormKind::Disc, FormKind::Mesh});
+        constexpr auto LayerOperandFormKinds = FormKindsWithout(std::array{FormKind::Plane, FormKind::Disc});
         constexpr std::array<Option<raytracer::CSGOperation>, 3> CSGOperations{
             {{raytracer::CSGOperation::Union, "Union"}, {raytracer::CSGOperation::Intersection, "Intersection"},
              {raytracer::CSGOperation::Difference, "Difference"}}
@@ -942,15 +941,109 @@ namespace raytracerui
             return changed;
         }
 
+        // The rows of a material (SceneExplorer::drawMaterial), for an operand's own
+        using MaterialRows = std::function<bool(MaterialModel&)>;
+
         template <ASizeT Count>
-        bool operandRows(FormOperandModel& operand, const std::array<Option<FormKind>, Count>& kinds, const char* help);
+        bool operandRows(FormOperandModel& operand, const std::array<Option<FormKind>, Count>& kinds, const char* help,
+                         const std::vector<std::string>& meshes, const MaterialRows& materialRows,
+                         const MaterialModel& around);
 
         bool layerOperandListRows(const char* label, const char* each, const char* add,
-                                  std::vector<FormOperandModel>& operands, const FormOperandModel& added);
+                                  std::vector<FormOperandModel>& operands, const FormOperandModel& added,
+                                  const std::vector<std::string>& meshes, const MaterialRows& materialRows,
+                                  const MaterialModel& around);
+
+        // The rows of a mesh's file (of the names of data/meshes) and the size it is fitted to
+        bool meshRows(FormModel& form, const std::vector<std::string>& meshes)
+        {
+            const auto changed = fileRow("Mesh", form.mesh, meshes);
+            return dragRow(
+                       "Fitted to", form.fit, 0.005f, 0.f, FLT_MAX, "%.3f",
+                       "The size its largest extent is scaled to before the placement's scale; 0 keeps the mesh's own "
+                       "size (meshes load with their smallest extent as 1)"
+                   )
+                || changed;
+        }
+
+        // The rows of a lathe's profile: its points (radius, height), each one removable while more than two are left,
+        // and a point added halfway along the last segment
+        bool profileRows(std::vector<Float2>& profile)
+        {
+            auto changed = false;
+            ImGui::PushID("Profile");
+            if (groupNode(std::format("Profile ({} points)###list", profile.size()).c_str(), "",
+                          ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                std::optional<ASizeT> removed;
+                const auto removable = profile.size() > Two<ASizeT>();
+                for (auto index = Zero<ASizeT>(); index < profile.size(); ++index)
+                {
+                    auto& point = profile[index];
+                    const auto label = std::format("Point {}", index + 1);
+                    changed |= row(label.c_str(), "Its radius (at least 0) and height in the form's space", [&]
+                    {
+                        if (removable)
+                        {
+                            const auto room = ImGui::GetContentRegionAvail().x - buttonWidth("Remove")
+                                - ImGui::GetStyle().ItemSpacing.x;
+                            ImGui::SetNextItemWidth(std::max(room, 1.f));
+                        }
+                        std::array shown{static_cast<float>(x(point)), static_cast<float>(y(point))};
+                        const auto dragged =
+                            ImGui::DragFloat2("##value", shown.data(), 0.005f, -FLT_MAX, FLT_MAX, "%.3f");
+                        if (dragged)
+                        {
+                          point =
+                              Float2(max(static_cast<Float>(shown[0]), Zero<Float>()), static_cast<Float>(shown[1]));
+                        }
+                        if (removable)
+                        {
+                            ImGui::SameLine();
+                            if (ImGui::Button("Remove"))
+                            {
+                                removed = index;
+                            }
+                        }
+                        return dragged;
+                    });
+                }
+                if (removed)
+                {
+                    profile.erase(profile.begin() + static_cast<std::ptrdiff_t>(*removed));
+                    changed = true;
+                }
+                if (profile.size() < raytracer::Lathe::MaxPoints)
+                {
+                    propertyRow("");
+                    if (ImGui::Button("Add point"))
+                    {
+                        // halfway along the last segment, which it doesn't change yet
+                        if (profile.size() < Two<ASizeT>())
+                        {
+                            profile.push_back(profile.empty() ? Zero<Float2>() : profile.back() + OneY<Float2>());
+                        }
+                        else
+                        {
+                          profile.insert(
+                              profile.end() - 1, Half<Float2>() * (profile[profile.size() - 2] + profile.back())
+                          );
+                        }
+                        changed = true;
+                    }
+                }
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
+            return changed;
+        }
 
         // The rows of an analytic form's proportions, of a CSG form's operation and operands, of a CSG layer's
-        // positives and cutouts
-        bool formRows(FormModel& form)
+        // positives and cutouts (meshes: the names of data/meshes, for operands)
+        // The rows of the form's proportions; a CSG form's operands with their materials, theirs starting from the
+        // material around them (the object's, an outer operand's)
+        bool formRows(FormModel& form, const std::vector<std::string>& meshes, const MaterialRows& materialRows,
+                      const MaterialModel& around)
         {
             switch (form.kind)
             {
@@ -1026,6 +1119,13 @@ namespace raytracerui
                                      raytracer::Goursat::MinHollowness, raytracer::Goursat::MaxHollowness,
                                      "0 is the quartic sphere; hollow inside from 0.37, with a hole in each face from "
                                      "0.41, eight parts from 0.5");
+            case FormKind::Lathe:
+                {
+                    const auto changed = profileRows(form.profile);
+                    return proportionRow("Smoothing (deg)", form.smoothing, Zero<Float>(), static_cast<Float>(180),
+                                         "The largest turn of the profile at a point across which its normals are "
+                                         "smoothed; 0 shows each segment's own") || changed;
+                }
             case FormKind::CSG:
                 {
                     auto changed = choiceRow("Operation", form.operation, CSGOperations,
@@ -1037,7 +1137,9 @@ namespace raytracerui
                         if (groupNode(index == Zero<ASizeT>() ? "First operand" : "Second operand",
                                       formName(operand.form), ImGuiTreeNodeFlags_DefaultOpen))
                         {
-                            changed |= operandRows(operand, OperandFormKinds, "A solid: not a disc or a mesh");
+                            changed |= operandRows(operand, OperandFormKinds,
+                                                   "A solid: not a disc; a mesh only where it is closed", meshes,
+                                                   materialRows, around);
                             ImGui::TreePop();
                         }
                     }
@@ -1047,9 +1149,9 @@ namespace raytracerui
                 {
                     const auto defaults = FormModel::of(FormKind::CSGLayer);
                     auto changed = layerOperandListRows("Positives", "Positive", "Add positive", form.operands,
-                                                        defaults.operands.front());
+                                                        defaults.operands.front(), meshes, materialRows, around);
                     changed |= layerOperandListRows("Cutouts", "Cutout", "Add cutout", form.cutouts,
-                                                    defaults.cutouts.front());
+                                                    defaults.cutouts.front(), meshes, materialRows, around);
                     if (form.operands.empty())
                     {
                         noteRow("No positive solids: it doesn't show");
@@ -1093,7 +1195,9 @@ namespace raytracerui
         // The rows of a CSG form's operand: its form of those kinds (a CSG form's operands in turn) and its placement
         // in the CSG form's space
         template <ASizeT Count>
-        bool operandRows(FormOperandModel& operand, const std::array<Option<FormKind>, Count>& kinds, const char* help)
+        bool operandRows(FormOperandModel& operand, const std::array<Option<FormKind>, Count>& kinds, const char* help,
+                         const std::vector<std::string>& meshes, const MaterialRows& materialRows,
+                         const MaterialModel& around)
         {
             auto& form = operand.form;
             auto& placement = operand.placement;
@@ -1102,13 +1206,43 @@ namespace raytracerui
             {
                 auto changedForm = FormModel::of(form.kind);
                 changedForm.boxMapping = form.boxMapping;
+                if (form.kind == FormKind::Mesh)
+                {
+                    // a closed one, as large as the other forms (2 across)
+                    changedForm.mesh = listedName(meshes, "bunny_low");
+                    changedForm.fit = Two<Float>();
+                }
                 form = changedForm;
                 changed = true;
             }
-            changed |= formRows(form);
+            changed |= formRows(form, meshes, materialRows, operand.material ? *operand.material : around);
+            if (form.kind == FormKind::Mesh)
+            {
+                changed |= meshRows(form, meshes);
+            }
             if (groupNode("Placement", "", ImGuiTreeNodeFlags_DefaultOpen))
             {
                 changed |= placementRows(placement);
+                ImGui::TreePop();
+            }
+            // (a light's form has no materials)
+            if (!materialRows)
+            {
+                return changed;
+            }
+            auto own = operand.material.has_value();
+            if (row("Own material",
+                    "Its surface in a material of its own (where its form's operands don't have one), starting "
+                    "from the one around it; else the object's or the outer operand's",
+                    [&] { return ImGui::Checkbox("##value", &own); }))
+            {
+                operand.material = own ? std::optional(around) : std::nullopt;
+                changed = true;
+            }
+            if (operand.material
+                && groupNode("Material", nameOf(MaterialTypes, operand.material->type), ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                changed |= materialRows(*operand.material);
                 ImGui::TreePop();
             }
             return changed;
@@ -1126,7 +1260,9 @@ namespace raytracerui
         // The rows of a CSG layer's positives or cutouts: each one's form, placement and grid, a button that removes
         // it, and one that adds another
         bool layerOperandListRows(const char* label, const char* each, const char* add,
-                                  std::vector<FormOperandModel>& operands, const FormOperandModel& added)
+                                  std::vector<FormOperandModel>& operands, const FormOperandModel& added,
+                                  const std::vector<std::string>& meshes, const MaterialRows& materialRows,
+                                  const MaterialModel& around)
         {
             auto changed = false;
             ImGui::PushID(label);
@@ -1142,7 +1278,8 @@ namespace raytracerui
                                   layerOperandSummary(operand), ImGuiTreeNodeFlags_DefaultOpen))
                     {
                         changed |= operandRows(operand, LayerOperandFormKinds,
-                                               "A finite solid: not a plane, a disc or a mesh");
+                                               "A finite solid: not a plane or a disc; a mesh only where it is closed",
+                                               meshes, materialRows, around);
                         changed |= row("Count", "The copies along x, y and z, around where the placement puts it",
                                        [&]
                                        {
@@ -1689,7 +1826,7 @@ namespace raytracerui
                 noteRow(std::format("Its mesh has more than {} faces: it glows, but gets no shadow rays",
                                     raytracer::FacetEmitter::MaxFacets), &ErrorColor);
             }
-            changed |= drawForm(light.form, true, info);
+            changed |= drawForm(light.form, true, info, MaterialModel{});
             if (dragRow("Scale", light.scale, 0.002f, static_cast<float>(MinScale), FLT_MAX, "%.3f",
                         "The form's along its axes, before the rotation"))
             {
@@ -1737,7 +1874,9 @@ namespace raytracerui
         return changed;
     }
 
-    bool SceneExplorer::drawForm(FormModel& form, const bool ofLight, const CompiledObjectInfo& info) const
+    bool SceneExplorer::drawForm(
+        FormModel& form, const bool ofLight, const CompiledObjectInfo& info, const MaterialModel& around
+    ) const
     {
         if (!groupNode("Form", formName(form), ImGuiTreeNodeFlags_DefaultOpen))
         {
@@ -1764,6 +1903,14 @@ namespace raytracerui
                 changedForm.cutouts = form.cutouts;
             }
             form = changedForm;
+            if (ofLight && form.kind == FormKind::CSGLayer && !keptLayer)
+            {
+                // a plate with 2 x 2 holes: up to 576 facets stand for a light's surface, too few for the 16
+                auto& holes = form.cutouts.front();
+                holes.count = {2, 1, 2};
+                holes.spacing = Float3(One<Float>(), Zero<Float>(), One<Float>());
+                holes.placement.scale = Float3(static_cast<Float>(0.3));
+            }
             if (form.kind == FormKind::Mesh && form.mesh.empty())
             {
                 form.mesh = listedName(meshes, ofLight ? "box_frame" : "teapot");
@@ -1772,16 +1919,16 @@ namespace raytracerui
         }
         if (!ofLight || form.kind != FormKind::Box)
         {
-            changed |= formRows(form);
+            changed |= formRows(
+                form, meshes,
+                ofLight ? MaterialRows()
+                        : MaterialRows([this](MaterialModel& material) { return drawMaterial(material); }),
+                around
+            );
         }
         if (form.kind == FormKind::Mesh)
         {
-            changed |= fileRow("Mesh", form.mesh, meshes);
-            changed |= dragRow(
-                "Fitted to", form.fit, 0.005f, 0.f, FLT_MAX, "%.3f",
-                "The size its largest extent is scaled to before the placement's scale; 0 keeps the mesh's own "
-                "size (meshes load with their smallest extent as 1)"
-            );
+            changed |= meshRows(form, meshes);
         }
         if (info.compiled)
         {
@@ -1819,7 +1966,7 @@ namespace raytracerui
             noteRow("Not in the scene: its mesh wasn't found (see the log)", &ErrorColor);
         }
 
-        changed |= drawForm(form, false, info ? *info : CompiledObjectInfo{});
+        changed |= drawForm(form, false, info ? *info : CompiledObjectInfo{}, material);
 
         if (groupNode("Placement", "", ImGuiTreeNodeFlags_DefaultOpen))
         {

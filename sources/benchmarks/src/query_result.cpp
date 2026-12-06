@@ -34,6 +34,10 @@ namespace benchmarks
                     }
                     result.distanceSum += distance;
                 }
+                else if (query == Query::Spans)
+                {
+                    result.distanceSum += distance;
+                }
             }
         }
         StatisticsCookie::current = nullptr;

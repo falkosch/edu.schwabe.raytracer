@@ -1,10 +1,10 @@
 {
   "$schema": "scene.schema.json",
   "name": "Forms",
-  "description": "Every form type with the checker texture: spheres, boxes, cylinders, cones, capsules, rings and their rounded variants, flat-sided solids, quartic surfaces, planes; a box frame, the sphere and the cone as meshes; under the bench Boolean combinations (CSG): a glass lens, a death star, a box with a hole, a cut sphere; each object (but the planes) in a pair with a twin on its right whose diffuse color is its world-space surface normal",
+  "description": "Every form type with the checker texture: spheres, boxes, cylinders, cones, capsules, rings and their rounded variants, flat-sided solids, quartic surfaces, planes; a box frame, the sphere and the cone as meshes; under the bench Boolean combinations (CSG): a glass lens, a death star (its crater in a material of its own), a box with a hole, a cut sphere, in front a box without overlapping spheres (a CSG layer), a bunny mesh with a tunnel and a vase turned on a lathe; each object (but the planes) in a pair with a twin on its right whose diffuse color is its world-space surface normal",
   "camera": {"position": [0, 0.8, 3.7], "lookAt": [0, 0.12, -1]},
   "background": {"color": {"linear-srgb": [0.02, 0.025, 0.035]}},
-  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.049},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.048},
   "lights": [
     {"name": "key", "type": "directional", "direction": [-2.5, 3, 3], "color": {"blackbody": 5500}, "brightness": 0.45},
     {
@@ -680,8 +680,18 @@
     },
     {
       "name": "death star",
-      "description": "The sphere without a smaller one",
-      "form": "csg",
+      "description": "The sphere without a smaller one, whose material its crater has",
+      "form": {
+        "type": "csg",
+        "operands": [
+          {"form": "sphere"},
+          {
+            "form": "sphere",
+            "placement": {"scale": 0.6, "translation": [0.7, 0.3, 0.4]},
+            "material": {"type": "plastic", "color": {"linear-srgb": [0.6, 0.08, 0.05]}, "specular": 0.04, "roughness": 0.3}
+          }
+        ]
+      },
       "placement": {"scale": 0.13, "rotation": [0, -30, 0], "translation": [-0.45, -0.87, -0.95]},
       "material": {
         "type": "plastic",
@@ -796,6 +806,68 @@
         "cutouts": [{"form": "sphere", "placement": {"scale": 0.42}, "count": [3, 3, 3], "spacing": [0.7, 0.7, 0.7]}]
       },
       "placement": {"scale": 0.09, "rotation": [0, 25, 0], "translation": [0.15, -0.91, 0.5]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "bunny with a tunnel",
+      "description": "A closed mesh without a cylinder",
+      "form": {
+        "type": "csg",
+        "operands": [
+          {"form": {"type": "mesh", "name": "bunny_low", "fit": 2}},
+          {"form": "cylinder", "placement": {"scale": [0.25, 1.5, 0.25], "rotation": [90, 0, 0], "translation": [0.1, -0.4, 0]}}
+        ]
+      },
+      "placement": {"scale": 0.12, "translation": [0.55, -1, 0.5], "anchor": "bottom"},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "bunny with a tunnel, normals as colors",
+      "form": {
+        "type": "csg",
+        "operands": [
+          {"form": {"type": "mesh", "name": "bunny_low", "fit": 2}},
+          {"form": "cylinder", "placement": {"scale": [0.25, 1.5, 0.25], "rotation": [90, 0, 0], "translation": [0.1, -0.4, 0]}}
+        ]
+      },
+      "placement": {"scale": 0.12, "translation": [0.85, -1, 0.5], "anchor": "bottom"},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": "normals"}
+      }
+    },
+    {
+      "name": "vase",
+      "description": "A lathe: its profile up the bulging outside, over the rim and down the inside",
+      "form": "lathe",
+      "placement": {"scale": 0.13, "translation": [-0.85, -1, 0.5], "anchor": "bottom"},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.8, 0.8, 0.8]},
+        "specular": 0.04,
+        "roughness": 0.2,
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "vase, normals as colors",
+      "form": "lathe",
+      "placement": {"scale": 0.13, "translation": [-0.55, -1, 0.5], "anchor": "bottom"},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},

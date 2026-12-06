@@ -59,6 +59,15 @@ namespace scenemodel::test
             add(kind, [](FormModel&) {});
         }
         add(FormKind::Goursat, [](FormModel& form) { form.hollowness = static_cast<Float>(-0.25); });
+        add(FormKind::Lathe, [](FormModel& form)
+        {
+            // a barrel, its ends closed level to the axis
+            form.profile = {
+                Float2(Half<Float>(), NegativeOne<Float>()), Float2(One<Float>(), Zero<Float>()),
+                Float2(Half<Float>(), One<Float>())
+            };
+            form.smoothing = static_cast<Float>(20);
+        });
         add(FormKind::CSG, [](FormModel& form)
         {
             // the union of a thin torus and the default CSG form, turned and placed by its bottom
@@ -71,10 +80,18 @@ namespace scenemodel::test
             placement.scale = Float3(Half<Float>());
             placement.rotation = Float3(static_cast<Float>(10), static_cast<Float>(20), static_cast<Float>(30));
             placement.anchor = Anchor::Bottom;
+            // in brass, its crater red
+            form.operands[1].material = MaterialModel{};
+            form.operands[1].material->type = MaterialType::Metal;
+            form.operands[1].material->color =
+                Color::linearSRGB(static_cast<Float>(0.9), static_cast<Float>(0.6), static_cast<Float>(0.3));
+            nested.operands[1].material = MaterialModel{};
+            nested.operands[1].material->color = Color::linearSRGB(Half<Float>(), Zero<Float>(), Zero<Float>());
         });
         add(FormKind::CSGLayer, [](FormModel& form)
         {
-            // a ring standing on the plate, the holes on a grid of 3 x 2 x 1 and the default CSG form as a cutout
+            // a ring standing on the plate, the holes on a grid of 3 x 2 x 1, the default CSG form and a mesh as
+            // cutouts
             FormOperandModel ring{FormModel::of(FormKind::Torus), {}};
             ring.placement.translation = Float3(Zero<Float>(), static_cast<Float>(0.15), Zero<Float>());
             ring.placement.anchor = Anchor::Bottom;
@@ -82,9 +99,17 @@ namespace scenemodel::test
             auto& holes = form.cutouts.front();
             holes.count = {3, 2, 1};
             holes.spacing = Float3(static_cast<Float>(0.6), static_cast<Float>(0.1), Zero<Float>());
+            holes.material = MaterialModel{};
+            holes.material->type = MaterialType::Plastic;
+            holes.material->roughness = static_cast<Float>(0.4);
             FormOperandModel bite{FormModel::of(FormKind::CSG), {}};
             bite.placement.scale = Float3(static_cast<Float>(0.2));
             form.cutouts.push_back(bite);
+            FormOperandModel bunny{FormModel::of(FormKind::Mesh), {}};
+            bunny.form.mesh = "bunny_low";
+            bunny.form.fit = static_cast<Float>(0.3);
+            bunny.placement.translation = Float3(Half<Float>(), Zero<Float>(), Half<Float>());
+            form.cutouts.push_back(bunny);
         });
         return forms;
     }

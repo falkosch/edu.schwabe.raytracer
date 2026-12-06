@@ -3,6 +3,7 @@
 #include "CompiledObjectInfo.h"
 #include "NoiseKind.h"
 #include "SceneModel.h"
+#include "form_compilation.h"
 
 #include <raytracing/common/noise/NoiseGenerator.h>
 #include <raytracing/scene/Resources.h>
@@ -84,8 +85,13 @@ namespace scenemodel
         // The object of its form, placed: setMaterial and setTextureTransform shade it
         [[nodiscard]] std::unique_ptr<raytracer::SceneObject> createObject(const ObjectModel& model) const;
 
-        // Compiles the material into the shaders of the model's object of that index
-        void setMaterial(ASizeT index, const MaterialModel& material);
+        // Compiles the object's material and its CSG form's operand materials into the shaders of the model's object of
+        // that index
+        void setMaterial(ASizeT index, const ObjectModel& object);
+
+        // The material's channels; the shaders they sample without owning them go to inner
+        [[nodiscard]] raytracer::ObjectShader::Material
+        compileMaterial(const MaterialModel& material, std::vector<std::unique_ptr<const MaterialShader>>& inner);
 
         static void
         setTextureTransform(raytracer::SceneObject& object, const TextureTransformModel& transform) noexcept;
@@ -99,6 +105,9 @@ namespace scenemodel
 
         // The mesh of a form light's form, or none: for its other forms and lights, and where the file isn't there
         [[nodiscard]] const raytracer::Mesh* lightMesh(const LightModel& light) const;
+
+        // The resources' meshes by their names, for the CSG forms' operands
+        [[nodiscard]] MeshLookup meshLookup() const;
 
         // Gives a form light's emitter object its form, the light's, and makes it the light's emitter; a mesh of too
         // many faces for a light's shape keeps glowing only

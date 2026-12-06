@@ -8,6 +8,7 @@
 #include "raytracing/geometry/forms/Disc.h"
 #include "raytracing/geometry/forms/Goursat.h"
 #include "raytracing/geometry/forms/HexagonalPrism.h"
+#include "raytracing/geometry/forms/Lathe.h"
 #include "raytracing/geometry/forms/Link.h"
 #include "raytracing/geometry/forms/Octahedron.h"
 #include "raytracing/geometry/forms/Plane.h"

@@ -19,6 +19,7 @@ namespace scenemodel::test
                 {L"spacing x", [](FormOperandModel& operand) { operand.spacing[0] = One<Float>(); }},
                 {L"spacing y", [](FormOperandModel& operand) { operand.spacing[1] = One<Float>(); }},
                 {L"spacing z", [](FormOperandModel& operand) { operand.spacing[2] = One<Float>(); }},
+                {L"material", [](FormOperandModel& operand) { operand.material = MaterialModel{}; }},
             };
             Assert::IsTrue(FormOperandModel{} == FormOperandModel{}, L"equal", LINE_INFO());
             for (const auto& [name, change] : changes)

@@ -177,9 +177,27 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
       arc of it with spheres as its ends; `Link` (310): two half tori and two cylinders between them. `tube_crossing.h`
       leaves a ray's own crossing out and picks the nearest seen one, `tube_coordinates.h` maps textures along and
       around the tube
+    - `Lathe` (60 + 37 per block of 8 pieces; a 20-point vase 2 blocks): a profile of up to 64 points (radius, height)
+      turned around the y axis, closed level to the axis where its ends aren't on it, even-odd where it crosses itself;
+      each segment a cone's side, a cylinder's or a ring. The solid is cut into horizontal bands at the points' heights
+      and where the profile crosses itself, each band's pieces lying between two of the segments that cross it (from the
+      axis outwards; the inner one may be the axis). A ray's line is inside a piece between the band's planes, inside
+      the outer segment's cone (the nappe of positive radii) and outside the inner one's: 8 pieces at a time in `Float8`
+      lanes, two quadratics each; the spans merge, touching ones too (within 32 eps, where the cones of a point's two
+      segments round differently). Neighbouring bands share their planes' and segments' crossings, so a ray through a
+      point's ring doesn't slip between them. Its own spans give its nearest hit; a ray that starts on it starts at its
+      bound nearest to its origin (within 1e-4 of its extent). Smoothed normals bend across points where the profile
+      turns by less than its smoothing angle (along the axis where it meets the axis); v runs along the profile by its
+      length. `latheFacets` gives facets between points of it
     - The distances count from where the ray is nearest to the origin (`closestApproach`, which also takes directions of
       any length): far origins keep their digits. Namespace-scope constants must not use `Pi<>()`: it is initialized in
       another file, maybe later
+    - `formFacets(form, detail)` (`form_facets.h`) gives facets that stand for any finite solid's surface,
+      counterclockwise seen from outside: the flat-sided forms' own faces, a mesh's facets, the curved forms' between
+      points of their surface, `detail` steps around a full turn (profiles turned around the axis, tubes along their
+      center lines, a cube's grid moved onto the round box and the quartic sphere), their rims and flat faces kept,
+      Goursat's and the lathe's own, a CSG form's `csgFacets`: for the form lights, and for whatever else needs a
+      form as a mesh
     - Texture coordinates: u around the axis, v up the side (`cylinder_coordinates.h`, the caps mapped from above), or
       per face (`box_face_coordinates.h`), or along and around the tube
     - Spotlights' openings and housings are discs, capped cones and truncated pyramids
@@ -191,7 +209,7 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
 - CSG (`geometry/forms/csg/`): `CSGNode` is the union, intersection or difference (`CSGOperation`) of two
   `CSGOperand`s, each a solid form (owned or borrowed) with its own `TransformInfo` (`transformMatrix`,
   `geometry/transform_matrix.h`, which `ObjectGeometry` places objects with too), by ray classification (Roth 1982).
-  Solids (`Form::isSolid`: the analytic forms but the disc, CSG nodes; meshes not yet) list the spans of the ray's line
+  Solids (`Form::isSolid`: the analytic forms but the disc, CSG nodes, closed meshes) list the spans of the ray's line
   inside them (`findSpans` into a `SpanList`: up to 16 `Span`s on the stack, each bound a `SpanBound` with its distance,
   the surface (a face or plane index), the path of operand bits down to the form and whether it is flipped; a full list
   keeps how far it is known, `knownUntil`). Convex forms add their one span by `addConvexSpan`, the forms a ray crosses
@@ -203,11 +221,32 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
   where a list was full it asks again beyond `knownUntil`. An operand whose bounds the ray misses within its reach is
   skipped. `spanIntersection` gives a bound's hit record: the leaf form's (`node`, texture coordinates), its normals
   brought out of the operands' spaces and flipped where the bound is. Bounds: a union both operands', an intersection
-  their overlap (a half-space doesn't bound), a difference the first's. At most `CSGNode::MaxDepth` (16) nodes deep;
-  one material per object. Costs: the operands' plus `CSGNode::MergeCosts` (40 cycles: the death star of
-  `intersection_benchmarks.cpp` takes 219 cycles with its hit record, a sphere 90; placing an operand adds at most
-  10). A form's nearest test and its spans share their crossings; the flat-sided forms' shared part takes the rest of
-  the test as a lambda (`polyhedronSpan`, `slabSpan`), as returning its lanes made the truncated pyramid twice as slow.
+  their overlap (a half-space doesn't bound), a difference the first's. At most `CSGNode::MaxDepth` (16) nodes deep. An
+  operand (a node's or a layer's) may name a material (`setMaterial`, an index from 1): `spanIntersection` gives it to
+  the hit record (`FacetIntersection::material`, the innermost operand's that names one; 0, which `SceneObject` sets
+  before its form looks, is the object's own), and `ObjectShader` samples that material's channels
+  (`setOperandMaterials`): a death star's crater in the cut sphere's material. Costs: the operands', each weighed by the
+  share of the node's rays that reach its bounds (their surface areas, as a tree's SAH weighs its nodes: the node skips
+  the others), plus `CSGNode::MergeCosts` (40 cycles: the death star of `intersection_benchmarks.cpp` takes 219 cycles
+  with its hit record, a sphere 90; placing an operand adds at most 10). Balanced trees of 10^2 to 10^4 nodes
+  (`csg_benchmarks.cpp`) take 2.5 to 5 times the estimate, merging longer lists; the sum of all operands' costs had
+  estimated 576000 cycles for 10^4 unions of spheres that take 2500 to 5000. A form's nearest test and its spans share
+  their crossings; the flat-sided forms' shared part takes the rest of the test as a lambda (`polyhedronSpan`,
+  `slabSpan`), as returning its lanes made the truncated pyramid twice as slow.
+  A closed mesh (`Mesh::isClosed`: each edge between two vertex positions run along by as many facets one way as the
+  other) is a solid: `Mesh::findSpans` collects every crossing of the line within its box through the KD-tree (all
+  the leaves along it, the facet blocks without reach or culling; up to `Mesh::MaxCrossings` = 64, nearest first,
+  then `knownUntil`), an entry where the facet faces the ray. A block's barycentric coordinates are off by their
+  rounding, about eps times the lengths of the origin and the way to the point times the plane's norm (1e-3 for a cube
+  10^4 away): lanes inside by more count, those within it decide by the watertight test (Woop et al. 2013, scalar: about
+  1 in 100 lanes), so that a ray through an edge crosses once. Crossings at one distance count as one by their net way
+  (none for a graze); the ray starts inside where it leaves the mesh ahead more often than it enters it (the winding
+  number, not clamped: meshes that pass through themselves count as one solid, a fold that turns the surface inside out
+  as none). Costs (`mesh_benchmarks.cpp`): 2.2 to 2.4 times a nearest hit for coherent rays, 1.3 to 1.6 times for
+  incoherent ones. CSG forms borrow meshes (the resources hold them, other objects and operands share them): a hit on
+  a borrowed operand names the CSG form as its node, and a ray that starts on the CSG form hands its borrowed operands
+  `originIds.y` = their form, which the mesh takes as a start somewhere on it (the crossing nearest to the start within
+  1e-4 of the box's extent is its own).
   `CSGLayer` (Mostajabodaveh et al. 2017) is the union of many positive solids without the union of many cutouts, for
   thousands of operands: `CSGLayerOperand`s, each a finite solid of its own placed by nothing, by its translation and
   uniform scale (one `Float4`) or by the two matrices where it turns, stretches or mirrors. They lie in a KD-tree
@@ -229,7 +268,16 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
   nodes, up to 10^4 operands: 700 to 4000 and 1000 to 48000); 170 to 230 bytes per operand (300 to 370 with matrices,
   450 to 500 in CSG nodes), built in 65 ms at 10^5. A few rays that graze spheres a thousandth of their distance across
   hit them elsewhere than CSG nodes do, either way: the sphere's test loses its digits there
-  (`geometry-sphere-test-precision.md`)
+  (`geometry-sphere-test-precision.md`).
+  `csgFacets` (`csg_facets.h`) gives the facets of a finite node's or a layer's (up to 64 operands) surface: each
+  operand's `formFacets`, placed, the parts kept that lie on the combined surface, by an inside test of their points
+  against the other operands (the spans of a line through the point), a subtracted operand's turned around, a plane's
+  those of a square across the node. A facet near another operand's box is tried at its corners and a grid of points
+  (two steps apart, pi / detail of the form's extent each, and not farther than 0.4 of the operand's smallest extent,
+  so that no hole slips through); where they differ, its edges' crossings are narrowed by bisection and the facet is
+  cut along the line between them if the surface's crossing is straight there (within 0.05 steps, probed along the
+  line), else halved at its longest edge and tried again: creases keep their place (a lens's rim, a hole's), flat
+  cuts take few facets. Surfaces that coincide (a cylinder standing on a box's face) are kept or dropped by rounding
 - `Mesh` loads `.off` files, builds per-mesh KD-tree, stores vertices/facets/normals/texcoords. Its leaf loops read
   the plane normals in `leafGeometry` order, component-wise in blocks of 8 (primitives' `FacetLanes`,
   `FacetNormalsBlock`), and test a block at once with `intersectionsHavel` (`nearestIntersectionHavel`'s steps
@@ -246,7 +294,8 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
   `buildLoftMesh` is the convex hull of two convex outlines at y = -1 and 1 (each edge with the other outline's point
   farthest out along its normal, the edges merged by their normals' angles; caps as flat fans), kept in its
   coordinates: a spot's housing between a disc and a rectangle, or with a tilted top or barn doors' slabs
-- `FacetIntersection` -- model-space intersection data (position, geometric normal, tex coords)
+- `FacetIntersection` -- model-space intersection data (position, geometric normal, tex coords, the leaf form and the
+  material a CSG operand names)
 - `SceneIntersection` -- world-space data (smoothed normal, reflection direction, parent object ref)
 
 ### KD-Tree (`geometry/partitioning/`)
@@ -396,6 +445,15 @@ Traversers (template on intersection type):
         - Goursat's surface, also a `FacetEmitter`: 288 facets between points of it (576 where it is open), their light
           scaled by the surface's area per theirs (`areaScale`), the rays through their points ending at the surface
           itself (`SurfaceLightView::onSurface`). Mostly within 3 %, 7 % at worst, 4000 to 9000 cycles
+        - a lathe, the same way: its segments turned in as many steps as fit 576 facets (3 to 24), their light scaled by
+          the area of 96 steps per theirs, the rays ending at the surface; the depth twice the chords' sagitta
+        - a finite CSG node or layer, the same way: the parts of its operands' facets on its surface (`csgFacets`), of
+          as many steps around a full turn as fit 576 facets (48 to 4), scaled by the area of 96 steps per theirs, the
+          depth twice what the spans along the facets' normals tell; flat operands leave flat facets (no depth, no
+          scale: a flat-sided form). No light where the areas differ by more than 10 % (the facets too coarse for its
+          holes: a plate with 2 x 2 holes fits, one with 3 x 3 doesn't), nor for an infinite one. The Forms scene's
+          lens, death star, box with a hole and cut sphere within 2 % of a traced reference, 14000 to 20000 cycles per
+          hit with 16 samples (Goursat's surface 22000 to 47000 measured the same way, a notched box of 24 facets 1000)
 
       `emittingArea` is the area of a convex solid that sends as much light: integrated once when the light is built
       (0.2 to 1 ms), without what a ring shines at itself. The emitter object has the light's own form; where the glossy
@@ -403,7 +461,7 @@ Traversers (template on intersection type):
       more than the few shadow rays at the hits of diffuse rays: with more than `AlwaysSampledLights` = 4 lights, a ray
       into a disc, tube or form light's middle tells there whether it is probably hidden, and then only a quarter of the
       hits sample it, four times as bright (`shapeLightWeight`: the same mean, 3 to 5 % more noise; half the render time
-      in the Form Lights scene, whose 20 lights hide from each other)
+      in the Form Lights scene, whose lights (20 then) hide from each other)
     - a photometric light (`LightInfo::photometric`, `PhotometricLightGeometry`): a point light whose intensity follows
       a measured profile (`PhotometricProfile`: an IES LM-63 file read by `Resources::getProfile`, its candela table per
       its peak, its symmetry from its angles, bilinear in them, 8 directions at a time; `PhotometryType`: type C's
@@ -421,7 +479,9 @@ Traversers (template on intersection type):
   without a box light) makes it glow where it is seen, and it lights other surfaces only through their diffuse rays
   (`diffuseSamples`) and reflections
 - `ObjectShader` -- per-object: 7 `MaterialShader` slots (diffusion, reflectance, specular, roughness,
-  transmittance, refractionEta, emittance) + texture transform
+  transmittance, refractionEta, emittance; `ObjectShader::Material`) + texture transform, and the materials that
+  operands of its CSG form name (`setOperandMaterials`): every channel is sampled from the hit's material
+  (`FacetIntersection::material`)
 - `SpectralContext` -- per hero wavelength: wavelengths, Smits basis, XYZ context, ambient and per-light spectra;
   built once per subsample (and pixel context, with fewer than 8 subsamples) and frame
   (`SceneShader::createSpectralContext()`)

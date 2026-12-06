@@ -13,7 +13,9 @@
 #include <raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h>
 #include <raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <memory>
@@ -106,6 +108,10 @@ namespace benchmarks
                     fixed(static_cast<double>(result.facetsInVisitedLeaves) / rayCount, 2) +
                     " facets in visited leaves; " +
                     std::to_string(result.hits) + " hits";
+                if (query == Query::Spans)
+                {
+                    line += ", distance sum " + fixed(result.distanceSum, 3);
+                }
                 if (query == Query::Nearest)
                 {
                     line += ", facet index sum " + std::to_string(result.facetIndexSum) + ", distance sum " +
@@ -116,6 +122,28 @@ namespace benchmarks
                     }
                 }
                 return line;
+            });
+        }
+
+        // How many rays' first bound of the spans lies elsewhere than their nearest hit: rays that graze the surface
+        // (an entry and an exit at one distance count as none), surfaces within a fold that turns the mesh inside out
+        // (dragon2 has some: the winding number doesn't count them), and cracks of the nearest test between facets
+        // that the spans' watertight test closes
+        void logSpansAgainstNearest(const Mesh& mesh, const RaySet& rays)
+        {
+            auto differing = ASizeT{0};
+            auto intersection = FacetIntersection();
+            for (const auto& rayCast : rays.rayCasts)
+            {
+                const auto nearest = trace(Query::Nearest, mesh, rayCast, intersection);
+                const auto first = trace(Query::Spans, mesh, rayCast, intersection);
+                differing += std::abs(nearest - first) > 1e-4 * std::max(nearest, first) ? 1 : 0;
+            }
+            Log.info([differing, name = rays.name, count = rays.rayCasts.size()]
+            {
+                return "  " + std::to_string(differing) + " of " + std::to_string(count) + " " + name +
+                    " rays: the first bound of the spans isn't the nearest hit (grazes, folds, the nearest test's "
+                    "cracks)";
             });
         }
 
@@ -135,29 +163,40 @@ namespace benchmarks
 
             logTreeStatistics(meshFile, *mesh);
 
+            // the spans only of a closed mesh, which is a solid: their first entries are the nearest hits (the rays
+            // cull back faces)
             const auto traverser = WideKDTreeTraverser<FacetIntersection>();
             for (const auto& rays : {
                      createCoherentRays(mesh->getBounding()), createIncoherentRays(mesh->getBounding())
                  })
             {
-                auto nearestHits = ASizeT{0};
-                for (const auto query : {Query::Nearest, Query::Any})
+                auto nearest = QueryResult();
+                for (const auto query : {Query::Nearest, Query::Any, Query::Spans})
                 {
+                    if (query == Query::Spans && !mesh->isSolid())
+                    {
+                        Log.info([name = rays.name] { return "spans " + name + ": the mesh isn't closed"; });
+                        continue;
+                    }
                     const auto result = countQuery(query, *mesh, traverser, rays.rayCasts);
                     const auto timing = timeQuery(query, *mesh, rays.rayCasts, repetitions);
                     logQuery(query, rays, timing, result);
 
                     if (query == Query::Nearest)
                     {
-                        nearestHits = result.hits;
+                        nearest = result;
                     }
-                    else if (result.hits != nearestHits)
+                    else if (query == Query::Any && result.hits != nearest.hits)
                     {
-                        Log.warn([name = rays.name, nearestHits, anyHits = result.hits]
+                        Log.warn([name = rays.name, nearestHits = nearest.hits, hits = result.hits]
                         {
                             return name + ": nearest found " + std::to_string(nearestHits) + " hits, any found " +
-                                std::to_string(anyHits);
+                                std::to_string(hits);
                         });
+                    }
+                    else if (query == Query::Spans)
+                    {
+                        logSpansAgainstNearest(*mesh, rays);
                     }
                 }
             }

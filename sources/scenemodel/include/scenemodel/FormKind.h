@@ -65,6 +65,9 @@ namespace scenemodel
         // Goursat's quartic surface: from a rounded box over a frame with holes (a tanglecube) to eight separate parts
         Goursat,
 
+        // A solid of revolution: a profile of points turned around the y axis, as a lathe turns vases and glasses
+        Lathe,
+
         // A mesh file
         Mesh,
 

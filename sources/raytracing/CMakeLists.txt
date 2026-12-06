@@ -49,6 +49,7 @@ set(SOURCES
         src/raytracing/geometry/forms/Form.cpp
         src/raytracing/geometry/forms/Goursat.cpp
         src/raytracing/geometry/forms/HexagonalPrism.cpp
+        src/raytracing/geometry/forms/Lathe.cpp
         src/raytracing/geometry/forms/Link.cpp
         src/raytracing/geometry/forms/Octahedron.cpp
         src/raytracing/geometry/forms/Plane.cpp
@@ -67,7 +68,9 @@ set(SOURCES
         src/raytracing/geometry/forms/closest_approach.cpp
         src/raytracing/geometry/forms/convex_span.cpp
         src/raytracing/geometry/forms/cylinder_coordinates.cpp
+        src/raytracing/geometry/forms/form_facets.cpp
         src/raytracing/geometry/forms/goursat_facets.cpp
+        src/raytracing/geometry/forms/lathe_facets.cpp
         src/raytracing/geometry/forms/torus_crossings.cpp
         src/raytracing/geometry/forms/tube_coordinates.cpp
         src/raytracing/geometry/forms/tube_crossing.cpp
@@ -76,6 +79,7 @@ set(SOURCES
         src/raytracing/geometry/forms/csg/CSGLayerOperand.cpp
         src/raytracing/geometry/forms/csg/CSGNode.cpp
         src/raytracing/geometry/forms/csg/CSGOperand.cpp
+        src/raytracing/geometry/forms/csg/csg_facets.cpp
         src/raytracing/geometry/forms/csg/merge_spans.cpp
         src/raytracing/geometry/forms/meshes/Mesh.cpp
         src/raytracing/geometry/forms/meshes/MeshGeometryNode.cpp
@@ -223,6 +227,7 @@ set(HEADERS
         include/raytracing/geometry/forms/Form.h
         include/raytracing/geometry/forms/Goursat.h
         include/raytracing/geometry/forms/HexagonalPrism.h
+        include/raytracing/geometry/forms/Lathe.h
         include/raytracing/geometry/forms/Link.h
         include/raytracing/geometry/forms/Octahedron.h
         include/raytracing/geometry/forms/Plane.h
@@ -243,6 +248,8 @@ set(HEADERS
         include/raytracing/geometry/forms/closest_approach.h
         include/raytracing/geometry/forms/convex_span.h
         include/raytracing/geometry/forms/cylinder_coordinates.h
+        include/raytracing/geometry/forms/form_facets.h
+        include/raytracing/geometry/forms/lathe_facets.h
         include/raytracing/geometry/forms/torus_crossings.h
         include/raytracing/geometry/forms/tube_coordinates.h
         include/raytracing/geometry/forms/tube_crossing.h
@@ -252,6 +259,7 @@ set(HEADERS
         include/raytracing/geometry/forms/csg/CSGNode.h
         include/raytracing/geometry/forms/csg/CSGOperand.h
         include/raytracing/geometry/forms/csg/CSGOperation.h
+        include/raytracing/geometry/forms/csg/csg_facets.h
         include/raytracing/geometry/forms/csg/merge_spans.h
         include/raytracing/geometry/forms/meshes/Mesh.h
         include/raytracing/geometry/forms/meshes/MeshGeometryNode.h

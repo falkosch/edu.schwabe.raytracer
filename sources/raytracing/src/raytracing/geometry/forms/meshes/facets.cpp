@@ -4,7 +4,8 @@
 #include "raytracing/geometry/forms/meshes/MeshGeometryNode.h"
 
 #include <algorithm>
-
+#include <cstdint>
+#include <numeric>
 
 namespace raytracer
 {
@@ -30,6 +31,46 @@ namespace raytracer
             return hasNoArea(edge1, edge2, cross3(edge1, edge2));
         });
         return count - facetIndices.size();
+    }
+
+    bool isClosedSurface(const std::vector<Float4>& vertices, const std::vector<UInt3>& facetIndices)
+    {
+        // each vertex's number by its position: the first of the vertices there in the order of their coordinates
+        std::vector<std::uint32_t> order(vertices.size());
+        std::iota(order.begin(), order.end(), std::uint32_t{0});
+        const auto less = [&vertices](const std::uint32_t a, const std::uint32_t b)
+        {
+            const auto& p = vertices[a];
+            const auto& q = vertices[b];
+            return x(p) != x(q) ? x(p) < x(q) : y(p) != y(q) ? y(p) < y(q) : z(p) < z(q);
+        };
+        std::ranges::sort(order, less);
+        std::vector<std::uint32_t> position(vertices.size());
+        for (auto i = Zero<ASizeT>(); i < order.size(); ++i)
+        {
+            position[order[i]] = i > Zero<ASizeT>() && !less(order[i - 1], order[i]) ? position[order[i - 1]]
+                                                                                       : order[i];
+        }
+
+        // the edges one way and the other: closed where they are the same
+        std::vector<std::uint64_t> edges;
+        std::vector<std::uint64_t> reversed;
+        edges.reserve(3 * facetIndices.size());
+        reversed.reserve(3 * facetIndices.size());
+        for (const auto& indices : facetIndices)
+        {
+            const std::uint32_t corners[] = {position[x(indices)], position[y(indices)], position[z(indices)]};
+            for (auto corner = Zero<ASizeT>(); corner < 3; ++corner)
+            {
+                const std::uint64_t from = corners[corner];
+                const std::uint64_t to = corners[(corner + 1) % 3];
+                edges.push_back(from << 32 | to);
+                reversed.push_back(to << 32 | from);
+            }
+        }
+        std::ranges::sort(edges);
+        std::ranges::sort(reversed);
+        return !edges.empty() && edges == reversed;
     }
 
     void computeFacets(
@@ -158,7 +199,7 @@ namespace raytracer
         }
     }
 
-    Float computeFacetIntersection(
+    void facetIntersectionAt(
         const ASizeT intersected, const Float4& uvAndDistance, const RayCast& rayCast,
         const std::vector<FacetTexCoords4>& texCoords, const std::vector<Float4>& flatNormals,
         const std::vector<FacetNormals>& smoothNormals, const PGeometryNodeList& nodes,
@@ -166,13 +207,6 @@ namespace raytracer
     ) noexcept
     {
         const auto distance = zzzz(uvAndDistance);
-
-        // missed intersections do not require any computations
-        if (anyTrue(outOfReach(rayCast, distance)))
-        {
-            return rayCast.maxDistance;
-        }
-
         const auto vertex = rayCast.ray.origin + distance * rayCast.ray.direction;
         intersectionOut.msVertex = vertex;
         intersectionOut.vertex = vertex;
@@ -184,7 +218,23 @@ namespace raytracer
         intersectionOut.smoothedNormal = normalize3(baryCenter(uvAndDistance, smoothNormals[intersected]));
         intersectionOut.texCoords = xy_zw(baryCenter(uvAndDistance, texCoords[intersected]), OneW<Float4>());
         intersectionOut.node = nodes[intersected];
+    }
 
+    Float computeFacetIntersection(
+        const ASizeT intersected, const Float4& uvAndDistance, const RayCast& rayCast,
+        const std::vector<FacetTexCoords4>& texCoords, const std::vector<Float4>& flatNormals,
+        const std::vector<FacetNormals>& smoothNormals, const PGeometryNodeList& nodes,
+        FacetIntersection& intersectionOut
+    ) noexcept
+    {
+        // missed intersections do not require any computations
+        if (anyTrue(outOfReach(rayCast, zzzz(uvAndDistance))))
+        {
+            return rayCast.maxDistance;
+        }
+        facetIntersectionAt(
+            intersected, uvAndDistance, rayCast, texCoords, flatNormals, smoothNormals, nodes, intersectionOut
+        );
         return z(uvAndDistance);
     }
 }

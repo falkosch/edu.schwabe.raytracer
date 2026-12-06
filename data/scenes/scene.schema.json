@@ -272,11 +272,11 @@
             "position": {"$ref": "#/$defs/vector3", "description": "Its center", "default": [0, 0, 0]},
             "form": {
               "$ref": "#/$defs/form",
-              "description": "Any form but the plane and CSG forms",
+              "description": "Any form but the plane. A CSG form lights by the parts of its operands' surfaces on its own, as facets (up to 576: a form of many curved operands emits nothing), its operands' materials left out; one that isn't finite emits nothing",
               "not": {
                 "anyOf": [
-                  {"enum": ["plane", "csg", "csg-layer"]},
-                  {"type": "object", "properties": {"type": {"enum": ["plane", "csg", "csg-layer"]}}}
+                  {"const": "plane"},
+                  {"type": "object", "properties": {"type": {"const": "plane"}}}
                 ]
               }
             },
@@ -401,7 +401,7 @@
           "enum": [
             "sphere", "box", "plane", "disc", "cylinder", "cone", "capsule", "round-cone", "round-box",
             "rounded-cylinder", "torus", "capped-torus", "link", "pyramid", "wedge", "triangular-prism", "hexagonal-prism",
-            "octahedron", "quartic-sphere", "goursat", "csg", "csg-layer"
+            "octahedron", "quartic-sphere", "goursat", "lathe", "csg", "csg-layer"
           ]
         },
         {
@@ -548,6 +548,34 @@
           }
         },
         {
+          "description": "A solid of revolution: a profile turned around the y axis, closed level to the axis where its ends aren't on it; even-odd where it crosses itself. A vase by default",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "lathe"},
+            "profile": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 64,
+              "items": {
+                "type": "array",
+                "prefixItems": [{"type": "number", "minimum": 0}, {"type": "number"}],
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "description": "The points (radius, height) in the form's space, up the axis from -1 to 1 as the other forms"
+            },
+            "smoothing": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 180,
+              "default": 40,
+              "description": "The largest turn of the profile at a point, in degrees, across which its normals are smoothed"
+            }
+          }
+        },
+        {
           "type": "object",
           "additionalProperties": false,
           "required": ["type", "name"],
@@ -593,12 +621,16 @@
       "properties": {
         "form": {
           "$ref": "#/$defs/form",
-          "description": "Any form but the disc and meshes",
+          "description": "Any form but the disc; a mesh that isn't closed doesn't compile",
           "not": {
-            "anyOf": [{"const": "disc"}, {"type": "object", "properties": {"type": {"enum": ["disc", "mesh"]}}}]
+            "anyOf": [{"const": "disc"}, {"type": "object", "properties": {"type": {"const": "disc"}}}]
           }
         },
-        "placement": {"$ref": "#/$defs/placement"}
+        "placement": {"$ref": "#/$defs/placement"},
+        "material": {
+          "$ref": "#/$defs/material",
+          "description": "The material of its surface, where its form's operands don't have one of their own; without it, the material of the operand or the object around it"
+        }
       }
     },
     "layerOperand": {
@@ -609,14 +641,16 @@
       "properties": {
         "form": {
           "$ref": "#/$defs/form",
-          "description": "Any form but the plane, the disc and meshes",
+          "description": "Any form but the plane and the disc; a mesh that isn't closed doesn't compile",
           "not": {
-            "anyOf": [
-              {"enum": ["plane", "disc"]}, {"type": "object", "properties": {"type": {"enum": ["plane", "disc", "mesh"]}}}
-            ]
+            "anyOf": [{"enum": ["plane", "disc"]}, {"type": "object", "properties": {"type": {"enum": ["plane", "disc"]}}}]
           }
         },
         "placement": {"$ref": "#/$defs/placement"},
+        "material": {
+          "$ref": "#/$defs/material",
+          "description": "The material of its copies' surfaces, where their forms' operands don't have one of their own; without it, the material of the operand or the object around it"
+        },
         "count": {
           "description": "The copies along x, y and z",
           "type": "array",

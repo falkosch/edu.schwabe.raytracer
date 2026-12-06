@@ -3,6 +3,7 @@
 #include <raytracing/geometry/forms/CappedCone.h>
 #include <raytracing/geometry/forms/CappedTorus.h>
 #include <raytracing/geometry/forms/Goursat.h>
+#include <raytracing/geometry/forms/Lathe.h>
 #include <raytracing/geometry/forms/Link.h>
 #include <raytracing/geometry/forms/RoundBox.h>
 #include <raytracing/geometry/forms/RoundCone.h>
@@ -12,6 +13,7 @@
 #include <raytracing/geometry/forms/Sphere.h>
 #include <raytracing/geometry/forms/csg/CSGLayer.h>
 #include <raytracing/geometry/forms/csg/CSGNode.h>
+#include <raytracing/geometry/forms/meshes/Mesh.h>
 
 namespace scenemodel::test
 {
@@ -24,6 +26,29 @@ namespace scenemodel::test
             const auto* found = dynamic_cast<const FormType*>(form.get());
             Assert::IsNotNull(found, L"the form's type", LINE_INFO());
             return *found;
+        }
+
+        // The material a ray from the point down along -z or -y meets on the form
+        UInt_32 materialAt(const raytracer::Form& form, const Float4& point, const Float4& direction)
+        {
+            raytracer::FacetIntersection hit;
+            const auto distance = form.findNearestIntersection(
+                primitives::RayCast{
+                    primitives::Ray{point, direction}, primitives::cullingOrientationToMask(-1), Size2(0, 0),
+                    static_cast<Float>(100)
+                },
+                nullptr, hit
+            );
+            Assert::IsTrue(distance < static_cast<Float>(100), L"a hit", LINE_INFO());
+            return hit.material;
+        }
+
+        // A material told apart by its roughness
+        MaterialModel roughMaterial(const double roughness)
+        {
+            MaterialModel material;
+            material.roughness = static_cast<Float>(roughness);
+            return material;
         }
     }
 
@@ -39,7 +64,7 @@ namespace scenemodel::test
                      FormKind::Capsule, FormKind::RoundCone, FormKind::RoundBox, FormKind::RoundedCylinder,
                      FormKind::Torus, FormKind::CappedTorus, FormKind::Link, FormKind::Pyramid,
                      FormKind::Wedge, FormKind::HexagonalPrism, FormKind::Octahedron, FormKind::QuarticSphere,
-                     FormKind::Goursat
+                     FormKind::Goursat, FormKind::Lathe
                  })
             {
                 const auto form = compileForm(FormModel::of(kind));
@@ -162,6 +187,83 @@ namespace scenemodel::test
             Assert::AreEqual(Zero<ASizeT>(), csgDepth(FormModel::of(FormKind::Sphere)), L"no CSG form", LINE_INFO());
         }
 
+        // A lathe's profile as given, its bounds wherever the profile reaches, the bottom anchor by them
+        // An operand before its form's operands, the first before the second; the innermost one's material counts
+        TEST_METHOD(numbersTheOperandsMaterials)
+        {
+            // the death star in material 1, its crater in 2, in a union with a sphere at x = 3 in material 3
+            auto model = FormModel::of(FormKind::CSG);
+            model.operation = raytracer::CSGOperation::Union;
+            model.operands[0] = FormOperandModel{FormModel::of(FormKind::CSG), {}};
+            model.operands[0].material = roughMaterial(0.1);
+            model.operands[0].form.operands[1].material = roughMaterial(0.2);
+            model.operands[1] = FormOperandModel{FormModel::of(FormKind::Sphere), {}};
+            model.operands[1].placement.translation = Float3(static_cast<Float>(3), Zero<Float>(), Zero<Float>());
+            model.operands[1].material = roughMaterial(0.3);
+            const auto materials = operandMaterials(model);
+            Assert::AreEqual(ASizeT{3}, materials.size(), L"three", LINE_INFO());
+            for (auto index = Zero<ASizeT>(); index < materials.size(); ++index)
+            {
+                Assert::AreEqual(static_cast<Float>(0.1 * static_cast<double>(index + 1)), materials[index].roughness,
+                                 static_cast<Float>(1e-6), L"in order", LINE_INFO());
+            }
+            Assert::IsTrue(operandMaterials(FormModel::of(FormKind::Sphere)).empty(), L"none of a sphere", LINE_INFO());
+
+            const auto form = compileForm(model);
+            const auto down = -OneZ<Float4>();
+            const auto point = [](const double x, const double y)
+            {
+                return Float4(static_cast<Float>(x), static_cast<Float>(y), static_cast<Float>(3), One<Float>());
+            };
+            Assert::AreEqual(Two<UInt_32>(), materialAt(*form, point(0.7, 0.3), down), L"the crater", LINE_INFO());
+            Assert::AreEqual(One<UInt_32>(), materialAt(*form, point(-0.5, 0), down), L"the death star", LINE_INFO());
+            Assert::AreEqual(static_cast<UInt_32>(3), materialAt(*form, point(3, 0), down), L"the sphere",
+                             LINE_INFO());
+        }
+
+        TEST_METHOD(numbersALayersCopiesAlike)
+        {
+            // a box in material 1, its top bitten by two spheres in material 2 (one cutout on a grid of 2)
+            auto model = FormModel::of(FormKind::CSGLayer);
+            model.operands = {FormOperandModel{FormModel::of(FormKind::Box), {}}};
+            model.operands[0].material = roughMaterial(0.1);
+            FormOperandModel bites{FormModel::of(FormKind::Sphere), {}};
+            bites.placement.scale = Float3(static_cast<Float>(0.4));
+            bites.placement.translation = OneY<Float3>();
+            bites.count = {2, 1, 1};
+            bites.spacing = OneX<Float3>();
+            bites.material = roughMaterial(0.2);
+            model.cutouts = {bites};
+            Assert::AreEqual(ASizeT{2}, operandMaterials(model).size(), L"the box's and the bites'", LINE_INFO());
+
+            const auto form = compileForm(model);
+            const auto down = -OneY<Float4>();
+            const auto point = [](const double x)
+            {
+                return Float4(static_cast<Float>(x), static_cast<Float>(3), Zero<Float>(), One<Float>());
+            };
+            Assert::AreEqual(Two<UInt_32>(), materialAt(*form, point(-0.5), down), L"a bite", LINE_INFO());
+            Assert::AreEqual(Two<UInt_32>(), materialAt(*form, point(0.5), down), L"the other bite", LINE_INFO());
+            Assert::AreEqual(One<UInt_32>(), materialAt(*form, point(0), down), L"the box", LINE_INFO());
+        }
+
+        TEST_METHOD(lathesTurnTheirProfile)
+        {
+            auto model = FormModel::of(FormKind::Lathe);
+            model.profile = {Float2(Half<Float>(), Zero<Float>()), Float2(One<Float>(), Two<Float>())};
+            model.smoothing = static_cast<Float>(400);
+            const auto lathe = compiledAs<raytracer::Lathe>(model);
+            Assert::AreEqual(static_cast<ASizeT>(3), lathe.getFaceCount(), L"its side and two caps", LINE_INFO());
+            const auto bounds = lathe.getBounding();
+            Assert::AreEqual(Zero<Float>(), y(bounds.minimum), L"its bottom", LINE_INFO());
+            Assert::AreEqual(Two<Float>(), y(bounds.maximum), L"its top", LINE_INFO());
+            Assert::AreEqual(One<Float>(), x(bounds.maximum), L"its widest", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), bottomLift(model, lathe, Two<Float3>()), L"on its bottom", LINE_INFO());
+            model.profile[0] = Float2(Half<Float>(), NegativeOne<Float>());
+            Assert::AreEqual(Two<Float>(), bottomLift(model, *compileForm(model), Two<Float3>()), L"below its origin",
+                             LINE_INFO());
+        }
+
         TEST_METHOD(csgFormsAndTheirOperandsStandOnTheirBottom)
         {
             // the box and the sphere standing on it: from -1 to 3, off its origin
@@ -198,7 +300,7 @@ namespace scenemodel::test
             Assert::IsNull(compileForm(model).get(), L"a disc", LINE_INFO());
             model.operands[1].form = FormModel::of(FormKind::Mesh);
             model.operands[1].form.mesh = "teapot";
-            Assert::IsNull(compileForm(model).get(), L"a mesh", LINE_INFO());
+            Assert::IsNull(compileForm(model).get(), L"a mesh without the resources", LINE_INFO());
             model.operands.pop_back();
             Assert::IsNull(compileForm(model).get(), L"one operand", LINE_INFO());
             model = FormModel::of(FormKind::CSG);
@@ -246,6 +348,57 @@ namespace scenemodel::test
             auto empty = model;
             empty.operands.clear();
             Assert::IsNull(compileForm(empty).get(), L"only cutouts", LINE_INFO());
+        }
+
+        TEST_METHOD(csgFormsBorrowClosedMeshes)
+        {
+            // the unit cube's mesh as "cube", a single square as "square"
+            const auto cube = raytracer::Mesh::buildCubeMesh();
+            const auto square = raytracer::Mesh::buildPlaneMesh();
+            Assert::IsTrue(cube->isClosed(), L"the cube is closed", LINE_INFO());
+            Assert::IsFalse(square->isClosed(), L"the square isn't", LINE_INFO());
+            const MeshLookup meshes = [&](const std::string& name) -> const raytracer::Mesh*
+            {
+                return name == "cube" ? cube.get() : name == "square" ? square.get() : nullptr;
+            };
+
+            // the death star with the cube fitted to 3 across instead of its sphere: a difference has the first
+            // operand's bounds
+            auto model = FormModel::of(FormKind::CSG);
+            model.operands[0].form = FormModel::of(FormKind::Mesh);
+            model.operands[0].form.mesh = "cube";
+            model.operands[0].form.fit = static_cast<Float>(3);
+            const auto form = compileForm(model, meshes);
+            const auto* node = dynamic_cast<const raytracer::CSGNode*>(form.get());
+            Assert::IsNotNull(node, L"a CSG node", LINE_INFO());
+            Assert::IsTrue(&node->getFirst().getForm() == cube.get(), L"borrowed", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.5), x(form->getBounding().maximum), static_cast<Float>(1e-6),
+                             L"fitted", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.5), bottomLift(model, *form, One<Float3>()),
+                             static_cast<Float>(1e-6), L"standing on its bottom", LINE_INFO());
+
+            model.operands[0].form.mesh = "square";
+            Assert::IsNull(compileForm(model, meshes).get(), L"an open mesh", LINE_INFO());
+            model.operands[0].form.mesh = "missing";
+            Assert::IsNull(compileForm(model, meshes).get(), L"a mesh that doesn't load", LINE_INFO());
+
+            // the perforated plate's holes as cubes of 0.3, all copies of the one mesh
+            auto layer = FormModel::of(FormKind::CSGLayer);
+            layer.cutouts.front().form = FormModel::of(FormKind::Mesh);
+            layer.cutouts.front().form.mesh = "cube";
+            layer.cutouts.front().form.fit = static_cast<Float>(0.3);
+            layer.cutouts.front().placement.scale = One<Float3>();
+            const auto layerForm = compileForm(layer, meshes);
+            const auto* compiledLayer = dynamic_cast<const raytracer::CSGLayer*>(layerForm.get());
+            Assert::IsNotNull(compiledLayer, L"a CSG layer", LINE_INFO());
+            const auto operands = compiledLayer->getOperands();
+            Assert::AreEqual(ASizeT{17}, operands.size(), L"the plate and its holes", LINE_INFO());
+            Assert::IsTrue(&operands[1].getForm() == cube.get() && &operands[16].getForm() == cube.get(),
+                           L"the holes borrow the mesh", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(-0.9), x(operands[1].getBounding().minimum), static_cast<Float>(1e-5),
+                             L"the first hole's", LINE_INFO());
+            layer.cutouts.front().form.mesh = "square";
+            Assert::IsNull(compileForm(layer, meshes).get(), L"an open mesh in a layer", LINE_INFO());
         }
 
         TEST_METHOD(csgLayersTakeFiniteSolids)

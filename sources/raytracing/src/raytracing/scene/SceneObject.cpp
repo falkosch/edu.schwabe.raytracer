@@ -94,6 +94,7 @@ namespace raytracer
     intersectionOut.smoothedNormal = normalize3(transposeInverseModelMatrix * facetIntersection.smoothedNormal);
     intersectionOut.texCoords = textureMatrix * facetIntersection.texCoords;
     intersectionOut.node = facetIntersection.node;
+    intersectionOut.material = facetIntersection.material;
     // std::cout << "hit on " << intersectionOut.msVertex << std::endl;
     return x(wsDistance);
   }
@@ -137,6 +138,7 @@ namespace raytracer
     const auto* const ownOrigin = originOnObject(*this, r, originIntersection);
     const RayCast osr = transformRayCastToObjectSpace(r, ownOrigin, transposeInverseModelMatrix);
     FacetIntersection osIntersectionOut = intersectionOut;
+    osIntersectionOut.material = Zero<UInt_32>();
 
     if (outOfReach(osr, form->findNearestIntersection(osr, ownOrigin, osIntersectionOut)))
     {
@@ -154,6 +156,7 @@ namespace raytracer
     const auto* const ownOrigin = originOnObject(*this, r, originIntersection);
     const RayCast osr = transformRayCastToObjectSpace(r, ownOrigin, transposeInverseModelMatrix);
     FacetIntersection osIntersectionOut = intersectionOut;
+    osIntersectionOut.material = Zero<UInt_32>();
 
     if (outOfReach(osr, form->findAnyIntersection(osr, ownOrigin, osIntersectionOut)))
     {

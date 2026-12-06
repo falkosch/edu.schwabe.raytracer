@@ -1,16 +1,20 @@
 #include "intersection_benchmarks.h"
 
 #include <chrono>
+#include <cmath>
 #include <memory>
 #include <intrin.h>
 #include <logging.h>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <raytracing/geometry/forms/CappedCone.h>
 #include <raytracing/geometry/forms/CappedTorus.h>
 #include <raytracing/geometry/forms/Disc.h>
 #include <raytracing/geometry/forms/Goursat.h>
 #include <raytracing/geometry/forms/HexagonalPrism.h>
+#include <raytracing/geometry/forms/Lathe.h>
 #include <raytracing/geometry/forms/Link.h>
 #include <raytracing/geometry/forms/Octahedron.h>
 #include <raytracing/geometry/forms/QuarticSphere.h>
@@ -263,6 +267,53 @@ namespace benchmarks
       return benchmarkHits(*deathStar(true), iterations);
     }
 
+    // Lathes of one block of pieces (a cylinder: one piece; a hollow vase of 14 points: six) and of four (a vase of 34
+    // points, its inside's points at other heights than its outside's)
+    [[nodiscard]] std::vector<Float2> hollowVase()
+    {
+      std::vector<Float2> profile;
+      for (const auto [radius, height] : {std::pair{0.0, -1.0}, {0.5, -1.0}, {0.6, -0.6}, {0.8, 0.0}, {0.5, 0.6},
+                                          {0.3, 0.8}, {0.35, 1.0}, {0.3, 1.0}, {0.25, 0.8}, {0.45, 0.6}, {0.7, 0.0},
+                                          {0.5, -0.6}, {0.4, -0.9}, {0.0, -0.9}})
+      {
+        profile.emplace_back(static_cast<Float>(radius), static_cast<Float>(height));
+      }
+      return profile;
+    }
+
+    [[nodiscard]] std::vector<Float2> fineVase()
+    {
+      std::vector<Float2> profile{Float2(Zero<Float>(), NegativeOne<Float>())};
+      for (auto index = Zero<ASizeT>(); index < 16; ++index)
+      {
+        const auto height = -1.0 + 2.0 * static_cast<double>(index) / 15.0;
+        profile.emplace_back(static_cast<Float>(0.55 + 0.25 * std::sin(3.0 * height)), static_cast<Float>(height));
+      }
+      for (auto index = Zero<ASizeT>(); index < 16; ++index)
+      {
+        const auto height = 1.0 - 1.9 * static_cast<double>(index) / 15.0;
+        profile.emplace_back(static_cast<Float>(0.5 + 0.25 * std::sin(3.0 * height)), static_cast<Float>(height));
+      }
+      profile.emplace_back(Zero<Float>(), static_cast<Float>(-0.9));
+      return profile;
+    }
+
+    [[nodiscard]] Float benchmarkLatheCylinder(const std::array<RayCast, 4>&, const ASizeT iterations)
+    {
+      return benchmarkHits(Lathe({Float2(One<Float>(), NegativeOne<Float>()), One<Float2>()}), iterations);
+    }
+
+    [[nodiscard]] Float benchmarkLatheVase(const std::array<RayCast, 4>&, const ASizeT iterations)
+    {
+      return benchmarkHits(Lathe(hollowVase()), iterations);
+    }
+
+    [[nodiscard]] Float benchmarkLatheFineVase(const std::array<RayCast, 4>&, const ASizeT iterations)
+    {
+      const Lathe lathe(fineVase());
+      return benchmarkHits(lathe, iterations);
+    }
+
     [[nodiscard]] ARCH_NOINLINE Float
     benchmarkMeshFacet(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
     {
@@ -337,5 +388,9 @@ namespace benchmarks
     benchmarkSlower(benchmarkSphereHits, "Ray-Sphere nearest intersection with its record");
     benchmarkSlower(benchmarkDeathStar, "Ray-CSG death star (sphere - sphere) with its record");
     benchmarkSlower(benchmarkPlacedDeathStar, "Ray-CSG death star, the second sphere placed, with its record");
+    benchmarkSlower(benchmarkLatheCylinder, "Ray-Lathe cylinder (1 block) with its record");
+    benchmarkSlower(benchmarkLatheVase, "Ray-Lathe hollow vase (1 block) with its record");
+    benchmarkSlower(benchmarkLatheFineVase, "Ray-Lathe fine vase (" + std::to_string(Lathe(fineVase()).getFaceCount())
+                                                + " segments) with its record");
   }
 }

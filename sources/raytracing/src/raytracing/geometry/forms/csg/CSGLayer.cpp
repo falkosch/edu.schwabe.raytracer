@@ -196,6 +196,7 @@ namespace raytracer
         Events events;
         auto positives = Zero<Int>();
         auto cutouts = Zero<Int>();
+        const auto startsOnLayer = y(rayCast.originIds) == reinterpret_cast<ASizeT>(this);
 
         // Takes the events before until in their order, true where onChange stops the sweep. At a distance where
         // several operands cross, the inside changes by all of them: the first crossing that goes its way stands for
@@ -258,7 +259,13 @@ namespace raytracer
                         continue;
                     }
                     SpanList spans;
-                    operand.getForm().findSpans(operand.toFormSpace(rayCast), spans);
+                    auto cast = operand.toFormSpace(rayCast);
+                    if (startsOnLayer && operand.isBorrowed())
+                    {
+                        // the ray starts on an operand that borrows its form, maybe on this one
+                        cast.originIds = Size2(x(cast.originIds), reinterpret_cast<ASizeT>(&operand.getForm()));
+                    }
+                    operand.getForm().findSpans(cast, spans);
                     events.knownUntil = min(events.knownUntil, spans.knownUntil);
                     const auto index = static_cast<UInt_32>(&operand - operands.data());
                     const auto cutout = operand.isCutout();
@@ -371,8 +378,20 @@ namespace raytracer
         const auto& operand = operands[bound.operands & ((One<UInt_32>() << indexBits) - One<UInt_32>())];
         auto inner = bound;
         inner.operands >>= indexBits;
+        intersectionOut.material = Zero<UInt_32>();
         operand.getForm().spanIntersection(operand.toFormSpace(rayCast), inner, intersectionOut);
         operand.toLayerSpace(rayCast, bound.distance, intersectionOut);
+        // the innermost operand that names a material gives it
+        if (intersectionOut.material == 0)
+        {
+            intersectionOut.material = operand.getMaterial();
+        }
+        // a borrowed form is other operands' too: the hit is on the layer, which a ray from there tells its borrowed
+        // operands
+        if (operand.isBorrowed())
+        {
+            intersectionOut.node = this;
+        }
     }
 
     Float CSGLayer::findNearestIntersection(

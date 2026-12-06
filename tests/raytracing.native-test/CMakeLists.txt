@@ -19,6 +19,7 @@ set(SOURCES
         src/raytracing/geometry/forms/Disc_test.cpp
         src/raytracing/geometry/forms/Goursat_test.cpp
         src/raytracing/geometry/forms/HexagonalPrism_test.cpp
+        src/raytracing/geometry/forms/Lathe_test.cpp
         src/raytracing/geometry/forms/Link_test.cpp
         src/raytracing/geometry/forms/Octahedron_test.cpp
         src/raytracing/geometry/forms/Plane_test.cpp
@@ -36,8 +37,10 @@ set(SOURCES
         src/raytracing/geometry/forms/form_ray_checks.cpp
         src/raytracing/geometry/forms/csg/CSGLayer_test.cpp
         src/raytracing/geometry/forms/csg/CSGNode_test.cpp
+        src/raytracing/geometry/forms/csg/csg_facets_test.cpp
         src/raytracing/geometry/forms/csg/merge_spans_test.cpp
         src/raytracing/geometry/forms/meshes/Mesh_test.cpp
+        src/raytracing/geometry/forms/form_facets_test.cpp
         src/raytracing/geometry/forms/goursat_facets_test.cpp
         src/raytracing/geometry/partitioning/Balancer_test.cpp
         src/raytracing/geometry/partitioning/DynamicKDTree_test.cpp

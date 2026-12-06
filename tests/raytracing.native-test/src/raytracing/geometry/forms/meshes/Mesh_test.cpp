@@ -8,6 +8,8 @@
 
 #include "../../../common/TempFile.h"
 
+#include "raytracing/geometry/forms/Box.h"
+#include "raytracing/geometry/forms/csg/CSGNode.h"
 #include "raytracing/geometry/forms/meshes/Mesh.h"
 #include "raytracing/geometry/forms/meshes/MeshGeometryNode.h"
 #include "raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h"
@@ -19,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <limits>
 #include <random>
 #include <string>
 #include <utility>
@@ -177,6 +180,30 @@ namespace raytracer::test {
     std::unique_ptr<Mesh> loadSphere(const TempFile &file) {
       return Mesh::loadFromOffFile(
           file.str(), false, std::make_unique<Traverser>(), std::make_unique<Balancer>()
+      );
+    }
+
+    // A loft at the origin (a square of half size 0.25 from y = -1 to 1) and cubes of side 0.5 in a row along x, from
+    // x = 2 on, one every 2
+    std::unique_ptr<Mesh> slabsInARow(const int count) {
+      const auto quarter = static_cast<Float>(0.25);
+      const std::vector square{
+          Float2(-quarter), Float2(quarter, -quarter), Float2(quarter), Float2(-quarter, quarter)
+      };
+      std::vector<std::array<Float4, 8>> slabs;
+      for (auto i = 0; i < count; ++i) {
+        const auto low = static_cast<Float>(2 + 2 * i);
+        const auto high = low + Half<Float>();
+        slabs.push_back({
+            Float4(low, -quarter, -quarter, One<Float>()), Float4(high, -quarter, -quarter, One<Float>()),
+            Float4(high, quarter, -quarter, One<Float>()), Float4(low, quarter, -quarter, One<Float>()),
+            Float4(low, -quarter, quarter, One<Float>()), Float4(high, -quarter, quarter, One<Float>()),
+            Float4(high, quarter, quarter, One<Float>()), Float4(low, quarter, quarter, One<Float>())
+        });
+      }
+      return Mesh::buildLoftMesh(
+          square, square, std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
+          std::make_unique<ObjectSAHKDTreeBalancer>(), nullptr, slabs
       );
     }
 
@@ -1088,6 +1115,307 @@ namespace raytracer::test {
           static_cast<Float>(1e-5), L"its bottom", LINE_INFO()
       );
       Assert::IsTrue(y(below.msSurfaceNormal) < static_cast<Float>(-0.99), L"facing -y", LINE_INFO());
+    }
+
+    TEST_METHOD(closedMeshesAreSolids) {
+      Assert::IsTrue(makeCubeMesh()->isClosed(), L"the cube", LINE_INFO());
+      Assert::IsTrue(makeCubeMesh()->isSolid(), L"the cube bounds a solid", LINE_INFO());
+      Assert::IsFalse(Mesh::buildPlaneMesh()->isClosed(), L"a square", LINE_INFO());
+      Assert::IsFalse(makeTriangleMesh()->isSolid(), L"a triangle", LINE_INFO());
+      // the loft's caps and the slab's faces have points of their own
+      Assert::IsTrue(slabsInARow(1)->isClosed(), L"a loft with a slab", LINE_INFO());
+
+      const TempFile file{".off"};
+      writeSphere(file);
+      Assert::IsTrue(
+          (loadSphere<WideKDTreeTraverser<FacetIntersection>, ObjectSAHKDTreeBalancer>(file)->isSolid()),
+          L"a loaded sphere", LINE_INFO()
+      );
+
+      // a cube without its top
+      const TempFile open{".off"};
+      {
+        std::ofstream off{open.path};
+        off << "OFF\n8 10 0\n-1 -1 -1\n-1 -1 1\n1 -1 1\n1 -1 -1\n-1 1 -1\n-1 1 1\n1 1 1\n1 1 -1\n";
+        off << "3 0 2 1\n3 2 0 3\n3 0 1 5\n3 5 4 0\n3 1 2 6\n3 6 5 1\n3 2 3 7\n3 7 6 2\n3 3 0 4\n3 4 7 3\n";
+      }
+      const auto box = Mesh::loadFromOffFile(open.str(), false, nullptr, nullptr);
+      Assert::IsFalse(box->isSolid(), L"a box without its top", LINE_INFO());
+      SpanList spans;
+      box->findSpans(
+          rayCast(Float4(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3), One<Float>()), OneZ<Float4>()), spans
+      );
+      Assert::IsTrue(spans.empty(), L"no spans where it isn't closed", LINE_INFO());
+    }
+
+    TEST_METHOD(cubeMeshSpansAreTheBoxs) {
+      // the cube spans [-0.5, 0.5]^3: its one span is the box's, from outside and inside, with and without a KD-tree
+      const auto box = AxisAlignedBoundingBox(-Half<Float4>(), Half<Float4>());
+      const auto withTree = Mesh::buildCubeMesh(
+          std::make_unique<WideKDTreeTraverser<FacetIntersection>>(), std::make_unique<ObjectSAHKDTreeBalancer>()
+      );
+      const auto split = Mesh::buildCubeMesh(
+          std::make_unique<WideKDTreeTraverser<FacetIntersection>>(), std::make_unique<BruteForceSAHKDTreeBalancer>()
+      );
+      const auto bareCube = makeCubeMesh();
+      for (const auto *mesh : {bareCube.get(), withTree.get(), split.get()}) {
+        for (const auto &ray : cubeRays()) {
+          SpanList spans;
+          mesh->findSpans(rayCast(ray.origin, ray.direction), spans);
+          const auto expected = crossings(ray, box);
+          if (!(x(expected) <= y(expected)) || y(expected) <= Zero<Float>()) {
+            Assert::IsTrue(spans.empty(), L"no span", LINE_INFO());
+            continue;
+          }
+          Assert::AreEqual(ASizeT{1}, spans.count, L"one span", LINE_INFO());
+          const auto &span = *spans.begin();
+          if (x(expected) < Zero<Float>()) {
+            Assert::IsTrue(span.entry.distance == NegativeInfinity<Float>(), L"entered behind", LINE_INFO());
+          } else {
+            Assert::AreEqual(x(expected), span.entry.distance, static_cast<Float>(1e-5), L"entry", LINE_INFO());
+          }
+          Assert::AreEqual(y(expected), span.exit.distance, static_cast<Float>(1e-5), L"exit", LINE_INFO());
+          Assert::IsTrue(spans.knownUntil == Infinity<Float>(), L"all known", LINE_INFO());
+
+          // the hit at a bound is the nearest hit there
+          const auto &bound = span.entry.distance >= Zero<Float>() ? span.entry : span.exit;
+          FacetIntersection atBound{};
+          mesh->spanIntersection(rayCast(ray.origin, ray.direction), bound, atBound);
+          const auto nearest = nearestHit(*mesh, rayCast(ray.origin, ray.direction));
+          assertDirection(nearest.msSurfaceNormal, atBound.msSurfaceNormal, L"normal");
+          assertDirection(nearest.msVertex, atBound.msVertex, L"point");
+        }
+      }
+    }
+
+    TEST_METHOD(spansCountAnEdgeTheirFacetsShareOnce) {
+      // straight through the diagonals of the front and the back face, each split into two facets there: right in the
+      // middle, the Havel test lets the ray pass between the front's (as the mesh's nearest test does)
+      const auto mesh = Mesh::buildCubeMesh(
+          std::make_unique<WideKDTreeTraverser<FacetIntersection>>(), std::make_unique<BruteForceSAHKDTreeBalancer>()
+      );
+      for (const auto &origin : {Float4(Zero<Float>(), Zero<Float>(), static_cast<Float>(3), One<Float>()),
+                                 Float4(static_cast<Float>(0.25), static_cast<Float>(0.25), static_cast<Float>(3),
+                                        One<Float>())}) {
+        SpanList spans;
+        mesh->findSpans(rayCast(origin, -OneZ<Float4>()), spans);
+        Assert::AreEqual(ASizeT{1}, spans.count, L"one span", LINE_INFO());
+        Assert::AreEqual(static_cast<Float>(2.5), spans.begin()->entry.distance, static_cast<Float>(1e-5), L"entry",
+                         LINE_INFO());
+        Assert::AreEqual(static_cast<Float>(3.5), spans.begin()->exit.distance, static_cast<Float>(1e-5), L"exit",
+                         LINE_INFO());
+      }
+      // along an edge of the cube's front face: grazing it enters and leaves at once, the cube itself is behind
+      SpanList grazing;
+      mesh->findSpans(
+          rayCast(Float4(Half<Float>(), static_cast<Float>(-3), Half<Float>(), One<Float>()), OneY<Float4>()), grazing
+      );
+      for (const auto &span : grazing) {
+        Assert::IsTrue(span.exit.distance - span.entry.distance <= One<Float>() + static_cast<Float>(1e-5),
+                       L"no longer than the edge", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(spansThroughEdgesFarAwayCrossThemOnce) {
+      // the cube seen from 10^4 times its size, the rays aimed at points of its faces' diagonals and edges, where two
+      // facets meet: there the facet block test's coordinates are off by up to 1e-3, so a fixed slack let rays pass
+      // between the facets or count both
+      const auto withTree = Mesh::buildCubeMesh(
+          std::make_unique<WideKDTreeTraverser<FacetIntersection>>(), std::make_unique<ObjectSAHKDTreeBalancer>()
+      );
+      const auto bareCube = makeCubeMesh();
+      const auto half = Half<Float>();
+      // the corners' pairs of each face's diagonals and of the cube's edges along x
+      const std::vector<std::pair<Float4, Float4>> lines{
+          {Float4(-half, -half, half, One<Float>()), Float4(half, half, half, One<Float>())},
+          {Float4(half, -half, half, One<Float>()), Float4(-half, half, half, One<Float>())},
+          {Float4(-half, -half, -half, One<Float>()), Float4(half, half, -half, One<Float>())},
+          {Float4(half, -half, -half, One<Float>()), Float4(-half, half, -half, One<Float>())},
+          {Float4(half, -half, -half, One<Float>()), Float4(half, half, half, One<Float>())},
+          {Float4(half, half, -half, One<Float>()), Float4(half, -half, half, One<Float>())},
+          {Float4(-half, -half, -half, One<Float>()), Float4(-half, half, half, One<Float>())},
+          {Float4(-half, half, -half, One<Float>()), Float4(-half, -half, half, One<Float>())},
+          {Float4(-half, half, -half, One<Float>()), Float4(half, half, half, One<Float>())},
+          {Float4(half, half, -half, One<Float>()), Float4(-half, half, half, One<Float>())},
+          {Float4(-half, -half, -half, One<Float>()), Float4(half, -half, half, One<Float>())},
+          {Float4(half, -half, -half, One<Float>()), Float4(-half, -half, half, One<Float>())},
+          {Float4(-half, half, half, One<Float>()), Float4(half, half, half, One<Float>())},
+          {Float4(-half, -half, -half, One<Float>()), Float4(half, -half, -half, One<Float>())}
+      };
+      const auto distant = static_cast<Float>(1e4);
+      auto checked = 0;
+      for (const auto *mesh : {bareCube.get(), withTree.get()}) {
+        auto sample = 0;
+        for (const auto &[from, to] : lines) {
+          for (auto step = 1; step < 8; ++step) {
+            const auto target = from + (to - from) * Float4(static_cast<Float>(step) / static_cast<Float>(8));
+            // directions spread over the sphere (multiples of irrational numbers)
+            ++sample;
+            const auto cosine = Two<Float>() * std::fmod(static_cast<Float>(0.6180340) * static_cast<Float>(sample),
+                                                         One<Float>()) - One<Float>();
+            const auto angle = Two<Float>() * Pi<Float>()
+                               * std::fmod(static_cast<Float>(0.7548777) * static_cast<Float>(sample), One<Float>());
+            const auto sine = std::sqrt(One<Float>() - cosine * cosine);
+            const auto direction = Float4(sine * std::cos(angle), sine * std::sin(angle), cosine, Zero<Float>());
+            const auto origin = target - direction * Float4(distant);
+            // the box's crossings in double precision
+            auto entry = -std::numeric_limits<double>::infinity();
+            auto exit = std::numeric_limits<double>::infinity();
+            for (auto axis = 0; axis < 3; ++axis) {
+              const auto o = static_cast<double>(axis == 0 ? x(origin) : axis == 1 ? y(origin) : z(origin));
+              const auto d = static_cast<double>(axis == 0 ? x(direction) : axis == 1 ? y(direction) : z(direction));
+              const auto low = (-0.5 - o) / d, high = (0.5 - o) / d;
+              entry = std::max(entry, std::min(low, high));
+              exit = std::min(exit, std::max(low, high));
+            }
+            if (exit - entry < 1e-2) {
+              continue; // grazing an edge or a corner: none or one span
+            }
+            SpanList spans;
+            mesh->findSpans(
+                RayCast(Ray(origin, direction), cullingOrientationToMask(-1), Zero<Size2>(), Infinity<Float>()), spans
+            );
+            Assert::AreEqual(ASizeT{1}, spans.count, L"one span", LINE_INFO());
+            Assert::AreEqual(entry, static_cast<double>(spans.begin()->entry.distance), 1e-2, L"entry", LINE_INFO());
+            Assert::AreEqual(exit, static_cast<double>(spans.begin()->exit.distance), 1e-2, L"exit", LINE_INFO());
+            ++checked;
+          }
+        }
+      }
+      Assert::IsTrue(checked > 150, L"most rays cross the cube", LINE_INFO());
+    }
+
+    TEST_METHOD(spansCountWhereTheMeshPassesThroughItselfOnce) {
+      // a square prism (x and z from -0.25 to 0.25) and a slab through its side (x from 0 to 1), both closed: the line
+      // along x enters the prism, then the slab inside it, leaves the prism inside the slab, then the slab
+      const auto quarter = static_cast<Float>(0.25);
+      const std::vector square{Float2(-quarter), Float2(quarter, -quarter), Float2(quarter), Float2(-quarter, quarter)};
+      const auto low = -quarter, high = quarter;
+      const std::vector<std::array<Float4, 8>> slab{{
+          Float4(Zero<Float>(), low, low, One<Float>()), Float4(One<Float>(), low, low, One<Float>()),
+          Float4(One<Float>(), high, low, One<Float>()), Float4(Zero<Float>(), high, low, One<Float>()),
+          Float4(Zero<Float>(), low, high, One<Float>()), Float4(One<Float>(), low, high, One<Float>()),
+          Float4(One<Float>(), high, high, One<Float>()), Float4(Zero<Float>(), high, high, One<Float>())
+      }};
+      const auto mesh = Mesh::buildLoftMesh(
+          square, square, std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
+          std::make_unique<ObjectSAHKDTreeBalancer>(), nullptr, slab
+      );
+      Assert::IsTrue(mesh->isSolid(), L"closed", LINE_INFO());
+      const auto y0 = static_cast<Float>(0.1), z0 = static_cast<Float>(0.05);
+      SpanList spans;
+      mesh->findSpans(rayCast(Float4(static_cast<Float>(-3), y0, z0, One<Float>()), OneX<Float4>()), spans);
+      Assert::AreEqual(ASizeT{1}, spans.count, L"one span through both", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(2.75), spans.begin()->entry.distance, static_cast<Float>(1e-5), L"entry",
+                       LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(4), spans.begin()->exit.distance, static_cast<Float>(1e-5), L"exit",
+                       LINE_INFO());
+      // from where they overlap
+      SpanList inside;
+      mesh->findSpans(rayCast(Float4(static_cast<Float>(0.1), y0, z0, One<Float>()), OneX<Float4>()), inside);
+      Assert::AreEqual(ASizeT{1}, inside.count, L"one span from inside", LINE_INFO());
+      Assert::IsTrue(inside.begin()->entry.distance == NegativeInfinity<Float>(), L"entered behind", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.9), inside.begin()->exit.distance, static_cast<Float>(1e-5), L"exit",
+                       LINE_INFO());
+
+      // a cube turned inside out (its facets facing in) is closed, but no solid's inside: the winding number is -1
+      // there, from outside and from inside
+      const TempFile file{".off"};
+      {
+        std::ofstream off{file.path};
+        off << "OFF\n8 12 0\n-1 -1 -1\n-1 -1 1\n1 -1 1\n1 -1 -1\n-1 1 -1\n-1 1 1\n1 1 1\n1 1 -1\n";
+        off << "3 0 1 2\n3 2 3 0\n3 0 5 1\n3 5 0 4\n3 1 6 2\n3 6 1 5\n3 2 7 3\n3 7 2 6\n3 3 4 0\n3 4 3 7\n";
+        off << "3 4 6 5\n3 6 4 7\n";
+      }
+      const auto inverted = Mesh::loadFromOffFile(file.str(), false, nullptr, nullptr);
+      Assert::IsTrue(inverted->isClosed(), L"the inverted cube is closed", LINE_INFO());
+      for (const auto &origin :
+           {Float4(static_cast<Float>(-3), y0, z0, One<Float>()), Float4(y0, y0, z0, One<Float>())}) {
+        SpanList none;
+        inverted->findSpans(rayCast(origin, OneX<Float4>()), none);
+        Assert::IsTrue(none.empty(), L"no span", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(spansFromAFacetStartWhereTheRayGoes) {
+      const TempFile file{".off"};
+      writeSphere(file);
+      const auto sphere = loadSphere<WideKDTreeTraverser<FacetIntersection>, ObjectSAHKDTreeBalancer>(file);
+      const auto origin =
+          Float4(static_cast<Float>(0.1), static_cast<Float>(0.05), static_cast<Float>(-3), One<Float>());
+      const auto hit = nearestHit(*sphere, rayCast(origin, OneZ<Float4>()));
+
+      // on into the sphere: the span began behind, at the hit
+      SpanList inwards;
+      sphere->findSpans(rayCastFromHit(hit, OneZ<Float4>()), inwards);
+      Assert::AreEqual(ASizeT{1}, inwards.count, L"one span", LINE_INFO());
+      Assert::IsTrue(inwards.begin()->entry.distance == NegativeInfinity<Float>(), L"entered behind", LINE_INFO());
+      Assert::IsTrue(inwards.begin()->exit.distance > Half<Float>(), L"leaves across", LINE_INFO());
+
+      // back out: no span, its own facet left out
+      SpanList outwards;
+      sphere->findSpans(rayCastFromHit(hit, -OneZ<Float4>()), outwards);
+      Assert::IsTrue(outwards.empty(), L"outside", LINE_INFO());
+
+      // the solid's first span bounds are its nearest hits, also from where they hit it on
+      const auto split = loadSphere<WideKDTreeTraverser<FacetIntersection>, BruteForceSAHKDTreeBalancer>(file);
+      const auto bare = Mesh::loadFromOffFile(file.str(), false, nullptr, nullptr);
+      for (const auto *mesh : {sphere.get(), split.get(), bare.get()}) {
+        for (const auto &ray : cubeRays()) {
+          for (const auto culling : {-1, 0, 1}) {
+            const auto cast = culling == 0 ? rayCast(ray.origin, ray.direction)
+                                           : culledRayCast(ray.origin, ray.direction, culling);
+            const auto distance = nearestDistance(*mesh, cast);
+            Assert::AreEqual(distance, firstSeenSpanBound(*mesh, cast), static_cast<Float>(1e-5), L"first bound",
+                             LINE_INFO());
+            if (distance < cast.maxDistance) {
+              // the nearest test may meet the facet beside its own right at the start, where the spans see the same
+              // crossing of the surface
+              const auto from = rayCastFromHit(nearestHit(*mesh, cast), ray.direction, culling);
+              if (const auto next = nearestDistance(*mesh, from); next > static_cast<Float>(1e-4)) {
+                Assert::AreEqual(next, firstSeenSpanBound(*mesh, from), static_cast<Float>(1e-5), L"from the hit on",
+                                 LINE_INFO());
+              }
+            }
+          }
+        }
+      }
+    }
+
+    TEST_METHOD(spansBeyondTheCrossingsAreFoundByLookingAgain) {
+      // a loft at the origin and 40 cubes in a row along x: 82 crossings, more than fit
+      const auto mesh = slabsInARow(40);
+      const auto origin =
+          Float4(static_cast<Float>(-5), static_cast<Float>(0.1), static_cast<Float>(0.05), One<Float>());
+      SpanList spans;
+      mesh->findSpans(rayCast(origin, OneX<Float4>(), static_cast<Float>(1000)), spans);
+      Assert::AreEqual(SpanList::Capacity, spans.count, L"as many spans as fit", LINE_INFO());
+      Assert::IsTrue(spans.knownUntil < Infinity<Float>(), L"known only so far", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(4.75), spans.begin()->entry.distance, static_cast<Float>(1e-5), L"the loft",
+                       LINE_INFO());
+
+      // on from there: the cubes beyond
+      const auto from = spans.knownUntil;
+      SpanList beyond;
+      mesh->findSpans(
+          rayCast(origin + Float4(from) * OneX<Float4>(), OneX<Float4>(), static_cast<Float>(1000)), beyond
+      );
+      Assert::IsFalse(beyond.empty(), L"more spans", LINE_INFO());
+      Assert::IsTrue(from + beyond.begin()->exit.distance > (spans.end() - 1)->exit.distance, L"after those",
+                     LINE_INFO());
+
+      // a CSG node looks on as far: the cubes beyond x = 77, the first of them at 78
+      const auto cut = CSGNode(
+          CSGOperation::Intersection, CSGOperand(mesh.get()),
+          CSGOperand(std::make_unique<Box>(
+              Float4(static_cast<Float>(77), NegativeOne<Float>(), NegativeOne<Float>(), One<Float>()),
+              Float4(static_cast<Float>(90), One<Float>(), One<Float>(), One<Float>())
+          ))
+      );
+      Assert::AreEqual(
+          static_cast<Float>(83), nearestDistance(cut, rayCast(origin, OneX<Float4>(), static_cast<Float>(1000))),
+          static_cast<Float>(1e-4), L"through the CSG node", LINE_INFO()
+      );
     }
   };
 }

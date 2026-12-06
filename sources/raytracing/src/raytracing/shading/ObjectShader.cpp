@@ -15,72 +15,96 @@ namespace raytracer
 
     const ObjectShader::MaterialShader* ObjectShader::getDiffusionShader() const noexcept
     {
-        return diffusionShader.get();
+        return material.diffusion.get();
     }
 
     void ObjectShader::setDiffusionShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
-        diffusionShader = std::move(value);
+        material.diffusion = std::move(value);
     }
 
     const ObjectShader::MaterialShader* ObjectShader::getReflectanceShader() const noexcept
     {
-        return reflectanceShader.get();
+        return material.reflectance.get();
     }
 
     void ObjectShader::setReflectanceShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
-        reflectanceShader = std::move(value);
+        material.reflectance = std::move(value);
     }
 
     const ObjectShader::MaterialShader* ObjectShader::getSpecularShader() const noexcept
     {
-        return specularShader.get();
+        return material.specular.get();
     }
 
     void ObjectShader::setSpecularShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
-        specularShader = std::move(value);
+        material.specular = std::move(value);
     }
 
     const ObjectShader::MaterialShader* ObjectShader::getRoughnessShader() const noexcept
     {
-        return roughnessShader.get();
+        return material.roughness.get();
     }
 
     void ObjectShader::setRoughnessShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
-        roughnessShader = std::move(value);
+        material.roughness = std::move(value);
     }
 
     const ObjectShader::MaterialShader* ObjectShader::getTransmittanceShader() const noexcept
     {
-        return transmittanceShader.get();
+        return material.transmittance.get();
     }
 
     void ObjectShader::setTransmittanceShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
-        transmittanceShader = std::move(value);
+        material.transmittance = std::move(value);
     }
 
     const ObjectShader::MaterialShader* ObjectShader::getRefractionEtaShader() const noexcept
     {
-        return refractionEtaShader.get();
+        return material.refractionEta.get();
     }
 
     void ObjectShader::setRefractionEtaShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
-        refractionEtaShader = std::move(value);
+        material.refractionEta = std::move(value);
     }
 
     const ObjectShader::MaterialShader* ObjectShader::getEmittanceShader() const noexcept
     {
-        return emittanceShader.get();
+        return material.emittance.get();
     }
 
     void ObjectShader::setEmittanceShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
-        emittanceShader = std::move(value);
+        material.emittance = std::move(value);
+    }
+
+    void ObjectShader::setMaterial(Material value) noexcept
+    {
+        material = std::move(value);
+    }
+
+    const std::vector<ObjectShader::Material>& ObjectShader::getOperandMaterials() const noexcept
+    {
+        return operandMaterials;
+    }
+
+    void ObjectShader::setOperandMaterials(std::vector<Material> value) noexcept
+    {
+        operandMaterials = std::move(value);
+    }
+
+    const ObjectShader::Material& ObjectShader::materialAt(const FacetIntersection& intersection) const noexcept
+    {
+        if (intersection.material == 0 || intersection.material > operandMaterials.size())
+        {
+            return material;
+        }
+        return operandMaterials[intersection.material - 1];
     }
 
     bool ObjectShader::isLightEmitter() const noexcept
@@ -141,41 +165,42 @@ namespace raytracer
 
     Float4 ObjectShader::sampleTransmittance(const FacetIntersection& intersection) const noexcept
     {
-        return transmittanceShader->sample(*this, intersection);
+        return materialAt(intersection).transmittance->sample(*this, intersection);
     }
 
     Float4 ObjectShader::sampleRefractionEta(const FacetIntersection& intersection) const noexcept
     {
-        return refractionEtaShader->sample(*this, intersection);
+        return materialAt(intersection).refractionEta->sample(*this, intersection);
     }
 
     Float4 ObjectShader::sampleReflectance(const FacetIntersection& intersection) const noexcept
     {
-        return reflectanceShader->sample(*this, intersection);
+        return materialAt(intersection).reflectance->sample(*this, intersection);
     }
 
     bool ObjectShader::emitsAt(const FacetIntersection& intersection) const noexcept
     {
-        return anyTrue3(emittanceShader->sample(*this, intersection) > Zero<Float4>());
+        return anyTrue3(materialAt(intersection).emittance->sample(*this, intersection) > Zero<Float4>());
     }
 
     Float4 ObjectShader::sampleDiffusion(const FacetIntersection& intersection) const noexcept
     {
-        return diffusionShader->sample(*this, intersection);
+        return materialAt(intersection).diffusion->sample(*this, intersection);
     }
 
     SurfaceShading ObjectShader::shade(
         const SceneIntersection& intersection, const SpectralContext& spectralContext
     ) const noexcept
     {
+        const auto& at = materialAt(intersection);
         return {
-            spectralContext.reflectanceFromRGB(diffusionShader->sample(*this, intersection)),
-            spectralContext.reflectanceFromRGB(reflectanceShader->sample(*this, intersection)),
-            spectralContext.reflectanceFromRGB(specularShader->sample(*this, intersection)),
-            roughnessShader->sample(*this, intersection),
-            spectralContext.absorptionLengthsFromRGB(transmittanceShader->sample(*this, intersection)),
-            refractionEtaShader->sample(*this, intersection),
-            spectralContext.fromRGB(emittanceShader->sample(*this, intersection))
+            spectralContext.reflectanceFromRGB(at.diffusion->sample(*this, intersection)),
+            spectralContext.reflectanceFromRGB(at.reflectance->sample(*this, intersection)),
+            spectralContext.reflectanceFromRGB(at.specular->sample(*this, intersection)),
+            at.roughness->sample(*this, intersection),
+            spectralContext.absorptionLengthsFromRGB(at.transmittance->sample(*this, intersection)),
+            at.refractionEta->sample(*this, intersection),
+            spectralContext.fromRGB(at.emittance->sample(*this, intersection))
         };
     }
 }

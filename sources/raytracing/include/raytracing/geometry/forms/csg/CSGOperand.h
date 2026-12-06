@@ -21,6 +21,9 @@ namespace raytracer
 
       [[nodiscard]] const Form& getForm() const noexcept;
 
+      // Whether it borrows its form, which may then be other operands' too
+      [[nodiscard]] bool isBorrowed() const noexcept;
+
       // Whether its transform moves the form at all
       [[nodiscard]] bool isPlaced() const noexcept;
 
@@ -35,6 +38,12 @@ namespace raytracer
       // A normal of the form in the node's space
       [[nodiscard]] Float4 toNodeSpace(const Float4& normal) const noexcept;
 
+      // The material its surface has (FacetIntersection::material), where its form's operands don't name one; 0 (the
+      // default) names none
+      [[nodiscard]] UInt_32 getMaterial() const noexcept;
+
+      void setMaterial(UInt_32 value) noexcept;
+
     private:
         std::unique_ptr<const Form> ownedForm;
         const Form* form;
@@ -42,6 +51,7 @@ namespace raytracer
         MFloat4x4 transposeInverseModelMatrix;
         AxisAlignedBoundingBox bounding;
         bool placed;
+        UInt_32 material{};
 
         void place(const TransformInfo& transform) noexcept;
     };

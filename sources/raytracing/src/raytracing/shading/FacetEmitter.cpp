@@ -4,10 +4,15 @@
 #include "raytracing/geometry/forms/Box.h"
 #include "raytracing/geometry/forms/SlabSolid.h"
 #include "raytracing/geometry/forms/TruncatedPyramid.h"
+#include "raytracing/geometry/forms/csg/CSGLayer.h"
+#include "raytracing/geometry/forms/csg/CSGNode.h"
+#include "raytracing/geometry/forms/form_facets.h"
 #include "raytracing/geometry/forms/goursat_facets.h"
+#include "raytracing/geometry/forms/lathe_facets.h"
 #include "raytracing/geometry/forms/meshes/Mesh.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace raytracer
 {
@@ -27,6 +32,27 @@ namespace raytracer
         constexpr ASizeT GoursatRings = 2;
         constexpr ASizeT GoursatFineAround = 48;
         constexpr ASizeT GoursatFineRings = 8;
+
+        // The steps around the axis of a lathe's facets that stand for it, as many as fit (but at most these and at
+        // least 3), and of those that measure it
+        constexpr ASizeT LatheMostAround = 24;
+        constexpr ASizeT LatheLeastAround = 3;
+        constexpr ASizeT LatheFineAround = 96;
+
+        // How far a lathe's surface lies from its facets of so many steps around, placed by the matrix, at most: their
+        // edges are chords of the circles, as far inside them as the sagitta, by the model's longest axis
+        [[nodiscard]] Float latheDepth(const Lathe& lathe, const ASizeT around, const MFloat4x4& model) noexcept
+        {
+            auto radius = Zero<Float>();
+            for (const auto& segment : lathe.getSegments())
+            {
+                radius = max(radius, max(x(segment.from), x(segment.to)));
+            }
+            const auto scale = max(
+                length3(model * OneX<Float4>()), max(length3(model * OneY<Float4>()), length3(model * OneZ<Float4>()))
+            );
+            return scale * radius * (One<Float>() - std::cos(Pi<Float>() / static_cast<Float>(around)));
+        }
 
         // The area of the facets placed by the matrix
         [[nodiscard]] Float placedArea(const std::vector<primitives::Facet>& facets, const MFloat4x4& model) noexcept
@@ -109,55 +135,64 @@ namespace raytracer
                 );
         }
 
-        // The triangles of the solids' faces as corner indices, counterclockwise seen from outside. A corner's bits are
-        // the sides of x, y and z it lies on.
-        constexpr ASizeT BoxFaces[6][4] = {
-            {1, 3, 7, 5}, {0, 4, 6, 2}, {2, 6, 7, 3}, {0, 1, 5, 4}, {4, 5, 7, 6}, {0, 2, 3, 1}
-        };
+        // The steps around a full turn of a CSG form's facets that stand for it, the most of them that fit, and of
+        // those that measure it
+        constexpr ASizeT CSGDetails[] = {48, 40, 32, 28, 24, 20, 16, 12, 10, 8, 6, 4};
+        constexpr ASizeT CSGFineDetail = 96;
 
-        // The facets of the solid between two rectangles in the planes y = -1 and y = 1 of these half sizes (x, z)
-        [[nodiscard]] std::vector<Facet> solidFacets(const Float2& bottom, const Float2& top)
+        // A CSG form's facets lie on its surface where they are nearer to it than this share of its extent; they don't
+        // stand for it where their area differs from the measured one by more than this share (holes that the facets
+        // are too coarse for)
+        constexpr auto FlatDepth = static_cast<Float>(1e-4);
+        constexpr auto MostAreaScale = static_cast<Float>(0.1);
+
+        // How far the middles of the facets placed by the matrix are from the solid's surface at most, by the bounds of
+        // the spans along their normals, and not farther than their longest edges (a line beside the surface)
+        [[nodiscard]] Float
+        placedDepth(const std::vector<primitives::Facet>& facets, const Form& form, const MFloat4x4& model) noexcept
         {
-            Float4 corners[8];
-            for (auto corner = Zero<ASizeT>(); corner < 8; ++corner)
+            auto depth = Zero<Float>();
+            for (const auto& facet : facets)
             {
-                const auto side = [corner](const ASizeT axis)
+                const auto first = zeroW(facet.v1 - facet.v0);
+                const auto second = zeroW(facet.v2 - facet.v0);
+                const auto normal = cross3(first, second);
+                const auto doubleArea = length3(normal);
+                if (!(doubleArea > Tiny))
                 {
-                    return (corner >> axis) & One<ASizeT>() ? One<Float>() : NegativeOne<Float>();
-                };
-                const auto& half = side(1) > Zero<Float>() ? top : bottom;
-                corners[corner] = Float4(side(0) * x(half), side(1), side(2) * y(half), One<Float>());
+                    continue;
+                }
+                const auto unit = normal / Float4(doubleArea);
+                const auto middle = (facet.v0 + facet.v1 + facet.v2) / Float4(static_cast<Float>(3));
+                const auto reach = max(max(length3(first), length3(second)), length3(second - first));
+                SpanList spans;
+                form.findSpans(
+                    RayCast(
+                        Ray(oneW(middle - unit * Float4(reach)), unit), cullingOrientationToMask(Zero<Int>()),
+                        Zero<Size2>(), Infinity<Float>()
+                    ),
+                    spans
+                );
+                auto offset = reach;
+                for (const auto& span : spans)
+                {
+                    offset = min(offset, vectorization::abs(span.entry.distance - reach));
+                    offset = min(offset, vectorization::abs(span.exit.distance - reach));
+                }
+                depth = max(depth, length3(model * (unit * Float4(offset))));
             }
-            std::vector<Facet> facets;
-            for (const auto& face : BoxFaces)
-            {
-                facets.emplace_back(corners[face[0]], corners[face[1]], corners[face[2]]);
-                facets.emplace_back(corners[face[2]], corners[face[3]], corners[face[0]]);
-            }
-            return facets;
+            return depth;
         }
     }
 
     std::optional<FacetEmitter> FacetEmitter::of(const Form& form, const MFloat4x4& model)
     {
         std::vector<primitives::Facet> formFacets;
-        if (dynamic_cast<const Box*>(&form))
+        if (dynamic_cast<const Box*>(&form) || dynamic_cast<const TruncatedPyramid*>(&form)
+            || dynamic_cast<const SlabSolid*>(&form))
         {
-            formFacets = solidFacets(One<Float2>(), One<Float2>());
-        }
-        else if (const auto* const pyramid = dynamic_cast<const TruncatedPyramid*>(&form))
-        {
-            formFacets = solidFacets(pyramid->bottomHalfSize, pyramid->topHalfSize);
-        }
-        else if (const auto* const solid = dynamic_cast<const SlabSolid*>(&form))
-        {
-            for (const auto& face : solid->faces)
-            {
-                for (auto corner = 2 * One<ASizeT>(); corner < face.corners.size(); ++corner)
-                {
-                    formFacets.emplace_back(face.corners[0], face.corners[corner - 1], face.corners[corner]);
-                }
-            }
+            // its own faces
+            formFacets = raytracer::formFacets(form, Zero<ASizeT>());
         }
         else if (const auto* const mesh = dynamic_cast<const Mesh*>(&form))
         {
@@ -169,6 +204,19 @@ namespace raytracer
         }
 
         FacetEmitter emitter;
+        if (const auto* const lathe = dynamic_cast<const Lathe*>(&form))
+        {
+            const auto segments = max(lathe->getSegments().size(), One<ASizeT>());
+            const auto around = min(LatheMostAround, MaxFacets / (2 * segments));
+            if (around < LatheLeastAround)
+            {
+                return std::nullopt;
+            }
+            formFacets = latheFacets(*lathe, around);
+            emitter.areaScale =
+                placedArea(latheFacets(*lathe, LatheFineAround), model) / max(placedArea(formFacets, model), Tiny);
+            emitter.depth = Two<Float>() * latheDepth(*lathe, around, model);
+        }
         if (const auto* const goursat = dynamic_cast<const Goursat*>(&form))
         {
             formFacets = goursatFacets(*goursat, GoursatAround, GoursatRings);
@@ -176,6 +224,34 @@ namespace raytracer
                 placedArea(goursatFacets(*goursat, GoursatFineAround, GoursatFineRings), model)
                 / placedArea(formFacets, model);
             emitter.depth = Two<Float>() * placedDepth(formFacets, *goursat, model);
+        }
+        if (dynamic_cast<const CSGNode*>(&form) || dynamic_cast<const CSGLayer*>(&form))
+        {
+            for (const auto detail : CSGDetails)
+            {
+                formFacets = raytracer::formFacets(form, detail);
+                if (formFacets.size() <= MaxFacets)
+                {
+                    break;
+                }
+            }
+            if (formFacets.empty() || formFacets.size() > MaxFacets)
+            {
+                return std::nullopt;
+            }
+            // flat where its operands are
+            const auto bounds = form.getBounding();
+            const auto extent = length3(model * zeroW(bounds.maximum - bounds.minimum));
+            if (const auto depth = placedDepth(formFacets, form, model); depth > FlatDepth * extent)
+            {
+                emitter.depth = Two<Float>() * depth;
+                emitter.areaScale = placedArea(raytracer::formFacets(form, CSGFineDetail), model)
+                    / max(placedArea(formFacets, model), Tiny);
+                if (!(vectorization::abs(emitter.areaScale - One<Float>()) <= MostAreaScale))
+                {
+                    return std::nullopt;
+                }
+            }
         }
         for (const auto& formFacet : formFacets)
         {

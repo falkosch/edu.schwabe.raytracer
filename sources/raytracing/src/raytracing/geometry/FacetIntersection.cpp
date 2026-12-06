@@ -4,7 +4,7 @@
 namespace raytracer
 {
     FacetIntersection::FacetIntersection() noexcept
-        : node()
+        : node(), material()
     {
     }
 }

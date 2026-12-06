@@ -71,13 +71,14 @@ namespace scenemodel
                 || light.type == LightType::Disc || light.type == LightType::Tube || light.type == LightType::Form;
         }
 
-        // Whether the objects differ in more than what changes in place: placement, material, texture transform, notes
-        [[nodiscard]] bool sameObjectStructure(const ObjectModel& a, const ObjectModel& b) noexcept
+        // Whether the objects differ in more than what changes in place: placement, materials (the operands' too),
+        // texture transform, notes
+        [[nodiscard]] bool sameObjectStructure(const ObjectModel& a, const ObjectModel& b)
         {
-            return a.name == b.name && a.form == b.form;
+            return a.name == b.name && sameShape(a.form, b.form);
         }
 
-        [[nodiscard]] bool sameStructure(const SceneModel& a, const SceneModel& b) noexcept
+        [[nodiscard]] bool sameStructure(const SceneModel& a, const SceneModel& b)
         {
             if (a.objects.size() != b.objects.size() || a.lights.size() != b.lights.size())
             {
@@ -94,10 +95,12 @@ namespace scenemodel
             {
                 const auto& light = a.lights[index];
                 const auto& other = b.lights[index];
-                // whether a form light has a glowing object depends on its mesh
+                // whether a form light has a glowing object depends on its mesh, or on all of its CSG form
+                const auto csg = light.form.kind == FormKind::CSG || light.form.kind == FormKind::CSGLayer;
                 if (light.type != other.type || light.name != other.name
                     || (light.type == LightType::Form
-                        && (light.form.kind != other.form.kind || light.form.mesh != other.form.mesh)))
+                        && (light.form.kind != other.form.kind || light.form.mesh != other.form.mesh
+                            || (csg && light.form != other.form))))
                 {
                     return false;
                 }
@@ -424,12 +427,8 @@ namespace scenemodel
         void placeObject(SceneObject& object, const ObjectModel& model) noexcept
         {
             const auto& placement = model.placement;
-            auto scale = placement.scale;
             const auto* form = object.getForm();
-            if (model.form.kind == FormKind::Mesh && model.form.fit > Zero<Float>())
-            {
-                scale = scale * Float3(model.form.fit / max3(extents(form->getBounding())));
-            }
+            const auto scale = fittedScale(model.form, *form, placement.scale);
             auto translation = placement.translation;
             if (placement.anchor == Anchor::Bottom && !form->isInfinite())
             {
@@ -471,9 +470,10 @@ namespace scenemodel
                     placeObject(*objects[index], object);
                     moved.push_back(objects[index]);
                 }
-                if (object.material != previous.material)
+                // the forms differ in their operands' materials alone
+                if (object.material != previous.material || object.form != previous.form)
                 {
-                    setMaterial(index, object.material);
+                    setMaterial(index, object);
                 }
                 if (object.textureTransform != previous.textureTransform)
                 {
@@ -573,7 +573,7 @@ namespace scenemodel
             }
             created->setPassIndex(objectPassIndex(index));
             objects.push_back(created.get());
-            setMaterial(index, object.material);
+            setMaterial(index, object);
             setTextureTransform(*created, object.textureTransform);
             sceneObjects.push_back(std::move(created));
         }
@@ -618,13 +618,14 @@ namespace scenemodel
     std::unique_ptr<SceneObject> SceneCompiler::createObject(const ObjectModel& model) const
     {
         auto object = std::make_unique<SceneObject>(objectId(model, objects.size()));
-        if (auto form = compileForm(model.form))
+        if (auto form = compileForm(model.form, meshLookup()))
         {
             object->setForm(std::move(form));
         }
         else if (model.form.kind != FormKind::Mesh)
         {
-            // a CSG form or layer whose operands don't fit, not the mesh it keeps the name of
+            // a CSG form or layer whose operands don't fit (a mesh that isn't closed), not the mesh it keeps the name
+            // of
             Log.error([name = model.name] { return "Object '" + name + "': its CSG form doesn't compile"; });
             return nullptr;
         }
@@ -646,21 +647,36 @@ namespace scenemodel
         return object;
     }
 
-    void SceneCompiler::setMaterial(const ASizeT index, const MaterialModel& material)
+    void SceneCompiler::setMaterial(const ASizeT index, const ObjectModel& object)
     {
-        auto& object = *objects[index];
+        auto& target = *objects[index];
         // the old products go as the new shaders replace them, the inner shaders they sample only after them
         std::vector<std::unique_ptr<const MaterialShader>> inner;
-        object.setDiffusionShader(compileChannel(material.effectiveChannel(MaterialChannel::Diffusion), inner));
-        object.setReflectanceShader(compileChannel(material.effectiveChannel(MaterialChannel::Reflectance), inner));
-        object.setSpecularShader(compileChannel(material.effectiveChannel(MaterialChannel::Specular), inner));
-        object.setRoughnessShader(compileChannel(material.effectiveChannel(MaterialChannel::Roughness), inner));
-        object.setTransmittanceShader(compileChannel(material.effectiveChannel(MaterialChannel::Transmittance), inner));
-        object.setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
-            RefractionIndices::refractionEta(RefractionIndices::Vacuum, material.ior)
-        ));
-        object.setEmittanceShader(compileChannel(material.effectiveChannel(MaterialChannel::Emittance), inner));
+        target.setMaterial(compileMaterial(object.material, inner));
+        std::vector<ObjectShader::Material> operands;
+        for (const auto& material : operandMaterials(object.form))
+        {
+            operands.push_back(compileMaterial(material, inner));
+        }
+        target.setOperandMaterials(std::move(operands));
         objectShaders[index] = std::move(inner);
+    }
+
+    ObjectShader::Material SceneCompiler::compileMaterial(
+        const MaterialModel& material, std::vector<std::unique_ptr<const MaterialShader>>& inner
+    )
+    {
+        ObjectShader::Material compiled;
+        compiled.diffusion = compileChannel(material.effectiveChannel(MaterialChannel::Diffusion), inner);
+        compiled.reflectance = compileChannel(material.effectiveChannel(MaterialChannel::Reflectance), inner);
+        compiled.specular = compileChannel(material.effectiveChannel(MaterialChannel::Specular), inner);
+        compiled.roughness = compileChannel(material.effectiveChannel(MaterialChannel::Roughness), inner);
+        compiled.transmittance = compileChannel(material.effectiveChannel(MaterialChannel::Transmittance), inner);
+        compiled.refractionEta = std::make_unique<Resources::ConstMaterialShader>(
+            RefractionIndices::refractionEta(RefractionIndices::Vacuum, material.ior)
+        );
+        compiled.emittance = compileChannel(material.effectiveChannel(MaterialChannel::Emittance), inner);
+        return compiled;
     }
 
     void SceneCompiler::setTextureTransform(SceneObject& object, const TextureTransformModel& transform) noexcept
@@ -722,7 +738,7 @@ namespace scenemodel
 
     void SceneCompiler::setEmitterMaterial(SceneObject& emitter, const LightModel& light) const
     {
-        const auto radiance = emitterRadiance(light, lightMesh(light));
+        const auto radiance = emitterRadiance(light, lightMesh(light), meshLookup());
         if (light.type == LightType::Box)
         {
             // the box glows from the light's emitting faces only; the others are the housing
@@ -773,7 +789,17 @@ namespace scenemodel
     LightInfo SceneCompiler::compiledLight(const LightModel& light) const
     {
         const auto* const mesh = lightMesh(light);
-        auto info = compileLight(light, mesh);
+        auto info = compileLight(light, mesh, meshLookup());
+        if (light.type == LightType::Form && !info.form
+            && (light.form.kind == FormKind::CSG || light.form.kind == FormKind::CSGLayer))
+        {
+            Log.warn([]
+            {
+                return "Form light: its CSG form can't be a light (it isn't finite, a mesh of it isn't closed, or its "
+                       "surface takes more than "
+                    + std::to_string(FacetEmitter::MaxFacets) + " facets): it emits nothing";
+            });
+        }
         if (light.type == LightType::Form && light.form.kind == FormKind::Mesh)
         {
             if (!mesh)
@@ -815,6 +841,11 @@ namespace scenemodel
             }
         }
         return info;
+    }
+
+    MeshLookup SceneCompiler::meshLookup() const
+    {
+        return [this](const std::string& name) { return resources->getMesh(name); };
     }
 
     const Mesh* SceneCompiler::lightMesh(const LightModel& light) const

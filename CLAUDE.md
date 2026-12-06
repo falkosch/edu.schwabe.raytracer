@@ -117,20 +117,20 @@ lights (an emitter behind a shutter in a black hull, the beam's soft edge from t
 doors, a tilted shutter, a colour gel, a (coloured) gobo, a mirrored hull; their opening glowing by the direction, their
 housing optional), disc and tube lights (by their outlines' exact form factor, soft shadows), form lights (any form but
 the plane glowing: convex ones by their outlines, rings by points of their tubes, flat-sided ones by their facets,
-Goursat's surface by facets that stand for it), photometric lights (a point's intensity by the direction from an IES
-profile of type A, B or C), an environment background as a light (shadow rays to its directions by its brightness,
-weighed against the diffuse and glossy rays by multiple importance sampling), shadows through transmissive objects, one
-bounce of diffuse interreflection (cosine-weighted rays in place of the ambient light, or interpolated from an
-irradiance cache), many-light sampling at the hits of diffuse rays, adaptive sampling of noisy pixels, an edge-avoiding
-a-trous denoiser guided by normals, depths and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX
-(display-encoded, no extra sRGB encoding).
-
+Goursat's surface and lathes by facets that stand for them, CSG forms by their operands' facets cut to their surface),
+photometric lights (a point's intensity by the direction from an IES profile of type A, B or C), an environment
+background as a light (shadow rays to its directions by its brightness, weighed against the diffuse and glossy rays by
+multiple importance sampling), shadows through transmissive objects, one bounce of diffuse interreflection
+(cosine-weighted rays in place of the ambient light, or interpolated from an irradiance cache), many-light sampling at
+the hits of diffuse rays, adaptive sampling of noisy pixels, an edge-avoiding a-trous denoiser guided by normals, depths
+and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB encoding).
 - **Scene**: Scene, SceneObject, Camera, Resources (OFF mesh loading, HDR/PPM textures)
 - **Forms**: Sphere, Box, Plane, Disc, CappedCone (cylinder, cone), RoundCone (capsule), RoundBox, RoundedCylinder,
-  Torus, CappedTorus, Link, TruncatedPyramid, HexagonalPrism, TriangularPrism, Wedge, Octahedron, QuarticSphere,
-  Goursat (quartic surfaces), Mesh (triangle mesh with KD-tree acceleration; a loft between two outlines), CSGNode
-  (union, intersection or difference of two placed solids, by the spans of the ray inside them), CSGLayer (many
-  positive solids minus many cutouts, front to back through a KD-tree over them, up to the first hit)
+  Torus, CappedTorus, Link, TruncatedPyramid, HexagonalPrism, TriangularPrism, Wedge, Octahedron, QuarticSphere, Goursat
+  (quartic surfaces), Lathe (a polyline profile turned around the axis: vases, glasses), Mesh (triangle mesh with
+  KD-tree acceleration; a loft between two outlines), CSGNode (union, intersection or difference of two placed solids,
+  closed meshes among them, by the spans of the ray inside them; an operand may have a material of its own), CSGLayer
+  (many positive solids minus many cutouts, front to back through a KD-tree over them, up to the first hit)
 - **KD-Tree**: Balancers (ObjectSAH, the meshes' default: splits the facets, not space; BruteForceSAH, the scene's;
   FixedIterationsSAH, Median, ArithmeticMean, MaxAxis, RotatingAxis) and traversers (Naive with an explicit stack, Wide
   over the tree's eight-wide view for meshes and the scene, Voxelization debug view) over a flat-array tree
@@ -186,11 +186,11 @@ Plane, and Mesh facet intersections across 4 ray directions, and for the curved 
 bounds in all directions (what the forms' `getIndividualIntersectionCosts()` come from).
 
 Mesh benchmarks (`mesh_benchmarks.cpp`) time KD-tree traversal plus the leaf loop on `meshes/teapot.off` and
-`meshes/dragon2.off` (coherent and incoherent ray sets, nearest and any hit) and log leaf statistics, per-ray counters
-and hit checksums. Options: `--data=<dir>` (working directory for the mesh files),
-`--only=intersections|meshes|scenes|deformations|csg`, `--repetitions=<n>`, `--core=<n>`, `--mesh=<file>` (repeatable).
-Compare variants by the median "best" core cycles/ray over 5 alternating runs each; see
-`.backlog/DONE/mesh-traversal-benchmark.md` for the baseline and its noise.
+`meshes/dragon2.off` (coherent and incoherent ray sets, nearest and any hit, the spans of a closed mesh) and log leaf
+statistics, per-ray counters and hit checksums (and how many rays' first span bound isn't their nearest hit). Options:
+`--data=<dir>` (working directory for the mesh files), `--only=intersections|meshes|scenes|deformations|csg`,
+`--repetitions=<n>`, `--core=<n>`, `--mesh=<file>` (repeatable). Compare variants by the median "best" core cycles/ray
+over 5 alternating runs each; see `.backlog/DONE/mesh-traversal-benchmark.md` for the baseline and its noise.
 
 Scene benchmarks (`scene_benchmarks.cpp`, `--only=scenes`) move 1 object, 1 %, 10 % or all of 8000 objects 100 times and
 compare the scene graph's updates with full builds, and the rays in the updated graph with those in a new one (a

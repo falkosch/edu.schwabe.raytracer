@@ -37,15 +37,16 @@ namespace scenemodel
             );
         }
 
-        // A form light's form: the model's own, or the mesh, which the resources keep
+        // A form light's form: the model's own (a CSG form's operands with the meshes they name), or the mesh, which
+        // the resources keep
         [[nodiscard]] std::shared_ptr<const raytracer::Form>
-        lightForm(const LightModel& light, const raytracer::Mesh* const mesh)
+        lightForm(const LightModel& light, const raytracer::Mesh* const mesh, const MeshLookup& meshes)
         {
             if (light.form.kind == FormKind::Mesh)
             {
                 return {std::shared_ptr<const raytracer::Form>(), mesh};
             }
-            return compileForm(light.form);
+            return compileForm(light.form, meshes);
         }
 
         // A form light's form around its position, scaled and rotated
@@ -91,9 +92,9 @@ namespace scenemodel
         }
 
         [[nodiscard]] std::optional<raytracer::FormLightGeometry>
-        formGeometry(const LightModel& light, const raytracer::Mesh* const mesh)
+        formGeometry(const LightModel& light, const raytracer::Mesh* const mesh, const MeshLookup& meshes)
         {
-            auto form = lightForm(light, mesh);
+            auto form = lightForm(light, mesh, meshes);
             if (!form)
             {
                 return std::nullopt;
@@ -289,7 +290,7 @@ namespace scenemodel
                    : scale;
     }
 
-    Float emittedLuminance(const LightModel& light, const raytracer::Mesh* const mesh)
+    Float emittedLuminance(const LightModel& light, const raytracer::Mesh* const mesh, const MeshLookup& meshes)
     {
         const auto brightness = std::max(light.brightness, Zero<Float>());
         if (light.type == LightType::Box)
@@ -298,7 +299,7 @@ namespace scenemodel
         }
         if (light.type == LightType::Form)
         {
-            return formLuminance(light, formGeometry(light, mesh), mesh);
+            return formLuminance(light, formGeometry(light, mesh, meshes), mesh);
         }
         if (light.type == LightType::Spot)
         {
@@ -477,11 +478,12 @@ namespace scenemodel
         return brightness(multiplyAdd(transmission, Float4(patch.projectedSolidAngle), fromOpening)) / emitterArea;
     }
 
-    raytracer::LightInfo compileLight(const LightModel& light, const raytracer::Mesh* const mesh)
+    raytracer::LightInfo
+    compileLight(const LightModel& light, const raytracer::Mesh* const mesh, const MeshLookup& meshes)
     {
         raytracer::LightInfo info;
-        auto geometry =
-            light.type == LightType::Form ? formGeometry(light, mesh) : std::optional<raytracer::FormLightGeometry>();
+        auto geometry = light.type == LightType::Form ? formGeometry(light, mesh, meshes)
+                                                      : std::optional<raytracer::FormLightGeometry>();
         if (light.type == LightType::Form && !geometry)
         {
             info.position = position(light.position);
@@ -563,7 +565,7 @@ namespace scenemodel
         return info;
     }
 
-    Float4 emitterRadiance(const LightModel& light, const raytracer::Mesh* const mesh)
+    Float4 emitterRadiance(const LightModel& light, const raytracer::Mesh* const mesh, const MeshLookup& meshes)
     {
         const auto color = convert<Float4>(unitLuminanceColor(light.color));
         switch (light.type)
@@ -578,7 +580,7 @@ namespace scenemodel
         case LightType::Box:
         case LightType::Disc:
         case LightType::Tube:
-        case LightType::Form: return color * Float4(emittedLuminance(light, mesh));
+        case LightType::Form: return color * Float4(emittedLuminance(light, mesh, meshes));
         case LightType::Spot:
             {
                 // the opening shows the gel's colour

@@ -268,16 +268,24 @@ namespace raytracerui::test
                      FormKind::Cone, FormKind::Capsule, FormKind::RoundCone, FormKind::RoundBox,
                      FormKind::RoundedCylinder, FormKind::Torus, FormKind::CappedTorus, FormKind::Link,
                      FormKind::Pyramid, FormKind::Wedge, FormKind::TriangularPrism, FormKind::HexagonalPrism,
-                     FormKind::Octahedron, FormKind::QuarticSphere, FormKind::Goursat, FormKind::Mesh, FormKind::CSG,
-                     FormKind::CSGLayer
+                     FormKind::Octahedron, FormKind::QuarticSphere, FormKind::Goursat, FormKind::Lathe, FormKind::Mesh,
+                     FormKind::CSG, FormKind::CSGLayer
                  })
             {
-                if (kind != FormKind::Plane && kind != FormKind::CSG && kind != FormKind::CSGLayer)
+                if (kind != FormKind::Plane)
                 {
                     LightModel light;
                     light.type = LightType::Form;
                     light.form = FormModel::of(kind);
                     light.form.mesh = kind == FormKind::Mesh ? "box_frame" : "";
+                    if (kind == FormKind::CSGLayer)
+                    {
+                        // few holes: up to 576 facets stand for a light's surface
+                        auto& holes = light.form.cutouts.front();
+                        holes.count = {2, 1, 2};
+                        holes.spacing = Float3(One<Float>(), Zero<Float>(), One<Float>());
+                        holes.placement.scale = Float3(static_cast<Float>(0.3));
+                    }
                     session.addLight(light);
                     frames.draw(explorer, session);
                     Assert::IsTrue(
@@ -574,6 +582,29 @@ namespace raytracerui::test
                 IM_CHECK(object().form.kind == FormKind::Goursat);
                 IM_CHECK(object().form.hollowness == raytracer::Goursat::MaxHollowness);
 
+                // a lathe: its profile's points typed, added and removed (radii at least 0), its smoothing
+                ctx->ItemClick(ctx->GetID("Form/Kind/##value", node));
+                ctx->ItemClick("//$FOCUSED/Lathe");
+                IM_CHECK(object().form.kind == FormKind::Lathe);
+                IM_CHECK(sameProfile(object().form.profile, FormModel::of(FormKind::Lathe).profile));
+                const auto profile = [&](const std::string& path)
+                {
+                    return ctx->GetID(("Form/Profile/###list/" + path).c_str(), node);
+                };
+                ctx->ItemInputValue(profile("Point 2/##value/$$0"), -1.f);
+                IM_CHECK(x(object().form.profile[1]) == Zero<Float>());
+                ctx->ItemInputValue(profile("Point 2/##value/$$1"), -0.5f);
+                IM_CHECK(y(object().form.profile[1]) == static_cast<Float>(-0.5f));
+                const auto points = object().form.profile.size();
+                ctx->ItemClick(profile("Add point"));
+                IM_CHECK(object().form.profile.size() == points + 1);
+                ctx->ItemClick(profile("Point 1/Remove"));
+                IM_CHECK(object().form.profile.size() == points);
+                IM_CHECK(x(object().form.profile[0]) == Zero<Float>());
+                ctx->ItemInputValue(ctx->GetID("Form/Smoothing (deg)/##value", node), 200.f);
+                IM_CHECK(object().form.smoothing == static_cast<Float>(180));
+                IM_CHECK(session.objectInfo(index).compiled);
+
                 // a CSG form: its operation, its operands' forms and placements
                 ctx->ItemClick(ctx->GetID("Form/Kind/##value", node));
                 ctx->ItemClick("//$FOCUSED/CSG");
@@ -591,12 +622,29 @@ namespace raytracerui::test
                 ctx->ItemClick("//$FOCUSED/Its bottom");
                 IM_CHECK(object().form.operands[1].placement.anchor == Anchor::Bottom);
                 IM_CHECK(session.objectInfo(index).compiled);
-                // a disc isn't a solid, a mesh not yet an operand
+                // a disc isn't a solid; a mesh is one where it is closed, the bunny to start with, 2 across
                 ctx->ItemClick(ctx->GetID("Form/First operand/Kind/##value", node));
                 IM_CHECK(ctx->ItemInfo("//$FOCUSED/Disc", ImGuiTestOpFlags_NoError).ID == 0);
-                IM_CHECK(ctx->ItemInfo("//$FOCUSED/Mesh", ImGuiTestOpFlags_NoError).ID == 0);
+                ctx->ItemClick("//$FOCUSED/Mesh");
+                IM_CHECK(object().form.operands[0].form.kind == FormKind::Mesh);
+                IM_CHECK(object().form.operands[0].form.mesh == "bunny_low");
+                IM_CHECK(object().form.operands[0].form.fit == Two<Float>());
+                IM_CHECK(session.objectInfo(index).compiled);
+                ctx->ItemDragWithDelta(ctx->GetID("Form/First operand/Fitted to/##value", node), ImVec2(40.f, 0.f));
+                IM_CHECK(object().form.operands[0].form.fit > Two<Float>());
+                ctx->ItemClick(ctx->GetID("Form/First operand/Kind/##value", node));
                 ctx->ItemClick("//$FOCUSED/Box");
                 IM_CHECK(object().form.operands[0].form.kind == FormKind::Box);
+                // an operand's own material starts from the object's
+                ctx->ItemClick(ctx->GetID("Form/Second operand/Own material/##value", node));
+                IM_CHECK(object().form.operands[1].material == object().material);
+                ctx->ItemClick(ctx->GetID("Form/Second operand/Material/Type/##value", node));
+                ctx->ItemClick("//$FOCUSED/Plastic");
+                IM_CHECK(object().form.operands[1].material->type == MaterialType::Plastic);
+                IM_CHECK(object().material.type == MaterialType::Metal);
+                IM_CHECK(session.objectInfo(index).compiled);
+                ctx->ItemClick(ctx->GetID("Form/Second operand/Own material/##value", node));
+                IM_CHECK(!object().form.operands[1].material);
 
                 // a CSG layer: its positives and cutouts, each on its grid, added and removed
                 ctx->ItemClick(ctx->GetID("Form/Kind/##value", node));
@@ -615,11 +663,14 @@ namespace raytracerui::test
                 IM_CHECK(object().form.cutouts[0].count[0] == 1);
                 ctx->ItemInputValue(cutout("Spacing/##value/$$1"), 0.25f);
                 IM_CHECK(object().form.cutouts[0].spacing[1] == static_cast<Float>(0.25f));
-                // finite solids: not a plane, a disc or a mesh
+                // finite solids: not a plane or a disc; a closed mesh
                 ctx->ItemClick(cutout("Kind/##value"));
                 IM_CHECK(ctx->ItemInfo("//$FOCUSED/Plane", ImGuiTestOpFlags_NoError).ID == 0);
                 IM_CHECK(ctx->ItemInfo("//$FOCUSED/Disc", ImGuiTestOpFlags_NoError).ID == 0);
-                IM_CHECK(ctx->ItemInfo("//$FOCUSED/Mesh", ImGuiTestOpFlags_NoError).ID == 0);
+                ctx->ItemClick("//$FOCUSED/Mesh");
+                IM_CHECK(object().form.cutouts[0].form.mesh == "bunny_low");
+                IM_CHECK(session.objectInfo(index).compiled);
+                ctx->ItemClick(cutout("Kind/##value"));
                 ctx->ItemClick("//$FOCUSED/Sphere");
                 IM_CHECK(object().form.cutouts[0].form.kind == FormKind::Sphere);
                 ctx->ItemClick(ctx->GetID("Form/Cutouts/###list/Add cutout", node));

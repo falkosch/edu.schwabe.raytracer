@@ -12,6 +12,28 @@ namespace raytracer
         // How often a CSG node looks on beyond the spans its lists could hold, before it gives up
         constexpr ASizeT MaxLooks = 64;
 
+        // The share of the node's rays that reach the operand's bounds (the node skips the operand for the others), by
+        // their surface areas as a tree's SAH takes them: of the operand's bounds the part within the node's, all where
+        // either is infinite
+        [[nodiscard]] Float reachedShare(
+            const CSGOperand& operand, const AxisAlignedBoundingBox& bounding, const bool infinite
+        ) noexcept
+        {
+            const auto area = surfaceArea(bounding);
+            if (infinite || operand.getForm().isInfinite() || !(area > Zero<Float>()))
+            {
+                return One<Float>();
+            }
+            const auto& bounds = operand.getBounding();
+            const auto low = max(bounds.minimum, bounding.minimum);
+            const auto high = min(bounds.maximum, bounding.maximum);
+            if (anyTrue(high < low))
+            {
+                return Zero<Float>();
+            }
+            return min(surfaceArea(AxisAlignedBoundingBox(low, high)) / area, One<Float>());
+        }
+
         [[nodiscard]] ASizeT depthOf(const CSGOperand& operand) noexcept
         {
             const auto* node = dynamic_cast<const CSGNode*>(&operand.getForm());
@@ -19,10 +41,11 @@ namespace raytracer
         }
 
         // The operand's spans, its bounds marked with the operand (the bit of this node) and turned where it is
-        // subtracted
+        // subtracted. A ray that starts on the node (on an operand that borrows its form) starts on that operand's form
+        // as far as it can tell.
         void operandSpans(
             const CSGOperand& operand, const UInt_32 bit, const bool subtracted, const RayCast& rayCast,
-            SpanList& spansOut
+            const bool startsOnNode, SpanList& spansOut
         ) noexcept
         {
             const auto& form = operand.getForm();
@@ -30,7 +53,12 @@ namespace raytracer
             {
                 return;
             }
-            form.findSpans(operand.toFormSpace(rayCast), spansOut);
+            auto cast = operand.toFormSpace(rayCast);
+            if (startsOnNode && operand.isBorrowed())
+            {
+                cast.originIds = Size2(x(cast.originIds), reinterpret_cast<ASizeT>(&form));
+            }
+            form.findSpans(cast, spansOut);
             for (auto& span : spansOut)
             {
                 for (auto* bound : {&span.entry, &span.exit})
@@ -120,14 +148,17 @@ namespace raytracer
 
     void CSGNode::findSpans(const RayCast& rayCast, SpanList& spansOut) const noexcept
     {
+        const auto startsOnNode = y(rayCast.originIds) == reinterpret_cast<ASizeT>(this);
         SpanList firstSpans;
-        operandSpans(first, Zero<UInt_32>(), false, rayCast, firstSpans);
+        operandSpans(first, Zero<UInt_32>(), false, rayCast, startsOnNode, firstSpans);
         if (firstSpans.empty() && operation != CSGOperation::Union)
         {
             return;
         }
         SpanList secondSpans;
-        operandSpans(second, One<UInt_32>(), operation == CSGOperation::Difference, rayCast, secondSpans);
+        operandSpans(
+            second, One<UInt_32>(), operation == CSGOperation::Difference, rayCast, startsOnNode, secondSpans
+        );
         mergeSpans(operation, firstSpans, secondSpans, spansOut);
     }
 
@@ -138,7 +169,13 @@ namespace raytracer
         const auto& operand = (bound.operands & One<UInt_32>()) != 0 ? second : first;
         auto inner = bound;
         inner.operands >>= 1;
+        intersectionOut.material = Zero<UInt_32>();
         operand.getForm().spanIntersection(operand.toFormSpace(rayCast), inner, intersectionOut);
+        // the innermost operand that names a material gives it
+        if (intersectionOut.material == 0)
+        {
+            intersectionOut.material = operand.getMaterial();
+        }
         if (operand.isPlaced())
         {
             intersectionOut.msVertex = point(rayCast.ray, bound.distance);
@@ -146,6 +183,12 @@ namespace raytracer
             intersectionOut.msSurfaceNormal = operand.toNodeSpace(intersectionOut.msSurfaceNormal);
             intersectionOut.surfaceNormal = intersectionOut.msSurfaceNormal;
             intersectionOut.smoothedNormal = operand.toNodeSpace(intersectionOut.smoothedNormal);
+        }
+        // a borrowed form's surface may be the other operand's too: the hit is on the node, which a ray from there
+        // tells its borrowed operands
+        if (operand.isBorrowed())
+        {
+            intersectionOut.node = this;
         }
     }
 
@@ -228,7 +271,7 @@ namespace raytracer
 
     Float CSGNode::getIndividualIntersectionCosts() const noexcept
     {
-        return first.getForm().getIndividualIntersectionCosts() + second.getForm().getIndividualIntersectionCosts()
-            + MergeCosts;
+        return reachedShare(first, bounding, infinite) * first.getForm().getIndividualIntersectionCosts()
+            + reachedShare(second, bounding, infinite) * second.getForm().getIndividualIntersectionCosts() + MergeCosts;
     }
 }

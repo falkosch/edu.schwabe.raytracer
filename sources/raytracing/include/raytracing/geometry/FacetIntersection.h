@@ -31,6 +31,11 @@ namespace raytracer {
     // node of the facet
     const Intersectable<RayCast, FacetIntersection> *node;
 
+    // The material of the hit among its object's: 0 its own, i > 0 the i-th of its operand materials
+    // (ObjectShader::setOperandMaterials), as the CSG operand the hit lies on names it (the innermost one that names
+    // one); SceneObject sets 0 before its form looks
+    UInt_32 material;
+
     FacetIntersection() noexcept;
   };
 }

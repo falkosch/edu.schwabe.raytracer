@@ -268,6 +268,12 @@ namespace scenemodel::test
                         "objects[0].form.size: expected sides above 0");
             assertError(R"({"objects": [{"form": {"type": "goursat", "hollowness": 1}}]})",
                         "objects[0].form.hollowness: expected a number from -1 to 0.9");
+            assertError(R"({"objects": [{"form": {"type": "lathe", "profile": [[0, 1]]}}]})",
+                        "objects[0].form.profile: expected from 2 to 64 points (radius, height)");
+            assertError(R"({"objects": [{"form": {"type": "lathe", "profile": [[0, 1], [-1, 0]]}}]})",
+                        "objects[0].form.profile[1]: expected a radius of at least 0");
+            assertError(R"({"objects": [{"form": {"type": "lathe", "smoothing": 181}}]})",
+                        "objects[0].form.smoothing: expected a number from 0 to 180");
             assertError(R"({"objects": [{"form": "box", "placement": {"scale": [1, 0, 1]}}]})",
                         "objects[0].placement.scale: expected a scale other than 0");
             assertError(R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"noise": "perlin", "octaves": 9}}}}]})",
@@ -275,9 +281,6 @@ namespace scenemodel::test
             assertError(R"({"camera": {"fieldOfView": 180}})",
                         "camera.fieldOfView: expected an angle above 0 and below 180");
             assertError(R"({"camera": {"target": [0, 0, 0]}})", "camera: unknown key 'target'");
-            assertError(
-                R"({"lights": [{"type": "form", "form": "csg"}]})", "lights[0].form: a CSG form can't be a light"
-            );
             assertError(R"({"objects": [{"form": {"type": "csg", "operation": "xor"}}]})",
                         "objects[0].form.operation: unknown value 'xor'");
             assertError(R"({"objects": [{"form": {"type": "csg", "operands": [{"form": "sphere"}]}}]})",
@@ -292,6 +295,11 @@ namespace scenemodel::test
             );
             assertError(R"({"objects": [{"form": {"type": "csg", "operands": ["sphere", "box"]}}]})",
                         "objects[0].form.operands[0]: expected an object");
+            assertError(
+                R"({"objects": [{"form": {"type": "csg", "operands": [{"form": "sphere"}, {"form": "box", )"
+                R"("material": {"type": "wood"}}]}}]})",
+                "objects[0].form.operands[1].material.type: unknown value 'wood'"
+            );
         }
 
         TEST_METHOD(csgFormsNestAtMostAsDeepAsTheRaytracerTakesThem)
@@ -332,8 +340,6 @@ namespace scenemodel::test
                 R"(2]}]}}]})",
                 "objects[0].form: a CSG layer has at most 1048576 solids, its grids' copies counted"
             );
-            assertError(R"({"lights": [{"type": "form", "form": "csg-layer"}]})",
-                        "lights[0].form: a CSG form can't be a light");
             assertError(
                 R"({"objects": [{"form": {"type": "csg", "operands": [{"form": "sphere"}, {"form": "box", )"
                 R"("count": [2, 1, 1]}]}}]})",
@@ -413,6 +419,15 @@ namespace scenemodel::test
             Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
             Assert::IsTrue(text.find(R"("form": "torus")") != std::string::npos, L"its name alone", LINE_INFO());
             Assert::IsTrue(text.find(R"("scale": 0.5)") != std::string::npos, L"its scale alone", LINE_INFO());
+
+            // CSG forms too, with their operands
+            const auto combined = readOk(R"({"lights": [
+                {"type": "form", "form": "csg"},
+                {"type": "form", "form": {"type": "csg-layer",
+                                          "cutouts": [{"form": "sphere", "placement": {"scale": 0.5}}]}}]})");
+            Assert::IsTrue(combined.lights[0].form == FormModel::of(FormKind::CSG), L"a CSG form", LINE_INFO());
+            Assert::IsTrue(combined.lights[1].form.kind == FormKind::CSGLayer, L"a CSG layer", LINE_INFO());
+            Assert::IsTrue(readOk(writeSceneJson(combined)) == combined, L"and back", LINE_INFO());
         }
 
         TEST_METHOD(writesShortValuesOnOneLine)

@@ -8,6 +8,9 @@
 #include <raytracing/geometry/forms/Torus.h>
 #include <raytracing/geometry/forms/csg/CSGLayer.h>
 #include <raytracing/geometry/forms/csg/CSGNode.h>
+#include <raytracing/geometry/forms/meshes/Mesh.h>
+#include <raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h>
+#include <raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h>
 
 #include <algorithm>
 #include <cmath>
@@ -314,6 +317,32 @@ namespace raytracer::test
             });
         }
 
+        TEST_METHOD(borrowsAMeshForItsOperands)
+        {
+            // cubes cut out of a plate, all of them one cube mesh (of half size 0.5), as boxes are; one turned
+            const auto cube = Mesh::buildCubeMesh(
+                std::make_unique<WideKDTreeTraverser<FacetIntersection>>(), std::make_unique<ObjectSAHKDTreeBalancer>()
+            );
+            std::vector<CSGLayerOperand> meshes, boxes;
+            for (auto* operands : {&meshes, &boxes})
+            {
+                operands->emplace_back(std::make_unique<Box>(point4(-2, -0.5, -2), point4(2, 0.5, 2)), TransformInfo(),
+                                       false);
+            }
+            for (auto i = 0; i < 3; ++i)
+            {
+                for (auto k = 0; k < 3; ++k)
+                {
+                    const auto turn = i == 1 && k == 1 ? at(0, 30, 0) : Zero<Float3>();
+                    const auto position = at(-1.2 + 1.2 * i, 0.5, -1.2 + 1.2 * k);
+                    meshes.emplace_back(cube.get(), placement(position, Float3(static_cast<Float>(0.6)), turn), true);
+                    boxes.emplace_back(std::make_unique<Box>(),
+                                       placement(position, Float3(static_cast<Float>(0.3)), turn), true);
+                }
+            }
+            assertSameForms(CSGLayer(std::move(meshes)), CSGLayer(std::move(boxes)));
+        }
+
         TEST_METHOD(placesItsOperandsEachWay)
         {
             // as it is, moved and scaled alike, turned (a torus on its side), stretched and mirrored (scaled alike by a
@@ -490,6 +519,25 @@ namespace raytracer::test
             const auto none = layerOf({});
             Assert::AreEqual(static_cast<Float>(100), nearestDistance(*none, rayCast(point4(-3, 0, 0), OneX<Float4>())),
                              L"no operands", LINE_INFO());
+        }
+
+        TEST_METHOD(namesTheMaterialOfTheOperandItsHitLiesOn)
+        {
+            // the plate with holes, its first hole's sphere in material 2
+            std::vector<CSGLayerOperand> operands;
+            for (const auto& recipe : spheresOnTop(true))
+            {
+                operands.emplace_back(recipe.form(), recipe.transform, recipe.cutout);
+            }
+            operands[1].setMaterial(Two<UInt_32>());
+            const CSGLayer layer(std::move(operands));
+            const auto materialAt = [&](const double x, const double z)
+            {
+                return nearestHit(layer, rayCast(point4(x, 3, z), -OneY<Float4>())).material;
+            };
+            Assert::AreEqual(Two<UInt_32>(), materialAt(-1.5, -1.5), L"the first hole's", LINE_INFO());
+            Assert::AreEqual(Zero<UInt_32>(), materialAt(-1.5, -0.5), L"the second hole's: none", LINE_INFO());
+            Assert::AreEqual(Zero<UInt_32>(), materialAt(-1, -1), L"the plate's: none", LINE_INFO());
         }
 
         TEST_METHOD(itsHitsAreTheOperandsForms)

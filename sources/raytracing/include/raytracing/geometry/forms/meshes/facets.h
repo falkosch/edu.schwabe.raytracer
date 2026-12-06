@@ -15,6 +15,13 @@ namespace raytracer {
       const std::vector<vectorization::Float4> &vertices, std::vector<vectorization::UInt3> &facetIndices
   ) noexcept;
 
+  // Whether the facets close up into a solid's surface: each edge between two vertex positions run along by as many
+  // facets one way as the other (vertices at the same position count as one, so that facets with points of their own
+  // join too)
+  [[nodiscard]] bool isClosedSurface(
+      const std::vector<vectorization::Float4> &vertices, const std::vector<vectorization::UInt3> &facetIndices
+  );
+
   void computeFacets(
       const std::vector<vectorization::Float4> &vertices, const std::vector<vectorization::UInt3> &facetIndices,
       std::vector<primitives::Facet> &facets
@@ -33,6 +40,14 @@ namespace raytracer {
 
   // A geometry node per facet, owned by the caller
   void computeNodes(const std::vector<primitives::Facet> &facets, PGeometryNodeList &nodes) noexcept;
+
+  // The intersection on a facet at { u, v, distance, distance } along the ray, wherever that is
+  void facetIntersectionAt(
+      vectorization::ASizeT intersected, const vectorization::Float4 &uvAndDistance,
+      const primitives::RayCast &rayCast, const std::vector<primitives::FacetTexCoords4> &texCoords,
+      const std::vector<vectorization::Float4> &flatNormals, const std::vector<primitives::FacetNormals> &smoothNormals,
+      const PGeometryNodeList &nodes, FacetIntersection &intersectionOut
+  ) noexcept;
 
   [[nodiscard]] vectorization::Float computeFacetIntersection(
       vectorization::ASizeT intersected, const vectorization::Float4 &uvAndDistance,

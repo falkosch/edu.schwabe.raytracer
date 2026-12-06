@@ -2,6 +2,7 @@
 
 #include "AmbientLightModel.h"
 #include "LightModel.h"
+#include "form_compilation.h"
 
 #include <raytracing/geometry/forms/meshes/Mesh.h>
 #include <raytracing/shading/LightInfo.h>
@@ -25,8 +26,11 @@ namespace scenemodel
     // their area: the light of a point light spread over them), the irradiance of a directional light (pi times the
     // brightness), the radiance of a spot light's emitter (pi times the brightness over its area: its intensity along
     // the axis that of a point light) or a point emitter's intensity along the axis (pi times the brightness). The mesh
-    // is that of a form light's form, which the resources hold (also below).
-    [[nodiscard]] Float emittedLuminance(const LightModel& light, const raytracer::Mesh* mesh = nullptr);
+    // is that of a form light's form, which the resources hold, the meshes those its CSG form's operands name (also
+    // below).
+    [[nodiscard]] Float emittedLuminance(
+        const LightModel& light, const raytracer::Mesh* mesh = nullptr, const MeshLookup& meshes = nullptr
+    );
 
     // The scale of a form light's glowing object: at least some along every axis, a mesh fitted to its size
     Float3 formScale(const LightModel& light, const raytracer::Form& form) noexcept;
@@ -55,13 +59,17 @@ namespace scenemodel
     );
 
     // The raytracer's light: placement and emittance; spectral colours keep their spectrum (EmitterKind), the others
-    // emit linear sRGB. A form light whose form can't be a light's (a mesh of too many faces, a plane, none) emits
-    // nothing.
-    [[nodiscard]] raytracer::LightInfo compileLight(const LightModel& light, const raytracer::Mesh* mesh = nullptr);
+    // emit linear sRGB. A form light whose form can't be a light's (a mesh of too many faces, a plane, a CSG form
+    // that isn't finite or whose surface takes too many facets, none) emits nothing.
+    [[nodiscard]] raytracer::LightInfo compileLight(
+        const LightModel& light, const raytracer::Mesh* mesh = nullptr, const MeshLookup& meshes = nullptr
+    );
 
     // The radiance (linear sRGB, w 0) the glowing object of a light shows (a spot's opening: its emitter's, seen
     // through it by the direction; none for a point emitter); zero for lights without one
-    Float4 emitterRadiance(const LightModel& light, const raytracer::Mesh* mesh = nullptr);
+    Float4 emitterRadiance(
+        const LightModel& light, const raytracer::Mesh* mesh = nullptr, const MeshLookup& meshes = nullptr
+    );
 
     // The radiance (linear sRGB, w 0) of the ambient light
     Float4 ambientRadiance(const AmbientLightModel& ambient) noexcept;

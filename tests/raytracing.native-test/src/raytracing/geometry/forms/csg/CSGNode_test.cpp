@@ -8,6 +8,10 @@
 #include <raytracing/geometry/forms/Sphere.h>
 #include <raytracing/geometry/forms/Torus.h>
 #include <raytracing/geometry/forms/csg/CSGNode.h>
+#include <raytracing/geometry/forms/meshes/Mesh.h>
+#include <raytracing/geometry/forms/meshes/MeshGeometryNode.h>
+#include <raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h>
+#include <raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h>
 
 #include <algorithm>
 #include <cmath>
@@ -211,6 +215,52 @@ namespace raytracer::test
             );
         }
 
+        TEST_METHOD(aBoxWithoutACubeMesh)
+        {
+            // a closed mesh as an operand: the cube of half size 0.5 scaled to 0.6, cut out of a corner
+            const auto form = node(
+                CSGOperation::Difference, operand(std::make_unique<Box>()),
+                operand(
+                    Mesh::buildCubeMesh(
+                        std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
+                        std::make_unique<BruteForceSAHKDTreeBalancer>()
+                    ),
+                    placement(at(0.6, 0.6, 0), Float3(static_cast<Float>(1.2)))
+                )
+            );
+            assertMatchesSignedDistance(*form, [](const double x, const double y, const double z)
+            {
+                return std::max(box(x, y, z, 1.0, 1.0, 1.0), -box(x - 0.6, y - 0.6, z, 0.6, 0.6, 0.6));
+            });
+            // its hits name the mesh's facets
+            const auto hit = nearestHit(*form, rayCast(point4(0.6, 3, 0), -OneY<Float4>()));
+            Assert::AreEqual(Zero<Float>(), y(hit.msVertex), static_cast<Float>(1e-5), L"the cut's floor",
+                             LINE_INFO());
+            Assert::IsTrue(y(hit.msSurfaceNormal) > static_cast<Float>(0.99), L"facing up", LINE_INFO());
+            Assert::IsNotNull(dynamic_cast<const MeshGeometryNode*>(hit.node), L"a facet of the cube", LINE_INFO());
+
+            // a mesh the resources hold, borrowed by both operands: the hits are on the node, which a ray from there
+            // tells them
+            const auto cube = Mesh::buildCubeMesh(
+                std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
+                std::make_unique<BruteForceSAHKDTreeBalancer>()
+            );
+            const auto twice = node(
+                CSGOperation::Union, CSGOperand(cube.get(), placement(at(-1, 0, 0))),
+                CSGOperand(cube.get(), placement(at(1, 0, 0)))
+            );
+            const auto first = nearestHit(*twice, rayCast(point4(-3, 0.1, 0.05), OneX<Float4>()));
+            Assert::IsTrue(first.node == twice.get(), L"on the node", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(-1.5), x(first.msVertex), static_cast<Float>(1e-5), L"the first cube",
+                             LINE_INFO());
+            // on through the first cube (culling its front faces, as inside glass) to its far side
+            Assert::AreEqual(One<Float>(), nearestDistance(*twice, rayCastFromHit(first, OneX<Float4>(), 1)),
+                             static_cast<Float>(1e-5), L"its far side", LINE_INFO());
+            // culling its back faces: on to the second cube's near side, the facet the ray starts on in the first
+            Assert::AreEqual(Two<Float>(), nearestDistance(*twice, rayCastFromHit(first, OneX<Float4>(), -1)),
+                             static_cast<Float>(1e-5), L"the second cube's near side", LINE_INFO());
+        }
+
         TEST_METHOD(aSphereCutByAPlane)
         {
             // the half-space below z = 0.3, turned by 90 degrees about x: below y = 0.3
@@ -237,6 +287,35 @@ namespace raytracer::test
             {
                 return std::max(box(x, y, z, 0.9, 0.15, 0.9), -torus(x, y, z, 0.75, 0.25));
             });
+        }
+
+        TEST_METHOD(namesTheMaterialOfTheOperandItsHitLiesOn)
+        {
+            // a unit sphere without one of radius 0.5 around (0, 0, 1), its crater in material 2, in a union with a
+            // sphere at x = 3: the difference in material 1, where its crater's doesn't count
+            auto crater = operand(std::make_unique<Sphere>(point4(0, 0, 1), Half<Float>()));
+            crater.setMaterial(Two<UInt_32>());
+            auto difference =
+                operand(node(CSGOperation::Difference, operand(std::make_unique<Sphere>()), std::move(crater)));
+            difference.setMaterial(One<UInt_32>());
+            const auto form = node(
+                CSGOperation::Union, std::move(difference), operand(std::make_unique<Sphere>(), placement(at(3, 0, 0)))
+            );
+            const auto materialAt = [&](const Float4& origin, const Float4& direction)
+            {
+                // a record that held another hit's material
+                auto hit = FacetIntersection();
+                hit.material = static_cast<UInt_32>(7);
+                const auto distance = form->findNearestIntersection(rayCast(origin, direction), nullptr, hit);
+                Assert::IsTrue(distance < static_cast<Float>(100), L"a hit", LINE_INFO());
+                return hit.material;
+            };
+            Assert::AreEqual(Two<UInt_32>(), materialAt(point4(0, 0, 3), -OneZ<Float4>()), L"the crater's",
+                             LINE_INFO());
+            Assert::AreEqual(One<UInt_32>(), materialAt(point4(0, 0, -3), OneZ<Float4>()), L"the difference's",
+                             LINE_INFO());
+            Assert::AreEqual(Zero<UInt_32>(), materialAt(point4(3, 0, 3), -OneZ<Float4>()), L"none: the object's",
+                             LINE_INFO());
         }
 
         TEST_METHOD(nestedNodes)
@@ -353,6 +432,36 @@ namespace raytracer::test
                     > CappedCone().getIndividualIntersectionCosts() + Sphere().getIndividualIntersectionCosts(),
                 L"costs", LINE_INFO()
             );
+        }
+
+        TEST_METHOD(weighsItsOperandsCostsByTheRaysThatReachThem)
+        {
+            // two unit spheres 20 apart: the rays through the union's box (22 x 2 x 2, area 184) reach either sphere's
+            // box (area 24) in 24 of 184
+            TransformInfo left, right;
+            left.translation = Float3(static_cast<Float>(-10), Zero<Float>(), Zero<Float>());
+            right.translation = Float3(static_cast<Float>(10), Zero<Float>(), Zero<Float>());
+            const auto apart = node(CSGOperation::Union, CSGOperand(std::make_unique<Sphere>(), left),
+                                    CSGOperand(std::make_unique<Sphere>(), right));
+            const auto sphere = Sphere().getIndividualIntersectionCosts();
+            Assert::AreEqual(CSGNode::MergeCosts + Two<Float>() * static_cast<Float>(24.0 / 184.0) * sphere,
+                             apart->getIndividualIntersectionCosts(), static_cast<Float>(1e-3), L"apart", LINE_INFO());
+
+            // a sphere cut by a half-space: all rays reach both (the plane has no bounds)
+            const auto cut = node(CSGOperation::Intersection, operand(std::make_unique<Sphere>()),
+                                  operand(std::make_unique<Plane>()));
+            Assert::AreEqual(CSGNode::MergeCosts + sphere + Plane().getIndividualIntersectionCosts(),
+                             cut->getIndividualIntersectionCosts(), static_cast<Float>(1e-3), L"cut", LINE_INFO());
+
+            // a difference's bounds are the first operand's: of a subtracted sphere beyond them, the part within
+            TransformInfo beyond;
+            beyond.translation = Float3(static_cast<Float>(1.5), Zero<Float>(), Zero<Float>());
+            const auto bitten = node(CSGOperation::Difference, operand(std::make_unique<Sphere>()),
+                                     CSGOperand(std::make_unique<Sphere>(), beyond));
+            // the overlap 0.5 x 2 x 2 (area 12) of the box 2 x 2 x 2 (area 24)
+            Assert::AreEqual(CSGNode::MergeCosts + sphere + Half<Float>() * sphere,
+                             bitten->getIndividualIntersectionCosts(), static_cast<Float>(1e-3), L"bitten",
+                             LINE_INFO());
         }
 
         TEST_METHOD(looksOnBeyondTheSpansItsListsHold)

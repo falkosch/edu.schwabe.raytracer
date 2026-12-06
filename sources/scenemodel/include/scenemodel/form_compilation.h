@@ -3,16 +3,43 @@
 #include "FormModel.h"
 
 #include <raytracing/geometry/forms/Form.h>
+#include <raytracing/geometry/forms/meshes/Mesh.h>
 
+#include <functional>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace scenemodel
 {
+    // The meshes of data/meshes by their names (FormModel::mesh), as the resources hold them: null where one doesn't
+    // load
+    using MeshLookup = std::function<const raytracer::Mesh*(const std::string& name)>;
+
     // The raytracer's form, its parameters brought into the range it takes; none for a mesh, which the resources hold,
-    // for a CSG form whose operands aren't two solids (a disc, a mesh) or that nests too deep (csgDepth), and for a CSG
-    // layer without positives or whose operands aren't finite solids (a plane too) or are too many (layerOperandCount,
-    // operandBits). A CSG layer's operands each get a form of their own, as many as the copies on their grids.
-    [[nodiscard]] std::unique_ptr<raytracer::Form> compileForm(const FormModel& model);
+    // for a CSG form whose operands aren't two solids (a disc, a mesh that isn't closed) or that nests too deep
+    // (csgDepth), and for a CSG layer without positives or whose operands aren't finite solids (a plane too) or are too
+    // many (layerOperandCount, operandBits). A CSG layer's operands each get a form of their own, as many as the copies
+    // on their grids, but meshes: CSG forms borrow those from meshes (closed ones, raytracer::Mesh::isClosed), fitted
+    // to their size as objects are; without meshes, an operand that is a mesh doesn't compile. The operands with a
+    // material of their own name it by its place in operandMaterials (from 1, raytracer::FacetIntersection::material),
+    // a layer's copies all the same.
+    [[nodiscard]] std::unique_ptr<raytracer::Form>
+    compileForm(const FormModel& model, const MeshLookup& meshes = nullptr);
+
+    // compileForm, its first operand with a material of its own (or its form's first) naming nextMaterial, which then
+    // names the next material after the form's: for the forms of CSG forms' operands
+    [[nodiscard]] std::unique_ptr<raytracer::Form>
+    compileForm(const FormModel& model, const MeshLookup& meshes, UInt_32& nextMaterial);
+
+    // The materials of a CSG form's or layer's operands that have one, of the operands' forms too, as compileForm
+    // numbers them: an operand before its form's operands, a node's first operand before its second, a layer's
+    // positives before its cutouts; none for the other forms
+    [[nodiscard]] std::vector<MaterialModel> operandMaterials(const FormModel& model);
+
+    // The scale of a form placed by that scale: a mesh's fitted to its size (FormModel::fit), its largest extent the
+    // size before the scale; the scale itself for other forms and a mesh without a size
+    [[nodiscard]] Float3 fittedScale(const FormModel& model, const raytracer::Form& form, const Float3& scale) noexcept;
 
     // How deep CSG nodes nest in the form: 0 for any other form, 1 for one of two other forms; a CSG layer counts as
     // another form, its operands nest anew
@@ -27,6 +54,6 @@ namespace scenemodel
 
     // How far above its origin the bottom of the compiled form lies when scaled (along y, before its rotation), which
     // the bottom anchor lifts it by: half its height, as forms and meshes are centered on their origin, but CSG forms
-    // and layers, whose bounds are their operands'
+    // and layers, whose bounds are their operands', and lathes, whose bounds are their profiles'
     [[nodiscard]] Float bottomLift(const FormModel& model, const raytracer::Form& form, const Float3& scale) noexcept;
 }

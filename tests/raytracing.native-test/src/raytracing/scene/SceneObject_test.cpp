@@ -2,9 +2,11 @@
 
 #include "raytracing/geometry/forms/Box.h"
 #include "raytracing/geometry/forms/Sphere.h"
+#include "raytracing/geometry/forms/csg/CSGNode.h"
 #include "raytracing/geometry/forms/meshes/Mesh.h"
 #include "raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h"
+#include "raytracing/scene/Resources.h"
 #include "raytracing/scene/Scene.h"
 #include "raytracing/scene/SceneObject.h"
 
@@ -214,6 +216,48 @@ namespace raytracer::test
         }
 
         // What a ray finds in the scene doesn't depend on which object is tested first
+        TEST_METHOD(shadesEachHitByTheMaterialOfItsOperand)
+        {
+            // a unit sphere without one of radius 0.5 around (0, 0, 1), its crater in the first operand material
+            CSGOperand crater(std::make_unique<Sphere>(OneZ<Float4>() + OneW<Float4>(), Half<Float>()));
+            crater.setMaterial(One<UInt_32>());
+            SceneObject deathStar("death star");
+            deathStar.setForm(std::make_unique<CSGNode>(
+                CSGOperation::Difference, CSGOperand(std::make_unique<Sphere>()), std::move(crater)
+            ));
+            deathStar.setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(One<Float4>()));
+            std::vector<ObjectShader::Material> materials(1);
+            materials.front().diffusion = std::make_unique<Resources::ConstMaterialShader>(Half<Float4>());
+            deathStar.setOperandMaterials(std::move(materials));
+            SceneObject sphere("sphere");
+            sphere.setForm(std::make_unique<Sphere>());
+            sphere.translate(Float3(static_cast<Float>(3), Zero<Float>(), Zero<Float>()));
+
+            const auto rayFromFront = [](const Float4& origin)
+            {
+                return RayCast{Ray{origin, -OneZ<Float4>()}, cullingOrientationToMask(-1), Size2(0, 0), Unlimited};
+            };
+            auto hit = SceneIntersection();
+            Assert::IsTrue(deathStar.findNearestIntersection(
+                               rayFromFront(Float4(Zero<Float>(), Zero<Float>(), static_cast<Float>(3), One<Float>())),
+                               nullptr, hit) < Unlimited, L"the crater", LINE_INFO());
+            Assert::AreEqual(One<UInt_32>(), hit.material, L"the crater's material", LINE_INFO());
+            Assert::IsTrue(allTrue(deathStar.sampleDiffusion(hit) == Half<Float4>()), L"its diffusion", LINE_INFO());
+            hit.material = Zero<UInt_32>();
+            Assert::IsTrue(allTrue(deathStar.sampleDiffusion(hit) == One<Float4>()), L"the object's", LINE_INFO());
+            hit.material = Two<UInt_32>();
+            Assert::IsTrue(allTrue(deathStar.sampleDiffusion(hit) == One<Float4>()), L"the object's beyond its own",
+                           LINE_INFO());
+
+            // the same record on another object's form, which names no material
+            hit.material = One<UInt_32>();
+            Assert::IsTrue(sphere.findNearestIntersection(
+                               rayFromFront(Float4(static_cast<Float>(3), Zero<Float>(), static_cast<Float>(3),
+                                                   One<Float>())),
+                               nullptr, hit) < Unlimited, L"the sphere", LINE_INFO());
+            Assert::AreEqual(Zero<UInt_32>(), hit.material, L"the sphere's own", LINE_INFO());
+        }
+
         TEST_METHOD(testingOrderDoesNotChangeTheHit)
         {
             const auto axis = modelAxisX();

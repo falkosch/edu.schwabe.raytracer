@@ -6,6 +6,7 @@
 #include <raytracing/geometry/forms/CappedTorus.h>
 #include <raytracing/geometry/forms/Disc.h>
 #include <raytracing/geometry/forms/Goursat.h>
+#include <raytracing/geometry/forms/Lathe.h>
 #include <raytracing/geometry/forms/HexagonalPrism.h>
 #include <raytracing/geometry/forms/Link.h>
 #include <raytracing/geometry/forms/Octahedron.h>
@@ -56,40 +57,77 @@ namespace scenemodel
             );
         }
 
+        // The operand's material, where it has one, and nextMaterial past it
+        [[nodiscard]] UInt_32 numberMaterial(const FormOperandModel& operand, UInt_32& nextMaterial) noexcept
+        {
+            return operand.material ? nextMaterial++ : Zero<UInt_32>();
+        }
+
         // Where an operand's placement puts its form
         [[nodiscard]] TransformInfo operandTransform(const FormOperandModel& operand, const Form& form) noexcept
         {
             const auto& placement = operand.placement;
             TransformInfo transform;
-            transform.scale = placement.scale;
+            transform.scale = fittedScale(operand.form, form, placement.scale);
             transform.rotation = placement.rotation;
             transform.translation = placement.translation;
             if (placement.anchor == Anchor::Bottom && !form.isInfinite())
             {
                 transform.translation +=
-                    Float3(Zero<Float>(), bottomLift(operand.form, form, placement.scale), Zero<Float>());
+                    Float3(Zero<Float>(), bottomLift(operand.form, form, transform.scale), Zero<Float>());
             }
             return transform;
         }
 
-        // A CSG form's operand, placed as the model says; none where its form isn't a solid
-        [[nodiscard]] std::optional<CSGOperand> compileOperand(const FormOperandModel& operand)
+        // The closed mesh an operand names, null where there is none
+        [[nodiscard]] const Mesh* operandMesh(const FormOperandModel& operand, const MeshLookup& meshes)
         {
-            std::unique_ptr<const Form> form = compileForm(operand.form);
+            const auto* mesh = meshes ? meshes(operand.form.mesh) : nullptr;
+            return mesh && mesh->isSolid() ? mesh : nullptr;
+        }
+
+        // A CSG form's operand, placed as the model says; none where its form isn't a solid
+        [[nodiscard]] std::optional<CSGOperand>
+        compileOperand(const FormOperandModel& operand, const MeshLookup& meshes, UInt_32& nextMaterial)
+        {
+            const auto material = numberMaterial(operand, nextMaterial);
+            if (operand.form.kind == FormKind::Mesh)
+            {
+                const auto* mesh = operandMesh(operand, meshes);
+                if (!mesh)
+                {
+                    return std::nullopt;
+                }
+                CSGOperand borrowing(mesh, operandTransform(operand, *mesh));
+                borrowing.setMaterial(material);
+                return borrowing;
+            }
+            std::unique_ptr<const Form> form = compileForm(operand.form, meshes, nextMaterial);
             if (!form || !form->isSolid())
             {
                 return std::nullopt;
             }
             const auto transform = operandTransform(operand, *form);
-            return CSGOperand(std::move(form), transform);
+            CSGOperand owning(std::move(form), transform);
+            owning.setMaterial(material);
+            return owning;
         }
 
-        // The copies of a CSG layer's operand on its grid, each with a form of its own; false where its form isn't a
-        // finite solid
+        // The copies of a CSG layer's operand on its grid, each with a form of its own (a mesh borrowed); false where
+        // its form isn't a finite solid
         [[nodiscard]] bool compileCopies(
-            const FormOperandModel& operand, const bool cutout, std::vector<CSGLayerOperand>& operandsOut
+            const FormOperandModel& operand, const bool cutout, const MeshLookup& meshes, UInt_32& nextMaterial,
+            std::vector<CSGLayerOperand>& operandsOut
         )
         {
+            const auto material = numberMaterial(operand, nextMaterial);
+            // each copy's form numbers its materials alike
+            const auto formMaterial = nextMaterial;
+            const auto* mesh = operand.form.kind == FormKind::Mesh ? operandMesh(operand, meshes) : nullptr;
+            if (operand.form.kind == FormKind::Mesh && !mesh)
+            {
+                return false;
+            }
             const auto& [nx, ny, nz] = operand.count;
             const auto counts = Float3(static_cast<Float>(std::max(nx, 1)), static_cast<Float>(std::max(ny, 1)),
                                        static_cast<Float>(std::max(nz, 1)));
@@ -101,23 +139,33 @@ namespace scenemodel
                 {
                     for (auto k = 0; k < std::max(nz, 1); ++k)
                     {
-                        std::unique_ptr<const Form> form = compileForm(operand.form);
+                        const auto at =
+                            first + Float3(static_cast<Float>(i), static_cast<Float>(j), static_cast<Float>(k))
+                                * operand.spacing;
+                        if (mesh)
+                        {
+                            auto transform = operandTransform(operand, *mesh);
+                            transform.translation += at;
+                            operandsOut.emplace_back(mesh, transform, cutout).setMaterial(material);
+                            continue;
+                        }
+                        nextMaterial = formMaterial;
+                        std::unique_ptr<const Form> form = compileForm(operand.form, meshes, nextMaterial);
                         if (!form || !form->isSolid() || form->isInfinite())
                         {
                             return false;
                         }
                         auto transform = operandTransform(operand, *form);
-                        transform.translation +=
-                            first + Float3(static_cast<Float>(i), static_cast<Float>(j), static_cast<Float>(k))
-                                * operand.spacing;
-                        operandsOut.emplace_back(std::move(form), transform, cutout);
+                        transform.translation += at;
+                        operandsOut.emplace_back(std::move(form), transform, cutout).setMaterial(material);
                     }
                 }
             }
             return true;
         }
 
-        [[nodiscard]] std::unique_ptr<Form> compileLayer(const FormModel& model)
+        [[nodiscard]] std::unique_ptr<Form>
+        compileLayer(const FormModel& model, const MeshLookup& meshes, UInt_32& nextMaterial)
         {
             const auto count = layerOperandCount(model);
             if (model.operands.empty() || count > FormModel::MaxLayerOperands
@@ -131,7 +179,7 @@ namespace scenemodel
             {
                 for (const auto& operand : cutout ? model.cutouts : model.operands)
                 {
-                    if (!compileCopies(operand, cutout, operands))
+                    if (!compileCopies(operand, cutout, meshes, nextMaterial, operands))
                     {
                         return nullptr;
                     }
@@ -140,15 +188,16 @@ namespace scenemodel
             return std::make_unique<CSGLayer>(std::move(operands));
         }
 
-        [[nodiscard]] std::unique_ptr<Form> compileCSG(const FormModel& model)
+        [[nodiscard]] std::unique_ptr<Form>
+        compileCSG(const FormModel& model, const MeshLookup& meshes, UInt_32& nextMaterial)
         {
             if (model.operands.size() != Two<ASizeT>() || csgDepth(model) > CSGNode::MaxDepth
                 || operandBits(model) > SpanBound::OperandBits)
             {
                 return nullptr;
             }
-            auto first = compileOperand(model.operands.front());
-            auto second = compileOperand(model.operands.back());
+            auto first = compileOperand(model.operands.front(), meshes, nextMaterial);
+            auto second = compileOperand(model.operands.back(), meshes, nextMaterial);
             if (!first || !second)
             {
                 return nullptr;
@@ -215,11 +264,57 @@ namespace scenemodel
     Float bottomLift(const FormModel& model, const Form& form, const Float3& scale) noexcept
     {
         const auto& bounds = form.getBounding();
-        return model.kind == FormKind::CSG || model.kind == FormKind::CSGLayer ? -y(scale) * y(bounds.minimum)
-                                           : Half<Float>() * y(scale) * y(extents(bounds));
+        return model.kind == FormKind::CSG || model.kind == FormKind::CSGLayer || model.kind == FormKind::Lathe
+            ? -y(scale) * y(bounds.minimum)
+            : Half<Float>() * y(scale) * y(extents(bounds));
     }
 
-    std::unique_ptr<Form> compileForm(const FormModel& model)
+    Float3 fittedScale(const FormModel& model, const Form& form, const Float3& scale) noexcept
+    {
+        if (model.kind != FormKind::Mesh || !(model.fit > Zero<Float>()))
+        {
+            return scale;
+        }
+        const auto largest = max3(extents(form.getBounding()));
+        return largest > Zero<Float>() ? scale * Float3(model.fit / largest) : scale;
+    }
+
+    std::vector<MaterialModel> operandMaterials(const FormModel& model)
+    {
+        std::vector<MaterialModel> materials;
+        if (model.kind != FormKind::CSG && model.kind != FormKind::CSGLayer)
+        {
+            return materials;
+        }
+        for (const auto* operands : {&model.operands, &model.cutouts})
+        {
+            // a node has no cutouts
+            if (operands == &model.cutouts && model.kind != FormKind::CSGLayer)
+            {
+                continue;
+            }
+            for (const auto& operand : *operands)
+            {
+                if (operand.material)
+                {
+                    materials.push_back(*operand.material);
+                }
+                for (auto& inner : operandMaterials(operand.form))
+                {
+                    materials.push_back(std::move(inner));
+                }
+            }
+        }
+        return materials;
+    }
+
+    std::unique_ptr<Form> compileForm(const FormModel& model, const MeshLookup& meshes)
+    {
+        auto nextMaterial = One<UInt_32>();
+        return compileForm(model, meshes, nextMaterial);
+    }
+
+    std::unique_ptr<Form> compileForm(const FormModel& model, const MeshLookup& meshes, UInt_32& nextMaterial)
     {
         switch (model.kind)
         {
@@ -285,10 +380,15 @@ namespace scenemodel
             return std::make_unique<Goursat>(
                 clamp(model.hollowness, Float{Goursat::MinHollowness}, Float{Goursat::MaxHollowness})
             );
+        case FormKind::Lathe:
+            return std::make_unique<Lathe>(
+                model.profile, clamp(model.smoothing, Zero<Float>(), static_cast<Float>(180)) * Pi<Float>()
+                    / static_cast<Float>(180)
+            );
         case FormKind::CSG:
-            return compileCSG(model);
+            return compileCSG(model, meshes, nextMaterial);
         case FormKind::CSGLayer:
-            return compileLayer(model);
+            return compileLayer(model, meshes, nextMaterial);
         case FormKind::Mesh:
             break;
         }

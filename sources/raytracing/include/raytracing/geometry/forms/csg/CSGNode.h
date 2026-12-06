@@ -61,6 +61,8 @@ namespace raytracer
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
         ) const noexcept override;
 
+        // Its operands' costs, each weighed by the share of its rays that reach the operand's bounds (their surface
+        // areas, as a tree's SAH weighs its nodes), and the merge's
         [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override;
 
     private:

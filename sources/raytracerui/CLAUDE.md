@@ -43,26 +43,29 @@ MessageLoopBasedUI (abstract, Windows message loop)
   nothing in Camera mode
 - `SceneExplorer` -- the F5 panel: one tree in a table of two columns (the labels in a resizable column fitted to the
   longest label at a material's depth, the values filling the rest). The scene's notes, environment (camera: position,
-  look-at point, field of view, *Use current view*, *Back to it*; ambient light; background color or environment
-  image), then the lights and objects, each a node whose children are its properties: a light's name, notes, type,
-  position or direction (and a directional light's anchor), a spot's target, emitter, shutter, roll, length, beam and
-  field angles (editable where both outlines have one shape, also with a lens: they set the sizes at the length; where
-  the shapes differ, the shutter tilts or barn doors cut the beam, notes tell where it goes to each side,
+  look-at point, field of view, *Use current view*, *Back to it*; ambient light; background color or environment image),
+  then the lights and objects, each a node whose children are its properties: a light's name, notes, type, position or
+  direction (and a directional light's anchor), a spot's target, emitter, shutter, roll, length, beam and field angles
+  (editable where both outlines have one shape, also with a lens: they set the sizes at the length; where the shapes
+  differ, the shutter tilts or barn doors cut the beam, notes tell where it goes to each side,
   `scenemodel::spotAngles`), lens and focus, barn doors (opening, distance), tilt, filter, gel and its color, gobo (an
   image of `data/gobos`, its plane and rotation), reflector and its reflectance, housing and its on-axis brightness
   (with the bounces and the gobo), a photometric light's target, roll and profile (the files of `data/ies`), color,
   brightness, radius, length, two-sided, size, rotation, glowing faces; an object's name, notes, form (the mesh files of
-  `data/meshes`, a CSG form's operation and its operands' forms and placements, a CSG layer's positives and cutouts,
-  each with its form, placement and grid (count and spacing per axis), added and removed, faces and bounds from
-  `SceneCompiler::objectInfos`), placement, material (type, parameters, channel overrides down to the factors of
-  products, with the images of `data/textures`) and texture transform. A click on a
-  node's label selects and opens it, its arrow opens and closes it; a selection made by *Add light*, *Add object* (in
-  the middle of the view, at the camera's look-at distance), *Duplicate* or *Delete* opens its node and scrolls there.
-  The closed nodes of a list draw through `ImGuiListClipper` (the Procedural scene's 343 lights and 8000 objects stay
-  fast), the open ones in full. Open, Reload (discards edits), Save, Save As. Each object keeps its own open tree nodes;
-  the channels open where the material overrides one. Notes are word-wrapped boxes as high as their text (up to eight
-  lines); typing marks the scene edited without rendering it. Drawing alone never edits the model (the tests check it;
-  Dear ImGui Test Engine drives its buttons, combos, drags, sliders, checkboxes and text fields there)
+  `data/meshes`, a lathe's profile (its points dragged, added and removed) and smoothing, a CSG form's operation and its
+  operands' forms (closed meshes among them, the bunny to start with), placements and own materials (ticked, one starts
+  from the material around it), a CSG layer's positives and cutouts, each with its form, placement, material and grid
+  (count and spacing per axis), added and removed, faces and bounds from `SceneCompiler::objectInfos`), placement,
+  material (type, parameters, channel overrides down to the factors of products, with the images of `data/textures`) and
+  texture transform. A form light's form is any of them but the plane, a CSG form's operands without materials there, a
+  CSG layer starting as a plate with 2 x 2 holes (the facets that stand for a light's surface are too few for 16). A
+  click on a node's label selects and opens it, its arrow opens and closes it; a selection made by *Add light*, *Add
+  object* (in the middle of the view, at the camera's look-at distance), *Duplicate* or *Delete* opens its node and
+  scrolls there. The closed nodes of a list draw through `ImGuiListClipper` (the Procedural scene's 343 lights and 8000
+  objects stay fast), the open ones in full. Open, Reload (discards edits), Save, Save As. Each object keeps its own
+  open tree nodes; the channels open where the material overrides one. Notes are word-wrapped boxes as high as their
+  text (up to eight lines); typing marks the scene edited without rendering it. Drawing alone never edits the model (the
+  tests check it; Dear ImGui Test Engine drives its buttons, combos, drags, sliders, checkboxes and text fields there)
 - `property_row.h` -- the table's rows (`propertyRow`: the label, then the value's column), combos as wide as their
   longest entry (`comboWidth`), buttons and checkboxes that wrap where the column ends (`sameLineIfFits`)
 - `colorRows` (`color_picker.h`) -- a color in the space it was picked in, as rows: the space's combo with the swatch
@@ -112,10 +115,11 @@ any scene as one).
   the quartic sphere, the round box and the box, on shelves above it the cylinder, the rounded cylinder, the capsule,
   the round cone and the disc, then the torus, the capped torus, the link, Goursat's surface and a box frame (a mesh),
   then the pyramid, the wedge, the prisms and the octahedron, on the floor an ellipsoid, a tilted cube and the cone
-  (analytic and mesh), under the bench CSG forms: a glass lens (two spheres intersected), a death star (a sphere
-  without another), a box with a hole (without a cylinder) and a sphere cut by a plane, in front on the floor a CSG
-  layer (a box without 3 x 3 x 3 overlapping spheres); each object (but the planes) in a pair with a twin on its right
-  whose diffuse color is its world-space surface normal (the `normals` channel)
+  (analytic and mesh), under the bench CSG forms: a glass lens (two spheres intersected), a death star (a sphere without
+  another, its crater in a red material of its own), a box with a hole (without a cylinder) and a sphere cut by a plane,
+  in front on the floor a CSG layer (a box without 3 x 3 x 3 overlapping spheres), a bunny with a tunnel (a closed mesh
+  without a cylinder) and a vase (a lathe); each object (but the planes) in a pair with a twin on its right whose
+  diffuse color is its world-space surface normal (the `normals` channel)
 - `lighting` (`scenes/lighting.json`) -- every emitter kind as light pools on a wall, RGB lights with colored shadows,
   an orange sphere light with soft shadows, a cyan light bar (a box light glowing on all faces)
 - `shading` (`scenes/shading.json`) -- the shader classes and texture transforms (ESO's Paranal night sky as all-sky
@@ -145,8 +149,10 @@ any scene as one).
   pyramid (mirror images), a gold-lined loft from a disc to a square; a chrome ball mirrors the openings
 - `light-shapes` (`scenes/light-shapes.json`) -- disc and tube lights: a ceiling disc glowing down, a two-sided disc on
   edge, a lying and an upright tube; soft shadows under a sphere and a box, the shapes in a chrome ball
-- `form-lights` (`scenes/form-lights.json`) -- a cabinet of 20 niches with a form light in each, every form but the
-  plane, the box frame for the meshes: its shadow of a ball on a stand on the niche's wall, its shape in a chrome ball
+- `form-lights` (`scenes/form-lights.json`) -- a cabinet of 24 niches with a form light in each, every form but the
+  plane, the box frame for the meshes, in the bottom row a lathe (a vase) and CSG forms (the death star, a box with a
+  hole, a CSG layer: a plate with 2 x 2 holes): its shadow of a ball on a stand on the niche's wall, its shape in a
+  chrome ball
 - `neon` (`scenes/neon.json`) -- a neon sign of form lights (capsules, a capped torus, a link) over a wet floor, with
   chrome, brushed metal, lacquer and gold in front of it and a ring lamp that shows in their highlights
 - `photometric` (`scenes/photometric.json`) -- a showroom of four bays between partitions under a ceiling, one
@@ -165,19 +171,20 @@ any scene as one).
 Opening a scene (the dropdown, `--scene`, the explorer's Open and Reload) moves the view to its camera
 (`scenemodel::CameraModel`; the field of view comes with it), R and the Config panel's Reset Camera move it back; scenes
 without a camera in their file have the start camera they were composed for (from `[0, 0, 3.2]` at the origin, 45
-degrees). Their lights' brightness is the scene model's (`scenemodel::LightModel`): a point light of brightness 1
-lights a white surface facing it at the distance 1 to white; sphere and box lights emit as much light as a point light
-of their brightness, so resizing them keeps the light. Point and sphere lights fall off as the inverse square of the
-distance; the Forms and Meshes scenes' key and fill are directional lights (no falloff). Each scene's ambient light
-(white) is the stand-in for the interreflection where no diffuse rays gather it (everywhere in Whitted ray tracing, at
-the hits of diffuse rays the further bounces), at Ward's fixed point: the brightness where a Whitted render and the
-default render of the scene agree in mean display-linear luminance (2026-11-29: Cornell box 0.066, Forms 0.044,
-Lighting 0.027, Shading 0.058, Materials 0.065, Showcase 0.027, Meshes 0.0093; the ray counters
-stayed the same; 2026-11-30 the Cornell box 0.063 with Goral's enclosure, light and reflectances, the means within
-0.15 %; 2026-12-01 Procedural 0.015, its lights back at the brightness it was composed with, 12 times the 0.0012
-measured with the lights the move to the scene model had dimmed by mistake; its means within 0.5 %;
-2026-12-03 Forms 0.049 with all its forms, the means within 0.15 %, Form Lights 0.09, within 0.1 %; Neon has none, as
-its Whitted render is the brighter one without it; Halloween 0.027). The explorer edits it, Save keeps it.
+degrees). Their lights' brightness is the scene model's (`scenemodel::LightModel`): a point light of brightness 1 lights
+a white surface facing it at the distance 1 to white; sphere and box lights emit as much light as a point light of their
+brightness, so resizing them keeps the light. Point and sphere lights fall off as the inverse square of the distance;
+the Forms and Meshes scenes' key and fill are directional lights (no falloff). Each scene's ambient light (white) is the
+stand-in for the interreflection where no diffuse rays gather it (everywhere in Whitted ray tracing, at the hits of
+diffuse rays the further bounces), at Ward's fixed point: the brightness where a Whitted render and the default render
+of the scene agree in mean display-linear luminance (2026-11-29: Cornell box 0.066, Forms 0.044, Lighting 0.027, Shading
+0.058, Materials 0.065, Showcase 0.027, Meshes 0.0093; the ray counters stayed the same; 2026-11-30 the Cornell box
+0.063 with Goral's enclosure, light and reflectances, the means within 0.15 %; 2026-12-01 Procedural 0.015, its lights
+back at the brightness it was composed with, 12 times the 0.0012 measured with the lights the move to the scene model
+had dimmed by mistake; its means within 0.5 %; 2026-12-03 Forms 0.049 with all its forms, the means within 0.15 %, Form
+Lights 0.09, within 0.1 %; Neon has none, as its Whitted render is the brighter one without it; Halloween 0.027;
+2026-12-06 Forms 0.048 with its CSG objects, bunny and vases, Form Lights 0.069 with its sixth row and the camera
+farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
 
 ## Command line
 

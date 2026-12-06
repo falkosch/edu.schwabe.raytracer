@@ -10,7 +10,8 @@ namespace raytracer
     using namespace vectorization;
     using namespace primitives;
 
-    // An operand of a CSG layer, a positive solid or a cutout: a solid form of its own, placed in the layer's space. It
+    // An operand of a CSG layer, a positive solid or a cutout: a solid form of its own (or one it borrows from the
+    // resources, a mesh), placed in the layer's space. It
     // keeps what its placement needs: nothing where the transform leaves the form as it is, the translation and the
     // scale (4 values) where it moves the form and scales it the same along each axis, the model matrix and its
     // transposed inverse where it turns, stretches or mirrors it. A node of the layer's KD-tree.
@@ -23,6 +24,9 @@ namespace raytracer
 
         CSGLayerOperand(std::unique_ptr<const Form> form, const TransformInfo& transform, bool cutout);
 
+        // One that borrows its form, which outlives the layer (a mesh the resources hold)
+        CSGLayerOperand(const Form* borrowed, const TransformInfo& transform, bool cutout);
+
         CSGLayerOperand(CSGLayerOperand&& other) noexcept;
 
         CSGLayerOperand& operator=(CSGLayerOperand&& other) noexcept;
@@ -30,6 +34,9 @@ namespace raytracer
         ~CSGLayerOperand() override;
 
         [[nodiscard]] const Form& getForm() const noexcept;
+
+        // Whether it borrows its form, which may then be other operands' too
+        [[nodiscard]] bool isBorrowed() const noexcept;
 
         // Whether the layer takes it away from its positive solids
         [[nodiscard]] bool isCutout() const noexcept;
@@ -43,6 +50,9 @@ namespace raytracer
         // The form's bounds in the layer's space
         [[nodiscard]] const AxisAlignedBoundingBox& getBounding() const noexcept;
 
+        // The matrix that places the form in the layer's space
+        [[nodiscard]] MFloat4x4 getModelMatrix() const noexcept;
+
         // The ray in the form's space: the same distances along it, its direction scaled with the space
         [[nodiscard]] RayCast toFormSpace(const RayCast& rayCast) const noexcept;
 
@@ -51,6 +61,12 @@ namespace raytracer
 
         // The form's intersection, brought into the layer's space where it is placed
         void toLayerSpace(const RayCast& rayCast, Float distance, FacetIntersection& intersection) const noexcept;
+
+        // The material its surface has (FacetIntersection::material), where its form's operands don't name one; 0 (the
+        // default) names none
+        [[nodiscard]] UInt_32 getMaterial() const noexcept;
+
+        void setMaterial(UInt_32 value) noexcept;
 
         AxisAlignedBoundingBox includeInBounding(const AxisAlignedBoundingBox& aabb) const noexcept override;
 
@@ -68,7 +84,8 @@ namespace raytracer
         ) const noexcept override;
 
     private:
-        std::unique_ptr<const Form> form;
+        // owned where owned says so
+        const Form* form;
 
         // The model matrix and its transposed inverse, where the transform turns, stretches or mirrors the form
         std::unique_ptr<const MFloat4x4[]> matrices;
@@ -79,5 +96,9 @@ namespace raytracer
         AxisAlignedBoundingBox bounding;
         bool cutout;
         bool placed;
+        bool owned;
+        UInt_32 material{};
+
+        void place(const TransformInfo& transform);
     };
 }

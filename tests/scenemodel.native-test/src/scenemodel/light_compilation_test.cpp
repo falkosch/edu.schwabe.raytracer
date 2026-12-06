@@ -527,15 +527,31 @@ namespace scenemodel::test
             );
         }
 
-        TEST_METHOD(everyFormButThePlaneAndCSGFormsIsALight)
+        // Whether the form or one of its operands is a mesh
+        static bool namesMesh(const FormModel& form)
+        {
+            auto names = form.kind == FormKind::Mesh;
+            for (const auto* operands : {&form.operands, &form.cutouts})
+            {
+                for (const auto& operand : *operands)
+                {
+                    names = names || namesMesh(operand.form);
+                }
+            }
+            return names;
+        }
+
+        TEST_METHOD(everyFormButThePlaneIsALight)
         {
             for (const auto& form : plainAndChangedForms())
             {
                 auto model = light(LightType::Form);
                 model.form = form;
                 const auto info = compileLight(model);
-                const auto plane =
-                    form.kind == FormKind::Plane || form.kind == FormKind::CSG || form.kind == FormKind::CSGLayer;
+                // (nor a CSG form whose operands name meshes, without the meshes, nor a layer of many holes, whose
+                // surface takes more facets than a light has)
+                const auto plane = form.kind == FormKind::Plane || form.kind == FormKind::CSGLayer
+                    || (form.kind != FormKind::Mesh && namesMesh(form));
                 Assert::AreEqual(!plane, info.isForm(), L"its form", LINE_INFO());
                 Assert::AreEqual(!plane, rgbLuminance(info.emittance.rgb()) > Zero<Float>(), L"its light", LINE_INFO());
                 Assert::AreEqual(
@@ -544,6 +560,53 @@ namespace scenemodel::test
                 model.scale = Zero<Float3>();
                 Assert::IsTrue(std::isfinite(emittedLuminance(model)), L"of hardly any size", LINE_INFO());
             }
+        }
+
+        TEST_METHOD(csgFormLightsTakeTheMeshesTheirOperandsName)
+        {
+            const auto cube = raytracer::Mesh::buildCubeMesh();
+            const MeshLookup meshes = [&cube](const std::string& name)
+            {
+                return name == "cube" ? cube.get() : nullptr;
+            };
+            // a cube with a ball on a corner
+            auto model = light(LightType::Form);
+            model.form = FormModel::of(FormKind::CSG);
+            model.form.operation = raytracer::CSGOperation::Union;
+            model.form.operands[0].form = FormModel::of(FormKind::Mesh);
+            model.form.operands[0].form.mesh = "cube";
+            Assert::IsFalse(compileLight(model).isForm(), L"no mesh, no light", LINE_INFO());
+            const auto info = compileLight(model, nullptr, meshes);
+            Assert::IsTrue(info.isForm(), L"with its mesh", LINE_INFO());
+            Assert::IsTrue(rgbLuminance(info.emittance.rgb()) > Zero<Float>(), L"its light", LINE_INFO());
+            Assert::IsTrue(
+                rgbLuminance(emitterRadiance(model, nullptr, meshes)) > Zero<Float>(), L"its glow", LINE_INFO()
+            );
+            // the light of a point light, spread over the area it shows
+            Assert::AreEqual(
+                Pi<Float>() * model.brightness * static_cast<Float>(4) / info.form->emittingArea,
+                emittedLuminance(model, nullptr, meshes), static_cast<Float>(1e-3), L"its luminance", LINE_INFO()
+            );
+
+            // one that has no end is no light
+            model.form.operands[0].form = FormModel::of(FormKind::Plane);
+            Assert::IsFalse(compileLight(model, nullptr, meshes).isForm(), L"not finite", LINE_INFO());
+        }
+
+        TEST_METHOD(aCSGLayerIsALightWhereFacetsStandForItsSurface)
+        {
+            // the perforated plate: its 16 holes take more facets than a light has, 4 don't
+            auto model = light(LightType::Form);
+            model.form = FormModel::of(FormKind::CSGLayer);
+            Assert::IsFalse(compileLight(model).isForm(), L"4 x 4 holes", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), rgbLuminance(emitterRadiance(model)), L"no glow", LINE_INFO());
+            auto& holes = model.form.cutouts.front();
+            holes.count = {2, 1, 2};
+            holes.spacing = Float3(One<Float>(), Zero<Float>(), One<Float>());
+            holes.placement.scale = Float3(static_cast<Float>(0.3));
+            const auto info = compileLight(model);
+            Assert::IsTrue(info.isForm(), L"2 x 2 holes", LINE_INFO());
+            Assert::IsTrue(rgbLuminance(info.emittance.rgb()) > Zero<Float>(), L"its light", LINE_INFO());
         }
 
         TEST_METHOD(meshLightsFitTheirSizeAndOnlyGlowWhereTheyAreTooFine)

@@ -337,6 +337,55 @@ namespace scenemodel::test
             );
         }
 
+        TEST_METHOD(compilesOperandMaterialsAndChangesThemInPlace)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel deathStar;
+            deathStar.name = "death star";
+            deathStar.form = FormModel::of(FormKind::CSG);
+            auto& crater = deathStar.form.operands[1];
+            crater.material = MaterialModel{};
+            crater.material->type = MaterialType::Metal;
+            crater.material->color = Color::linearSRGB(One<Float>(), Half<Float>(), static_cast<Float>(0.25));
+            model.objects.push_back(deathStar);
+            compiler.apply(model);
+            const auto* object = scene.getSceneObjects()[0].get();
+            Assert::AreEqual(One<ASizeT>(), object->getOperandMaterials().size(), L"the crater's", LINE_INFO());
+            const auto craterSpecular = [&]
+            {
+                const auto* specular = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
+                    object->getOperandMaterials().front().specular.get());
+                Assert::IsNotNull(specular, L"metal F0", LINE_INFO());
+                return y(specular->getConstant());
+            };
+            Assert::AreEqual(Half<Float>(), craterSpecular(), static_cast<Float>(1e-6), L"its colour", LINE_INFO());
+            const auto craterFloor = Float4(static_cast<Float>(0.7), static_cast<Float>(0.3), static_cast<Float>(3),
+                                            One<Float>());
+            raytracer::FacetIntersection hit;
+            Assert::IsTrue(hitDistance(*object, craterFloor, -OneZ<Float4>(), hit) < static_cast<Float>(100),
+                           L"the crater", LINE_INFO());
+            Assert::AreEqual(One<UInt_32>(), hit.material, L"in the crater's material", LINE_INFO());
+
+            model.objects[0].form.operands[1].material->color =
+                Color::linearSRGB(One<Float>(), static_cast<Float>(0.25), static_cast<Float>(0.25));
+            compiler.apply(model);
+            Assert::IsTrue(scene.getSceneObjects()[0].get() == object, L"the same object", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.25), craterSpecular(), static_cast<Float>(1e-6), L"another colour",
+                             LINE_INFO());
+
+            // without a material of its own, the crater's surface is the object's
+            model.objects[0].form.operands[1].material.reset();
+            compiler.apply(model);
+            object = scene.getSceneObjects()[0].get();
+            Assert::IsTrue(object->getOperandMaterials().empty(), L"none", LINE_INFO());
+            Assert::IsTrue(hitDistance(*object, craterFloor, -OneZ<Float4>(), hit) < static_cast<Float>(100),
+                           L"still the crater", LINE_INFO());
+            Assert::AreEqual(Zero<UInt_32>(), hit.material, L"in the object's material", LINE_INFO());
+        }
+
         TEST_METHOD(rebuildsWhereTheStructureChanged)
         {
             auto scene = makeScene();
@@ -732,6 +781,66 @@ namespace scenemodel::test
                 static_cast<Float>(1.05), info.boundsMax[1], static_cast<Float>(1e-3), L"its radius", LINE_INFO()
             );
             Assert::IsTrue(scene.getLights().at(1)->isShape(), L"its light", LINE_INFO());
+        }
+
+        TEST_METHOD(csgFormLightsGlowFromTheirForms)
+        {
+            const auto previous = std::filesystem::current_path();
+            std::filesystem::current_path(std::filesystem::path{SCENES_DIRECTORY}.parent_path());
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            LightModel star;
+            star.name = "star";
+            star.type = LightType::Form;
+            star.position = Float3(Zero<Float>(), Two<Float>(), Zero<Float>());
+            star.form = FormModel::of(FormKind::CSG);
+            model.lights.push_back(star);
+            // a closed mesh without a ball
+            auto bitten = star;
+            bitten.name = "bitten";
+            bitten.position = Float3(static_cast<Float>(4), Two<Float>(), Zero<Float>());
+            bitten.form.operands[0].form = FormModel::of(FormKind::Mesh);
+            bitten.form.operands[0].form.mesh = "box_frame";
+            bitten.form.operands[0].form.fit = Two<Float>();
+            model.lights.push_back(bitten);
+            // without an end: no light, no object
+            auto endless = star;
+            endless.name = "endless";
+            endless.form.operation = raytracer::CSGOperation::Union;
+            endless.form.operands[1].form = FormModel::of(FormKind::Plane);
+            model.lights.push_back(endless);
+            compiler.apply(model);
+
+            const auto& objects = scene.getSceneObjects();
+            const auto& lights = scene.getLights();
+            Assert::AreEqual(ASizeT{2}, objects.size(), L"the finite ones' objects", LINE_INFO());
+            Assert::IsTrue(lights.at(0)->isForm() && lights.at(1)->isForm(), L"lights", LINE_INFO());
+            Assert::IsFalse(lights.at(2)->isForm(), L"no light without an end", LINE_INFO());
+            const auto& starObject = *objects.at(0);
+            Assert::IsTrue(
+                starObject.getForm() == lights.at(0)->form->form.get(), L"the light's own form", LINE_INFO()
+            );
+            Assert::IsTrue(starObject.getEmittedLight() == lights.at(0).get(), L"its emitter", LINE_INFO());
+            raytracer::FacetIntersection hit{};
+            Assert::AreEqual(
+                One<Float>(), hitDistance(starObject, OneW<Float4>(), OneY<Float4>(), hit),
+                static_cast<Float>(1e-4), L"from below", LINE_INFO()
+            );
+            Assert::IsTrue(starObject.emitsAt(hit), L"it glows", LINE_INFO());
+            const auto area = lights.at(0)->form->emittingArea;
+
+            // a deeper crater: the light anew, of less area
+            model.lights[0].form.operands[1].placement.scale = Float3(static_cast<Float>(0.9));
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{2}, objects.size(), L"still two objects", LINE_INFO());
+            Assert::IsTrue(lights.at(0)->isForm(), L"still a light", LINE_INFO());
+            Assert::IsTrue(lights.at(0)->form->emittingArea < area, L"its new form", LINE_INFO());
+            Assert::IsTrue(
+                objects.at(0)->getForm() == lights.at(0)->form->form.get(), L"the object's too", LINE_INFO()
+            );
+            std::filesystem::current_path(previous);
         }
 
         TEST_METHOD(formLightsGlowFromTheirForms)

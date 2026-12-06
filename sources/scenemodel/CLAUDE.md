@@ -31,21 +31,24 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   over its glowing area, a spot's bare emitter lights a white surface on its axis like a point light (its hull and
   shutter only take light away). Resizing keeps the light. A disc light has a radius, a rotation (its front the rotated
   +y) and may glow from both sides; a tube light a radius, a length along the rotated y and a rotation (`compileShape`).
-  A form light has an object's `FormModel` (any but the plane and CSG forms), a scale per axis and a rotation, as
-  objects have them; `compileLight` builds its `FormLightGeometry`, whose form the glowing object shares. A mesh comes
-  from the resources (`SceneCompiler::lightMesh`); one of more than 576 faces only glows, with a warning in the log. A
-  photometric light aims and rolls as a spot does and names its profile (`data/ies/<profile>.ies`, which `SceneCompiler`
-  loads); its brightest direction lights as a point light of its brightness, less where the file's lamp dims with the
-  tilt. A spotlight has a target (it stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter
-  (`SpotOutlineModel`: a disc's radius or a rectangle's size, `SpotOutlineShape`), the length between them, a lens's
-  focus (optional), barn doors (`SpotBarnDoorsModel`, optional: the opening's size and distance), the shutter's tilt
-  (degrees about u and v, a lens tilting with it; `compileSpot` turns it less where the shutter would reach behind the
-  emitter), the filter (`SpotFilter`: passthrough or a honeycomb with its cut-off angle), a gel (a `Color`, optional: a
-  transmission per channel), a gobo (`SpotGoboModel`, optional: an image of `data/gobos`, its `GoboPlane` and rotation,
-  its colors a transmission per channel; `SceneCompiler` loads the image), a reflector (a `Color`, optional: the hull's
-  mirror lining, its reflectance per bounce; `compileSpot` builds the raytracer's `SpotHull`) and whether its housing
-  shows. `compileSpot` turns it into the raytracer's `SpotLightGeometry` (the axis towards the target, the side u level
-  with the horizon, rolled), `spotRotation` into the Euler angles that turn a form around the y-axis into its frame,
+  A form light has an object's `FormModel` (any but the plane), a scale per axis and a rotation, as objects have them;
+  `compileLight` builds its `FormLightGeometry`, whose form the glowing object shares. A mesh comes from the resources
+  (`SceneCompiler::lightMesh`); one of more than 576 faces only glows, with a warning in the log. A CSG form's operands
+  take their meshes from there too (`compileLight`'s `MeshLookup`), its operands' materials are left out; one that can't
+  be a light (not finite, a mesh that isn't closed, a surface that takes more than 576 facets, as the default layer's 16
+  holes) emits nothing and has no glowing object, with a warning in the log. A photometric light aims and rolls as a
+  spot does and names its profile (`data/ies/<profile>.ies`, which `SceneCompiler` loads); its brightest direction
+  lights as a point light of its brightness, less where the file's lamp dims with the tilt. A spotlight has a target (it
+  stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter (`SpotOutlineModel`: a disc's
+  radius or a rectangle's size, `SpotOutlineShape`), the length between them, a lens's focus (optional), barn doors
+  (`SpotBarnDoorsModel`, optional: the opening's size and distance), the shutter's tilt (degrees about u and v, a lens
+  tilting with it; `compileSpot` turns it less where the shutter would reach behind the emitter), the filter
+  (`SpotFilter`: passthrough or a honeycomb with its cut-off angle), a gel (a `Color`, optional: a transmission per
+  channel), a gobo (`SpotGoboModel`, optional: an image of `data/gobos`, its `GoboPlane` and rotation, its colors a
+  transmission per channel; `SceneCompiler` loads the image), a reflector (a `Color`, optional: the hull's mirror
+  lining, its reflectance per bounce; `compileSpot` builds the raytracer's `SpotHull`) and whether its housing shows.
+  `compileSpot` turns it into the raytracer's `SpotLightGeometry` (the axis towards the target, the side u level with
+  the horizon, rolled), `spotRotation` into the Euler angles that turn a form around the y-axis into its frame,
   `spotAxisBrightness` tells how bright it lights a white surface on its axis 1 from the shutter (with the mirrored
   hull's bounces, the gel and the gobo's luminance where the gobo is given), `spotAngles` where its beam goes to each
   side far away (`SpotAngles`: the field and the part that is even, with the lens, the tilt and the barn doors; without
@@ -55,22 +58,31 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   bottom: `Anchor`), `MaterialModel`, `TextureTransformModel`
 - `FormModel` -- a `FormKind` (sphere, box with its texture mapping, plane, disc, cylinder, cone, capsule, round cone,
   round box, rounded cylinder, torus, capped torus, link, pyramid, wedge, triangular and hexagonal prism, octahedron,
-  quartic sphere, Goursat's surface, mesh fitted to a size, CSG, CSG layer) with the proportions the
-  placement's scale can't give it, as whole sizes and degrees. `FormModel::of(kind)` has a kind's defaults, some of
-  them its own: start from it instead of setting `kind` alone. `form_compilation.h` (`compileForm`) makes the
-  raytracer's form: a cylinder is a `CappedCone`, a capsule a `RoundCone`, a pyramid a `TruncatedPyramid`; parameters
-  that don't fit together (a rounding larger than the box) are taken as far as they do. A CSG form has an operation
-  (union, intersection, difference: the raytracer's `CSGOperation`) and two `FormOperandModel`s, a solid (not a disc
-  or a mesh) with its `PlacementModel` in the CSG form's space, CSG forms among them up to `CSGNode::MaxDepth` deep
-  (`csgDepth`); its default is a death star. It compiles to a `CSGNode` (none where an operand isn't a solid).
-  A CSG layer has positives (`operands`) and `cutouts`, `FormOperandModel`s that are finite solids (not a plane, a
-  disc or a mesh; CSG forms and layers among them), each repeated on its grid (`count` and `spacing` per axis, the
-  copies around where its placement puts it, each with a form of its own); its default is a perforated plate. It
-  compiles to a `CSGLayer`, positives first (none without positives or with more than `FormModel::MaxLayerOperands` =
-  2^20 solids in all, `layerOperandCount`). The operand bits of nodes and layers within each other (`operandBits`: a
-  node takes one, a layer its index's) fit in `SpanBound::OperandBits` = 32, or the form doesn't compile.
-  `bottomLift` is how far the bottom anchor lifts a form: half its height, but a CSG form's bounds are its operands'
-  and may lie off its origin, so by their bottom
+  quartic sphere, Goursat's surface, lathe, mesh fitted to a size, CSG, CSG layer) with the proportions the placement's
+  scale can't give it, as whole sizes and degrees. `FormModel::of(kind)` has a kind's defaults, some of them its own:
+  start from it instead of setting `kind` alone. `form_compilation.h` (`compileForm`) makes the raytracer's form: a
+  cylinder is a `CappedCone`, a capsule a `RoundCone`, a pyramid a `TruncatedPyramid`; parameters that don't fit
+  together (a rounding larger than the box) are taken as far as they do. A lathe has a profile (up to
+  `raytracer::Lathe::MaxPoints` = 64 points (radius, height) in the form's space; `sameProfile` compares two) and the
+  smoothing angle in degrees; its default is a vase. A CSG form has an operation (union, intersection, difference: the
+  raytracer's `CSGOperation`) and two `FormOperandModel`s, a solid (not a disc; a mesh where it is closed) with its
+  `PlacementModel` in the CSG form's space, CSG forms among them up to `CSGNode::MaxDepth` deep (`csgDepth`); its
+  default is a death star. It compiles to a `CSGNode` (none where an operand isn't a solid). An operand (a layer's too)
+  may have a `MaterialModel` of its own, for its surface where its form's operands don't have one; without it, it has
+  the material around it (the outer operand's, the object's). `compileForm` numbers these materials from 1 in the order
+  of `operandMaterials` (an operand before its form's operands, a layer's copies alike) and gives the numbers to the
+  raytracer's operands. `sameShape` compares two forms but for what these materials are (whether an operand has one
+  counts: it changes the numbers). A mesh operand is borrowed from the resources (`compileForm`'s `MeshLookup`, which
+  `SceneCompiler` answers by `Resources::getMesh`; without it a mesh operand doesn't compile) and fitted to its size as
+  an object is (`fittedScale`). A CSG layer has positives (`operands`) and `cutouts`, `FormOperandModel`s that are
+  finite solids (not a plane or a disc; closed meshes, CSG forms and layers among them), each repeated on its grid
+  (`count` and `spacing` per axis, the copies around where its placement puts it, each with a form of its own, but the
+  copies of a mesh, which share it); its default is a perforated plate. It compiles to a `CSGLayer`, positives first
+  (none without positives or with more than `FormModel::MaxLayerOperands` = 2^20 solids in all, `layerOperandCount`).
+  The operand bits of nodes and layers within each other (`operandBits`: a node takes one, a layer its index's) fit in
+  `SpanBound::OperandBits` = 32, or the form doesn't compile. `bottomLift` is how far the bottom anchor lifts a form:
+  half its height, but a CSG form's bounds are its operands' and a lathe's its profile's, which may lie off its origin,
+  so by their bottom
 - `MaterialModel` -- a `MaterialType` (matte, plastic, metal, dielectric, emissive) sets the channels from its
   parameters (`typeChannel`); `ChannelModel` overrides replace them (constant, texture, noise, normals, product)
 
@@ -81,36 +93,38 @@ rejects unknown keys and reports the first error with its path (`lights[2].color
 defaults, puts what fits in 120 columns on one line, writes floats at their shortest (they read back the same) and
 8-bit sRGB colors as `#rrggbb`; reading what it wrote gives the same model, and writing that again the same text.
 A CSG form is `{"type": "csg", "operation": ..., "operands": [{"form": ..., "placement": ...}, ...]}`; the reader takes
-JSON 64 levels deep (Boost.JSON's default is 32), as deep as CSG forms nest. A CSG layer is
-`{"type": "csg-layer", "positives": [...], "cutouts": [...]}`, each operand `{"form": ..., "placement": ...,
-"count": [nx, ny, nz], "spacing": [dx, dy, dz]}`. Boost.JSON's reader opts the library into
-exceptions (`/EHsc`); only its non-throwing overloads are used. vcpkg builds Boost.JSON with MSVC: under clang-cl,
-`scene_json.cpp` undefines `BOOST_JSON_NO_DESTROY` before the headers, so that they declare the default memory resource
-as the library defines it (else clang-cl doesn't link).
+JSON 64 levels deep (Boost.JSON's default is 32), as deep as CSG forms nest. A CSG layer is `{"type": "csg-layer",
+"positives": [...], "cutouts": [...]}`, each operand `{"form": ..., "placement": ..., "count": [nx, ny, nz], "spacing":
+[dx, dy, dz]}`; an operand of either may have a `"material"` as an object has. A lathe is `{"type": "lathe", "profile":
+[[r, y], ...], "smoothing": degrees}`. Boost.JSON's reader opts the library into exceptions (`/EHsc`); only its
+non-throwing overloads are used. vcpkg builds Boost.JSON with MSVC: under clang-cl, `scene_json.cpp` undefines
+`BOOST_JSON_NO_DESTROY` before the headers, so that they declare the default memory resource as the library defines it
+(else clang-cl doesn't link).
 
 ## Compiler (`SceneCompiler`, `light_compilation.h`)
 
 `SceneCompiler::apply(model)` brings the raytracer's `Scene` to the model on the worker thread (`Raytracer::
-enqueueWork`) or before rendering starts. A model whose structure differs from the last one (objects, names, forms,
-light types) rebuilds the scene: the glowing objects of sphere, box, spot, disc, tube and form lights first (a disc
-light's a `Disc`, glowing from its front only unless two-sided; a tube light's a `CappedCone` of equal radii; a form
-light's its form, another kind or mesh of which rebuilds too), in the lights' order, then the objects (as the former
-code scenes did, so their KD-trees and ray counts stayed the same). A spot's is its opening (a `Disc`, or a flat `Box`
-whose top face lies in the shutter's plane, turned with its tilt) or with its housing the loft from the emitter's
-outline (a point emitter's center) to the shutter's (a `CappedCone` between discs, a `TruncatedPyramid` between
-rectangles, `Mesh::buildLoftMesh` between a disc and a rectangle and for a tilted shutter or barn doors: its top tilted,
-the flaps as slabs), black paint (0.04) glowing from its top cap (`TopCapShader`, the emitter's radiance: the raytracer
-makes it depend on the direction); a change of its placement or luminaire replaces its form. Otherwise, it updates
-lights (in place: the emitters keep pointing at them), placements, materials (the object's shaders recompiled), texture
-transforms, the ambient light and the background, and updates the scene graph for the objects and glowing objects that
-moved (`Scene::updateSceneGraph`). The inner shaders of products live in the compiler per object (replaced after the
-shaders that sample them), the noise generators by kind and seed. `compileLight` and `emitterRadiance` turn a
-`LightModel` into a `LightInfo` (spectral colors keep their `EmitterKind`) and the radiance its emitter shows. A
-rebuild gives each object its pass index (`pass_index.h`: 1 + the model object's index, `LightPassIndexFlag` with the
-light's index for a glowing object), which the render writes per pixel, so the UI picks the model's object or light a
-pixel shows. `objectInfos()` and `lightInfos()` publish what the scene knows of the objects and the lights' glowing
-objects (`CompiledObjectInfo`: faces, bounds, a mesh's KD-tree nodes and depth, a spot's loaded gobo), under a mutex for
-any thread.
+enqueueWork`) or before rendering starts. A model whose structure differs from the last one (objects, names, forms but
+for what their operands' materials are, light types) rebuilds the scene: the glowing objects of sphere, box, spot, disc,
+tube and form lights first (a disc light's a `Disc`, glowing from its front only unless two-sided; a tube light's a
+`CappedCone` of equal radii; a form light's its form, another kind or mesh of which rebuilds too, as any change of its
+CSG form), in the lights' order, then the objects (as the former code scenes did, so their KD-trees and ray counts
+stayed the same). A spot's is its opening (a `Disc`, or a flat `Box` whose top face lies in the shutter's plane, turned
+with its tilt) or with its housing the loft from the emitter's outline (a point emitter's center) to the shutter's (a
+`CappedCone` between discs, a `TruncatedPyramid` between rectangles, `Mesh::buildLoftMesh` between a disc and a
+rectangle and for a tilted shutter or barn doors: its top tilted, the flaps as slabs), black paint (0.04) glowing from
+its top cap (`TopCapShader`, the emitter's radiance: the raytracer makes it depend on the direction); a change of its
+placement or luminaire replaces its form. Otherwise, it updates lights (in place: the emitters keep pointing at them),
+placements, materials (the object's shaders recompiled, with its CSG form's operand materials:
+`ObjectShader::setOperandMaterials`), texture transforms, the ambient light and the background, and updates the scene
+graph for the objects and glowing objects that moved (`Scene::updateSceneGraph`). The inner shaders of products live in
+the compiler per object (replaced after the shaders that sample them), the noise generators by kind and seed.
+`compileLight` and `emitterRadiance` turn a `LightModel` into a `LightInfo` (spectral colors keep their `EmitterKind`)
+and the radiance its emitter shows. A rebuild gives each object its pass index (`pass_index.h`: 1 + the model object's
+index, `LightPassIndexFlag` with the light's index for a glowing object), which the render writes per pixel, so the UI
+picks the model's object or light a pixel shows. `objectInfos()` and `lightInfos()` publish what the scene knows of the
+objects and the lights' glowing objects (`CompiledObjectInfo`: faces, bounds, a mesh's KD-tree nodes and depth, a spot's
+loaded gobo), under a mutex for any thread.
 
 ## Tests
 

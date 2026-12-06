@@ -5,6 +5,7 @@
 #include <raytracing/geometry/forms/CappedTorus.h>
 #include <raytracing/geometry/forms/Disc.h>
 #include <raytracing/geometry/forms/Goursat.h>
+#include <raytracing/geometry/forms/Lathe.h>
 #include <raytracing/geometry/forms/HexagonalPrism.h>
 #include <raytracing/geometry/forms/Link.h>
 #include <raytracing/geometry/forms/Octahedron.h>
@@ -17,7 +18,10 @@
 #include <raytracing/geometry/forms/TriangularPrism.h>
 #include <raytracing/geometry/forms/TruncatedPyramid.h>
 #include <raytracing/geometry/forms/Wedge.h>
+#include <raytracing/geometry/forms/csg/CSGLayer.h>
+#include <raytracing/geometry/forms/csg/CSGNode.h>
 #include <raytracing/geometry/forms/meshes/Mesh.h>
+#include <raytracing/shading/FacetEmitter.h>
 #include <raytracing/shading/FormLightGeometry.h>
 #include <raytracing/shading/LightInfo.h>
 #include <raytracing/shading/SpotLightPatch.h>
@@ -27,7 +31,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <numbers>
+#include <utility>
+#include <vector>
 
 namespace raytracer::test {
   TEST_CLASS(FormLightGeometryTest) {
@@ -271,6 +278,113 @@ namespace raytracer::test {
       assertLitBySurface(std::make_shared<Goursat>(static_cast<Float>(0.2)), L"solid", 0.07, 0.06);
       assertLitBySurface(std::make_shared<Goursat>(), L"with holes", 0.07, 0.06);
       assertLitBySurface(std::make_shared<Goursat>(static_cast<Float>(0.7)), L"eight parts", 0.07, 0.06);
+    }
+
+    // A vase that holds a hollow (whose inside lights the point through its mouth), a barrel closed by level caps
+    TEST_METHOD(lathesLightByFacetsBetweenTheirPoints) {
+      std::vector<Float2> vase;
+      for (const auto &[radius, height] :
+           {std::pair{0.0, -1.0}, {0.5, -1.0}, {0.6, -0.6}, {0.8, 0.0}, {0.5, 0.6}, {0.3, 0.8}, {0.35, 1.0},
+            {0.3, 1.0}, {0.25, 0.8}, {0.45, 0.6}, {0.7, 0.0}, {0.5, -0.6}, {0.4, -0.9}, {0.0, -0.9}}) {
+        vase.emplace_back(static_cast<Float>(radius), static_cast<Float>(height));
+      }
+      assertLitBySurface(std::make_shared<Lathe>(vase), L"vase", 0.07, 0.06);
+      assertLitBySurface(
+          std::make_shared<Lathe>(std::vector{
+              Float2(Half<Float>(), NegativeOne<Float>()), Float2(One<Float>(), Zero<Float>()),
+              Float2(Half<Float>(), One<Float>())
+          }),
+          L"barrel", 0.07, 0.06
+      );
+    }
+
+    static TransformInfo placed(const Float3 &translation, const Float3 &scale) {
+      TransformInfo transform;
+      transform.translation = translation;
+      transform.scale = scale;
+      return transform;
+    }
+
+    static CSGOperand ball(const Float3 &translation, const Float scale) {
+      return CSGOperand(std::make_unique<Sphere>(), placed(translation, Float3(scale)));
+    }
+
+    // The parts of their operands' facets on their surface, cut where the operands cross
+    TEST_METHOD(csgFormsLightByTheirOperandsFacets) {
+      const auto crater = Float3(static_cast<Float>(0.7), static_cast<Float>(0.3), static_cast<Float>(0.4));
+      assertLitBySurface(
+          std::make_shared<CSGNode>(
+              CSGOperation::Difference, ball(Zero<Float3>(), One<Float>()), ball(crater, static_cast<Float>(0.6))
+          ),
+          L"a sphere with a crater", 0.05, 0.06
+      );
+      // (not a lens: the reference's rays that graze its thin rim meet it twice)
+      assertLitBySurface(
+          std::make_shared<CSGNode>(
+              CSGOperation::Intersection, ball(Zero<Float3>(), One<Float>()),
+              CSGOperand(std::make_unique<Box>(), placed(Zero<Float3>(), Float3(static_cast<Float>(0.75))))
+          ),
+          L"a sphere in a box", 0.05, 0.06
+      );
+      assertLitBySurface(
+          std::make_shared<CSGNode>(
+              CSGOperation::Difference, CSGOperand(std::make_unique<Box>()),
+              CSGOperand(
+                  std::make_unique<CappedCone>(One<Float>(), One<Float>()),
+                  placed(Zero<Float3>(), Float3(Half<Float>(), static_cast<Float>(1.5), Half<Float>()))
+              )
+          ),
+          L"a box with a hole", 0.05, 0.06
+      );
+      std::vector<CSGLayerOperand> operands;
+      operands.emplace_back(
+          std::make_unique<Box>(), placed(Zero<Float3>(), Float3(1, static_cast<Float>(0.25), 1)), false
+      );
+      operands.emplace_back(
+          std::make_unique<Sphere>(),
+          placed(Float3(Half<Float>(), static_cast<Float>(0.25), Half<Float>()), Float3(Half<Float>())), false
+      );
+      operands.emplace_back(
+          std::make_unique<Sphere>(),
+          placed(Float3(-Half<Float>(), static_cast<Float>(0.25), -Half<Float>()), Float3(Half<Float>())), true
+      );
+      assertLitBySurface(std::make_shared<CSGLayer>(std::move(operands)), L"a plate", 0.05, 0.06);
+    }
+
+    // Flat operands leave flat facets: nothing to move the rays' ends to, no area to scale
+    TEST_METHOD(aCSGFormOfFlatOperandsLightsAsAFlatSidedForm) {
+      const auto notched = std::make_shared<CSGNode>(
+          CSGOperation::Difference, CSGOperand(std::make_unique<Box>()),
+          CSGOperand(std::make_unique<Box>(), placed(Float3(Half<Float>()), Float3(static_cast<Float>(0.6))))
+      );
+      const auto emitter = FacetEmitter::of(*notched, Identity<MFloat4x4>());
+      Assert::IsTrue(emitter.has_value(), L"an emitter", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), emitter->depth, L"depth", LINE_INFO());
+      Assert::AreEqual(One<Float>(), emitter->areaScale, L"area scale", LINE_INFO());
+      // the box's faces, the notch's three instead of the corner's
+      Assert::AreEqual(static_cast<Float>(24), emitter->area(), static_cast<Float>(1e-3), L"area", LINE_INFO());
+      assertLitBySurface(notched, L"a notched box");
+    }
+
+    // An infinite form has no facets, as a layer of more operands than csgFacets takes
+    TEST_METHOD(aCSGFormWithoutFacetsIsNoLight) {
+      const auto slab = std::make_shared<CSGNode>(
+          CSGOperation::Union, CSGOperand(std::make_unique<Box>()), CSGOperand(std::make_unique<Plane>())
+      );
+      Assert::IsFalse(FormLightGeometry::of(slab, Identity<MFloat4x4>()).has_value(), L"infinite", LINE_INFO());
+    }
+
+    // A lathe of a straight side turned is the cylinder, whose area its outline gives
+    TEST_METHOD(aLathesAreaIsWhatItShows) {
+      for (const auto &scale :
+           {Float3(static_cast<Float>(0.3)), Float3(Half<Float>(), static_cast<Float>(0.1), static_cast<Float>(0.3))}) {
+        const auto expected =
+            formLight(std::make_shared<CappedCone>(One<Float>(), One<Float>()), scale).form->emittingArea;
+        const auto lathe =
+            std::make_shared<Lathe>(std::vector{Float2(One<Float>(), NegativeOne<Float>()), One<Float2>()});
+        Assert::AreEqual(expected, formLight(lathe, scale).form->emittingArea, static_cast<Float>(0.02) * expected,
+                         L"area", LINE_INFO());
+      }
     }
 
     // The points of the facets are on the surface, whose own distance the shadow rays end at

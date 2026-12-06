@@ -4,13 +4,25 @@
 #include "raytracing/geometry/transform_matrix.h"
 
 #include <cassert>
+#include <utility>
 
 namespace raytracer
 {
     CSGLayerOperand::CSGLayerOperand(
         std::unique_ptr<const Form> formIn, const TransformInfo& transform, const bool cutoutIn
     )
-        : form(std::move(formIn)), offset(OneW<Float4>()), cutout(cutoutIn), placed()
+        : form(formIn.release()), offset(OneW<Float4>()), cutout(cutoutIn), placed(), owned(true)
+    {
+        place(transform);
+    }
+
+    CSGLayerOperand::CSGLayerOperand(const Form* borrowed, const TransformInfo& transform, const bool cutoutIn)
+        : form(borrowed), offset(OneW<Float4>()), cutout(cutoutIn), placed(), owned(false)
+    {
+        place(transform);
+    }
+
+    void CSGLayerOperand::place(const TransformInfo& transform)
     {
         assert(form && form->isSolid() && !form->isInfinite());
         // turned, stretched or mirrored (which turns its normals around)
@@ -36,15 +48,50 @@ namespace raytracer
         offset = convert<Float4>(transform.translation, One<Float>() / x(transform.scale));
     }
 
-    CSGLayerOperand::CSGLayerOperand(CSGLayerOperand&& other) noexcept = default;
+    CSGLayerOperand::CSGLayerOperand(CSGLayerOperand&& other) noexcept
+        : GeometryNode(std::move(other)), form(std::exchange(other.form, nullptr)),
+          matrices(std::move(other.matrices)), offset(other.offset), bounding(other.bounding), cutout(other.cutout),
+          placed(other.placed), owned(std::exchange(other.owned, false)), material(other.material)
+    {
+    }
 
-    CSGLayerOperand& CSGLayerOperand::operator=(CSGLayerOperand&& other) noexcept = default;
+    CSGLayerOperand& CSGLayerOperand::operator=(CSGLayerOperand&& other) noexcept
+    {
+        if (this != &other)
+        {
+            if (owned)
+            {
+                delete form;
+            }
+            GeometryNode::operator=(std::move(other));
+            form = std::exchange(other.form, nullptr);
+            matrices = std::move(other.matrices);
+            offset = other.offset;
+            bounding = other.bounding;
+            cutout = other.cutout;
+            placed = other.placed;
+            owned = std::exchange(other.owned, false);
+            material = other.material;
+        }
+        return *this;
+    }
 
-    CSGLayerOperand::~CSGLayerOperand() = default;
+    CSGLayerOperand::~CSGLayerOperand()
+    {
+        if (owned)
+        {
+            delete form;
+        }
+    }
 
     const Form& CSGLayerOperand::getForm() const noexcept
     {
         return *form;
+    }
+
+    bool CSGLayerOperand::isBorrowed() const noexcept
+    {
+        return !owned;
     }
 
     bool CSGLayerOperand::isCutout() const noexcept
@@ -65,6 +112,22 @@ namespace raytracer
     const AxisAlignedBoundingBox& CSGLayerOperand::getBounding() const noexcept
     {
         return bounding;
+    }
+
+    MFloat4x4 CSGLayerOperand::getModelMatrix() const noexcept
+    {
+        if (!placed)
+        {
+            return Identity<MFloat4x4>();
+        }
+        if (matrices)
+        {
+            return matrices[0];
+        }
+        return vectorization::scale(
+            vectorization::translate(Identity<MFloat4x4>(), convert<Float3>(offset)),
+            convert<Float3>(One<Float4>() / wwww(offset))
+        );
     }
 
     RayCast CSGLayerOperand::toFormSpace(const RayCast& rayCast) const noexcept
@@ -142,5 +205,15 @@ namespace raytracer
     ) const noexcept
     {
         return findNearestIntersection(rayCast, originIntersection, intersectionOut);
+    }
+
+    UInt_32 CSGLayerOperand::getMaterial() const noexcept
+    {
+        return material;
+    }
+
+    void CSGLayerOperand::setMaterial(const UInt_32 value) noexcept
+    {
+        material = value;
     }
 }
