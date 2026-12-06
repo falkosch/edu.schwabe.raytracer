@@ -16,7 +16,7 @@ don't add up to 100 %).
 | Render                             | Cornell box | Lighting | Showcase |
 |------------------------------------|-------------|----------|----------|
 | Default                            | 1.16 s      | 0.48 s   | 1.17 s   |
-| `--sphere-light-samples=0`         | 1.09 s      | 0.34 s   | 0.65 s   |
+| `--area-light-rays=0`              | 1.09 s      | 0.34 s   | 0.65 s   |
 | `--diffuse-samples=0`              | 0.58 s      | 0.30 s   | 0.73 s   |
 | `--irradiance-caching=0`           | 1.09 s      | 0.58 s   | 0.87 s   |
 | `--glossy-samples=0`               | 1.19 s      | 0.46 s   | 0.88 s   |

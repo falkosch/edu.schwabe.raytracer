@@ -72,7 +72,7 @@ Read from the code 2026-11-30, not measured. By how often they run:
 
 - Only the vectorization library's operations, which carry their SSE 4.2, AVX and AVX2 versions; new operations go into
   the library at both tiers (`sources/vectorization/CLAUDE.md`).
-- `--glossy-samples=0 --sphere-light-samples=0 --diffuse-samples=0` (Whitted) stays byte-identical where the
+- `--glossy-samples=0 --area-light-rays=0 --diffuse-samples=0` (Whitted) stays byte-identical where the
   rewritten code is on its path; compare the renders of all test scenes, Whitted and default (Cornell box ray counters
   too). Without `--diffuse-samples=0`, the diffuse rays and the denoiser are on the path. Given up for the box
   lights and the point lights (2026-11-30, their lanes round differently): there Whitted compares within rounding,
