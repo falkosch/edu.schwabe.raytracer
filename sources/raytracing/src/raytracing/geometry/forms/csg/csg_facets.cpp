@@ -4,6 +4,7 @@
 #include "raytracing/geometry/forms/Plane.h"
 #include "raytracing/geometry/forms/form_facets.h"
 
+#include <array>
 #include <cmath>
 #include <functional>
 
@@ -11,8 +12,9 @@ namespace raytracer
 {
     namespace
     {
-        // Whether the part of a surface at a point belongs to the CSG form's surface
-        using Keep = std::function<bool(const Float4&)>;
+        // Whether the part of an operand's surface at a point belongs to the CSG form's surface, from the points just
+        // beyond it (the point and the offset along the operand's outward normal) and just before it
+        using Keep = std::function<bool(const Float4&, const Float4&)>;
 
         // What of a facet lies on the surface
         enum class Part : UInt_8
@@ -39,6 +41,9 @@ namespace raytracer
         constexpr auto StraightSteps = static_cast<Float>(0.05);
         constexpr auto LeastSteps = static_cast<Float>(0.25);
 
+        // How far beyond and before a surface's point the other operands are asked, per the form's largest extent
+        constexpr auto OffsetExtent = static_cast<Float>(1e-4);
+
         // Whether the point lies inside the operand (a node's or a layer's), by the spans of a line through it
         template <typename Operand> [[nodiscard]] bool inside(const Operand& operand, const Float4& point) noexcept
         {
@@ -59,6 +64,48 @@ namespace raytracer
             return allTrue3(point >= box.minimum) && allTrue3(point <= box.maximum);
         }
 
+        // Whether an operand's surface at a point is the CSG form's, of count operands of which in(j, point) tells
+        // whether a point lies in operand j, cutout(j) whether j is subtracted and combined(states) whether a point
+        // of those states lies in the form. The form is asked just beyond the point and just before it, where the
+        // own operand is taken as it should be (facets between a curved surface's points lie inside it): the surface
+        // is the form's where the solid lies before it and nothing beyond it, for a subtracted operand the other way
+        // round. Other operands may have their surface in the same place (a face two boxes share, a hole's end in
+        // the face it is cut from): then the states tell which of them the form's surface is, if any, and of those
+        // that face the same way the first one has it.
+        template <typename In, typename Cutout, typename Combined>
+        [[nodiscard]] bool isSurface(
+            const ASizeT own, const ASizeT count, const Float4& point, const Float4& offset, const In& in,
+            const Cutout& cutout, const Combined& combined
+        )
+        {
+            std::array<UInt_8, MostFacetedOperands> beyond{};
+            std::array<UInt_8, MostFacetedOperands> before{};
+            for (auto j = Zero<ASizeT>(); j < count; ++j)
+            {
+                beyond[j] = j != own && in(j, point + offset) ? 1 : 0;
+                before[j] = j == own || in(j, point - offset) ? 1 : 0;
+            }
+            const auto solidBeyond = combined(beyond);
+            const auto solidBefore = combined(before);
+            // whether the form's surface here is that of an operand whose outward normal is along the offset or not
+            const auto faces = [&](const ASizeT j, const bool along)
+            {
+                return cutout(j) != along ? solidBefore && !solidBeyond : solidBeyond && !solidBefore;
+            };
+            if (!faces(own, true))
+            {
+                return false;
+            }
+            for (auto j = Zero<ASizeT>(); j < own; ++j)
+            {
+                if (beyond[j] != before[j] && faces(j, beyond[j] == 0))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         [[nodiscard]] Float longestEdge(const Facet& facet) noexcept
         {
             return max(
@@ -77,6 +124,14 @@ namespace raytracer
             Float step;
             bool flipped;
             std::vector<Facet>* facetsOut;
+            // how far beyond a surface's point the others are asked, and of the facet at work: along its normal
+            Float distance;
+            Float4 offset{};
+
+            [[nodiscard]] bool onSurface(const Float4& point) const
+            {
+                return keep(point, offset);
+            }
 
             void add(const Float4& a, const Float4& b, const Float4& c) const
             {
@@ -114,7 +169,7 @@ namespace raytracer
                 for (auto narrowing = Zero<ASizeT>(); narrowing < CrossingSteps; ++narrowing)
                 {
                     const auto middle = Half<Float4>() * (kept + dropped);
-                    if (keep(middle))
+                    if (onSurface(middle))
                     {
                         kept = middle;
                     }
@@ -183,7 +238,7 @@ namespace raytracer
                 for (const auto share : {static_cast<Float>(0.25), Half<Float>(), static_cast<Float>(0.75)})
                 {
                     const auto on = onFirst + along * Float4(share);
-                    if (keep(on + margin) != apartKept || keep(on - margin) == apartKept)
+                    if (onSurface(on + margin) != apartKept || onSurface(on - margin) == apartKept)
                     {
                         return false;
                     }
@@ -208,7 +263,7 @@ namespace raytracer
                 const auto spacing = spacingNear(facet);
                 if (!(spacing > Zero<Float>()))
                 {
-                    return keep(center) ? Part::Whole : Part::None;
+                    return onSurface(center) ? Part::Whole : Part::None;
                 }
                 // its corners first, then points all over it
                 const auto size = longestEdge(facet);
@@ -234,7 +289,7 @@ namespace raytracer
                 auto none = true;
                 for (const auto& point : points)
                 {
-                    kept.push_back(keep(point));
+                    kept.push_back(onSurface(point));
                     all = all && kept.back();
                     none = none && !kept.back();
                 }
@@ -281,10 +336,18 @@ namespace raytracer
                 return Part::Some;
             }
 
-            void cutAll(const std::vector<Facet>& facets) const
+            void cutAll(const std::vector<Facet>& facets)
             {
                 for (const auto& facet : facets)
                 {
+                    // (its parts lie in its plane)
+                    const auto normal = cross3(zeroW(facet.v1 - facet.v0), zeroW(facet.v2 - facet.v0));
+                    const auto length = length3(normal);
+                    if (!(length > Zero<Float>()))
+                    {
+                        continue;
+                    }
+                    offset = normal * Float4(distance / length);
                     if (cut(facet, Zero<ASizeT>()) == Part::Whole)
                     {
                         add(facet.v0, facet.v1, facet.v2);
@@ -367,26 +430,39 @@ namespace raytracer
         const auto box = node.getBounding();
         const auto step = Pi<Float>() * largestExtent(box) / static_cast<Float>(max(detail, One<ASizeT>()));
         const auto operation = node.getOperation();
-        const auto cutBy = [&](const CSGOperand& operand, const CSGOperand& other, const bool keptInside,
-                               const bool flipped)
+        const auto distance = OffsetExtent * largestExtent(box);
+        const std::array operands{&node.getFirst(), &node.getSecond()};
+        const auto in = [&operands](const ASizeT j, const Float4& point)
         {
+            return inside(*operands[j], point);
+        };
+        const auto cutout = [operation](const ASizeT j)
+        {
+            return j == One<ASizeT>() && operation == CSGOperation::Difference;
+        };
+        const auto combined = [operation](const std::array<UInt_8, MostFacetedOperands>& states)
+        {
+            const auto first = states[0] != 0;
+            const auto second = states[1] != 0;
+            return operation == CSGOperation::Union          ? first || second
+                   : operation == CSGOperation::Intersection ? first && second
+                                                             : first && !second;
+        };
+        for (auto own = Zero<ASizeT>(); own < operands.size(); ++own)
+        {
+            const auto& other = *operands[One<ASizeT>() - own];
             const auto unbounded = other.getForm().isInfinite();
-            const Cutter cutter{
-                [&other, keptInside](const Float4& point)
+            Cutter cutter{
+                [&, own](const Float4& point, const Float4& offset)
                 {
-                    return inside(other, point) == keptInside;
+                    return isSurface(own, operands.size(), point, offset, in, cutout, combined);
                 },
                 unbounded ? std::vector<AxisAlignedBoundingBox>{}
                           : std::vector<AxisAlignedBoundingBox>{other.getBounding()},
-                unbounded, step, flipped, &facets
+                unbounded, step, cutout(own), &facets, distance
             };
-            cutter.cutAll(operandFacets(operand, detail, box));
-        };
-        cutBy(node.getFirst(), node.getSecond(), operation == CSGOperation::Intersection, false);
-        cutBy(
-            node.getSecond(), node.getFirst(), operation != CSGOperation::Union,
-            operation == CSGOperation::Difference
-        );
+            cutter.cutAll(operandFacets(*operands[own], detail, box));
+        }
         return facets;
     }
 
@@ -400,8 +476,35 @@ namespace raytracer
         }
         const auto step =
             Pi<Float>() * largestExtent(layer.getBounding()) / static_cast<Float>(max(detail, One<ASizeT>()));
-        for (const auto& operand : operands)
+        const auto distance = OffsetExtent * largestExtent(layer.getBounding());
+        const auto in = [&operands](const ASizeT j, const Float4& point)
         {
+            return contains(operands[j].getBounding(), point) && inside(operands[j], point);
+        };
+        const auto cutout = [&operands](const ASizeT j)
+        {
+            return operands[j].isCutout();
+        };
+        // in a positive and in no cutout
+        const auto combined = [&operands](const std::array<UInt_8, MostFacetedOperands>& states)
+        {
+            auto positive = false;
+            for (auto j = Zero<ASizeT>(); j < operands.size(); ++j)
+            {
+                if (states[j] != 0)
+                {
+                    if (operands[j].isCutout())
+                    {
+                        return false;
+                    }
+                    positive = true;
+                }
+            }
+            return positive;
+        };
+        for (auto own = Zero<ASizeT>(); own < operands.size(); ++own)
+        {
+            const auto& operand = operands[own];
             std::vector<AxisAlignedBoundingBox> others;
             for (const auto& other : operands)
             {
@@ -410,33 +513,12 @@ namespace raytracer
                     others.push_back(other.getBounding());
                 }
             }
-            // whether the point lies in another operand of that kind
-            const auto inAnother = [&operands, &operand](const Float4& point, const bool cutouts)
-            {
-                for (const auto& other : operands)
+            Cutter cutter{
+                [&, own](const Float4& point, const Float4& offset)
                 {
-                    if (&other != &operand && other.isCutout() == cutouts && contains(other.getBounding(), point)
-                        && inside(other, point))
-                    {
-                        return true;
-                    }
-                }
-                return false;
-            };
-            const Cutter cutter{
-                operand.isCutout() ? Keep(
-                                         [inAnother](const Float4& point)
-                                         {
-                                             return inAnother(point, false) && !inAnother(point, true);
-                                         }
-                                     )
-                                   : Keep(
-                                         [inAnother](const Float4& point)
-                                         {
-                                             return !inAnother(point, false) && !inAnother(point, true);
-                                         }
-                                     ),
-                std::move(others), false, step, operand.isCutout(), &facets
+                    return isSurface(own, operands.size(), point, offset, in, cutout, combined);
+                },
+                std::move(others), false, step, operand.isCutout(), &facets, distance
             };
             cutter.cutAll(placedFacets(formFacets(operand.getForm(), detail), operand.getModelMatrix()));
         }

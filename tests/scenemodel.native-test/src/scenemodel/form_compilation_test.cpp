@@ -282,6 +282,26 @@ namespace scenemodel::test
                 Half<Float>(), bottomLift(FormModel::of(FormKind::Sphere), raytracer::Sphere(), Float3(Half<Float>())),
                 L"a form by half its height", LINE_INFO()
             );
+
+            // a lens of two spheres 1.6 apart, 1.2 across: bounded by the overlap of their boxes, 2 high
+            auto lens = FormModel::of(FormKind::CSG);
+            lens.operation = raytracer::CSGOperation::Intersection;
+            lens.operands[0] = {FormModel::of(FormKind::Sphere), {}};
+            lens.operands[1] = {FormModel::of(FormKind::Sphere), {}};
+            lens.operands[0].placement.translation = Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-0.8));
+            lens.operands[1].placement.translation = Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(0.8));
+            const auto lensForm = compileForm(lens);
+            Assert::AreEqual(NegativeOne<Float>(), y(lensForm->getBounding().minimum), L"its bounds", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.6), bottomLift(lens, *lensForm, One<Float3>()),
+                             static_cast<Float>(2e-3), L"the lens stands on its rim", LINE_INFO());
+            // also as an operand of a union
+            auto both = FormModel::of(FormKind::CSG);
+            both.operation = raytracer::CSGOperation::Union;
+            both.operands[0] = {lens, {}};
+            both.operands[1] = {lens, {}};
+            both.operands[1].placement.translation = Float3(One<Float>(), Zero<Float>(), Zero<Float>());
+            Assert::AreEqual(static_cast<Float>(0.6), bottomLift(both, *compileForm(both), One<Float3>()),
+                             static_cast<Float>(2e-3), L"two lenses", LINE_INFO());
             // as the operand of another, standing on its origin
             auto outer = FormModel::of(FormKind::CSG);
             outer.operation = raytracer::CSGOperation::Union;

@@ -22,6 +22,7 @@
 #include <raytracing/geometry/forms/Wedge.h>
 #include <raytracing/geometry/forms/csg/CSGLayer.h>
 #include <raytracing/geometry/forms/csg/CSGNode.h>
+#include <raytracing/geometry/forms/form_facets.h>
 
 #include <algorithm>
 #include <bit>
@@ -64,7 +65,7 @@ namespace scenemodel
         }
 
         // Where an operand's placement puts its form
-        [[nodiscard]] TransformInfo operandTransform(const FormOperandModel& operand, const Form& form) noexcept
+        [[nodiscard]] TransformInfo operandTransform(const FormOperandModel& operand, const Form& form)
         {
             const auto& placement = operand.placement;
             TransformInfo transform;
@@ -261,9 +262,43 @@ namespace scenemodel
         }
     }
 
-    Float bottomLift(const FormModel& model, const Form& form, const Float3& scale) noexcept
+    namespace
+    {
+        // Whether the form is an intersection, or has one among its operands: its bounds may reach beyond it
+        [[nodiscard]] bool hasIntersection(const Form& form) noexcept
+        {
+            if (const auto* const node = dynamic_cast<const raytracer::CSGNode*>(&form))
+            {
+                return node->getOperation() == raytracer::CSGOperation::Intersection
+                    || hasIntersection(node->getFirst().getForm()) || hasIntersection(node->getSecond().getForm());
+            }
+            if (const auto* const layer = dynamic_cast<const raytracer::CSGLayer*>(&form))
+            {
+                return std::ranges::any_of(layer->getOperands(), [](const raytracer::CSGLayerOperand& operand)
+                {
+                    return hasIntersection(operand.getForm());
+                });
+            }
+            return false;
+        }
+    }
+
+    Float bottomLift(const FormModel& model, const Form& form, const Float3& scale)
     {
         const auto& bounds = form.getBounding();
+        if ((model.kind == FormKind::CSG || model.kind == FormKind::CSGLayer) && hasIntersection(form))
+        {
+            // (no facets: more operands than csgFacets takes, or nothing left of the form)
+            auto lowest = Float4(Infinity<Float>());
+            for (const auto& facet : raytracer::formFacets(form, BottomDetail))
+            {
+                lowest = min(lowest, min(facet.v0, min(facet.v1, facet.v2)));
+            }
+            if (y(lowest) < Infinity<Float>())
+            {
+                return -y(scale) * max(y(lowest), y(bounds.minimum));
+            }
+        }
         return model.kind == FormKind::CSG || model.kind == FormKind::CSGLayer || model.kind == FormKind::Lathe
             ? -y(scale) * y(bounds.minimum)
             : Half<Float>() * y(scale) * y(extents(bounds));

@@ -114,6 +114,65 @@ namespace raytracer::test {
       check(plate, 12.0 + 0.5 * Pi, 2.0, L"a plate");
     }
 
+    static CSGOperand boxAt(const Float x) {
+      return CSGOperand(std::make_unique<Box>(), placed(Float3(x, 0, 0)));
+    }
+
+    static CSGOperand cylinder(const Float3 &translation, const Float3 &scale) {
+      return CSGOperand(std::make_unique<CappedCone>(One<Float>(), One<Float>()), placed(translation, scale));
+    }
+
+    // Flat surfaces of two operands in one place: the form's surface once, or not at all
+    TEST_METHOD(surfacesThatCoincideCountOnceOrNotAtAll) {
+      // boxes of 2 x 2 x 2 side by side: the face they share is inside
+      check(CSGNode(CSGOperation::Union, boxAt(0), boxAt(2)), 40.0, 16.0, L"side by side");
+      // half in each other: four faces of each in the other's planes
+      check(CSGNode(CSGOperation::Union, boxAt(0), boxAt(1)), 32.0, 12.0, L"overlapping");
+      check(CSGNode(CSGOperation::Intersection, boxAt(0), boxAt(1)), 16.0, 4.0, L"their overlap");
+      check(CSGNode(CSGOperation::Difference, boxAt(0), boxAt(1)), 16.0, 4.0, L"one without the other");
+      check(CSGNode(CSGOperation::Difference, boxAt(0), boxAt(2)), 24.0, 8.0, L"without its neighbor");
+      // (the edges in the shared face's plane may leave slivers)
+      Assert::AreEqual(
+          0.0, areaOf(formFacets(CSGNode(CSGOperation::Intersection, boxAt(0), boxAt(2)), 48)), 1e-3, L"touching",
+          LINE_INFO()
+      );
+      // a cylinder of radius 0.5 and height 1 standing on the box
+      const auto half = Half<Float>();
+      check(
+          CSGNode(
+              CSGOperation::Union, boxAt(0), cylinder(Float3(0, static_cast<Float>(1.5), 0), Float3(half))
+          ),
+          24.0 + Pi, 8.0 + 0.25 * Pi, L"standing on it"
+      );
+      // a hole as deep as the box: its ends in the box's faces
+      check(
+          CSGNode(CSGOperation::Difference, boxAt(0), cylinder(Zero<Float3>(), Float3(half, 1, half))),
+          24.0 - 0.5 * Pi + 2.0 * Pi, 8.0 - 0.5 * Pi, L"a hole as deep"
+      );
+    }
+
+    TEST_METHOD(aLayersSurfacesThatCoincideCountOnceOrNotAtAll) {
+      const auto quarter = static_cast<Float>(0.25);
+      const auto radius = static_cast<Float>(0.3);
+      // a plate of 2 x 0.5 x 2 with a hole as deep
+      std::vector<CSGLayerOperand> plate;
+      plate.emplace_back(std::make_unique<Box>(), placed(Zero<Float3>(), Float3(1, quarter, 1)), false);
+      plate.emplace_back(
+          std::make_unique<CappedCone>(One<Float>(), One<Float>()),
+          placed(Zero<Float3>(), Float3(radius, quarter, radius)), true
+      );
+      check(
+          CSGLayer(std::move(plate)), 2.0 * (4.0 - 0.09 * Pi) + 4.0 + 0.3 * Pi, 2.0 - 0.045 * Pi,
+          L"a hole as deep"
+      );
+      // boxes side by side, and a cutout beside them that takes nothing away
+      std::vector<CSGLayerOperand> boxes;
+      boxes.emplace_back(std::make_unique<Box>(), placed(Zero<Float3>()), false);
+      boxes.emplace_back(std::make_unique<Box>(), placed(Float3(2, 0, 0)), false);
+      boxes.emplace_back(std::make_unique<Box>(), placed(Float3(0, 2, 0)), true);
+      check(CSGLayer(std::move(boxes)), 40.0, 16.0, L"side by side");
+    }
+
     TEST_METHOD(aLayerOfTooManyOperandsHasNone) {
       std::vector<CSGLayerOperand> operands;
       for (auto index = Zero<ASizeT>(); index <= MostFacetedOperands; ++index) {

@@ -417,6 +417,62 @@ namespace raytracer::test
                              LINE_INFO());
         }
 
+        TEST_METHOD(aHoleAsDeepAsItsPlateIsOpenFromEveryDirection)
+        {
+            // the hole's ends lie in the plate's faces: the rays cross both a few eps apart, either way round
+            const auto plateAt = placement(at(0, 0, 0), at(1, 0.15, 1));
+            const auto holeAt = placement(at(0.25, 0, 0.25), at(0.15, 0.15, 0.15));
+            const auto hole = [] { return std::make_unique<CappedCone>(One<Float>(), One<Float>()); };
+            const auto layer = layerOf({
+                Recipe{[] { return std::make_unique<Box>(); }, plateAt, false},
+                Recipe{hole, holeAt, true},
+            });
+            const CSGNode node(
+                CSGOperation::Difference, CSGOperand(std::make_unique<Box>(), plateAt), CSGOperand(hole(), holeAt)
+            );
+            auto layerHits = 0;
+            auto nodeHits = 0;
+            for (auto i = 0; i < 20; ++i)
+            {
+                for (auto j = 0; j < 20; ++j)
+                {
+                    // in through the upper end, out through the lower one, off the wall
+                    const auto in = 0.37 * i;
+                    const auto out = 0.53 * j + 1.0;
+                    const auto top = point4(0.25 + 0.13 * std::cos(in) * (i + 1) / 20, 0.15,
+                                            0.25 + 0.13 * std::sin(in) * (i + 1) / 20);
+                    const auto bottom = point4(0.25 + 0.13 * std::cos(out) * (j + 1) / 20, -0.15,
+                                               0.25 + 0.13 * std::sin(out) * (j + 1) / 20);
+                    const auto direction = normalize3(zeroW(bottom - top));
+                    const auto cast = rayCast(top - direction * Float4(static_cast<Float>(3 + 2.5 * j)), direction);
+                    layerHits += nearestDistance(*layer, cast) < static_cast<Float>(100) ? 1 : 0;
+                    nodeHits += nearestDistance(node, cast) < static_cast<Float>(100) ? 1 : 0;
+                }
+            }
+            Assert::AreEqual(0, layerHits, L"the layer", LINE_INFO());
+            Assert::AreEqual(0, nodeHits, L"the node", LINE_INFO());
+
+            // from far away and all around, also at its wall: as a hole that reaches beyond the faces
+            const auto longHoleAt = placement(at(0.25, 0, 0.25), at(0.15, 0.3, 0.15));
+            const auto longLayer = layerOf({
+                Recipe{[] { return std::make_unique<Box>(); }, plateAt, false},
+                Recipe{hole, longHoleAt, true},
+            });
+            auto different = 0;
+            for (auto i = 0; i < 2000; ++i)
+            {
+                const auto target = point4(0.25 + 0.3 * std::cos(2.4 * i) * (i % 50) / 50, 0.1 * std::sin(0.7 * i),
+                                           0.25 + 0.3 * std::sin(2.4 * i) * (i % 50) / 50);
+                const auto direction = normalize3(vector4(std::cos(1.1 * i) * std::sin(0.013 * i + 0.2),
+                                                          -std::cos(0.013 * i + 0.2),
+                                                          std::sin(1.1 * i) * std::sin(0.013 * i + 0.2)));
+                const auto cast = rayCast(target - direction * Float4(static_cast<Float>(40)), direction);
+                const auto expected = nearestDistance(*longLayer, cast);
+                different += std::abs(nearestDistance(*layer, cast) - expected) > static_cast<Float>(1e-3) ? 1 : 0;
+            }
+            Assert::AreEqual(0, different, L"as a longer hole", LINE_INFO());
+        }
+
         TEST_METHOD(glassSeenFromInsideShowsItsBackFaces)
         {
             const auto layer = layerOf(spheresOnTop(true));

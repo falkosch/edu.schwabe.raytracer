@@ -271,7 +271,7 @@ namespace raytracer
 
     Float CSGNode::getIndividualIntersectionCosts() const noexcept
     {
-        return reachedShare(first, bounding, infinite) * first.getForm().getIndividualIntersectionCosts()
-            + reachedShare(second, bounding, infinite) * second.getForm().getIndividualIntersectionCosts() + MergeCosts;
+        return reachedShare(first, bounding, infinite) * (OperandCosts + first.getForm().getSpanCosts())
+            + reachedShare(second, bounding, infinite) * (OperandCosts + second.getForm().getSpanCosts()) + MergeCosts;
     }
 }

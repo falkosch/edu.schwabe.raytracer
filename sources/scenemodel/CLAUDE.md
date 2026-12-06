@@ -34,10 +34,13 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   A form light has an object's `FormModel` (any but the plane), a scale per axis and a rotation, as objects have them;
   `compileLight` builds its `FormLightGeometry`, whose form the glowing object shares. A mesh comes from the resources
   (`SceneCompiler::lightMesh`); one of more than 576 faces only glows, with a warning in the log. A CSG form's operands
-  take their meshes from there too (`compileLight`'s `MeshLookup`), its operands' materials are left out; one that can't
-  be a light (not finite, a mesh that isn't closed, a surface that takes more than 576 facets, as the default layer's 16
-  holes) emits nothing and has no glowing object, with a warning in the log. A photometric light aims and rolls as a
-  spot does and names its profile (`data/ies/<profile>.ies`, which `SceneCompiler` loads); its brightest direction
+  take their meshes from there too (`compileLight`'s `MeshLookup`), its operands' materials are left out; one whose
+  surface takes more than 576 facets (the default layer's 16 holes) only glows, as such a mesh: `glowingForm` gives its
+  form, which the compiler keeps for the glowing object (`glowForms`), and the area of its facets of 96 steps for its
+  radiance; one that isn't finite, or with a mesh that isn't closed, or a layer of more than 64 operands, emits nothing
+  and has no glowing object. Both with a warning in the log. The compiler takes a form light's radiance from the area
+  its compiled light already has (`areaEmitterRadiance`), not from another geometry. A photometric light aims and rolls
+  as a spot does and names its profile (`data/ies/<profile>.ies`, which `SceneCompiler` loads); its brightest direction
   lights as a point light of its brightness, less where the file's lamp dims with the tilt. A spotlight has a target (it
   stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter (`SpotOutlineModel`: a disc's
   radius or a rectangle's size, `SpotOutlineShape`), the length between them, a lens's focus (optional), barn doors
@@ -82,7 +85,8 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   The operand bits of nodes and layers within each other (`operandBits`: a node takes one, a layer its index's) fit in
   `SpanBound::OperandBits` = 32, or the form doesn't compile. `bottomLift` is how far the bottom anchor lifts a form:
   half its height, but a CSG form's bounds are its operands' and a lathe's its profile's, which may lie off its origin,
-  so by their bottom
+  so by their bottom; a CSG form with an intersection in it by the lowest point of its facets (`BottomDetail` = 48
+  steps), as an intersection's bounds reach beyond it (a lens of two spheres)
 - `MaterialModel` -- a `MaterialType` (matte, plastic, metal, dielectric, emissive) sets the channels from its
   parameters (`typeChannel`); `ChannelModel` overrides replace them (constant, texture, noise, normals, product)
 

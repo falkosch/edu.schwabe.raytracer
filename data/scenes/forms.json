@@ -656,7 +656,7 @@
           {"form": "sphere", "placement": {"translation": [0, 0, 0.8]}}
         ]
       },
-      "placement": {"scale": 0.22, "rotation": [0, 60, 0], "translation": [-1.05, -0.868, -0.95]},
+      "placement": {"scale": 0.22, "rotation": [0, 60, 0], "translation": [-1.05, -1, -0.95], "anchor": "bottom"},
       "material": {"type": "dielectric", "ior": 1.5}
     },
     {
@@ -669,7 +669,7 @@
           {"form": "sphere", "placement": {"translation": [0, 0, 0.8]}}
         ]
       },
-      "placement": {"scale": 0.22, "rotation": [0, 60, 0], "translation": [-0.75, -0.868, -0.95]},
+      "placement": {"scale": 0.22, "rotation": [0, 60, 0], "translation": [-0.75, -1, -0.95], "anchor": "bottom"},
       "material": {
         "type": "plastic",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},

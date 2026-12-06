@@ -185,7 +185,7 @@ namespace raytracer
 
     Float CSGLayerOperand::getIndividualIntersectionCosts() const noexcept
     {
-        return form->getIndividualIntersectionCosts() + SweepCosts;
+        return form->getSpanCosts() + SweepCosts;
     }
 
     Float CSGLayerOperand::findNearestIntersection(

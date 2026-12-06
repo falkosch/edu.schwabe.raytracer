@@ -28,6 +28,10 @@ namespace raytracer {
     return false;
   }
 
+  Float Form::getSpanCosts() const noexcept {
+    return getIndividualIntersectionCosts();
+  }
+
   ASizeT Form::getOperandBits() const noexcept {
     return Zero<ASizeT>();
   }

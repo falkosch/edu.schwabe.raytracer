@@ -124,6 +124,27 @@ namespace raytracer::test
             assertSpans({}, merged(CSGOperation::Difference, first, same), L"difference of the same");
         }
 
+        TEST_METHOD(crossingsApartByRoundingCountAsOne)
+        {
+            // surfaces that coincide cross a few eps apart, either way round: no speck of a span between them
+            const auto apart = 2.0 * (1.0 + 8.0 * static_cast<double>(Epsilon<Float>()));
+            const auto first = spansOf({{1, 2}}, 0);
+            Assert::AreEqual(ASizeT{1}, merged(CSGOperation::Union, first, spansOf({{apart, 3}}, 1)).count,
+                             L"side by side", LINE_INFO());
+            Assert::AreEqual(ASizeT{0}, merged(CSGOperation::Intersection, spansOf({{1, apart}}, 0),
+                                               spansOf({{2, 3}}, 1)).count, L"touching", LINE_INFO());
+            // a hole as deep as the plate: its ends in the plate's faces
+            const auto plate = spansOf({{2, 4}}, 0);
+            const auto further = 4.0 * (1.0 + 8.0 * static_cast<double>(Epsilon<Float>()));
+            Assert::AreEqual(ASizeT{0}, merged(CSGOperation::Difference, plate, spansOf({{apart, 4}}, 1)).count,
+                             L"the hole's end behind the face", LINE_INFO());
+            Assert::AreEqual(ASizeT{0}, merged(CSGOperation::Difference, spansOf({{apart, further}}, 0),
+                                               spansOf({{2, 4}}, 1)).count, L"before it", LINE_INFO());
+            // farther apart: a thin span of its own
+            Assert::AreEqual(ASizeT{1}, merged(CSGOperation::Difference, plate, spansOf({{2.01, 4}}, 1)).count,
+                             L"a thin part", LINE_INFO());
+        }
+
         TEST_METHOD(originInside)
         {
             // spans that began behind the ray (its own surface's, or a half-space's) and run on to infinity

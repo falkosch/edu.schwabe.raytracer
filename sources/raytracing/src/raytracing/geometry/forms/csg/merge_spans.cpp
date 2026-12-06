@@ -30,6 +30,11 @@ namespace raytracer
         }
     }
 
+    Float sameCrossing(const Float distance) noexcept
+    {
+        return static_cast<Float>(64) * Epsilon<Float>() * (std::abs(distance) + One<Float>());
+    }
+
     void mergeSpans(
         const CSGOperation operation, const SpanList& first, const SpanList& second, SpanList& spansOut
     ) noexcept
@@ -56,8 +61,12 @@ namespace raytracer
             {
                 break;
             }
-            const auto firstCrosses = firstBound && firstBound->distance == distance;
-            const auto secondCrosses = secondBound && secondBound->distance == distance;
+            // (a span from minus infinity on has no distance to add to: the bound at the distance crosses anyway)
+            const auto same = distance + sameCrossing(distance);
+            const auto firstCrosses =
+                firstBound && (firstBound->distance == distance || firstBound->distance <= same);
+            const auto secondCrosses =
+                secondBound && (secondBound->distance == distance || secondBound->distance <= same);
             const auto before = inside(operation, inFirst, inSecond);
             if (firstCrosses)
             {

@@ -71,6 +71,14 @@ namespace raytracer {
       return static_cast<Float>(9.377283);
     }
 
+    // Its spans go on through the whole mesh where its nearest test ends at the first hit: 2.2 to 2.4 times its
+    // cycles for coherent rays, 1.3 to 1.6 times for incoherent ones (mesh_benchmarks.cpp)
+    static constexpr auto SpanCostsRatio = static_cast<Float>(1.8);
+
+    [[nodiscard]] Float getSpanCosts() const noexcept override {
+      return SpanCostsRatio * getIndividualIntersectionCosts();
+    }
+
     // GeometryNodesTraverser interface
 
     [[nodiscard]] Float findNearestIntersection(

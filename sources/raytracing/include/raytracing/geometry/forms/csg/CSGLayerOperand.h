@@ -18,8 +18,8 @@ namespace raytracer
     class CSGLayerOperand : public GeometryNode
     {
     public:
-        // The cycles beyond its form's test, about: its box's test, the span list it fills and the events the layer
-        // sorts in (csg_benchmarks.cpp times the layer as a whole)
+        // The cycles beyond its form's spans (Form::getSpanCosts), about: its box's test, the span list it fills and the
+        // events the layer sorts in (csg_benchmarks.cpp times the layer as a whole)
         static constexpr auto SweepCosts = static_cast<Float>(20);
 
         CSGLayerOperand(std::unique_ptr<const Form> form, const TransformInfo& transform, bool cutout);

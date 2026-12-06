@@ -1,4 +1,5 @@
 #include "raytracing_tests.h"
+#include "facet_checks.h"
 
 #include <raytracing/common/float_array.h>
 #include <raytracing/geometry/forms/CappedCone.h>
@@ -69,7 +70,9 @@ namespace raytracer::test {
       return light;
     }
 
-    // Directions all over the cone around the form's bounds, traced through the form: it is entered at every other hit
+    // Directions all over the cone around the form's bounds, traced through the form: a solid is entered once per
+    // span of the ray inside it (stepping on from hit to hit would step over a thin rim's second one and count the rim
+    // twice), a form that isn't one at every other hit
     static Reference reference(const LightInfo &light, const View &view) {
       const auto &geometry = *light.form;
       const auto toCenter = zeroW(light.position - view.point);
@@ -90,6 +93,8 @@ namespace raytracer::test {
       const auto frame = tangentFrame(toCenter / distance);
       const auto oneSided = geometry.convex() && geometry.convex()->oneSided;
       const auto fromCenter = zeroW(view.point - light.position);
+      const auto solid = geometry.form->isSolid();
+      const auto origin = geometry.inverseModel * fromCenter;
 
       constexpr int Steps = 400;
       Reference sums{};
@@ -108,7 +113,14 @@ namespace raytracer::test {
           }
           auto hits = 0;
           auto from = fromCenter;
-          for (; hits < 8; ++hits) {
+          if (solid) {
+            SpanList spans;
+            geometry.form->findSpans(lineFrom(origin, geometry.inverseModel * direction), spans);
+            for (const auto &span : spans) {
+              hits += span.exit.distance > Zero<Float>() ? 2 : 0;
+            }
+          }
+          for (; !solid && hits < 8; ++hits) {
             const auto next = geometry.distance(from, direction);
             if (!(next < static_cast<Float>(1e6)) || (oneSided && hits == 1)) {
               break;
@@ -318,7 +330,13 @@ namespace raytracer::test {
           ),
           L"a sphere with a crater", 0.05, 0.06
       );
-      // (not a lens: the reference's rays that graze its thin rim meet it twice)
+      const auto apart = Float3(static_cast<Float>(1.6), Zero<Float>(), Zero<Float>());
+      assertLitBySurface(
+          std::make_shared<CSGNode>(
+              CSGOperation::Intersection, ball(Zero<Float3>(), One<Float>()), ball(apart, One<Float>())
+          ),
+          L"a lens", 0.05, 0.06
+      );
       assertLitBySurface(
           std::make_shared<CSGNode>(
               CSGOperation::Intersection, ball(Zero<Float3>(), One<Float>()),

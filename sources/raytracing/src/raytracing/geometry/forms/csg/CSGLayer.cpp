@@ -1,6 +1,7 @@
 #include "raytracing/geometry/forms/csg/CSGLayer.h"
 #include "../../../../stdafx.h"
 
+#include "raytracing/geometry/forms/csg/merge_spans.h"
 #include "raytracing/geometry/partitioning/KDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/KDTreeNode.h"
 #include "raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h"
@@ -200,7 +201,8 @@ namespace raytracer
 
         // Takes the events before until in their order, true where onChange stops the sweep. At a distance where
         // several operands cross, the inside changes by all of them: the first crossing that goes its way stands for
-        // them (a positive's entry or a cutout's exit enters the layer, the others leave it).
+        // them (a positive's entry or a cutout's exit enters the layer, the others leave it). Crossings within
+        // sameCrossing count as at one distance, as the nodes' merge takes them.
         const auto take = [&](const Float until)
         {
             const auto end = min(until, events.knownUntil);
@@ -219,7 +221,8 @@ namespace raytracer
                     first = first ? first : &event;
                     events.pop();
                 }
-                while (!events.empty() && events.front().bound.distance == distance);
+                while (!events.empty() && events.front().bound.distance < end
+                       && events.front().bound.distance <= distance + sameCrossing(distance));
                 if (const auto after = positives > Zero<Int>() && cutouts == Zero<Int>();
                     before != after && onChange(after ? entering->bound : leaving->bound, after))
                 {

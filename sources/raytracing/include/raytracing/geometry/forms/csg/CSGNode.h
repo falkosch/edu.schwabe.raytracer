@@ -20,8 +20,12 @@ namespace raytracer
         // Fewer than SpanBound::OperandBits, for the spans on the stack (two lists per node)
         static constexpr ASizeT MaxDepth = 16;
 
-        // The merge's cycles, beyond the operands' tests (intersection_benchmarks.cpp)
-        static constexpr auto MergeCosts = static_cast<Float>(40);
+        // The node's cycles beyond its operands' spans: its lists, the merge and the hit's record; and those of each
+        // operand it reaches beyond the operand's spans: the ray into its space, its bounds marked. Fitted to balanced
+        // trees of 10 to 10^4 nodes (csg_benchmarks.cpp), whose estimates then lie within 0.55 to 1.6 of their rays'
+        // cycles (with 40 and 0, which a single node's merge alone takes, a third to a quarter of them)
+        static constexpr auto MergeCosts = static_cast<Float>(130);
+        static constexpr auto OperandCosts = static_cast<Float>(30);
 
         CSGNode(CSGOperation operation, CSGOperand first, CSGOperand second) noexcept;
 
@@ -61,8 +65,8 @@ namespace raytracer
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
         ) const noexcept override;
 
-        // Its operands' costs, each weighed by the share of its rays that reach the operand's bounds (their surface
-        // areas, as a tree's SAH weighs its nodes), and the merge's
+        // Its operands' spans' costs (Form::getSpanCosts) and OperandCosts, each weighed by the share of its rays that
+        // reach the operand's bounds (their surface areas, as a tree's SAH weighs its nodes), and MergeCosts
         [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override;
 
     private:

@@ -444,13 +444,15 @@ namespace raytracer::test
             const auto apart = node(CSGOperation::Union, CSGOperand(std::make_unique<Sphere>(), left),
                                     CSGOperand(std::make_unique<Sphere>(), right));
             const auto sphere = Sphere().getIndividualIntersectionCosts();
-            Assert::AreEqual(CSGNode::MergeCosts + Two<Float>() * static_cast<Float>(24.0 / 184.0) * sphere,
+            const auto reached = CSGNode::OperandCosts + sphere;
+            Assert::AreEqual(CSGNode::MergeCosts + Two<Float>() * static_cast<Float>(24.0 / 184.0) * reached,
                              apart->getIndividualIntersectionCosts(), static_cast<Float>(1e-3), L"apart", LINE_INFO());
 
             // a sphere cut by a half-space: all rays reach both (the plane has no bounds)
             const auto cut = node(CSGOperation::Intersection, operand(std::make_unique<Sphere>()),
                                   operand(std::make_unique<Plane>()));
-            Assert::AreEqual(CSGNode::MergeCosts + sphere + Plane().getIndividualIntersectionCosts(),
+            Assert::AreEqual(CSGNode::MergeCosts + reached + CSGNode::OperandCosts
+                                 + Plane().getIndividualIntersectionCosts(),
                              cut->getIndividualIntersectionCosts(), static_cast<Float>(1e-3), L"cut", LINE_INFO());
 
             // a difference's bounds are the first operand's: of a subtracted sphere beyond them, the part within
@@ -459,9 +461,38 @@ namespace raytracer::test
             const auto bitten = node(CSGOperation::Difference, operand(std::make_unique<Sphere>()),
                                      CSGOperand(std::make_unique<Sphere>(), beyond));
             // the overlap 0.5 x 2 x 2 (area 12) of the box 2 x 2 x 2 (area 24)
-            Assert::AreEqual(CSGNode::MergeCosts + sphere + Half<Float>() * sphere,
+            Assert::AreEqual(CSGNode::MergeCosts + reached + Half<Float>() * reached,
                              bitten->getIndividualIntersectionCosts(), static_cast<Float>(1e-3), L"bitten",
                              LINE_INFO());
+        }
+
+        TEST_METHOD(countsAMeshOperandsSpansNotItsNearestTest)
+        {
+            // a mesh's spans go on through all of it: more cycles than its nearest test, which other forms' don't take
+            const auto mesh = Mesh::buildCubeMesh(
+                std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
+                std::make_unique<BruteForceSAHKDTreeBalancer>()
+            );
+            const auto nearest = mesh->getIndividualIntersectionCosts();
+            Assert::AreEqual(Mesh::SpanCostsRatio * nearest, mesh->getSpanCosts(), static_cast<Float>(1e-4), L"mesh",
+                             LINE_INFO());
+            Assert::AreEqual(Sphere().getIndividualIntersectionCosts(), Sphere().getSpanCosts(), L"sphere",
+                             LINE_INFO());
+
+            // a plane cuts it: all rays reach both
+            const auto cut = node(
+                CSGOperation::Intersection,
+                operand(Mesh::buildCubeMesh(
+                    std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
+                    std::make_unique<BruteForceSAHKDTreeBalancer>()
+                )),
+                operand(std::make_unique<Plane>())
+            );
+            Assert::AreEqual(
+                CSGNode::MergeCosts + Two<Float>() * CSGNode::OperandCosts + Mesh::SpanCostsRatio * nearest
+                    + Plane().getIndividualIntersectionCosts(),
+                cut->getIndividualIntersectionCosts(), static_cast<Float>(1e-3), L"cut", LINE_INFO()
+            );
         }
 
         TEST_METHOD(looksOnBeyondTheSpansItsListsHold)

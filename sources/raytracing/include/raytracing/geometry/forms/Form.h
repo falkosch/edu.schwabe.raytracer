@@ -35,6 +35,10 @@ namespace raytracer {
     // ray's direction may have any length. None where the form isn't a solid.
     virtual void findSpans(const RayCast &rayCast, SpanList &spansOut) const noexcept;
 
+    // The cycles of findSpans, as getIndividualIntersectionCosts tells the nearest test's: what a CSG node or layer
+    // counts for an operand. The nearest test's, where a form's spans don't take longer.
+    [[nodiscard]] virtual Float getSpanCosts() const noexcept;
+
     // The intersection at a bound of those spans, of the same ray cast: the surface there, its normal outwards
     virtual void spanIntersection(
         const RayCast &rayCast, const SpanBound &bound, FacetIntersection &intersectionOut

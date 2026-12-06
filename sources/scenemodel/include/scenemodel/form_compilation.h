@@ -54,6 +54,11 @@ namespace scenemodel
 
     // How far above its origin the bottom of the compiled form lies when scaled (along y, before its rotation), which
     // the bottom anchor lifts it by: half its height, as forms and meshes are centered on their origin, but CSG forms
-    // and layers, whose bounds are their operands', and lathes, whose bounds are their profiles'
-    [[nodiscard]] Float bottomLift(const FormModel& model, const raytracer::Form& form, const Float3& scale) noexcept;
+    // and layers, whose bounds are their operands', and lathes, whose bounds are their profiles'. A CSG form with an
+    // intersection in it stands on the lowest point of its surface's facets (BottomDetail steps around): the bounds
+    // of an intersection are the overlap of its operands' boxes, which a lens of two spheres doesn't reach.
+    [[nodiscard]] Float bottomLift(const FormModel& model, const raytracer::Form& form, const Float3& scale);
+
+    // The steps around a CSG form whose facets tell where its bottom is
+    inline constexpr ASizeT BottomDetail = 48;
 }

@@ -225,14 +225,19 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
   operand (a node's or a layer's) may name a material (`setMaterial`, an index from 1): `spanIntersection` gives it to
   the hit record (`FacetIntersection::material`, the innermost operand's that names one; 0, which `SceneObject` sets
   before its form looks, is the object's own), and `ObjectShader` samples that material's channels
-  (`setOperandMaterials`): a death star's crater in the cut sphere's material. Costs: the operands', each weighed by the
-  share of the node's rays that reach its bounds (their surface areas, as a tree's SAH weighs its nodes: the node skips
-  the others), plus `CSGNode::MergeCosts` (40 cycles: the death star of `intersection_benchmarks.cpp` takes 219 cycles
-  with its hit record, a sphere 90; placing an operand adds at most 10). Balanced trees of 10^2 to 10^4 nodes
-  (`csg_benchmarks.cpp`) take 2.5 to 5 times the estimate, merging longer lists; the sum of all operands' costs had
-  estimated 576000 cycles for 10^4 unions of spheres that take 2500 to 5000. A form's nearest test and its spans share
-  their crossings; the flat-sided forms' shared part takes the rest of the test as a lambda (`polyhedronSpan`,
-  `slabSpan`), as returning its lanes made the truncated pyramid twice as slow.
+  (`setOperandMaterials`): a death star's crater in the cut sphere's material. Costs: the operands' spans
+  (`Form::getSpanCosts`: the nearest test's, but a mesh's `Mesh::SpanCostsRatio` = 1.8 times, the middle of 2.2 to 2.4
+  for coherent rays and 1.3 to 1.6 for incoherent ones in `mesh_benchmarks.cpp`) plus `CSGNode::OperandCosts` (30:
+  placing the ray, marking the bounds), each weighed by the share of the node's rays that reach its bounds (their
+  surface areas, as a tree's SAH weighs its nodes: the node skips the others), plus `CSGNode::MergeCosts` (130), fitted
+  to balanced trees of 10 to 10^4 nodes (`csg_benchmarks.cpp`): the estimate is 0.55 to 1.6 times what the rays take
+  (with 40 for the merge and nothing per operand it was a third to a quarter at every size; the sum of all operands'
+  costs had estimated 576000 cycles for 10^4 unions of spheres that take 2500 to 5000). Crossings of the two operands
+  within `sameCrossing` (`merge_spans.h`: 64 eps of the distance + 1) count as one, so surfaces that coincide (a
+  hole's end in the face it is cut from, boxes side by side) leave no specks of spans between them; the layer's sweep
+  takes its events the same way. A form's nearest test and its spans share their crossings; the flat-sided forms'
+  shared part takes the rest of the test as a lambda (`polyhedronSpan`, `slabSpan`), as returning its lanes made the
+  truncated pyramid twice as slow.
   A closed mesh (`Mesh::isClosed`: each edge between two vertex positions run along by as many facets one way as the
   other) is a solid: `Mesh::findSpans` collects every crossing of the line within its box through the KD-tree (all
   the leaves along it, the facet blocks without reach or culling; up to `Mesh::MaxCrossings` = 64, nearest first,
@@ -257,7 +262,8 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
   hit, and the traversal stops there: a ray costs the operands along it up to its hit, not all of them. After a leaf the
   nearest subtree deferred comes next, not the latest (taken as a stack, a large positive deferred beside the cutouts
   held the frontier back until the ray had passed them all: 50000 cycles per ray into a box without 10^5 spheres, now
-  2500). Events at one distance count together (touching and coincident surfaces are no surface), an operand the ray
+  2500). Events at one distance (within `sameCrossing`) count together (touching and coincident surfaces are no
+  surface), an operand the ray
   starts in counts as entered (its span from negative infinity), a full buffer drops its farthest events and looks again
   beyond them (`knownUntil`). The operand within a layer is an index in the low bits of `SpanBound::operands`
   (`bit_width(n - 1)` of them), its form's bits above it: nodes and layers nest within each other as far as
@@ -277,7 +283,15 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
   so that no hole slips through); where they differ, its edges' crossings are narrowed by bisection and the facet is
   cut along the line between them if the surface's crossing is straight there (within 0.05 steps, probed along the
   line), else halved at its longest edge and tried again: creases keep their place (a lens's rim, a hole's), flat
-  cuts take few facets. Surfaces that coincide (a cylinder standing on a box's face) are kept or dropped by rounding
+  cuts take few facets. A point of an operand's surface is the form's where the form lies just before it and not
+  just beyond it (`isSurface`: 1e-4 of the form's extent along the facet's normal, the own operand taken as it
+  should be there, a subtracted one the other way round), so surfaces that coincide count by what lies on their two
+  sides and not by rounding: a face two boxes share is none, a cylinder standing on a box leaves its foot out of
+  both, a hole as deep as its plate has no ends; of two operands with the surface facing the same way the first has
+  it. An intersection's bounds stay the overlap of its operands' boxes (a lens of two spheres 1.6 apart is 1.2
+  across, bounded 2 high): tighter ones from the facets wouldn't be conservative (facets lie inside curved surfaces,
+  a part between a facet's points may be missed), and a bound that cuts into the form shows, a loose one only costs
+  ray tests. The scene model's bottom anchor, where it showed, goes by the facets.
 - `Mesh` loads `.off` files, builds per-mesh KD-tree, stores vertices/facets/normals/texcoords. Its leaf loops read
   the plane normals in `leafGeometry` order, component-wise in blocks of 8 (primitives' `FacetLanes`,
   `FacetNormalsBlock`), and test a block at once with `intersectionsHavel` (`nearestIntersectionHavel`'s steps
