@@ -272,9 +272,9 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
   `CSGLayerOperand::SweepCosts`. `csg_benchmarks.cpp`, from 10 to 10^5 operands: a plate with spheres on it or cut out
   of it 400 to 800 cycles per ray, a box without a 3D grid of overlapping spheres 600 to 2500 (balanced trees of CSG
   nodes, up to 10^4 operands: 700 to 4000 and 1000 to 48000); 170 to 230 bytes per operand (300 to 370 with matrices,
-  450 to 500 in CSG nodes), built in 65 ms at 10^5. A few rays that graze spheres a thousandth of their distance across
-  hit them elsewhere than CSG nodes do, either way: the sphere's test loses its digits there
-  (`geometry-sphere-test-precision.md`).
+  450 to 500 in CSG nodes), built in 65 ms at 10^5. A ray may hit the layer elsewhere than the CSG nodes
+  where two operands' crossings lie about `sameCrossing` apart (one of 4096 rays at 1025 cutouts: the plate's top
+  2.7e-5 before a sphere, one surface to the nodes and two to the layer).
   `csgFacets` (`csg_facets.h`) gives the facets of a finite node's or a layer's (up to 64 operands) surface: each
   operand's `formFacets`, placed, the parts kept that lie on the combined surface, by an inside test of their points
   against the other operands (the spans of a line through the point), a subtracted operand's turned around, a plane's

@@ -28,6 +28,10 @@ All intersection functions follow the pattern:
 `AxisAlignedBoundingBox` additionally provides: `extendBy`, `clamp`, `transform` (Arvo's Graphics Gems method),
 `surfaceArea`, `center`, `halfLengths`.
 
+The sphere's test takes the center's squared distance from the ray from the vector between them (`oc - s d`, Haines et
+al. 2019), not as `|oc|^2 - s^2`, which loses its digits where the sphere is small for its distance (a thousandth of it
+across: 0.06 of the squared radius in single precision, false hits and missed ones at the rim).
+
 `crossings(ray, box)` and `crossings(ray, sphere)` give the distances where the ray's line enters and leaves the shape,
 whether behind its start or ahead, without culling or reach: the span a CSG operand has (raytracing's `findSpans`). A
 box's x > y where the line misses it; a sphere's are negative infinity where the line misses it or it lies behind.

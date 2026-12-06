@@ -21,10 +21,14 @@ namespace primitives {
       const auto sqrRadius = wwww(sphere.centerRadius * sphere.centerRadius);
       const auto originToCenter = zeroW(sphere.centerRadius - ray.origin);
       const auto s = dotv(originToCenter, ray.direction);
-      const auto sqrLengthOriginToCenter = dotv(originToCenter, originToCenter);
-      const auto sqrM = sqrLengthOriginToCenter - s * s;
+      // The center's squared distance from the ray, from the vector between them: |oc|^2 - s^2 loses its digits
+      // where the sphere is small for its distance (Haines et al.: "Precision Improvements for Ray/Sphere
+      // Intersection", Ray Tracing Gems, 2019)
+      const auto rayToCenter = negativeMultiplyAdd(s, ray.direction, originToCenter);
+      const auto sqrM = dotv(rayToCenter, rayToCenter);
 
-      if (const auto sphereIsBeforeAndOutOfReach = isNegative(s) & x(sqrLengthOriginToCenter > sqrRadius);
+      // the origin's squared distance from the center is sqrM + s^2
+      if (const auto sphereIsBeforeAndOutOfReach = isNegative(s) & x(multiplyAdd(s, s, sqrM) > sqrRadius);
           sphereIsBeforeAndOutOfReach | x(sqrM > sqrRadius)) {
 
         return NegativeInfinity<Float4>();
