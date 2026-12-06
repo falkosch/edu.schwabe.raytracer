@@ -33,9 +33,10 @@ this order, and each is useful alone.
 ### 2. HDR images
 
 - `Resources` loads PFM (`HDRImage::loadPFM`) and Radiance `.hdr` (`HDRImage::loadHDR` from
-  `raytracing-hdr-export-formats.md`, its reading half) for backgrounds, OpenEXR once that item brings it. The name in a
-  scene file gets its extension for these (`"sky.hdr"`); a name without one stays a `.ppm`, so that the existing files
-  keep their meaning. The explorer lists them all (`SceneExplorer`'s `listDirectory("textures", ".ppm")`).
+  `DONE/raytracing-hdr-export-formats.md`, its reading half) for backgrounds, OpenEXR (`HDRImage::loadEXR`, from there
+  too). The name in a scene file gets its extension for these (`"sky.hdr"`); a name without one stays a `.ppm`, so
+  that the existing files keep their meaning. The explorer lists them all (`SceneExplorer`'s
+  `listDirectory("textures", ".ppm")`).
 - They are scene-linear: no sRGB decoding. Infinite, negative and NaN texels are clamped on loading.
 - Materials can take them too (an emittance map), the same lookup.
 - Check the noise with a sun in the image: 0.53 degrees across, 6 texels of a 4096 x 2048 map, 3 cells of the sampler's
@@ -97,7 +98,7 @@ this order, and each is useful alone.
 ## Related backlog items
 
 - `DONE/illumination-light-types.md`: the environment light and its sampler
-- `raytracing-hdr-export-formats.md`: reading and writing `.hdr` and OpenEXR
+- `DONE/raytracing-hdr-export-formats.md`: reading and writing `.hdr` and OpenEXR
 - `rendering-texture-minification.md`: filtered lookups, also for environment images
 - `illumination-polarized-spectral.md`: the polarized sky, an extension of part 3
 - `illumination-spectral-docs.md`: the note on upsampled environment images, which the sky doesn't need

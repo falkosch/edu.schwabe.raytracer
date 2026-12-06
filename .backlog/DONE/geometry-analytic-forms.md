@@ -91,7 +91,8 @@ candidates' tests 20; the latency of the square root, the division and the lane 
 
 ## Related backlog items
 
-- `geometry-csg-modeling.md`: combinations of forms; cut spheres and the death star.
+- `geometry-csg-modeling.md`: combinations of forms; cut spheres and the death star (done:
+  `DONE/geometry-csg-modeling.md`).
 - `rendering-texture-minification.md`: ray differentials need dP/du and dP/dv per form, the new ones included.
 - `DONE/object-explorer.md`: lists the form of each object; the new forms need their names there.
 

@@ -14,46 +14,28 @@ shells, elongation, revolution and extrusion of 2D shapes, symmetry, repetition,
 Goal: Boolean combinations of solids (CSG) on the analytic intersection path, exact like the forms themselves, and a
 decision which of the other operations fit a raytracer that doesn't march rays.
 
+The Boolean operations on sphere, box, plane and the other analytic forms are done: spans, the CSG node, the scene
+model, the Forms scene (`DONE/geometry-csg-modeling.md`).
+
 ## Scope
 
 ### 1. Spans along the ray
 
-- CSG by ray classification (Roth 1982): each operand returns the parts of the ray inside its solid as spans (entry
-  and exit with their intersection data); union, intersection and difference merge the span lists; the result's
-  first boundary in (0, `maxDistance`] is the hit.
-- A query on forms next to `findNearestIntersection`, e.g. `findSpans(rayCast, spansOut)`. Convex forms give at most
-  one span (sphere, box, cylinder, cone, capsule); a plane gives a half-space (a span to infinity on one side); a
-  torus up to two; a mesh any number.
 - Meshes as operands need closed, consistently oriented meshes (entries on front faces, exits on back faces) and all
   hits along the ray, not only the nearest: the mesh traversal collects them through the KD-tree, sorted by t.
-- Rays that start inside an operand (secondary rays from a surface, refracted rays inside glass): the span begins
-  before the origin. The operand's test classifies the origin (a sphere's t0 < 0 < t1), not a parity count.
-- Fixed-capacity span buffers on the stack and a bounded tree depth: no allocation per ray, no standard library in
-  the hot path, exceptions are disabled.
-- Bounding volumes per node for the scene's KD-tree and for skipping operands: union of the children's boxes for a
-  union, their intersection for an intersection, the left box for a difference.
 
 ### 2. The CSG node
 
-- A `Form` with an operation and two operands, each operand a form with its own transform. Transforms live in
-  `ObjectGeometry` today, which `SceneObject` inherits through `ObjectShader` along with the shading: operands need
-  placement without a shader, so the transform part has to stand alone.
-- Normals: a difference flips the subtracted operand's normals (its inside becomes the result's outside). Texture
-  coordinates come from the operand that is hit.
-- Culling applies to the combined surface after the flip, so refracted rays inside a transmissive CSG object see its
-  back faces only, and Beer-Lambert absorption measures the distance inside the combined solid.
-- Self-occlusion: `transformRayCastToObjectSpace` moves a secondary ray's origin off its object's surface once per
-  object, using `originIntersection->msVertex` in the object's model space; operands with their own transforms need
-  it in their space, and the origin surface is one operand's.
 - One material per CSG object to start with. Per-operand materials (the death star's cut face in the subtracted
   sphere's material) later: `FacetIntersection::node` already names the hit form.
-- `getIndividualIntersectionCosts()`: the operands' costs plus the merge, for the SAH; measure a node in
-  `intersection_benchmarks.cpp`.
+- `CSGNode::getIndividualIntersectionCosts()` sums all its operands' costs, as if every ray tested them all; the nodes
+  skip the operands whose bounds the ray misses. A balanced tree of 10^4 unions of spheres estimates 576000 cycles
+  where its rays take 2500 to 4000 (`csg_benchmarks.cpp`, `DONE/geometry-csg-many-operands.md`), so that the scene's
+  SAH keeps it from sharing a leaf with anything. Weigh each operand by the share of the node's rays that reach its
+  bounds (their surface areas, as a tree's SAH cost does).
 
 ### 3. The other operations
 
-- Union: two scene objects already form a union. As a CSG node it matters inside an intersection or difference, and
-  for transmissive objects whose inner surfaces must vanish.
 - Exact by other means:
     - an onion shell of a sphere is a sphere minus a smaller one (CSG);
     - a rounded box and an elongated sphere (capsule) are forms (`DONE/geometry-analytic-forms.md`);
@@ -70,13 +52,51 @@ decision which of the other operations fit a raytracer that doesn't march rays.
 
 - Order: Boolean operations on sphere, box and plane (half-space); then the forms of
   `DONE/geometry-analytic-forms.md` as operands; then meshes; then the lathe.
-- Unit tests: span merging per operation on hand-written spans (empty, touching, nested, origin inside), and per form
-  that the first span's entry equals `findNearestIntersection`.
-- Forms scene: a glass lens (sphere intersection sphere), a death star (sphere minus sphere), a box minus a cylinder,
-  a sphere cut by a plane, each with its normal-coloured twin. The three default renders stay byte-identical as long
-  as no other scene uses CSG.
+
+### 5. CSG form lights
+
+- A CSG form as a form light's shape. Today the reader and the explorer leave it out (as the plane), and
+  `FormLightGeometry` has no emitter for it; a CSG object with an emittance glows where it is seen and lights others
+  only through their diffuse rays and reflections.
+- None of the emitters fits as it is: `ConvexEmitter` searches the outline of its own forms (the hull of balls around
+  circles and a box's corners), which a lens or a cut sphere isn't, though convex; `TubeEmitter` is for tubes.
+- Goursat's way fits: a `FacetEmitter` of facets that stand for the surface (up to `MaxFacets` = 576), their exact
+  form factors picking the shadow rays, the rays going through them to the surface itself
+  (`SurfaceLightView::onSurface`), the light scaled by the surface's area per theirs (`areaScale`). Goursat's surface
+  is mostly within 3 % of the exact light, 7 % at worst, at 4000 to 9000 cycles per hit.
+- The missing part is facets of the CSG surface:
+    - Tessellate each operand's own surface and clip it to the combination: keep the facets on the combined surface
+      by an inside test against the other operand (from its spans, `Form::findSpans`), split the ones that cross its
+      boundary, turn a subtracted operand's around. Keeps the creases (the lens's rim, the death star's cut). Needs
+      facets per form: the box, the truncated pyramid and the slab solids have exact faces, Goursat's surface its
+      grid; the sphere, the cones, the round forms and the tori have none yet, the bulk of the work.
+    - Or marching cubes on the inside test: generic and much less code, but at 576 facets it rounds the creases off,
+      so that the facets lie farthest from the surface where CSG shapes are most distinctive.
+    - Preferred: the operands' tessellations. Facets per form would also serve elsewhere (exporting a scene's forms as
+      meshes).
+- What carries over: a non-convex combination (the death star's cavity, the box's hole) shines at itself, and the
+  shadow rays handle that as for the rings; the brightness spread over the glowing area (the facets' area times
+  `areaScale`), the glossy rays weighed against the shadow rays (`shapePointDensity`) and the cheaper sampling with
+  many lights (`shapeLightWeight`) work per facet as they are.
+- Checks: per CSG form of the Forms scene, the light against a reference (many shadow rays to the true surface, or the
+  emittance through diffuse rays), as for Goursat's surface; its cost per hit; a CSG form light in the Form Lights
+  scene.
+
+### 6. Found while doing the Boolean operations
+
+- An intersection's bounds are the overlap of its operands' boxes, loose for curved operands: the lens of two unit
+  spheres 1.6 apart is 1.2 across but bounded 2 high. The scene's KD-tree and the bottom anchor (`bottomLift`) take
+  them; the Forms scene places its lens by its center.
+- CSG forms aren't form lights (`FormLightGeometry` has no emitter for them; the reader and the explorer leave them
+  out, as the plane): section 5.
+- The Forms scene's ambient light (0.049, Ward's fixed point, `sources/raytracerui/CLAUDE.md`) was measured before its
+  CSG objects.
 
 ## Related backlog items
 
 - `DONE/geometry-analytic-forms.md`: the forms that serve as operands; cut spheres and the death star are listed there.
 - `DONE/object-explorer.md`: could show a CSG object's tree of operands.
+- `DONE/geometry-csg-many-operands.md`: thousands of operands, positives minus cutouts front to back (Mostajabodaveh et
+  al. 2017), repeated on grids in the scene model (a limited repetition of a layer's operands).
+- `DONE/illumination-emissive-surfaces.md`: the form lights and their emitters (`ConvexEmitter`, `TubeEmitter`,
+  `FacetEmitter`), which a CSG form light joins.

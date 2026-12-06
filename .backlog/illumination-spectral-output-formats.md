@@ -68,7 +68,7 @@ PFM path.
 
 ## Out of scope
 
-- OpenEXR support (file a follow-up if needed; RGB OpenEXR: `raytracing-hdr-export-formats.md`).
+- OpenEXR support (file a follow-up if needed; RGB OpenEXR: `DONE/raytracing-hdr-export-formats.md`).
 - Stokes-vector (polarized) output — that's level 3, file under
   `illumination-polarized-spectral.md` follow-ups.
 - A spectral viewer / falsecolor visualization tool. Standard image viewers handle the

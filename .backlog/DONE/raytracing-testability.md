@@ -102,10 +102,10 @@ conversion ctors, which clamps to 8-bit on the bitmap side. A symmetric round-tr
 - Portable Float Map: `HDRImage::saveAsPFM` writes `PF`, little-endian float32, the bottom row first as `HDRImage`
   stores it; `HDRImage::loadPFM` reads `PF` and `Pf` (grayscale into all three channels) of either byte order, w = 0.
   PFM because its float round-trip is exact and needs no library; `illumination-spectral-output-formats.md` picks it
-  for the spectral output too. Radiance `.hdr` and OpenEXR: `raytracing-hdr-export-formats.md`.
+  for the spectral output too. Radiance `.hdr` and OpenEXR: `DONE/raytracing-hdr-export-formats.md`.
 - `HDRImage_test.cpp`: exact round-trip of values beyond [0, 1], the header and file size, the row order, big-endian
   and grayscale files, truncated and foreign files.
-- The renderer doesn't export PFM: the UI still saves PNG and BMP only (`raytracing-hdr-export-formats.md`, 3).
+- The renderer doesn't export PFM: the UI still saves PNG and BMP only (`DONE/raytracing-hdr-export-formats.md`, 3).
 
 ### 4. Symmetric Bitmap I/O
 
