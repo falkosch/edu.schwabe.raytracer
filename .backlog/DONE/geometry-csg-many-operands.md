@@ -62,7 +62,7 @@ all of them.
 
 - A layer form in scene files (lists of positives and cutouts) and the explorer, which can't show thousands of rows:
   a pattern instead, one operand repeated on a grid (a count and a spacing per axis), for perforated plates, grilles
-  and the paper's test models. Ties in with "limited repetition" in `geometry-csg-modeling.md`.
+  and the paper's test models. Ties in with "limited repetition" in `DONE/geometry-csg-modeling.md`.
 
 ### 4. Checks
 
@@ -161,12 +161,10 @@ all of them.
   (`docs/screenshots/forms.png`). Cornell box, Lighting and Showcase render byte-identical to HEAD with the same
   counters.
 - Found on the way: the sphere's test loses its digits on small spheres far away (`geometry-sphere-test-precision.md`),
-  and `CSGNode`'s cost estimate sums all its operands (an open point in `geometry-csg-modeling.md`).
+  and `CSGNode`'s cost estimate sums all its operands (done since: `DONE/geometry-csg-modeling.md`).
 
 ## Related backlog items
 
-- `geometry-csg-modeling.md`: the binary CSG's open parts (meshes as operands, limited repetition, the node's cost
-  estimate).
-- `DONE/geometry-csg-modeling.md`: spans, `CSGNode`, `mergeSpans`.
+- `DONE/geometry-csg-modeling.md`: spans, `CSGNode`, `mergeSpans`, meshes as operands, the node's cost estimate.
 - `geometry-scene-tree-object-sah.md`: the balancers, also for a tree over a layer's operands.
 - `geometry-sphere-test-precision.md`: the sphere's test on small spheres far away, found by the benchmarks.

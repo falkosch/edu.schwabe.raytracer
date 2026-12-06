@@ -69,8 +69,8 @@ candidates' tests 20; the latency of the square root, the division and the lane 
 
 - Infinite cylinder and infinite cone: only if a scene needs them; they are infinite like `Plane` (`isInfinite`).
 - Cut sphere, cut hollow sphere, solid angle, death star: a sphere cut by a plane, a cone or another sphere; they
-  follow from CSG (`geometry-csg-modeling.md`). Cut sphere and solid angle are cheap enough as forms of their own if
-  CSG comes later.
+  follow from CSG (`DONE/geometry-csg-modeling.md`). Cut sphere and solid angle are cheap enough as forms of their own
+  if CSG comes later.
 - Box frame: flat-sided and not convex, so a small mesh, which is exact (an OFF file; it can also be 12 boxes).
 - Octahedron, pyramid, hexagonal and triangular prism, wedge: forms of their own (planned as meshes first; as forms they
   cost a fifth to a third of those, see the Resolution).
@@ -91,8 +91,7 @@ candidates' tests 20; the latency of the square root, the division and the lane 
 
 ## Related backlog items
 
-- `geometry-csg-modeling.md`: combinations of forms; cut spheres and the death star (done:
-  `DONE/geometry-csg-modeling.md`).
+- `DONE/geometry-csg-modeling.md`: combinations of forms; cut spheres and the death star.
 - `rendering-texture-minification.md`: ray differentials need dP/du and dP/dv per form, the new ones included.
 - `DONE/object-explorer.md`: lists the form of each object; the new forms need their names there.
 

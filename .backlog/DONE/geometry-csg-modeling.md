@@ -1,7 +1,4 @@
-# CSG and other modeling operations (done parts)
-
-Carved out of `.backlog/geometry-csg-modeling.md`. What the spans of meshes and deep trees cost and the findings
-stay open there.
+# CSG and other modeling operations
 
 ## Scope
 
@@ -314,7 +311,100 @@ node's per the node's (1 where either is infinite, 0 for a subtracted operand be
   `light_compilation_test`, `SceneCompiler_test`, the reader's, the schema's and the explorer's. Cornell box, Lighting
   and Showcase render byte-identical to HEAD.
 
+## CSG form lights that only glow, one geometry per change
+
+### 2. Found while doing the Boolean operations
+
+- A CSG form light whose surface doesn't fit a light's 576 facets (a plate with 3 x 3 holes, the Forms scene's box
+  without 27 spheres, a mesh operand of many faces as the bunny) emits nothing and has no glowing object, with a
+  warning; a mesh of too many faces at least glows. It could glow the same way, by the area of its fine facets
+  (`formFacets` at 96 steps).
+- `SceneCompiler` builds a form light's `FormLightGeometry` twice per change (`compileLight` and `emitterRadiance`,
+  which asks for the emitting area again): 5 to 10 ms each for a CSG node, 35 to 100 ms for a layer.
+
+### Resolution
+
+- A CSG form light without a light's shape glows as a mesh of too many faces does: `glowingForm` (`light_compilation.h`,
+  `GlowingForm`) compiles its form and takes the area of its facets of 96 steps (`formFacets`), placed as the light
+  places it; the glowing object shows a point light's light spread over that area, the light itself emits nothing (no
+  shadow rays: diffuse and glossy rays find the object, noisier than a light). `SceneCompiler` keeps the form per light
+  (`glowForms`, the object borrows it) and replaces it with the light's changes. The warning tells the two cases apart;
+  a CSG form that isn't finite, a mesh operand that isn't closed and a layer of more than 64 operands still emit nothing
+  and have no object.
+- `SceneCompiler::setEmitterMaterial` takes a form light's radiance from the area its compiled light or its glowing form
+  has (`areaEmitterRadiance`); only a mesh of too many faces still goes through `emitterRadiance`, which fails fast
+  there.
+- Tests: `light_compilation_test` (the glowing form's area, its radiance, with the size, none for other forms and
+  endless ones), `SceneCompiler_test` (the default layer's object glows without being the light's emitter, changes in
+  place, becomes a light with fewer holes). Cornell box, Lighting and Showcase render byte-identical; the Form Lights
+  scene with the default layer of 16 holes in a niche shows it glowing, the niche lit by the diffuse rays alone.
+
+## Costs, bounds and coincident surfaces
+
+### 1. The CSG node
+
+- A mesh operand counts its nearest test's costs (`Mesh::getIndividualIntersectionCosts()`), but its spans take 2.2 to
+  2.4 times as long for coherent rays, 1.3 to 1.6 times for incoherent ones (`mesh_benchmarks.cpp`).
+- Balanced trees of 10^2 to 10^4 CSG nodes take 2.5 to 5 times their estimate (`csg_benchmarks.cpp`): merging longer
+  span lists costs more than `CSGNode::MergeCosts`.
+
+### 2. Found while doing the Boolean operations
+
+- An intersection's bounds are the overlap of its operands' boxes, loose for curved operands: the lens of two unit
+  spheres 1.6 apart is 1.2 across but bounded 2 high. The scene's KD-tree and the bottom anchor (`bottomLift`) take
+  them; the Forms scene places its lens by its center.
+- `csgFacets` keeps or drops surfaces that coincide (a cylinder standing on a box's face, two boxes sharing a face) by
+  the rounding of its inside test: a light of such a form may count the shared face twice or not at all. The ray test
+  has the same question answered by its events' order.
+- `FormLightGeometry_test`'s reference counts the rays' crossings to tell what faces a point; rays that graze a thin
+  sharp rim (a lens of two spheres, seen edge-on) cross twice within its step of 1e-4 and count double (7 % there). The
+  visible part doesn't; the CSG tests avoid the lens.
+
+### Resolution
+
+- Costs: `Form::getSpanCosts` is what a form's spans cost, the nearest test's by default, `Mesh::SpanCostsRatio` = 1.8
+  times that for a mesh (between the coherent and the incoherent rays' ratios). `CSGNode` adds
+  `CSGNode::OperandCosts` = 30 per operand reached and `MergeCosts` = 130 (was 40), fitted to `csg_benchmarks.cpp`:
+  the balanced trees of 10 to 10^4 nodes took 3 to 4 times their estimate at every size, now the estimate is 0.55 to
+  1.6 times what the rays take. `CSGLayerOperand` counts its form's span costs too.
+- Bounds: decided against tighter ones. Bounds from the facets (`csgFacets`) wouldn't be conservative (facets lie
+  inside curved surfaces, a part between a facet's tried points may be missed), and a bound that cuts into the form
+  shows as a clipped object, while a loose one only costs ray tests. The bottom anchor, where the looseness showed,
+  goes by the facets: `bottomLift` takes the lowest point of `formFacets` at 48 steps for a CSG form with an
+  intersection in it (never below the bounds). The Forms scene's lenses stand on the floor by their anchor (the image
+  the same but for single pixels).
+- Coincident surfaces, the ray test: crossings of two operands within `sameCrossing` (`merge_spans.h`: 64 eps of the
+  distance + 1) count as one in `mergeSpans` and in the layer's sweep, so a hole whose ends lie in its plate's faces
+  or boxes side by side leave no specks of spans where the two round apart (seen as ragged holes in a plate with
+  cutouts as deep as itself).
+- Coincident surfaces, the facets: `csgFacets` asks the form just beyond and just before a surface's point (1e-4 of
+  the form's extent along the facet's normal; the own operand taken as it should be on each side) instead of the
+  other operands at the point itself. The surface is the form's where the form lies on one side only, whatever the
+  rounding at the point; where two operands have it facing the same way, the first one keeps it. Boxes side by side
+  have 40 units of surface (not 48 or 32), a cylinder standing on a box no foot, a hole as deep as its plate no ends.
+- The test reference: `FormLightGeometry_test::reference` tells what a point sees of a solid by the spans of the
+  ray (`findSpans`: its entries ahead) instead of stepping from hit to hit; the lens is back among the CSG lights'
+  cases and within the 2 % of the others.
+- Tests: `merge_spans_test` (crossings apart by rounding, a thin part stays), `CSGLayer_test` (a hole as deep as its
+  plate, 400 rays through it and 2000 from far away against a longer hole, layer and node), `csg_facets_test`
+  (boxes side by side, overlapping, their overlap and difference, a cylinder on a box, a hole as deep, the same in a
+  layer), `CSGNode_test` (a mesh operand's span costs), `form_compilation_test` (the lens's bottom, also within a
+  union). Cornell box, Lighting and Showcase render byte-identical; the CSG benchmarks take the same cycles within
+  their noise.
+
 ## Commits
 
 - `b90a1da` feat: CSG nodes and layers, in scene files and the explorer
 - `5b16b0c` feat: closed meshes and lathes in CSG forms, operand materials, CSG forms as form lights
+- `4518551` feat: CSG form lights too fine for a light's facets glow, one light geometry per change
+- `a59d2d2` fix: CSG cost estimates fitted to the benchmarks, coincident surfaces in the ray test and the facets, the
+  bottom anchor of intersections
+
+## Related backlog items
+
+- `DONE/geometry-analytic-forms.md`: the forms that serve as operands; cut spheres and the death star are listed there.
+- `DONE/object-explorer.md`: could show a CSG object's tree of operands.
+- `DONE/geometry-csg-many-operands.md`: thousands of operands, positives minus cutouts front to back (Mostajabodaveh et
+  al. 2017), repeated on grids in the scene model (a limited repetition of a layer's operands).
+- `DONE/illumination-emissive-surfaces.md`: the form lights and their emitters (`ConvexEmitter`, `TubeEmitter`,
+  `FacetEmitter`), which CSG forms light by.
