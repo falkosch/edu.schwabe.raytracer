@@ -131,9 +131,10 @@ and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-enco
   KD-tree acceleration; a loft between two outlines), CSGNode (union, intersection or difference of two placed solids,
   closed meshes among them, by the spans of the ray inside them; an operand may have a material of its own), CSGLayer
   (many positive solids minus many cutouts, front to back through a KD-tree over them, up to the first hit)
-- **KD-Tree**: Balancers (ObjectSAH, the meshes' default: splits the facets, not space; BruteForceSAH, the scene's;
-  FixedIterationsSAH, Median, ArithmeticMean, MaxAxis, RotatingAxis) and traversers (Naive with an explicit stack, Wide
-  over the tree's eight-wide view for meshes and the scene, Voxelization debug view) over a flat-array tree
+- **KD-Tree**: Balancers (ObjectSAH, the meshes' and the scene's default: splits the geometry, not space;
+  BruteForceSAH, FixedIterationsSAH, Median, ArithmeticMean, MaxAxis, RotatingAxis) and traversers (Naive with an
+  explicit stack, Wide over the tree's eight-wide view for meshes and the scene, Voxelization debug view) over a
+  flat-array tree
   (`KDTreeRoot`); the scene's follows moved objects (`DynamicKDTree`), a mesh's deformations (`Mesh::deform`)
 - **Shading**: SceneShader (per-light Lambert diffuse + GGX specular, inverse-square falloff, shadows with a cache,
   through transmissive objects and soft for sphere, box and directional lights), ObjectShader (7 material channels:
@@ -192,7 +193,7 @@ statistics, per-ray counters and hit checksums (and how many rays' first span bo
 `--repetitions=<n>`, `--core=<n>`, `--mesh=<file>` (repeatable). Compare variants by the median "best" core cycles/ray
 over 5 alternating runs each; see `.backlog/DONE/mesh-traversal-benchmark.md` for the baseline and its noise.
 
-Scene benchmarks (`scene_benchmarks.cpp`, `--only=scenes`) move 1 object, 1 %, 10 % or all of 8000 objects 100 times and
+Scene benchmarks (`scene_benchmarks.cpp`, `--only=scenes`) move 1 object, 1 %, 10 %, 25 % or all of 8000 objects 100 times and
 compare the scene graph's updates with full builds, and the rays in the updated graph with those in a new one (a
 warning where they hit something else). They run before the process gets its high priority class, in which the threads
 that build a tree together take about ten times as long.
@@ -252,30 +253,30 @@ Normal logs right after start (the `Pass` lines only with `--pass-load`):
 [0.000] - INFO Main : Working directory: D:\edu.schwabe.raytracer\data
 [0.000] - INFO Main : Scene: Cornell Box
 [0.003] - INFO Mesh : Loaded 36961 bytes from file meshes/teapot.off
-[0.011] - INFO KDTree : Built KD-tree for 1452 nodes in 4381803 cycles
-[0.011] - INFO Mesh : loaded meshes/teapot.off: 726 vertices, 1452 faces
-[0.011] - INFO Scene : Building culling tree for scene with 13 finite scene objects
-[0.012] - INFO KDTree : Built KD-tree for 13 nodes in 91692 cycles
-[0.012] - INFO Scene : Tree depth=4 nodes=9
-[0.012] - INFO Scene : done
-[0.016] - INFO UI : Resizing output to 512x512
-[0.019] - INFO Raytracer : Raytrace 1 (512x512):
-[0.074] - INFO Raytracer : Pass records 32: 0.0212s, 32 threads busy 0.0001/0.0079/0.0212s (min/mean/max), imbalance 2.67, tail 0.0211s, 27.3 cores busy (0.578s CPU)
-[0.110] - INFO Raytracer : Pass records 16: 0.0360s, 32 threads busy 0.0158/0.0262/0.0359s (min/mean/max), imbalance 1.37, tail 0.0201s, 20.4 cores busy (0.734s CPU)
-[0.219] - INFO Raytracer : Pass records 8: 0.1062s, 32 threads busy 0.0850/0.0941/0.1061s (min/mean/max), imbalance 1.13, tail 0.0212s, 26.1 cores busy (2.766s CPU)
-[0.472] - INFO Raytracer : Pass records 4: 0.2492s, 32 threads busy 0.2334/0.2398/0.2491s (min/mean/max), imbalance 1.04, tail 0.0157s, 28.1 cores busy (7.000s CPU)
-[0.482] - INFO Raytracer : Irradiance cache: 9145 records
-[0.973] - INFO Raytracer : Pass first round: 0.4909s, 32 threads busy 0.4864/0.4876/0.4909s (min/mean/max), imbalance 1.01, tail 0.0045s, 24.7 cores busy (12.141s CPU)
-[1.019] - INFO Raytracer : Pass denoising: 0.0465s, 25.9 cores busy (1.203s CPU)
-[1.020] - INFO Raytracer : Pass trace: 0.9688s, 25.5 cores busy (24.688s CPU)
-[1.023] - INFO Raytracer : Duration: 1.004019s
-[1.023] - INFO UI : primaryRays 262144/0
-[1.023] - INFO UI : secondaryRays 4385942/453853
-[1.023] - INFO UI : shadowRays 11921190/10905627
-[1.023] - INFO UI : objectShadowRays 10653136/9211799
-[1.023] - INFO UI : kdTree nodesVisited=40873691 rootOverlapMisses=14233721
-[1.025] - INFO UI : Saving ray-traced image ...
-[1.045] - INFO UI : ray-traced.png saved: 1
+[0.008] - INFO KDTree : Built KD-tree for 1452 nodes in 5046319 cycles
+[0.009] - INFO Mesh : loaded meshes/teapot.off: 726 vertices, 1452 faces
+[0.009] - INFO Scene : Building culling tree for scene with 13 finite scene objects
+[0.009] - INFO KDTree : Built KD-tree for 13 nodes in 71775 cycles
+[0.009] - INFO Scene : Tree depth=8 nodes=17
+[0.009] - INFO Scene : done
+[0.013] - INFO UI : Resizing output to 512x512
+[0.015] - INFO Raytracer : Raytrace 1 (512x512):
+[0.055] - INFO Raytracer : Pass records 32: 0.0133s, 32 threads busy 0.0000/0.0046/0.0132s (min/mean/max), imbalance 2.87, tail 0.0132s, 0.0 cores busy (0.000s CPU)
+[0.079] - INFO Raytracer : Pass records 16: 0.0228s, 32 threads busy 0.0108/0.0168/0.0226s (min/mean/max), imbalance 1.34, tail 0.0118s, 31.5 cores busy (0.719s CPU)
+[0.143] - INFO Raytracer : Pass records 8: 0.0625s, 32 threads busy 0.0519/0.0561/0.0625s (min/mean/max), imbalance 1.11, tail 0.0106s, 25.8 cores busy (1.609s CPU)
+[0.315] - INFO Raytracer : Pass records 4: 0.1684s, 32 threads busy 0.1576/0.1624/0.1684s (min/mean/max), imbalance 1.04, tail 0.0108s, 23.5 cores busy (3.953s CPU)
+[0.325] - INFO Raytracer : Irradiance cache: 9145 records
+[0.593] - INFO Raytracer : Pass first round: 0.2675s, 32 threads busy 0.2650/0.2657/0.2675s (min/mean/max), imbalance 1.01, tail 0.0025s, 24.8 cores busy (6.641s CPU)
+[0.642] - INFO Raytracer : Pass denoising: 0.0493s, 25.4 cores busy (1.250s CPU)
+[0.643] - INFO Raytracer : Pass trace: 0.6027s, 24.7 cores busy (14.875s CPU)
+[0.646] - INFO Raytracer : Duration: 0.630873s
+[0.646] - INFO UI : primaryRays 262144/0
+[0.646] - INFO UI : secondaryRays 4387352/454062
+[0.646] - INFO UI : shadowRays 11918820/10906251
+[0.646] - INFO UI : objectShadowRays 10654749/9209732
+[0.646] - INFO UI : kdTree nodesVisited=74247675 rootOverlapMisses=10
+[0.650] - INFO UI : Saving ray-traced image ...
+[0.669] - INFO UI : ray-traced.png saved: 1
 ```
 
 The ray counters and the number of irradiance records are deterministic for a build (glossy reflections, diffuse rays
@@ -291,8 +292,8 @@ up most of the secondary rays, the two box lights (the ceiling's and the front w
 each, fewer at the hits of diffuse rays) most of the shadow rays. The duration includes the records (until the
 `Irradiance cache` line) and the preview's denoising.
 
-Baseline numbers incorporate: CMake Unity compilation, LTCG, FMA3 intrinsics, ObjectSAH (meshes) and
-BruteForceSAH (scene) default balancers, sweep-based SAH partitioning, RGBS color type, precompiled headers.
+Baseline numbers incorporate: CMake Unity compilation, LTCG, FMA3 intrinsics, ObjectSAH default balancers
+(meshes and scene), sweep-based SAH partitioning, RGBS color type, precompiled headers.
 
 ### Rendering a scene
 

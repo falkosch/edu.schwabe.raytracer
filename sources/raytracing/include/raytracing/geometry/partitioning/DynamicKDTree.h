@@ -15,12 +15,19 @@ namespace raytracer
     // not the planes that split them, so the tree stays valid like a bounding volume hierarchy: moved geometry leaves
     // its leaves, whose boxes shrink to what is left, and goes, whole, where it raises the tree's SAH cost the least
     // (Bittner et al. 2013, "Fast Insertion-Based Optimization of Bounding Volume Hierarchies"), as a leaf of its own
-    // or into a leaf. The balancer builds the tree anew where the moves have made it too expensive.
+    // or into a leaf. The balancer builds the tree anew where the moves have made it too expensive, and where so much
+    // moved at once that a build is the faster way.
     class DynamicKDTree
     {
     public:
         // how far the tree's SAH cost may grow over that of the last build
         static constexpr auto RebuildCostRatio = static_cast<Float>(1.25);
+
+        // The share of the geometry beyond which moving it at once builds the tree anew. Of 8000 objects
+        // (scene_benchmarks.cpp), an update takes 1 to 2 M cycles plus about 0.5 M per percent moved (12 to 13 M at a
+        // quarter, 45 to 60 M for all), the object SAH's build 15 to 20 M whatever moved, and the rays visit no more
+        // nodes in the built tree than in the updated one
+        static constexpr auto RebuildMovedShare = static_cast<Float>(0.25);
 
         // How much geometry the balancer may leave in a leaf unsplit: less than in a mesh, as rays test objects one by
         // one, each in its own space, not in blocks
@@ -80,6 +87,9 @@ namespace raytracer
 
         // Builds the tree of the geometry where it is now.
         void rebuild();
+
+        // how many of the nodes aren't where the tree knows them
+        [[nodiscard]] ASizeT countMoved(std::span<GeometryNode* const> candidates) const noexcept;
 
         // Moves the geometry in the tree to where it is now. Returns false where the tree got too deep to go on.
         [[nodiscard]] bool reinsert(std::span<GeometryNode* const> moved);

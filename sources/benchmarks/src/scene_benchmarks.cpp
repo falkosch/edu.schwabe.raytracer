@@ -7,7 +7,7 @@
 #include <raytracing/common/StatisticsCookie.h>
 #include <raytracing/geometry/forms/Box.h>
 #include <raytracing/geometry/forms/Sphere.h>
-#include <raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h>
+#include <raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h>
 #include <raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h>
 #include <raytracing/scene/Scene.h>
 
@@ -143,7 +143,7 @@ namespace benchmarks
         {
             Scene scene{
                 std::make_unique<WideKDTreeTraverser<SceneIntersection>>(),
-                std::make_unique<BruteForceSAHKDTreeBalancer>()
+                std::make_unique<ObjectSAHKDTreeBalancer>()
             };
             addObjects(scene);
             scene.buildSceneGraph();
@@ -245,6 +245,8 @@ namespace benchmarks
                  Scenario{"1 % jump", Objects / 100, Motion::Jump},
                  Scenario{"10 % drift", Objects / 10, Motion::Drift},
                  Scenario{"10 % jump", Objects / 10, Motion::Jump},
+                 Scenario{"25 % drift", Objects / 4, Motion::Drift},
+                 Scenario{"25 % jump", Objects / 4, Motion::Jump},
                  Scenario{"all drift", Objects, Motion::Drift},
                  Scenario{"all jump", Objects, Motion::Jump}
              })

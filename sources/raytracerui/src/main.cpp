@@ -181,7 +181,7 @@ namespace raytracerui
             Resources resources{};
             Scene scene{
                 std::make_unique<WideKDTreeTraverser<SceneIntersection>>(),
-                std::make_unique<BruteForceSAHKDTreeBalancer>()
+                std::make_unique<ObjectSAHKDTreeBalancer>()
             };
 
             // outlives the raytracer, which renders with it until it stops

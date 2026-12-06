@@ -52,6 +52,12 @@ namespace raytracer
     {
         const auto cycles0 = __rdtsc();
 
+        if (static_cast<Float>(countMoved(moved)) > RebuildMovedShare * static_cast<Float>(geometry.size()))
+        {
+            Log.info([] { return "Building the KD-tree anew: much of its geometry moved"; });
+            rebuild();
+            return false;
+        }
         if (!reinsert(moved))
         {
             Log.info([] { return "Building the KD-tree anew: the updates made it too deep"; });
@@ -104,6 +110,21 @@ namespace raytracer
         bounding = flat.rootBounding;
         cost = builtCost = treeCost(nodes, bounding);
         builtArea = surfaceArea(bounding);
+    }
+
+    ASizeT DynamicKDTree::countMoved(const std::span<GeometryNode* const> candidates) const noexcept
+    {
+        auto count = Zero<ASizeT>();
+        for (const auto* node : candidates)
+        {
+            const auto known = boundings.find(node);
+            assert(known != boundings.end());
+            const auto current = boundingOf(*node);
+            count += allTrue3((known->second.minimum == current.minimum) & (known->second.maximum == current.maximum))
+                ? Zero<ASizeT>()
+                : One<ASizeT>();
+        }
+        return count;
     }
 
     bool DynamicKDTree::reinsert(const std::span<GeometryNode* const> moved)

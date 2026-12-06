@@ -317,11 +317,15 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
 Balancers (all extend `KDTreeBalancer`):
 
 - `ObjectSAHKDTreeBalancer` -- splits the geometry at its boxes' centers by exhaustive SAH, a bounding volume hierarchy
-  in the KD-tree's layout: each geometry node whole in one leaf, the children's boxes may overlap (the meshes' default,
-  `Resources`). Where planes split a mesh, its facets lie in about 3 leaves each; so these trees have a third of the
-  nodes, build in a third of the time, can be refitted, and rays take up to 27 % fewer cycles in them
+  in the KD-tree's layout: each geometry node whole in one leaf, the children's boxes may overlap (the default: the
+  meshes', `Resources`, the scene's, `raytracerui`'s `main.cpp` and `TreeBalancerChoice`, and the spots' loft
+  housings', `SceneCompiler`). Where planes split a mesh, its facets lie in about 3 leaves each; so these trees have a
+  third of the nodes, build in a third of the time, can be refitted, and rays take up to 27 % fewer cycles in them. A
+  scene of 8000 objects (`scene_benchmarks.cpp`) builds in a third of the time and its rays visit 5 to 16 % fewer
+  nodes; the Cornell box, whose walls planes split into many leaves, renders in 15 s CPU instead of 24 (more node
+  visits, but each object tested once), Lighting and Showcase as before
 - `PlaneKDTreeBalancer` -- base of those that split space by a plane; what straddles it goes to both sides:
-    - `BruteForceSAHKDTreeBalancer` -- exhaustive SAH (the scene's default, `main.cpp`)
+    - `BruteForceSAHKDTreeBalancer` -- exhaustive SAH
     - `FixedIterationsSAHKDTreeBalancer` -- bounded SAH iterations
     - `MedianKDTreeBalancer`, `ArithmeticMeanKDTreeBalancer` -- simple split strategies
     - `MaxAxisKDTreeBalancer`, `RotatingAxisKDTreeBalancer` -- axis selection strategies
@@ -344,10 +348,15 @@ scene's 2 objects (`DynamicKDTree::MaxLeafSize`: tested one by one, each in its 
 so it updates like a bounding volume hierarchy: `update(moved)` takes the moved geometry out of its leaves (found by the
 boxes the tree knows), shrinks the boxes above, puts it back whole where the tree's SAH cost grows the least (branch and
 bound, Bittner et al. 2013) and flattens the tree anew. The balancer builds the tree anew where its cost grew beyond
-`RebuildCostRatio` (1.25) of the last build's or an insertion could exceed `KDTreeRoot::MaxDepth`. Rays hit the same as
-in a new tree.
+`RebuildCostRatio` (1.25) of the last build's or an insertion could exceed `KDTreeRoot::MaxDepth`, and where more than
+`RebuildMovedShare` (a quarter) of the geometry moved at once: of 8000 objects an update takes 1 to 2 M cycles plus
+about 0.5 M per percent moved (12 to 13 M at a quarter, 45 to 60 M for all), the object SAH's build 15 to 20 M, and the
+rays visit no more nodes in the built tree (refitting, `KDTreeRoot::refit()`, isn't needed for that: a build is
+cheap enough, and its tree doesn't degrade). Rays hit the same as in a new tree.
 
-What a ray hits doesn't depend on the order in which the objects are tested, nor on its reach. `SceneObject` starts a
+What a ray hits doesn't depend on the order in which the objects are tested, nor on its reach (but where two objects
+are hit at exactly the same distance, the first one tested has the hit: the pixels along the edges where the Cornell
+box's walls meet change with the balancer). `SceneObject` starts a
 ray from its own surface at the hit's object-space vertex, unmoved, and its form leaves out where the ray starts
 (`originIds`, a mesh by the origin's facet); other objects leave out nothing, also if they share the form. Keep it so:
 an offset along the ray would depend on the reach that other hits left.

@@ -367,15 +367,39 @@ namespace raytracer::test
 
         TEST_METHOD(buildsAnewWhereTheTreeGotTooExpensive)
         {
-            // a small cluster flies apart: its tree's cost grows with the areas of the boxes
+            // a fifth of a small cluster flies apart: its tree's cost grows with the areas of the boxes
             Objects objects{300};
             const BruteForceSAHKDTreeBalancer balancer{};
             DynamicKDTree tree{balancer, objects.nodes};
-            for (const auto& object : objects.owned)
+            for (const auto& object : std::span(objects.owned).first(60))
             {
                 object->translate(objects.vector(static_cast<Float>(20)));
             }
             Assert::IsFalse(tree.update(objects.nodes), L"built anew", LINE_INFO());
+            Assert::AreEqual(One<Float>(), tree.costRatio(), L"and measured anew", LINE_INFO());
+            const DynamicKDTree fresh{balancer, objects.nodes};
+            Assert::IsTrue(
+                fresh.root().leafGeometry == tree.root().leafGeometry, L"the balancer's tree", LINE_INFO()
+            );
+        }
+
+        TEST_METHOD(buildsAnewWhereMuchMovedAtOnce)
+        {
+            // small steps, which leave the tree's cost about as it was
+            Objects objects{300};
+            const BruteForceSAHKDTreeBalancer balancer{};
+            DynamicKDTree tree{balancer, objects.nodes};
+            const auto move = [&](const ASizeT count)
+            {
+                for (const auto& object : std::span(objects.owned).first(count))
+                {
+                    object->translate(objects.vector(static_cast<Float>(0.001)));
+                }
+                return tree.update(objects.nodes);
+            };
+            Assert::IsTrue(move(75), L"a quarter: updated", LINE_INFO());
+            Assert::IsTrue(tree.costRatio() != One<Float>(), L"not built", LINE_INFO());
+            Assert::IsFalse(move(76), L"more: built anew", LINE_INFO());
             Assert::AreEqual(One<Float>(), tree.costRatio(), L"and measured anew", LINE_INFO());
             const DynamicKDTree fresh{balancer, objects.nodes};
             Assert::IsTrue(
@@ -398,13 +422,19 @@ namespace raytracer::test
             const BruteForceSAHKDTreeBalancer balancer{};
             DynamicKDTree tree{balancer, nodes};
 
+            // (a quarter of them at a time: more at once build the tree anew anyway)
             auto size = One<Float>();
-            for (const auto& object : objects)
+            auto updated = true;
+            for (auto first = Zero<ASizeT>(); first < objects.size(); first += 100)
             {
-                object->scale(Float3(size));
-                size *= static_cast<Float>(0.93);
+                for (const auto& object : std::span(objects).subspan(first, 100))
+                {
+                    object->scale(Float3(size));
+                    size *= static_cast<Float>(0.93);
+                }
+                updated = tree.update(nodes) && updated;
             }
-            Assert::IsFalse(tree.update(nodes), L"built anew", LINE_INFO());
+            Assert::IsFalse(updated, L"built anew", LINE_INFO());
             Assert::AreEqual(One<Float>(), tree.costRatio(), L"and measured anew", LINE_INFO());
             Assert::IsTrue(tree.root().depth() <= KDTreeRoot::MaxDepth, L"fits the stacks", LINE_INFO());
             for (const auto* node : nodes)

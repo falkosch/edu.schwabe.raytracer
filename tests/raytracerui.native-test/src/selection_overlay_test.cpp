@@ -18,7 +18,7 @@ namespace raytracerui::test
         {
             return raytracer::Scene{
                 std::make_unique<raytracer::WideKDTreeTraverser<raytracer::SceneIntersection>>(),
-                std::make_unique<raytracer::BruteForceSAHKDTreeBalancer>()
+                std::make_unique<raytracer::ObjectSAHKDTreeBalancer>()
             };
         }
 

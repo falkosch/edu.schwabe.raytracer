@@ -11,7 +11,7 @@
 #include <raytracing/geometry/forms/Disc.h>
 #include <raytracing/geometry/forms/TruncatedPyramid.h>
 #include <raytracing/geometry/forms/csg/csg_facets.h>
-#include <raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h>
+#include <raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h>
 #include <raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h>
 #include <raytracing/common/noise/SimplexNoiseGenerator.h>
 #include <raytracing/shading/shaders/ConcatenatingShader.h>
@@ -329,7 +329,7 @@ namespace scenemodel
                 housingOutline(emitterShape, emitterOutline, reach),
                 housingOutline(spot.shutterShape, shutterOutline, reach),
                 std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
-                std::make_unique<BruteForceSAHKDTreeBalancer>(), topPlacement, barnDoorSlabs(frame)
+                std::make_unique<ObjectSAHKDTreeBalancer>(), topPlacement, barnDoorSlabs(frame)
             );
         }
 

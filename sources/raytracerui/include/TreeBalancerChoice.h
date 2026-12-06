@@ -6,7 +6,7 @@ namespace raytracerui
     // of the fixed-iterations SAH balancer (kind 0)
     struct TreeBalancerChoice
     {
-        int kind{1};
+        int kind{6};
         int threshold{25};
 
         [[nodiscard]] bool operator==(const TreeBalancerChoice&) const = default;
