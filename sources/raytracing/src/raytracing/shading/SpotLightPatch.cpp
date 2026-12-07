@@ -4,7 +4,6 @@
 #include "raytracing/shading/LightInfo.h"
 #include "raytracing/shading/ShapeLightGeometry.h"
 #include "raytracing/shading/SpotLightGeometry.h"
-#include "raytracing/shading/tangent_frame.h"
 
 #include <algorithm>
 #include <array>

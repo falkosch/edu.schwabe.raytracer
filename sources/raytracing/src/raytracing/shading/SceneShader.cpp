@@ -8,11 +8,7 @@
 #include "raytracing/shading/SpotHullWays.h"
 #include "raytracing/shading/shaders/EnvironmentShader.h"
 #include "raytracing/shading/SpotLightPatch.h"
-#include "raytracing/shading/tangent_frame.h"
 #include "raytracing/shading/beer_lambert_transmittance.h"
-#include "raytracing/shading/brdf/ggx.h"
-#include "raytracing/shading/power_heuristic.h"
-#include "raytracing/shading/sampling.h"
 #include "raytracing/shading/spectral/spectrum.h"
 
 #include <bit>

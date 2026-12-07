@@ -2,7 +2,6 @@
 #include "../../stdafx.h"
 
 #include "raytracing/shading/LightInfo.h"
-#include "raytracing/shading/tangent_frame.h"
 
 namespace raytracer
 {

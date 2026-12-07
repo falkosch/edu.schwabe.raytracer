@@ -2,7 +2,6 @@
 
 #include <raytracing/shading/SpotHull.h>
 #include <raytracing/shading/SpotLightGeometry.h>
-#include <raytracing/shading/sampling.h>
 
 #include <bit>
 #include <cmath>

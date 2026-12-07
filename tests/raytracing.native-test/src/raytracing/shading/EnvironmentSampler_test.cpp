@@ -1,7 +1,6 @@
 #include "raytracing_tests.h"
 
 #include <raytracing/shading/EnvironmentSampler.h>
-#include <raytracing/shading/sampling.h>
 
 #include <cmath>
 #include <numbers>

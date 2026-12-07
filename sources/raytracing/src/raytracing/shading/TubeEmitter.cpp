@@ -4,7 +4,6 @@
 #include "raytracing/geometry/forms/CappedTorus.h"
 #include "raytracing/geometry/forms/Link.h"
 #include "raytracing/geometry/forms/Torus.h"
-#include "raytracing/shading/tangent_frame.h"
 
 #include <cmath>
 

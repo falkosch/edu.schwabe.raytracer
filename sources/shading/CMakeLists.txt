@@ -1,0 +1,52 @@
+project(shading LANGUAGES CXX VERSION 1.0.0)
+
+set(SOURCES
+        src/shading/BurleyProfile.cpp
+        src/shading/SpecularAlbedo.cpp
+        src/shading/VisibleNormalSampler.cpp
+        src/shading/fresnel_reflectance.cpp
+        src/shading/ggx.cpp
+        src/shading/power_heuristic.cpp
+        src/shading/sample_lambert.cpp
+        src/shading/sampling.cpp
+        src/shading/tangent_frame.cpp
+)
+
+set(HEADERS
+        include/shading.h
+        include/shading/BurleyProfile.h
+        include/shading/SpecularAlbedo.h
+        include/shading/VisibleNormalSampler.h
+        include/shading/fresnel_reflectance.h
+        include/shading/ggx.h
+        include/shading/power_heuristic.h
+        include/shading/sample_lambert.h
+        include/shading/sampling.h
+        include/shading/tangent_frame.h
+        src/stdafx.h
+)
+
+add_library(${PROJECT_NAME} STATIC ${SOURCES} ${HEADERS})
+
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX "Files" REGULAR_EXPRESSION ".+\.(h|cpp)")
+
+add_dependencies(${PROJECT_NAME} vectorization)
+
+target_link_libraries(${PROJECT_NAME} PUBLIC vectorization)
+
+target_include_directories(${PROJECT_NAME} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+
+target_precompile_headers(${PROJECT_NAME} PRIVATE src/stdafx.h)
+
+target_compile_definitions(${PROJECT_NAME} PRIVATE _LIB)
+
+if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+
+elseif (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+
+elseif (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+
+else ()
+    message(FATAL_ERROR "no configuration for compiler ${CMAKE_CXX_COMPILER_ID}")
+
+endif ()

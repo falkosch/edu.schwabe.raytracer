@@ -8,7 +8,6 @@
 #include <raytracing/shading/FormLightGeometry.h>
 #include <raytracing/shading/SpotHullWays.h>
 #include <raytracing/shading/SpotLightPatch.h>
-#include <raytracing/shading/sampling.h>
 
 #include <algorithm>
 #include <bit>

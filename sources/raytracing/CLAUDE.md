@@ -1,6 +1,6 @@
 # Raytracing Library
 
-Core rendering engine. Static library depending on `primitives` and `vectorization`.
+Core rendering engine. Static library depending on `primitives`, `shading` and `vectorization`.
 
 ## Rendering pipeline
 
@@ -56,7 +56,7 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
 8. Reflection/transmission rays are traced recursively up to `maxTraceDepth`; the `SpectralContext` propagates. A
    surface rougher than `brdf::MirrorRoughness` reflects up to `glossySamples` VNDF-sampled rays
    (`traceGlossyReflection`, fewer the less the reflection adds to the pixel); `Raytrace::seed` (pixel and subsample,
-   `shading/sampling.h`) makes the sampling deterministic. `RaytraceBaseParameters::glossySamples` and
+   `<shading/sampling.h>`) makes the sampling deterministic. `RaytraceBaseParameters::glossySamples` and
    `areaLightRays` cap the rays of this distribution ray tracing (default 16; the latter for sphere and box
    lights); 0 is Whitted ray tracing (mirror reflections, hard shadows). The seeds and sequence shifts hash in SIMD
    lanes (`deriveSeeds`, 8 at a time; `sequenceOffset2D`, once per hit; the sequence sums in 0.32 fixed point, so
@@ -174,8 +174,9 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
   `BoundingSphere`: `<Form>Geometry` (the form's member `geometry`) with the free functions `nearestIntersection`,
   `crossings` (the spans of the ray's line, for `findSpans`), `normalAt` and `bounding`, and the helpers they share
   (`ConvexCrossing`, `closestApproach`, `DepressedQuartic`, `torusCrossings`, `tube_crossing.h`). The form itself
-  fills the hit record (normals, texture coordinates, `node`) and the span list; a slab solid's faces and the lathe's
-  segments with their smoothed normals stay with the forms, and the plane's test is `SplittingPlane`'s. Each in a
+  fills the hit record (normals, texture coordinates, `node`) and the span list; a slab solid's texture planes per face
+  (its faces' corners and normals are the geometry's) and the lathe's segments with their smoothed normals stay with
+  the forms, and the plane's test is `SplittingPlane`'s. Each in a
   canonical pose (around the origin, the axis along y, from -1 to 1) with
   parameters only for what a scale can't give it, and with its cost measured by the benchmarks (in cycles per test; the
   sphere's 17.8)
@@ -229,7 +230,8 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
       is the mesh `data/meshes/box_frame.off`, its vertices per face, as the loader smooths the normals of shared ones).
       A flat-sided form takes a fifth to a third of the time of a mesh of its faces
     - The tests check each form against its signed distance function (`form_ray_checks.h`), a solid's first span (see
-      CSG) against its nearest hits
+      CSG) against its nearest hits. Their references are the tests' own, in double precision; primitives' tests check
+      the geometries against the API's `signedDistance` (its `CLAUDE.md`)
 - CSG (`geometry/forms/csg/`): `CSGNode` is the union, intersection or difference (`CSGOperation`) of two
   `CSGOperand`s, each a solid form (owned or borrowed) with its own `TransformInfo` (`transformMatrix`,
   `geometry/transform_matrix.h`, which `ObjectGeometry` places objects with too), by ray classification (Roth 1982).
@@ -534,9 +536,6 @@ Traversers (template on intersection type):
   built once per subsample (and pixel context, with fewer than 8 subsamples) and frame
   (`SceneShader::createSpectralContext()`)
 - `Shader<C, I, O>` -- template base for all shaders (Containment, Intersection -> Output)
-- `tangentFrame()` (`tangent_frame.h`) -- the orthonormal frame around a normal as the rows of an `MFloat4x4`
-  (branch-free, Duff et al. 2017), for the samplers (`VisibleNormalSampler`, `sampleLambert`, `SphereLightCap`, the
-  directional lights' cone)
 - `beerLambertTransmittance()` (`beer_lambert_transmittance.h`) -- the absorption along a path through a
   transmissive material, for transmitted rays (`traceTransmission`) and shadow rays (`transmitShadowRay`)
 - Concrete shaders: `ConstShader`, `HDRImageShader`, `EnvironmentShader`, `IntersectionNormalShader`,
@@ -566,16 +565,9 @@ Traversers (template on intersection type):
 
 ### BRDF (`shading/brdf/`)
 
-- `ggxD()` -- Trowbridge-Reitz normal distribution
-- `ggxG_smith()` -- Smith height-correlated geometry term
-- `ggxV_smith()` -- Smith height-correlated visibility term (G / 4NoVNoL, with NoV * NoL canceled)
-- `evaluateGGX()` -- full microfacet BRDF (D * G * F / 4NoVNoL)
-- `evaluateGGX_DG()` -- BRDF without Fresnel (D * G / 4NoVNoL), from precomputed NoV, NoL, NoH
-- `schlickFresnelSpectral()` -- per-wavelength Schlick approximation on Spectrum
-- `fresnelReflectance()` (`fresnel_reflectance.h`) -- the reflectance at a dielectric interface by the exact Fresnel
-  equations for unpolarized light (the mean of Rs and Rp; 0 for equal indices), from the eta layout of
-  `RefractionIndices::refractionEta`; 1 for a total internal reflection. The overloads of an incident direction and a
-  (microfacet) normal, or of the cosine alone, decide on the total reflection themselves
+- The lobes' terms and samplers (`ggxD()` ... `sampleGGX()`, `fresnelReflectance()`, `SpecularAlbedo`,
+  `BurleyProfile`, `sampleLambert()`), `tangentFrame()`, `powerHeuristic()` and the sample sequences are the `shading`
+  library's (namespace `shading`, visible in `raytracer` and `raytracer::brdf`): see `sources/shading/CLAUDE.md`
 - `SpecularFresnel` -- the Fresnel reflectance of a hit's specular lobe, one law for its highlights, mirror and glossy
   reflections and the emitters its glossy rays find: Schlick's of the specular channel (opaque surfaces, conductors; an
   F0 of 0 is no lobe) or the indices' (transmissive surfaces, dielectric interfaces), times the reflectance channel as
@@ -584,11 +576,6 @@ Traversers (template on intersection type):
   leaves. `multipleScattering()` compensates what the single-scattering lobe loses between its microfacets (Turquin
   2019, a factor at the view direction: 1 + F0 (1 - E_1) / E_1, or 1 / (E_R + E_T) for both lobes of a dielectric
   interface; a white furnace keeps all the light), `directionalAlbedo()` and `averageAlbedo()` include it
-- `SpecularAlbedo` -- tables of the GGX lobe's directional albedo E(mu, alpha) and its cosine-weighted mean (single
-  scattering; the means of the compensated lobes): for Schlick's Fresnel (E_1 of F = 1 and E_5 of the (1 - cos)^5
-  term) and for dielectric interfaces from either side (reflected and transmitted), computed once in parallel by VNDF
-  samples (`Raytracer::trace` builds them before its parallel regions), 32 cosines by 32 roughness by 16 index
-  ratios
 - `applyBRDF()` (`apply_brdf.h`) -- the radiance of a hit from its `BRDFParameters`; the diffuse part is Lambert's
   BRDF, the diffusion / pi times the direct irradiance (a white surface under light from all directions reflects
   that light's radiance); the reflected and transmitted light come weighed by the specular lobe's Fresnel. Under a
@@ -597,21 +584,6 @@ Traversers (template on intersection type):
   irradiance what it leaves of light from all directions) and reflects what it leaves at the view direction per what
   it leaves of light from all directions (`BRDFParameters::diffuseCoupling`): together at most the light. A
   transmissive surface's diffusion takes its share of what the lobe transmits, the transmission the rest
-- `BurleyProfile` -- the reflectance profile of subsurface scattering by normalized diffusion (Christensen and Burley
-  2015): R(r) = (e^(-r / d) + e^(-r / (3 d))) / (8 pi d r) per wavelength, without the albedo (it integrates to 1 over
-  the plane), the width d the mean free path per the scale s(A) = 1.9 - A + 3.5 (A - 0.8)^2 (their fit for light
-  that enters diffusely, as Cycles takes it), cut at 16 widths and scaled to keep its integral, no width below 1 / 256
-  of the widest. `evaluate()` per wavelength, `density()` their mean, `sampleRadii()` the quantiles of the mean
-  profile (Newton's steps within a bracket, 8 radii in lanes; the closed form of one width as the start)
-- `sampleLambert()` (`sample_lambert.h`) -- cosine-weighted directions (Malley's method, Shirley and Chiu's concentric
-  mapping), for the diffuse rays
-- `sampleGGX()` -- VNDF importance sampling (Heitz 2018), for the glossy reflections; `sampleGGXNormal()` its
-  microfacet normal, for rough refraction; `pdfGGX()` the density of its directions, `smithG1()` Smith's masking
-- `VisibleNormalSampler` -- what `sampleGGXNormal()` computes from N, V and alpha alone (the tangent frame, the
-  stretched view direction and the surrounding frame), once per hit; `sample()` gives the microfacet normal of one xi
-  or of 8 in lanes
-- `ggxD()`, `ggxG_smith()`, `ggxV_smith()`, `evaluateGGX_DG()`, `smithG1()`, `pdfGGX()` and `sampleLambert()` have
-  `Float8` overloads for 8 directions of one hit at once (results apart from the scalar ones by rounding)
 - The roughness channel is the GGX alpha itself (highlights and glossy reflections), not its square root
 
 ### Color (`shading/color/`)

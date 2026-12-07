@@ -1,12 +1,19 @@
 #pragma once
 
+#include <shading.h>
 #include <vectorization.h>
 
 #include "raytracing/shading/spectral/wavelengths.h"
 
+namespace raytracer
+{
+    using namespace shading;
+}
+
 namespace raytracer::brdf
 {
     using namespace vectorization;
+    using namespace shading;
 
     // The Fresnel reflectance of a surface's specular lobe, one law for all it reflects (one microfacet BRDF): the
     // highlights of lights, the mirror and glossy reflections of other objects and the highlights that glossy rays find

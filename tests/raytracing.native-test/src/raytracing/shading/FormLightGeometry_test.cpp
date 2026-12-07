@@ -27,8 +27,6 @@
 #include <raytracing/shading/LightInfo.h>
 #include <raytracing/shading/SpotLightPatch.h>
 #include <raytracing/shading/SurfaceLightView.h>
-#include <raytracing/shading/sampling.h>
-#include <raytracing/shading/tangent_frame.h>
 
 #include <algorithm>
 #include <cmath>

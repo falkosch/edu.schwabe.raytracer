@@ -2,10 +2,7 @@
 
 #include <raytracing/common/float_array.h>
 #include <raytracing/common/RefractionIndices.h>
-#include <raytracing/shading/brdf/SpecularAlbedo.h>
 #include <raytracing/shading/brdf/SpecularFresnel.h>
-#include <raytracing/shading/brdf/fresnel_reflectance.h>
-#include <raytracing/shading/brdf/ggx.h>
 
 #include <cmath>
 

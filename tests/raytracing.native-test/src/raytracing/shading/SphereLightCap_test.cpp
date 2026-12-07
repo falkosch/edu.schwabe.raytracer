@@ -2,7 +2,6 @@
 
 #include <raytracing/shading/LightInfo.h>
 #include <raytracing/shading/SphereLightCap.h>
-#include <raytracing/shading/sampling.h>
 
 #include <cmath>
 

@@ -1,7 +1,6 @@
 #include "raytracing_tests.h"
 
 #include <raytracing/ATrousDenoiser.h>
-#include <raytracing/shading/sampling.h>
 
 #include <cmath>
 

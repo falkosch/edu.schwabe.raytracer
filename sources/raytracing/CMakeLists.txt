@@ -139,19 +139,10 @@ set(SOURCES
         src/raytracing/shading/TextureTransformInfo.cpp
         src/raytracing/shading/beer_lambert_transmittance.cpp
         src/raytracing/shading/brdf/apply_brdf.cpp
-        src/raytracing/shading/brdf/fresnel_reflectance.cpp
-        src/raytracing/shading/brdf/ggx.cpp
-        src/raytracing/shading/brdf/sample_lambert.cpp
-        src/raytracing/shading/brdf/BurleyProfile.cpp
-        src/raytracing/shading/brdf/SpecularAlbedo.cpp
         src/raytracing/shading/brdf/SpecularFresnel.cpp
-        src/raytracing/shading/brdf/VisibleNormalSampler.cpp
         src/raytracing/shading/color/color_matrix.cpp
         src/raytracing/shading/color/primaries.cpp
         src/raytracing/shading/color/view_transform.cpp
-        src/raytracing/shading/power_heuristic.cpp
-        src/raytracing/shading/sampling.cpp
-        src/raytracing/shading/tangent_frame.cpp
         src/raytracing/shading/shaders/EnvironmentShader.cpp
         src/raytracing/shading/shaders/environment_coordinates.cpp
         src/raytracing/shading/shaders/HDRImageShader.cpp
@@ -314,13 +305,7 @@ set(HEADERS
         include/raytracing/shading/TextureTransformInfo.h
         include/raytracing/shading/beer_lambert_transmittance.h
         include/raytracing/shading/brdf/apply_brdf.h
-        include/raytracing/shading/brdf/fresnel_reflectance.h
-        include/raytracing/shading/brdf/ggx.h
-        include/raytracing/shading/brdf/sample_lambert.h
-        include/raytracing/shading/brdf/BurleyProfile.h
-        include/raytracing/shading/brdf/SpecularAlbedo.h
         include/raytracing/shading/brdf/SpecularFresnel.h
-        include/raytracing/shading/brdf/VisibleNormalSampler.h
         include/raytracing/shading/color/color_matrix.h
         include/raytracing/shading/color/primaries.h
         include/raytracing/shading/color/view_transform.h
@@ -338,9 +323,6 @@ set(HEADERS
         include/raytracing/shading/shaders/BoxFacesShader.h
         include/raytracing/shading/shaders/ConcatenatingShader.h
         include/raytracing/shading/shaders/ConstShader.h
-        include/raytracing/shading/power_heuristic.h
-        include/raytracing/shading/sampling.h
-        include/raytracing/shading/tangent_frame.h
         include/raytracing/shading/shaders/EnvironmentProjection.h
         include/raytracing/shading/shaders/EnvironmentShader.h
         include/raytracing/shading/shaders/environment_coordinates.h
@@ -357,12 +339,12 @@ add_library(${PROJECT_NAME} STATIC ${SOURCES} ${HEADERS})
 
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX "Files" REGULAR_EXPRESSION ".+\\.(h|cpp)")
 
-add_dependencies(${PROJECT_NAME} vectorization primitives)
+add_dependencies(${PROJECT_NAME} vectorization primitives shading)
 
 # OpenEXR files through tinyexr, only in save_exr.cpp and load_exr.cpp
 find_package(tinyexr CONFIG REQUIRED)
 
-target_link_libraries(${PROJECT_NAME} PUBLIC vectorization primitives ole32 windowscodecs)
+target_link_libraries(${PROJECT_NAME} PUBLIC vectorization primitives shading ole32 windowscodecs)
 target_link_libraries(${PROJECT_NAME} PRIVATE unofficial::tinyexr::tinyexr)
 
 target_include_directories(${PROJECT_NAME} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

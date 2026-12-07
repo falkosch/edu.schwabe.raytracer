@@ -1,9 +1,6 @@
 #include "raytracing_tests.h"
 
 #include <raytracing/common/float_array.h>
-#include <raytracing/shading/brdf/fresnel_reflectance.h>
-#include <raytracing/shading/brdf/ggx.h>
-#include <raytracing/shading/sampling.h>
 
 #include <cmath>
 #include <utility>

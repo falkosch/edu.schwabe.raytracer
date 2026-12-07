@@ -17,20 +17,12 @@
 #include "raytracing/shading/SpectralContext.h"
 #include "raytracing/shading/beer_lambert_transmittance.h"
 #include "raytracing/shading/brdf/apply_brdf.h"
-#include "raytracing/shading/brdf/BurleyProfile.h"
-#include "raytracing/shading/brdf/SpecularAlbedo.h"
 #include "raytracing/shading/brdf/SpecularFresnel.h"
-#include "raytracing/shading/brdf/ggx.h"
-#include "raytracing/shading/brdf/sample_lambert.h"
-#include "raytracing/shading/power_heuristic.h"
-#include "raytracing/shading/sampling.h"
 #include "raytracing/shading/spectral/conversion.h"
 #include "raytracing/shading/spectral/spectrum.h"
 #include "raytracing/shading/spectral/wavelengths.h"
-#include "raytracing/shading/tangent_frame.h"
 
 #include "raytracing/common/StatisticsCookie.h"
-#include "raytracing/shading/brdf/VisibleNormalSampler.h"
 #include "raytracing/shading/shaders/EnvironmentShader.h"
 
 #include <cassert>

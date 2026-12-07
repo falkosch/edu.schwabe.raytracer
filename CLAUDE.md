@@ -58,6 +58,7 @@ cmake --build --preset release --target raytracerui   # or: benchmarks, sources 
 ```bash
 vstest.console.exe build-release/tests/vectorization.native-test/vectorization.native-test.dll
 vstest.console.exe build-release/tests/primitives.native-test/primitives.native-test.dll
+vstest.console.exe build-release/tests/shading.native-test/shading.native-test.dll
 vstest.console.exe build-release/tests/raytracing.native-test/raytracing.native-test.dll
 vstest.console.exe build-release/tests/scenemodel.native-test/scenemodel.native-test.dll
 vstest.console.exe build-release/tests/raytracerui.native-test/raytracerui.native-test.dll
@@ -69,7 +70,7 @@ levels isn't required.
 
 ## Architecture
 
-Eight targets with dependency chain:
+Nine targets with dependency chain:
 
 ```
 raytracerui (executable: main.cpp)
@@ -80,6 +81,8 @@ raytracerui (executable: main.cpp)
             ├── primitives (static lib)
             │       └── vectorization (static lib)
             │               └── logging (static lib)
+            ├── shading (static lib)
+            │       └── vectorization
             └── vectorization
 benchmarks (executable) ─── raytracing, logging
 ```
@@ -107,6 +110,13 @@ AxisAlignedBoundingBox, BoundingSphere, Facet (Havel triangle test), FacetEdges 
 and the facet block test (FacetLanes, FacetNormalsBlock, FacetBlockRay, FacetBlockTest: Havel for 8 facets at once),
 and the analytic forms' parameters with their closed-form tests (`<Form>Geometry`: CappedConeGeometry, TorusGeometry,
 LatheGeometry, ...; raytracing's forms hold one each).
+
+### shading (`sources/shading/`)
+
+The wavelength-independent BSDF math: the GGX lobe's terms and VNDF samplers, the exact Fresnel reflectance, the
+specular albedo tables, Lambert's samples, the subsurface reflectance profile, tangent frames, the power heuristic,
+seed hashes and sample sequences. raytracing keeps everything spectral and all traversal. See
+`sources/shading/CLAUDE.md`.
 
 ### raytracing (`sources/raytracing/`)
 

@@ -3,7 +3,6 @@
 #include <raytracing/common/float_array.h>
 #include <raytracing/shading/BoxLightFaces.h>
 #include <raytracing/shading/LightInfo.h>
-#include <raytracing/shading/sampling.h>
 
 #include <array>
 #include <cmath>

@@ -20,11 +20,7 @@
 #include <raytracing/shading/SurfaceLightView.h>
 #include <raytracing/shading/brdf/apply_brdf.h>
 #include <raytracing/shading/brdf/SpecularFresnel.h>
-#include <raytracing/shading/brdf/ggx.h>
-#include <raytracing/shading/power_heuristic.h>
-#include <raytracing/shading/sampling.h>
 #include <raytracing/shading/spectral/wavelengths.h>
-#include <raytracing/shading/tangent_frame.h>
 
 #include <algorithm>
 #include <cmath>

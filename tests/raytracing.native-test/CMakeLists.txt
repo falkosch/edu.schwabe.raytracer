@@ -62,9 +62,6 @@ set(SOURCES
         src/raytracing/shading/LightInfo_test.cpp
         src/raytracing/shading/PointLightLanes_test.cpp
         src/raytracing/shading/SceneShader_test.cpp
-        src/raytracing/shading/power_heuristic_test.cpp
-        src/raytracing/shading/sampling_test.cpp
-        src/raytracing/shading/tangent_frame_test.cpp
         src/raytracing/shading/SpectralContext_test.cpp
         src/raytracing/shading/SphereLightCap_test.cpp
         src/raytracing/shading/EnvironmentSampler_test.cpp
@@ -77,12 +74,8 @@ set(SOURCES
         src/raytracing/shading/SpotLightPatch_test.cpp
         src/raytracing/shading/brdf/apply_brdf_test.cpp
         src/raytracing/shading/brdf/fresnel_reflectance_test.cpp
-        src/raytracing/shading/brdf/ggx_test.cpp
-        src/raytracing/shading/brdf/sample_lambert_test.cpp
-        src/raytracing/shading/brdf/BurleyProfile_test.cpp
         src/raytracing/shading/brdf/SpecularAlbedo_test.cpp
         src/raytracing/shading/brdf/SpecularFresnel_test.cpp
-        src/raytracing/shading/brdf/VisibleNormalSampler_test.cpp
         src/raytracing/shading/shaders/BoxFacesShader_test.cpp
         src/raytracing/shading/shaders/TopCapShader_test.cpp
         src/raytracing/shading/shaders/environment_coordinates_test.cpp
