@@ -459,9 +459,9 @@ namespace raytracer
         if (const auto* const solid = dynamic_cast<const SlabSolid*>(&form))
         {
             std::vector<Facet> facets;
-            for (const auto& face : solid->faces)
+            for (const auto& face : solid->geometry.faces)
             {
-                for (auto corner = 2 * One<ASizeT>(); corner < face.corners.size(); ++corner)
+                for (auto corner = 2 * One<ASizeT>(); corner < face.cornerCount; ++corner)
                 {
                     facets.emplace_back(face.corners[0], face.corners[corner - 1], face.corners[corner]);
                 }

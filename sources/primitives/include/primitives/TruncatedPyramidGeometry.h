@@ -69,4 +69,9 @@ namespace primitives
     [[nodiscard]] TruncatedPyramidGeometry::Hit nearestIntersection(
         const RayCast& rayCast, const TruncatedPyramidGeometry& pyramid, Size2::ValueType originId
     ) noexcept;
+
+    // The signed distance of a point (its w ignored) from the surface, negative inside: the largest of the distances
+    // from the faces' planes. Exact inside and beside a face; beyond an edge or a corner a lower bound (the edge or
+    // corner is farther away than each of its planes), 0 only on the surface.
+    [[nodiscard]] Float signedDistance(const TruncatedPyramidGeometry& pyramid, const Float4& point) noexcept;
 }

@@ -57,7 +57,9 @@ the single-facet test in the last bits. `Mesh` (raytracing) packs its KD-tree le
 `<Form>Geometry` holds the parameters of an analytic solid in its canonical pose (around the origin, the axis along y,
 from -1 to 1) as its test needs them, precomputed by its constructor: `DiscGeometry`, `CappedConeGeometry`,
 `RoundConeGeometry`, `RoundBoxGeometry`, `RoundedCylinderGeometry`, `TruncatedPyramidGeometry`, `SlabSolidGeometry`
-(up to four pairs of parallel planes: prisms, a wedge, an octahedron), `QuarticSphereGeometry`, `TorusGeometry`,
+(up to four pairs of parallel planes: prisms, a wedge, an octahedron; built from its faces' corners, which it keeps
+with the faces' normals and its bounds: `faces`, two per slab, up to 6 corners each, one by one as `Float4` and in
+`Float8` lanes with their edges for the distance), `QuarticSphereGeometry`, `TorusGeometry`,
 `CappedTorusGeometry`, `LinkGeometry`, `GoursatGeometry`, `LatheGeometry`. raytracing's forms hold one each and add
 the hit record, texture coordinates and CSG span lists (its `CLAUDE.md` describes the shapes and their tests' costs).
 Free functions beside each:
@@ -67,8 +69,31 @@ Free functions beside each:
 - `crossings(ray, geometry)` -- where the ray's line enters and leaves the shape, without culling or reach: a span
   (x > y where it misses) for the convex ones, lanes of entries and exits for those a ray may cross twice (these take
   the ray cast and the origin id, as the lanes come with the ray's own start)
-- `normalAt(geometry, point)` -- the outward unit normal at a point of the surface
+- `normalAt(geometry, point)` -- the outward unit normal at a point of the surface (the slab solid's by the face)
 - `bounding(geometry)` -- the bounding box
+- `signedDistance(geometry, point)` -- the distance of a point (its w ignored) from the surface, negative inside; also
+  for `AxisAlignedBoundingBox` and `BoundingSphere`. Vectorized after https://iquilezles.org/articles/distfunctions/
+  and the forms' tests' references
+
+The distances are exact for the box, the sphere, the disc (never negative: it has no inside), the capped cone, the
+round cone, the round box, the rounded cylinder, the torus, the capped torus, the link, the lathe (in the meridian
+plane from its closed profile's edges, even-odd; a loop over them) and the slab solid (inside the largest of its
+planes' distances; outside the least distance from a face's polygon, its plane's beside the face, else its nearest
+edge's, a face's edges in lanes: `udTriangle` and `udQuad` of the article for convex polygons). The others are bounds,
+0 on the surface only and never farther than it, so steps of their size along a ray don't pass it:
+
+- `TruncatedPyramidGeometry`: the largest of the planes' distances, exact inside and beside a face, too short beyond
+  an edge or a corner (the geometry holds the planes, not the corners that an exact distance takes)
+- `QuarticSphereGeometry`: the 4-norm less 1, whose slope is 1 along the axes and down to 0.76 along the diagonals
+- `GoursatGeometry`: the surface's function per its greatest slope in the box from -1 to 1 (at the box's nearest point
+  for points beyond it), and at least the box's distance there
+
+The tests (`tests/primitives.native-test`, `geometry_ray_checks.h`) step along some hundred rays per shape by the
+distance and compare the crossings with `nearestIntersection` (from outside and inside, either face culled and none,
+on from the hits), the convex solids' `crossings` and `normalAt` (against the distance's gradient). They take the
+distance in the API's precision, with the gradient's offset and tolerance by its epsilon (1e-3 in single precision).
+The sphere's test gives a ray that starts inside it the entry behind its start (a negative distance) unless front
+faces are culled, as the forms' tests pin it: the checks leave those rays out.
 
 Shared by them: `closestApproach(ray)` (the tests count their distances from where the ray is nearest to the origin,
 so far origins keep their digits), `ConvexCrossing` / `seenCrossing` (which end of a convex solid's span a ray sees, by

@@ -26,4 +26,8 @@ namespace primitives
     // on the disc itself (originId), which can't meet it again
     [[nodiscard]] Float
     nearestIntersection(const RayCast& rayCast, const DiscGeometry& disc, Size2::ValueType originId) noexcept;
+
+    // The distance of a point (its w ignored) from the disc: exact, and never negative, as the disc has no inside (0 on
+    // it): from its plane above and below it, from its rim beyond that
+    [[nodiscard]] Float signedDistance(const DiscGeometry& disc, const Float4& point) noexcept;
 }

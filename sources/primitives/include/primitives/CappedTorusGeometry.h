@@ -46,4 +46,8 @@ namespace primitives
     // the whole torus between the ends and of the spheres at the ends beyond those
     [[nodiscard]] Float
     nearestIntersection(const RayCast& rayCast, const CappedTorusGeometry& torus, Size2::ValueType originId) noexcept;
+
+    // The signed distance of a point (its w ignored) from the surface, negative inside: exact, from the arc between
+    // the ends or the nearer end, less the tube's radius (https://iquilezles.org/articles/distfunctions/, capped torus)
+    [[nodiscard]] Float signedDistance(const CappedTorusGeometry& torus, const Float4& point) noexcept;
 }

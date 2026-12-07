@@ -78,4 +78,12 @@ namespace primitives
         const auto fromAxis = length3v(across);
         return normalize3(zeroW(point) - across * (Float4(torus.majorRadius()) / (fromAxis + Nudge)));
     }
+
+    Float signedDistance(const TorusGeometry& torus, const Float4& point) noexcept
+    {
+        // from the tube's center line: across the axis from its circle, along the axis from its plane
+        const auto fromCircle = length3v(point * Across) - Float4(torus.majorRadius());
+        const auto height = yyyy(point);
+        return x(sqrt(multiplyAdd(fromCircle, fromCircle, height * height))) - torus.tubeRadius;
+    }
 }

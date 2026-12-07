@@ -61,4 +61,8 @@ namespace primitives
     // ray starts on the cone itself (originId).
     [[nodiscard]] CappedConeGeometry::Hit
     nearestIntersection(const RayCast& rayCast, const CappedConeGeometry& cone, Size2::ValueType originId) noexcept;
+
+    // The signed distance of a point (its w ignored) from the surface, negative inside: exact, from the nearer cap or
+    // from the side's line in the meridian plane (https://iquilezles.org/articles/distfunctions/, capped cone)
+    [[nodiscard]] Float signedDistance(const CappedConeGeometry& cone, const Float4& point) noexcept;
 }

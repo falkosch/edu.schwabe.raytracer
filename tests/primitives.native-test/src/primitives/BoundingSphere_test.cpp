@@ -1,5 +1,7 @@
 #include "primitives_tests.h"
 
+#include "geometry_ray_checks.h"
+
 #include <cmath>
 
 namespace primitives::test {
@@ -166,6 +168,50 @@ namespace primitives::test {
     TEST_METHOD(crossesSmallSphereFarAway) {
       // a CSG layer's sphere among 10^5, seen from 3.5 away
       checksCrossingsFarAway(0.3, -0.2, 0.45, 0.0025, 3.5);
+    }
+
+    TEST_METHOD(signedDistanceIsTheCentersLessTheRadius) {
+      const BoundingSphere sphere{at(1, 2, 3), Two<Float>()};
+      assertDistance(NegativeTwo<Float>(), signedDistance(sphere, at(1, 2, 3)), L"the center");
+      assertDistance(NegativeOne<Float>(), signedDistance(sphere, at(1, 1, 3)), L"inside");
+      assertDistance(Zero<Float>(), signedDistance(sphere, at(3, 2, 3)), L"on the surface");
+      assertDistance(static_cast<Float>(3), signedDistance(sphere, at(1, 2, 8)), L"outside");
+      assertDistance(static_cast<Float>(3), signedDistance(sphere, at(4, 6, 3)), L"outside, off the axes");
+      const auto point = at(0.3, 2.5, 3.6);
+      Assert::AreEqual(
+          signedDistance(sphere, point), signedDistance(sphere, replaceW(point, static_cast<Float>(7))),
+          L"whatever the point's w", LINE_INFO()
+      );
+      const GeometryProbe::Distance distance = [=](const Float4 &where) { return signedDistance(sphere, where); };
+      assertUnitGradient(distance, at(1.5, 2.2, 2.6), L"inside");
+      assertUnitGradient(distance, at(-2, 4, 1), L"outside");
+    }
+
+    // The sphere's test takes directions of the length 1: the checks' rays by their units. A ray that starts inside
+    // gets the entry behind it unless front faces are culled (GeometryProbe::entryBehindStart).
+    TEST_METHOD(matchesItsSignedDistance) {
+      const BoundingSphere sphere{at(0.3, -0.2, 0.1), static_cast<Float>(0.8)};
+      assertMatchesSignedDistance({
+          bounding(sphere), [=](const Float4 &point) { return signedDistance(sphere, point); },
+          [=](const RayCast &rayCast, const Size2::ValueType originId) {
+            const auto length = length3(rayCast.ray.direction);
+            const RayCast unit{
+                Ray{rayCast.ray.origin, rayCast.ray.direction / Float4(length)}, rayCast.cullingMask,
+                rayCast.originIds, rayCast.maxDistance * length
+            };
+            const auto distance = nearestIntersection(unit, sphere, originId);
+            return GeometryProbe::Hit{
+                distance < unit.maxDistance ? distance / length : rayCast.maxDistance, Zero<Float4>()
+            };
+          },
+          [=](const Ray &ray) {
+            // negative infinity where it misses
+            const auto length = Float4(length3(ray.direction));
+            const auto span = crossings(Ray{ray.origin, ray.direction / length}, sphere);
+            return select(span == NegativeInfinity<Float4>(), OneX<Float4>(), span / length);
+          },
+          GeometryProbe::Gradient::None, true
+      });
     }
   };
 }

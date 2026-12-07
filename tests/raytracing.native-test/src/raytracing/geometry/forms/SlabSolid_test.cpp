@@ -16,31 +16,31 @@ namespace raytracer::test {
     // Its faces are closed and flat, look outwards and lie in their slab's planes
     static void assertFacesFit(const SlabSolid &solid, const wchar_t *name) {
       for (auto index = Zero<ASizeT>(); index < 2 * SlabSolid::SlabCount; ++index) {
-        const auto &face = solid.faces[index];
+        const auto &face = solid.geometry.faces[index];
         const auto slab = index / 2;
-        if (face.corners.empty()) {
+        if (face.cornerCount == 0) {
           Assert::IsTrue(solid.geometry.lowest[slab] < static_cast<Float>(-1e6), name, LINE_INFO());
           continue;
         }
         Assert::AreEqual(One<Float>(), length3(face.normal), static_cast<Float>(1e-6), name, LINE_INFO());
-        const auto height = dot3(face.corners.front(), face.normal);
+        const auto height = dot3(face.corners[0], face.normal);
         Assert::AreEqual(
             height, index % 2 == 0 ? solid.geometry.highest[slab] : -solid.geometry.lowest[slab],
             static_cast<Float>(1e-6), name, LINE_INFO()
         );
         const auto inside =
-            zeroW(face.corners.front() + face.corners[1] + face.corners[2]) / Float4(static_cast<Float>(3));
-        for (auto corner = Zero<ASizeT>(); corner < face.corners.size(); ++corner) {
+            zeroW(face.corners[0] + face.corners[1] + face.corners[2]) / Float4(static_cast<Float>(3));
+        for (auto corner = Zero<ASizeT>(); corner < face.cornerCount; ++corner) {
           const auto &here = face.corners[corner];
-          const auto &next = face.corners[(corner + 1) % face.corners.size()];
+          const auto &next = face.corners[(corner + 1) % face.cornerCount];
           Assert::AreEqual(height, dot3(here, face.normal), static_cast<Float>(1e-6), name, LINE_INFO());
           Assert::IsTrue(
               dot3(cross3(zeroW(here) - inside, zeroW(next) - inside), face.normal) > static_cast<Float>(-1e-6),
               L"counterclockwise", LINE_INFO()
           );
-          for (const auto &other : solid.faces) {
+          for (const auto &other : solid.geometry.faces) {
             Assert::IsTrue(
-                other.corners.empty() || dot3(here - other.corners.front(), other.normal) < static_cast<Float>(1e-6),
+                other.cornerCount == 0 || dot3(here - other.corners[0], other.normal) < static_cast<Float>(1e-6),
                 L"convex", LINE_INFO()
             );
           }

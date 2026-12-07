@@ -39,4 +39,8 @@ namespace primitives
     // (originId); the ray's maxDistance where it misses
     [[nodiscard]] Float
     nearestIntersection(const RayCast& rayCast, const TorusGeometry& torus, Size2::ValueType originId) noexcept;
+
+    // The signed distance of a point (its w ignored) from the surface, negative inside: exact, from the tube's center
+    // line less the tube's radius (https://iquilezles.org/articles/distfunctions/, torus)
+    [[nodiscard]] Float signedDistance(const TorusGeometry& torus, const Float4& point) noexcept;
 }

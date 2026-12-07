@@ -83,4 +83,8 @@ namespace primitives {
   Float4 crossings(const Ray &ray, const BoundingSphere &sphere) noexcept {
     return computeSphereIntersectionCoefficients(ray, sphere);
   }
+
+  Float signedDistance(const BoundingSphere &sphere, const Float4 &point) noexcept {
+    return x(length3v(point - sphere.centerRadius) - wwww(sphere.centerRadius));
+  }
 }

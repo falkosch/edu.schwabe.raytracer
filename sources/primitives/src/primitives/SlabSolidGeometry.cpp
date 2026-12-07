@@ -3,19 +3,86 @@
 
 #include "primitives/ConvexCrossing.h"
 
+#include <cassert>
+
 namespace primitives
 {
-    SlabSolidGeometry::SlabSolidGeometry() noexcept
-        : laneNormals(Zero<Float4>(), Zero<Float4>(), Zero<Float4>(), Zero<Float4>()), lowest(-FarAway),
-          highest(FarAway)
+    namespace
     {
+        using Face = SlabSolidGeometry::Face;
+
+        [[nodiscard]] Face faceOf(const std::initializer_list<SlabSolidGeometry::Corner> corners) noexcept
+        {
+            assert(corners.size() <= SlabSolidGeometry::MaxCorners);
+            Face face{};
+            for (const auto& [x, y, z] : corners)
+            {
+                face.corners[face.cornerCount++] = Float4(x, y, z, One<Float>());
+            }
+            const auto count = face.cornerCount;
+            if (count == 0)
+            {
+                return face;
+            }
+            face.normal = normalize3(
+                zeroW(cross3(face.corners[1] - face.corners[0], face.corners[2] - face.corners[0]))
+            );
+
+            // the lanes beyond the corners: the last corner without an edge, which is no nearer than its edges' ends
+            // and has nothing beyond it
+            Float3 laneCorners[Float3x8::SIZE_SOA];
+            Float3 laneEdges[Float3x8::SIZE_SOA];
+            for (auto lane = Zero<ASizeT>(); lane < Float3x8::SIZE_SOA; ++lane)
+            {
+                const auto& corner = face.corners[min(lane, count - 1)];
+                const auto& next = face.corners[lane < count ? (lane + 1) % count : count - 1];
+                laneCorners[lane] = convert<Float3>(corner);
+                laneEdges[lane] = convert<Float3>(next - corner);
+            }
+            face.laneCorners = Float3x8(laneCorners);
+            face.laneEdges = Float3x8(laneEdges);
+            face.laneOutwards = cross(face.laneEdges, Float3x8(convert<Float3>(face.normal)));
+            const auto squaredEdges = dot(face.laneEdges, face.laneEdges);
+            face.perSquaredEdges =
+                select(squaredEdges > Zero<Float8>(), One<Float8>() / squaredEdges, Zero<Float8>());
+            return face;
+        }
     }
 
     SlabSolidGeometry::SlabSolidGeometry(
-        const MFloat4x4& normals, const Float4& lowestIn, const Float4& highestIn
+        const std::initializer_list<std::initializer_list<Corner>> faceCorners
     ) noexcept
-        : laneNormals(transpose(normals)), lowest(lowestIn), highest(highestIn)
     {
+        assert(faceCorners.size() == FaceCount);
+        auto minimum = Infinity<Float4>();
+        auto maximum = NegativeInfinity<Float4>();
+        auto* face = faces;
+        for (const auto& corners : faceCorners)
+        {
+            *face = faceOf(corners);
+            for (auto corner = Zero<ASizeT>(); corner < face->cornerCount; ++corner)
+            {
+                minimum = min(minimum, face->corners[corner]);
+                maximum = max(maximum, face->corners[corner]);
+            }
+            ++face;
+        }
+        bounds = AxisAlignedBoundingBox(oneW(minimum), oneW(maximum));
+
+        alignas(XMM_ALIGNMENT) Float lowestHeights[SlabCount];
+        alignas(XMM_ALIGNMENT) Float highestHeights[SlabCount];
+        for (auto slab = Zero<ASizeT>(); slab < SlabCount; ++slab)
+        {
+            const auto& front = faces[2 * slab];
+            const auto& back = faces[2 * slab + 1];
+            assert(front.cornerCount != 0);
+            assert(back.cornerCount == 0 || dot3(front.normal, back.normal) < static_cast<Float>(-0.9999));
+            highestHeights[slab] = dot3(front.corners[0], front.normal);
+            lowestHeights[slab] = back.cornerCount == 0 ? -FarAway : dot3(back.corners[0], front.normal);
+        }
+        laneNormals = transpose(MFloat4x4(faces[0].normal, faces[2].normal, faces[4].normal, faces[6].normal));
+        lowest = Float4(lowestHeights);
+        highest = Float4(highestHeights);
     }
 
     namespace
@@ -100,5 +167,50 @@ namespace primitives
                 };
             }
         );
+    }
+
+    Float signedDistance(const SlabSolidGeometry& solid, const Float4& point) noexcept
+    {
+        // along each slab's normal: beyond its higher plane or its lower one (a plane that isn't there is far away)
+        const auto& normals = solid.laneNormals;
+        const auto heights = multiplyAdd(
+            normals.row0, xxxx(point), multiplyAdd(normals.row1, yyyy(point), normals.row2 * zzzz(point))
+        );
+        const auto deepest = max(max(heights - solid.highest, solid.lowest - heights));
+        if (!(deepest > Zero<Float>()))
+        {
+            return deepest;
+        }
+
+        // outside: the nearest face's distance, each a polygon's (Inigo Quilez' udTriangle and udQuad,
+        // https://iquilezles.org/articles/distfunctions/, for any convex polygon): its plane's where the point lies
+        // beside the face, on the inner side of every edge, else the nearest edge's as a segment
+        const Float3x8 lanePoint(convert<Float3>(point));
+        auto nearest = Infinity<Float>();
+        for (const auto& face : solid.faces)
+        {
+            if (face.cornerCount == 0)
+            {
+                continue;
+            }
+            const auto fromCorners = lanePoint - face.laneCorners;
+            const auto along =
+                clamp(dot(fromCorners, face.laneEdges) * face.perSquaredEdges, Zero<Float8>(), One<Float8>());
+            const auto fromEdges = fromCorners - face.laneEdges * along;
+            const auto beside = allTrue(dot(fromCorners, face.laneOutwards) <= Zero<Float8>());
+            const auto height = dot3(point - face.corners[0], face.normal);
+            nearest = min(nearest, select(beside, sqr(height), min(dot(fromEdges, fromEdges))));
+        }
+        return vectorization::sqrt(nearest);
+    }
+
+    Float4 normalAt(const SlabSolidGeometry& solid, const ASizeT face) noexcept
+    {
+        return solid.faces[face].normal;
+    }
+
+    AxisAlignedBoundingBox bounding(const SlabSolidGeometry& solid) noexcept
+    {
+        return solid.bounds;
     }
 }

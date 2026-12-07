@@ -40,4 +40,8 @@ namespace primitives
     [[nodiscard]] Float nearestIntersection(
         const RayCast& rayCast, const RoundedCylinderGeometry& cylinder, Size2::ValueType originId
     ) noexcept;
+
+    // The signed distance of a point (its w ignored) from the surface, negative inside: exact, the core's less the
+    // rounding (https://iquilezles.org/articles/distfunctions/, rounded cylinder)
+    [[nodiscard]] Float signedDistance(const RoundedCylinderGeometry& cylinder, const Float4& point) noexcept;
 }

@@ -138,4 +138,19 @@ namespace primitives
     {
         return normalize3(zeroW(point) - outwardsAt(torus, point) * Float4(torus.majorRadius()));
     }
+
+    Float signedDistance(const CappedTorusGeometry& torus, const Float4& point) noexcept
+    {
+        // from the tube's center line: between the ends from the whole circle, beyond them from the end on the
+        // point's side of the plane x = 0
+        const auto majorRadius = Float4(torus.majorRadius());
+        const auto fromAxis = length3v(point * Across);
+        const auto fromCircle = blend<false, true, false, false>(
+            blend<true, false, false, false>(Zero<Float4>(), fromAxis - majorRadius), point
+        );
+        const auto end = majorRadius * Float4(torus.endSine, Zero<Float>(), -torus.endCosine, Zero<Float>());
+        const auto fromEnd = zeroW(blend<true, false, false, false>(point, abs(point)) - end);
+        const auto beyondTheEnds = zzzz(multiplyAdd(fromAxis, Float4(torus.endCosine), point)) > Zero<Float4>();
+        return x(length3v(blendMasked(fromCircle, fromEnd, beyondTheEnds))) - torus.tubeRadius;
+    }
 }

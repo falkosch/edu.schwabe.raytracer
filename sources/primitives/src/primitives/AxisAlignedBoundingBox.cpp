@@ -276,4 +276,12 @@ namespace primitives
     {
         return computeBoxIntersectionCoefficients(ray, box);
     }
+
+    Float signedDistance(const AxisAlignedBoundingBox& box, const Float4& point) noexcept
+    {
+        // how far beyond the faces along each axis: outside the length of what is beyond, inside the least depth
+        const auto half = halfLengths(box);
+        const auto beyond = abs(point - center(box, half)) - half;
+        return x(length3v(max(beyond, Zero<Float4>())) + min(max3v(beyond), Zero<Float4>()));
+    }
 }

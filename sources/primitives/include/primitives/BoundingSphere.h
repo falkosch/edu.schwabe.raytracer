@@ -24,4 +24,8 @@ namespace primitives {
   // sphere, the span a CSG operand has: negative infinity in all lanes where it misses or the sphere lies behind its
   // start
   Float4 crossings(const Ray &ray, const BoundingSphere &sphere) noexcept;
+
+  // The signed distance of a point (its w ignored) from the sphere's surface, negative inside: exact
+  // (https://iquilezles.org/articles/distfunctions/, sphere)
+  [[nodiscard]] Float signedDistance(const BoundingSphere &sphere, const Float4 &point) noexcept;
 }

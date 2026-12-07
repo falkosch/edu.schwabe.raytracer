@@ -157,4 +157,16 @@ namespace primitives
         const auto center = blend<true, false, false, false>(Zero<Float4>(), clamp(position, length ^ SignBit, length));
         return normalize3(position - center - outwardsAt(link, point) * Float4(link.majorRadius()));
     }
+
+    Float signedDistance(const LinkGeometry& link, const Float4& point) noexcept
+    {
+        // From the tube's center line, the stadium: across from the half circle whose center is the nearest point of
+        // the line between the two centers, along y from its plane
+        const auto across = point * Across;
+        const auto beyondCenters = max(abs(across) - Float4(link.halfLength()), Zero<Float4>());
+        const auto fromCenter = blend<true, false, false, false>(across, beyondCenters);
+        const auto fromCircle = length3v(fromCenter) - Float4(link.majorRadius());
+        const auto height = yyyy(point);
+        return x(sqrt(multiplyAdd(fromCircle, fromCircle, height * height))) - link.tubeRadius;
+    }
 }

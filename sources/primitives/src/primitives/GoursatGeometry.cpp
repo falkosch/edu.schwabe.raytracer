@@ -134,4 +134,26 @@ namespace primitives
     {
         return normalize3(zeroW(point * multiplySub(point, point, Float4(goursat.hollowness))));
     }
+
+    Float signedDistance(const GoursatGeometry& goursat, const Float4& point) noexcept
+    {
+        // The function's gradient is 4 (x (x^2 - h), ...) with the hollowness h: in the box from -1 to 1 each
+        // component is greatest at the box's face, 1 - h, or for h > 0 where x^2 = h / 3, and the gradient at most
+        // sqrt(3) times as long. The way from a point in the box to the surface's nearest point stays in the box, so
+        // the function per that slope doesn't exceed the distance; a point beyond the box is no nearer to the solid
+        // than the box's nearest point is, and no nearer than the box.
+        const auto hollowness = goursat.hollowness;
+        const auto within = max(hollowness, Zero<Float>());
+        const auto steepest = static_cast<Float>(4) * vectorization::sqrt(static_cast<Float>(3))
+            * max(
+                One<Float>() - hollowness,
+                static_cast<Float>(2.0 / 3.0) * within * vectorization::sqrt(within / static_cast<Float>(3))
+            );
+        const auto position = zeroW(point);
+        const auto inBox = clamp(position, NegativeOne<Float4>(), One<Float4>());
+        const auto beyond = multiplySub(inBox, inBox, Float4(hollowness));
+        const auto bound = (dot3v(beyond, beyond) - Float4(goursat.squaredRadius)) / Float4(steepest);
+        const auto fromBox = length3v(position - inBox);
+        return x(select(fromBox > Zero<Float4>(), max(bound, fromBox), bound));
+    }
 }

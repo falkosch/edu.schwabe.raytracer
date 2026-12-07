@@ -30,4 +30,10 @@ namespace primitives
     [[nodiscard]] Float nearestIntersection(
         const RayCast& rayCast, const QuarticSphereGeometry& sphere, Size2::ValueType originId
     ) noexcept;
+
+    // A signed distance bound of a point (its w ignored) from the surface, negative inside, 0 on it: the norm in which
+    // the surface's points have the length 1, (x^4 + y^4 + z^4)^(1/4), less 1. Not exact: its slope is 1 along the axes
+    // and less elsewhere (down to 3^(-1/4) = 0.76 along the diagonals), so the surface is at least this far away, and
+    // next to it at most 1.32 times as far.
+    [[nodiscard]] Float signedDistance(const QuarticSphereGeometry& sphere, const Float4& point) noexcept;
 }

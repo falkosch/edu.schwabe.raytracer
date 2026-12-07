@@ -42,4 +42,8 @@ namespace primitives
     // it falls below the squared radius and rises above it again, and solves those two.
     [[nodiscard]] Float
     nearestIntersection(const RayCast& rayCast, const RoundBoxGeometry& box, Size2::ValueType originId) noexcept;
+
+    // The signed distance of a point (its w ignored) from the surface, negative inside: exact, the core's less the
+    // rounding (https://iquilezles.org/articles/distfunctions/, round box)
+    [[nodiscard]] Float signedDistance(const RoundBoxGeometry& box, const Float4& point) noexcept;
 }

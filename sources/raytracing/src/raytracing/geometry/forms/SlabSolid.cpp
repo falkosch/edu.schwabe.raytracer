@@ -3,7 +3,7 @@
 
 #include "raytracing/geometry/forms/convex_span.h"
 
-#include <cassert>
+#include <span>
 
 namespace raytracer
 {
@@ -13,7 +13,7 @@ namespace raytracer
         constexpr auto Upright = static_cast<Float>(0.999);
 
         // The plane over points that is 0 at the corner lowest along the direction and 1 at the highest
-        Float4 spanPlane(const std::vector<Float4>& corners, const Float4& direction) noexcept
+        Float4 spanPlane(const std::span<const Float4> corners, const Float4& direction) noexcept
         {
             auto first = Infinity<Float>();
             auto last = NegativeInfinity<Float>();
@@ -26,79 +26,47 @@ namespace raytracer
             return blend<false, false, false, true>(zeroW(direction), Float4(-first)) / Float4(last - first);
         }
 
-        [[nodiscard]] SlabSolid::Face faceOf(const std::initializer_list<SlabSolid::Corner> corners)
+        [[nodiscard]] SlabSolid::Face faceOf(const SlabSolidGeometry::Face& geometryFace) noexcept
         {
             SlabSolid::Face face{};
-            for (const auto& [x, y, z] : corners)
-            {
-                face.corners.emplace_back(x, y, z, One<Float>());
-            }
-            if (face.corners.empty())
+            if (geometryFace.cornerCount == 0)
             {
                 return face;
             }
-            face.normal = normalize3(
-                zeroW(cross3(face.corners[1] - face.corners[0], face.corners[2] - face.corners[0]))
-            );
-            const auto leaning = y(face.normal);
+            const std::span corners(geometryFace.corners, geometryFace.cornerCount);
+            const auto& normal = geometryFace.normal;
+            const auto leaning = y(normal);
             const auto flat = vectorization::abs(leaning) > Upright;
             const auto up = flat ? (leaning > Zero<Float>() ? -OneZ<Float4>() : OneZ<Float4>())
-                                 : normalize3(zeroW(OneY<Float4>() - face.normal * Float4(leaning)));
-            face.uPlane = spanPlane(face.corners, cross3(up, face.normal));
-            face.vPlane = spanPlane(face.corners, up);
+                                 : normalize3(zeroW(OneY<Float4>() - normal * Float4(leaning)));
+            face.uPlane = spanPlane(corners, cross3(up, normal));
+            face.vPlane = spanPlane(corners, up);
             return face;
         }
     }
 
     SlabSolid::SlabSolid(const std::initializer_list<std::initializer_list<Corner>> faceCorners)
+        : geometry(faceCorners)
     {
-        assert(faceCorners.size() == 2 * SlabCount);
-        auto minimum = Infinity<Float4>();
-        auto maximum = NegativeInfinity<Float4>();
-        auto* face = faces;
-        for (const auto& corners : faceCorners)
+        for (auto face = Zero<ASizeT>(); face < SlabSolidGeometry::FaceCount; ++face)
         {
-            *face = faceOf(corners);
-            for (const auto& corner : face->corners)
-            {
-                minimum = min(minimum, corner);
-                maximum = max(maximum, corner);
-            }
-            ++face;
+            faces[face] = faceOf(geometry.faces[face]);
         }
-        bounding = AxisAlignedBoundingBox(oneW(minimum), oneW(maximum));
-
-        alignas(XMM_ALIGNMENT) Float lowestHeights[SlabCount];
-        alignas(XMM_ALIGNMENT) Float highestHeights[SlabCount];
-        for (auto slab = Zero<ASizeT>(); slab < SlabCount; ++slab)
-        {
-            const auto& front = faces[2 * slab];
-            const auto& back = faces[2 * slab + 1];
-            assert(!front.corners.empty());
-            assert(back.corners.empty() || dot3(front.normal, back.normal) < static_cast<Float>(-0.9999));
-            highestHeights[slab] = dot3(front.corners.front(), front.normal);
-            lowestHeights[slab] =
-                back.corners.empty() ? -SlabSolidGeometry::FarAway : dot3(back.corners.front(), front.normal);
-        }
-        geometry = SlabSolidGeometry(
-            MFloat4x4(faces[0].normal, faces[2].normal, faces[4].normal, faces[6].normal), Float4(lowestHeights),
-            Float4(highestHeights)
-        );
     }
 
     SlabSolid::~SlabSolid() = default;
 
     AxisAlignedBoundingBox SlabSolid::getBounding() const noexcept
     {
-        return bounding;
+        return bounding(geometry);
     }
 
     ASizeT SlabSolid::getFaceCount() const noexcept
     {
         auto count = Zero<ASizeT>();
-        for (const auto& face : faces)
+        for (const auto& face : geometry.faces)
         {
-            count += face.corners.empty() ? Zero<ASizeT>() : One<ASizeT>();
+            count += face.cornerCount == 0 ? Zero<ASizeT>() : One<ASizeT>();
         }
         return count;
     }
@@ -112,11 +80,12 @@ namespace raytracer
         {
             const auto msVertex = point(rayCast.ray, hit.distance);
             const auto& face = solid.faces[hit.face];
+            const auto normal = normalAt(solid.geometry, hit.face);
             intersectionOut.msVertex = msVertex;
-            intersectionOut.msSurfaceNormal = face.normal;
+            intersectionOut.msSurfaceNormal = normal;
             intersectionOut.vertex = msVertex;
-            intersectionOut.surfaceNormal = face.normal;
-            intersectionOut.smoothedNormal = face.normal;
+            intersectionOut.surfaceNormal = normal;
+            intersectionOut.smoothedNormal = normal;
             intersectionOut.texCoords = mapOrthogonal(oneW(msVertex), face.uPlane, face.vPlane);
             intersectionOut.node = &solid;
         }

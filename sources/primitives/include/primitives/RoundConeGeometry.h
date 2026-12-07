@@ -59,4 +59,8 @@ namespace primitives
     // the last exit of the two spheres and the truncated cone between them, which together fill the convex solid.
     [[nodiscard]] Float
     nearestIntersection(const RayCast& rayCast, const RoundConeGeometry& cone, Size2::ValueType originId) noexcept;
+
+    // The signed distance of a point (its w ignored) from the surface, negative inside: exact, from the nearer sphere
+    // or from the side between them (https://iquilezles.org/articles/distfunctions/, round cone)
+    [[nodiscard]] Float signedDistance(const RoundConeGeometry& cone, const Float4& point) noexcept;
 }

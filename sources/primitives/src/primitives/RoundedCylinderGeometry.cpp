@@ -178,4 +178,16 @@ namespace primitives
         const auto along = clamp(position, coreHeight ^ SignBit, coreHeight);
         return normalize3(position - blend<false, true, false, false>(across, along));
     }
+
+    Float signedDistance(const RoundedCylinderGeometry& cylinder, const Float4& point) noexcept
+    {
+        // how far beyond the core across the axis and along it: outside the length of what is beyond, inside the
+        // least depth
+        const auto across = length3v(point * Across) - Float4(cylinder.radius - cylinder.rounding);
+        const auto along = abs(yyyy(point)) - Float4(One<Float>() - cylinder.rounding);
+        const auto beyondAcross = max(across, Zero<Float4>());
+        const auto beyondAlong = max(along, Zero<Float4>());
+        const auto outside = sqrt(multiplyAdd(beyondAcross, beyondAcross, beyondAlong * beyondAlong));
+        return x(outside + min(max(across, along), Zero<Float4>())) - cylinder.rounding;
+    }
 }

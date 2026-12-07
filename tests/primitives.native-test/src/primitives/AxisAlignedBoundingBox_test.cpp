@@ -1,8 +1,41 @@
 #include "primitives_tests.h"
 
+#include "geometry_ray_checks.h"
+
 namespace primitives::test {
   TEST_CLASS(AxisAlignedBoundingBoxTest) {
   public:
+    TEST_METHOD(signedDistanceIsTheFacesEdgesOrCorners) {
+      // around (0.25, -0.25, 0.5), its half lengths (0.75, 0.5, 1)
+      const AxisAlignedBoundingBox box{at(-0.5, -0.75, -0.5), at(1, 0.25, 1.5)};
+      assertDistance(-Half<Float>(), signedDistance(box, at(0.25, -0.25, 0.5)), L"the center");
+      assertDistance(static_cast<Float>(-0.25), signedDistance(box, at(0.75, -0.25, 0.5)), L"inside");
+      assertDistance(Zero<Float>(), signedDistance(box, at(0, 0.25, 1)), L"on a face");
+      assertDistance(Two<Float>(), signedDistance(box, at(3, 0, 0)), L"before a face");
+      assertDistance(static_cast<Float>(5), signedDistance(box, at(4, 4.25, 0)), L"beyond an edge");
+      assertDistance(static_cast<Float>(3), signedDistance(box, at(-1.5, 2.25, 3.5)), L"beyond a corner");
+      const auto point = at(0.3, 2.5, 3.6);
+      Assert::AreEqual(
+          signedDistance(box, point), signedDistance(box, replaceW(point, static_cast<Float>(7))),
+          L"whatever the point's w", LINE_INFO()
+      );
+      const GeometryProbe::Distance distance = [=](const Float4 &where) { return signedDistance(box, where); };
+      assertUnitGradient(distance, at(0.6, -0.2, 0.4), L"inside");
+      assertUnitGradient(distance, at(2, 3, 0.4), L"beyond an edge");
+      assertUnitGradient(distance, at(-2, 3, -1.5), L"beyond a corner");
+    }
+
+    TEST_METHOD(matchesItsSignedDistance) {
+      const AxisAlignedBoundingBox box{at(-0.5, -1, -0.7), at(1, 0.4, 0.9)};
+      assertMatchesSignedDistance({
+          box, [=](const Float4 &point) { return signedDistance(box, point); },
+          [=](const RayCast &rayCast, const Size2::ValueType originId) {
+            return GeometryProbe::Hit{nearestIntersection(rayCast, box, originId), Zero<Float4>()};
+          },
+          [=](const Ray &ray) { return crossings(ray, box); }, GeometryProbe::Gradient::None
+      });
+    }
+
     TEST_METHOD(constructsDefault) {
       const AxisAlignedBoundingBox box{};
       Assert::AreEqual(std::numeric_limits<Float>::max(), x(box.minimum), L"minimum x should be FLT_MAX", LINE_INFO());

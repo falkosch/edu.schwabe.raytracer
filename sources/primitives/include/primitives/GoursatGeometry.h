@@ -50,4 +50,10 @@ namespace primitives
     // (originId); the ray's maxDistance where it misses
     [[nodiscard]] Float
     nearestIntersection(const RayCast& rayCast, const GoursatGeometry& goursat, Size2::ValueType originId) noexcept;
+
+    // A signed distance bound of a point (its w ignored) from the surface, negative inside, 0 on it. Not exact, as the
+    // quartic has no closed-form distance: the surface's function at the point (beyond the box from -1 to 1 at the
+    // box's nearest point) per its greatest slope in the box, and at least the distance from the box. The surface is
+    // at least this far away, next to it farther by what its slope there is less than the greatest.
+    [[nodiscard]] Float signedDistance(const GoursatGeometry& goursat, const Float4& point) noexcept;
 }

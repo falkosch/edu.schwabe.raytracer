@@ -119,4 +119,10 @@ namespace primitives
     {
         return normalize3(zeroW(point * point * point));
     }
+
+    Float signedDistance(const QuarticSphereGeometry&, const Float4& point) noexcept
+    {
+        const auto squares = point * point;
+        return x(sqrt(sqrt(dot3v(squares, squares)))) - One<Float>();
+    }
 }

@@ -139,4 +139,10 @@ namespace primitives
             }
         );
     }
+
+    Float signedDistance(const TruncatedPyramidGeometry& pyramid, const Float4& point) noexcept
+    {
+        // beyond each plane, all at once; the lanes without a plane give -1, which the caps' never fall below
+        return max(dot(pyramid.laneNormals, convert<Float3>(point)) - pyramid.laneDistances);
+    }
 }

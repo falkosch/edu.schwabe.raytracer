@@ -511,4 +511,33 @@ namespace primitives
         }
         return {rayCast.maxDistance, Zero<UInt_32>()};
     }
+
+    Float signedDistance(const LatheGeometry& lathe, const Float4& point) noexcept
+    {
+        // in the half-plane of the point: its radius and height
+        const Float2 position(length3(point * Across), y(point));
+        auto squaredDistance = Infinity<Float>();
+        auto sign = One<Float>();
+        for (const auto& edge : lathe.edges)
+        {
+            // even-odd: inside where an odd number of edges pass the point's height farther out
+            const auto along = edge.to - edge.from;
+            const auto offset = position - edge.from;
+            if ((y(edge.from) > y(position)) != (y(edge.to) > y(position))
+                && x(offset) < y(offset) / y(along) * x(along))
+            {
+                sign = -sign;
+            }
+            if (edge.segment == NoSegment)
+            {
+                continue;
+            }
+            // from the edge's nearest point
+            const auto share =
+                vectorization::clamp(dot(offset, along) / dot(along, along), Zero<Float>(), One<Float>());
+            const auto fromEdge = offset - along * Float2(share);
+            squaredDistance = min(squaredDistance, dot(fromEdge, fromEdge));
+        }
+        return sign * vectorization::sqrt(squaredDistance);
+    }
 }

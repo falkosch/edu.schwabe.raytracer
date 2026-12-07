@@ -125,4 +125,41 @@ namespace primitives
         const auto capNormal = select(surface == CappedConeGeometry::Bottom, -OneY<Float4>(), OneY<Float4>());
         return select(surface >= CappedConeGeometry::Bottom, capNormal, normalize3(gradient));
     }
+
+    namespace
+    {
+        // The directions across the axis
+        const Float4 Across{One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>()};
+    }
+
+    Float signedDistance(const CappedConeGeometry& cone, const Float4& point) noexcept
+    {
+        // In the meridian plane, the point's distance from the axis and its height: beyond the nearer cap's rim and
+        // above its plane, and from the nearest point of the side's line, which runs from the top's rim (along 0) to
+        // the bottom's (1)
+        const auto across = length3v(point * Across);
+        const auto height = yyyy(point);
+        const auto top = Float4(cone.topRadius);
+        const auto slope = Float4(cone.topRadius - cone.bottomRadius);
+        const auto capRadius = select(height < Zero<Float4>(), Float4(cone.bottomRadius), top);
+        const auto beyondCap = max(across - capRadius, Zero<Float4>());
+        const auto above = abs(height) - One<Float4>();
+        const auto fromTop = One<Float4>() - height;
+        const auto squaredLength = multiplyAdd(slope, slope, Float4(static_cast<Float>(4)));
+        const auto along = clamp(
+            multiplyAdd(top - across, slope, fromTop + fromTop) / squaredLength, Zero<Float4>(), One<Float4>()
+        );
+        const auto beyondSide = multiplyAdd(slope, along, across - top);
+        const auto aboveSide = along + along - fromTop;
+
+        // both offsets' lengths at once: the cap's in the lanes x and y, the side's in z and w
+        const auto offsets = blend<false, true, false, true>(
+            blend<false, false, true, true>(beyondCap, beyondSide), blend<false, false, true, true>(above, aboveSide)
+        );
+        const auto squares = offsets * offsets;
+        const auto lengths = sqrt(squares + yxwz(squares));
+        const auto distance = min(lengths, zwxy(lengths));
+        const auto inside = (beyondSide < Zero<Float4>()) & (above < Zero<Float4>());
+        return x(select(inside, -distance, distance));
+    }
 }

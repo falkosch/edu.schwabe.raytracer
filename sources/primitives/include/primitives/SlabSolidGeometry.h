@@ -1,6 +1,9 @@
 #pragma once
 
+#include "AxisAlignedBoundingBox.h"
 #include "RayCast.h"
+
+#include <initializer_list>
 
 namespace primitives
 {
@@ -12,6 +15,10 @@ namespace primitives
     struct [[nodiscard]] SlabSolidGeometry
     {
         static constexpr ASizeT SlabCount = 4;
+        static constexpr ASizeT FaceCount = 2 * SlabCount;
+
+        // A face has at most this many corners: a hexagon
+        static constexpr ASizeT MaxCorners = 6;
 
         // The height of a plane that isn't there (the lowest of a slab with one plane, negated), and how far away a ray
         // along a slab's planes crosses them per unit between them
@@ -34,18 +41,51 @@ namespace primitives
             ASizeT exitFace;
         };
 
+        struct Corner
+        {
+            Float x;
+            Float y;
+            Float z;
+        };
+
+        // A face: a convex polygon. A slab's missing second plane is a face without corners.
+        struct Face
+        {
+            // Its corners one per lane, the lanes beyond them repeating the last one, and from each the edge to the
+            // next corner (none in the lanes beyond), for the distance
+            Float3x8 laneCorners;
+            Float3x8 laneEdges;
+
+            // Per edge the direction in the face's plane that points out of the face, of the edge's length
+            Float3x8 laneOutwards;
+
+            // 1 per the edges' squared lengths, 0 in the lanes without an edge
+            Float8 perSquaredEdges;
+
+            // counterclockwise as seen from outside (w 1), cornerCount of them
+            Float4 corners[MaxCorners];
+
+            // outwards, of length 1 (w 0)
+            Float4 normal;
+
+            ASizeT cornerCount;
+        };
+
         // The slabs one per SIMD lane: their unit normals, component-wise (w 0), and the heights along them between
         // which the solid lies
         MFloat4x4 laneNormals;
         Float4 lowest;
         Float4 highest;
 
-        // No slabs: all space
-        SlabSolidGeometry() noexcept;
+        // Two per slab: the one its normal points out of, then the opposite one (without corners where there is none)
+        Face faces[FaceCount];
 
-        // The slabs' unit normals (a row each, w 0) and the heights along them between which the solid lies, a slab
-        // per lane
-        SlabSolidGeometry(const MFloat4x4& normals, const Float4& lowest, const Float4& highest) noexcept;
+        // The box around the corners
+        AxisAlignedBoundingBox bounds;
+
+        // The faces by their corners in the order of the member faces, an empty one for a slab's missing second plane.
+        // The slabs' normals and heights are the faces'.
+        explicit SlabSolidGeometry(std::initializer_list<std::initializer_list<Corner>> faceCorners) noexcept;
     };
 
     // The span of the ray's line (its direction of any length) in the solid, whether behind its start or ahead (none
@@ -57,4 +97,16 @@ namespace primitives
     // the first one (a back face) unless back faces are culled
     [[nodiscard]] SlabSolidGeometry::Hit
     nearestIntersection(const RayCast& rayCast, const SlabSolidGeometry& solid, Size2::ValueType originId) noexcept;
+
+    // The outward unit normal of a face (an index into the faces; w 0)
+    Float4 normalAt(const SlabSolidGeometry& solid, ASizeT face) noexcept;
+
+    // The box around its corners
+    AxisAlignedBoundingBox bounding(const SlabSolidGeometry& solid) noexcept;
+
+    // The signed distance of a point (its w ignored) from the surface, negative inside, exact everywhere. Inside it is
+    // the largest of the distances from the slabs' planes; outside the least distance from a face: from its plane
+    // beside the face, else from the nearest of its edges, a face's edges in lanes (Inigo Quilez' udTriangle and
+    // udQuad for convex polygons, https://iquilezles.org/articles/distfunctions/).
+    [[nodiscard]] Float signedDistance(const SlabSolidGeometry& solid, const Float4& point) noexcept;
 }

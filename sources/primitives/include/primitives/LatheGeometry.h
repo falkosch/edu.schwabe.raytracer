@@ -127,4 +127,9 @@ namespace primitives
     // (originId)
     [[nodiscard]] LatheGeometry::Hit
     nearestIntersection(const RayCast& rayCast, const LatheGeometry& lathe, Size2::ValueType originId) noexcept;
+
+    // The signed distance of a point (its w ignored) from the surface, negative inside (even-odd, as the solid): exact,
+    // in the half-plane of the point's radius and height from the closed profile's edges off the axis. Infinite for a
+    // lathe without surface.
+    [[nodiscard]] Float signedDistance(const LatheGeometry& lathe, const Float4& point) noexcept;
 }

@@ -63,4 +63,9 @@ namespace primitives
   // The distances along the ray's line (its direction of any length) where it enters (x) and leaves (y) the box, the
   // span a CSG operand has; z and w 0. x > y where it misses.
   Float4 crossings(const Ray& ray, const AxisAlignedBoundingBox& box) noexcept;
+
+  // The signed distance of a point (its w ignored) from the box's surface, negative inside: exact, along the faces'
+  // normals inside and beside them, from the edges and corners beyond those
+  // (https://iquilezles.org/articles/distfunctions/, box)
+  [[nodiscard]] Float signedDistance(const AxisAlignedBoundingBox& box, const Float4& point) noexcept;
 }

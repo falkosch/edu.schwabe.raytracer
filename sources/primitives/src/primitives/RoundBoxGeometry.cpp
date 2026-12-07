@@ -166,4 +166,12 @@ namespace primitives
         const auto position = zeroW(point);
         return normalize3(position - clamp(position, -box.core, box.core));
     }
+
+    Float signedDistance(const RoundBoxGeometry& box, const Float4& point) noexcept
+    {
+        // how far beyond the core's faces along each axis: outside the length of what is beyond, inside the least
+        // depth
+        const auto beyond = abs(zeroW(point)) - box.core;
+        return x(length3v(max(beyond, Zero<Float4>())) + min(max3v(beyond), Zero<Float4>())) - box.radius;
+    }
 }

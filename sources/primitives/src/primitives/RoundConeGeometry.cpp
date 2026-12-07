@@ -169,4 +169,28 @@ namespace primitives
     {
         return normalize3(zeroW(point) - blend<false, true, false, false>(Zero<Float4>(), centerAt(cone, point)));
     }
+
+    Float signedDistance(const RoundConeGeometry& cone, const Float4& point) noexcept
+    {
+        // The spheres as the test has them (the larger one alone where it fills the form: both centers are its, and
+        // the side leans by a sine of 0), their radii in the lanes y and z
+        const auto radii = sqrt(cone.squaredRadii);
+        const auto bottomRadius = yyyy(radii);
+        const auto sine = (bottomRadius - zzzz(radii)) * wwww(cone.meridian);
+        const auto cosine = sqrt(negativeMultiplyAdd(sine, sine, One<Float4>()));
+
+        // in the meridian plane, from the bottom sphere's center: along the side and off it
+        const auto across = length3v(point * Across);
+        const auto ups = yyyy(point) - cone.centers;
+        const auto up = xxxx(ups);
+        const auto along = multiplySub(cosine, up, sine * across);
+        const auto sideLength = cosine * (yyyy(cone.centers) - xxxx(cone.centers));
+        const auto fromSide = multiplyAdd(cosine, across, multiplySub(sine, up, bottomRadius));
+
+        // from the spheres (x the bottom one, y the top one), which are nearest beyond the side's ends
+        const auto fromSpheres = sqrt(multiplyAdd(across, across, ups * ups)) - swizzle<1, 2, 1, 2>(radii);
+        return x(select(
+            along < Zero<Float4>(), fromSpheres, select(along > sideLength, yyyy(fromSpheres), fromSide)
+        ));
+    }
 }

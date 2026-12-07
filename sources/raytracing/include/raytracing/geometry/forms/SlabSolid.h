@@ -3,7 +3,6 @@
 #include "Form.h"
 
 #include <initializer_list>
-#include <vector>
 
 namespace raytracer
 {
@@ -20,30 +19,19 @@ namespace raytracer
 
         static constexpr ASizeT SlabCount = SlabSolidGeometry::SlabCount;
 
-        struct Corner
-        {
-            Float x;
-            Float y;
-            Float z;
-        };
+        using Corner = SlabSolidGeometry::Corner;
 
         struct Face
         {
-            // counterclockwise as seen from outside
-            std::vector<Float4> corners;
-
-            // outwards
-            Float4 normal;
-
             // the texture coordinates as planes over the point (w 1)
             Float4 uPlane;
             Float4 vPlane;
         };
 
-        // Two per slab: the one its normal points out of, then the opposite one (without corners where there is none)
+        // The geometry's faces' texture coordinates
         Face faces[2 * SlabCount];
 
-        // Its slabs and its test (primitives)
+        // Its slabs, its faces' corners and normals and its test (primitives)
         SlabSolidGeometry geometry;
 
         ~SlabSolid() override;
@@ -76,8 +64,5 @@ namespace raytracer
     protected:
         // The faces by their corners in the order of the member faces, an empty one for a slab's missing second plane
         explicit SlabSolid(std::initializer_list<std::initializer_list<Corner>> faceCorners);
-
-    private:
-        AxisAlignedBoundingBox bounding;
     };
 }

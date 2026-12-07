@@ -13,11 +13,27 @@ set(SOURCES
         src/primitives/SplittingPlane_test.cpp
         src/primitives/ConvexCrossing_test.cpp
         src/primitives/DepressedQuartic_test.cpp
+        src/primitives/CappedConeGeometry_test.cpp
+        src/primitives/CappedTorusGeometry_test.cpp
+        src/primitives/DiscGeometry_test.cpp
+        src/primitives/GoursatGeometry_test.cpp
+        src/primitives/LatheGeometry_test.cpp
+        src/primitives/LinkGeometry_test.cpp
+        src/primitives/QuarticSphereGeometry_test.cpp
+        src/primitives/RoundBoxGeometry_test.cpp
+        src/primitives/RoundConeGeometry_test.cpp
+        src/primitives/RoundedCylinderGeometry_test.cpp
+        src/primitives/SlabSolidGeometry_test.cpp
+        src/primitives/TorusGeometry_test.cpp
+        src/primitives/TruncatedPyramidGeometry_test.cpp
+        src/primitives/geometry_ray_checks.cpp
         src/test_module.cpp
 )
 
 set(HEADERS
         include/primitives_tests.h
+        src/primitives/GeometryProbe.h
+        src/primitives/geometry_ray_checks.h
         src/stdafx.h
 )
 
