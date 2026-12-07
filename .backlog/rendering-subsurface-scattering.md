@@ -15,6 +15,8 @@ The functions to add:
 - BSSTDF: the part that leaves on the far side (a back-lit leaf, a lampshade, a thin slab of wax)
 - BSSDF: both together
 
+Option 1 below is built (`DONE/rendering-subsurface-scattering.md`): the BSSRDF by a diffusion profile.
+
 ## What there is to build on
 
 - Hero-wavelength spectra (8 lanes): scattering and absorption per wavelength come for free, upsampled from RGB like
@@ -54,22 +56,6 @@ The functions to add:
 
 Proposal: 1 with Christensen and Burley's profile and King's probe rays first, 3 as a small separate step, 2 once the
 renderer traces more than one bounce (or for thin objects, if 1 disappoints there).
-
-## Scope (option 1)
-
-- Material: a subsurface material type (`scenemodel::MaterialType`), its colour as picked (the albedo after
-  scattering) and a scattering distance in scene units (mean free path, one per RGB channel or a radius times a
-  colour); the GGX lobe stays on top, the subsurface part takes the diffuse base's place (it gets what the lobe
-  leaves, as with Kelemen and Szirmay-Kalos 2001 now). Scene files (`scene.schema.json`), explorer, compiler, a
-  material channel for the distance (`ObjectShader` has 7), textures and noise for both
-- Shading: a hit on a subsurface material samples up to `subsurfaceSamples` entry points (a new cap, 0 for off:
-  Lambert with the subsurface albedo), each probe ray against the hit object only; at each entry point the diffuse
-  irradiance of the lights (`SceneShader::sampleLighting`, its diffuse part) and of diffuse rays or the irradiance
-  cache; the profile per wavelength
-- Command line `--subsurface-samples=<n>`, the UI's Config panel, the Materials scene (a row: marble, jade, wax,
-  skin, milk), the Showcase's marble pedestal
-- Tests: the profile integrates to its albedo, the sampled pdf matches the profile, a flat slab under uniform light
-  reflects its albedo, a scattering distance of 0 gives Lambert's result, a probe ray doesn't leave the object
 
 ## Enabler to decide on: a BSDF interface
 
