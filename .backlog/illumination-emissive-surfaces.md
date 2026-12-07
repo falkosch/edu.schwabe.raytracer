@@ -121,7 +121,7 @@ Done (`DONE/illumination-emissive-surfaces.md`). Left open:
 - `illumination-non-thermal-emitters.md`: neon and other lamp spectra
 - `illumination-environment-light.md`: HDR images; sampling by brightness
 - `rendering-performance.md` (2): the area lights' shadow rays are the largest share of some renders
-- `rendering-subsurface-scattering.md`: a BSDF interface, which would give every light multiple importance sampling
+- `DONE/rendering-subsurface-scattering.md`: a BSDF interface, which would give every light multiple importance sampling
 
 ## Key files
 
