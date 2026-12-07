@@ -55,22 +55,30 @@ namespace raytracer::spectral
 
     Spectrum limitPeak(const Spectrum& s, const Float limit) noexcept
     {
+        // A branch, not a select: the select takes the division for every ray, also for those it doesn't limit (1.4 to
+        // 2.0 ns against 0.6 to 0.9 ns without a clamp, 1.6 to 2.1 ns against 1.2 to 1.7 ns with one;
+        // .backlog/DONE/simd-scalar-style-cleanups.md)
         const auto peak = spectralMax(s);
         return limit > Zero<Float>() && peak > limit ? s * (limit / peak) : s;
     }
 
     Spectrum shiftWavelengths(const Spectrum& s, const Float steps) noexcept
     {
-        alignas(YMM_ALIGNMENT) Float lanes[SPECTRAL_SAMPLES];
-        store(s.data, lanes);
-        // the lanes a step further in the shift's direction
-        const auto ascending = steps >= Zero<Float>();
-        const auto neighbours = ascending
-                                    ? Float8(lanes[1], lanes[2], lanes[3], lanes[4], lanes[5], lanes[6], lanes[7],
-                                             lanes[7])
-                                    : Float8(lanes[0], lanes[0], lanes[1], lanes[2], lanes[3], lanes[4], lanes[5],
-                                             lanes[6]);
-        return Spectrum{multiplyAdd(neighbours - s.data, Float8(ascending ? steps : -steps), s.data)};
+        // the lanes a step further in the shift's direction, permuted across the halves; the last lane that way is
+        // its own neighbour
+        const auto lower = lowerHalf(s.data);
+        const auto upper = upperHalf(s.data);
+        const auto above = Float8(
+            blend<false, false, false, true>(yzwx(lower), xxxx(upper)),
+            swizzle<VectorIndices::Y, VectorIndices::Z, VectorIndices::W, VectorIndices::W>(upper)
+        );
+        const auto below = Float8(
+            swizzle<VectorIndices::X, VectorIndices::X, VectorIndices::Y, VectorIndices::Z>(lower),
+            blend<true, false, false, false>(wxyz(upper), wwww(lower))
+        );
+        const auto shift = Float8(steps);
+        const auto neighbours = select(shift >= Zero<Float8>(), above, below);
+        return Spectrum{multiplyAdd(neighbours - s.data, abs(shift), s.data)};
     }
 
     SpectralVector spectralExp(const SpectralVector& v) noexcept

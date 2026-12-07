@@ -28,8 +28,9 @@ namespace primitives {
       const auto sqrM = dotv(rayToCenter, rayToCenter);
 
       // the origin's squared distance from the center is sqrM + s^2
-      if (const auto sphereIsBeforeAndOutOfReach = isNegative(s) & x(multiplyAdd(s, s, sqrM) > sqrRadius);
-          sphereIsBeforeAndOutOfReach | x(sqrM > sqrRadius)) {
+      // (s, sqrM and sqrRadius are broadcasts: one test of the combined mask)
+      if (const auto sphereIsBeforeAndOutOfReach = (s < Zero<Float4>()) & (multiplyAdd(s, s, sqrM) > sqrRadius);
+          anyTrue(sphereIsBeforeAndOutOfReach | (sqrM > sqrRadius))) {
 
         return NegativeInfinity<Float4>();
       }

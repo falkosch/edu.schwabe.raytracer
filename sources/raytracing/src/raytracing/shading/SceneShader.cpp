@@ -9,6 +9,7 @@
 #include "raytracing/shading/shaders/EnvironmentShader.h"
 #include "raytracing/shading/SpotLightPatch.h"
 #include "raytracing/shading/beer_lambert_transmittance.h"
+#include "raytracing/shading/half_angle_sum.h"
 #include "raytracing/shading/spectral/spectrum.h"
 
 #include <bit>
@@ -35,7 +36,7 @@ namespace raytracer
         // straight chord of a sphere has it).
         spectral::SpectralVector interfaceTransmission(
             const ObjectShader& shader, const SceneIntersection& at, const Float4& eta,
-            const SpectralContext& spectralContext, const Float cosine
+            const SpectralContext& spectralContext, const Float4& cosine
         ) noexcept
         {
             const auto lobe = brdf::SpecularFresnel::dielectricInterface(
@@ -45,7 +46,7 @@ namespace raytracer
                 One<spectral::SpectralVector>() - spectralContext.reflectanceFromRGB(shader.sampleDiffusion(at)).data,
                 Zero<spectral::SpectralVector>()
             );
-            const auto cosTheta = Float4(min(vectorization::abs(cosine), One<Float>()));
+            const auto cosTheta = min(abs(cosine), One<Float4>());
             return (One<spectral::SpectralVector>() - lobe.reflectance(cosTheta)) * undiffused;
         }
 
@@ -108,6 +109,8 @@ namespace raytracer
 
         // The largest squared sine of a sphere light's angular radius: from inside the sphere, nearly all directions
         constexpr auto MaxSphereSinSqr = static_cast<Float>(0.9999);
+        // its root
+        constexpr auto MaxSphereSin = static_cast<Float>(0.99995);
 
         // the fixed points of a form light's surface that its highlight without shadow rays comes from one of
         constexpr ASizeT SurfaceHighlightPoints = 64;
@@ -339,18 +342,21 @@ namespace raytracer
 
         // where the horizon cuts the sphere, the ray goes to the middle of the part above it: halfway between the
         // horizon and the sphere's top, in the plane of the normal and the center
+        // (the distance, the sines and the half angle's terms are the same in every lane)
         const auto toCenterDirection = light.position - intersection.vertex;
-        const auto centerDistance = length3(toCenterDirection);
+        const auto centerDistance = length3v(toCenterDirection);
         const auto direction = toCenterDirection / centerDistance;
         const auto& normal = intersection.surfaceNormal;
-        const auto sinSigma = min(light.radius / centerDistance, One<Float>());
-        if (const auto sinElevation = dot3(direction, normal); sinElevation < sinSigma)
+        const auto sinSigma = min(Float4(light.radius) / centerDistance, One<Float4>());
+        if (const auto sinElevation = dot3v(direction, normal); anyTrue(sinElevation < sinSigma))
         {
-            const auto top = std::asin(clamp(sinElevation, NegativeOne<Float>(), One<Float>())) + std::asin(sinSigma);
-            const auto middle = Half<Float>() * max(top, Zero<Float>());
+            // the elevation of the middle is half the sum of the center's and the angular radius
+            const auto middle = halfAngleSum(blend<false, true, false, true>(
+                clamp(sinElevation, NegativeOne<Float4>(), One<Float4>()), sinSigma
+            ));
             const auto tangent = normalize3(direction - normal * sinElevation);
-            shadowRay.ray.setDirection(tangent * std::cos(middle) + normal * std::sin(middle));
-            shadowRay.maxDistance = centerDistance - light.radius * (One<Float>() + static_cast<Float>(1e-3));
+            shadowRay.ray.setDirection(tangent * xxxx(middle) + normal * yyyy(middle));
+            shadowRay.maxDistance = x(centerDistance) - light.radius * (One<Float>() + static_cast<Float>(1e-3));
         }
         return computeLitAreaFraction(shadowRay, intersection, lightIndex, spectralContext, shadowCache, statistics);
     }
@@ -579,7 +585,7 @@ namespace raytracer
             const auto eta = shader->sampleRefractionEta(entry);
             const auto absorptionLengths =
                 spectralContext.absorptionLengthsFromRGB(shader->sampleTransmittance(entry)).data;
-            fraction *= interfaceTransmission(*shader, entry, eta, spectralContext, x(entry.smoothedNdotI));
+            fraction *= interfaceTransmission(*shader, entry, eta, spectralContext, entry.smoothedNdotI);
 
             // the exit through the same object, seen from inside
             const auto inside = RayCast(
@@ -597,7 +603,7 @@ namespace raytracer
                 return fraction;
             }
             fraction *= interfaceTransmission(
-                *shader, exit, shader->sampleRefractionEta(exit), spectralContext, dot3(exit.smoothedNormal, direction)
+                *shader, exit, shader->sampleRefractionEta(exit), spectralContext, dot3v(exit.smoothedNormal, direction)
             );
 
             // continue behind the object
@@ -1088,13 +1094,14 @@ namespace raytracer
         // cuts it
         if (!directional && light.radius > Zero<Float>())
         {
-            const auto sinSigmaSqr = min(sqr(light.radius / x(incidence.distance)), MaxSphereSinSqr);
-            if (dot3(incidence.direction, intersection.surfaceNormal) < -vectorization::sqrt(sinSigmaSqr))
+            const auto sinSigma = min(Float4(light.radius) / incidence.distance, Float4(MaxSphereSin));
+            if (anyTrue(dot3v(incidence.direction, intersection.surfaceNormal) < -sinSigma))
             {
                 return incidence;
             }
             incidence.diffuseIntensity = lambertDiffuseIntensity(incidence.direction, intersection.smoothedNormal);
             const auto cosTheta = x(incidence.diffuseIntensity);
+            const auto sinSigmaSqr = min(x(sqr(sinSigma)), MaxSphereSinSqr);
             incidence.attenuatedDiffuseIntensity =
                 sqr(cosTheta) > sinSigmaSqr
                     ? inverseSquareIntensity(incidence.distance, max(incidence.diffuseIntensity, Zero<Float4>()))

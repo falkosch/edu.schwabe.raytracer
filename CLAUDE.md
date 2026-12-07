@@ -443,3 +443,57 @@ headers (e.g. `save_png.cpp`) must be excluded via `SKIP_PRECOMPILE_HEADERS` to 
   `noexcept`: intersections, bounds, samples, noise, colours, getters and setters. Not those that allocate (also by
   copying a string or a vector), read or write files, start threads, lock, or call a `std::function`. A virtual
   function is `noexcept` only where every override can be, the tests' included.
+
+### Scalar code in vectorized code: patterns to look out for
+
+When writing or reviewing code that works on the vector types, look for these patterns and vectorize them
+(`.backlog/DONE/simd-scalar-hot-paths.md` and `.backlog/DONE/simd-scalar-style-cleanups.md` have the cases and their
+measurements):
+
+- **Extract and rebuild**: components read one by one (`x(v)`, `store` into an array) and a vector built from them
+  again. MUST be swizzles, blends and swizzled blends: `blend<...>(v, Zero<Float4>())` or `OneW<Float4>()` to set
+  lanes, `lowerHalf` / `upperHalf` and `Float8(lower, upper)` to move lanes across the halves of a `Float8`
+  (`spectral::shiftWavelengths`), a constant vector of signs or weights for what differs per lane
+  (`mirrorBallCoordinates`).
+- **Broadcast round trip**: `x()` of a value that is the same in every lane, used in scalar arithmetic and broadcast
+  again (`Float4(min(abs(x(cosine)), 1))`). MUST stay a vector along the chain: take the `v` variants (`dot3v`,
+  `length3v`, `maxv`), pass `const Float4&`, and call `x()` once at the end, where a scalar is what is needed (a
+  member, a counter, a branch). Say in a comment that the lanes are the same where that isn't obvious.
+- **Scalar choice of a vector**: a ternary or `if` that picks one of two vectors, or a factor of 1 or -1 that a vector
+  is multiplied with (`normal * (inside ? -1 : 1)`). MUST be a `select` by the mask of the comparison
+  (`smoothedNdotI < Zero<Float4>()`), or by `convert<Float4::VectorBoolType>(flag)` for a `bool`; the choice per lane
+  by a mask built with swizzles and blends (`Box`'s `faceCoordinates`).
+- **Mask lanes tested one by one**: `x(a > b) | x(c > d)`, a chain of scalar comparisons of components, an `if` /
+  `else if` over them. MUST combine the masks (`&`, `|`, `andnot`) and test once (`anyTrue`, `allTrue`); an index
+  among the lanes comes from the mask's bits (`isNegative(mask)`, `std::countr_zero`: `BoxFacesShader::sample`), not
+  from nested ternaries.
+- **Horizontal reductions one by one**: several `horizontalSum`, `dot3` or `length3` calls whose scalars go into one
+  vector. MUST reduce in lanes: the partial sums as the rows of a `Float4x4`, a `transpose`, then sums of whole vectors
+  (`spectral::spectrumToXYZ`); `MFloat4x4 * v` for the dot products with three axes. Keep the order of the additions
+  where an image's bytes depend on it (`horizontalSumv` documents its own).
+- **Long-latency scalar operations** (`sqrt`, a division, `std::sin`, `cos`, `asin`, `acos`, `atan2`, `exp`, `log`,
+  `pow`): first remove them, then put what remains into lanes. MUST look for the identity that does without the
+  inverse function (`halfAngleSum`: half the sum of two angles from their sines by square roots, 4 ns instead of 13),
+  the root of a square that is a `min` or `max` of the unsquared values, the function that is a step for its
+  arguments (a `select`), and for the value that is constant per light, hit or pixel and computed per sample (hoist
+  it; one logarithm per pixel, not per sub-sample). Independent terms of what remains go into the lanes of one vector
+  (two square roots as one `sqrt` of a `Float4`).
+- **Loops over independent items** (samples, lights, records, taps, corners, edges, octaves) with the same arithmetic
+  per item. MUST compute 8 items at a time in `Float8` lanes (`Float3x8` for their vectors) and keep only what can't
+  be laned one by one (the rays, table lookups without gathers, virtual calls).
+
+What vectorizing must not do, each seen in a measurement:
+
+- A `select` in place of a branch that skips a division, a root or a transcendental for most inputs: the select pays
+  for it every time (`spectral::limitPeak`: 1.5 ns against 0.6 ns). Keep the branch and name the measurement in a
+  comment.
+- A vector function for a single value (`pow` of one sub-sample takes twice the scalar one's time), or lanes filled
+  through memory in smaller pieces than they are read in (the store isn't forwarded: build the vector in registers).
+- Change an image's bytes unasked: a new FMA (`multiplyAdd` where the code had `a * b + c`), another order of
+  additions or `x * rcp` for `x / y` round differently. Keep the operations where Whitted renders must stay
+  byte-identical, or compare the renders within rounding and say so.
+
+Measure a rewrite that isn't obviously free (the old and the new variant as local copies in a temporary test of the
+test DLL, the best of several rounds, in alternating order, every result in a checksum): one that is slower doesn't
+go in, one that gains nothing can stay for the style. The scalar fallback that evidence supports gets a comment with
+the numbers.

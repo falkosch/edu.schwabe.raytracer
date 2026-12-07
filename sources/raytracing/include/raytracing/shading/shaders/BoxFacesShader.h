@@ -2,6 +2,8 @@
 
 #include "../Shader.h"
 
+#include <bit>
+
 namespace raytracer
 {
     // A box in two values by its faces: one on the faces of the mask, the other elsewhere. The face is the one of the
@@ -26,14 +28,14 @@ namespace raytracer
         [[nodiscard]] OutputType
         sample(const ContainmentType&, const IntersectionType& intersection) const noexcept override
         {
-            // the axis of the normal's largest component, and its side
+            // the axis of the normal's largest component (the first of equal ones, z if none compares), and its side:
+            // from the lanes' bits of two comparisons
             const auto& normal = intersection.msSurfaceNormal;
             const auto magnitude = abs(normal);
-            const auto axis = x(magnitude) >= y(magnitude) && x(magnitude) >= z(magnitude)
-                                  ? 0u
-                                  : y(magnitude) >= z(magnitude) ? 1u : 2u;
-            const auto component = axis == 0u ? x(normal) : axis == 1u ? y(normal) : z(normal);
-            const auto bit = 1u << (2u * axis + (component > Zero<Float>() ? 1u : 0u));
+            const auto largest = (static_cast<UInt_32>(isNegative(magnitude == max3v(magnitude))) & 7u) | 4u;
+            const auto axis = static_cast<UInt_32>(std::countr_zero(largest));
+            const auto positive = (static_cast<UInt_32>(isNegative(normal > Zero<Float4>())) >> axis) & 1u;
+            const auto bit = 1u << (2u * axis + positive);
             return (faces & bit) != 0u ? onFaces : elsewhere;
         }
 

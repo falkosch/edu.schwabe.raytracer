@@ -461,7 +461,8 @@ Traversers (template on intersection type):
     - a sphere light (`LightInfo::radius`) to its visible cap (`SphereLightCap`: points of the disk the cap projects
       to, lifted onto it, and their density per solid angle), lighting by its exact form factor, also where the horizon
       cuts it (Snyder 1996), times the lit fraction of the rays, each weighed by its cosine per density (ratio
-      estimator); without samples one ray to the cap's center, or to the middle of the part above the horizon; rough
+      estimator); without samples one ray to the cap's center, or to the middle of the part above the horizon
+      (`halfAngleSum`: half the sum of the center's elevation and the angular radius, from their sines); rough
       surfaces get its highlight from the same rays with the sphere's radiance (the intensity over its cross-section),
       or without samples from its center with the lobe widened by its size (Karis 2013)
     - a box light (`LightInfo::halfExtents`, `orientation`, `emittingFaces`; a zero extent gives a rectangle) to the

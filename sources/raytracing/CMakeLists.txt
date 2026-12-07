@@ -138,6 +138,7 @@ set(SOURCES
         src/raytracing/shading/SurfaceShading.cpp
         src/raytracing/shading/TextureTransformInfo.cpp
         src/raytracing/shading/beer_lambert_transmittance.cpp
+        src/raytracing/shading/half_angle_sum.cpp
         src/raytracing/shading/brdf/apply_brdf.cpp
         src/raytracing/shading/brdf/SpecularFresnel.cpp
         src/raytracing/shading/color/color_matrix.cpp
@@ -305,6 +306,7 @@ set(HEADERS
         include/raytracing/shading/SurfaceShading.h
         include/raytracing/shading/TextureTransformInfo.h
         include/raytracing/shading/beer_lambert_transmittance.h
+        include/raytracing/shading/half_angle_sum.h
         include/raytracing/shading/brdf/apply_brdf.h
         include/raytracing/shading/brdf/SpecularFresnel.h
         include/raytracing/shading/color/color_matrix.h

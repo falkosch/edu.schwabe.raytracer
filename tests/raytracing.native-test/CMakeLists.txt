@@ -55,6 +55,7 @@ set(SOURCES
         src/raytracing/SubSampleSpread_test.cpp
         src/raytracing/shading/BoxLightFaces_test.cpp
         src/raytracing/shading/beer_lambert_transmittance_test.cpp
+        src/raytracing/shading/half_angle_sum_test.cpp
         src/raytracing/shading/ConcatenatingShader_test.cpp
         src/raytracing/shading/EnvironmentShader_test.cpp
         src/raytracing/shading/HDRImageShader_test.cpp

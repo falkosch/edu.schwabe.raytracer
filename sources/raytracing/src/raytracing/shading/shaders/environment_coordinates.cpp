@@ -10,18 +10,17 @@ namespace raytracer
         Float4 fisheyeDomeCoordinates(const Float4& direction) noexcept
         {
             const auto uv = multiplyAdd(Half<Float4>(), xz_xz(direction, direction), Half<Float4>());
-            return Float4(x(uv), y(uv), Zero<Float>(), Zero<Float>());
+            return blend<false, false, true, true>(uv, Zero<Float4>());
         }
 
         // The ball as photographed along -z, whose center shows +z, rotated by 180 degrees around y so that its center
         // shows -z: u = 0.5 - x / m, v = 0.5 + y / m with m = 2 * sqrt(x^2 + y^2 + (1 - z)^2)
         Float4 mirrorBallCoordinates(const Float4& direction) noexcept
         {
-            const auto towardsBack = direction - Float4(Zero<Float>(), Zero<Float>(), One<Float>(), Zero<Float>());
-            const auto m = max(Two<Float>() * length3(towardsBack), std::numeric_limits<Float>::min());
-            return Float4(
-                Half<Float>() - x(direction) / m, Half<Float>() + y(direction) / m, Zero<Float>(), Zero<Float>()
-            );
+            const auto towardsBack = direction - OneZ<Float4>();
+            const auto m = max(Two<Float4>() * length3v(towardsBack), Float4(std::numeric_limits<Float>::min()));
+            const auto signs = Float4(NegativeOne<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
+            return multiplyAdd(direction / m, signs, blend<false, false, true, true>(Half<Float4>(), Zero<Float4>()));
         }
 
         // The same orientation as the mirror ball, with a radius of angle / (2 pi) for the angle to -z

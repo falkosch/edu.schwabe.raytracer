@@ -3,6 +3,13 @@
 namespace vectorization::test {
   TEST_CLASS(v_f32_8_AccessorsTest) {
   public:
+    TEST_METHOD(halvesHoldTheirLanes) {
+      const v_f32_8 v(1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f);
+      Assert::IsTrue(allTrue(lowerHalf(v) == v_f32_4(1.0f, 2.0f, 3.0f, 4.0f)), L"lower", LINE_INFO());
+      Assert::IsTrue(allTrue(upperHalf(v) == v_f32_4(5.0f, 6.0f, 7.0f, 8.0f)), L"upper", LINE_INFO());
+      Assert::IsTrue(allTrue(v_f32_8(lowerHalf(v), upperHalf(v)) == v), L"joined", LINE_INFO());
+    }
+
     TEST_METHOD(componentExtractsAllLanes) {
       const v_f32_8 v(1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f);
       Assert::AreEqual(1.0f, component<VectorIndices::X1>(v), L"X1", LINE_INFO());

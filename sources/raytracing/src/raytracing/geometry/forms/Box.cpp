@@ -29,19 +29,27 @@ namespace raytracer {
     // The face's own coordinates in [0, 1], upright as seen from outside (BoxTextureMapping::PerFace)
     Float4
     faceCoordinates(const Float4 &msVertex, const Float4 &normal, const AxisAlignedBoundingBox &bounding) noexcept {
-      const auto relative = (msVertex - bounding.minimum) / max(extents(bounding), Epsilon<Float4>());
-      const auto rx = clamp(x(relative), Zero<Float>(), One<Float>());
-      const auto ry = clamp(y(relative), Zero<Float>(), One<Float>());
-      const auto rz = clamp(z(relative), Zero<Float>(), One<Float>());
-      auto u = rx, v = ry;
-      if (x(normal) != Zero<Float>()) {
-        u = x(normal) > Zero<Float>() ? One<Float>() - rz : rz; // seen from +x, right is -z
-      } else if (y(normal) != Zero<Float>()) {
-        v = y(normal) > Zero<Float>() ? One<Float>() - rz : rz; // the top face with -z up, the bottom face with +z up
-      } else if (z(normal) < Zero<Float>()) {
-        u = One<Float>() - rx; // seen from -z, right is -x
-      }
-      return Float4(u, v, Zero<Float>(), One<Float>());
+      using Mask = Float4::VectorBoolType;
+      const auto relative = clamp(
+          (msVertex - bounding.minimum) / max(extents(bounding), Epsilon<Float4>()), Zero<Float4>(), One<Float4>()
+      );
+      // The coordinates that run the other way: z on the faces at +x (seen from +x, right is -z) and +y (the top
+      // face with -z up, the bottom face with +z up), x on the face at -z (seen from -z, right is -x)
+      const auto positive = normal > Zero<Float4>();
+      const auto flipZ = xxxx(positive | yxwz(positive));
+      const auto flipX = zzzz(normal < Zero<Float4>());
+      const auto flip = blend<false, true, false, true>(blend<false, false, true, false>(flipX, flipZ), Zero<Mask>());
+      const auto mapped = select(flip, One<Float4>() - relative, relative);
+      // (u, v) is (z, y) on the faces across x, (x, z) on those across y and (x, y) on those across z
+      const auto across = normal != Zero<Float4>();
+      const auto uv = select(
+          xxxx(across), swizzle<VectorIndices::Z, VectorIndices::Y, VectorIndices::Z, VectorIndices::Y>(mapped),
+          select(
+              yyyy(across), swizzle<VectorIndices::X, VectorIndices::Z, VectorIndices::X, VectorIndices::Z>(mapped),
+              mapped
+          )
+      );
+      return blend<false, false, true, true>(uv, OneW<Float4>());
     }
 
     void surfaceAt(const Float d, const RayCast &rayCast, const Box &b, FacetIntersection &intersectionOut) noexcept {

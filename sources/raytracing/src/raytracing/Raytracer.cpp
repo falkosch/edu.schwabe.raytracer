@@ -1084,10 +1084,12 @@ namespace raytracer
                 const auto strataSeed = primarySeed(imageIndex, Zero<ASizeT>(), configuration.seedOffset);
 
                 auto spread = SubSampleSpread();
+                // Timing for each pixel: its last sub-sample's
+                auto start = Zero<Int_64>();
                 for (auto s = Zero<Size2::ValueType>(); s < subSamplesCount; ++s)
                 {
-                    // Timing for each pixel: Read start-time
-                    const auto start = perPixelTiming();
+                    // Read start-time
+                    start = perPixelTiming();
 
                     // interpolate the camera-point's top-left on the view-plane
                     const auto rayCast = RayCast(
@@ -1125,9 +1127,6 @@ namespace raytracer
                         rays.superSampledPixelDepth(PixelRays::samplePixelDepth(pixelDepthMask, hit.depth));
                     store(depth, configuration.depthMap->getData() + imageIndex);
 
-                    // Store timings
-                    store(perPixelTiming(start), configuration.timingMap->getData() + imageIndex);
-
                     if (frame.subSampleMoments)
                     {
                         frame.addMoments(imageIndex, displayRGB.value);
@@ -1146,6 +1145,8 @@ namespace raytracer
                         spread.add(displayRGB.value);
                     }
                 }
+                // Store timings: one logarithm per pixel
+                store(perPixelTiming(start), configuration.timingMap->getData() + imageIndex);
                 if (frame.adaptiveRounds > Zero<ASizeT>())
                 {
                     frame.adaptive.setFirstRoundError(imageIndex, spread.error());
@@ -1207,8 +1208,10 @@ namespace raytracer
         {
             const auto shift = sequencePoint2D(Zero<UInt4_32>(), round)
                 - Float4(Half<Float>(), Half<Float>(), Zero<Float>(), Zero<Float>());
-            const auto shiftedNearTL = nearTL + rays.ssNearRightDir * x(shift) + rays.ssNearBottomDir * y(shift);
-            const auto shiftedFarTL = farTL + rays.ssFarRightDir * x(shift) + rays.ssFarBottomDir * y(shift);
+            const auto shiftX = xxxx(shift);
+            const auto shiftY = yyyy(shift);
+            const auto shiftedNearTL = nearTL + rays.ssNearRightDir * shiftX + rays.ssNearBottomDir * shiftY;
+            const auto shiftedFarTL = farTL + rays.ssFarRightDir * shiftX + rays.ssFarBottomDir * shiftY;
             for (auto s = Zero<Size2::ValueType>(); s < subSamplesCount; ++s)
             {
                 const auto subSample = round * subSamplesCount + s;
@@ -1520,9 +1523,10 @@ namespace raytracer
         // an environment background that lights as a light
         const auto* const environment = cache.configuration.sceneShader->environment();
         // the normals on the side the ray comes from, which isn't the outside for a ray inside a transmissive object
-        const auto towardsViewer = x(intersection.smoothedNdotI) < Zero<Float>() ? One<Float>() : NegativeOne<Float>();
-        const auto N = intersection.smoothedNormal * towardsViewer;
-        const auto geometricNormal = intersection.surfaceNormal * towardsViewer;
+        // (smoothedNdotI is the same in every lane)
+        const auto facesViewer = intersection.smoothedNdotI < Zero<Float4>();
+        const auto N = select(facesViewer, intersection.smoothedNormal, -intersection.smoothedNormal);
+        const auto geometricNormal = select(facesViewer, intersection.surfaceNormal, -intersection.surfaceNormal);
         const auto V = -incidentRaytrace.rayCast.ray.direction;
 
         const auto samples =
@@ -2234,8 +2238,8 @@ namespace raytracer
         }
 
         // the far side: where a ray along the normal, away from the viewer, leaves the object, or the hit's own back
-        const auto towardsViewer = x(intersection.smoothedNdotI) < Zero<Float>() ? One<Float>() : NegativeOne<Float>();
-        const auto N = intersection.smoothedNormal * towardsViewer;
+        const auto facesViewer = intersection.smoothedNdotI < Zero<Float4>();
+        const auto N = select(facesViewer, intersection.smoothedNormal, -intersection.smoothedNormal);
         const auto probe = RayCast(
             Ray(intersection.vertex, -N), cullingOrientationToMask(Zero<Int>()),
             Size2(reinterpret_cast<ASizeT>(intersection.object), reinterpret_cast<ASizeT>(intersection.node)),
@@ -2250,7 +2254,7 @@ namespace raytracer
         {
             farSide = intersection;
             farSide.smoothedNormal = -N;
-            farSide.surfaceNormal = intersection.surfaceNormal * -towardsViewer;
+            farSide.surfaceNormal = select(facesViewer, -intersection.surfaceNormal, intersection.surfaceNormal);
         }
         // a far surface that faces the viewer's side is no far side (a concave part): its own back then
         else if (dot3(farSide.smoothedNormal, N) > Zero<Float>())
@@ -2513,10 +2517,12 @@ namespace raytracer
         }
         else
         {
-            // least possible transmitted fraction of material
-            fractionTransmitted = Float8(
-                vectorization::exp(
-                    -std::numeric_limits<Float>::min() / spectral::spectralMax(brdf.surface.transmittance)));
+            // the most the material transmits, before the distance through it is known: all, unless it is opaque at
+            // every wavelength (no absorption length)
+            fractionTransmitted = select(
+                maxv(brdf.surface.transmittance.data) > Zero<spectral::SpectralVector>(),
+                One<spectral::SpectralVector>(), Zero<spectral::SpectralVector>()
+            );
         }
         brdf.fractionTransmitted = fractionTransmitted;
 
@@ -2590,9 +2596,9 @@ namespace raytracer
         const auto& direction = incidentRaytrace.rayCast.ray.direction;
         const auto V = -direction;
         // the normals on the side the ray comes from, as the mirror refraction takes it from the ray's culling
-        const auto side = leavingMaterial ? NegativeOne<Float>() : One<Float>();
-        const auto N = intersection.smoothedNormal * side;
-        const auto geometricNormal = intersection.surfaceNormal * side;
+        const auto leaving = convert<Float4::VectorBoolType>(leavingMaterial);
+        const auto N = select(leaving, -intersection.smoothedNormal, intersection.smoothedNormal);
+        const auto geometricNormal = select(leaving, -intersection.surfaceNormal, intersection.surfaceNormal);
         const auto eta = xxxx(interfaceEta);
         const auto NoV = dot3(N, V);
         const auto roughness = x(brdf.surface.roughness);

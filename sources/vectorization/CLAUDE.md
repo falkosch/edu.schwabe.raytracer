@@ -187,6 +187,9 @@ counterpart's API, so that code written against the aliases compiles in both pre
   first (`xxxx(convert<Float4>(v3))`). Wider types (`v_f32_8`, ...) swizzle each 4-lane half.
 - `swizzledBlend` swizzles both vectors alike, then takes each component from a (false) or from b (true). The 8-lane
   types take four indices for both halves and a selector per lane.
+- Lanes cross the halves of an 8-lane vector through `lowerHalf(v)`, `upperHalf(v)` and the constructor
+  `(lower, upper)` (`v_f32_8`, `v_f64_8` and the 256-bit integer types have them): swizzle and blend the halves, then
+  join them.
 - Helpers that only their source file uses go into an anonymous namespace.
 - Constructors that convert a packed type to its wrapper are implicit on purpose: `explicit(false)`.
 

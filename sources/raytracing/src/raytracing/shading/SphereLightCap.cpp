@@ -9,12 +9,13 @@ namespace raytracer
         : origin(point), center(light.position), radius(light.radius)
     {
         const auto toCenter = light.position - point;
-        centerDistance = length3(toCenter);
-        w = toCenter / centerDistance;
+        const auto distance = length3v(toCenter);
+        centerDistance = x(distance);
+        w = toCenter / distance;
         const auto frame = tangentFrame(w);
         u = frame.row0;
         v = frame.row1;
-        visibleCap = vectorization::sqrt(max(Zero<Float>(), One<Float>() - sqr(light.radius / centerDistance)));
+        visibleCap = x(sqrt(max(Zero<Float4>(), One<Float4>() - sqr(Float4(light.radius) / distance))));
     }
 
     Float4 SphereLightCap::samplePoint(const Float4& xi) const noexcept

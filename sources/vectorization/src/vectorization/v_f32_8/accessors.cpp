@@ -6,6 +6,22 @@
 #include "vectorization/accessors/replace_component_128s.h"
 
 namespace vectorization {
+  v_f32_8::HalfVectorType lowerHalf(const v_f32_8 &v) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return _mm256_castps256_ps128(v.components);
+#else
+    return v.components.lo;
+#endif
+  }
+
+  v_f32_8::HalfVectorType upperHalf(const v_f32_8 &v) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+    return _mm256_extractf128_ps(v.components, 1);
+#else
+    return v.components.hi;
+#endif
+  }
+
   template <>
   v_f32_8::ValueType component<VectorIndices::X1>(const v_f32_8 &v) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX

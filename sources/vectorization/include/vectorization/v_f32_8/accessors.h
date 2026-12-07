@@ -4,6 +4,12 @@
 
 namespace vectorization {
 
+  // the lanes x1 to x4
+  v_f32_8::HalfVectorType lowerHalf(const v_f32_8 &v) noexcept;
+
+  // the lanes x5 to x8
+  v_f32_8::HalfVectorType upperHalf(const v_f32_8 &v) noexcept;
+
   template <ASizeT Index>
   [[nodiscard]] v_f32_8::ValueType component(const v_f32_8 &v) noexcept;
 
