@@ -10,41 +10,35 @@ one dependent chain gains little or nothing (`sampleGGXNormal`: 34.3 against 33.
 operations and filling lanes with independent work does. So none of this is urgent, and a rewrite that measures
 slower doesn't go in.
 
+The chains rewritten 2026-12-07 are in `DONE/simd-scalar-style-cleanups.md`, with their measurements; the patterns
+they stand for are rules in the root `CLAUDE.md` ("Scalar code in vectorized code: patterns to look out for").
+
 ## Scope
 
 ### 1. Chains to rewrite with selects, swizzles and blends
 
 Read from the code 2026-11-30, not measured. By how often they run:
 
-- Per sample: `spectral::limitPeak` (a scalar compare and branch per glossy and diffuse ray; a `select`).
-- Per shadow ray: `interfaceTransmission` / `transmitShadowRay` (take `x()` of a broadcast cosine and broadcast it
-  again).
 - Per ray or hit:
-    - `primitives::outOfReach(const RayCast&, Float)`: a scalar test through broadcasts and a movemask, out of line,
-      at every intersection test.
-    - `BoundingSphere::nearestIntersection`: scalar compares extracted one at a time.
-    - `Box::faceCoordinates`, `BoxFacesShader::sample`, the environment projections' non-angular parts
-      (`environment_coordinates.cpp`), `spectral::shiftWavelengths` (lanes stored and rebuilt: a permute),
-      `spectrumToXYZ` (three horizontal sums and scalar products).
-    - `Raytracer.cpp`: `traceGlossyReflection`'s and `traceRoughTransmission`'s side by a scalar ternary
-      (`traceDiffuseReflection` has the `select`); a scalar `log` of the timing per sub-sample of which the last one
-      is kept; `traceTransmission`'s `exp(-min / spectralMax(...))`, in effect a step function (check the intent).
     - `Mesh`'s `anyHitInBlocks`: `texCoordsAndDistance` per hit lane (as a rule the first lane hits; the nearest
       query's loop takes one division per block).
 - Per hit and light:
-    - `pointLightIncidence` for sphere lights without samples and directional lights, which have no lane in
-      `PointLightLanes` (a square root that is a `min`, a broadcast distance taken as a scalar), and
-      `addPointLight`'s scalar highlight for them.
-    - The directional lights' `std::sin` and `std::cos` of the angular radius per hit (constants of the light).
-    - `SphereLightCap`'s constructor (`rlength3v` once).
+    - `addPointLight`'s scalar highlight for sphere lights without samples and directional lights, which have no
+      lane in `PointLightLanes`.
+    - The directional lights' `std::sin` and `std::cos` of the angular radius per hit (constants of the light, which
+      need a place per frame: `LightInfo::angularRadius` is a plain member that the scene model sets).
     - `BoxLightFaces`' clipping (scalar, 29 of the constructor's 110 ns; the axes are constant per light),
       `nearestPoint` and `representativePoint` (the box lights' highlight without samples: the 3 faces in lanes).
-    - `computeLitSphereFraction` (two `asin`, `cos`, `sin`).
-- Per pixel and frame: `Raytracer::denoise`'s depth (`w / x` of a broadcast), `refinePixel`'s shift,
-  `AdaptiveRounds::roundsOf` (3 x 3 neighbours with a branch each).
 
 ### 2. Measured, and not worth lanes as they are
 
+- `spectral::limitPeak` as a `select` (2026-12-07): 1.4 to 2.1 ns per ray against the branch's 0.6 to 1.0 ns without
+  a clamp (the default) and 1.6 to 2.4 ns against 1.2 to 1.7 ns with one: the select takes the division for every
+  ray. Taken back; a form without the division (the clamp as a factor that is 1 for most rays) would have to round
+  like `s * (limit / peak)`.
+- `primitives::outOfReach(const RayCast&, Float)` as two scalar compares (`t != t || t >= maxDistance`) against its
+  broadcasts and movemask (2026-12-07): 0.43 to 0.56 ns against 0.47 to 0.67 ns as local copies, within the noise;
+  the compiler inlines either. Left as it is.
 - `SubSampleSpread::displayValue`: one value per sub-sample; the vector `pow` takes 18 ns for it, the scalar one
   9.6 ns. Lanes would need a pixel's sub-samples together.
 - `Bitmap(const Image&)`: 0.2 to 1.2 ns per pixel (parallel), under a third of a millisecond per 512 x 512 frame;
@@ -65,8 +59,11 @@ Read from the code 2026-11-30, not measured. By how often they run:
 - `SpecularAlbedo`'s lookups per cosine (`diffuseShare` per shadow sample, `directionalAlbedo`): scalar grid
   positions and four table reads per call; the 8 cosines of a block are in a `Float8` already. Lanes need gathers
   (AVX2 `vgatherdps`, with AVX and SSE 4.2 versions that read lane by lane).
-- `Sphere`'s `mapSpherical`, the angular environment projections, `sphereIrradiance`'s angles: no vector `acos` or
-  `asin` (the vector `atan2` exists).
+- `Sphere`'s `mapSpherical`, the angular environment projections, `sphereIrradiance`'s angles (and with them the
+  scalar branch around it in `pointLightIncidence`): no vector `acos` or `asin` (the vector `atan2` exists).
+- `AdaptiveRounds::roundsOf` (per pixel and frame: 3 x 3 neighbours with a branch each, the pixel's own left out and
+  the image's edges clamped): 8 neighbours in a `Float8` need a gather too, or a store of the errors with a border.
+  Adding all nine and subtracting the pixel's own would cancel where the pixel's error dominates.
 
 ### 4. Constraints
 
