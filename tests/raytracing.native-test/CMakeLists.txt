@@ -81,6 +81,7 @@ set(SOURCES
         src/raytracing/shading/brdf/fresnel_reflectance_test.cpp
         src/raytracing/shading/brdf/ggx_test.cpp
         src/raytracing/shading/brdf/sample_lambert_test.cpp
+        src/raytracing/shading/brdf/BurleyProfile_test.cpp
         src/raytracing/shading/brdf/SpecularAlbedo_test.cpp
         src/raytracing/shading/brdf/SpecularFresnel_test.cpp
         src/raytracing/shading/brdf/VisibleNormalSampler_test.cpp

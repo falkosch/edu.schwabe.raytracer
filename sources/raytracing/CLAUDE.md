@@ -32,12 +32,13 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
    raytracer builds one `SpectralContext` per subsample and pixel context (wavelengths, Smits basis, CMF/XYZ context,
    ambient and light spectra), and every `Raytrace` points to the context of its subsample and pixel
 4. KD-tree traversal finds nearest geometry intersection
-5. `ObjectShader::shade()` evaluates 7 material channels, upsamples RGB to `Spectrum` via the context's Smits basis:
+5. `ObjectShader::shade()` evaluates 8 material channels, upsamples RGB to `Spectrum` via the context's Smits basis:
    the reflectances (diffusion, reflectance, specular) within `[0, 1]` at every wavelength, white at 1
    (`SpectralContext::reflectanceFromRGB`, `spectral::rgbToReflectance`: Smits' white is 1.06), the emittance as a
    light (`fromRGB`, as the RGB lights, backgrounds and the ambient light: `spectral::rgbToIlluminant`, an sRGB color
    under D65, so that white is D65 of luminance 1 and displays as sRGB white; Smits' flat white is illuminant E and
-   displays warm), the absorption lengths as Smits' spectra (`absorptionLengthsFromRGB`)
+   displays warm), the absorption lengths and the mean free paths of subsurface scattering as Smits' spectra
+   (`absorptionLengthsFromRGB`; the subsurface channel may be missing: none)
 6. `SceneShader::sampleLighting()` computes per-light contributions in spectral domain (the diffuse irradiance,
    GGX highlights with the specular lobe's Fresnel, inverse-square falloff, shadow rays with caching). At the hits
    of diffuse rays (`Raytrace::diffuseBounce`), `manyLightSamples` (0 in the library) bounds the shadow rays to point
@@ -123,6 +124,23 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
    its neighbors' spread asks for (`AdaptiveRounds`: the root-mean-square of their errors, never its own, which would
    bias it dark where rare bright rays dominate), on the grid shifted by Roberts' R2 sequence, at hero wavelengths of
    their own (one set of `SpectralContext`s per round), continuing the pixel's sample sequence
+   Subsurface scattering (`subsurfaceSamples`, 0 in the library; `Raytracer::traceSubsurface`): a hit on a surface
+   with mean free paths (`SurfaceShading::subsurface`) takes the lights' diffuse light not at the hit but at up to that
+   many entry points around it, each weighed per wavelength by the reflectance profile at its distance
+   (`brdf::BurleyProfile`, Christensen and Burley 2015) per the density it was picked with, over the weights' sum (a
+   ratio estimator: the profile's share of the surface there is, so small and thin objects and edges keep their light,
+   and an evenly lit surface has no noise). The points come from probe rays against the hit's object only (King et
+   al. 2013): from a disk sampled by the mean of the wavelengths' profiles (its quantiles, `sampleRadii`: the
+   wavelengths share the points without colour noise), along the shading normal (half) or one of two tangents (a
+   quarter each), through the sphere of the profiles' reach; one of a ray's crossings is picked evenly; the axes weigh
+   each other by the balance heuristic. Samples in fours (each axis its share, each with a sequence of its own), fewer
+   the less the diffusion adds to the pixel. An entry point is lit as a hit seen along its normal
+   (`sampleLighting`: what the specular lobe leaves at each light's direction is the Fresnel transmittance in; the
+   diffuse coupling at the hit the one out). The indirect light (ambient, diffuse rays, irradiance records) stays the
+   hit's own. The diffusion is the albedo of all the surface reflects, taken at the hit. Lambert's diffusion instead
+   (the same light without the spread) at the hits of diffuse rays, where the surface adds less than one sample
+   would, and with 0 samples. The profile assumes a flat, semi-infinite medium: no light through to a far side beyond
+   its reach (16 widths)
 9. Output: `spectrumToXYZ` (with the context's XYZ context) `→ xyzToDisplayRGB` per pixel → HDRImage (sRGB-linear) +
    depth map + timing map + pass index map (`PassIndexMap`: the `SceneObject::getPassIndex` of the
    object each pixel's middle subsample of the first round hits first, 0 for the background; `Raytrace::passIndex`
@@ -501,8 +519,9 @@ Traversers (template on intersection type):
   `LightInfo`s light the scene by light sampling: the emittance of any other object (meshes, emissive textures, boxes
   without a box light) makes it glow where it is seen, and it lights other surfaces only through their diffuse rays
   (`diffuseSamples`) and reflections
-- `ObjectShader` -- per-object: 7 `MaterialShader` slots (diffusion, reflectance, specular, roughness,
-  transmittance, refractionEta, emittance; `ObjectShader::Material`) + texture transform, and the materials that
+- `ObjectShader` -- per-object: 8 `MaterialShader` slots (diffusion, reflectance, specular, roughness,
+  transmittance, refractionEta, emittance, and subsurface, the mean free paths of subsurface scattering, which may be
+  null: none; `ObjectShader::Material`) + texture transform, and the materials that
   operands of its CSG form name (`setOperandMaterials`): every channel is sampled from the hit's material
   (`FacetIntersection::material`)
 - `SpectralContext` -- per hero wavelength: wavelengths, Smits basis, XYZ context, ambient and per-light spectra;
@@ -572,6 +591,12 @@ Traversers (template on intersection type):
   irradiance what it leaves of light from all directions) and reflects what it leaves at the view direction per what
   it leaves of light from all directions (`BRDFParameters::diffuseCoupling`): together at most the light. A
   transmissive surface's diffusion takes its share of what the lobe transmits, the transmission the rest
+- `BurleyProfile` -- the reflectance profile of subsurface scattering by normalized diffusion (Christensen and Burley
+  2015): R(r) = (e^(-r / d) + e^(-r / (3 d))) / (8 pi d r) per wavelength, without the albedo (it integrates to 1 over
+  the plane), the width d the mean free path per the scale s(A) = 1.9 - A + 3.5 (A - 0.8)^2 (their fit for light
+  that enters diffusely, as Cycles takes it), cut at 16 widths and scaled to keep its integral, no width below 1 / 256
+  of the widest. `evaluate()` per wavelength, `density()` their mean, `sampleRadii()` the quantiles of the mean
+  profile (Newton's steps within a bracket, 8 radii in lanes; the closed form of one width as the start)
 - `sampleLambert()` (`sample_lambert.h`) -- cosine-weighted directions (Malley's method, Shirley and Chiu's concentric
   mapping), for the diffuse rays
 - `sampleGGX()` -- VNDF importance sampling (Heitz 2018), for the glossy reflections; `sampleGGXNormal()` its

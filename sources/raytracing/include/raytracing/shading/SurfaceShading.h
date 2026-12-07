@@ -22,6 +22,11 @@ namespace raytracer
 
         spectral::Spectrum emittance;
 
+        // Subsurface scattering: the mean free paths of the light inside (scene units, per wavelength), over which
+        // the diffusion spreads the light that enters around a hit (brdf::BurleyProfile); 0 for none, Lambert's
+        // diffusion at the hit
+        spectral::Spectrum subsurface{spectral::Spectrum::zero()};
+
         SurfaceShading() noexcept;
 
         SurfaceShading(

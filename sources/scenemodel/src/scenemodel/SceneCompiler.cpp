@@ -682,6 +682,11 @@ namespace scenemodel
             RefractionIndices::refractionEta(RefractionIndices::Vacuum, material.ior)
         );
         compiled.emittance = compileChannel(material.effectiveChannel(MaterialChannel::Emittance), inner);
+        // the other types don't scatter below the surface: no channel to sample
+        if (material.type == MaterialType::Subsurface || material.channelOverride(MaterialChannel::Subsurface))
+        {
+            compiled.subsurface = compileChannel(material.effectiveChannel(MaterialChannel::Subsurface), inner);
+        }
         return compiled;
     }
 

@@ -15,7 +15,9 @@ namespace scenemodel
         Roughness,
         Transmittance,
         Emittance,
+        // the mean free paths of subsurface scattering, in scene units
+        Subsurface,
     };
 
-    inline constexpr ASizeT MaterialChannelCount = 6;
+    inline constexpr ASizeT MaterialChannelCount = 7;
 }

@@ -701,11 +701,11 @@
       }
     },
     "material": {
-      "description": "The type sets the channels from the parameters that apply to it; channels can override them. matte: diffuse colour. plastic: diffuse colour under a clear coat of the specular F0 and the roughness. metal: the colour as F0. dielectric: refracting by the ior, absorbing along the absorption lengths. emissive: glowing in the colour.",
+      "description": "The type sets the channels from the parameters that apply to it; channels can override them. matte: diffuse colour. plastic: diffuse colour under a clear coat of the specular F0 and the roughness. metal: the colour as F0. dielectric: refracting by the ior, absorbing along the absorption lengths. subsurface: translucent, the light that enters leaves around where it entered, spread by the scattering lengths, in the colour, under plastic's clear coat. emissive: glowing in the colour.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "type": {"enum": ["matte", "plastic", "metal", "dielectric", "emissive"], "default": "matte"},
+        "type": {"enum": ["matte", "plastic", "metal", "dielectric", "subsurface", "emissive"], "default": "matte"},
         "color": {"$ref": "#/$defs/color"},
         "specular": {"type": "number", "minimum": 0, "default": 0.04},
         "roughness": {"type": "number", "minimum": 0, "default": 0.2},
@@ -714,6 +714,11 @@
           "description": "Absorption lengths per linear sRGB channel, or one number for all",
           "oneOf": [{"type": "number", "minimum": 0}, {"$ref": "#/$defs/vector3"}],
           "default": 10
+        },
+        "scattering": {
+          "description": "Subsurface scattering: the mean free paths of the light inside per linear sRGB channel, in scene units, or one number for all",
+          "oneOf": [{"type": "number", "minimum": 0}, {"$ref": "#/$defs/vector3"}],
+          "default": 0.1
         },
         "channels": {
           "type": "object",
@@ -724,7 +729,8 @@
             "specular": {"$ref": "#/$defs/channel"},
             "roughness": {"$ref": "#/$defs/channel"},
             "transmittance": {"$ref": "#/$defs/channel"},
-            "emittance": {"$ref": "#/$defs/channel"}
+            "emittance": {"$ref": "#/$defs/channel"},
+            "subsurface": {"$ref": "#/$defs/channel"}
           }
         }
       }

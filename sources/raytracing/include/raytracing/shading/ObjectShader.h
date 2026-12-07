@@ -29,6 +29,8 @@ namespace raytracer
             std::unique_ptr<const MaterialShader> transmittance;
             std::unique_ptr<const MaterialShader> refractionEta;
             std::unique_ptr<const MaterialShader> emittance;
+            // the mean free paths of subsurface scattering (RGB, scene units); may be null: none
+            std::unique_ptr<const MaterialShader> subsurface;
         };
 
         ObjectShader() noexcept;
@@ -55,6 +57,9 @@ namespace raytracer
 
         [[nodiscard]] const MaterialShader* getEmittanceShader() const noexcept;
         void setEmittanceShader(std::unique_ptr<const MaterialShader> value) noexcept;
+
+        [[nodiscard]] const MaterialShader* getSubsurfaceShader() const noexcept;
+        void setSubsurfaceShader(std::unique_ptr<const MaterialShader> value) noexcept;
 
         // All of its own channels at once
         void setMaterial(Material value) noexcept;

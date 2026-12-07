@@ -85,10 +85,11 @@
         "anchor": "bottom"
       },
       "material": {
-        "type": "plastic",
+        "type": "subsurface",
         "color": {"linear-srgb": [0.8, 0.8, 0.8]},
         "specular": 0.04,
         "roughness": 0.15,
+        "scattering": [0.03, 0.022, 0.016],
         "channels": {"diffusion": {"texture": "marble"}}
       }
     },

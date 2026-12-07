@@ -13,12 +13,12 @@ namespace scenemodel
         [[nodiscard]] bool sameMembers(const MaterialModel& a, const MaterialModel& b)
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
-            const auto& [color, type, specular, roughness, ior, absorption, channels] = a;
+            const auto& [color, type, specular, roughness, ior, absorption, scattering, channels] = a;
             const auto& [otherColor, otherType, otherSpecular, otherRoughness, otherIor, otherAbsorption,
-                         otherChannels] = b;
+                         otherScattering, otherChannels] = b;
             return type == otherType && color == otherColor && specular == otherSpecular
                 && roughness == otherRoughness && ior == otherIor && allTrue(absorption == otherAbsorption)
-                && channels == otherChannels;
+                && allTrue(scattering == otherScattering) && channels == otherChannels;
         }
     }
 
@@ -42,7 +42,9 @@ namespace scenemodel
         switch (channel)
         {
         case MaterialChannel::Diffusion:
-            return type == MaterialType::Matte || type == MaterialType::Plastic ? colored : grey(Zero<Float>());
+            return type == MaterialType::Matte || type == MaterialType::Plastic || type == MaterialType::Subsurface
+                       ? colored
+                       : grey(Zero<Float>());
 
         case MaterialChannel::Reflectance:
             return type == MaterialType::Matte || type == MaterialType::Emissive ? grey(Zero<Float>()) : grey(One<Float>());
@@ -50,7 +52,8 @@ namespace scenemodel
         case MaterialChannel::Specular:
             switch (type)
             {
-            case MaterialType::Plastic: return grey(specular);
+            case MaterialType::Plastic:
+            case MaterialType::Subsurface: return grey(specular);
             case MaterialType::Metal: return colored;
             case MaterialType::Dielectric:
                 // the specular lobe takes its Fresnel reflectance from the indices; F0 for where the medium is opaque
@@ -68,6 +71,11 @@ namespace scenemodel
 
         case MaterialChannel::Emittance:
             return type == MaterialType::Emissive ? colored : grey(Zero<Float>());
+
+        case MaterialChannel::Subsurface:
+            return type == MaterialType::Subsurface
+                       ? ChannelModel::constant(Color{ColorSpace::LinearSRGB, scattering})
+                       : grey(Zero<Float>());
         }
         return grey(Zero<Float>());
     }

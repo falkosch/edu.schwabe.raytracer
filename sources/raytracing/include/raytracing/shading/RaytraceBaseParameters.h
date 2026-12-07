@@ -31,6 +31,12 @@ namespace raytracer {
     // off: the ambient light stands in for the interreflection everywhere.
     ASizeT diffuseSamples;
 
+    // Subsurface scattering: the most points around a hit on a scattering surface (SurfaceShading::subsurface) at
+    // which it gathers the light that enters (Raytracer::traceSubsurface), in fours, fewer the less its diffusion adds
+    // to the pixel. 0 is off: such a surface reflects as Lambert's with its diffusion, as it does where it adds less
+    // than one of the samples would and at the hits of diffuse rays.
+    ASizeT subsurfaceSamples;
+
     // Many-light sampling at the hits of diffuse rays (and further along their paths): the most point lights (and
     // sphere lights without shadow rays) whose shadow rays such a hit traces. With more lights, it picks that many by
     // their unshadowed diffuse light, unbiased (SceneShader::sampleLighting). 0 takes every light.

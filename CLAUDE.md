@@ -121,7 +121,9 @@ Goursat's surface and lathes by facets that stand for them, CSG forms by their o
 photometric lights (a point's intensity by the direction from an IES profile of type A, B or C), an environment
 background as a light (shadow rays to its directions by its brightness, weighed against the diffuse and glossy rays by
 multiple importance sampling), shadows through transmissive objects, one bounce of diffuse interreflection
-(cosine-weighted rays in place of the ambient light, or interpolated from an irradiance cache), many-light sampling at
+(cosine-weighted rays in place of the ambient light, or interpolated from an irradiance cache), subsurface scattering
+by a reflectance profile (Christensen and Burley 2015, entry points by probe rays, King et al. 2013), many-light
+sampling at
 the hits of diffuse rays, adaptive sampling of noisy pixels, an edge-avoiding a-trous denoiser guided by normals, depths
 and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB encoding).
 - **Scene**: Scene, SceneObject, Camera, Resources (OFF mesh loading, HDR/PPM textures)
@@ -137,8 +139,8 @@ and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-enco
   flat-array tree
   (`KDTreeRoot`); the scene's follows moved objects (`DynamicKDTree`), a mesh's deformations (`Mesh::deform`)
 - **Shading**: SceneShader (per-light Lambert diffuse + GGX specular, inverse-square falloff, shadows with a cache,
-  through transmissive objects and soft for sphere, box and directional lights), ObjectShader (7 material channels:
-  diffusion, reflectance, specular, roughness, transmittance, refractionEta, emittance), concrete shaders (Const,
+  through transmissive objects and soft for sphere, box and directional lights), ObjectShader (8 material channels:
+  diffusion, reflectance, specular, roughness, transmittance, refractionEta, emittance, subsurface), concrete shaders (Const,
   HDRImage, Environment with five projections, IntersectionNormal, MultiplyByConst, Concatenating, NoiseGeneratorMap,
   BoxFaces)
 - **Color**: sRGB/Rec.2020 primaries, Bradford chromatic adaptation, AgX and ACES filmic view transforms

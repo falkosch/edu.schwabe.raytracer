@@ -86,9 +86,10 @@ namespace raytracerui
         constexpr std::array<Option<Anchor>, 2> Anchors{
             {{Anchor::Center, "Its center"}, {Anchor::Bottom, "Its bottom"}}
         };
-        constexpr std::array<Option<MaterialType>, 5> MaterialTypes{
+        constexpr std::array<Option<MaterialType>, 6> MaterialTypes{
             {{MaterialType::Matte, "Matte"}, {MaterialType::Plastic, "Plastic"}, {MaterialType::Metal, "Metal"},
-             {MaterialType::Dielectric, "Dielectric"}, {MaterialType::Emissive, "Emissive"}}
+             {MaterialType::Dielectric, "Dielectric"}, {MaterialType::Subsurface, "Subsurface"},
+             {MaterialType::Emissive, "Emissive"}}
         };
         constexpr std::array<Option<ChannelKind>, 5> ChannelKinds{
             {{ChannelKind::Constant, "Constant"}, {ChannelKind::Texture, "Texture"}, {ChannelKind::Noise, "Noise"},
@@ -111,7 +112,7 @@ namespace raytracerui
             {{BackgroundKind::Color, "Colour"}, {BackgroundKind::Environment, "Environment image"}}
         };
         constexpr std::array ChannelNames{
-            "Diffusion", "Reflectance", "Specular", "Roughness", "Transmittance", "Emittance"
+            "Diffusion", "Reflectance", "Specular", "Roughness", "Transmittance", "Emittance", "Subsurface"
         };
         constexpr std::array FaceLabels{"-x", "+x", "-y", "+y", "-z", "+z"};
         constexpr float Degrees = 180.f / 3.14159265f;
@@ -2002,7 +2003,8 @@ namespace raytracerui
         auto changed = false;
         if (choiceRow("Type", material.type, MaterialTypes,
                       "Matte: diffuse only. Plastic: diffuse under a clear coat. Metal: its colour reflects. "
-                      "Dielectric: refracting, as glass, water and gems. Emissive: glowing"))
+                      "Dielectric: refracting, as glass, water and gems. Subsurface: translucent, as marble, wax "
+                      "and skin. Emissive: glowing"))
         {
             // dielectrics default to glass
             if (material.type == MaterialType::Dielectric && material.ior == One<Float>())
@@ -2014,7 +2016,8 @@ namespace raytracerui
         switch (material.type)
         {
         case MaterialType::Matte:
-        case MaterialType::Plastic: changed |= colorRows("Colour", material.color, false);
+        case MaterialType::Plastic:
+        case MaterialType::Subsurface: changed |= colorRows("Colour", material.color, false);
             break;
         case MaterialType::Metal: changed |= colorRows("Reflectance (F0)", material.color, false);
             break;
@@ -2026,13 +2029,13 @@ namespace raytracerui
             break;
         case MaterialType::Dielectric: break;
         }
-        if (material.type == MaterialType::Plastic)
+        if (material.type == MaterialType::Plastic || material.type == MaterialType::Subsurface)
         {
             changed |= sliderRow("Specular (F0)", material.specular, 0.f, 0.25f, "%.3f",
                                  "The clear coat's reflectance at normal incidence: 0.04 for most plastics");
         }
         if (material.type == MaterialType::Plastic || material.type == MaterialType::Metal
-            || material.type == MaterialType::Dielectric)
+            || material.type == MaterialType::Dielectric || material.type == MaterialType::Subsurface)
         {
             changed |= sliderRow("Roughness", material.roughness, 0.f, 1.f, "%.3f", "The GGX alpha: 0 for a mirror");
         }
@@ -2043,6 +2046,15 @@ namespace raytracerui
             changed |= dragRow(
                 "Absorption lengths", material.absorption, 0.05f, 0.001f, FLT_MAX, "%.3f",
                 "Red, green, blue: the distance over which the light falls to 1/e inside (larger: clearer)"
+            );
+        }
+
+        if (material.type == MaterialType::Subsurface)
+        {
+            changed |= dragRow(
+                "Scattering lengths", material.scattering, 0.005f, 0.f, FLT_MAX, "%.3f",
+                "Red, green, blue: how far the light travels inside between two scatterings, in scene units (larger: "
+                "softer, more translucent; 0: none). Skin and wax scatter red the farthest"
             );
         }
 

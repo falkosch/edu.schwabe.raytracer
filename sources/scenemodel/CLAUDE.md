@@ -87,8 +87,10 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   half its height, but a CSG form's bounds are its operands' and a lathe's its profile's, which may lie off its origin,
   so by their bottom; a CSG form with an intersection in it by the lowest point of its facets (`BottomDetail` = 48
   steps), as an intersection's bounds reach beyond it (a lens of two spheres)
-- `MaterialModel` -- a `MaterialType` (matte, plastic, metal, dielectric, emissive) sets the channels from its
-  parameters (`typeChannel`); `ChannelModel` overrides replace them (constant, texture, noise, normals, product)
+- `MaterialModel` -- a `MaterialType` (matte, plastic, metal, dielectric, subsurface, emissive) sets the channels from
+  its parameters (`typeChannel`); `ChannelModel` overrides replace them (constant, texture, noise, normals, product).
+  Subsurface is plastic with `scattering`, the mean free paths per linear sRGB channel in scene units (the subsurface
+  channel, which the compiler gives the raytracer only for this type or an override: the others don't scatter)
 
 ## Scene files (`scene_json.h`, `scene_file.h`)
 

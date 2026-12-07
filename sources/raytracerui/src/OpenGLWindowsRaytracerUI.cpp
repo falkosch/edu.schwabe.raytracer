@@ -441,6 +441,14 @@ namespace raytracerui
                     changed = true;
                 }
 
+                // subsurface scattering: the most points around a hit at which it gathers the light, 0 for none
+                auto subsurfaceSamples = static_cast<int>(parameters.subsurfaceSamples);
+                if (ImGui::SliderInt("Subsurface Points", &subsurfaceSamples, 0, 64))
+                {
+                    parameters.subsurfaceSamples = static_cast<ASizeT>(subsurfaceSamples);
+                    changed = true;
+                }
+
                 // many-light sampling: the most point lights a diffuse ray's hit traces shadow rays to, 0 for all
                 auto manyLightSamples = static_cast<int>(parameters.manyLightSamples);
                 if (ImGui::SliderInt("Many-Light Picks", &manyLightSamples, 0, 64))

@@ -84,6 +84,7 @@ MessageLoopBasedUI (abstract, Windows message loop)
 | `GLOSSY_SAMPLES`             | 16            | 16    |
 | `AREA_LIGHT_RAYS`            | 16            | 16    |
 | `DIFFUSE_SAMPLES`            | 16            | 16    |
+| `SUBSURFACE_SAMPLES`         | 16            | 16    |
 | `MANY_LIGHT_SAMPLES`         | 16            | 16    |
 | `GLOSSY_CLAMP`               | 4             | 4     |
 | `ADAPTIVE_ROUNDS`            | 3             | 3     |
@@ -126,8 +127,8 @@ any scene as one).
   fisheye, sRGB vs. linear texture, normals as colors, tinted texture, checker times marble), lit by a point key light
   (hard shadows), a rectangular softbox opposite it (a box light: soft shadows), a sphere light on the floor and a
   fill light
-- `materials` (`scenes/materials.json`) -- chart of metal roughness, every refraction index, plastics and metals,
-  Perlin and Simplex noise by octaves
+- `materials` (`scenes/materials.json`) -- chart of subsurface scattering (marble, jade, wax, skin, milk), metal
+  roughness, every refraction index, plastics and metals, Perlin and Simplex noise by octaves
 - `meshes` (`meshesScene`, code) -- 33 meshes of `data/meshes` in a grid (not the box frame and
   Halloween's); loading takes about 10 s
 - `showcase` (`scenes/showcase.json`) -- studio demo: glass dragon, gold bunny, chrome sphere on marble, diamond, lit
@@ -205,6 +206,8 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
   shadows
 - `--diffuse-samples=<n>` -- replace `DIFFUSE_SAMPLES`, the most rays a diffuse hit gathers the light of other surfaces
   with (one bounce of interreflection, in place of the ambient light; 0 for none; a Config slider)
+- `--subsurface-samples=<n>` -- replace `SUBSURFACE_SAMPLES`, the most points around a hit on a subsurface material at
+  which it gathers the light that enters (in fours; 0 for none: Lambert's diffusion; a Config slider)
 - `--many-light-samples=<n>` -- replace `MANY_LIGHT_SAMPLES`, the most point lights a diffuse ray's hit traces shadow
   rays to: with more, it picks that many by their light (the Procedural scene's 343; 0 for all; a Config slider)
 - `--irradiance-caching=<0|1>` -- replace `IRRADIANCE_CACHING`: diffuse hits interpolate records of the irradiance

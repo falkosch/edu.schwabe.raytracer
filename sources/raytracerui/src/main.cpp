@@ -47,6 +47,10 @@ constexpr ASizeT AREA_LIGHT_RAYS = 16;
 // of the ambient light; 0 for none
 constexpr ASizeT DIFFUSE_SAMPLES = 16;
 
+// subsurface scattering: the most points around a hit on a scattering surface at which it gathers the light that
+// enters; 0 for none (Lambert's diffusion)
+constexpr ASizeT SUBSURFACE_SAMPLES = 16;
+
 // many-light sampling: the most point lights whose shadow rays a diffuse ray's hit traces, picked by their light where
 // a scene has more (0 for all)
 constexpr ASizeT MANY_LIGHT_SAMPLES = 16;
@@ -91,8 +95,9 @@ constexpr ASizeT TILE_SIZE = 8;
 // Command-line options: --scene=<id> picks the start scene (ids in tests/SceneCatalog.cpp; or a scene file, a path
 // ending in .json), --exposure=<stops> scales
 // the displayed image by 2^stops, --max-trace-depth=<n>, --glossy-samples=<n>, --area-light-rays=<n>,
-// --diffuse-samples=<n>, --many-light-samples=<n> and --super-sampling=<n> replace MAX_TRACE_DEPTH, GLOSSY_SAMPLES,
-// AREA_LIGHT_RAYS, DIFFUSE_SAMPLES, MANY_LIGHT_SAMPLES and SUPER_SAMPLING_FACTOR,
+// --diffuse-samples=<n>, --subsurface-samples=<n>, --many-light-samples=<n> and --super-sampling=<n> replace
+// MAX_TRACE_DEPTH, GLOSSY_SAMPLES, AREA_LIGHT_RAYS, DIFFUSE_SAMPLES, SUBSURFACE_SAMPLES, MANY_LIGHT_SAMPLES and
+// SUPER_SAMPLING_FACTOR,
 // --full-render renders the first image like Enter does (at least FULL_RENDER_SUPER_SAMPLING_FACTOR), --seed=<n> picks
 // another sample pattern of the distribution ray tracing (0 is the default), --adaptive-rounds=<n> and
 // --adaptive-threshold=<x> replace ADAPTIVE_ROUNDS and ADAPTIVE_THRESHOLD, --denoise=<0|1>,
@@ -107,6 +112,7 @@ constexpr std::string_view MAX_TRACE_DEPTH_OPTION = "--max-trace-depth=";
 constexpr std::string_view GLOSSY_SAMPLES_OPTION = "--glossy-samples=";
 constexpr std::string_view AREA_LIGHT_RAYS_OPTION = "--area-light-rays=";
 constexpr std::string_view DIFFUSE_SAMPLES_OPTION = "--diffuse-samples=";
+constexpr std::string_view SUBSURFACE_SAMPLES_OPTION = "--subsurface-samples=";
 constexpr std::string_view MANY_LIGHT_SAMPLES_OPTION = "--many-light-samples=";
 constexpr std::string_view SEED_OPTION = "--seed=";
 constexpr std::string_view SUPER_SAMPLING_OPTION = "--super-sampling=";
@@ -213,6 +219,7 @@ namespace raytracerui
             parameters.glossySamples = tracing.glossySamples;
             parameters.areaLightRays = tracing.areaLightRays;
             parameters.diffuseSamples = tracing.diffuseSamples;
+            parameters.subsurfaceSamples = tracing.subsurfaceSamples;
             parameters.manyLightSamples = tracing.manyLightSamples;
             parameters.seedOffset = tracing.seedOffset;
             parameters.glossyClamp = tracing.glossyClamp;
@@ -287,6 +294,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     tracing.glossySamples = GLOSSY_SAMPLES;
     tracing.areaLightRays = AREA_LIGHT_RAYS;
     tracing.diffuseSamples = DIFFUSE_SAMPLES;
+    tracing.subsurfaceSamples = SUBSURFACE_SAMPLES;
     tracing.manyLightSamples = MANY_LIGHT_SAMPLES;
     tracing.glossyClamp = GLOSSY_CLAMP;
     tracing.adaptiveRounds = ADAPTIVE_ROUNDS;
@@ -338,6 +346,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
         else if (argument.starts_with(DIFFUSE_SAMPLES_OPTION))
         {
             tracing.diffuseSamples = parseCount(argument, DIFFUSE_SAMPLES_OPTION);
+        }
+        else if (argument.starts_with(SUBSURFACE_SAMPLES_OPTION))
+        {
+            tracing.subsurfaceSamples = parseCount(argument, SUBSURFACE_SAMPLES_OPTION);
         }
         else if (argument.starts_with(MANY_LIGHT_SAMPLES_OPTION))
         {

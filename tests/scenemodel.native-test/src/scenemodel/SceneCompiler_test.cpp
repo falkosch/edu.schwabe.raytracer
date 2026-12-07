@@ -456,6 +456,32 @@ namespace scenemodel::test
                            LINE_INFO());
         }
 
+        TEST_METHOD(subsurfaceMaterialsCompileTheirScatteringLengths)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel object;
+            object.form.kind = FormKind::Box;
+            object.material.type = MaterialType::Subsurface;
+            object.material.scattering =
+                Float3(static_cast<Float>(0.3), static_cast<Float>(0.2), static_cast<Float>(0.1));
+            model.objects.push_back(object);
+            compiler.apply(model);
+
+            const auto* subsurface = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
+                scene.getSceneObjects()[0]->getSubsurfaceShader());
+            Assert::IsNotNull(subsurface, L"the scattering lengths", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.3), x(subsurface->getConstant()), L"red", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.1), z(subsurface->getConstant()), L"blue", LINE_INFO());
+
+            // in place: another type has none
+            model.objects[0].material.type = MaterialType::Matte;
+            compiler.apply(model);
+            Assert::IsNull(scene.getSceneObjects()[0]->getSubsurfaceShader(), L"matte", LINE_INFO());
+        }
+
         TEST_METHOD(compilesMaterialChannels)
         {
             auto scene = makeScene();
@@ -474,6 +500,7 @@ namespace scenemodel::test
             compiler.apply(model);
 
             const auto& compiled = *scene.getSceneObjects()[0];
+            Assert::IsNull(compiled.getSubsurfaceShader(), L"plastic doesn't scatter below its surface", LINE_INFO());
             Assert::IsNotNull(dynamic_cast<const raytracer::Resources::MultiplyByConstMaterialShader*>(
                 compiled.getDiffusionShader()), L"the product", LINE_INFO());
             Assert::IsNotNull(dynamic_cast<const raytracer::IntersectionNormalShader*>(compiled.getEmittanceShader()),

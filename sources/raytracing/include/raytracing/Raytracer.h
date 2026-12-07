@@ -110,6 +110,13 @@ namespace raytracer
             const Raytrace& incidentRaytrace, Float maxDistance, RaytracerCache& cache, BRDFParameters& brdf
         );
 
+        // Subsurface scattering: replaces the lights' diffuse light at the hit by that at up to subsurfaceSamples
+        // points around it, weighed by the reflectance profile of the surface's mean free paths. diffuseRays: the
+        // rays the hit gathers its indirect light with, as sampleLighting takes them
+        static void traceSubsurface(
+            const Raytrace& incidentRaytrace, ASizeT diffuseRays, RaytracerCache& cache, BRDFParameters& brdf
+        );
+
         // features: the denoiser's guides, which the mirror reflection or refraction passes on (nullptr for none)
         static void traceReflection(
             const Raytrace& incidentRaytrace, Float maxDistance, const Float4* microfacetEta, PixelFeatures* features,

@@ -90,13 +90,14 @@ namespace scenemodel
         constexpr std::array MaterialTypes{
             Named{MaterialType::Matte, "matte"}, Named{MaterialType::Plastic, "plastic"},
             Named{MaterialType::Metal, "metal"}, Named{MaterialType::Dielectric, "dielectric"},
-            Named{MaterialType::Emissive, "emissive"},
+            Named{MaterialType::Subsurface, "subsurface"}, Named{MaterialType::Emissive, "emissive"},
         };
 
         constexpr std::array MaterialChannels{
             Named{MaterialChannel::Diffusion, "diffusion"}, Named{MaterialChannel::Reflectance, "reflectance"},
             Named{MaterialChannel::Specular, "specular"}, Named{MaterialChannel::Roughness, "roughness"},
             Named{MaterialChannel::Transmittance, "transmittance"}, Named{MaterialChannel::Emittance, "emittance"},
+            Named{MaterialChannel::Subsurface, "subsurface"},
         };
 
         constexpr std::array NoiseKinds{Named{NoiseKind::Perlin, "perlin"}, Named{NoiseKind::Simplex, "simplex"}};
@@ -549,7 +550,7 @@ namespace scenemodel
                 {
                     return material;
                 }
-                keys(*found, {"type", "color", "specular", "roughness", "ior", "absorption", "channels"});
+                keys(*found, {"type", "color", "specular", "roughness", "ior", "absorption", "scattering", "channels"});
                 field(*found, "type", [&](const auto& v) { material.type = enumeration(v, MaterialTypes); });
                 if (material.type == MaterialType::Dielectric)
                 {
@@ -560,6 +561,7 @@ namespace scenemodel
                 field(*found, "roughness", [&](const auto& v) { material.roughness = nonNegative(v); });
                 field(*found, "ior", [&](const auto& v) { material.ior = positive(v); });
                 field(*found, "absorption", [&](const auto& v) { material.absorption = vector3(v, true); });
+                field(*found, "scattering", [&](const auto& v) { material.scattering = vector3(v, true); });
                 field(*found, "channels", [&](const auto& v)
                 {
                     const auto* channels = object(v);
@@ -567,7 +569,10 @@ namespace scenemodel
                     {
                         return;
                     }
-                    keys(*channels, {"diffusion", "reflectance", "specular", "roughness", "transmittance", "emittance"});
+                    keys(
+                        *channels,
+                        {"diffusion", "reflectance", "specular", "roughness", "transmittance", "emittance", "subsurface"}
+                    );
                     for (const auto& [channel, name] : MaterialChannels)
                     {
                         field(*channels, name, [&](const auto& c) { material.channelOverride(channel) = this->channel(c); });
@@ -1488,12 +1493,12 @@ namespace scenemodel
             {
                 object["color"] = color(material.color);
             }
-            if (material.type == MaterialType::Plastic)
+            if (material.type == MaterialType::Plastic || material.type == MaterialType::Subsurface)
             {
                 object["specular"] = number(material.specular);
             }
             if (material.type == MaterialType::Plastic || material.type == MaterialType::Metal
-                || material.type == MaterialType::Dielectric)
+                || material.type == MaterialType::Dielectric || material.type == MaterialType::Subsurface)
             {
                 object["roughness"] = number(material.roughness);
             }
@@ -1504,6 +1509,10 @@ namespace scenemodel
             if (material.type == MaterialType::Dielectric)
             {
                 object["absorption"] = broadcastNumbers(material.absorption);
+            }
+            if (material.type == MaterialType::Subsurface)
+            {
+                object["scattering"] = broadcastNumbers(material.scattering);
             }
             json::object channels;
             for (const auto& [kind, name] : MaterialChannels)

@@ -23,6 +23,7 @@ namespace raytracer {
       this->glossySamples = parameters.glossySamples;
       this->areaLightRays = parameters.areaLightRays;
       this->diffuseSamples = parameters.diffuseSamples;
+      this->subsurfaceSamples = parameters.subsurfaceSamples;
       this->manyLightSamples = parameters.manyLightSamples;
       this->seedOffset = parameters.seedOffset;
       this->glossyClamp = parameters.glossyClamp;

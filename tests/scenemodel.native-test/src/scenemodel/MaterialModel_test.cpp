@@ -67,6 +67,38 @@ namespace scenemodel::test
                 L"absorption lengths", LINE_INFO()
             );
 
+            Assert::AreEqual(
+                Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Subsurface)), L"no scattering",
+                LINE_INFO()
+            );
+
+            material.type = MaterialType::Subsurface;
+            material.scattering = Float3(One<Float>(), Two<Float>(), static_cast<Float>(3));
+            Assert::AreEqual(
+                Half<Float>(), value(material.effectiveChannel(MaterialChannel::Diffusion)), L"subsurface albedo",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                One<Float>(), value(material.effectiveChannel(MaterialChannel::Reflectance)), L"its clear coat",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.04), value(material.effectiveChannel(MaterialChannel::Specular)),
+                L"subsurface F0", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.3), value(material.effectiveChannel(MaterialChannel::Roughness)),
+                L"subsurface roughness", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(3), material.effectiveChannel(MaterialChannel::Subsurface).color.values[2],
+                L"scattering lengths", LINE_INFO()
+            );
+            Assert::AreEqual(
+                Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Transmittance)), L"opaque",
+                LINE_INFO()
+            );
+
             material.type = MaterialType::Emissive;
             Assert::AreEqual(Half<Float>(), value(material.effectiveChannel(MaterialChannel::Emittance)), L"emittance",
                              LINE_INFO());
@@ -86,6 +118,7 @@ namespace scenemodel::test
             material.roughness = static_cast<Float>(0.3);
             material.ior = OneHalf<Float>();
             material.absorption = Float3(One<Float>(), Two<Float>(), static_cast<Float>(3));
+            material.scattering = Float3(static_cast<Float>(0.1), static_cast<Float>(0.2), static_cast<Float>(0.3));
             material.channelOverride(MaterialChannel::Roughness) = ChannelModel::image("checker");
             return material;
         }
@@ -168,6 +201,17 @@ namespace scenemodel::test
                 changed.absorption[2] += One<Float>();
                 Assert::IsFalse(changed == given(), L"changed.absorption[2] += One<Float>();", LINE_INFO());
                 Assert::IsTrue(changed != given(), L"changed.absorption[2] += One<Float>();", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(differsByScattering)
+        {
+            for (auto component = 0; component < 3; ++component)
+            {
+                auto changed = given();
+                changed.scattering[component] += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.scattering[component] += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.scattering[component] += One<Float>();", LINE_INFO());
             }
         }
 

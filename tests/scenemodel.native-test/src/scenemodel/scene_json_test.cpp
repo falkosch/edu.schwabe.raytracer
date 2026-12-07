@@ -377,6 +377,26 @@ namespace scenemodel::test
             Assert::AreEqual(OneHalf<Float>(), scene.objects[0].material.ior, L"ior", LINE_INFO());
         }
 
+        TEST_METHOD(subsurfaceMaterialsKeepTheirScatteringLengths)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "scattering": [0.3, 0.2, 0.1],
+                "channels": {"subsurface": 0.5}}}, {"form": "sphere", "material": {"type": "subsurface",
+                "scattering": 0.25}}]})"
+            );
+            const auto& material = scene.objects[0].material;
+            Assert::IsTrue(material.type == MaterialType::Subsurface, L"type", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.3), material.scattering[0], L"red", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.1), material.scattering[2], L"blue", LINE_INFO());
+            Assert::IsTrue(material.channelOverride(MaterialChannel::Subsurface).has_value(), L"override", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.25), scene.objects[1].material.scattering[1], L"one for all",
+                             LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(text.find("\"scattering\": [0.3, 0.2, 0.1]") != std::string::npos, L"written", LINE_INFO());
+            Assert::IsTrue(text.find("\"scattering\": 0.25") != std::string::npos, L"one number", LINE_INFO());
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+        }
+
         TEST_METHOD(writingAndReadingKeepsTheModel)
         {
             const auto scene = richScene();

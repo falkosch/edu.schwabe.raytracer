@@ -83,6 +83,16 @@ namespace raytracer
         material.emittance = std::move(value);
     }
 
+    const ObjectShader::MaterialShader* ObjectShader::getSubsurfaceShader() const noexcept
+    {
+        return material.subsurface.get();
+    }
+
+    void ObjectShader::setSubsurfaceShader(std::unique_ptr<const MaterialShader> value) noexcept
+    {
+        material.subsurface = std::move(value);
+    }
+
     void ObjectShader::setMaterial(Material value) noexcept
     {
         material = std::move(value);
@@ -193,7 +203,7 @@ namespace raytracer
     ) const noexcept
     {
         const auto& at = materialAt(intersection);
-        return {
+        auto surface = SurfaceShading{
             spectralContext.reflectanceFromRGB(at.diffusion->sample(*this, intersection)),
             spectralContext.reflectanceFromRGB(at.reflectance->sample(*this, intersection)),
             spectralContext.reflectanceFromRGB(at.specular->sample(*this, intersection)),
@@ -202,5 +212,11 @@ namespace raytracer
             at.refractionEta->sample(*this, intersection),
             spectralContext.fromRGB(at.emittance->sample(*this, intersection))
         };
+        if (at.subsurface)
+        {
+            // lengths, upsampled as the absorption lengths are
+            surface.subsurface = spectralContext.absorptionLengthsFromRGB(at.subsurface->sample(*this, intersection));
+        }
+        return surface;
     }
 }

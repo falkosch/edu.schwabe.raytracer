@@ -13,6 +13,10 @@ namespace scenemodel
         Metal,
         // Refracting medium of the index (ior), absorbing along its absorption lengths
         Dielectric,
+        // Translucent medium, as marble, wax, jade, skin and milk: light that enters leaves around where it entered,
+        // spread by its scattering lengths, in the colour (the albedo of all it reflects); under a clear coat as
+        // plastic's
+        Subsurface,
         // Self-lit surface of the color, which doesn't light other objects (lights do)
         Emissive,
     };

@@ -725,6 +725,123 @@ namespace raytracer::test {
       );
     }
 
+    // A thick slab in the wall's place, its front at z = -1: of the diffusion (a grey) and the mean free paths of
+    // subsurface scattering, half as wide as given (x)
+    static std::unique_ptr<SceneObject> scatteringSlab(
+        const Float diffusion, const Float4 &meanFreePaths, const Float halfWidth = Two<Float>()
+    ) {
+      auto object = panel(
+          Float3(halfWidth, Two<Float>(), One<Float>()), Float3(Zero<Float>(), Zero<Float>(), -Two<Float>()),
+          Float4(diffusion, diffusion, diffusion, Zero<Float>())
+      );
+      object->setSubsurfaceShader(std::make_unique<Resources::ConstMaterialShader>(meanFreePaths));
+      return object;
+    }
+
+    // Renders the slab's center under a white directional light of irradiance 1 from straight ahead, with up to the
+    // subsurface samples; beside (other objects next to the slab)
+    static Float4 renderSlabCenter(
+        std::unique_ptr<SceneObject> slab, const ASizeT subsurfaceSamples,
+        std::vector<std::unique_ptr<SceneObject>> beside = {}, const ASizeT superSampling = 3
+    ) {
+      Scene scene{};
+      setUpEmpty(scene);
+      scene.getSceneObjects().push_back(std::move(slab));
+      for (auto &object : beside) {
+        scene.getSceneObjects().push_back(std::move(object));
+      }
+      auto light = std::make_unique<LightInfo>();
+      light->direction = OneZ<Float4>();
+      light->emittance = One<RGBS>();
+      scene.getLights().push_back(std::move(light));
+      RaytraceParameters parameters{};
+      parameters.subsurfaceSamples = subsurfaceSamples;
+      return renderWallCenter(scene, parameters, superSampling);
+    }
+
+    TEST_METHOD(aFlatSlabUnderUniformLightReflectsItsAlbedoWithSubsurfaceScattering) {
+      // the profile integrates to 1: whatever the mean free path, the slab reflects what Lambert's diffusion does
+      const auto lambert = renderSlabCenter(scatteringSlab(Half<Float>(), Zero<Float4>()), 16);
+      Assert::IsTrue(y(lambert) > static_cast<Float>(0.1), L"lit", LINE_INFO());
+      for (const auto meanFreePath : floatArray({0.002, 0.02})) {
+        const auto scattered = renderSlabCenter(
+            scatteringSlab(Half<Float>(), Float4(meanFreePath, meanFreePath, meanFreePath, Zero<Float>())), 16
+        );
+        Assert::AreEqual(x(lambert), x(scattered), static_cast<Float>(0.01) * x(lambert), L"red", LINE_INFO());
+        Assert::AreEqual(y(lambert), y(scattered), static_cast<Float>(0.01) * y(lambert), L"green", LINE_INFO());
+        Assert::AreEqual(z(lambert), z(scattered), static_cast<Float>(0.01) * z(lambert), L"blue", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(meanFreePathsPerChannelKeepTheAlbedoOfAFlatSlab) {
+      // the wavelengths' profiles differ in width and share the points of their mean profile: each is weighed over
+      // its own weights' sum
+      const auto lambert = renderSlabCenter(scatteringSlab(Half<Float>(), Zero<Float4>()), 16);
+      const auto scattered = renderSlabCenter(
+          scatteringSlab(
+              Half<Float>(), Float4(static_cast<Float>(0.04), static_cast<Float>(0.02), static_cast<Float>(0.01),
+                                    Zero<Float>())
+          ),
+          16
+      );
+      Assert::AreEqual(x(lambert), x(scattered), static_cast<Float>(0.001) * x(lambert), L"red", LINE_INFO());
+      Assert::AreEqual(y(lambert), y(scattered), static_cast<Float>(0.001) * y(lambert), L"green", LINE_INFO());
+      Assert::AreEqual(z(lambert), z(scattered), static_cast<Float>(0.001) * z(lambert), L"blue", LINE_INFO());
+    }
+
+    TEST_METHOD(aSmallObjectKeepsItsLightWithSubsurfaceScattering) {
+      // a narrow slab whose profile reaches far beyond it: evenly lit, it reflects what Lambert's diffusion does (the
+      // weights' sum is that of the surface there is)
+      const auto paths = Float4(static_cast<Float>(0.05), static_cast<Float>(0.05), static_cast<Float>(0.05),
+                                Zero<Float>());
+      const auto halfWidth = static_cast<Float>(0.05);
+      const auto lambert = renderSlabCenter(scatteringSlab(Half<Float>(), Zero<Float4>(), halfWidth), 16);
+      const auto scattered = renderSlabCenter(scatteringSlab(Half<Float>(), paths, halfWidth), 16);
+      Assert::IsTrue(y(scattered) > static_cast<Float>(0.5) * y(lambert), L"lit", LINE_INFO());
+      Assert::IsTrue(y(scattered) <= static_cast<Float>(1.001) * y(lambert), L"no more than the light", LINE_INFO());
+    }
+
+    TEST_METHOD(noSubsurfaceSamplesGiveLambertsResult) {
+      const auto paths = Float4(static_cast<Float>(0.02), static_cast<Float>(0.02), static_cast<Float>(0.02),
+                                Zero<Float>());
+      const auto lambert = renderSlabCenter(scatteringSlab(Half<Float>(), Zero<Float4>()), 0);
+      const auto off = renderSlabCenter(scatteringSlab(Half<Float>(), paths), 0);
+      Assert::IsTrue(allTrue3(lambert == off), L"0 samples: Lambert's diffusion", LINE_INFO());
+      const auto noDistance = renderSlabCenter(scatteringSlab(Half<Float>(), Zero<Float4>()), 16);
+      Assert::IsTrue(allTrue3(lambert == noDistance), L"no mean free path: Lambert's diffusion", LINE_INFO());
+    }
+
+    TEST_METHOD(subsurfaceProbeRaysStayInTheirObject) {
+      // a narrow slab between two matte ones, flush with it, and a point light close to the right one's front, which
+      // gets many times the slab's light: the profile reaches there, but the slab gathers its own light only
+      const auto render = [](const Float meanFreePath) {
+        const auto halfWidth = static_cast<Float>(0.05);
+        Scene scene{};
+        setUpEmpty(scene);
+        scene.getSceneObjects().push_back(scatteringSlab(
+            Half<Float>(), Float4(meanFreePath, meanFreePath, meanFreePath, Zero<Float>()), halfWidth
+        ));
+        for (const auto side : {NegativeOne<Float>(), One<Float>()}) {
+          scene.getSceneObjects().push_back(panel(
+              Float3(One<Float>(), Two<Float>(), One<Float>()),
+              Float3(side * (One<Float>() + halfWidth), Zero<Float>(), -Two<Float>()), zeroW(One<Float4>())
+          ));
+        }
+        auto light = std::make_unique<LightInfo>();
+        light->position = Float4(static_cast<Float>(0.6), Zero<Float>(), static_cast<Float>(-0.8), One<Float>());
+        light->emittance = One<RGBS>();
+        scene.getLights().push_back(std::move(light));
+        RaytraceParameters parameters{};
+        parameters.subsurfaceSamples = 16;
+        return renderWallCenter(scene, parameters, 3);
+      };
+      const auto lambert = render(Zero<Float>());
+      const auto scattered = render(static_cast<Float>(0.1));
+      Assert::IsTrue(y(lambert) > Zero<Float>(), L"lit", LINE_INFO());
+      Assert::IsTrue(y(scattered) > static_cast<Float>(0.3) * y(lambert), L"its own light", LINE_INFO());
+      Assert::IsTrue(y(scattered) < static_cast<Float>(1.3) * y(lambert), L"no light from the neighbours", LINE_INFO());
+    }
+
     TEST_METHOD(aNewerRequestStopsACancellableRender) {
       // 512 x 512 pixels of 16 sub-samples with 64 shadow rays each take seconds; the second request comes while
       // its first tiles are traced
