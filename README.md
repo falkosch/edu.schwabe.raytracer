@@ -184,13 +184,15 @@ The first rendered frame is auto-saved to `ray-traced.png` in the working direct
 
 ## System overview
 
-Eight targets in a layered dependency chain:
+Nine targets in a layered dependency chain:
 
 * **logging** — thread-safe logger with lazy message evaluation and a worker thread; backs the F4 log panel
 * **vectorization** — the SIMD wrapper library (see Performance). Vectorized exp/log come from `sse_mathfun.h` /
   `avx_mathfun.h` (see Credits)
 * **primitives** — ray-casting types with SIMD intersection tests: Ray, AABB, BoundingSphere, Facet, SplittingPlane,
-  and the eight-facet block test
+  the eight-facet block test, and the analytic forms' parameters with their closed-form tests
+* **shading** — the BSDF math that doesn't depend on the wavelength: GGX terms and sampling, Fresnel's equations,
+  Lambert sampling, the subsurface profile, sample sequences
 * **raytracing** — scenes, forms, KD-trees (several balancers and traversers), shading, lights, the spectral pipeline,
   irradiance cache, denoiser and PNG export via the Windows Imaging Component
 * **scenemodel** — the scene as the user sees it (named lights and objects, colours as picked, brightness), JSON scene
@@ -214,3 +216,7 @@ Vectorized exp/log via [sse_mathfun.h](http://gruntthepeon.free.fr/ssemath/) and
 UI overlay via [Dear ImGui](https://github.com/ocornut/imgui).
 
 The Shading scene's environment is ESO's all-sky photo of the night over Paranal.
+
+The analytic forms' ray intersection tests and signed distance functions follow Inigo Quilez' articles on
+[iquilezles.org](https://iquilezles.org/) ([intersectors](https://iquilezles.org/articles/intersectors/),
+[distance functions](https://iquilezles.org/articles/distfunctions/)).
