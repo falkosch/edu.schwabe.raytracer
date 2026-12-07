@@ -1,7 +1,7 @@
-#include "raytracing/geometry/forms/closest_approach.h"
-#include "../../../stdafx.h"
+#include "primitives/closest_approach.h"
+#include "../stdafx.h"
 
-namespace raytracer
+namespace primitives
 {
     Float4 closestApproach(const Ray& ray) noexcept
     {

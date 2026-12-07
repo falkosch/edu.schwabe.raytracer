@@ -65,26 +65,28 @@ namespace raytracer
         if (const auto* const cone = dynamic_cast<const CappedCone*>(&form))
         {
             return ConvexEmitter{
-                ends(cone->bottomRadius, cone->topRadius), ends(NegativeOne<Float>(), One<Float>()), none, none, false
+                ends(cone->geometry.bottomRadius, cone->geometry.topRadius), ends(NegativeOne<Float>(), One<Float>()),
+                none, none, false
             };
         }
         if (const auto* const cone = dynamic_cast<const RoundCone*>(&form))
         {
             return ConvexEmitter{
-                none, ends(x(cone->centers), y(cone->centers)), ends(cone->bottomRadius, cone->topRadius), none, false
+                none, ends(x(cone->geometry.centers), y(cone->geometry.centers)),
+                ends(cone->geometry.bottomRadius, cone->geometry.topRadius), none, false
             };
         }
         if (const auto* const cylinder = dynamic_cast<const RoundedCylinder*>(&form))
         {
-            const auto height = One<Float>() - cylinder->rounding;
+            const auto height = One<Float>() - cylinder->geometry.rounding;
             return ConvexEmitter{
-                ends(cylinder->radius - cylinder->rounding), ends(-height, height), ends(cylinder->rounding), none,
-                false
+                ends(cylinder->geometry.radius - cylinder->geometry.rounding), ends(-height, height),
+                ends(cylinder->geometry.rounding), none, false
             };
         }
         if (const auto* const box = dynamic_cast<const RoundBox*>(&form))
         {
-            return ConvexEmitter{none, none, ends(box->radius), zeroW(box->core), false};
+            return ConvexEmitter{none, none, ends(box->geometry.radius), zeroW(box->geometry.core), false};
         }
         return std::nullopt;
     }

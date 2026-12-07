@@ -1,7 +1,7 @@
-#include "raytracing/geometry/forms/tube_crossing.h"
-#include "../../../stdafx.h"
+#include "primitives/tube_crossing.h"
+#include "../stdafx.h"
 
-namespace raytracer
+namespace primitives
 {
     namespace
     {

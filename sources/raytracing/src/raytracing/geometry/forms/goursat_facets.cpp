@@ -18,7 +18,7 @@ namespace raytracer
             Float hollowness;
             Float product;
 
-            explicit Sheets(const Goursat& goursat) noexcept
+            explicit Sheets(const GoursatGeometry& goursat) noexcept
                 : hollowness(goursat.hollowness),
                   product(static_cast<Float>(3) * sqr(goursat.hollowness) - goursat.squaredRadius)
             {
@@ -50,7 +50,7 @@ namespace raytracer
     std::vector<Facet> goursatFacets(const Goursat& goursat, const ASizeT around, const ASizeT rings)
     {
         assert(around >= 3 && rings >= One<ASizeT>());
-        const Sheets sheets(goursat);
+        const Sheets sheets(goursat.geometry);
         const auto edge = sheets.edge();
 
         // The directions of the positive octant: from the diagonal on by an angle towards a side
@@ -96,7 +96,7 @@ namespace raytracer
         std::vector<Facet> facets;
         const auto add = [&](const Float4& a, const Float4& b, const Float4& c)
         {
-            const auto outwards = goursat.normalAt((a + b + c) / Float4(static_cast<Float>(3)));
+            const auto outwards = normalAt(goursat.geometry, (a + b + c) / Float4(static_cast<Float>(3)));
             const auto counterclockwise = dot3(cross3(b - a, c - a), outwards) > Zero<Float>();
             facets.emplace_back(a, counterclockwise ? b : c, counterclockwise ? c : b);
         };

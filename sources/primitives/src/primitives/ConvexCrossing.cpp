@@ -1,9 +1,9 @@
-#include "raytracing/geometry/forms/ConvexCrossing.h"
-#include "../../../stdafx.h"
+#include "primitives/ConvexCrossing.h"
+#include "../stdafx.h"
 
 #include <limits>
 
-namespace raytracer
+namespace primitives
 {
     namespace
     {

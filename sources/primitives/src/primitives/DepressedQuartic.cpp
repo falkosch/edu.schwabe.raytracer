@@ -1,9 +1,9 @@
-#include "raytracing/geometry/forms/DepressedQuartic.h"
-#include "../../../stdafx.h"
+#include "primitives/DepressedQuartic.h"
+#include "../stdafx.h"
 
 #include <numbers>
 
-namespace raytracer
+namespace primitives
 {
     namespace
     {

@@ -14,8 +14,6 @@ set(SOURCES
         src/raytracing/geometry/forms/Box_test.cpp
         src/raytracing/geometry/forms/CappedCone_test.cpp
         src/raytracing/geometry/forms/CappedTorus_test.cpp
-        src/raytracing/geometry/forms/ConvexCrossing_test.cpp
-        src/raytracing/geometry/forms/DepressedQuartic_test.cpp
         src/raytracing/geometry/forms/Disc_test.cpp
         src/raytracing/geometry/forms/Goursat_test.cpp
         src/raytracing/geometry/forms/HexagonalPrism_test.cpp

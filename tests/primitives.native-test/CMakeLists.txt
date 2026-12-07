@@ -11,6 +11,8 @@ set(SOURCES
         src/primitives/FacetEdges_test.cpp
         src/primitives/FacetNormalsBlock_test.cpp
         src/primitives/SplittingPlane_test.cpp
+        src/primitives/ConvexCrossing_test.cpp
+        src/primitives/DepressedQuartic_test.cpp
         src/test_module.cpp
 )
 

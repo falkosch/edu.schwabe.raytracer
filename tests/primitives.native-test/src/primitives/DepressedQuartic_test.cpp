@@ -1,11 +1,10 @@
-#include "raytracing_tests.h"
+#include "primitives_tests.h"
 
-#include <raytracing/geometry/forms/DepressedQuartic.h>
 
 #include <cmath>
 #include <limits>
 
-namespace raytracer::test {
+namespace primitives::test {
   TEST_CLASS(DepressedQuarticTest) {
     static Float4 valueAt(const DepressedQuartic &quartic, const Float4 &t) {
       return ((t * t + quartic.p) * t + quartic.q) * t + quartic.c;

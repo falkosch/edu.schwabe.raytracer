@@ -1,11 +1,10 @@
 #pragma once
 
-#include <primitives.h>
+#include "RayCast.h"
 
-namespace raytracer
+namespace primitives
 {
     using namespace vectorization;
-    using namespace primitives;
 
     // Which crossing of a ray with a closed tube it hits, where it may enter and leave the tube several times. Its
     // crossings stand in pairs of lanes, the entries (front faces) in the even ones and the exits (back faces) in the

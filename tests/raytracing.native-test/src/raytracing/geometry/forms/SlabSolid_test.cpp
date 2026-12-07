@@ -19,14 +19,14 @@ namespace raytracer::test {
         const auto &face = solid.faces[index];
         const auto slab = index / 2;
         if (face.corners.empty()) {
-          Assert::IsTrue(solid.lowest[slab] < static_cast<Float>(-1e6), name, LINE_INFO());
+          Assert::IsTrue(solid.geometry.lowest[slab] < static_cast<Float>(-1e6), name, LINE_INFO());
           continue;
         }
         Assert::AreEqual(One<Float>(), length3(face.normal), static_cast<Float>(1e-6), name, LINE_INFO());
         const auto height = dot3(face.corners.front(), face.normal);
         Assert::AreEqual(
-            height, index % 2 == 0 ? solid.highest[slab] : -solid.lowest[slab], static_cast<Float>(1e-6), name,
-            LINE_INFO()
+            height, index % 2 == 0 ? solid.geometry.highest[slab] : -solid.geometry.lowest[slab],
+            static_cast<Float>(1e-6), name, LINE_INFO()
         );
         const auto inside =
             zeroW(face.corners.front() + face.corners[1] + face.corners[2]) / Float4(static_cast<Float>(3));
@@ -60,10 +60,10 @@ namespace raytracer::test {
       const HexagonalPrism prism;
       const auto id = reinterpret_cast<ASizeT>(&prism);
       const auto origin = Float4(static_cast<Float>(0.1), static_cast<Float>(3), static_cast<Float>(0.1), One<Float>());
-      const auto top = slabSolidIntersection(rayCast(origin, -OneY<Float4>()), prism, id);
+      const auto top = nearestIntersection(rayCast(origin, -OneY<Float4>()), prism.geometry, id);
       Assert::AreEqual(Two<Float>(), top.distance, static_cast<Float>(1e-6), L"the top", LINE_INFO());
       Assert::AreEqual(Zero<ASizeT>(), top.face, L"its face", LINE_INFO());
-      const auto bottom = slabSolidIntersection(culledRayCast(origin, -OneY<Float4>(), 1), prism, id);
+      const auto bottom = nearestIntersection(culledRayCast(origin, -OneY<Float4>(), 1), prism.geometry, id);
       Assert::AreEqual(
           static_cast<Float>(4), bottom.distance, static_cast<Float>(1e-6), L"out of the bottom", LINE_INFO()
       );

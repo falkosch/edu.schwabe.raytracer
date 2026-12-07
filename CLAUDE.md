@@ -104,7 +104,9 @@ with the same API.
 
 Ray-casting primitives with SIMD intersection tests. Types: Ray, RayCast (ray + culling + self-occlusion),
 AxisAlignedBoundingBox, BoundingSphere, Facet (Havel triangle test), FacetEdges (Moeller-Trumbore), SplittingPlane,
-and the facet block test (FacetLanes, FacetNormalsBlock, FacetBlockRay, FacetBlockTest: Havel for 8 facets at once).
+and the facet block test (FacetLanes, FacetNormalsBlock, FacetBlockRay, FacetBlockTest: Havel for 8 facets at once),
+and the analytic forms' parameters with their closed-form tests (`<Form>Geometry`: CappedConeGeometry, TorusGeometry,
+LatheGeometry, ...; raytracing's forms hold one each).
 
 ### raytracing (`sources/raytracing/`)
 

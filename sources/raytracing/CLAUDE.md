@@ -169,8 +169,14 @@ Core rendering engine. Static library depending on `primitives` and `vectorizati
 
 ### Geometry (`geometry/`)
 
-- `Form` (base) -> `Sphere`, `Box`, `Plane`, `Mesh` and the analytic forms below, each with its closed-form test as a
-  free function (`<form>Intersection`), in a canonical pose (around the origin, the axis along y, from -1 to 1) with
+- `Form` (base) -> `Sphere`, `Box`, `Plane`, `Mesh` and the analytic forms below. A form's parameters and its
+  closed-form test are a type of the primitives library, as the box's `AxisAlignedBoundingBox` and the sphere's
+  `BoundingSphere`: `<Form>Geometry` (the form's member `geometry`) with the free functions `nearestIntersection`,
+  `crossings` (the spans of the ray's line, for `findSpans`), `normalAt` and `bounding`, and the helpers they share
+  (`ConvexCrossing`, `closestApproach`, `DepressedQuartic`, `torusCrossings`, `tube_crossing.h`). The form itself
+  fills the hit record (normals, texture coordinates, `node`) and the span list; a slab solid's faces and the lathe's
+  segments with their smoothed normals stay with the forms, and the plane's test is `SplittingPlane`'s. Each in a
+  canonical pose (around the origin, the axis along y, from -1 to 1) with
   parameters only for what a scale can't give it, and with its cost measured by the benchmarks (in cycles per test; the
   sphere's 17.8)
     - `Disc` (6.9): radius 1 in y = 0, both sides: the face the ray comes from, a back face where front faces are culled

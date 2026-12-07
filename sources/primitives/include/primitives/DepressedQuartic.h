@@ -2,7 +2,7 @@
 
 #include <vectorization.h>
 
-namespace raytracer
+namespace primitives
 {
     using namespace vectorization;
 

@@ -7,14 +7,14 @@ namespace raytracer
     using namespace vectorization;
     using namespace primitives;
 
-    // A disc of radius 1 around the origin in the plane y = 0 (a flat cap, a flat emitter: a spot light's opening). It
-    // has no thickness and shows from both sides, as the limit of a flat cylinder: a ray that crosses it enters and
-    // leaves it at once. Its hit is the face the ray comes from, a front face with the outward normal of that side (+y
-    // above, -y below), unless only front faces are culled (a ray inside a transmissive object): then the face it
-    // leaves through, a back face. Its texture coordinates map it as the box's top and bottom faces, u along x and v
-    // along -z seen from above, both in [0, 1].
+    // A disc of radius 1 around the origin in the plane y = 0 (a flat cap, a flat emitter: a spot light's opening),
+    // primitives' DiscGeometry as a form: it shows from both sides. Its texture coordinates map it as the box's top
+    // and bottom faces, u along x and v along -z seen from above, both in [0, 1].
     struct Disc : Form
     {
+        // Its test (primitives)
+        DiscGeometry geometry;
+
         Disc() noexcept;
 
         ~Disc() override;
@@ -36,9 +36,4 @@ namespace raytracer
             return static_cast<Float>(6.9);
         }
     };
-
-    // The distance along the ray (its direction of any length) to the unit disc in the plane y = 0: the ray's
-    // maxDistance where it misses it (parallel, behind it, outside the radius, out of reach) and for a ray that starts
-    // on the disc itself (originId), which can't meet it again
-    [[nodiscard]] Float discIntersection(const RayCast& rayCast, Size2::ValueType originId) noexcept;
 }

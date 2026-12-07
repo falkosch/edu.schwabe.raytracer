@@ -118,15 +118,16 @@ namespace benchmarks
     // The forms' closed-form tests, each varied per iteration (as the primitives above) so that nothing is hoisted
     [[nodiscard]] ARCH_NOINLINE Float benchmarkDisc(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
     {
+      const DiscGeometry disc;
       auto casts = rayCasts;
       auto dummy = Zero<Float>();
       for (auto i{VectorIndices::X}; i < iterations; ++i)
       {
         casts[0].ray.origin = replaceY(casts[0].ray.origin, -y(casts[0].ray.origin));
-        dummy += discIntersection(casts[0], MaskAll<Size2::ValueType>());
-        dummy += discIntersection(casts[1], MaskAll<Size2::ValueType>());
-        dummy += discIntersection(casts[2], MaskAll<Size2::ValueType>());
-        dummy += discIntersection(casts[3], MaskAll<Size2::ValueType>());
+        dummy += nearestIntersection(casts[0], disc, MaskAll<Size2::ValueType>());
+        dummy += nearestIntersection(casts[1], disc, MaskAll<Size2::ValueType>());
+        dummy += nearestIntersection(casts[2], disc, MaskAll<Size2::ValueType>());
+        dummy += nearestIntersection(casts[3], disc, MaskAll<Size2::ValueType>());
       }
       return dummy;
     }
@@ -134,15 +135,15 @@ namespace benchmarks
     [[nodiscard]] ARCH_NOINLINE Float
     benchmarkCappedCone(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
     {
-      CappedCone cone(One<Float>(), Half<Float>());
+      CappedConeGeometry cone(One<Float>(), Half<Float>());
       auto dummy = Zero<Float>();
       for (auto i{VectorIndices::X}; i < iterations; ++i)
       {
         cone.offsets = Float4(Zero<Float>(), static_cast<Float>(1.55), Zero<Float>(), Zero<Float>()) - cone.offsets;
-        dummy += cappedConeIntersection(rayCasts[0], cone, MaskAll<Size2::ValueType>()).distance;
-        dummy += cappedConeIntersection(rayCasts[1], cone, MaskAll<Size2::ValueType>()).distance;
-        dummy += cappedConeIntersection(rayCasts[2], cone, MaskAll<Size2::ValueType>()).distance;
-        dummy += cappedConeIntersection(rayCasts[3], cone, MaskAll<Size2::ValueType>()).distance;
+        dummy += nearestIntersection(rayCasts[0], cone, MaskAll<Size2::ValueType>()).distance;
+        dummy += nearestIntersection(rayCasts[1], cone, MaskAll<Size2::ValueType>()).distance;
+        dummy += nearestIntersection(rayCasts[2], cone, MaskAll<Size2::ValueType>()).distance;
+        dummy += nearestIntersection(rayCasts[3], cone, MaskAll<Size2::ValueType>()).distance;
       }
       return dummy;
     }
@@ -150,7 +151,7 @@ namespace benchmarks
     [[nodiscard]] ARCH_NOINLINE Float
     benchmarkTruncatedPyramid(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations) noexcept
     {
-      const TruncatedPyramid pyramid(
+      const TruncatedPyramidGeometry pyramid(
           Float2(One<Float>(), static_cast<Float>(0.8)), Float2(Half<Float>(), static_cast<Float>(0.4))
       );
       auto distances = pyramid.laneDistances;
@@ -196,8 +197,24 @@ namespace benchmarks
       return rayCasts;
     }
 
-    // A form's test by its free function, over the rays through its bounding box
-    template <typename FormType, auto Intersection>
+    // A form's test by its geometry (primitives): the distance, whatever else its hit tells
+    template <typename FormType>
+    [[nodiscard]] Float
+    geometryDistance(const RayCast& rayCast, const FormType& form, const Size2::ValueType originId) noexcept
+    {
+      const auto hit = nearestIntersection(rayCast, form.geometry, originId);
+      if constexpr (requires { hit.distance; })
+      {
+        return hit.distance;
+      }
+      else
+      {
+        return hit;
+      }
+    }
+
+    // A form's test by its geometry's free function, over the rays through its bounding box
+    template <typename FormType>
     [[nodiscard]] ARCH_NOINLINE Float benchmarkForm(const std::array<RayCast, 4>& rayCasts, const ASizeT iterations)
     {
       const FormType form{};
@@ -205,21 +222,9 @@ namespace benchmarks
       auto dummy = Zero<Float>();
       for (auto i = Zero<ASizeT>(); i < rayCasts.size() * iterations; ++i)
       {
-        dummy += Intersection(casts[i % casts.size()], form, MaskAll<Size2::ValueType>());
+        dummy += geometryDistance(casts[i % casts.size()], form, MaskAll<Size2::ValueType>());
       }
       return dummy;
-    }
-
-    [[nodiscard]] Float
-    slabSolidDistance(const RayCast& rayCast, const SlabSolid& solid, const Size2::ValueType originId) noexcept
-    {
-      return slabSolidIntersection(rayCast, solid, originId).distance;
-    }
-
-    [[nodiscard]] Float
-    quarticSphereDistance(const RayCast& rayCast, const QuarticSphere&, const Size2::ValueType originId) noexcept
-    {
-      return quarticSphereIntersection(rayCast, originId);
     }
 
     // A form's test with its hit record (findNearestIntersection), over the rays through its bounding box
@@ -370,20 +375,18 @@ namespace benchmarks
     benchmark(benchmarkDisc, "Ray-Disc nearest intersection");
     benchmark(benchmarkCappedCone, "Ray-CappedCone nearest intersection");
     benchmark(benchmarkTruncatedPyramid, "Ray-TruncatedPyramid nearest intersection");
-    benchmarkSlower(benchmarkForm<RoundCone, roundConeIntersection>, "Ray-RoundCone nearest intersection");
-    benchmarkSlower(benchmarkForm<RoundBox, roundBoxIntersection>, "Ray-RoundBox nearest intersection");
-    benchmarkSlower(
-        benchmarkForm<RoundedCylinder, roundedCylinderIntersection>, "Ray-RoundedCylinder nearest intersection"
-    );
-    benchmarkSlower(benchmarkForm<Torus, torusIntersection>, "Ray-Torus nearest intersection");
-    benchmarkSlower(benchmarkForm<CappedTorus, cappedTorusIntersection>, "Ray-CappedTorus nearest intersection");
-    benchmarkSlower(benchmarkForm<Link, linkIntersection>, "Ray-Link nearest intersection");
-    benchmarkSlower(benchmarkForm<HexagonalPrism, slabSolidDistance>, "Ray-HexagonalPrism nearest intersection");
-    benchmarkSlower(benchmarkForm<TriangularPrism, slabSolidDistance>, "Ray-TriangularPrism nearest intersection");
-    benchmarkSlower(benchmarkForm<Wedge, slabSolidDistance>, "Ray-Wedge nearest intersection");
-    benchmarkSlower(benchmarkForm<Octahedron, slabSolidDistance>, "Ray-Octahedron nearest intersection");
-    benchmarkSlower(benchmarkForm<QuarticSphere, quarticSphereDistance>, "Ray-QuarticSphere nearest intersection");
-    benchmarkSlower(benchmarkForm<Goursat, goursatIntersection>, "Ray-Goursat nearest intersection");
+    benchmarkSlower(benchmarkForm<RoundCone>, "Ray-RoundCone nearest intersection");
+    benchmarkSlower(benchmarkForm<RoundBox>, "Ray-RoundBox nearest intersection");
+    benchmarkSlower(benchmarkForm<RoundedCylinder>, "Ray-RoundedCylinder nearest intersection");
+    benchmarkSlower(benchmarkForm<Torus>, "Ray-Torus nearest intersection");
+    benchmarkSlower(benchmarkForm<CappedTorus>, "Ray-CappedTorus nearest intersection");
+    benchmarkSlower(benchmarkForm<Link>, "Ray-Link nearest intersection");
+    benchmarkSlower(benchmarkForm<HexagonalPrism>, "Ray-HexagonalPrism nearest intersection");
+    benchmarkSlower(benchmarkForm<TriangularPrism>, "Ray-TriangularPrism nearest intersection");
+    benchmarkSlower(benchmarkForm<Wedge>, "Ray-Wedge nearest intersection");
+    benchmarkSlower(benchmarkForm<Octahedron>, "Ray-Octahedron nearest intersection");
+    benchmarkSlower(benchmarkForm<QuarticSphere>, "Ray-QuarticSphere nearest intersection");
+    benchmarkSlower(benchmarkForm<Goursat>, "Ray-Goursat nearest intersection");
     benchmark(benchmarkMeshFacet, "Ray-Triangle (Mesh Facet) nearest intersection");
     benchmarkSlower(benchmarkSphereHits, "Ray-Sphere nearest intersection with its record");
     benchmarkSlower(benchmarkDeathStar, "Ray-CSG death star (sphere - sphere) with its record");

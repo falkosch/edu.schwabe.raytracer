@@ -36,9 +36,9 @@ namespace raytracer::test {
           const auto y = 2.0 * (row + 0.5) / Steps - 1.0;
           const auto z = 2.0 * (column + 0.5) / Steps - 1.0;
           // (x^2 - h)^2 <= r^2 - (y^2 - h)^2 - (z^2 - h)^2
-          const auto h = static_cast<double>(goursat.hollowness);
+          const auto h = static_cast<double>(goursat.geometry.hollowness);
           const auto left =
-              static_cast<double>(goursat.squaredRadius) - std::pow(y * y - h, 2) - std::pow(z * z - h, 2);
+              static_cast<double>(goursat.geometry.squaredRadius) - std::pow(y * y - h, 2) - std::pow(z * z - h, 2);
           if (left > 0.0) {
             const auto outer = std::sqrt(std::max(h + std::sqrt(left), 0.0));
             const auto inner = std::sqrt(std::max(h - std::sqrt(left), 0.0));
@@ -57,7 +57,8 @@ namespace raytracer::test {
           for (const auto &corner : {facet.v0, facet.v1, facet.v2}) {
             const auto beyond = corner * corner - Float4(hollowness);
             Assert::AreEqual(
-                goursat.squaredRadius, dot3(beyond, beyond), static_cast<Float>(2e-5), L"a corner", LINE_INFO()
+                goursat.geometry.squaredRadius, dot3(beyond, beyond), static_cast<Float>(2e-5), L"a corner",
+                LINE_INFO()
             );
           }
         }

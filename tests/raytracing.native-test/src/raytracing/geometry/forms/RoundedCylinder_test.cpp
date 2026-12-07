@@ -135,8 +135,8 @@ namespace raytracer::test {
       };
       for (const auto &shape : shapes) {
         const RoundedCylinder cylinder(x(shape), y(shape));
-        const auto radius = static_cast<double>(cylinder.radius);
-        const auto rounding = static_cast<double>(cylinder.rounding);
+        const auto radius = static_cast<double>(cylinder.geometry.radius);
+        const auto rounding = static_cast<double>(cylinder.geometry.rounding);
         assertMatchesSignedDistance(cylinder, [=](const double x, const double y, const double z) {
           return distanceFrom(radius, rounding, x, y, z);
         });

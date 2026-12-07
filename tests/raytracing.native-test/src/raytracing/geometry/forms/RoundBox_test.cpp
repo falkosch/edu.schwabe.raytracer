@@ -11,10 +11,10 @@ namespace raytracer::test {
   TEST_CLASS(RoundBoxTest) {
     // The exact signed distance: from the core, less the rounding
     static double distanceFrom(const RoundBox &box, const double x, const double y, const double z) {
-      const auto radius = static_cast<double>(box.radius);
-      const auto beyondX = std::abs(x) - box.halfExtents[0] + radius;
-      const auto beyondY = std::abs(y) - box.halfExtents[1] + radius;
-      const auto beyondZ = std::abs(z) - box.halfExtents[2] + radius;
+      const auto radius = static_cast<double>(box.geometry.radius);
+      const auto beyondX = std::abs(x) - box.geometry.halfExtents[0] + radius;
+      const auto beyondY = std::abs(y) - box.geometry.halfExtents[1] + radius;
+      const auto beyondZ = std::abs(z) - box.geometry.halfExtents[2] + radius;
       const auto outside = std::hypot(std::max(beyondX, 0.0), std::max(beyondY, 0.0), std::max(beyondZ, 0.0));
       return outside + std::min(std::max({beyondX, beyondY, beyondZ}), 0.0) - radius;
     }

@@ -263,7 +263,7 @@ namespace raytracer
             return revolvedFacets(profile, detail, oneW(sphere.bounding.centerRadius));
         }
 
-        [[nodiscard]] std::vector<Facet> roundConeFacets(const RoundCone& cone, const ASizeT detail)
+        [[nodiscard]] std::vector<Facet> roundConeFacets(const RoundConeGeometry& cone, const ASizeT detail)
         {
             // the spheres as the test has them: one alone where it holds the other
             const auto bottomRadius = std::sqrt(y(cone.squaredRadii));
@@ -282,7 +282,8 @@ namespace raytracer
             return revolvedFacets(profile, detail, OneW<Float4>());
         }
 
-        [[nodiscard]] std::vector<Facet> roundedCylinderFacets(const RoundedCylinder& cylinder, const ASizeT detail)
+        [[nodiscard]] std::vector<Facet>
+        roundedCylinderFacets(const RoundedCylinderGeometry& cylinder, const ASizeT detail)
         {
             const auto quarterTurn = Half<Float>() * Pi<Float>();
             const auto core = cylinder.radius - cylinder.rounding;
@@ -295,7 +296,7 @@ namespace raytracer
             return revolvedFacets(profile, detail, OneW<Float4>());
         }
 
-        [[nodiscard]] std::vector<Facet> torusFacets(const Torus& torus, const ASizeT detail)
+        [[nodiscard]] std::vector<Facet> torusFacets(const TorusGeometry& torus, const ASizeT detail)
         {
             std::vector<Float2> profile;
             addArc(
@@ -307,7 +308,7 @@ namespace raytracer
             return revolvedFacets(profile, detail, OneW<Float4>());
         }
 
-        [[nodiscard]] std::vector<Facet> cappedTorusFacets(const CappedTorus& torus, const ASizeT detail)
+        [[nodiscard]] std::vector<Facet> cappedTorusFacets(const CappedTorusGeometry& torus, const ASizeT detail)
         {
             const auto major = torus.majorRadius();
             const auto tube = torus.tubeRadius;
@@ -363,7 +364,7 @@ namespace raytracer
             return tubeFacets(rings, centers, closed);
         }
 
-        [[nodiscard]] std::vector<Facet> linkFacets(const Link& link, const ASizeT detail)
+        [[nodiscard]] std::vector<Facet> linkFacets(const LinkGeometry& link, const ASizeT detail)
         {
             const auto around = max(detail / 2, LeastDetail);
             const auto halfTurn = max(detail / 2, Two<ASizeT>());
@@ -387,7 +388,7 @@ namespace raytracer
             return tubeFacets(rings, centers, true);
         }
 
-        [[nodiscard]] std::vector<Facet> roundBoxFacets(const RoundBox& box, const ASizeT detail)
+        [[nodiscard]] std::vector<Facet> roundBoxFacets(const RoundBoxGeometry& box, const ASizeT detail)
         {
             // the flat faces between the core's planes, the rounding in even angles on both sides
             const auto steps = max(detail / 8, One<ASizeT>());
@@ -453,7 +454,7 @@ namespace raytracer
         }
         if (const auto* const pyramid = dynamic_cast<const TruncatedPyramid*>(&form))
         {
-            return solidFacets(pyramid->bottomHalfSize, pyramid->topHalfSize);
+            return solidFacets(pyramid->geometry.bottomHalfSize, pyramid->geometry.topHalfSize);
         }
         if (const auto* const solid = dynamic_cast<const SlabSolid*>(&form))
         {
@@ -478,34 +479,34 @@ namespace raytracer
         if (const auto* const cone = dynamic_cast<const CappedCone*>(&form))
         {
             return revolvedFacets(
-                {Float2(Zero<Float>(), NegativeOne<Float>()), Float2(cone->bottomRadius, NegativeOne<Float>()),
-                 Float2(cone->topRadius, One<Float>()), Float2(Zero<Float>(), One<Float>())},
+                {Float2(Zero<Float>(), NegativeOne<Float>()), Float2(cone->geometry.bottomRadius, NegativeOne<Float>()),
+                 Float2(cone->geometry.topRadius, One<Float>()), Float2(Zero<Float>(), One<Float>())},
                 steps, OneW<Float4>()
             );
         }
         if (const auto* const roundCone = dynamic_cast<const RoundCone*>(&form))
         {
-            return roundConeFacets(*roundCone, steps);
+            return roundConeFacets(roundCone->geometry, steps);
         }
         if (const auto* const cylinder = dynamic_cast<const RoundedCylinder*>(&form))
         {
-            return roundedCylinderFacets(*cylinder, steps);
+            return roundedCylinderFacets(cylinder->geometry, steps);
         }
         if (const auto* const cappedTorus = dynamic_cast<const CappedTorus*>(&form))
         {
-            return cappedTorusFacets(*cappedTorus, steps);
+            return cappedTorusFacets(cappedTorus->geometry, steps);
         }
         if (const auto* const torus = dynamic_cast<const Torus*>(&form))
         {
-            return torusFacets(*torus, steps);
+            return torusFacets(torus->geometry, steps);
         }
         if (const auto* const link = dynamic_cast<const Link*>(&form))
         {
-            return linkFacets(*link, steps);
+            return linkFacets(link->geometry, steps);
         }
         if (const auto* const roundBox = dynamic_cast<const RoundBox*>(&form))
         {
-            return roundBoxFacets(*roundBox, steps);
+            return roundBoxFacets(roundBox->geometry, steps);
         }
         if (dynamic_cast<const QuarticSphere*>(&form))
         {

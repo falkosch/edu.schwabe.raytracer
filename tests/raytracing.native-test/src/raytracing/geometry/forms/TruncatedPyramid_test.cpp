@@ -23,26 +23,26 @@ namespace raytracer::test {
           Float2(One<Float>(), Half<Float>()), Float2(Half<Float>(), static_cast<Float>(0.25))
       );
       alignas(YMM_ALIGNMENT) Float distances[Float8::SIZE];
-      store(pyramid.laneDistances, distances);
+      store(pyramid.geometry.laneDistances, distances);
       for (auto plane = Zero<ASizeT>(); plane < TruncatedPyramid::PlaneCount; ++plane) {
         Assert::AreEqual(
-            One<Float>(), length3(pyramid.planes[plane]), static_cast<Float>(1e-6), L"unit normal", LINE_INFO()
+            One<Float>(), length3(pyramid.geometry.planes[plane]), static_cast<Float>(1e-6), L"unit normal", LINE_INFO()
         );
-        Assert::AreEqual(w(pyramid.planes[plane]), distances[plane], L"its distance in its lane", LINE_INFO());
+        Assert::AreEqual(w(pyramid.geometry.planes[plane]), distances[plane], L"its distance in its lane", LINE_INFO());
       }
       Assert::AreEqual(One<Float>(), distances[6], L"no plane in the lanes beyond", LINE_INFO());
       // the +x side through (1, -1) and (0.5, 1): x = 0.75 - 0.25 y
       assertNormal(
           normalize3(Float4(One<Float>(), static_cast<Float>(0.25), Zero<Float>(), Zero<Float>())),
-          zeroW(pyramid.planes[2]), L"the +x side"
+          zeroW(pyramid.geometry.planes[2]), L"the +x side"
       );
       Assert::AreEqual(
-          static_cast<Float>(0.75) / std::sqrt(static_cast<Float>(1.0625)), w(pyramid.planes[2]),
+          static_cast<Float>(0.75) / std::sqrt(static_cast<Float>(1.0625)), w(pyramid.geometry.planes[2]),
           static_cast<Float>(1e-6), L"its distance", LINE_INFO()
       );
       assertNormal(
           normalize3(Float4(Zero<Float>(), static_cast<Float>(0.125), NegativeOne<Float>(), Zero<Float>())),
-          zeroW(pyramid.planes[5]), L"the -z side"
+          zeroW(pyramid.geometry.planes[5]), L"the -z side"
       );
     }
 

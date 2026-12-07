@@ -1,11 +1,10 @@
 #pragma once
 
-#include <primitives.h>
+#include "RayCast.h"
 
-namespace raytracer
+namespace primitives
 {
     using namespace vectorization;
-    using namespace primitives;
 
     // The crossing of a convex solid's surface that a ray sees: where it enters the solid (a front face) or where it
     // leaves it (a back face)

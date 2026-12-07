@@ -1,11 +1,10 @@
 #pragma once
 
-#include <primitives.h>
+#include "RayCast.h"
 
-namespace raytracer
+namespace primitives
 {
     using namespace vectorization;
-    using namespace primitives;
 
     // The distance along the ray (its direction of any length) at which it comes nearest to the origin, broadcast. The
     // tests of the curved forms start from there instead of from the ray's origin: their polynomials in the distance

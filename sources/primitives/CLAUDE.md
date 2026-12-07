@@ -52,6 +52,30 @@ for all facets of a `FacetNormalsBlock` at once and returns a `FacetBlockTest`; 
 gives a lane's `Float4{u, v, distance, distance}`. Its dot products are explicit FMA chains, so results can differ from
 the single-facet test in the last bits. `Mesh` (raytracing) packs its KD-tree leaves into these blocks.
 
+## Analytic forms
+
+`<Form>Geometry` holds the parameters of an analytic solid in its canonical pose (around the origin, the axis along y,
+from -1 to 1) as its test needs them, precomputed by its constructor: `DiscGeometry`, `CappedConeGeometry`,
+`RoundConeGeometry`, `RoundBoxGeometry`, `RoundedCylinderGeometry`, `TruncatedPyramidGeometry`, `SlabSolidGeometry`
+(up to four pairs of parallel planes: prisms, a wedge, an octahedron), `QuarticSphereGeometry`, `TorusGeometry`,
+`CappedTorusGeometry`, `LinkGeometry`, `GoursatGeometry`, `LatheGeometry`. raytracing's forms hold one each and add
+the hit record, texture coordinates and CSG span lists (its `CLAUDE.md` describes the shapes and their tests' costs).
+Free functions beside each:
+
+- `nearestIntersection(rayCast, geometry, originId)` -- the distance (the ray's `maxDistance` on a miss), with the
+  surface hit where the shape has several (`Hit`)
+- `crossings(ray, geometry)` -- where the ray's line enters and leaves the shape, without culling or reach: a span
+  (x > y where it misses) for the convex ones, lanes of entries and exits for those a ray may cross twice (these take
+  the ray cast and the origin id, as the lanes come with the ray's own start)
+- `normalAt(geometry, point)` -- the outward unit normal at a point of the surface
+- `bounding(geometry)` -- the bounding box
+
+Shared by them: `closestApproach(ray)` (the tests count their distances from where the ray is nearest to the origin,
+so far origins keep their digits), `ConvexCrossing` / `seenCrossing` (which end of a convex solid's span a ray sees, by
+culling, reach and its own origin), `DepressedQuartic` (a quartic's entries and exits by its extrema and bracketed
+steps, not in closed form), `torusCrossings`, and `tube_crossing.h` (the crossing a ray hits of a tube it may enter
+several times).
+
 ## Typedefs
 
 `FacetTexCoords4` and `FacetNormals` are aliases for `Facet`, documenting semantic usage (texture coordinates

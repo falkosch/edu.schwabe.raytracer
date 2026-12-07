@@ -314,13 +314,14 @@ namespace raytracer
         TubeEmitter tube{};
         if (const auto* const torus = dynamic_cast<const Torus*>(&form))
         {
-            tube.tubeRadius = torus->tubeRadius;
-            tube.parts[0] = arc(Zero<Float4>(), -OneZ<Float4>(), torus->majorRadius(), Pi<Float>());
+            tube.tubeRadius = torus->geometry.tubeRadius;
+            tube.parts[0] = arc(Zero<Float4>(), -OneZ<Float4>(), torus->geometry.majorRadius(), Pi<Float>());
             tube.partCount = 1;
             return tube;
         }
-        if (const auto* const torus = dynamic_cast<const CappedTorus*>(&form))
+        if (const auto* const cappedTorus = dynamic_cast<const CappedTorus*>(&form))
         {
+            const auto* const torus = &cappedTorus->geometry;
             tube.tubeRadius = torus->tubeRadius;
             tube.parts[0] = arc(Zero<Float4>(), -OneZ<Float4>(), torus->majorRadius(), torus->halfAngle);
             tube.partCount = 1;
@@ -339,8 +340,9 @@ namespace raytracer
             }
             return tube;
         }
-        if (const auto* const link = dynamic_cast<const Link*>(&form))
+        if (const auto* const linkForm = dynamic_cast<const Link*>(&form))
         {
+            const auto* const link = &linkForm->geometry;
             tube.tubeRadius = link->tubeRadius;
             for (const auto side : {NegativeOne<Float>(), One<Float>()})
             {

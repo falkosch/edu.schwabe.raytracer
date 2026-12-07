@@ -1,9 +1,9 @@
-#include "raytracing/geometry/forms/torus_crossings.h"
-#include "../../../stdafx.h"
+#include "primitives/torus_crossings.h"
+#include "../stdafx.h"
 
-#include "raytracing/geometry/forms/DepressedQuartic.h"
+#include "primitives/DepressedQuartic.h"
 
-namespace raytracer
+namespace primitives
 {
     namespace
     {

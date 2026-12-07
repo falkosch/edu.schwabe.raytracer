@@ -43,8 +43,6 @@ set(SOURCES
         src/raytracing/geometry/forms/Box.cpp
         src/raytracing/geometry/forms/CappedCone.cpp
         src/raytracing/geometry/forms/CappedTorus.cpp
-        src/raytracing/geometry/forms/ConvexCrossing.cpp
-        src/raytracing/geometry/forms/DepressedQuartic.cpp
         src/raytracing/geometry/forms/Disc.cpp
         src/raytracing/geometry/forms/Form.cpp
         src/raytracing/geometry/forms/Goursat.cpp
@@ -65,15 +63,12 @@ set(SOURCES
         src/raytracing/geometry/forms/TruncatedPyramid.cpp
         src/raytracing/geometry/forms/Wedge.cpp
         src/raytracing/geometry/forms/box_face_coordinates.cpp
-        src/raytracing/geometry/forms/closest_approach.cpp
         src/raytracing/geometry/forms/convex_span.cpp
         src/raytracing/geometry/forms/cylinder_coordinates.cpp
         src/raytracing/geometry/forms/form_facets.cpp
         src/raytracing/geometry/forms/goursat_facets.cpp
         src/raytracing/geometry/forms/lathe_facets.cpp
-        src/raytracing/geometry/forms/torus_crossings.cpp
         src/raytracing/geometry/forms/tube_coordinates.cpp
-        src/raytracing/geometry/forms/tube_crossing.cpp
         src/raytracing/geometry/forms/tube_spans.cpp
         src/raytracing/geometry/forms/csg/CSGLayer.cpp
         src/raytracing/geometry/forms/csg/CSGLayerOperand.cpp
@@ -222,8 +217,6 @@ set(HEADERS
         include/raytracing/geometry/forms/BoxTextureMapping.h
         include/raytracing/geometry/forms/CappedCone.h
         include/raytracing/geometry/forms/CappedTorus.h
-        include/raytracing/geometry/forms/DepressedQuartic.h
-        include/raytracing/geometry/forms/ConvexCrossing.h
         include/raytracing/geometry/forms/Disc.h
         include/raytracing/geometry/forms/Form.h
         include/raytracing/geometry/forms/Goursat.h
@@ -246,14 +239,11 @@ set(HEADERS
         include/raytracing/geometry/forms/TruncatedPyramid.h
         include/raytracing/geometry/forms/Wedge.h
         include/raytracing/geometry/forms/box_face_coordinates.h
-        include/raytracing/geometry/forms/closest_approach.h
         include/raytracing/geometry/forms/convex_span.h
         include/raytracing/geometry/forms/cylinder_coordinates.h
         include/raytracing/geometry/forms/form_facets.h
         include/raytracing/geometry/forms/lathe_facets.h
-        include/raytracing/geometry/forms/torus_crossings.h
         include/raytracing/geometry/forms/tube_coordinates.h
-        include/raytracing/geometry/forms/tube_crossing.h
         include/raytracing/geometry/forms/tube_spans.h
         include/raytracing/geometry/forms/csg/CSGLayer.h
         include/raytracing/geometry/forms/csg/CSGLayerOperand.h

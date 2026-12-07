@@ -1,7 +1,6 @@
 #include "raytracing/geometry/forms/SlabSolid.h"
 #include "../../../stdafx.h"
 
-#include "raytracing/geometry/forms/ConvexCrossing.h"
 #include "raytracing/geometry/forms/convex_span.h"
 
 #include <cassert>
@@ -10,10 +9,6 @@ namespace raytracer
 {
     namespace
     {
-        // The height of a plane that isn't there, and how far away a ray along a slab's planes crosses them per unit
-        // between them
-        constexpr auto FarAway = static_cast<Float>(1e12);
-
         // A face whose normal is nearer to the y axis is a top or bottom face to the texture
         constexpr auto Upright = static_cast<Float>(0.999);
 
@@ -56,7 +51,6 @@ namespace raytracer
     }
 
     SlabSolid::SlabSolid(const std::initializer_list<std::initializer_list<Corner>> faceCorners)
-        : lowest(-FarAway), highest(FarAway)
     {
         assert(faceCorners.size() == 2 * SlabCount);
         auto minimum = Infinity<Float4>();
@@ -83,11 +77,13 @@ namespace raytracer
             assert(!front.corners.empty());
             assert(back.corners.empty() || dot3(front.normal, back.normal) < static_cast<Float>(-0.9999));
             highestHeights[slab] = dot3(front.corners.front(), front.normal);
-            lowestHeights[slab] = back.corners.empty() ? -FarAway : dot3(back.corners.front(), front.normal);
+            lowestHeights[slab] =
+                back.corners.empty() ? -SlabSolidGeometry::FarAway : dot3(back.corners.front(), front.normal);
         }
-        lowest = Float4(lowestHeights);
-        highest = Float4(highestHeights);
-        laneNormals = transpose(MFloat4x4(faces[0].normal, faces[2].normal, faces[4].normal, faces[6].normal));
+        geometry = SlabSolidGeometry(
+            MFloat4x4(faces[0].normal, faces[2].normal, faces[4].normal, faces[6].normal), Float4(lowestHeights),
+            Float4(highestHeights)
+        );
     }
 
     SlabSolid::~SlabSolid() = default;
@@ -105,66 +101,6 @@ namespace raytracer
             count += face.corners.empty() ? Zero<ASizeT>() : One<ASizeT>();
         }
         return count;
-    }
-
-    namespace
-    {
-        // The span of the ray's line in the solid, and per slab where the ray enters and leaves it and how it runs
-        // along the slab's normal, which tell the faces (slabFace): onSpan(span, entries, exits, facings), onMiss()
-        // where it misses
-        template <typename OnMiss, typename OnSpan>
-        auto slabSpan(
-            const RayCast& rayCast, const SlabSolid& solid, const OnMiss& onMiss, const OnSpan& onSpan
-        ) noexcept
-        {
-            // along each slab's normal: how the ray runs, where it starts, where it meets the slab's two planes
-            const auto& direction = rayCast.ray.direction;
-            const auto& origin = rayCast.ray.origin;
-            const auto& normals = solid.laneNormals;
-            const auto facings = multiplyAdd(
-                normals.row0, xxxx(direction),
-                multiplyAdd(normals.row1, yyyy(direction), normals.row2 * zzzz(direction))
-            );
-            const auto heights = multiplyAdd(
-                normals.row0, xxxx(origin), multiplyAdd(normals.row1, yyyy(origin), normals.row2 * zzzz(origin))
-            );
-            const auto perFacing = clamp(One<Float4>() / facings, Float4(-FarAway), Float4(FarAway));
-            const auto toLowest = (solid.lowest - heights) * perFacing;
-            const auto toHighest = (solid.highest - heights) * perFacing;
-            const auto entries = min(toLowest, toHighest);
-            const auto exits = max(toLowest, toHighest);
-            const auto entry = max(entries);
-            const auto exit = min(exits);
-            if (entry > exit || exit < Zero<Float>())
-            {
-                return onMiss();
-            }
-            return onSpan(Float4(entry, exit), entries, exits, facings);
-        }
-
-        // The face where the ray enters (or leaves) the solid: it enters through the face that the slab's normal points
-        // out of where it runs against the normal
-        [[nodiscard]] ASizeT slabFace(
-            const Float4& entries, const Float4& exits, const Float4& facings, const bool enters
-        ) noexcept
-        {
-            const auto slab = enters ? argmax(entries) : argmin(exits);
-            const auto against = static_cast<ASizeT>(isNegative(facings) >> slab & 1);
-            return 2 * slab + (enters ? One<ASizeT>() - against : against);
-        }
-    }
-
-    SlabSolid::Hit
-    slabSolidIntersection(const RayCast& rayCast, const SlabSolid& solid, const Size2::ValueType originId) noexcept
-    {
-        return slabSpan(
-            rayCast, solid, [&] { return SlabSolid::Hit{rayCast.maxDistance, Zero<ASizeT>()}; },
-            [&](const Float4& span, const Float4& entries, const Float4& exits, const Float4& facings)
-            {
-                const auto [distance, side] = seenCrossing(rayCast, span, originId);
-                return SlabSolid::Hit{distance, slabFace(entries, exits, facings, side == ConvexCrossing::Entry)};
-            }
-        );
     }
 
     namespace
@@ -204,7 +140,7 @@ namespace raytracer
     ) const noexcept
     {
         return computeFacetIntersection(
-            slabSolidIntersection(rayCast, *this, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
+            nearestIntersection(rayCast, geometry, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
         );
     }
 
@@ -222,16 +158,10 @@ namespace raytracer
 
     void SlabSolid::findSpans(const RayCast& rayCast, SpanList& spansOut) const noexcept
     {
-        slabSpan(
-            rayCast, *this, [] {},
-            [&](const Float4& span, const Float4& entries, const Float4& exits, const Float4& facings)
-            {
-                addConvexSpan(
-                    rayCast, span, reinterpret_cast<ASizeT>(this),
-                    static_cast<UInt_32>(slabFace(entries, exits, facings, true)),
-                    static_cast<UInt_32>(slabFace(entries, exits, facings, false)), spansOut
-                );
-            }
+        const auto [span, entryFace, exitFace] = crossings(rayCast.ray, geometry);
+        addConvexSpan(
+            rayCast, span, reinterpret_cast<ASizeT>(this), static_cast<UInt_32>(entryFace),
+            static_cast<UInt_32>(exitFace), spansOut
         );
     }
 

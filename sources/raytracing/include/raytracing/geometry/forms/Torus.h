@@ -7,26 +7,19 @@ namespace raytracer
     using namespace vectorization;
     using namespace primitives;
 
-    // A torus around the y axis whose outer rim has the radius 1: a tube of the radius tubeRadius, at most 0.5 (where
-    // its hole closes), whose center runs around the axis. A closed solid that isn't convex: a ray can enter and leave
-    // it twice. Its texture coordinates are toroidal: u around the axis as on a cylinder, v around the tube from the
-    // inside over the bottom, the outside (0.5) and the top, both in [0, 1].
+    // A torus around the y axis whose outer rim has the radius 1: a tube of the radius tubeRadius whose center runs
+    // around the axis, primitives' TorusGeometry as a form. Its texture coordinates are toroidal: u around the axis as
+    // on a cylinder, v around the tube from the inside over the bottom, the outside (0.5) and the top, both in [0, 1].
     struct Torus : Form
     {
-        Float tubeRadius;
-
+        // Its tube and its test (primitives)
+        TorusGeometry geometry;
         // A tube of radius 0.25
         Torus() noexcept;
 
         explicit Torus(Float tubeRadius) noexcept;
 
         ~Torus() override;
-
-        // The distance of the tube's center from the axis
-        [[nodiscard]] Float majorRadius() const noexcept;
-
-        // The outward unit normal at a point of the surface
-        [[nodiscard]] Float4 normalAt(const Float4& point) const noexcept;
 
         AxisAlignedBoundingBox getBounding() const noexcept override;
 
@@ -51,10 +44,4 @@ namespace raytracer
             return static_cast<Float>(217);
         }
     };
-
-    // The distance along the ray (its direction of any length) to the torus: the nearest entry (a front face) unless
-    // front faces are culled or exit (a back face) unless those are, beyond the one where a ray starts on it itself
-    // (originId); the ray's maxDistance where it misses
-    [[nodiscard]] Float
-    torusIntersection(const RayCast& rayCast, const Torus& torus, Size2::ValueType originId) noexcept;
 }

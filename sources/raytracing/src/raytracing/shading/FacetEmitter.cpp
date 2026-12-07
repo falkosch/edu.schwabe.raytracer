@@ -68,7 +68,7 @@ namespace raytracer
         // How far the middles of the facets placed by the matrix are from the surface at most: along the normal by the
         // slope of the surface's function there (first order)
         [[nodiscard]] Float placedDepth(
-            const std::vector<primitives::Facet>& facets, const Goursat& goursat, const MFloat4x4& model
+            const std::vector<primitives::Facet>& facets, const GoursatGeometry& goursat, const MFloat4x4& model
         ) noexcept
         {
             auto depth = Zero<Float>();
@@ -78,7 +78,7 @@ namespace raytracer
                 const auto beyond = multiplySub(middle, middle, Float4(goursat.hollowness));
                 const auto value = dot3(beyond, beyond) - goursat.squaredRadius;
                 const auto slope = static_cast<Float>(4) * length3(middle * beyond);
-                const auto offset = goursat.normalAt(middle) * Float4(value / max(slope, Tiny));
+                const auto offset = normalAt(goursat, middle) * Float4(value / max(slope, Tiny));
                 depth = max(depth, length3(model * zeroW(offset)));
             }
             return depth;
@@ -223,7 +223,7 @@ namespace raytracer
             emitter.areaScale =
                 placedArea(goursatFacets(*goursat, GoursatFineAround, GoursatFineRings), model)
                 / placedArea(formFacets, model);
-            emitter.depth = Two<Float>() * placedDepth(formFacets, *goursat, model);
+            emitter.depth = Two<Float>() * placedDepth(formFacets, goursat->geometry, model);
         }
         if (dynamic_cast<const CSGNode*>(&form) || dynamic_cast<const CSGLayer*>(&form))
         {

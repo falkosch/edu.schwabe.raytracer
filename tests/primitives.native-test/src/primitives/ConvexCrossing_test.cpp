@@ -1,9 +1,7 @@
-#include "raytracing_tests.h"
+#include "primitives_tests.h"
 
-#include <raytracing/common/float_array.h>
-#include <raytracing/geometry/forms/ConvexCrossing.h>
 
-namespace raytracer::test {
+namespace primitives::test {
   TEST_CLASS(ConvexCrossingTest) {
     static constexpr ASizeT Id = 7;
 
@@ -62,7 +60,7 @@ namespace raytracer::test {
 
     TEST_METHOD(aRayFromTheSolidLeavesItsOwnCrossingOut) {
       // the start's rounding moves its own crossing to either side of it
-      for (const auto own : floatArray({-1e-6, 0.0, 1e-6})) {
+      for (const auto own : {static_cast<Float>(-1e-6), Zero<Float>(), static_cast<Float>(1e-6)}) {
         assertCrossing(
             static_cast<Float>(5), ConvexCrossing::Exit, rayCast(0, static_cast<Float>(100), Id), own,
             static_cast<Float>(5), L"into the solid"
