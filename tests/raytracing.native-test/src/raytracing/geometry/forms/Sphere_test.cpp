@@ -63,7 +63,7 @@ namespace raytracer::test {
 
       const auto distance = sphere.findNearestIntersection(rayCast, nullptr, intersection);
 
-      Assert::AreEqual(NegativeOne<Float>(), distance, L"no culling returns front-face hit behind ray", LINE_INFO());
+      Assert::AreEqual(One<Float>(), distance, L"the exit ahead, not the front face behind the ray", LINE_INFO());
     }
 
     TEST_METHOD(findNearestIntersectionFromInsideFrontfaceCulled) {
@@ -194,7 +194,7 @@ namespace raytracer::test {
       const auto distance = sphere.findNearestIntersection(rayCast, nullptr, intersection);
 
       Assert::AreEqual(
-          NegativeOne<Float>(), distance, L"backface culled blocks exit but frontface at t=-1 still returned",
+          static_cast<Float>(100), distance, L"backface culled blocks the exit, the front face lies behind the ray",
           LINE_INFO()
       );
     }

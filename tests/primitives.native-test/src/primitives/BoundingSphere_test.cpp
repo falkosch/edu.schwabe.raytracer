@@ -66,6 +66,15 @@ namespace primitives::test {
       );
     }
 
+    // (a random walk's steps inside a scattering sphere)
+    TEST_METHOD(aRayFromInsideLeavesTheSphere) {
+      const Ray ray{Float4{Zero<Float>(), Zero<Float>(), Half<Float>(), Zero<Float>()}, OneZ<Float4>()};
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
+      const BoundingSphere sphere{Zero<Float4>(), One<Float>()};
+      const Float distance = nearestIntersection(rayCast, sphere, One<Size2::ValueType>());
+      Assert::AreEqual(Half<Float>(), distance, L"the exit ahead, not the entry behind", LINE_INFO());
+    }
+
     // Rays towards a sphere a fraction of its distance across, from all around and from its middle to beyond its
     // rim, against the crossings in double precision of the same ray
     static void checksCrossingsFarAway(const double cx, const double cy, const double cz, const double radius,

@@ -76,8 +76,10 @@ namespace primitives {
     const auto tt =
         blendMasked(ty, Float4(rayCast.maxDistance), (selfOccluded & leaving) | backfaceCulledv(rayCast));
 
-    // reject t.x if frontfaceCulled or overlaps or selfOccluded
-    return x(blendMasked(coefficients, tt, selfOccluded | frontfaceCulledv(rayCast)));
+    // reject t.x if frontfaceCulled or selfOccluded, or behind a ray that starts inside the sphere
+    return x(blendMasked(
+        coefficients, tt, selfOccluded | frontfaceCulledv(rayCast) | (coefficients < Zero<Float4>())
+    ));
   }
 
   Float4 crossings(const Ray &ray, const BoundingSphere &sphere) noexcept {

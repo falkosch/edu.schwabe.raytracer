@@ -23,7 +23,8 @@ Ray-casting geometric primitives with SIMD-accelerated intersection tests. Stati
 All intersection functions follow the pattern:
 
 - `bool overlaps(rayCast, shape)` -- boolean hit test
-- `Float nearestIntersection(rayCast, shape, originId)` -- returns distance or max-float on miss
+- `Float nearestIntersection(rayCast, shape, originId)` -- returns distance or max-float on miss (a ray that starts
+  inside a sphere or box leaves it: the exit ahead)
 
 `AxisAlignedBoundingBox` additionally provides: `extendBy`, `clamp`, `transform` (Arvo's Graphics Gems method),
 `surfaceArea`, `center`, `halfLengths`.
