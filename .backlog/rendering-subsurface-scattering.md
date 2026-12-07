@@ -15,67 +15,27 @@ The functions to add:
 - BSSTDF: the part that leaves on the far side (a back-lit leaf, a lampshade, a thin slab of wax)
 - BSSDF: both together
 
-Option 1 below is built (`DONE/rendering-subsurface-scattering.md`): the BSSRDF by a diffusion profile.
+All three options, the BSDF interface for the sampled lobes and the open questions are built or decided
+(`DONE/rendering-subsurface-scattering.md`). What is left:
 
-## What there is to build on
+## Open points
 
-- Hero-wavelength spectra (8 lanes): scattering and absorption per wavelength come for free, upsampled from RGB like
-  the absorption lengths (`SpectralContext::absorptionLengthsFromRGB`); the red's longer mean free path, the classic
-  look of skin and wax, needs no extra work
-- The dielectric material (`MaterialType::Dielectric`: index of refraction, absorption length) and one spectral
-  Fresnel reflectance per hit (`brdf::SpecularFresnel`), for the transmittance at the entry and exit points
-- Diffuse rays and the irradiance cache (`traceDiffuseReflection`, `IrradianceCache`, Ward et al. 1988): the light
-  arriving at the points a profile samples, and records that could serve them
-- Area lights with shadow rays, deterministic sampling by hashes of pixel and sub-sample (`Raytrace::seed`), the
-  denoiser's albedo guide (`PixelFeatures`)
-- Self-occlusion by origin IDs (`RayCast`) and `SceneObject::findNearestIntersection`, which can intersect one object
-  without the scene's KD-tree (probe rays against the hit object only)
-
-## Options
-
-1. **Diffusion profile (BSSRDF only):** at a hit, sample entry points around it by a radial profile R_d(r), gather
-   the irradiance there, weigh by the profile and the Fresnel transmittance at both ends.
-    - Profiles: Christensen and Burley 2015 ("normalized diffusion", two exponentials fitted to Monte Carlo
-      references, parameters by albedo and mean free path, analytic CDF; Blender's and RenderMan's), Jensen et al.
-      2001 (classical dipole, plus a single-scattering term), d'Eon 2012 (better dipole), d'Eon and Irving 2011
-      (quantized diffusion), Habel et al. 2013 (photon beam diffusion).
-    - Sampling: King et al. 2013 (probe rays from a disk sampled by the profile, projected along the normal and two
-      tangents, the three axes combined by multiple importance sampling).
-    - Fits the renderer: a lobe like the diffuse one, only spread over the surface; few samples per hit, low noise.
-    - Assumes a flat, semi-infinite slab: wrong on thin parts and edges, no light through the far side.
-2. **Volumetric random walk (BSSRDF and BSSTDF):** inside a closed object, trace a random walk with scattering and
-   absorption coefficients and a phase function (Henyey-Greenstein), leaving through the boundary by its Fresnel
-   transmittance (Blender's and Arnold's "random walk", Wrenninge et al. 2017 for Manuka).
-    - Right on any closed geometry, thin parts glow, the far side gets its light.
-    - Needs a medium inside objects (inside/outside tracking, as `leavingMaterial` does for refraction; watertight
-      meshes), many bounces per path: noisy at this renderer's few samples per pixel (the same problem as
-      `illumination-dispersion-refraction.md`), the denoiser has to carry it.
-3. **Thin translucency (BSSTDF only, cheap):** a diffuse transmission lobe for thin surfaces (Lambert on the back
-   side: lights and diffuse rays from the other hemisphere), for leaves, paper and lampshades. No scattering
-   distance, so not for thick objects.
-
-Proposal: 1 with Christensen and Burley's profile and King's probe rays first, 3 as a small separate step, 2 once the
-renderer traces more than one bounce (or for thin objects, if 1 disappoints there).
-
-## Enabler to decide on: a BSDF interface
-
-The lobes are composed in fixed code: the diffuse base and the GGX highlights in `SceneShader::sampleLighting` and
-`brdf::applyBRDF`, glossy reflections and refraction in `Raytracer::trace*`, multiple importance sampling only for
-the highlights of box lights on rough surfaces. Subsurface scattering adds a lobe that is evaluated at other points
-than the hit. An interface per lobe (evaluate, sample, pdf; OSL's closures are such a list of lobes) would let it plug
-in, give every area light multiple importance sampling and serve later lobes (sheen, clear coat, anisotropic GGX,
-Oren-Nayar) and the Mueller-matrix BRDFs of `illumination-polarized-spectral.md`. Option 1 works without it; decide
-when starting whether to refactor first.
-
-## Open questions
-
-- Probe rays against the hit object only, or against all objects of the same material (a set of jade pieces
-  touching)
-- The irradiance at the entry points: lights only (cheap) or also one bounce of diffuse rays, which multiplies their
-  cost; records of the irradiance cache at the entry points, or the nearest ones
-- Subsurface scattering in a dielectric with a smooth surface (milk glass): the refracted light versus the profile's
-  Fresnel transmittance
-- The single-scattering term (Jensen et al. 2001), which the diffusion profiles leave out
+- The lights' highlights (`SceneShader::sampleLighting`) still evaluate the GGX terms directly, 8 lights or samples
+  at a time: only the lobes that rays are sampled from go through `shading::Lobe`. Bringing the highlights behind
+  the interface (and with them one multiple importance sampling for every light) is the rest of the enabler; new
+  lobes (sheen, clear coat, anisotropic GGX, Oren-Nayar) need it for their highlights
+- The random walk's noise where the light is uneven (a lamp behind a sphere: bright specks in the 512 x 512 preview
+  of the Scattering scene, which the denoiser doesn't remove; the profile shows them too where its reach covers a
+  far side). Candidates: Dwivedi's guiding towards the surface (Cycles has it), a clamp per walk like `glossyClamp`,
+  the denoiser's variance from the walks
+- Walks are given up after 256 bounces: no light is lost (the estimator is a ratio), but a nearly white medium
+  (albedo above 0.9) leans towards its short walks
+- The entry points' indirect light comes from irradiance records only where the camera sees the surface; a far side
+  keeps the hit's own
+- Scattering groups form among objects' own materials; the materials of CSG operands don't group
+- Christensen and Burley's memo couldn't be fetched (Pixar's links redirect, the archive refused): that their
+  profile, fitted to Monte Carlo references, includes the single scattering is from memory, not checked against the
+  text
 
 ## Related backlog items
 

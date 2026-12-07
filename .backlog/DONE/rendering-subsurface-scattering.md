@@ -70,6 +70,120 @@ Option 1, without the BSDF interface first: the lobe is one more `Raytracer::tra
 - `sources/scenemodel/src/scenemodel/MaterialModel.cpp`, `SceneCompiler.cpp`, `scene_json.cpp`
 - `data/scenes/materials.json`, `data/scenes/showcase.json`
 
+## Options 2 and 3 (moved from the open item)
+
+2. **Volumetric random walk (BSSRDF and BSSTDF):** inside a closed object, trace a random walk with scattering and
+   absorption coefficients and a phase function (Henyey-Greenstein), leaving through the boundary by its Fresnel
+   transmittance (Blender's and Arnold's "random walk", Wrenninge et al. 2017 for Manuka).
+    - Right on any closed geometry, thin parts glow, the far side gets its light.
+    - Needs a medium inside objects (inside/outside tracking, as `leavingMaterial` does for refraction; watertight
+      meshes), many bounces per path: noisy at this renderer's few samples per pixel (the same problem as
+      `illumination-dispersion-refraction.md`), the denoiser has to carry it.
+3. **Thin translucency (BSSTDF only, cheap):** a diffuse transmission lobe for thin surfaces (Lambert on the back
+   side: lights and diffuse rays from the other hemisphere), for leaves, paper and lampshades. No scattering
+   distance, so not for thick objects.
+
+
+### Resolution
+
+- Random walk (`Raytracer::traceSubsurfaceWalk`, `SubsurfaceMethod::RandomWalk` per material): from the hit into the
+  object by Lambert's lobe, distances and turns by `shading::RandomWalkMedium` and `HenyeyGreensteinLobe` (Cycles'
+  `subsurface_random_walk.h`: van de Hulst's inversion of the albedo, the similarity relation after 9 bounces, the 8
+  hero wavelengths sharing a walk by single-sample multiple importance sampling, at most 256 bounces; no Dwivedi
+  guiding), each step with hashed random numbers of its own (successive points of one sequence were correlated: a
+  half space of albedo 0.25 reflected 0.325). Where a walk leaves, its light enters, lit as the profile's entry
+  points. A ratio estimator like the profile: an evenly lit object reflects its albedo without noise.
+- The sphere's ray test returned the entry behind a ray that starts inside it (no hit); the walks scattered on
+  outside the sphere, which showed as white specks. `nearestIntersection(rayCast, BoundingSphere)` gives the exit now
+  (`BoundingSphere_test::aRayFromInsideLeavesTheSphere`; two tests of `Sphere_test` had pinned the old result).
+- Thin translucency (`Raytracer::traceTranslucency`, the ninth channel `translucency`): the far side (the
+  surface's own back, or where a ray along the normal leaves a thin solid) with its lights and, where the hit
+  gathers, diffuse rays into the far hemisphere (`gatherIrradiance`); `applyBRDF` mixes by the channel.
+- Scene model: `MaterialType::Translucent` (`translucency`), Subsurface's `method` (`profile`, `randomWalk`) and
+  `anisotropy`, Dielectric's `cloudiness`, the `translucency` channel override; scene files, schema and the scene
+  explorer's rows. New scene `scattering` (`data/scenes/scattering.json`).
+
+## Enabler: a BSDF interface (moved from the open item)
+
+The lobes are composed in fixed code: the diffuse base and the GGX highlights in `SceneShader::sampleLighting` and
+`brdf::applyBRDF`, glossy reflections and refraction in `Raytracer::trace*`, multiple importance sampling only for
+the highlights of box lights on rough surfaces. Subsurface scattering adds a lobe that is evaluated at other points
+than the hit. An interface per lobe (evaluate, sample, pdf; OSL's closures are such a list of lobes) would let it plug
+in, give every area light multiple importance sampling and serve later lobes (sheen, clear coat, anisotropic GGX,
+Oren-Nayar) and the Mueller-matrix BRDFs of `illumination-polarized-spectral.md`. Option 1 works without it; decide
+when starting whether to refactor first.
+
+
+### Resolution
+
+Built for the lobes that rays are sampled from: `shading::Lobe` (evaluate, density, sample; 8 lanes, without what
+depends on the wavelength) with `LambertLobe`, `GGXReflectionLobe`, `GGXRefractionLobe` and `HenyeyGreensteinLobe`;
+`traceGlossyReflection`, `traceDiffuseReflection`, `traceRoughTransmission`, `gatherIrradiance` and the walks sample
+through it. The Cornell box, Lighting, the Showcase and Materials rendered byte-identical after that step. The
+lights' highlights stay as they were (open in the item).
+
+## Open questions (moved from the open item)
+
+- Probe rays against the hit object only, or against all objects of the same material (a set of jade pieces
+  touching)
+- The irradiance at the entry points: lights only (cheap) or also one bounce of diffuse rays, which multiplies their
+  cost; records of the irradiance cache at the entry points, or the nearest ones
+- Subsurface scattering in a dielectric with a smooth surface (milk glass): the refracted light versus the profile's
+  Fresnel transmittance
+- The single-scattering term (Jensen et al. 2001), which the diffusion profiles leave out
+
+
+### Resolution
+
+- Objects of one material: a scattering group (`ObjectShader::setScatteringGroup`), which `SceneCompiler` builds
+  from objects with equal scattering materials whose boxes touch (`updateScatteringGroups`); probe rays and walks
+  cross all of them, a crossing inside another member is no surface (`insideAnother`).
+- Irradiance at the entry points: the lights, plus the irradiance records' indirect light where records cover the
+  point (`BRDFParameters::entryIndirect`, `entryCoverage`); no diffuse rays of their own.
+- Milk glass: no medium along the refracted ray. A transmissive surface's diffusion takes its share of what the
+  specular lobe lets pass, the subsurface channel spreads it, the refraction gets the rest (Dielectric `cloudiness`
+  with `scattering`).
+- Single scattering: no separate term. The random walk has every order of scattering.
+
+## Checks of options 2 and 3 (2026-12-07)
+
+- Tests: shading 79 (the lobes through the interface: samples against `evaluate` and `density`, the densities'
+  integral; `RandomWalkMedium_test`: a thick flat medium reflects its albedo within 1 % up to 0.85, 0.88 at 0.9),
+  primitives 128, raytracing 960 (`aFlatSlabReflectsItsAlbedoWithARandomWalk`,
+  `aRandomWalkLetsLightThroughAThinPlate`, `aThinTranslucentSurfaceSendsItsShareThrough`,
+  `aSurfaceWithoutThicknessIsTranslucentToo`, `objectsOfAScatteringGroupShareTheirLight`), scenemodel 169,
+  raytracerui 40; in release, high-precision and clang-release.
+- Renders (release, 512 x 512 preview): the Cornell box and Lighting byte-identical with the same counters, records
+  and times (0.61 and 0.34 s, 24 cores busy). The Showcase and Materials differ only by the entry points' record
+  light (the pedestal, the subsurface spheres), with the same counters and times (0.62 to 0.65 s, 14.7 s CPU; 0.27
+  s). Scattering: 0.35 s, 8.9 s CPU, 27.6 cores busy, 8.6 M shadow rays. clang-cl renders the Showcase and Scattering
+  byte-identical to MSVC.
+
+## A distance and a colour (2026-12-07)
+
+Absorption and scattering were three lengths per RGB channel in the scene model, the raytracer's parameters. Now:
+
+- Absorption is the colour that white light has after a distance (`MaterialModel::absorptionColor`,
+  `absorptionDistance`; white is clear), scattering a distance times a tint (`scatteringDistance`,
+  `scatteringTint`); scene files `"absorption": {"color": ..., "distance": ...}` and `"scattering"` alike. The old
+  number or `[r, g, b]` of lengths is still read (distance: the largest length; colour: `exp(-distance / length)`,
+  tint: `length / distance`).
+- `SpectralContext::absorptionLengthsFromRGB` upsamples that colour (per white's spectrum, within [0, 1]) and not the
+  lengths, which don't mix across wavelengths as light does; the reference distance comes in the sample's w
+  (`SceneCompiler::compileMaterial`) or is the largest length. White is clear and grey lengths stay what they are at
+  every wavelength (Smits' white had made a length of 10 one of 10.6). Mean free paths keep Smits' spectra
+  (`meanFreePathsFromRGB`).
+- The explorer's ranges span every valid value (specular 0 to 1, anisotropy -1 to 1, any positive index of
+  refraction; the phase function and the walk's medium are defined at g = 1 and -1), and rows without an effect are
+  hidden (roughness without a specular lobe, anisotropy with the profile, the absorption distance of a clear glass,
+  the tint without a scattering distance).
+- Checks: the counters of the Cornell box, Lighting and the Showcase are unchanged, Lighting byte-identical; the
+  Cornell box's and the Showcase's glass differ by the new spectra, not visibly; 0.61 to 0.64, 0.32 to 0.36 and 0.61
+  to 0.76 s. Tests: shading 81, raytracing 964, scenemodel 177, raytracerui 40 in the three presets.
+- Spectra as a colour scheme wherever a colour is picked: `illumination-spectral-colours.md`.
+
 ## Commits
 
 - `33136f27` feat: subsurface scattering by a reflectance profile
+- `166d76ac` fix: a ray that starts inside a sphere leaves it
+- `df65c93e` feat: subsurface scattering by a random walk, thin translucency, a lobe interface
