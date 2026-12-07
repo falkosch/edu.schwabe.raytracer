@@ -56,9 +56,17 @@ namespace raytracer
         // ambient light; white is D65 of luminance 1 (spectral::rgbToIlluminant).
         spectral::Spectrum fromRGB(const Float4& rgb) const noexcept;
 
-        // Upsamples RGB absorption lengths (the transmittance channel) to a Spectrum at the context's wavelengths, by
-        // Smits' spectra as they are (spectral::rgbToSpectrum).
+        // Upsamples RGB absorption lengths (the transmittance channel) to a Spectrum at the context's wavelengths.
+        // Lengths don't mix across wavelengths as light does, transmittances do: the colour that white light has after
+        // a reference distance (exp(-distance / length) per channel) is upsampled per white's spectrum, within [0, 1]
+        // (white is clear at every wavelength, grey lengths stay what they are), and gives the lengths back
+        // (-distance / ln). The reference is rgb's w where it is above 0 (the distance a
+        // colour was picked for), else the largest length. A length of 0 is opaque, an infinite one clear.
         spectral::Spectrum absorptionLengthsFromRGB(const Float4& rgb) const noexcept;
+
+        // Upsamples the RGB mean free paths of subsurface scattering (a distance times a tint) to a Spectrum at the
+        // context's wavelengths, by Smits' spectra as they are (spectral::rgbToSpectrum).
+        spectral::Spectrum meanFreePathsFromRGB(const Float4& rgb) const noexcept;
 
         // Upsamples an RGB reflectance (the diffusion, reflectance and specular channels) to a Spectrum within [0, 1]
         // at the context's wavelengths, white at about 1 (spectral::rgbToReflectance).

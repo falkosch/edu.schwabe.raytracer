@@ -701,24 +701,60 @@
       }
     },
     "material": {
-      "description": "The type sets the channels from the parameters that apply to it; channels can override them. matte: diffuse colour. plastic: diffuse colour under a clear coat of the specular F0 and the roughness. metal: the colour as F0. dielectric: refracting by the ior, absorbing along the absorption lengths. subsurface: translucent, the light that enters leaves around where it entered, spread by the scattering lengths, in the colour, under plastic's clear coat. emissive: glowing in the colour.",
+      "description": "The type sets the channels from the parameters that apply to it; channels can override them. matte: diffuse colour. plastic: diffuse colour under a clear coat of the specular F0 and the roughness. metal: the colour as F0. dielectric: refracting by the ior, absorbing to the absorption's colour over its distance. subsurface: translucent, the light that enters leaves around where it entered, spread by the scattering lengths, in the colour, under plastic's clear coat. emissive: glowing in the colour. translucent: thin, as leaves, paper and lampshades: the diffuse colour, the translucency's share of its diffuse light passing to the other side. A dielectric with a cloudiness above 0 is milk glass: the colour diffuses that share of what the surface lets pass, spread by the scattering lengths.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "type": {"enum": ["matte", "plastic", "metal", "dielectric", "subsurface", "emissive"], "default": "matte"},
+        "type": {"enum": ["matte", "plastic", "metal", "dielectric", "subsurface", "emissive", "translucent"], "default": "matte"},
         "color": {"$ref": "#/$defs/color"},
         "specular": {"type": "number", "minimum": 0, "default": 0.04},
         "roughness": {"type": "number", "minimum": 0, "default": 0.2},
         "ior": {"type": "number", "exclusiveMinimum": 0, "description": "1.5 for dielectrics, 1 for the others by default"},
         "absorption": {
-          "description": "Absorption lengths per linear sRGB channel, or one number for all",
-          "oneOf": [{"type": "number", "minimum": 0}, {"$ref": "#/$defs/vector3"}],
-          "default": 10
+          "description": "Dielectric: the colour white light has after the distance inside (white: clear glass, the default). Deprecated: a number or [r, g, b], the absorption lengths per linear sRGB channel (the largest becomes the distance)",
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "color": {"$ref": "#/$defs/color"},
+                "distance": {"type": "number", "exclusiveMinimum": 0, "default": 1, "description": "In scene units"}
+              }
+            },
+            {"type": "number", "minimum": 0, "description": "Deprecated: one absorption length for all channels"},
+            {"$ref": "#/$defs/vector3", "description": "Deprecated: the absorption lengths per linear sRGB channel"}
+          ]
         },
         "scattering": {
-          "description": "Subsurface scattering: the mean free paths of the light inside per linear sRGB channel, in scene units, or one number for all",
-          "oneOf": [{"type": "number", "minimum": 0}, {"$ref": "#/$defs/vector3"}],
-          "default": 0.1
+          "description": "Subsurface scattering: how far the light travels inside between two scatterings (the distance, in scene units; 0: none), times the colour per linear sRGB channel (the tint: the light that travels the farthest; white by default). Deprecated: a number or [r, g, b], the mean free paths per linear sRGB channel",
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "color": {"$ref": "#/$defs/color"},
+                "distance": {"type": "number", "minimum": 0, "default": 0.1}
+              }
+            },
+            {"type": "number", "minimum": 0, "description": "Deprecated: one mean free path for all channels"},
+            {"$ref": "#/$defs/vector3", "description": "Deprecated: the mean free paths per linear sRGB channel"}
+          ]
+        },
+        "translucency": {
+          "description": "Translucent: the share of the diffuse light that passes to the surface's other side",
+          "type": "number", "minimum": 0, "maximum": 1, "default": 0.5
+        },
+        "method": {
+          "description": "How the scattering lengths spread the light: by a reflectance profile along the surface (little noise, as if the object were flat and thick), or by a random walk through the object (any shape, light through thin parts, more noise)",
+          "enum": ["profile", "randomWalk"], "default": "profile"
+        },
+        "anisotropy": {
+          "description": "A random walk's Henyey-Greenstein g: scattering forwards above 0, backwards below",
+          "type": "number", "minimum": -1, "maximum": 1, "default": 0
+        },
+        "cloudiness": {
+          "description": "Dielectric (milk glass): the share of the colour's diffusion in what the surface lets pass, spread by the scattering lengths",
+          "type": "number", "minimum": 0, "maximum": 1, "default": 0
         },
         "channels": {
           "type": "object",
@@ -730,7 +766,8 @@
             "roughness": {"$ref": "#/$defs/channel"},
             "transmittance": {"$ref": "#/$defs/channel"},
             "emittance": {"$ref": "#/$defs/channel"},
-            "subsurface": {"$ref": "#/$defs/channel"}
+            "subsurface": {"$ref": "#/$defs/channel"},
+            "translucency": {"$ref": "#/$defs/channel"}
           }
         }
       }

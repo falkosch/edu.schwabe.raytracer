@@ -704,6 +704,120 @@ namespace raytracerui::test
             Assert::AreEqual(ASizeT{0}, session.statistics().faces, L"no mesh left in the scene", LINE_INFO());
         }
 
+        // A material's editors: a dielectric's absorption, milk glass's cloudiness, the scattering distance, tint,
+        // method and anisotropy, a translucent material's translucency and its channel's override; typed values stay
+        // in their ranges
+        TEST_METHOD(editsAMaterialThroughItsWidgets)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            const auto& objects = session.model().objects;
+            const auto found = std::ranges::find(objects, std::string{"glass teapot"}, &ObjectModel::name);
+            Assert::IsTrue(found != objects.end(), L"the Cornell box's teapot", LINE_INFO());
+            const auto index = static_cast<ASizeT>(found - objects.begin());
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("material editors", [&](ImGuiTestContext* ctx)
+            {
+                const auto material = [&]() -> const MaterialModel& { return session.model().objects[index].material; };
+                ctx->SetRef("Scene (F5)");
+                ctx->ItemClick("**/glass teapot");
+                const auto node = ctx->ItemInfo("**/glass teapot").ID;
+                IM_CHECK(node != 0);
+                IM_CHECK(material().type == MaterialType::Dielectric);
+
+                // the colour white light has after a distance; white takes nothing away: no distance row
+                IM_CHECK(material().absorbs());
+                ctx->ItemInputValue(ctx->GetID("Material/Absorption distance/##value", node), 2.f);
+                IM_CHECK(material().absorptionDistance == Two<Float>());
+                for (const auto* component : {"$$0", "$$1", "$$2"})
+                {
+                    ctx->ItemInputValue(
+                        ctx->GetID((std::string{"Material/Absorption colour/##values/"} + component).c_str(), node), 1.f
+                    );
+                }
+                IM_CHECK(!material().absorbs());
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Absorption distance/##value", node),
+                                       ImGuiTestOpFlags_NoError).ID == 0);
+                ctx->ItemInputValue(ctx->GetID("Material/Absorption colour/##values/$$2", node), 0.5f);
+                IM_CHECK(material().absorptionColor.values[2] == Half<Float>());
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Absorption distance/##value", node),
+                                       ImGuiTestOpFlags_NoError).ID != 0);
+
+                // clear glass has no scattering rows
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Scattering method/##value", node), ImGuiTestOpFlags_NoError)
+                         .ID == 0);
+                ctx->ItemInputValue(ctx->GetID("Material/Cloudiness/##value", node), 0.5f);
+                IM_CHECK(material().cloudiness == Half<Float>());
+                IM_CHECK(material().scatters());
+                ctx->ItemInputValue(ctx->GetID("Material/Cloudiness/##value", node), 3.f);
+                IM_CHECK(material().cloudiness == One<Float>());
+                ctx->ItemClick(ctx->GetID("Material/Scattering method/##value", node));
+                ctx->ItemClick("//$FOCUSED/Random walk");
+                IM_CHECK(material().subsurfaceMethod == ScatteringMethod::RandomWalk);
+                ctx->ItemInputValue(ctx->GetID("Material/Anisotropy/##value", node), -2.f);
+                IM_CHECK(material().anisotropy == -MaterialModel::MaxAnisotropy);
+                ctx->ItemInputValue(ctx->GetID("Material/Scattering distance/##value", node), 0.25f);
+                IM_CHECK(material().scatteringDistance == static_cast<Float>(0.25f));
+                ctx->ItemInputValue(ctx->GetID("Material/Scattering tint/##values/$$1", node), 0.5f);
+                IM_CHECK(material().scatteringTint.values[1] == Half<Float>());
+                // nothing to tint without a distance: no tint rows
+                ctx->ItemInputValue(ctx->GetID("Material/Scattering distance/##value", node), 0.f);
+                IM_CHECK(material().scatteringDistance == Zero<Float>());
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Scattering tint/##space", node), ImGuiTestOpFlags_NoError)
+                         .ID == 0);
+                ctx->ItemInputValue(ctx->GetID("Material/Scattering distance/##value", node), 0.25f);
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Scattering tint/##space", node), ImGuiTestOpFlags_NoError)
+                         .ID != 0);
+
+                ctx->ItemClick(ctx->GetID("Material/Type/##value", node));
+                ctx->ItemClick("//$FOCUSED/Subsurface");
+                IM_CHECK(material().type == MaterialType::Subsurface);
+                ctx->ItemClick(ctx->GetID("Material/Scattering method/##value", node));
+                ctx->ItemClick("//$FOCUSED/Profile");
+                IM_CHECK(material().subsurfaceMethod == ScatteringMethod::Profile);
+                // the profile has no phase function: no anisotropy row
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Anisotropy/##value", node), ImGuiTestOpFlags_NoError).ID
+                         == 0);
+                // the whole range of a reflectance; without a specular lobe no roughness row
+                ctx->ItemInputValue(ctx->GetID("Material/Specular (F0)/##value", node), 0.75f);
+                IM_CHECK(material().specular == static_cast<Float>(0.75f));
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Roughness/##value", node), ImGuiTestOpFlags_NoError).ID
+                         != 0);
+                ctx->ItemInputValue(ctx->GetID("Material/Specular (F0)/##value", node), 0.f);
+                IM_CHECK(material().specular == Zero<Float>());
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Roughness/##value", node), ImGuiTestOpFlags_NoError).ID
+                         == 0);
+
+                ctx->ItemClick(ctx->GetID("Material/Type/##value", node));
+                ctx->ItemClick("//$FOCUSED/Translucent");
+                IM_CHECK(material().type == MaterialType::Translucent);
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("Material/Anisotropy/##value", node), ImGuiTestOpFlags_NoError).ID
+                         == 0);
+                ctx->ItemInputValue(ctx->GetID("Material/Translucency/##value", node), 0.25f);
+                IM_CHECK(material().translucency == static_cast<Float>(0.25f));
+                ctx->ItemInputValue(ctx->GetID("Material/Translucency/##value", node), -1.f);
+                IM_CHECK(material().translucency == Zero<Float>());
+
+                // the translucency channel's override starts from the type's
+                ctx->ItemInputValue(ctx->GetID("Material/Translucency/##value", node), 0.75f);
+                ctx->ItemOpen(ctx->GetID("Material/Channels", node));
+                ctx->ItemOpen(ctx->GetID("Material/Channels/Translucency", node));
+                ctx->ItemClick(ctx->GetID("Material/Channels/Translucency/Override", node));
+                const auto& overridden = material().channelOverride(MaterialChannel::Translucency);
+                IM_CHECK(overridden.has_value());
+                IM_CHECK(*overridden == material().typeChannel(MaterialChannel::Translucency));
+                ctx->ItemClick(ctx->GetID("Material/Channels/Translucency/Use the type's", node));
+                IM_CHECK(!material().channelOverride(MaterialChannel::Translucency));
+                IM_CHECK(session.objectInfo(index).compiled);
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+        }
+
         // Notes typed into the panel (the scene's, a light's) edit the model and mark it edited, but the image doesn't
         // show them: nothing is handed over to render
         TEST_METHOD(typesNotesWithoutRendering)

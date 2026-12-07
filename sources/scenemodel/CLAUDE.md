@@ -87,10 +87,23 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   half its height, but a CSG form's bounds are its operands' and a lathe's its profile's, which may lie off its origin,
   so by their bottom; a CSG form with an intersection in it by the lowest point of its facets (`BottomDetail` = 48
   steps), as an intersection's bounds reach beyond it (a lens of two spheres)
-- `MaterialModel` -- a `MaterialType` (matte, plastic, metal, dielectric, subsurface, emissive) sets the channels from
-  its parameters (`typeChannel`); `ChannelModel` overrides replace them (constant, texture, noise, normals, product).
-  Subsurface is plastic with `scattering`, the mean free paths per linear sRGB channel in scene units (the subsurface
-  channel, which the compiler gives the raytracer only for this type or an override: the others don't scatter)
+- `MaterialModel` -- a `MaterialType` (matte, plastic, metal, dielectric, subsurface, emissive, translucent) sets the
+  channels from its parameters (`typeChannel`); `ChannelModel` overrides replace them (constant, texture, noise,
+  normals, product). A dielectric absorbs by a color and a distance: white light has `absorptionColor` after
+  `absorptionDistance` inside (white, the default, is clear glass). `absorptionLengths()` are the lengths per linear
+  sRGB channel, the distance over -ln of the channel (kept within `MinTransmission` = 1e-6 and 1 less it); the compiler
+  gives them to the transmittance channel with the distance in w (`compileMaterial`: the raytracer upsamples the color
+  the light has after it), an override's lengths without (w 0). Subsurface is plastic that scatters:
+  `scatteringDistance` (scene units, 0: none) times `scatteringTint` are the mean free paths per linear sRGB channel,
+  `scatteringLengths()`
+  (the subsurface channel, which the compiler gives the raytracer only where the type scatters, `scatters()`, or for an
+  override: the others don't scatter). A dielectric with a `cloudiness` above 0 is milk glass: its diffusion is the
+  color times the cloudiness (in linear sRGB), spread by the scattering lengths; at 0 it has neither. Where a material
+  scatters,
+  `subsurfaceMethod` (`ScatteringMethod`: profile or random walk, the compiler maps it to the raytracer's
+  `SubsurfaceMethod`) and `anisotropy` (the walk's Henyey-Greenstein g, within `MaxAnisotropy` = 1, the function's own range) tell how.
+  Translucent is matte with `translucency`, the share of the diffuse light that passes to a thin surface's other side
+  (the translucency channel, a grey; null in the raytracer for the other types unless overridden)
 
 ## Scene files (`scene_json.h`, `scene_file.h`)
 
@@ -102,7 +115,15 @@ A CSG form is `{"type": "csg", "operation": ..., "operands": [{"form": ..., "pla
 JSON 64 levels deep (Boost.JSON's default is 32), as deep as CSG forms nest. A CSG layer is `{"type": "csg-layer",
 "positives": [...], "cutouts": [...]}`, each operand `{"form": ..., "placement": ..., "count": [nx, ny, nz], "spacing":
 [dx, dy, dz]}`; an operand of either may have a `"material"` as an object has. A lathe is `{"type": "lathe", "profile":
-[[r, y], ...], "smoothing": degrees}`. Boost.JSON's reader opts the library into exceptions (`/EHsc`); only its
+[[r, y], ...], "smoothing": degrees}`. A material's `"translucency"` (translucent), `"cloudiness"` (dielectric; its
+`"color"` and `"scattering"` are written only above 0), `"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"`
+(written where it scatters and they aren't the defaults). Its `"absorption"` is `{"color": ..., "distance": above 0}`
+(a dielectric's, left out for clear glass, also read as that without the key), its `"scattering"` `{"color": ...,
+"distance": 0 or more}` (the tint; written where it scatters). Deprecated and still read: both as a number or `[r, g,
+b]` of lengths, whose largest becomes the distance, with the absorption color exp(-distance / length) (0 for a length
+of 0; without a length above 0 black after 1) or the tint length / distance (white without one), in linear sRGB; the
+writer writes the new form. Boost.JSON's reader opts the library into exceptions
+(`/EHsc`); only its
 non-throwing overloads are used. vcpkg builds Boost.JSON with MSVC: under clang-cl, `scene_json.cpp` undefines
 `BOOST_JSON_NO_DESTROY` before the headers, so that they declare the default memory resource as the library defines it
 (else clang-cl doesn't link).
@@ -123,7 +144,12 @@ its top cap (`TopCapShader`, the emitter's radiance: the raytracer makes it depe
 placement or luminaire replaces its form. Otherwise, it updates lights (in place: the emitters keep pointing at them),
 placements, materials (the object's shaders recompiled, with its CSG form's operand materials:
 `ObjectShader::setOperandMaterials`), texture transforms, the ambient light and the background, and updates the scene
-graph for the objects and glowing objects that moved (`Scene::updateSceneGraph`). The inner shaders of products live in
+graph for the objects and glowing objects that moved (`Scene::updateSceneGraph`). Objects of one scattering medium
+share a group (`updateScatteringGroups`, `ObjectShader::setScatteringGroup`): the finite objects with a subsurface
+channel whose `MaterialModel`s are equal and whose world bounds touch or overlap (within `TouchingMargin` = 1e-3 of the
+larger one's longest side), and those they touch in turn; an object alone has none. They are grouped anew after a
+rebuild and whenever an object's placement, material or form changed (the objects' own materials: operands' materials
+don't group). The inner shaders of products live in
 the compiler per object (replaced after the shaders that sample them), the noise generators by kind and seed.
 `compileLight` and `emitterRadiance` turn a `LightModel` into a `LightInfo` (spectral colors keep their `EmitterKind`)
 and the radiance its emitter shows. A rebuild gives each object its pass index (`pass_index.h`: 1 + the model object's
@@ -137,6 +163,7 @@ loaded gobo), under a mutex for any thread.
 `tests/scenemodel.native-test`: color conversions, light compilation (units, power kept on resize), form compilation
 (sizes, parameters), the camera's view matrix (the start camera, round trips), material types, reading, writing and
 round trips (also of every file in `data/scenes`), the compiler's rebuilds and in-place updates (lights, placements,
-materials), its pass indices and the glowing objects' bounds. `scene_schema_test` validates with jsoncons (vcpkg, a
+materials), its scattering groups, its pass indices and the glowing objects' bounds. `scene_schema_test` validates with
+jsoncons (vcpkg, a
 test-only dependency): `scene.schema.json` against the draft 2020-12 meta-schema, every scene file and the writer's
 output against the schema, and that what the reader rejects the schema rejects too.

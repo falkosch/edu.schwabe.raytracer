@@ -19,5 +19,8 @@ namespace scenemodel
         Subsurface,
         // Self-lit surface of the color, which doesn't light other objects (lights do)
         Emissive,
+        // Thin surface that lets light through, as leaves, paper and lampshades: matte's diffuse color, and its
+        // translucency is the share of the diffuse light that passes to its other side
+        Translucent,
     };
 }

@@ -18,6 +18,7 @@ namespace raytracerui
             SceneEntry{"shading", "Shading", "scenes/shading.json", nullptr},
             SceneEntry{"materials", "Materials & Noise", "scenes/materials.json", nullptr},
             SceneEntry{"meshes", "Meshes", nullptr, &meshesScene},
+            SceneEntry{"scattering", "Scattering", "scenes/scattering.json", nullptr},
             SceneEntry{"showcase", "Showcase", "scenes/showcase.json", nullptr},
             SceneEntry{"spots", "Spots", "scenes/spots.json", nullptr},
             SceneEntry{"spot-optics", "Spot Optics", "scenes/spot-optics.json", nullptr},

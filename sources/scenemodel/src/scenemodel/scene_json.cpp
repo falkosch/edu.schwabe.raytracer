@@ -91,13 +91,18 @@ namespace scenemodel
             Named{MaterialType::Matte, "matte"}, Named{MaterialType::Plastic, "plastic"},
             Named{MaterialType::Metal, "metal"}, Named{MaterialType::Dielectric, "dielectric"},
             Named{MaterialType::Subsurface, "subsurface"}, Named{MaterialType::Emissive, "emissive"},
+            Named{MaterialType::Translucent, "translucent"},
+        };
+
+        constexpr std::array ScatteringMethods{
+            Named{ScatteringMethod::Profile, "profile"}, Named{ScatteringMethod::RandomWalk, "randomWalk"},
         };
 
         constexpr std::array MaterialChannels{
             Named{MaterialChannel::Diffusion, "diffusion"}, Named{MaterialChannel::Reflectance, "reflectance"},
             Named{MaterialChannel::Specular, "specular"}, Named{MaterialChannel::Roughness, "roughness"},
             Named{MaterialChannel::Transmittance, "transmittance"}, Named{MaterialChannel::Emittance, "emittance"},
-            Named{MaterialChannel::Subsurface, "subsurface"},
+            Named{MaterialChannel::Subsurface, "subsurface"}, Named{MaterialChannel::Translucency, "translucency"},
         };
 
         constexpr std::array NoiseKinds{Named{NoiseKind::Perlin, "perlin"}, Named{NoiseKind::Simplex, "simplex"}};
@@ -308,6 +313,16 @@ namespace scenemodel
                 if (!(found >= Zero<Float>()))
                 {
                     fail("expected a number of at least 0");
+                }
+                return found;
+            }
+
+            [[nodiscard]] Float within(const json::value& value, const Float minimum, const Float maximum)
+            {
+                const auto found = number(value);
+                if (!(found >= minimum && found <= maximum))
+                {
+                    fail(std::format("expected a number from {:g} to {:g}", minimum, maximum));
                 }
                 return found;
             }
@@ -542,6 +557,42 @@ namespace scenemodel
                 return ChannelModel::constant(color(value));
             }
 
+            // The deprecated form of a material's absorption, lengths per linear sRGB channel: the largest one is the
+            // distance, after which white light has the colour exp(-distance / length) (black where a length is 0);
+            // without a length above 0 it is black after the distance 1
+            static void absorptionOfLengths(MaterialModel& material, const Float3& given) noexcept
+            {
+                const auto lengths = max(given, Zero<Float3>());
+                const auto longest = max(lengths);
+                if (!(longest > Zero<Float>()) || !std::isfinite(longest))
+                {
+                    material.absorptionDistance = One<Float>();
+                    material.absorptionColor = Color{ColorSpace::LinearSRGB, Zero<Float3>()};
+                    return;
+                }
+                material.absorptionDistance = longest;
+                material.absorptionColor = Color{
+                    ColorSpace::LinearSRGB,
+                    select(lengths > Zero<Float3>(), exp(-Float3(longest) / lengths), Zero<Float3>())
+                };
+            }
+
+            // The deprecated form of a material's scattering, mean free paths per linear sRGB channel: the largest one
+            // is the distance, their shares of it the tint (white without a path above 0)
+            static void scatteringOfLengths(MaterialModel& material, const Float3& given) noexcept
+            {
+                const auto lengths = max(given, Zero<Float3>());
+                const auto longest = max(lengths);
+                if (!(longest > Zero<Float>()) || !std::isfinite(longest))
+                {
+                    material.scatteringDistance = Zero<Float>();
+                    material.scatteringTint = Color{};
+                    return;
+                }
+                material.scatteringDistance = longest;
+                material.scatteringTint = Color{ColorSpace::LinearSRGB, lengths / Float3(longest)};
+            }
+
             [[nodiscard]] MaterialModel material(const json::value& value)
             {
                 MaterialModel material;
@@ -550,7 +601,11 @@ namespace scenemodel
                 {
                     return material;
                 }
-                keys(*found, {"type", "color", "specular", "roughness", "ior", "absorption", "scattering", "channels"});
+                keys(
+                    *found,
+                    {"type", "color", "specular", "roughness", "ior", "absorption", "scattering", "translucency",
+                     "method", "anisotropy", "cloudiness", "channels"}
+                );
                 field(*found, "type", [&](const auto& v) { material.type = enumeration(v, MaterialTypes); });
                 if (material.type == MaterialType::Dielectric)
                 {
@@ -560,8 +615,49 @@ namespace scenemodel
                 field(*found, "specular", [&](const auto& v) { material.specular = nonNegative(v); });
                 field(*found, "roughness", [&](const auto& v) { material.roughness = nonNegative(v); });
                 field(*found, "ior", [&](const auto& v) { material.ior = positive(v); });
-                field(*found, "absorption", [&](const auto& v) { material.absorption = vector3(v, true); });
-                field(*found, "scattering", [&](const auto& v) { material.scattering = vector3(v, true); });
+                field(*found, "absorption", [&](const auto& v)
+                {
+                    if (!v.is_object())
+                    {
+                        absorptionOfLengths(material, vector3(v, true));
+                        return;
+                    }
+                    const auto& absorption = v.get_object();
+                    keys(absorption, {"color", "distance"});
+                    field(absorption, "color", [&](const auto& c) { material.absorptionColor = color(c); });
+                    field(absorption, "distance", [&](const auto& d) { material.absorptionDistance = positive(d); });
+                });
+                field(*found, "scattering", [&](const auto& v)
+                {
+                    if (!v.is_object())
+                    {
+                        scatteringOfLengths(material, vector3(v, true));
+                        return;
+                    }
+                    const auto& scattering = v.get_object();
+                    keys(scattering, {"color", "distance"});
+                    field(scattering, "color", [&](const auto& c) { material.scatteringTint = color(c); });
+                    field(scattering, "distance", [&](const auto& d)
+                    {
+                        material.scatteringDistance = nonNegative(d);
+                    });
+                });
+                field(*found, "translucency", [&](const auto& v)
+                {
+                    material.translucency = within(v, Zero<Float>(), One<Float>());
+                });
+                field(*found, "method", [&](const auto& v)
+                {
+                    material.subsurfaceMethod = enumeration(v, ScatteringMethods);
+                });
+                field(*found, "anisotropy", [&](const auto& v)
+                {
+                    material.anisotropy = within(v, -MaterialModel::MaxAnisotropy, MaterialModel::MaxAnisotropy);
+                });
+                field(*found, "cloudiness", [&](const auto& v)
+                {
+                    material.cloudiness = within(v, Zero<Float>(), One<Float>());
+                });
                 field(*found, "channels", [&](const auto& v)
                 {
                     const auto* channels = object(v);
@@ -571,7 +667,8 @@ namespace scenemodel
                     }
                     keys(
                         *channels,
-                        {"diffusion", "reflectance", "specular", "roughness", "transmittance", "emittance", "subsurface"}
+                        {"diffusion", "reflectance", "specular", "roughness", "transmittance", "emittance", "subsurface",
+                         "translucency"}
                     );
                     for (const auto& [channel, name] : MaterialChannels)
                     {
@@ -1489,7 +1586,8 @@ namespace scenemodel
         {
             json::object object;
             object["type"] = nameOf(MaterialTypes, material.type);
-            if (material.type != MaterialType::Dielectric)
+            // a clear dielectric has no colour
+            if (material.type != MaterialType::Dielectric || material.cloudiness != Zero<Float>())
             {
                 object["color"] = color(material.color);
             }
@@ -1506,13 +1604,41 @@ namespace scenemodel
             {
                 object["ior"] = number(material.ior);
             }
-            if (material.type == MaterialType::Dielectric)
+            // clear glass (the default) has no absorption
+            if (material.type == MaterialType::Dielectric
+                && (material.absorptionColor != Color{} || material.absorptionDistance != One<Float>()))
             {
-                object["absorption"] = broadcastNumbers(material.absorption);
+                json::object absorption;
+                absorption["color"] = color(material.absorptionColor);
+                absorption["distance"] = number(material.absorptionDistance);
+                object["absorption"] = std::move(absorption);
             }
-            if (material.type == MaterialType::Subsurface)
+            if (material.type == MaterialType::Dielectric && material.cloudiness != Zero<Float>())
             {
-                object["scattering"] = broadcastNumbers(material.scattering);
+                object["cloudiness"] = number(material.cloudiness);
+            }
+            if (material.scatters())
+            {
+                json::object scattering;
+                scattering["color"] = color(material.scatteringTint);
+                scattering["distance"] = number(material.scatteringDistance);
+                object["scattering"] = std::move(scattering);
+            }
+            // how it scatters: the type's scattering lengths, or an override's
+            if (material.scatters() || material.channelOverride(MaterialChannel::Subsurface))
+            {
+                if (material.subsurfaceMethod != ScatteringMethod::Profile)
+                {
+                    object["method"] = nameOf(ScatteringMethods, material.subsurfaceMethod);
+                }
+                if (material.anisotropy != Zero<Float>())
+                {
+                    object["anisotropy"] = number(material.anisotropy);
+                }
+            }
+            if (material.type == MaterialType::Translucent)
+            {
+                object["translucency"] = number(material.translucency);
             }
             json::object channels;
             for (const auto& [kind, name] : MaterialChannels)

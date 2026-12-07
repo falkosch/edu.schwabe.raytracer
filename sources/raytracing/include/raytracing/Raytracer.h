@@ -117,6 +117,27 @@ namespace raytracer
             const Raytrace& incidentRaytrace, ASizeT diffuseRays, RaytracerCache& cache, BRDFParameters& brdf
         );
 
+        // Subsurface scattering by a random walk through the object (SubsurfaceMethod::RandomWalk), in place of
+        // traceSubsurface: the lights' diffuse light where up to subsurfaceSamples walks from the hit leave the object
+        static void traceSubsurfaceWalk(
+            const Raytrace& incidentRaytrace, ASizeT diffuseRays, RaytracerCache& cache, BRDFParameters& brdf
+        );
+
+        // Thin translucency: the irradiance on the far side of a surface with a translucency
+        // (LightShading::translucent), its lights' and, where the hit gathers indirect light, its diffuse rays'
+        static void traceTranslucency(
+            const Raytrace& incidentRaytrace, Float maxDistance, ASizeT diffuseRays, RaytracerCache& cache,
+            BRDFParameters& brdf
+        );
+
+        // The irradiance that `samples` rays in the lobe's directions from the surface point bring (their seeds and
+        // sequence from the incident ray's by the two values)
+        [[nodiscard]] static spectral::Spectrum gatherIrradiance(
+            const Lobe& lobe, const SceneIntersection& origin, const Float4& geometricNormal,
+            const Raytrace& incidentRaytrace, Float maxDistance, ASizeT samples, Float visibilityIndex,
+            Float importance, UInt_32 raySeeds, UInt_32 sequenceSeed, RaytracerCache& cache
+        );
+
         // features: the denoiser's guides, which the mirror reflection or refraction passes on (nullptr for none)
         static void traceReflection(
             const Raytrace& incidentRaytrace, Float maxDistance, const Float4* microfacetEta, PixelFeatures* features,

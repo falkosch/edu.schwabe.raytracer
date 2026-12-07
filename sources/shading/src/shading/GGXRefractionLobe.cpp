@@ -1,0 +1,77 @@
+#include "shading/GGXRefractionLobe.h"
+
+#include "shading/ggx.h"
+
+namespace shading
+{
+    GGXRefractionLobe::GGXRefractionLobe(
+        const Float4& N, const Float4& V, const Float alpha, const Float eta
+    ) noexcept
+        : sampler(N, V, alpha), N(N), V(V), alpha(alpha), eta(eta), NoV(dot3(N, V)),
+          masking(NoV > Zero<Float>() ? smithG1(NoV, alpha) : Zero<Float>())
+    {
+    }
+
+    Float8 GGXRefractionLobe::visibleNormalDensity(const Float3x8& directions, Float8& NoT) const noexcept
+    {
+        const auto view = Float3x8(convert<Float3>(V));
+        NoT = -dot(directions, convert<Float3>(N));
+        // the microfacet normal that refracts V into the direction: along -(eta V + L), on the normal's side
+        const auto along = view * Float8(eta) + directions;
+        const auto reciprocalLength = rlength(along);
+        const auto side = select(
+            dot(along, convert<Float3>(N)) < Zero<Float8>(), NegativeOne<Float8>(), One<Float8>()
+        );
+        const auto microfacetNormals = along * (reciprocalLength * side);
+        const auto VoM = dot(microfacetNormals, view);
+        const auto LoM = dot(microfacetNormals, directions);
+        const auto NoM = dot(microfacetNormals, convert<Float3>(N));
+        const auto denominator = multiplyAdd(Float8(eta), VoM, LoM);
+        const auto density = ggxD(max(NoM, Zero<Float8>()), alpha) * Float8(masking) * VoM * abs(LoM)
+            / (Float8(NoV) * sqr(denominator));
+        // refracted: V and the direction on opposite sides of the microfacet, the direction below the surface
+        const auto refracts = (VoM > Zero<Float8>()) & (LoM < Zero<Float8>()) & (NoT > Zero<Float8>())
+            & (abs(denominator) > Zero<Float8>());
+        return select(refracts, density, Zero<Float8>());
+    }
+
+    Float8 GGXRefractionLobe::evaluate(const Float3x8& directions) const noexcept
+    {
+        if (!(masking > Zero<Float>()))
+        {
+            return Zero<Float8>();
+        }
+        Float8 NoT;
+        const auto density = visibleNormalDensity(directions, NoT);
+        // the value times the cosine is the density times G2 / G1(V)
+        const auto weight = ggxG_smith(NoV, max(NoT, Zero<Float8>()), alpha) / Float8(masking);
+        return select(density > Zero<Float8>(), density * weight, Zero<Float8>());
+    }
+
+    Float8 GGXRefractionLobe::density(const Float3x8& directions) const noexcept
+    {
+        if (!(masking > Zero<Float>()))
+        {
+            return Zero<Float8>();
+        }
+        Float8 NoT;
+        return visibleNormalDensity(directions, NoT);
+    }
+
+    LobeSamples GGXRefractionLobe::sample(const Float8& xiX, const Float8& xiY) const noexcept
+    {
+        const auto incident = -V;
+        const auto microfacetNormals = NoV > Zero<Float>() ? sampler.sample(xiX, xiY) : Float3x8(convert<Float3>(N));
+        const auto NoI = dot(microfacetNormals, convert<Float3>(incident));
+        const auto directions =
+            refractEta(Float3x8(convert<Float3>(incident)), microfacetNormals, NoI, Float8(eta));
+        // a microfacet that reflects totally refracts into the zero vector: its cosine isn't positive
+        const auto NoT = -dot(directions, convert<Float3>(N));
+        Float8 unused;
+        return {
+            directions,
+            masking > Zero<Float>() ? ggxG_smith(NoV, NoT, alpha) / Float8(masking) : smithG1(NoT, alpha),
+            masking > Zero<Float>() ? visibleNormalDensity(directions, unused) : Zero<Float8>(), -NoI
+        };
+    }
+}

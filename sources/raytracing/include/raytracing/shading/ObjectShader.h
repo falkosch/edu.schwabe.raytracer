@@ -31,7 +31,16 @@ namespace raytracer
             std::unique_ptr<const MaterialShader> emittance;
             // the mean free paths of subsurface scattering (RGB, scene units); may be null: none
             std::unique_ptr<const MaterialShader> subsurface;
+            // how the light scatters over them, and a random walk's anisotropy (SurfaceShading)
+            SubsurfaceMethod subsurfaceMethod{SubsurfaceMethod::Profile};
+            Float subsurfaceAnisotropy{};
+            // the share of the diffuse light that a thin surface sends to its other side (RGB); may be null: none
+            std::unique_ptr<const MaterialShader> translucency;
         };
+
+        // Objects of one scattering medium (pieces of jade that touch): the light that enters one of them leaves
+        // through any of them
+        using ScatteringGroup = std::vector<const ObjectGeometry*>;
 
         ObjectShader() noexcept;
 
@@ -60,6 +69,19 @@ namespace raytracer
 
         [[nodiscard]] const MaterialShader* getSubsurfaceShader() const noexcept;
         void setSubsurfaceShader(std::unique_ptr<const MaterialShader> value) noexcept;
+
+        [[nodiscard]] SubsurfaceMethod getSubsurfaceMethod() const noexcept;
+        void setSubsurfaceMethod(SubsurfaceMethod value) noexcept;
+
+        [[nodiscard]] Float getSubsurfaceAnisotropy() const noexcept;
+        void setSubsurfaceAnisotropy(Float value) noexcept;
+
+        [[nodiscard]] const MaterialShader* getTranslucencyShader() const noexcept;
+        void setTranslucencyShader(std::unique_ptr<const MaterialShader> value) noexcept;
+
+        // The objects that share this one's scattering medium, itself among them; nullptr where it scatters alone
+        [[nodiscard]] const ScatteringGroup* getScatteringGroup() const noexcept;
+        void setScatteringGroup(std::shared_ptr<const ScatteringGroup> value) noexcept;
 
         // All of its own channels at once
         void setMaterial(Material value) noexcept;
@@ -113,6 +135,7 @@ namespace raytracer
         std::vector<Material> operandMaterials;
 
         const LightInfo* emittedLight{};
+        std::shared_ptr<const ScatteringGroup> scatteringGroup;
 
         void updateTextureMatrix() noexcept;
 

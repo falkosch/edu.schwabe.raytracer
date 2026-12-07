@@ -113,9 +113,11 @@ LatheGeometry, ...; raytracing's forms hold one each).
 
 ### shading (`sources/shading/`)
 
-The wavelength-independent BSDF math: the GGX lobe's terms and VNDF samplers, the exact Fresnel reflectance, the
-specular albedo tables, Lambert's samples, the subsurface reflectance profile, tangent frames, the power heuristic,
-seed hashes and sample sequences. raytracing keeps everything spectral and all traversal. See
+The wavelength-independent BSDF math: the lobes behind one interface (`Lobe`: evaluate, sample, density; Lambert's,
+GGX reflection and refraction, Henyey and Greenstein's phase function), the GGX lobe's terms and VNDF samplers, the
+exact Fresnel reflectance, the specular albedo tables, the subsurface reflectance profile and the random walk's
+medium, tangent frames, the power heuristic, seed hashes and sample sequences. raytracing keeps everything spectral and
+all traversal. See
 `sources/shading/CLAUDE.md`.
 
 ### raytracing (`sources/raytracing/`)
@@ -134,8 +136,9 @@ photometric lights (a point's intensity by the direction from an IES profile of 
 background as a light (shadow rays to its directions by its brightness, weighed against the diffuse and glossy rays by
 multiple importance sampling), shadows through transmissive objects, one bounce of diffuse interreflection
 (cosine-weighted rays in place of the ambient light, or interpolated from an irradiance cache), subsurface scattering
-by a reflectance profile (Christensen and Burley 2015, entry points by probe rays, King et al. 2013), many-light
-sampling at
+by a reflectance profile (Christensen and Burley 2015, entry points by probe rays, King et al. 2013) or by a random
+walk through the object (light through thin parts; touching objects of one medium share their light), thin
+translucency (a diffuse transmission lobe: leaves, paper, lampshades), milk glass, many-light sampling at
 the hits of diffuse rays, adaptive sampling of noisy pixels, an edge-avoiding a-trous denoiser guided by normals, depths
 and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB encoding).
 - **Scene**: Scene, SceneObject, Camera, Resources (OFF mesh loading, HDR/PPM textures)
@@ -151,8 +154,9 @@ and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-enco
   flat-array tree
   (`KDTreeRoot`); the scene's follows moved objects (`DynamicKDTree`), a mesh's deformations (`Mesh::deform`)
 - **Shading**: SceneShader (per-light Lambert diffuse + GGX specular, inverse-square falloff, shadows with a cache,
-  through transmissive objects and soft for sphere, box and directional lights), ObjectShader (8 material channels:
-  diffusion, reflectance, specular, roughness, transmittance, refractionEta, emittance, subsurface), concrete shaders (Const,
+  through transmissive objects and soft for sphere, box and directional lights), ObjectShader (9 material channels:
+  diffusion, reflectance, specular, roughness, transmittance, refractionEta, emittance, subsurface, translucency),
+  concrete shaders (Const,
   HDRImage, Environment with five projections, IntersectionNormal, MultiplyByConst, Concatenating, NoiseGeneratorMap,
   BoxFaces)
 - **Color**: sRGB/Rec.2020 primaries, Bradford chromatic adaptation, AgX and ACES filmic view transforms
@@ -171,8 +175,9 @@ See `sources/scenemodel/CLAUDE.md`.
 ### raytracerui (`sources/raytracerui/`)
 
 Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; `--scene=<file>.json` opens a scene
-file): CornellBox (default), Procedural, and the test scenes Forms, Lighting, Shading, Materials & Noise, Meshes, the
-Showcase, Spots, Spot Optics, Spot Projections, Spot Reflectors, Light Shapes, Form Lights, Neon, Photometric and the
+file): CornellBox (default), Procedural, and the test scenes Forms, Lighting, Shading, Materials & Noise, Meshes,
+Scattering, the Showcase, Spots, Spot Optics, Spot Projections, Spot Reflectors, Light Shapes, Form Lights, Neon,
+Photometric and the
 second showcase Halloween; all but Procedural and Meshes (built in code) are scene files in `data/scenes`. Opening a
 scene moves the view to its camera, R resets it there.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;

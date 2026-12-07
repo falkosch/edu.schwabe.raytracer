@@ -48,6 +48,7 @@ set(HEADERS
         include/scenemodel/NoiseKind.h
         include/scenemodel/ObjectModel.h
         include/scenemodel/PlacementModel.h
+        include/scenemodel/ScatteringMethod.h
         include/scenemodel/SceneCompiler.h
         include/scenemodel/SceneModel.h
         include/scenemodel/SpotAngles.h

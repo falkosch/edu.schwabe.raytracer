@@ -1,6 +1,8 @@
 #include "scenemodel/MaterialModel.h"
 #include "../stdafx.h"
 
+#include "scenemodel/color_conversion.h"
+
 namespace scenemodel
 {
     namespace
@@ -13,12 +15,18 @@ namespace scenemodel
         [[nodiscard]] bool sameMembers(const MaterialModel& a, const MaterialModel& b)
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
-            const auto& [color, type, specular, roughness, ior, absorption, scattering, channels] = a;
-            const auto& [otherColor, otherType, otherSpecular, otherRoughness, otherIor, otherAbsorption,
-                         otherScattering, otherChannels] = b;
+            const auto& [color, type, specular, roughness, ior, absorptionColor, absorptionDistance,
+                         scatteringDistance, scatteringTint, translucency, subsurfaceMethod, anisotropy, cloudiness,
+                         channels] = a;
+            const auto& [otherColor, otherType, otherSpecular, otherRoughness, otherIor, otherAbsorptionColor,
+                         otherAbsorptionDistance, otherScatteringDistance, otherScatteringTint, otherTranslucency,
+                         otherSubsurfaceMethod, otherAnisotropy, otherCloudiness, otherChannels] = b;
             return type == otherType && color == otherColor && specular == otherSpecular
-                && roughness == otherRoughness && ior == otherIor && allTrue(absorption == otherAbsorption)
-                && allTrue(scattering == otherScattering) && channels == otherChannels;
+                && roughness == otherRoughness && ior == otherIor && absorptionColor == otherAbsorptionColor
+                && absorptionDistance == otherAbsorptionDistance && scatteringDistance == otherScatteringDistance
+                && scatteringTint == otherScatteringTint && translucency == otherTranslucency
+                && subsurfaceMethod == otherSubsurfaceMethod && anisotropy == otherAnisotropy
+                && cloudiness == otherCloudiness && channels == otherChannels;
         }
     }
 
@@ -42,12 +50,20 @@ namespace scenemodel
         switch (channel)
         {
         case MaterialChannel::Diffusion:
+            if (type == MaterialType::Dielectric && cloudiness > Zero<Float>())
+            {
+                // milk glass: the share of what the surface lets pass that the color diffuses
+                return ChannelModel::constant(Color{ColorSpace::LinearSRGB, toLinearSRGB(color) * Float3(cloudiness)});
+            }
             return type == MaterialType::Matte || type == MaterialType::Plastic || type == MaterialType::Subsurface
+                       || type == MaterialType::Translucent
                        ? colored
                        : grey(Zero<Float>());
 
         case MaterialChannel::Reflectance:
-            return type == MaterialType::Matte || type == MaterialType::Emissive ? grey(Zero<Float>()) : grey(One<Float>());
+            return type == MaterialType::Matte || type == MaterialType::Emissive || type == MaterialType::Translucent
+                       ? grey(Zero<Float>())
+                       : grey(One<Float>());
 
         case MaterialChannel::Specular:
             switch (type)
@@ -62,22 +78,50 @@ namespace scenemodel
             }
 
         case MaterialChannel::Roughness:
-            return type == MaterialType::Matte || type == MaterialType::Emissive ? grey(One<Float>()) : grey(roughness);
+            return type == MaterialType::Matte || type == MaterialType::Emissive || type == MaterialType::Translucent
+                       ? grey(One<Float>())
+                       : grey(roughness);
 
         case MaterialChannel::Transmittance:
             return type == MaterialType::Dielectric
-                       ? ChannelModel::constant(Color{ColorSpace::LinearSRGB, absorption})
+                       ? ChannelModel::constant(Color{ColorSpace::LinearSRGB, absorptionLengths()})
                        : grey(Zero<Float>());
 
         case MaterialChannel::Emittance:
             return type == MaterialType::Emissive ? colored : grey(Zero<Float>());
 
         case MaterialChannel::Subsurface:
-            return type == MaterialType::Subsurface
-                       ? ChannelModel::constant(Color{ColorSpace::LinearSRGB, scattering})
+            return scatters()
+                       ? ChannelModel::constant(Color{ColorSpace::LinearSRGB, scatteringLengths()})
                        : grey(Zero<Float>());
+
+        case MaterialChannel::Translucency:
+            return type == MaterialType::Translucent ? grey(translucency) : grey(Zero<Float>());
         }
         return grey(Zero<Float>());
+    }
+
+    Float3 MaterialModel::absorptionLengths() const noexcept
+    {
+        const auto transmitted = clamp(
+            toLinearSRGB(absorptionColor), Float3(MinTransmission), Float3(One<Float>() - MinTransmission)
+        );
+        return Float3(absorptionDistance) / -log(transmitted);
+    }
+
+    bool MaterialModel::absorbs() const noexcept
+    {
+        return anyTrue(toLinearSRGB(absorptionColor) < One<Float3>());
+    }
+
+    Float3 MaterialModel::scatteringLengths() const noexcept
+    {
+        return max(Float3(scatteringDistance) * toLinearSRGB(scatteringTint), Zero<Float3>());
+    }
+
+    bool MaterialModel::scatters() const noexcept
+    {
+        return type == MaterialType::Subsurface || (type == MaterialType::Dielectric && cloudiness > Zero<Float>());
     }
 
     std::optional<ChannelModel>& MaterialModel::channelOverride(const MaterialChannel channel) noexcept

@@ -195,6 +195,191 @@ namespace raytracer
             return max(One<spectral::SpectralVector>() - brdf.surface.diffusion.data, Zero<spectral::SpectralVector>());
         }
 
+        // The seeds of a random walk's steps (each walk's from the incident ray's seed), of the walks' entry directions'
+        // sequence and of the sequences of the lights' samples where the walks leave
+        constexpr UInt_32 WalkSeeds = 0xd000u;
+        constexpr UInt_32 WalkSequenceSeed = 0xb000u;
+        constexpr UInt_32 WalkExitSequenceSeeds = 0xb400u;
+        // a walk whose throughput falls below this at every wavelength is given up
+        constexpr auto WalkCutoff = static_cast<Float>(1e-4);
+
+        // The seeds of a thin translucent surface's far side: its lights' samples, its diffuse rays and their sequence
+        constexpr UInt_32 TranslucentSeed = 0xe000u;
+        constexpr UInt_32 TranslucentRaySeeds = 0xe800u;
+        constexpr UInt_32 TranslucentSequenceSeed = 0xf000u;
+        constexpr UInt_32 TranslucentLightSequenceSeed = 0xf400u;
+
+        // The nearest crossing of the ray with the object or, where it shares its scattering medium with others
+        // (ObjectShader::getScatteringGroup), with any object of the group; crossing.object is the object crossed
+        [[nodiscard]] Float mediumCrossing(
+            const ObjectGeometry& object, const ObjectShader::ScatteringGroup* const group, const RayCast& rayCast,
+            const SceneIntersection* const from, SceneIntersection& crossing
+        )
+        {
+            if (!group)
+            {
+                const auto distance = object.findNearestIntersection(rayCast, from, crossing);
+                crossing.object = &object;
+                return distance;
+            }
+            auto nearest = std::numeric_limits<Float>::max();
+            SceneIntersection candidate;
+            for (const auto* const member : *group)
+            {
+                const auto distance = member->findNearestIntersection(rayCast, from, candidate);
+                if (!outOfReach(rayCast, distance) && distance < nearest)
+                {
+                    nearest = distance;
+                    crossing = candidate;
+                    crossing.object = member;
+                }
+            }
+            return nearest;
+        }
+
+        // Whether the point lies inside an object of the scattering group other than `except`: a ray from it along the
+        // direction leaves such an object first. For the surfaces inside a medium of several objects, which are none:
+        // the faces that touching pieces share, the parts of overlapping ones inside each other.
+        [[nodiscard]] bool insideAnother(
+            const ObjectShader::ScatteringGroup& group, const ObjectGeometry* const except, const Float4& point,
+            const Float4& direction
+        )
+        {
+            const auto probe = RayCast(
+                Ray(point, direction), cullingOrientationToMask(Zero<Int>()), Zero<Size2>(),
+                std::numeric_limits<Float>::max()
+            );
+            SceneIntersection hit;
+            for (const auto* const member : group)
+            {
+                if (member == except)
+                {
+                    continue;
+                }
+                if (const auto distance = member->findNearestIntersection(probe, nullptr, hit);
+                    !outOfReach(probe, distance) && dot3(direction, hit.surfaceNormal) > Zero<Float>())
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // How far beyond a surface point insideAnother looks: off the surface by more than the rounding of the point
+        [[nodiscard]] Float mediumNudge(const Float4& point) noexcept
+        {
+            constexpr auto Nudge = static_cast<Float>(1e-4);
+            return Nudge * (One<Float>() + length3(point));
+        }
+
+        // The objects of the hit's scattering medium besides its own, or nullptr
+        [[nodiscard]] const ObjectShader::ScatteringGroup* scatteringGroupOf(const SceneIntersection& intersection)
+        {
+            const auto* const shader = dynamic_cast<const ObjectShader*>(intersection.object);
+            return shader ? shader->getScatteringGroup() : nullptr;
+        }
+
+        // The lights' diffuse irradiance at a point of a surface as a hit seen along its normal from outside gets it
+        // (SceneShader::sampleLighting: what the hit's specular lobe leaves at each light's direction): where light
+        // enters a scattering medium, or on the far side of a thin translucent surface. Sets the point up as that hit.
+        [[nodiscard]] spectral::SpectralVector entryIrradiance(
+            SceneIntersection& entry, const Raytrace& incidentRaytrace, const Float sampleVisibilityIndex,
+            const Float importance, const Float4& cutoff, const UInt_32 seed, const UInt_32 strataSeed,
+            const ASizeT diffuseRays, RaytracerCache& cache, const BRDFParameters& brdf
+        )
+        {
+            const auto& configuration = cache.configuration;
+            entry.smoothedNdotI = NegativeOne<Float4>();
+            entry.reflectedDirection = entry.smoothedNormal;
+            auto entryRaytrace = Raytrace(
+                RayCast(
+                    Ray(entry.vertex, -entry.smoothedNormal), incidentRaytrace.rayCast.cullingMask, Zero<Size2>(),
+                    incidentRaytrace.rayCast.maxDistance
+                ),
+                nullptr, incidentRaytrace.traceDepth, sampleVisibilityIndex, incidentRaytrace.spectralContext, seed
+            );
+            entryRaytrace.importance = importance;
+            entryRaytrace.strataSeed = strataSeed;
+            entryRaytrace.stratum = incidentRaytrace.stratum;
+            const auto lighting = configuration.sceneShader->sampleLighting(
+                entryRaytrace, cutoff, x(brdf.surface.roughness), brdf.fresnel, entry, configuration.areaLightRays,
+                Zero<ASizeT>(), Zero<ASizeT>(), cache.shadowCache, cache.statistics, diffuseRays
+            );
+            return lighting.diffuse.data;
+        }
+
+        // The indirect light of the points where light enters a scattering medium, from the irradiance records that
+        // cover them: the sums over the points of their weights times the records' coverage, and of these times the
+        // records' irradiance
+        struct EntryRecords
+        {
+            spectral::SpectralVector indirect{Zero<spectral::SpectralVector>()};
+            spectral::SpectralVector covered{Zero<spectral::SpectralVector>()};
+            bool any{false};
+        };
+
+        void addEntryRecords(
+            const SceneIntersection& entry, const spectral::SpectralVector& weight, const Raytrace& incidentRaytrace,
+            const RaytracerCache& cache, EntryRecords& records
+        ) noexcept
+        {
+            const auto* const irradianceCache = cache.irradianceCache;
+            if (!irradianceCache)
+            {
+                return;
+            }
+            const auto context = irradianceCache->contextIndex(incidentRaytrace.spectralContext);
+            if (context >= irradianceCache->getContextCount())
+            {
+                return;
+            }
+            auto irradiance = spectral::Spectrum::zero();
+            const auto coverage = min(
+                One<Float>(),
+                irradianceCache->interpolate(context, entry.vertex, entry.smoothedNormal, irradiance) / FullCoverage
+            );
+            if (!(coverage > Zero<Float>()))
+            {
+                return;
+            }
+            const auto share = weight * spectral::SpectralVector(coverage);
+            records.indirect += irradiance.data * share;
+            records.covered += share;
+            records.any = true;
+        }
+
+        // Hands the entry points' indirect light to the hit's diffuse rays (BRDFParameters::entryIndirect); weights:
+        // the sum of all the points' weights
+        void applyEntryRecords(
+            const EntryRecords& records, const spectral::SpectralVector& weights, BRDFParameters& brdf
+        ) noexcept
+        {
+            if (!records.any)
+            {
+                return;
+            }
+            const auto found = weights > Zero<spectral::SpectralVector>();
+            const auto divisor = select(found, weights, One<spectral::SpectralVector>());
+            brdf.entryIndirect = select(found, records.indirect / divisor, Zero<spectral::SpectralVector>());
+            brdf.entryCoverage = select(found, records.covered / divisor, Zero<spectral::SpectralVector>());
+            brdf.entriesCovered = true;
+        }
+
+        // The irradiance a hit's diffuse rays (or records) bring, with the indirect light of a scattering medium's
+        // entry points in place of the hit's own where records cover them
+        [[nodiscard]] spectral::Spectrum withEntryRecords(
+            const spectral::Spectrum& irradiance, const BRDFParameters& brdf
+        ) noexcept
+        {
+            if (!brdf.entriesCovered)
+            {
+                return irradiance;
+            }
+            return spectral::Spectrum{
+                negativeMultiplyAdd(irradiance.data, brdf.entryCoverage, irradiance.data) + brdf.entryIndirect
+            };
+        }
+
         // The highlight of an area light that a glossy ray found at its emitter (toPoint from the intersection),
         // against the light's shadow rays (multiple importance sampling): the light's radiance as the shadow rays
         // take it times the BRDF per density of the VNDF samples, F * G2 / G1(V), weighed by the power heuristic. The
@@ -1171,7 +1356,15 @@ namespace raytracer
         const auto recording = cache.recording && raytrace.traceDepth == Zero<ASizeT>();
         if (!recording)
         {
-            traceSubsurface(raytrace, diffuseRays, cache, brdf);
+            if (brdf.surface.subsurfaceMethod == SubsurfaceMethod::RandomWalk)
+            {
+                traceSubsurfaceWalk(raytrace, diffuseRays, cache, brdf);
+            }
+            else
+            {
+                traceSubsurface(raytrace, diffuseRays, cache, brdf);
+            }
+            traceTranslucency(raytrace, maxDistance, diffuseRays, cache, brdf);
         }
         traceDiffuseReflection(raytrace, maxDistance, cache, brdf);
         if (recording)
@@ -1283,9 +1476,9 @@ namespace raytracer
         const auto perMicrofacet = !brdf.fresnel.isDielectric() || microfacetEta;
         // the VNDF samples' weight, the BRDF times the cosine per their density: F G2 / G1(V), with the multiple
         // scattering between the microfacets compensated
-        const auto NoV = dot3(N, V);
-        const auto viewMasking = NoV > Zero<Float>() ? brdf::smithG1(NoV, roughness) : Zero<Float>();
-        const auto compensation = brdf.fresnel.multipleScattering(max(NoV, Zero<Float>()), roughness);
+        const auto lobe = GGXReflectionLobe(N, V, roughness);
+        const auto compensation =
+            brdf.fresnel.multipleScattering(max(lobe.viewCosine(), Zero<Float>()), roughness);
 
         // the shift of the sample sequence once per hit, and the reflected rays' seeds (reflectionSeed) 8 at a time,
         // all hashed in SIMD lanes
@@ -1294,7 +1487,6 @@ namespace raytracer
         // the samples 8 at a time too: their microfacet normals, directions, cosines (to the normal and the geometric
         // normal), the angular part of their microfacets' Fresnel reflectance and their masking in SIMD lanes; the
         // rays one by one
-        const auto sampler = brdf::VisibleNormalSampler(N, V, roughness);
         Float3 directions[Float3x8::SIZE_SOA];
         alignas(YMM_ALIGNMENT) Float NoLs[Float3x8::SIZE_SOA];
         alignas(YMM_ALIGNMENT) Float geometricCosines[Float3x8::SIZE_SOA];
@@ -1322,26 +1514,13 @@ namespace raytracer
                 sequencePoints2D(
                     sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample), xiX, xiY
                 );
-                const auto microfacetNormals = sampler.sample(xiX, xiY);
-                // V mirrored at the microfacets: 2 (V . m) m - V
-                const auto VoM = dot(microfacetNormals, convert<Float3>(V));
-                const auto reflectedDirections = microfacetNormals * (VoM + VoM) - Float3x8(convert<Float3>(V));
-                const auto NoL = dot(reflectedDirections, convert<Float3>(N));
-                store(reflectedDirections, directions);
-                store(NoL, NoLs);
-                store(dot(reflectedDirections, convert<Float3>(geometricNormal)), geometricCosines);
-                store(brdf.fresnel.angularTerms(VoM), fresnelTerms);
-                store(
-                    viewMasking > Zero<Float>()
-                        ? brdf::ggxG_smith(NoV, NoL, roughness) / Float8(viewMasking)
-                        : brdf::smithG1(NoL, roughness),
-                    maskings
-                );
-                if (reflectsEmitters)
-                {
-                    const auto NoH = max(dot(microfacetNormals, convert<Float3>(N)), Zero<Float8>());
-                    store(brdf::pdfGGX(NoV, NoH, roughness), densities);
-                }
+                const auto lobeSamples = lobe.sample(xiX, xiY);
+                store(lobeSamples.directions, directions);
+                store(dot(lobeSamples.directions, convert<Float3>(N)), NoLs);
+                store(dot(lobeSamples.directions, convert<Float3>(geometricNormal)), geometricCosines);
+                store(brdf.fresnel.angularTerms(lobeSamples.fresnelCosines), fresnelTerms);
+                store(lobeSamples.weights, maskings);
+                store(lobeSamples.densities, densities);
             }
             if (NoLs[lane] <= Zero<Float>() || geometricCosines[lane] <= Zero<Float>())
             {
@@ -1493,7 +1672,7 @@ namespace raytracer
         const auto normalSamples = samples / Two<ASizeT>();
         const auto tangentSamples = samples / AxesCycle;
         const auto probeCulling = cullingOrientationToMask(Zero<Int>());
-        const auto objectId = reinterpret_cast<ASizeT>(intersection.object);
+        const auto* const group = scatteringGroupOf(intersection);
 
         // the probe rays 8 at a time in SIMD lanes: their origins on the sphere of the profile's reach, relative to
         // the hit, their directions and lengths; the rays and the entry points' light one by one
@@ -1504,6 +1683,7 @@ namespace raytracer
 
         auto gathered = Zero<spectral::SpectralVector>();
         auto weights = Zero<spectral::SpectralVector>();
+        EntryRecords records;
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
         {
             const auto lane = sample % Float8::SIZE;
@@ -1577,29 +1757,42 @@ namespace raytracer
             SceneIntersection previous;
             const SceneIntersection* from = nullptr;
             auto crossings = Zero<ASizeT>();
-            while (crossings < MaxProbeCrossings && remaining > Zero<Float>())
+            auto crossed = Zero<ASizeT>();
+            while (crossed < MaxProbeCrossings && remaining > Zero<Float>())
             {
-                const auto distance = intersection.object->findNearestIntersection(probe, from, crossing);
+                const auto distance = mediumCrossing(*intersection.object, group, probe, from, crossing);
                 if (outOfReach(probe, distance))
                 {
                     break;
                 }
-                ++crossings;
-                if (const auto share = reciprocal(static_cast<Float>(crossings)); pick < share)
+                ++crossed;
+                // a crossing inside another object of the medium is no surface
+                if (const auto interior = group
+                        && insideAnother(
+                            *group, crossing.object,
+                            multiplyAdd(crossing.surfaceNormal, Float4(mediumNudge(crossing.vertex)), crossing.vertex),
+                            crossing.surfaceNormal
+                        );
+                    !interior)
                 {
-                    entry = crossing;
-                    pick *= static_cast<Float>(crossings);
-                }
-                else
-                {
-                    pick = (pick - share) / (One<Float>() - share);
+                    ++crossings;
+                    if (const auto share = reciprocal(static_cast<Float>(crossings)); pick < share)
+                    {
+                        entry = crossing;
+                        pick *= static_cast<Float>(crossings);
+                    }
+                    else
+                    {
+                        pick = (pick - share) / (One<Float>() - share);
+                    }
                 }
                 remaining -= distance;
                 previous = crossing;
                 from = &previous;
                 probe = RayCast(
                     Ray(crossing.vertex, direction), probeCulling,
-                    Size2(objectId, reinterpret_cast<ASizeT>(crossing.node)), remaining
+                    Size2(reinterpret_cast<ASizeT>(crossing.object), reinterpret_cast<ASizeT>(crossing.node)),
+                    remaining
                 );
             }
             if (crossings == Zero<ASizeT>())
@@ -1628,28 +1821,14 @@ namespace raytracer
             weights += weight;
 
             // the lights at the entry point, seen along its normal from outside
-            entry.object = intersection.object;
-            entry.smoothedNdotI = NegativeOne<Float4>();
-            entry.reflectedDirection = entry.smoothedNormal;
-            auto entryRaytrace = Raytrace(
-                RayCast(
-                    Ray(entry.vertex, -entry.smoothedNormal), incidentRaytrace.rayCast.cullingMask, Zero<Size2>(),
-                    incidentRaytrace.rayCast.maxDistance
-                ),
-                nullptr, incidentRaytrace.traceDepth, sampleVisibilityIndex, incidentRaytrace.spectralContext,
-                seeds[lane]
-            );
-            entryRaytrace.importance = diffuseImportance;
-            entryRaytrace.strataSeed = deriveSeed(
-                incidentRaytrace.strataSeed, SubsurfaceEntrySequenceSeeds + static_cast<UInt_32>(sample)
-            );
-            entryRaytrace.stratum = incidentRaytrace.stratum;
-            const auto lighting = configuration.sceneShader->sampleLighting(
-                entryRaytrace, entryCutoff, x(brdf.surface.roughness), brdf.fresnel, entry, configuration.areaLightRays,
-                Zero<ASizeT>(), Zero<ASizeT>(), cache.shadowCache, cache.statistics, diffuseRays
-            );
-            gathered += lighting.diffuse.data * weight;
+            addEntryRecords(entry, weight, incidentRaytrace, cache, records);
+            gathered += entryIrradiance(
+                entry, incidentRaytrace, sampleVisibilityIndex, diffuseImportance, entryCutoff, seeds[lane],
+                deriveSeed(incidentRaytrace.strataSeed, SubsurfaceEntrySequenceSeeds + static_cast<UInt_32>(sample)),
+                diffuseRays, cache, brdf
+            ) * weight;
         }
+        applyEntryRecords(records, weights, brdf);
         // a wavelength whose profile found no surface keeps the hit's own light
         const auto found = weights > Zero<spectral::SpectralVector>();
         brdf.lighting.diffuse = spectral::Spectrum{
@@ -1657,6 +1836,334 @@ namespace raytracer
                 found, gathered / select(found, weights, One<spectral::SpectralVector>()), brdf.lighting.diffuse.data
             )
         };
+    }
+
+    // Subsurface scattering by a random walk through the object (the volumetric path tracing of Blender's Cycles and
+    // Arnold; Wrenninge et al. 2017): the light that leaves at the hit is followed back into the object, in a direction
+    // of Lambert's distribution below the surface, along distances sampled by the medium's extinction and turns by
+    // Henyey and Greenstein's phase function (shading::RandomWalkMedium, HenyeyGreensteinLobe), until it crosses the
+    // surface again: there it entered, as the lights' diffuse light of a hit seen along its normal
+    // (entryIrradiance), weighed by the walk's throughput per wavelength. The wavelengths share a walk: each step's
+    // distance comes by one wavelength's extinction, picked by the throughput, the others weighed against it. All
+    // orders of scattering are in it, the single scattering too, and any shape: thin parts let light through, edges
+    // glow, and the far side of an object gets its light (a BSSTDF as well as a BSSRDF). The surface's diffusion is the
+    // albedo of all it reflects (the medium's single-scattering albedo follows from it). As with the profile, the
+    // hit's light is the sum of the walks' light, each weighed by its throughput, over the sum of the throughputs (a
+    // ratio estimator): an evenly lit object reflects its albedo without noise, whatever its shape, and the walks
+    // given up within their bounces (a few percent of a nearly white medium) take no light away. What a thin part
+    // lets through it doesn't reflect: the two share the albedo. The crossings are the hit's object's or, in a scattering group,
+    // those of all its objects: a walk leaves one of them into another where they touch or overlap. The indirect light
+    // stays the hit's own, but for the walks' ends that irradiance records cover. As the profile, not at the hits of
+    // diffuse rays, where the surface adds less than one walk would or is seen from inside.
+    void Raytracer::traceSubsurfaceWalk(
+        const Raytrace& incidentRaytrace, const ASizeT diffuseRays, RaytracerCache& cache, BRDFParameters& brdf
+    )
+    {
+        const auto& configuration = cache.configuration;
+        const auto& intersection = brdf.intersection;
+        const auto diffuseWeight = spectral::spectralMax(brdf.surface.diffusion);
+        const auto diffuseVisibilityIndex = incidentRaytrace.visibilityIndex * diffuseWeight;
+        const auto diffuseImportance = incidentRaytrace.importance * diffuseWeight;
+        const auto maxSamples = static_cast<Float>(configuration.subsurfaceSamples);
+        if (configuration.subsurfaceSamples == Zero<ASizeT>() || incidentRaytrace.diffuseBounce
+            || !(maxSamples * diffuseVisibilityIndex >= One<Float>())
+            || diffuseImportance < configuration.visibilityCutoff
+            || !(spectral::spectralMax(brdf.surface.subsurface) > Zero<Float>())
+            || dot3(intersection.surfaceNormal, incidentRaytrace.rayCast.ray.direction) > Zero<Float>())
+        {
+            return;
+        }
+        const auto medium = RandomWalkMedium(
+            brdf.surface.diffusion.data, brdf.surface.subsurface.data, brdf.surface.subsurfaceAnisotropy
+        );
+        if (!medium.scatters())
+        {
+            return;
+        }
+        const auto similar = medium.reduced();
+
+        const auto samples = static_cast<ASizeT>(
+            clamp(vectorization::ceil(maxSamples * diffuseVisibilityIndex), One<Float>(), maxSamples)
+        );
+        const auto sampleVisibilityIndex = diffuseVisibilityIndex / static_cast<Float>(samples);
+        const auto exitCutoff =
+            SceneShader::adaptedVisibilityCutoff(configuration.visibilityCutoff, diffuseImportance);
+
+        const auto* const group = scatteringGroupOf(intersection);
+        const auto culling = cullingOrientationToMask(Zero<Int>());
+        // the walks' first directions 8 at a time in SIMD lanes; their steps one by one
+        const auto entries = LambertLobe(-intersection.smoothedNormal);
+        const auto sequenceOffset = sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, WalkSequenceSeed));
+        alignas(YMM_ALIGNMENT) UInt_32 seeds[UInt8_32::SIZE];
+        Float3 directions[Float3x8::SIZE_SOA];
+
+        auto gathered = Zero<spectral::SpectralVector>();
+        auto weights = Zero<spectral::SpectralVector>();
+        EntryRecords records;
+        SceneIntersection crossing;
+        SceneIntersection previous;
+        for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
+        {
+            const auto lane = sample % Float8::SIZE;
+            if (lane == Zero<ASizeT>())
+            {
+                store(deriveSeeds(incidentRaytrace.seed, WalkSeeds + static_cast<UInt_32>(sample)), seeds);
+                Float8 xiX, xiY;
+                sequencePoints2D(
+                    sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample), xiX, xiY
+                );
+                store(entries.sample(xiX, xiY).directions, directions);
+            }
+            auto direction = convert<Float4>(directions[lane]);
+            // a direction that the geometric normal doesn't let into the object
+            if (!(dot3(direction, intersection.surfaceNormal) < Zero<Float>()))
+            {
+                continue;
+            }
+
+            auto throughput = medium.entryThroughput;
+            auto position = intersection.vertex;
+            auto originIds =
+                Size2(reinterpret_cast<ASizeT>(intersection.object), reinterpret_cast<ASizeT>(intersection.node));
+            const SceneIntersection* from = &intersection;
+            auto left = false;
+            for (auto bounce = Zero<ASizeT>(); bounce < RandomWalkMedium::MaxBounces; ++bounce)
+            {
+                const auto& at = bounce > RandomWalkMedium::SimilarityBounces ? similar : medium;
+                // every step its own random numbers: a walk has as many dimensions as steps
+                const auto step = static_cast<UInt_32>(bounce + bounce);
+                const auto xi = sequencePoint2D(deriveSeed(seeds[lane], step), Zero<ASizeT>());
+                Float8 picks;
+                const auto distance = at.sampleDistance(throughput, x(xi), y(xi), picks);
+                if (!(distance < std::numeric_limits<Float>::infinity()))
+                {
+                    break;
+                }
+                const auto probe = RayCast(Ray(position, direction), culling, originIds, distance);
+                if (const auto crossed = mediumCrossing(*intersection.object, group, probe, from, crossing);
+                    !outOfReach(probe, crossed))
+                {
+                    throughput = throughput * at.boundaryWeight(crossed, picks);
+                    // out of the object crossed, unless into another one of the medium
+                    if (dot3(direction, crossing.surfaceNormal) > Zero<Float>()
+                        && !(group
+                            && insideAnother(
+                                *group, crossing.object,
+                                multiplyAdd(direction, Float4(mediumNudge(crossing.vertex)), crossing.vertex),
+                                direction
+                            )))
+                    {
+                        left = true;
+                        break;
+                    }
+                    position = crossing.vertex;
+                    originIds =
+                        Size2(reinterpret_cast<ASizeT>(crossing.object), reinterpret_cast<ASizeT>(crossing.node));
+                    previous = crossing;
+                    from = &previous;
+                }
+                else
+                {
+                    throughput = throughput * at.scatteringWeight(distance, picks);
+                    position = multiplyAdd(direction, Float4(distance), position);
+                    originIds = Zero<Size2>();
+                    from = nullptr;
+                    direction = HenyeyGreensteinLobe(direction, at.anisotropy).sample(
+                        sequencePoint2D(deriveSeed(seeds[lane], step + One<UInt_32>()), Zero<ASizeT>())
+                    );
+                }
+                if (!(spectral::spectralMax(throughput) > WalkCutoff))
+                {
+                    break;
+                }
+            }
+            if (!left)
+            {
+                continue;
+            }
+
+            // where the walk leaves, its light enters
+            weights += throughput;
+            addEntryRecords(crossing, throughput, incidentRaytrace, cache, records);
+            gathered += entryIrradiance(
+                crossing, incidentRaytrace, sampleVisibilityIndex, diffuseImportance, exitCutoff, seeds[lane],
+                deriveSeed(incidentRaytrace.strataSeed, WalkExitSequenceSeeds + static_cast<UInt_32>(sample)),
+                diffuseRays, cache, brdf
+            ) * throughput;
+        }
+        applyEntryRecords(records, weights, brdf);
+        // a wavelength none of whose walks left keeps the hit's own light
+        const auto found = weights > Zero<spectral::SpectralVector>();
+        brdf.lighting.diffuse = spectral::Spectrum{
+            select(
+                found, gathered / select(found, weights, One<spectral::SpectralVector>()), brdf.lighting.diffuse.data
+            )
+        };
+    }
+
+    // Traces rays in the lobe's directions from a surface point and gives the irradiance they bring: pi times their
+    // mean radiance for Lambert's lobe, whose samples weigh 1 (traceDiffuseReflection's rays, for another point and
+    // side than the hit's: any lobe sampled by the cosine). A direction that the geometric normal doesn't let out
+    // counts as black; a ray that leaves the scene brings the background, shared with an environment light's shadow
+    // rays by its density.
+    spectral::Spectrum Raytracer::gatherIrradiance(
+        const Lobe& lobe, const SceneIntersection& origin, const Float4& geometricNormal,
+        const Raytrace& incidentRaytrace, const Float maxDistance, const ASizeT samples,
+        const Float visibilityIndex, const Float importance, const UInt_32 raySeeds, const UInt_32 sequenceSeed,
+        RaytracerCache& cache
+    )
+    {
+        const auto& configuration = cache.configuration;
+        const auto* const environment = configuration.sceneShader->environment();
+        const auto sampleVisibilityIndex = visibilityIndex / static_cast<Float>(samples);
+        const auto sequenceOffset = sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, sequenceSeed));
+        alignas(YMM_ALIGNMENT) UInt_32 seeds[UInt8_32::SIZE];
+        Float3 directions[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float geometricCosines[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float rayWeights[Float3x8::SIZE_SOA];
+        alignas(YMM_ALIGNMENT) Float densities[Float3x8::SIZE_SOA];
+
+        auto gathered = spectral::Spectrum::zero();
+        for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
+        {
+            const auto lane = sample % UInt8_32::SIZE;
+            if (lane == Zero<ASizeT>())
+            {
+                store(deriveSeeds(incidentRaytrace.seed, raySeeds + static_cast<UInt_32>(sample)), seeds);
+                Float8 xiX, xiY;
+                sequencePoints2D(
+                    sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample), xiX, xiY
+                );
+                const auto lobeSamples = lobe.sample(xiX, xiY);
+                store(lobeSamples.directions, directions);
+                store(dot(lobeSamples.directions, convert<Float3>(geometricNormal)), geometricCosines);
+                store(lobeSamples.weights, rayWeights);
+                store(lobeSamples.densities, densities);
+            }
+            if (geometricCosines[lane] <= Zero<Float>())
+            {
+                continue;
+            }
+            const auto direction = convert<Float4>(directions[lane]);
+            auto raytrace = Raytrace(
+                RayCast(
+                    Ray(origin.vertex, direction), incidentRaytrace.rayCast.cullingMask,
+                    Size2(reinterpret_cast<ASizeT>(origin.object), reinterpret_cast<ASizeT>(origin.node)), maxDistance
+                ),
+                &origin, incidentRaytrace.traceDepth + One<ASizeT>(), sampleVisibilityIndex,
+                incidentRaytrace.spectralContext, seeds[lane]
+            );
+            raytrace.importance = importance;
+            raytrace.glossy = true;
+            raytrace.diffuseBounce = true;
+            const auto hit = trace(raytrace, cache);
+
+            cache.statistics.secondaryRays += One<ASizeT>();
+            const auto missed = outOfReach(raytrace.rayCast, x(hit.depth));
+            cache.statistics.missedSecondaryRays += static_cast<ASizeT>(missed);
+
+            auto weight = rayWeights[lane];
+            if (missed && environment)
+            {
+                weight *= One<Float>() - SceneShader::environmentWeight(
+                    configuration.areaLightRays, environment->sampler().density(direction),
+                    configuration.diffuseSamples, densities[lane]
+                );
+            }
+            gathered += spectral::limitPeak(hit.color, configuration.glossyClamp) * weight;
+        }
+        return gathered * (Pi<Float>() / static_cast<Float>(samples));
+    }
+
+    // Thin translucency (a diffuse transmission lobe: Lambert's on the far side): the light that a thin surface
+    // sends through to the viewer's side, for leaves, paper and lampshades. The far side is the surface's other side,
+    // or for a thin solid (a slab, a mesh with thickness) the point where a ray along the normal leaves it: its lights
+    // as a hit seen along its normal gets them, and where the hit gathers indirect light, diffuse rays into the far
+    // hemisphere (irradiance records where they cover the point). applyBRDF takes the surface's translucency of this
+    // irradiance in place of the near side's. No scattering distance: the light leaves where it entered, straight
+    // across.
+    void Raytracer::traceTranslucency(
+        const Raytrace& incidentRaytrace, const Float maxDistance, const ASizeT diffuseRays, RaytracerCache& cache,
+        BRDFParameters& brdf
+    )
+    {
+        const auto& configuration = cache.configuration;
+        const auto& intersection = brdf.intersection;
+        const auto weight = spectral::spectralMax(brdf.surface.diffusion.data * brdf.surface.translucency.data);
+        if (!(weight > Zero<Float>()))
+        {
+            return;
+        }
+        const auto visibilityIndex = incidentRaytrace.visibilityIndex * weight;
+        const auto importance = incidentRaytrace.importance * weight;
+        if (importance < configuration.visibilityCutoff)
+        {
+            return;
+        }
+
+        // the far side: where a ray along the normal, away from the viewer, leaves the object, or the hit's own back
+        const auto towardsViewer = x(intersection.smoothedNdotI) < Zero<Float>() ? One<Float>() : NegativeOne<Float>();
+        const auto N = intersection.smoothedNormal * towardsViewer;
+        const auto probe = RayCast(
+            Ray(intersection.vertex, -N), cullingOrientationToMask(Zero<Int>()),
+            Size2(reinterpret_cast<ASizeT>(intersection.object), reinterpret_cast<ASizeT>(intersection.node)),
+            std::numeric_limits<Float>::max()
+        );
+        SceneIntersection farSide;
+        if (const auto thickness = mediumCrossing(*intersection.object, nullptr, probe, &intersection, farSide);
+            outOfReach(probe, thickness))
+        {
+            farSide = intersection;
+            farSide.smoothedNormal = -N;
+            farSide.surfaceNormal = intersection.surfaceNormal * -towardsViewer;
+        }
+        // a far surface that faces the viewer's side is no far side (a concave part): its own back then
+        else if (dot3(farSide.smoothedNormal, N) > Zero<Float>())
+        {
+            farSide.smoothedNormal = -farSide.smoothedNormal;
+            farSide.surfaceNormal = -farSide.surfaceNormal;
+        }
+        const auto farNormal = farSide.smoothedNormal;
+        const auto farGeometricNormal = farSide.surfaceNormal;
+
+        const auto cutoff = SceneShader::adaptedVisibilityCutoff(configuration.visibilityCutoff, importance);
+        auto irradiance = spectral::Spectrum{
+            entryIrradiance(
+                farSide, incidentRaytrace, visibilityIndex, importance, cutoff,
+                deriveSeed(incidentRaytrace.seed, TranslucentSeed),
+                deriveSeed(incidentRaytrace.strataSeed, TranslucentLightSequenceSeed), diffuseRays, cache, brdf
+            )
+        };
+
+        // the far side's indirect light, where the hit gathers its own
+        if (diffuseRays > Zero<ASizeT>())
+        {
+            auto interpolated = spectral::Spectrum::zero();
+            auto coverage = Zero<Float>();
+            if (const auto* const irradianceCache = cache.irradianceCache)
+            {
+                if (const auto context = irradianceCache->contextIndex(incidentRaytrace.spectralContext);
+                    context < irradianceCache->getContextCount())
+                {
+                    coverage = min(
+                        One<Float>(),
+                        irradianceCache->interpolate(context, farSide.vertex, farNormal, interpolated) / FullCoverage
+                    );
+                }
+            }
+            auto indirect = interpolated * coverage;
+            if (coverage < One<Float>())
+            {
+                const auto lobe = LambertLobe(farNormal);
+                indirect += gatherIrradiance(
+                    lobe, farSide, farGeometricNormal, incidentRaytrace, maxDistance,
+                    diffuseReflectionSamples(configuration.diffuseSamples, visibilityIndex), visibilityIndex,
+                    importance, TranslucentRaySeeds, TranslucentSequenceSeed, cache
+                ) * (One<Float>() - coverage);
+            }
+            irradiance += indirect * uniformDiffuseShare(brdf);
+        }
+        brdf.lighting.translucent = irradiance;
     }
 
     // Gathers the light of other surfaces at a diffuse hit (one bounce of interreflection): up to diffuseSamples rays
@@ -1709,7 +2216,7 @@ namespace raytracer
             {
                 if (!recording)
                 {
-                    brdf.lighting.diffuse += interpolated * uniformDiffuseShare(brdf);
+                    brdf.lighting.diffuse += withEntryRecords(interpolated, brdf) * uniformDiffuseShare(brdf);
                     brdf.lighting.ambient = spectral::Spectrum::zero();
                 }
                 return;
@@ -1723,6 +2230,7 @@ namespace raytracer
         const auto sampleVisibilityIndex = diffuseVisibilityIndex / static_cast<Float>(samples);
         const auto sequenceOffset = sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, DiffuseSequenceSeed));
         alignas(YMM_ALIGNMENT) UInt_32 diffuseSeeds[UInt8_32::SIZE];
+        const auto lobe = LambertLobe(N);
         // the directions 8 at a time in SIMD lanes, with their cosines to the geometric normal; the rays one by one
         Float3 directions[Float3x8::SIZE_SOA];
         alignas(YMM_ALIGNMENT) Float geometricCosines[Float3x8::SIZE_SOA];
@@ -1749,7 +2257,7 @@ namespace raytracer
                 sequencePoints2D(
                     sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample), xiX, xiY
                 );
-                const auto diffuseDirections = brdf::sampleLambert(N, xiX, xiY);
+                const auto diffuseDirections = lobe.sample(xiX, xiY).directions;
                 store(diffuseDirections, directions);
                 store(dot(diffuseDirections, convert<Float3>(geometricNormal)), geometricCosines);
             }
@@ -1835,7 +2343,7 @@ namespace raytracer
                                         interpolated.data * spectral::SpectralVector(coverage)
                                         + traced.data * spectral::SpectralVector(One<Float>() - coverage)
                                     };
-        brdf.lighting.diffuse += irradiance * uniformDiffuseShare(brdf);
+        brdf.lighting.diffuse += withEntryRecords(irradiance, brdf) * uniformDiffuseShare(brdf);
         brdf.lighting.ambient = spectral::Spectrum::zero();
     }
 
@@ -1948,7 +2456,7 @@ namespace raytracer
         const auto undiffused = undiffusedShare(brdf);
         // the VNDF samples' weight G2 / G1(V), as for the glossy reflection, with the multiple scattering between the
         // microfacets compensated
-        const auto viewMasking = NoV > Zero<Float>() ? brdf::smithG1(NoV, roughness) : Zero<Float>();
+        const auto lobe = GGXRefractionLobe(N, V, roughness, x(eta));
         const auto compensation = brdf.fresnel.multipleScattering(max(NoV, Zero<Float>()), roughness);
 
         // the refracted lobe takes as many rays as a reflected lobe of its width
@@ -1962,7 +2470,6 @@ namespace raytracer
 
         // the samples 8 at a time in SIMD lanes: their microfacet normals, refracted directions, cosines and masking,
         // and whether they transmit; the rays one by one
-        const auto sampler = brdf::VisibleNormalSampler(N, V, roughness);
         Float3 directions[Float3x8::SIZE_SOA];
         alignas(YMM_ALIGNMENT) Float fresnelTerms[Float3x8::SIZE_SOA];
         alignas(YMM_ALIGNMENT) Float maskings[Float3x8::SIZE_SOA];
@@ -1978,23 +2485,15 @@ namespace raytracer
                 sequencePoints2D(
                     sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample), xiX, xiY
                 );
-                const auto microfacetNormals =
-                    NoV > Zero<Float>() ? sampler.sample(xiX, xiY) : Float3x8(convert<Float3>(N));
-                const auto NoI = dot(microfacetNormals, convert<Float3>(direction));
-                const auto refractedDirections =
-                    refractEta(Float3x8(convert<Float3>(direction)), microfacetNormals, NoI, Float8(x(eta)));
+                const auto lobeSamples = lobe.sample(xiX, xiY);
+                const auto& refractedDirections = lobeSamples.directions;
                 // a microfacet that reflects totally refracts into the zero vector: its cosine isn't positive
                 const auto NoT = -dot(refractedDirections, convert<Float3>(N));
                 const auto crosses = dot(refractedDirections, convert<Float3>(geometricNormal)) < Zero<Float8>();
                 transmitting = static_cast<Int_32>(isNegative((NoT > Zero<Float8>()) & crosses));
                 store(refractedDirections, directions);
-                store(brdf.fresnel.angularTerms(-NoI), fresnelTerms);
-                store(
-                    viewMasking > Zero<Float>()
-                        ? brdf::ggxG_smith(NoV, NoT, roughness) / Float8(viewMasking)
-                        : brdf::smithG1(NoT, roughness),
-                    maskings
-                );
+                store(brdf.fresnel.angularTerms(lobeSamples.fresnelCosines), fresnelTerms);
+                store(lobeSamples.weights, maskings);
             }
             if ((transmitting & (One<Int_32>() << lane)) == Zero<Int_32>())
             {

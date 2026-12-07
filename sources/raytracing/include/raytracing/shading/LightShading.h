@@ -10,6 +10,9 @@ namespace raytracer
     {
         spectral::Spectrum ambient;
         spectral::Spectrum diffuse;
+
+        // the irradiance on the far side of a thin translucent surface (SurfaceShading::translucency)
+        spectral::Spectrum translucent{spectral::Spectrum::zero()};
         spectral::Spectrum specular;
         spectral::Spectrum reflected;
         spectral::Spectrum transmitted;

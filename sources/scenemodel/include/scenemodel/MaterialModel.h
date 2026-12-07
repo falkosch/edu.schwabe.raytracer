@@ -3,6 +3,7 @@
 #include "ChannelModel.h"
 #include "MaterialChannel.h"
 #include "MaterialType.h"
+#include "ScatteringMethod.h"
 
 #include <array>
 #include <optional>
@@ -16,10 +17,14 @@ namespace scenemodel
     //   Matte:      diffusion color, roughness 1
     //   Plastic:    diffusion color, reflectance 1, specular F0 `specular` (grey), roughness
     //   Metal:      reflectance 1, specular F0 color, roughness
-    //   Dielectric: reflectance 1, specular F0 of the ior, roughness, transmittance `absorption` (lengths per channel)
-    //   Subsurface: plastic's channels, subsurface `scattering` (mean free paths per channel, in scene units)
+    //   Dielectric: reflectance 1, specular F0 of the ior, roughness, transmittance `absorptionLengths()` (per
+    //               channel); with a `cloudiness` above 0 (milk glass) also diffusion color times the cloudiness and
+    //               subsurface `scatteringLengths()`
+    //   Subsurface: plastic's channels, subsurface `scatteringLengths()` (mean free paths per channel, in scene units)
     //   Emissive:   emittance color, roughness 1
+    //   Translucent: diffusion color, roughness 1, translucency `translucency` (grey)
     // and zero elsewhere. The refraction indices go from vacuum into the ior (1: vacuum, opaque materials ignore it).
+    // Where the material scatters (a subsurface channel), `subsurfaceMethod` and `anisotropy` tell how.
     struct MaterialModel
     {
         Color color{Color::grey(static_cast<Float>(0.8))};
@@ -27,8 +32,28 @@ namespace scenemodel
         Float specular{static_cast<Float>(0.04)};
         Float roughness{static_cast<Float>(0.2)};
         Float ior{One<Float>()};
-        Float3 absorption{static_cast<Float>(10)};
-        Float3 scattering{static_cast<Float>(0.1)};
+        // Dielectric: the colour white light has after the distance inside (scene units, above 0); white is clear
+        Color absorptionColor{};
+        Float absorptionDistance{One<Float>()};
+        // Where it scatters: how far the light travels inside between two scatterings (scene units, 0: none), times
+        // the tint per channel: the light of its colour travels the farthest
+        Float scatteringDistance{static_cast<Float>(0.1)};
+        Color scatteringTint{};
+        // Translucent: the share of the diffuse light that passes to the other side, 0 to 1
+        Float translucency{Half<Float>()};
+        // How the scattering lengths spread the light, and a random walk's Henyey-Greenstein g (forwards above 0,
+        // backwards below), within MaxAnisotropy: at 1 the light only goes on, at -1 only back
+        ScatteringMethod subsurfaceMethod{ScatteringMethod::Profile};
+        Float anisotropy{Zero<Float>()};
+        // Dielectric: the share of the color's diffusion in what the surface lets pass, 0 (clear) to 1 (milk glass)
+        Float cloudiness{Zero<Float>()};
+
+        // The largest anisotropy either way
+        static constexpr auto MaxAnisotropy = static_cast<Float>(1);
+
+        // The least share of the light a channel of the absorption colour keeps over the absorption distance, and how
+        // much it loses at least: black is nearly opaque, white practically clear
+        static constexpr auto MinTransmission = static_cast<Float>(1e-6);
 
         // Overrides of the type's channels, by MaterialChannel
         std::array<std::optional<ChannelModel>, MaterialChannelCount> channels{};
@@ -41,6 +66,20 @@ namespace scenemodel
 
         // The type's constant for the channel
         [[nodiscard]] ChannelModel typeChannel(MaterialChannel channel) const;
+
+        // The absorption lengths per linear sRGB channel (the light falls to 1/e over them): the absorption distance
+        // over -ln of the absorption colour's channel, kept within MinTransmission and 1 - MinTransmission
+        [[nodiscard]] Float3 absorptionLengths() const noexcept;
+
+        // Whether the absorption colour takes light away: a linear sRGB channel below 1
+        [[nodiscard]] bool absorbs() const noexcept;
+
+        // The mean free paths per linear sRGB channel: the scattering distance times the tint (none below 0)
+        [[nodiscard]] Float3 scatteringLengths() const noexcept;
+
+        // Whether the type scatters the light below its surface (its subsurface channel): Subsurface, and a cloudy
+        // Dielectric
+        [[nodiscard]] bool scatters() const noexcept;
 
         [[nodiscard]] std::optional<ChannelModel>& channelOverride(MaterialChannel channel) noexcept;
         [[nodiscard]] const std::optional<ChannelModel>& channelOverride(MaterialChannel channel) const noexcept;

@@ -86,10 +86,13 @@ namespace raytracerui
         constexpr std::array<Option<Anchor>, 2> Anchors{
             {{Anchor::Center, "Its center"}, {Anchor::Bottom, "Its bottom"}}
         };
-        constexpr std::array<Option<MaterialType>, 6> MaterialTypes{
+        constexpr std::array<Option<MaterialType>, 7> MaterialTypes{
             {{MaterialType::Matte, "Matte"}, {MaterialType::Plastic, "Plastic"}, {MaterialType::Metal, "Metal"},
              {MaterialType::Dielectric, "Dielectric"}, {MaterialType::Subsurface, "Subsurface"},
-             {MaterialType::Emissive, "Emissive"}}
+             {MaterialType::Emissive, "Emissive"}, {MaterialType::Translucent, "Translucent"}}
+        };
+        constexpr std::array<Option<ScatteringMethod>, 2> ScatteringMethods{
+            {{ScatteringMethod::Profile, "Profile"}, {ScatteringMethod::RandomWalk, "Random walk"}}
         };
         constexpr std::array<Option<ChannelKind>, 5> ChannelKinds{
             {{ChannelKind::Constant, "Constant"}, {ChannelKind::Texture, "Texture"}, {ChannelKind::Noise, "Noise"},
@@ -112,7 +115,8 @@ namespace raytracerui
             {{BackgroundKind::Color, "Colour"}, {BackgroundKind::Environment, "Environment image"}}
         };
         constexpr std::array ChannelNames{
-            "Diffusion", "Reflectance", "Specular", "Roughness", "Transmittance", "Emittance", "Subsurface"
+            "Diffusion", "Reflectance", "Specular", "Roughness", "Transmittance", "Emittance", "Subsurface",
+            "Translucency"
         };
         constexpr std::array FaceLabels{"-x", "+x", "-y", "+y", "-z", "+z"};
         constexpr float Degrees = 180.f / 3.14159265f;
@@ -2004,7 +2008,8 @@ namespace raytracerui
         if (choiceRow("Type", material.type, MaterialTypes,
                       "Matte: diffuse only. Plastic: diffuse under a clear coat. Metal: its colour reflects. "
                       "Dielectric: refracting, as glass, water and gems. Subsurface: translucent, as marble, wax "
-                      "and skin. Emissive: glowing"))
+                      "and skin. Emissive: glowing. Translucent: thin and letting light through, as leaves, paper "
+                      "and lampshades"))
         {
             // dielectrics default to glass
             if (material.type == MaterialType::Dielectric && material.ior == One<Float>())
@@ -2017,7 +2022,8 @@ namespace raytracerui
         {
         case MaterialType::Matte:
         case MaterialType::Plastic:
-        case MaterialType::Subsurface: changed |= colorRows("Colour", material.color, false);
+        case MaterialType::Subsurface:
+        case MaterialType::Translucent: changed |= colorRows("Colour", material.color, false);
             break;
         case MaterialType::Metal: changed |= colorRows("Reflectance (F0)", material.color, false);
             break;
@@ -2031,31 +2037,103 @@ namespace raytracerui
         }
         if (material.type == MaterialType::Plastic || material.type == MaterialType::Subsurface)
         {
-            changed |= sliderRow("Specular (F0)", material.specular, 0.f, 0.25f, "%.3f",
-                                 "The clear coat's reflectance at normal incidence: 0.04 for most plastics");
+            if (sliderRow("Specular (F0)", material.specular, 0.f, 1.f, "%.3f",
+                          "The clear coat's reflectance at normal incidence: 0.04 for most plastics"))
+            {
+                material.specular = std::clamp(material.specular, Zero<Float>(), One<Float>());
+                changed = true;
+            }
         }
-        if (material.type == MaterialType::Plastic || material.type == MaterialType::Metal
-            || material.type == MaterialType::Dielectric || material.type == MaterialType::Subsurface)
+        // the roughness shapes the specular lobe: no row where the material has none (a specular of 0, an index of
+        // refraction of 1), unless an override gives it one
+        const auto hasSpecularLobe =
+            material.channelOverride(MaterialChannel::Specular) || material.channelOverride(MaterialChannel::Roughness)
+            || (material.type == MaterialType::Dielectric ? material.ior != One<Float>()
+                : material.type == MaterialType::Metal || material.specular > Zero<Float>());
+        if ((material.type == MaterialType::Plastic || material.type == MaterialType::Metal
+             || material.type == MaterialType::Dielectric || material.type == MaterialType::Subsurface)
+            && hasSpecularLobe)
         {
             changed |= sliderRow("Roughness", material.roughness, 0.f, 1.f, "%.3f", "The GGX alpha: 0 for a mirror");
         }
         if (material.type == MaterialType::Dielectric)
         {
-            changed |= dragRow("Index of refraction", material.ior, 0.005f, 1.f, 4.f, "%.3f",
+            changed |= dragRow("Index of refraction", material.ior, 0.005f, 0.001f, FLT_MAX, "%.3f",
                                "Water 1.33, glass 1.5, diamond 2.42");
-            changed |= dragRow(
-                "Absorption lengths", material.absorption, 0.05f, 0.001f, FLT_MAX, "%.3f",
-                "Red, green, blue: the distance over which the light falls to 1/e inside (larger: clearer)"
+            changed |= colorRows(
+                "Absorption colour", material.absorptionColor, false,
+                "The colour white light has after the absorption distance inside (white: clear)"
             );
+            // white takes nothing away, over any distance
+            if (material.absorbs())
+            {
+                changed |= dragRow(
+                    "Absorption distance", material.absorptionDistance, 0.05f, FLT_MIN, FLT_MAX, "%.3f",
+                    "How far the light travels inside until it has the absorption colour, in scene units (larger: "
+                    "clearer)"
+                );
+            }
         }
 
-        if (material.type == MaterialType::Subsurface)
+        if (material.type == MaterialType::Translucent)
+        {
+            if (sliderRow("Translucency", material.translucency, 0.f, 1.f, "%.3f",
+                          "The share of the diffuse light that passes to the surface's other side: 0 for matte"))
+            {
+                material.translucency = std::clamp(material.translucency, Zero<Float>(), One<Float>());
+                changed = true;
+            }
+        }
+        if (material.type == MaterialType::Dielectric)
+        {
+            if (sliderRow("Cloudiness", material.cloudiness, 0.f, 1.f, "%.3f",
+                          "Milk glass: the share of what the surface lets pass that its colour diffuses, spread by "
+                          "the scattering distance (0: clear)"))
+            {
+                material.cloudiness = std::clamp(material.cloudiness, Zero<Float>(), One<Float>());
+                changed = true;
+            }
+            if (material.cloudiness > Zero<Float>())
+            {
+                changed |= colorRows("Colour", material.color, false);
+            }
+        }
+
+        if (material.scatters())
         {
             changed |= dragRow(
-                "Scattering lengths", material.scattering, 0.005f, 0.f, FLT_MAX, "%.3f",
-                "Red, green, blue: how far the light travels inside between two scatterings, in scene units (larger: "
-                "softer, more translucent; 0: none). Skin and wax scatter red the farthest"
+                "Scattering distance", material.scatteringDistance, 0.005f, 0.f, FLT_MAX, "%.3f",
+                "How far the light travels inside between two scatterings, in scene units (larger: softer, more "
+                "translucent; 0: none)"
             );
+            // nothing to tint without a distance
+            if (material.scatteringDistance > Zero<Float>())
+            {
+                changed |= colorRows(
+                    "Scattering tint", material.scatteringTint, false,
+                    "Which light travels farthest: skin and wax scatter red the farthest"
+                );
+            }
+        }
+        // how the scattering distance spreads the light: the type's, or an override's lengths
+        if (material.scatters() || material.channelOverride(MaterialChannel::Subsurface))
+        {
+            changed |= choiceRow(
+                "Scattering method", material.subsurfaceMethod, ScatteringMethods,
+                "Profile: by the distance along the surface, little noise, but as if the object were flat and thick "
+                "everywhere. Random walk: through the object, right for any shape, light passes through thin parts, "
+                "more noise"
+            );
+            // the profile has no phase function: the row only with the random walk
+            if (material.subsurfaceMethod == ScatteringMethod::RandomWalk
+                && sliderRow("Anisotropy", material.anisotropy, -1.f, 1.f, "%.3f",
+                             "A random walk's scattering: forwards above 0 (only on at 1), backwards below, evenly "
+                             "at 0"))
+            {
+                material.anisotropy =
+                    std::clamp(material.anisotropy, -MaterialModel::MaxAnisotropy, MaterialModel::MaxAnisotropy);
+                changed = true;
+            }
         }
 
         // open where the type's channels are overridden

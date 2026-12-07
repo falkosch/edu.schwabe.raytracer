@@ -56,8 +56,13 @@ MessageLoopBasedUI (abstract, Windows message loop)
   operands' forms (closed meshes among them, the bunny to start with), placements and own materials (ticked, one starts
   from the material around it), a CSG layer's positives and cutouts, each with its form, placement, material and grid
   (count and spacing per axis), added and removed, faces and bounds from `SceneCompiler::objectInfos`), placement,
-  material (type, parameters, channel overrides down to the factors of products, with the images of `data/textures`) and
-  texture transform. A form light's form is any of them but the plane, a CSG form's operands without materials there, a
+  material (type, parameters: a translucent one's translucency, a dielectric's absorption colour (`colorRows`) and
+  distance, its cloudiness with its colour above 0, the scattering distance and tint (`colorRows`), the scattering
+  method where it scatters and the anisotropy with a random walk; sliders span a parameter's whole
+  valid range, and a row that can't have an effect is hidden: the roughness without a specular lobe, the anisotropy
+  with the profile, the absorption distance of a white absorption colour, the scattering tint without a scattering
+  distance; channel overrides down to the
+  factors of products, with the images of `data/textures`) and texture transform. A form light's form is any of them but the plane, a CSG form's operands without materials there, a
   CSG layer starting as a plate with 2 x 2 holes (the facets that stand for a light's surface are too few for 16). A
   click on a node's label selects and opens it, its arrow opens and closes it; a selection made by *Add light*, *Add
   object* (in the middle of the view, at the camera's look-at distance), *Duplicate* or *Delete* opens its node and
@@ -131,6 +136,9 @@ any scene as one).
   roughness, every refraction index, plastics and metals, Perlin and Simplex noise by octaves
 - `meshes` (`meshesScene`, code) -- 33 meshes of `data/meshes` in a grid (not the box frame and
   Halloween's); loading takes about 10 s
+- `scattering` (`scenes/scattering.json`) -- light through objects, a lamp behind the row: jade by the reflectance
+  profile and by a random walk, a backlit wax slab, two touching jade pieces (one scattering group), milk glass, a
+  paper screen with a sphere's shadow from behind and a leaf (thin translucency)
 - `showcase` (`scenes/showcase.json`) -- studio demo: glass dragon, gold bunny, chrome sphere on marble, diamond, lit
   by a round softbox (a sphere light) and a rectangular fill softbox (a box light emitting from its front face)
 - `spots` (`scenes/spots.json`) -- spotlights as pools on a wall: a point emitter (a hard edge), a disc emitter (a

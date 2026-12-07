@@ -10,6 +10,7 @@
 #include <vectorization.h>
 
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -69,6 +70,78 @@ namespace raytracer::test
                 Float4{static_cast<Float>(0.8), static_cast<Float>(0.3), static_cast<Float>(0.1), Zero<Float>()};
             assertSpectraEqual(spectral::rgbToReflectance(rgb, spectral::smitsBasisAt(context.wavelengths)),
                                context.reflectanceFromRGB(rgb).data, L"same upsampling as rgbToReflectance");
+        }
+
+        // Absorption lengths are upsampled through the colour that white light has after a reference distance: the
+        // lengths of a colour picked for a distance (the sample's w) give that colour's spectrum back at that distance
+        TEST_METHOD(absorptionLengthsKeepTheColourPickedForADistance)
+        {
+            const SpectralContext context{static_cast<Float>(512)};
+            const auto distance = static_cast<Float>(0.8);
+            const auto colour =
+                Float4{static_cast<Float>(0.2), static_cast<Float>(0.6), static_cast<Float>(0.9), Zero<Float>()};
+            const auto lengths = blend<false, false, false, true>(Float4(-distance) / log(colour), Float4(distance));
+            const auto transmittance =
+                exp(Float8(-distance) / context.absorptionLengthsFromRGB(lengths).data);
+            const auto basis = spectral::smitsBasisAt(context.wavelengths);
+            const auto expected = min(
+                One<Float8>(), spectral::rgbToSpectrum(colour, basis) / spectral::rgbToSpectrum(zeroW(One<Float4>()), basis)
+            );
+            alignas(YMM_ALIGNMENT) Float e[Float8::SIZE];
+            alignas(YMM_ALIGNMENT) Float a[Float8::SIZE];
+            store(expected, e);
+            store(transmittance, a);
+            for (ASizeT i = 0; i < Float8::SIZE; ++i)
+            {
+                Assert::AreEqual(e[i], a[i], static_cast<Float>(1e-4), L"the colour's spectrum", LINE_INFO());
+                Assert::IsTrue(a[i] >= Zero<Float>() && a[i] <= One<Float>(), L"a transmittance", LINE_INFO());
+            }
+        }
+
+        // Without a reference the largest length is one: grey lengths stay what they are at every wavelength
+        TEST_METHOD(greyAbsorptionLengthsStayTheirLength)
+        {
+            const SpectralContext context{static_cast<Float>(512)};
+            const auto length = static_cast<Float>(10);
+            alignas(YMM_ALIGNMENT) Float a[Float8::SIZE];
+            store(context.absorptionLengthsFromRGB(zeroW(Float4(length))).data, a);
+            for (ASizeT i = 0; i < Float8::SIZE; ++i)
+            {
+                Assert::AreEqual(length, a[i], static_cast<Float>(1e-4) * length, L"the length", LINE_INFO());
+            }
+        }
+
+        // An opaque channel (0) and a clear one (infinite) give lengths that are numbers: none negative, none NaN
+        TEST_METHOD(opaqueAndClearChannelsGiveLengths)
+        {
+            const SpectralContext context{static_cast<Float>(512)};
+            const auto lengths =
+                Float4{Zero<Float>(), std::numeric_limits<Float>::infinity(), One<Float>(), Zero<Float>()};
+            alignas(YMM_ALIGNMENT) Float a[Float8::SIZE];
+            store(context.absorptionLengthsFromRGB(lengths).data, a);
+            for (ASizeT i = 0; i < Float8::SIZE; ++i)
+            {
+                Assert::IsTrue(a[i] >= Zero<Float>(), L"a length", LINE_INFO());
+            }
+            // all clear: no absorption at any wavelength
+            store(
+                exp(-One<Float8>()
+                    / context.absorptionLengthsFromRGB(zeroW(Float4(std::numeric_limits<Float>::infinity()))).data),
+                a
+            );
+            for (ASizeT i = 0; i < Float8::SIZE; ++i)
+            {
+                Assert::AreEqual(One<Float>(), a[i], L"clear", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(meanFreePathsFromRGBMatchesSpectralRgbToSpectrum)
+        {
+            const SpectralContext context{static_cast<Float>(512)};
+            const auto rgb =
+                Float4{static_cast<Float>(0.09), static_cast<Float>(0.045), static_cast<Float>(0.02), Zero<Float>()};
+            assertSpectraEqual(spectral::rgbToSpectrum(rgb, spectral::smitsBasisAt(context.wavelengths)),
+                               context.meanFreePathsFromRGB(rgb).data, L"Smits' spectra as they are");
         }
 
         TEST_METHOD(precomputesAmbientAndLightSpectra)

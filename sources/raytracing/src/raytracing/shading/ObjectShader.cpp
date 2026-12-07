@@ -93,6 +93,46 @@ namespace raytracer
         material.subsurface = std::move(value);
     }
 
+    SubsurfaceMethod ObjectShader::getSubsurfaceMethod() const noexcept
+    {
+        return material.subsurfaceMethod;
+    }
+
+    void ObjectShader::setSubsurfaceMethod(const SubsurfaceMethod value) noexcept
+    {
+        material.subsurfaceMethod = value;
+    }
+
+    Float ObjectShader::getSubsurfaceAnisotropy() const noexcept
+    {
+        return material.subsurfaceAnisotropy;
+    }
+
+    void ObjectShader::setSubsurfaceAnisotropy(const Float value) noexcept
+    {
+        material.subsurfaceAnisotropy = value;
+    }
+
+    const ObjectShader::MaterialShader* ObjectShader::getTranslucencyShader() const noexcept
+    {
+        return material.translucency.get();
+    }
+
+    void ObjectShader::setTranslucencyShader(std::unique_ptr<const MaterialShader> value) noexcept
+    {
+        material.translucency = std::move(value);
+    }
+
+    const ObjectShader::ScatteringGroup* ObjectShader::getScatteringGroup() const noexcept
+    {
+        return scatteringGroup.get();
+    }
+
+    void ObjectShader::setScatteringGroup(std::shared_ptr<const ScatteringGroup> value) noexcept
+    {
+        scatteringGroup = std::move(value);
+    }
+
     void ObjectShader::setMaterial(Material value) noexcept
     {
         material = std::move(value);
@@ -214,8 +254,13 @@ namespace raytracer
         };
         if (at.subsurface)
         {
-            // lengths, upsampled as the absorption lengths are
-            surface.subsurface = spectralContext.absorptionLengthsFromRGB(at.subsurface->sample(*this, intersection));
+            surface.subsurface = spectralContext.meanFreePathsFromRGB(at.subsurface->sample(*this, intersection));
+            surface.subsurfaceMethod = at.subsurfaceMethod;
+            surface.subsurfaceAnisotropy = at.subsurfaceAnisotropy;
+        }
+        if (at.translucency)
+        {
+            surface.translucency = spectralContext.reflectanceFromRGB(at.translucency->sample(*this, intersection));
         }
         return surface;
     }

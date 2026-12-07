@@ -17,7 +17,9 @@ namespace scenemodel
         Emittance,
         // the mean free paths of subsurface scattering, in scene units
         Subsurface,
+        // the share of the diffuse light that a thin surface sends to its other side
+        Translucency,
     };
 
-    inline constexpr ASizeT MaterialChannelCount = 7;
+    inline constexpr ASizeT MaterialChannelCount = 8;
 }

@@ -1,0 +1,455 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Scattering",
+  "description": "Light through objects: subsurface scattering by the profile and by a random walk, a backlit wax slab, touching pieces of one medium, milk glass, a paper screen and a leaf (thin translucency). A lamp behind the row shines through what lets it.",
+  "camera": {
+    "position": [
+      0,
+      -0.1,
+      3.3
+    ],
+    "lookAt": [
+      0,
+      -0.55,
+      0
+    ],
+    "fieldOfView": 40
+  },
+  "background": {
+    "color": {
+      "linear-srgb": [
+        0.01,
+        0.01,
+        0.015
+      ]
+    }
+  },
+  "ambient": {
+    "color": {
+      "linear-srgb": [
+        1,
+        1,
+        1
+      ]
+    },
+    "brightness": 0.03
+  },
+  "lights": [
+    {
+      "name": "key",
+      "description": "Warm, from the upper left in front",
+      "type": "sphere",
+      "position": [
+        -1.8,
+        2,
+        2.6
+      ],
+      "radius": 0.4,
+      "color": {
+        "blackbody": 5000
+      },
+      "brightness": 3.5
+    },
+    {
+      "name": "back light",
+      "description": "Behind the row, low: what passes through the objects is its light",
+      "type": "sphere",
+      "position": [
+        0.1,
+        -0.5,
+        -1.7
+      ],
+      "color": {
+        "blackbody": 6500
+      },
+      "brightness": 20,
+      "radius": 0.15
+    }
+  ],
+  "objects": [
+    {
+      "name": "floor",
+      "form": "plane",
+      "placement": {
+        "rotation": [
+          -90,
+          0,
+          0
+        ],
+        "translation": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.35,
+            0.35,
+            0.36
+          ]
+        }
+      }
+    },
+    {
+      "name": "backdrop",
+      "form": "plane",
+      "placement": {
+        "translation": [
+          0,
+          0,
+          -3
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.12,
+            0.12,
+            0.14
+          ]
+        }
+      }
+    },
+    {
+      "name": "jade, profile",
+      "description": "The reflectance profile: light spreads around the entry, none through to the far side",
+      "form": "sphere",
+      "placement": {
+        "scale": 0.26,
+        "translation": [
+          -1.2,
+          -1,
+          0
+        ],
+        "anchor": "bottom"
+      },
+      "material": {
+        "type": "subsurface",
+        "color": {
+          "linear-srgb": [
+            0.2,
+            0.52,
+            0.3
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.2,
+        "scattering": {
+          "color": {
+            "linear-srgb": [
+              0.5555555,
+              1,
+              0.5555555
+            ]
+          },
+          "distance": 0.09
+        }
+      }
+    },
+    {
+      "name": "jade, random walk",
+      "description": "The same medium by a random walk: the back light passes through",
+      "form": "sphere",
+      "placement": {
+        "scale": 0.26,
+        "translation": [
+          -0.68,
+          -1,
+          0
+        ],
+        "anchor": "bottom"
+      },
+      "material": {
+        "type": "subsurface",
+        "color": {
+          "linear-srgb": [
+            0.2,
+            0.52,
+            0.3
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.2,
+        "scattering": {
+          "color": {
+            "linear-srgb": [
+              0.5555555,
+              1,
+              0.5555555
+            ]
+          },
+          "distance": 0.09
+        },
+        "method": "randomWalk"
+      }
+    },
+    {
+      "name": "wax slab",
+      "description": "A thin slab, lit from behind",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.2,
+          0.32,
+          0.03
+        ],
+        "rotation": [
+          0,
+          15,
+          0
+        ],
+        "translation": [
+          -0.22,
+          -1,
+          -0.1
+        ],
+        "anchor": "bottom"
+      },
+      "material": {
+        "type": "subsurface",
+        "color": {
+          "linear-srgb": [
+            0.85,
+            0.72,
+            0.42
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.3,
+        "scattering": {
+          "color": {
+            "linear-srgb": [
+              1,
+              0.5,
+              0.22222221
+            ]
+          },
+          "distance": 0.09
+        },
+        "method": "randomWalk"
+      }
+    },
+    {
+      "name": "jade piece, left",
+      "description": "Touches the right piece: one medium, the light crosses the joint",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.12,
+          0.2,
+          0.12
+        ],
+        "translation": [
+          0.12,
+          -1,
+          0.1
+        ],
+        "anchor": "bottom"
+      },
+      "material": {
+        "type": "subsurface",
+        "color": {
+          "linear-srgb": [
+            0.2,
+            0.52,
+            0.3
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.2,
+        "scattering": {
+          "color": {
+            "linear-srgb": [
+              0.5555555,
+              1,
+              0.5555555
+            ]
+          },
+          "distance": 0.09
+        },
+        "method": "randomWalk"
+      }
+    },
+    {
+      "name": "jade piece, right",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.12,
+          0.12,
+          0.12
+        ],
+        "translation": [
+          0.36,
+          -1,
+          0.1
+        ],
+        "anchor": "bottom"
+      },
+      "material": {
+        "type": "subsurface",
+        "color": {
+          "linear-srgb": [
+            0.2,
+            0.52,
+            0.3
+          ]
+        },
+        "specular": 0.04,
+        "roughness": 0.2,
+        "scattering": {
+          "color": {
+            "linear-srgb": [
+              0.5555555,
+              1,
+              0.5555555
+            ]
+          },
+          "distance": 0.09
+        },
+        "method": "randomWalk"
+      }
+    },
+    {
+      "name": "milk glass",
+      "description": "Glass with a cloudiness: part of the light refracts, part scatters",
+      "form": "sphere",
+      "placement": {
+        "scale": 0.24,
+        "translation": [
+          0.72,
+          -1,
+          0.1
+        ],
+        "anchor": "bottom"
+      },
+      "material": {
+        "type": "dielectric",
+        "roughness": 0.05,
+        "ior": 1.5,
+        "color": {
+          "linear-srgb": [
+            0.9,
+            0.9,
+            0.88
+          ]
+        },
+        "absorption": {
+          "color": {
+            "linear-srgb": [
+              0.3679,
+              0.3679,
+              0.3679
+            ]
+          },
+          "distance": 10
+        },
+        "cloudiness": 0.6,
+        "scattering": {
+          "color": {
+            "linear-srgb": [
+              1,
+              0.875,
+              0.75
+            ]
+          },
+          "distance": 0.08
+        },
+        "method": "randomWalk"
+      }
+    },
+    {
+      "name": "paper screen",
+      "description": "Thin translucency: the sphere behind it shows as a shadow",
+      "form": "box",
+      "placement": {
+        "scale": [
+          0.26,
+          0.36,
+          0.004
+        ],
+        "rotation": [
+          0,
+          -20,
+          0
+        ],
+        "translation": [
+          1.15,
+          -1,
+          -0.25
+        ],
+        "anchor": "bottom"
+      },
+      "material": {
+        "type": "translucent",
+        "color": {
+          "linear-srgb": [
+            0.85,
+            0.82,
+            0.74
+          ]
+        },
+        "translucency": 0.6
+      }
+    },
+    {
+      "name": "sphere behind the screen",
+      "form": "sphere",
+      "placement": {
+        "scale": 0.1,
+        "translation": [
+          0.85,
+          -0.62,
+          -0.65
+        ]
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.3,
+            0.3,
+            0.3
+          ]
+        }
+      }
+    },
+    {
+      "name": "leaf",
+      "description": "A surface without thickness, translucent too",
+      "form": "disc",
+      "placement": {
+        "scale": [
+          0.22,
+          0.22,
+          0.12
+        ],
+        "rotation": [
+          75,
+          0,
+          20
+        ],
+        "translation": [
+          -0.25,
+          0.05,
+          -0.3
+        ]
+      },
+      "material": {
+        "type": "translucent",
+        "color": {
+          "linear-srgb": [
+            0.18,
+            0.5,
+            0.1
+          ]
+        },
+        "translucency": 0.7
+      }
+    }
+  ]
+}

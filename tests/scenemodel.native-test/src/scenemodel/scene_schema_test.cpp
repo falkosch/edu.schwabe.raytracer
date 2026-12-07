@@ -158,10 +158,27 @@ namespace scenemodel::test
             material.channelOverride(MaterialChannel::Reflectance) = ChannelModel::constant(Color::grey(Half<Float>()));
             scene.objects[1].material.type = MaterialType::Dielectric;
             scene.objects[1].material.ior = static_cast<Float>(2.42);
-            scene.objects[1].material.absorption =
-                Float3(static_cast<Float>(0.9), static_cast<Float>(0.35), static_cast<Float>(0.1));
+            scene.objects[1].material.absorptionColor =
+                Color::linearSRGB(static_cast<Float>(0.9), static_cast<Float>(0.35), static_cast<Float>(0.1));
+            scene.objects[1].material.absorptionDistance = Half<Float>();
             scene.objects[2].material.type = MaterialType::Emissive;
             scene.objects[3].material.type = MaterialType::Metal;
+            auto& translucent = scene.objects[4].material;
+            translucent.type = MaterialType::Translucent;
+            translucent.translucency = static_cast<Float>(0.7);
+            translucent.channelOverride(MaterialChannel::Translucency) = noise;
+            auto& jade = scene.objects[5].material;
+            jade.type = MaterialType::Subsurface;
+            jade.subsurfaceMethod = ScatteringMethod::RandomWalk;
+            jade.anisotropy = -MaterialModel::MaxAnisotropy;
+            jade.scatteringDistance = static_cast<Float>(0.3);
+            jade.scatteringTint = Color{ColorSpace::HSV, Float3(static_cast<Float>(120), Half<Float>(), One<Float>())};
+            auto& milkGlass = scene.objects[6].material;
+            milkGlass.type = MaterialType::Dielectric;
+            milkGlass.ior = OneHalf<Float>();
+            milkGlass.cloudiness = One<Float>();
+            milkGlass.subsurfaceMethod = ScatteringMethod::RandomWalk;
+            milkGlass.anisotropy = MaterialModel::MaxAnisotropy;
             return scene;
         }
     }
@@ -205,6 +222,30 @@ namespace scenemodel::test
             const auto text = writeSceneJson(everyKind());
             const auto found = violations(sceneSchema(), jsoncons::json::parse(text));
             Assert::IsTrue(found.empty(), wide(found + text).c_str(), LINE_INFO());
+        }
+
+        // A material's absorption and scattering as a colour and a distance, and in their deprecated form of lengths
+        TEST_METHOD(acceptsAbsorptionAndScatteringInBothForms)
+        {
+            const auto schema = sceneSchema();
+            for (
+                const std::string_view text : {
+                    R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": {"color": {"srgb": "#80c0ff"}, "distance": 0.5}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": {"color": {"hsv": [200, 0.5, 1]}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": {"distance": 3}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": 10}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": [0.9, 0.35, 0.1]}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "scattering": {"color": {"linear-srgb": [1, 0.5, 0.25]}, "distance": 0.09}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "scattering": {"distance": 0}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "scattering": 0.25}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "scattering": [0.09, 0.045, 0.02]}}]})",
+                })
+            {
+                const auto scene = readSceneJson(text);
+                Assert::IsTrue(scene.has_value(), wide(std::string{text}).c_str(), LINE_INFO());
+                const auto found = violations(schema, jsoncons::json::parse(text));
+                Assert::IsTrue(found.empty(), wide(std::string{text} + "\n" + found).c_str(), LINE_INFO());
+            }
         }
 
         // What the reader rejects (of valid JSON), the schema rejects too
@@ -310,6 +351,24 @@ namespace scenemodel::test
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"noise": "perlin", "octaves": 9}}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"roughness": {"noise": "perlin", "seed": 2000000000}}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"roughness": "noise"}}}]})",
+                    R"({"objects": [{"form": "disc", "material": {"type": "translucent", "translucency": 1.5}}]})",
+                    R"({"objects": [{"form": "disc", "material": {"type": "translucent", "translucency": "half"}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "method": "walk"}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "anisotropy": 1.5}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "anisotropy": -1.05}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "cloudiness": -0.1}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "cloudiness": 2}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"translucence": 1}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": {"distance": 0}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": {"distance": -1}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": {"length": 1}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": {"color": 1}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": "clear"}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": [1, 2]}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "scattering": {"distance": -0.1}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "scattering": {"tint": 1}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "scattering": {"color": "red"}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "scattering": [1, 2, 3, 4]}}]})",
                 })
             {
                 Assert::IsFalse(readSceneJson(text).has_value(), wide(text).c_str(), LINE_INFO());

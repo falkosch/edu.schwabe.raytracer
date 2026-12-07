@@ -7,6 +7,7 @@
 #include <raytracing/RenderProgress.h>
 #include <raytracing/common/RefractionIndices.h>
 #include <raytracing/geometry/forms/Box.h>
+#include <raytracing/geometry/forms/Disc.h>
 #include <raytracing/geometry/forms/Plane.h>
 #include <raytracing/scene/Camera.h>
 #include <raytracing/scene/Resources.h>
@@ -17,6 +18,7 @@
 #include <raytracing/shading/spectral/wavelengths.h>
 
 #include <condition_variable>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -840,6 +842,173 @@ namespace raytracer::test {
       Assert::IsTrue(y(lambert) > Zero<Float>(), L"lit", LINE_INFO());
       Assert::IsTrue(y(scattered) > static_cast<Float>(0.3) * y(lambert), L"its own light", LINE_INFO());
       Assert::IsTrue(y(scattered) < static_cast<Float>(1.3) * y(lambert), L"no light from the neighbours", LINE_INFO());
+    }
+
+    TEST_METHOD(aFlatSlabReflectsItsAlbedoWithARandomWalk) {
+      // the walks' light is weighed over their throughputs' sum: evenly lit, the slab reflects what Lambert's diffusion
+      // does, whatever the medium
+      const auto lambert = renderSlabCenter(scatteringSlab(Half<Float>(), Zero<Float4>()), 16);
+      for (const auto anisotropy : floatArray({0, 0.6})) {
+        auto slab = scatteringSlab(
+            Half<Float>(), Float4(static_cast<Float>(0.02), static_cast<Float>(0.02), static_cast<Float>(0.02),
+                                  Zero<Float>())
+        );
+        slab->setSubsurfaceMethod(SubsurfaceMethod::RandomWalk);
+        slab->setSubsurfaceAnisotropy(anisotropy);
+        const auto walked = renderSlabCenter(std::move(slab), 16);
+        Assert::AreEqual(x(lambert), x(walked), static_cast<Float>(0.001) * x(lambert), L"red", LINE_INFO());
+        Assert::AreEqual(y(lambert), y(walked), static_cast<Float>(0.001) * y(lambert), L"green", LINE_INFO());
+        Assert::AreEqual(z(lambert), z(walked), static_cast<Float>(0.001) * z(lambert), L"blue", LINE_INFO());
+      }
+    }
+
+    // A thin plate in the wall's place, its front at z = -1 and 0.04 thick, under a white directional light of
+    // irradiance 1 from behind (fromBehind) or from the viewer's side; the plate's center as the camera sees it
+    static Float4 renderThinPlateCenter(
+        const bool fromBehind, const ASizeT subsurfaceSamples,
+        const std::function<void(SceneObject &)> &material = {}
+    ) {
+      const auto halfDepth = static_cast<Float>(0.02);
+      auto plate = panel(
+          Float3(Two<Float>(), Two<Float>(), halfDepth), Float3(Zero<Float>(), Zero<Float>(), -One<Float>() - halfDepth),
+          Float4(Half<Float>(), Half<Float>(), Half<Float>(), Zero<Float>())
+      );
+      if (material) {
+        material(*plate);
+      }
+      Scene scene{};
+      setUpEmpty(scene);
+      scene.getSceneObjects().push_back(std::move(plate));
+      auto light = std::make_unique<LightInfo>();
+      light->direction = fromBehind ? -OneZ<Float4>() : OneZ<Float4>();
+      light->emittance = One<RGBS>();
+      scene.getLights().push_back(std::move(light));
+      RaytraceParameters parameters{};
+      parameters.subsurfaceSamples = subsurfaceSamples;
+      return renderWallCenter(scene, parameters, 3);
+    }
+
+    TEST_METHOD(aRandomWalkLetsLightThroughAThinPlate) {
+      // lit from behind, a matte plate and the profile's (which gathers on the lit side of the surface it finds) are
+      // told apart from the walk, which crosses the plate: mean free paths as long as the plate is thick
+      const auto paths = Float4(static_cast<Float>(0.04), static_cast<Float>(0.04), static_cast<Float>(0.04),
+                                Zero<Float>());
+      const auto frontLit = renderThinPlateCenter(false, 16);
+      const auto matte = renderThinPlateCenter(true, 16);
+      Assert::AreEqual(Zero<Float>(), y(matte), L"a matte plate is dark from behind", LINE_INFO());
+      const auto walked = renderThinPlateCenter(true, 1024, [&](SceneObject &plate) {
+        plate.setSubsurfaceShader(std::make_unique<Resources::ConstMaterialShader>(paths));
+        plate.setSubsurfaceMethod(SubsurfaceMethod::RandomWalk);
+      });
+      Assert::IsTrue(y(walked) > static_cast<Float>(0.05) * y(frontLit), L"light through the plate", LINE_INFO());
+      Assert::IsTrue(y(walked) < y(frontLit), L"less than from the front", LINE_INFO());
+      // and what passes isn't reflected: lit from the front, the thin plate reflects less than a thick one
+      const auto reflected = renderThinPlateCenter(false, 1024, [&](SceneObject &plate) {
+        plate.setSubsurfaceShader(std::make_unique<Resources::ConstMaterialShader>(paths));
+        plate.setSubsurfaceMethod(SubsurfaceMethod::RandomWalk);
+      });
+      Assert::IsTrue(y(reflected) < static_cast<Float>(0.95) * y(frontLit), L"some of it passes", LINE_INFO());
+      Assert::AreEqual(
+          y(frontLit), y(reflected) + y(walked), static_cast<Float>(0.05) * y(frontLit),
+          L"reflected and passed share the albedo's light", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(aThinTranslucentSurfaceSendsItsShareThrough) {
+      const auto translucency = Float4(static_cast<Float>(0.4), static_cast<Float>(0.4), static_cast<Float>(0.4),
+                                       Zero<Float>());
+      const auto translucent = [&](SceneObject &plate) {
+        plate.setTranslucencyShader(std::make_unique<Resources::ConstMaterialShader>(translucency));
+      };
+      const auto lambert = renderThinPlateCenter(false, 0);
+      Assert::IsTrue(y(lambert) > static_cast<Float>(0.1), L"lit", LINE_INFO());
+      // lit from behind: the translucency's share of what a matte plate reflects of the same light
+      const auto through = renderThinPlateCenter(true, 0, translucent);
+      Assert::AreEqual(
+          static_cast<Float>(0.4) * y(lambert), y(through), static_cast<Float>(0.01) * y(lambert), L"passed",
+          LINE_INFO()
+      );
+      // lit from the front: the rest
+      const auto reflected = renderThinPlateCenter(false, 0, translucent);
+      Assert::AreEqual(
+          static_cast<Float>(0.6) * y(lambert), y(reflected), static_cast<Float>(0.01) * y(lambert), L"reflected",
+          LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(aSurfaceWithoutThicknessIsTranslucentToo) {
+      // a disc has no far surface: its own back takes the light
+      const auto render = [](const bool fromBehind, const Float share) {
+        // the disc of y = 0 turned to face the camera
+        auto disc = panel(
+            Float3(Two<Float>(), Two<Float>(), Two<Float>()), Float3(Zero<Float>(), Zero<Float>(), -One<Float>()),
+            Float4(Half<Float>(), Half<Float>(), Half<Float>(), Zero<Float>())
+        );
+        disc->setForm(std::make_unique<Disc>());
+        disc->rotate(Float3(static_cast<Float>(90), Zero<Float>(), Zero<Float>()));
+        if (share > Zero<Float>()) {
+          disc->setTranslucencyShader(
+              std::make_unique<Resources::ConstMaterialShader>(Float4(share, share, share, Zero<Float>()))
+          );
+        }
+        Scene scene{};
+        setUpEmpty(scene);
+        scene.getSceneObjects().push_back(std::move(disc));
+        auto light = std::make_unique<LightInfo>();
+        light->direction = fromBehind ? -OneZ<Float4>() : OneZ<Float4>();
+        light->emittance = One<RGBS>();
+        scene.getLights().push_back(std::move(light));
+        return renderWallCenter(scene, RaytraceParameters{}, 3);
+      };
+      const auto lambert = render(false, Zero<Float>());
+      Assert::IsTrue(y(lambert) > static_cast<Float>(0.1), L"lit", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), y(render(true, Zero<Float>())), L"matte: dark from behind", LINE_INFO());
+      Assert::AreEqual(
+          Half<Float>() * y(lambert), y(render(true, Half<Float>())), static_cast<Float>(0.01) * y(lambert),
+          L"half of the light passes", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(objectsOfAScatteringGroupShareTheirLight) {
+      // subsurfaceProbeRaysStayInTheirObject's slabs, as pieces of one medium: the narrow slab gets the light that
+      // enters its brightly lit neighbour
+      const auto render = [](const bool grouped) {
+        const auto halfWidth = static_cast<Float>(0.05);
+        const auto paths = Float4(static_cast<Float>(0.1), static_cast<Float>(0.1), static_cast<Float>(0.1),
+                                  Zero<Float>());
+        Scene scene{};
+        setUpEmpty(scene);
+        scene.getSceneObjects().push_back(scatteringSlab(Half<Float>(), paths, halfWidth));
+        for (const auto side : {NegativeOne<Float>(), One<Float>()}) {
+          auto neighbour = panel(
+              Float3(One<Float>(), Two<Float>(), One<Float>()),
+              Float3(side * (One<Float>() + halfWidth), Zero<Float>(), -Two<Float>()),
+              Float4(Half<Float>(), Half<Float>(), Half<Float>(), Zero<Float>())
+          );
+          neighbour->setSubsurfaceShader(std::make_unique<Resources::ConstMaterialShader>(paths));
+          scene.getSceneObjects().push_back(std::move(neighbour));
+        }
+        if (grouped) {
+          auto group = std::make_shared<ObjectShader::ScatteringGroup>();
+          for (const auto &object : scene.getSceneObjects()) {
+            group->push_back(object.get());
+          }
+          for (const auto &object : scene.getSceneObjects()) {
+            object->setScatteringGroup(group);
+          }
+        }
+        auto light = std::make_unique<LightInfo>();
+        light->position = Float4(static_cast<Float>(0.6), Zero<Float>(), static_cast<Float>(-0.8), One<Float>());
+        light->emittance = One<RGBS>();
+        scene.getLights().push_back(std::move(light));
+        RaytraceParameters parameters{};
+        parameters.subsurfaceSamples = 16;
+        return renderWallCenter(scene, parameters, 3);
+      };
+      const auto alone = render(false);
+      const auto shared = render(true);
+      Assert::IsTrue(y(alone) > Zero<Float>(), L"lit", LINE_INFO());
+      Assert::IsTrue(y(shared) > static_cast<Float>(1.3) * y(alone), L"the neighbour's light", LINE_INFO());
     }
 
     TEST_METHOD(aNewerRequestStopsACancellableRender) {

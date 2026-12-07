@@ -8,7 +8,17 @@ namespace raytracer::brdf
         // as irradiance; the direct light is an irradiance. Under a specular lobe, coupled to what it leaves.
         const auto diffusion = brdf.surface.diffusion * brdf.diffuseCoupling;
         const auto ambient = diffusion * brdf.lighting.ambient;
-        const auto diffuse = diffusion * brdf.lighting.diffuse * ReciprocalPi<spectral::SpectralVector>();
+        // a thin translucent surface sends its share of the far side's light instead of the near side's
+        const auto translucent = spectral::spectralMax(brdf.surface.translucency) > Zero<Float>();
+        const auto irradiance = translucent
+                                    ? spectral::Spectrum{
+                                        mix(
+                                            brdf.lighting.diffuse.data, brdf.lighting.translucent.data,
+                                            brdf.surface.translucency.data
+                                        )
+                                    }
+                                    : brdf.lighting.diffuse;
+        const auto diffuse = diffusion * irradiance * ReciprocalPi<spectral::SpectralVector>();
         const auto directLighting = ambient + diffuse + brdf.lighting.specular;
 
         // the reflected and transmitted light carry their Fresnel weights already

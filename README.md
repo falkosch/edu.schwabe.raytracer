@@ -118,7 +118,7 @@ cd data
 
 | Option                                                                 | Effect                                                                                                                           |
 |------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------|
-| `--scene=<id>`                                                         | start with a scene: `cornell-box` (default), `procedural`, `forms`, `lighting`, `shading`, `materials`, `meshes`, `showcase`, or a scene file `<path>.json` |
+| `--scene=<id>`                                                         | start with a scene: `cornell-box` (default), `procedural`, `forms`, `lighting`, `shading`, `materials`, `meshes`, `scattering`, `showcase`, or a scene file `<path>.json` |
 | `--full-render`                                                        | render the first image in full quality instead of as a fast preview                                                              |
 | `--exit-after-render`                                                  | render without a window, save `ray-traced.png` and exit                                                                          |
 | `--exposure=<stops>`                                                   | brighten or darken the image                                                                                                     |

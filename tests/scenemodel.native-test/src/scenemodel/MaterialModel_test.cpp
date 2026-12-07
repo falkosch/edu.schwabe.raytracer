@@ -57,23 +57,64 @@ namespace scenemodel::test
 
             material.type = MaterialType::Dielectric;
             material.ior = OneHalf<Float>();
-            material.absorption = Float3(One<Float>(), Two<Float>(), static_cast<Float>(3));
+            // down to 1/e after the distance: its absorption length
+            material.absorptionColor = Color::grey(std::exp(-One<Float>()));
+            material.absorptionDistance = static_cast<Float>(3);
             Assert::AreEqual(
                 static_cast<Float>(0.04), value(material.effectiveChannel(MaterialChannel::Specular)),
                 static_cast<Float>(1e-6), L"F0 of glass", LINE_INFO()
             );
             Assert::AreEqual(
                 static_cast<Float>(3), material.effectiveChannel(MaterialChannel::Transmittance).color.values[2],
-                L"absorption lengths", LINE_INFO()
+                static_cast<Float>(1e-4), L"absorption lengths", LINE_INFO()
             );
 
             Assert::AreEqual(
                 Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Subsurface)), L"no scattering",
                 LINE_INFO()
             );
+            Assert::AreEqual(
+                Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Diffusion)), L"clear glass", LINE_INFO()
+            );
+            Assert::IsFalse(material.scatters(), L"clear glass doesn't scatter", LINE_INFO());
+            Assert::AreEqual(
+                Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Translucency)), L"not thin", LINE_INFO()
+            );
+
+            // milk glass: the colour's share diffuses, spread by the scattering lengths
+            material.cloudiness = static_cast<Float>(0.25);
+            material.scatteringDistance = static_cast<Float>(3);
+            material.scatteringTint = Color::linearSRGB(static_cast<Float>(0.25), Half<Float>(), One<Float>());
+            Assert::IsTrue(material.scatters(), L"milk glass scatters", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.125), value(material.effectiveChannel(MaterialChannel::Diffusion)),
+                L"the colour times the cloudiness", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(3), material.effectiveChannel(MaterialChannel::Subsurface).color.values[2],
+                L"milk glass's scattering lengths", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(3), material.effectiveChannel(MaterialChannel::Transmittance).color.values[2],
+                static_cast<Float>(1e-4), L"still absorbing", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.04), value(material.effectiveChannel(MaterialChannel::Specular)),
+                static_cast<Float>(1e-6), L"still glass", LINE_INFO()
+            );
+            material.color = Color{ColorSpace::SRGB, One<Float3>()};
+            Assert::IsTrue(
+                material.effectiveChannel(MaterialChannel::Diffusion).color.space == ColorSpace::LinearSRGB,
+                L"scaled in linear sRGB", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.25), value(material.effectiveChannel(MaterialChannel::Diffusion)),
+                static_cast<Float>(1e-6), L"white times the cloudiness", LINE_INFO()
+            );
+            material.color = Color::grey(Half<Float>());
+            material.cloudiness = Zero<Float>();
 
             material.type = MaterialType::Subsurface;
-            material.scattering = Float3(One<Float>(), Two<Float>(), static_cast<Float>(3));
             Assert::AreEqual(
                 Half<Float>(), value(material.effectiveChannel(MaterialChannel::Diffusion)), L"subsurface albedo",
                 LINE_INFO()
@@ -106,6 +147,116 @@ namespace scenemodel::test
                 Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Diffusion)), L"no diffusion",
                 LINE_INFO()
             );
+
+            material.type = MaterialType::Translucent;
+            material.translucency = static_cast<Float>(0.75);
+            Assert::AreEqual(
+                Half<Float>(), value(material.effectiveChannel(MaterialChannel::Diffusion)), L"translucent diffusion",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.75), value(material.effectiveChannel(MaterialChannel::Translucency)),
+                L"its translucency", LINE_INFO()
+            );
+            Assert::AreEqual(
+                Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Reflectance)), L"translucent lobe off",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                One<Float>(), value(material.effectiveChannel(MaterialChannel::Roughness)), L"translucent roughness",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Subsurface)), L"thin: no scattering",
+                LINE_INFO()
+            );
+            Assert::IsFalse(material.scatters(), L"thin", LINE_INFO());
+        }
+
+        // White light has the absorption colour after the absorption distance: per channel the length distance / -ln
+        TEST_METHOD(absorptionLengthsBringWhiteToTheColourAfterTheDistance)
+        {
+            MaterialModel material;
+            material.type = MaterialType::Dielectric;
+            Assert::IsFalse(material.absorbs(), L"clear by default", LINE_INFO());
+            Assert::AreEqual(One<Float>(), material.absorptionDistance, L"the default distance", LINE_INFO());
+            Assert::IsTrue(material.absorptionLengths()[1] > static_cast<Float>(1e5), L"white: practically clear",
+                           LINE_INFO());
+
+            material.absorptionColor = Color::linearSRGB(Half<Float>(), static_cast<Float>(0.25), One<Float>());
+            material.absorptionDistance = Two<Float>();
+            Assert::IsTrue(material.absorbs(), L"a colour absorbs", LINE_INFO());
+            const auto lengths = material.absorptionLengths();
+            Assert::AreEqual(static_cast<Float>(2.0 / std::log(2.0)), lengths[0], static_cast<Float>(1e-4), L"half",
+                             LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.0 / std::log(2.0)), lengths[1], static_cast<Float>(1e-4),
+                             L"a quarter", LINE_INFO());
+            Assert::IsTrue(lengths[2] > static_cast<Float>(2e5), L"the white channel", LINE_INFO());
+            for (auto channel = 0; channel < 2; ++channel)
+            {
+                Assert::AreEqual(
+                    static_cast<double>(toLinearSRGB(material.absorptionColor)[channel]),
+                    std::exp(-2.0 / static_cast<double>(lengths[channel])), 1e-5, L"the colour after the distance",
+                    LINE_INFO()
+                );
+            }
+
+            // black is nearly opaque, not a length of 0
+            material.absorptionColor = Color::grey(Zero<Float>());
+            Assert::AreEqual(
+                static_cast<Float>(2.0 / -std::log(1e-6)), material.absorptionLengths()[0], static_cast<Float>(1e-4),
+                L"black", LINE_INFO()
+            );
+            // picked in another space
+            material.absorptionColor = Color{ColorSpace::SRGB, One<Float3>()};
+            Assert::IsFalse(material.absorbs(), L"sRGB white is clear", LINE_INFO());
+            // the type's channel has them
+            material.absorptionColor = Color::grey(Half<Float>());
+            Assert::AreEqual(
+                material.absorptionLengths()[0],
+                material.typeChannel(MaterialChannel::Transmittance).color.values[0], L"the channel", LINE_INFO()
+            );
+        }
+
+        TEST_METHOD(scatteringLengthsAreTheDistanceTimesTheTint)
+        {
+            MaterialModel material;
+            material.type = MaterialType::Subsurface;
+            Assert::AreEqual(static_cast<Float>(0.1), material.scatteringLengths()[2], L"the default", LINE_INFO());
+            material.scatteringDistance = static_cast<Float>(0.4);
+            material.scatteringTint = Color::linearSRGB(One<Float>(), Half<Float>(), static_cast<Float>(0.25));
+            const auto lengths = material.scatteringLengths();
+            Assert::AreEqual(static_cast<Float>(0.4), lengths[0], L"red", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.2), lengths[1], static_cast<Float>(1e-6), L"green", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.1), lengths[2], static_cast<Float>(1e-6), L"blue", LINE_INFO());
+            Assert::AreEqual(
+                lengths[1], material.typeChannel(MaterialChannel::Subsurface).color.values[1], L"the channel",
+                LINE_INFO()
+            );
+
+            // no distance or a black tint: nothing scatters, and the type still has its channel
+            material.scatteringDistance = Zero<Float>();
+            Assert::AreEqual(Zero<Float>(), material.scatteringLengths()[0], L"no distance", LINE_INFO());
+            Assert::IsTrue(material.scatters(), L"the type", LINE_INFO());
+            material.scatteringDistance = static_cast<Float>(0.4);
+            material.scatteringTint = Color::grey(Zero<Float>());
+            Assert::AreEqual(Zero<Float>(), material.scatteringLengths()[1], L"a black tint", LINE_INFO());
+        }
+
+        TEST_METHOD(defaultsAreMatteWithoutTheNewParametersEffects)
+        {
+            const MaterialModel material;
+            Assert::IsTrue(material.type == MaterialType::Matte, L"matte", LINE_INFO());
+            Assert::AreEqual(Half<Float>(), material.translucency, L"translucency", LINE_INFO());
+            Assert::IsTrue(material.subsurfaceMethod == ScatteringMethod::Profile, L"profile", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), material.anisotropy, L"anisotropy", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), material.cloudiness, L"cloudiness", LINE_INFO());
+            Assert::IsFalse(material.scatters(), L"doesn't scatter", LINE_INFO());
+            Assert::AreEqual(
+                Zero<Float>(), value(material.effectiveChannel(MaterialChannel::Translucency)), L"no translucency",
+                LINE_INFO()
+            );
+            Assert::AreEqual(ASizeT{8}, MaterialChannelCount, L"the channels", LINE_INFO());
         }
 
         static MaterialModel given()
@@ -117,8 +268,12 @@ namespace scenemodel::test
             material.specular = static_cast<Float>(0.05);
             material.roughness = static_cast<Float>(0.3);
             material.ior = OneHalf<Float>();
-            material.absorption = Float3(One<Float>(), Two<Float>(), static_cast<Float>(3));
-            material.scattering = Float3(static_cast<Float>(0.1), static_cast<Float>(0.2), static_cast<Float>(0.3));
+            material.absorptionColor =
+                Color::linearSRGB(static_cast<Float>(0.9), Half<Float>(), static_cast<Float>(0.2));
+            material.absorptionDistance = Two<Float>();
+            material.scatteringDistance = static_cast<Float>(0.3);
+            material.scatteringTint =
+                Color::linearSRGB(static_cast<Float>(0.3), static_cast<Float>(0.6), One<Float>());
             material.channelOverride(MaterialChannel::Roughness) = ChannelModel::image("checker");
             return material;
         }
@@ -184,23 +339,24 @@ namespace scenemodel::test
 
         TEST_METHOD(differsByAbsorption)
         {
+            for (auto component = 0; component < 3; ++component)
             {
                 auto changed = given();
-                changed.absorption[0] += One<Float>();
-                Assert::IsFalse(changed == given(), L"changed.absorption[0] += One<Float>();", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.absorption[0] += One<Float>();", LINE_INFO());
+                changed.absorptionColor.values[component] -= static_cast<Float>(0.1);
+                Assert::IsFalse(changed == given(), L"changed.absorptionColor.values[component]", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.absorptionColor.values[component]", LINE_INFO());
             }
             {
                 auto changed = given();
-                changed.absorption[1] += One<Float>();
-                Assert::IsFalse(changed == given(), L"changed.absorption[1] += One<Float>();", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.absorption[1] += One<Float>();", LINE_INFO());
+                changed.absorptionColor.space = ColorSpace::SRGB;
+                Assert::IsFalse(changed == given(), L"changed.absorptionColor.space", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.absorptionColor.space", LINE_INFO());
             }
             {
                 auto changed = given();
-                changed.absorption[2] += One<Float>();
-                Assert::IsFalse(changed == given(), L"changed.absorption[2] += One<Float>();", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.absorption[2] += One<Float>();", LINE_INFO());
+                changed.absorptionDistance += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.absorptionDistance += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.absorptionDistance += One<Float>();", LINE_INFO());
             }
         }
 
@@ -209,10 +365,56 @@ namespace scenemodel::test
             for (auto component = 0; component < 3; ++component)
             {
                 auto changed = given();
-                changed.scattering[component] += One<Float>();
-                Assert::IsFalse(changed == given(), L"changed.scattering[component] += One<Float>();", LINE_INFO());
-                Assert::IsTrue(changed != given(), L"changed.scattering[component] += One<Float>();", LINE_INFO());
+                changed.scatteringTint.values[component] -= static_cast<Float>(0.1);
+                Assert::IsFalse(changed == given(), L"changed.scatteringTint.values[component]", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.scatteringTint.values[component]", LINE_INFO());
             }
+            {
+                auto changed = given();
+                changed.scatteringTint.space = ColorSpace::SRGB;
+                Assert::IsFalse(changed == given(), L"changed.scatteringTint.space", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.scatteringTint.space", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.scatteringDistance += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.scatteringDistance += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.scatteringDistance += One<Float>();", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(differsByTranslucency)
+        {
+            auto changed = given();
+            changed.translucency += One<Float>();
+            Assert::IsFalse(changed == given(), L"changed.translucency += One<Float>();", LINE_INFO());
+            Assert::IsTrue(changed != given(), L"changed.translucency += One<Float>();", LINE_INFO());
+        }
+
+        TEST_METHOD(differsBySubsurfaceMethod)
+        {
+            auto changed = given();
+            changed.subsurfaceMethod = ScatteringMethod::RandomWalk;
+            Assert::IsFalse(changed == given(), L"changed.subsurfaceMethod = ScatteringMethod::RandomWalk;",
+                            LINE_INFO());
+            Assert::IsTrue(changed != given(), L"changed.subsurfaceMethod = ScatteringMethod::RandomWalk;",
+                           LINE_INFO());
+        }
+
+        TEST_METHOD(differsByAnisotropy)
+        {
+            auto changed = given();
+            changed.anisotropy += Half<Float>();
+            Assert::IsFalse(changed == given(), L"changed.anisotropy += Half<Float>();", LINE_INFO());
+            Assert::IsTrue(changed != given(), L"changed.anisotropy += Half<Float>();", LINE_INFO());
+        }
+
+        TEST_METHOD(differsByCloudiness)
+        {
+            auto changed = given();
+            changed.cloudiness += Half<Float>();
+            Assert::IsFalse(changed == given(), L"changed.cloudiness += Half<Float>();", LINE_INFO());
+            Assert::IsTrue(changed != given(), L"changed.cloudiness += Half<Float>();", LINE_INFO());
         }
 
         TEST_METHOD(differsByChannels)

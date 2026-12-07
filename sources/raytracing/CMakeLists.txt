@@ -301,6 +301,7 @@ set(HEADERS
         include/raytracing/shading/Shader.h
         include/raytracing/shading/PointLightLanes.h
         include/raytracing/shading/SphereLightCap.h
+        include/raytracing/shading/SubsurfaceMethod.h
         include/raytracing/shading/SurfaceShading.h
         include/raytracing/shading/TextureTransformInfo.h
         include/raytracing/shading/beer_lambert_transmittance.h

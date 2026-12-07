@@ -657,7 +657,11 @@
         ]
       },
       "placement": {"scale": 0.22, "rotation": [0, 60, 0], "translation": [-1.05, -1, -0.95], "anchor": "bottom"},
-      "material": {"type": "dielectric", "ior": 1.5}
+      "material": {
+        "type": "dielectric",
+        "ior": 1.5,
+        "absorption": {"color": {"linear-srgb": [0.3679, 0.3679, 0.3679]}, "distance": 10}
+      }
     },
     {
       "name": "lens, normals as colors",

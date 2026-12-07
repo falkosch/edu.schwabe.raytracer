@@ -35,6 +35,13 @@ namespace raytracer
         // Raytracer::traceDiffuseReflection), so that the diffusion reflects at most what the lobe leaves.
         spectral::SpectralVector diffuseCoupling;
 
+        // Subsurface scattering with irradiance records: the indirect light at the points where the light enters,
+        // weighed as the points are, where records cover them (entryIndirect: an irradiance), and the share of the
+        // points they cover (entryCoverage); the hit's own indirect light stands in for the rest
+        spectral::SpectralVector entryIndirect{Zero<spectral::SpectralVector>()};
+        spectral::SpectralVector entryCoverage{Zero<spectral::SpectralVector>()};
+        bool entriesCovered{false};
+
         // Beer-Lambert absorption weight per wavelength
         spectral::SpectralVector fractionTransmitted;
 

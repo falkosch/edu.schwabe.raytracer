@@ -1,6 +1,13 @@
 #pragma once
 
 #include "shading/BurleyProfile.h"
+#include "shading/GGXReflectionLobe.h"
+#include "shading/GGXRefractionLobe.h"
+#include "shading/HenyeyGreensteinLobe.h"
+#include "shading/LambertLobe.h"
+#include "shading/Lobe.h"
+#include "shading/LobeSamples.h"
+#include "shading/RandomWalkMedium.h"
 #include "shading/SpecularAlbedo.h"
 #include "shading/VisibleNormalSampler.h"
 #include "shading/fresnel_reflectance.h"

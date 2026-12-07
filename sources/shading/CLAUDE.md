@@ -4,6 +4,35 @@ The wavelength-independent BSDF math below the raytracer: the lobes' terms, thei
 depending on `vectorization`; namespace `shading`. raytracing links it and keeps everything spectral and all traversal
 (its `SpecularFresnel`, `applyBRDF()`; `raytracer` and `raytracer::brdf` see the namespace by using-directives).
 
+## Lobes
+
+- `Lobe` -- the interface of a BSDF's lobe or a phase function around a hit's normal and view direction, without what
+  depends on the wavelength (its colour, its Fresnel reflectance: raytracing's `SpecularFresnel` weighs the lanes'
+  results): `evaluate()` (the value times the cosine for 8 directions the light comes from), `density()` (per solid
+  angle, as `sample()` gives them) and `sample()` (8 directions for 8 points of the unit square, `LobeSamples`: the
+  directions, their weights value times cosine per density, their densities and the cosines the Fresnel reflectance
+  takes). The raytracer composes lobes by these alone: a ray per sampled direction, weighed; a light's shadow rays
+  against them by the densities. A new lobe (sheen, a clear coat, anisotropic GGX, Oren-Nayar) is a class of it
+- `LambertLobe` -- 1 / pi over the hemisphere of its normal, by `sampleLambert()`: the diffuse reflection, and around
+  the opposite normal the diffuse transmission of a thin translucent surface
+- `GGXReflectionLobe` -- D G / (4 NoV NoL), by the visible normals (`VisibleNormalSampler`): the weights G2 / G1(V),
+  the densities `pdfGGX()`; 0 for a half vector below the surface
+- `GGXRefractionLobe` -- the refraction through the same microfacets (Walter et al. 2007) for a ratio of the indices:
+  the weights G2 / G1(V) too, the zero vector for a microfacet that reflects totally, the density with the
+  refraction's Jacobian
+- `HenyeyGreensteinLobe` -- the phase function of a medium around the direction the light travels in, its directions
+  the ones it goes on in, sampled exactly; `sample(xi)` gives one direction (a random walk's steps follow from one
+  another)
+- `RandomWalkMedium` -- a random walk's medium per wavelength (8 lanes): sigma_t = 1 / mean free path, sigma_s from
+  the albedo the surface shows by van de Hulst's inversion (with the anisotropy by the similarity relation, as Cycles:
+  a thick flat medium reflects that albedo within 1 %, `RandomWalkMedium_test`), `sampleDistance()` by one wavelength's
+  extinction picked by the throughput, `scatteringWeight()` and `boundaryWeight()` for the others (single-sample
+  multiple importance sampling over the wavelengths), `reduced()` the isotropic medium after `SimilarityBounces`. A
+  walk is given up after `MaxBounces` (256: an albedo of 0.95 then reflects 0.91)
+
+The tests check the lobes through the interface (`lobe_checks.h`): the samples' weights and densities against
+`evaluate()` and `density()`, the densities' integral over the sphere.
+
 ## Functions and types
 
 - `ggxD()` -- Trowbridge-Reitz normal distribution

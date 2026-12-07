@@ -38,7 +38,8 @@ namespace scenemodel
         // Brings the raytracer's scene to the model. Where the model's structure differs from the one applied last
         // (other objects, names, forms, light types), it rebuilds the scene; otherwise it changes the lights, the
         // objects' placements, materials and texture transforms, the ambient light and the background in place, and
-        // updates the scene graph for what moved (the camera is the UI's). Call it where nothing renders the scene: in
+        // updates the scene graph for what moved (the camera is the UI's), and groups the objects of one scattering
+        // medium anew (ObjectShader::setScatteringGroup). Call it where nothing renders the scene: in
         // work enqueued with Raytracer::enqueueWork, or before rendering starts. Missing mesh files leave their objects
         // out, missing textures sample grey; both are logged.
         void apply(const SceneModel& model);
@@ -99,6 +100,11 @@ namespace scenemodel
 
         static void
         setTextureTransform(raytracer::SceneObject& object, const TextureTransformModel& transform) noexcept;
+
+        // Gives the objects that scatter below their surface (a subsurface channel) their scattering groups: objects
+        // of equal materials whose bounds touch or overlap share one medium, as do those they touch in turn; a group
+        // lists two objects or more, an object alone has none. After the objects are placed and shaded
+        void updateScatteringGroups(const SceneModel& model) const;
 
         [[nodiscard]] std::unique_ptr<raytracer::SceneObject> createEmitter(
             const LightModel& light, const raytracer::LightInfo& info, const std::optional<GlowingForm>& glowing

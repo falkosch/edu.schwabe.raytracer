@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SubsurfaceMethod.h"
 #include "spectral/spectrum.h"
 
 namespace raytracer
@@ -26,6 +27,15 @@ namespace raytracer
         // the diffusion spreads the light that enters around a hit (brdf::BurleyProfile); 0 for none, Lambert's
         // diffusion at the hit
         spectral::Spectrum subsurface{spectral::Spectrum::zero()};
+
+        // how the light scatters over them, and for a random walk the anisotropy of its phase function (Henyey and
+        // Greenstein's g: the mean cosine of a scattering's turn, 0 evenly, above it forwards)
+        SubsurfaceMethod subsurfaceMethod{SubsurfaceMethod::Profile};
+        Float subsurfaceAnisotropy{};
+
+        // Thin translucency: the share of the diffuse light that leaves on the other side of a thin surface (a leaf,
+        // paper, a lampshade), which the far side's lights and diffuse rays bring; 0 for none
+        spectral::Spectrum translucency{spectral::Spectrum::zero()};
 
         SurfaceShading() noexcept;
 

@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <functional>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <vector>
@@ -424,6 +425,23 @@ namespace scenemodel
             emitter.translate(light.position);
         }
 
+        // The gap up to which two objects of one scattering medium count as touching, per the larger one's extent
+        constexpr auto TouchingMargin = static_cast<Float>(1e-3);
+
+        [[nodiscard]] AxisAlignedBoundingBox worldBounds(const SceneObject& object) noexcept
+        {
+            return static_cast<const GeometryNode&>(object).includeInBounding(AxisAlignedBoundingBox{});
+        }
+
+        // Whether the boxes touch or overlap, within TouchingMargin of the larger one's longest side
+        [[nodiscard]] bool touching(const AxisAlignedBoundingBox& a, const AxisAlignedBoundingBox& b) noexcept
+        {
+            const auto extent = max(zeroW(max(a.maximum - a.minimum, b.maximum - b.minimum)));
+            const auto margin = Float4(TouchingMargin * extent);
+            return allTrue(convert<Float3>(a.minimum - margin) <= convert<Float3>(b.maximum))
+                && allTrue(convert<Float3>(b.minimum - margin) <= convert<Float3>(a.maximum));
+        }
+
         // Places the object as the model says: the mesh fitted to its size, scaled, rotated, translated to its anchor
         void placeObject(SceneObject& object, const ObjectModel& model)
         {
@@ -458,6 +476,8 @@ namespace scenemodel
         else
         {
             std::vector<SceneObject*> moved;
+            // whether an object's bounds or material changed: the objects of one scattering medium may be others now
+            auto regroup = false;
             for (auto index = Zero<ASizeT>(); index < model.objects.size(); ++index)
             {
                 if (!objects[index])
@@ -470,11 +490,13 @@ namespace scenemodel
                 {
                     placeObject(*objects[index], object);
                     moved.push_back(objects[index]);
+                    regroup = true;
                 }
                 // the forms differ in their operands' materials alone
                 if (object.material != previous.material || object.form != previous.form)
                 {
                     setMaterial(index, object);
+                    regroup = true;
                 }
                 if (object.textureTransform != previous.textureTransform)
                 {
@@ -500,6 +522,10 @@ namespace scenemodel
             if (!moved.empty())
             {
                 scene->updateSceneGraph(moved);
+            }
+            if (regroup)
+            {
+                updateScatteringGroups(model);
             }
         }
         applied = model;
@@ -583,6 +609,7 @@ namespace scenemodel
         }
 
         scene->buildSceneGraph();
+        updateScatteringGroups(model);
     }
 
     bool SceneCompiler::updateLight(const ASizeT index, const LightModel& previous, const LightModel& light)
@@ -677,17 +704,102 @@ namespace scenemodel
         compiled.reflectance = compileChannel(material.effectiveChannel(MaterialChannel::Reflectance), inner);
         compiled.specular = compileChannel(material.effectiveChannel(MaterialChannel::Specular), inner);
         compiled.roughness = compileChannel(material.effectiveChannel(MaterialChannel::Roughness), inner);
-        compiled.transmittance = compileChannel(material.effectiveChannel(MaterialChannel::Transmittance), inner);
+        // a dielectric's own absorption comes with its distance in w: the raytracer upsamples the colour the light
+        // has after it; an override's lengths come without (w 0)
+        compiled.transmittance =
+            material.type == MaterialType::Dielectric && !material.channelOverride(MaterialChannel::Transmittance)
+                ? std::make_unique<Resources::ConstMaterialShader>(
+                    convert<Float4>(material.absorptionLengths(), material.absorptionDistance)
+                )
+                : compileChannel(material.effectiveChannel(MaterialChannel::Transmittance), inner);
         compiled.refractionEta = std::make_unique<Resources::ConstMaterialShader>(
             RefractionIndices::refractionEta(RefractionIndices::Vacuum, material.ior)
         );
         compiled.emittance = compileChannel(material.effectiveChannel(MaterialChannel::Emittance), inner);
         // the other types don't scatter below the surface: no channel to sample
-        if (material.type == MaterialType::Subsurface || material.channelOverride(MaterialChannel::Subsurface))
+        if (material.scatters() || material.channelOverride(MaterialChannel::Subsurface))
         {
             compiled.subsurface = compileChannel(material.effectiveChannel(MaterialChannel::Subsurface), inner);
         }
+        compiled.subsurfaceMethod = material.subsurfaceMethod == ScatteringMethod::RandomWalk
+                                        ? SubsurfaceMethod::RandomWalk
+                                        : SubsurfaceMethod::Profile;
+        compiled.subsurfaceAnisotropy =
+            std::clamp(material.anisotropy, -MaterialModel::MaxAnisotropy, MaterialModel::MaxAnisotropy);
+        // nor do they let diffuse light through to their other side
+        if (material.type == MaterialType::Translucent || material.channelOverride(MaterialChannel::Translucency))
+        {
+            compiled.translucency = compileChannel(material.effectiveChannel(MaterialChannel::Translucency), inner);
+        }
         return compiled;
+    }
+
+    void SceneCompiler::updateScatteringGroups(const SceneModel& model) const
+    {
+        // the finite objects that scatter, by the model's index, and their bounds in the world
+        std::vector<ASizeT> scattering;
+        std::vector<AxisAlignedBoundingBox> bounds;
+        for (auto index = Zero<ASizeT>(); index < objects.size(); ++index)
+        {
+            auto* object = objects[index];
+            if (!object)
+            {
+                continue;
+            }
+            // the former group goes: its other members get theirs anew below, or were deleted with it
+            object->setScatteringGroup(nullptr);
+            if (object->getSubsurfaceShader() && !object->getForm()->isInfinite())
+            {
+                scattering.push_back(index);
+                bounds.push_back(worldBounds(*object));
+            }
+        }
+        if (scattering.size() < 2)
+        {
+            return;
+        }
+
+        // the connected components of touching objects of equal materials (union-find over the scattering objects)
+        std::vector<ASizeT> parents(scattering.size());
+        std::iota(parents.begin(), parents.end(), Zero<ASizeT>());
+        const auto root = [&parents](ASizeT member)
+        {
+            while (parents[member] != member)
+            {
+                parents[member] = parents[parents[member]];
+                member = parents[member];
+            }
+            return member;
+        };
+        for (auto first = Zero<ASizeT>(); first < scattering.size(); ++first)
+        {
+            for (auto second = first + One<ASizeT>(); second < scattering.size(); ++second)
+            {
+                if (root(first) != root(second) && touching(bounds[first], bounds[second])
+                    && model.objects[scattering[first]].material == model.objects[scattering[second]].material)
+                {
+                    parents[root(second)] = root(first);
+                }
+            }
+        }
+
+        std::vector<std::shared_ptr<ObjectShader::ScatteringGroup>> groups(scattering.size());
+        for (auto member = Zero<ASizeT>(); member < scattering.size(); ++member)
+        {
+            auto& group = groups[root(member)];
+            if (!group)
+            {
+                group = std::make_shared<ObjectShader::ScatteringGroup>();
+            }
+            group->push_back(objects[scattering[member]]);
+        }
+        for (auto member = Zero<ASizeT>(); member < scattering.size(); ++member)
+        {
+            if (const auto& group = groups[root(member)]; group->size() > One<ASizeT>())
+            {
+                objects[scattering[member]]->setScatteringGroup(group);
+            }
+        }
     }
 
     void SceneCompiler::setTextureTransform(SceneObject& object, const TextureTransformModel& transform) noexcept

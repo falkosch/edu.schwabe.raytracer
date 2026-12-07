@@ -79,6 +79,20 @@ namespace scenemodel::test
             );
         }
 
+        // A box of half the size around the point, of jade (a subsurface material)
+        ObjectModel jadeBox(const std::string& name, const Float px, const Float halfSize = Half<Float>())
+        {
+            ObjectModel box;
+            box.name = name;
+            box.form.kind = FormKind::Box;
+            box.placement.scale = Float3(halfSize);
+            box.placement.translation = Float3(px, Zero<Float>(), Zero<Float>());
+            box.material.type = MaterialType::Subsurface;
+            box.material.color =
+                Color::linearSRGB(static_cast<Float>(0.2), static_cast<Float>(0.6), static_cast<Float>(0.3));
+            return box;
+        }
+
         raytracer::Scene makeScene()
         {
             return raytracer::Scene{
@@ -465,21 +479,333 @@ namespace scenemodel::test
             ObjectModel object;
             object.form.kind = FormKind::Box;
             object.material.type = MaterialType::Subsurface;
-            object.material.scattering =
-                Float3(static_cast<Float>(0.3), static_cast<Float>(0.2), static_cast<Float>(0.1));
+            // the mean free paths: the distance times the tint
+            object.material.scatteringDistance = static_cast<Float>(0.4);
+            object.material.scatteringTint = Color::linearSRGB(One<Float>(), Half<Float>(), static_cast<Float>(0.25));
             model.objects.push_back(object);
             compiler.apply(model);
 
             const auto* subsurface = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
                 scene.getSceneObjects()[0]->getSubsurfaceShader());
             Assert::IsNotNull(subsurface, L"the scattering lengths", LINE_INFO());
-            Assert::AreEqual(static_cast<Float>(0.3), x(subsurface->getConstant()), L"red", LINE_INFO());
-            Assert::AreEqual(static_cast<Float>(0.1), z(subsurface->getConstant()), L"blue", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.4), x(subsurface->getConstant()), L"red", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.2), y(subsurface->getConstant()), static_cast<Float>(1e-6),
+                             L"green", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.1), z(subsurface->getConstant()), static_cast<Float>(1e-6), L"blue",
+                             LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), w(subsurface->getConstant()), L"no w", LINE_INFO());
+
+            // in place: no distance scatters nothing
+            model.objects[0].material.scatteringDistance = Zero<Float>();
+            compiler.apply(model);
+            subsurface = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
+                scene.getSceneObjects()[0]->getSubsurfaceShader());
+            Assert::IsNotNull(subsurface, L"still the type's channel", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), x(subsurface->getConstant()), L"no lengths", LINE_INFO());
 
             // in place: another type has none
             model.objects[0].material.type = MaterialType::Matte;
             compiler.apply(model);
             Assert::IsNull(scene.getSceneObjects()[0]->getSubsurfaceShader(), L"matte", LINE_INFO());
+        }
+
+        // The transmittance: the absorption lengths that bring white light to the colour after the distance, and the
+        // distance in w (the raytracer upsamples the colour there); an override's lengths come without
+        TEST_METHOD(dielectricsCompileTheirAbsorptionWithItsDistance)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel object;
+            object.form.kind = FormKind::Sphere;
+            object.material.type = MaterialType::Dielectric;
+            object.material.ior = OneHalf<Float>();
+            model.objects.push_back(object);
+            ObjectModel deathStar;
+            deathStar.form = FormModel::of(FormKind::CSG);
+            deathStar.form.operands[1].material = object.material;
+            deathStar.form.operands[1].material->absorptionColor = Color::grey(Half<Float>());
+            deathStar.form.operands[1].material->absorptionDistance = static_cast<Float>(4);
+            model.objects.push_back(deathStar);
+            compiler.apply(model);
+            const auto& compiled = *scene.getSceneObjects()[0];
+            const auto transmittance = [&]
+            {
+                const auto* shader = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
+                    compiled.getTransmittanceShader());
+                Assert::IsNotNull(shader, L"a constant", LINE_INFO());
+                return shader->getConstant();
+            };
+            // white: clear
+            Assert::IsTrue(x(transmittance()) > static_cast<Float>(1e5), L"clear red", LINE_INFO());
+            Assert::IsTrue(z(transmittance()) > static_cast<Float>(1e5), L"clear blue", LINE_INFO());
+            Assert::AreEqual(One<Float>(), w(transmittance()), L"the default distance", LINE_INFO());
+
+            // in place: a colour at a distance
+            model.objects[0].material.absorptionColor =
+                Color::linearSRGB(Half<Float>(), static_cast<Float>(0.25), One<Float>());
+            model.objects[0].material.absorptionDistance = Two<Float>();
+            compiler.apply(model);
+            Assert::AreEqual(static_cast<Float>(2.0 / std::log(2.0)), x(transmittance()), static_cast<Float>(1e-4),
+                             L"half after 2", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.0 / std::log(2.0)), y(transmittance()), static_cast<Float>(1e-4),
+                             L"a quarter after 2", LINE_INFO());
+            Assert::IsTrue(z(transmittance()) > static_cast<Float>(2e5), L"blue passes", LINE_INFO());
+            Assert::AreEqual(Two<Float>(), w(transmittance()), L"the distance", LINE_INFO());
+
+            // an operand's material has it too
+            const auto* crater = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
+                scene.getSceneObjects()[1]->getOperandMaterials().front().transmittance.get());
+            Assert::IsNotNull(crater, L"the crater's transmittance", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(4.0 / std::log(2.0)), y(crater->getConstant()),
+                             static_cast<Float>(1e-4), L"its lengths", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(4), w(crater->getConstant()), L"its distance", LINE_INFO());
+
+            // an override gives plain lengths
+            model.objects[0].material.channelOverride(MaterialChannel::Transmittance) =
+                ChannelModel::constant(Color::grey(static_cast<Float>(0.7)));
+            compiler.apply(model);
+            Assert::AreEqual(static_cast<Float>(0.7), x(transmittance()), L"the override's length", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), w(transmittance()), L"no distance", LINE_INFO());
+
+            // another type is opaque
+            model.objects[0].material.channelOverride(MaterialChannel::Transmittance).reset();
+            model.objects[0].material.type = MaterialType::Plastic;
+            compiler.apply(model);
+            Assert::AreEqual(Zero<Float>(), x(transmittance()), L"opaque", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), w(transmittance()), L"opaque: no distance", LINE_INFO());
+        }
+
+        TEST_METHOD(scatteringMaterialsCompileTheirMethodAndAnisotropy)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            model.objects.push_back(jadeBox("jade", Zero<Float>()));
+            compiler.apply(model);
+            const auto& compiled = *scene.getSceneObjects()[0];
+            Assert::IsTrue(compiled.getSubsurfaceMethod() == raytracer::SubsurfaceMethod::Profile, L"the profile",
+                           LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), compiled.getSubsurfaceAnisotropy(), L"isotropic", LINE_INFO());
+            Assert::IsNull(compiled.getTranslucencyShader(), L"not thin", LINE_INFO());
+
+            // in place
+            model.objects[0].material.subsurfaceMethod = ScatteringMethod::RandomWalk;
+            model.objects[0].material.anisotropy = static_cast<Float>(-0.5);
+            compiler.apply(model);
+            Assert::IsTrue(scene.getSceneObjects()[0].get() == &compiled, L"the same object", LINE_INFO());
+            Assert::IsTrue(compiled.getSubsurfaceMethod() == raytracer::SubsurfaceMethod::RandomWalk,
+                           L"the random walk", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(-0.5), compiled.getSubsurfaceAnisotropy(), L"backwards", LINE_INFO());
+
+            // a model built in code stays within the walk's range
+            model.objects[0].material.anisotropy = Two<Float>();
+            compiler.apply(model);
+            Assert::AreEqual(MaterialModel::MaxAnisotropy, compiled.getSubsurfaceAnisotropy(), L"clamped", LINE_INFO());
+        }
+
+        TEST_METHOD(milkGlassDiffusesAndScatters)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel object;
+            object.form.kind = FormKind::Sphere;
+            object.material.type = MaterialType::Dielectric;
+            object.material.ior = OneHalf<Float>();
+            object.material.color = Color::linearSRGB(One<Float>(), Half<Float>(), static_cast<Float>(0.25));
+            object.material.scatteringDistance = static_cast<Float>(0.3);
+            model.objects.push_back(object);
+            compiler.apply(model);
+            const auto& compiled = *scene.getSceneObjects()[0];
+            const auto diffusion = [&]
+            {
+                const auto* shader = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
+                    compiled.getDiffusionShader());
+                Assert::IsNotNull(shader, L"a constant", LINE_INFO());
+                return shader->getConstant();
+            };
+            Assert::AreEqual(Zero<Float>(), x(diffusion()), L"clear glass doesn't diffuse", LINE_INFO());
+            Assert::IsNull(compiled.getSubsurfaceShader(), L"nor scatter", LINE_INFO());
+
+            model.objects[0].material.cloudiness = Half<Float>();
+            model.objects[0].material.subsurfaceMethod = ScatteringMethod::RandomWalk;
+            model.objects[0].material.anisotropy = static_cast<Float>(0.8);
+            compiler.apply(model);
+            Assert::AreEqual(Half<Float>(), x(diffusion()), static_cast<Float>(1e-6), L"red", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.125), z(diffusion()), static_cast<Float>(1e-6), L"blue",
+                             LINE_INFO());
+            const auto* subsurface = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
+                compiled.getSubsurfaceShader());
+            Assert::IsNotNull(subsurface, L"the scattering lengths", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.3), y(subsurface->getConstant()), L"green", LINE_INFO());
+            Assert::IsTrue(compiled.getSubsurfaceMethod() == raytracer::SubsurfaceMethod::RandomWalk,
+                           L"the random walk", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.8), compiled.getSubsurfaceAnisotropy(), L"forwards", LINE_INFO());
+            const auto* transmittance = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
+                compiled.getTransmittanceShader());
+            Assert::IsTrue(x(transmittance->getConstant()) > static_cast<Float>(1e5), L"still transmissive",
+                           LINE_INFO());
+        }
+
+        TEST_METHOD(translucentMaterialsCompileTheirTranslucency)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel leaf;
+            leaf.form.kind = FormKind::Disc;
+            leaf.material.type = MaterialType::Translucent;
+            leaf.material.color = Color::linearSRGB(static_cast<Float>(0.2), Half<Float>(), static_cast<Float>(0.1));
+            leaf.material.translucency = static_cast<Float>(0.75);
+            model.objects.push_back(leaf);
+            ObjectModel deathStar;
+            deathStar.form = FormModel::of(FormKind::CSG);
+            deathStar.form.operands[1].material = leaf.material;
+            deathStar.form.operands[1].material->subsurfaceMethod = ScatteringMethod::RandomWalk;
+            deathStar.form.operands[1].material->anisotropy = static_cast<Float>(0.25);
+            model.objects.push_back(deathStar);
+            compiler.apply(model);
+
+            const auto& compiled = *scene.getSceneObjects()[0];
+            const auto* translucency = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
+                compiled.getTranslucencyShader());
+            Assert::IsNotNull(translucency, L"the translucency", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.75), x(translucency->getConstant()), L"red", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.75), z(translucency->getConstant()), L"a grey", LINE_INFO());
+            const auto* diffusion = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(
+                compiled.getDiffusionShader());
+            Assert::AreEqual(Half<Float>(), y(diffusion->getConstant()), static_cast<Float>(1e-6), L"its colour",
+                             LINE_INFO());
+            Assert::IsNull(compiled.getSubsurfaceShader(), L"thin: no scattering", LINE_INFO());
+
+            // an operand's material has them too
+            const auto& crater = scene.getSceneObjects()[1]->getOperandMaterials().front();
+            Assert::IsNotNull(crater.translucency.get(), L"the crater's translucency", LINE_INFO());
+            Assert::IsTrue(crater.subsurfaceMethod == raytracer::SubsurfaceMethod::RandomWalk, L"its method",
+                           LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.25), crater.subsurfaceAnisotropy, L"its anisotropy", LINE_INFO());
+            Assert::IsNull(scene.getSceneObjects()[1]->getTranslucencyShader(), L"the object itself has none",
+                           LINE_INFO());
+
+            // an override on another type, and in place: another type has none
+            model.objects[0].material.type = MaterialType::Plastic;
+            model.objects[0].material.channelOverride(MaterialChannel::Translucency) = ChannelModel::normals();
+            compiler.apply(model);
+            Assert::IsNotNull(dynamic_cast<const raytracer::IntersectionNormalShader*>(compiled.getTranslucencyShader()),
+                              L"the override", LINE_INFO());
+            model.objects[0].material.channelOverride(MaterialChannel::Translucency).reset();
+            compiler.apply(model);
+            Assert::IsNull(compiled.getTranslucencyShader(), L"plastic", LINE_INFO());
+        }
+
+        TEST_METHOD(touchingObjectsOfOneScatteringMaterialShareAGroup)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            // two boxes side by side, a third one apart, a fourth one touching the second in another material, a matte
+            // one in the middle of the first
+            model.objects.push_back(jadeBox("left", Zero<Float>()));
+            model.objects.push_back(jadeBox("right", One<Float>()));
+            model.objects.push_back(jadeBox("apart", static_cast<Float>(5)));
+            model.objects.push_back(jadeBox("wax", Two<Float>()));
+            model.objects[3].material.scatteringDistance = static_cast<Float>(0.3);
+            model.objects.push_back(jadeBox("matte", Zero<Float>(), static_cast<Float>(0.25)));
+            model.objects[4].material.type = MaterialType::Matte;
+            compiler.apply(model);
+
+            const auto& objects = scene.getSceneObjects();
+            const auto* group = objects[0]->getScatteringGroup();
+            Assert::IsNotNull(group, L"a group", LINE_INFO());
+            Assert::IsTrue(objects[1]->getScatteringGroup() == group, L"the same one", LINE_INFO());
+            Assert::AreEqual(ASizeT{2}, group->size(), L"both", LINE_INFO());
+            Assert::IsTrue(std::ranges::find(*group, static_cast<const raytracer::ObjectGeometry*>(objects[0].get()))
+                           != group->end(), L"the left one", LINE_INFO());
+            Assert::IsTrue(std::ranges::find(*group, static_cast<const raytracer::ObjectGeometry*>(objects[1].get()))
+                           != group->end(), L"the right one", LINE_INFO());
+            Assert::IsNull(objects[2]->getScatteringGroup(), L"apart", LINE_INFO());
+            Assert::IsNull(objects[3]->getScatteringGroup(), L"another material", LINE_INFO());
+            Assert::IsNull(objects[4]->getScatteringGroup(), L"matte doesn't scatter", LINE_INFO());
+        }
+
+        TEST_METHOD(scatteringGroupsFollowTheEdits)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            model.objects.push_back(jadeBox("left", Zero<Float>()));
+            model.objects.push_back(jadeBox("middle", One<Float>()));
+            model.objects.push_back(jadeBox("right", Two<Float>()));
+            compiler.apply(model);
+            const auto& objects = scene.getSceneObjects();
+            const auto groupSize = [&](const ASizeT index)
+            {
+                const auto* group = objects[index]->getScatteringGroup();
+                return group ? group->size() : Zero<ASizeT>();
+            };
+            // the left and the right one touch the middle one, not each other
+            Assert::AreEqual(ASizeT{3}, groupSize(0), L"a chain", LINE_INFO());
+            Assert::IsTrue(objects[2]->getScatteringGroup() == objects[0]->getScatteringGroup(), L"one group",
+                           LINE_INFO());
+
+            // the middle one moved away, in place: the others are alone
+            model.objects[1].placement.translation[1] = static_cast<Float>(4);
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{0}, groupSize(0), L"left alone", LINE_INFO());
+            Assert::AreEqual(ASizeT{0}, groupSize(1), L"moved apart", LINE_INFO());
+            Assert::AreEqual(ASizeT{0}, groupSize(2), L"right alone", LINE_INFO());
+
+            // the left one grown to reach the right one
+            model.objects[0].placement.scale = Float3(OneHalf<Float>());
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{2}, groupSize(0), L"scaled to touch", LINE_INFO());
+            Assert::IsTrue(objects[2]->getScatteringGroup() == objects[0]->getScatteringGroup(), L"with the right one",
+                           LINE_INFO());
+            Assert::AreEqual(ASizeT{0}, groupSize(1), L"the middle one still apart", LINE_INFO());
+
+            // another material, and the same one again
+            model.objects[2].material.anisotropy = Half<Float>();
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{0}, groupSize(0), L"other materials", LINE_INFO());
+            Assert::AreEqual(ASizeT{0}, groupSize(2), L"other materials", LINE_INFO());
+            model.objects[0].material.anisotropy = Half<Float>();
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{2}, groupSize(0), L"equal again", LINE_INFO());
+
+            // a type that doesn't scatter
+            model.objects[0].material.type = MaterialType::Plastic;
+            model.objects[2].material.type = MaterialType::Plastic;
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{0}, groupSize(0), L"plastic", LINE_INFO());
+            model.objects[0].material.type = MaterialType::Subsurface;
+            model.objects[2].material.type = MaterialType::Subsurface;
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{2}, groupSize(0), L"jade again", LINE_INFO());
+
+            // one deleted (a rebuild): the other one's group doesn't keep it
+            model.objects.erase(model.objects.begin());
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{2}, objects.size(), L"two left", LINE_INFO());
+            Assert::AreEqual(ASizeT{0}, groupSize(0), L"the middle one", LINE_INFO());
+            Assert::AreEqual(ASizeT{0}, groupSize(1), L"the right one alone", LINE_INFO());
+
+            // a duplicate where the right one is
+            model.objects.push_back(model.objects[1]);
+            model.objects.back().name = "copy";
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{2}, groupSize(1), L"with its copy", LINE_INFO());
+            Assert::IsTrue(objects[2]->getScatteringGroup() == objects[1]->getScatteringGroup(), L"one group",
+                           LINE_INFO());
+            const auto& group = *objects[1]->getScatteringGroup();
+            Assert::IsTrue(std::ranges::find(group, static_cast<const raytracer::ObjectGeometry*>(objects[2].get()))
+                           != group.end(), L"the objects of this build", LINE_INFO());
         }
 
         TEST_METHOD(compilesMaterialChannels)

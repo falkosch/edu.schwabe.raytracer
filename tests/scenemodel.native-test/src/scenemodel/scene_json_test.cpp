@@ -156,8 +156,9 @@ namespace scenemodel::test
             teapot.material.type = MaterialType::Dielectric;
             teapot.material.ior = OneHalf<Float>();
             teapot.material.roughness = static_cast<Float>(0.05);
-            teapot.material.absorption =
-                Float3(static_cast<Float>(0.9), static_cast<Float>(0.35), static_cast<Float>(0.1));
+            teapot.material.absorptionColor =
+                Color::linearSRGB(static_cast<Float>(0.9), static_cast<Float>(0.35), static_cast<Float>(0.1));
+            teapot.material.absorptionDistance = Half<Float>();
             scene.objects.push_back(teapot);
 
             ObjectModel box2;
@@ -193,6 +194,37 @@ namespace scenemodel::test
             floor.material.type = MaterialType::Emissive;
             floor.material.color = Color::grey(Zero<Float>());
             scene.objects.push_back(floor);
+
+            ObjectModel leaf;
+            leaf.name = "leaf";
+            leaf.form.kind = FormKind::Disc;
+            leaf.material.type = MaterialType::Translucent;
+            leaf.material.color = Color::linearSRGB(static_cast<Float>(0.2), Half<Float>(), static_cast<Float>(0.1));
+            leaf.material.translucency = static_cast<Float>(0.7);
+            leaf.material.channelOverride(MaterialChannel::Translucency) = ChannelModel::image("checker");
+            scene.objects.push_back(leaf);
+
+            ObjectModel jade;
+            jade.name = "jade";
+            jade.form.kind = FormKind::Sphere;
+            jade.material.type = MaterialType::Subsurface;
+            jade.material.scatteringDistance = static_cast<Float>(0.3);
+            jade.material.scatteringTint = Color{ColorSpace::SRGB, Float3(One<Float>(), Half<Float>(), Zero<Float>())};
+            jade.material.subsurfaceMethod = ScatteringMethod::RandomWalk;
+            jade.material.anisotropy = static_cast<Float>(-0.35);
+            scene.objects.push_back(jade);
+
+            ObjectModel milkGlass;
+            milkGlass.name = "milk glass";
+            milkGlass.form.kind = FormKind::Sphere;
+            milkGlass.material.type = MaterialType::Dielectric;
+            milkGlass.material.ior = OneHalf<Float>();
+            milkGlass.material.color = Color::grey(static_cast<Float>(0.9));
+            milkGlass.material.cloudiness = static_cast<Float>(0.6);
+            milkGlass.material.scatteringDistance = static_cast<Float>(0.05);
+            milkGlass.material.subsurfaceMethod = ScatteringMethod::RandomWalk;
+            milkGlass.material.anisotropy = static_cast<Float>(0.8);
+            scene.objects.push_back(milkGlass);
             return scene;
         }
     }
@@ -300,6 +332,16 @@ namespace scenemodel::test
                 R"("material": {"type": "wood"}}]}}]})",
                 "objects[0].form.operands[1].material.type: unknown value 'wood'"
             );
+            assertError(R"({"objects": [{"form": "disc", "material": {"type": "translucent", "translucency": 1.5}}]})",
+                        "objects[0].material.translucency: expected a number from 0 to 1");
+            assertError(R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "method": "walk"}}]})",
+                        "objects[0].material.method: unknown value 'walk'");
+            assertError(R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "anisotropy": 1.5}}]})",
+                        "objects[0].material.anisotropy: expected a number from -1 to 1");
+            assertError(R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "cloudiness": -0.1}}]})",
+                        "objects[0].material.cloudiness: expected a number from 0 to 1");
+            assertError(R"({"objects": [{"form": "sphere", "material": {"channels": {"translucence": 1}}}]})",
+                        "objects[0].material.channels: unknown key 'translucence'");
         }
 
         TEST_METHOD(csgFormsNestAtMostAsDeepAsTheRaytracerTakesThem)
@@ -377,24 +419,281 @@ namespace scenemodel::test
             Assert::AreEqual(OneHalf<Float>(), scene.objects[0].material.ior, L"ior", LINE_INFO());
         }
 
-        TEST_METHOD(subsurfaceMaterialsKeepTheirScatteringLengths)
+        TEST_METHOD(subsurfaceMaterialsKeepTheirScattering)
         {
             const auto scene = readOk(
-                R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "scattering": [0.3, 0.2, 0.1],
-                "channels": {"subsurface": 0.5}}}, {"form": "sphere", "material": {"type": "subsurface",
-                "scattering": 0.25}}]})"
+                R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "scattering": {"color":
+                {"srgb": "#ff8040"}, "distance": 0.09}, "channels": {"subsurface": 0.5}}}, {"form": "sphere",
+                "material": {"type": "subsurface", "scattering": {"distance": 0}}}, {"form": "sphere", "material":
+                {"type": "subsurface", "scattering": {"color": {"linear-srgb": [1, 0.5, 0.25]}}}}]})"
             );
             const auto& material = scene.objects[0].material;
             Assert::IsTrue(material.type == MaterialType::Subsurface, L"type", LINE_INFO());
-            Assert::AreEqual(static_cast<Float>(0.3), material.scattering[0], L"red", LINE_INFO());
-            Assert::AreEqual(static_cast<Float>(0.1), material.scattering[2], L"blue", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.09), material.scatteringDistance, L"distance", LINE_INFO());
+            Assert::IsTrue(material.scatteringTint.space == ColorSpace::SRGB, L"the tint as picked", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(128) / static_cast<Float>(255), material.scatteringTint.values[1],
+                             L"green", LINE_INFO());
             Assert::IsTrue(material.channelOverride(MaterialChannel::Subsurface).has_value(), L"override", LINE_INFO());
-            Assert::AreEqual(static_cast<Float>(0.25), scene.objects[1].material.scattering[1], L"one for all",
+            Assert::AreEqual(Zero<Float>(), scene.objects[1].material.scatteringDistance, L"none", LINE_INFO());
+            Assert::IsTrue(scene.objects[1].material.scatteringTint == Color{}, L"a white tint by default",
+                           LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.1), scene.objects[2].material.scatteringDistance,
+                             L"the default distance", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.25), scene.objects[2].material.scatteringTint.values[2], L"blue",
                              LINE_INFO());
             const auto text = writeSceneJson(scene);
-            Assert::IsTrue(text.find("\"scattering\": [0.3, 0.2, 0.1]") != std::string::npos, L"written", LINE_INFO());
-            Assert::IsTrue(text.find("\"scattering\": 0.25") != std::string::npos, L"one number", LINE_INFO());
+            Assert::IsTrue(
+                text.find("\"scattering\": {\"color\": {\"srgb\": \"#ff8040\"}, \"distance\": 0.09}")
+                != std::string::npos, wide(text).c_str(), LINE_INFO()
+            );
+            Assert::IsTrue(
+                text.find("\"scattering\": {\"color\": {\"linear-srgb\": [1, 1, 1]}, \"distance\": 0}")
+                != std::string::npos, wide(text).c_str(), LINE_INFO()
+            );
             Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+            Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+        }
+
+        // The deprecated form, mean free paths per channel: the largest is the distance, their shares of it the tint
+        TEST_METHOD(readsScatteringLengthsAsADistanceAndATint)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "scattering": [0.045, 0.09, 0.02]}},
+                {"form": "sphere", "material": {"type": "subsurface", "scattering": 0.25}},
+                {"form": "sphere", "material": {"type": "subsurface", "scattering": 0}},
+                {"form": "sphere", "material": {"type": "subsurface", "scattering": [0, 0, 0]}}]})"
+            );
+            const auto& material = scene.objects[0].material;
+            Assert::AreEqual(static_cast<Float>(0.09), material.scatteringDistance, L"the largest", LINE_INFO());
+            Assert::IsTrue(material.scatteringTint.space == ColorSpace::LinearSRGB, L"linear sRGB", LINE_INFO());
+            Assert::AreEqual(Half<Float>(), material.scatteringTint.values[0], static_cast<Float>(1e-6), L"red",
+                             LINE_INFO());
+            Assert::AreEqual(One<Float>(), material.scatteringTint.values[1], L"green", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.02 / 0.09), material.scatteringTint.values[2],
+                             static_cast<Float>(1e-6), L"blue", LINE_INFO());
+            // the same mean free paths
+            Assert::AreEqual(static_cast<Float>(0.045), material.scatteringLengths()[0], static_cast<Float>(1e-7),
+                             L"red's path", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.02), material.scatteringLengths()[2], static_cast<Float>(1e-7),
+                             L"blue's path", LINE_INFO());
+
+            Assert::AreEqual(static_cast<Float>(0.25), scene.objects[1].material.scatteringDistance, L"one for all",
+                             LINE_INFO());
+            Assert::IsTrue(scene.objects[1].material.scatteringTint == Color{}, L"white", LINE_INFO());
+            for (const auto index : {2, 3})
+            {
+                Assert::AreEqual(Zero<Float>(), scene.objects[index].material.scatteringDistance, L"none",
+                                 LINE_INFO());
+                Assert::IsTrue(scene.objects[index].material.scatteringTint == Color{}, L"a white tint", LINE_INFO());
+            }
+            // written in the new form
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(
+                text.find("\"scattering\": {\"color\": {\"linear-srgb\": [1, 1, 1]}, \"distance\": 0.25}")
+                != std::string::npos, wide(text).c_str(), LINE_INFO()
+            );
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+        }
+
+        TEST_METHOD(dielectricsKeepTheirAbsorption)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": {"color":
+                {"hsv": [200, 0.5, 1]}, "distance": 0.5}}}, {"form": "sphere", "material": {"type": "dielectric"}},
+                {"form": "sphere", "material": {"type": "dielectric", "absorption": {"distance": 3}}},
+                {"form": "sphere", "material": {"type": "dielectric", "absorption": {"color": {"srgb": "#80c0ff"}}}}]})"
+            );
+            const auto& material = scene.objects[0].material;
+            Assert::AreEqual(Half<Float>(), material.absorptionDistance, L"distance", LINE_INFO());
+            Assert::IsTrue(material.absorptionColor.space == ColorSpace::HSV, L"the colour as picked", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(200), material.absorptionColor.values[0], L"hue", LINE_INFO());
+            // without the key: clear glass
+            Assert::IsTrue(scene.objects[1].material.absorptionColor == Color{}, L"white by default", LINE_INFO());
+            Assert::AreEqual(One<Float>(), scene.objects[1].material.absorptionDistance, L"the default distance",
+                             LINE_INFO());
+            Assert::IsFalse(scene.objects[1].material.absorbs(), L"clear", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(3), scene.objects[2].material.absorptionDistance, L"only a distance",
+                             LINE_INFO());
+            Assert::AreEqual(One<Float>(), scene.objects[3].material.absorptionDistance, L"only a colour",
+                             LINE_INFO());
+            Assert::IsTrue(scene.objects[3].material.absorbs(), L"it absorbs", LINE_INFO());
+
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(
+                text.find("\"absorption\": {\"color\": {\"hsv\": [200, 0.5, 1]}, \"distance\": 0.5}")
+                != std::string::npos, wide(text).c_str(), LINE_INFO()
+            );
+            Assert::IsTrue(
+                text.find("\"absorption\": {\"color\": {\"srgb\": \"#80c0ff\"}, \"distance\": 1}")
+                != std::string::npos, wide(text).c_str(), LINE_INFO()
+            );
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+            Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+        }
+
+        // The deprecated form, absorption lengths per channel: the largest is the distance, after which white light
+        // has the colour exp(-distance / length)
+        TEST_METHOD(readsAbsorptionLengthsAsAColourAtADistance)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": 10}},
+                {"form": "sphere", "material": {"type": "dielectric", "absorption": [0.9, 0.35, 0.1]}},
+                {"form": "sphere", "material": {"type": "dielectric", "absorption": [1, 0, 2]}},
+                {"form": "sphere", "material": {"type": "dielectric", "absorption": 0}}]})"
+            );
+            const auto tolerance = static_cast<Float>(1e-6);
+            const auto& grey = scene.objects[0].material;
+            Assert::AreEqual(static_cast<Float>(10), grey.absorptionDistance, L"the length", LINE_INFO());
+            Assert::IsTrue(grey.absorptionColor.space == ColorSpace::LinearSRGB, L"linear sRGB", LINE_INFO());
+            for (auto channel = 0; channel < 3; ++channel)
+            {
+                Assert::AreEqual(static_cast<Float>(std::exp(-1.0)), grey.absorptionColor.values[channel], tolerance,
+                                 L"1/e after it", LINE_INFO());
+                Assert::AreEqual(static_cast<Float>(10), grey.absorptionLengths()[channel], static_cast<Float>(1e-4),
+                                 L"the same length", LINE_INFO());
+            }
+
+            const auto& amber = scene.objects[1].material;
+            Assert::AreEqual(static_cast<Float>(0.9), amber.absorptionDistance, L"the largest", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(std::exp(-1.0)), amber.absorptionColor.values[0], tolerance, L"red",
+                             LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(std::exp(-0.9 / 0.35)), amber.absorptionColor.values[1], tolerance,
+                             L"green", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(std::exp(-9.0)), amber.absorptionColor.values[2], tolerance, L"blue",
+                             LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.35), amber.absorptionLengths()[1], static_cast<Float>(1e-5),
+                             L"green's length", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.1), amber.absorptionLengths()[2], static_cast<Float>(1e-5),
+                             L"blue's length", LINE_INFO());
+
+            const auto& partly = scene.objects[2].material;
+            Assert::AreEqual(Two<Float>(), partly.absorptionDistance, L"the largest of them", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(std::exp(-2.0)), partly.absorptionColor.values[0], tolerance, L"red",
+                             LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), partly.absorptionColor.values[1], L"a length of 0: black", LINE_INFO());
+
+            const auto& opaque = scene.objects[3].material;
+            Assert::AreEqual(One<Float>(), opaque.absorptionDistance, L"a distance above 0", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), opaque.absorptionColor.values[2], L"black", LINE_INFO());
+
+            // written in the new form
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(text.find("\"absorption\": 10") == std::string::npos, wide(text).c_str(), LINE_INFO());
+            Assert::IsTrue(text.find("\"distance\": 10") != std::string::npos, wide(text).c_str(), LINE_INFO());
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+        }
+
+        TEST_METHOD(rejectsAbsorptionAndScatteringOutOfRange)
+        {
+            assertError(
+                R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": {"distance": 0}}}]})",
+                "objects[0].material.absorption.distance: expected a number above 0"
+            );
+            assertError(
+                R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": {"distance": -2}}}]})",
+                "objects[0].material.absorption.distance: expected a number above 0"
+            );
+            assertError(
+                R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": {"length": 1}}}]})",
+                "objects[0].material.absorption: unknown key 'length' (expected 'color' or 'distance')"
+            );
+            assertError(
+                R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": {"color": 1}}}]})",
+                "objects[0].material.absorption.color: expected an object"
+            );
+            assertError(
+                R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "absorption": "clear"}}]})",
+                "objects[0].material.absorption: expected"
+            );
+            assertError(
+                R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "scattering": {"distance": -0.1}}}]})",
+                "objects[0].material.scattering.distance: expected a number of at least 0"
+            );
+            assertError(
+                R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "scattering": {"tint": 1}}}]})",
+                "objects[0].material.scattering: unknown key 'tint' (expected 'color' or 'distance')"
+            );
+        }
+
+        TEST_METHOD(translucentMaterialsKeepTheirTranslucency)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": "disc", "material": {"type": "translucent", "color": {"srgb": "#408020"},
+                "translucency": 0.7, "channels": {"translucency": {"texture": "checker"}}}},
+                {"form": "disc", "material": {"type": "translucent"}}]})"
+            );
+            const auto& material = scene.objects[0].material;
+            Assert::IsTrue(material.type == MaterialType::Translucent, L"type", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.7), material.translucency, L"translucency", LINE_INFO());
+            Assert::IsTrue(material.channelOverride(MaterialChannel::Translucency).has_value(), L"override",
+                           LINE_INFO());
+            Assert::IsTrue(material.channelOverride(MaterialChannel::Translucency)->kind == ChannelKind::Texture,
+                           L"a texture", LINE_INFO());
+            Assert::AreEqual(Half<Float>(), scene.objects[1].material.translucency, L"the default", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(text.find("\"type\": \"translucent\"") != std::string::npos, L"type written", LINE_INFO());
+            Assert::IsTrue(text.find("\"translucency\": 0.7") != std::string::npos, L"written", LINE_INFO());
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+            Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+        }
+
+        TEST_METHOD(scatteringMaterialsKeepTheirMethodAndAnisotropy)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "method": "randomWalk",
+                "anisotropy": -0.35}}, {"form": "sphere", "material": {"type": "subsurface", "method": "profile",
+                "anisotropy": 0}}, {"form": "sphere", "material": {"type": "plastic", "method": "randomWalk",
+                "anisotropy": 0.9, "channels": {"subsurface": 0.5}}}]})"
+            );
+            const auto& material = scene.objects[0].material;
+            Assert::IsTrue(material.subsurfaceMethod == ScatteringMethod::RandomWalk, L"method", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(-0.35), material.anisotropy, L"anisotropy", LINE_INFO());
+            Assert::IsTrue(scene.objects[1].material.subsurfaceMethod == ScatteringMethod::Profile, L"the profile",
+                           LINE_INFO());
+            Assert::IsTrue(readOk(R"({"objects": [{"form": "sphere", "material": {"type": "subsurface"}}]})")
+                               .objects[0].material == scene.objects[1].material, L"the defaults", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(text.find("\"method\": \"randomWalk\"") != std::string::npos, L"method written",
+                           LINE_INFO());
+            Assert::IsTrue(text.find("\"anisotropy\": -0.35") != std::string::npos, L"anisotropy written",
+                           LINE_INFO());
+            Assert::IsTrue(text.find("\"profile\"") == std::string::npos, L"the default left out", LINE_INFO());
+            Assert::IsTrue(text.find("\"anisotropy\": 0,") == std::string::npos
+                           && text.find("\"anisotropy\": 0}") == std::string::npos, L"0 left out", LINE_INFO());
+            // an overridden subsurface channel scatters by them too
+            Assert::IsTrue(text.find("\"anisotropy\": 0.9") != std::string::npos, L"the override's", LINE_INFO());
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+        }
+
+        TEST_METHOD(dielectricsKeepTheirCloudiness)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "cloudiness": 0.6,
+                "color": {"linear-srgb": [0.9, 0.8, 0.7]}, "scattering": 0.05, "method": "randomWalk",
+                "anisotropy": 0.8}}, {"form": "sphere", "material": {"type": "dielectric"}}]})"
+            );
+            const auto& material = scene.objects[0].material;
+            Assert::AreEqual(static_cast<Float>(0.6), material.cloudiness, L"cloudiness", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.05), material.scatteringDistance, L"scattering", LINE_INFO());
+            Assert::IsTrue(material.subsurfaceMethod == ScatteringMethod::RandomWalk, L"method", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.8), material.anisotropy, L"anisotropy", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), scene.objects[1].material.cloudiness, L"clear by default", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(text.find("\"cloudiness\": 0.6") != std::string::npos, L"written", LINE_INFO());
+            Assert::IsTrue(text.find("\"distance\": 0.05") != std::string::npos, L"its scattering", LINE_INFO());
+            Assert::IsTrue(text.find("\"linear-srgb\": [0.9, 0.8, 0.7]") != std::string::npos, L"its colour",
+                           LINE_INFO());
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+            // clear glass is written without colour, cloudiness, scattering or absorption
+            const auto clear = writeSceneJson(
+                readOk(R"({"objects": [{"form": "sphere", "material": {"type": "dielectric"}}]})")
+            );
+            const auto clearMaterial = clear.substr(clear.find("\"material\""));
+            for (const auto* key :
+                 {"cloudiness", "scattering", "color", "method", "anisotropy", "translucency", "absorption"})
+            {
+                Assert::IsTrue(clearMaterial.find(key) == std::string::npos, wide(key).c_str(), LINE_INFO());
+            }
         }
 
         TEST_METHOD(writingAndReadingKeepsTheModel)
