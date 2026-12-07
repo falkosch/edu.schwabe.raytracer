@@ -19,6 +19,12 @@ namespace shading
 
         [[nodiscard]] Float8 density(const Float3x8& directions) const noexcept override;
 
+        [[nodiscard]] Float8 value(const Float3x8& directions, Float spread) const noexcept override;
+
+        [[nodiscard]] Float spreadNormalization(Float spread) const noexcept override;
+
+        [[nodiscard]] Float8 fresnelCosines(const Float3x8& directions) const noexcept override;
+
         LobeSamples sample(const Float8& xiX, const Float8& xiY) const noexcept override;
 
         // One direction for a point of the unit square (in xy): what a random walk takes at each of its scatterings,

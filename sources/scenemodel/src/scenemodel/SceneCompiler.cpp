@@ -736,8 +736,15 @@ namespace scenemodel
 
     void SceneCompiler::updateScatteringGroups(const SceneModel& model) const
     {
-        // the finite objects that scatter, by the model's index, and their bounds in the world
-        std::vector<ASizeT> scattering;
+        // the scattering materials of the finite objects: the object by the model's index and which of its materials
+        // (0 its own, from 1 those its form's operands name), the material and the object's bounds in the world
+        struct Medium
+        {
+            ASizeT object;
+            ASizeT material;
+        };
+        std::vector<Medium> scattering;
+        std::vector<MaterialModel> materials;
         std::vector<AxisAlignedBoundingBox> bounds;
         for (auto index = Zero<ASizeT>(); index < objects.size(); ++index)
         {
@@ -746,12 +753,36 @@ namespace scenemodel
             {
                 continue;
             }
-            // the former group goes: its other members get theirs anew below, or were deleted with it
-            object->setScatteringGroup(nullptr);
-            if (object->getSubsurfaceShader() && !object->getForm()->isInfinite())
+            // the former groups go: their other members get theirs anew below, or were deleted with them
+            const auto& compiledOperands = object->getOperandMaterials();
+            for (auto material = Zero<ASizeT>(); material <= compiledOperands.size(); ++material)
             {
-                scattering.push_back(index);
+                object->setScatteringGroup(nullptr, material);
+            }
+            if (object->getForm()->isInfinite())
+            {
+                continue;
+            }
+            if (object->getSubsurfaceShader())
+            {
+                scattering.push_back({index, Zero<ASizeT>()});
+                materials.push_back(model.objects[index].material);
                 bounds.push_back(worldBounds(*object));
+            }
+            if (compiledOperands.empty())
+            {
+                continue;
+            }
+            auto operands = operandMaterials(model.objects[index].form);
+            for (auto operand = Zero<ASizeT>(); operand < compiledOperands.size() && operand < operands.size();
+                 ++operand)
+            {
+                if (compiledOperands[operand].subsurface)
+                {
+                    scattering.push_back({index, operand + One<ASizeT>()});
+                    materials.push_back(std::move(operands[operand]));
+                    bounds.push_back(worldBounds(*object));
+                }
             }
         }
         if (scattering.size() < 2)
@@ -759,7 +790,8 @@ namespace scenemodel
             return;
         }
 
-        // the connected components of touching objects of equal materials (union-find over the scattering objects)
+        // the connected components of touching objects of equal materials (union-find over the scattering materials;
+        // those of one object need no group: its light crosses all of it anyway)
         std::vector<ASizeT> parents(scattering.size());
         std::iota(parents.begin(), parents.end(), Zero<ASizeT>());
         const auto root = [&parents](ASizeT member)
@@ -775,8 +807,8 @@ namespace scenemodel
         {
             for (auto second = first + One<ASizeT>(); second < scattering.size(); ++second)
             {
-                if (root(first) != root(second) && touching(bounds[first], bounds[second])
-                    && model.objects[scattering[first]].material == model.objects[scattering[second]].material)
+                if (root(first) != root(second) && scattering[first].object != scattering[second].object
+                    && touching(bounds[first], bounds[second]) && materials[first] == materials[second])
                 {
                     parents[root(second)] = root(first);
                 }
@@ -791,13 +823,18 @@ namespace scenemodel
             {
                 group = std::make_shared<ObjectShader::ScatteringGroup>();
             }
-            group->push_back(objects[scattering[member]]);
+            // an object once, also where two of its operands' materials are the group's
+            if (const auto* const object = static_cast<const ObjectGeometry*>(objects[scattering[member].object]);
+                std::ranges::find(*group, object) == group->end())
+            {
+                group->push_back(object);
+            }
         }
         for (auto member = Zero<ASizeT>(); member < scattering.size(); ++member)
         {
             if (const auto& group = groups[root(member)]; group->size() > One<ASizeT>())
             {
-                objects[scattering[member]]->setScatteringGroup(group);
+                objects[scattering[member].object]->setScatteringGroup(group, scattering[member].material);
             }
         }
     }

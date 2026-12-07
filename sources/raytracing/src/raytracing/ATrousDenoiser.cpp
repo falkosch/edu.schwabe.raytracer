@@ -26,6 +26,18 @@ namespace raytracer
         // the least expected depth difference, relative to the depth
         constexpr auto DepthTolerance = static_cast<Float>(1e-3);
 
+        // A pixel of a single sub-sample is limited to its neighbours' mean compressed luminance plus this many of
+        // their standard deviations and OutlierTolerance, where the neighbours of its surface weigh at least
+        // OutlierNeighbours pixels. 2.5 spreads: 3 leave specks on a noisy surface (the far side's light of a
+        // subsurface material), 2 take a third of a line one pixel wide.
+        constexpr auto OutlierSpreads = static_cast<Float>(2.5);
+        constexpr auto OutlierTolerance = static_cast<Float>(0.02);
+        constexpr auto OutlierNeighbours = static_cast<Float>(8);
+
+        // the guides' weight from which a pixel next to another lies on its surface (a slope's depth term alone
+        // leaves 0.37)
+        constexpr auto SameSurfaceWeight = static_cast<Float>(0.1);
+
         // keeps the luminance weight finite where the variance is 0
         constexpr auto LuminanceEpsilon = static_cast<Float>(1e-4);
 
@@ -217,8 +229,10 @@ namespace raytracer
         taps.kernels[i] = kernel;
     }
 
-    void ATrousDenoiser::estimateVariance(const std::vector<Float>& luminance, Pixels& colors) const noexcept
+    void ATrousDenoiser::estimateVariance(std::vector<Float>& luminance, Pixels& colors) const noexcept
     {
+        // the pixels' limited luminance: applied after all pixels have seen their neighbours as they came
+        auto limited = std::vector<Float>(luminance.size(), NegativeOne<Float>());
 #pragma omp parallel for
         for (int py = 0; py < height; ++py)
         {
@@ -230,30 +244,77 @@ namespace raytracer
                     continue;
                 }
                 Taps taps;
+                auto own = Zero<ASizeT>();
                 for (auto dy = -VarianceRadius; dy <= VarianceRadius; ++dy)
                 {
                     for (auto dx = -VarianceRadius; dx <= VarianceRadius; ++dx)
                     {
                         if (inside(px + dx, py + dy) && seesSurface(indexOf(px + dx, py + dy)))
                         {
+                            if (dx == 0 && dy == 0)
+                            {
+                                own = taps.count;
+                            }
                             addTap(taps, p, indexOf(px + dx, py + dy), dx, dy, One<Float>(), Zero<Float>());
                         }
                     }
                 }
                 taps.computeWeights(One<Float>());
-                // weight, weight * l, weight * l^2
+                // weight, weight * l, weight * l^2 of the neighbours
                 auto moments = Zero<Float4>();
+                // the brightest of the pixels next to it on its surface: a highlight's peak has neighbours near it
+                auto brightestBeside = Zero<Float>();
                 for (auto tap = Zero<ASizeT>(); tap < taps.count; ++tap)
                 {
+                    if (tap == own)
+                    {
+                        continue;
+                    }
                     const auto l = luminance[taps.indices[tap]];
+                    const auto offset = static_cast<int>(taps.indices[tap]) - static_cast<int>(p);
+                    const auto rowOffset = offset + 1 + (offset < -1 ? width : offset > 1 ? -width : 0);
+                    if (rowOffset >= 0 && rowOffset <= 2 && taps.weights[tap] > SameSurfaceWeight)
+                    {
+                        brightestBeside = max(brightestBeside, l);
+                    }
                     moments = multiplyAdd(
                         Float4(taps.weights[tap]), Float4(One<Float>(), l, l * l, Zero<Float>()), moments
                     );
                 }
+                auto l = luminance[p];
+                if (x(moments) >= OutlierNeighbours)
+                {
+                    const auto around = moments / xxxx(moments);
+                    const auto spread = vectorization::sqrt(max(Zero<Float>(), z(around) - sqr(y(around))));
+                    if (const auto limit =
+                            max(brightestBeside, y(around) + OutlierSpreads * spread + OutlierTolerance);
+                        l > limit)
+                    {
+                        l = limit;
+                        limited[p] = limit;
+                    }
+                }
+                // with the pixel itself (its weight is 1)
+                moments += Float4(One<Float>(), l, l * l, Zero<Float>());
                 const auto mean = moments / xxxx(moments);
                 const auto variance = max(Zero<Float>(), z(mean) - sqr(y(mean)));
                 colors[p] = blend<false, false, false, true>(colors[p], Float4(variance));
             }
+        }
+
+#pragma omp parallel for
+        for (int i = 0; i < static_cast<int>(colors.size()); ++i)
+        {
+            const auto index = static_cast<ASizeT>(i);
+            const auto limit = limited[index];
+            if (limit < Zero<Float>())
+            {
+                continue;
+            }
+            // the colour at the limit's luminance: l = y / (1 + y)
+            const auto scale = limit * (One<Float>() - luminance[index]) / (luminance[index] * (One<Float>() - limit));
+            colors[index] = blend<false, false, false, true>(colors[index] * scale, colors[index]);
+            luminance[index] = limit;
         }
     }
 

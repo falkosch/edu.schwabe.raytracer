@@ -44,7 +44,8 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    spectra (`meanFreePathsFromRGB`; the subsurface channel may be missing: none), the translucency as a reflectance (may be
    missing too)
 6. `SceneShader::sampleLighting()` computes per-light contributions in spectral domain (the diffuse irradiance,
-   GGX highlights with the specular lobe's Fresnel, inverse-square falloff, shadow rays with caching). At the hits
+   the highlights of a `shading::Lobe`, the hit's GGX reflection unless another is given, with the specular lobe's
+   Fresnel, inverse-square falloff, shadow rays with caching). At the hits
    of diffuse rays (`Raytrace::diffuseBounce`), `manyLightSamples` (0 in the library) bounds the shadow rays to point
    lights: with more of them, systematic sampling picks that many by their unshadowed diffuse light, each picked light
    weighed by its picks per their expected number (unbiased; exact for the diffuse light without shadows). The plain
@@ -136,18 +137,21 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    and an evenly lit surface has no noise). The points come from probe rays against the hit's object only (King et
    al. 2013): from a disk sampled by the mean of the wavelengths' profiles (its quantiles, `sampleRadii`: the
    wavelengths share the points without colour noise), along the shading normal (half) or one of two tangents (a
-   quarter each), through the sphere of the profiles' reach; one of a ray's crossings is picked evenly; the axes weigh
+   quarter each), through the sphere of the profiles' reach; each of a ray's crossings is an entry point (picking one
+   added its noise where one side is much brighter: a thin part with a lamp behind it); the axes weigh
    each other by the balance heuristic. Samples in fours (each axis its share, each with a sequence of its own), fewer
    the less the diffusion adds to the pixel. An entry point is lit as a hit seen along its normal
    (`sampleLighting`: what the specular lobe leaves at each light's direction is the Fresnel transmittance in; the
-   diffuse coupling at the hit the one out). The indirect light (ambient, diffuse rays, irradiance records) stays the
-   hit's own (but see the records below). The diffusion is the albedo of all the surface reflects, taken at the hit.
+   diffuse coupling at the hit the one out). The indirect light is the entry points' too where the hit gathers
+   any (see below), else the hit's own (the ambient light). The diffusion is the albedo of all the surface reflects,
+   taken at the hit.
    Lambert's diffusion instead
    (the same light without the spread) at the hits of diffuse rays, where the surface adds less than one sample
    would, and with 0 samples. The profile assumes a flat, semi-infinite medium: no light through to a far side beyond
-   its reach (16 widths). With irradiance records, the entry points that records cover take the records' indirect
-   light in place of the hit's own (`BRDFParameters::entryIndirect`, `entryCoverage`; the records lie where the camera
-   sees, so a far side keeps the hit's).
+   its reach (16 widths). Where the hit gathers indirect light, its entry points do (the profile's and the walks'):
+   from the irradiance records that cover them, and by one diffuse ray of their own for what the records don't cover
+   (`gatherEntryIrradiance`: a far side, which the camera doesn't see, or no records at all), in place of the hit's
+   own (`BRDFParameters::entryIndirect`, `entryCoverage`; the hit traces no diffuse rays of its own then).
    A random walk instead (`SubsurfaceMethod::RandomWalk`, per material; `Raytracer::traceSubsurfaceWalk`): from the
    hit into the object in a direction of Lambert's distribution, distances by the medium's extinction and turns by
    Henyey and Greenstein's phase function (`shading::RandomWalkMedium`, `HenyeyGreensteinLobe`, the medium's
@@ -155,13 +159,26 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    walk, until it crosses the surface again: there the light entered, lit as the profile's entry points are. All
    orders of scattering, the single scattering too, for any shape: light passes through thin parts and to the far
    side (the BSSTDF). Also a ratio estimator (the walks' light over their throughputs' sum): an evenly lit object
-   reflects its albedo without noise, what a thin part lets through it doesn't reflect, and walks given up after
-   `RandomWalkMedium::MaxBounces` take no light away. More noise than the profile where the light is uneven, and
-   10 to 100 probe rays per walk instead of a few.
+   reflects its albedo without noise, what a thin part lets through it doesn't reflect, and walks given up take no
+   light away (few are: long walks go through Russian roulette, `RandomWalkMedium::RouletteBounces`, so a nearly
+   white medium keeps its albedo; one that leaves the medium's bounds, by a crossing lost to rounding, ends). After
+   a surface that is none (another piece's of the medium) a walk goes on from just behind it: from the surface
+   itself it would cross the coincident faces of two pieces in turn and get nowhere. The walks are guided (`shading::RandomWalk`,
+   `DwivediGuide`): back to the surface, and where a probe ray along the normal finds the far side within
+   `FarWalkDepth` = 7 diffusion lengths, half as many walks again, two of three (`FarWalkCycle`) to that side,
+   weighed against the others: the light through the object with less noise (the Scattering scene's back-lit sphere:
+   a deviation of 0.70 of the mean per pixel instead of 1.07, undenoised). More noise than the profile where the
+   light is uneven, and 10 to 100 probe rays per walk instead of a few.
    A scattering group (`ObjectShader::setScatteringGroup`: touching or overlapping objects of one medium, which the
    scene model finds) shares its light: the profile's probe rays and the walks cross all its objects, and a crossing
    inside another of them is no surface (`insideAnother`: a face two pieces share, the part of one inside the
-   other).
+   other). An object has a group per material: its own and those its CSG form's operands name (the hit's,
+   `FacetIntersection::material`). Within a CSG form the medium is the part of the hit's material
+   (`Form::findMaterialSpans`: what the operands of that material build, without what any operand takes away;
+   `ObjectGeometry::findMaterialCrossing`, `SceneObject`'s by those spans where its operands name materials): probe
+   rays and walks cross that part's bounds, and where the part of another material begins inside the form
+   (`within`) there is no entry point and a walk ends without light. A hit that doesn't lie on its material's part
+   (a subtracted operand's material is its cut's surface only) takes the whole form (`mediumMaterialAt`).
    Thin translucency (`SurfaceShading::translucency`, the ninth channel; `Raytracer::traceTranslucency`): a diffuse
    transmission lobe, Lambert's on the far side. The far side is the surface's own back or, for a thin solid, where a
    ray along the normal leaves it; its lights as a hit seen along its normal, and where the hit gathers indirect
@@ -181,7 +198,10 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
     wavelets, Dammertz et al. 2010, with SVGF's edge-stopping weights, Schied et al. 2017; a pixel's taps are gathered
     and their weights computed 8 at a time, one `exp` per 8 taps). The luminance weight
     compares against the variance of each pixel's mean from its subsamples, or with one subsample against the
-    surrounding variance among pixels of the same surface
+    surrounding variance among pixels of the same surface. With one subsample, a pixel brighter than the mean of
+    its surface around it (7 x 7) by more than 2.5 of its deviations is limited to that first, unless a pixel next to
+    it is as bright: a sample's rare bright path (a walk that found the lamp behind the object, a caustic path),
+    which the luminance weight would keep as a speck. A highlight one pixel small is dimmed too
 
 ## Subsystems
 
@@ -280,7 +300,10 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
   operand (a node's or a layer's) may name a material (`setMaterial`, an index from 1): `spanIntersection` gives it to
   the hit record (`FacetIntersection::material`, the innermost operand's that names one; 0, which `SceneObject` sets
   before its form looks, is the object's own), and `ObjectShader` samples that material's channels
-  (`setOperandMaterials`): a death star's crater in the cut sphere's material. Costs: the operands' spans
+  (`setOperandMaterials`): a death star's crater in the cut sphere's material. `findMaterialSpans` gives the spans
+  of the part of one material, for scattering media: a form without operands all or none, a union both operands'
+  parts, a difference the first's without the second, an intersection either's part within the other operand, a
+  layer its positives' parts without its cutouts. Costs: the operands' spans
   (`Form::getSpanCosts`: the nearest test's, but a mesh's `Mesh::SpanCostsRatio` = 1.8 times, the middle of 2.2 to 2.4
   for coherent rays and 1.3 to 1.6 for incoherent ones in `mesh_benchmarks.cpp`) plus `CSGNode::OperandCosts` (30:
   placing the ray, marking the bounds), each weighed by the share of the node's rays that reach its bounds (their
@@ -601,8 +624,11 @@ Traversers (template on intersection type):
   `traceDiffuseReflection`, `traceRoughTransmission`, `gatherIrradiance`, the walks' entries), their terms and samplers
   (`ggxD()` ... `sampleGGX()`, `fresnelReflectance()`, `SpecularAlbedo`, `BurleyProfile`, `RandomWalkMedium`,
   `sampleLambert()`), `tangentFrame()`, `powerHeuristic()` and the sample sequences are the `shading` library's. The
-  lights' highlights in `SceneShader::sampleLighting` still evaluate the GGX terms directly, 8 lights or samples at a
-  time (namespace `shading`, visible in `raytracer` and `raytracer::brdf`): see `sources/shading/CLAUDE.md`
+  lights' highlights in `SceneShader::sampleLighting` go through the lobe as well (`Lobe::value`, `density`,
+  `fresnelCosines`, 8 lights or samples at a time; an overload takes the lobe, the other builds the hit's GGX
+  reflection, or Lambert's where the specular lobe doesn't reflect: no highlight), the wavelengths' part (the
+  Fresnel reflectance, the multiple scattering's compensation) stays with `SpecularFresnel` (namespace `shading`,
+  visible in `raytracer` and `raytracer::brdf`): see `sources/shading/CLAUDE.md`
 - `SpecularFresnel` -- the Fresnel reflectance of a hit's specular lobe, one law for its highlights, mirror and glossy
   reflections and the emitters its glossy rays find: Schlick's of the specular channel (opaque surfaces, conductors; an
   F0 of 0 is no lobe) or the indices' (transmissive surfaces, dielectric interfaces), times the reflectance channel as

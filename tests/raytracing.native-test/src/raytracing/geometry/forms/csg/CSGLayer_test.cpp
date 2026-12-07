@@ -596,6 +596,41 @@ namespace raytracer::test
             Assert::AreEqual(Zero<UInt_32>(), materialAt(-1, -1), L"the plate's: none", LINE_INFO());
         }
 
+        TEST_METHOD(theSpansOfAMaterialsPartAreItsPositivesWithoutTheCutouts)
+        {
+            // unit spheres at x = -0.5 and 0.5, the second in material 1, without a sphere of radius 0.25 at x = 1; a
+            // ray along x from -5
+            std::vector<CSGLayerOperand> operands;
+            for (const auto& recipe :
+                 {sphereAt(-0.5, 0, 0, 1, false), sphereAt(0.5, 0, 0, 1, false), sphereAt(1, 0, 0, 0.25, true)})
+            {
+                operands.emplace_back(recipe.form(), recipe.transform, recipe.cutout);
+            }
+            operands[1].setMaterial(One<UInt_32>());
+            const CSGLayer layer(std::move(operands));
+            const auto spans = [&](const UInt_32 material)
+            {
+                SpanList list;
+                layer.findMaterialSpans(rayCast(point4(-5, 0, 0), OneX<Float4>()), material, Zero<UInt_32>(), list);
+                return list;
+            };
+            const auto isSpan = [](const Span& span, const double entry, const double exit)
+            {
+                Assert::AreEqual(static_cast<Float>(entry), span.entry.distance, static_cast<Float>(1e-4), L"entry",
+                                 LINE_INFO());
+                Assert::AreEqual(static_cast<Float>(exit), span.exit.distance, static_cast<Float>(1e-4), L"exit",
+                                 LINE_INFO());
+            };
+            const auto own = spans(Zero<UInt_32>());
+            Assert::AreEqual(ASizeT{1}, own.count, L"the first sphere", LINE_INFO());
+            isSpan(own.spans[0], 3.5, 5.5);
+            const auto other = spans(One<UInt_32>());
+            Assert::AreEqual(ASizeT{2}, other.count, L"the second sphere around the cutout", LINE_INFO());
+            isSpan(other.spans[0], 4.5, 5.75);
+            isSpan(other.spans[1], 6.25, 6.5);
+            Assert::IsTrue(spans(Two<UInt_32>()).empty(), L"no operand's", LINE_INFO());
+        }
+
         TEST_METHOD(itsHitsAreTheOperandsForms)
         {
             const auto layer = layerOf(spheresOnTop(true));

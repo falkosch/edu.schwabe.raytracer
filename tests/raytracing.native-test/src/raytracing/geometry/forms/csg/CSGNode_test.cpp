@@ -318,6 +318,39 @@ namespace raytracer::test
                              LINE_INFO());
         }
 
+        TEST_METHOD(theSpansOfAMaterialsPart)
+        {
+            // unit spheres at x = -0.5 and 0.5, the second in material 1; a ray along x from -5
+            const auto spans = [](const CSGOperation operation, const UInt_32 material)
+            {
+                auto second = operand(std::make_unique<Sphere>(), placement(at(0.5, 0, 0)));
+                second.setMaterial(One<UInt_32>());
+                const auto form =
+                    node(operation, operand(std::make_unique<Sphere>(), placement(at(-0.5, 0, 0))), std::move(second));
+                SpanList list;
+                form->findMaterialSpans(rayCast(point4(-5, 0, 0), OneX<Float4>()), material, Zero<UInt_32>(), list);
+                return list;
+            };
+            const auto isSpan = [](const SpanList& list, const double entry, const double exit)
+            {
+                Assert::AreEqual(ASizeT{1}, list.count, L"one span", LINE_INFO());
+                Assert::AreEqual(static_cast<Float>(entry), list.spans[0].entry.distance, static_cast<Float>(1e-4),
+                                 L"entry", LINE_INFO());
+                Assert::AreEqual(static_cast<Float>(exit), list.spans[0].exit.distance, static_cast<Float>(1e-4),
+                                 L"exit", LINE_INFO());
+            };
+            // the union's parts are its operands
+            isSpan(spans(CSGOperation::Union, Zero<UInt_32>()), 3.5, 5.5);
+            isSpan(spans(CSGOperation::Union, One<UInt_32>()), 4.5, 6.5);
+            // a subtracted operand is no part, and takes away from the other's
+            isSpan(spans(CSGOperation::Difference, Zero<UInt_32>()), 3.5, 4.5);
+            Assert::IsTrue(spans(CSGOperation::Difference, One<UInt_32>()).empty(), L"no part", LINE_INFO());
+            // an intersection is of both
+            isSpan(spans(CSGOperation::Intersection, Zero<UInt_32>()), 4.5, 5.5);
+            isSpan(spans(CSGOperation::Intersection, One<UInt_32>()), 4.5, 5.5);
+            Assert::IsTrue(spans(CSGOperation::Union, Two<UInt_32>()).empty(), L"no operand's", LINE_INFO());
+        }
+
         TEST_METHOD(nestedNodes)
         {
             // the CSG logo: the box and the sphere intersected, without the union of three cylinders along the axes

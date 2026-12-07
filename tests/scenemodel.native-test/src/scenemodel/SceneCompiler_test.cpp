@@ -734,6 +734,41 @@ namespace scenemodel::test
             Assert::IsNull(objects[4]->getScatteringGroup(), L"matte doesn't scatter", LINE_INFO());
         }
 
+        TEST_METHOD(aCSGOperandsScatteringMaterialSharesAGroup)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            // a jade box beside a matte death star whose crater is of that jade, and one whose crater is of another
+            model.objects.push_back(jadeBox("jade", Zero<Float>()));
+            auto deathStar = jadeBox("star", One<Float>());
+            deathStar.form = FormModel::of(FormKind::CSG);
+            deathStar.form.operands[1].material = deathStar.material;
+            deathStar.material.type = MaterialType::Matte;
+            model.objects.push_back(deathStar);
+            auto other = deathStar;
+            other.name = "other";
+            other.placement.translation = Float3(NegativeOne<Float>(), Zero<Float>(), Zero<Float>());
+            other.form.operands[1].material->scatteringDistance = static_cast<Float>(0.3);
+            model.objects.push_back(other);
+            compiler.apply(model);
+
+            const auto& objects = scene.getSceneObjects();
+            const auto* group = objects[0]->getScatteringGroup();
+            Assert::IsNotNull(group, L"a group", LINE_INFO());
+            Assert::AreEqual(ASizeT{2}, group->size(), L"the box and the star", LINE_INFO());
+            Assert::IsTrue(objects[1]->getScatteringGroup(1) == group, L"the crater's", LINE_INFO());
+            Assert::IsNull(objects[1]->getScatteringGroup(), L"the star's own material is matte", LINE_INFO());
+            Assert::IsNull(objects[2]->getScatteringGroup(1), L"another jade", LINE_INFO());
+
+            // the crater in the star's own material: no jade there anymore
+            model.objects[1].form.operands[1].material.reset();
+            compiler.apply(model);
+            Assert::IsNull(objects[0]->getScatteringGroup(), L"alone", LINE_INFO());
+            Assert::IsNull(objects[1]->getScatteringGroup(1), L"no operand material", LINE_INFO());
+        }
+
         TEST_METHOD(scatteringGroupsFollowTheEdits)
         {
             auto scene = makeScene();

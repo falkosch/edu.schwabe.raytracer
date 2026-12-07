@@ -79,6 +79,21 @@ namespace raytracer
             ASizeT diffuseRays = 0
         ) const noexcept;
 
+        // The same with the specular lobe given (the overload above takes the GGX reflection of the roughness around
+        // the intersection's smoothed normal, shading::GGXReflectionLobe): every light's highlight is its irradiance
+        // from its directions times the lobe's value there (Lobe::value; a light with a size that one direction stands
+        // for widens it by Lobe's spread), with the Fresnel reflectance at Lobe::fresnelCosines, and weighed against
+        // the glossy rays by Lobe::density. The glossy rays must be sampled from the same lobe. What depends on the
+        // wavelength stays with fresnel and the roughness: the reflectance, the albedo the lobe leaves the diffuse
+        // base and the compensation of its multiple scattering.
+        [[nodiscard]] LightShading sampleLighting(
+            const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Lobe& lobe,
+            Float roughness, const brdf::SpecularFresnel& fresnel,
+            const SceneIntersection& intersection, ASizeT areaLightRays, ASizeT glossyRays,
+            ASizeT pointLightSamples, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics,
+            ASizeT diffuseRays = 0
+        ) const noexcept;
+
         // How an environment light (an environment background) and the rays that find the background share its light
         // in a direction (multiple importance sampling, the power heuristic): the weight of the environment light's
         // shadow rays (lightSamples of them, the density of the environment's sampler) against the other strategy's
@@ -195,11 +210,12 @@ namespace raytracer
         RGBS ambientLight;
         LightsCollection lights;
 
-        // The terms of a light's highlight that come from the lanes of its block (PointLightLanes): D * G / 4NoVNoL
-        // and the angular part of the Fresnel reflectance at the half vector (SpecularFresnel::angularTerms)
+        // The terms of a light's highlight that come from the lanes of its block (PointLightLanes): the lobe's value
+        // (Lobe::value) and the angular part of the Fresnel reflectance at the half vector
+        // (SpecularFresnel::angularTerms)
         struct PointLightHighlight
         {
-            Float DG;
+            Float value;
             Float fresnelTerm;
         };
 
@@ -215,7 +231,8 @@ namespace raytracer
         // from the incidence here. compensation is the lobe's SpecularFresnel::multipleScattering at the view direction.
         void addPointLight(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
-            const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,
+            const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
+            ASizeT lightIndex,
             const LightInfo& light, const PointLightIncidence& incidence, const PointLightHighlight* highlight,
             const spectral::SpectralVector& compensation, Float weight, ASizeT coneSamples, RayCast& shadowRay,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
@@ -254,7 +271,8 @@ namespace raytracer
         // spread over the sphere's cross section), weighed against the glossyRays by the power heuristic.
         void sampleSphereLight(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
-            const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,
+            const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
+            ASizeT lightIndex,
             const LightInfo& light, ASizeT maxSamples, ASizeT glossyRays,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
         ) const noexcept;
@@ -270,7 +288,8 @@ namespace raytracer
         // 1.8 times the integrated BRDF for large faces.
         void sampleBoxLight(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
-            const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,
+            const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
+            ASizeT lightIndex,
             const LightInfo& light, ASizeT maxSamples, ASizeT glossyRays,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
         ) const noexcept;
@@ -300,7 +319,8 @@ namespace raytracer
         // the opening everywhere, one ray to the center of those that light.
         void samplePatchLight(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
-            const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,
+            const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
+            ASizeT lightIndex,
             const LightInfo& light, ASizeT maxSamples, ASizeT glossyRays,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
         ) const noexcept;
@@ -314,7 +334,8 @@ namespace raytracer
         // reflected direction, the lobe widened by the form's size.
         void sampleSurfaceLight(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
-            const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT lightIndex,
+            const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
+            ASizeT lightIndex,
             const LightInfo& light, ASizeT maxSamples, ASizeT glossyRays,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
         ) const noexcept;
@@ -326,7 +347,8 @@ namespace raytracer
         // rays weigh it back where they find the background: Raytracer). The shadow cache's slot after the lights'.
         void sampleEnvironmentLight(
             const EnvironmentShader& environmentShader, const Raytrace& incidentRay, Float roughness,
-            const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, ASizeT maxSamples,
+            const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
+            ASizeT maxSamples,
             ASizeT glossyRays, ASizeT diffuseRays, PerLightShadowCache::ShadowCacheType& shadowCache,
             StatisticsCookie& statistics, LightShading& lighting
         ) const noexcept;

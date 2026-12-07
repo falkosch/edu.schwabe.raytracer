@@ -12,7 +12,11 @@ depending on `vectorization`; namespace `shading`. raytracing links it and keeps
   angle, as `sample()` gives them) and `sample()` (8 directions for 8 points of the unit square, `LobeSamples`: the
   directions, their weights value times cosine per density, their densities and the cosines the Fresnel reflectance
   takes). The raytracer composes lobes by these alone: a ray per sampled direction, weighed; a light's shadow rays
-  against them by the densities. A new lobe (sheen, a clear coat, anisotropic GGX, Oren-Nayar) is a class of it
+  against them by the densities. For the lights' highlights, `value()` is the lobe without the cosine for light
+  from a source of a size (`spread`, the sine of its angular radius: a lobe narrower than the source widens to it,
+  Karis 2013, and `spreadNormalization()` keeps its energy for a source seen as a point), `fresnelCosines()` the
+  cosines the Fresnel reflectance takes at given directions. A new lobe (sheen, a clear coat, anisotropic GGX,
+  Oren-Nayar) is a class of it
 - `LambertLobe` -- 1 / pi over the hemisphere of its normal, by `sampleLambert()`: the diffuse reflection, and around
   the opposite normal the diffuse transmission of a thin translucent surface
 - `GGXReflectionLobe` -- D G / (4 NoV NoL), by the visible normals (`VisibleNormalSampler`): the weights G2 / G1(V),
@@ -27,8 +31,26 @@ depending on `vectorization`; namespace `shading`. raytracing links it and keeps
   the albedo the surface shows by van de Hulst's inversion (with the anisotropy by the similarity relation, as Cycles:
   a thick flat medium reflects that albedo within 1 %, `RandomWalkMedium_test`), `sampleDistance()` by one wavelength's
   extinction picked by the throughput, `scatteringWeight()` and `boundaryWeight()` for the others (single-sample
-  multiple importance sampling over the wavelengths), `reduced()` the isotropic medium after `SimilarityBounces`. A
-  walk is given up after `MaxBounces` (256: an albedo of 0.95 then reflects 0.91)
+  multiple importance sampling over the wavelengths; `pickLane()` picks it), `reduced()` the isotropic medium after
+  `SimilarityBounces` (the medium itself where it is isotropic). Long walks go through Russian roulette: after
+  `RouletteBounces` (1024) and after four times as many each time, half of them go on, twice as heavy
+  (`RandomWalk::step`). Of the walks in a thick white medium one in sqrt(n) is left after n bounces, so every round
+  costs as many steps as the walks up to the first, and a thick flat medium reflects its albedo up to white (0.99:
+  0.991, 1: 0.996; given up at 1024 bounces it was 0.956, at 256 0.917). `MaxBounces` (1024 * 4^6) ends the rest
+- `DwivediGuide` -- the densities that guide a walk's steps along an axis in an isotropic medium (Dwivedi 1982, as
+  Krivanek and d'Eon 2014, Meng et al. 2016): per wavelength the diffusion length nu in mean free paths (van de
+  Hulst's fit to the dispersion relation, within 2 %), `sampleCosine()` (the density 1 / ((nu - mu) ln((nu + 1) /
+  (nu - 1)))), `extinction()` (stretched: sigma_t (1 - mu / nu)), `density()` of a step at all wavelengths,
+  `slowestDecay()` (the least sigma_t / nu: how light falls off with the depth)
+- `RandomWalk` -- one walk's state, step by step (`step()` gives a direction and a distance, its owner follows them
+  through the object and answers `scatter()` or `cross()`), `throughput()` at the end. Kinds: unguided, near (guided
+  back to the surface it entered through) and far (guided into the depth, to the surface on the other side), a share
+  of the scatterings by the guide, the others by the medium (`NearGuidedShare` 0.5, `FarGuidedShare` 0.95, a mixture
+  density per step). Near and far walks of a hit weigh each other by the balance heuristic over the whole walks
+  (the far walks' share of the hit's walks is given), so they add up as walks of one kind: slabs reflect and
+  transmit as with unguided walks within 1.5 %, and 4 far walks of 16 bring the light through 10 mean free paths
+  with less than half the variance (`RandomWalkMedium_test`). Guiding doesn't shorten the walks of a nearly white
+  medium (nu is large: its guide is nearly isotropic)
 
 The tests check the lobes through the interface (`lobe_checks.h`): the samples' weights and densities against
 `evaluate()` and `density()`, the densities' integral over the sphere.

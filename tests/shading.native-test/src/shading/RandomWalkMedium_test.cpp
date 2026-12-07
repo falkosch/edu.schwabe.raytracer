@@ -4,64 +4,78 @@
 
 namespace shading::test {
   TEST_CLASS(RandomWalkMediumTest) {
-    // The mean throughput per wavelength of walks that leave a half space (below the plane z = 0) of the medium, having
-    // entered it at the origin with Lambert's distribution: what the flat surface of a thick object reflects of even
-    // light
-    static void halfSpaceReflectance(const RandomWalkMedium &medium, const ASizeT walks, double reflected[Float8::SIZE]) {
+    // The mean throughput per wavelength of walks that leave a slab of the medium (between the planes z = 0 and
+    // z = -thickness; infinite: a half space) through the plane z = 0 (reflected) or the other one (transmitted),
+    // having entered it at the origin with Lambert's distribution: what the flat surface of an object reflects and
+    // lets through of even light. farShare of the walks are guided into the depth, the others back to the surface
+    // (none guided with a negative share). seed: another set of walks.
+    static void slabThroughput(
+        const RandomWalkMedium &medium, const Float thickness, const Float farShare, const ASizeT walks,
+        double reflected[Float8::SIZE], double transmitted[Float8::SIZE], const UInt_32 seed = 0
+    ) {
       const auto up = OneZ<Float4>();
       const auto entries = LambertLobe(-up);
       const auto similar = medium.reduced();
+      const auto guide = DwivediGuide(similar);
       for (ASizeT lane = 0; lane < Float8::SIZE; ++lane) {
         reflected[lane] = 0.0;
+        transmitted[lane] = 0.0;
       }
+      // every far-th walk is a far one
+      const auto far = farShare > Zero<Float>() ? static_cast<ASizeT>(One<Float>() / farShare + Half<Float>()) : 0;
       Float3 directions[Float3x8::SIZE_SOA];
       for (ASizeT walk = 0; walk < walks; ++walk) {
         const auto lane = walk % Float8::SIZE;
         if (lane == 0) {
           Float8 xiX, xiY;
-          sequencePoints2D(sequenceOffset2D(17u), walk, xiX, xiY);
+          sequencePoints2D(sequenceOffset2D(17u + seed), walk, xiX, xiY);
           store(entries.sample(xiX, xiY).directions, directions);
         }
-        const auto seed = deriveSeed(23u, static_cast<UInt_32>(walk));
-        auto direction = convert<Float4>(directions[lane]);
+        const auto kind = farShare < Zero<Float>() ? RandomWalk::Kind::Unguided
+                          : far > 0 && walk % far == far - 1 ? RandomWalk::Kind::Far
+                                                             : RandomWalk::Kind::Near;
+        auto path = RandomWalk(
+            medium, similar, guide, up, convert<Float4>(directions[lane]), kind,
+            far > 0 ? One<Float>() / static_cast<Float>(far) : Zero<Float>(),
+            deriveSeed(deriveSeed(23u, seed), static_cast<UInt_32>(walk))
+        );
         auto depth = Zero<Float>();
-        auto throughput = medium.entryThroughput;
-        for (ASizeT bounce = 0; bounce < RandomWalkMedium::MaxBounces; ++bounce) {
-          const auto &at = bounce > RandomWalkMedium::SimilarityBounces ? similar : medium;
-          // every step its own random numbers: a walk has as many dimensions as steps
-          const auto xi = sequencePoint2D(deriveSeed(seed, static_cast<UInt_32>(bounce * 2)), 0);
-          Float8 picks;
-          const auto distance = at.sampleDistance(throughput, x(xi), y(xi), picks);
-          // the way to the plane along the direction
+        Float4 direction;
+        Float distance;
+        while (path.step(direction, distance)) {
+          // the way to the plane ahead along the direction
           const auto rise = z(direction);
-          const auto toPlane = rise > Zero<Float>() ? depth / rise : std::numeric_limits<Float>::infinity();
+          const auto toPlane = rise > Zero<Float>() ? depth / rise
+                               : rise < Zero<Float>() ? (depth - thickness) / rise
+                                                      : std::numeric_limits<Float>::infinity();
           if (toPlane <= distance) {
-            throughput = throughput * at.boundaryWeight(toPlane, picks);
+            path.cross(toPlane);
             alignas(YMM_ALIGNMENT) Float lanes[Float8::SIZE];
-            store(throughput, lanes);
+            store(path.throughput(), lanes);
             for (ASizeT i = 0; i < Float8::SIZE; ++i) {
-              reflected[i] += static_cast<double>(lanes[i]);
+              (rise > Zero<Float>() ? reflected : transmitted)[i] += static_cast<double>(lanes[i]);
             }
             break;
           }
-          if (!(distance < std::numeric_limits<Float>::infinity())) {
-            break;
-          }
-          throughput = throughput * at.scatteringWeight(distance, picks);
+          path.scatter();
           depth -= rise * distance;
-          direction = HenyeyGreensteinLobe(direction, at.anisotropy)
-                          .sample(sequencePoint2D(deriveSeed(seed, static_cast<UInt_32>(bounce * 2 + 1)), 0));
         }
       }
       for (ASizeT lane = 0; lane < Float8::SIZE; ++lane) {
         reflected[lane] /= static_cast<double>(walks);
+        transmitted[lane] /= static_cast<double>(walks);
       }
+    }
+
+    static void halfSpaceReflectance(const RandomWalkMedium &medium, const ASizeT walks, double reflected[Float8::SIZE]) {
+      double transmitted[Float8::SIZE];
+      slabThroughput(medium, std::numeric_limits<Float>::infinity(), Zero<Float>(), walks, reflected, transmitted);
     }
 
   public:
     TEST_METHOD(aThickFlatMediumReflectsItsAlbedo) {
       // every wavelength its own albedo and mean free path: they share the walks. The brightest loses the most to the
-      // walks given up after MaxBounces (0.95 reflects 0.91).
+      // longest walks.
       alignas(YMM_ALIGNMENT) const Float albedos[Float8::SIZE] = {
           static_cast<Float>(0.1), static_cast<Float>(0.25), static_cast<Float>(0.4), static_cast<Float>(0.55),
           static_cast<Float>(0.7), static_cast<Float>(0.8), static_cast<Float>(0.85), static_cast<Float>(0.9)};
@@ -74,11 +88,84 @@ namespace shading::test {
         halfSpaceReflectance(medium, 40000, reflected);
         for (ASizeT lane = 0; lane < Float8::SIZE; ++lane) {
           Assert::AreEqual(
-              static_cast<double>(albedos[lane]), reflected[lane], 0.04, L"the albedo of all orders of scattering",
+              static_cast<double>(albedos[lane]), reflected[lane], 0.015, L"the albedo of all orders of scattering",
               LINE_INFO()
           );
         }
       }
+    }
+
+    TEST_METHOD(aNearlyWhiteMediumReflectsItsAlbedoToo) {
+      // its walks take thousands of bounces: the roulette keeps their light (a white one reflects 0.996)
+      alignas(YMM_ALIGNMENT) const Float albedos[Float8::SIZE] = {
+          static_cast<Float>(0.9), static_cast<Float>(0.95), static_cast<Float>(0.98), static_cast<Float>(0.99),
+          static_cast<Float>(0.995), One<Float>(), static_cast<Float>(0.97), static_cast<Float>(0.92)};
+      const auto medium = RandomWalkMedium(Float8(albedos), One<Float8>(), Zero<Float>());
+      double reflected[Float8::SIZE];
+      halfSpaceReflectance(medium, 40000, reflected);
+      for (ASizeT lane = 0; lane < Float8::SIZE; ++lane) {
+        Assert::AreEqual(static_cast<double>(albedos[lane]), reflected[lane], 0.006, L"the albedo", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(guidedWalksReflectAndTransmitAsUnguidedOnes) {
+      // near and far walks weigh each other: together they carry what unguided walks do, through the slab and back
+      alignas(YMM_ALIGNMENT) const Float albedos[Float8::SIZE] = {
+          static_cast<Float>(0.2), static_cast<Float>(0.5), static_cast<Float>(0.8), static_cast<Float>(0.9),
+          static_cast<Float>(0.95), static_cast<Float>(0.6), static_cast<Float>(0.3), static_cast<Float>(0.7)};
+      for (const auto g : std::array{Zero<Float>(), static_cast<Float>(0.6)}) {
+        const auto medium = RandomWalkMedium(Float8(albedos), One<Float8>(), g);
+        const auto thickness = Two<Float>();
+        double reflected[Float8::SIZE];
+        double transmitted[Float8::SIZE];
+        slabThroughput(medium, thickness, NegativeOne<Float>(), 400000, reflected, transmitted);
+        for (const auto farShare : std::array{Zero<Float>(), static_cast<Float>(0.25), Half<Float>()}) {
+          double guidedReflected[Float8::SIZE];
+          double guidedTransmitted[Float8::SIZE];
+          slabThroughput(medium, thickness, farShare, 400000, guidedReflected, guidedTransmitted);
+          for (ASizeT lane = 0; lane < Float8::SIZE; ++lane) {
+            Assert::AreEqual(reflected[lane], guidedReflected[lane], 0.015 * reflected[lane], L"reflected", LINE_INFO());
+            Assert::AreEqual(
+                transmitted[lane], guidedTransmitted[lane], 0.015 * transmitted[lane], L"transmitted", LINE_INFO()
+            );
+          }
+        }
+      }
+    }
+
+    TEST_METHOD(farWalksSpreadTheLightThroughAThickSlabLess) {
+      // 10 mean free paths of a medium that reflects half: under 1 % passes. Of 16 walks, 4 guided to the far side
+      // bring it with less than half the variance of 16 unguided ones.
+      const auto medium = RandomWalkMedium(Float8(static_cast<Float>(0.52)), Float8(static_cast<Float>(0.09)), Zero<Float>());
+      const auto thickness = static_cast<Float>(0.9);
+      const auto spread = [&](const Float farShare, double &mean) {
+        constexpr ASizeT Batches = 8000;
+        constexpr ASizeT BatchWalks = 16;
+        // the batches' walks one after the other: every far-th walk a far one
+        double sum = 0.0, squares = 0.0;
+        for (ASizeT batch = 0; batch < Batches; ++batch) {
+          double reflected[Float8::SIZE];
+          double transmitted[Float8::SIZE];
+          slabThroughput(medium, thickness, farShare, BatchWalks, reflected, transmitted, static_cast<UInt_32>(batch));
+          sum += transmitted[0];
+          squares += transmitted[0] * transmitted[0];
+        }
+        mean = sum / Batches;
+        return squares / Batches - mean * mean;
+      };
+      double unguidedMean, guidedMean;
+      const auto unguided = spread(NegativeOne<Float>(), unguidedMean);
+      const auto guided = spread(static_cast<Float>(0.25), guidedMean);
+      Assert::IsTrue(unguidedMean > 0.004 && unguidedMean < 0.01, L"under 1 % passes", LINE_INFO());
+      Assert::AreEqual(unguidedMean, guidedMean, 0.05 * unguidedMean, L"the same light", LINE_INFO());
+      Assert::IsTrue(guided < 0.5 * unguided, L"less variance", LINE_INFO());
+    }
+
+    TEST_METHOD(anIsotropicMediumIsItsOwnReducedOne) {
+      const auto medium = RandomWalkMedium(Float8(static_cast<Float>(0.7)), Float8(Half<Float>()), Zero<Float>());
+      const auto reduced = medium.reduced();
+      Assert::IsTrue(allTrue(medium.sigmaT == reduced.sigmaT), L"sigma_t", LINE_INFO());
+      Assert::IsTrue(allTrue(medium.sigmaS == reduced.sigmaS), L"sigma_s", LINE_INFO());
     }
 
     TEST_METHOD(extinctionIsTheReciprocalMeanFreePath) {

@@ -53,6 +53,12 @@ namespace raytracer
 
         void findSpans(const RayCast& rayCast, SpanList& spansOut) const noexcept override;
 
+        // Union: both operands' parts. Difference: the first's without the second. Intersection: either's part within
+        // the other operand.
+        void findMaterialSpans(
+            const RayCast& rayCast, UInt_32 material, UInt_32 own, SpanList& spansOut
+        ) const noexcept override;
+
         void spanIntersection(
             const RayCast& rayCast, const SpanBound& bound, FacetIntersection& intersectionOut
         ) const noexcept override;

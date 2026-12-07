@@ -9,6 +9,15 @@ namespace raytracer
 
     ObjectGeometry::~ObjectGeometry() = default;
 
+    Float ObjectGeometry::findMaterialCrossing(
+        const RayCast& rayCast, const FacetIntersection* const originIntersection, const UInt_32,
+        FacetIntersection& intersectionOut, bool& within
+    ) const noexcept
+    {
+        within = false;
+        return findNearestIntersection(rayCast, originIntersection, intersectionOut);
+    }
+
     void ObjectGeometry::resetModelMatrix() noexcept
     {
         transformInfo = TransformInfo();

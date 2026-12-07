@@ -130,6 +130,12 @@ namespace raytracer
             BRDFParameters& brdf
         );
 
+        // The irradiance one diffuse ray brings to the sample-th point where light enters a scattering medium
+        [[nodiscard]] static spectral::Spectrum gatherEntryIrradiance(
+            const SceneIntersection& entry, const Raytrace& incidentRaytrace, const BRDFParameters& brdf,
+            Float visibilityIndex, Float importance, ASizeT sample, RaytracerCache& cache
+        );
+
         // The irradiance that `samples` rays in the lobe's directions from the surface point bring (their seeds and
         // sequence from the incident ray's by the two values)
         [[nodiscard]] static spectral::Spectrum gatherIrradiance(

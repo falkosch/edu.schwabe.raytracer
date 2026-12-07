@@ -123,14 +123,44 @@ namespace raytracer
         material.translucency = std::move(value);
     }
 
-    const ObjectShader::ScatteringGroup* ObjectShader::getScatteringGroup() const noexcept
+    const ObjectShader::ScatteringGroup* ObjectShader::getScatteringGroup(const ASizeT index) const noexcept
     {
-        return scatteringGroup.get();
+        // as materialAt
+        if (index == 0 || index > operandMaterials.size())
+        {
+            return scatteringGroup.get();
+        }
+        return index <= operandScatteringGroups.size() ? operandScatteringGroups[index - 1].get() : nullptr;
     }
 
-    void ObjectShader::setScatteringGroup(std::shared_ptr<const ScatteringGroup> value) noexcept
+    void ObjectShader::setScatteringGroup(std::shared_ptr<const ScatteringGroup> value, const ASizeT index)
     {
-        scatteringGroup = std::move(value);
+        if (index == 0)
+        {
+            scatteringGroup = std::move(value);
+            return;
+        }
+        if (index > operandScatteringGroups.size())
+        {
+            if (!value)
+            {
+                return;
+            }
+            operandScatteringGroups.resize(index);
+        }
+        operandScatteringGroups[index - 1] = std::move(value);
+    }
+
+    UInt_32 ObjectShader::getGroupMaterial(const ScatteringGroup& group) const noexcept
+    {
+        for (auto operand = Zero<ASizeT>(); operand < operandScatteringGroups.size(); ++operand)
+        {
+            if (operandScatteringGroups[operand].get() == &group)
+            {
+                return static_cast<UInt_32>(operand + One<ASizeT>());
+            }
+        }
+        return Zero<UInt_32>();
     }
 
     void ObjectShader::setMaterial(Material value) noexcept
@@ -146,6 +176,10 @@ namespace raytracer
     void ObjectShader::setOperandMaterials(std::vector<Material> value) noexcept
     {
         operandMaterials = std::move(value);
+        if (operandScatteringGroups.size() > operandMaterials.size())
+        {
+            operandScatteringGroups.resize(operandMaterials.size());
+        }
     }
 
     const ObjectShader::Material& ObjectShader::materialAt(const FacetIntersection& intersection) const noexcept

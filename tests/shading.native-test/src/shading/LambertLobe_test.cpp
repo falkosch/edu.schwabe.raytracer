@@ -25,6 +25,20 @@ namespace shading::test {
       );
     }
 
+    TEST_METHOD(theValueIsOnePerPiWhateverTheLightsSize) {
+      const auto lobe = LambertLobe(normal());
+      const auto above = Float3x8(convert<Float3>(normal()));
+      Assert::AreEqual(
+          ReciprocalPi<Float>(), firstLane(lobe.value(above, Half<Float>())), static_cast<Float>(1e-6), L"value",
+          LINE_INFO()
+      );
+      Assert::AreEqual(One<Float>(), lobe.spreadNormalization(Half<Float>()), L"normalization", LINE_INFO());
+      Assert::AreEqual(
+          Zero<Float>(), firstLane(lobe.value(Float3x8(convert<Float3>(-normal())), Zero<Float>())), L"below",
+          LINE_INFO()
+      );
+    }
+
     TEST_METHOD(nothingFromBelowTheSurface) {
       const auto lobe = LambertLobe(normal());
       const auto below = Float3x8(convert<Float3>(-normal()));

@@ -39,6 +39,21 @@ namespace shading
         return evaluate(directions);
     }
 
+    Float8 HenyeyGreensteinLobe::value(const Float3x8& directions, const Float) const noexcept
+    {
+        return evaluate(directions);
+    }
+
+    Float HenyeyGreensteinLobe::spreadNormalization(const Float) const noexcept
+    {
+        return One<Float>();
+    }
+
+    Float8 HenyeyGreensteinLobe::fresnelCosines(const Float3x8& directions) const noexcept
+    {
+        return dot(directions, convert<Float3>(direction));
+    }
+
     LobeSamples HenyeyGreensteinLobe::sample(const Float8& xiX, const Float8& xiY) const noexcept
     {
         // the cosine by the inverse of its distribution: (1 + g^2 - ((1 - g^2) / (1 - g + 2 g xi))^2) / (2 g), or

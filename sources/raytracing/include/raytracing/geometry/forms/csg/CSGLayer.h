@@ -60,6 +60,11 @@ namespace raytracer
 
         void findSpans(const RayCast& rayCast, SpanList& spansOut) const noexcept override;
 
+        // Its positive solids' parts of the material, without its cutouts
+        void findMaterialSpans(
+            const RayCast& rayCast, UInt_32 material, UInt_32 own, SpanList& spansOut
+        ) const noexcept override;
+
         void spanIntersection(
             const RayCast& rayCast, const SpanBound& bound, FacetIntersection& intersectionOut
         ) const noexcept override;
@@ -84,8 +89,16 @@ namespace raytracer
         ASizeT operandBits;
 
         // Sweeps the events of the operands the ray meets, front to back, and hands each change of the inside to
-        // onChange(bound, entering), which returns true where the sweep stops; returns where its events end
+        // onChange(bound, entering), which returns true where the sweep stops; returns where its events end.
+        // material: of the positive solids only their parts of that material (own: the layer's own), nullptr for all
         template <typename OnChange>
-        Float sweep(const RayCast& rayCast, const OnChange& onChange) const noexcept;
+        Float sweep(
+            const RayCast& rayCast, const OnChange& onChange, const UInt_32* material = nullptr,
+            UInt_32 own = Zero<UInt_32>()
+        ) const noexcept;
+
+        // The spans that a sweep's changes of the inside make
+        void sweptSpans(const RayCast& rayCast, const UInt_32* material, UInt_32 own, SpanList& spansOut)
+            const noexcept;
     };
 }

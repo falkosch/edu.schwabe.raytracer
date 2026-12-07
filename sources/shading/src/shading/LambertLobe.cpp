@@ -19,6 +19,21 @@ namespace shading
         return evaluate(directions);
     }
 
+    Float8 LambertLobe::value(const Float3x8& directions, const Float) const noexcept
+    {
+        return select(dot(directions, convert<Float3>(N)) > Zero<Float8>(), ReciprocalPi<Float8>(), Zero<Float8>());
+    }
+
+    Float LambertLobe::spreadNormalization(const Float) const noexcept
+    {
+        return One<Float>();
+    }
+
+    Float8 LambertLobe::fresnelCosines(const Float3x8& directions) const noexcept
+    {
+        return dot(directions, convert<Float3>(N));
+    }
+
     LobeSamples LambertLobe::sample(const Float8& xiX, const Float8& xiY) const noexcept
     {
         const auto directions = sampleLambert(N, xiX, xiY);

@@ -79,9 +79,14 @@ namespace raytracer
         [[nodiscard]] const MaterialShader* getTranslucencyShader() const noexcept;
         void setTranslucencyShader(std::unique_ptr<const MaterialShader> value) noexcept;
 
-        // The objects that share this one's scattering medium, itself among them; nullptr where it scatters alone
-        [[nodiscard]] const ScatteringGroup* getScatteringGroup() const noexcept;
-        void setScatteringGroup(std::shared_ptr<const ScatteringGroup> value) noexcept;
+        // The objects that share the scattering medium of one of its materials (0: its own, from 1: those its form's
+        // operands name, FacetIntersection::material; its own beyond them), itself among them; nullptr where it
+        // scatters alone. Setting the operand materials keeps the groups of those that stay.
+        [[nodiscard]] const ScatteringGroup* getScatteringGroup(ASizeT material = 0) const noexcept;
+        void setScatteringGroup(std::shared_ptr<const ScatteringGroup> value, ASizeT material = 0);
+
+        // Which of its materials has the group: 0 its own (also where none has)
+        [[nodiscard]] UInt_32 getGroupMaterial(const ScatteringGroup& group) const noexcept;
 
         // All of its own channels at once
         void setMaterial(Material value) noexcept;
@@ -136,6 +141,8 @@ namespace raytracer
 
         const LightInfo* emittedLight{};
         std::shared_ptr<const ScatteringGroup> scatteringGroup;
+        // the operand materials' groups, as far as one was set
+        std::vector<std::shared_ptr<const ScatteringGroup>> operandScatteringGroups;
 
         void updateTextureMatrix() noexcept;
 

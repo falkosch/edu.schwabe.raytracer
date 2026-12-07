@@ -3,6 +3,8 @@
 #include "../../stdafx.h"
 #include "raytracing/scene/SceneObject.h"
 
+#include "raytracing/geometry/forms/csg/merge_spans.h"
+
 namespace raytracer
 {
   SceneObject::SceneObject(std::string idIn) noexcept
@@ -163,6 +165,74 @@ namespace raytracer
       return r.maxDistance;
     }
 
+    return transformIntersection(r, osIntersectionOut, intersectionOut);
+  }
+
+  Float SceneObject::findMaterialCrossing(
+    const RayCast& r, const FacetIntersection* const originIntersection, const UInt_32 ofMaterial,
+    FacetIntersection& intersectionOut, bool& within
+  ) const noexcept
+  {
+    within = false;
+    if (ofMaterial == AnyMaterial || operandMaterials.empty() || !form->isSolid())
+    {
+      return findNearestIntersection(r, originIntersection, intersectionOut);
+    }
+    const auto* const ownOrigin = originOnObject(*this, r, originIntersection);
+    const RayCast osr = transformRayCastToObjectSpace(r, ownOrigin, transposeInverseModelMatrix);
+    SpanList part;
+    form->findMaterialSpans(osr, ofMaterial, Zero<UInt_32>(), part);
+
+    // the first bound ahead: an entry may lie at the start, an exit there is behind
+    const SpanBound* crossing = nullptr;
+    for (const auto& span : part)
+    {
+      if (span.entry.distance >= part.knownUntil)
+      {
+        break;
+      }
+      if (span.entry.distance >= Zero<Float>())
+      {
+        crossing = &span.entry;
+        break;
+      }
+      if (span.exit.distance >= part.knownUntil)
+      {
+        break;
+      }
+      if (span.exit.distance > Zero<Float>())
+      {
+        crossing = &span.exit;
+        break;
+      }
+    }
+    if (!crossing || outOfReach(osr, crossing->distance) || !(crossing->distance < Infinity<Float>()))
+    {
+      return r.maxDistance;
+    }
+
+    // inside the object where its solid goes on to both sides of the crossing
+    SpanList solid;
+    form->findSpans(osr, solid);
+    const auto margin = sameCrossing(crossing->distance);
+    for (const auto& span : solid)
+    {
+      if (span.entry.distance < crossing->distance - margin && span.exit.distance > crossing->distance + margin)
+      {
+        within = true;
+        break;
+      }
+    }
+
+    FacetIntersection osIntersectionOut = intersectionOut;
+    osIntersectionOut.material = Zero<UInt_32>();
+    form->spanIntersection(osr, *crossing, osIntersectionOut);
+    if (crossing->flipped)
+    {
+      osIntersectionOut.msSurfaceNormal = -osIntersectionOut.msSurfaceNormal;
+      osIntersectionOut.surfaceNormal = -osIntersectionOut.surfaceNormal;
+      osIntersectionOut.smoothedNormal = -osIntersectionOut.smoothedNormal;
+    }
     return transformIntersection(r, osIntersectionOut, intersectionOut);
   }
 }

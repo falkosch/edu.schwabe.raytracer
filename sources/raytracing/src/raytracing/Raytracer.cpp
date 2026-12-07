@@ -200,8 +200,18 @@ namespace raytracer
         constexpr UInt_32 WalkSeeds = 0xd000u;
         constexpr UInt_32 WalkSequenceSeed = 0xb000u;
         constexpr UInt_32 WalkExitSequenceSeeds = 0xb400u;
-        // a walk whose throughput falls below this at every wavelength is given up
-        constexpr auto WalkCutoff = static_cast<Float>(1e-4);
+        // The share of a hit's entry points with indirect light of their own from which the hit gathers none itself
+        constexpr auto EntriesCovered = static_cast<Float>(0.999);
+        // The seeds of the entry points' own diffuse rays (the profile's and the walks') and of their sequences
+        constexpr UInt_32 EntryRaySeeds = 0xc800u;
+        constexpr UInt_32 EntrySequenceSeeds = 0xcc00u;
+        // Where the object is thin enough at a hit for light to pass (the light that the slowest wavelength lets through
+        // its thickness along the hit's normal is at least e^(-FarWalkDepth)), the hit takes half as many walks again,
+        // and of every FarWalkCycle walks all but the first are guided to the far side of the object
+        // (shading::RandomWalk): half of them leave through the near side all the same, and the far side's light, a
+        // lamp behind the object, is what makes the noise
+        constexpr ASizeT FarWalkCycle = 3;
+        constexpr auto FarWalkDepth = static_cast<Float>(7);
 
         // The seeds of a thin translucent surface's far side: its lights' samples, its diffuse rays and their sequence
         constexpr UInt_32 TranslucentSeed = 0xe000u;
@@ -209,32 +219,67 @@ namespace raytracer
         constexpr UInt_32 TranslucentSequenceSeed = 0xf000u;
         constexpr UInt_32 TranslucentLightSequenceSeed = 0xf400u;
 
-        // The nearest crossing of the ray with the object or, where it shares its scattering medium with others
-        // (ObjectShader::getScatteringGroup), with any object of the group; crossing.object is the object crossed
+        // Which of a group's object's materials is the group's medium
+        [[nodiscard]] UInt_32 mediumMaterialOf(
+            const ObjectGeometry& member, const ObjectShader::ScatteringGroup& group
+        )
+        {
+            const auto* const shader = dynamic_cast<const ObjectShader*>(&member);
+            return shader ? shader->getGroupMaterial(group) : Zero<UInt_32>();
+        }
+
+        // The nearest crossing of the ray with the bounds of the object's part of the material (the whole object's
+        // with ObjectGeometry::AnyMaterial) or, where it shares its scattering medium with others
+        // (ObjectShader::getScatteringGroup), with any object of the group; crossing.object is the object crossed.
+        // within: the crossing lies inside its object, where a part of another material begins, and is no surface
         [[nodiscard]] Float mediumCrossing(
-            const ObjectGeometry& object, const ObjectShader::ScatteringGroup* const group, const RayCast& rayCast,
-            const SceneIntersection* const from, SceneIntersection& crossing
+            const ObjectGeometry& object, const UInt_32 material, const ObjectShader::ScatteringGroup* const group,
+            const RayCast& rayCast, const SceneIntersection* const from, SceneIntersection& crossing, bool& within
         )
         {
             if (!group)
             {
-                const auto distance = object.findNearestIntersection(rayCast, from, crossing);
+                const auto distance = object.findMaterialCrossing(rayCast, from, material, crossing, within);
                 crossing.object = &object;
                 return distance;
             }
             auto nearest = std::numeric_limits<Float>::max();
             SceneIntersection candidate;
+            within = false;
             for (const auto* const member : *group)
             {
-                const auto distance = member->findNearestIntersection(rayCast, from, candidate);
+                auto inside = false;
+                const auto distance = member->findMaterialCrossing(
+                    rayCast, from, member == &object ? material : mediumMaterialOf(*member, *group), candidate, inside
+                );
                 if (!outOfReach(rayCast, distance) && distance < nearest)
                 {
                     nearest = distance;
                     crossing = candidate;
                     crossing.object = member;
+                    within = inside;
                 }
             }
             return nearest;
+        }
+
+        // The material whose part of the hit's object is its scattering medium: the hit's, where the hit lies on that
+        // part (a ray into the object leaves it first); the whole object where it doesn't (the material of a
+        // subtracted CSG operand is its cut's surface only)
+        [[nodiscard]] UInt_32 mediumMaterialAt(const SceneIntersection& intersection)
+        {
+            const auto probe = RayCast(
+                Ray(intersection.vertex, -intersection.surfaceNormal), cullingOrientationToMask(Zero<Int>()),
+                Size2(reinterpret_cast<ASizeT>(intersection.object), reinterpret_cast<ASizeT>(intersection.node)),
+                std::numeric_limits<Float>::max()
+            );
+            SceneIntersection crossing;
+            auto within = false;
+            const auto distance =
+                intersection.object->findMaterialCrossing(probe, &intersection, intersection.material, crossing, within);
+            return !outOfReach(probe, distance) && dot3(probe.ray.direction, crossing.surfaceNormal) > Zero<Float>()
+                       ? intersection.material
+                       : ObjectGeometry::AnyMaterial;
         }
 
         // Whether the point lies inside an object of the scattering group other than `except`: a ray from it along the
@@ -256,7 +301,9 @@ namespace raytracer
                 {
                     continue;
                 }
-                if (const auto distance = member->findNearestIntersection(probe, nullptr, hit);
+                auto within = false;
+                if (const auto distance =
+                        member->findMaterialCrossing(probe, nullptr, mediumMaterialOf(*member, group), hit, within);
                     !outOfReach(probe, distance) && dot3(direction, hit.surfaceNormal) > Zero<Float>())
                 {
                     return true;
@@ -276,7 +323,7 @@ namespace raytracer
         [[nodiscard]] const ObjectShader::ScatteringGroup* scatteringGroupOf(const SceneIntersection& intersection)
         {
             const auto* const shader = dynamic_cast<const ObjectShader*>(intersection.object);
-            return shader ? shader->getScatteringGroup() : nullptr;
+            return shader ? shader->getScatteringGroup(intersection.material) : nullptr;
         }
 
         // The lights' diffuse irradiance at a point of a surface as a hit seen along its normal from outside gets it
@@ -309,8 +356,8 @@ namespace raytracer
         }
 
         // The indirect light of the points where light enters a scattering medium, from the irradiance records that
-        // cover them: the sums over the points of their weights times the records' coverage, and of these times the
-        // records' irradiance
+        // cover them and from a diffuse ray of their own where none does (a far side, which the camera doesn't see):
+        // the sums over the points of their weights times the coverage, and of these times the irradiance
         struct EntryRecords
         {
             spectral::SpectralVector indirect{Zero<spectral::SpectralVector>()};
@@ -318,7 +365,8 @@ namespace raytracer
             bool any{false};
         };
 
-        void addEntryRecords(
+        // Returns the records' coverage of the point (0 to 1)
+        Float addEntryRecords(
             const SceneIntersection& entry, const spectral::SpectralVector& weight, const Raytrace& incidentRaytrace,
             const RaytracerCache& cache, EntryRecords& records
         ) noexcept
@@ -326,12 +374,12 @@ namespace raytracer
             const auto* const irradianceCache = cache.irradianceCache;
             if (!irradianceCache)
             {
-                return;
+                return Zero<Float>();
             }
             const auto context = irradianceCache->contextIndex(incidentRaytrace.spectralContext);
             if (context >= irradianceCache->getContextCount())
             {
-                return;
+                return Zero<Float>();
             }
             auto irradiance = spectral::Spectrum::zero();
             const auto coverage = min(
@@ -340,9 +388,22 @@ namespace raytracer
             );
             if (!(coverage > Zero<Float>()))
             {
-                return;
+                return Zero<Float>();
             }
             const auto share = weight * spectral::SpectralVector(coverage);
+            records.indirect += irradiance.data * share;
+            records.covered += share;
+            records.any = true;
+            return coverage;
+        }
+
+        // Adds the irradiance of an entry point's own diffuse ray for the share the records don't cover
+        void addEntryRay(
+            const spectral::Spectrum& irradiance, const spectral::SpectralVector& weight, const Float coverage,
+            EntryRecords& records
+        ) noexcept
+        {
+            const auto share = weight * spectral::SpectralVector(One<Float>() - coverage);
             records.indirect += irradiance.data * share;
             records.covered += share;
             records.any = true;
@@ -1602,8 +1663,8 @@ namespace raytracer
     // "BSSRDF Importance Sampling"): from a disk around the hit, sampled by the mean of the wavelengths' profiles (its
     // quantiles: each wavelength's profile per the mean is a smooth weight, so the wavelengths share the points without
     // colour noise), along the shading normal (half of them) or one of two tangents (a quarter each, for the surface
-    // that the normal sees edge-on), through the sphere of the profiles' reach, against the hit's object only. Of a
-    // ray's crossings one is picked evenly. The axes weigh each other by multiple importance sampling (the balance
+    // that the normal sees edge-on), through the sphere of the profiles' reach, against the hit's object only. Each
+    // of a ray's crossings is an entry point. The axes weigh each other by multiple importance sampling (the balance
     // heuristic): a point's density is the sum over the axes of the mean profile at its distance from the axis, times
     // the cosine of its normal to the axis. The samples come in fours, each with every axis's share, so that a flat
     // surface gets every second one and no noise from the choice; each axis has a sample sequence of its own (its
@@ -1673,6 +1734,7 @@ namespace raytracer
         const auto tangentSamples = samples / AxesCycle;
         const auto probeCulling = cullingOrientationToMask(Zero<Int>());
         const auto* const group = scatteringGroupOf(intersection);
+        const auto mediumMaterial = mediumMaterialAt(intersection);
 
         // the probe rays 8 at a time in SIMD lanes: their origins on the sphere of the profile's reach, relative to
         // the hit, their directions and lengths; the rays and the entry points' light one by one
@@ -1744,15 +1806,15 @@ namespace raytracer
                 store(height + height, lengths);
             }
 
-            // the probe ray's crossings with the object, one of them picked evenly (a reservoir of one)
+            // the probe ray's crossings with the object: each is an entry point (picking one of them would add its
+            // noise where one side is lit much brighter, a thin part with a lamp behind it)
             const auto direction = convert<Float4>(directions[lane]);
-            auto pick = x(sequencePoint2D(seeds[lane], Zero<ASizeT>()));
             auto remaining = lengths[lane];
             auto probe = RayCast(
                 Ray(intersection.vertex + convert<Float4>(origins[lane]), direction), probeCulling, Zero<Size2>(),
                 remaining
             );
-            SceneIntersection entry;
+            SceneIntersection entries[MaxProbeCrossings];
             SceneIntersection crossing;
             SceneIntersection previous;
             const SceneIntersection* from = nullptr;
@@ -1760,31 +1822,27 @@ namespace raytracer
             auto crossed = Zero<ASizeT>();
             while (crossed < MaxProbeCrossings && remaining > Zero<Float>())
             {
-                const auto distance = mediumCrossing(*intersection.object, group, probe, from, crossing);
+                auto within = false;
+                const auto distance =
+                    mediumCrossing(*intersection.object, mediumMaterial, group, probe, from, crossing, within);
                 if (outOfReach(probe, distance))
                 {
                     break;
                 }
                 ++crossed;
                 // a crossing inside another object of the medium is no surface
-                if (const auto interior = group
-                        && insideAnother(
-                            *group, crossing.object,
-                            multiplyAdd(crossing.surfaceNormal, Float4(mediumNudge(crossing.vertex)), crossing.vertex),
-                            crossing.surfaceNormal
-                        );
+                if (const auto interior = within
+                        || (group
+                            && insideAnother(
+                                *group, crossing.object,
+                                multiplyAdd(
+                                    crossing.surfaceNormal, Float4(mediumNudge(crossing.vertex)), crossing.vertex
+                                ),
+                                crossing.surfaceNormal
+                            ));
                     !interior)
                 {
-                    ++crossings;
-                    if (const auto share = reciprocal(static_cast<Float>(crossings)); pick < share)
-                    {
-                        entry = crossing;
-                        pick *= static_cast<Float>(crossings);
-                    }
-                    else
-                    {
-                        pick = (pick - share) / (One<Float>() - share);
-                    }
+                    entries[crossings++] = crossing;
                 }
                 remaining -= distance;
                 previous = crossing;
@@ -1795,38 +1853,53 @@ namespace raytracer
                     remaining
                 );
             }
-            if (crossings == Zero<ASizeT>())
+            for (auto index = Zero<ASizeT>(); index < crossings; ++index)
             {
-                continue;
-            }
+                auto& entry = entries[index];
+                // the density of the entry point over the surface: per axis the mean profile at its distance from
+                // the axis, times the cosine of its normal to the axis, as a probe ray along the axis meets the
+                // surface
+                const auto toEntry = entry.vertex - intersection.vertex;
+                const auto distance = length3(toEntry);
+                auto density = Zero<Float>();
+                for (auto axis = Zero<ASizeT>(); axis < 3; ++axis)
+                {
+                    const auto along = dot3(toEntry, axes[axis]);
+                    const auto across =
+                        vectorization::sqrt(max(distance * distance - along * along, Zero<Float>()));
+                    density += axisShares[axis] * vectorization::abs(dot3(entry.surfaceNormal, axes[axis]))
+                        * profile.density(across);
+                }
+                if (!(density > Zero<Float>()))
+                {
+                    continue;
+                }
+                const auto weight = profile.evaluate(distance) * spectral::SpectralVector(reciprocal(density));
+                weights += weight;
 
-            // the density of the entry point over the surface: per axis the mean profile at its distance from the
-            // axis, times the cosine of its normal to the axis, as a probe ray along the axis meets the surface
-            const auto toEntry = entry.vertex - intersection.vertex;
-            const auto distance = length3(toEntry);
-            auto density = Zero<Float>();
-            for (auto axis = Zero<ASizeT>(); axis < 3; ++axis)
-            {
-                const auto along = dot3(toEntry, axes[axis]);
-                const auto across = vectorization::sqrt(max(distance * distance - along * along, Zero<Float>()));
-                density += axisShares[axis] * vectorization::abs(dot3(entry.surfaceNormal, axes[axis]))
-                    * profile.density(across);
+                // the lights at the entry point, seen along its normal from outside; a ray's crossings each with
+                // samples of their own
+                const auto entrySample = sample + index * samples;
+                if (const auto coverage = addEntryRecords(entry, weight, incidentRaytrace, cache, records);
+                    diffuseRays > Zero<ASizeT>() && coverage < One<Float>())
+                {
+                    addEntryRay(
+                        gatherEntryIrradiance(
+                            entry, incidentRaytrace, brdf, sampleVisibilityIndex, diffuseImportance, entrySample,
+                            cache
+                        ),
+                        weight, coverage, records
+                    );
+                }
+                gathered += entryIrradiance(
+                    entry, incidentRaytrace, sampleVisibilityIndex, diffuseImportance, entryCutoff,
+                    deriveSeed(seeds[lane], static_cast<UInt_32>(index)),
+                    deriveSeed(
+                        incidentRaytrace.strataSeed, SubsurfaceEntrySequenceSeeds + static_cast<UInt_32>(entrySample)
+                    ),
+                    diffuseRays, cache, brdf
+                ) * weight;
             }
-            if (!(density > Zero<Float>()))
-            {
-                continue;
-            }
-            const auto weight = profile.evaluate(distance)
-                * spectral::SpectralVector(static_cast<Float>(crossings) / density);
-            weights += weight;
-
-            // the lights at the entry point, seen along its normal from outside
-            addEntryRecords(entry, weight, incidentRaytrace, cache, records);
-            gathered += entryIrradiance(
-                entry, incidentRaytrace, sampleVisibilityIndex, diffuseImportance, entryCutoff, seeds[lane],
-                deriveSeed(incidentRaytrace.strataSeed, SubsurfaceEntrySequenceSeeds + static_cast<UInt_32>(sample)),
-                diffuseRays, cache, brdf
-            ) * weight;
         }
         applyEntryRecords(records, weights, brdf);
         // a wavelength whose profile found no surface keeps the hit's own light
@@ -1881,6 +1954,7 @@ namespace raytracer
             return;
         }
         const auto similar = medium.reduced();
+        const auto guide = DwivediGuide(similar);
 
         const auto samples = static_cast<ASizeT>(
             clamp(vectorization::ceil(maxSamples * diffuseVisibilityIndex), One<Float>(), maxSamples)
@@ -1890,7 +1964,43 @@ namespace raytracer
             SceneShader::adaptedVisibilityCutoff(configuration.visibilityCutoff, diffuseImportance);
 
         const auto* const group = scatteringGroupOf(intersection);
+        const auto mediumMaterial = mediumMaterialAt(intersection);
         const auto culling = cullingOrientationToMask(Zero<Int>());
+        const auto hitIds =
+            Size2(reinterpret_cast<ASizeT>(intersection.object), reinterpret_cast<ASizeT>(intersection.node));
+        SceneIntersection crossing;
+        // the medium's bounds: a walk that slips through its surface (a crossing lost to rounding at an edge) would
+        // go on outside for as long as the roulette lets it
+        auto bounds = AxisAlignedBoundingBox{};
+        if (group)
+        {
+            for (const auto* const member : *group)
+            {
+                bounds = static_cast<const GeometryNode&>(*member).includeInBounding(bounds);
+            }
+        }
+        else
+        {
+            bounds = static_cast<const GeometryNode&>(*intersection.object).includeInBounding(bounds);
+        }
+        // the walks guided to the far side: where the object's thickness below the hit lets light through
+        auto walks = samples;
+        auto farWalks = Zero<ASizeT>();
+        if (const auto decay = guide.slowestDecay(); decay < std::numeric_limits<Float>::infinity())
+        {
+            const auto reach = FarWalkDepth / decay;
+            const auto probe = RayCast(Ray(intersection.vertex, -intersection.smoothedNormal), culling, hitIds, reach);
+            auto within = false;
+            if (!outOfReach(
+                    probe,
+                    mediumCrossing(*intersection.object, mediumMaterial, group, probe, &intersection, crossing, within)
+                ))
+            {
+                walks = samples + samples / Two<ASizeT>();
+                farWalks = walks - (walks + FarWalkCycle - One<ASizeT>()) / FarWalkCycle;
+            }
+        }
+        const auto farShare = static_cast<Float>(farWalks) / static_cast<Float>(walks);
         // the walks' first directions 8 at a time in SIMD lanes; their steps one by one
         const auto entries = LambertLobe(-intersection.smoothedNormal);
         const auto sequenceOffset = sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, WalkSequenceSeed));
@@ -1900,9 +2010,7 @@ namespace raytracer
         auto gathered = Zero<spectral::SpectralVector>();
         auto weights = Zero<spectral::SpectralVector>();
         EntryRecords records;
-        SceneIntersection crossing;
-        SceneIntersection previous;
-        for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
+        for (auto sample = Zero<ASizeT>(); sample < walks; ++sample)
         {
             const auto lane = sample % Float8::SIZE;
             if (lane == Zero<ASizeT>())
@@ -1910,40 +2018,42 @@ namespace raytracer
                 store(deriveSeeds(incidentRaytrace.seed, WalkSeeds + static_cast<UInt_32>(sample)), seeds);
                 Float8 xiX, xiY;
                 sequencePoints2D(
-                    sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample), xiX, xiY
+                    sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, walks, sample), xiX, xiY
                 );
                 store(entries.sample(xiX, xiY).directions, directions);
             }
-            auto direction = convert<Float4>(directions[lane]);
             // a direction that the geometric normal doesn't let into the object
-            if (!(dot3(direction, intersection.surfaceNormal) < Zero<Float>()))
+            if (!(dot3(convert<Float4>(directions[lane]), intersection.surfaceNormal) < Zero<Float>()))
             {
                 continue;
             }
 
-            auto throughput = medium.entryThroughput;
+            // the first walk of each cycle goes back to the near side
+            const auto intoDepth = farWalks > Zero<ASizeT>() && sample % FarWalkCycle != Zero<ASizeT>();
+            auto walk = RandomWalk(
+                medium, similar, guide, intersection.smoothedNormal, convert<Float4>(directions[lane]),
+                intoDepth ? RandomWalk::Kind::Far : RandomWalk::Kind::Near, farShare, seeds[lane]
+            );
             auto position = intersection.vertex;
-            auto originIds =
-                Size2(reinterpret_cast<ASizeT>(intersection.object), reinterpret_cast<ASizeT>(intersection.node));
+            auto originIds = hitIds;
             const SceneIntersection* from = &intersection;
             auto left = false;
-            for (auto bounce = Zero<ASizeT>(); bounce < RandomWalkMedium::MaxBounces; ++bounce)
+            Float4 direction;
+            Float distance;
+            while (walk.step(direction, distance))
             {
-                const auto& at = bounce > RandomWalkMedium::SimilarityBounces ? similar : medium;
-                // every step its own random numbers: a walk has as many dimensions as steps
-                const auto step = static_cast<UInt_32>(bounce + bounce);
-                const auto xi = sequencePoint2D(deriveSeed(seeds[lane], step), Zero<ASizeT>());
-                Float8 picks;
-                const auto distance = at.sampleDistance(throughput, x(xi), y(xi), picks);
-                if (!(distance < std::numeric_limits<Float>::infinity()))
-                {
-                    break;
-                }
                 const auto probe = RayCast(Ray(position, direction), culling, originIds, distance);
-                if (const auto crossed = mediumCrossing(*intersection.object, group, probe, from, crossing);
+                auto within = false;
+                if (const auto crossed =
+                        mediumCrossing(*intersection.object, mediumMaterial, group, probe, from, crossing, within);
                     !outOfReach(probe, crossed))
                 {
-                    throughput = throughput * at.boundaryWeight(crossed, picks);
+                    // where a part of another material begins inside the object, the walk ends without light
+                    if (within)
+                    {
+                        break;
+                    }
+                    walk.cross(crossed);
                     // out of the object crossed, unless into another one of the medium
                     if (dot3(direction, crossing.surfaceNormal) > Zero<Float>()
                         && !(group
@@ -1956,35 +2066,42 @@ namespace raytracer
                         left = true;
                         break;
                     }
-                    position = crossing.vertex;
-                    originIds =
-                        Size2(reinterpret_cast<ASizeT>(crossing.object), reinterpret_cast<ASizeT>(crossing.node));
-                    previous = crossing;
-                    from = &previous;
+                    // on from just behind the surface, not from it: where two pieces' faces coincide, the walk would
+                    // cross the one and the other in turn without getting anywhere, each leaving out only its own
+                    position = multiplyAdd(direction, Float4(mediumNudge(crossing.vertex)), crossing.vertex);
+                    originIds = Zero<Size2>();
+                    from = nullptr;
                 }
                 else
                 {
-                    throughput = throughput * at.scatteringWeight(distance, picks);
+                    walk.scatter();
                     position = multiplyAdd(direction, Float4(distance), position);
+                    if (anyTrue3(position < bounds.minimum) || anyTrue3(position > bounds.maximum))
+                    {
+                        break;
+                    }
                     originIds = Zero<Size2>();
                     from = nullptr;
-                    direction = HenyeyGreensteinLobe(direction, at.anisotropy).sample(
-                        sequencePoint2D(deriveSeed(seeds[lane], step + One<UInt_32>()), Zero<ASizeT>())
-                    );
-                }
-                if (!(spectral::spectralMax(throughput) > WalkCutoff))
-                {
-                    break;
                 }
             }
             if (!left)
             {
                 continue;
             }
+            const auto throughput = walk.throughput();
 
             // where the walk leaves, its light enters
             weights += throughput;
-            addEntryRecords(crossing, throughput, incidentRaytrace, cache, records);
+            if (const auto coverage = addEntryRecords(crossing, throughput, incidentRaytrace, cache, records);
+                diffuseRays > Zero<ASizeT>() && coverage < One<Float>())
+            {
+                addEntryRay(
+                    gatherEntryIrradiance(
+                        crossing, incidentRaytrace, brdf, sampleVisibilityIndex, diffuseImportance, sample, cache
+                    ),
+                    throughput, coverage, records
+                );
+            }
             gathered += entryIrradiance(
                 crossing, incidentRaytrace, sampleVisibilityIndex, diffuseImportance, exitCutoff, seeds[lane],
                 deriveSeed(incidentRaytrace.strataSeed, WalkExitSequenceSeeds + static_cast<UInt_32>(sample)),
@@ -1999,6 +2116,21 @@ namespace raytracer
                 found, gathered / select(found, weights, One<spectral::SpectralVector>()), brdf.lighting.diffuse.data
             )
         };
+    }
+
+    // The indirect light at a point where light enters a scattering medium and no irradiance record covers it: one
+    // diffuse ray from there (the entry points of a hit are many: together they gather as the hit's own rays would)
+    spectral::Spectrum Raytracer::gatherEntryIrradiance(
+        const SceneIntersection& entry, const Raytrace& incidentRaytrace, const BRDFParameters& brdf,
+        const Float visibilityIndex, const Float importance, const ASizeT sample, RaytracerCache& cache
+    )
+    {
+        const auto lobe = LambertLobe(entry.smoothedNormal);
+        return gatherIrradiance(
+            lobe, entry, entry.surfaceNormal, incidentRaytrace, incidentRaytrace.rayCast.maxDistance - brdf.viewDistance,
+            One<ASizeT>(), visibilityIndex, importance, EntryRaySeeds + static_cast<UInt_32>(sample),
+            EntrySequenceSeeds + static_cast<UInt_32>(sample), cache
+        );
     }
 
     // Traces rays in the lobe's directions from a surface point and gives the irradiance they bring: pi times their
@@ -2110,7 +2242,10 @@ namespace raytracer
             std::numeric_limits<Float>::max()
         );
         SceneIntersection farSide;
-        if (const auto thickness = mediumCrossing(*intersection.object, nullptr, probe, &intersection, farSide);
+        auto within = false;
+        if (const auto thickness = mediumCrossing(
+                *intersection.object, ObjectGeometry::AnyMaterial, nullptr, probe, &intersection, farSide, within
+            );
             outOfReach(probe, thickness))
         {
             farSide = intersection;
@@ -2194,6 +2329,14 @@ namespace raytracer
         const auto facesViewer = intersection.smoothedNdotI < Zero<Float4>();
         const auto N = select(facesViewer, intersection.smoothedNormal, -intersection.smoothedNormal);
         const auto geometricNormal = select(facesViewer, intersection.surfaceNormal, -intersection.surfaceNormal);
+
+        // a scattering medium whose entry points all have their indirect light needs none of the hit's own
+        if (brdf.entriesCovered && allTrue(brdf.entryCoverage >= spectral::SpectralVector(EntriesCovered)))
+        {
+            brdf.lighting.diffuse += spectral::Spectrum{brdf.entryIndirect} * uniformDiffuseShare(brdf);
+            brdf.lighting.ambient = spectral::Spectrum::zero();
+            return;
+        }
 
         // irradiance caching: the records valid here instead of the rays, where they cover the hit fully; where they
         // cover it partly, blended with the rays by their coverage, so that no seam shows between the two. The

@@ -2,10 +2,12 @@ project(shading LANGUAGES CXX VERSION 1.0.0)
 
 set(SOURCES
         src/shading/BurleyProfile.cpp
+        src/shading/DwivediGuide.cpp
         src/shading/GGXReflectionLobe.cpp
         src/shading/GGXRefractionLobe.cpp
         src/shading/HenyeyGreensteinLobe.cpp
         src/shading/LambertLobe.cpp
+        src/shading/RandomWalk.cpp
         src/shading/RandomWalkMedium.cpp
         src/shading/SpecularAlbedo.cpp
         src/shading/VisibleNormalSampler.cpp
@@ -20,12 +22,14 @@ set(SOURCES
 set(HEADERS
         include/shading.h
         include/shading/BurleyProfile.h
+        include/shading/DwivediGuide.h
         include/shading/GGXReflectionLobe.h
         include/shading/GGXRefractionLobe.h
         include/shading/HenyeyGreensteinLobe.h
         include/shading/LambertLobe.h
         include/shading/Lobe.h
         include/shading/LobeSamples.h
+        include/shading/RandomWalk.h
         include/shading/RandomWalkMedium.h
         include/shading/SpecularAlbedo.h
         include/shading/VisibleNormalSampler.h

@@ -37,6 +37,29 @@ namespace shading
         return select(NoH > Zero<Float8>(), pdfGGX(NoV, NoH, alpha), Zero<Float8>());
     }
 
+    Float GGXReflectionLobe::widened(const Float spread) const noexcept
+    {
+        return spread > Zero<Float>() ? min(One<Float>(), alpha + Half<Float>() * spread) : alpha;
+    }
+
+    Float8 GGXReflectionLobe::value(const Float3x8& directions, const Float spread) const noexcept
+    {
+        const auto NoL = max(dot(directions, convert<Float3>(N)), Zero<Float8>());
+        return evaluateGGX_DG(NoV, NoL, halfVectorCosines(directions), widened(spread));
+    }
+
+    Float GGXReflectionLobe::spreadNormalization(const Float spread) const noexcept
+    {
+        const auto wide = widened(spread);
+        return wide > alpha ? sqr(alpha / wide) : One<Float>();
+    }
+
+    Float8 GGXReflectionLobe::fresnelCosines(const Float3x8& directions) const noexcept
+    {
+        const auto view = Float3x8(convert<Float3>(V));
+        return dot(normalize(directions + view), convert<Float3>(V));
+    }
+
     LobeSamples GGXReflectionLobe::sample(const Float8& xiX, const Float8& xiY) const noexcept
     {
         const auto microfacetNormals = sampler.sample(xiX, xiY);

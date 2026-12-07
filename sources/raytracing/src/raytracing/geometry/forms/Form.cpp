@@ -39,6 +39,14 @@ namespace raytracer {
   void Form::findSpans(const RayCast &, SpanList &) const noexcept {
   }
 
+  void Form::findMaterialSpans(
+      const RayCast &rayCast, const UInt_32 material, const UInt_32 own, SpanList &spansOut
+  ) const noexcept {
+    if (own == material) {
+      findSpans(rayCast, spansOut);
+    }
+  }
+
   void Form::spanIntersection(
       const RayCast &rayCast, const SpanBound &bound, FacetIntersection &intersectionOut
   ) const noexcept {

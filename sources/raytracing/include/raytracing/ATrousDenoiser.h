@@ -22,7 +22,8 @@ namespace raytracer
         // Replaces the colour (x, y, z) of the image's pixels by the filtered one; w stays. The noise's spread is the
         // variance of each pixel's mean from its sub-samples where moments has them (the count, sum and sum of
         // squares of their compressed luminance in x, y and z; at least 2), and otherwise the variance of the
-        // luminance around the pixel, among the pixels of the same surface (a single sub-sample)
+        // luminance around the pixel, among the pixels of the same surface (a single sub-sample), where a single
+        // pixel far brighter than the pixels around it is limited first (estimateVariance)
         void denoise(HDRImage& image, const HDRImage* moments = nullptr) const;
 
         // The luminance the weights compare: compressed like a filmic view transform's shoulder (y / (1 + y)), so
@@ -64,8 +65,10 @@ namespace raytracer
             const noexcept;
 
         // The variance of the compressed luminance around each pixel (w of colors), among its neighbours (7 x 7) of
-        // the same surface by the guides' weights
-        void estimateVariance(const std::vector<Float>& luminance, Pixels& colors) const noexcept;
+        // the same surface by the guides' weights. Before that, a pixel that is brighter than its neighbours' mean by
+        // more than OutlierSpreads times their spread is scaled down to that (colors and luminance): one sample's
+        // rare bright path, which the luminance weights would keep as a speck (they take it for an edge).
+        void estimateVariance(std::vector<Float>& luminance, Pixels& colors) const noexcept;
 
         // The variance of each pixel's mean (w of colors) from the moments of its sub-samples
         static void varianceOfMeans(const HDRImage& moments, Pixels& colors) noexcept;

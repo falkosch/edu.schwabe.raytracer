@@ -185,11 +185,12 @@ namespace raytracer::test {
 
     // The lighting of a point on the floor (y = -1, seen from (0, 0, -2)) by the light, with the object in the scene
     // and up to the samples shadow rays: diffuse and specular, averaged over the wavelengths and divided by the
-    // average of upsampled white
+    // average of upsampled white. With a lobe, the highlights are that lobe's (around the floor's normal +y, for
+    // the view direction floorView()).
     static FloorLighting floorLighting(
         std::unique_ptr<SceneObject> object, std::unique_ptr<LightInfo> light, const ASizeT samples = 16,
         const Float roughness = Half<Float>(), const Float F0 = Zero<Float>(), const ASizeT glossyRays = 0,
-        const bool fromBelow = false
+        const bool fromBelow = false, const Lobe *const lobe = nullptr
     ) {
       Scene scene{};
       scene.getSceneObjects().push_back(std::move(object));
@@ -220,12 +221,30 @@ namespace raytracer::test {
       PerLightShadowCache::ShadowCacheType shadowCache(1);
       StatisticsCookie statistics{};
 
-      const auto lighting = scene.sampleLighting(
-          incident, Float4(static_cast<Float>(1e-6)), roughness, opaqueLobe(F0), floor, samples, glossyRays, 0,
-          shadowCache, statistics
-      );
+      const auto lighting =
+          lobe ? scene.sampleLighting(
+                     incident, Float4(static_cast<Float>(1e-6)), *lobe, roughness, opaqueLobe(F0), floor, samples,
+                     glossyRays, 0, shadowCache, statistics
+                 )
+               : scene.sampleLighting(
+                     incident, Float4(static_cast<Float>(1e-6)), roughness, opaqueLobe(F0), floor, samples, glossyRays,
+                     0, shadowCache, statistics
+                 );
       const auto white = horizontalSum(context.fromRGB(zeroW(One<Float4>())).data);
       return {horizontalSum(lighting.diffuse.data) / white, horizontalSum(lighting.specular.data) / white};
+    }
+
+    // The direction towards the viewer of floorLighting's point
+    static Float4 floorView() {
+      return -normalize3(Float4(Zero<Float>(), NegativeOne<Float>(), Two<Float>(), Zero<Float>()));
+    }
+
+    // A white point light of intensity 1 at the position
+    static std::unique_ptr<LightInfo> pointLightAt(const Float4 &position) {
+      auto light = std::make_unique<LightInfo>();
+      light->position = position;
+      light->emittance = One<RGBS>();
+      return light;
     }
 
     // The floor point of floorLighting, seen from (0, 0, -2)
@@ -1959,6 +1978,47 @@ namespace raytracer::test {
       const auto [pickedDiffuse, pickedSpecular] = manyLightsLighting(25, 1);
       Assert::AreEqual(diffuse, pickedDiffuse, L"diffuse", LINE_INFO());
       Assert::AreEqual(specular, pickedSpecular, L"specular", LINE_INFO());
+    }
+
+    TEST_METHOD(aGivenLobeLightsAsTheRoughnesssOwn) {
+      // the highlights come from the lobe handed in: the GGX reflection of the roughness is what the overload
+      // without a lobe takes
+      const auto roughness = static_cast<Float>(0.3);
+      const auto F0 = static_cast<Float>(0.04);
+      const auto lobe = GGXReflectionLobe(OneY<Float4>(), floorView(), roughness);
+      const auto own = floorLighting(nothing(), squareLight(One<Float>(), Two<Float>()), 16, roughness, F0, 16);
+      const auto given =
+          floorLighting(nothing(), squareLight(One<Float>(), Two<Float>()), 16, roughness, F0, 16, false, &lobe);
+      Assert::IsTrue(own.specular > Zero<Float>(), L"a highlight", LINE_INFO());
+      Assert::AreEqual(own.specular, given.specular, L"specular", LINE_INFO());
+      Assert::AreEqual(own.diffuse, given.diffuse, L"diffuse", LINE_INFO());
+    }
+
+    TEST_METHOD(anotherLobeGivesTheHighlightsItsShape) {
+      // a lobe with one value over the hemisphere (Lambert's) in place of GGX: the highlights of two point lights
+      // are as their irradiances, cosine per distance squared, whatever the mirror direction. With F0 = 1 the
+      // Fresnel reflectance is 1 from every direction.
+      const auto roughness = static_cast<Float>(0.3);
+      const auto lobe = LambertLobe(OneY<Float4>());
+      const auto above = Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>());
+      const auto aside = Float4(Two<Float>(), Zero<Float>(), NegativeOne<Float>(), One<Float>());
+      const auto fromAbove = floorLighting(nothing(), pointLightAt(above), 0, roughness, One<Float>(), 0, false, &lobe);
+      const auto fromAside = floorLighting(nothing(), pointLightAt(aside), 0, roughness, One<Float>(), 0, false, &lobe);
+      // the floor point is (0, -1, 0): 2 below the first light, (2, 1, -1) from the second
+      const auto irradianceAbove = static_cast<Float>(1.0 / 4.0);
+      const auto irradianceAside = static_cast<Float>(1.0 / (6.0 * std::sqrt(6.0)));
+      Assert::IsTrue(fromAbove.specular > Zero<Float>(), L"a highlight", LINE_INFO());
+      Assert::AreEqual(
+          irradianceAside / irradianceAbove, fromAside.specular / fromAbove.specular, static_cast<Float>(1e-4),
+          L"as the irradiances", LINE_INFO()
+      );
+      // GGX's own highlight is far brighter towards the mirror direction than aside
+      const auto ownAbove = floorLighting(nothing(), pointLightAt(above), 0, roughness, One<Float>());
+      const auto ownAside = floorLighting(nothing(), pointLightAt(aside), 0, roughness, One<Float>());
+      Assert::IsTrue(
+          ownAside.specular / ownAbove.specular < Half<Float>() * irradianceAside / irradianceAbove,
+          L"GGX has a shape", LINE_INFO()
+      );
     }
   };
 }

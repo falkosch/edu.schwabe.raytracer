@@ -63,22 +63,41 @@ namespace raytracer
             return One<spectral::SpectralVector>() - fresnel.directionalAlbedo(max(cosine, Zero<Float>()), roughness);
         }
 
-        // The density of the glossy reflection rays (Raytracer::traceGlossyReflection, GGX VNDF sampling of the
-        // roughness) in 8 directions at once, one per SIMD lane, from their cosines to the smoothed normal (NoL) and
-        // the surface normal, and the cosine between the smoothed normal and their half vectors with V (NoH, >= 0):
-        // 0 where the rays don't contribute, below the surface, and for an intersection seen from inside its object,
-        // whose rays go to the other side
+        // The density of the glossy reflection rays (Raytracer::traceGlossyReflection, sampled from the lobe) in 8
+        // directions at once, one per SIMD lane, with their cosines to the smoothed normal (NoL) and the surface
+        // normal: 0 where the rays don't contribute, below the surface, and for an intersection seen from inside its
+        // object, whose rays go to the other side
         Float8 glossyRayPdf(
-            const SceneIntersection& intersection, const Float NoV, const Float8& NoL, const Float8& surfaceCosine,
-            const Float8& NoH, const Float roughness
+            const SceneIntersection& intersection, const Lobe& lobe, const Float3x8& directions, const Float8& NoL,
+            const Float8& surfaceCosine
         ) noexcept
         {
-            if (!(x(intersection.smoothedNdotI) < Zero<Float>()) || !(NoV > Zero<Float>()))
+            if (!(x(intersection.smoothedNdotI) < Zero<Float>()))
             {
                 return Zero<Float8>();
             }
             const auto above = (NoL > Zero<Float8>()) & (surfaceCosine > Zero<Float8>());
-            return select(above, brdf::pdfGGX(NoV, NoH, roughness), Zero<Float8>());
+            return select(above, lobe.density(directions), Zero<Float8>());
+        }
+
+        // The lobe's value and the cosine its Fresnel reflectance takes for light from one direction, of a source of
+        // the spread (Lobe::value)
+        struct HighlightFrom
+        {
+            Float value;
+            Float fresnelCosine;
+        };
+
+        [[nodiscard]] HighlightFrom highlightFrom(const Lobe& lobe, const Float4& L, const Float spread) noexcept
+        {
+            const auto directions = Float3x8(convert<Float3>(L));
+            return {x1(lobe.value(directions, spread)), x1(lobe.fresnelCosines(directions))};
+        }
+
+        // The sine of the angular radius of a sphere that fills the solid angle: a light's spread for the lobe
+        [[nodiscard]] Float spreadOf(const Float solidAngle) noexcept
+        {
+            return vectorization::sqrt(solidAngle / Pi<Float>());
         }
 
         // A sphere light's radiance per its emittance: the intensity spread over the sphere's cross section
@@ -387,7 +406,8 @@ namespace raytracer
 
     void SceneShader::sampleSphereLight(
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
-        const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT lightIndex,
+        const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
+        const ASizeT lightIndex,
         const LightInfo& light, const ASizeT maxSamples, const ASizeT glossyRays,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
     ) const noexcept
@@ -456,20 +476,18 @@ namespace raytracer
                 {
                     // the BRDF towards the points (without its Fresnel term) times the cosine per density of their
                     // directions, weighed against the glossy rays
-                    const auto H = normalize(sampleDirections + Float3x8(convert<Float3>(V)));
-                    const auto NoH = max(dot(H, convert<Float3>(N)), Zero<Float8>());
-                    const auto DG = brdf::evaluateGGX_DG(NoV, sampleNoL, NoH, roughness);
+                    const auto DG = lobe.value(sampleDirections, Zero<Float>());
                     const auto misWeights =
                         glossyRays > Zero<ASizeT>()
                             ? powerHeuristic(
                                 static_cast<Float>(samples), samplePdfs, static_cast<Float>(glossyRays),
                                 glossyRayPdf(
-                                    intersection, NoV, sampleNoL,
-                                    dot(sampleDirections, convert<Float3>(intersection.surfaceNormal)), NoH, roughness
+                                    intersection, lobe, sampleDirections, sampleNoL,
+                                    dot(sampleDirections, convert<Float3>(intersection.surfaceNormal))
                                 )
                             )
                             : One<Float8>();
-                    store(fresnel.angularTerms(dot(H, convert<Float3>(V))), fresnelTerms);
+                    store(fresnel.angularTerms(lobe.fresnelCosines(sampleDirections)), fresnelTerms);
                     store(DG * sampleNoL * misWeights / samplePdfs, highlightWeights);
                 }
             }
@@ -597,6 +615,29 @@ namespace raytracer
 
     LightShading SceneShader::sampleLighting(
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff,
+        const Float roughness, const brdf::SpecularFresnel& fresnel,
+        const SceneIntersection& intersection, const ASizeT areaLightRays, const ASizeT glossyRays,
+        const ASizeT pointLightSamples, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics,
+        const ASizeT diffuseRays
+    ) const noexcept
+    {
+        // without a specular lobe no highlight is asked of it
+        if (!fresnel.reflects())
+        {
+            return sampleLighting(
+                incidentRay, adaptedVisibilityCutoff, LambertLobe(intersection.smoothedNormal), roughness, fresnel,
+                intersection, areaLightRays, glossyRays, pointLightSamples, shadowCache, statistics, diffuseRays
+            );
+        }
+        return sampleLighting(
+            incidentRay, adaptedVisibilityCutoff,
+            GGXReflectionLobe(intersection.smoothedNormal, -incidentRay.rayCast.ray.direction, roughness), roughness,
+            fresnel, intersection, areaLightRays, glossyRays, pointLightSamples, shadowCache, statistics, diffuseRays
+        );
+    }
+
+    LightShading SceneShader::sampleLighting(
+        const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Lobe& lobe,
         const Float roughness, const brdf::SpecularFresnel& fresnel,
         const SceneIntersection& intersection, const ASizeT areaLightRays, const ASizeT glossyRays,
         const ASizeT pointLightSamples, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics,
@@ -735,7 +776,7 @@ namespace raytracer
         alignas(YMM_ALIGNMENT) Float laneShadowDistances[PointLightLanes::BlockSize];
         alignas(YMM_ALIGNMENT) Float laneDiffuseIntensities[PointLightLanes::BlockSize];
         alignas(YMM_ALIGNMENT) Float laneAttenuatedIntensities[PointLightLanes::BlockSize];
-        alignas(YMM_ALIGNMENT) Float laneDGs[PointLightLanes::BlockSize];
+        alignas(YMM_ALIGNMENT) Float laneValues[PointLightLanes::BlockSize];
         alignas(YMM_ALIGNMENT) Float laneFresnelTerms[PointLightLanes::BlockSize];
         // the compensation of the multiple scattering between the microfacets, the same for every light
         const auto compensation =
@@ -758,11 +799,8 @@ namespace raytracer
                     store(incidences.attenuatedDiffuseIntensities, laneAttenuatedIntensities);
                     if (reflects && lanesLit != Zero<UInt_32>())
                     {
-                        const auto H = normalize(incidences.directions + Float3x8(V));
-                        const auto NoL = max(incidences.diffuseIntensities, Zero<Float8>());
-                        const auto NoH = max(dot(H, N), Zero<Float8>());
-                        store(brdf::evaluateGGX_DG(NoV, NoL, NoH, roughness), laneDGs);
-                        store(fresnel.angularTerms(dot(H, V)), laneFresnelTerms);
+                        store(lobe.value(incidences.directions, Zero<Float>()), laneValues);
+                        store(fresnel.angularTerms(lobe.fresnelCosines(incidences.directions)), laneFresnelTerms);
                     }
                 }
             }
@@ -771,7 +809,8 @@ namespace raytracer
             if (light.isBox())
             {
                 sampleBoxLight(
-                    incidentRay, adaptedVisibilityCutoff, roughness, fresnel, intersection, lightIndex, light,
+                    incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection, lightIndex,
+                    light,
                     areaLightRays, glossyRays, shadowCache, statistics, lighting
                 );
                 continue;
@@ -788,7 +827,8 @@ namespace raytracer
                     const auto sampleShape =
                         isSurfaceLight(light) ? &SceneShader::sampleSurfaceLight : &SceneShader::samplePatchLight;
                     (this->*sampleShape)(
-                        incidentRay, adaptedVisibilityCutoff, roughness, fresnel, intersection, lightIndex, light,
+                        incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection, lightIndex,
+                    light,
                         areaLightRays, glossyRays, shadowCache, statistics, shapeLighting
                     );
                     lighting.diffuse += shapeLighting.diffuse * spectral::SpectralVector(weight);
@@ -804,7 +844,8 @@ namespace raytracer
                     continue;
                 }
                 samplePatchLight(
-                    incidentRay, adaptedVisibilityCutoff, roughness, fresnel, intersection, lightIndex, light,
+                    incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection, lightIndex,
+                    light,
                     areaLightRays, glossyRays, shadowCache, statistics, lighting
                 );
                 continue;
@@ -813,7 +854,8 @@ namespace raytracer
             if (sampledArea(light))
             {
                 sampleSphereLight(
-                    incidentRay, adaptedVisibilityCutoff, roughness, fresnel, intersection, lightIndex, light,
+                    incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection, lightIndex,
+                    light,
                     areaLightRays, glossyRays, shadowCache, statistics, lighting
                 );
                 continue;
@@ -835,7 +877,7 @@ namespace raytracer
                 incidence.diffuseIntensity = Float4(laneDiffuseIntensities[lane]);
                 incidence.attenuatedDiffuseIntensity = Float4(laneAttenuatedIntensities[lane]);
                 incidence.lit = true;
-                highlight.DG = laneDGs[lane];
+                highlight.value = laneValues[lane];
                 highlight.fresnelTerm = laneFresnelTerms[lane];
             }
             else
@@ -865,7 +907,8 @@ namespace raytracer
                 weight = static_cast<Float>(picks) * pickStride / lightWeight;
             }
             addPointLight(
-                incidentRay, adaptedVisibilityCutoff, roughness, fresnel, intersection, lightIndex, light, incidence,
+                incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection, lightIndex,
+                    light, incidence,
                 inLanes ? &highlight : nullptr, compensation, weight, areaLightRays, shadowRay, shadowCache,
                 statistics, lighting
             );
@@ -875,7 +918,7 @@ namespace raytracer
         if (const auto* const environmentShader = environment())
         {
             sampleEnvironmentLight(
-                *environmentShader, incidentRay, roughness, fresnel, intersection, areaLightRays, glossyRays,
+                *environmentShader, incidentRay, roughness, fresnel, lobe, intersection, areaLightRays, glossyRays,
                 diffuseRays, shadowCache, statistics, lighting
             );
         }
@@ -901,7 +944,8 @@ namespace raytracer
 
     void SceneShader::sampleEnvironmentLight(
         const EnvironmentShader& environmentShader, const Raytrace& incidentRay, const Float roughness,
-        const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT maxSamples,
+        const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
+        const ASizeT maxSamples,
         const ASizeT glossyRays, const ASizeT diffuseRays, PerLightShadowCache::ShadowCacheType& shadowCache,
         StatisticsCookie& statistics, LightShading& lighting
     ) const noexcept
@@ -964,20 +1008,18 @@ namespace raytracer
                 store(NoL * perDensity * diffuseMis, diffuseWeights);
                 if (glossy)
                 {
-                    const auto H = normalize(sampled + Float3x8(convert<Float3>(V)));
-                    const auto NoH = max(dot(H, convert<Float3>(N)), Zero<Float8>());
-                    const auto DG = brdf::evaluateGGX_DG(NoV, max(NoL, Zero<Float8>()), NoH, roughness);
+                    const auto DG = lobe.value(sampled, Zero<Float>());
                     const auto glossyMis =
                         glossyRays > Zero<ASizeT>()
                             ? powerHeuristic(
                                   static_cast<Float>(maxSamples), densities, static_cast<Float>(glossyRays),
                                   glossyRayPdf(
-                                      intersection, NoV, NoL, dot(sampled, convert<Float3>(intersection.surfaceNormal)),
-                                      NoH, roughness
+                                      intersection, lobe, sampled, NoL,
+                                      dot(sampled, convert<Float3>(intersection.surfaceNormal))
                                   )
                               )
                             : One<Float8>();
-                    store(fresnel.angularTerms(dot(H, convert<Float3>(V))), fresnelTerms);
+                    store(fresnel.angularTerms(lobe.fresnelCosines(sampled)), fresnelTerms);
                     store(DG * NoL * perDensity * glossyMis, highlightWeights);
                 }
             }
@@ -1086,7 +1128,8 @@ namespace raytracer
 
     void SceneShader::addPointLight(
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
-        const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT lightIndex,
+        const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
+        const ASizeT lightIndex,
         const LightInfo& light, const PointLightIncidence& incidence, const PointLightHighlight* const highlight,
         const spectral::SpectralVector& compensation, const Float weight, const ASizeT coneSamples, RayCast& shadowRay,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
@@ -1136,39 +1179,31 @@ namespace raytracer
         if (const auto isSphereLight = light.radius > Zero<Float>();
             fresnel.reflects() && (!isSphereLight || roughness > brdf::MirrorRoughness))
         {
-            const auto V = -incidentRay.rayCast.ray.direction;
-            const auto N = intersection.smoothedNormal;
-            const auto NoV = max(dot3(N, V), Zero<Float>());
             if (highlight)
             {
                 // with the multiple scattering between the microfacets compensated
                 const auto F = fresnel.reflectanceOf(highlight->fresnelTerm) * compensation;
-                lighting.specular += lightContribution * (F * highlight->DG);
+                lighting.specular += lightContribution * (F * highlight->value);
                 return;
             }
-            const auto H = normalize3(V + incidence.direction);
-            const auto NoL = max(x(incidence.diffuseIntensity), Zero<Float>());
-            const auto NoH = max(dot3(N, H), Zero<Float>());
             // a sphere light widens the lobe by its size, the normalization keeps the energy (Karis 2013); a
             // directional light by its angular radius, without the normalization: the lobe convolved with its cone
             // (a mirror shows its disk this way, having no emitter)
-            const auto alpha = isSphereLight
-                                   ? min(One<Float>(),
-                                         roughness + light.radius / (Two<Float>() * x(incidence.distance)))
-                                   : directional
-                                   ? min(One<Float>(), roughness + Half<Float>() * std::sin(light.angularRadius))
-                                   : roughness;
-            const auto normalization = isSphereLight ? sqr(roughness / alpha) : One<Float>();
-            const auto DG = brdf::evaluateGGX_DG(NoV, NoL, NoH, alpha) * normalization;
+            const auto spread = isSphereLight ? light.radius / x(incidence.distance)
+                                : directional ? std::sin(light.angularRadius)
+                                              : Zero<Float>();
+            const auto normalization = isSphereLight ? lobe.spreadNormalization(spread) : One<Float>();
+            const auto from = highlightFrom(lobe, incidence.direction, spread);
             // with the multiple scattering between the microfacets compensated
-            const auto F = fresnel.reflectance(dot3v(V, H)) * compensation;
-            lighting.specular += lightContribution * (F * DG);
+            const auto F = fresnel.reflectance(Float4(from.fresnelCosine)) * compensation;
+            lighting.specular += lightContribution * (F * (from.value * normalization));
         }
     }
 
     void SceneShader::sampleBoxLight(
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
-        const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT lightIndex,
+        const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
+        const ASizeT lightIndex,
         const LightInfo& light, const ASizeT maxSamples, const ASizeT glossyRays,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
     ) const noexcept
@@ -1187,20 +1222,19 @@ namespace raytracer
             return;
         }
 
-        // the highlight of light from the direction L: the GGX BRDF of the lobe width alpha with its Fresnel and the
-        // compensation of the multiple scattering between the microfacets; a mirror reflects the light's emissive box
-        // instead
+        // the highlight of light from the direction L of a source of the spread: the lobe's value with its Fresnel and
+        // the compensation of the multiple scattering between the microfacets; a mirror reflects the light's emissive
+        // box instead
         const auto glossy = fresnel.reflects() && roughness > brdf::MirrorRoughness;
         const auto V = -incidentRay.rayCast.ray.direction;
         const auto NoV = max(dot3(N, V), Zero<Float>());
         const auto compensation =
             glossy ? fresnel.multipleScattering(NoV, roughness) : One<spectral::SpectralVector>();
-        const auto brdfFrom = [&](const Float4& L, const Float alpha)
+        const auto brdfFrom = [&](const Float4& L, const Float spread)
         {
-            const auto H = normalize3(V + L);
-            const auto NoH = max(dot3(N, H), Zero<Float>());
-            const auto DG = brdf::evaluateGGX_DG(NoV, max(dot3(N, L), Zero<Float>()), NoH, alpha);
-            return fresnel.reflectance(dot3v(V, H)) * compensation * spectral::SpectralVector(DG);
+            const auto from = highlightFrom(lobe, L, spread);
+            return fresnel.reflectance(Float4(from.fresnelCosine)) * compensation
+                * spectral::SpectralVector(from.value);
         };
 
 #ifndef DISABLE_SHADOWING
@@ -1254,11 +1288,10 @@ namespace raytracer
                 const auto centerDistanceSquared = dot3(toCenter, toCenter);
                 const auto solidAngle = f.area * vectorization::abs(dot3(f.normal, toCenter))
                     / (centerDistanceSquared * vectorization::sqrt(centerDistanceSquared));
-                const auto alpha = min(
-                    One<Float>(), roughness + Half<Float>() * vectorization::sqrt(solidAngle / Pi<Float>())
-                );
-                const auto normalization = spectral::SpectralVector(sqr(roughness / alpha) * f.projectedSolidAngle);
-                lighting.specular += radiance * (litFraction * normalization * brdfFrom(L, alpha));
+                const auto spread = spreadOf(solidAngle);
+                const auto normalization =
+                    spectral::SpectralVector(lobe.spreadNormalization(spread) * f.projectedSolidAngle);
+                lighting.specular += radiance * (litFraction * normalization * brdfFrom(L, spread));
             }
             return;
         }
@@ -1305,21 +1338,19 @@ namespace raytracer
                     // the BRDF from the points' directions (without its Fresnel term and the compensation), weighed
                     // against the glossy rays by the density of the directions: the distance squared per cosine at
                     // the face and visible area
-                    const auto H = normalize(pointDirections + Float3x8(convert<Float3>(V)));
-                    const auto NoH = max(dot(H, convert<Float3>(N)), Zero<Float8>());
-                    const auto DG = brdf::evaluateGGX_DG(NoV, max(pointNoL, Zero<Float8>()), NoH, roughness);
+                    const auto DG = lobe.value(pointDirections, Zero<Float>());
                     const auto misWeights =
                         glossyRays > Zero<ASizeT>()
                             ? powerHeuristic(
                                 static_cast<Float>(samples), distancesSquared / (faceCosines * Float8(faces.area)),
                                 static_cast<Float>(glossyRays),
                                 glossyRayPdf(
-                                    intersection, NoV, pointNoL,
-                                    dot(pointDirections, convert<Float3>(intersection.surfaceNormal)), NoH, roughness
+                                    intersection, lobe, pointDirections, pointNoL,
+                                    dot(pointDirections, convert<Float3>(intersection.surfaceNormal))
                                 )
                             )
                             : One<Float8>();
-                    store(fresnel.angularTerms(dot(H, convert<Float3>(V))), fresnelTerms);
+                    store(fresnel.angularTerms(lobe.fresnelCosines(pointDirections)), fresnelTerms);
                     store(DG * misWeights, highlightWeights);
                 }
             }
@@ -1406,7 +1437,8 @@ namespace raytracer
 
     void SceneShader::samplePatchLight(
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
-        const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT lightIndex,
+        const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
+        const ASizeT lightIndex,
         const LightInfo& light, const ASizeT maxSamples, const ASizeT glossyRays,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
     ) const noexcept
@@ -1462,19 +1494,18 @@ namespace raytracer
         }
         const auto coloredGobo = spot && spot->hasColoredGobo();
 
-        // the highlight of light from the direction L: the GGX BRDF of the lobe width alpha with its Fresnel and the
-        // compensation of the multiple scattering between the microfacets
+        // the highlight of light from the direction L of a source of the spread: the lobe's value with its Fresnel and
+        // the compensation of the multiple scattering between the microfacets
         const auto glossy = fresnel.reflects() && roughness > brdf::MirrorRoughness;
         const auto V = -incidentRay.rayCast.ray.direction;
         const auto NoV = max(dot3(N, V), Zero<Float>());
         const auto compensation =
             glossy ? fresnel.multipleScattering(NoV, roughness) : One<spectral::SpectralVector>();
-        const auto brdfFrom = [&](const Float4& L, const Float alpha)
+        const auto brdfFrom = [&](const Float4& L, const Float spread)
         {
-            const auto H = normalize3(V + L);
-            const auto NoH = max(dot3(N, H), Zero<Float>());
-            const auto DG = brdf::evaluateGGX_DG(NoV, max(dot3(N, L), Zero<Float>()), NoH, alpha);
-            return fresnel.reflectance(dot3v(V, H)) * compensation * spectral::SpectralVector(DG);
+            const auto from = highlightFrom(lobe, L, spread);
+            return fresnel.reflectance(Float4(from.fresnelCosine)) * compensation
+                * spectral::SpectralVector(from.value);
         };
 
 #ifndef DISABLE_SHADOWING
@@ -1512,8 +1543,7 @@ namespace raytracer
                 const auto perPoint = spot->shutterArea() / static_cast<Float>(HullQuadraturePoints);
                 const auto openingDistance = length3(fromShutter);
                 const auto solidAngle = perPoint * patch.height / (sqr(openingDistance) * openingDistance);
-                const auto alpha =
-                    min(One<Float>(), roughness + Half<Float>() * vectorization::sqrt(solidAngle / Pi<Float>()));
+                const auto spread = spreadOf(solidAngle);
                 const auto offset = sequenceOffset2D(Zero<UInt_32>());
                 Float3 points[Float3x8::SIZE_SOA];
                 Float3 goboColors[Float3x8::SIZE_SOA];
@@ -1539,10 +1569,8 @@ namespace raytracer
                     store(ways.bounces, bounces);
                     if (glossy)
                     {
-                        const auto H = normalize(ways.directions + Float3x8(convert<Float3>(V)));
-                        const auto NoH = max(dot(H, convert<Float3>(N)), Zero<Float8>());
-                        store(brdf::evaluateGGX_DG(NoV, max(ways.NoLs, Zero<Float8>()), NoH, alpha), DGs);
-                        store(fresnel.angularTerms(dot(H, convert<Float3>(V))), fresnelTerms);
+                        store(lobe.value(ways.directions, spread), DGs);
+                        store(fresnel.angularTerms(lobe.fresnelCosines(ways.directions)), fresnelTerms);
                     }
                     for (auto hits = ways.hits; hits != Zero<UInt_32>(); hits &= hits - One<UInt_32>())
                     {
@@ -1571,7 +1599,7 @@ namespace raytracer
                     {
                         lighting.specular += radiance
                             * (reflectedHighlight * litFraction * compensation
-                               * spectral::SpectralVector(sqr(roughness / alpha)));
+                               * spectral::SpectralVector(lobe.spreadNormalization(spread)));
                     }
                 }
             }
@@ -1606,9 +1634,9 @@ namespace raytracer
             const auto L = normalize3(part.representativePoint(intersection.reflectedDirection));
             const auto solidAngle = part.area * vectorization::abs(dot3(part.normal, part.centroid))
                 / (sqr(centroidDistance) * centroidDistance);
-            const auto alpha = min(One<Float>(), roughness + Half<Float>() * vectorization::sqrt(solidAngle / Pi<Float>()));
-            const auto normalization = spectral::SpectralVector(sqr(roughness / alpha)) * exact;
-            lighting.specular += radiance * (litFraction * normalization * brdfFrom(L, alpha));
+            const auto spread = spreadOf(solidAngle);
+            const auto normalization = spectral::SpectralVector(lobe.spreadNormalization(spread)) * exact;
+            lighting.specular += radiance * (litFraction * normalization * brdfFrom(L, spread));
             return;
         }
 
@@ -1628,20 +1656,18 @@ namespace raytracer
         // glossy rays: their density per solid angle for the strategy that drew them
         const auto highlightTerms = [&](const Float3x8& pointDirections, const Float8& pointNoL, const Float8& pdfs)
         {
-            const auto H = normalize(pointDirections + Float3x8(convert<Float3>(V)));
-            const auto NoH = max(dot(H, convert<Float3>(N)), Zero<Float8>());
-            const auto DG = brdf::evaluateGGX_DG(NoV, max(pointNoL, Zero<Float8>()), NoH, roughness);
+            const auto DG = lobe.value(pointDirections, Zero<Float>());
             const auto misWeights =
                 glossyRays > Zero<ASizeT>()
                     ? powerHeuristic(
                         static_cast<Float>(samples), pdfs, static_cast<Float>(glossyRays),
                         glossyRayPdf(
-                            intersection, NoV, pointNoL, dot(pointDirections, convert<Float3>(intersection.surfaceNormal)),
-                            NoH, roughness
+                            intersection, lobe, pointDirections, pointNoL,
+                            dot(pointDirections, convert<Float3>(intersection.surfaceNormal))
                         )
                     )
                     : One<Float8>();
-            store(fresnel.angularTerms(dot(H, convert<Float3>(V))), fresnelTerms);
+            store(fresnel.angularTerms(lobe.fresnelCosines(pointDirections)), fresnelTerms);
             store(DG * misWeights, highlightWeights);
         };
 
@@ -1807,7 +1833,8 @@ namespace raytracer
 
     void SceneShader::sampleSurfaceLight(
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
-        const brdf::SpecularFresnel& fresnel, const SceneIntersection& intersection, const ASizeT lightIndex,
+        const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
+        const ASizeT lightIndex,
         const LightInfo& light, const ASizeT maxSamples, const ASizeT glossyRays,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
     ) const noexcept
@@ -1905,15 +1932,11 @@ namespace raytracer
             }
             // the form as a sphere of its solid angle, widening the lobe as a sphere light does, and the normalization
             // keeping the energy (Karis 2013)
-            const auto alpha =
-                min(One<Float>(), roughness + Half<Float>() * vectorization::sqrt(solidAngle / Pi<Float>()));
-            const auto H = normalize3(V + nearestDirection);
-            const auto DG = brdf::evaluateGGX_DG(
-                NoV, max(dot3(N, nearestDirection), Zero<Float>()), max(dot3(N, H), Zero<Float>()), alpha
-            );
+            const auto spread = spreadOf(solidAngle);
+            const auto from = highlightFrom(lobe, nearestDirection, spread);
             lighting.specular += radiance
-                * (litFraction * fresnel.reflectance(dot3v(V, H)) * compensation
-                   * spectral::SpectralVector(DG * sqr(roughness / alpha)));
+                * (litFraction * fresnel.reflectance(Float4(from.fresnelCosine)) * compensation
+                   * spectral::SpectralVector(from.value * lobe.spreadNormalization(spread)));
             return;
         }
 
@@ -1943,9 +1966,7 @@ namespace raytracer
                 store(pointNoL * pointSolidAngles, irradianceWeights);
                 if (glossy)
                 {
-                    const auto H = normalize(pointDirections + Float3x8(convert<Float3>(V)));
-                    const auto NoH = max(dot(H, convert<Float3>(N)), Zero<Float8>());
-                    const auto DG = brdf::evaluateGGX_DG(NoV, max(pointNoL, Zero<Float8>()), NoH, roughness);
+                    const auto DG = lobe.value(pointDirections, Zero<Float>());
                     const auto misWeights =
                         glossyRays > Zero<ASizeT>()
                             ? powerHeuristic(
@@ -1953,12 +1974,12 @@ namespace raytracer
                                 One<Float8>() / max(pointSolidAngles, Float8(Epsilon<Float>() * Epsilon<Float>())),
                                 static_cast<Float>(glossyRays),
                                 glossyRayPdf(
-                                    intersection, NoV, pointNoL,
-                                    dot(pointDirections, convert<Float3>(intersection.surfaceNormal)), NoH, roughness
+                                    intersection, lobe, pointDirections, pointNoL,
+                                    dot(pointDirections, convert<Float3>(intersection.surfaceNormal))
                                 )
                             )
                             : One<Float8>();
-                    store(fresnel.angularTerms(dot(H, convert<Float3>(V))), fresnelTerms);
+                    store(fresnel.angularTerms(lobe.fresnelCosines(pointDirections)), fresnelTerms);
                     store(DG * misWeights, highlightWeights);
                 }
             }

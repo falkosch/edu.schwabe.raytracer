@@ -2,6 +2,7 @@ project("shading.native-test" LANGUAGES CXX VERSION 1.0.0)
 
 set(SOURCES
         src/shading/BurleyProfile_test.cpp
+        src/shading/DwivediGuide_test.cpp
         src/shading/GGXReflectionLobe_test.cpp
         src/shading/GGXRefractionLobe_test.cpp
         src/shading/HenyeyGreensteinLobe_test.cpp

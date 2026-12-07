@@ -15,10 +15,13 @@ namespace shading
     // density over the picks (single-sample multiple importance sampling over the wavelengths).
     struct [[nodiscard]] RandomWalkMedium
     {
-        // a walk's bounces before the medium switches to its isotropic equivalent (reduced(); Cycles' level), and
-        // before it is given up
+        // a walk's bounces before the medium switches to its isotropic equivalent (reduced(); Cycles' level), before
+        // its first Russian roulette (the next ones after four times as many each: half of the walks go on, twice as
+        // heavy; of the walks in a white half-space one in sqrt(n) is left after n bounces, so every round costs as
+        // many steps as the walks up to the first), and before it is given up (six rounds)
         static constexpr ASizeT SimilarityBounces = 9;
-        static constexpr ASizeT MaxBounces = 256;
+        static constexpr ASizeT RouletteBounces = 1024;
+        static constexpr ASizeT MaxBounces = RouletteBounces << 12;
 
         Float8 sigmaT;
         Float8 sigmaS;
@@ -35,11 +38,15 @@ namespace shading
         RandomWalkMedium(const Float8& albedo, const Float8& meanFreePaths, Float anisotropy) noexcept;
 
         // The isotropic medium that scatters alike after many bounces (the similarity relation): sigma_s (1 - g), the
-        // absorption kept
+        // absorption kept; an isotropic medium itself
         RandomWalkMedium reduced() const noexcept;
 
         // Whether any wavelength scatters
         [[nodiscard]] bool scatters() const noexcept;
+
+        // The wavelength a step is sampled by: the lane picked with xiLane by the throughput times alpha, and the
+        // wavelengths' shares of the picks (lanePicks, summing to 1). Float8::SIZE where nothing is left to pick.
+        [[nodiscard]] ASizeT pickLane(const Float8& throughput, Float xiLane, Float8& lanePicks) const noexcept;
 
         // The distance to the walk's next scattering, by the extinction of a wavelength picked with xiLane by the
         // throughput times alpha, and the wavelengths' shares of the picks (lanePicks, summing to 1). Infinite where

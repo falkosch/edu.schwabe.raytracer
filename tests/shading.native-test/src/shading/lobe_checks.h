@@ -5,7 +5,8 @@
 namespace shading::test {
   // Checks, through the interface alone, that the lobe's samples agree with its value and density: at the sampled
   // directions the density is the samples' and the value (times the cosine) their weight times the density, each
-  // within the tolerance relative to it. Only the lanes that pass `counts` (a direction and its lane's density).
+  // within the tolerance relative to it, and the cosines its Fresnel reflectance takes are the samples'. Only the
+  // lanes that pass `counts` (a direction and its lane's density).
   void assertSamplesMatchTheLobe(
       const Lobe &lobe, Float tolerance, const wchar_t *message, bool (*counts)(const Float4 &direction, Float density)
   );

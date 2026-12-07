@@ -29,7 +29,11 @@ namespace shading::test {
       alignas(YMM_ALIGNMENT) Float densities[Float8::SIZE];
       alignas(YMM_ALIGNMENT) Float values[Float8::SIZE];
       alignas(YMM_ALIGNMENT) Float evaluatedDensities[Float8::SIZE];
+      alignas(YMM_ALIGNMENT) Float fresnelCosines[Float8::SIZE];
+      alignas(YMM_ALIGNMENT) Float evaluatedCosines[Float8::SIZE];
       Float3 directions[Float3x8::SIZE_SOA];
+      store(samples.fresnelCosines, fresnelCosines);
+      store(lobe.fresnelCosines(samples.directions), evaluatedCosines);
       store(samples.weights, weights);
       store(samples.densities, densities);
       store(lobe.evaluate(samples.directions), values);
@@ -45,6 +49,7 @@ namespace shading::test {
         );
         const auto expected = weights[lane] * densities[lane];
         Assert::AreEqual(expected, values[lane], tolerance * expected + tolerance, message, LINE_INFO());
+        Assert::AreEqual(fresnelCosines[lane], evaluatedCosines[lane], static_cast<Float>(1e-4), message, LINE_INFO());
       }
     }
     Assert::IsTrue(checked > Blocks * Float8::SIZE / 4, L"most samples count", LINE_INFO());

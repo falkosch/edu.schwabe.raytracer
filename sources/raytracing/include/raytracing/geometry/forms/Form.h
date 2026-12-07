@@ -35,6 +35,15 @@ namespace raytracer {
     // ray's direction may have any length. None where the form isn't a solid.
     virtual void findSpans(const RayCast &rayCast, SpanList &spansOut) const noexcept;
 
+    // The spans of the part of the solid that is of the material (FacetIntersection::material), as findSpans gives
+    // the solid's: all of it or none for a form without operands, by `own`, the material of what names none in it
+    // (its operand's, or the object's own, 0). A CSG form's part is what its operands of that material build: what
+    // the others add is left out, what any of them takes away is taken away (a subtracted operand's material is its
+    // cut's surface only, no part).
+    virtual void findMaterialSpans(
+        const RayCast &rayCast, UInt_32 material, UInt_32 own, SpanList &spansOut
+    ) const noexcept;
+
     // The cycles of findSpans, as getIndividualIntersectionCosts tells the nearest test's: what a CSG node or layer
     // counts for an operand. The nearest test's, where a form's spans don't take longer.
     [[nodiscard]] virtual Float getSpanCosts() const noexcept;

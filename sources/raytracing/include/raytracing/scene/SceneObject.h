@@ -43,6 +43,12 @@ namespace raytracer {
         const RayCast &rayCast, const FacetIntersection *originIntersection, FacetIntersection &intersectionOut
     ) const noexcept override;
 
+    // By the form's spans of the material's part, where its operands name materials (getOperandMaterials)
+    [[nodiscard]] Float findMaterialCrossing(
+        const RayCast &rayCast, const FacetIntersection *originIntersection, UInt_32 material,
+        FacetIntersection &intersectionOut, bool &within
+    ) const noexcept override;
+
     [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override {
       return form ? form->getIndividualIntersectionCosts() : One<Float>();
     }

@@ -187,7 +187,9 @@ namespace raytracer
     }
 
     template <typename OnChange>
-    Float CSGLayer::sweep(const RayCast& rayCast, const OnChange& onChange) const noexcept
+    Float CSGLayer::sweep(
+        const RayCast& rayCast, const OnChange& onChange, const UInt_32* const material, const UInt_32 own
+    ) const noexcept
     {
         if (!tree || !primitives::overlaps(rayCast, bounding))
         {
@@ -268,10 +270,19 @@ namespace raytracer
                         // the ray starts on an operand that borrows its form, maybe on this one
                         cast.originIds = Size2(x(cast.originIds), reinterpret_cast<ASizeT>(&operand.getForm()));
                     }
-                    operand.getForm().findSpans(cast, spans);
+                    const auto cutout = operand.isCutout();
+                    if (material && !cutout)
+                    {
+                        operand.getForm().findMaterialSpans(
+                            cast, *material, operand.getMaterial() != 0 ? operand.getMaterial() : own, spans
+                        );
+                    }
+                    else
+                    {
+                        operand.getForm().findSpans(cast, spans);
+                    }
                     events.knownUntil = min(events.knownUntil, spans.knownUntil);
                     const auto index = static_cast<UInt_32>(&operand - operands.data());
-                    const auto cutout = operand.isCutout();
                     for (const auto& span : spans)
                     {
                         auto entry = span.entry;
@@ -346,6 +357,20 @@ namespace raytracer
 
     void CSGLayer::findSpans(const RayCast& rayCast, SpanList& spansOut) const noexcept
     {
+        sweptSpans(rayCast, nullptr, Zero<UInt_32>(), spansOut);
+    }
+
+    void CSGLayer::findMaterialSpans(
+        const RayCast& rayCast, const UInt_32 material, const UInt_32 own, SpanList& spansOut
+    ) const noexcept
+    {
+        sweptSpans(rayCast, &material, own, spansOut);
+    }
+
+    void CSGLayer::sweptSpans(
+        const RayCast& rayCast, const UInt_32* const material, const UInt_32 own, SpanList& spansOut
+    ) const noexcept
+    {
         auto entry = SpanBound{};
         auto inside = false;
         const auto known = sweep(rayCast, [&](const SpanBound& bound, const bool entering)
@@ -361,7 +386,7 @@ namespace raytracer
             }
             // beyond what the list holds, nothing more is known
             return spansOut.knownUntil < Infinity<Float>();
-        });
+        }, material, own);
         if (spansOut.knownUntil < Infinity<Float>())
         {
             return;

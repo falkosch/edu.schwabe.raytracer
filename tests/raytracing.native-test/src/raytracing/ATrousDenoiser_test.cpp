@@ -76,6 +76,35 @@ namespace raytracer::test {
       Assert::AreEqual(mean, denoisedMean, static_cast<Float>(0.01) * mean, L"mean", LINE_INFO());
     }
 
+    TEST_METHOD(aSinglePixelFarBrighterThanItsSurfaceIsLimited) {
+      // one sample's rare bright path: the luminance weights would keep it as a speck
+      auto scene = TwoSurfaces(
+          plane(vectorization::Half<Float>()), plane(vectorization::Half<Float>()), static_cast<Float>(0.05)
+      );
+      const auto speck = static_cast<ASizeT>(20 * Size + 20);
+      scene.image[speck] = zeroW(Float4(static_cast<Float>(20)));
+      denoise(scene);
+      Assert::IsTrue(x(scene.image[speck]) < static_cast<Float>(0.6), L"no speck", LINE_INFO());
+      const auto [mean, spread] = columns(scene.image, 0, Size);
+      Assert::AreEqual(vectorization::Half<Float>(), mean, static_cast<Float>(0.01), L"mean", LINE_INFO());
+    }
+
+    TEST_METHOD(aBrightLineStays) {
+      // a feature of the image, not a speck: its pixels have neighbours like them, and the limit takes next to nothing
+      auto scene = TwoSurfaces(
+          plane(vectorization::Half<Float>()), plane(vectorization::Half<Float>()), static_cast<Float>(0.02)
+      );
+      for (auto py = 0; py < Size; ++py) {
+        scene.image[static_cast<ASizeT>(py * Size + 20)] = zeroW(Float4(static_cast<Float>(4)));
+      }
+      denoise(scene);
+      const auto [line, lineSpread] = columns(scene.image, 20, 21);
+      const auto [beside, besideSpread] = columns(scene.image, 10, 15);
+      // (the filter alone leaves 1.97 of it: it spreads into the pixels beside it)
+      Assert::IsTrue(line > static_cast<Float>(1.85), L"the line", LINE_INFO());
+      Assert::AreEqual(vectorization::Half<Float>(), beside, static_cast<Float>(0.02), L"beside it", LINE_INFO());
+    }
+
     TEST_METHOD(surfacesOfOtherNormalsDontBleed) {
       auto right = plane(static_cast<Float>(0.8));
       right.normal = Float4(NegativeOne<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>());

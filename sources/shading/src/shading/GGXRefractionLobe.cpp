@@ -12,17 +12,22 @@ namespace shading
     {
     }
 
-    Float8 GGXRefractionLobe::visibleNormalDensity(const Float3x8& directions, Float8& NoT) const noexcept
+    Float3x8 GGXRefractionLobe::refractingNormals(const Float3x8& directions) const noexcept
     {
-        const auto view = Float3x8(convert<Float3>(V));
-        NoT = -dot(directions, convert<Float3>(N));
-        // the microfacet normal that refracts V into the direction: along -(eta V + L), on the normal's side
-        const auto along = view * Float8(eta) + directions;
+        // along -(eta V + L)
+        const auto along = Float3x8(convert<Float3>(V)) * Float8(eta) + directions;
         const auto reciprocalLength = rlength(along);
         const auto side = select(
             dot(along, convert<Float3>(N)) < Zero<Float8>(), NegativeOne<Float8>(), One<Float8>()
         );
-        const auto microfacetNormals = along * (reciprocalLength * side);
+        return along * (reciprocalLength * side);
+    }
+
+    Float8 GGXRefractionLobe::visibleNormalDensity(const Float3x8& directions, Float8& NoT) const noexcept
+    {
+        const auto view = Float3x8(convert<Float3>(V));
+        NoT = -dot(directions, convert<Float3>(N));
+        const auto microfacetNormals = refractingNormals(directions);
         const auto VoM = dot(microfacetNormals, view);
         const auto LoM = dot(microfacetNormals, directions);
         const auto NoM = dot(microfacetNormals, convert<Float3>(N));
@@ -56,6 +61,23 @@ namespace shading
         }
         Float8 NoT;
         return visibleNormalDensity(directions, NoT);
+    }
+
+    Float8 GGXRefractionLobe::value(const Float3x8& directions, const Float) const noexcept
+    {
+        const auto NoT = -dot(directions, convert<Float3>(N));
+        const auto below = NoT > Zero<Float8>();
+        return select(below, evaluate(directions) / select(below, NoT, One<Float8>()), Zero<Float8>());
+    }
+
+    Float GGXRefractionLobe::spreadNormalization(const Float) const noexcept
+    {
+        return One<Float>();
+    }
+
+    Float8 GGXRefractionLobe::fresnelCosines(const Float3x8& directions) const noexcept
+    {
+        return dot(refractingNormals(directions), convert<Float3>(V));
     }
 
     LobeSamples GGXRefractionLobe::sample(const Float8& xiX, const Float8& xiY) const noexcept

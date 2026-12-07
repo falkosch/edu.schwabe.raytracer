@@ -115,8 +115,8 @@ LatheGeometry, ...; raytracing's forms hold one each).
 
 The wavelength-independent BSDF math: the lobes behind one interface (`Lobe`: evaluate, sample, density; Lambert's,
 GGX reflection and refraction, Henyey and Greenstein's phase function), the GGX lobe's terms and VNDF samplers, the
-exact Fresnel reflectance, the specular albedo tables, the subsurface reflectance profile and the random walk's
-medium, tangent frames, the power heuristic, seed hashes and sample sequences. raytracing keeps everything spectral and
+exact Fresnel reflectance, the specular albedo tables, the subsurface reflectance profile, the random walk, its
+medium and its guide (Dwivedi), tangent frames, the power heuristic, seed hashes and sample sequences. raytracing keeps everything spectral and
 all traversal. See
 `sources/shading/CLAUDE.md`.
 

@@ -9,6 +9,7 @@
 #include <raytracing/geometry/forms/Box.h>
 #include <raytracing/geometry/forms/Disc.h>
 #include <raytracing/geometry/forms/Plane.h>
+#include <raytracing/geometry/forms/csg/CSGNode.h>
 #include <raytracing/scene/Camera.h>
 #include <raytracing/scene/Resources.h>
 #include <raytracing/scene/Scene.h>
@@ -1009,6 +1010,68 @@ namespace raytracer::test {
       const auto shared = render(true);
       Assert::IsTrue(y(alone) > Zero<Float>(), L"lit", LINE_INFO());
       Assert::IsTrue(y(shared) > static_cast<Float>(1.3) * y(alone), L"the neighbour's light", LINE_INFO());
+    }
+
+    TEST_METHOD(aCSGOperandOfAnotherMaterialKeepsItsLight) {
+      // objectsOfAScatteringGroupShareTheirLight's narrow slab and its brightly lit neighbour as one CSG form: of one
+      // material the slab gets the neighbour's light, of two it doesn't (where the other material begins inside the
+      // form, the medium ends)
+      const auto render = [](const bool twoMaterials, const SubsurfaceMethod method) {
+        const auto halfWidth = static_cast<Float>(0.05);
+        const auto paths = Float4(static_cast<Float>(0.1), static_cast<Float>(0.1), static_cast<Float>(0.1),
+                                  Zero<Float>());
+        const auto grey = Float4(Half<Float>(), Half<Float>(), Half<Float>(), Zero<Float>());
+        TransformInfo slab;
+        slab.scale = Float3(halfWidth, Two<Float>(), One<Float>());
+        slab.translation = Float3(Zero<Float>(), Zero<Float>(), -Two<Float>());
+        TransformInfo beside;
+        beside.scale = Float3(One<Float>(), Two<Float>(), One<Float>());
+        beside.translation = Float3(One<Float>() + halfWidth, Zero<Float>(), -Two<Float>());
+        auto neighbour = CSGOperand(std::make_unique<Box>(), beside);
+        if (twoMaterials) {
+          neighbour.setMaterial(One<UInt_32>());
+        }
+        auto object = panel(One<Float3>(), Zero<Float3>(), grey);
+        object->setForm(std::make_unique<CSGNode>(
+            CSGOperation::Union, CSGOperand(std::make_unique<Box>(), slab), std::move(neighbour)
+        ));
+        object->setSubsurfaceShader(std::make_unique<Resources::ConstMaterialShader>(paths));
+        object->setSubsurfaceMethod(method);
+        if (twoMaterials) {
+          const auto none = Zero<Float4>();
+          ObjectShader::Material other;
+          other.diffusion = std::make_unique<Resources::ConstMaterialShader>(grey);
+          other.reflectance = std::make_unique<Resources::ConstMaterialShader>(none);
+          other.specular = std::make_unique<Resources::ConstMaterialShader>(none);
+          other.roughness = std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>()));
+          other.emittance = std::make_unique<Resources::ConstMaterialShader>(none);
+          other.transmittance = std::make_unique<Resources::ConstMaterialShader>(none);
+          other.refractionEta = std::make_unique<Resources::ConstMaterialShader>(
+              RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Vacuum)
+          );
+          other.subsurface = std::make_unique<Resources::ConstMaterialShader>(paths);
+          other.subsurfaceMethod = method;
+          std::vector<ObjectShader::Material> operands;
+          operands.push_back(std::move(other));
+          object->setOperandMaterials(std::move(operands));
+        }
+        Scene scene{};
+        setUpEmpty(scene);
+        scene.getSceneObjects().push_back(std::move(object));
+        auto light = std::make_unique<LightInfo>();
+        light->position = Float4(static_cast<Float>(0.6), Zero<Float>(), static_cast<Float>(-0.8), One<Float>());
+        light->emittance = One<RGBS>();
+        scene.getLights().push_back(std::move(light));
+        RaytraceParameters parameters{};
+        parameters.subsurfaceSamples = 16;
+        return renderWallCenter(scene, parameters, 3);
+      };
+      for (const auto method : {SubsurfaceMethod::Profile, SubsurfaceMethod::RandomWalk}) {
+        const auto one = render(false, method);
+        const auto two = render(true, method);
+        Assert::IsTrue(y(two) > Zero<Float>(), L"lit", LINE_INFO());
+        Assert::IsTrue(y(one) > static_cast<Float>(1.3) * y(two), L"the neighbour's light", LINE_INFO());
+      }
     }
 
     TEST_METHOD(aNewerRequestStopsACancellableRender) {

@@ -42,10 +42,12 @@ namespace raytracer
 
         // The operand's spans, its bounds marked with the operand (the bit of this node) and turned where it is
         // subtracted. A ray that starts on the node (on an operand that borrows its form) starts on that operand's form
-        // as far as it can tell.
+        // as far as it can tell. material: only the spans of its part of that material (Form::findMaterialSpans; own:
+        // the node's own), nullptr for all.
         void operandSpans(
             const CSGOperand& operand, const UInt_32 bit, const bool subtracted, const RayCast& rayCast,
-            const bool startsOnNode, SpanList& spansOut
+            const bool startsOnNode, SpanList& spansOut, const UInt_32* const material = nullptr,
+            const UInt_32 own = Zero<UInt_32>()
         ) noexcept
         {
             const auto& form = operand.getForm();
@@ -58,7 +60,16 @@ namespace raytracer
             {
                 cast.originIds = Size2(x(cast.originIds), reinterpret_cast<ASizeT>(&form));
             }
-            form.findSpans(cast, spansOut);
+            if (material)
+            {
+                form.findMaterialSpans(
+                    cast, *material, operand.getMaterial() != 0 ? operand.getMaterial() : own, spansOut
+                );
+            }
+            else
+            {
+                form.findSpans(cast, spansOut);
+            }
             for (auto& span : spansOut)
             {
                 for (auto* bound : {&span.entry, &span.exit})
@@ -160,6 +171,49 @@ namespace raytracer
             second, One<UInt_32>(), operation == CSGOperation::Difference, rayCast, startsOnNode, secondSpans
         );
         mergeSpans(operation, firstSpans, secondSpans, spansOut);
+    }
+
+    void CSGNode::findMaterialSpans(
+        const RayCast& rayCast, const UInt_32 material, const UInt_32 own, SpanList& spansOut
+    ) const noexcept
+    {
+        const auto startsOnNode = y(rayCast.originIds) == reinterpret_cast<ASizeT>(this);
+        SpanList firstPart;
+        operandSpans(first, Zero<UInt_32>(), false, rayCast, startsOnNode, firstPart, &material, own);
+        if (operation == CSGOperation::Difference)
+        {
+            if (firstPart.empty())
+            {
+                return;
+            }
+            SpanList secondSpans;
+            operandSpans(second, One<UInt_32>(), true, rayCast, startsOnNode, secondSpans);
+            mergeSpans(operation, firstPart, secondSpans, spansOut);
+            return;
+        }
+        SpanList secondPart;
+        operandSpans(second, One<UInt_32>(), false, rayCast, startsOnNode, secondPart, &material, own);
+        if (operation == CSGOperation::Union)
+        {
+            mergeSpans(operation, firstPart, secondPart, spansOut);
+            return;
+        }
+        // an intersection: either's part within the other operand
+        SpanList firstWithin;
+        if (!firstPart.empty())
+        {
+            SpanList secondSpans;
+            operandSpans(second, One<UInt_32>(), false, rayCast, startsOnNode, secondSpans);
+            mergeSpans(operation, firstPart, secondSpans, firstWithin);
+        }
+        SpanList secondWithin;
+        if (!secondPart.empty())
+        {
+            SpanList firstSpans;
+            operandSpans(first, Zero<UInt_32>(), false, rayCast, startsOnNode, firstSpans);
+            mergeSpans(operation, firstSpans, secondPart, secondWithin);
+        }
+        mergeSpans(CSGOperation::Union, firstWithin, secondWithin, spansOut);
     }
 
     void CSGNode::spanIntersection(
