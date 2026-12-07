@@ -60,7 +60,7 @@ precision; the sphere doesn't.
       the shadow cache, so the cache is tried 5.35 M times instead of 6.87 M and hits as often (1.30 M).
     - Showcase: 1016 pixels differ, 129 by more than 2, at the glass spheres' rims (grazing paths through the glass);
       the cache is tried 3.49 M times instead of 4.03 M.
-- Not built: `clang-release` (no build directory here).
+- `clang-release`: its tests pass, and the three renders are byte-identical to MSVC's, with the same counters.
 
 ## Related backlog items
 
