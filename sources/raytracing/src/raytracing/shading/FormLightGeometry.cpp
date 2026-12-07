@@ -105,7 +105,7 @@ namespace raytracer
                 // points even over the form's surface, their normals and their areas, in the form's space
                 Float3 points[Float8::SIZE];
                 Float3 normals[Float8::SIZE];
-                alignas(YMM_ALIGNMENT) Float pointAreas[Float8::SIZE];
+                Float8 pointAreas;
                 if (facets)
                 {
                     alignas(YMM_ALIGNMENT) Float placesX[Float8::SIZE];
@@ -135,7 +135,7 @@ namespace raytracer
                     store(surface.normals, normals);
                     // the area as the model scales it
                     const auto scales = length(surface.normals * geometry.inverseModel);
-                    store(surface.areas * scales * Float8(geometry.volumeScale), pointAreas);
+                    pointAreas = surface.areas * scales * Float8(geometry.volumeScale);
                 }
                 for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
                 {

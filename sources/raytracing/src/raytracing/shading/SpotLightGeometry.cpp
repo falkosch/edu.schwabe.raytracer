@@ -79,10 +79,8 @@ namespace raytracer
             const auto texV = negativeMultiplyAdd(u, sine, multiplyAdd(v, cosine, Half<Float8>()));
             const auto inside =
                 (texU >= Zero<Float8>()) & (texU <= One<Float8>()) & (texV >= Zero<Float8>()) & (texV <= One<Float8>());
-            alignas(YMM_ALIGNMENT) Float lanesU[Float8::SIZE];
-            alignas(YMM_ALIGNMENT) Float lanesV[Float8::SIZE];
-            store(clamp(texU, Zero<Float8>(), One<Float8>()), lanesU);
-            store(clamp(texV, Zero<Float8>(), One<Float8>()), lanesV);
+            const auto lanesU = clamp(texU, Zero<Float8>(), One<Float8>());
+            const auto lanesV = clamp(texV, Zero<Float8>(), One<Float8>());
             const auto& image = spot.gobo->getImage();
             Float3 texels[Float8::SIZE];
             for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
@@ -126,11 +124,9 @@ namespace raytracer
             const SpotLightGeometry::GoboTransmissions& transmissions
         ) noexcept
         {
-            alignas(YMM_ALIGNMENT) Float peaks[Float8::SIZE];
             Float3 colors[Float3x8::SIZE_SOA];
-            store(transmissions.peaks, peaks);
             store(transmissions.colors, colors);
-            return {peaks[0], convert<Float4>(colors[0])};
+            return {x1(transmissions.peaks), convert<Float4>(colors[0])};
         }
 
         // Whether the straight way from a point of the shutter's plane to a point in front of it (both in the shutter's
@@ -474,14 +470,8 @@ namespace raytracer
         {
             return black;
         }
-        alignas(YMM_ALIGNMENT) Float pathBounces[Float8::SIZE];
-        alignas(YMM_ALIGNMENT) Float pathU[Float8::SIZE];
-        alignas(YMM_ALIGNMENT) Float pathV[Float8::SIZE];
-        store(bounces, pathBounces);
-        store(emitterU, pathU);
-        store(emitterV, pathV);
         return viewThrough(
-            Float4(pathU[0], pathV[0], Zero<Float>(), Zero<Float>()), static_cast<ASizeT>(pathBounces[0])
+            Float4(x1(emitterU), x1(emitterV), Zero<Float>(), Zero<Float>()), static_cast<ASizeT>(x1(bounces))
         );
     }
 

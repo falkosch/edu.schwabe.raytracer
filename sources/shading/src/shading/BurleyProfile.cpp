@@ -60,8 +60,6 @@ namespace shading
 
     Float8 BurleyProfile::sampleRadii(const Float8& xi) const noexcept
     {
-        alignas(YMM_ALIGNMENT) Float laneWidths[Float8::SIZE];
-        store(widths, laneWidths);
         const auto count = Float8(static_cast<Float>(Float8::SIZE));
         const auto share = Float8(TruncatedShare);
         const auto quarter = Float8(static_cast<Float>(0.25));
@@ -77,9 +75,9 @@ namespace shading
             // the mean cdf at the radii and its slope, the wavelengths one by one over the lanes of the radii
             auto cdf = Zero<Float8>();
             auto slope = Zero<Float8>();
-            for (const auto laneWidth : laneWidths)
+            for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
             {
-                const auto width = Float8(laneWidth);
+                const auto width = Float8(widths[lane]);
                 const auto wide = vectorization::exp(-radii * third / width);
                 const auto narrow = wide * wide * wide;
                 const auto within = radii < width * Float8(static_cast<Float>(Truncation));

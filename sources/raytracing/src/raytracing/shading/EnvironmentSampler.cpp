@@ -58,18 +58,14 @@ namespace raytracer
         {
             auto low = Zero<Float8>();
             auto high = Float8(static_cast<Float>(count));
-            alignas(YMM_ALIGNMENT) Float middles[Lanes];
-            alignas(YMM_ALIGNMENT) Float lanesTable[Lanes];
-            store(tables, lanesTable);
             alignas(YMM_ALIGNMENT) Float bounds[Lanes];
             for (auto step = count; step > One<ASizeT>(); step = (step + One<ASizeT>()) / Two<ASizeT>())
             {
                 const auto middle = floor((low + high) * Half<Float8>());
-                store(middle, middles);
                 for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
                 {
-                    bounds[lane] = starts[static_cast<ASizeT>(lanesTable[lane]) * (count + One<ASizeT>())
-                                          + static_cast<ASizeT>(middles[lane])];
+                    bounds[lane] = starts[static_cast<ASizeT>(tables[lane]) * (count + One<ASizeT>())
+                                          + static_cast<ASizeT>(middle[lane])];
                 }
                 const auto above = values >= Float8(bounds);
                 low = select(above, middle, low);
@@ -180,13 +176,11 @@ namespace raytracer
     {
         // a row by its share of the total, a cell by its share of the row; within it, evenly in azimuth and height
         const auto sampledRows = intervalOf(rowStarts, rows, xiY, Zero<Float8>());
-        alignas(YMM_ALIGNMENT) Float lanesRow[Lanes];
-        store(sampledRows, lanesRow);
         alignas(YMM_ALIGNMENT) Float rowLow[Lanes];
         alignas(YMM_ALIGNMENT) Float rowHigh[Lanes];
         for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
         {
-            const auto row = static_cast<ASizeT>(lanesRow[lane]);
+            const auto row = static_cast<ASizeT>(sampledRows[lane]);
             rowLow[lane] = rowStarts[row];
             rowHigh[lane] = rowStarts[row + 1];
         }
@@ -194,15 +188,13 @@ namespace raytracer
         const auto inRow = clamp((xiY - Float8(rowLow)) / select(rowWidths > Zero<Float8>(), rowWidths, One<Float8>()),
                                  Zero<Float8>(), Float8(BelowOne));
         const auto sampledColumns = intervalOf(cellStarts, columns, xiX, sampledRows);
-        alignas(YMM_ALIGNMENT) Float lanesColumn[Lanes];
-        store(sampledColumns, lanesColumn);
         alignas(YMM_ALIGNMENT) Float cellLow[Lanes];
         alignas(YMM_ALIGNMENT) Float cellHigh[Lanes];
         alignas(YMM_ALIGNMENT) Float cellDensities[Lanes];
         for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
         {
-            const auto row = static_cast<ASizeT>(lanesRow[lane]);
-            const auto column = static_cast<ASizeT>(lanesColumn[lane]);
+            const auto row = static_cast<ASizeT>(sampledRows[lane]);
+            const auto column = static_cast<ASizeT>(sampledColumns[lane]);
             cellLow[lane] = cellStarts[row * (columns + 1) + column];
             cellHigh[lane] = cellStarts[row * (columns + 1) + column + 1];
             cellDensities[lane] = densities[row * columns + column];
@@ -220,29 +212,18 @@ namespace raytracer
     {
         Float8 atColumns, atRows;
         cellsOf(directions, columns, rows, atColumns, atRows);
-        alignas(YMM_ALIGNMENT) Float lanesColumn[Lanes];
-        alignas(YMM_ALIGNMENT) Float lanesRow[Lanes];
-        store(atColumns, lanesColumn);
-        store(atRows, lanesRow);
         alignas(YMM_ALIGNMENT) Float cellDensities[Lanes];
         for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
         {
             cellDensities[lane] = empty ? Zero<Float>()
-                                        : densities[static_cast<ASizeT>(lanesRow[lane]) * columns
-                                                    + static_cast<ASizeT>(lanesColumn[lane])];
+                                        : densities[static_cast<ASizeT>(atRows[lane]) * columns
+                                                    + static_cast<ASizeT>(atColumns[lane])];
         }
         return Float8(cellDensities);
     }
 
     Float EnvironmentSampler::density(const Float4& direction) const noexcept
     {
-        Float3 lanes[Lanes];
-        for (auto& lane : lanes)
-        {
-            lane = convert<Float3>(direction);
-        }
-        alignas(YMM_ALIGNMENT) Float values[Lanes];
-        store(density(Float3x8(lanes)), values);
-        return values[0];
+        return x1(density(Float3x8(convert<Float3>(direction))));
     }
 }

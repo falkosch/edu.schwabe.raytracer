@@ -65,8 +65,15 @@ namespace raytracer
         alignas(YMM_ALIGNMENT) Float albedoDifferences[Capacity];
         alignas(YMM_ALIGNMENT) Float luminanceDifferences[Capacity];
         alignas(YMM_ALIGNMENT) Float kernels[Capacity];
-        alignas(YMM_ALIGNMENT) Float weights[Capacity];
+        // the taps' weights in blocks of lanes (weight() reads one)
+        Float8 weights[Capacity / Float8::SIZE];
         ASizeT count = Zero<ASizeT>();
+
+        // A tap's weight, after computeWeights
+        [[nodiscard]] Float weight(const ASizeT tap) const noexcept
+        {
+            return weights[tap / Float8::SIZE][tap % Float8::SIZE];
+        }
 
         // The taps' weights: the kernel times max(0, cosine)^128 (the normals) times the exponential of the depth
         // difference per the expected one, the albedo difference per AlbedoSigma and the luminance difference per
@@ -93,7 +100,7 @@ namespace raytracer
                 const auto luminanceTerm = Float8(luminanceDifferences + i) / perLuminanceScale;
                 const auto exponent =
                     multiplyAdd(Float8(albedoDifferences + i), perAlbedoSigma, depthTerm) + luminanceTerm;
-                store(Float8(kernels + i) * normalFactor * exp(-exponent), weights + i);
+                weights[i / Float8::SIZE] = Float8(kernels + i) * normalFactor * exp(-exponent);
             }
         }
     };
@@ -273,12 +280,12 @@ namespace raytracer
                     const auto l = luminance[taps.indices[tap]];
                     const auto offset = static_cast<int>(taps.indices[tap]) - static_cast<int>(p);
                     const auto rowOffset = offset + 1 + (offset < -1 ? width : offset > 1 ? -width : 0);
-                    if (rowOffset >= 0 && rowOffset <= 2 && taps.weights[tap] > SameSurfaceWeight)
+                    if (rowOffset >= 0 && rowOffset <= 2 && taps.weight(tap) > SameSurfaceWeight)
                     {
                         brightestBeside = max(brightestBeside, l);
                     }
                     moments = multiplyAdd(
-                        Float4(taps.weights[tap]), Float4(One<Float>(), l, l * l, Zero<Float>()), moments
+                        Float4(taps.weight(tap)), Float4(One<Float>(), l, l * l, Zero<Float>()), moments
                     );
                 }
                 auto l = luminance[p];
@@ -390,10 +397,10 @@ namespace raytracer
                 for (auto tap = Zero<ASizeT>(); tap < taps.count; ++tap)
                 {
                     const auto& color = in[taps.indices[tap]];
-                    const auto weight = Float4(taps.weights[tap]);
+                    const auto weight = Float4(taps.weight(tap));
                     sum = multiplyAdd(weight, color, sum);
                     const auto varianceTerm =
-                        Float4(One<Float>(), taps.weights[tap] * w(color), Zero<Float>(), Zero<Float>());
+                        Float4(One<Float>(), taps.weight(tap) * w(color), Zero<Float>(), Zero<Float>());
                     weights = multiplyAdd(weight, varianceTerm, weights);
                 }
                 // p itself weighs 9/64: the weight sum isn't 0

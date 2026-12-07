@@ -149,8 +149,7 @@ namespace raytracer
                 {
                     continue;
                 }
-                alignas(YMM_ALIGNMENT) Float weights[RecordLanes::Size];
-                store(reciprocal(max(errors, Float8(LeastError))) - Float8(inverseAccuracy), weights);
+                const auto weights = reciprocal(max(errors, Float8(LeastError))) - Float8(inverseAccuracy);
                 for (auto lane = Zero<ASizeT>(); valid != 0; ++lane, valid >>= 1)
                 {
                     if ((valid & 1) == 0)

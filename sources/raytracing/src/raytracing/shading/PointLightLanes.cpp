@@ -173,11 +173,11 @@ namespace raytracer
 
     UInt_32 PointLightLanes::pickWeights(
         const ASizeT firstLight, const SceneIntersection& intersection, const Float4& adaptedVisibilityCutoff,
-        Float* const weights
+        Float8& weights
     ) const noexcept
     {
         const auto lights = incidence(firstLight, intersection, adaptedVisibilityCutoff);
-        store(lights.pickWeights, weights);
+        weights = lights.pickWeights;
         return lights.lit;
     }
 }

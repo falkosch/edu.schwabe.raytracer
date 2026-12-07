@@ -693,8 +693,6 @@ namespace raytracer
           }
           const auto inside = (u >= roundingU) & (v >= roundingV) & (rest >= roundingU + roundingV);
           const auto sure = static_cast<unsigned>(isNegative(inside));
-          alignas(YMM_ALIGNMENT) Float distances[BlockWidth];
-          store(distance, distances);
           const auto entries = static_cast<unsigned>(isNegative(test.determinant));
           for (auto remaining = lanes; remaining != 0; remaining &= remaining - 1)
           {
@@ -702,7 +700,7 @@ namespace raytracer
             const auto facet = leafFacetIndices[first + static_cast<ASizeT>(lane)];
             if ((sure >> lane & 1u) != 0)
             {
-              found.add(Crossing{distances[lane], facet, (entries >> lane & 1u) != 0});
+              found.add(Crossing{distance[lane], facet, (entries >> lane & 1u) != 0});
             }
             else
             {

@@ -71,7 +71,7 @@ namespace raytracer::test {
       const auto cutoff = Float4(Cutoff);
       auto lit = 0;
       for (ASizeT first = 0; first < 11; first += PointLightLanes::BlockSize) {
-        alignas(YMM_ALIGNMENT) Float weights[PointLightLanes::BlockSize];
+        Float8 weights;
         const auto bits = context.pointLights.pickWeights(first, intersection, cutoff, weights);
         for (ASizeT lane = 0; lane < PointLightLanes::BlockSize; ++lane) {
           const auto index = first + lane;

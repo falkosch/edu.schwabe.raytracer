@@ -102,13 +102,11 @@ namespace raytracer
                 passed += select(values >= Float8(angles[index]), One<Float8>(), Zero<Float8>());
             }
             starts = passed;
-            alignas(YMM_ALIGNMENT) Float lanesStart[Lanes];
-            store(passed, lanesStart);
             alignas(YMM_ALIGNMENT) Float lows[Lanes];
             alignas(YMM_ALIGNMENT) Float highs[Lanes];
             for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
             {
-                const auto start = static_cast<ASizeT>(lanesStart[lane]);
+                const auto start = static_cast<ASizeT>(passed[lane]);
                 lows[lane] = angles[start];
                 highs[lane] = angles[start + 1];
             }
@@ -306,15 +304,11 @@ namespace raytracer
         const auto verticalCount = verticalAngles.size();
         const auto verticalStep = verticalCount > 1 ? One<ASizeT>() : Zero<ASizeT>();
         const auto horizontalStep = horizontalAngles.size() > 1 ? verticalCount : Zero<ASizeT>();
-        alignas(YMM_ALIGNMENT) Float lanesVertical[Lanes];
-        alignas(YMM_ALIGNMENT) Float lanesHorizontal[Lanes];
-        store(verticalStarts, lanesVertical);
-        store(horizontalStarts, lanesHorizontal);
         alignas(YMM_ALIGNMENT) Float corners[4][Lanes];
         for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
         {
-            const auto first = static_cast<ASizeT>(lanesHorizontal[lane]) * verticalCount
-                + static_cast<ASizeT>(lanesVertical[lane]);
+            const auto first = static_cast<ASizeT>(horizontalStarts[lane]) * verticalCount
+                + static_cast<ASizeT>(verticalStarts[lane]);
             corners[0][lane] = values[first];
             corners[1][lane] = values[first + verticalStep];
             corners[2][lane] = values[first + horizontalStep];
@@ -337,13 +331,9 @@ namespace raytracer
                               : degrees;
         Float8 starts, shares;
         intervals(tiltAngles, Float8(tilt), starts, shares);
-        alignas(YMM_ALIGNMENT) Float lanesStart[Lanes];
-        alignas(YMM_ALIGNMENT) Float lanesShare[Lanes];
-        store(starts, lanesStart);
-        store(shares, lanesShare);
-        const auto start = static_cast<ASizeT>(lanesStart[0]);
+        const auto start = static_cast<ASizeT>(x1(starts));
         const auto next = std::min(start + One<ASizeT>(), tiltFactors.size() - One<ASizeT>());
-        return multiplyAdd(tiltFactors[next] - tiltFactors[start], lanesShare[0], tiltFactors[start]);
+        return multiplyAdd(tiltFactors[next] - tiltFactors[start], x1(shares), tiltFactors[start]);
     }
 
     PhotometryType PhotometricProfile::type() const noexcept

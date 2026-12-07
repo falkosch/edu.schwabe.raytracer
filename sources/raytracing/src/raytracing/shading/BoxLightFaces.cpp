@@ -193,9 +193,8 @@ namespace raytracer
             );
         }
         Float3 boxCorners[BoxCorners];
-        alignas(YMM_ALIGNMENT) Float cornerHeights[BoxCorners];
         store(corners, boxCorners);
-        store(dot(corners, normal3), cornerHeights);
+        const auto cornerHeights = dot(corners, normal3);
 
         // the faces' rectangles clipped at the horizon, also in their own coordinates
         LocalPolygon locals[MaxFaces];
@@ -453,8 +452,6 @@ namespace raytracer
         {
             passed += select(shares >= Float8(triangleStarts[triangle]), One<Float8>(), Zero<Float8>());
         }
-        alignas(YMM_ALIGNMENT) Float lanesPassed[Float3x8::SIZE_SOA];
-        store(passed, lanesPassed);
 
         alignas(YMM_ALIGNMENT) Float starts[Float3x8::SIZE_SOA];
         alignas(YMM_ALIGNMENT) Float areas[Float3x8::SIZE_SOA];
@@ -464,7 +461,7 @@ namespace raytracer
         Float3 normals[Float3x8::SIZE_SOA];
         for (auto lane = Zero<ASizeT>(); lane < Float3x8::SIZE_SOA; ++lane)
         {
-            const auto triangle = static_cast<ASizeT>(lanesPassed[lane]);
+            const auto triangle = static_cast<ASizeT>(passed[lane]);
             const auto& face = faces[triangleFaces[triangle]];
             const auto index = triangleIndices[triangle];
             starts[lane] = triangleStarts[triangle];

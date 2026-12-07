@@ -349,17 +349,14 @@ namespace raytracer
                 const auto aboveHorizon = lit & (lowest >= Zero<Float8>());
                 store(select(aboveHorizon, select(isFar, farLight, nearLight), Zero<Float8>()), light);
                 // those the horizon cuts, one by one
-                alignas(YMM_ALIGNMENT) Float cut[Lanes];
-                store(select(lit & (lowest < Zero<Float8>()), One<Float8>(), Zero<Float8>()), cut);
-                for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
+                for (auto cut = static_cast<UInt_32>(isNegative(lit & (lowest < Zero<Float8>())));
+                     cut != Zero<UInt_32>(); cut &= cut - One<UInt_32>())
                 {
-                    if (cut[lane] > Zero<Float>())
-                    {
-                        const auto& facet = facets[blockIndex * Lanes + lane];
-                        const auto corner = facet.corner - zeroW(point);
-                        light[lane] =
-                            clippedLight({corner, corner + facet.firstEdge, corner + facet.secondEdge}, normal);
-                    }
+                    const auto lane = static_cast<ASizeT>(std::countr_zero(cut));
+                    const auto& facet = facets[blockIndex * Lanes + lane];
+                    const auto corner = facet.corner - zeroW(point);
+                    light[lane] =
+                        clippedLight({corner, corner + facet.firstEdge, corner + facet.secondEdge}, normal);
                 }
             }
             for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
@@ -377,9 +374,8 @@ namespace raytracer
         const View& view, const Float4& point, const Float8& xiX, const Float8& xiY
     ) const noexcept
     {
-        alignas(YMM_ALIGNMENT) Float places[Lanes];
         const auto whole = view.starts[blocks.size() * Lanes];
-        store(xiX * Float8(whole), places);
+        const auto places = xiX * Float8(whole);
         Float3 corners[Lanes];
         Float3 firstEdges[Lanes];
         Float3 secondEdges[Lanes];
@@ -456,9 +452,7 @@ namespace raytracer
             {
                 nearest = offset;
                 found = blockIndex * Lanes + lane;
-                alignas(YMM_ALIGNMENT) Float laneShares[Lanes];
-                store(shares, laneShares);
-                share = laneShares[lane];
+                share = shares[lane];
             }
         }
         if (found == facets.size())

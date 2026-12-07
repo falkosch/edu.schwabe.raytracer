@@ -1548,18 +1548,18 @@ namespace raytracer
         // the shift of the sample sequence once per hit, and the reflected rays' seeds (reflectionSeed) 8 at a time,
         // all hashed in SIMD lanes
         const auto sequenceOffset = sequenceOffset2D(incidentRaytrace.strataSeed);
-        alignas(YMM_ALIGNMENT) UInt_32 reflectionSeeds[UInt8_32::SIZE];
+        UInt8_32 reflectionSeeds;
         // the samples 8 at a time too: their microfacet normals, directions, cosines (to the normal and the geometric
         // normal), the angular part of their microfacets' Fresnel reflectance and their masking in SIMD lanes; the
         // rays one by one
         Float3 directions[Float3x8::SIZE_SOA];
-        alignas(YMM_ALIGNMENT) Float NoLs[Float3x8::SIZE_SOA];
-        alignas(YMM_ALIGNMENT) Float geometricCosines[Float3x8::SIZE_SOA];
-        alignas(YMM_ALIGNMENT) Float fresnelTerms[Float3x8::SIZE_SOA];
-        alignas(YMM_ALIGNMENT) Float maskings[Float3x8::SIZE_SOA];
+        Float8 fresnelTerms;
+        Float8 maskings;
+        // the lanes whose directions go below the surface, as bits
+        auto below = Zero<Int_32>();
         // and their densities, for the emitters they find. A lobe that doesn't reflect (F0 = 0, equal indices)
         // reflects no light of them, as sampleLighting has it.
-        alignas(YMM_ALIGNMENT) Float densities[Float3x8::SIZE_SOA];
+        Float8 densities;
         const auto reflectsEmitters = weighsEmitters && brdf.fresnel.reflects();
 
         // the light whose emitter the rays found last, as this hit sees it: most rays of a hit find the same one
@@ -1573,7 +1573,7 @@ namespace raytracer
             if (lane == Zero<ASizeT>())
             {
                 const auto firstValue = static_cast<UInt_32>(sample) + One<UInt_32>();
-                store(deriveSeeds(incidentRaytrace.seed, firstValue), reflectionSeeds);
+                reflectionSeeds = deriveSeeds(incidentRaytrace.seed, firstValue);
 
                 Float8 xiX, xiY;
                 sequencePoints2D(
@@ -1581,13 +1581,15 @@ namespace raytracer
                 );
                 const auto lobeSamples = lobe.sample(xiX, xiY);
                 store(lobeSamples.directions, directions);
-                store(dot(lobeSamples.directions, convert<Float3>(N)), NoLs);
-                store(dot(lobeSamples.directions, convert<Float3>(geometricNormal)), geometricCosines);
-                store(brdf.fresnel.angularTerms(lobeSamples.fresnelCosines), fresnelTerms);
-                store(lobeSamples.weights, maskings);
-                store(lobeSamples.densities, densities);
+                below = static_cast<Int_32>(isNegative(
+                    (dot(lobeSamples.directions, convert<Float3>(N)) <= Zero<Float8>())
+                    | (dot(lobeSamples.directions, convert<Float3>(geometricNormal)) <= Zero<Float8>())
+                ));
+                fresnelTerms = brdf.fresnel.angularTerms(lobeSamples.fresnelCosines);
+                maskings = lobeSamples.weights;
+                densities = lobeSamples.densities;
             }
-            if (NoLs[lane] <= Zero<Float>() || geometricCosines[lane] <= Zero<Float>())
+            if ((below & (One<Int_32>() << lane)) != Zero<Int_32>())
             {
                 continue;
             }
@@ -1742,10 +1744,10 @@ namespace raytracer
 
         // the probe rays 8 at a time in SIMD lanes: their origins on the sphere of the profile's reach, relative to
         // the hit, their directions and lengths; the rays and the entry points' light one by one
-        alignas(YMM_ALIGNMENT) UInt_32 seeds[UInt8_32::SIZE];
+        UInt8_32 seeds;
         Float3 origins[Float3x8::SIZE_SOA];
         Float3 directions[Float3x8::SIZE_SOA];
-        alignas(YMM_ALIGNMENT) Float lengths[Float8::SIZE];
+        Float8 lengths;
 
         auto gathered = Zero<spectral::SpectralVector>();
         auto weights = Zero<spectral::SpectralVector>();
@@ -1755,9 +1757,7 @@ namespace raytracer
             const auto lane = sample % Float8::SIZE;
             if (lane == Zero<ASizeT>())
             {
-                store(
-                    deriveSeeds(incidentRaytrace.seed, SubsurfaceSeeds + static_cast<UInt_32>(sample)), seeds
-                );
+                seeds = deriveSeeds(incidentRaytrace.seed, SubsurfaceSeeds + static_cast<UInt_32>(sample));
                 // the next points of each axis's sequence, moved to the lanes of the axis's samples
                 Float8 normalX, normalY, firstX, firstY, secondX, secondY;
                 sequencePoints2D(
@@ -1807,7 +1807,7 @@ namespace raytracer
                 );
                 store(local * frame, origins);
                 store(localAxes * frame * NegativeOne<Float8>(), directions);
-                store(height + height, lengths);
+                lengths = height + height;
             }
 
             // the probe ray's crossings with the object: each is an entry point (picking one of them would add its
@@ -2008,7 +2008,7 @@ namespace raytracer
         // the walks' first directions 8 at a time in SIMD lanes; their steps one by one
         const auto entries = LambertLobe(-intersection.smoothedNormal);
         const auto sequenceOffset = sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, WalkSequenceSeed));
-        alignas(YMM_ALIGNMENT) UInt_32 seeds[UInt8_32::SIZE];
+        UInt8_32 seeds;
         Float3 directions[Float3x8::SIZE_SOA];
 
         auto gathered = Zero<spectral::SpectralVector>();
@@ -2019,7 +2019,7 @@ namespace raytracer
             const auto lane = sample % Float8::SIZE;
             if (lane == Zero<ASizeT>())
             {
-                store(deriveSeeds(incidentRaytrace.seed, WalkSeeds + static_cast<UInt_32>(sample)), seeds);
+                seeds = deriveSeeds(incidentRaytrace.seed, WalkSeeds + static_cast<UInt_32>(sample));
                 Float8 xiX, xiY;
                 sequencePoints2D(
                     sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, walks, sample), xiX, xiY
@@ -2153,11 +2153,12 @@ namespace raytracer
         const auto* const environment = configuration.sceneShader->environment();
         const auto sampleVisibilityIndex = visibilityIndex / static_cast<Float>(samples);
         const auto sequenceOffset = sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, sequenceSeed));
-        alignas(YMM_ALIGNMENT) UInt_32 seeds[UInt8_32::SIZE];
+        UInt8_32 seeds;
         Float3 directions[Float3x8::SIZE_SOA];
-        alignas(YMM_ALIGNMENT) Float geometricCosines[Float3x8::SIZE_SOA];
-        alignas(YMM_ALIGNMENT) Float rayWeights[Float3x8::SIZE_SOA];
-        alignas(YMM_ALIGNMENT) Float densities[Float3x8::SIZE_SOA];
+        Float8 rayWeights;
+        Float8 densities;
+        // the lanes whose directions go below the surface, as bits
+        auto below = Zero<Int_32>();
 
         auto gathered = spectral::Spectrum::zero();
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
@@ -2165,18 +2166,20 @@ namespace raytracer
             const auto lane = sample % UInt8_32::SIZE;
             if (lane == Zero<ASizeT>())
             {
-                store(deriveSeeds(incidentRaytrace.seed, raySeeds + static_cast<UInt_32>(sample)), seeds);
+                seeds = deriveSeeds(incidentRaytrace.seed, raySeeds + static_cast<UInt_32>(sample));
                 Float8 xiX, xiY;
                 sequencePoints2D(
                     sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample), xiX, xiY
                 );
                 const auto lobeSamples = lobe.sample(xiX, xiY);
                 store(lobeSamples.directions, directions);
-                store(dot(lobeSamples.directions, convert<Float3>(geometricNormal)), geometricCosines);
-                store(lobeSamples.weights, rayWeights);
-                store(lobeSamples.densities, densities);
+                below = static_cast<Int_32>(isNegative(
+                    dot(lobeSamples.directions, convert<Float3>(geometricNormal)) <= Zero<Float8>()
+                ));
+                rayWeights = lobeSamples.weights;
+                densities = lobeSamples.densities;
             }
-            if (geometricCosines[lane] <= Zero<Float>())
+            if ((below & (One<Int_32>() << lane)) != Zero<Int_32>())
             {
                 continue;
             }
@@ -2376,11 +2379,12 @@ namespace raytracer
                                  : diffuseReflectionSamples(configuration.diffuseSamples, diffuseVisibilityIndex);
         const auto sampleVisibilityIndex = diffuseVisibilityIndex / static_cast<Float>(samples);
         const auto sequenceOffset = sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, DiffuseSequenceSeed));
-        alignas(YMM_ALIGNMENT) UInt_32 diffuseSeeds[UInt8_32::SIZE];
+        UInt8_32 diffuseSeeds;
         const auto lobe = LambertLobe(N);
         // the directions 8 at a time in SIMD lanes, with their cosines to the geometric normal; the rays one by one
         Float3 directions[Float3x8::SIZE_SOA];
-        alignas(YMM_ALIGNMENT) Float geometricCosines[Float3x8::SIZE_SOA];
+        // the lanes whose directions go below the surface, as bits
+        auto below = Zero<Int_32>();
 
         auto gathered = spectral::Spectrum::zero();
         // the reciprocal distances of the rays' hits, for a record's harmonic mean distance (rays that leave the scene
@@ -2398,7 +2402,7 @@ namespace raytracer
             const auto lane = sample % UInt8_32::SIZE;
             if (lane == Zero<ASizeT>())
             {
-                store(deriveSeeds(incidentRaytrace.seed, DiffuseSeeds + static_cast<UInt_32>(sample)), diffuseSeeds);
+                diffuseSeeds = deriveSeeds(incidentRaytrace.seed, DiffuseSeeds + static_cast<UInt_32>(sample));
 
                 Float8 xiX, xiY;
                 sequencePoints2D(
@@ -2406,9 +2410,11 @@ namespace raytracer
                 );
                 const auto diffuseDirections = lobe.sample(xiX, xiY).directions;
                 store(diffuseDirections, directions);
-                store(dot(diffuseDirections, convert<Float3>(geometricNormal)), geometricCosines);
+                below = static_cast<Int_32>(isNegative(
+                    dot(diffuseDirections, convert<Float3>(geometricNormal)) <= Zero<Float8>()
+                ));
             }
-            if (geometricCosines[lane] <= Zero<Float>())
+            if ((below & (One<Int_32>() << lane)) != Zero<Int_32>())
             {
                 continue;
             }
@@ -2620,8 +2626,8 @@ namespace raytracer
         // the samples 8 at a time in SIMD lanes: their microfacet normals, refracted directions, cosines and masking,
         // and whether they transmit; the rays one by one
         Float3 directions[Float3x8::SIZE_SOA];
-        alignas(YMM_ALIGNMENT) Float fresnelTerms[Float3x8::SIZE_SOA];
-        alignas(YMM_ALIGNMENT) Float maskings[Float3x8::SIZE_SOA];
+        Float8 fresnelTerms;
+        Float8 maskings;
         auto transmitting = Zero<Int_32>();
 
         auto transmitted = spectral::Spectrum::zero();
@@ -2641,8 +2647,8 @@ namespace raytracer
                 const auto crosses = dot(refractedDirections, convert<Float3>(geometricNormal)) < Zero<Float8>();
                 transmitting = static_cast<Int_32>(isNegative((NoT > Zero<Float8>()) & crosses));
                 store(refractedDirections, directions);
-                store(brdf.fresnel.angularTerms(lobeSamples.fresnelCosines), fresnelTerms);
-                store(lobeSamples.weights, maskings);
+                fresnelTerms = brdf.fresnel.angularTerms(lobeSamples.fresnelCosines);
+                maskings = lobeSamples.weights;
             }
             if ((transmitting & (One<Int_32>() << lane)) == Zero<Int_32>())
             {

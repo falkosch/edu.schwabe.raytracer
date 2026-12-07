@@ -66,11 +66,10 @@ namespace raytracer
             ASizeT firstLight, const SceneIntersection& intersection, const Float4& adaptedVisibilityCutoff
         ) const noexcept;
 
-        // The weights of the picks among these lights alone: incidence's pickWeights in weights (aligned for 8 lanes)
-        // and its lit bits
+        // The weights of the picks among these lights alone: incidence's pickWeights in weights and its lit bits
         [[nodiscard]] UInt_32 pickWeights(
             ASizeT firstLight, const SceneIntersection& intersection, const Float4& adaptedVisibilityCutoff,
-            Float* weights
+            Float8& weights
         ) const noexcept;
 
     private:

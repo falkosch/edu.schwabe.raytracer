@@ -366,12 +366,6 @@ namespace primitives
         const Float8 shifts(x(shift));
         const auto tolerance = MergeTolerance * (vectorization::abs(x(shift)) + lathe.extent * rlength3(direction));
 
-        alignas(YMM_ALIGNMENT) Float entries[Lanes];
-        alignas(YMM_ALIGNMENT) Float exits[Lanes];
-        alignas(YMM_ALIGNMENT) Float outerEntries[Lanes];
-        alignas(YMM_ALIGNMENT) Float outerExits[Lanes];
-        alignas(YMM_ALIGNMENT) Float innerEntries[Lanes];
-        alignas(YMM_ALIGNMENT) Float innerExits[Lanes];
         for (const auto& block : lathe.blocks)
         {
             // inside the bands: between their planes (a level ray within their heights all along)
@@ -407,27 +401,24 @@ namespace primitives
             Float8 innerIn;
             Float8 innerOut;
             coneSpans(block.innerOffsets, block.innerSlopes, oy, dy, a0, b0, c0, shifts, innerIn, innerOut);
-            store(blockEntries, entries);
-            store(blockExits, exits);
-            store(outerIn, outerEntries);
-            store(outerOut, outerExits);
-            store(innerIn, innerEntries);
-            store(innerOut, innerExits);
+            // the lanes that enter and leave through their outer cone, as bits
+            const auto entersCone = static_cast<unsigned>(isNegative(blockEntries == outerIn));
+            const auto leavesCone = static_cast<unsigned>(isNegative(blockExits == outerOut));
             for (auto remaining = hits; remaining != 0; remaining &= remaining - 1)
             {
                 const auto lane = static_cast<ASizeT>(std::countr_zero(remaining));
                 const Spans::Bound entry{
-                    entries[lane], entries[lane] == outerEntries[lane]
+                    blockEntries[lane], (entersCone >> lane) & 1u
                         ? coneSurface(block.outer[lane], false)
                         : planeSurface(upwards ? block.low[lane] : block.high[lane], !upwards)
                 };
                 const Spans::Bound exit{
-                    exits[lane], exits[lane] == outerExits[lane]
+                    blockExits[lane], (leavesCone >> lane) & 1u
                         ? coneSurface(block.outer[lane], false)
                         : planeSurface(upwards ? block.high[lane] : block.low[lane], upwards)
                 };
-                const auto innerEntry = innerEntries[lane];
-                const auto innerExit = innerExits[lane];
+                const auto innerEntry = innerIn[lane];
+                const auto innerExit = innerOut[lane];
                 if (block.inner[lane] == NoSegment || !(innerEntry < innerExit))
                 {
                     spansOut.add({entry, exit}, tolerance);

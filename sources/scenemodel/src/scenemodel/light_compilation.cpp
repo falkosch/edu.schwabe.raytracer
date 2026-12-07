@@ -231,8 +231,6 @@ namespace scenemodel
             }
             const auto perSample = Float8(spot.shutterArea() / static_cast<Float>(AxisSamples));
             const auto offset = raytracer::sequenceOffset2D(Zero<UInt_32>());
-            alignas(YMM_ALIGNMENT) Float weights[Float8::SIZE];
-            alignas(YMM_ALIGNMENT) Float bounces[Float8::SIZE];
             Float3 goboColors[Float8::SIZE];
             for (auto first = Zero<ASizeT>(); first < AxisSamples; first += Float8::SIZE)
             {
@@ -240,16 +238,14 @@ namespace scenemodel
                 raytracer::sequencePoints2D(offset, first, xiX, xiY);
                 const auto ways =
                     raytracer::SpotHullWays::trace(spot, spot.axis, -spot.axis, xiX, xiY, One<ASizeT>());
-                store(
-                    ways.NoLs * ways.openingCosines / ways.distancesSquared * ways.transmissions * perSample, weights
-                );
-                store(ways.bounces, bounces);
+                const auto weights =
+                    ways.NoLs * ways.openingCosines / ways.distancesSquared * ways.transmissions * perSample;
                 store(ways.goboColors, goboColors);
                 for (auto hits = ways.hits; hits != Zero<UInt_32>(); hits &= hits - One<UInt_32>())
                 {
                     const auto lane = static_cast<ASizeT>(std::countr_zero(hits));
                     irradiance = multiplyAdd(
-                        reflectancePowers[static_cast<ASizeT>(bounces[lane])] * convert<Float4>(goboColors[lane]),
+                        reflectancePowers[static_cast<ASizeT>(ways.bounces[lane])] * convert<Float4>(goboColors[lane]),
                         Float4(weights[lane]), irradiance
                     );
                 }

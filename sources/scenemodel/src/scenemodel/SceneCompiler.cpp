@@ -184,10 +184,8 @@ namespace scenemodel
                 const auto angles = (Float8(laneIndices) + Float8(static_cast<Float>(first))) * Float8(step);
                 Float8 sines, cosines;
                 sincos(angles, sines, cosines);
-                alignas(YMM_ALIGNMENT) Float pointsU[Float8::SIZE];
-                alignas(YMM_ALIGNMENT) Float pointsV[Float8::SIZE];
-                store(cosines * radiusU, pointsU);
-                store(sines * radiusV, pointsV);
+                const auto pointsU = cosines * radiusU;
+                const auto pointsV = sines * radiusV;
                 for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
                 {
                     points.emplace_back(pointsU[lane], pointsV[lane]);

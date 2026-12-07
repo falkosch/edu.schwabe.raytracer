@@ -481,6 +481,13 @@ measurements):
 - **Loops over independent items** (samples, lights, records, taps, corners, edges, octaves) with the same arithmetic
   per item. MUST compute 8 items at a time in `Float8` lanes (`Float3x8` for their vectors) and keep only what can't
   be laned one by one (the rays, table lookups without gathers, virtual calls).
+- **Lane buffers**: a vector `store`d into an `alignas(YMM_ALIGNMENT) Float name[8]` only so that `name[lane]` can be
+  read later (a loop that traces its rays one by one and computes a block of 8 samples every eighth iteration). MUST
+  stay the vector: the `Float8` (or `UInt8_32`) declared before the loop, assigned per block and read as `v[lane]`;
+  `x1(...)` for lane 0 of an 8-lane call for one value; a `Float8` per block (`blocks[i / 8][i % 8]`) where several
+  blocks are kept. A scalar test per lane is the bits of one mask per block (`isNegative(mask)`, of the same
+  comparison: `!(x > 0)` is not `x <= 0` for NaN), a flag per lane a loop over the mask's bits (`sampleSphereLight`,
+  `traceGlossyReflection`, `FacetEmitter::viewFrom`).
 
 What vectorizing must not do, each seen in a measurement:
 

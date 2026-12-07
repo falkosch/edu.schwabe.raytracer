@@ -103,10 +103,8 @@ namespace raytracerui
                 {
                     Float8 sines, cosines;
                     sincos((Float8(Indices) + Float8(static_cast<Float>(first))) * step, sines, cosines);
-                    alignas(YMM_ALIGNMENT) Float alongU[Float8::SIZE];
-                    alignas(YMM_ALIGNMENT) Float alongV[Float8::SIZE];
-                    store(cosines * Float8(x(halves)), alongU);
-                    store(sines * Float8(y(halves)), alongV);
+                    const auto alongU = cosines * Float8(x(halves));
+                    const auto alongV = sines * Float8(y(halves));
                     for (auto lane = ASizeT{}; lane < Float8::SIZE; ++lane)
                     {
                         points[first + lane] =

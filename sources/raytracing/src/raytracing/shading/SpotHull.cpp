@@ -206,12 +206,10 @@ namespace raytracer
                 toWall = select(
                     nearestApproaches > Zero<Float8>(), nearestGaps / nearestApproaches, Infinity<Float8>()
                 );
-                alignas(YMM_ALIGNMENT) Float wallPlanes[Lanes];
-                store(nearestPlanes, wallPlanes);
                 Float3 laneNormals[Lanes];
                 for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
                 {
-                    laneNormals[lane] = convert<Float3>(planes[static_cast<ASizeT>(wallPlanes[lane])]);
+                    laneNormals[lane] = convert<Float3>(planes[static_cast<ASizeT>(nearestPlanes[lane])]);
                 }
                 wallNormals = Float3x8(laneNormals);
             }

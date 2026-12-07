@@ -167,8 +167,9 @@ namespace raytracer
             aroundLanes(sides, count, count - One<ASizeT>(), previousSides);
             aroundLanes(u, count, count - One<ASizeT>(), previousU);
             aroundLanes(v, count, count - One<ASizeT>(), previousV);
-            alignas(YMM_ALIGNMENT) Float crossingsU[MaxVertices];
-            alignas(YMM_ALIGNMENT) Float crossingsV[MaxVertices];
+            static_assert(MaxVertices % Lanes == 0);
+            Float8 crossingsU[MaxVertices / Lanes];
+            Float8 crossingsV[MaxVertices / Lanes];
             for (auto first = Zero<ASizeT>(); first < lanes; first += Lanes)
             {
                 const auto before = Float8(previousSides + first);
@@ -177,8 +178,8 @@ namespace raytracer
                 const auto t = before / select(difference != Zero<Float8>(), difference, One<Float8>());
                 const auto fromU = Float8(previousU + first);
                 const auto fromV = Float8(previousV + first);
-                store(multiplyAdd(Float8(u + first) - fromU, t, fromU), crossingsU + first);
-                store(multiplyAdd(Float8(v + first) - fromV, t, fromV), crossingsV + first);
+                crossingsU[first / Lanes] = multiplyAdd(Float8(u + first) - fromU, t, fromU);
+                crossingsV[first / Lanes] = multiplyAdd(Float8(v + first) - fromV, t, fromV);
             }
 
             alignas(YMM_ALIGNMENT) Float clippedU[MaxVertices] = {};
@@ -189,8 +190,8 @@ namespace raytracer
                 const auto isInside = sides[i] >= Zero<Float>();
                 if (isInside != (previousSides[i] >= Zero<Float>()) && clipped < MaxVertices)
                 {
-                    clippedU[clipped] = crossingsU[i];
-                    clippedV[clipped] = crossingsV[i];
+                    clippedU[clipped] = crossingsU[i / Lanes][i % Lanes];
+                    clippedV[clipped] = crossingsV[i / Lanes][i % Lanes];
                     ++clipped;
                 }
                 if (isInside && clipped < MaxVertices)
@@ -1213,8 +1214,6 @@ namespace raytracer
         {
             passed += select(shares >= Float8(triangleStarts[triangle]), One<Float8>(), Zero<Float8>());
         }
-        alignas(YMM_ALIGNMENT) Float lanesPassed[Float8::SIZE];
-        store(passed, lanesPassed);
 
         alignas(YMM_ALIGNMENT) Float starts[Float8::SIZE];
         alignas(YMM_ALIGNMENT) Float areas[Float8::SIZE];
@@ -1224,7 +1223,7 @@ namespace raytracer
         alignas(YMM_ALIGNMENT) Float secondsV[Float8::SIZE];
         for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
         {
-            const auto triangle = static_cast<ASizeT>(lanesPassed[lane]);
+            const auto triangle = static_cast<ASizeT>(passed[lane]);
             starts[lane] = triangleStarts[triangle];
             areas[lane] = triangleAreas[triangle];
             firstsU[lane] = u[triangle + 1];
@@ -1277,9 +1276,7 @@ namespace raytracer
         {
             lane = convert<Float3>(direction);
         }
-        alignas(YMM_ALIGNMENT) Float distances[Float8::SIZE];
-        store(shutterDistances(Float3x8(lanes)), distances);
-        return distances[0];
+        return x1(shutterDistances(Float3x8(lanes)));
     }
 
     void SpotLightPatch::shapeOutline(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept
@@ -1508,10 +1505,6 @@ namespace raytracer
             nearestV = select(nearer, candidateV, nearestV);
         }
         const auto lane = argmin(nearestDistances);
-        alignas(YMM_ALIGNMENT) Float lanesU[Lanes];
-        alignas(YMM_ALIGNMENT) Float lanesV[Lanes];
-        store(nearestU, lanesU);
-        store(nearestV, lanesV);
-        return at(lanesU[lane], lanesV[lane]);
+        return at(nearestU[lane], nearestV[lane]);
     }
 }
