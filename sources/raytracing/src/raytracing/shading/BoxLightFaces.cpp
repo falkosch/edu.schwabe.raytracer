@@ -1,6 +1,7 @@
 #include "raytracing/shading/BoxLightFaces.h"
 #include "../../stdafx.h"
 
+#include "raytracing/common/LaneBlocks.h"
 #include "raytracing/shading/LightInfo.h"
 
 namespace raytracer
@@ -239,22 +240,22 @@ namespace raytracer
         // the polygons' triangles (0, i + 1, i + 2) and edges (from the corner before to each corner) in the faces' own
         // coordinates, with each face's scale |U| |V| (the triangles' areas) and the products its edges' terms take,
         // those of all faces side by side; the lanes beyond them hold zeros
-        alignas(YMM_ALIGNMENT) Float firstsX[MaxTriangleLanes]{};
-        alignas(YMM_ALIGNMENT) Float firstsY[MaxTriangleLanes]{};
-        alignas(YMM_ALIGNMENT) Float secondsX[MaxTriangleLanes]{};
-        alignas(YMM_ALIGNMENT) Float secondsY[MaxTriangleLanes]{};
-        alignas(YMM_ALIGNMENT) Float thirdsX[MaxTriangleLanes]{};
-        alignas(YMM_ALIGNMENT) Float thirdsY[MaxTriangleLanes]{};
-        alignas(YMM_ALIGNMENT) Float triangleScales[MaxTriangleLanes]{};
-        alignas(YMM_ALIGNMENT) Float startsX[MaxEdgeLanes]{};
-        alignas(YMM_ALIGNMENT) Float startsY[MaxEdgeLanes]{};
-        alignas(YMM_ALIGNMENT) Float endsX[MaxEdgeLanes]{};
-        alignas(YMM_ALIGNMENT) Float endsY[MaxEdgeLanes]{};
-        alignas(YMM_ALIGNMENT) Float centerDotCenters[MaxEdgeLanes]{};
-        alignas(YMM_ALIGNMENT) Float centerDotUs[MaxEdgeLanes]{};
-        alignas(YMM_ALIGNMENT) Float centerDotVs[MaxEdgeLanes]{};
-        alignas(YMM_ALIGNMENT) Float uDotUs[MaxEdgeLanes]{};
-        alignas(YMM_ALIGNMENT) Float vDotVs[MaxEdgeLanes]{};
+        LaneBlocks<MaxTriangleLanes> firstsX;
+        LaneBlocks<MaxTriangleLanes> firstsY;
+        LaneBlocks<MaxTriangleLanes> secondsX;
+        LaneBlocks<MaxTriangleLanes> secondsY;
+        LaneBlocks<MaxTriangleLanes> thirdsX;
+        LaneBlocks<MaxTriangleLanes> thirdsY;
+        LaneBlocks<MaxTriangleLanes> triangleScales;
+        LaneBlocks<MaxEdgeLanes> startsX;
+        LaneBlocks<MaxEdgeLanes> startsY;
+        LaneBlocks<MaxEdgeLanes> endsX;
+        LaneBlocks<MaxEdgeLanes> endsY;
+        LaneBlocks<MaxEdgeLanes> centerDotCenters;
+        LaneBlocks<MaxEdgeLanes> centerDotUs;
+        LaneBlocks<MaxEdgeLanes> centerDotVs;
+        LaneBlocks<MaxEdgeLanes> uDotUs;
+        LaneBlocks<MaxEdgeLanes> vDotVs;
         Float3 centerCrossUs[MaxEdgeLanes];
         Float3 centerCrossVs[MaxEdgeLanes];
         Float3 planeNormals[MaxEdgeLanes];
@@ -306,12 +307,12 @@ namespace raytracer
         Float8 areas[MaxTriangleLanes / Float8::SIZE];
         for (auto first = Zero<ASizeT>(); first < triangles; first += Float3x8::SIZE_SOA)
         {
-            const auto x0 = Float8(firstsX + first);
-            const auto y0 = Float8(firstsY + first);
-            const auto doubled = (Float8(secondsX + first) - x0) * (Float8(thirdsY + first) - y0)
-                - (Float8(secondsY + first) - y0) * (Float8(thirdsX + first) - x0);
+            const auto x0 = firstsX.block(first);
+            const auto y0 = firstsY.block(first);
+            const auto doubled = (secondsX.block(first) - x0) * (thirdsY.block(first) - y0)
+                - (secondsY.block(first) - y0) * (thirdsX.block(first) - x0);
             areas[first / Float8::SIZE] =
-                Half<Float8>() * vectorization::abs(doubled) * Float8(triangleScales + first);
+                Half<Float8>() * vectorization::abs(doubled) * triangleScales.block(first);
         }
         // The projected solid angle of a convex polygon above the horizon of the normal, seen from the origin
         // (Lambert's contour integral): half the sum over the edges of the angle they span times the cosine between the
@@ -326,18 +327,18 @@ namespace raytracer
         Float8 edgeTerms[MaxEdgeLanes / Float8::SIZE];
         for (auto first = Zero<ASizeT>(); first < edges; first += Float3x8::SIZE_SOA)
         {
-            const auto aX = Float8(startsX + first);
-            const auto aY = Float8(startsY + first);
-            const auto bX = Float8(endsX + first);
-            const auto bY = Float8(endsY + first);
+            const auto aX = startsX.block(first);
+            const auto aY = startsY.block(first);
+            const auto bX = endsX.block(first);
+            const auto bY = endsY.block(first);
             const auto edgeNormals = multiplyAdd(
                 Float3x8(centerCrossUs + first), bX - aX,
                 multiplyAdd(Float3x8(centerCrossVs + first), bY - aY,
                             Float3x8(planeNormals + first) * (aX * bY - aY * bX))
             );
-            const auto cosines = Float8(centerDotCenters + first) + (aX + bX) * Float8(centerDotUs + first)
-                + (aY + bY) * Float8(centerDotVs + first) + aX * bX * Float8(uDotUs + first)
-                + aY * bY * Float8(vDotVs + first);
+            const auto cosines = centerDotCenters.block(first) + (aX + bX) * centerDotUs.block(first)
+                + (aY + bY) * centerDotVs.block(first) + aX * bX * uDotUs.block(first)
+                + aY * bY * vDotVs.block(first);
             const auto sines = length(edgeNormals);
             const auto angles = vectorization::atan2(cosines, sines);
             edgeTerms[first / Float8::SIZE] =
