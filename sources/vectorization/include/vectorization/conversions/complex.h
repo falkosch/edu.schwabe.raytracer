@@ -373,6 +373,10 @@ namespace vectorization {
   template <>
   v_i64_4 convert<v_i64_4>(const v_f64_4 &v) noexcept;
 
+  // As v_i64_4's, per half: rounded to the nearest integer, exact for magnitudes below 2^51
+  template <>
+  v_i64_8 convert<v_i64_8>(const v_f64_8 &v) noexcept;
+
   // The three-lane integers: x, y and z of the four-lane ones (drops w), the four-lane ones with w = 0 or the given w,
   // the bits as the other signedness (like static_cast), and from and to v_f64_3 as v_i64_4 and v_f64_4
   template <typename U>

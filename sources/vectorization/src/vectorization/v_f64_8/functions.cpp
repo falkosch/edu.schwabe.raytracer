@@ -282,4 +282,8 @@ namespace vectorization {
   bool allFalse(const v_f64_8 &v) noexcept {
     return allFalse(lowerHalf(v)) && allFalse(upperHalf(v));
   }
+
+  v_f64_8 gather(const v_f64_8::ValueType *values, const v_i64_8 &indices) noexcept {
+    return v_f64_8(gather(values, lowerHalf(indices)), gather(values, upperHalf(indices)));
+  }
 }

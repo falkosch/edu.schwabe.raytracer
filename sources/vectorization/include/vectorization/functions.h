@@ -23,6 +23,7 @@
 #include "functions/divide.h"
 #include "functions/exp.h"
 #include "functions/floor.h"
+#include "functions/gather.h"
 #include "functions/fract.h"
 #include "functions/highest_lane.h"
 #include "functions/horizontal_add.h"

@@ -81,6 +81,7 @@ set(SOURCES
         src/vectorization/functions/divide.cpp
         src/vectorization/functions/exp.cpp
         src/vectorization/functions/floor.cpp
+        src/vectorization/functions/gather.cpp
         src/vectorization/functions/fract.cpp
         src/vectorization/functions/highest_lane.cpp
         src/vectorization/functions/horizontal_add.cpp
@@ -595,6 +596,7 @@ set(HEADERS
         include/vectorization/functions/divide.h
         include/vectorization/functions/exp.h
         include/vectorization/functions/floor.h
+        include/vectorization/functions/gather.h
         include/vectorization/functions/fract.h
         include/vectorization/functions/highest_lane.h
         include/vectorization/functions/horizontal_add.h

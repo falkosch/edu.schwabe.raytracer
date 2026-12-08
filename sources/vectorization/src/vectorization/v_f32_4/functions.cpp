@@ -4,6 +4,7 @@
 
 #include <cassert>
 #include "vectorization/functions/broadcast.h"
+#include "vectorization/functions/gather.h"
 #include "vectorization/v_f32_4/blends.h"
 #include "vectorization/v_f32_4/constants.h"
 #include "vectorization/v_f32_4/operators.h"
@@ -529,5 +530,10 @@ namespace vectorization
     bool allFalse3(const v_f32_4& v) noexcept
     {
         return (movemask(v.components) & 0x7) == 0;
+    }
+
+    v_f32_4 gather(const v_f32_4::ValueType* values, const v_i32_4& indices) noexcept
+    {
+        return gather(values, indices.components);
     }
 }

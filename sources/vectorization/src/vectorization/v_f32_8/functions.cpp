@@ -12,6 +12,7 @@
 #include "vectorization/functions/ceil.h"
 #include "vectorization/functions/floor.h"
 #include "vectorization/functions/fract.h"
+#include "vectorization/functions/gather.h"
 #include "vectorization/functions/is_nan.h"
 #include "vectorization/functions/max.h"
 #include "vectorization/functions/min.h"
@@ -553,6 +554,15 @@ namespace vectorization
 #else
         return movemask(v.components.lo) == 0
             && movemask(v.components.hi) == 0;
+#endif
+    }
+
+    v_f32_8 gather(const v_f32_8::ValueType* values, const v_i32_8& indices) noexcept
+    {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+        return gather(values, indices.components);
+#else
+        return {{gather(values, indices.components.lo), gather(values, indices.components.hi)}};
 #endif
     }
 }

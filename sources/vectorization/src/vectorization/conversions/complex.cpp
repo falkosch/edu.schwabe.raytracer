@@ -602,6 +602,11 @@ namespace vectorization {
   }
 
   template <>
+  v_i64_8 convert<v_i64_8>(const v_f64_8 &v) noexcept {
+    return v_i64_8(convert<v_i64_4>(lowerHalf(v)), convert<v_i64_4>(upperHalf(v)));
+  }
+
+  template <>
   v_f64_2 convert<v_f64_2>(const v_f64_4 &v) noexcept {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
     return _mm256_castpd256_pd128(v.components);

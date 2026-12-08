@@ -576,5 +576,20 @@ namespace vectorization::test
                 -0.9354143f, x2(refract(Zero<v_i32_8>(), entering, normal, eta)), 1e-5f, L"no culling", LINE_INFO()
             );
         }
+
+        TEST_METHOD(gathersTheTablesElementsByTheirIndices)
+        {
+            alignas(YMM_ALIGNMENT) std::array<v_f32_8::ValueType, 12> table{};
+            for (ASizeT i = 0; i < table.size(); ++i)
+            {
+                table[i] = 10.0f * static_cast<v_f32_8::ValueType>(i) + 0.5f;
+            }
+            const v_i32_8 indices{11, 0, 7, 7, 3, 10, 1, 5};
+            const auto actual = gather(table.data(), indices);
+            for (ASizeT lane = 0; lane < v_f32_8::SIZE; ++lane)
+            {
+                Assert::AreEqual(table[static_cast<ASizeT>(indices[lane])], actual[lane], L"lane", LINE_INFO());
+            }
+        }
     };
 }

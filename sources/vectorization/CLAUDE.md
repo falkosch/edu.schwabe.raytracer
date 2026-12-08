@@ -338,6 +338,10 @@ multiply-add family in `fma_functions_test.cpp`):
   `anyTrue`, `anyFalse`, `allTrue`, `allFalse`
 - **Float types:** `rlength`, `rlengthv`, `normalize`, `reflect`, `refractEta`, `refract`, `mix`, `isNegative`,
   `isNaN`, `sqrt`, `reciprocal`, `rsqrt`, `ceil`, `floor`, `round`, `fract`, `abs`
+- **Float types of 4 and 8 lanes** (`v_f32_4`, `v_f32_8`, `v_f64_4`, `v_f64_8`): `gather(values, indices)`, the
+  table's element `values[indices[i]]` in lane i, by the type's signed integer vector (`v_i32_4`, `v_i32_8`,
+  `v_i64_4`, `v_i64_8`; `gather(table, convert<Int8>(places))` with the aliases). One instruction at the AVX2 level,
+  a load per lane into registers below it; every index must be an element of the table
 - **Signed integer types:** `isNegative`, `abs`
 - **4-component types:** `oneW`, `zeroW` and the `3` variants of `min`, `max`, `horizontalSum`, `dot`, `length`,
   `distance` (each also with `v`), `argmin`, `argmax`, `anyTrue`, `anyFalse`, `allTrue`, `allFalse`; float ones also

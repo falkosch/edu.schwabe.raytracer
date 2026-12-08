@@ -76,6 +76,7 @@ set(SOURCES
         src/vectorization/functions/broadcast_test.cpp
         src/vectorization/functions/compare_test.cpp
         src/vectorization/functions/divide_test.cpp
+        src/vectorization/functions/gather_test.cpp
         src/vectorization/functions/highest_lane_test.cpp
         src/vectorization/functions/horizontal_add_test.cpp
         src/vectorization/functions/horizontal_subtract_test.cpp

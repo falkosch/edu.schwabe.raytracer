@@ -12,6 +12,7 @@
 #include <cassert>
 
 #include "vectorization/functions/abs.h"
+#include "vectorization/functions/gather.h"
 #include "vectorization/functions/acos.h"
 #include "vectorization/functions/add_subtract.h"
 #include "vectorization/functions/atan2.h"
@@ -673,5 +674,14 @@ namespace vectorization
     bool allFalse3(const v_f64_4& v) noexcept
     {
         return (isNegative(v) & 0x7) == 0;
+    }
+
+    v_f64_4 gather(const v_f64_4::ValueType* values, const v_i64_4& indices) noexcept
+    {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+        return gather(values, indices.components);
+#else
+        return {{gather(values, indices.components.lo), gather(values, indices.components.hi)}};
+#endif
     }
 }

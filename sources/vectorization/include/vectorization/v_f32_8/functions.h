@@ -2,6 +2,8 @@
 
 #include "type.h"
 
+#include "vectorization/v_i32_8/type.h"
+
 namespace vectorization
 {
     v_f32_8 min(const v_f32_8& a, const v_f32_8& b) noexcept;
@@ -87,4 +89,7 @@ namespace vectorization
     [[nodiscard]] bool anyFalse(const v_f32_8& v) noexcept;
     [[nodiscard]] bool allTrue(const v_f32_8& v) noexcept;
     [[nodiscard]] bool allFalse(const v_f32_8& v) noexcept;
+
+    // values[indices[i]] in lane i: a table read by an index per lane (each an element of the array)
+    v_f32_8 gather(const v_f32_8::ValueType* values, const v_i32_8& indices) noexcept;
 }

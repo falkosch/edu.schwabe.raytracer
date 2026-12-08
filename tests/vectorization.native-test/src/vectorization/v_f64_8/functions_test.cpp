@@ -310,5 +310,17 @@ namespace vectorization::test {
           refractEta(entering, normal, v_f64_8(1.5)), L"total internal reflection", LINE_INFO()
       );
     }
+
+    TEST_METHOD(gathersTheTablesElementsByTheirIndices) {
+      alignas(YMM_ALIGNMENT) std::array<v_f64_8::ValueType, 12> table{};
+      for (ASizeT i = 0; i < table.size(); ++i) {
+        table[i] = 10.0 * static_cast<v_f64_8::ValueType>(i) + 0.5;
+      }
+      const v_i64_8 indices{11, 0, 7, 7, 3, 10, 1, 5};
+      const auto actual = gather(table.data(), indices);
+      for (ASizeT lane = 0; lane < v_f64_8::SIZE; ++lane) {
+        Assert::AreEqual(table[static_cast<ASizeT>(indices[lane])], actual[lane], L"lane", LINE_INFO());
+      }
+    }
   };
 }
