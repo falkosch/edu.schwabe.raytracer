@@ -10,27 +10,15 @@ one dependent chain gains little or nothing (`sampleGGXNormal`: 34.3 against 33.
 operations and filling lanes with independent work does. So none of this is urgent, and a rewrite that measures
 slower doesn't go in.
 
-The chains rewritten 2026-12-07 are in `DONE/simd-scalar-style-cleanups.md`, with their measurements; the patterns
-they stand for are rules in the root `CLAUDE.md` ("Scalar code in vectorized code: patterns to look out for").
+The chains rewritten 2026-12-07 and 2026-12-08 (the albedo tables' lookups, the spheres' and sphere lights' angles,
+the mesh's any-hit, the directional lights' constants) are in `DONE/simd-scalar-style-cleanups.md`, with their
+measurements; the patterns they stand for are rules in the root `CLAUDE.md` ("Scalar code in vectorized code:
+patterns to look out for"). The box lights' nearest and representative points are there too: no chain is
+left to rewrite, and what follows is measured and stays as it is unless a variant wins.
 
 ## Scope
 
-### 1. Chains to rewrite with selects, swizzles and blends
-
-Read from the code 2026-11-30, not measured. By how often they run:
-
-- Per ray or hit:
-    - `Mesh`'s `anyHitInBlocks`: `texCoordsAndDistance` per hit lane (as a rule the first lane hits; the nearest
-      query's loop takes one division per block).
-- Per hit and light:
-    - `addPointLight`'s scalar highlight for sphere lights without samples and directional lights, which have no
-      lane in `PointLightLanes`.
-    - The directional lights' `std::sin` and `std::cos` of the angular radius per hit (constants of the light, which
-      need a place per frame: `LightInfo::angularRadius` is a plain member that the scene model sets).
-    - `BoxLightFaces`' clipping (scalar, 29 of the constructor's 110 ns; the axes are constant per light),
-      `nearestPoint` and `representativePoint` (the box lights' highlight without samples: the 3 faces in lanes).
-
-### 2. Measured, and not worth lanes as they are
+### 1. Measured, and not worth lanes as they are
 
 - `spectral::limitPeak` as a `select` (2026-12-07): 1.4 to 2.1 ns per ray against the branch's 0.6 to 1.0 ns without
   a clamp (the default) and 1.6 to 2.4 ns against 1.2 to 1.7 ns with one: the select takes the division for every
@@ -51,24 +39,26 @@ Read from the code 2026-11-30, not measured. By how often they run:
 - `WideKDTreeTraverser::findNearestIntersection`'s insertion sort of the hit lanes: over the hit lanes' bits only,
   coherent rays took 23 % more cycles and incoherent ones 2 to 8 % fewer (`DONE/simd-scalar-hot-paths.md`). A
   variant has to win on both, by the mesh benchmark.
+- `AdaptiveRounds::roundsOf` (2026-12-08): 9.6 to 10.4 ns per pixel on one thread, 2.5 ms for a 512 x 512 frame
+  before it is divided among the threads; 3 x 3 neighbours with a branch each, the pixel's own left out and the
+  image's edges clamped. The 8 neighbours gathered into a `Float8` (their places and which are inside by a table
+  over the edges the pixel lies on): 9.6 to 10.3 ns against 9.6 to 11.5 ns in that run, the same rounds for every
+  pixel of the test, but the sum adds in another order. Adding all nine and subtracting the pixel's own would cancel
+  where the pixel's error dominates.
 - `NoiseGeneratorMap::sample`: one virtual call per octave. The octaves in lanes need a generator interface for 8
   points (`noise3` takes 10 ns for Perlin, 47 ns for Simplex since the corners are in lanes).
+- `BoxLightFaces`' clipping at the horizon (`clipAtHorizon`, 2026-12-08): 7 to 8 ns per face one corner after the
+  other. With the four edges' crossings and the four corners as 8 candidates in lanes, gathered into their places by
+  a table over the corners' sides, and the corners from the face's own coordinates: 16 to 18 ns (the gathers read
+  what was just stored; the library has no permutation of a register's lanes by an index vector, which could bring it
+  to about the scalar loop's time, not below).
+- The angular environment projections (`angularMapCoordinates`, `allSkyFisheyeCoordinates`, 2026-12-08): one `acos`
+  per direction, 7.8 to 8.2 ns for the angular map; with the vector `atan2` of the angle's cosine and sine and the
+  rest in lanes 8.7 to 9.7 ns. The all-sky fisheye is the same case and not measured on its own.
+- `pointLightIncidence`'s branch around `sphereIrradiance`: most hits see the whole sphere, and a select would take
+  the cut sphere's 14 ns (`DONE/simd-scalar-style-cleanups.md`) for every hit.
 
-### 3. Blocked on the library
-
-The gather exists since `94fbcfea` (`DONE/simd-lane-buffers-filled-by-scalars.md`): the two items that wait for it
-can go ahead.
-
-- `SpecularAlbedo`'s lookups per cosine (`diffuseShare` per shadow sample, `directionalAlbedo`): scalar grid
-  positions and four table reads per call; the 8 cosines of a block are in a `Float8` already. Lanes need gathers
-  (AVX2 `vgatherdps`, with AVX and SSE 4.2 versions that read lane by lane).
-- `Sphere`'s `mapSpherical`, the angular environment projections, `sphereIrradiance`'s angles (and with them the
-  scalar branch around it in `pointLightIncidence`): no vector `acos` or `asin` (the vector `atan2` exists).
-- `AdaptiveRounds::roundsOf` (per pixel and frame: 3 x 3 neighbours with a branch each, the pixel's own left out and
-  the image's edges clamped): 8 neighbours in a `Float8` need a gather too, or a store of the errors with a border.
-  Adding all nine and subtracting the pixel's own would cancel where the pixel's error dominates.
-
-### 4. Constraints
+### 2. Constraints
 
 - Only the vectorization library's operations, which carry their SSE 4.2, AVX and AVX2 versions; new operations go into
   the library at both tiers (`sources/vectorization/CLAUDE.md`).

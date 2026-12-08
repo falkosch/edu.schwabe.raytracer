@@ -1,7 +1,7 @@
 # Scalar code in vectorized code: the style leftovers (done parts)
 
 Carved out of `.backlog/simd-scalar-style-cleanups.md`. Open there: the box lights' clipping and highlight without
-samples, the directional lights' constants, `anyHitInBlocks`, and what waits for gathers, `acos` and `asin`.
+samples, the point lights' scalar highlight and the environment projections of one angle.
 
 ## 1. Chains to rewrite with selects, swizzles and blends
 
@@ -106,6 +106,123 @@ The minimum of the runs with their median in parentheses: within the noise, as t
   negative sum, both angles at a quarter turn), `halvesHoldTheirLanes` (`v_f32_8`'s accessors); the forms', shaders',
   spectral and lights' tests unchanged. All pass in `release`, `high-precision` and `clang-release`.
 
+## 2. The chains of 2026-12-08
+
+- Per ray or hit:
+    - `Mesh`'s `anyHitInBlocks`: `texCoordsAndDistance` per hit lane (as a rule the first lane hits; the nearest
+      query's loop takes one division per block).
+- Per hit and light:
+    - The directional lights' `std::sin` and `std::cos` of the angular radius per hit (constants of the light, which
+      need a place per frame: `LightInfo::angularRadius` is a plain member that the scene model sets).
+
+Blocked on the library until the gather existed (`94fbcfea`, `DONE/simd-lane-buffers-filled-by-scalars.md`):
+
+- `SpecularAlbedo`'s lookups per cosine (`diffuseShare` per shadow sample, `directionalAlbedo`): scalar grid
+  positions and four table reads per call; the 8 cosines of a block are in a `Float8` already. Lanes need gathers
+  (AVX2 `vgatherdps`, with AVX and SSE 4.2 versions that read lane by lane).
+- `Sphere`'s `mapSpherical`, the angular environment projections, `sphereIrradiance`'s angles (and with them the
+  scalar branch around it in `pointLightIncidence`): no vector `acos` or `asin` (the vector `atan2` exists).
+- `AdaptiveRounds::roundsOf` (per pixel and frame: 3 x 3 neighbours with a branch each, the pixel's own left out and
+  the image's edges clamped): 8 neighbours in a `Float8` need a gather too, or a store of the errors with a border.
+  Adding all nine and subtracting the pixel's own would cancel where the pixel's error dominates.
+
+### Resolution
+
+- `anyHitInBlocks` divides once per block (`detT / determinant < maxDistance` in lanes, the hit bits of the lanes
+  within reach, the first of them): the mesh benchmark's any-hit queries between -0.3 and -1.1 % by the median of 7
+  runs, within its noise, the checksums equal. Kept for the style.
+- `LightInfo::setAngularRadius` keeps the radius with its sine and cosine (`angularRadius()`,
+  `angularRadiusSine()`, `angularRadiusCosine()`, with a test); the shader's three sites read them.
+- `SpecularAlbedo::schlick` and `dielectric` take 8 cosines (`Float8`): the grid positions in lanes, the entries
+  gathered and mixed in the order of the lookup of one cosine, so the values are the same (tests compare them
+  lane by lane, at the table's ends, beyond them and for a lane that holds no number). `SpecularFresnel::albedoTerms`
+  gives a block's values and `directionalAlbedoOf` a lane's albedo per wavelength; the shader's six sample loops take
+  the diffuse share of a block of shadow samples from them (`diffuseShareTerms`, `diffuseShareOf`). Byte-identical
+  previews.
+- Two angles are two lanes of one vector `atan2`, `acos(c)` as the angle of the point `(c, sqrt(1 - c^2))`:
+  `sphereIrradiance` (Snyder's formula), `mapSpherical` (`v_f32_4`, `v_f64_4`) and the latitude-longitude
+  environment projection. They round differently: of the ten scenes' previews 11 channel values of the Cornell box
+  and 5 of Lighting moved by one step of 255, the others are byte-identical, the counters equal.
+- `AdaptiveRounds::roundsOf` is measured and stays (the open file's section 2).
+
+### Measurements
+
+A temporary test of the test DLL, local copies, every result in a checksum, two to four alternating runs:
+
+| Code                                     | Before, ns       | After, ns |
+|------------------------------------------|------------------|-----------|
+| `schlick` for 8 cosines                  | 32 to 50         | 13 to 15  |
+| `sphereIrradiance`'s two angles          | 29 to 31         | 14        |
+| `AdaptiveRounds::roundsOf`, per pixel    | 9.6 to 10.4      | (stays)   |
+
+The first of the lanes' runs took 62 ns (the tables' pages untouched). The dielectric table's lanes and
+`mapSpherical` aren't measured on their own. Process CPU time of a preview on one pinned thread, the least (the
+median) of 5 to 6 alternating rounds, seconds:
+
+| Scene         | Before        | Schlick's lanes, sphere irradiance | With the dielectric's, `mapSpherical` |
+|---------------|---------------|------------------------------------|---------------------------------------|
+| `cornell-box` | 6.203 (6.281) | 6.047 (6.328)                      | 5.922 (6.062) -> 5.875 (5.984)        |
+| `lighting`    | 3.422 (3.531) | 3.234 (3.438)                      | 3.125 (3.234) -> 3.234 (3.250)        |
+| `showcase`    | 7.484 (7.828) | 7.641 (7.734)                      | 7.719 (7.750) -> 7.578 (7.703)        |
+
+The last column's pairs are a run of their own (before -> after). Within the rounds' spread but for Lighting's
+first step (-3 to -5 %). All six test DLLs in `release`, `high-precision` and `clang-release` (3789, 128, 94, 988,
+178, 41 tests); clang's previews equal to MSVC's in six scenes. The vectorization tests at AVX (3789) and SSE 4.2
+(3561) with MSVC and clang-cl, in throwaway builds.
+
+## 3. The last chains (2026-12-08)
+
+### Chains to rewrite with selects, swizzles and blends
+
+Read from the code 2026-11-30, not measured. By how often they run:
+
+- Per hit and light:
+    - `addPointLight`'s scalar highlight for sphere lights without samples and directional lights, which have no
+      lane in `PointLightLanes`.
+    - `BoxLightFaces`' clipping (scalar, 29 of the constructor's 110 ns; the axes are constant per light),
+      `nearestPoint` and `representativePoint` (the box lights' highlight without samples: the 3 faces in lanes).
+
+### One angle per call
+
+- The angular environment projections (`angularMapCoordinates`, `allSkyFisheyeCoordinates`): one `acos` per
+  direction. The vector `atan2` took 14 ns for the two angles that `std::acos` and `std::atan` took 31 ns for
+  (`DONE/simd-scalar-style-cleanups.md`): for one angle that is no gain to expect, and it isn't measured.
+- `pointLightIncidence`'s scalar branch around `sphereIrradiance`.
+
+### Resolution
+
+- `BoxLightFaces::nearestPoint`: a face's edges in the lanes of a `Float3x8` (the lanes past them from the first
+  corner to itself), the sides of the perpendicular's foot, the edges' nearest points and their distances at once,
+  the nearest by the lanes' minimum. Where two candidates are equally near, the first edge's is taken, not the first
+  corner.
+- `BoxLightFaces::representativePoint`: the face's coordinates along U and V in two lanes (`MFloat4x4 * v`, one
+  division), the three lengths of the ray that runs away as one root; the branch between the two rays stays.
+- `addPointLight`'s highlight for sphere lights without samples and directional lights was vector code already:
+  `highlightFrom` takes lane 0 of the lobe's value and Fresnel cosine for 8 directions (`1dc76d80`). What is scalar
+  there is the choice of the spread, one value per light.
+- The clipping, the angular projections and `pointLightIncidence`'s branch are measured and stay (the open file's
+  section 1), each with its numbers in a comment.
+
+### Measurements
+
+A temporary test of the test DLL, local copies, every result in a checksum, three alternating runs, the best of 15
+rounds each; faces of a box seen from 4096 random points (facing them, with any normal, and in front of a face):
+
+| Code                                  | Before, ns  | After, ns      |
+|---------------------------------------|-------------|----------------|
+| nearest point of a face, beside it    | 30 to 43    | 12.5 to 18     |
+| nearest point of a face, in front     | 11 to 12    | 7 to 8         |
+| representative point of a face        | 7.4 to 11.2 | 5.7 to 9.3     |
+| clipping a face at the horizon        | 7 to 8      | (16 to 18)     |
+| angular map's coordinates             | 7.8 to 8.2  | (8.7 to 9.7)   |
+| `AdaptiveRounds::roundsOf`, per pixel | 9.6 to 11.5 | (9.6 to 10.3)  |
+
+In brackets: not taken. Both points are on the path without shadow rays only (`--area-light-rays=0`). The 18
+scenes' previews, default and Whitted, and three full renders against the build before: byte-identical with equal
+counters but the Whitted Showcase, where 2 channel values moved by one step of 255.
+
 ## Commits
 
 - `9e1591df` refactor: scalar code in vectorized code becomes vector code
+- `e43e434c` refactor: lane buffers become vector code; the albedo tables, angles and the box light's points in
+  lanes

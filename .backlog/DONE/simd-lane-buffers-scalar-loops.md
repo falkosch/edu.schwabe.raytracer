@@ -1,7 +1,6 @@
-# Lane buffers, kind B: scalar loops over stored lanes (done parts)
+# Lane buffers, kind B: scalar loops over stored lanes
 
-Carved out of `.backlog/simd-lane-buffers-scalar-loops.md`. Open there: the library's shift fallbacks, the mesh's
-nearest lane as a vector minimum and the convex hull's input.
+The whole item, moved in two parts.
 
 ## Scope
 
@@ -107,8 +106,27 @@ for counts of 0, within the width, the width, beyond it and negative. The vector
 SSE 4.2 (3557) with MSVC and clang-cl (throwaway builds, their flags checked after the configure: a build that
 configures anew is back at AVX2), all six test DLLs in `release`, `high-precision` and `clang-release`.
 
+## The mesh's nearest lane
+
+- `raytracing/src/raytracing/geometry/forms/meshes/Mesh.cpp:183` `distances`: the nearest hit lane by scalar
+  compares over the hit bits, the first of equal ones. `d = select(hitMask, detT / determinant,
+  Infinity<Float8>())`, then `std::countr_zero(isNegative(d == minv(d)))` (not `argmin`, which takes the highest
+  equal lane). `FacetBlockTest::hits` is a bit mask: `intersectionsHavel` has to give the lane mask too, or the
+  library a mask from bits. `DONE/simd-scalar-hot-paths.md` measured this loop: use the mesh benchmark. The buffer
+  is gone (`distances` is the `Float8`, read `distances[lane]`); the scalar search over the hit bits stays.
+
+### Resolution
+
+Measured and not taken: with the vector minimum (the hit lanes selected, `minv`, the first equal lane from the
+mask's bits) the mesh benchmark took 190 instead of 173 core cycles per ray for the teapot's coherent nearest hits
+(+9.9 %) and 234 instead of 225 for the dragon's (+3.8 %), the median of 7 alternating runs' best. A block has as a
+rule one hit lane, which the loop over the hit bits finds in one step. `nearestHitInBlocks` keeps the scalar search,
+with the numbers in a comment; the root `CLAUDE.md` names the case.
+
 ## Commits
 
 - `8d763f29` refactor: scalar loops over stored lanes read the vectors
 - `fac070c0` refactor: tables read in blocks are arrays of Float8 blocks
 - `7d846cb4` refactor(vectorization): the 64-bit shifts by a count per lane are vector code
+- `e43e434c` refactor: lane buffers become vector code; the albedo tables, angles and the box light's points in
+  lanes

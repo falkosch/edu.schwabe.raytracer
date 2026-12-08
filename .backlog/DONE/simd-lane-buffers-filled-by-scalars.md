@@ -1,7 +1,6 @@
-# Lane buffers, kind C: arrays filled by scalars and loaded as vectors (done parts)
+# Lane buffers, kind C: arrays filled by scalars and loaded as vectors
 
-Carved out of `.backlog/simd-lane-buffers-filled-by-scalars.md`. Open there: the denoiser's taps, the polygons'
-neighbouring corners (a lane shift across blocks, a compaction) and those two library additions.
+The whole item, moved in three parts.
 
 ## Scope
 
@@ -141,9 +140,59 @@ runs that spread by 20 to 60 % that day: the changed geometries (truncated pyram
 -3.8 and +4.5 % by the median and -4.2 and +0.3 % by the least, the others between -7.6 and +3.7 %: no difference
 to tell.
 
+## The polygons' neighbouring corners
+
+- `raytracing/src/raytracing/shading/SpotLightPatch.cpp` (15): `aroundLanes` copies a polygon's corners rotated by
+  a count into 164-166 `previousSides`, `previousU`, `previousV`, 764-767 `EdgeLanes::startsU`, `startsV`, `edgesU`,
+  `edgesV`, 909-912 `secondsU`, `secondsV`, `thirdsU`, `thirdsV`, 956-957 `startsU`, `startsV`: the blocks shifted
+  by one or two lanes with the carry from the block before. 184-185 `clippedU`, `clippedV`: the output of the
+  clipping, a compaction.
+- `raytracing/src/raytracing/shading/BoxLightFaces.cpp:242-257` (16): the triangles' and edges' corners
+  (`firstsX` ... `endsY`) and the faces' constants repeated per edge (`triangleScales`, `centerDotCenters`,
+  `centerDotUs`, `centerDotVs`, `uDotUs`, `vDotVs`). A block per face: the constants as broadcasts, the corners as
+  the polygon's lanes shifted by one and two. `LocalPolygon` and `clipAtHorizon` are scalar (the open clipping of
+  `simd-scalar-style-cleanups.md`), and unpacked faces take up to 3 blocks instead of 2.
+
+### Library additions
+
+- A lane shift or rotation with carry across a sequence of `Float8` blocks, or an unaligned load.
+- A compaction (the lanes of a mask packed to the front).
+
+### Resolution
+
+Neither library addition was needed: the corners a number of places on, around the polygon's count, are a `gather`
+by an index vector.
+
+- `aroundLanes` computes the indices in `Int8` lanes (`i + offset`, less the count from the count on, 0 in the lanes
+  past the corners) and gathers the values from the blocks (`LaneBlocks::data()`, with a test), 8 at a time, in
+  place of a loop that copied them one by one.
+- `BoxLightFaces` keeps each face's polygon in a block of its own (`LocalPolygon`: two `Float8`, a corner per lane;
+  a clipped rectangle has at most 5): the triangles' and edges' corners are its lanes one and two places on and one
+  back, gathered; the faces' constants are broadcasts; the areas and edge terms a `Float8` per face. The 16
+  `LaneBlocks` and three `Float3` arrays are gone, and the box's corners per face come from `aos(corners, lane)`.
+- The clipping's output stays a scalar walk. Its corners gathered 8 at a time instead (a convex polygon's corners
+  inside the line are one run with a crossing at either end, so each corner of the result lies a fixed number of
+  places on) gained nothing: 6.17 s against 6.14 s for Light Shapes, 1.84 s against 1.81 s for Spots; few polygons
+  cross a line. Taken back, with the numbers in a comment.
+
+### Measurements
+
+Process CPU time of a preview on one pinned thread, the least of 5 to 6 alternating rounds, seconds:
+
+| Scene          | Before | `aroundLanes` gathers | Box light's blocks per face |
+|----------------|--------|-----------------------|-----------------------------|
+| `light-shapes` | 7.08   | 6.14 (-13 %)          |                             |
+| `spots`        | 1.98   | 1.89 (-5 %)           |                             |
+| `cornell-box`  | 6.20   |                       | 5.83 (-6 %)                 |
+| `showcase`     | 7.20   |                       | 7.16                        |
+
+Byte-identical previews and equal counters in ten scenes; all six test DLLs in the three presets.
+
 ## Commits
 
 - `94fbcfea` feat(vectorization): gather, a table's elements by an index per lane
 - `01078141` refactor: lane arrays filled by scalars are built as vectors
 - `771d6aed` refactor: the box light's triangle and edge lanes are Float8 blocks
 - `0af3ff63` refactor: the denoiser's taps are gathered into lanes
+- `e43e434c` refactor: lane buffers become vector code; the albedo tables, angles and the box light's points in
+  lanes

@@ -1,7 +1,6 @@
-# Lane buffers, kind A: vectors stored to read single lanes (done parts)
+# Lane buffers, kind A: vectors stored to read single lanes
 
-Carved out of `.backlog/simd-lane-buffers-read-by-index.md`. Open there: the `Float3` arrays beside the buffers (a
-lane accessor for `Float3x8`) and the spot hull's wall normals as a `select`.
+The whole item, moved in two parts.
 
 ## Scope
 
@@ -149,7 +148,52 @@ in no test (`Raytracer::gatherIrradiance`, the environment's and a mirrored hull
 environment's density in lanes, the overlay's disc outline). Each has a test now, as `LaneBlocks`,
 `RandomWalkMedium::pickLane` and the 256-bit gathers by negative indices have directly: 0 of 484 missed.
 
+## Beside the buffers
+
+### 1. Beside them: `Float3 directions[8]`
+
+The sample loops also store their `Float3x8` into `Float3` arrays. `Float3x8` has no lane accessor for a runtime
+index (`aos<Index>` is a compile-time one): with `aos(v, lane)` in the library, those arrays go too.
+
+`SpotLightPatch::shutterDistance` still fills a `Float3 lanes[8]` with one direction: the broadcast constructor, as
+`EnvironmentSampler::density(const Float4&)` has it by now.
+
+### 2. The spot hull's wall normals
+
+`SpotHull.cpp` looks each lane's wall normal up by `nearestPlanes[lane]` after its plane loop. A `select` of the
+walls' normals in that loop (`wallNormals = select(nearer, Float3x8(normal), wallNormals)`, starting from the first
+plane's) needs neither the indices nor the `Float3 laneNormals[8]`: three selects per plane against a lookup per
+lane, to be measured.
+
+### Resolution
+
+- `aos(const v_f32_3x8&, ASizeT lane)` (also `v_f32_3x4`, `v_f64_3x4`, `v_f64_3x8`) reads one lane's vector by an
+  index at run time, with a test each. The `Float3` arrays of `Raytracer.cpp`, `SceneShader.cpp`,
+  `EnvironmentSampler.cpp`, `FormLightGeometry.cpp` (its directions), `SpotHull.cpp` (the corners) and the scene
+  model's `light_compilation.cpp` are the `Float3x8` itself, read `aos(directions, lane)`. `FormLightGeometry`'s
+  `points` and `normals` stay arrays: one branch fills them lane by lane from a facet table.
+- `SpotLightPatch::shutterDistance` broadcasts its direction (`Float3x8(convert<Float3>(direction))`).
+- The wall normals are not selects: with three selects per plane the Spot Reflectors scene took 10.0 s of CPU on one
+  core instead of 9.6. The loop selects the planes' indices as before, and the normals are gathered by them once
+  after it (three `gather`s from the walls' `Float4` array, 9.44 s against the lookup per lane's 9.53 s). The
+  root `CLAUDE.md` names the case.
+
+### Measurements
+
+Process CPU time of a preview on one pinned thread (the wall clock spread by 50 % that day), the least of 5 to 6
+alternating rounds, seconds:
+
+| Scene             | Before | Lane accessor | Selects | Gather |
+|-------------------|--------|---------------|---------|--------|
+| `spot-reflectors` | 9.62   | 9.53          | 10.02   | 9.44   |
+
+The other scenes within the rounds' spread. Byte-identical previews and equal counters in ten scenes (the three
+check renders, the five spot scenes, Form Lights, Neon); all six test DLLs in `release`, `high-precision` and
+`clang-release`, clang's previews equal to MSVC's.
+
 ## Commits
 
 - `156e7cef` refactor: lane buffers read by index stay vectors
 - `6187b6fd` test: the lane buffers' rewrites that no test ran
+- `e43e434c` refactor: lane buffers become vector code; the albedo tables, angles and the box light's points in
+  lanes

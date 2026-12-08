@@ -1,7 +1,6 @@
-# Lane buffers, kind D: tables and members read in blocks (done parts)
+# Lane buffers, kind D: tables and members read in blocks
 
-Carved out of `.backlog/simd-lane-buffers-block-tables.md`. Open there: one polygon type for a polygon's two corner
-arrays and its count, and writers that fill whole blocks.
+The whole item, moved in two parts.
 
 ## Scope
 
@@ -70,7 +69,45 @@ assignment (the `std::copy_n` calls go).
 
   No difference beyond the runs' spread.
 
+## The polygon type
+
+- The polygon type itself: `SpotLightPatch.cpp`'s functions still pass a polygon as two `CornerLanes` and a count
+  (`CornerLanes& u, CornerLanes& v, ASizeT count`, about 15 signatures). One type for the three, with the count
+  returned in it; no buffer depends on it.
+- The polygons' own arrays (`u`, `v`, windows, walls, images, parts, the clip's output) are zeroed when they are
+  built, since their writers set only the corners there are and block loads read the last block's other lanes. A
+  writer that fills whole blocks (`rectanglePolygon` as one `Float8`) would let them start uninitialized too.
+
+### Resolution
+
+- `LightPolygon` (`raytracing/shading/LightPolygon.h`): the corners' `u` and `v` in blocks of 8 and `vertexCount`,
+  with `DiscEdges`, `MaxVertices` and `CornerLanes`. `SpotLightPatch` derives from it (the patch is its polygon;
+  `patch.vertexCount`, `u` and `v` stay what they were for the shader, the scene model and the tests). The 12
+  helpers that build and clip a polygon (`discPolygon`, `rectanglePolygon`, `clip`, `lens`, `discInRectangle`,
+  `outlinePolygon`, `parallelPolygon`, `clipByShutter`, `shutterSeeingEmitter`, `tiltedPolygon`, `projectFromPoint`,
+  `clipByPolygon`, `convexHull`) take a `LightPolygon&` and set its count; `EdgeLanes`, the mirror images' windows,
+  walls and parts and the patch of a part take one polygon each.
+- Uninitialized polygons: measured as an upper bound (every polygon array of the patch left uninitialized, which
+  isn't correct as it is) and not pursued: 6.27 s against 6.23 s for Light Shapes, 1.92 s against 1.92 s for Spots,
+  9.55 s against 9.66 s for Spot Reflectors. Zeroing them costs nothing that shows.
+
+### Verification
+
+Byte-identical previews and equal counters in ten scenes. Process CPU time on one pinned thread, seconds, the least
+(the median) of two runs of 5 and 8 alternating rounds:
+
+| Scene             | Before                      | `LightPolygon`              |
+|-------------------|-----------------------------|-----------------------------|
+| `spots`           | 1.906 (1.984)               | 1.906 (1.938)               |
+| `light-shapes`    | 6.453 (6.562), 6.047 (6.188) | 6.500 (6.641), 6.156 (6.234) |
+| `spot-reflectors` | 9.750 (9.953), 9.578 (9.906) | 10.062 (10.344), 9.438 (10.047) |
+
+Light Shapes came out 0.7 to 1.8 % slower in both runs, Spot Reflectors 3 % slower in one and 1.5 % faster by the
+least in the other; a build's own rounds spread by 5 %. No difference that the measurement can tell.
+
 ## Commits
 
 - `481f2478` feat(vectorization): Float8 blocks that are left uninitialized
 - `fac070c0` refactor: tables read in blocks are arrays of Float8 blocks
+- `e43e434c` refactor: lane buffers become vector code; the albedo tables, angles and the box light's points in
+  lanes
