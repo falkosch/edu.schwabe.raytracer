@@ -717,5 +717,81 @@ namespace vectorization::test {
 #endif
       }
     }
+
+    // every lane by a count of its own, against the scalar shifts: counts of 0, within the width, the width, beyond
+    // it and negative (as unsigned numbers beyond it), each in every lane beside other counts
+    TEST_METHOD(perLaneShifts32MatchTheScalarShiftsForEveryCount) {
+      constexpr std::array<Int_32, 8> counts{0, 1, 7, 31, 32, 33, 100, -1};
+      constexpr std::array<Int_32, 4> values{static_cast<Int_32>(0x80000001u), 0x7FFFFFFF, -12345, 0x00F0F00F};
+      for (ASizeT first = 0; first < counts.size(); ++first) {
+        alignas(XMM_ALIGNMENT) std::array<Int_32, VectorSizes::W> b{};
+        for (ASizeT lane = 0; lane < VectorSizes::W; ++lane) {
+          b[lane] = counts[(first + 3 * lane) % counts.size()];
+        }
+        const auto a = _mm_loadu_si128(reinterpret_cast<const __m128i *>(values.data()));
+        const auto bv = ::_mm_load_si128(reinterpret_cast<const __m128i *>(b.data()));
+        alignas(XMM_ALIGNMENT) std::array<Int_32, VectorSizes::W> left{}, logical{}, arithmetic{};
+        _mm_store_si128(reinterpret_cast<__m128i *>(left.data()), shiftLeft32(a, bv));
+        _mm_store_si128(reinterpret_cast<__m128i *>(logical.data()), shiftRightLogical32(a, bv));
+        _mm_store_si128(reinterpret_cast<__m128i *>(arithmetic.data()), shiftRightArithmetic32(a, bv));
+        for (ASizeT lane = 0; lane < VectorSizes::W; ++lane) {
+          const auto count = static_cast<UInt_32>(b[lane]);
+          const auto bits = static_cast<UInt_32>(values[lane]);
+          const auto within = count < 32u;
+          Assert::AreEqual(within ? bits << count : 0u, static_cast<UInt_32>(left[lane]), L"left", LINE_INFO());
+          Assert::AreEqual(within ? bits >> count : 0u, static_cast<UInt_32>(logical[lane]), L"logical", LINE_INFO());
+          Assert::AreEqual(values[lane] >> (within ? count : 31u), arithmetic[lane], L"arithmetic", LINE_INFO());
+        }
+      }
+    }
+
+    TEST_METHOD(perLaneShifts64MatchTheScalarShiftsForEveryCount) {
+      constexpr std::array<Int_64, 8> counts{0, 1, 31, 63, 64, 65, 1000, -1};
+      constexpr std::array<Int_64, 4> values{
+          static_cast<Int_64>(0x8000000000000001ull), 0x7FFFFFFFFFFFFFFFll, -1234567890123ll, 0x00F0F00FF00F0F00ll
+      };
+      for (ASizeT first = 0; first < counts.size(); ++first) {
+        alignas(YMM_ALIGNMENT) std::array<Int_64, VectorSizes::W> b{};
+        for (ASizeT lane = 0; lane < VectorSizes::W; ++lane) {
+          b[lane] = counts[(first + 3 * lane) % counts.size()];
+        }
+        alignas(YMM_ALIGNMENT) std::array<Int_64, VectorSizes::W> left{}, logical{}, arithmetic{}, uniform{};
+        // two lanes at a time, and four where there are 256-bit integers
+        for (ASizeT half = 0; half < VectorSizes::W; half += VectorSizes::X2) {
+          const auto a = _mm_loadu_si128(reinterpret_cast<const __m128i *>(values.data() + half));
+          const auto bv = ::_mm_load_si128(reinterpret_cast<const __m128i *>(b.data() + half));
+          _mm_store_si128(reinterpret_cast<__m128i *>(left.data() + half), shiftLeft64(a, bv));
+          _mm_store_si128(reinterpret_cast<__m128i *>(logical.data() + half), shiftRightLogical64(a, bv));
+          _mm_store_si128(reinterpret_cast<__m128i *>(arithmetic.data() + half), shiftRightArithmetic64(a, bv));
+          _mm_store_si128(reinterpret_cast<__m128i *>(uniform.data() + half), shiftRightArithmetic64(a, b[0]));
+        }
+        const auto check = [&](const wchar_t *const message) {
+          for (ASizeT lane = 0; lane < VectorSizes::W; ++lane) {
+            const auto count = static_cast<UInt_64>(b[lane]);
+            const auto bits = static_cast<UInt_64>(values[lane]);
+            const auto within = count < 64u;
+            Assert::AreEqual(within ? bits << count : 0ull, static_cast<UInt_64>(left[lane]), message, LINE_INFO());
+            Assert::AreEqual(
+                within ? bits >> count : 0ull, static_cast<UInt_64>(logical[lane]), message, LINE_INFO()
+            );
+            Assert::AreEqual(values[lane] >> (within ? count : 63u), arithmetic[lane], message, LINE_INFO());
+            Assert::AreEqual(
+                values[lane] >> (static_cast<UInt_64>(b[0]) < 64u ? static_cast<UInt_64>(b[0]) : 63u), uniform[lane],
+                message, LINE_INFO()
+            );
+          }
+        };
+        check(L"128 bits");
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
+        const auto a = _mm256_loadu_si256(reinterpret_cast<const __m256i *>(values.data()));
+        const auto bv = _mm256_load_si256(reinterpret_cast<const __m256i *>(b.data()));
+        _mm256_store_si256(reinterpret_cast<__m256i *>(left.data()), shiftLeft64(a, bv));
+        _mm256_store_si256(reinterpret_cast<__m256i *>(logical.data()), shiftRightLogical64(a, bv));
+        _mm256_store_si256(reinterpret_cast<__m256i *>(arithmetic.data()), shiftRightArithmetic64(a, bv));
+        _mm256_store_si256(reinterpret_cast<__m256i *>(uniform.data()), shiftRightArithmetic64(a, b[0]));
+        check(L"256 bits");
+#endif
+      }
+    }
   };
 }

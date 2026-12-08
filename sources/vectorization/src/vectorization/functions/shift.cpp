@@ -2,7 +2,13 @@
 
 #include "vectorization/blends/blend_masked_256i.h"
 
+#include <limits>
+
 namespace vectorization {
+  // The 32-bit lanes by a count each, before AVX2: scalar shifts of the stored lanes. One vector shift per lane's
+  // count (the low quadword of a register), blended, took 4.1 cycles against 1.7 to 2.1 (AVX and SSE 4.2, MSVC
+  // 19.52, i9-14900KF); the 64-bit lanes' two shifts are faster than their scalar ones (1.5 against 12 to 14).
+
   // -- shiftLeft32 per-lane --
 
   PackedInts_128 shiftLeft32(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
@@ -168,12 +174,8 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm_sllv_epi64(a, b);
 #else
-    alignas(XMM_ALIGNMENT) UInt_64 va[2], vb[2];
-    _mm_store_si128(reinterpret_cast<__m128i *>(va), a);
-    _mm_store_si128(reinterpret_cast<__m128i *>(vb), b);
-    va[0] = (va[0] << (vb[0] & 63u)) & static_cast<UInt_64>(-static_cast<Int_64>(vb[0] < 64u));
-    va[1] = (va[1] << (vb[1] & 63u)) & static_cast<UInt_64>(-static_cast<Int_64>(vb[1] < 64u));
-    return ::_mm_load_si128(reinterpret_cast<const __m128i *>(va));
+    // one shift per lane's count (the low quadword of the count's register), blended
+    return _mm_blend_epi16(_mm_sll_epi64(a, b), _mm_sll_epi64(a, _mm_srli_si128(b, 8)), 0b11110000);
 #endif
   }
 
@@ -220,12 +222,7 @@ namespace vectorization {
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
     return _mm_srlv_epi64(a, b);
 #else
-    alignas(XMM_ALIGNMENT) UInt_64 va[2], vb[2];
-    _mm_store_si128(reinterpret_cast<__m128i *>(va), a);
-    _mm_store_si128(reinterpret_cast<__m128i *>(vb), b);
-    va[0] = (va[0] >> (vb[0] & 63u)) & static_cast<UInt_64>(-static_cast<Int_64>(vb[0] < 64u));
-    va[1] = (va[1] >> (vb[1] & 63u)) & static_cast<UInt_64>(-static_cast<Int_64>(vb[1] < 64u));
-    return ::_mm_load_si128(reinterpret_cast<const __m128i *>(va));
+    return _mm_blend_epi16(_mm_srl_epi64(a, b), _mm_srl_epi64(a, _mm_srli_si128(b, 8)), 0b11110000);
 #endif
   }
 
@@ -269,33 +266,39 @@ namespace vectorization {
 
   // -- shiftRightArithmetic64 per-lane (no intrinsic before AVX-512VL) --
 
+  // The logical shift with the sign filled in: m is the sign bit where the shift put it, (x ^ m) - m extends it
+  // upwards. A count of 64 or more (as an unsigned number) fills with the sign, as a shift by 63.
+
   PackedInts_128 shiftRightArithmetic64(const PackedInts_128 &a, const PackedInts_128 &b) noexcept {
-    alignas(XMM_ALIGNMENT) Int_64 va[2];
-    alignas(XMM_ALIGNMENT) UInt_64 vb[2];
-    _mm_store_si128(reinterpret_cast<__m128i *>(va), a);
-    _mm_store_si128(reinterpret_cast<__m128i *>(vb), b);
-    va[0] = va[0] >> (vb[0] < 64u ? vb[0] : 63u);
-    va[1] = va[1] >> (vb[1] < 64u ? vb[1] : 63u);
-    return ::_mm_load_si128(reinterpret_cast<const __m128i *>(va));
+    const auto last = _mm_set1_epi64x(63);
+    const auto beyond = _mm_or_si128(_mm_cmpgt_epi64(b, last), _mm_cmpgt_epi64(_mm_setzero_si128(), b));
+    const auto counts = _mm_blendv_epi8(b, last, beyond);
+    const auto sign = shiftRightLogical64(_mm_set1_epi64x(std::numeric_limits<Int_64>::min()), counts);
+    return _mm_sub_epi64(_mm_xor_si128(shiftRightLogical64(a, counts), sign), sign);
   }
 
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightArithmetic64(const PackedInts_256 &a, const PackedInts_256 &b) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    const auto last = _mm256_set1_epi64x(63);
+    const auto beyond = _mm256_or_si256(_mm256_cmpgt_epi64(b, last), _mm256_cmpgt_epi64(_mm256_setzero_si256(), b));
+    const auto counts = _mm256_blendv_epi8(b, last, beyond);
+    const auto sign = _mm256_srlv_epi64(_mm256_set1_epi64x(std::numeric_limits<Int_64>::min()), counts);
+    return _mm256_sub_epi64(_mm256_xor_si256(_mm256_srlv_epi64(a, counts), sign), sign);
+#else
     return _mm256_set_m128i(
         shiftRightArithmetic64(_mm256_extractf128_si256(a, 1), _mm256_extractf128_si256(b, 1)),
         shiftRightArithmetic64(_mm256_castsi256_si128(a), _mm256_castsi256_si128(b)));
+#endif
   }
 #endif
 
   // -- shiftRightArithmetic64 scalar uniform (no intrinsic before AVX-512VL) --
 
   PackedInts_128 shiftRightArithmetic64(const PackedInts_128 &a, const Int_64 count) noexcept {
-    alignas(XMM_ALIGNMENT) Int_64 va[2];
-    _mm_store_si128(reinterpret_cast<__m128i *>(va), a);
-    const auto clamped = static_cast<UInt_64>(count) < 64u ? count : Int_64{63};
-    va[0] = va[0] >> clamped;
-    va[1] = va[1] >> clamped;
-    return ::_mm_load_si128(reinterpret_cast<const __m128i *>(va));
+    const auto shift = _mm_cvtsi64_si128(static_cast<UInt_64>(count) < 64u ? count : Int_64{63});
+    const auto sign = _mm_srl_epi64(_mm_set1_epi64x(std::numeric_limits<Int_64>::min()), shift);
+    return _mm_sub_epi64(_mm_xor_si128(_mm_srl_epi64(a, shift), sign), sign);
   }
 
   PackedInts_128 shiftRightArithmetic64(const PackedInts_128 &a, const UInt_64 count) noexcept {
@@ -304,8 +307,14 @@ namespace vectorization {
 
 #if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX
   PackedInts_256 shiftRightArithmetic64(const PackedInts_256 &a, const Int_64 count) noexcept {
+#if VECTORIZATION_INTRINSICS_LEVEL >= VECTORIZATION_AVX2
+    const auto shift = _mm_cvtsi64_si128(static_cast<UInt_64>(count) < 64u ? count : Int_64{63});
+    const auto sign = _mm256_srl_epi64(_mm256_set1_epi64x(std::numeric_limits<Int_64>::min()), shift);
+    return _mm256_sub_epi64(_mm256_xor_si256(_mm256_srl_epi64(a, shift), sign), sign);
+#else
     return _mm256_set_m128i(shiftRightArithmetic64(_mm256_extractf128_si256(a, 1), count),
                             shiftRightArithmetic64(_mm256_castsi256_si128(a), count));
+#endif
   }
 
   PackedInts_256 shiftRightArithmetic64(const PackedInts_256 &a, const UInt_64 count) noexcept {
