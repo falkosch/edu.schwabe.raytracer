@@ -1,7 +1,7 @@
 # Scalar code in vectorized hot paths
 
 The whole item, moved in three parts. What it left open, scalar code that is a matter of style and the findings that
-measured as not worth lanes, is `.backlog/simd-scalar-style-cleanups.md`, with the item's constraints.
+measured as not worth lanes, is `.backlog/DONE/simd-scalar-style-cleanups.md`, with the item's constraints.
 
 ## Motivation
 

@@ -1,7 +1,7 @@
-# Scalar code in vectorized code: the style leftovers (done parts)
+# Scalar code in vectorized code: the style leftovers
 
-Carved out of `.backlog/simd-scalar-style-cleanups.md`. Open there: the box lights' clipping and highlight without
-samples, the point lights' scalar highlight and the environment projections of one angle.
+The whole item, moved in four parts. Its last part (section 4) is what was measured and stays scalar, with the
+numbers a new variant has to beat, and the item's constraints.
 
 ## 1. Chains to rewrite with selects, swizzles and blends
 
@@ -143,7 +143,7 @@ Blocked on the library until the gather existed (`94fbcfea`, `DONE/simd-lane-buf
   `sphereIrradiance` (Snyder's formula), `mapSpherical` (`v_f32_4`, `v_f64_4`) and the latitude-longitude
   environment projection. They round differently: of the ten scenes' previews 11 channel values of the Cornell box
   and 5 of Lighting moved by one step of 255, the others are byte-identical, the counters equal.
-- `AdaptiveRounds::roundsOf` is measured and stays (the open file's section 2).
+- `AdaptiveRounds::roundsOf` is measured and stays (section 4).
 
 ### Measurements
 
@@ -200,8 +200,8 @@ Read from the code 2026-11-30, not measured. By how often they run:
 - `addPointLight`'s highlight for sphere lights without samples and directional lights was vector code already:
   `highlightFrom` takes lane 0 of the lobe's value and Fresnel cosine for 8 directions (`1dc76d80`). What is scalar
   there is the choice of the spread, one value per light.
-- The clipping, the angular projections and `pointLightIncidence`'s branch are measured and stay (the open file's
-  section 1), each with its numbers in a comment.
+- The clipping, the angular projections and `pointLightIncidence`'s branch are measured and stay (section 4), each
+  with its numbers in a comment.
 
 ### Measurements
 
@@ -221,8 +221,92 @@ In brackets: not taken. Both points are on the path without shadow rays only (`-
 scenes' previews, default and Whitted, and three full renders against the build before: byte-identical with equal
 counters but the Whitted Showcase, where 2 channel values moved by one step of 255.
 
+## 4. What is measured and stays (2026-12-08)
+
+### Measured, and not worth lanes as they are
+
+- `spectral::limitPeak` as a `select` (2026-12-07): 1.4 to 2.1 ns per ray against the branch's 0.6 to 1.0 ns without
+  a clamp (the default) and 1.6 to 2.4 ns against 1.2 to 1.7 ns with one: the select takes the division for every
+  ray. Taken back; a form without the division (the clamp as a factor that is 1 for most rays) would have to round
+  like `s * (limit / peak)`.
+- `primitives::outOfReach(const RayCast&, Float)` as two scalar compares (`t != t || t >= maxDistance`) against its
+  broadcasts and movemask (2026-12-07): 0.43 to 0.56 ns against 0.47 to 0.67 ns as local copies, within the noise;
+  the compiler inlines either. Left as it is.
+- `SubSampleSpread::displayValue`: one value per sub-sample; the vector `pow` takes 18 ns for it, the scalar one
+  9.6 ns. Lanes would need a pixel's sub-samples together. Tried 2026-12-08, the luminances kept in a `Float8` and
+  one `pow` per 8 of them (and before the error is read), per pixel: 61 to 65 ns against 40 to 42 ns for 2 x 2
+  sub-samples, 115 to 119 ns against 88 to 90 ns for 3 x 3 (the default), 121 to 127 ns against 150 to 154 ns for
+  4 x 4, 225 to 230 ns against 239 to 245 ns for 5 x 5; the errors differ by up to 1e-4 of their value (2 x 2:
+  4e-3). Slower at the default: stays.
+- `Bitmap(const Image&)`: 0.2 to 1.2 ns per pixel (parallel), under a third of a millisecond per 512 x 512 frame;
+  three scalar conversions per pixel through a virtual `operator[]`.
+- The display's `color::agx`: 38 ns per pixel on one thread, parallel in the UI's loop (under a millisecond per
+  frame). Two pixels per `Float8` and the sigmoid in Horner form would halve it and round differently: every
+  rendered image's bytes move once.
+- `WideKDTreeTraverser::findNearestIntersection`'s insertion sort of the hit lanes: over the hit lanes' bits only,
+  coherent rays took 23 % more cycles and incoherent ones 2 to 8 % fewer (`DONE/simd-scalar-hot-paths.md`). A
+  variant has to win on both, by the mesh benchmark.
+- `AdaptiveRounds::roundsOf` (2026-12-08): 9.6 to 10.4 ns per pixel on one thread, 2.5 ms for a 512 x 512 frame
+  before it is divided among the threads; 3 x 3 neighbours with a branch each, the pixel's own left out and the
+  image's edges clamped. The 8 neighbours gathered into a `Float8` (their places and which are inside by a table
+  over the edges the pixel lies on): 9.6 to 10.3 ns against 9.6 to 11.5 ns in that run, the same rounds for every
+  pixel of the test, but the sum adds in another order. Adding all nine and subtracting the pixel's own would cancel
+  where the pixel's error dominates.
+- `NoiseGeneratorMap::sample`: one virtual call per octave. The octaves in lanes need a generator interface for 8
+  points (`noise3` takes 10 ns for Perlin, 47 ns for Simplex since the corners are in lanes). Tried 2026-12-08 for
+  Perlin's: a point per lane, the cell's 8 corners one after the other, the permutations and the gradients'
+  components gathered (30 gathers): 65 to 67 ns for 8 octaves against 70 to 75 ns one by one, so slower for the
+  maps of 4 octaves, and the values differ in their last bits. Taken back.
+- `BoxLightFaces`' clipping at the horizon (`clipAtHorizon`, 2026-12-08): 7 to 8 ns per face one corner after the
+  other. With the four edges' crossings and the four corners as 8 candidates in lanes, gathered into their places by
+  a table over the corners' sides, and the corners from the face's own coordinates: 16 to 18 ns (the gathers read
+  what was just stored; the library has no permutation of a register's lanes by an index vector, which could bring it
+  to about the scalar loop's time, not below).
+- The angular environment projections (`angularMapCoordinates`, `allSkyFisheyeCoordinates`, 2026-12-08): one `acos`
+  per direction, 7.8 to 8.2 ns for the angular map; with the vector `atan2` of the angle's cosine and sine and the
+  rest in lanes 8.7 to 9.7 ns. The all-sky fisheye is the same case and not measured on its own.
+- `pointLightIncidence`'s branch around `sphereIrradiance`: most hits see the whole sphere, and a select would take
+  the cut sphere's 14 ns (`DONE/simd-scalar-style-cleanups.md`) for every hit.
+
+### Constraints
+
+- Only the vectorization library's operations, which carry their SSE 4.2, AVX and AVX2 versions; new operations go into
+  the library at both tiers (`sources/vectorization/CLAUDE.md`).
+- `--glossy-samples=0 --area-light-rays=0 --diffuse-samples=0` (Whitted) stays byte-identical where the
+  rewritten code is on its path; compare the renders of all test scenes, Whitted and default (Cornell box ray counters
+  too). Without `--diffuse-samples=0`, the diffuse rays and the denoiser are on the path. Given up for the box
+  lights and the point lights (2026-11-30, their lanes round differently): there Whitted compares within rounding,
+  apart from single pixels at the edges of hard shadows; the noise generators round differently since 2026-12-01.
+- Measure each rewrite: a temporary micro-benchmark in the test DLL (removed afterwards) and the render times. A
+  rewrite that gains nothing can still stay for the style; note it.
+- Benchmark the variants as local copies in one translation unit (a library call adds about 1 ns), take the best of
+  several rounds, alternate their order and repeat the run: the variant measured first came out up to 1.5 ns faster,
+  more than the differences between the variants. Use every result in a checksum, or the compiler drops the work.
+- Lanes filled from memory must not load what was just stored in smaller pieces (floats or halves written, the whole
+  vector read): the store can't be forwarded, and the stall cost more than the lanes gained
+  (`DONE/simd-scalar-hot-paths.md`, the box light). Build the vector from registers instead.
+- A vector function for one value loses: the vector `pow` takes twice the scalar one's time for a single value.
+- Conventions: explicit broadcasts (`xxxx`), constant functions (`Zero<Float4>()`), frames as `MFloat4x4` rows.
+
+### Resolution
+
+- `spectral::rgbToSpectrum` (Smits) had a tree of branches over the six orders of the channels (4.4 to 5.4 ns per
+  call with random colours, measured 2026-12-07). Now the channels are sorted in lanes (`min`, `max`), the weights
+  are their differences, and the secondary colour and the primary come from two tables by the bits of one
+  comparison (`rgb <= yzxw(rgb)`): the same values, lane for lane, for 3 x 4096 colours of the temporary test. 2.3
+  to 2.7 ns against 4.9 to 7.8 ns for random colours and for a palette of six, 2.6 to 2.8 ns against 2.2 to 2.3 ns
+  where a quarter of the calls is black or grey (which the branches predict). 1 to 3 % of the samples of a full
+  render were in it (Materials 2.9 %, Cornell box 1.1 %, Showcase 0.8 %); the previews' CPU time on one core is
+  within the rounds' spread (Cornell box 4.89 (5.06) -> 4.66 (5.00) s, Lighting 2.48 (2.61) -> 2.47 (2.56),
+  Materials 2.31 (2.39) -> 2.31 (2.41), Showcase 6.52 (6.66) -> 6.58 (6.78); the least and the median of 5).
+  The 18 scenes' previews, default and Whitted, and three full renders are byte-identical with equal counters.
+- The sub-samples' display values and the noise maps' octaves were tried in lanes and stay as they were (above).
+- Everything else in the list above is a decision with its measurement: nothing of the item is left to rewrite. A
+  new variant of one of them is a new item, with the list's numbers as its baseline.
+
 ## Commits
 
 - `9e1591df` refactor: scalar code in vectorized code becomes vector code
 - `e43e434c` refactor: lane buffers become vector code; the albedo tables, angles and the box light's points in
   lanes
+- `f11611fd` perf: rgbToSpectrum sorts the channels in lanes and looks its spectra up by their order
