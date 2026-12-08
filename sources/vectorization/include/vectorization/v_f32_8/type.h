@@ -28,9 +28,11 @@ namespace vectorization
         };
 #endif
 
-        PackedType components{};
+        PackedType components;
 
         v_f32_8() noexcept;
+        // The lanes hold anything: for blocks that are written before they are read
+        explicit v_f32_8(Uninitialized uninitialized) noexcept;
         explicit(false) v_f32_8(const PackedType& vector) noexcept;
         // Broadcasts a 4-lane packed type to span the 8 lanes (xmm -> xmm x xmm = ymm).
         explicit v_f32_8(const HalfPackedType& half_to_broadcast) noexcept;

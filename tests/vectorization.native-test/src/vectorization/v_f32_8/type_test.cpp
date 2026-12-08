@@ -144,5 +144,15 @@ namespace vectorization::test {
       actual = given.components;
       Assert::IsTrue(allTrue(given == actual), L"assign", LINE_INFO());
     }
+
+    // the lanes hold anything until they are written: only what is written is checked
+    TEST_METHOD(takesItsLanesAfterAnUninitializedConstruction) {
+      v_f32_8 v(Uninitialized{});
+      v = v_f32_8(1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f);
+      v[ASizeT{2}] = 30.0f;
+      Assert::AreEqual(1.0f, v[ASizeT{0}], L"lane 0", LINE_INFO());
+      Assert::AreEqual(30.0f, v[ASizeT{2}], L"lane 2", LINE_INFO());
+      Assert::AreEqual(8.0f, v[ASizeT{7}], L"lane 7", LINE_INFO());
+    }
   };
 }

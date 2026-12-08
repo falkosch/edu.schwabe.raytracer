@@ -39,6 +39,11 @@ namespace vectorization
 
     [[nodiscard]] void* alloc(std::size_t size, std::size_t alignment, const std::nothrow_t& nothrow) noexcept;
 
+    // Asks a constructor to leave its lanes as they are in memory, for a value that is written before it is read
+    struct Uninitialized
+    {
+    };
+
     template <class T>
     struct AlignedAllocator
     {

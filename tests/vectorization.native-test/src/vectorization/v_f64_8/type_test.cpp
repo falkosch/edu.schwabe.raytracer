@@ -138,5 +138,15 @@ namespace vectorization::test {
         );
       }
     }
+
+    // the lanes hold anything until they are written: only what is written is checked
+    TEST_METHOD(takesItsLanesAfterAnUninitializedConstruction) {
+      v_f64_8 v(Uninitialized{});
+      v = v_f64_8(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0);
+      v[ASizeT{2}] = 30.0;
+      Assert::AreEqual(1.0, v[ASizeT{0}], L"lane 0", LINE_INFO());
+      Assert::AreEqual(30.0, v[ASizeT{2}], L"lane 2", LINE_INFO());
+      Assert::AreEqual(8.0, v[ASizeT{7}], L"lane 7", LINE_INFO());
+    }
   };
 }

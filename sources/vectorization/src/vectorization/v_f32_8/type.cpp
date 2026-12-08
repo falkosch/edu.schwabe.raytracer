@@ -16,6 +16,11 @@ namespace vectorization
     {
     }
 
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): the lanes stay as they are
+    v_f32_8::v_f32_8(Uninitialized /*uninitialized*/) noexcept
+    {
+    }
+
     v_f32_8::v_f32_8(const PackedType& vector) noexcept : components(vector)
     {
     }

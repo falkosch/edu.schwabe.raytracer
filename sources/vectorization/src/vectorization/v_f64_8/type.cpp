@@ -7,6 +7,10 @@ namespace vectorization {
   v_f64_8::v_f64_8() noexcept : v_f64_8(HalfVectorType(), HalfVectorType()) {
   }
 
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): the lanes stay as they are
+  v_f64_8::v_f64_8(Uninitialized /*uninitialized*/) noexcept {
+  }
+
   v_f64_8::v_f64_8(const PackedType &vector) noexcept : components(vector) {
   }
 

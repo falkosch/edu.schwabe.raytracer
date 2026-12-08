@@ -25,6 +25,8 @@ namespace vectorization {
     PackedType components;
 
     v_f64_8() noexcept;
+    // The lanes hold anything: for blocks that are written before they are read
+    explicit v_f64_8(Uninitialized uninitialized) noexcept;
     explicit(false) v_f64_8(const PackedType &vector) noexcept;
     // Broadcasts the half to both halves, so that v[i] == v[i + HALF_SIZE].
     explicit v_f64_8(const HalfPackedType &half_to_broadcast) noexcept;

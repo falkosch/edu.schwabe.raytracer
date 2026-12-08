@@ -191,6 +191,9 @@ counterpart's API, so that code written against the aliases compiles in both pre
   `(lower, upper)` (`v_f32_8`, `v_f64_8` and the 256-bit integer types have them): swizzle and blend the halves, then
   join them.
 - Helpers that only their source file uses go into an anonymous namespace.
+- `v_f32_8(Uninitialized{})` and `v_f64_8(Uninitialized{})` leave their lanes as they are in memory, where the default
+  constructor zeroes them: only for blocks whose every lane is written before it is read (work arrays filled per
+  call, where the zeroing showed in a measurement).
 - Constructors that convert a packed type to its wrapper are implicit on purpose: `explicit(false)`.
 
 ### SoA types
