@@ -45,10 +45,11 @@ namespace raytracer
         };
 
         // The facets as a point sees them: where each one's share of the light begins (and the last one's ends), and
-        // the light of all per radiance, without what they hide of each other
+        // the light of all per radiance, without what they hide of each other. The starts are scalars on purpose: a
+        // running sum in the facets' order, read by a binary search and by index, never as a vector.
         struct View
         {
-            alignas(YMM_ALIGNMENT) Float starts[MaxFacets + Float8::SIZE];
+            Float starts[MaxFacets + 1];
             Float projectedSolidAngle{};
         };
 

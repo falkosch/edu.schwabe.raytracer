@@ -246,7 +246,8 @@ namespace raytracer
         const auto lengths = length(inForm);
         Float3 formDirections[Float8::SIZE];
         store(inForm / lengths, formDirections);
-        alignas(YMM_ALIGNMENT) Float found[Float8::SIZE];
+        // the distances come one by one, from a virtual call per ray (once per light, when it is built)
+        Float8 found;
         for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
         {
             FacetIntersection hit{};
@@ -254,7 +255,7 @@ namespace raytracer
                 formRay(origin, convert<Float4>(formDirections[lane]), cullingOrientation), nullptr, hit
             );
         }
-        return Float8(found) / lengths;
+        return found / lengths;
     }
 
     Float FormLightGeometry::distance(const Float4& fromCenter, const Float4& direction) const noexcept

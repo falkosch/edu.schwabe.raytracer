@@ -18,6 +18,7 @@ namespace raytracer
         constexpr ASizeT MaxVertices = SpotLightPatch::MaxVertices;
         constexpr ASizeT DiscEdges = SpotLightPatch::DiscEdges;
         constexpr ASizeT Lanes = Float8::SIZE;
+        using CornerLanes = SpotLightPatch::CornerLanes;
         static_assert(MaxVertices % Lanes == 0 && DiscEdges % Lanes == 0);
 
         // the smallest cosine and area divided by: a direction along the shutter's plane, a triangle without area
@@ -51,7 +52,7 @@ namespace raytracer
         // The values from the offset on, around the count of them (value (i + offset) mod count in lane i), zeros in
         // the lanes past them: a corner's neighbours, side by side with it
         void aroundLanes(
-            const Float (&values)[MaxVertices], const ASizeT count, const ASizeT offset, Float (&lanes)[MaxVertices]
+            const CornerLanes& values, const ASizeT count, const ASizeT offset, CornerLanes& lanes
         ) noexcept
         {
             for (auto i = Zero<ASizeT>(); i < count; ++i)
@@ -68,8 +69,8 @@ namespace raytracer
         // table is computed once in double precision.
         struct DiscCorners
         {
-            alignas(YMM_ALIGNMENT) Float u[DiscEdges];
-            alignas(YMM_ALIGNMENT) Float v[DiscEdges];
+            LaneBlocks<DiscEdges> u;
+            LaneBlocks<DiscEdges> v;
 
             // the radius of the corners, sqrt(2 pi / (n sin(2 pi / n))), and of the circle inscribed in the polygon
             Float cornerRadius;
@@ -99,24 +100,24 @@ namespace raytracer
 
         // The disc of the radius around the center as a polygon of the disc's area, 8 corners at a time
         [[nodiscard]] ASizeT discPolygon(
-            const Float centerU, const Float centerV, const Float radius, Float (&u)[MaxVertices],
-            Float (&v)[MaxVertices]
+            const Float centerU, const Float centerV, const Float radius, CornerLanes& u,
+            CornerLanes& v
         ) noexcept
         {
             const auto& corners = discCorners();
             const auto radii = Float8(radius);
             for (auto first = Zero<ASizeT>(); first < DiscEdges; first += Lanes)
             {
-                store(multiplyAdd(radii, Float8(corners.u + first), Float8(centerU)), u + first);
-                store(multiplyAdd(radii, Float8(corners.v + first), Float8(centerV)), v + first);
+                u.block(first) = multiplyAdd(radii, corners.u.block(first), Float8(centerU));
+                v.block(first) = multiplyAdd(radii, corners.v.block(first), Float8(centerV));
             }
             return DiscEdges;
         }
 
         // The rectangle from (u0, v0) to (u1, v1), its corners counterclockwise
         [[nodiscard]] ASizeT rectanglePolygon(
-            const Float u0, const Float v0, const Float u1, const Float v1, Float (&u)[MaxVertices],
-            Float (&v)[MaxVertices]
+            const Float u0, const Float v0, const Float u1, const Float v1, CornerLanes& u,
+            CornerLanes& v
         ) noexcept
         {
             u[0] = u0;
@@ -134,7 +135,7 @@ namespace raytracer
         // the line and the edges' crossings of it come 8 at a time in lanes; the corners then pass in order. A convex
         // polygon crosses the line twice at most; the guard only keeps rounding from writing past the end.
         [[nodiscard]] ASizeT clip(
-            Float (&u)[MaxVertices], Float (&v)[MaxVertices], const ASizeT count, const Float a, const Float b,
+            CornerLanes& u, CornerLanes& v, const ASizeT count, const Float a, const Float b,
             const Float c
         ) noexcept
         {
@@ -143,14 +144,15 @@ namespace raytracer
                 return count;
             }
             const auto lanes = laneCount(count);
-            alignas(YMM_ALIGNMENT) Float sides[MaxVertices];
+            // sides and the three below: every lane of the corners' blocks is written before it is read
+            CornerLanes sides(Uninitialized{});
             auto insideLanes = Zero<Float8>();
             for (auto first = Zero<ASizeT>(); first < lanes; first += Lanes)
             {
                 const auto heights = multiplyAdd(
-                    Float8(a), Float8(u + first), multiplyAdd(Float8(b), Float8(v + first), Float8(c))
+                    Float8(a), u.block(first), multiplyAdd(Float8(b), v.block(first), Float8(c))
                 );
-                store(heights, sides + first);
+                sides.block(first) = heights;
                 const auto corners = laneIndices() < Float8(static_cast<Float>(count - first));
                 insideLanes += select(corners & (heights >= Zero<Float8>()), One<Float8>(), Zero<Float8>());
             }
@@ -161,9 +163,9 @@ namespace raytracer
             }
 
             // each edge from the corner before: where it crosses the line
-            alignas(YMM_ALIGNMENT) Float previousSides[MaxVertices];
-            alignas(YMM_ALIGNMENT) Float previousU[MaxVertices];
-            alignas(YMM_ALIGNMENT) Float previousV[MaxVertices];
+            CornerLanes previousSides(Uninitialized{});
+            CornerLanes previousU(Uninitialized{});
+            CornerLanes previousV(Uninitialized{});
             aroundLanes(sides, count, count - One<ASizeT>(), previousSides);
             aroundLanes(u, count, count - One<ASizeT>(), previousU);
             aroundLanes(v, count, count - One<ASizeT>(), previousV);
@@ -172,18 +174,18 @@ namespace raytracer
             Float8 crossingsV[MaxVertices / Lanes];
             for (auto first = Zero<ASizeT>(); first < lanes; first += Lanes)
             {
-                const auto before = Float8(previousSides + first);
-                const auto heights = Float8(sides + first);
+                const auto before = previousSides.block(first);
+                const auto heights = sides.block(first);
                 const auto difference = before - heights;
                 const auto t = before / select(difference != Zero<Float8>(), difference, One<Float8>());
-                const auto fromU = Float8(previousU + first);
-                const auto fromV = Float8(previousV + first);
-                crossingsU[first / Lanes] = multiplyAdd(Float8(u + first) - fromU, t, fromU);
-                crossingsV[first / Lanes] = multiplyAdd(Float8(v + first) - fromV, t, fromV);
+                const auto fromU = previousU.block(first);
+                const auto fromV = previousV.block(first);
+                crossingsU[first / Lanes] = multiplyAdd(u.block(first) - fromU, t, fromU);
+                crossingsV[first / Lanes] = multiplyAdd(v.block(first) - fromV, t, fromV);
             }
 
-            alignas(YMM_ALIGNMENT) Float clippedU[MaxVertices] = {};
-            alignas(YMM_ALIGNMENT) Float clippedV[MaxVertices] = {};
+            CornerLanes clippedU;
+            CornerLanes clippedV;
             auto clipped = Zero<ASizeT>();
             for (auto i = Zero<ASizeT>(); i < count; ++i)
             {
@@ -203,8 +205,8 @@ namespace raytracer
             }
             for (auto first = Zero<ASizeT>(); first < laneCount(clipped); first += Lanes)
             {
-                store(Float8(clippedU + first), u + first);
-                store(Float8(clippedV + first), v + first);
+                u.block(first) = clippedU.block(first);
+                v.block(first) = clippedV.block(first);
             }
             return clipped;
         }
@@ -214,7 +216,7 @@ namespace raytracer
         // (which have the discs' areas), with as many corners per angle as the discs' polygons
         [[nodiscard]] ASizeT lens(
             const Float u1, const Float v1, const Float r1, const Float u2, const Float v2, const Float r2,
-            Float (&u)[MaxVertices], Float (&v)[MaxVertices]
+            CornerLanes& u, CornerLanes& v
         ) noexcept
         {
             const auto& corners = discCorners();
@@ -273,8 +275,8 @@ namespace raytracer
                 const auto cornerRadii = select(onFirst, Float8(x(radii)), Float8(y(radii)));
                 Float8 cornerSines, cornerCosines;
                 sincos(cornerAngles, cornerSines, cornerCosines);
-                store(multiplyAdd(cornerRadii, cornerCosines, select(onFirst, Float8(u1), Float8(u2))), u + first);
-                store(multiplyAdd(cornerRadii, cornerSines, select(onFirst, Float8(v1), Float8(v2))), v + first);
+                u.block(first) = multiplyAdd(cornerRadii, cornerCosines, select(onFirst, Float8(u1), Float8(u2)));
+                v.block(first) = multiplyAdd(cornerRadii, cornerSines, select(onFirst, Float8(v1), Float8(v2)));
             }
             return count;
         }
@@ -282,7 +284,7 @@ namespace raytracer
         // The intersection of a disc (center and radius) and the rectangle from (u0, v0) to (u1, v1) as a polygon
         [[nodiscard]] ASizeT discInRectangle(
             const Float centerU, const Float centerV, const Float radius, const Float u0, const Float v0, const Float u1,
-            const Float v1, Float (&u)[MaxVertices], Float (&v)[MaxVertices]
+            const Float v1, CornerLanes& u, CornerLanes& v
         ) noexcept
         {
             const auto& corners = discCorners();
@@ -320,7 +322,7 @@ namespace raytracer
 
         // The outline of a shape and half size (a disc's radius in x) as a polygon around the origin
         [[nodiscard]] ASizeT outlinePolygon(
-            const SpotShape shape, const Float4& halfSize, Float (&u)[MaxVertices], Float (&v)[MaxVertices]
+            const SpotShape shape, const Float4& halfSize, CornerLanes& u, CornerLanes& v
         ) noexcept
         {
             return shape == SpotShape::Disc
@@ -338,7 +340,7 @@ namespace raytracer
         // and divided by the scale into the shutter's plane. In focus (scale 0) the point sees one point of the
         // emitter through the whole shutter.
         [[nodiscard]] ASizeT parallelPolygon(
-            const SpotLightGeometry& spot, const Float4& inShutter, Float (&u)[MaxVertices], Float (&v)[MaxVertices],
+            const SpotLightGeometry& spot, const Float4& inShutter, CornerLanes& u, CornerLanes& v,
             Float4& anchor
         ) noexcept
         {
@@ -408,8 +410,8 @@ namespace raytracer
             const auto reciprocalScales = Float8(reciprocalScale);
             for (auto first = Zero<ASizeT>(); first < laneCount(count); first += Lanes)
             {
-                store(Float8(u + first) * reciprocalScales, u + first);
-                store(Float8(v + first) * reciprocalScales, v + first);
+                u.block(first) = u.block(first) * reciprocalScales;
+                v.block(first) = v.block(first) * reciprocalScales;
             }
             return count;
         }
@@ -421,7 +423,7 @@ namespace raytracer
         // Clips the polygon (around the anchor) by the shutter's edges: a rectangle's four, the disc's polygon's
         // (counterclockwise: inside on the left of each edge) unless the polygon lies inside the circle inscribed in it
         [[nodiscard]] ASizeT clipByShutter(
-            const SpotLightGeometry& spot, Float (&u)[MaxVertices], Float (&v)[MaxVertices], ASizeT count,
+            const SpotLightGeometry& spot, CornerLanes& u, CornerLanes& v, ASizeT count,
             const Float4& anchor
         ) noexcept
         {
@@ -441,8 +443,8 @@ namespace raytracer
             auto reachSquared = Zero<Float8>();
             for (auto first = Zero<ASizeT>(); first < laneCount(count); first += Lanes)
             {
-                const auto cornersU = Float8(u + first) + Float8(anchorU);
-                const auto cornersV = Float8(v + first) + Float8(anchorV);
+                const auto cornersU = u.block(first) + Float8(anchorU);
+                const auto cornersV = v.block(first) + Float8(anchorV);
                 const auto inCount = laneIndices() < Float8(static_cast<Float>(count - first));
                 reachSquared = max(
                     reachSquared, select(inCount, multiplyAdd(cornersU, cornersU, cornersV * cornersV), Zero<Float8>())
@@ -472,7 +474,7 @@ namespace raytracer
         // . y) a . (s - c), N_v alike. Rays with D > 0 go towards the emitter's plane, so each of its edges is one line
         // across the shutter.
         [[nodiscard]] ASizeT shutterSeeingEmitter(
-            const SpotLightGeometry& spot, const Float4& inShutter, Float (&u)[MaxVertices], Float (&v)[MaxVertices]
+            const SpotLightGeometry& spot, const Float4& inShutter, CornerLanes& u, CornerLanes& v
         ) noexcept
         {
             auto count = outlinePolygon(spot.shutterShape, spot.shutterHalfSize, u, v);
@@ -537,7 +539,7 @@ namespace raytracer
         // the shutter. 8 corners at a time. A lens about in focus spreads the corners beyond all bounds, or to both
         // sides (w's sign changes): there the shutter is clipped by the emitter's edges.
         [[nodiscard]] ASizeT tiltedPolygon(
-            const SpotLightGeometry& spot, const Float4& inShutter, Float (&u)[MaxVertices], Float (&v)[MaxVertices],
+            const SpotLightGeometry& spot, const Float4& inShutter, CornerLanes& u, CornerLanes& v,
             Float4& anchor
         ) noexcept
         {
@@ -566,7 +568,7 @@ namespace raytracer
             for (auto first = Zero<ASizeT>(); first < laneCount(count); first += Lanes)
             {
                 const auto offsetHeights =
-                    multiplyAdd(Float8(z(alongU)), Float8(u + first), Float8(z(alongV)) * Float8(v + first));
+                    multiplyAdd(Float8(z(alongU)), u.block(first), Float8(z(alongV)) * v.block(first));
                 const auto inCount = laneIndices() < Float8(static_cast<Float>(count - first));
                 leastW = min(
                     leastW,
@@ -589,18 +591,18 @@ namespace raytracer
             const auto perHeight = multiplyAdd(kappa, centerCrossing, slopes);
             for (auto first = Zero<ASizeT>(); first < laneCount(count); first += Lanes)
             {
-                const auto cornersU = Float8(u + first);
-                const auto cornersV = Float8(v + first);
+                const auto cornersU = u.block(first);
+                const auto cornersV = v.block(first);
                 const auto offsetsU = multiplyAdd(Float8(x(alongU)), cornersU, Float8(x(alongV)) * cornersV);
                 const auto offsetsV = multiplyAdd(Float8(y(alongU)), cornersU, Float8(y(alongV)) * cornersV);
                 const auto offsetHeights = multiplyAdd(Float8(z(alongU)), cornersU, Float8(z(alongV)) * cornersV);
                 const auto shares = One<Float8>() / multiplyAdd(kappas, offsetHeights, centerWs);
-                store(multiplyAdd(negativeMultiplyAdd(Float8(x(perHeight)), offsetHeights, offsetsU), shares,
-                                  Float8(x(base))),
-                      u + first);
-                store(multiplyAdd(negativeMultiplyAdd(Float8(y(perHeight)), offsetHeights, offsetsV), shares,
-                                  Float8(y(base))),
-                      v + first);
+                u.block(first) = multiplyAdd(
+                    negativeMultiplyAdd(Float8(x(perHeight)), offsetHeights, offsetsU), shares, Float8(x(base))
+                );
+                v.block(first) = multiplyAdd(
+                    negativeMultiplyAdd(Float8(y(perHeight)), offsetHeights, offsetsV), shares, Float8(y(base))
+                );
             }
             return clipByShutter(spot, u, v, count, anchor);
         }
@@ -621,7 +623,7 @@ namespace raytracer
         // corner where the line from the point to it crosses the plane, counterclockwise; its corners' count
         [[nodiscard]] ASizeT projectFromPoint(
             const Float4* corners, const ASizeT count, const Float4& inShutter, const Float limit,
-            Float (&u)[SpotLightPatch::MaxVertices], Float (&v)[SpotLightPatch::MaxVertices]
+            CornerLanes& u, CornerLanes& v
         ) noexcept
         {
             // Sutherland-Hodgman against z <= -limit, corner by corner
@@ -665,8 +667,11 @@ namespace raytracer
             }
             if (doubleArea < Zero<Float>())
             {
-                std::reverse(u, u + kept);
-                std::reverse(v, v + kept);
+                for (auto low = Zero<ASizeT>(), high = kept - One<ASizeT>(); low < high; ++low, --high)
+                {
+                    std::swap(u[low], u[high]);
+                    std::swap(v[low], v[high]);
+                }
             }
             for (auto index = kept; index < laneCount(kept); ++index)
             {
@@ -678,8 +683,8 @@ namespace raytracer
 
         // The convex polygon u, v clipped by the counterclockwise convex polygon by: on the left of each of its edges
         [[nodiscard]] ASizeT clipByPolygon(
-            Float (&u)[SpotLightPatch::MaxVertices], Float (&v)[SpotLightPatch::MaxVertices], ASizeT count,
-            const Float (&byU)[SpotLightPatch::MaxVertices], const Float (&byV)[SpotLightPatch::MaxVertices],
+            CornerLanes& u, CornerLanes& v, ASizeT count,
+            const CornerLanes& byU, const CornerLanes& byV,
             const ASizeT byCount
         ) noexcept
         {
@@ -708,8 +713,8 @@ namespace raytracer
         // The convex hull of the points (s, t), counterclockwise (Andrew's monotone chain: sorted along s, the lower then
         // the upper chain), into the polygon; its corners' count
         [[nodiscard]] ASizeT convexHull(
-            const Float* s, const Float* t, const ASizeT count, Float (&u)[SpotLightPatch::MaxVertices],
-            Float (&v)[SpotLightPatch::MaxVertices]
+            const LaneBlocks<2 * DiscEdges>& s, const LaneBlocks<2 * DiscEdges>& t, const ASizeT count, CornerLanes& u,
+            CornerLanes& v
         ) noexcept
         {
             std::array<ASizeT, 2 * DiscEdges> order{};
@@ -762,14 +767,16 @@ namespace raytracer
         // A polygon's edges 8 at a time: each corner and the way to the next one, zeros past its corners
         struct EdgeLanes
         {
-            alignas(YMM_ALIGNMENT) Float startsU[MaxVertices];
-            alignas(YMM_ALIGNMENT) Float startsV[MaxVertices];
-            alignas(YMM_ALIGNMENT) Float edgesU[MaxVertices];
-            alignas(YMM_ALIGNMENT) Float edgesV[MaxVertices];
+            CornerLanes startsU;
+            CornerLanes startsV;
+            CornerLanes edgesU;
+            CornerLanes edgesV;
             ASizeT count;
 
-            EdgeLanes(const Float (&u)[MaxVertices], const Float (&v)[MaxVertices], const ASizeT countIn) noexcept
-                : count(countIn)
+            // aroundLanes writes every lane of the corners' blocks, which are the ones read
+            EdgeLanes(const CornerLanes& u, const CornerLanes& v, const ASizeT countIn) noexcept
+                : startsU(Uninitialized{}), startsV(Uninitialized{}), edgesU(Uninitialized{}),
+                  edgesV(Uninitialized{}), count(countIn)
             {
                 aroundLanes(u, count, Zero<ASizeT>(), startsU);
                 aroundLanes(v, count, Zero<ASizeT>(), startsV);
@@ -777,8 +784,8 @@ namespace raytracer
                 aroundLanes(v, count, One<ASizeT>(), edgesV);
                 for (auto first = Zero<ASizeT>(); first < laneCount(count); first += Lanes)
                 {
-                    store(Float8(edgesU + first) - Float8(startsU + first), edgesU + first);
-                    store(Float8(edgesV + first) - Float8(startsV + first), edgesV + first);
+                    edgesU.block(first) = edgesU.block(first) - startsU.block(first);
+                    edgesV.block(first) = edgesV.block(first) - startsV.block(first);
                 }
             }
         };
@@ -844,8 +851,8 @@ namespace raytracer
         totalArea = area;
         if (spot.mirrorImages())
         {
-            alignas(YMM_ALIGNMENT) Float windowU[MaxVertices];
-            alignas(YMM_ALIGNMENT) Float windowV[MaxVertices];
+            CornerLanes windowU;
+            CornerLanes windowV;
             auto windowCount = rectanglePolygon(
                 -x(spot.shutterHalfSize), -y(spot.shutterHalfSize), x(spot.shutterHalfSize), y(spot.shutterHalfSize),
                 windowU, windowV
@@ -873,7 +880,7 @@ namespace raytracer
     }
 
     SpotLightPatch::SpotLightPatch(
-        const SpotLightPatch& parent, const Float (&partU)[MaxVertices], const Float (&partV)[MaxVertices],
+        const SpotLightPatch& parent, const CornerLanes& partU, const CornerLanes& partV,
         const ASizeT count, const ASizeT partBounces, const Float4& pointNormal
     ) noexcept
         : vertexCount(count), origin(parent.origin), anchor(parent.anchor), tangentU(parent.tangentU),
@@ -886,8 +893,8 @@ namespace raytracer
         const auto anchorV = Float8(y(anchor));
         for (auto first = Zero<ASizeT>(); first < laneCount(count); first += Lanes)
         {
-            store(Float8(partU + first) - anchorU, u + first);
-            store(Float8(partV + first) - anchorV, v + first);
+            u.block(first) = partU.block(first) - anchorU;
+            v.block(first) = partV.block(first) - anchorV;
         }
         measure(pointNormal);
         totalArea = area;
@@ -907,10 +914,11 @@ namespace raytracer
         // the triangles (0, i + 1, i + 2) 8 at a time: their areas and the area-weighed sums of their corners, for
         // the centroid; then where each begins in the total area (a running sum)
         triangleCount = vertexCount - Two<ASizeT>();
-        alignas(YMM_ALIGNMENT) Float secondsU[MaxVertices];
-        alignas(YMM_ALIGNMENT) Float secondsV[MaxVertices];
-        alignas(YMM_ALIGNMENT) Float thirdsU[MaxVertices];
-        alignas(YMM_ALIGNMENT) Float thirdsV[MaxVertices];
+        // aroundLanes writes every lane of the corners' blocks, which are the ones read
+        CornerLanes secondsU(Uninitialized{});
+        CornerLanes secondsV(Uninitialized{});
+        CornerLanes thirdsU(Uninitialized{});
+        CornerLanes thirdsV(Uninitialized{});
         aroundLanes(u, vertexCount, One<ASizeT>(), secondsU);
         aroundLanes(v, vertexCount, One<ASizeT>(), secondsV);
         aroundLanes(u, vertexCount, Two<ASizeT>(), thirdsU);
@@ -921,17 +929,17 @@ namespace raytracer
         auto weighedV = Zero<Float8>();
         for (auto first = Zero<ASizeT>(); first < laneCount(triangleCount); first += Lanes)
         {
-            const auto secondU = Float8(secondsU + first);
-            const auto secondV = Float8(secondsV + first);
-            const auto thirdU = Float8(thirdsU + first);
-            const auto thirdV = Float8(thirdsV + first);
+            const auto secondU = secondsU.block(first);
+            const auto secondV = secondsV.block(first);
+            const auto thirdU = thirdsU.block(first);
+            const auto thirdV = thirdsV.block(first);
             const auto triangles = laneIndices() < Float8(static_cast<Float>(triangleCount - first));
             const auto areas = select(
                 triangles,
                 Half<Float8>() * abs((secondU - firstU) * (thirdV - firstV) - (secondV - firstV) * (thirdU - firstU)),
                 Zero<Float8>()
             );
-            store(areas, triangleAreas + first);
+            triangleAreas.block(first) = areas;
             weighedU += areas * (firstU + secondU + thirdU);
             weighedV += areas * (firstV + secondV + thirdV);
         }
@@ -954,15 +962,15 @@ namespace raytracer
 
         // the edges' corners around the centroid, from the corner before to each corner, and how far they reach from
         // it; the lanes beyond them hold zeros. The edges' ends are the corners themselves, a block of them.
-        alignas(YMM_ALIGNMENT) Float startsU[MaxVertices];
-        alignas(YMM_ALIGNMENT) Float startsV[MaxVertices];
+        CornerLanes startsU(Uninitialized{});
+        CornerLanes startsV(Uninitialized{});
         aroundLanes(u, vertexCount, vertexCount - One<ASizeT>(), startsU);
         aroundLanes(v, vertexCount, vertexCount - One<ASizeT>(), startsV);
-        const auto endsAround = [&](const Float (&corners)[MaxVertices], const Float center, const ASizeT first) noexcept
+        const auto endsAround = [&](const CornerLanes& corners, const Float center, const ASizeT first) noexcept
         {
             return select(
                 laneIndices() < Float8(static_cast<Float>(vertexCount - first)),
-                Float8(corners + first) - Float8(center), Zero<Float8>()
+                corners.block(first) - Float8(center), Zero<Float8>()
             );
         };
         auto reachSquared = Zero<Float8>();
@@ -971,8 +979,8 @@ namespace raytracer
             const auto corners = laneIndices() < Float8(static_cast<Float>(vertexCount - first));
             const auto aroundU = endsAround(u, centerU, first);
             const auto aroundV = endsAround(v, centerV, first);
-            store(select(corners, Float8(startsU + first) - Float8(centerU), Zero<Float8>()), startsU + first);
-            store(select(corners, Float8(startsV + first) - Float8(centerV), Zero<Float8>()), startsV + first);
+            startsU.block(first) = select(corners, startsU.block(first) - Float8(centerU), Zero<Float8>());
+            startsV.block(first) = select(corners, startsV.block(first) - Float8(centerV), Zero<Float8>());
             reachSquared = max(reachSquared, multiplyAdd(aroundU, aroundU, aroundV * aroundV));
         }
 
@@ -1005,8 +1013,8 @@ namespace raytracer
         auto edgeSum = Zero<Float8>();
         for (auto first = Zero<ASizeT>(); first < vertexCount; first += Lanes)
         {
-            const auto aU = Float8(startsU + first);
-            const auto aV = Float8(startsV + first);
+            const auto aU = startsU.block(first);
+            const auto aV = startsV.block(first);
             const auto bU = endsAround(u, centerU, first);
             const auto bV = endsAround(v, centerV, first);
             const auto edgeNormals = multiplyAdd(
@@ -1021,8 +1029,8 @@ namespace raytracer
     }
 
     void SpotLightPatch::addImages(
-        const SpotLightGeometry& spot, const Float4& inShutter, const Float (&windowU)[MaxVertices],
-        const Float (&windowV)[MaxVertices], const ASizeT windowCount, const Float4& pointNormal
+        const SpotLightGeometry& spot, const Float4& inShutter, const CornerLanes& windowU,
+        const CornerLanes& windowV, const ASizeT windowCount, const Float4& pointNormal
     )
     {
         // the hull between the rectangles in the spot's frame (relative to the shutter's center, w 1): its walls +u, -u,
@@ -1065,16 +1073,16 @@ namespace raytracer
         // so far make
         struct Window
         {
-            alignas(YMM_ALIGNMENT) Float u[MaxVertices];
-            alignas(YMM_ALIGNMENT) Float v[MaxVertices];
+            CornerLanes u;
+            CornerLanes v;
             ASizeT count{};
             ASizeT lastWall{};
             MFloat4x4 mirror;
         };
         std::vector<Window> windows(1);
         windows.reserve(Walls);
-        std::copy_n(windowU, MaxVertices, windows[0].u);
-        std::copy_n(windowV, MaxVertices, windows[0].v);
+        windows[0].u = windowU;
+        windows[0].v = windowV;
         windows[0].count = windowCount;
         windows[0].mirror = Identity<MFloat4x4>();
         windows[0].lastWall = Walls;
@@ -1097,16 +1105,16 @@ namespace raytracer
                     {
                         mirrored[index] = window.mirror * walls[wall][index];
                     }
-                    alignas(YMM_ALIGNMENT) Float wallU[MaxVertices];
-                    alignas(YMM_ALIGNMENT) Float wallV[MaxVertices];
+                    CornerLanes wallU;
+                    CornerLanes wallV;
                     const auto wallCount = projectFromPoint(mirrored.data(), 4, inShutter, limit, wallU, wallV);
                     if (wallCount < 3)
                     {
                         continue;
                     }
                     Window through;
-                    std::copy_n(window.u, MaxVertices, through.u);
-                    std::copy_n(window.v, MaxVertices, through.v);
+                    through.u = window.u;
+                    through.v = window.v;
                     through.count = clipByPolygon(through.u, through.v, window.count, wallU, wallV, wallCount);
                     if (through.count < 3)
                     {
@@ -1121,15 +1129,13 @@ namespace raytracer
                     {
                         image[index] = through.mirror * emitter[index];
                     }
-                    alignas(YMM_ALIGNMENT) Float imageU[MaxVertices];
-                    alignas(YMM_ALIGNMENT) Float imageV[MaxVertices];
+                    CornerLanes imageU;
+                    CornerLanes imageV;
                     if (const auto imageCount = projectFromPoint(image.data(), 4, inShutter, limit, imageU, imageV);
                         imageCount >= 3)
                     {
-                        alignas(YMM_ALIGNMENT) Float partU[MaxVertices];
-                        alignas(YMM_ALIGNMENT) Float partV[MaxVertices];
-                        std::copy_n(through.u, MaxVertices, partU);
-                        std::copy_n(through.v, MaxVertices, partV);
+                        auto partU = through.u;
+                        auto partV = through.v;
                         const auto partCount = clipByPolygon(partU, partV, through.count, imageU, imageV, imageCount);
                         if (partCount >= 3)
                         {
@@ -1317,8 +1323,9 @@ namespace raytracer
         tube = &shape;
         tubeCenter = origin;
         const auto& corners = discCorners();
-        alignas(YMM_ALIGNMENT) Float alongs[2 * DiscEdges];
-        alignas(YMM_ALIGNMENT) Float acrosses[2 * DiscEdges];
+        // both caps' blocks fill them
+        LaneBlocks<2 * DiscEdges> alongs(Uninitialized{});
+        LaneBlocks<2 * DiscEdges> acrosses(Uninitialized{});
         const auto e = convert<Float3>(toward);
         const auto axis3 = convert<Float3>(shape.axis);
         const auto side3 = convert<Float3>(tangentV);
@@ -1331,13 +1338,13 @@ namespace raytracer
             for (auto first = Zero<ASizeT>(); first < DiscEdges; first += Lanes)
             {
                 const auto corner = multiplyAdd(
-                    Float3x8(convert<Float3>(shape.tangentU)), radii * Float8(corners.u + first),
-                    multiplyAdd(Float3x8(convert<Float3>(shape.tangentV)), radii * Float8(corners.v + first), capCenter)
+                    Float3x8(convert<Float3>(shape.tangentU)), radii * corners.u.block(first),
+                    multiplyAdd(Float3x8(convert<Float3>(shape.tangentV)), radii * corners.v.block(first), capCenter)
                 );
                 // where the line from the point to the corner meets the plane, relative to the tube's center
                 const auto onPlane = corner * (heights / dot(corner, e)) - Float3x8(convert<Float3>(origin));
-                store(dot(onPlane, axis3), alongs + cap * DiscEdges + first);
-                store(dot(onPlane, side3), acrosses + cap * DiscEdges + first);
+                alongs.block(cap * DiscEdges + first) = dot(onPlane, axis3);
+                acrosses.block(cap * DiscEdges + first) = dot(onPlane, side3);
             }
         }
         vertexCount = convexHull(alongs, acrosses, 2 * DiscEdges, u, v);
@@ -1394,8 +1401,8 @@ namespace raytracer
         const auto& corners = discCorners();
         for (auto first = Zero<ASizeT>(); first < ConvexEmitter::OutlineCorners; first += Lanes)
         {
-            const auto circleU = Float8(corners.u + first);
-            const auto circleV = Float8(corners.v + first);
+            const auto circleU = corners.u.block(first);
+            const auto circleV = corners.v.block(first);
             const auto rawV = circleV / Float8(l22);
             const auto rawU = (circleU - Float8(l21) * rawV) / Float8(l11);
             const auto perLength = One<Float8>() / sqrt(multiplyAdd(rawU, rawU, rawV * rawV));
@@ -1417,8 +1424,8 @@ namespace raytracer
                 const auto depths = dot(points, towards3) * Float8(perHeight);
                 const auto scales = One<Float8>() / max(One<Float8>() + depths, Float8(NearestDepth));
                 const auto next = (dot(points, directions) - centers * depths * Float8(height)) * scales;
-                store((dot(points, tangentU3) - centerU * depths * Float8(height)) * scales, u + first);
-                store((dot(points, tangentV3) - centerV * depths * Float8(height)) * scales, v + first);
+                u.block(first) = (dot(points, tangentU3) - centerU * depths * Float8(height)) * scales;
+                v.block(first) = (dot(points, tangentV3) - centerV * depths * Float8(height)) * scales;
                 const auto settled = abs(next - reached) <= Float8(OutlineTolerance) * abs(next);
                 reached = next;
                 if (allTrue(settled))
@@ -1439,8 +1446,8 @@ namespace raytracer
         auto lowest = Zero<Float8>();
         for (auto first = Zero<ASizeT>(); first < laneCount(vertexCount); first += Lanes)
         {
-            const auto sides = Float8(edges.edgesU + first) * (Float8(pointV) - Float8(edges.startsV + first))
-                - Float8(edges.edgesV + first) * (Float8(pointU) - Float8(edges.startsU + first));
+            const auto sides = edges.edgesU.block(first) * (Float8(pointV) - edges.startsV.block(first))
+                - edges.edgesV.block(first) * (Float8(pointU) - edges.startsU.block(first));
             highest = max(highest, sides);
             lowest = min(lowest, sides);
         }
@@ -1479,10 +1486,10 @@ namespace raytracer
         auto nearestV = Zero<Float8>();
         for (auto first = Zero<ASizeT>(); first < laneCount(vertexCount); first += Lanes)
         {
-            const auto startU = Float8(edges.startsU + first);
-            const auto startV = Float8(edges.startsV + first);
-            const auto edgeU = Float8(edges.edgesU + first);
-            const auto edgeV = Float8(edges.edgesV + first);
+            const auto startU = edges.startsU.block(first);
+            const auto startV = edges.startsV.block(first);
+            const auto edgeU = edges.edgesU.block(first);
+            const auto edgeV = edges.edgesV.block(first);
             const auto toU = pointU - startU;
             const auto toV = pointV - startV;
             const auto lengthsSquared = multiplyAdd(edgeU, edgeU, edgeV * edgeV);

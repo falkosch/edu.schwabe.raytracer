@@ -1,5 +1,7 @@
 #pragma once
 
+#include "raytracing/common/LaneBlocks.h"
+
 #include <vectorization.h>
 
 #include <vector>
@@ -45,10 +47,13 @@ namespace raytracer
         // a lens's two arcs, and one more vertex where the horizon cuts the polygon
         static constexpr ASizeT MaxVertices = 2 * DiscEdges + 8;
 
+        // a value per corner, in blocks of 8 lanes
+        using CornerLanes = LaneBlocks<MaxVertices>;
+
         // the polygon in the shutter's plane: its corners in order, at origin + u * tangentU + v * tangentV relative to
-        // the point, around the anchor (aligned for SIMD lanes, 8 corners at a time; finite values beyond vertexCount)
-        alignas(YMM_ALIGNMENT) Float u[MaxVertices];
-        alignas(YMM_ALIGNMENT) Float v[MaxVertices];
+        // the point, around the anchor (8 corners at a time; finite values beyond vertexCount)
+        CornerLanes u;
+        CornerLanes v;
         ASizeT vertexCount;
 
         // A mirrored hull with flat walls (SpotLightGeometry::mirrorImages): the parts of the opening through which the
@@ -122,8 +127,8 @@ namespace raytracer
         // the polygon's triangles (0, i + 1, i + 2): how many, where each begins in the total area, and its area (in
         // lanes: as many as the corners)
         ASizeT triangleCount;
-        alignas(YMM_ALIGNMENT) Float triangleStarts[MaxVertices];
-        alignas(YMM_ALIGNMENT) Float triangleAreas[MaxVertices];
+        CornerLanes triangleStarts;
+        CornerLanes triangleAreas;
 
         // The outline of a disc or tube light
         void shapeOutline(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept;
@@ -133,7 +138,7 @@ namespace raytracer
 
         // A part of the plane of the parent patch (its frame), the polygon given around the parent's anchor
         SpotLightPatch(
-            const SpotLightPatch& parent, const Float (&partU)[MaxVertices], const Float (&partV)[MaxVertices],
+            const SpotLightPatch& parent, const CornerLanes& partU, const CornerLanes& partV,
             ASizeT count, ASizeT partBounces, const Float4& pointNormal
         ) noexcept;
 
@@ -144,8 +149,8 @@ namespace raytracer
         // The mirror images behind the window (a part of the opening, around the shutter's center), bounce by bounce:
         // through each wall but the last one, mirrored by the walls before
         void addImages(
-            const SpotLightGeometry& spot, const Float4& inShutter, const Float (&windowU)[MaxVertices],
-            const Float (&windowV)[MaxVertices], ASizeT windowCount, const Float4& pointNormal
+            const SpotLightGeometry& spot, const Float4& inShutter, const CornerLanes& windowU,
+            const CornerLanes& windowV, ASizeT windowCount, const Float4& pointNormal
         );
 
         // The points of this part alone

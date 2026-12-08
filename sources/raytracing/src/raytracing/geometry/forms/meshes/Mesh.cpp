@@ -1037,41 +1037,41 @@ namespace raytracer
 
     // the angles of the edges' outward normals (each edge's direction turned clockwise: (z, -x)), relative to the
     // bottom's first edge's in [0, 2 pi), 8 edges at a time
+    // in blocks of 8 edges; the lanes beyond the outline's edges hold anything
+    using AngleBlocks = std::vector<Float8, AlignedAllocator<Float8>>;
     const auto normalAngles = [&outlineLanes](const std::vector<Float2>& outline)
     {
       const auto count = outline.size();
-      std::vector<Float> angles(count);
+      AngleBlocks angles((count + Float8::SIZE - One<ASizeT>()) / Float8::SIZE);
       for (auto first = Zero<ASizeT>(); first < count; first += Float8::SIZE)
       {
         Float3x8 points, nexts;
         outlineLanes(outline, first, points, nexts);
-        alignas(YMM_ALIGNMENT) Float blockAngles[Float8::SIZE];
         // the angle of the point (x, z) lane-wise
-        store(vectorization::atan2(nexts.soaY - points.soaY, points.soaX - nexts.soaX), blockAngles);
-        std::copy_n(blockAngles, std::min(Float8::SIZE, count - first), angles.begin() + static_cast<std::ptrdiff_t>(first));
+        angles[first / Float8::SIZE] = vectorization::atan2(nexts.soaY - points.soaY, points.soaX - nexts.soaX);
       }
       return angles;
     };
-    auto bottomAngles = normalAngles(bottom);
-    auto topAngles = normalAngles(top);
-    const auto firstAngle = bottomAngles[0];
-    const auto toRelative = [firstAngle](std::vector<Float>& angles)
+    auto bottomBlocks = normalAngles(bottom);
+    auto topBlocks = normalAngles(top);
+    const auto firstAngle = bottomBlocks[0][0];
+    const auto toRelative = [firstAngle](AngleBlocks& angles)
     {
       const auto fullTurn = Float8(Two<Float>() * Pi<Float>());
-      for (auto first = Zero<ASizeT>(); first < angles.size(); first += Float8::SIZE)
+      for (auto& block : angles)
       {
-        alignas(YMM_ALIGNMENT) Float block[Float8::SIZE] = {};
-        const auto lanes = std::min(Float8::SIZE, angles.size() - first);
-        std::copy_n(angles.begin() + static_cast<std::ptrdiff_t>(first), lanes, block);
-        const auto relative = Float8(block) - Float8(firstAngle);
-        store(select(relative < Zero<Float8>(), relative + fullTurn, relative), block);
-        std::copy_n(block, lanes, angles.begin() + static_cast<std::ptrdiff_t>(first));
+        const auto relative = block - Float8(firstAngle);
+        block = select(relative < Zero<Float8>(), relative + fullTurn, relative);
       }
     };
-    toRelative(bottomAngles);
-    toRelative(topAngles);
+    toRelative(bottomBlocks);
+    toRelative(topBlocks);
     // the first edge's own angle is 0, whatever the rounding
-    bottomAngles[0] = Zero<Float>();
+    bottomBlocks[0][0] = Zero<Float>();
+    const auto angleOf = [](const AngleBlocks& angles, const ASizeT edge)
+    {
+      return angles[edge / Float8::SIZE][edge % Float8::SIZE];
+    };
 
     auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
     const auto bottomCount = bottom.size();
@@ -1112,7 +1112,7 @@ namespace raytracer
     auto firstTopEdge = Zero<ASizeT>();
     for (auto edge = One<ASizeT>(); edge < topCount; ++edge)
     {
-      if (topAngles[edge] < topAngles[firstTopEdge])
+      if (angleOf(topBlocks, edge) < angleOf(topBlocks, firstTopEdge))
       {
         firstTopEdge = edge;
       }
@@ -1127,7 +1127,7 @@ namespace raytracer
     while (i < bottomCount || j < topCount)
     {
       const auto bottomNext = j >= topCount
-        || (i < bottomCount && bottomAngles[i] <= topAngles[(firstTopEdge + j) % topCount]);
+        || (i < bottomCount && angleOf(bottomBlocks, i) <= angleOf(topBlocks, (firstTopEdge + j) % topCount));
       if (bottomNext)
       {
         mesh->facetIndices.push_back(UInt3(bottomIndex(i), bottomIndex(i + 1), topIndex(j)));

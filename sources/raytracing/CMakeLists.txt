@@ -183,6 +183,7 @@ set(HEADERS
         include/raytracing/common/Bitmap.h
         include/raytracing/common/EXRPixelType.h
         include/raytracing/common/float_array.h
+        include/raytracing/common/LaneBlocks.h
         include/raytracing/common/HDRImage.h
         include/raytracing/common/Image.h
         include/raytracing/common/PassIndexMap.h

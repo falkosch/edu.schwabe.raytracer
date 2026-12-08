@@ -661,6 +661,11 @@ Traversers (template on intersection type):
 ### Common (`common/`)
 
 - `RGBS` -- RGB color wrapper over Float4 with arithmetic operators
+- `LaneBlocks<Size>` -- up to Size values in an array of `Float8` blocks, read and written 8 at a time (`block(first)`)
+  and one by one (`[i]`): what an `alignas(YMM_ALIGNMENT) Float name[Size]` loaded in blocks would be
+  (`SpotLightPatch`'s corners). Zeros by default; `LaneBlocks(Uninitialized{})` only where every lane is written
+  before it is read (zeroing all of the patch's work arrays took 2 to 4 % of the Light Shapes scene's render; debug
+  builds fill such blocks with NaN)
 - `HDRImage` -- Float4-per-pixel image with bilinear sampling (texel `i`'s center at `(i + 0.5) / resolution`, row 0 at
   v = 0). `TextureWrap::Repeat` tiles (default), `ClampV` keeps the rows of images that span a sphere once apart at
   the poles, `Clamp` keeps both axes at the edges; `HDRImageShader` takes the mode. No mipmaps: minified textures
