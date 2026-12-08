@@ -3,10 +3,10 @@
 ## Motivation
 
 Checked casts in the scene's and the mesh's leaf loops and at the shaded hit cost 15 to 27 % of a render's CPU time
-(`5e63cad8`, `e43e434c`: `dynamic_cast` there is an assert plus `static_cast` now; Cornell box 5.80 to 4.56 s on one core,
-Lighting 3.08 to 2.23 s). A profile of all 18 catalog scenes afterwards looked for more of that kind: code that reads
-as the safe or tidy choice and pays for it per ray or hit. It found no second case of that size, but several small
-ones, most of them on paths only some scenes take.
+(`5e63cad8`, `e43e434c`: `dynamic_cast` there is an assert plus `static_cast` now; Cornell box 5.80 to 4.56 s on one
+core, Lighting 3.08 to 2.23 s). A profile of all 18 catalog scenes afterwards looked for more of that kind: code that
+reads as the safe or tidy choice and pays for it per ray or hit. It found no second case of that size, but several
+small ones, most of them on paths only some scenes take.
 
 ## The profile (2026-12-08)
 
