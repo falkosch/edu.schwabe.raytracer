@@ -2,6 +2,8 @@
 #include "../stdafx.h"
 #include "raytracing/common/float_array.h"
 
+#include <bit>
+#include <cassert>
 #include <limits>
 
 namespace raytracer
@@ -53,56 +55,63 @@ namespace raytracer
         }
     }
 
-    struct ATrousDenoiser::Taps
+    // A square window's taps around a pixel, row by row in blocks of 8 lanes: their offsets in pixels and in the
+    // image's pixel array, their kernel weights and which lanes are taps at all (the last block's other lanes aren't)
+    struct ATrousDenoiser::Window
     {
         // the variance window's 49 taps, rounded up to whole lanes
-        static constexpr ASizeT Capacity = 56;
+        static constexpr ASizeT MaxBlocks = 7;
 
-        ASizeT indices[Capacity];
-        alignas(YMM_ALIGNMENT) Float cosines[Capacity];
-        alignas(YMM_ALIGNMENT) Float depthDifferences[Capacity];
-        alignas(YMM_ALIGNMENT) Float expectedDepthDifferences[Capacity];
-        alignas(YMM_ALIGNMENT) Float albedoDifferences[Capacity];
-        alignas(YMM_ALIGNMENT) Float luminanceDifferences[Capacity];
-        alignas(YMM_ALIGNMENT) Float kernels[Capacity];
-        // the taps' weights in blocks of lanes (weight() reads one)
-        Float8 weights[Capacity / Float8::SIZE];
-        ASizeT count = Zero<ASizeT>();
+        Float8 dx[MaxBlocks];
+        Float8 dy[MaxBlocks];
+        Float8 kernels[MaxBlocks];
+        Float8::VectorBoolType taps[MaxBlocks];
+        Int8 offsets[MaxBlocks];
+        ASizeT blocks = Zero<ASizeT>();
 
-        // A tap's weight, after computeWeights
-        [[nodiscard]] Float weight(const ASizeT tap) const noexcept
+        // The window of the radius (in taps), its taps the step apart, in an image of the width; kernel: the weights
+        // along one axis (a tap's is the product of its two), or null for taps that weigh 1
+        Window(const int radius, const int step, const int width, const Float* const kernel) noexcept
         {
-            return weights[tap / Float8::SIZE][tap % Float8::SIZE];
-        }
-
-        // The taps' weights: the kernel times max(0, cosine)^128 (the normals) times the exponential of the depth
-        // difference per the expected one, the albedo difference per AlbedoSigma and the luminance difference per
-        // luminanceScale, one exp per 8 taps
-        void computeWeights(const Float luminanceScale) noexcept
-        {
-            // the last lanes' unused taps weigh nothing and divide nothing by 0
-            for (auto i = count; i % Float8::SIZE != Zero<ASizeT>(); ++i)
+            const auto side = 2 * radius + 1;
+            const auto count = static_cast<ASizeT>(side * side);
+            blocks = (count + Float8::SIZE - One<ASizeT>()) / Float8::SIZE;
+            assert(blocks <= MaxBlocks);
+            for (auto tap = Zero<ASizeT>(); tap < blocks * Float8::SIZE; ++tap)
             {
-                cosines[i] = depthDifferences[i] = albedoDifferences[i] = luminanceDifferences[i] = kernels[i] =
-                    Zero<Float>();
-                expectedDepthDifferences[i] = One<Float>();
+                const auto block = tap / Float8::SIZE;
+                const auto lane = tap % Float8::SIZE;
+                const auto used = tap < count;
+                const auto kx = static_cast<int>(tap) % side;
+                const auto ky = static_cast<int>(tap) / side;
+                const auto tapX = used ? (kx - radius) * step : 0;
+                const auto tapY = used ? (ky - radius) * step : 0;
+                dx[block][lane] = static_cast<Float>(tapX);
+                dy[block][lane] = static_cast<Float>(tapY);
+                kernels[block][lane] = !used ? Zero<Float>() : kernel ? kernel[kx] * kernel[ky] : One<Float>();
+                offsets[block][lane] = static_cast<Int8::ValueType>(tapY * width + tapX);
             }
-            const auto perLuminanceScale = Float8(luminanceScale);
-            const auto perAlbedoSigma = Float8(One<Float>() / AlbedoSigma);
-            for (auto i = Zero<ASizeT>(); i < count; i += Float8::SIZE)
+            for (auto block = Zero<ASizeT>(); block < blocks; ++block)
             {
-                auto normalFactor = max(Zero<Float8>(), Float8(cosines + i));
-                for (auto squaring = 0; squaring < NormalPowerSquarings; ++squaring)
-                {
-                    normalFactor *= normalFactor;
-                }
-                const auto depthTerm = Float8(depthDifferences + i) / Float8(expectedDepthDifferences + i);
-                const auto luminanceTerm = Float8(luminanceDifferences + i) / perLuminanceScale;
-                const auto exponent =
-                    multiplyAdd(Float8(albedoDifferences + i), perAlbedoSigma, depthTerm) + luminanceTerm;
-                weights[i / Float8::SIZE] = Float8(kernels + i) * normalFactor * exp(-exponent);
+                const auto first = static_cast<Float>(block * Float8::SIZE);
+                taps[block] = laneIndices() + Float8(first) < Float8(static_cast<Float>(count));
             }
         }
+
+    private:
+        [[nodiscard]] static Float8 laneIndices() noexcept
+        {
+            return Float8(0, 1, 2, 3, 4, 5, 6, 7);
+        }
+    };
+
+    // A pixel's taps in its window's blocks: the pixels' indices (the pixel's own in lanes that are no tap), which
+    // lanes are taps inside the image that see a surface, as bits, and their weights (0 in the other lanes)
+    struct ATrousDenoiser::Taps
+    {
+        Int8 indices[Window::MaxBlocks];
+        Float8 weights[Window::MaxBlocks];
+        UInt_32 valid[Window::MaxBlocks];
     };
 
     ATrousDenoiser::ATrousDenoiser(const HDRImage& guides, const HDRImage& albedos)
@@ -217,32 +226,90 @@ namespace raytracer
         return difference < std::numeric_limits<Float>::max() ? difference : Zero<Float>();
     }
 
-    void ATrousDenoiser::addTap(
-        Taps& taps, const ASizeT p, const ASizeT q, const int dx, const int dy, const Float kernel,
-        const Float luminanceDifference
+    // The guides of 8 taps at once: their pixels' components gathered into lanes. The terms keep the order of their
+    // scalar form (the normals' dot product as dot3 sums it, the expected depth difference without an FMA), so the
+    // weights are the ones of taps taken one by one.
+    void ATrousDenoiser::gatherTaps(
+        Taps& taps, const Window& window, const int px, const int py, const Float* const luminance,
+        const Float luminanceScale
     ) const noexcept
     {
-        const auto i = taps.count++;
-        const auto depthP = w(normalDepth[p]);
-        taps.indices[i] = q;
-        taps.cosines[i] = dot3(normalDepth[p], normalDepth[q]);
-        taps.depthDifferences[i] = vectorization::abs(w(normalDepth[q]) - depthP);
-        taps.expectedDepthDifferences[i] =
-            DepthSigma * (gradientX[p] * static_cast<Float>(dx < 0 ? -dx : dx)
-                + gradientY[p] * static_cast<Float>(dy < 0 ? -dy : dy))
-            + DepthTolerance * depthP;
-        taps.albedoDifferences[i] = max3(vectorization::abs(albedo[q] - albedo[p]));
-        taps.luminanceDifferences[i] = luminanceDifference;
-        taps.kernels[i] = kernel;
+        const auto p = indexOf(px, py);
+        const auto* const guides = reinterpret_cast<const Float*>(normalDepth);
+        const auto* const albedos = reinterpret_cast<const Float*>(albedo);
+        constexpr auto Components = static_cast<Int8::ValueType>(2);
+        const auto& guide = normalDepth[p];
+        const auto normalX = Float8(x(guide));
+        const auto normalY = Float8(y(guide));
+        const auto normalZ = Float8(z(guide));
+        const auto depth = Float8(w(guide));
+        const auto red = Float8(x(albedo[p]));
+        const auto green = Float8(y(albedo[p]));
+        const auto blue = Float8(z(albedo[p]));
+        const auto gradientAlongX = Float8(gradientX[p]);
+        const auto gradientAlongY = Float8(gradientY[p]);
+        const auto depthTolerance = Float8(DepthTolerance * w(guide));
+        const auto left = Float8(static_cast<Float>(-px));
+        const auto right = Float8(static_cast<Float>(width - px));
+        const auto top = Float8(static_cast<Float>(-py));
+        const auto bottom = Float8(static_cast<Float>(height - py));
+        const auto own = Int8(static_cast<Int8::ValueType>(p));
+        const auto ownLuminance = luminance ? Float8(luminance[p]) : Zero<Float8>();
+        const auto perLuminanceScale = Float8(luminanceScale);
+        const auto perAlbedoSigma = Float8(One<Float>() / AlbedoSigma);
+        for (auto block = Zero<ASizeT>(); block < window.blocks; ++block)
+        {
+            const auto& dx = window.dx[block];
+            const auto& dy = window.dy[block];
+            const auto inside = window.taps[block] & (dx >= left) & (dx < right) & (dy >= top) & (dy < bottom);
+            // the pixel itself where the tap lies outside: any pixel that can be read
+            const auto pixels = own + (window.offsets[block] & inside);
+            const auto components = pixels << Components;
+            const auto depths = gather(guides + 3, components);
+            const auto valid = inside & (depths > Zero<Float8>());
+            taps.indices[block] = pixels;
+            taps.valid[block] = static_cast<UInt_32>(isNegative(valid));
+            if (taps.valid[block] == Zero<UInt_32>())
+            {
+                taps.weights[block] = Zero<Float8>();
+                continue;
+            }
+            const auto cosines = (gather(guides, components) * normalX + gather(guides + 1, components) * normalY)
+                + gather(guides + 2, components) * normalZ;
+            auto normalFactor = max(Zero<Float8>(), cosines);
+            for (auto squaring = 0; squaring < NormalPowerSquarings; ++squaring)
+            {
+                normalFactor *= normalFactor;
+            }
+            const auto expectedDepthDifferences = Float8(DepthSigma)
+                * (gradientAlongX * vectorization::abs(dx) + gradientAlongY * vectorization::abs(dy))
+                + depthTolerance;
+            const auto depthTerm = vectorization::abs(depths - depth) / expectedDepthDifferences;
+            const auto albedoDifferences = max(
+                max(vectorization::abs(gather(albedos, components) - red),
+                    vectorization::abs(gather(albedos + 1, components) - green)),
+                vectorization::abs(gather(albedos + 2, components) - blue)
+            );
+            const auto luminanceTerm =
+                luminance ? vectorization::abs(gather(luminance, pixels) - ownLuminance) / perLuminanceScale
+                          : Zero<Float8>();
+            const auto exponent = multiplyAdd(albedoDifferences, perAlbedoSigma, depthTerm) + luminanceTerm;
+            taps.weights[block] =
+                select(valid, window.kernels[block] * normalFactor * exp(-exponent), Zero<Float8>());
+        }
     }
 
     void ATrousDenoiser::estimateVariance(std::vector<Float>& luminance, Pixels& colors) const noexcept
     {
         // the pixels' limited luminance: applied after all pixels have seen their neighbours as they came
         auto limited = std::vector<Float>(luminance.size(), NegativeOne<Float>());
+        const auto window = Window(VarianceRadius, 1, width, nullptr);
+        // the window's middle tap is the pixel itself
+        constexpr auto Own = static_cast<ASizeT>((2 * VarianceRadius + 1) * (2 * VarianceRadius + 1) / 2);
 #pragma omp parallel for
         for (int py = 0; py < height; ++py)
         {
+            Taps taps;
             for (int px = 0; px < width; ++px)
             {
                 const auto p = indexOf(px, py);
@@ -250,43 +317,31 @@ namespace raytracer
                 {
                     continue;
                 }
-                Taps taps;
-                auto own = Zero<ASizeT>();
-                for (auto dy = -VarianceRadius; dy <= VarianceRadius; ++dy)
-                {
-                    for (auto dx = -VarianceRadius; dx <= VarianceRadius; ++dx)
-                    {
-                        if (inside(px + dx, py + dy) && seesSurface(indexOf(px + dx, py + dy)))
-                        {
-                            if (dx == 0 && dy == 0)
-                            {
-                                own = taps.count;
-                            }
-                            addTap(taps, p, indexOf(px + dx, py + dy), dx, dy, One<Float>(), Zero<Float>());
-                        }
-                    }
-                }
-                taps.computeWeights(One<Float>());
+                gatherTaps(taps, window, px, py, nullptr, One<Float>());
                 // weight, weight * l, weight * l^2 of the neighbours
                 auto moments = Zero<Float4>();
                 // the brightest of the pixels next to it on its surface: a highlight's peak has neighbours near it
                 auto brightestBeside = Zero<Float>();
-                for (auto tap = Zero<ASizeT>(); tap < taps.count; ++tap)
+                for (auto block = Zero<ASizeT>(); block < window.blocks; ++block)
                 {
-                    if (tap == own)
+                    for (auto lanes = taps.valid[block]; lanes != Zero<UInt_32>(); lanes &= lanes - One<UInt_32>())
                     {
-                        continue;
+                        const auto lane = static_cast<ASizeT>(std::countr_zero(lanes));
+                        if (block * Float8::SIZE + lane == Own)
+                        {
+                            continue;
+                        }
+                        const auto q = static_cast<ASizeT>(taps.indices[block][lane]);
+                        const auto weight = taps.weights[block][lane];
+                        const auto l = luminance[q];
+                        const auto offset = static_cast<int>(q) - static_cast<int>(p);
+                        const auto rowOffset = offset + 1 + (offset < -1 ? width : offset > 1 ? -width : 0);
+                        if (rowOffset >= 0 && rowOffset <= 2 && weight > SameSurfaceWeight)
+                        {
+                            brightestBeside = max(brightestBeside, l);
+                        }
+                        moments = multiplyAdd(Float4(weight), Float4(One<Float>(), l, l * l, Zero<Float>()), moments);
                     }
-                    const auto l = luminance[taps.indices[tap]];
-                    const auto offset = static_cast<int>(taps.indices[tap]) - static_cast<int>(p);
-                    const auto rowOffset = offset + 1 + (offset < -1 ? width : offset > 1 ? -width : 0);
-                    if (rowOffset >= 0 && rowOffset <= 2 && taps.weight(tap) > SameSurfaceWeight)
-                    {
-                        brightestBeside = max(brightestBeside, l);
-                    }
-                    moments = multiplyAdd(
-                        Float4(taps.weight(tap)), Float4(One<Float>(), l, l * l, Zero<Float>()), moments
-                    );
                 }
                 auto l = luminance[p];
                 if (x(moments) >= OutlierNeighbours)
@@ -345,9 +400,11 @@ namespace raytracer
         const int step, const Pixels& in, const std::vector<Float>& luminance, Pixels& out
     ) const noexcept
     {
+        const auto window = Window(2, step, width, Kernel.data());
 #pragma omp parallel for
         for (int py = 0; py < height; ++py)
         {
+            Taps taps;
             for (int px = 0; px < width; ++px)
             {
                 const auto p = indexOf(px, py);
@@ -373,35 +430,23 @@ namespace raytracer
                 const auto luminanceScale =
                     LuminanceSigma * vectorization::sqrt(y(smoothed) / x(smoothed)) + LuminanceEpsilon;
 
-                Taps taps;
-                for (auto ky = 0; ky < 5; ++ky)
-                {
-                    for (auto kx = 0; kx < 5; ++kx)
-                    {
-                        const auto dx = (kx - 2) * step;
-                        const auto dy = (ky - 2) * step;
-                        if (inside(px + dx, py + dy) && seesSurface(indexOf(px + dx, py + dy)))
-                        {
-                            const auto q = indexOf(px + dx, py + dy);
-                            addTap(
-                                taps, p, q, dx, dy, Kernel[kx] * Kernel[ky],
-                                vectorization::abs(luminance[q] - luminance[p])
-                            );
-                        }
-                    }
-                }
-                taps.computeWeights(luminanceScale);
+                gatherTaps(taps, window, px, py, luminance.data(), luminanceScale);
                 // colour sum (x, y, z), and weight sum (x), squared weights' variance sum (y)
                 auto sum = Zero<Float4>();
                 auto weights = Zero<Float4>();
-                for (auto tap = Zero<ASizeT>(); tap < taps.count; ++tap)
+                for (auto block = Zero<ASizeT>(); block < window.blocks; ++block)
                 {
-                    const auto& color = in[taps.indices[tap]];
-                    const auto weight = Float4(taps.weight(tap));
-                    sum = multiplyAdd(weight, color, sum);
-                    const auto varianceTerm =
-                        Float4(One<Float>(), taps.weight(tap) * w(color), Zero<Float>(), Zero<Float>());
-                    weights = multiplyAdd(weight, varianceTerm, weights);
+                    for (auto lanes = taps.valid[block]; lanes != Zero<UInt_32>(); lanes &= lanes - One<UInt_32>())
+                    {
+                        const auto lane = static_cast<ASizeT>(std::countr_zero(lanes));
+                        const auto& color = in[static_cast<ASizeT>(taps.indices[block][lane])];
+                        const auto tapWeight = taps.weights[block][lane];
+                        const auto weight = Float4(tapWeight);
+                        sum = multiplyAdd(weight, color, sum);
+                        const auto varianceTerm =
+                            Float4(One<Float>(), tapWeight * w(color), Zero<Float>(), Zero<Float>());
+                        weights = multiplyAdd(weight, varianceTerm, weights);
+                    }
                 }
                 // p itself weighs 9/64: the weight sum isn't 0
                 const auto variance = y(weights) / sqr(x(weights));

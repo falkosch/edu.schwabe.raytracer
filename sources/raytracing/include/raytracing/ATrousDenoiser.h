@@ -56,13 +56,19 @@ namespace raytracer
         [[nodiscard]] bool seesSurface(ASizeT index) const noexcept;
         [[nodiscard]] Float oneSidedDifference(int px, int py, int dx, int dy) const noexcept;
 
-        // The taps of a pixel's window, gathered so that their weights are computed 8 at a time in SIMD lanes
+        // A window's taps around any pixel, and the taps of one pixel's window with their weights, in blocks of 8
+        // lanes
+        struct Window;
         struct Taps;
 
-        // Adds the neighbour q at the offset (dx, dy) in pixels from p to the taps: the terms of its guides' weight
-        // (normals, depth and albedo), its kernel weight and its luminance difference to p (0 without that weight)
-        void addTap(Taps& taps, ASizeT p, ASizeT q, int dx, int dy, Float kernel, Float luminanceDifference)
-            const noexcept;
+        // The taps of the pixel's window: those inside the image that see a surface, each with its kernel weight
+        // times the weights of its guides (max(0, cosine)^128 of the normals, the exponential of the depth
+        // difference per the expected one and of the albedo difference per AlbedoSigma) and of its luminance
+        // difference to the pixel per luminanceScale (luminance: the pixels' compressed luminance, or null without
+        // that weight), 8 taps at a time
+        void gatherTaps(
+            Taps& taps, const Window& window, int px, int py, const Float* luminance, Float luminanceScale
+        ) const noexcept;
 
         // The variance of the compressed luminance around each pixel (w of colors), among its neighbours (7 x 7) of
         // the same surface by the guides' weights. Before that, a pixel that is brighter than its neighbours' mean by
