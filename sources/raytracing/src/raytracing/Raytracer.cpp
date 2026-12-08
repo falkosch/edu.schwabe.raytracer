@@ -1293,7 +1293,10 @@ namespace raytracer
         const auto shadingStart = __rdtsc();
 
         assert(brdf.intersection.object);
-        const auto& objectShader = *dynamic_cast<const ObjectShader*const>(brdf.intersection.object);
+        // every object that is shaded is an ObjectShader
+        assert(dynamic_cast<const ObjectShader*>(brdf.intersection.object));
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+        const auto& objectShader = *static_cast<const ObjectShader*>(brdf.intersection.object);
         if (raytrace.passIndex)
         {
             if (const auto* const sceneObject = dynamic_cast<const SceneObject*>(&objectShader))
