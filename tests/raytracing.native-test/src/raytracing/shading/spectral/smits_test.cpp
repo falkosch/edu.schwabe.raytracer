@@ -77,6 +77,53 @@ namespace raytracer::test
             );
         }
 
+        TEST_METHOD(everyOrderOfTheChannelsWeighsItsOwnSpectra)
+        {
+            // Smits: white by the least channel, the secondary colour opposite it by the middle one's distance from
+            // it, the greatest one's primary by its distance from the middle one; also where two channels are equal
+            const auto basis = smitsBasisAt(wavelengthsAt(static_cast<Float>(380)));
+            const Float8 SmitsBasis::* const secondaries[] = {
+                &SmitsBasis::cyan, &SmitsBasis::magenta, &SmitsBasis::yellow
+            };
+            const Float8 SmitsBasis::* const primaries[] = {&SmitsBasis::red, &SmitsBasis::green, &SmitsBasis::blue};
+            const auto low = static_cast<Float>(0.2);
+            const auto mid = static_cast<Float>(0.5);
+            const auto high = static_cast<Float>(0.9);
+            for (const auto& levels : {std::array{low, mid, high}, std::array{low, low, high},
+                                       std::array{low, high, high}})
+            {
+                for (ASizeT least = 0; least < 3; ++least)
+                {
+                    for (ASizeT greatest = 0; greatest < 3; ++greatest)
+                    {
+                        if (greatest == least)
+                        {
+                            continue;
+                        }
+                        auto rgb = Zero<Float4>();
+                        rgb[least] = levels[0];
+                        rgb[3 - least - greatest] = levels[1];
+                        rgb[greatest] = levels[2];
+                        const auto expected = max(
+                            Zero<Float8>(),
+                            multiplyAdd(
+                                Float8(levels[2] - levels[1]), basis.*primaries[greatest],
+                                multiplyAdd(
+                                    Float8(levels[1] - levels[0]), basis.*secondaries[least],
+                                    Float8(levels[0]) * basis.white
+                                )
+                            )
+                        );
+                        const auto actual = rgbToSpectrum(rgb, basis);
+                        for (ASizeT lane = 0; lane < Float8::SIZE; ++lane)
+                        {
+                            Assert::AreEqual(expected[lane], actual[lane], L"the order's spectra", LINE_INFO());
+                        }
+                    }
+                }
+            }
+        }
+
         TEST_METHOD(blackProducesZeroSpectrum)
         {
             const auto w = wavelengthsAt(static_cast<Float>(380));

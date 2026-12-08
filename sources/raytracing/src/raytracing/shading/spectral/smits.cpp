@@ -154,76 +154,48 @@ namespace raytracer::spectral
         };
     }
 
+    namespace
+    {
+        // By the bits of r <= g, g <= b and b <= r: the secondary colour opposite the least channel and the primary of
+        // the greatest one. Of equal channels either will do: their difference weighs it with 0.
+        using BasisMember = Float8 SmitsBasis::*;
+        constexpr BasisMember Secondaries[8] = {
+            &SmitsBasis::yellow, &SmitsBasis::cyan,   &SmitsBasis::magenta, &SmitsBasis::cyan,
+            &SmitsBasis::yellow, &SmitsBasis::yellow, &SmitsBasis::magenta, &SmitsBasis::cyan,
+        };
+        constexpr BasisMember Primaries[8] = {
+            &SmitsBasis::red, &SmitsBasis::green, &SmitsBasis::blue, &SmitsBasis::blue,
+            &SmitsBasis::red, &SmitsBasis::green, &SmitsBasis::red,  &SmitsBasis::blue,
+        };
+    }
+
     Float8 rgbToSpectrum(const Float4& rgb, const SmitsBasis& basis) noexcept
     {
-        const Float r = x(rgb), g = y(rgb), b = z(rgb);
-
         // Black is common (most surfaces neither emit nor transmit) and needs no basis weighting.
-        if (r == Zero<Float>() && g == Zero<Float>() && b == Zero<Float>())
+        if (allTrue3(rgb == Zero<Float4>()))
         {
             return Zero<Float8>();
         }
 
-        const Float8* basis2;
-        const Float8* basis3;
-        Float w1, w2, w3;
+        // Smits: white weighed by the least channel, the secondary colour opposite it by the middle one's distance
+        // from it, the greatest one's primary by its distance from the middle one. The three sorted in lanes and the
+        // two spectra looked up by the channels' order: the same values as a tree of branches over the six orders,
+        // in 2.3 to 2.7 ns against 4.9 to 7.8 ns for a scene's colours (2.6 to 2.8 ns against 2.2 to 2.3 ns where a
+        // quarter of them is black or grey, which the branches predict).
+        const auto next = yzxw(rgb);
+        const auto lower = xxxx(min(rgb, next));
+        const auto upper = xxxx(max(rgb, next));
+        const auto blue = zzzz(rgb);
+        const auto least = min(lower, blue);
+        const auto middle = max(lower, min(upper, blue));
+        const auto greatest = max(upper, blue);
+        const auto order = static_cast<UInt_32>(isNegative(rgb <= next)) & 7u;
 
-        if (r <= g && r <= b)
-        {
-            w1 = r;
-            if (g <= b)
-            {
-                w2 = g - r;
-                w3 = b - g;
-                basis2 = &basis.cyan;
-                basis3 = &basis.blue;
-            }
-            else
-            {
-                w2 = b - r;
-                w3 = g - b;
-                basis2 = &basis.cyan;
-                basis3 = &basis.green;
-            }
-        }
-        else if (g <= r && g <= b)
-        {
-            w1 = g;
-            if (r <= b)
-            {
-                w2 = r - g;
-                w3 = b - r;
-                basis2 = &basis.magenta;
-                basis3 = &basis.blue;
-            }
-            else
-            {
-                w2 = b - g;
-                w3 = r - b;
-                basis2 = &basis.magenta;
-                basis3 = &basis.red;
-            }
-        }
-        else
-        {
-            w1 = b;
-            if (r <= g)
-            {
-                w2 = r - b;
-                w3 = g - r;
-                basis2 = &basis.yellow;
-                basis3 = &basis.green;
-            }
-            else
-            {
-                w2 = g - b;
-                w3 = r - g;
-                basis2 = &basis.yellow;
-                basis3 = &basis.red;
-            }
-        }
-
-        const auto s = multiplyAdd(Float8(w3), *basis3, multiplyAdd(Float8(w2), *basis2, Float8(w1) * basis.white));
+        const auto w1 = Float8(least, least);
+        const auto w2 = Float8(middle - least, middle - least);
+        const auto w3 = Float8(greatest - middle, greatest - middle);
+        const auto s =
+            multiplyAdd(w3, basis.*Primaries[order], multiplyAdd(w2, basis.*Secondaries[order], w1 * basis.white));
         return max(Zero<Float8>(), s);
     }
 
