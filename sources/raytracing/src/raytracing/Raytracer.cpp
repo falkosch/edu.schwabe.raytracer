@@ -1768,24 +1768,20 @@ namespace raytracer
                     stratifiedIndex(incidentRaytrace.stratum, tangentSamples, sample / AxesCycle);
                 sequencePoints2D(firstOffset, tangentIndex, firstX, firstY);
                 sequencePoints2D(secondOffset, tangentIndex, secondX, secondY);
-                alignas(YMM_ALIGNMENT) Float points[3][2][Float8::SIZE];
-                store(normalX, points[2][0]);
-                store(normalY, points[2][1]);
-                store(firstX, points[0][0]);
-                store(firstY, points[0][1]);
-                store(secondX, points[1][0]);
-                store(secondY, points[1][1]);
-                alignas(YMM_ALIGNMENT) Float xis[2][Float8::SIZE];
-                ASizeT taken[3] = {};
-                for (auto i = Zero<ASizeT>(); i < Float8::SIZE; ++i)
+                // by AxisRows: the normal's first four points in the lanes 0, 1, 4 and 5, each tangent's first two in
+                // the lanes 2 and 6, 3 and 7
+                const auto inAxisLanes = [](const Float8& normal, const Float8& first, const Float8& second) noexcept
                 {
-                    const auto row = static_cast<ASizeT>(AxisRows[i]);
-                    xis[0][i] = points[row][0][taken[row]];
-                    xis[1][i] = points[row][1][taken[row]];
-                    ++taken[row];
-                }
-                const auto xiX = Float8(xis[0]);
-                const auto xiY = Float8(xis[1]);
+                    const auto ofNormal = lowerHalf(normal);
+                    // (first 0, first 1, second 0, second 1)
+                    const auto ofTangents = xy_xy(lowerHalf(first), lowerHalf(second));
+                    return Float8(
+                        swizzledBlend2x2<0, 1, 0, 2>(ofNormal, ofTangents),
+                        swizzledBlend2x2<2, 3, 1, 3>(ofNormal, ofTangents)
+                    );
+                };
+                const auto xiX = inAxisLanes(normalX, firstX, secondX);
+                const auto xiY = inAxisLanes(normalY, firstY, secondY);
                 const auto radii = profile.sampleRadii(xiX);
                 Float8 sinPhi, cosPhi;
                 sincos(xiY * (Two<Float8>() * Pi<Float8>()), sinPhi, cosPhi);

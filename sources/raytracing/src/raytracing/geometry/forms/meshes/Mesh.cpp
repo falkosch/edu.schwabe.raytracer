@@ -180,8 +180,7 @@ namespace raytracer
           continue;
         }
         // the distances of the block's lanes in one division; the nearest of the hit lanes, the first of equal ones
-        alignas(YMM_ALIGNMENT) Float distances[BlockWidth];
-        store(test.detT / test.determinant, distances);
+        const auto distances = test.detT / test.determinant;
         auto nearestDistance = z(nearestTexCoordsAndDistance);
         auto nearestLane = -1;
         for (auto hits = test.hits; hits != 0; hits &= hits - 1)

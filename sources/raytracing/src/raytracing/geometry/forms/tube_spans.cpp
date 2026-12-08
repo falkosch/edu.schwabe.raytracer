@@ -25,18 +25,16 @@ namespace raytracer
     ) noexcept
     {
         // the crossings there are in their order along the line, an entry before an exit at the same distance
-        alignas(YMM_ALIGNMENT) Float distances[2 * Lanes];
-        store(crossings, distances);
-        store(moreCrossings, distances + Lanes);
         Crossing ordered[2 * Lanes];
         auto count = Zero<ASizeT>();
         for (auto lane = Zero<ASizeT>(); lane < 2 * Lanes; ++lane)
         {
-            if (!(distances[lane] < Infinity<Float>()))
+            const auto distance = lane < Lanes ? crossings[lane] : moreCrossings[lane - Lanes];
+            if (!(distance < Infinity<Float>()))
             {
                 continue;
             }
-            const Crossing crossing{distances[lane], (lane & 1) != 0};
+            const Crossing crossing{distance, (lane & 1) != 0};
             auto index = count++;
             for (; index > 0; --index)
             {

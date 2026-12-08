@@ -78,18 +78,16 @@ namespace shading
         }
         lanePicks = weights / Float8(sum);
         // the lane the running sum of the picks reaches xiLane in (the last one with a pick, by rounding)
-        alignas(YMM_ALIGNMENT) Float picks[Float8::SIZE];
-        store(lanePicks, picks);
         auto picked = Float8::SIZE;
         auto running = Zero<Float>();
         for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
         {
-            if (!(picks[lane] > Zero<Float>()))
+            if (!(lanePicks[lane] > Zero<Float>()))
             {
                 continue;
             }
             picked = lane;
-            running += picks[lane];
+            running += lanePicks[lane];
             if (xiLane < running)
             {
                 break;

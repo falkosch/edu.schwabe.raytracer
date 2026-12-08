@@ -158,21 +158,22 @@ namespace raytracer
         const Float4 axisDirections[3] = {axes.row0, axes.row1, axes.row2};
         const auto toCenter = zeroW(light.position - point);
         // the point's heights over the box's center along the three axes at once
-        alignas(XMM_ALIGNMENT) Float heights[Float4::SIZE];
-        store(-(axes * toCenter), heights);
-        alignas(XMM_ALIGNMENT) Float halfExtents[Float4::SIZE];
-        store(light.halfExtents, halfExtents);
+        const auto heights = -(axes * toCenter);
+        const auto& halfExtents = light.halfExtents;
 
-        // the face on the point's side along an axis emits towards it if the point lies beyond its plane
+        // the face on the point's side along an axis emits towards it if the point lies beyond its plane: the axes
+        // beyond whose face the point lies and whose face has an area (its two other extents), and the sides, as bits
+        const auto beyond = static_cast<UInt_32>(isNegative(
+            ~(abs(heights) <= halfExtents)
+            & (yzxw(halfExtents) > Zero<Float4>()) & (zxyw(halfExtents) > Zero<Float4>())
+        ));
+        const auto positives = static_cast<UInt_32>(isNegative(heights > Zero<Float4>()));
         ASizeT faceAxes[MaxFaces];
         for (auto axis = Zero<ASizeT>(); axis < 3; ++axis)
         {
-            const auto positive = heights[axis] > Zero<Float>();
-            const auto u = (axis + One<ASizeT>()) % 3;
-            const auto v = (axis + Two<ASizeT>()) % 3;
-            if (vectorization::abs(heights[axis]) <= halfExtents[axis]
-                || !(light.emittingFaces & LightInfo::faceBit(axis, positive))
-                || !(halfExtents[u] > Zero<Float>() && halfExtents[v] > Zero<Float>()))
+            const auto positive = ((positives >> axis) & One<UInt_32>()) != Zero<UInt_32>();
+            if (((beyond >> axis) & One<UInt_32>()) == Zero<UInt_32>()
+                || !(light.emittingFaces & LightInfo::faceBit(axis, positive)))
             {
                 continue;
             }
@@ -203,7 +204,7 @@ namespace raytracer
         for (auto candidate = Zero<ASizeT>(); candidate < candidates; ++candidate)
         {
             const auto axis = faceAxes[candidate];
-            const auto positive = heights[axis] > Zero<Float>();
+            const auto positive = ((positives >> axis) & One<UInt_32>()) != Zero<UInt_32>();
             const auto u = (axis + One<ASizeT>()) % 3;
             const auto v = (axis + Two<ASizeT>()) % 3;
 
@@ -302,14 +303,15 @@ namespace raytracer
         }
 
         // the triangles' areas from their own coordinates, 8 at a time
-        alignas(YMM_ALIGNMENT) Float areas[MaxTriangleLanes];
+        Float8 areas[MaxTriangleLanes / Float8::SIZE];
         for (auto first = Zero<ASizeT>(); first < triangles; first += Float3x8::SIZE_SOA)
         {
             const auto x0 = Float8(firstsX + first);
             const auto y0 = Float8(firstsY + first);
             const auto doubled = (Float8(secondsX + first) - x0) * (Float8(thirdsY + first) - y0)
                 - (Float8(secondsY + first) - y0) * (Float8(thirdsX + first) - x0);
-            store(Half<Float8>() * vectorization::abs(doubled) * Float8(triangleScales + first), areas + first);
+            areas[first / Float8::SIZE] =
+                Half<Float8>() * vectorization::abs(doubled) * Float8(triangleScales + first);
         }
         // The projected solid angle of a convex polygon above the horizon of the normal, seen from the origin
         // (Lambert's contour integral): half the sum over the edges of the angle they span times the cosine between the
@@ -321,7 +323,7 @@ namespace raytracer
         // size, as the products of its corners relative to the origin would: (c + a) x (c + b) = (b - a)_x c x U +
         // (b - a)_y c x V + (a_x b_y - a_y b_x) U x V, and (c + a) . (c + b) = c . c + (a + b)_x c . U + (a + b)_y c . V
         // + a_x b_x U . U + a_y b_y V . V (U and V orthogonal).
-        alignas(YMM_ALIGNMENT) Float edgeTerms[MaxEdgeLanes];
+        Float8 edgeTerms[MaxEdgeLanes / Float8::SIZE];
         for (auto first = Zero<ASizeT>(); first < edges; first += Float3x8::SIZE_SOA)
         {
             const auto aX = Float8(startsX + first);
@@ -338,10 +340,8 @@ namespace raytracer
                 + aY * bY * Float8(vDotVs + first);
             const auto sines = length(edgeNormals);
             const auto angles = vectorization::atan2(cosines, sines);
-            store(
-                select(sines > Zero<Float8>(), angles * dot(edgeNormals, normal3) / sines, Zero<Float8>()),
-                edgeTerms + first
-            );
+            edgeTerms[first / Float8::SIZE] =
+                select(sines > Zero<Float8>(), angles * dot(edgeNormals, normal3) / sines, Zero<Float8>());
         }
 
         // per face, without the faces that have no area
@@ -358,15 +358,16 @@ namespace raytracer
             auto centroidY = Zero<Float>();
             for (auto i = Zero<ASizeT>(); i + Two<ASizeT>() < face.vertexCount; ++i, ++triangle)
             {
-                face.triangleAreas[i] = areas[triangle];
-                face.area += areas[triangle];
-                centroidX += areas[triangle] * (localX[0] + localX[i + One<ASizeT>()] + localX[i + Two<ASizeT>()]);
-                centroidY += areas[triangle] * (localY[0] + localY[i + One<ASizeT>()] + localY[i + Two<ASizeT>()]);
+                const auto triangleArea = areas[triangle / Float8::SIZE][triangle % Float8::SIZE];
+                face.triangleAreas[i] = triangleArea;
+                face.area += triangleArea;
+                centroidX += triangleArea * (localX[0] + localX[i + One<ASizeT>()] + localX[i + Two<ASizeT>()]);
+                centroidY += triangleArea * (localY[0] + localY[i + One<ASizeT>()] + localY[i + Two<ASizeT>()]);
             }
             auto sum = Zero<Float>();
             for (auto i = Zero<ASizeT>(); i < face.vertexCount; ++i, ++edge)
             {
-                sum += edgeTerms[edge];
+                sum += edgeTerms[edge / Float8::SIZE][edge % Float8::SIZE];
             }
             face.projectedSolidAngle = Half<Float>() * vectorization::abs(sum);
             if (!(face.area > Zero<Float>()))

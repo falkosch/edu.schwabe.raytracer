@@ -311,7 +311,7 @@ namespace raytracer
         View view;
         const auto point3 = Float3x8(convert<Float3>(point));
         const auto normal3 = convert<Float3>(normal);
-        alignas(YMM_ALIGNMENT) Float light[Lanes];
+        Float8 light;
         auto whole = Zero<Float>();
         for (auto blockIndex = Zero<ASizeT>(); blockIndex < blocks.size(); ++blockIndex)
         {
@@ -328,7 +328,7 @@ namespace raytracer
             const auto lowest = min(height, min(secondHeight, thirdHeight));
             const auto highest = max(height, max(secondHeight, thirdHeight));
             const auto lit = facing & (highest > Zero<Float8>());
-            store(Zero<Float8>(), light);
+            light = Zero<Float8>();
             if (anyTrue(lit))
             {
                 const auto nearLight = Half<Float8>()
@@ -347,7 +347,7 @@ namespace raytracer
                     max(dot(block.firstEdges, block.firstEdges), dot(block.secondEdges, block.secondEdges));
                 const auto isFar = edgeSquared < Float8(sqr(FarFieldReach)) * distanceSquared;
                 const auto aboveHorizon = lit & (lowest >= Zero<Float8>());
-                store(select(aboveHorizon, select(isFar, farLight, nearLight), Zero<Float8>()), light);
+                light = select(aboveHorizon, select(isFar, farLight, nearLight), Zero<Float8>());
                 // those the horizon cuts, one by one
                 for (auto cut = static_cast<UInt_32>(isNegative(lit & (lowest < Zero<Float8>())));
                      cut != Zero<UInt_32>(); cut &= cut - One<UInt_32>())

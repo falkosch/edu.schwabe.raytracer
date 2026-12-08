@@ -108,21 +108,20 @@ namespace raytracer
                 Float8 pointAreas;
                 if (facets)
                 {
-                    alignas(YMM_ALIGNMENT) Float placesX[Float8::SIZE];
-                    alignas(YMM_ALIGNMENT) Float placesY[Float8::SIZE];
-                    store(xiX, placesX);
-                    store(xiY, placesY);
+                    // the facets by xiX and the points' weights of their edges in lanes, the facets one by one
                     const auto count = static_cast<Float>(facets->facets.size());
+                    const auto places = xiX * Float8(count);
+                    const auto indices = min(floor(places), Float8(count - One<Float>()));
+                    const auto roots = sqrt(clamp(places - indices, Zero<Float8>(), One<Float8>()));
+                    const auto alongFirst = roots * (One<Float8>() - xiY);
+                    const auto alongSecond = roots * xiY;
                     for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
                     {
-                        const auto place = placesX[lane] * count;
-                        const auto index = min(static_cast<ASizeT>(place), facets->facets.size() - One<ASizeT>());
-                        const auto& [corner, firstEdge, secondEdge, normal, area] = facets->facets[index];
-                        const auto root =
-                            std::sqrt(clamp(place - static_cast<Float>(index), Zero<Float>(), One<Float>()));
+                        const auto& [corner, firstEdge, secondEdge, normal, area] =
+                            facets->facets[static_cast<ASizeT>(indices[lane])];
                         const auto point = corner
-                            + firstEdge * Float4(root * (One<Float>() - placesY[lane]))
-                            + secondEdge * Float4(root * placesY[lane]);
+                            + firstEdge * Float4(alongFirst[lane])
+                            + secondEdge * Float4(alongSecond[lane]);
                         points[lane] = convert<Float3>(geometry.inverseModel * point);
                         normals[lane] = convert<Float3>(geometry.transposedModel * normal);
                         pointAreas[lane] = area * count;
