@@ -102,17 +102,14 @@ namespace raytracer
                 passed += select(values >= Float8(angles[index]), One<Float8>(), Zero<Float8>());
             }
             starts = passed;
-            alignas(YMM_ALIGNMENT) Float lows[Lanes];
-            alignas(YMM_ALIGNMENT) Float highs[Lanes];
-            for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
-            {
-                const auto start = static_cast<ASizeT>(passed[lane]);
-                lows[lane] = angles[start];
-                highs[lane] = angles[start + 1];
-            }
-            const auto widths = Float8(highs) - Float8(lows);
+            // The intervals' ends, gathered. Selects of each angle in the loop above instead made the Photometric
+            // scene's render 10 % slower (4.84 s against 4.38 s on one core, the least of 7 runs each).
+            const auto at = convert<Int8>(passed);
+            const auto lows = gather(angles.data(), at);
+            const auto highs = gather(angles.data() + 1, at);
+            const auto widths = highs - lows;
             shares = clamp(
-                (values - Float8(lows)) / select(widths > Zero<Float8>(), widths, One<Float8>()), Zero<Float8>(),
+                (values - lows) / select(widths > Zero<Float8>(), widths, One<Float8>()), Zero<Float8>(),
                 One<Float8>()
             );
         }
@@ -300,22 +297,19 @@ namespace raytracer
         intervals(verticalAngles, verticals, verticalStarts, verticalShares);
         intervals(horizontalAngles, horizontals, horizontalStarts, horizontalShares);
 
-        // the four values around each lane, gathered lane by lane, then mixed
+        // the four values around each lane, gathered, then mixed
         const auto verticalCount = verticalAngles.size();
         const auto verticalStep = verticalCount > 1 ? One<ASizeT>() : Zero<ASizeT>();
         const auto horizontalStep = horizontalAngles.size() > 1 ? verticalCount : Zero<ASizeT>();
-        alignas(YMM_ALIGNMENT) Float corners[4][Lanes];
-        for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
-        {
-            const auto first = static_cast<ASizeT>(horizontalStarts[lane]) * verticalCount
-                + static_cast<ASizeT>(verticalStarts[lane]);
-            corners[0][lane] = values[first];
-            corners[1][lane] = values[first + verticalStep];
-            corners[2][lane] = values[first + horizontalStep];
-            corners[3][lane] = values[first + horizontalStep + verticalStep];
-        }
-        const auto low = multiplyAdd(Float8(corners[1]) - Float8(corners[0]), verticalShares, Float8(corners[0]));
-        const auto high = multiplyAdd(Float8(corners[3]) - Float8(corners[2]), verticalShares, Float8(corners[2]));
+        const auto firsts =
+            convert<Int8>(horizontalStarts * Float8(static_cast<Float>(verticalCount)) + verticalStarts);
+        const auto* const table = values.data();
+        const auto lowStart = gather(table, firsts);
+        const auto highStart = gather(table + horizontalStep, firsts);
+        const auto low = multiplyAdd(gather(table + verticalStep, firsts) - lowStart, verticalShares, lowStart);
+        const auto high = multiplyAdd(
+            gather(table + horizontalStep + verticalStep, firsts) - highStart, verticalShares, highStart
+        );
         const auto mixed = multiplyAdd(high - low, horizontalShares, low);
         return select(listed & within(verticalAngles, verticals), mixed, Zero<Float8>());
     }

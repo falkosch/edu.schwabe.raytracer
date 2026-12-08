@@ -31,10 +31,10 @@ namespace scenemodel
         // line offset + slope * m: one per source, the shutter, the barn doors and the emitter's two ends
         struct Bounds
         {
-            alignas(XMM_ALIGNMENT) Float offsets[Sources];
-            alignas(XMM_ALIGNMENT) Float slopes[Sources]{};
+            Float4 offsets;
+            Float4 slopes;
 
-            explicit Bounds(const Float unbounded) noexcept : offsets{unbounded, unbounded, unbounded, unbounded}
+            explicit Bounds(const Float unbounded) noexcept : offsets(unbounded), slopes(Zero<Float4>())
             {
             }
 
@@ -139,10 +139,10 @@ namespace scenemodel
         }
 
         // The field: every lower bound below every upper one
-        const auto lowerOffsets = Float4(lower.offsets);
-        const auto lowerSlopes = Float4(lower.slopes);
-        const auto upperOffsets = Float4(upper.offsets);
-        const auto upperSlopes = Float4(upper.slopes);
+        const auto& lowerOffsets = lower.offsets;
+        const auto& lowerSlopes = lower.slopes;
+        const auto& upperOffsets = upper.offsets;
+        const auto& upperSlopes = upper.slopes;
         auto field = Float4(-MaxSlope, MaxSlope, Zero<Float>(), Zero<Float>());
         for (auto source = Zero<ASizeT>(); source < Sources; ++source)
         {

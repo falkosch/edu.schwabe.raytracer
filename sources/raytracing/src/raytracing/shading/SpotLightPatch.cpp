@@ -953,25 +953,26 @@ namespace raytracer
         centroid = at(centerU, centerV);
 
         // the edges' corners around the centroid, from the corner before to each corner, and how far they reach from
-        // it; the lanes beyond them hold zeros
+        // it; the lanes beyond them hold zeros. The edges' ends are the corners themselves, a block of them.
         alignas(YMM_ALIGNMENT) Float startsU[MaxVertices];
         alignas(YMM_ALIGNMENT) Float startsV[MaxVertices];
-        alignas(YMM_ALIGNMENT) Float endsU[MaxVertices];
-        alignas(YMM_ALIGNMENT) Float endsV[MaxVertices];
         aroundLanes(u, vertexCount, vertexCount - One<ASizeT>(), startsU);
         aroundLanes(v, vertexCount, vertexCount - One<ASizeT>(), startsV);
-        aroundLanes(u, vertexCount, Zero<ASizeT>(), endsU);
-        aroundLanes(v, vertexCount, Zero<ASizeT>(), endsV);
+        const auto endsAround = [&](const Float (&corners)[MaxVertices], const Float center, const ASizeT first) noexcept
+        {
+            return select(
+                laneIndices() < Float8(static_cast<Float>(vertexCount - first)),
+                Float8(corners + first) - Float8(center), Zero<Float8>()
+            );
+        };
         auto reachSquared = Zero<Float8>();
         for (auto first = Zero<ASizeT>(); first < laneCount(vertexCount); first += Lanes)
         {
             const auto corners = laneIndices() < Float8(static_cast<Float>(vertexCount - first));
-            const auto aroundU = select(corners, Float8(endsU + first) - Float8(centerU), Zero<Float8>());
-            const auto aroundV = select(corners, Float8(endsV + first) - Float8(centerV), Zero<Float8>());
+            const auto aroundU = endsAround(u, centerU, first);
+            const auto aroundV = endsAround(v, centerV, first);
             store(select(corners, Float8(startsU + first) - Float8(centerU), Zero<Float8>()), startsU + first);
             store(select(corners, Float8(startsV + first) - Float8(centerV), Zero<Float8>()), startsV + first);
-            store(aroundU, endsU + first);
-            store(aroundV, endsV + first);
             reachSquared = max(reachSquared, multiplyAdd(aroundU, aroundU, aroundV * aroundV));
         }
 
@@ -1006,8 +1007,8 @@ namespace raytracer
         {
             const auto aU = Float8(startsU + first);
             const auto aV = Float8(startsV + first);
-            const auto bU = Float8(endsU + first);
-            const auto bV = Float8(endsV + first);
+            const auto bU = endsAround(u, centerU, first);
+            const auto bV = endsAround(v, centerV, first);
             const auto edgeNormals = multiplyAdd(
                 centerCrossU, bU - aU, multiplyAdd(centerCrossV, bV - aV, planeNormal * (aU * bV - aV * bU))
             );
@@ -1207,44 +1208,40 @@ namespace raytracer
     Float3x8 SpotLightPatch::sampleOwn(const Float8& xiX, const Float8& xiY) const noexcept
     {
         assert(triangleCount > Zero<ASizeT>());
-        // each lane's triangle: the number of triangles that begin at or before its share of the area, past the first
+        // each lane's triangle: the last one that begins at or before its share of the area (the starts ascend), its
+        // start, area and corners
         const auto shares = xiX * Float8(area);
-        auto passed = Zero<Float8>();
+        auto starts = Float8(triangleStarts[0]);
+        auto areas = Float8(triangleAreas[0]);
+        auto firstsU = Float8(u[1]);
+        auto firstsV = Float8(v[1]);
+        auto secondsU = Float8(u[2]);
+        auto secondsV = Float8(v[2]);
         for (auto triangle = One<ASizeT>(); triangle < triangleCount; ++triangle)
         {
-            passed += select(shares >= Float8(triangleStarts[triangle]), One<Float8>(), Zero<Float8>());
-        }
-
-        alignas(YMM_ALIGNMENT) Float starts[Float8::SIZE];
-        alignas(YMM_ALIGNMENT) Float areas[Float8::SIZE];
-        alignas(YMM_ALIGNMENT) Float firstsU[Float8::SIZE];
-        alignas(YMM_ALIGNMENT) Float firstsV[Float8::SIZE];
-        alignas(YMM_ALIGNMENT) Float secondsU[Float8::SIZE];
-        alignas(YMM_ALIGNMENT) Float secondsV[Float8::SIZE];
-        for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
-        {
-            const auto triangle = static_cast<ASizeT>(passed[lane]);
-            starts[lane] = triangleStarts[triangle];
-            areas[lane] = triangleAreas[triangle];
-            firstsU[lane] = u[triangle + 1];
-            firstsV[lane] = v[triangle + 1];
-            secondsU[lane] = u[triangle + 2];
-            secondsV[lane] = v[triangle + 2];
+            const auto start = Float8(triangleStarts[triangle]);
+            const auto reached = shares >= start;
+            starts = select(reached, start, starts);
+            areas = select(reached, Float8(triangleAreas[triangle]), areas);
+            firstsU = select(reached, Float8(u[triangle + 1]), firstsU);
+            firstsV = select(reached, Float8(v[triangle + 1]), firstsV);
+            secondsU = select(reached, Float8(u[triangle + 2]), secondsU);
+            secondsV = select(reached, Float8(v[triangle + 2]), secondsV);
         }
 
         // equal areas of the triangles by the square root of the share of their own area
         const auto s = vectorization::sqrt(
-            clamp((shares - Float8(starts)) / max(Float8(areas), Float8(Tiny)), Zero<Float8>(), One<Float8>())
+            clamp((shares - starts) / max(areas, Float8(Tiny)), Zero<Float8>(), One<Float8>())
         );
         const auto alongSecond = s * xiY;
         const auto alongFirst = s - alongSecond;
         const auto originU = Float8(u[0]);
         const auto originV = Float8(v[0]);
         const auto pointsU = multiplyAdd(
-            Float8(secondsU) - originU, alongSecond, multiplyAdd(Float8(firstsU) - originU, alongFirst, originU)
+            secondsU - originU, alongSecond, multiplyAdd(firstsU - originU, alongFirst, originU)
         );
         const auto pointsV = multiplyAdd(
-            Float8(secondsV) - originV, alongSecond, multiplyAdd(Float8(firstsV) - originV, alongFirst, originV)
+            secondsV - originV, alongSecond, multiplyAdd(firstsV - originV, alongFirst, originV)
         );
         return multiplyAdd(
             Float3x8(convert<Float3>(tangentV)), pointsV,

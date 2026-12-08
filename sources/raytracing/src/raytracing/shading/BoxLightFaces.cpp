@@ -446,16 +446,20 @@ namespace raytracer
     Float3x8 BoxLightFaces::samplePoints(const Float8& xiX, const Float8& xiY, Float3x8& faceNormals) const noexcept
     {
         // each lane's triangle: the number of triangles that end before its share of the total area (the last one if
-        // rounding runs past it)
+        // rounding runs past it), and with it the triangle's start and area: those of the last start a lane has reached
         const auto shares = xiX * Float8(area);
         auto passed = Zero<Float8>();
+        auto starts = Float8(triangleStarts[0]);
+        auto areas = Float8(triangleAreas[0]);
         for (auto triangle = One<ASizeT>(); triangle < triangleCount; ++triangle)
         {
-            passed += select(shares >= Float8(triangleStarts[triangle]), One<Float8>(), Zero<Float8>());
+            const auto start = Float8(triangleStarts[triangle]);
+            const auto reached = shares >= start;
+            passed += select(reached, One<Float8>(), Zero<Float8>());
+            starts = select(reached, start, starts);
+            areas = select(reached, Float8(triangleAreas[triangle]), areas);
         }
 
-        alignas(YMM_ALIGNMENT) Float starts[Float3x8::SIZE_SOA];
-        alignas(YMM_ALIGNMENT) Float areas[Float3x8::SIZE_SOA];
         Float3 origins[Float3x8::SIZE_SOA];
         Float3 firsts[Float3x8::SIZE_SOA];
         Float3 seconds[Float3x8::SIZE_SOA];
@@ -465,8 +469,6 @@ namespace raytracer
             const auto triangle = static_cast<ASizeT>(passed[lane]);
             const auto& face = faces[triangleFaces[triangle]];
             const auto index = triangleIndices[triangle];
-            starts[lane] = triangleStarts[triangle];
-            areas[lane] = triangleAreas[triangle];
             origins[lane] = convert<Float3>(face.vertices[0]);
             firsts[lane] = convert<Float3>(face.vertices[index + One<UInt_32>()]);
             seconds[lane] = convert<Float3>(face.vertices[index + Two<UInt_32>()]);
@@ -476,7 +478,7 @@ namespace raytracer
 
         // equal areas of the triangles by the square root of the share of their own area
         const auto s = vectorization::sqrt(
-            clamp((shares - Float8(starts)) / Float8(areas), Zero<Float8>(), One<Float8>())
+            clamp((shares - starts) / areas, Zero<Float8>(), One<Float8>())
         );
         const auto alongSecond = s * xiY;
         const auto a = Float3x8(origins);

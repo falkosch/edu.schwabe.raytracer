@@ -172,16 +172,12 @@ namespace scenemodel
             std::vector<Float2> points;
             points.reserve(HousingDiscCorners);
             const auto step = Two<Float>() * Pi<Float>() / static_cast<Float>(HousingDiscCorners);
-            alignas(YMM_ALIGNMENT) Float laneIndices[Float8::SIZE];
-            for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
-            {
-                laneIndices[lane] = static_cast<Float>(lane);
-            }
+            const auto laneIndices = Float8(0, 1, 2, 3, 4, 5, 6, 7);
             const auto radiusU = Float8(x(half));
             const auto radiusV = Float8(y(half));
             for (auto first = Zero<ASizeT>(); first < HousingDiscCorners; first += Float8::SIZE)
             {
-                const auto angles = (Float8(laneIndices) + Float8(static_cast<Float>(first))) * Float8(step);
+                const auto angles = (laneIndices + Float8(static_cast<Float>(first))) * Float8(step);
                 Float8 sines, cosines;
                 sincos(angles, sines, cosines);
                 const auto pointsU = cosines * radiusU;

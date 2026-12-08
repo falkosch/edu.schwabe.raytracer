@@ -32,26 +32,13 @@ namespace raytracer
         for (auto first = Zero<ASizeT>(); first < lights.size(); first += BlockSize)
         {
             Float3 positions[BlockSize];
-            alignas(YMM_ALIGNMENT) Float emittanceSums[BlockSize];
             Float3 axes[BlockSize];
             Float3 tangentsU[BlockSize];
             Float3 tangentsV[BlockSize];
-            alignas(YMM_ALIGNMENT) Float lengths[BlockSize];
-            alignas(YMM_ALIGNMENT) Float shutterHalfU[BlockSize];
-            alignas(YMM_ALIGNMENT) Float shutterHalfV[BlockSize];
-            alignas(YMM_ALIGNMENT) Float honeycombSlopes[BlockSize];
-            alignas(YMM_ALIGNMENT) Float spotFlags[BlockSize];
-            alignas(YMM_ALIGNMENT) Float discFlags[BlockSize];
+            // the block's lanes are zeros, also those of no light
             auto& block = blocks[first / BlockSize];
             for (auto lane = Zero<ASizeT>(); lane < BlockSize; ++lane)
             {
-                emittanceSums[lane] = Zero<Float>();
-                lengths[lane] = Zero<Float>();
-                shutterHalfU[lane] = Zero<Float>();
-                shutterHalfV[lane] = Zero<Float>();
-                honeycombSlopes[lane] = Zero<Float>();
-                spotFlags[lane] = Zero<Float>();
-                discFlags[lane] = Zero<Float>();
                 if (first + lane >= lights.size())
                 {
                     continue;
@@ -65,7 +52,7 @@ namespace raytracer
                     continue;
                 }
                 positions[lane] = convert<Float3>(light.position);
-                emittanceSums[lane] = horizontalSum(lightEmittance[first + lane].data);
+                block.emittanceSums[lane] = horizontalSum(lightEmittance[first + lane].data);
                 block.plain |= One<UInt_32>() << lane;
                 if (!pointSpot)
                 {
@@ -76,26 +63,19 @@ namespace raytracer
                 axes[lane] = convert<Float3>(spot.axis);
                 tangentsU[lane] = convert<Float3>(spot.tangentU);
                 tangentsV[lane] = convert<Float3>(spot.tangentV);
-                lengths[lane] = spot.length;
+                block.lengths[lane] = spot.length;
                 const auto disc = spot.shutterShape == SpotShape::Disc;
-                shutterHalfU[lane] = x(spot.shutterHalfSize);
-                shutterHalfV[lane] = disc ? x(spot.shutterHalfSize) : y(spot.shutterHalfSize);
-                honeycombSlopes[lane] = spot.honeycombSlope;
-                spotFlags[lane] = One<Float>();
-                discFlags[lane] = disc ? One<Float>() : Zero<Float>();
+                block.shutterHalfU[lane] = x(spot.shutterHalfSize);
+                block.shutterHalfV[lane] = disc ? x(spot.shutterHalfSize) : y(spot.shutterHalfSize);
+                block.honeycombSlopes[lane] = spot.honeycombSlope;
+                block.spotFlags[lane] = One<Float>();
+                block.discFlags[lane] = disc ? One<Float>() : Zero<Float>();
                 block.spots |= One<UInt_32>() << lane;
             }
             block.positions = Float3x8(positions);
-            block.emittanceSums = Float8(emittanceSums);
             block.axes = Float3x8(axes);
             block.tangentsU = Float3x8(tangentsU);
             block.tangentsV = Float3x8(tangentsV);
-            block.lengths = Float8(lengths);
-            block.shutterHalfU = Float8(shutterHalfU);
-            block.shutterHalfV = Float8(shutterHalfV);
-            block.honeycombSlopes = Float8(honeycombSlopes);
-            block.spotFlags = Float8(spotFlags);
-            block.discFlags = Float8(discFlags);
         }
     }
 

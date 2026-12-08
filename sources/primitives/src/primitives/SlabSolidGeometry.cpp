@@ -69,20 +69,16 @@ namespace primitives
         }
         bounds = AxisAlignedBoundingBox(oneW(minimum), oneW(maximum));
 
-        alignas(XMM_ALIGNMENT) Float lowestHeights[SlabCount];
-        alignas(XMM_ALIGNMENT) Float highestHeights[SlabCount];
         for (auto slab = Zero<ASizeT>(); slab < SlabCount; ++slab)
         {
             const auto& front = faces[2 * slab];
             const auto& back = faces[2 * slab + 1];
             assert(front.cornerCount != 0);
             assert(back.cornerCount == 0 || dot3(front.normal, back.normal) < static_cast<Float>(-0.9999));
-            highestHeights[slab] = dot3(front.corners[0], front.normal);
-            lowestHeights[slab] = back.cornerCount == 0 ? -FarAway : dot3(back.corners[0], front.normal);
+            highest[slab] = dot3(front.corners[0], front.normal);
+            lowest[slab] = back.cornerCount == 0 ? -FarAway : dot3(back.corners[0], front.normal);
         }
         laneNormals = transpose(MFloat4x4(faces[0].normal, faces[2].normal, faces[4].normal, faces[6].normal));
-        lowest = Float4(lowestHeights);
-        highest = Float4(highestHeights);
     }
 
     namespace

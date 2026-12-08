@@ -279,7 +279,7 @@ namespace raytracer
             Float3 firstEdges[Lanes]{};
             Float3 secondEdges[Lanes]{};
             Float3 normals[Lanes]{};
-            alignas(YMM_ALIGNMENT) Float areas[Lanes]{};
+            auto areas = Zero<Float8>();
             for (auto lane = Zero<ASizeT>(); lane < min(Lanes, emitter.facets.size() - first); ++lane)
             {
                 const auto& [corner, firstEdge, secondEdge, normal, area] = emitter.facets[first + lane];
@@ -290,7 +290,7 @@ namespace raytracer
                 areas[lane] = area;
             }
             emitter.blocks.push_back({
-                Float3x8(corners), Float3x8(firstEdges), Float3x8(secondEdges), Float3x8(normals), Float8(areas)
+                Float3x8(corners), Float3x8(firstEdges), Float3x8(secondEdges), Float3x8(normals), areas
             });
         }
         return emitter;
@@ -380,8 +380,8 @@ namespace raytracer
         Float3 firstEdges[Lanes];
         Float3 secondEdges[Lanes];
         Float3 normals[Lanes];
-        alignas(YMM_ALIGNMENT) Float within[Lanes];
-        alignas(YMM_ALIGNMENT) Float areasPerShare[Lanes];
+        // where each lane's facet begins among the places, the light it has and its area
+        Float8 begins, lights, areas;
         for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
         {
             // the last facet that begins at or before the place, one of those that light
@@ -399,11 +399,15 @@ namespace raytracer
             firstEdges[lane] = convert<Float3>(firstEdge);
             secondEdges[lane] = convert<Float3>(secondEdge);
             normals[lane] = convert<Float3>(normal);
-            within[lane] = light > Zero<Float>() ? (places[lane] - starts[index]) / light : Zero<Float>();
-            areasPerShare[lane] = light > Zero<Float>() ? area * view.projectedSolidAngle / light : Zero<Float>();
+            begins[lane] = starts[index];
+            lights[lane] = light;
+            areas[lane] = area;
         }
+        const auto lit = lights > Zero<Float8>();
+        const auto within = select(lit, (places - begins) / lights, Zero<Float8>());
+        const auto areasPerShare = select(lit, areas * Float8(view.projectedSolidAngle) / lights, Zero<Float8>());
         // equal areas of a triangle by the square root of one variable
-        const auto roots = sqrt(clamp(Float8(within), Zero<Float8>(), One<Float8>()));
+        const auto roots = sqrt(clamp(within, Zero<Float8>(), One<Float8>()));
         const auto alongSecond = roots * xiY;
         const auto toPoints = multiplyAdd(
             Float3x8(secondEdges), alongSecond,
@@ -413,7 +417,7 @@ namespace raytracer
         const auto facing = max(-dot(toPoints, Float3x8(normals)), Zero<Float8>());
         return {
             toPoints,
-            Float8(areasPerShare) * facing / max(distancesSquared * sqrt(distancesSquared), Float8(Tiny))
+            areasPerShare * facing / max(distancesSquared * sqrt(distancesSquared), Float8(Tiny))
         };
     }
 

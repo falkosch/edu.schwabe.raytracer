@@ -49,10 +49,7 @@ namespace primitives
         laneNormals = Float3x8(normals);
         const auto first = transpose(MFloat4x4(planes[0], planes[1], planes[2], planes[3]));
         const auto second = transpose(MFloat4x4(planes[4], planes[5], OneW<Float4>(), OneW<Float4>()));
-        alignas(YMM_ALIGNMENT) Float distances[Float8::SIZE];
-        store(first.row3, distances);
-        store(second.row3, distances + Float4::SIZE);
-        laneDistances = Float8(distances);
+        laneDistances = Float8(first.row3, second.row3);
     }
 
     AxisAlignedBoundingBox bounding(const TruncatedPyramidGeometry& pyramid) noexcept

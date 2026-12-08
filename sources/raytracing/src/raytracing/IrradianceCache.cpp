@@ -38,23 +38,21 @@ namespace raytracer
     {
         Float3 lanePositions[Size];
         Float3 laneNormals[Size];
-        alignas(YMM_ALIGNMENT) Float laneRadii[Size];
+        radii = One<Float8>();
         for (auto lane = Zero<ASizeT>(); lane < Size; ++lane)
         {
             lanePositions[lane] = Float3(NoRecordPosition);
             laneNormals[lane] = Zero<Float3>();
-            laneRadii[lane] = One<Float>();
         }
         for (auto lane = Zero<ASizeT>(); lane < count; ++lane)
         {
             const auto& record = setRecords[indices[lane]];
             lanePositions[lane] = convert<Float3>(record.position);
             laneNormals[lane] = convert<Float3>(record.normal);
-            laneRadii[lane] = record.validRadius();
+            radii[lane] = record.validRadius();
         }
         positions = Float3x8(lanePositions);
         normals = Float3x8(laneNormals);
-        radii = Float8(laneRadii);
     }
 
     IrradianceCache::IrradianceCache(
@@ -198,19 +196,16 @@ namespace raytracer
         for (auto block = Zero<ASizeT>(); block < blockCount; ++block)
         {
             Float3 lanePositions[Lanes];
-            alignas(YMM_ALIGNMENT) Float laneRadii[Lanes];
+            blockRadii[block] = Float8(std::numeric_limits<Float>::max());
             for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
             {
-                const auto index = block * Lanes + lane;
-                laneRadii[lane] = std::numeric_limits<Float>::max();
-                if (index < setRecords.size())
+                if (const auto index = block * Lanes + lane; index < setRecords.size())
                 {
                     lanePositions[lane] = convert<Float3>(setRecords[index].position);
-                    laneRadii[lane] = setRecords[index].radius;
+                    blockRadii[block][lane] = setRecords[index].radius;
                 }
             }
             positions[block] = Float3x8(lanePositions);
-            blockRadii[block] = Float8(laneRadii);
         }
 
         auto radii = std::vector<Float>(setRecords.size());

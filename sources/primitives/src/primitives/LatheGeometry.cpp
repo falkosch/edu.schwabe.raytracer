@@ -290,12 +290,6 @@ namespace primitives
         // the pieces in blocks, their cones' radii along y as m + k y
         for (auto first = Zero<ASizeT>(); first < pieces.size(); first += Lanes)
         {
-            alignas(YMM_ALIGNMENT) Float lowHeights[Lanes]{};
-            alignas(YMM_ALIGNMENT) Float highHeights[Lanes]{};
-            alignas(YMM_ALIGNMENT) Float outerOffsets[Lanes]{};
-            alignas(YMM_ALIGNMENT) Float outerSlopes[Lanes]{};
-            alignas(YMM_ALIGNMENT) Float innerOffsets[Lanes]{};
-            alignas(YMM_ALIGNMENT) Float innerSlopes[Lanes]{};
             PieceBlock block{};
             for (auto lane = Zero<ASizeT>(); lane < min(Lanes, pieces.size() - first); ++lane)
             {
@@ -306,25 +300,19 @@ namespace primitives
                 };
                 const auto& outer = edges[piece.outer];
                 const auto& inner = edges[piece.inner];
-                lowHeights[lane] = heights[piece.low];
-                highHeights[lane] = heights[piece.high];
-                cone(outer, outerOffsets[lane], outerSlopes[lane]);
+                block.lowHeights[lane] = heights[piece.low];
+                block.highHeights[lane] = heights[piece.high];
+                cone(outer, block.outerOffsets[lane], block.outerSlopes[lane]);
                 block.outer[lane] = outer.segment;
                 block.inner[lane] = inner.segment;
                 if (inner.segment != NoSegment)
                 {
-                    cone(inner, innerOffsets[lane], innerSlopes[lane]);
+                    cone(inner, block.innerOffsets[lane], block.innerSlopes[lane]);
                 }
                 block.low[lane] = piece.low;
                 block.high[lane] = piece.high;
                 block.lanes |= 1u << lane;
             }
-            block.lowHeights = Float8(lowHeights);
-            block.highHeights = Float8(highHeights);
-            block.outerOffsets = Float8(outerOffsets);
-            block.outerSlopes = Float8(outerSlopes);
-            block.innerOffsets = Float8(innerOffsets);
-            block.innerSlopes = Float8(innerSlopes);
             blocks.push_back(block);
         }
 
