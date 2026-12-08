@@ -148,7 +148,10 @@ namespace scenemodel::test
 
             ObjectModel teapot;
             teapot.name = "teapot";
-            teapot.form = {FormKind::Mesh, raytracer::BoxTextureMapping::PerFace, "teapot", static_cast<Float>(0.6)};
+            teapot.form.kind = FormKind::Mesh;
+            teapot.form.boxMapping = raytracer::BoxTextureMapping::PerFace;
+            teapot.form.mesh = "teapot";
+            teapot.form.fit = static_cast<Float>(0.6);
             teapot.placement = {
                 One<Float3>(), Float3(Zero<Float>(), static_cast<Float>(-30), Zero<Float>()),
                 Float3(static_cast<Float>(0.96), static_cast<Float>(-0.28), static_cast<Float>(-1.2)), Anchor::Bottom
@@ -163,7 +166,10 @@ namespace scenemodel::test
 
             ObjectModel box2;
             box2.name = "noisy box";
-            box2.form = {FormKind::Box, raytracer::BoxTextureMapping::Spherical, "", Zero<Float>()};
+            box2.form.kind = FormKind::Box;
+            box2.form.boxMapping = raytracer::BoxTextureMapping::Spherical;
+            box2.form.mesh = "";
+            box2.form.fit = Zero<Float>();
             box2.placement.scale = Float3(static_cast<Float>(0.35), static_cast<Float>(0.6), static_cast<Float>(0.35));
             box2.material.type = MaterialType::Plastic;
             box2.material.color = {

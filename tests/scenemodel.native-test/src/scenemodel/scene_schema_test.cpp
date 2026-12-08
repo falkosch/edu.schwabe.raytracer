@@ -115,7 +115,12 @@ namespace scenemodel::test
             scene.lights[2].color = Color{ColorSpace::HSV, Float3(static_cast<Float>(30), Half<Float>(), One<Float>())};
 
             auto forms = plainAndChangedForms();
-            forms.push_back({FormKind::Mesh, raytracer::BoxTextureMapping::PerFace, "teapot", static_cast<Float>(0.6)});
+            FormModel teapot;
+            teapot.kind = FormKind::Mesh;
+            teapot.boxMapping = raytracer::BoxTextureMapping::PerFace;
+            teapot.mesh = "teapot";
+            teapot.fit = static_cast<Float>(0.6);
+            forms.push_back(teapot);
             for (const auto& form : forms)
             {
                 ObjectModel object;

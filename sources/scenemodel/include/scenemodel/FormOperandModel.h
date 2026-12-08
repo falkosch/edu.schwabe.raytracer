@@ -20,7 +20,7 @@ namespace scenemodel
         PlacementModel placement;
         std::array<int, 3> count{1, 1, 1};
         Float3 spacing{};
-        std::optional<MaterialModel> material;
+        std::optional<MaterialModel> material{};
 
         // How many copies the grid has
         [[nodiscard]] ASizeT copies() const noexcept;
