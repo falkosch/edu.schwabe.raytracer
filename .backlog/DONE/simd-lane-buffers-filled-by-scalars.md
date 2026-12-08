@@ -107,6 +107,10 @@ path, measure it against building the vector in registers.
   | `photometric` | 4.581 (4.754) | 4.310 (4.488) |
 
   Nothing slower; the runs spread by 2 to 15 %, so only `photometric`'s 6 % with the gather may be a gain.
+- The gather's AVX and SSE 4.2 paths with clang-cl too (`/arch:AVX`, `/clang:-msse4.2`), after the commits below:
+  3780 and 3553 tests passed.
+- `SpotLightPatch.cpp`'s arrays of section 4 are `LaneBlocks` since `fac070c0`
+  (`DONE/simd-lane-buffers-block-tables.md`); how they are filled is open.
 
 ## Commits
 

@@ -66,6 +66,17 @@ Paths under `sources/`.
 
   1 to 2 % less, within the runs' spread (2 to 15 %): not slower, no gain claimed.
 
+### The convex hull's input
+
+- `raytracing/src/raytracing/shading/SpotLightPatch.cpp:1323-1324` `alongs`, `acrosses` (64 each): the input of
+  `convexHull` (an index sort and a chain walk): `Float8` blocks read `[i / 8][i % 8]`. `convexHull` takes
+  `const Float*` and its sort and chain read both arrays by index: it goes with the polygon type of
+  `simd-lane-buffers-block-tables.md`.
+
+Resolved with the corner arrays (`DONE/simd-lane-buffers-block-tables.md`): `alongs` and `acrosses` are
+`LaneBlocks<2 * DiscEdges>`, which `convexHull` takes and reads by index.
+
 ## Commits
 
 - `8d763f29` refactor: scalar loops over stored lanes read the vectors
+- `fac070c0` refactor: tables read in blocks are arrays of Float8 blocks

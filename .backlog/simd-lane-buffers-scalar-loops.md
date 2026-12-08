@@ -6,7 +6,7 @@ Of the 233 aligned scalar buffers surveyed 2026-12-07 (`simd-lane-buffers-read-b
 other kinds), 17 hold a vector that was stored so that a scalar loop can compare, sum, search or sort its lanes:
 work that is vector code itself, or whose buffer at least isn't needed. The replacements are sketches that weren't
 compiled: check each site. `DONE/simd-lane-buffers-scalar-loops.md` has the sites that are done; open are the
-library's shifts, the mesh's nearest lane and the convex hull's input.
+library's shifts and the mesh's nearest lane.
 
 ## Scope
 
@@ -30,13 +30,6 @@ Paths under `sources/`.
   library a mask from bits. `DONE/simd-scalar-hot-paths.md` measured this loop: use the mesh benchmark. The buffer
   is gone (`distances` is the `Float8`, read `distances[lane]`); the scalar search over the hit bits stays.
 
-### 3. Scalar walks that stay, without their buffers
-
-- `raytracing/src/raytracing/shading/SpotLightPatch.cpp:1323-1324` `alongs`, `acrosses` (64 each): the input of
-  `convexHull` (an index sort and a chain walk): `Float8` blocks read `[i / 8][i % 8]`. `convexHull` takes
-  `const Float*` and its sort and chain read both arrays by index: it goes with the polygon type of
-  `simd-lane-buffers-block-tables.md`.
-
 ## Open points
 
 - `shift.cpp`'s fallbacks compile only below the AVX2 level, which no preset builds: a change there needs a build of
@@ -52,5 +45,5 @@ Paths under `sources/`.
 ## Key files
 
 - `sources/raytracing/src/raytracing/geometry/forms/meshes/Mesh.cpp`,
-  `sources/primitives/src/primitives/FacetBlockTest.cpp`, `sources/raytracing/src/raytracing/shading/SpotLightPatch.cpp`
+  `sources/primitives/src/primitives/FacetBlockTest.cpp`
 - `sources/vectorization/src/vectorization/functions/shift.cpp`

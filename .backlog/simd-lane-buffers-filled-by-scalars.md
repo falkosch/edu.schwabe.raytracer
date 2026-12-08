@@ -46,8 +46,8 @@ Paths under `sources/`; the count of declarations in parentheses.
 
 ## Open points
 
-- The gather's AVX and SSE 4.2 paths were built and tested with MSVC only. clang-cl rejects an intrinsic its level
-  doesn't have: build those levels with it too (`sources/vectorization/CLAUDE.md`, "Intrinsics level").
+- `BoxLightFaces.cpp`'s 16 arrays can be `LaneBlocks` as `SpotLightPatch`'s are
+  (`DONE/simd-lane-buffers-block-tables.md`), which doesn't change how they are filled.
 
 ## Key files
 

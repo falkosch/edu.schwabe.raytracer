@@ -10,7 +10,7 @@ arrays that vectors are stored into or loaded from. The survey sorted them into 
 - B, 17: `simd-lane-buffers-scalar-loops.md`
 - C, 82: `simd-lane-buffers-filled-by-scalars.md`
 - D, 19: `simd-lane-buffers-block-tables.md`
-- E, 2: `simd-lane-buffers-scalar-by-nature.md`
+- E, 2: `DONE/simd-lane-buffers-scalar-by-nature.md`
 
 The 113 buffers of kind A are gone: `DONE/simd-lane-buffers-read-by-index.md` has the replacements, the sites and the
 measurements; 120 declarations remain, the other four items'. Open here is what stands beside them.

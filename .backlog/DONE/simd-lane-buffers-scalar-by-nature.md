@@ -22,6 +22,12 @@ Paths under `sources/raytracing/`.
 
 Both get a comment that names the reason, so that a later survey doesn't list them again.
 
+### Resolution
+
+- `View::starts` is `Float starts[MaxFacets + 1]`: nothing read the padding (the writers and readers end at the
+  facets' count, at most `MaxFacets`), and nothing loads it as a vector. Its comment says why it is scalar.
+- `found` is a `Float8` whose lanes the virtual calls write, with a comment; the result is `found / lengths`.
+
 ## Constraints
 
 - No change of behaviour: comments, and the `alignas` and padding of `starts` if nothing reads them.
@@ -30,3 +36,11 @@ Both get a comment that names the reason, so that a later survey doesn't list th
 
 - `sources/raytracing/include/raytracing/shading/FacetEmitter.h`,
   `sources/raytracing/src/raytracing/shading/FacetEmitter.cpp`, `FormLightGeometry.cpp`
+
+## Verification
+
+With the kind-D change (`DONE/simd-lane-buffers-block-tables.md`): the tests in three presets, byte-identical renders.
+
+## Commits
+
+- `fac070c0` refactor: tables read in blocks are arrays of Float8 blocks
