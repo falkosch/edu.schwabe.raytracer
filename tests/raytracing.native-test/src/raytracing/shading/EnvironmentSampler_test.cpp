@@ -72,6 +72,16 @@ namespace raytracer::test {
       Assert::IsTrue(EnvironmentSampler([](const Float4 &) { return Zero<Float>(); }).black(), L"black", LINE_INFO());
     }
 
+    TEST_METHOD(aBlackEnvironmentHasNoDensity) {
+      const EnvironmentSampler sampler([](const Float4 &) { return Zero<Float>(); });
+      Assert::IsTrue(sampler.black(), L"black", LINE_INFO());
+      Float8 xiX, xiY;
+      sequencePoints2D(sequenceOffset2D(7u), 0, xiX, xiY);
+      const auto directions = LambertLobe(OneY<Float4>()).sample(xiX, xiY).directions;
+      Assert::IsTrue(allTrue(sampler.density(directions) == Zero<Float8>()), L"of 8 directions", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), sampler.density(OneY<Float4>()), L"of one", LINE_INFO());
+    }
+
     TEST_METHOD(itsGridIsAsFineAsTheImage) {
       const auto columns = [](const ASizeT texelsPerTurn) {
         return EnvironmentSampler([](const Float4 &) { return One<Float>(); }, texelsPerTurn).columnCount();

@@ -208,6 +208,59 @@ namespace shading::test {
       Assert::IsFalse(distance < std::numeric_limits<Float>::infinity(), L"no scattering ahead", LINE_INFO());
     }
 
+    TEST_METHOD(aStepsWavelengthIsPickedByTheThroughputTimesItsAlpha) {
+      // three wavelengths scatter (the others have no mean free path): their shares of the picks are their
+      // single-scattering albedos, sigma_s / sigma_t, per their sum; the lane picked is the one the running sum of
+      // the shares reaches the number in
+      const auto path = Half<Float>();
+      const auto none = Zero<Float>();
+      const auto medium = RandomWalkMedium(
+          Float8(Half<Float>(), static_cast<Float>(0.3), Half<Float>(), static_cast<Float>(0.9), Half<Float>(),
+                 Half<Float>(), static_cast<Float>(0.3), Half<Float>()),
+          Float8(none, path, none, path, none, none, path, none), Zero<Float>()
+      );
+      constexpr ASizeT First = 1;
+      constexpr ASizeT Second = 3;
+      constexpr ASizeT Third = 6;
+      const auto alpha = [&medium](const ASizeT lane) { return medium.sigmaS[lane] / medium.sigmaT[lane]; };
+      const auto sum = alpha(First) + alpha(Second) + alpha(Third);
+      const auto tolerance = static_cast<Float>(1e-6);
+      Float8 picks;
+      Assert::AreEqual(
+          First, medium.pickLane(One<Float8>(), Half<Float>() * alpha(First) / sum, picks), L"the first", LINE_INFO()
+      );
+      Assert::IsTrue(alpha(Second) > alpha(First), L"a brighter wavelength scatters more", LINE_INFO());
+      for (ASizeT lane = 0; lane < Float8::SIZE; ++lane) {
+        const auto expected = lane == First || lane == Second || lane == Third ? alpha(lane) / sum : Zero<Float>();
+        Assert::AreEqual(expected, picks[lane], tolerance, L"its share", LINE_INFO());
+      }
+      Assert::AreEqual(
+          Second, medium.pickLane(One<Float8>(), (alpha(First) + Half<Float>() * alpha(Second)) / sum, picks),
+          L"the second", LINE_INFO()
+      );
+      Assert::AreEqual(
+          Third, medium.pickLane(One<Float8>(), One<Float>() - Half<Float>() * alpha(Third) / sum, picks),
+          L"the third", LINE_INFO()
+      );
+      // a number at the sum's end, where rounding may leave the sum below it: the last lane with a share
+      Assert::AreEqual(
+          Third, medium.pickLane(One<Float8>(), std::nextafter(One<Float>(), Zero<Float>()), picks), L"the last",
+          LINE_INFO()
+      );
+      // a wavelength without throughput isn't picked: the other two, alike, share the picks
+      auto throughput = One<Float8>();
+      throughput[Second] = Zero<Float>();
+      Assert::AreEqual(Third, medium.pickLane(throughput, static_cast<Float>(0.6), picks), L"without it", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), picks[First], tolerance, L"half the picks", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), picks[Second], L"none", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), picks[Third], tolerance, L"the other half", LINE_INFO());
+      // nothing left to pick
+      Assert::AreEqual(
+          Float8::SIZE, medium.pickLane(Zero<Float8>(), Half<Float>(), picks), L"no throughput", LINE_INFO()
+      );
+      Assert::IsTrue(allTrue(picks == Zero<Float8>()), L"no shares", LINE_INFO());
+    }
+
     TEST_METHOD(distancesFollowTheExtinction) {
       // one wavelength: the mean distance is the mean free path
       const auto path = static_cast<Float>(0.3);

@@ -937,6 +937,37 @@ namespace raytracer::test {
       );
     }
 
+    TEST_METHOD(aTranslucentPlateGathersTheSkyBehindIt) {
+      // under a white sky and no lights, a matte plate reflects its diffusion of the sky its diffuse rays find; a
+      // translucent one the rest of its share of it and passes its share of the sky behind it, which the far side's
+      // diffuse rays gather: together the same
+      const auto render = [](const Float share, const ASizeT diffuseSamples) {
+        const auto halfDepth = static_cast<Float>(0.02);
+        auto plate = panel(
+            Float3(Two<Float>(), Two<Float>(), halfDepth),
+            Float3(Zero<Float>(), Zero<Float>(), -One<Float>() - halfDepth),
+            Float4(Half<Float>(), Half<Float>(), Half<Float>(), Zero<Float>())
+        );
+        if (share > Zero<Float>()) {
+          plate->setTranslucencyShader(
+              std::make_unique<Resources::ConstMaterialShader>(Float4(share, share, share, Zero<Float>()))
+          );
+        }
+        Scene scene{};
+        setUpEmpty(scene, One<RGBS>());
+        scene.getSceneObjects().push_back(std::move(plate));
+        return renderWallCenter(scene, diffuseSamples);
+      };
+      const auto matte = render(Zero<Float>(), 64);
+      Assert::IsTrue(y(matte) > static_cast<Float>(0.1), L"lit by the sky", LINE_INFO());
+      const auto translucent = render(static_cast<Float>(0.4), 64);
+      Assert::AreEqual(
+          y(matte), y(translucent), static_cast<Float>(0.02) * y(matte), L"both sides' sky", LINE_INFO()
+      );
+      // without diffuse rays neither side gathers the sky
+      Assert::AreEqual(Zero<Float>(), y(render(static_cast<Float>(0.4), 0)), L"no rays, no sky", LINE_INFO());
+    }
+
     TEST_METHOD(aSurfaceWithoutThicknessIsTranslucentToo) {
       // a disc has no far surface: its own back takes the light
       const auto render = [](const bool fromBehind, const Float share) {

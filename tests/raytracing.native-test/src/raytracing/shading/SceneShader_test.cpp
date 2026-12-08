@@ -594,6 +594,13 @@ namespace raytracer::test {
     // samples of the environment light's shadow rays, weighed against the diffuse rays (0: none), divided by the
     // average of upsampled white
     static Float environmentLighting(const ASizeT samples, const ASizeT diffuseRays) {
+      return environmentFloorLighting(samples, diffuseRays, Half<Float>(), Zero<Float>()).diffuse;
+    }
+
+    // The same with the highlight of a surface of the roughness and F0
+    static FloorLighting environmentFloorLighting(
+        const ASizeT samples, const ASizeT diffuseRays, const Float roughness, const Float F0
+    ) {
       HDRImage image(Size2(8, 4));
       for (ASizeT index = 0; index < 32; ++index) {
         image[index] = zeroW(One<Float4>());
@@ -615,11 +622,24 @@ namespace raytracer::test {
       PerLightShadowCache::ShadowCacheType shadowCache(1);
       StatisticsCookie statistics{};
       const auto lighting = scene.sampleLighting(
-          incident, Float4(static_cast<Float>(1e-6)), Half<Float>(), opaqueLobe(Zero<Float>()), floor, samples, 0, 0,
-          shadowCache, statistics, diffuseRays
+          incident, Float4(static_cast<Float>(1e-6)), roughness, opaqueLobe(F0), floor, samples, 0, 0, shadowCache,
+          statistics, diffuseRays
       );
       const auto white = horizontalSum(context.fromRGB(zeroW(One<Float4>())).data);
-      return horizontalSum(lighting.diffuse.data) / white;
+      return {horizontalSum(lighting.diffuse.data) / white, horizontalSum(lighting.specular.data) / white};
+    }
+
+    TEST_METHOD(anEnvironmentsHighlightKeepsAWhiteFurnacesLight) {
+      // a lobe that reflects all (F0 = 1) under radiance 1 from all directions reflects 1: the shadow rays' highlight
+      // integrates the lobe, the compensation of its multiple scattering with it
+      for (const auto roughness : floatArray({0.3, 0.6})) {
+        const auto lit = environmentFloorLighting(4096, 0, roughness, One<Float>());
+        Assert::AreEqual(One<Float>(), lit.specular, static_cast<Float>(0.03), L"all of the light", LINE_INFO());
+      }
+      // no lobe, no highlight
+      Assert::AreEqual(
+          Zero<Float>(), environmentFloorLighting(64, 0, Half<Float>(), Zero<Float>()).specular, L"no lobe", LINE_INFO()
+      );
     }
 
     TEST_METHOD(anEnvironmentLightsAsALight) {
@@ -966,6 +986,27 @@ namespace raytracer::test {
         const auto whitted = floorLighting(nothing(), std::move(light), 0).diffuse;
         Assert::AreEqual(expected, static_cast<double>(whitted), 0.1 * expected, L"without samples", LINE_INFO());
       }
+    }
+
+    TEST_METHOD(aMirroredHullsBouncesAddToTheHighlightWithoutSamples) {
+      // a cone's traced bounces from the same points of the opening everywhere: a rough surface's highlight from
+      // each of them, more than the black hull's and about what the shadow rays give
+      const auto roughness = static_cast<Float>(0.3);
+      const auto F0 = static_cast<Float>(0.04);
+      const auto mirrored = [] {
+        auto light = spotLight(Two<Float>(), static_cast<Float>(0.1));
+        light->spot->length = One<Float>();
+        light->spot->buildHull(zeroW(Float4(static_cast<Float>(0.8))));
+        return light;
+      };
+      auto black = spotLight(Two<Float>(), static_cast<Float>(0.1));
+      black->spot->length = One<Float>();
+      const auto blackHull = floorLighting(nothing(), std::move(black), 0, roughness, F0).specular;
+      const auto whitted = floorLighting(nothing(), mirrored(), 0, roughness, F0).specular;
+      const auto sampled = floorLighting(nothing(), mirrored(), 4096, roughness, F0).specular;
+      Assert::IsTrue(blackHull > Zero<Float>(), L"the emitter's highlight", LINE_INFO());
+      Assert::IsTrue(whitted > static_cast<Float>(1.2) * blackHull, L"the bounces add to it", LINE_INFO());
+      Assert::AreEqual(sampled, whitted, static_cast<Float>(0.15) * sampled, L"as the shadow rays' highlight", LINE_INFO());
     }
 
     TEST_METHOD(aColouredGoboLightsAsAGelOfItsColour) {

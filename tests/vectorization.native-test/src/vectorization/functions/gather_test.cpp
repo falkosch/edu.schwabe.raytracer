@@ -76,6 +76,28 @@ namespace vectorization::test {
       Assert::AreEqual(70.5, actual[2], L"z lane", LINE_INFO());
       Assert::AreEqual(70.5, actual[3], L"w lane", LINE_INFO());
     }
+
+    // indices before the pointer in the 256-bit gathers
+    TEST_METHOD(gathersByNegativeIndices256) {
+      alignas(YMM_ALIGNMENT) std::array<Float_32, TableSize> table{};
+      alignas(YMM_ALIGNMENT) std::array<Float_64, TableSize> doubles{};
+      for (ASizeT i = 0; i < TableSize; ++i) {
+        table[i] = 10.0f * static_cast<Float_32>(i) + 0.5f;
+        doubles[i] = 10.0 * static_cast<Float_64>(i) + 0.5;
+      }
+      const std::array<Int_32, VectorSizes::X8> indices{-4, -1, 0, 7, -3, 2, -2, 6};
+      alignas(YMM_ALIGNMENT) std::array<Float_32, VectorSizes::X8> actual{};
+      _mm256_store_ps(actual.data(), gather(table.data() + 4, _mm256_setr_epi32(-4, -1, 0, 7, -3, 2, -2, 6)));
+      for (ASizeT lane = 0; lane < VectorSizes::X8; ++lane) {
+        Assert::AreEqual(table[static_cast<ASizeT>(indices[lane] + 4)], actual[lane], L"lane", LINE_INFO());
+      }
+      alignas(YMM_ALIGNMENT) std::array<Float_64, VectorSizes::W> actualDoubles{};
+      _mm256_store_pd(actualDoubles.data(), gather(doubles.data() + 4, _mm256_setr_epi64x(-4, -1, 0, 7)));
+      Assert::AreEqual(0.5, actualDoubles[0], L"x lane, doubles", LINE_INFO());
+      Assert::AreEqual(30.5, actualDoubles[1], L"y lane, doubles", LINE_INFO());
+      Assert::AreEqual(40.5, actualDoubles[2], L"z lane, doubles", LINE_INFO());
+      Assert::AreEqual(110.5, actualDoubles[3], L"w lane, doubles", LINE_INFO());
+    }
 #endif
   };
 }

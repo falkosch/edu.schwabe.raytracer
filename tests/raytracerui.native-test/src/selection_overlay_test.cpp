@@ -226,5 +226,42 @@ namespace raytracerui::test
             Assert::IsTrue(hovered > point, L"hovered, its box and its direction: more than a point light's box",
                            LINE_INFO());
         }
+
+        // A hovered spotlight shows its beam: the shutter and, at its target, the field's and the beam's outlines.
+        // Discs are polygons of many edges, rectangles have four.
+        TEST_METHOD(hoveredSpotlightsShowTheirBeam)
+        {
+            enterDataDirectory();
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            std::function<void()> pending;
+            SceneSession session{scene, resources, [&](std::function<void()> work) { pending = std::move(work); }};
+            session.open(OverlayScene, 0, true);
+            raytracer::Camera camera;
+            camera.setProjection(
+                static_cast<Float>(45), Float2(static_cast<Float>(200)), Float2(static_cast<Float>(0.01), Two<Float>())
+            );
+            camera.setViewMatrix(compileCamera(session.model().camera));
+            const auto projection = ScreenProjection{camera, Size2(200, 200)};
+            const SceneSelection spot{SelectionKind::Light, 0};
+
+            const auto point = overlayVertices(session, spot, InteractionMode::Light, projection);
+            auto& light = session.edit().lights[0];
+            light.type = LightType::Spot;
+            light.target = Float3(static_cast<Float>(0.3), Zero<Float>(), Zero<Float>());
+            light.spot.emitter.shape = SpotOutlineShape::Rectangle;
+            light.spot.shutter.shape = SpotOutlineShape::Rectangle;
+            const auto rectangles = overlayVertices(session, spot, InteractionMode::Light, projection);
+            Assert::IsTrue(rectangles > point, L"a beam of rectangles: more than the light's box", LINE_INFO());
+            light.spot.emitter.shape = SpotOutlineShape::Disc;
+            light.spot.shutter.shape = SpotOutlineShape::Disc;
+            const auto discs = overlayVertices(session, spot, InteractionMode::Light, projection);
+            Assert::IsTrue(discs > rectangles, L"a beam of discs: more edges", LINE_INFO());
+            Assert::AreEqual(
+                overlayVertices(session, {}, InteractionMode::Object, projection),
+                overlayVertices(session, spot, InteractionMode::Object, projection), L"no beam in Object mode",
+                LINE_INFO()
+            );
+        }
     };
 }
