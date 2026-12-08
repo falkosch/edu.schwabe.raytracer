@@ -44,11 +44,6 @@ Paths under `sources/`; the count of declarations in parentheses.
 - Rounding: the denoiser's terms in lanes change the previews. Decide per site, compare within rounding and say so.
 - New operations at all three intrinsics levels, with tests (`sources/vectorization/CLAUDE.md`).
 
-## Open points
-
-- `BoxLightFaces.cpp`'s 16 arrays can be `LaneBlocks` as `SpotLightPatch`'s are
-  (`DONE/simd-lane-buffers-block-tables.md`), which doesn't change how they are filled.
-
 ## Key files
 
 - `sources/raytracing/src/raytracing/shading/SpotLightPatch.cpp`, `BoxLightFaces.cpp`,

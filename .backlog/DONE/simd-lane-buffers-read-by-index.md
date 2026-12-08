@@ -141,6 +141,15 @@ Checks made when the change was written, not repeated since:
 - Tests: unchanged but `PointLightLanes_test`'s `Float8` of weights; all pass in `release`, `high-precision` and
   `clang-release` (3770, 128, 93, 975, 178 and 40 tests).
 
+## Tests
+
+The tests' line coverage (clang-cl, `-fprofile-instr-generate -fcoverage-mapping`, a throwaway build; the five test
+DLLs outside the library) of the lines that the commits of all five kinds changed: 20 of 484 instrumented lines ran
+in no test (`Raytracer::gatherIrradiance`, the environment's and a mirrored hull's highlight, a black
+environment's density in lanes, the overlay's disc outline). Each has a test now, as `LaneBlocks`,
+`RandomWalkMedium::pickLane` and the 256-bit gathers by negative indices have directly: 0 of 484 missed.
+
 ## Commits
 
 - `156e7cef` refactor: lane buffers read by index stay vectors
+- `6187b6fd` test: the lane buffers' rewrites that no test ran

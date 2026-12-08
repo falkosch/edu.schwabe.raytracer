@@ -111,8 +111,13 @@ path, measure it against building the vector in registers.
   3780 and 3553 tests passed.
 - `SpotLightPatch.cpp`'s arrays of section 4 are `LaneBlocks` since `fac070c0`
   (`DONE/simd-lane-buffers-block-tables.md`); how they are filled is open.
+- `BoxLightFaces.cpp`'s 16 arrays are `LaneBlocks` too (`771d6aed`; zeroed as before, how they are filled is open):
+  `cornell-box`, `lighting` and `showcase` byte-identical with equal counters, their render times within the
+  runs' spread (least -1.5 to +1.2 %), the tests in three presets. No aligned float array is left outside the
+  library but the denoiser's taps.
 
 ## Commits
 
 - `94fbcfea` feat(vectorization): gather, a table's elements by an index per lane
 - `01078141` refactor: lane arrays filled by scalars are built as vectors
+- `771d6aed` refactor: the box light's triangle and edge lanes are Float8 blocks

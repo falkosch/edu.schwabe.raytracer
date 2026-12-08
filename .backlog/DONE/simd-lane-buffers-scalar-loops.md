@@ -76,7 +76,39 @@ Paths under `sources/`.
 Resolved with the corner arrays (`DONE/simd-lane-buffers-block-tables.md`): `alongs` and `acrosses` are
 `LaneBlocks<2 * DiscEdges>`, which `convexHull` takes and reads by index.
 
+### The library's shifts
+
+- `vectorization/src/vectorization/functions/shift.cpp:12, 64, 117, 118` `va`, `vb`: the SSE 4.2 fallback of the
+  32-bit shifts by a count per lane stores both operands and shifts scalars. Four shifts by a count register
+  (`_mm_sll_epi32`, `_mm_srl_epi32`, `_mm_sra_epi32`, each with one lane's count in the low quadword) merged by
+  `_mm_blend_epi16`, or the scheme the file has for 16-bit lanes (the count clamped, shifts by 1, 2, 4, 8, 16
+  blended by the count's bits). The 64-bit fallbacks in the file (171, 223, 273-274, 293) are the same pattern;
+  the AVX level keeps its split into halves.
+
+Resolved: the 64-bit shifts by a count per lane are vector code. Below AVX2 one shift per lane's count (the low
+quadword of the count's register), blended; the arithmetic ones, which have no instruction before AVX-512, the
+logical shift with the sign filled in (`(x ^ m) - m`, m the sign bit where the shift put it, the counts clamped to
+63), per lane and by one count, at every level (256 bits at once with AVX2). The 32-bit fallbacks stay scalar, with
+the measurement in a comment: four blended shifts are slower than the stored lanes' scalar shifts.
+
+Cycles per call, stored lanes against vector code (MSVC 19.52, i9-14900KF, a temporary test in the test DLL, the
+best of 9 x 3 rounds in alternating order, equal checksums):
+
+| Shift                      | AVX2          | AVX           | SSE 4.2       |
+|----------------------------|---------------|---------------|---------------|
+| 64 bits left, per lane     | (instruction) | 13.30 -> 1.52 | 14.02 -> 1.66 |
+| 64 bits arithmetic, lanes  | 12.15 -> 2.55 | 11.31 -> 4.22 | 13.32 -> 4.38 |
+| 64 bits arithmetic, one    | 12.38 -> 1.69 | 11.74 -> 1.63 | 14.26 -> 2.05 |
+| 32 bits left, per lane     | (instruction) | 1.68 -> 4.06  | 2.05 -> 4.13  |
+| 32 bits arithmetic, lanes  | (instruction) | 1.83 -> 3.99  | 2.05 -> 4.24  |
+
+The 32-bit rows are the variant that didn't go in. Two tests compare every per-lane shift with the scalar shifts
+for counts of 0, within the width, the width, beyond it and negative. The vectorization tests at AVX (3785) and
+SSE 4.2 (3557) with MSVC and clang-cl (throwaway builds, their flags checked after the configure: a build that
+configures anew is back at AVX2), all six test DLLs in `release`, `high-precision` and `clang-release`.
+
 ## Commits
 
 - `8d763f29` refactor: scalar loops over stored lanes read the vectors
 - `fac070c0` refactor: tables read in blocks are arrays of Float8 blocks
+- `7d846cb4` refactor(vectorization): the 64-bit shifts by a count per lane are vector code
