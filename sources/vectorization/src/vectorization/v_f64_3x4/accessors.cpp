@@ -1,6 +1,13 @@
 #include "vectorization/v_f64_3x4.h"
 
+#include <cassert>
+
 namespace vectorization {
+  v_f64_3x4::AOSVectorType aos(const v_f64_3x4 &m, const ASizeT lane) noexcept {
+    assert(lane < v_f64_3x4::SIZE_SOA);
+    return v_f64_3x4::AOSVectorType(m.soaX[lane], m.soaY[lane], m.soaZ[lane]);
+  }
+
   template <>
   v_f64_3x4::SOAVectorType soa<VectorIndices::X>(const v_f64_3x4 &m) noexcept {
     return m.soaX;

@@ -231,7 +231,7 @@ namespace scenemodel
             }
             const auto perSample = Float8(spot.shutterArea() / static_cast<Float>(AxisSamples));
             const auto offset = raytracer::sequenceOffset2D(Zero<UInt_32>());
-            Float3 goboColors[Float8::SIZE];
+            Float3x8 goboColors;
             for (auto first = Zero<ASizeT>(); first < AxisSamples; first += Float8::SIZE)
             {
                 Float8 xiX, xiY;
@@ -240,13 +240,13 @@ namespace scenemodel
                     raytracer::SpotHullWays::trace(spot, spot.axis, -spot.axis, xiX, xiY, One<ASizeT>());
                 const auto weights =
                     ways.NoLs * ways.openingCosines / ways.distancesSquared * ways.transmissions * perSample;
-                store(ways.goboColors, goboColors);
+                goboColors = ways.goboColors;
                 for (auto hits = ways.hits; hits != Zero<UInt_32>(); hits &= hits - One<UInt_32>())
                 {
                     const auto lane = static_cast<ASizeT>(std::countr_zero(hits));
+                    const auto bounced = reflectancePowers[static_cast<ASizeT>(ways.bounces[lane])];
                     irradiance = multiplyAdd(
-                        reflectancePowers[static_cast<ASizeT>(ways.bounces[lane])] * convert<Float4>(goboColors[lane]),
-                        Float4(weights[lane]), irradiance
+                        bounced * convert<Float4>(aos(goboColors, lane)), Float4(weights[lane]), irradiance
                     );
                 }
             }
@@ -564,8 +564,9 @@ namespace scenemodel
                 info.direction = anyTrue(light.direction != Zero<Float3>())
                                      ? convert<Float4>(normalize(light.direction))
                                      : OneY<Float4>();
-                info.angularRadius =
-                    std::max(light.angularRadius, Zero<Float>()) * Pi<Float>() / static_cast<Float>(180);
+                info.setAngularRadius(
+                    std::max(light.angularRadius, Zero<Float>()) * Pi<Float>() / static_cast<Float>(180)
+                );
                 break;
             }
         }

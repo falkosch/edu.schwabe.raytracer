@@ -20,6 +20,9 @@ namespace vectorization {
     m.soaZ = replaceComponent<Index>(m.soaZ, v[VectorIndices::Z]);
   }
 
+  // The aos vector of the lane, for an index that is known only when the code runs
+  v_f64_3x8::AOSVectorType aos(const v_f64_3x8 &m, ASizeT lane) noexcept;
+
   // The soa vector of the component Index
   template <ASizeT Index>
   v_f64_3x8::SOAVectorType soa(const v_f64_3x8 &m) noexcept;

@@ -22,8 +22,9 @@ namespace raytracer
 
     LightInfo::LightInfo() noexcept
         : position(OneW<Float4>()), halfExtents(Zero<Float4>()), orientation(Identity<MFloat4x4>()),
-          direction(Zero<Float4>()), angularRadius(Zero<Float>()), radius(Zero<Float>()), emittingFaces(AllFaces),
-          kind(EmitterKind::RGB), temperatureKelvin(Zero<Float>()), intensity(One<Float>())
+          direction(Zero<Float4>()), radius(Zero<Float>()), emittingFaces(AllFaces),
+          kind(EmitterKind::RGB), temperatureKelvin(Zero<Float>()), intensity(One<Float>()),
+          angularRadiusRadians(Zero<Float>()), angularSine(Zero<Float>()), angularCosine(One<Float>())
     {
     }
 
@@ -35,6 +36,28 @@ namespace raytracer
     bool LightInfo::isDirectional() const noexcept
     {
         return anyTrue3(direction != Zero<Float4>());
+    }
+
+    void LightInfo::setAngularRadius(const Float radians) noexcept
+    {
+        angularRadiusRadians = radians;
+        angularSine = std::sin(radians);
+        angularCosine = std::cos(radians);
+    }
+
+    Float LightInfo::angularRadius() const noexcept
+    {
+        return angularRadiusRadians;
+    }
+
+    Float LightInfo::angularRadiusSine() const noexcept
+    {
+        return angularSine;
+    }
+
+    Float LightInfo::angularRadiusCosine() const noexcept
+    {
+        return angularCosine;
     }
 
     bool LightInfo::isSpot() const noexcept

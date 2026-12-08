@@ -1192,7 +1192,7 @@ namespace raytracer::test {
       const auto lit = [](const ASizeT samples) {
         auto light = std::make_unique<LightInfo>();
         light->direction = OneY<Float4>();
-        light->angularRadius = static_cast<Float>(0.1);
+        light->setAngularRadius(static_cast<Float>(0.1));
         light->emittance = One<RGBS>();
         return floorLighting(
                    occluder(

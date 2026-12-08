@@ -308,6 +308,37 @@ namespace raytracer::test {
       );
     }
 
+    TEST_METHOD(nearestPointOfClippedFacesIsNoFartherThanTheirSamples) {
+      // a box seen from a point off three of its faces under a tilted horizon, which clips them: polygons of three to
+      // five corners, the nearest point on an edge or a corner of one
+      LightInfo light;
+      light.position = Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>());
+      light.halfExtents = Float4(Half<Float>(), static_cast<Float>(0.25), static_cast<Float>(0.75), Zero<Float>());
+      const auto normal =
+          normalize3(Float4(static_cast<Float>(-0.6), static_cast<Float>(0.3), static_cast<Float>(0.2), Zero<Float>()));
+      const BoxLightFaces faces(light, Float4(Two<Float>(), One<Float>(), OneHalf<Float>(), One<Float>()), normal);
+      Assert::IsTrue(faces.faceCount > 1, L"several faces", LINE_INFO());
+      ASizeT face = 99;
+      const auto nearest = faces.nearestPoint(face);
+      Assert::IsTrue(face < faces.faceCount, L"one of the faces", LINE_INFO());
+      const auto &f = faces.faces[face];
+      Assert::AreEqual(
+          Zero<Float>(), dot3(nearest - f.center, f.normal), static_cast<Float>(1e-5), L"in its face's plane",
+          LINE_INFO()
+      );
+      Assert::IsTrue(dot3(nearest, normal) >= static_cast<Float>(-1e-5), L"above the horizon", LINE_INFO());
+      const auto offset = sequenceOffset2D(7u);
+      auto closestSample = std::numeric_limits<Float>::max();
+      for (ASizeT i = 0; i < 4096; ++i) {
+        ASizeT sampleFace;
+        closestSample = min(closestSample, length3(faces.samplePoint(sequencePoint2D(offset, i), sampleFace)));
+      }
+      Assert::IsTrue(length3(nearest) <= closestSample, L"no sample is closer", LINE_INFO());
+      Assert::IsTrue(
+          closestSample <= length3(nearest) * static_cast<Float>(1.05), L"and the samples come close to it", LINE_INFO()
+      );
+    }
+
     TEST_METHOD(representativePointFollowsTheReflection) {
       const auto light = rectangle(
           Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>()), Half<Float>(), static_cast<Float>(0.4)

@@ -91,6 +91,41 @@ namespace raytracer::brdf
             * multiplyAdd(f0, spectral::SpectralVector(lost), One<spectral::SpectralVector>());
     }
 
+    SpecularFresnel::AlbedoTerms SpecularFresnel::albedoTerms(
+        const Float8& cosines, const Float roughness
+    ) const noexcept
+    {
+        const auto& tables = SpecularAlbedo::tables();
+        AlbedoTerms terms;
+        if (dielectric)
+        {
+            Float8 ER, ET;
+            tables.dielectric(cosines, roughness, eta, ER, ET);
+            const auto sum = ER + ET;
+            terms.first = select(sum > Zero<Float8>(), ER / sum, Zero<Float8>());
+            return terms;
+        }
+        tables.schlick(cosines, roughness, terms.first, terms.second);
+        terms.lost = select(terms.first > Zero<Float8>(), (One<Float8>() - terms.first) / terms.first, Zero<Float8>());
+        return terms;
+    }
+
+    spectral::SpectralVector SpecularFresnel::directionalAlbedoOf(
+        const AlbedoTerms& terms, const ASizeT lane
+    ) const noexcept
+    {
+        if (dielectric)
+        {
+            return weight * spectral::SpectralVector(terms.first[lane]);
+        }
+        // as directionalAlbedo
+        const auto E1 = terms.first[lane];
+        const auto schlickTerm = spectral::SpectralVector(terms.second[lane]);
+        const auto singleScattering = multiplyAdd(f0, spectral::SpectralVector(E1) - schlickTerm, schlickTerm);
+        return weight * singleScattering
+            * multiplyAdd(f0, spectral::SpectralVector(terms.lost[lane]), One<spectral::SpectralVector>());
+    }
+
     spectral::SpectralVector SpecularFresnel::multipleScattering(
         const Float cosine, const Float roughness
     ) const noexcept

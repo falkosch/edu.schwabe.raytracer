@@ -1,6 +1,6 @@
 #pragma once
 
-#include "raytracing/common/LaneBlocks.h"
+#include "raytracing/shading/LightPolygon.h"
 
 #include <vectorization.h>
 
@@ -35,27 +35,16 @@ namespace raytracer
     // point, or the cap facing a point beyond it; the shadow rays end at the disc or where they enter the tube. So does
     // a convex form light (LightInfo::form): OutlineCorners of its points that lie farthest out as the point sees them,
     // on a plane through its center that faces the point; the shadow rays end where they enter the form. Its corner and
-    // triangle lists are aligned for SIMD lanes: MSVC reports the padding that takes (C4324)
+    // triangle lists are aligned for SIMD lanes: MSVC reports the padding that takes (C4324).
+    //
+    // The patch is its polygon (LightPolygon), in the shutter's plane: its corners at origin + u * tangentU + v *
+    // tangentV relative to the point, around the anchor
 #ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable : 4324)
 #endif
-    struct SpotLightPatch
+    struct SpotLightPatch : LightPolygon
     {
-        static constexpr ASizeT DiscEdges = 32;
-
-        // a lens's two arcs, and one more vertex where the horizon cuts the polygon
-        static constexpr ASizeT MaxVertices = 2 * DiscEdges + 8;
-
-        // a value per corner, in blocks of 8 lanes
-        using CornerLanes = LaneBlocks<MaxVertices>;
-
-        // the polygon in the shutter's plane: its corners in order, at origin + u * tangentU + v * tangentV relative to
-        // the point, around the anchor (8 corners at a time; finite values beyond vertexCount)
-        CornerLanes u;
-        CornerLanes v;
-        ASizeT vertexCount;
-
         // A mirrored hull with flat walls (SpotLightGeometry::mirrorImages): the parts of the opening through which the
         // point sees the emitter after bounces off the walls, up to MaxImageBounces of them (the emitter and the walls,
         // mirrored by the walls before, seen from the point on the opening: their projections intersected), as patches
@@ -138,8 +127,7 @@ namespace raytracer
 
         // A part of the plane of the parent patch (its frame), the polygon given around the parent's anchor
         SpotLightPatch(
-            const SpotLightPatch& parent, const CornerLanes& partU, const CornerLanes& partV,
-            ASizeT count, ASizeT partBounces, const Float4& pointNormal
+            const SpotLightPatch& parent, const LightPolygon& part, ASizeT partBounces, const Float4& pointNormal
         ) noexcept;
 
         // Clips the polygon at the point's horizon and measures it: its triangles, area, centroid and projected solid
@@ -149,8 +137,8 @@ namespace raytracer
         // The mirror images behind the window (a part of the opening, around the shutter's center), bounce by bounce:
         // through each wall but the last one, mirrored by the walls before
         void addImages(
-            const SpotLightGeometry& spot, const Float4& inShutter, const CornerLanes& windowU,
-            const CornerLanes& windowV, ASizeT windowCount, const Float4& pointNormal
+            const SpotLightGeometry& spot, const Float4& inShutter, const LightPolygon& opening,
+            const Float4& pointNormal
         );
 
         // The points of this part alone

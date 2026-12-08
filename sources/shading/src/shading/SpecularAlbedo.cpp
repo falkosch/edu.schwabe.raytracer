@@ -84,6 +84,46 @@ namespace shading
             return Float4(sqrt(max(Zero<Float>(), One<Float>() - sqr(cosine))), Zero<Float>(), cosine, Zero<Float>());
         }
 
+        // The grid positions of 8 cosines, as cosinePosition gives one: the columns below and above them and the
+        // upper ones' weights
+        struct CosineLanes
+        {
+            Int8 lowers;
+            Int8 uppers;
+            Float8 weights;
+        };
+
+        [[nodiscard]] CosineLanes cosineLanes(const Float8& cosines) noexcept
+        {
+            const auto last = Float8(static_cast<Float>(CosineSteps - One<ASizeT>()));
+            // (a lane that holds no number takes the first column: its index must stay in the table)
+            const auto numbers = select(cosines > Zero<Float8>(), cosines, Zero<Float8>());
+            const auto positions =
+                clamp(numbers * Float8(static_cast<Float>(CosineSteps)) - Half<Float8>(), Zero<Float8>(), last);
+            const auto floors = floor(positions);
+            const auto lowers = convert<Int8>(floors);
+            // the next column, but the last one's own: a comparison's lanes are -1 where it holds
+            const auto uppers = lowers - (lowers < Int8(static_cast<Int8::ValueType>(CosineSteps - One<ASizeT>())));
+            return {lowers, uppers, positions - floors};
+        }
+
+        // One component of a table's entries (4 components each) in the row of cosines that starts at the entry, at
+        // the 8 positions: gathered and mixed as the lookups of one cosine mix them
+        [[nodiscard]] Float8 rowLanes(
+            const std::vector<Float4, AlignedAllocator<Float4>>& table, const ASizeT start, const ASizeT component,
+            const CosineLanes& c
+        ) noexcept
+        {
+            using Index = Int8::ValueType;
+            constexpr auto Components = static_cast<Index>(2);
+            const auto* const entries = reinterpret_cast<const Float*>(table.data()) + component;
+            const auto first = Int8(static_cast<Index>(start));
+            return mix(
+                gather(entries, (c.lowers + first) << Components), gather(entries, (c.uppers + first) << Components),
+                c.weights
+            );
+        }
+
         // A table entry's lanes for the viewer's side: (E_R, E_T, 0, 0) from (entering, leaving, entering, leaving)
         Float4 sideLanes(const Float4& entry, const Float4& eta) noexcept
         {
@@ -230,6 +270,21 @@ namespace shading
         return mix(row(r.lower), row(r.upper), r.weight);
     }
 
+    void SpecularAlbedo::schlick(const Float8& cosines, const Float roughness, Float8& E1, Float8& E5) const noexcept
+    {
+        const auto c = cosineLanes(cosines);
+        const auto r = roughnessPosition(roughness);
+        const auto lane = [&](const ASizeT component) noexcept
+        {
+            return mix(
+                rowLanes(schlickTable, r.lower * CosineSteps, component, c),
+                rowLanes(schlickTable, r.upper * CosineSteps, component, c), Float8(r.weight)
+            );
+        };
+        E1 = lane(0);
+        E5 = lane(1);
+    }
+
     Float4 SpecularAlbedo::averageSchlick(const Float roughness) const noexcept
     {
         const auto r = roughnessPosition(roughness);
@@ -251,6 +306,31 @@ namespace shading
             return mix(row(k, r.lower), row(k, r.upper), r.weight);
         };
         return sideLanes(mix(plane(n.lower), plane(n.upper), n.weight), eta);
+    }
+
+    void SpecularAlbedo::dielectric(
+        const Float8& cosines, const Float roughness, const Float4& eta, Float8& ER, Float8& ET
+    ) const noexcept
+    {
+        const auto c = cosineLanes(cosines);
+        const auto r = roughnessPosition(roughness);
+        const auto n = indexPosition(eta);
+        const auto plane = [&](const ASizeT k, const ASizeT component) noexcept
+        {
+            return mix(
+                rowLanes(dielectricTable, (k * RoughnessSteps + r.lower) * CosineSteps, component, c),
+                rowLanes(dielectricTable, (k * RoughnessSteps + r.upper) * CosineSteps, component, c),
+                Float8(r.weight)
+            );
+        };
+        const auto lane = [&](const ASizeT component) noexcept
+        {
+            return mix(plane(n.lower, component), plane(n.upper, component), Float8(n.weight));
+        };
+        // an entry's components: (entering, leaving) of E_R, then of E_T (sideLanes)
+        const auto leaving = x(eta) > One<Float>() ? One<ASizeT>() : Zero<ASizeT>();
+        ER = lane(leaving);
+        ET = lane(Two<ASizeT>() + leaving);
     }
 
     Float4 SpecularAlbedo::averageDielectric(const Float roughness, const Float4& eta) const noexcept

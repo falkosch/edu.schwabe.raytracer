@@ -61,6 +61,12 @@ namespace raytracer
             return blocks[first / Float8::SIZE];
         }
 
+        // The values one after the other, for a gather by their indices
+        [[nodiscard]] const Float* data() const noexcept
+        {
+            return &blocks[0][Zero<ASizeT>()];
+        }
+
     private:
         template <std::size_t... Indices>
         LaneBlocks(const Uninitialized uninitialized, std::index_sequence<Indices...> /*indices*/) noexcept

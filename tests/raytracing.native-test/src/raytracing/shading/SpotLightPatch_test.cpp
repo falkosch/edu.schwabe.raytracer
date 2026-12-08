@@ -297,6 +297,8 @@ namespace raytracer::test {
               SpotLightPatch(light, Float4(static_cast<Float>(3.5), Zero<Float>(), Zero<Float>(), One<Float>()), up);
           Assert::AreEqual(ASizeT{0}, outside.vertexCount, L"no polygon", LINE_INFO());
           Assert::AreEqual(Zero<Float>(), outside.projectedSolidAngle, Zero<Float>(), L"no light", LINE_INFO());
+          Assert::IsFalse(outside.contains(Zero<Float>(), Zero<Float>()), L"and no point in it", LINE_INFO());
+          Assert::AreEqual(-1, outside.containingBounces(Zero<Float>(), Zero<Float>()), L"nor in a part", LINE_INFO());
           const auto behind =
               SpotLightPatch(light, Float4(Zero<Float>(), static_cast<Float>(2.2), Zero<Float>(), One<Float>()), -up);
           Assert::AreEqual(ASizeT{0}, behind.vertexCount, L"behind the shutter", LINE_INFO());

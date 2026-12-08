@@ -64,6 +64,30 @@ namespace raytracer
             return One<spectral::SpectralVector>() - fresnel.directionalAlbedo(max(cosine, Zero<Float>()), roughness);
         }
 
+        // The same for the 8 cosines of a block of samples: the albedo tables' values for all of them at once
+        // (nothing without a lobe), and the share of one lane from them
+        [[nodiscard]] brdf::SpecularFresnel::AlbedoTerms diffuseShareTerms(
+            const brdf::SpecularFresnel& fresnel, const Float roughness, const Float8& cosines
+        ) noexcept
+        {
+            if (!fresnel.reflects())
+            {
+                return {};
+            }
+            return fresnel.albedoTerms(max(cosines, Zero<Float8>()), roughness);
+        }
+
+        spectral::SpectralVector diffuseShareOf(
+            const brdf::SpecularFresnel& fresnel, const brdf::SpecularFresnel::AlbedoTerms& terms, const ASizeT lane
+        ) noexcept
+        {
+            if (!fresnel.reflects())
+            {
+                return One<spectral::SpectralVector>();
+            }
+            return One<spectral::SpectralVector>() - fresnel.directionalAlbedoOf(terms, lane);
+        }
+
         // The density of the glossy reflection rays (Raytracer::traceGlossyReflection, sampled from the lobe) in 8
         // directions at once, one per SIMD lane, with their cosines to the smoothed normal (NoL) and the surface
         // normal: 0 where the rays don't contribute, below the surface, and for an intersection seen from inside its
@@ -210,9 +234,15 @@ namespace raytracer
             const auto sinTheta = vectorization::sqrt(max(Zero<Float>(), One<Float>() - sqr(cosTheta)));
             const auto x = vectorization::sqrt(One<Float>() / sinSigmaSqr - One<Float>());
             const auto y = clamp(-x * cosTheta / sinTheta, NegativeOne<Float>(), One<Float>());
-            const auto sinThetaSqrtY = sinTheta * vectorization::sqrt(max(Zero<Float>(), One<Float>() - sqr(y)));
+            const auto rootY = vectorization::sqrt(max(Zero<Float>(), One<Float>() - sqr(y)));
+            const auto sinThetaSqrtY = sinTheta * rootY;
+            // acos(y) and atan(sinThetaSqrtY / x) as the angles of the points (y, rootY) and (x, sinThetaSqrtY), in
+            // two lanes of one atan2: 14 ns against the 31 ns of std::acos and std::atan
+            const auto angles = vectorization::atan2(
+                Float4(y, x, One<Float>(), One<Float>()), Float4(rootY, sinThetaSqrtY, Zero<Float>(), Zero<Float>())
+            );
             const auto irradiance =
-                (cosTheta * std::acos(y) - x * sinThetaSqrtY) * sinSigmaSqr + std::atan(sinThetaSqrtY / x);
+                (cosTheta * vectorization::x(angles) - x * sinThetaSqrtY) * sinSigmaSqr + vectorization::y(angles);
             return max(irradiance, Zero<Float>());
         }
     }
@@ -375,11 +405,11 @@ namespace raytracer
 
         // the frame around the direction to the light as the rows of a matrix (local * frame takes a direction out)
         const auto frame = tangentFrame(light.direction);
-        const auto cosMax = Float8(std::cos(light.angularRadius));
+        const auto cosMax = Float8(light.angularRadiusCosine());
 
         auto fraction = Zero<spectral::SpectralVector>();
         // the directions 8 at a time in SIMD lanes, with their cosines to the surface normal; the rays one by one
-        Float3 directions[Float3x8::SIZE_SOA];
+        Float3x8 directions;
         auto above = Zero<Int_32>();
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
         {
@@ -394,7 +424,7 @@ namespace raytracer
                 Float8 sinPhi, cosPhi;
                 sincos(xiY * (Two<Float8>() * Pi<Float8>()), sinPhi, cosPhi);
                 const auto coneDirections = Float3x8(cosPhi * sinTheta, sinPhi * sinTheta, cosTheta) * frame;
-                store(coneDirections, directions);
+                directions = coneDirections;
                 above = static_cast<Int_32>(isNegative(
                     dot(coneDirections, convert<Float3>(intersection.surfaceNormal)) > Zero<Float8>()
                 ));
@@ -404,7 +434,7 @@ namespace raytracer
             {
                 continue;
             }
-            shadowRay.ray.setDirection(convert<Float4>(directions[lane]));
+            shadowRay.ray.setDirection(convert<Float4>(aos(directions, lane)));
             fraction += computeLitAreaFraction(
                 shadowRay, intersection, lightIndex, *incidentRay.spectralContext, shadowCache, statistics
             );
@@ -458,9 +488,10 @@ namespace raytracer
         auto highlight = Zero<spectral::SpectralVector>();
         // the samples 8 at a time: the cap's points, their directions, cosines and densities and the highlight's BRDF
         // terms in SIMD lanes; the shadow rays one by one
-        Float3 directions[Float3x8::SIZE_SOA];
+        Float3x8 directions;
         Float8 distances;
         Float8 NoLs;
+        brdf::SpecularFresnel::AlbedoTerms diffuseTerms;
         Float8 lightPdfs;
         Float8 fresnelTerms;
         Float8 highlightWeights;
@@ -478,9 +509,10 @@ namespace raytracer
                 const auto sampleDirections = toSamples / sampleDistances;
                 const auto sampleNoL = dot(sampleDirections, convert<Float3>(N));
                 const auto samplePdfs = cap.solidAnglePdf(toSamples);
-                store(sampleDirections, directions);
+                directions = sampleDirections;
                 distances = sampleDistances;
                 NoLs = sampleNoL;
+                diffuseTerms = diffuseShareTerms(fresnel, roughness, NoLs);
                 lightPdfs = samplePdfs;
                 sampled = static_cast<Int_32>(isNegative((sampleNoL > Zero<Float8>()) & (samplePdfs > Zero<Float8>())));
                 if (glossy)
@@ -513,7 +545,7 @@ namespace raytracer
             const auto sampleFraction = One<spectral::SpectralVector>();
 #else
             // ending just before the sphere, the ray can't hit the light's own emissive sphere
-            shadowRay.ray.setDirection(convert<Float4>(directions[lane]));
+            shadowRay.ray.setDirection(convert<Float4>(aos(directions, lane)));
             shadowRay.maxDistance = distance - light.radius * static_cast<Float>(1e-3);
             const auto sampleFraction = computeLitAreaFraction(
                 shadowRay, intersection, lightIndex, spectralContext, shadowCache, statistics
@@ -522,7 +554,7 @@ namespace raytracer
             const auto irradianceWeight = NoL / lightPdf;
             const auto litWeight = sampleFraction * spectral::SpectralVector(irradianceWeight);
             lit += litWeight;
-            coupledLit += litWeight * diffuseShare(fresnel, roughness, NoL);
+            coupledLit += litWeight * diffuseShareOf(fresnel, diffuseTerms, lane);
             weights += irradianceWeight;
 
             if (!glossy || !(spectral::spectralMax(sampleFraction) > Zero<Float>()))
@@ -981,8 +1013,9 @@ namespace raytracer
         // the samples 8 at a time: their directions, densities, cosines, MIS weights (the strategies' counts the most
         // samples, so that the rays that find the background weigh it alike) and the highlight's BRDF terms in SIMD
         // lanes; the background's radiance and the shadow rays one by one
-        Float3 directions[Float3x8::SIZE_SOA];
+        Float3x8 directions;
         Float8 NoLs;
+        brdf::SpecularFresnel::AlbedoTerms diffuseTerms;
         Float8 diffuseWeights;
         Float8 fresnelTerms;
         Float8 highlightWeights;
@@ -1002,8 +1035,9 @@ namespace raytracer
                 const auto above = (NoL > Zero<Float8>()) & (densities > Zero<Float8>())
                     & (dot(sampled, convert<Float3>(intersection.surfaceNormal)) > Zero<Float8>());
                 const auto perDensity = select(above, One<Float8>() / densities, Zero<Float8>());
-                store(sampled, directions);
+                directions = sampled;
                 NoLs = select(above, NoL, Zero<Float8>());
+                diffuseTerms = diffuseShareTerms(fresnel, roughness, NoLs);
                 litLanes = static_cast<Int_32>(isNegative(NoLs > Zero<Float8>()));
                 const auto diffuseMis = diffuseRays > Zero<ASizeT>()
                                             ? powerHeuristic(
@@ -1033,7 +1067,7 @@ namespace raytracer
             {
                 continue;
             }
-            const auto direction = convert<Float4>(directions[lane]);
+            const auto direction = convert<Float4>(aos(directions, lane));
             shadowRay.ray.setDirection(direction);
             const auto lit = computeLitAreaFraction(shadowRay, intersection, slot, spectralContext, shadowCache, statistics);
             if (!(spectral::spectralMax(lit) > Zero<Float>()))
@@ -1041,7 +1075,8 @@ namespace raytracer
                 continue;
             }
             const auto radiance = sampleBackground(direction, spectralContext).data * lit;
-            diffuse += radiance * spectral::SpectralVector(diffuseWeights[lane]) * diffuseShare(fresnel, roughness, NoLs[lane]);
+            diffuse += radiance * spectral::SpectralVector(diffuseWeights[lane])
+                * diffuseShareOf(fresnel, diffuseTerms, lane);
             if (glossy)
             {
                 highlight += radiance * fresnel.reflectanceOf(fresnelTerms[lane]) * compensation
@@ -1102,6 +1137,7 @@ namespace raytracer
             incidence.diffuseIntensity = lambertDiffuseIntensity(incidence.direction, intersection.smoothedNormal);
             const auto cosTheta = x(incidence.diffuseIntensity);
             const auto sinSigmaSqr = min(x(sqr(sinSigma)), MaxSphereSinSqr);
+            // a branch, not a select: most hits see the whole sphere, and the cut sphere's irradiance takes 14 ns
             incidence.attenuatedDiffuseIntensity =
                 sqr(cosTheta) > sinSigmaSqr
                     ? inverseSquareIntensity(incidence.distance, max(incidence.diffuseIntensity, Zero<Float4>()))
@@ -1153,7 +1189,7 @@ namespace raytracer
         shadowRay.maxDistance =
             light.isSpot() ? shadowDistance - shadowDistance * static_cast<Float>(1e-3) : shadowDistance;
         spectral::SpectralVector litAreaFraction;
-        if (directional && light.angularRadius > Zero<Float>() && coneSamples > Zero<ASizeT>())
+        if (directional && light.angularRadius() > Zero<Float>() && coneSamples > Zero<ASizeT>())
         {
             litAreaFraction = computeLitConeFraction(
                 shadowRay, incidentRay, intersection, lightIndex, light, coneSamples, shadowCache, statistics
@@ -1197,7 +1233,7 @@ namespace raytracer
             // directional light by its angular radius, without the normalization: the lobe convolved with its cone
             // (a mirror shows its disk this way, having no emitter)
             const auto spread = isSphereLight ? light.radius / x(incidence.distance)
-                                : directional ? std::sin(light.angularRadius)
+                                : directional ? light.angularRadiusSine()
                                               : Zero<Float>();
             const auto normalization = isSphereLight ? lobe.spreadNormalization(spread) : One<Float>();
             const auto from = highlightFrom(lobe, incidence.direction, spread);
@@ -1316,9 +1352,10 @@ namespace raytracer
         auto highlight = Zero<spectral::SpectralVector>();
         // the samples 8 at a time: the faces' points, their directions, cosines and weights and the highlight's BRDF
         // terms in SIMD lanes; the shadow rays one by one
-        Float3 directions[Float3x8::SIZE_SOA];
+        Float3x8 directions;
         Float8 distances;
         Float8 NoLs;
+        brdf::SpecularFresnel::AlbedoTerms diffuseTerms;
         Float8 irradianceWeights;
         Float8 fresnelTerms;
         Float8 highlightWeights;
@@ -1338,9 +1375,10 @@ namespace raytracer
                 const auto pointDirections = toPoints / pointDistances;
                 const auto faceCosines = -dot(faceNormals, pointDirections);
                 const auto pointNoL = dot(pointDirections, convert<Float3>(N));
-                store(pointDirections, directions);
+                directions = pointDirections;
                 distances = pointDistances;
                 NoLs = pointNoL;
+                diffuseTerms = diffuseShareTerms(fresnel, roughness, NoLs);
                 irradianceWeights = pointNoL * faceCosines / distancesSquared;
                 weighted = static_cast<Int_32>(isNegative(irradianceWeights > Zero<Float8>()));
                 if (glossy)
@@ -1370,9 +1408,9 @@ namespace raytracer
                 continue;
             }
             const auto litWeight =
-                traceTo(convert<Float4>(directions[lane]), distances[lane]) * spectral::SpectralVector(weight);
+                traceTo(convert<Float4>(aos(directions, lane)), distances[lane]) * spectral::SpectralVector(weight);
             lit += litWeight;
-            coupledLit += litWeight * diffuseShare(fresnel, roughness, NoLs[lane]);
+            coupledLit += litWeight * diffuseShareOf(fresnel, diffuseTerms, lane);
             weights += weight;
             if (glossy)
             {
@@ -1555,8 +1593,8 @@ namespace raytracer
                 const auto solidAngle = perPoint * patch.height / (sqr(openingDistance) * openingDistance);
                 const auto spread = spreadOf(solidAngle);
                 const auto offset = sequenceOffset2D(Zero<UInt_32>());
-                Float3 points[Float3x8::SIZE_SOA];
-                Float3 goboColors[Float3x8::SIZE_SOA];
+                Float3x8 points;
+                Float3x8 goboColors;
                 Float8 DGs;
                 Float8 fresnelTerms;
                 for (auto first = Zero<ASizeT>(); first < HullQuadraturePoints; first += Float3x8::SIZE_SOA)
@@ -1568,8 +1606,8 @@ namespace raytracer
                     {
                         continue;
                     }
-                    store(ways.toPoints, points);
-                    store(ways.goboColors, goboColors);
+                    points = ways.toPoints;
+                    goboColors = ways.goboColors;
                     const auto weights =
                         ways.NoLs * ways.openingCosines / ways.distancesSquared * ways.transmissions * Float8(perPoint);
                     if (glossy)
@@ -1581,11 +1619,11 @@ namespace raytracer
                     {
                         const auto lane = static_cast<ASizeT>(std::countr_zero(hits));
                         const auto brought = reflectancePowers[static_cast<ASizeT>(ways.bounces[lane])]
-                            * goboShare(coloredGobo, convert<Float4>(goboColors[lane]), spectralContext)
+                            * goboShare(coloredGobo, convert<Float4>(aos(goboColors, lane)), spectralContext)
                             * spectral::SpectralVector(weights[lane]);
                         reflected += brought;
                         weighedPoints =
-                            multiplyAdd(convert<Float4>(points[lane]), Float4(weights[lane]), weighedPoints);
+                            multiplyAdd(convert<Float4>(aos(points, lane)), Float4(weights[lane]), weighedPoints);
                         weightSum += weights[lane];
                         if (glossy)
                         {
@@ -1648,9 +1686,10 @@ namespace raytracer
         const auto samples = areaLightSamples(maxSamples, incidentRay.visibilityIndex);
         // the samples 8 at a time: their points, directions, cosines, weights and transmissions, and the highlight's BRDF
         // terms in SIMD lanes; the shadow rays one by one
-        Float3 directions[Float3x8::SIZE_SOA];
+        Float3x8 directions;
         Float8 shutterDistances;
         Float8 NoLs;
+        brdf::SpecularFresnel::AlbedoTerms diffuseTerms;
         Float8 irradianceWeights;
         Float8 transmissions;
         Float8 fresnelTerms;
@@ -1658,7 +1697,7 @@ namespace raytracer
         Float8 sampleBounces;
         // the lanes whose points light the surface, as bits
         auto weighted = Zero<Int_32>();
-        Float3 goboColors[Float3x8::SIZE_SOA] = {};
+        Float3x8 goboColors;
         // the highlight's BRDF towards the points (without its Fresnel term and the compensation), weighed against the
         // glossy rays: their density per solid angle for the strategy that drew them
         const auto highlightTerms = [&](const Float3x8& pointDirections, const Float8& pointNoL, const Float8& pdfs)
@@ -1704,9 +1743,10 @@ namespace raytracer
                     const auto pointDirections = toPoints / pointDistances;
                     const auto openingCosines = -dot(pointDirections, convert<Float3>(patch.normal));
                     const auto pointNoL = dot(pointDirections, convert<Float3>(N));
-                    store(pointDirections, directions);
+                    directions = pointDirections;
                     shutterDistances = patch.shutterDistances(pointDirections);
                     NoLs = pointNoL;
+                    diffuseTerms = diffuseShareTerms(fresnel, roughness, NoLs);
                     irradianceWeights = pointNoL * openingCosines / distancesSquared;
                     weighted = static_cast<Int_32>(isNegative(irradianceWeights > Zero<Float8>()));
                     auto passed = One<Float8>();
@@ -1715,7 +1755,7 @@ namespace raytracer
                         const auto [peaks, colors] =
                             spot->goboAlong(toPoints + Float3x8(convert<Float3>(fromShutter)), pointDirections);
                         passed = spot->transmission(-pointDirections) * peaks;
-                        store(colors, goboColors);
+                        goboColors = colors;
                     }
                     transmissions = passed;
                     sampleBounces = pointBounces;
@@ -1737,11 +1777,11 @@ namespace raytracer
                 {
                     continue;
                 }
-                const auto litWeight = traceTo(convert<Float4>(directions[lane]), shutterDistances[lane]) * power
-                    * goboShare(coloredGobo, convert<Float4>(goboColors[lane]), spectralContext)
+                const auto litWeight = traceTo(convert<Float4>(aos(directions, lane)), shutterDistances[lane]) * power
+                    * goboShare(coloredGobo, convert<Float4>(aos(goboColors, lane)), spectralContext)
                     * spectral::SpectralVector(weight * transmissions[lane]);
                 lit += litWeight;
-                coupledLit += litWeight * diffuseShare(fresnel, roughness, NoLs[lane]);
+                coupledLit += litWeight * diffuseShareOf(fresnel, diffuseTerms, lane);
                 if (glossy)
                 {
                     highlight += litWeight * fresnel.reflectanceOf(fresnelTerms[lane]) * compensation
@@ -1798,12 +1838,13 @@ namespace raytracer
                 hits = ways.hits;
                 if (hits != Zero<UInt_32>())
                 {
-                    store(ways.directions, directions);
+                    directions = ways.directions;
                     shutterDistances = patch.shutterDistances(ways.directions);
                     NoLs = ways.NoLs;
+                    diffuseTerms = diffuseShareTerms(fresnel, roughness, NoLs);
                     wayWeights = ways.NoLs * ways.openingCosines / ways.distancesSquared * ways.transmissions
                         * Float8(perSample);
-                    store(ways.goboColors, goboColors);
+                    goboColors = ways.goboColors;
                     sampleBounces = ways.bounces;
                     if (glossy)
                     {
@@ -1818,11 +1859,11 @@ namespace raytracer
             {
                 continue;
             }
-            const auto litWeight = traceTo(convert<Float4>(directions[lane]), shutterDistances[lane])
+            const auto litWeight = traceTo(convert<Float4>(aos(directions, lane)), shutterDistances[lane])
                 * reflectancePowers[static_cast<ASizeT>(sampleBounces[lane])]
-                * goboShare(coloredGobo, convert<Float4>(goboColors[lane]), spectralContext)
+                * goboShare(coloredGobo, convert<Float4>(aos(goboColors, lane)), spectralContext)
                 * spectral::SpectralVector(wayWeights[lane]);
-            reflected += litWeight * diffuseShare(fresnel, roughness, NoLs[lane]);
+            reflected += litWeight * diffuseShareOf(fresnel, diffuseTerms, lane);
             if (glossy)
             {
                 reflectedHighlight += litWeight * fresnel.reflectanceOf(fresnelTerms[lane]) * compensation
@@ -1891,9 +1932,10 @@ namespace raytracer
 
         // the samples 8 at a time: their directions, distances, cosines and weights and the highlight's BRDF terms in
         // SIMD lanes
-        Float3 directions[Float3x8::SIZE_SOA];
+        Float3x8 directions;
         Float8 distances;
         Float8 NoLs;
+        brdf::SpecularFresnel::AlbedoTerms diffuseTerms;
         Float8 irradianceWeights;
         Float8 fresnelTerms;
         Float8 highlightWeights;
@@ -1933,8 +1975,8 @@ namespace raytracer
                 if (max(cosines) > nearestCosine)
                 {
                     nearestCosine = max(cosines);
-                    store(points.directions, directions);
-                    nearestDirection = convert<Float4>(directions[lane]);
+                    directions = points.directions;
+                    nearestDirection = convert<Float4>(aos(directions, lane));
                 }
             }
             // the form as a sphere of its solid angle, widening the lobe as a sphere light does, and the normalization
@@ -1967,9 +2009,10 @@ namespace raytracer
                 sequencePoints2D(sequenceOffset, stratifiedIndex(incidentRay.stratum, samples, sample), xiX, xiY);
                 const auto [pointDirections, pointDistances, pointSolidAngles] = view.sample(xiX, xiY);
                 const auto pointNoL = dot(pointDirections, convert<Float3>(N));
-                store(pointDirections, directions);
+                directions = pointDirections;
                 distances = pointDistances;
                 NoLs = pointNoL;
+                diffuseTerms = diffuseShareTerms(fresnel, roughness, NoLs);
                 irradianceWeights = pointNoL * pointSolidAngles;
                 weighted = static_cast<Int_32>(isNegative(irradianceWeights > Zero<Float8>()));
                 if (glossy)
@@ -1997,9 +2040,9 @@ namespace raytracer
                 continue;
             }
             const auto litWeight =
-                traceTo(convert<Float4>(directions[lane]), distances[lane]) * spectral::SpectralVector(weight);
+                traceTo(convert<Float4>(aos(directions, lane)), distances[lane]) * spectral::SpectralVector(weight);
             lit += litWeight;
-            coupledLit += litWeight * diffuseShare(fresnel, roughness, NoLs[lane]);
+            coupledLit += litWeight * diffuseShareOf(fresnel, diffuseTerms, lane);
             weights += weight;
             if (glossy)
             {

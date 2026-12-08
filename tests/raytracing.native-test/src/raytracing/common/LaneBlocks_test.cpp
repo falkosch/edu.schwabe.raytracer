@@ -33,6 +33,21 @@ namespace raytracer::test {
       }
     }
 
+    TEST_METHOD(itsDataAreTheValuesOneAfterTheOther) {
+      // across the blocks, as a gather by the values' indices reads them
+      LaneBlocks<24> values;
+      for (ASizeT index = 0; index < values.SIZE; ++index) {
+        values[index] = static_cast<Float>(index) + Half<Float>();
+      }
+      const auto* const data = values.data();
+      for (ASizeT index = 0; index < values.SIZE; ++index) {
+        Assert::AreEqual(static_cast<Float>(index) + Half<Float>(), data[index], L"its value", LINE_INFO());
+      }
+      const auto gathered = gather(data, Int8(23, 0, 7, 8, 15, 16, 9, 1));
+      const auto expected = Float8(23, 0, 7, 8, 15, 16, 9, 1) + Half<Float8>();
+      Assert::IsTrue(allTrue(gathered == expected), L"gathered across the blocks", LINE_INFO());
+    }
+
     TEST_METHOD(uninitializedBlocksTakeWhatIsWritten) {
       // their lanes hold anything before: only what is written is read
       LaneBlocks<16> values{Uninitialized{}};

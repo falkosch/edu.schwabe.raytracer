@@ -71,7 +71,8 @@ The tests check the lobes through the interface (`lobe_checks.h`): the samples' 
   scattering; the means of the compensated lobes): for Schlick's Fresnel (E_1 of F = 1 and E_5 of the (1 - cos)^5
   term) and for dielectric interfaces from either side (reflected and transmitted), computed once in parallel by VNDF
   samples (`Raytracer::trace` builds them before its parallel regions), 32 cosines by 32 roughness by 16 index
-  ratios
+  ratios. `schlick` and `dielectric` also take 8 cosines at once (a block of shadow samples: the entries gathered,
+  Schlick's in 14 ns against 32 to 50 ns one by one, the same values)
 - `BurleyProfile` -- the reflectance profile of subsurface scattering by normalized diffusion (Christensen and Burley
   2015): R(r) = (e^(-r / d) + e^(-r / (3 d))) / (8 pi d r) per wavelength, without the albedo (it integrates to 1 over
   the plane), the width d the mean free path per the scale s(A) = 1.9 - A + 3.5 (A - 0.8)^2 (their fit for light

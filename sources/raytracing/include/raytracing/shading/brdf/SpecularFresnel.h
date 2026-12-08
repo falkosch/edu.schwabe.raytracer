@@ -54,6 +54,20 @@ namespace raytracer::brdf
         // roughness (the GGX alpha)
         [[nodiscard]] spectral::SpectralVector directionalAlbedo(Float cosine, Float roughness) const noexcept;
 
+        // The same for 8 cosines, one per lane: what doesn't depend on the wavelength for all of them at once
+        // (albedoTerms: the tables' values), the albedo per wavelength of one lane from it (directionalAlbedoOf)
+        struct AlbedoTerms
+        {
+            // Schlick's E_1 and E_5, or a dielectric interface's E_R / (E_R + E_T) and nothing
+            Float8 first;
+            Float8 second;
+            // what Schlick's lobe loses between its microfacets per what it reflects: (1 - E_1) / E_1, 0 without E_1
+            Float8 lost;
+        };
+        [[nodiscard]] AlbedoTerms albedoTerms(const Float8& cosines, Float roughness) const noexcept;
+        [[nodiscard]] spectral::SpectralVector
+        directionalAlbedoOf(const AlbedoTerms& terms, ASizeT lane) const noexcept;
+
         // The compensation of the multiple scattering between the microfacets that the single-scattering GGX lobe
         // loses (Turquin 2019), a factor on the lobe for the view direction at the cosine to the normal: 1 + F0 (1 -
         // E_1) / E_1 on an opaque surface (exact for F = 1, the white furnace), 1 / (E_R + E_T) for both lobes of a

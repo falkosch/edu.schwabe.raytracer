@@ -20,6 +20,25 @@ namespace raytracer::test
     {
         public
         :
+        TEST_METHOD(anAngularRadiusComesWithItsSineAndCosine)
+        {
+            LightInfo light;
+            Assert::AreEqual(Zero<Float>(), light.angularRadius(), L"default radius", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), light.angularRadiusSine(), L"default sine", LINE_INFO());
+            Assert::AreEqual(One<Float>(), light.angularRadiusCosine(), L"default cosine", LINE_INFO());
+
+            const auto radius = static_cast<Float>(0.3);
+            light.setAngularRadius(radius);
+            const auto tolerance = static_cast<Float>(1e-6);
+            Assert::AreEqual(radius, light.angularRadius(), L"radius", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.29552020666), light.angularRadiusSine(), tolerance, L"sine", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.95533648912), light.angularRadiusCosine(), tolerance, L"cosine", LINE_INFO()
+            );
+        }
+
         TEST_METHOD(defaultConstructsAsRGBKind)
         {
             const LightInfo light;

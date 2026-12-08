@@ -5,6 +5,7 @@
 #include <raytracing/shading/brdf/SpecularFresnel.h>
 
 #include <cmath>
+#include <limits>
 
 namespace raytracer::test {
   TEST_CLASS(SpecularAlbedoTest) {
@@ -131,6 +132,78 @@ namespace raytracer::test {
         Assert::AreEqual(
             One<Float>(), x(averages) + y(averages), static_cast<Float>(1e-5), L"dielectric's mean", LINE_INFO()
         );
+      }
+    }
+
+    TEST_METHOD(schlicksLobeAtEightCosinesIsTheSameAsOneByOne) {
+      const auto& tables = brdf::SpecularAlbedo::tables();
+      // within the table, at its ends and beyond them; the last lane holds no number, and takes the first column
+      const auto cosines = Float8(
+          static_cast<Float>(0.4), Zero<Float>(), One<Float>(), static_cast<Float>(0.015625),
+          static_cast<Float>(0.984375), static_cast<Float>(-0.5), Two<Float>(),
+          std::numeric_limits<Float>::quiet_NaN()
+      );
+      for (const auto roughness : floatArray({0, 0.3, 0.73, 1})) {
+        Float8 E1, E5;
+        tables.schlick(cosines, roughness, E1, E5);
+        for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane) {
+          const auto cosine = lane + One<ASizeT>() < Float8::SIZE ? cosines[lane] : Zero<Float>();
+          const auto expected = tables.schlick(cosine, roughness);
+          Assert::AreEqual(x(expected), E1[lane], L"E_1", LINE_INFO());
+          Assert::AreEqual(y(expected), E5[lane], L"E_5", LINE_INFO());
+        }
+      }
+    }
+
+    TEST_METHOD(dielectricLobesAtEightCosinesAreTheSameAsOneByOne) {
+      const auto& tables = brdf::SpecularAlbedo::tables();
+      const auto cosines = Float8(
+          static_cast<Float>(0.4), Zero<Float>(), One<Float>(), static_cast<Float>(0.015625),
+          static_cast<Float>(0.984375), static_cast<Float>(-0.5), Two<Float>(),
+          std::numeric_limits<Float>::quiet_NaN()
+      );
+      // from either side of the interface
+      for (const auto& eta : {
+               RefractionIndices::refractionEta(One<Float>(), OneHalf<Float>()),
+               RefractionIndices::refractionEta(OneHalf<Float>(), One<Float>()),
+           }) {
+        for (const auto roughness : floatArray({0, 0.3, 0.73, 1})) {
+          Float8 ER, ET;
+          tables.dielectric(cosines, roughness, eta, ER, ET);
+          for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane) {
+            // the last lane holds no number, and takes the first column
+            const auto cosine = lane + One<ASizeT>() < Float8::SIZE ? cosines[lane] : Zero<Float>();
+            const auto expected = tables.dielectric(cosine, roughness, eta);
+            Assert::AreEqual(x(expected), ER[lane], L"E_R", LINE_INFO());
+            Assert::AreEqual(y(expected), ET[lane], L"E_T", LINE_INFO());
+          }
+        }
+      }
+    }
+
+    TEST_METHOD(lobeAlbedoOfEightCosinesIsTheSameAsOneByOne) {
+      const auto cosines = Float8(
+          static_cast<Float>(0.4), Zero<Float>(), One<Float>(), static_cast<Float>(0.1), static_cast<Float>(0.9),
+          static_cast<Float>(0.25), static_cast<Float>(0.6), static_cast<Float>(0.75)
+      );
+      const auto glass = RefractionIndices::refractionEta(One<Float>(), OneHalf<Float>());
+      const brdf::SpecularFresnel lobes[] = {
+          brdf::SpecularFresnel::opaque(
+              spectral::SpectralVector(Half<Float>()), spectral::SpectralVector(static_cast<Float>(0.04))
+          ),
+          brdf::SpecularFresnel::dielectricInterface(One<spectral::SpectralVector>(), glass),
+      };
+      for (const auto& lobe : lobes) {
+        for (const auto roughness : floatArray({0, 0.3, 0.73, 1})) {
+          const auto terms = lobe.albedoTerms(cosines, roughness);
+          for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane) {
+            const auto expected = lobe.directionalAlbedo(cosines[lane], roughness);
+            const auto actual = lobe.directionalAlbedoOf(terms, lane);
+            for (auto wavelength = Zero<ASizeT>(); wavelength < Float8::SIZE; ++wavelength) {
+              Assert::AreEqual(expected[wavelength], actual[wavelength], L"the lane's albedo", LINE_INFO());
+            }
+          }
+        }
       }
     }
 

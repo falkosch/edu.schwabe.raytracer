@@ -244,15 +244,14 @@ namespace raytracer
         const auto origin = inverseModel * zeroW(fromCenter);
         const auto inForm = directions * transposedInverseModel;
         const auto lengths = length(inForm);
-        Float3 formDirections[Float8::SIZE];
-        store(inForm / lengths, formDirections);
+        const auto formDirections = inForm / lengths;
         // the distances come one by one, from a virtual call per ray (once per light, when it is built)
         Float8 found;
         for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
         {
             FacetIntersection hit{};
             found[lane] = form->findNearestIntersection(
-                formRay(origin, convert<Float4>(formDirections[lane]), cullingOrientation), nullptr, hit
+                formRay(origin, convert<Float4>(aos(formDirections, lane)), cullingOrientation), nullptr, hit
             );
         }
         return found / lengths;

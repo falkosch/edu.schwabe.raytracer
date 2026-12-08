@@ -149,7 +149,7 @@ namespace scenemodel::test
             Assert::AreEqual(
                 static_cast<Float>(0.6), y(info.direction), static_cast<Float>(1e-6), L"normalized", LINE_INFO()
             );
-            Assert::AreEqual(Pi<Float>(), info.angularRadius, static_cast<Float>(1e-6), L"radians", LINE_INFO());
+            Assert::AreEqual(Pi<Float>(), info.angularRadius(), static_cast<Float>(1e-6), L"radians", LINE_INFO());
             Assert::AreEqual(
                 Two<Float>() * Pi<Float>(), rgbLuminance(info.emittance.rgb()), static_cast<Float>(1e-4), L"irradiance",
                 LINE_INFO()

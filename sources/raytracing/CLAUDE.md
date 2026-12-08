@@ -466,8 +466,9 @@ Traversers (template on intersection type):
       surfaces get its highlight from the same rays with the sphere's radiance (the intensity over its cross-section),
       or without samples from its center with the lobe widened by its size (Karis 2013)
     - a box light (`LightInfo::halfExtents`, `orientation`, `emittingFaces`; a zero extent gives a rectangle) to the
-      area of its emitting faces that the hit sees, clipped at its horizon (`BoxLightFaces`: the box's corners, the
-      polygons' triangles and the form factor's edges 8 at a time in lanes, the edges' angles by the library's vector
+      area of its emitting faces that the hit sees, clipped at its horizon (`BoxLightFaces`: the box's corners in
+      lanes, then each face's polygon in a block of its own, a corner per lane: its triangles and the form factor's
+      edges are its corners one and two lanes on and one back, gathered, the edges' angles by the library's vector
       `atan2`; the triangles and edges in the faces' own coordinates, so that they stay precise for faces far away for
       their size, and a face less than a hundredth of its distance across by its far field, its area at its centroid,
       where Lambert's terms would cancel into rounding). Their radiance lights
@@ -475,7 +476,8 @@ Traversers (template on intersection type):
       irradiance (ratio estimator, Heitz et al. 2018); rough surfaces get the highlight from the same rays (light
       sampling), or from a representative point per face without samples (Karis 2013)
     - a directional light (`LightInfo::direction`, a distant light like the sun: its emittance is its irradiance,
-      without falloff) into its cone (`angularRadius`, uniform in solid angle), lighting from its direction; its
+      without falloff) into its cone (`setAngularRadius`, which keeps the sine and cosine the hits take; uniform in
+      solid angle), lighting from its direction; its
       highlight is the lobe widened by the cone (Karis 2013), and it has no emitter
     - a spot light (`LightInfo::spot`, `SpotLightGeometry`: a Lambertian emitter, a disc or a rectangle, in a closed
       black hull whose only opening is the shutter, a disc or a rectangle `length` in front of it, coaxial and parallel
@@ -493,8 +495,9 @@ Traversers (template on intersection type):
       scene for 28 % more CPU; between rectangles behind an untilted shutter without a lens, `mirrorImages`, the paths
       of up to `MaxImageBounces` = 3 as exact mirror images instead: the patch's `images`, the emitter and the walls
       mirrored by the walls before seen from the hit, searched bounce by bounce)) to the part of the opening through
-      which the hit sees the emitter (`SpotLightPatch`, a polygon in the shutter's plane: the emitter seen from the hit,
-      or through the lens from its image, projects onto the shutter's plane scaled and shifted, so the part is a 2D
+      which the hit sees the emitter (`SpotLightPatch`, a polygon in the shutter's plane (`LightPolygon`: the corners
+      in blocks of 8 and their count, which the helpers that build and clip a polygon take): the emitter seen from the
+      hit, or through the lens from its image, projects onto the shutter's plane scaled and shifted, so the part is a 2D
       intersection, rectangles exactly, discs as polygons of 32 edges and their area, two discs' lens from its arcs; a
       tilted shutter, with or without a lens, takes the emitter's polygon projected from the hit (or from its image),
       clipped by the shutter's edges, or the shutter's polygon projected onto the emitter where the hit lies about in
@@ -663,9 +666,10 @@ Traversers (template on intersection type):
 - `RGBS` -- RGB color wrapper over Float4 with arithmetic operators
 - `LaneBlocks<Size>` -- up to Size values in an array of `Float8` blocks, read and written 8 at a time (`block(first)`)
   and one by one (`[i]`): what an `alignas(YMM_ALIGNMENT) Float name[Size]` loaded in blocks would be
-  (`SpotLightPatch`'s corners). Zeros by default; `LaneBlocks(Uninitialized{})` only where every lane is written
-  before it is read (zeroing all of the patch's work arrays took 2 to 4 % of the Light Shapes scene's render; debug
-  builds fill such blocks with NaN)
+  (`SpotLightPatch`'s corners); `data()` for a `gather` by the values' indices (a polygon's corners a number of
+  places on, around its count: `aroundLanes`). Zeros by default; `LaneBlocks(Uninitialized{})` only where every lane
+  is written before it is read (zeroing all of the patch's work arrays took 2 to 4 % of the Light Shapes scene's
+  render; debug builds fill such blocks with NaN)
 - `HDRImage` -- Float4-per-pixel image with bilinear sampling (texel `i`'s center at `(i + 0.5) / resolution`, row 0 at
   v = 0). `TextureWrap::Repeat` tiles (default), `ClampV` keeps the rows of images that span a sphere once apart at
   the poles, `Clamp` keeps both axes at the edges; `HDRImageShader` takes the mode. No mipmaps: minified textures

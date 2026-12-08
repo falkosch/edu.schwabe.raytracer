@@ -23,7 +23,9 @@ namespace raytracer
             return multiplyAdd(direction / m, signs, blend<false, false, true, true>(Half<Float4>(), Zero<Float4>()));
         }
 
-        // The same orientation as the mirror ball, with a radius of angle / (2 pi) for the angle to -z
+        // The same orientation as the mirror ball, with a radius of angle / (2 pi) for the angle to -z. One angle per
+        // direction, by the scalar acos: the vector atan2 of its cosine and sine, with the rest in lanes, took 8.7 to
+        // 9.7 ns against 7.8 to 8.2 ns (the all-sky fisheye's angle is the same case).
         Float4 angularMapCoordinates(const Float4& direction) noexcept
         {
             const auto angle = vectorization::acos(clamp(-z(direction), NegativeOne<Float>(), One<Float>()));
@@ -53,12 +55,23 @@ namespace raytracer
 
         Float4 latitudeLongitudeCoordinates(const Float4& direction) noexcept
         {
-            // vectorization's atan2 takes x first: this is std::atan2(x, -z), the azimuth from -z towards +x
-            const auto azimuth = vectorization::atan2(-z(direction), x(direction));
-            const auto polarAngle = vectorization::acos(clamp(y(direction), NegativeOne<Float>(), One<Float>()));
-            return Float4(
-                multiplyAdd(azimuth, RadianToUniform<Float>(), Half<Float>()),
-                One<Float>() - polarAngle * ReciprocalPi<Float>(), Zero<Float>(), Zero<Float>()
+            // The azimuth from -z towards +x (vectorization's atan2 takes x first: std::atan2(x, -z)) and the polar
+            // angle in two lanes of one atan2: acos(y) is the angle of the point (y, sqrt(1 - y^2)); the other lanes
+            // take the angle of (1, 0), which is 0. (std's acos and atan2 one after the other: 31 ns against 14 ns,
+            // measured for the sphere lights' irradiance.)
+            const auto one = One<Float4>();
+            const auto sines = sqrt(max(one - direction * direction, Zero<Float4>()));
+            const auto firsts = blend<false, false, true, true>(
+                swizzle<2, 1, 2, 3>(direction) * Float4(NegativeOne<Float>(), One<Float>(), One<Float>(), One<Float>()),
+                one
+            );
+            const auto seconds = blend<false, false, true, true>(
+                blend<false, true, false, false>(xxxx(direction), sines), Zero<Float4>()
+            );
+            const auto angles = atan2(firsts, seconds);
+            return multiplyAdd(
+                angles, Float4(RadianToUniform<Float>(), -ReciprocalPi<Float>(), Zero<Float>(), Zero<Float>()),
+                Float4(Half<Float>(), One<Float>(), Zero<Float>(), Zero<Float>())
             );
         }
     }

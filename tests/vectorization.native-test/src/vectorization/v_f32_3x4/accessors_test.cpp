@@ -28,6 +28,13 @@ namespace vectorization::test {
       areEqual(sampleVector(3), aos<3>(given));
     }
 
+    TEST_METHOD(aosReadsTheVectorOfALaneByAnIndexAtRunTime) {
+      const auto given = sample();
+      for (ASizeT lane = 0; lane < v_f32_3x4::SIZE_SOA; ++lane) {
+        areEqual(sampleVector(lane), aos(given, lane));
+      }
+    }
+
     TEST_METHOD(aosWritesTheVectorOfALane) {
       auto given = sample();
       aos<2>(given, v_f32_3(100.0f, 200.0f, 300.0f));

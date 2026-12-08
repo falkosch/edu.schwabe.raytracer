@@ -481,6 +481,10 @@ measurements):
 - **Loops over independent items** (samples, lights, records, taps, corners, edges, octaves) with the same arithmetic
   per item. MUST compute 8 items at a time in `Float8` lanes (`Float3x8` for their vectors) and keep only what can't
   be laned one by one (the rays, table lookups without gathers, virtual calls).
+- **Lanes moved by index**: a loop that copies values to other places one by one (a polygon's corners beside their
+  neighbours, `values[(i + offset) % count]`; a table's entries per lane). MUST be a `gather` by an index vector
+  (`aroundLanes`: 13 % of the Light Shapes scene; `SpecularAlbedo::schlick` for 8 cosines), the indices computed in
+  `Int8` lanes and kept inside the table also for lanes that aren't used or hold no number.
 - **Lane buffers**: a vector `store`d into an `alignas(YMM_ALIGNMENT) Float name[8]` only so that `name[lane]` can be
   read later (a loop that traces its rays one by one and computes a block of 8 samples every eighth iteration). MUST
   stay the vector: the `Float8` (or `UInt8_32`) declared before the loop, assigned per block and read as `v[lane]`;
@@ -496,6 +500,10 @@ What vectorizing must not do, each seen in a measurement:
   comment.
 - A vector function for a single value (`pow` of one sub-sample takes twice the scalar one's time), or lanes filled
   through memory in smaller pieces than they are read in (the store isn't forwarded: build the vector in registers).
+- Selects in every step of a loop for what a lookup after it gives (the spot hull's wall normals: three selects per
+  plane cost 4 % of the Spot Reflectors scene; the planes' indices are selected, the normals gathered by them once),
+  or a horizontal minimum with a mask for what is as a rule one hit lane (the mesh's nearest hit of a block: 190
+  cycles per ray against 173).
 - Change an image's bytes unasked: a new FMA (`multiplyAdd` where the code had `a * b + c`), another order of
   additions or `x * rcp` for `x / y` round differently. Keep the operations where Whitted renders must stay
   byte-identical, or compare the renders within rounding and say so.

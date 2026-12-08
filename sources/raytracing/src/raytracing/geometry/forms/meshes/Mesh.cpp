@@ -22,1440 +22,1481 @@ static const auto Log = logging::scope("Mesh");
 
 namespace raytracer
 {
-  Mesh::Mesh() noexcept = default;
+    Mesh::Mesh() noexcept = default;
 
-  Mesh::Mesh(
-    std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
-    std::unique_ptr<const KDTreeBalancer> balancer
-  ) noexcept
-    : traverser(std::move(traverser)), balancer(std::move(balancer))
-  {
-  }
-
-  Mesh::~Mesh()
-  {
-    clear();
-  }
-
-  AxisAlignedBoundingBox Mesh::getBounding() const noexcept
-  {
-    return bounding;
-  }
-
-  ASizeT Mesh::getFaceCount() const noexcept
-  {
-    return facets.size();
-  }
-
-  bool Mesh::isSolid() const noexcept
-  {
-    return closed;
-  }
-
-  bool Mesh::isClosed() const noexcept
-  {
-    return closed;
-  }
-
-  Float Mesh::findNearestIntersection(
-    const RayCast& rayCast, const FacetIntersection* const originIntersection, FacetIntersection& intersectionOut
-  ) const noexcept
-  {
-    // a mesh without a traverser tests every facet, also when setTreeBalancer gave it a KD-tree
-    if (graph && traverser)
-    {
-      return traverser->findNearestIntersection(*this, *graph, rayCast, originIntersection, intersectionOut);
-    }
-    return findNearestIntersection(nodes, rayCast, originIntersection, intersectionOut);
-  }
-
-  Float Mesh::findAnyIntersection(
-    const RayCast& rayCast, const FacetIntersection* const originIntersection, FacetIntersection& intersectionOut
-  ) const noexcept
-  {
-    // a mesh without a traverser tests every facet, also when setTreeBalancer gave it a KD-tree
-    if (graph && traverser)
-    {
-      return traverser->findAnyIntersection(*this, *graph, rayCast, originIntersection, intersectionOut);
-    }
-    return findAnyIntersection(nodes, rayCast, originIntersection, intersectionOut);
-  }
-
-  namespace
-  {
-    constexpr auto NoLeafOffset = std::numeric_limits<ASizeT>::max();
-    constexpr auto NoEntry = std::numeric_limits<ASizeT>::max();
-    constexpr ASizeT BlockWidth{FacetLanes::SIZE};
-
-    // Offset of geometryNodes in graph->leafGeometry, or NoLeafOffset if the span lies elsewhere (e.g. the node list of
-    // a mesh without KD-tree).
-    [[nodiscard]] ASizeT leafOffsetOf(const KDTreeRoot* const graph, const GeometryNodeSpan geometryNodes) noexcept
-    {
-      if (!graph)
-      {
-        return NoLeafOffset;
-      }
-      const auto* const begin = graph->leafGeometry.data();
-      const auto* const end = begin + graph->leafGeometry.size();
-      constexpr auto less = std::less<GeometryNode* const*>();
-      if (less(geometryNodes.data(), begin) || less(end, geometryNodes.data() + geometryNodes.size()))
-      {
-        return NoLeafOffset;
-      }
-      return static_cast<ASizeT>(geometryNodes.data() - begin);
-    }
-
-    // the components of a block's vectors, vector i in lane i
-    [[nodiscard]] std::array<FacetLanes, 4> toLanes(const std::array<Float4, BlockWidth>& vectors) noexcept
-    {
-      const auto lower = Float4x4(vectors.data());
-      const auto upper = Float4x4(vectors.data() + Float4x4::SIZE_SOA);
-      return {
-        FacetLanes{lower.soaX, upper.soaX}, FacetLanes{lower.soaY, upper.soaY}, FacetLanes{lower.soaZ, upper.soaZ},
-        FacetLanes{lower.soaW, upper.soaW}
-      };
-    }
-
-    // Entry of the origin's facet in the leaf starting at offset, or NoEntry.
-    [[nodiscard]] ASizeT originEntryOf(
-      const GeometryNodeSpan geometryNodes, const ASizeT offset, const FacetIntersection* const originIntersection
+    Mesh::Mesh(
+        std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
+        std::unique_ptr<const KDTreeBalancer> balancer
     ) noexcept
+        : traverser(std::move(traverser)), balancer(std::move(balancer))
     {
-      if (originIntersection)
-      {
-        for (auto i = ASizeT{0}; i < geometryNodes.size(); ++i)
-        {
-          if (originIntersection->node == geometryNodes[i])
-          {
-            return offset + i;
-          }
-        }
-      }
-      return NoEntry;
     }
 
-    // planeNormals.v0 is the facet's unnormalized flat normal (flatNormals = normalize3(planeNormals.v0)), so its
-    // determinant has the flat normal's sign
-    [[nodiscard]] bool culled(const FacetNormals& planeNormals, const RayCast& rayCast) noexcept
+    Mesh::~Mesh()
     {
-      const auto frontfaced = isNegative(dot3v(planeNormals.v0, rayCast.ray.direction));
-      const auto culledBack = !frontfaced & backfaceCulled(rayCast);
-      const auto culledFront = !!frontfaced & frontfaceCulled(rayCast);
-      return static_cast<bool>(culledBack | culledFront);
+        clear();
     }
 
-    // bit i set where entry first + i lies in [begin, end) and isn't the origin's entry
-    [[nodiscard]] unsigned
-    candidateLanes(const ASizeT first, const ASizeT begin, const ASizeT end, const ASizeT originEntry) noexcept
+    AxisAlignedBoundingBox Mesh::getBounding() const noexcept
     {
-      const auto low = begin > first ? begin - first : ASizeT{0};
-      const auto high = std::min(end - first, BlockWidth);
-      const auto lanes = ((1u << high) - 1u) & ~((1u << low) - 1u);
-      // the origin's lane bit, or 0 if the origin isn't in this block (no branch)
-      const auto originLane = originEntry - first;
-      const auto originBit = static_cast<unsigned>(originLane < BlockWidth) << (originLane & (BlockWidth - 1));
-      return lanes & ~originBit;
+        return bounding;
     }
 
-    // Nearest hit among the entries [begin, end): returns { u, v, distance } and sets nearestEntry, or returns
-    // maxDistance. Hits are taken in entry order against the nearest hit so far, as in the single-facet loop.
-    Float4 nearestHitInBlocks(
-      const std::vector<FacetNormalsBlock>& blocks, const ASizeT begin, const ASizeT end, const ASizeT originEntry,
-      const RayCast& rayCast, ASizeT& nearestEntry
-    ) noexcept
+    ASizeT Mesh::getFaceCount() const noexcept
     {
-      const auto ray = FacetBlockRay(rayCast.ray);
-      const auto cullBack = backfaceCulled(rayCast);
-      const auto cullFront = frontfaceCulled(rayCast);
-
-      auto nearestTexCoordsAndDistance = Float4{rayCast.maxDistance};
-      for (auto first = begin / BlockWidth * BlockWidth; first < end; first += BlockWidth)
-      {
-        const auto test = intersectionsHavel(
-          blocks[first / BlockWidth], ray, FacetLanes{zzzz(nearestTexCoordsAndDistance)},
-          candidateLanes(first, begin, end, originEntry), cullBack, cullFront
-        );
-        if (test.hits == 0)
-        {
-          continue;
-        }
-        // the distances of the block's lanes in one division; the nearest of the hit lanes, the first of equal ones
-        const auto distances = test.detT / test.determinant;
-        auto nearestDistance = z(nearestTexCoordsAndDistance);
-        auto nearestLane = -1;
-        for (auto hits = test.hits; hits != 0; hits &= hits - 1)
-        {
-          if (const auto lane = std::countr_zero(hits); distances[lane] < nearestDistance)
-          {
-            nearestDistance = distances[lane];
-            nearestLane = lane;
-          }
-        }
-        // u and v of that lane only
-        if (nearestLane >= 0)
-        {
-          nearestTexCoordsAndDistance = texCoordsAndDistance(test, nearestLane);
-          nearestEntry = first + static_cast<ASizeT>(nearestLane);
-        }
-      }
-      return nearestTexCoordsAndDistance;
+        return facets.size();
     }
 
-    // Like nearestHitInBlocks, but returns the first hit in entry order.
-    Float4 anyHitInBlocks(
-      const std::vector<FacetNormalsBlock>& blocks, const ASizeT begin, const ASizeT end, const ASizeT originEntry,
-      const RayCast& rayCast, ASizeT& hitEntry
-    ) noexcept
+    bool Mesh::isSolid() const noexcept
     {
-      const auto ray = FacetBlockRay(rayCast.ray);
-      const auto cullBack = backfaceCulled(rayCast);
-      const auto cullFront = frontfaceCulled(rayCast);
-
-      const auto maxDistance = Float4(rayCast.maxDistance);
-      for (auto first = begin / BlockWidth * BlockWidth; first < end; first += BlockWidth)
-      {
-        const auto test = intersectionsHavel(
-          blocks[first / BlockWidth], ray, FacetLanes{rayCast.maxDistance},
-          candidateLanes(first, begin, end, originEntry), cullBack, cullFront
-        );
-        for (auto hits = test.hits; hits != 0; hits &= hits - 1)
-        {
-          const auto lane = std::countr_zero(hits);
-
-          // check whether the distance in t is nearer than the distance in preserved d
-          if (const auto facetTexCoordsAndDistance = texCoordsAndDistance(test, lane);
-              z(facetTexCoordsAndDistance < maxDistance))
-          {
-            hitEntry = first + static_cast<ASizeT>(lane);
-            return facetTexCoordsAndDistance;
-          }
-        }
-      }
-      return maxDistance;
+        return closed;
     }
 
-    // The single-facet loop over a node list that isn't a leaf of the KD-tree.
-    Float4 nearestHitInNodes(
-      const GeometryNodeSpan geometryNodes, const RayCast& rayCast, const FacetIntersection* const originIntersection,
-      const std::vector<FacetNormals>& planeNormals, ASizeT& nearestIndex
-    ) noexcept
+    bool Mesh::isClosed() const noexcept
     {
-      auto nearestTexCoordsAndDistance = Float4{rayCast.maxDistance};
-      for (const auto node : geometryNodes)
-      {
-        // avoid self-occlusion
-        if (originIntersection && originIntersection->node == node)
+        return closed;
+    }
+
+    Float Mesh::findNearestIntersection(
+        const RayCast& rayCast, const FacetIntersection* const originIntersection, FacetIntersection& intersectionOut
+    ) const noexcept
+    {
+        // a mesh without a traverser tests every facet, also when setTreeBalancer gave it a KD-tree
+        if (graph && traverser)
         {
-          continue;
+            return traverser->findNearestIntersection(*this, *graph, rayCast, originIntersection, intersectionOut);
+        }
+        return findNearestIntersection(nodes, rayCast, originIntersection, intersectionOut);
+    }
+
+    Float Mesh::findAnyIntersection(
+        const RayCast& rayCast, const FacetIntersection* const originIntersection, FacetIntersection& intersectionOut
+    ) const noexcept
+    {
+        // a mesh without a traverser tests every facet, also when setTreeBalancer gave it a KD-tree
+        if (graph && traverser)
+        {
+            return traverser->findAnyIntersection(*this, *graph, rayCast, originIntersection, intersectionOut);
+        }
+        return findAnyIntersection(nodes, rayCast, originIntersection, intersectionOut);
+    }
+
+    namespace
+    {
+        constexpr auto NoLeafOffset = std::numeric_limits<ASizeT>::max();
+        constexpr auto NoEntry = std::numeric_limits<ASizeT>::max();
+        constexpr ASizeT BlockWidth{FacetLanes::SIZE};
+
+        // Offset of geometryNodes in graph->leafGeometry, or NoLeafOffset if the span lies elsewhere (e.g. the node
+        // list of a mesh without KD-tree).
+        [[nodiscard]] ASizeT leafOffsetOf(const KDTreeRoot* const graph, const GeometryNodeSpan geometryNodes) noexcept
+        {
+            if (!graph)
+            {
+                return NoLeafOffset;
+            }
+            const auto* const begin = graph->leafGeometry.data();
+            const auto* const end = begin + graph->leafGeometry.size();
+            constexpr auto less = std::less<GeometryNode* const*>();
+            if (less(geometryNodes.data(), begin) || less(end, geometryNodes.data() + geometryNodes.size()))
+            {
+                return NoLeafOffset;
+            }
+            return static_cast<ASizeT>(geometryNodes.data() - begin);
         }
 
-        const auto index = static_cast<const MeshGeometryNode*>(node)->index;
-        if (culled(planeNormals[index], rayCast))
+        // the components of a block's vectors, vector i in lane i
+        [[nodiscard]] std::array<FacetLanes, 4> toLanes(const std::array<Float4, BlockWidth>& vectors) noexcept
         {
-          continue;
+            const auto lower = Float4x4(vectors.data());
+            const auto upper = Float4x4(vectors.data() + Float4x4::SIZE_SOA);
+            return {
+                FacetLanes{lower.soaX, upper.soaX}, FacetLanes{lower.soaY, upper.soaY},
+                FacetLanes{lower.soaZ, upper.soaZ},
+                FacetLanes{lower.soaW, upper.soaW}
+            };
         }
 
-        // auto facetTexCoordsAndDistance =
-        //     nearestIntersectionMoeller(facets[index].v0, facetEdges[index], rayCast.ray,
-        //     nearestTexCoordsAndDistance);
-        const auto facetTexCoordsAndDistance =
-          nearestIntersectionHavel(planeNormals[index], rayCast, zzzz(nearestTexCoordsAndDistance));
-        if (z(facetTexCoordsAndDistance < nearestTexCoordsAndDistance))
+        // Entry of the origin's facet in the leaf starting at offset, or NoEntry.
+        [[nodiscard]] ASizeT originEntryOf(
+            const GeometryNodeSpan geometryNodes, const ASizeT offset, const FacetIntersection* const originIntersection
+        ) noexcept
         {
-          nearestTexCoordsAndDistance = facetTexCoordsAndDistance;
-          nearestIndex = index;
-        }
-      }
-      return nearestTexCoordsAndDistance;
-    }
-
-    // Like nearestHitInNodes, but stops at the first hit.
-    Float4 anyHitInNodes(
-      const GeometryNodeSpan geometryNodes, const RayCast& rayCast, const FacetIntersection* const originIntersection,
-      const std::vector<FacetNormals>& planeNormals, ASizeT& hitIndex
-    ) noexcept
-    {
-      const auto maxDistance = Float4(rayCast.maxDistance);
-      for (const auto node : geometryNodes)
-      {
-        // avoid self-occlusion
-        if (originIntersection && originIntersection->node == node)
-        {
-          continue;
+            if (originIntersection)
+            {
+                for (auto i = ASizeT{0}; i < geometryNodes.size(); ++i)
+                {
+                    if (originIntersection->node == geometryNodes[i])
+                    {
+                        return offset + i;
+                    }
+                }
+            }
+            return NoEntry;
         }
 
-        const auto index = static_cast<const MeshGeometryNode*>(node)->index;
-        if (culled(planeNormals[index], rayCast))
+        // planeNormals.v0 is the facet's unnormalized flat normal (flatNormals = normalize3(planeNormals.v0)), so its
+        // determinant has the flat normal's sign
+        [[nodiscard]] bool culled(const FacetNormals& planeNormals, const RayCast& rayCast) noexcept
         {
-          continue;
+            const auto frontfaced = isNegative(dot3v(planeNormals.v0, rayCast.ray.direction));
+            const auto culledBack = !frontfaced & backfaceCulled(rayCast);
+            const auto culledFront = !!frontfaced & frontfaceCulled(rayCast);
+            return static_cast<bool>(culledBack | culledFront);
         }
 
-        // auto facetTexCoordsAndDistance =
-        //     nearestIntersectionMoeller(facets[index].v0, facetEdges[index], rayCast.ray, maxDistance);
-        const auto facetTexCoordsAndDistance =
-          nearestIntersectionHavel(planeNormals[index], rayCast, zzzz(maxDistance));
-
-        // check whether the distance in t is nearer than the distance in preserved d
-        if (z(facetTexCoordsAndDistance < maxDistance))
+        // bit i set where entry first + i lies in [begin, end) and isn't the origin's entry
+        [[nodiscard]] unsigned
+        candidateLanes(const ASizeT first, const ASizeT begin, const ASizeT end, const ASizeT originEntry) noexcept
         {
-          hitIndex = index;
-          return facetTexCoordsAndDistance;
+            const auto low = begin > first ? begin - first : ASizeT{0};
+            const auto high = std::min(end - first, BlockWidth);
+            const auto lanes = ((1u << high) - 1u) & ~((1u << low) - 1u);
+            // the origin's lane bit, or 0 if the origin isn't in this block (no branch)
+            const auto originLane = originEntry - first;
+            const auto originBit = static_cast<unsigned>(originLane < BlockWidth) << (originLane & (BlockWidth - 1));
+            return lanes & ~originBit;
         }
-      }
-      return maxDistance;
-    }
-  }
 
-  Float Mesh::findNearestIntersection(
-    const GeometryNodeSpan geometryNodes, const RayCast& rayCast, const FacetIntersection* const originIntersection,
-    FacetIntersection& intersectionOut
-  ) const noexcept
-  {
-    if (outOfReach(rayCast, Zero<Float>()))
-    {
-      return rayCast.maxDistance;
-    }
-
-    ASizeT nearestIndex{0};
-    Float4 nearestTexCoordsAndDistance;
-    if (const auto offset = leafOffsetOf(graph.get(), geometryNodes); offset != NoLeafOffset)
-    {
-      auto nearestEntry = NoEntry;
-      nearestTexCoordsAndDistance = nearestHitInBlocks(
-        leafPlaneNormalBlocks, offset, offset + geometryNodes.size(),
-        originEntryOf(geometryNodes, offset, originIntersection), rayCast, nearestEntry
-      );
-      if (nearestEntry != NoEntry)
-      {
-        nearestIndex = leafFacetIndices[nearestEntry];
-      }
-    }
-    else
-    {
-      nearestTexCoordsAndDistance =
-        nearestHitInNodes(geometryNodes, rayCast, originIntersection, planeNormals, nearestIndex);
-    }
-
-    return computeFacetIntersection(
-      nearestIndex, nearestTexCoordsAndDistance, rayCast, texCoords, flatNormals, smoothNormals, nodes,
-      intersectionOut
-    );
-  }
-
-  // Finds any intersection of a Ray within a geometry.
-  Float Mesh::findAnyIntersection(
-    const GeometryNodeSpan geometryNodes, const RayCast& rayCast, const FacetIntersection* const originIntersection,
-    FacetIntersection& intersectionOut
-  ) const noexcept
-  {
-    if (outOfReach(rayCast, Zero<Float>()))
-    {
-      return rayCast.maxDistance;
-    }
-
-    ASizeT hitIndex{0};
-    Float4 hitTexCoordsAndDistance;
-    if (const auto offset = leafOffsetOf(graph.get(), geometryNodes); offset != NoLeafOffset)
-    {
-      auto hitEntry = NoEntry;
-      hitTexCoordsAndDistance = anyHitInBlocks(
-        leafPlaneNormalBlocks, offset, offset + geometryNodes.size(),
-        originEntryOf(geometryNodes, offset, originIntersection), rayCast, hitEntry
-      );
-      if (hitEntry != NoEntry)
-      {
-        hitIndex = leafFacetIndices[hitEntry];
-      }
-    }
-    else
-    {
-      hitTexCoordsAndDistance = anyHitInNodes(geometryNodes, rayCast, originIntersection, planeNormals, hitIndex);
-    }
-
-    return computeFacetIntersection(
-      hitIndex, hitTexCoordsAndDistance, rayCast, texCoords, flatNormals, smoothNormals, nodes, intersectionOut
-    );
-  }
-
-  namespace
-  {
-    // Crossings this close count as one (an edge or vertex several facets share, whose distances differ in the last
-    // bits by the facets' planes): a share of their distance or of the box's extent along the ray, the larger
-    [[nodiscard]] Float crossingTolerance() noexcept
-    {
-      return static_cast<Float>(32) * Epsilon<Float>();
-    }
-
-    // The factor of eps that bounds the rounding of Havel's barycentric coordinates per the magnitudes they come from:
-    // the point's coordinates come out of a cancellation of the origin's and the direction's (as large as their
-    // lengths to the point), which the dot product with the facet's plane scales by its norm. Far from small facets
-    // (a mesh of 10^5 facets seen from 8 times its size), the coordinates are off by 1e-5 and more: a ray through an
-    // edge would pass between the two facets that share it, a fixed slack would let both find it.
-    [[nodiscard]] Float coordinateRounding() noexcept
-    {
-      return static_cast<Float>(16) * Epsilon<Float>();
-    }
-
-    // A ray that starts somewhere on the mesh (not on a facet it knows) starts on the crossing nearest to its start
-    // within this share of the box's extent along the ray, either way: its origin came through the transforms of CSG
-    // operands, rounded.
-    [[nodiscard]] Float looseTolerance() noexcept
-    {
-      return static_cast<Float>(1e-4);
-    }
-
-    // The ray in the frame of the watertight test (Woop et al. 2013): the axis of its largest component as z (kz), the
-    // other two (kx, ky, swapped where it runs down z, so that the frame keeps its handedness) sheared so that the ray
-    // runs along z
-    struct WatertightRay
-    {
-      Float4 origin;
-      std::array<ASizeT, 3> axes;
-      Float shearX, shearY, shearZ;
-    };
-
-    [[nodiscard]] Float axisComponent(const Float4& v, const ASizeT axis) noexcept
-    {
-      return axis == Zero<ASizeT>() ? x(v) : axis == One<ASizeT>() ? y(v) : z(v);
-    }
-
-    [[nodiscard]] WatertightRay watertightRay(const Ray& ray) noexcept
-    {
-      const auto& direction = ray.direction;
-      const auto magnitudes = abs(direction);
-      const auto kz = x(magnitudes) >= y(magnitudes) ? (x(magnitudes) >= z(magnitudes) ? Zero<ASizeT>() : Two<ASizeT>())
-                                                     : (y(magnitudes) >= z(magnitudes) ? One<ASizeT>() : Two<ASizeT>());
-      auto kx = (kz + One<ASizeT>()) % 3;
-      auto ky = (kx + One<ASizeT>()) % 3;
-      const auto along = axisComponent(direction, kz);
-      if (along < Zero<Float>())
-      {
-        std::swap(kx, ky);
-      }
-      return WatertightRay{
-        ray.origin, {kx, ky, kz}, axisComponent(direction, kx) / along, axisComponent(direction, ky) / along,
-        One<Float>() / along
-      };
-    }
-
-    // Whether the ray's line crosses the facet, by the watertight test: of two facets that share an edge exactly one
-    // finds a line through it (both where it passes through the edge exactly, as the edge's function is then 0 in
-    // double precision too), whatever the rounding. Sets the distance and whether it enters (the facet faces the ray).
-    // Scalar: it decides only the crossings near a facet's edges, where the facet block test's coordinates are too
-    // coarse, about 1 in 100 of those found.
-    [[nodiscard]] bool watertightCrossing(
-      const WatertightRay& ray, const Facet& facet, Float& distanceOut, bool& entryOut
-    ) noexcept
-    {
-      const auto [kx, ky, kz] = ray.axes;
-      const auto a = facet.v0 - ray.origin;
-      const auto b = facet.v1 - ray.origin;
-      const auto c = facet.v2 - ray.origin;
-      const auto az = axisComponent(a, kz);
-      const auto bz = axisComponent(b, kz);
-      const auto cz = axisComponent(c, kz);
-      const auto ax = axisComponent(a, kx) - ray.shearX * az;
-      const auto ay = axisComponent(a, ky) - ray.shearY * az;
-      const auto bx = axisComponent(b, kx) - ray.shearX * bz;
-      const auto by = axisComponent(b, ky) - ray.shearY * bz;
-      const auto cx = axisComponent(c, kx) - ray.shearX * cz;
-      const auto cy = axisComponent(c, ky) - ray.shearY * cz;
-      // the edges' functions: each is the negated one of the facet beside it, also rounded (no FMA contraction)
-      auto u = cx * by - cy * bx;
-      auto v = ax * cy - ay * cx;
-      auto w = bx * ay - by * ax;
-      if (u == Zero<Float>() || v == Zero<Float>() || w == Zero<Float>())
-      {
-        const auto edge = [](const Float px, const Float py, const Float qx, const Float qy) {
-          return static_cast<Float>(
-              static_cast<Float_64>(px) * static_cast<Float_64>(qy)
-              - static_cast<Float_64>(py) * static_cast<Float_64>(qx)
-          );
-        };
-        u = edge(cx, cy, bx, by);
-        v = edge(ax, ay, cx, cy);
-        w = edge(bx, by, ax, ay);
-      }
-      if ((u < Zero<Float>() || v < Zero<Float>() || w < Zero<Float>())
-          && (u > Zero<Float>() || v > Zero<Float>() || w > Zero<Float>()))
-      {
-        return false;
-      }
-      const auto determinant = u + v + w;
-      if (determinant == Zero<Float>())
-      {
-        return false;
-      }
-      distanceOut = ray.shearZ * (u * az + v * bz + w * cz) / determinant;
-      entryOut = determinant > Zero<Float>();
-      return true;
-    }
-
-    // A crossing of the ray's line with a facet: an entry where the facet faces the ray
-    struct Crossing
-    {
-      Float distance;
-      UInt_32 facet;
-      bool entry;
-    };
-
-    // The crossings ahead of the ray's start, nearest first, as many as fit: beyond those left out, crossings are
-    // missing (knownUntil), of which it keeps how often they leave the mesh more than they enter it
-    class Crossings
-    {
-    public:
-      // From here on, crossings may be missing: positive infinity where all fitted
-      Float knownUntil = Infinity<Float>();
-
-      // exits minus entries among the crossings left out
-      Int leftOutWinding = Zero<Int>();
-
-      [[nodiscard]] ASizeT size() const noexcept
-      {
-        return count;
-      }
-
-      [[nodiscard]] const Crossing& operator[](const ASizeT index) const noexcept
-      {
-        return crossings[index];
-      }
-
-      void add(const Crossing& crossing) noexcept
-      {
-        if (!(crossing.distance < knownUntil))
+        // Nearest hit among the entries [begin, end): returns { u, v, distance } and sets nearestEntry, or returns
+        // maxDistance. Hits are taken in entry order against the nearest hit so far, as in the single-facet loop.
+        Float4 nearestHitInBlocks(
+            const std::vector<FacetNormalsBlock>& blocks, const ASizeT begin, const ASizeT end,
+            const ASizeT originEntry,
+            const RayCast& rayCast, ASizeT& nearestEntry
+        ) noexcept
         {
-          leaveOut(crossing);
-          return;
+            const auto ray = FacetBlockRay(rayCast.ray);
+            const auto cullBack = backfaceCulled(rayCast);
+            const auto cullFront = frontfaceCulled(rayCast);
+
+            auto nearestTexCoordsAndDistance = Float4{rayCast.maxDistance};
+            for (auto first = begin / BlockWidth * BlockWidth; first < end; first += BlockWidth)
+            {
+                const auto test = intersectionsHavel(
+                    blocks[first / BlockWidth], ray, FacetLanes{zzzz(nearestTexCoordsAndDistance)},
+                    candidateLanes(first, begin, end, originEntry), cullBack, cullFront
+                );
+                if (test.hits == 0)
+                {
+                    continue;
+                }
+                // the distances of the block's lanes in one division; the nearest of the hit lanes, the first of equal
+                // ones. Scalar over the hit bits, as a rule one: as a vector minimum (the other lanes infinitely far,
+                // the lane by the mask of the equal ones) coherent rays took 190 cycles instead of 173 in the teapot,
+                // 234 instead of 225 in the dragon (mesh_benchmarks.cpp)
+                const auto distances = test.detT / test.determinant;
+                auto nearestDistance = z(nearestTexCoordsAndDistance);
+                auto nearestLane = -1;
+                for (auto hits = test.hits; hits != 0; hits &= hits - 1)
+                {
+                    if (const auto lane = std::countr_zero(hits); distances[lane] < nearestDistance)
+                    {
+                        nearestDistance = distances[lane];
+                        nearestLane = lane;
+                    }
+                }
+                // u and v of that lane only
+                if (nearestLane >= 0)
+                {
+                    nearestTexCoordsAndDistance = texCoordsAndDistance(test, nearestLane);
+                    nearestEntry = first + static_cast<ASizeT>(nearestLane);
+                }
+            }
+            return nearestTexCoordsAndDistance;
         }
-        if (count == Mesh::MaxCrossings)
+
+        // Like nearestHitInBlocks, but returns the first hit in entry order.
+        Float4 anyHitInBlocks(
+            const std::vector<FacetNormalsBlock>& blocks, const ASizeT begin, const ASizeT end,
+            const ASizeT originEntry,
+            const RayCast& rayCast, ASizeT& hitEntry
+        ) noexcept
         {
-          // the farthest one is left out, and with it whatever lies as far
-          if (crossing.distance >= crossings[count - One<ASizeT>()].distance)
-          {
-            knownUntil = crossing.distance;
-            leaveOut(crossing);
-            return;
-          }
-          knownUntil = crossings[count - One<ASizeT>()].distance;
-          while (count > Zero<ASizeT>() && crossings[count - One<ASizeT>()].distance >= knownUntil)
-          {
-            leaveOut(crossings[--count]);
-          }
+            const auto ray = FacetBlockRay(rayCast.ray);
+            const auto cullBack = backfaceCulled(rayCast);
+            const auto cullFront = frontfaceCulled(rayCast);
+
+            const auto maxDistance = FacetLanes{rayCast.maxDistance};
+            for (auto first = begin / BlockWidth * BlockWidth; first < end; first += BlockWidth)
+            {
+                const auto test = intersectionsHavel(
+                    blocks[first / BlockWidth], ray, maxDistance, candidateLanes(first, begin, end, originEntry),
+                    cullBack,
+                    cullFront
+                );
+                if (test.hits == 0)
+                {
+                    continue;
+                }
+                // the distances of the block's lanes in one division: the first hit lane whose distance in t is nearer
+                // than the distance in preserved d; u and v of that lane only
+                if (const auto nearer = static_cast<unsigned>(isNegative(test.detT / test.determinant < maxDistance)) &
+                    test.hits; nearer != 0)
+                {
+                    const auto lane = std::countr_zero(nearer);
+                    hitEntry = first + static_cast<ASizeT>(lane);
+                    return texCoordsAndDistance(test, lane);
+                }
+            }
+            return Float4(rayCast.maxDistance);
         }
-        auto position = count++;
-        for (; position > Zero<ASizeT>() && crossing.distance < crossings[position - One<ASizeT>()].distance;
-               --position)
+
+        // The single-facet loop over a node list that isn't a leaf of the KD-tree.
+        Float4 nearestHitInNodes(
+            const GeometryNodeSpan geometryNodes, const RayCast& rayCast,
+            const FacetIntersection* const originIntersection,
+            const std::vector<FacetNormals>& planeNormals, ASizeT& nearestIndex
+        ) noexcept
         {
-          crossings[position] = crossings[position - One<ASizeT>()];
+            auto nearestTexCoordsAndDistance = Float4{rayCast.maxDistance};
+            for (const auto node : geometryNodes)
+            {
+                // avoid self-occlusion
+                if (originIntersection && originIntersection->node == node)
+                {
+                    continue;
+                }
+
+                // the mesh's own nodes: a checked cast here took as long as the facet's test (38 against 20 cycles)
+                assert(dynamic_cast<const MeshGeometryNode*>(node));
+                // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+                const auto index = static_cast<const MeshGeometryNode*>(node)->index;
+                if (culled(planeNormals[index], rayCast))
+                {
+                    continue;
+                }
+
+                // auto facetTexCoordsAndDistance =
+                //     nearestIntersectionMoeller(facets[index].v0, facetEdges[index], rayCast.ray,
+                //     nearestTexCoordsAndDistance);
+                const auto facetTexCoordsAndDistance =
+                    nearestIntersectionHavel(planeNormals[index], rayCast, zzzz(nearestTexCoordsAndDistance));
+                if (z(facetTexCoordsAndDistance < nearestTexCoordsAndDistance))
+                {
+                    nearestTexCoordsAndDistance = facetTexCoordsAndDistance;
+                    nearestIndex = index;
+                }
+            }
+            return nearestTexCoordsAndDistance;
         }
-        crossings[position] = crossing;
-      }
 
-    private:
-      std::array<Crossing, Mesh::MaxCrossings> crossings;
-      ASizeT count = Zero<ASizeT>();
+        // Like nearestHitInNodes, but stops at the first hit.
+        Float4 anyHitInNodes(
+            const GeometryNodeSpan geometryNodes, const RayCast& rayCast,
+            const FacetIntersection* const originIntersection,
+            const std::vector<FacetNormals>& planeNormals, ASizeT& hitIndex
+        ) noexcept
+        {
+            const auto maxDistance = Float4(rayCast.maxDistance);
+            for (const auto node : geometryNodes)
+            {
+                // avoid self-occlusion
+                if (originIntersection && originIntersection->node == node)
+                {
+                    continue;
+                }
 
-      void leaveOut(const Crossing& crossing) noexcept
-      {
-        leftOutWinding += crossing.entry ? NegativeOne<Int>() : One<Int>();
-      }
-    };
+                // the mesh's own nodes: a checked cast here took as long as the facet's test (38 against 20 cycles)
+                assert(dynamic_cast<const MeshGeometryNode*>(node));
+                // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+                const auto index = static_cast<const MeshGeometryNode*>(node)->index;
+                if (culled(planeNormals[index], rayCast))
+                {
+                    continue;
+                }
 
-    // Calls visit with the range in the tree's leafGeometry of each leaf whose box the ray overlaps, in no particular
-    // order
-    template <typename Visit>
-    void forEachLeafAlong(const KDTreeRoot& root, const RayCast& rayCast, const Visit& visit) noexcept
+                // auto facetTexCoordsAndDistance =
+                //     nearestIntersectionMoeller(facets[index].v0, facetEdges[index], rayCast.ray, maxDistance);
+                const auto facetTexCoordsAndDistance =
+                    nearestIntersectionHavel(planeNormals[index], rayCast, zzzz(maxDistance));
+
+                // check whether the distance in t is nearer than the distance in preserved d
+                if (z(facetTexCoordsAndDistance < maxDistance))
+                {
+                    hitIndex = index;
+                    return facetTexCoordsAndDistance;
+                }
+            }
+            return maxDistance;
+        }
+    }
+
+    Float Mesh::findNearestIntersection(
+        const GeometryNodeSpan geometryNodes, const RayCast& rayCast, const FacetIntersection* const originIntersection,
+        FacetIntersection& intersectionOut
+    ) const noexcept
     {
-      if (!primitives::overlaps(rayCast, root.rootBounding))
-      {
-        return;
-      }
-      constexpr auto Width = KDTreeWideNode::Width;
-      constexpr auto Levels = KDTreeWideNode::Levels;
-      // as WideKDTreeTraverser's any-hit queries: up to Width pushed per node, one of them popped
-      constexpr auto StackSize = (Width - 1) * ((KDTreeRoot::MaxDepth - 1 + Levels - 1) / Levels) + 1;
-      std::array<KDTreeLink, StackSize> deferred;
-      auto deferredCount = Zero<ASizeT>();
-      const auto ray = KDTreeWideRay(rayCast.ray);
-      auto link = root.wideRootLink;
-      while (true)
-      {
-        if (KDTreeRoot::isLeaf(link))
+        if (outOfReach(rayCast, Zero<Float>()))
         {
-          const auto& leaf = root.leaves[link & ~KDTreeRoot::LeafFlag];
-          visit(static_cast<ASizeT>(leaf.offset), static_cast<ASizeT>(leaf.offset) + leaf.count);
+            return rayCast.maxDistance;
+        }
+
+        ASizeT nearestIndex{0};
+        Float4 nearestTexCoordsAndDistance;
+        if (const auto offset = leafOffsetOf(graph.get(), geometryNodes); offset != NoLeafOffset)
+        {
+            auto nearestEntry = NoEntry;
+            nearestTexCoordsAndDistance = nearestHitInBlocks(
+                leafPlaneNormalBlocks, offset, offset + geometryNodes.size(),
+                originEntryOf(geometryNodes, offset, originIntersection), rayCast, nearestEntry
+            );
+            if (nearestEntry != NoEntry)
+            {
+                nearestIndex = leafFacetIndices[nearestEntry];
+            }
         }
         else
         {
-          const auto& node = root.wideNodes[link];
-          assert(deferredCount + Width <= deferred.size());
-          for (auto hits = overlappedLanes(rayCast, ray, node); hits != 0; hits &= hits - 1)
-          {
-            deferred[deferredCount++] = node.links[static_cast<ASizeT>(std::countr_zero(hits))];
-          }
+            nearestTexCoordsAndDistance =
+                nearestHitInNodes(geometryNodes, rayCast, originIntersection, planeNormals, nearestIndex);
         }
-        if (deferredCount == Zero<ASizeT>())
+
+        return computeFacetIntersection(
+            nearestIndex, nearestTexCoordsAndDistance, rayCast, texCoords, flatNormals, smoothNormals, nodes,
+            intersectionOut
+        );
+    }
+
+    // Finds any intersection of a Ray within a geometry.
+    Float Mesh::findAnyIntersection(
+        const GeometryNodeSpan geometryNodes, const RayCast& rayCast, const FacetIntersection* const originIntersection,
+        FacetIntersection& intersectionOut
+    ) const noexcept
+    {
+        if (outOfReach(rayCast, Zero<Float>()))
         {
-          return;
+            return rayCast.maxDistance;
         }
-        link = deferred[--deferredCount];
-      }
-    }
-  }
 
-  void Mesh::findSpans(const RayCast& rayCast, SpanList& spansOut) const noexcept
-  {
-    if (!closed)
-    {
-      return;
-    }
-    // the line within the mesh's box: crossings lie there, the spans of those ahead to its end
-    const auto box = crossings(rayCast.ray, bounding);
-    const auto boxEntry = x(box);
-    const auto boxExit = y(box);
-    if (!(boxEntry <= boxExit) || !(boxExit > Zero<Float>()))
-    {
-      return;
-    }
-    const auto extent = boxExit - boxEntry;
-
-    // all crossings ahead, the ray's own facet left out; no reach, no culling, near a facet's edges watertight
-    Crossings found;
-    // on one of its facets, or somewhere on it (a CSG form's operand that borrows the mesh)
-    const auto originId = y(rayCast.originIds);
-    auto startsOnFacet = false;
-    const auto startsSomewhere = originId == reinterpret_cast<Size2::ValueType>(this);
-    const auto loose = looseTolerance() * extent;
-    // crossings behind the start count only where they may be its own
-    const auto lowest = startsSomewhere ? -loose : Zero<Float>();
-    // the facets whose coordinates may be off by their rounding decide by the watertight test
-    const auto rounding = coordinateRounding();
-    const auto originMagnitudes = abs(rayCast.ray.origin);
-    const auto directionMagnitudes = abs(rayCast.ray.direction);
-    const auto originLength = x(originMagnitudes) + y(originMagnitudes) + z(originMagnitudes);
-    const auto directionLength = x(directionMagnitudes) + y(directionMagnitudes) + z(directionMagnitudes);
-    const auto exactRay = watertightRay(rayCast.ray);
-    const auto addExact = [&](const UInt_32 facet)
-    {
-      auto distance = Zero<Float>();
-      auto entry = false;
-      if (watertightCrossing(exactRay, facets[facet], distance, entry) && distance > lowest)
-      {
-        found.add(Crossing{distance, facet, entry});
-      }
-    };
-    if (graph)
-    {
-      const auto& root = *graph;
-      const auto line = RayCast(rayCast.ray, rayCast.cullingMask, Zero<Size2>(), Infinity<Float>());
-      const auto blockRay = FacetBlockRay(rayCast.ray);
-      const auto farthest = FacetLanes{std::numeric_limits<Float>::max()};
-      forEachLeafAlong(root, line, [&](const ASizeT begin, const ASizeT end)
-      {
-        auto originEntry = NoEntry;
-        if (originId != Zero<Size2::ValueType>())
+        ASizeT hitIndex{0};
+        Float4 hitTexCoordsAndDistance;
+        if (const auto offset = leafOffsetOf(graph.get(), geometryNodes); offset != NoLeafOffset)
         {
-          for (auto entry = begin; entry < end; ++entry)
-          {
-            if (reinterpret_cast<Size2::ValueType>(root.leafGeometry[entry]) == originId)
+            auto hitEntry = NoEntry;
+            hitTexCoordsAndDistance = anyHitInBlocks(
+                leafPlaneNormalBlocks, offset, offset + geometryNodes.size(),
+                originEntryOf(geometryNodes, offset, originIntersection), rayCast, hitEntry
+            );
+            if (hitEntry != NoEntry)
             {
-              originEntry = entry;
-              startsOnFacet = true;
+                hitIndex = leafFacetIndices[hitEntry];
             }
-          }
         }
-        for (auto first = begin / BlockWidth * BlockWidth; first < end; first += BlockWidth)
+        else
         {
-          const auto candidates = candidateLanes(first, begin, end, originEntry);
-          const auto& block = leafPlaneNormalBlocks[first / BlockWidth];
-          const auto test = intersectionsHavel(block, blockRay, farthest, candidates, false, false);
-          // the coordinates, each with the bound of its rounding: inside by more is a crossing, near the edges the
-          // watertight test decides
-          const auto u = test.detU / test.determinant;
-          const auto v = test.detV / test.determinant;
-          const auto distance = test.detT / test.determinant;
-          const auto reach = multiplyAdd(abs(distance), FacetLanes{directionLength}, FacetLanes{originLength});
-          const auto roundingU = FacetLanes{rounding}
-                                 * multiplyAdd(reach, abs(block.v1[0]) + abs(block.v1[1]) + abs(block.v1[2]),
-                                               abs(block.v1[3]));
-          const auto roundingV = FacetLanes{rounding}
-                                 * multiplyAdd(reach, abs(block.v2[0]) + abs(block.v2[1]) + abs(block.v2[2]),
-                                               abs(block.v2[3]));
-          const auto rest = One<FacetLanes>() - (u + v);
-          const auto ahead = distance > FacetLanes{lowest};
-          const auto near = (u + roundingU >= Zero<FacetLanes>()) & (v + roundingV >= Zero<FacetLanes>())
-                            & (rest + roundingU + roundingV >= Zero<FacetLanes>()) & ahead;
-          const auto lanes = candidates & static_cast<unsigned>(isNegative(near));
-          if (lanes == 0)
-          {
-            continue;
-          }
-          const auto inside = (u >= roundingU) & (v >= roundingV) & (rest >= roundingU + roundingV);
-          const auto sure = static_cast<unsigned>(isNegative(inside));
-          const auto entries = static_cast<unsigned>(isNegative(test.determinant));
-          for (auto remaining = lanes; remaining != 0; remaining &= remaining - 1)
-          {
-            const auto lane = std::countr_zero(remaining);
-            const auto facet = leafFacetIndices[first + static_cast<ASizeT>(lane)];
-            if ((sure >> lane & 1u) != 0)
+            hitTexCoordsAndDistance = anyHitInNodes(geometryNodes, rayCast, originIntersection, planeNormals, hitIndex);
+        }
+
+        return computeFacetIntersection(
+            hitIndex, hitTexCoordsAndDistance, rayCast, texCoords, flatNormals, smoothNormals, nodes, intersectionOut
+        );
+    }
+
+    namespace
+    {
+        // Crossings this close count as one (an edge or vertex several facets share, whose distances differ in the last
+        // bits by the facets' planes): a share of their distance or of the box's extent along the ray, the larger
+        [[nodiscard]] Float crossingTolerance() noexcept
+        {
+            return static_cast<Float>(32) * Epsilon<Float>();
+        }
+
+        // The factor of eps that bounds the rounding of Havel's barycentric coordinates per the magnitudes they come
+        // from: the point's coordinates come out of a cancellation of the origin's and the direction's (as large as
+        // their lengths to the point), which the dot product with the facet's plane scales by its norm. Far from small
+        // facets (a mesh of 10^5 facets seen from 8 times its size), the coordinates are off by 1e-5 and more: a ray
+        // through an edge would pass between the two facets that share it, a fixed slack would let both find it.
+        [[nodiscard]] Float coordinateRounding() noexcept
+        {
+            return static_cast<Float>(16) * Epsilon<Float>();
+        }
+
+        // A ray that starts somewhere on the mesh (not on a facet it knows) starts on the crossing nearest to its start
+        // within this share of the box's extent along the ray, either way: its origin came through the transforms of
+        // CSG operands, rounded.
+        [[nodiscard]] Float looseTolerance() noexcept
+        {
+            return static_cast<Float>(1e-4);
+        }
+
+        // The ray in the frame of the watertight test (Woop et al. 2013): the axis of its largest component as z (kz),
+        // the other two (kx, ky, swapped where it runs down z, so that the frame keeps its handedness) sheared so that
+        // the ray runs along z
+        struct WatertightRay
+        {
+            Float4 origin;
+            std::array<ASizeT, 3> axes;
+            Float shearX, shearY, shearZ;
+        };
+
+        [[nodiscard]] Float axisComponent(const Float4& v, const ASizeT axis) noexcept
+        {
+            return axis == Zero<ASizeT>() ? x(v) : axis == One<ASizeT>() ? y(v) : z(v);
+        }
+
+        [[nodiscard]] WatertightRay watertightRay(const Ray& ray) noexcept
+        {
+            const auto& direction = ray.direction;
+            const auto magnitudes = abs(direction);
+            const auto kz = x(magnitudes) >= y(magnitudes)
+                                ? (x(magnitudes) >= z(magnitudes) ? Zero<ASizeT>() : Two<ASizeT>())
+                                : (y(magnitudes) >= z(magnitudes) ? One<ASizeT>() : Two<ASizeT>());
+            auto kx = (kz + One<ASizeT>()) % 3;
+            auto ky = (kx + One<ASizeT>()) % 3;
+            const auto along = axisComponent(direction, kz);
+            if (along < Zero<Float>())
             {
-              found.add(Crossing{distance[lane], facet, (entries >> lane & 1u) != 0});
+                std::swap(kx, ky);
+            }
+            return WatertightRay{
+                ray.origin, {kx, ky, kz}, axisComponent(direction, kx) / along, axisComponent(direction, ky) / along,
+                One<Float>() / along
+            };
+        }
+
+        // Whether the ray's line crosses the facet, by the watertight test: of two facets that share an edge exactly
+        // one finds a line through it (both where it passes through the edge exactly, as the edge's function is then 0
+        // in double precision too), whatever the rounding. Sets the distance and whether it enters (the facet faces the
+        // ray). Scalar: it decides only the crossings near a facet's edges, where the facet block test's coordinates
+        // are too coarse, about 1 in 100 of those found.
+        [[nodiscard]] bool watertightCrossing(
+            const WatertightRay& ray, const Facet& facet, Float& distanceOut, bool& entryOut
+        ) noexcept
+        {
+            const auto [kx, ky, kz] = ray.axes;
+            const auto a = facet.v0 - ray.origin;
+            const auto b = facet.v1 - ray.origin;
+            const auto c = facet.v2 - ray.origin;
+            const auto az = axisComponent(a, kz);
+            const auto bz = axisComponent(b, kz);
+            const auto cz = axisComponent(c, kz);
+            const auto ax = axisComponent(a, kx) - ray.shearX * az;
+            const auto ay = axisComponent(a, ky) - ray.shearY * az;
+            const auto bx = axisComponent(b, kx) - ray.shearX * bz;
+            const auto by = axisComponent(b, ky) - ray.shearY * bz;
+            const auto cx = axisComponent(c, kx) - ray.shearX * cz;
+            const auto cy = axisComponent(c, ky) - ray.shearY * cz;
+            // the edges' functions: each is the negated one of the facet beside it, also rounded (no FMA contraction)
+            auto u = cx * by - cy * bx;
+            auto v = ax * cy - ay * cx;
+            auto w = bx * ay - by * ax;
+            if (u == Zero<Float>() || v == Zero<Float>() || w == Zero<Float>())
+            {
+                const auto edge = [](const Float px, const Float py, const Float qx, const Float qy)
+                {
+                    return static_cast<Float>(
+                        static_cast<Float_64>(px) * static_cast<Float_64>(qy)
+                        - static_cast<Float_64>(py) * static_cast<Float_64>(qx)
+                    );
+                };
+                u = edge(cx, cy, bx, by);
+                v = edge(ax, ay, cx, cy);
+                w = edge(bx, by, ax, ay);
+            }
+            if ((u < Zero<Float>() || v < Zero<Float>() || w < Zero<Float>())
+                && (u > Zero<Float>() || v > Zero<Float>() || w > Zero<Float>()))
+            {
+                return false;
+            }
+            const auto determinant = u + v + w;
+            if (determinant == Zero<Float>())
+            {
+                return false;
+            }
+            distanceOut = ray.shearZ * (u * az + v * bz + w * cz) / determinant;
+            entryOut = determinant > Zero<Float>();
+            return true;
+        }
+
+        // A crossing of the ray's line with a facet: an entry where the facet faces the ray
+        struct Crossing
+        {
+            Float distance;
+            UInt_32 facet;
+            bool entry;
+        };
+
+        // The crossings ahead of the ray's start, nearest first, as many as fit: beyond those left out, crossings are
+        // missing (knownUntil), of which it keeps how often they leave the mesh more than they enter it
+        class Crossings
+        {
+        public:
+            // From here on, crossings may be missing: positive infinity where all fitted
+            Float knownUntil = Infinity<Float>();
+
+            // exits minus entries among the crossings left out
+            Int leftOutWinding = Zero<Int>();
+
+            [[nodiscard]] ASizeT size() const noexcept
+            {
+                return count;
+            }
+
+            [[nodiscard]] const Crossing& operator[](const ASizeT index) const noexcept
+            {
+                return crossings[index];
+            }
+
+            void add(const Crossing& crossing) noexcept
+            {
+                if (!(crossing.distance < knownUntil))
+                {
+                    leaveOut(crossing);
+                    return;
+                }
+                if (count == Mesh::MaxCrossings)
+                {
+                    // the farthest one is left out, and with it whatever lies as far
+                    if (crossing.distance >= crossings[count - One<ASizeT>()].distance)
+                    {
+                        knownUntil = crossing.distance;
+                        leaveOut(crossing);
+                        return;
+                    }
+                    knownUntil = crossings[count - One<ASizeT>()].distance;
+                    while (count > Zero<ASizeT>() && crossings[count - One<ASizeT>()].distance >= knownUntil)
+                    {
+                        leaveOut(crossings[--count]);
+                    }
+                }
+                auto position = count++;
+                for (; position > Zero<ASizeT>() && crossing.distance < crossings[position - One<ASizeT>()].distance;
+                       --position)
+                {
+                    crossings[position] = crossings[position - One<ASizeT>()];
+                }
+                crossings[position] = crossing;
+            }
+
+        private:
+            std::array<Crossing, Mesh::MaxCrossings> crossings;
+            ASizeT count = Zero<ASizeT>();
+
+            void leaveOut(const Crossing& crossing) noexcept
+            {
+                leftOutWinding += crossing.entry ? NegativeOne<Int>() : One<Int>();
+            }
+        };
+
+        // Calls visit with the range in the tree's leafGeometry of each leaf whose box the ray overlaps, in no
+        // particular order
+        template <typename Visit>
+        void forEachLeafAlong(const KDTreeRoot& root, const RayCast& rayCast, const Visit& visit) noexcept
+        {
+            if (!primitives::overlaps(rayCast, root.rootBounding))
+            {
+                return;
+            }
+            constexpr auto Width = KDTreeWideNode::Width;
+            constexpr auto Levels = KDTreeWideNode::Levels;
+            // as WideKDTreeTraverser's any-hit queries: up to Width pushed per node, one of them popped
+            constexpr auto StackSize = (Width - 1) * ((KDTreeRoot::MaxDepth - 1 + Levels - 1) / Levels) + 1;
+            std::array<KDTreeLink, StackSize> deferred;
+            auto deferredCount = Zero<ASizeT>();
+            const auto ray = KDTreeWideRay(rayCast.ray);
+            auto link = root.wideRootLink;
+            while (true)
+            {
+                if (KDTreeRoot::isLeaf(link))
+                {
+                    const auto& leaf = root.leaves[link & ~KDTreeRoot::LeafFlag];
+                    visit(static_cast<ASizeT>(leaf.offset), static_cast<ASizeT>(leaf.offset) + leaf.count);
+                }
+                else
+                {
+                    const auto& node = root.wideNodes[link];
+                    assert(deferredCount + Width <= deferred.size());
+                    for (auto hits = overlappedLanes(rayCast, ray, node); hits != 0; hits &= hits - 1)
+                    {
+                        deferred[deferredCount++] = node.links[static_cast<ASizeT>(std::countr_zero(hits))];
+                    }
+                }
+                if (deferredCount == Zero<ASizeT>())
+                {
+                    return;
+                }
+                link = deferred[--deferredCount];
+            }
+        }
+    }
+
+    void Mesh::findSpans(const RayCast& rayCast, SpanList& spansOut) const noexcept
+    {
+        if (!closed)
+        {
+            return;
+        }
+        // the line within the mesh's box: crossings lie there, the spans of those ahead to its end
+        const auto box = crossings(rayCast.ray, bounding);
+        const auto boxEntry = x(box);
+        const auto boxExit = y(box);
+        if (!(boxEntry <= boxExit) || !(boxExit > Zero<Float>()))
+        {
+            return;
+        }
+        const auto extent = boxExit - boxEntry;
+
+        // all crossings ahead, the ray's own facet left out; no reach, no culling, near a facet's edges watertight
+        Crossings found;
+        // on one of its facets, or somewhere on it (a CSG form's operand that borrows the mesh)
+        const auto originId = y(rayCast.originIds);
+        auto startsOnFacet = false;
+        const auto startsSomewhere = originId == reinterpret_cast<Size2::ValueType>(this);
+        const auto loose = looseTolerance() * extent;
+        // crossings behind the start count only where they may be its own
+        const auto lowest = startsSomewhere ? -loose : Zero<Float>();
+        // the facets whose coordinates may be off by their rounding decide by the watertight test
+        const auto rounding = coordinateRounding();
+        const auto originMagnitudes = abs(rayCast.ray.origin);
+        const auto directionMagnitudes = abs(rayCast.ray.direction);
+        const auto originLength = x(originMagnitudes) + y(originMagnitudes) + z(originMagnitudes);
+        const auto directionLength = x(directionMagnitudes) + y(directionMagnitudes) + z(directionMagnitudes);
+        const auto exactRay = watertightRay(rayCast.ray);
+        const auto addExact = [&](const UInt_32 facet)
+        {
+            auto distance = Zero<Float>();
+            auto entry = false;
+            if (watertightCrossing(exactRay, facets[facet], distance, entry) && distance > lowest)
+            {
+                found.add(Crossing{distance, facet, entry});
+            }
+        };
+        if (graph)
+        {
+            const auto& root = *graph;
+            const auto line = RayCast(rayCast.ray, rayCast.cullingMask, Zero<Size2>(), Infinity<Float>());
+            const auto blockRay = FacetBlockRay(rayCast.ray);
+            const auto farthest = FacetLanes{std::numeric_limits<Float>::max()};
+            forEachLeafAlong(root, line, [&](const ASizeT begin, const ASizeT end)
+            {
+                auto originEntry = NoEntry;
+                if (originId != Zero<Size2::ValueType>())
+                {
+                    for (auto entry = begin; entry < end; ++entry)
+                    {
+                        if (reinterpret_cast<Size2::ValueType>(root.leafGeometry[entry]) == originId)
+                        {
+                            originEntry = entry;
+                            startsOnFacet = true;
+                        }
+                    }
+                }
+                for (auto first = begin / BlockWidth * BlockWidth; first < end; first += BlockWidth)
+                {
+                    const auto candidates = candidateLanes(first, begin, end, originEntry);
+                    const auto& block = leafPlaneNormalBlocks[first / BlockWidth];
+                    const auto test = intersectionsHavel(block, blockRay, farthest, candidates, false, false);
+                    // the coordinates, each with the bound of its rounding: inside by more is a crossing, near the
+                    // edges the watertight test decides
+                    const auto u = test.detU / test.determinant;
+                    const auto v = test.detV / test.determinant;
+                    const auto distance = test.detT / test.determinant;
+                    const auto reach = multiplyAdd(abs(distance), FacetLanes{directionLength},
+                                                   FacetLanes{originLength});
+                    const auto roundingU = FacetLanes{rounding}
+                        * multiplyAdd(reach, abs(block.v1[0]) + abs(block.v1[1]) + abs(block.v1[2]),
+                                      abs(block.v1[3]));
+                    const auto roundingV = FacetLanes{rounding}
+                        * multiplyAdd(reach, abs(block.v2[0]) + abs(block.v2[1]) + abs(block.v2[2]),
+                                      abs(block.v2[3]));
+                    const auto rest = One<FacetLanes>() - (u + v);
+                    const auto ahead = distance > FacetLanes{lowest};
+                    const auto near = (u + roundingU >= Zero<FacetLanes>()) & (v + roundingV >= Zero<FacetLanes>())
+                        & (rest + roundingU + roundingV >= Zero<FacetLanes>()) & ahead;
+                    const auto lanes = candidates & static_cast<unsigned>(isNegative(near));
+                    if (lanes == 0)
+                    {
+                        continue;
+                    }
+                    const auto inside = (u >= roundingU) & (v >= roundingV) & (rest >= roundingU + roundingV);
+                    const auto sure = static_cast<unsigned>(isNegative(inside));
+                    const auto entries = static_cast<unsigned>(isNegative(test.determinant));
+                    for (auto remaining = lanes; remaining != 0; remaining &= remaining - 1)
+                    {
+                        const auto lane = std::countr_zero(remaining);
+                        const auto facet = leafFacetIndices[first + static_cast<ASizeT>(lane)];
+                        if ((sure >> lane & 1u) != 0)
+                        {
+                            found.add(Crossing{distance[lane], facet, (entries >> lane & 1u) != 0});
+                        }
+                        else
+                        {
+                            addExact(facet);
+                        }
+                    }
+                }
+            });
+        }
+        else
+        {
+            for (auto facet = Zero<ASizeT>(); facet < planeNormals.size(); ++facet)
+            {
+                if (reinterpret_cast<Size2::ValueType>(nodes[facet]) == originId)
+                {
+                    startsOnFacet = true;
+                    continue;
+                }
+                // the Havel test's determinants (nearestIntersectionHavel), the coordinates with the bounds of their
+                // rounding as in the leaves' blocks
+                const auto& normals = planeNormals[facet];
+                const auto determinant = dot3v(normals.v0, rayCast.ray.direction);
+                const auto detT = -dotv(normals.v0, rayCast.ray.origin);
+                const auto point = multiplyAdd(rayCast.ray.origin, determinant, rayCast.ray.direction * detT);
+                const auto coordinates = xz_xz(xy_xy(dotv(point, normals.v1), dotv(point, normals.v2)), detT) /
+                    determinant;
+                const auto u = x(coordinates);
+                const auto v = y(coordinates);
+                const auto distance = z(coordinates);
+                const auto reach = vectorization::abs(distance) * directionLength + originLength;
+                const auto planeU = abs(normals.v1);
+                const auto planeV = abs(normals.v2);
+                const auto roundingU = rounding * (reach * (x(planeU) + y(planeU) + z(planeU)) + w(planeU));
+                const auto roundingV = rounding * (reach * (x(planeV) + y(planeV) + z(planeV)) + w(planeV));
+                const auto rest = One<Float>() - (u + v);
+                if (!(u + roundingU >= Zero<Float>() && v + roundingV >= Zero<Float>()
+                    && rest + roundingU + roundingV >= Zero<Float>() && distance > lowest))
+                {
+                    continue;
+                }
+                if (u >= roundingU && v >= roundingV && rest >= roundingU + roundingV)
+                {
+                    found.add(Crossing{distance, static_cast<UInt_32>(facet), x(determinant) < Zero<Float>()});
+                }
+                else
+                {
+                    addExact(static_cast<UInt_32>(facet));
+                }
+            }
+        }
+
+        // The crossings in groups of one distance, each entering or leaving by the way most of its crossings go (none
+        // where as many enter as leave: a ray that grazes the surface), at the first crossing that goes that way
+        struct Group
+        {
+            Float distance;
+            const Crossing* entry;
+            const Crossing* exit;
+            Int net;
+        };
+        std::array<Group, Mesh::MaxCrossings> groups;
+        auto groupCount = Zero<ASizeT>();
+        const auto tolerance = crossingTolerance();
+        for (auto next = Zero<ASizeT>(); next < found.size();)
+        {
+            auto& group = groups[groupCount++];
+            group = Group{found[next].distance, nullptr, nullptr, Zero<Int>()};
+            const auto within = tolerance * max(vectorization::abs(group.distance), extent);
+            for (; next < found.size() && found[next].distance - group.distance <= within; ++next)
+            {
+                const auto& candidate = found[next];
+                group.net += candidate.entry ? One<Int>() : NegativeOne<Int>();
+                auto& firstOfWay = candidate.entry ? group.entry : group.exit;
+                firstOfWay = firstOfWay ? firstOfWay : &candidate;
+            }
+        }
+
+        // The ray's own crossing is left out: on a facet, by the facet and those at the start (the facets beside it at
+        // an edge), somewhere on the mesh the one nearest to the start; then those behind it
+        auto own = groupCount;
+        for (auto i = Zero<ASizeT>(); startsSomewhere && i < groupCount; ++i)
+        {
+            if (vectorization::abs(groups[i].distance) <= loose
+                && (own == groupCount || vectorization::abs(groups[i].distance) < vectorization::abs(
+                    groups[own].distance)))
+            {
+                own = i;
+            }
+        }
+        const auto start = startsOnFacet ? tolerance * extent : Zero<Float>();
+
+        // The changes of the inside along the ray
+        struct Change
+        {
+            const Crossing* crossing;
+            bool entry;
+        };
+        std::array<Change, Mesh::MaxCrossings> changes;
+        auto changeCount = Zero<ASizeT>();
+        for (auto i = Zero<ASizeT>(); i < groupCount; ++i)
+        {
+            const auto& group = groups[i];
+            if (group.net == Zero<Int>() || i == own || group.distance <= start)
+            {
+                continue;
+            }
+            changes[changeCount++] = Change{
+                group.net > Zero<Int>() ? group.entry : group.exit, group.net > Zero<Int>()
+            };
+        }
+
+        // inside the mesh where the winding number is positive: at the start, how often the line leaves it ahead more
+        // than it enters it (negative within a fold that turns the surface inside out, 2 where it passes through
+        // itself)
+        auto winding = found.leftOutWinding;
+        for (auto i = Zero<ASizeT>(); i < changeCount; ++i)
+        {
+            winding += changes[i].entry ? NegativeOne<Int>() : One<Int>();
+        }
+
+        auto entryDistance = NegativeInfinity<Float>();
+        auto entrySurface = Zero<UInt_32>();
+        for (auto i = Zero<ASizeT>(); i < changeCount; ++i)
+        {
+            const auto& [crossing, entering] = changes[i];
+            const auto before = winding > Zero<Int>();
+            winding += entering ? One<Int>() : NegativeOne<Int>();
+            if (const auto after = winding > Zero<Int>(); !before && after)
+            {
+                entryDistance = crossing->distance;
+                entrySurface = crossing->facet;
+            }
+            else if (before && !after)
+            {
+                if (outOfReach(rayCast, entryDistance))
+                {
+                    return;
+                }
+                spansOut.add(entryDistance, entrySurface, crossing->distance, crossing->facet);
+            }
+        }
+        if (winding > Zero<Int>() && !outOfReach(rayCast, entryDistance))
+        {
+            // the inside goes on beyond the crossings known (too many of them, or one that rounding let pass): the exit
+            // is unknown, at their end
+            spansOut.add(entryDistance, entrySurface, found.knownUntil, Zero<UInt_32>());
+        }
+        spansOut.knownUntil = min(spansOut.knownUntil, found.knownUntil);
+    }
+
+    void Mesh::spanIntersection(
+        const RayCast& rayCast, const SpanBound& bound, FacetIntersection& intersectionOut
+    ) const noexcept
+    {
+        const auto facet = static_cast<ASizeT>(bound.surface);
+        const auto& normals = planeNormals[facet];
+        // the facet's barycentric coordinates at the point (Havel's planes give them by a dot product with it)
+        const auto distance = Float4(bound.distance);
+        const auto point = replaceW(rayCast.ray.origin + distance * rayCast.ray.direction, One<Float>());
+        const auto uvAndDistance = xz_xz(xy_xy(dotv(point, normals.v1), dotv(point, normals.v2)), distance);
+        facetIntersectionAt(
+            facet, uvAndDistance, rayCast, texCoords, flatNormals, smoothNormals, nodes, intersectionOut
+        );
+    }
+
+    std::unique_ptr<Mesh> Mesh::buildCubeMesh(
+        std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
+        std::unique_ptr<const KDTreeBalancer> balancer
+    )
+    {
+        auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
+
+        mesh->vertices.reserve(8);
+        mesh->vertices.push_back(oneW(NegativeOne<Float4>()));
+        mesh->vertices.push_back(Float4(NegativeOne<Float>(), NegativeOne<Float>(), One<Float>(), One<Float>()));
+        mesh->vertices.push_back(Float4(One<Float>(), NegativeOne<Float>(), One<Float>(), One<Float>()));
+        mesh->vertices.push_back(Float4(One<Float>(), NegativeOne<Float>(), NegativeOne<Float>(), One<Float>()));
+        mesh->vertices.push_back(Float4(NegativeOne<Float>(), One<Float>(), NegativeOne<Float>(), One<Float>()));
+        mesh->vertices.push_back(Float4(NegativeOne<Float>(), One<Float>(), One<Float>(), One<Float>()));
+        mesh->vertices.push_back(One<Float4>());
+        mesh->vertices.push_back(Float4(One<Float>(), One<Float>(), NegativeOne<Float>(), One<Float>()));
+
+        mesh->facetIndices.reserve(12);
+        // 2 x bottom facets
+        mesh->facetIndices.push_back(UInt3(0, 2, 1));
+        mesh->facetIndices.push_back(UInt3(2, 0, 3));
+        // 2 x top facets
+        mesh->facetIndices.push_back(UInt3(4, 5, 6));
+        mesh->facetIndices.push_back(UInt3(6, 7, 4));
+        // 2 x left facets
+        mesh->facetIndices.push_back(UInt3(0, 1, 5));
+        mesh->facetIndices.push_back(UInt3(5, 4, 0));
+        // 2 x front facets
+        mesh->facetIndices.push_back(UInt3(1, 2, 6));
+        mesh->facetIndices.push_back(UInt3(6, 5, 1));
+        // 2 x right facets
+        mesh->facetIndices.push_back(UInt3(2, 3, 7));
+        mesh->facetIndices.push_back(UInt3(7, 6, 2));
+        // 2 x back facets
+        mesh->facetIndices.push_back(UInt3(3, 0, 4));
+        mesh->facetIndices.push_back(UInt3(4, 7, 3));
+
+        mesh->setupMesh();
+        computeTexCoordsOrtho(
+            mesh->facetIndices, mesh->facets, Float4{
+                One<Float>(), One<Float>(), Zero<Float>(), static_cast<Float>(0.25)
+            },
+            Float4{Zero<Float>(), One<Float>(), One<Float>(), static_cast<Float>(0.25)}, mesh->texCoords
+        );
+
+        return mesh;
+    }
+
+    std::unique_ptr<Mesh> Mesh::buildPlaneMesh(
+        std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
+        std::unique_ptr<const KDTreeBalancer> balancer
+    )
+    {
+        auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
+
+        mesh->vertices.reserve(4);
+        mesh->vertices.push_back(Float4{NegativeOne<Float>(), NegativeOne<Float>(), Zero<Float>(), One<Float>()});
+        mesh->vertices.push_back(Float4{NegativeOne<Float>(), One<Float>(), Zero<Float>(), One<Float>()});
+        mesh->vertices.push_back(Float4{One<Float>(), One<Float>(), Zero<Float>(), One<Float>()});
+        mesh->vertices.push_back(Float4{One<Float>(), NegativeOne<Float>(), Zero<Float>(), One<Float>()});
+
+        mesh->facetIndices.reserve(2);
+        mesh->facetIndices.push_back(UInt3{0, 1, 2});
+        mesh->facetIndices.push_back(UInt3{2, 3, 0});
+
+        mesh->setupMesh();
+        computeTexCoordsOrtho(
+            mesh->facetIndices, mesh->facets, Float4{One<Float>(), Zero<Float>(), Zero<Float>(), Half<Float>()},
+            Float4{Zero<Float>(), One<Float>(), Zero<Float>(), Half<Float>()}, mesh->texCoords
+        );
+
+        return mesh;
+    }
+
+    std::unique_ptr<Mesh> Mesh::buildTriangleMesh(
+        std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
+        std::unique_ptr<const KDTreeBalancer> balancer
+    )
+    {
+        auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
+
+        mesh->vertices.reserve(3);
+        mesh->vertices.push_back(Float4{-Half<Float>(), Zero<Float>(), Zero<Float>(), One<Float>()});
+        mesh->vertices.push_back(Float4{Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>()});
+        mesh->vertices.push_back(Float4{Half<Float>(), Zero<Float>(), Zero<Float>(), One<Float>()});
+
+        mesh->facetIndices.push_back(UInt3{0, 1, 2});
+
+        mesh->setupMesh();
+        computeTexCoordsOrtho(
+            mesh->facetIndices, mesh->facets, Float4{One<Float>(), Zero<Float>(), Zero<Float>(), Half<Float>()},
+            Float4{Zero<Float>(), One<Float>(), Zero<Float>(), Half<Float>()}, mesh->texCoords
+        );
+
+        return mesh;
+    }
+
+    namespace
+    {
+        [[nodiscard]] bool readMeshFileContent(std::ifstream file, std::string& stringOut)
+        {
+            if (file.is_open())
+            {
+                stringOut = std::string{std::istreambuf_iterator(file), std::istreambuf_iterator<char>()};
+                file.close();
+                return true;
+            }
+            return false;
+        }
+
+        void readNextNonEmptyLineInOFF(std::istringstream& fileStream, std::string& line)
+        {
+            line = "";
+            while (line.empty())
+            {
+                std::getline(fileStream, line);
+            }
+        }
+
+        [[nodiscard]] bool readAndCheckHeaderInOFF(std::istringstream& fileStream, std::string& line)
+        {
+            while (std::getline(fileStream, line))
+            {
+                if (line == "OFF" || line == "OFF\r")
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    std::unique_ptr<Mesh> Mesh::buildLoftMesh(
+        std::vector<Float2> bottom, std::vector<Float2> top,
+        std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
+        std::unique_ptr<const KDTreeBalancer> balancer, const std::function<Float4(const Float2&)>& topPlacement,
+        const std::vector<std::array<Float4, 8>>& slabs
+    )
+    {
+        assert(bottom.size() >= 3 && top.size() >= 3);
+        // 8 points of an outline from the first (x and z in the lanes' x and y) and the 8 points after them, zeros past
+        // its end
+        const auto outlineLanes = [](const std::vector<Float2>& outline, const ASizeT first, Float3x8& points,
+                                     Float3x8& nexts)
+        {
+            const auto count = outline.size();
+            Float3 at[Float8::SIZE];
+            Float3 after[Float8::SIZE];
+            for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
+            {
+                const auto index = first + lane;
+                at[lane] = convert<Float3>(select(index < count, convert<Float4>(outline[index % count]),
+                                                  Zero<Float4>()));
+                after[lane] =
+                    convert<Float3>(
+                        select(index < count, convert<Float4>(outline[(index + 1) % count]), Zero<Float4>()));
+            }
+            points = Float3x8(at);
+            nexts = Float3x8(after);
+        };
+
+        // both counterclockwise in (x, z): a positive signed area, the sum of the edges' cross products 8 at a time
+        const auto counterclockwise = [&outlineLanes](std::vector<Float2>& outline)
+        {
+            auto doubleAreas = Zero<Float8>();
+            for (auto first = Zero<ASizeT>(); first < outline.size(); first += Float8::SIZE)
+            {
+                Float3x8 points, nexts;
+                outlineLanes(outline, first, points, nexts);
+                doubleAreas += points.soaX * nexts.soaY - nexts.soaX * points.soaY;
+            }
+            if (horizontalSum(doubleAreas) < Zero<Float>())
+            {
+                std::ranges::reverse(outline);
+            }
+        };
+        counterclockwise(bottom);
+        counterclockwise(top);
+
+        // the angles of the edges' outward normals (each edge's direction turned clockwise: (z, -x)), relative to the
+        // bottom's first edge's in [0, 2 pi), 8 edges at a time
+        // in blocks of 8 edges; the lanes beyond the outline's edges hold anything
+        using AngleBlocks = std::vector<Float8, AlignedAllocator<Float8>>;
+        const auto normalAngles = [&outlineLanes](const std::vector<Float2>& outline)
+        {
+            const auto count = outline.size();
+            AngleBlocks angles((count + Float8::SIZE - One<ASizeT>()) / Float8::SIZE);
+            for (auto first = Zero<ASizeT>(); first < count; first += Float8::SIZE)
+            {
+                Float3x8 points, nexts;
+                outlineLanes(outline, first, points, nexts);
+                // the angle of the point (x, z) lane-wise
+                angles[first / Float8::SIZE] = vectorization::atan2(nexts.soaY - points.soaY, points.soaX - nexts.soaX);
+            }
+            return angles;
+        };
+        auto bottomBlocks = normalAngles(bottom);
+        auto topBlocks = normalAngles(top);
+        const auto firstAngle = bottomBlocks[0][0];
+        const auto toRelative = [firstAngle](AngleBlocks& angles)
+        {
+            const auto fullTurn = Float8(Two<Float>() * Pi<Float>());
+            for (auto& block : angles)
+            {
+                const auto relative = block - Float8(firstAngle);
+                block = select(relative < Zero<Float8>(), relative + fullTurn, relative);
+            }
+        };
+        toRelative(bottomBlocks);
+        toRelative(topBlocks);
+        // the first edge's own angle is 0, whatever the rounding
+        bottomBlocks[0][0] = Zero<Float>();
+        const auto angleOf = [](const AngleBlocks& angles, const ASizeT edge)
+        {
+            return angles[edge / Float8::SIZE][edge % Float8::SIZE];
+        };
+
+        auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
+        const auto bottomCount = bottom.size();
+        const auto topCount = top.size();
+        // the side's points (the bottom's, then the top's), then the caps' own
+        // an outline's point (x, z) at the height
+        const auto pointAt = [](const Float2& point, const Float height)
+        {
+            return swizzle<0, 2, 1, 3>(convert<Float4>(point)) + Float4(Zero<Float>(), height, Zero<Float>(),
+                                                                        One<Float>());
+        };
+        for (const auto& point : bottom)
+        {
+            mesh->vertices.push_back(pointAt(point, NegativeOne<Float>()));
+        }
+        const auto topAt = [&](const Float2& point)
+        {
+            return topPlacement
+                       ? convert<Float4>(convert<Float3>(topPlacement(point)), One<Float>())
+                       : pointAt(point, One<Float>());
+        };
+        for (const auto& point : top)
+        {
+            mesh->vertices.push_back(topAt(point));
+        }
+        const auto bottomCap = static_cast<UInt_32>(mesh->vertices.size());
+        for (const auto& point : bottom)
+        {
+            mesh->vertices.push_back(pointAt(point, NegativeOne<Float>()));
+        }
+        const auto topCap = static_cast<UInt_32>(mesh->vertices.size());
+        for (const auto& point : top)
+        {
+            mesh->vertices.push_back(topAt(point));
+        }
+
+        // the top's edge with the smallest relative angle starts at its point farthest out along the bottom's first
+        // edge's normal; from there, the edges of both outlines in the order of their normals' angles: each edge with
+        // the current point of the other outline is a facet of the hull
+        auto firstTopEdge = Zero<ASizeT>();
+        for (auto edge = One<ASizeT>(); edge < topCount; ++edge)
+        {
+            if (angleOf(topBlocks, edge) < angleOf(topBlocks, firstTopEdge))
+            {
+                firstTopEdge = edge;
+            }
+        }
+        const auto bottomIndex = [&](const ASizeT i) { return static_cast<UInt_32>(i % bottomCount); };
+        const auto topIndex = [&](const ASizeT j)
+        {
+            return static_cast<UInt_32>(bottomCount + (firstTopEdge + j) % topCount);
+        };
+        auto i = Zero<ASizeT>();
+        auto j = Zero<ASizeT>();
+        while (i < bottomCount || j < topCount)
+        {
+            const auto bottomNext = j >= topCount
+                || (i < bottomCount && angleOf(bottomBlocks, i) <= angleOf(topBlocks, (firstTopEdge + j) % topCount));
+            if (bottomNext)
+            {
+                mesh->facetIndices.push_back(UInt3(bottomIndex(i), bottomIndex(i + 1), topIndex(j)));
+                ++i;
             }
             else
             {
-              addExact(facet);
+                mesh->facetIndices.push_back(UInt3(bottomIndex(i), topIndex(j + 1), topIndex(j)));
+                ++j;
             }
-          }
         }
-      });
-    }
-    else
-    {
-      for (auto facet = Zero<ASizeT>(); facet < planeNormals.size(); ++facet)
-      {
-        if (reinterpret_cast<Size2::ValueType>(nodes[facet]) == originId)
+        // the caps as fans
+        for (auto k = One<UInt_32>(); k + 1 < static_cast<UInt_32>(bottomCount); ++k)
         {
-          startsOnFacet = true;
-          continue;
+            mesh->facetIndices.push_back(UInt3(bottomCap, bottomCap + k, bottomCap + k + 1));
         }
-        // the Havel test's determinants (nearestIntersectionHavel), the coordinates with the bounds of their rounding
-        // as in the leaves' blocks
-        const auto& normals = planeNormals[facet];
-        const auto determinant = dot3v(normals.v0, rayCast.ray.direction);
-        const auto detT = -dotv(normals.v0, rayCast.ray.origin);
-        const auto point = multiplyAdd(rayCast.ray.origin, determinant, rayCast.ray.direction * detT);
-        const auto coordinates = xz_xz(xy_xy(dotv(point, normals.v1), dotv(point, normals.v2)), detT) / determinant;
-        const auto u = x(coordinates);
-        const auto v = y(coordinates);
-        const auto distance = z(coordinates);
-        const auto reach = vectorization::abs(distance) * directionLength + originLength;
-        const auto planeU = abs(normals.v1);
-        const auto planeV = abs(normals.v2);
-        const auto roundingU = rounding * (reach * (x(planeU) + y(planeU) + z(planeU)) + w(planeU));
-        const auto roundingV = rounding * (reach * (x(planeV) + y(planeV) + z(planeV)) + w(planeV));
-        const auto rest = One<Float>() - (u + v);
-        if (!(u + roundingU >= Zero<Float>() && v + roundingV >= Zero<Float>()
-              && rest + roundingU + roundingV >= Zero<Float>() && distance > lowest))
+        for (auto k = One<UInt_32>(); k + 1 < static_cast<UInt_32>(topCount); ++k)
         {
-          continue;
+            mesh->facetIndices.push_back(UInt3(topCap, topCap + k, topCap + k + 1));
         }
-        if (u >= roundingU && v >= roundingV && rest >= roundingU + roundingV)
+
+        // each facet counterclockwise seen from outside: its normal away from a point inside the convex hull
+        auto inside = Zero<Float4>();
+        for (const auto& vertex : mesh->vertices)
         {
-          found.add(Crossing{distance, static_cast<UInt_32>(facet), x(determinant) < Zero<Float>()});
+            inside += vertex;
         }
-        else
+        inside = inside / static_cast<Float>(mesh->vertices.size());
+        for (auto& indices : mesh->facetIndices)
         {
-          addExact(static_cast<UInt_32>(facet));
+            const auto& v0 = mesh->vertices[x(indices)];
+            const auto& v1 = mesh->vertices[y(indices)];
+            const auto& v2 = mesh->vertices[z(indices)];
+            if (const auto normal = cross3(v1 - v0, v2 - v0);
+                dot3(normal, (v0 + v1 + v2) / static_cast<Float>(3) - inside) < Zero<Float>())
+            {
+                indices = UInt3(x(indices), z(indices), y(indices));
+            }
         }
-      }
-    }
 
-    // The crossings in groups of one distance, each entering or leaving by the way most of its crossings go (none
-    // where as many enter as leave: a ray that grazes the surface), at the first crossing that goes that way
-    struct Group
-    {
-      Float distance;
-      const Crossing* entry;
-      const Crossing* exit;
-      Int net;
-    };
-    std::array<Group, Mesh::MaxCrossings> groups;
-    auto groupCount = Zero<ASizeT>();
-    const auto tolerance = crossingTolerance();
-    for (auto next = Zero<ASizeT>(); next < found.size();)
-    {
-      auto& group = groups[groupCount++];
-      group = Group{found[next].distance, nullptr, nullptr, Zero<Int>()};
-      const auto within = tolerance * max(vectorization::abs(group.distance), extent);
-      for (; next < found.size() && found[next].distance - group.distance <= within; ++next)
-      {
-        const auto& candidate = found[next];
-        group.net += candidate.entry ? One<Int>() : NegativeOne<Int>();
-        auto& firstOfWay = candidate.entry ? group.entry : group.exit;
-        firstOfWay = firstOfWay ? firstOfWay : &candidate;
-      }
-    }
-
-    // The ray's own crossing is left out: on a facet, by the facet and those at the start (the facets beside it at an
-    // edge), somewhere on the mesh the one nearest to the start; then those behind it
-    auto own = groupCount;
-    for (auto i = Zero<ASizeT>(); startsSomewhere && i < groupCount; ++i)
-    {
-      if (vectorization::abs(groups[i].distance) <= loose
-          && (own == groupCount || vectorization::abs(groups[i].distance) < vectorization::abs(groups[own].distance)))
-      {
-        own = i;
-      }
-    }
-    const auto start = startsOnFacet ? tolerance * extent : Zero<Float>();
-
-    // The changes of the inside along the ray
-    struct Change
-    {
-      const Crossing* crossing;
-      bool entry;
-    };
-    std::array<Change, Mesh::MaxCrossings> changes;
-    auto changeCount = Zero<ASizeT>();
-    for (auto i = Zero<ASizeT>(); i < groupCount; ++i)
-    {
-      const auto& group = groups[i];
-      if (group.net == Zero<Int>() || i == own || group.distance <= start)
-      {
-        continue;
-      }
-      changes[changeCount++] = Change{group.net > Zero<Int>() ? group.entry : group.exit, group.net > Zero<Int>()};
-    }
-
-    // inside the mesh where the winding number is positive: at the start, how often the line leaves it ahead more than
-    // it enters it (negative within a fold that turns the surface inside out, 2 where it passes through itself)
-    auto winding = found.leftOutWinding;
-    for (auto i = Zero<ASizeT>(); i < changeCount; ++i)
-    {
-      winding += changes[i].entry ? NegativeOne<Int>() : One<Int>();
-    }
-
-    auto entryDistance = NegativeInfinity<Float>();
-    auto entrySurface = Zero<UInt_32>();
-    for (auto i = Zero<ASizeT>(); i < changeCount; ++i)
-    {
-      const auto& [crossing, entering] = changes[i];
-      const auto before = winding > Zero<Int>();
-      winding += entering ? One<Int>() : NegativeOne<Int>();
-      if (const auto after = winding > Zero<Int>(); !before && after)
-      {
-        entryDistance = crossing->distance;
-        entrySurface = crossing->facet;
-      }
-      else if (before && !after)
-      {
-        if (outOfReach(rayCast, entryDistance))
+        for (const auto& slab : slabs)
         {
-          return;
+            auto center = Zero<Float4>();
+            for (const auto& corner : slab)
+            {
+                center += corner;
+            }
+            center = center / static_cast<Float>(slab.size());
+            // the slabs' six faces, each with points of its own, two triangles counterclockwise seen from outside: away
+            // from the slab's center
+            constexpr std::array<std::array<ASizeT, 4>, 6> SlabFaces{
+                {
+                    {0, 1, 2, 3}, {4, 5, 6, 7}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}
+                }
+            };
+            for (const auto& face : SlabFaces)
+            {
+                const auto first = static_cast<UInt_32>(mesh->vertices.size());
+                for (const auto corner : face)
+                {
+                    mesh->vertices.push_back(convert<Float4>(convert<Float3>(slab[corner]), One<Float>()));
+                }
+                const auto normal = cross3(slab[face[1]] - slab[face[0]], slab[face[2]] - slab[face[0]]);
+                const auto outward = dot3(normal, slab[face[0]] - center) >= Zero<Float>();
+                mesh->facetIndices.push_back(outward
+                                                 ? UInt3(first, first + 1, first + 2)
+                                                 : UInt3(first, first + 2, first + 1));
+                mesh->facetIndices.push_back(outward
+                                                 ? UInt3(first, first + 2, first + 3)
+                                                 : UInt3(first, first + 3, first + 2));
+            }
         }
-        spansOut.add(entryDistance, entrySurface, crossing->distance, crossing->facet);
-      }
-    }
-    if (winding > Zero<Int>() && !outOfReach(rayCast, entryDistance))
-    {
-      // the inside goes on beyond the crossings known (too many of them, or one that rounding let pass): the exit is
-      // unknown, at their end
-      spansOut.add(entryDistance, entrySurface, found.knownUntil, Zero<UInt_32>());
-    }
-    spansOut.knownUntil = min(spansOut.knownUntil, found.knownUntil);
-  }
 
-  void Mesh::spanIntersection(
-    const RayCast& rayCast, const SpanBound& bound, FacetIntersection& intersectionOut
-  ) const noexcept
-  {
-    const auto facet = static_cast<ASizeT>(bound.surface);
-    const auto& normals = planeNormals[facet];
-    // the facet's barycentric coordinates at the point (Havel's planes give them by a dot product with it)
-    const auto distance = Float4(bound.distance);
-    const auto point = replaceW(rayCast.ray.origin + distance * rayCast.ray.direction, One<Float>());
-    const auto uvAndDistance = xz_xz(xy_xy(dotv(point, normals.v1), dotv(point, normals.v2)), distance);
-    facetIntersectionAt(
-      facet, uvAndDistance, rayCast, texCoords, flatNormals, smoothNormals, nodes, intersectionOut
-    );
-  }
-
-  std::unique_ptr<Mesh> Mesh::buildCubeMesh(
-    std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
-    std::unique_ptr<const KDTreeBalancer> balancer
-  )
-  {
-    auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
-
-    mesh->vertices.reserve(8);
-    mesh->vertices.push_back(oneW(NegativeOne<Float4>()));
-    mesh->vertices.push_back(Float4(NegativeOne<Float>(), NegativeOne<Float>(), One<Float>(), One<Float>()));
-    mesh->vertices.push_back(Float4(One<Float>(), NegativeOne<Float>(), One<Float>(), One<Float>()));
-    mesh->vertices.push_back(Float4(One<Float>(), NegativeOne<Float>(), NegativeOne<Float>(), One<Float>()));
-    mesh->vertices.push_back(Float4(NegativeOne<Float>(), One<Float>(), NegativeOne<Float>(), One<Float>()));
-    mesh->vertices.push_back(Float4(NegativeOne<Float>(), One<Float>(), One<Float>(), One<Float>()));
-    mesh->vertices.push_back(One<Float4>());
-    mesh->vertices.push_back(Float4(One<Float>(), One<Float>(), NegativeOne<Float>(), One<Float>()));
-
-    mesh->facetIndices.reserve(12);
-    // 2 x bottom facets
-    mesh->facetIndices.push_back(UInt3(0, 2, 1));
-    mesh->facetIndices.push_back(UInt3(2, 0, 3));
-    // 2 x top facets
-    mesh->facetIndices.push_back(UInt3(4, 5, 6));
-    mesh->facetIndices.push_back(UInt3(6, 7, 4));
-    // 2 x left facets
-    mesh->facetIndices.push_back(UInt3(0, 1, 5));
-    mesh->facetIndices.push_back(UInt3(5, 4, 0));
-    // 2 x front facets
-    mesh->facetIndices.push_back(UInt3(1, 2, 6));
-    mesh->facetIndices.push_back(UInt3(6, 5, 1));
-    // 2 x right facets
-    mesh->facetIndices.push_back(UInt3(2, 3, 7));
-    mesh->facetIndices.push_back(UInt3(7, 6, 2));
-    // 2 x back facets
-    mesh->facetIndices.push_back(UInt3(3, 0, 4));
-    mesh->facetIndices.push_back(UInt3(4, 7, 3));
-
-    mesh->setupMesh();
-    computeTexCoordsOrtho(
-        mesh->facetIndices, mesh->facets, Float4{One<Float>(), One<Float>(), Zero<Float>(), static_cast<Float>(0.25)},
-        Float4{Zero<Float>(), One<Float>(), One<Float>(), static_cast<Float>(0.25)}, mesh->texCoords
-    );
-
-    return mesh;
-  }
-
-  std::unique_ptr<Mesh> Mesh::buildPlaneMesh(
-    std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
-    std::unique_ptr<const KDTreeBalancer> balancer
-  )
-  {
-    auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
-
-    mesh->vertices.reserve(4);
-    mesh->vertices.push_back(Float4{NegativeOne<Float>(), NegativeOne<Float>(), Zero<Float>(), One<Float>()});
-    mesh->vertices.push_back(Float4{NegativeOne<Float>(), One<Float>(), Zero<Float>(), One<Float>()});
-    mesh->vertices.push_back(Float4{One<Float>(), One<Float>(), Zero<Float>(), One<Float>()});
-    mesh->vertices.push_back(Float4{One<Float>(), NegativeOne<Float>(), Zero<Float>(), One<Float>()});
-
-    mesh->facetIndices.reserve(2);
-    mesh->facetIndices.push_back(UInt3{0, 1, 2});
-    mesh->facetIndices.push_back(UInt3{2, 3, 0});
-
-    mesh->setupMesh();
-    computeTexCoordsOrtho(
-        mesh->facetIndices, mesh->facets, Float4{One<Float>(), Zero<Float>(), Zero<Float>(), Half<Float>()},
-        Float4{Zero<Float>(), One<Float>(), Zero<Float>(), Half<Float>()}, mesh->texCoords
-    );
-
-    return mesh;
-  }
-
-  std::unique_ptr<Mesh> Mesh::buildTriangleMesh(
-    std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
-    std::unique_ptr<const KDTreeBalancer> balancer
-  )
-  {
-    auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
-
-    mesh->vertices.reserve(3);
-    mesh->vertices.push_back(Float4{-Half<Float>(), Zero<Float>(), Zero<Float>(), One<Float>()});
-    mesh->vertices.push_back(Float4{Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>()});
-    mesh->vertices.push_back(Float4{Half<Float>(), Zero<Float>(), Zero<Float>(), One<Float>()});
-
-    mesh->facetIndices.push_back(UInt3{0, 1, 2});
-
-    mesh->setupMesh();
-    computeTexCoordsOrtho(
-        mesh->facetIndices, mesh->facets, Float4{One<Float>(), Zero<Float>(), Zero<Float>(), Half<Float>()},
-        Float4{Zero<Float>(), One<Float>(), Zero<Float>(), Half<Float>()}, mesh->texCoords
-    );
-
-    return mesh;
-  }
-
-  namespace
-  {
-    [[nodiscard]] bool readMeshFileContent(std::ifstream file, std::string& stringOut)
-    {
-      if (file.is_open())
-      {
-        stringOut = std::string{std::istreambuf_iterator(file), std::istreambuf_iterator<char>()};
-        file.close();
-        return true;
-      }
-      return false;
-    }
-
-    void readNextNonEmptyLineInOFF(std::istringstream& fileStream, std::string& line)
-    {
-      line = "";
-      while (line.empty())
-      {
-        std::getline(fileStream, line);
-      }
-    }
-
-    [[nodiscard]] bool readAndCheckHeaderInOFF(std::istringstream& fileStream, std::string& line)
-    {
-      while (std::getline(fileStream, line))
-      {
-        if (line == "OFF" || line == "OFF\r")
-        {
-          return true;
-        }
-      }
-      return false;
-    }
-  }
-
-  std::unique_ptr<Mesh> Mesh::buildLoftMesh(
-    std::vector<Float2> bottom, std::vector<Float2> top,
-    std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
-    std::unique_ptr<const KDTreeBalancer> balancer, const std::function<Float4(const Float2&)>& topPlacement,
-    const std::vector<std::array<Float4, 8>>& slabs
-  )
-  {
-    assert(bottom.size() >= 3 && top.size() >= 3);
-    // 8 points of an outline from the first (x and z in the lanes' x and y) and the 8 points after them, zeros past its
-    // end
-    const auto outlineLanes = [](const std::vector<Float2>& outline, const ASizeT first, Float3x8& points,
-                                 Float3x8& nexts)
-    {
-      const auto count = outline.size();
-      Float3 at[Float8::SIZE];
-      Float3 after[Float8::SIZE];
-      for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
-      {
-        const auto index = first + lane;
-        at[lane] = convert<Float3>(select(index < count, convert<Float4>(outline[index % count]), Zero<Float4>()));
-        after[lane] =
-            convert<Float3>(select(index < count, convert<Float4>(outline[(index + 1) % count]), Zero<Float4>()));
-      }
-      points = Float3x8(at);
-      nexts = Float3x8(after);
-    };
-
-    // both counterclockwise in (x, z): a positive signed area, the sum of the edges' cross products 8 at a time
-    const auto counterclockwise = [&outlineLanes](std::vector<Float2>& outline)
-    {
-      auto doubleAreas = Zero<Float8>();
-      for (auto first = Zero<ASizeT>(); first < outline.size(); first += Float8::SIZE)
-      {
-        Float3x8 points, nexts;
-        outlineLanes(outline, first, points, nexts);
-        doubleAreas += points.soaX * nexts.soaY - nexts.soaX * points.soaY;
-      }
-      if (horizontalSum(doubleAreas) < Zero<Float>())
-      {
-        std::ranges::reverse(outline);
-      }
-    };
-    counterclockwise(bottom);
-    counterclockwise(top);
-
-    // the angles of the edges' outward normals (each edge's direction turned clockwise: (z, -x)), relative to the
-    // bottom's first edge's in [0, 2 pi), 8 edges at a time
-    // in blocks of 8 edges; the lanes beyond the outline's edges hold anything
-    using AngleBlocks = std::vector<Float8, AlignedAllocator<Float8>>;
-    const auto normalAngles = [&outlineLanes](const std::vector<Float2>& outline)
-    {
-      const auto count = outline.size();
-      AngleBlocks angles((count + Float8::SIZE - One<ASizeT>()) / Float8::SIZE);
-      for (auto first = Zero<ASizeT>(); first < count; first += Float8::SIZE)
-      {
-        Float3x8 points, nexts;
-        outlineLanes(outline, first, points, nexts);
-        // the angle of the point (x, z) lane-wise
-        angles[first / Float8::SIZE] = vectorization::atan2(nexts.soaY - points.soaY, points.soaX - nexts.soaX);
-      }
-      return angles;
-    };
-    auto bottomBlocks = normalAngles(bottom);
-    auto topBlocks = normalAngles(top);
-    const auto firstAngle = bottomBlocks[0][0];
-    const auto toRelative = [firstAngle](AngleBlocks& angles)
-    {
-      const auto fullTurn = Float8(Two<Float>() * Pi<Float>());
-      for (auto& block : angles)
-      {
-        const auto relative = block - Float8(firstAngle);
-        block = select(relative < Zero<Float8>(), relative + fullTurn, relative);
-      }
-    };
-    toRelative(bottomBlocks);
-    toRelative(topBlocks);
-    // the first edge's own angle is 0, whatever the rounding
-    bottomBlocks[0][0] = Zero<Float>();
-    const auto angleOf = [](const AngleBlocks& angles, const ASizeT edge)
-    {
-      return angles[edge / Float8::SIZE][edge % Float8::SIZE];
-    };
-
-    auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
-    const auto bottomCount = bottom.size();
-    const auto topCount = top.size();
-    // the side's points (the bottom's, then the top's), then the caps' own
-    // an outline's point (x, z) at the height
-    const auto pointAt = [](const Float2& point, const Float height)
-    {
-      return swizzle<0, 2, 1, 3>(convert<Float4>(point)) + Float4(Zero<Float>(), height, Zero<Float>(), One<Float>());
-    };
-    for (const auto& point : bottom)
-    {
-      mesh->vertices.push_back(pointAt(point, NegativeOne<Float>()));
-    }
-    const auto topAt = [&](const Float2& point)
-    {
-      return topPlacement ? convert<Float4>(convert<Float3>(topPlacement(point)), One<Float>())
-                          : pointAt(point, One<Float>());
-    };
-    for (const auto& point : top)
-    {
-      mesh->vertices.push_back(topAt(point));
-    }
-    const auto bottomCap = static_cast<UInt_32>(mesh->vertices.size());
-    for (const auto& point : bottom)
-    {
-      mesh->vertices.push_back(pointAt(point, NegativeOne<Float>()));
-    }
-    const auto topCap = static_cast<UInt_32>(mesh->vertices.size());
-    for (const auto& point : top)
-    {
-      mesh->vertices.push_back(topAt(point));
-    }
-
-    // the top's edge with the smallest relative angle starts at its point farthest out along the bottom's first edge's
-    // normal; from there, the edges of both outlines in the order of their normals' angles: each edge with the current
-    // point of the other outline is a facet of the hull
-    auto firstTopEdge = Zero<ASizeT>();
-    for (auto edge = One<ASizeT>(); edge < topCount; ++edge)
-    {
-      if (angleOf(topBlocks, edge) < angleOf(topBlocks, firstTopEdge))
-      {
-        firstTopEdge = edge;
-      }
-    }
-    const auto bottomIndex = [&](const ASizeT i) { return static_cast<UInt_32>(i % bottomCount); };
-    const auto topIndex = [&](const ASizeT j)
-    {
-      return static_cast<UInt_32>(bottomCount + (firstTopEdge + j) % topCount);
-    };
-    auto i = Zero<ASizeT>();
-    auto j = Zero<ASizeT>();
-    while (i < bottomCount || j < topCount)
-    {
-      const auto bottomNext = j >= topCount
-        || (i < bottomCount && angleOf(bottomBlocks, i) <= angleOf(topBlocks, (firstTopEdge + j) % topCount));
-      if (bottomNext)
-      {
-        mesh->facetIndices.push_back(UInt3(bottomIndex(i), bottomIndex(i + 1), topIndex(j)));
-        ++i;
-      }
-      else
-      {
-        mesh->facetIndices.push_back(UInt3(bottomIndex(i), topIndex(j + 1), topIndex(j)));
-        ++j;
-      }
-    }
-    // the caps as fans
-    for (auto k = One<UInt_32>(); k + 1 < static_cast<UInt_32>(bottomCount); ++k)
-    {
-      mesh->facetIndices.push_back(UInt3(bottomCap, bottomCap + k, bottomCap + k + 1));
-    }
-    for (auto k = One<UInt_32>(); k + 1 < static_cast<UInt_32>(topCount); ++k)
-    {
-      mesh->facetIndices.push_back(UInt3(topCap, topCap + k, topCap + k + 1));
-    }
-
-    // each facet counterclockwise seen from outside: its normal away from a point inside the convex hull
-    auto inside = Zero<Float4>();
-    for (const auto& vertex : mesh->vertices)
-    {
-      inside += vertex;
-    }
-    inside = inside / static_cast<Float>(mesh->vertices.size());
-    for (auto& indices : mesh->facetIndices)
-    {
-      const auto& v0 = mesh->vertices[x(indices)];
-      const auto& v1 = mesh->vertices[y(indices)];
-      const auto& v2 = mesh->vertices[z(indices)];
-      if (const auto normal = cross3(v1 - v0, v2 - v0);
-          dot3(normal, (v0 + v1 + v2) / static_cast<Float>(3) - inside) < Zero<Float>())
-      {
-        indices = UInt3(x(indices), z(indices), y(indices));
-      }
-    }
-
-    for (const auto& slab : slabs)
-    {
-      auto center = Zero<Float4>();
-      for (const auto& corner : slab)
-      {
-        center += corner;
-      }
-      center = center / static_cast<Float>(slab.size());
-      // the slabs' six faces, each with points of its own, two triangles counterclockwise seen from outside: away from
-      // the slab's center
-      constexpr std::array<std::array<ASizeT, 4>, 6> SlabFaces{{
-        {0, 1, 2, 3}, {4, 5, 6, 7}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}
-      }};
-      for (const auto& face : SlabFaces)
-      {
-        const auto first = static_cast<UInt_32>(mesh->vertices.size());
-        for (const auto corner : face)
-        {
-          mesh->vertices.push_back(convert<Float4>(convert<Float3>(slab[corner]), One<Float>()));
-        }
-        const auto normal = cross3(slab[face[1]] - slab[face[0]], slab[face[2]] - slab[face[0]]);
-        const auto outward = dot3(normal, slab[face[0]] - center) >= Zero<Float>();
-        mesh->facetIndices.push_back(outward ? UInt3(first, first + 1, first + 2) : UInt3(first, first + 2, first + 1));
-        mesh->facetIndices.push_back(outward ? UInt3(first, first + 2, first + 3) : UInt3(first, first + 3, first + 2));
-      }
-    }
-
-    mesh->setupMesh(false);
-    computeTexCoordsOrtho(
-        mesh->facetIndices, mesh->facets, Float4{Half<Float>(), Zero<Float>(), Zero<Float>(), Half<Float>()},
-        Float4{Zero<Float>(), Zero<Float>(), -Half<Float>(), Half<Float>()}, mesh->texCoords
-    );
-    return mesh;
-  }
-
-  std::unique_ptr<Mesh> Mesh::loadFromOffFile(
-    const std::string& filename, const bool flipNormals,
-    std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
-    std::unique_ptr<const KDTreeBalancer> balancer
-  )
-  {
-    auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
-    if (filename.empty())
-    {
-      Log.error([] { return "File name is empty"; });
-      return mesh;
-    }
-
-    std::string fileContent;
-    if (!readMeshFileContent(std::ifstream{filename}, fileContent))
-    {
-      Log.error([fn = filename] { return "Failed to open " + fn; });
-      return mesh;
-    }
-    Log.info([sz = fileContent.size(), fn = filename]
-    {
-      return "Loaded " + std::to_string(sz) + " bytes from file " + fn;
-    });
-
-    std::istringstream fileStream{fileContent};
-    std::string line;
-    if (!readAndCheckHeaderInOFF(fileStream, line))
-    {
-      Log.error([fn = filename] { return "File " + fn + " is not an OFF-file"; });
-      return mesh;
-    }
-
-    readNextNonEmptyLineInOFF(fileStream, line);
-
-    // read the number of vertices and faces
-    ASizeT verticesCount, facetsCount;
-    std::istringstream{line} >> verticesCount >> facetsCount;
-    assert(verticesCount > 0);
-    assert(facetsCount > 0);
-
-    // read vertices
-    mesh->vertices.resize(verticesCount);
-    for (ASizeT i{0}; i < verticesCount; i++)
-    {
-      readNextNonEmptyLineInOFF(fileStream, line);
-
-      Float x, y, z;
-      std::istringstream{line} >> x >> y >> z;
-      mesh->vertices[i] = Float4{x, y, z, One<Float>()};
-    }
-
-    // read faces
-    mesh->facetIndices.resize(facetsCount);
-    for (ASizeT i{0}; i < facetsCount; i++)
-    {
-      readNextNonEmptyLineInOFF(fileStream, line);
-
-      std::istringstream lineStream{line};
-
-      ASizeT faceVerticesCount;
-      lineStream >> faceVerticesCount;
-      if (faceVerticesCount != 3)
-      {
-        Log.error([fn = filename] { return fn + " is corrupted!"; });
+        mesh->setupMesh(false);
+        computeTexCoordsOrtho(
+            mesh->facetIndices, mesh->facets, Float4{Half<Float>(), Zero<Float>(), Zero<Float>(), Half<Float>()},
+            Float4{Zero<Float>(), Zero<Float>(), -Half<Float>(), Half<Float>()}, mesh->texCoords
+        );
         return mesh;
-      }
-
-      UInt v1, v2, v3;
-      lineStream >> v1 >> v2 >> v3;
-      if (flipNormals)
-      {
-        mesh->facetIndices[i] = UInt3{v1, v3, v2};
-      }
-      else
-      {
-        mesh->facetIndices[i] = UInt3{v1, v2, v3};
-      }
     }
 
-    mesh->setupMesh();
-    computeTexCoordsSpherical(mesh->facetIndices, mesh->facets, mesh->texCoords);
-
-    Log.info([fn = filename, vc = verticesCount, fc = facetsCount]
+    std::unique_ptr<Mesh> Mesh::loadFromOffFile(
+        const std::string& filename, const bool flipNormals,
+        std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
+        std::unique_ptr<const KDTreeBalancer> balancer
+    )
     {
-      return "loaded " + fn + ": " + std::to_string(vc) + " vertices, " + std::to_string(fc) + " faces";
-    });
+        auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
+        if (filename.empty())
+        {
+            Log.error([] { return "File name is empty"; });
+            return mesh;
+        }
 
-    return mesh;
-  }
+        std::string fileContent;
+        if (!readMeshFileContent(std::ifstream{filename}, fileContent))
+        {
+            Log.error([fn = filename] { return "Failed to open " + fn; });
+            return mesh;
+        }
+        Log.info([sz = fileContent.size(), fn = filename]
+        {
+            return "Loaded " + std::to_string(sz) + " bytes from file " + fn;
+        });
 
-  void Mesh::setTreeBalancer(std::unique_ptr<const KDTreeBalancer> newBalancer)
-  {
-    this->balancer = std::move(newBalancer);
-    graph.reset();
-    for (const auto* node : nodes)
-    {
-      delete node;
+        std::istringstream fileStream{fileContent};
+        std::string line;
+        if (!readAndCheckHeaderInOFF(fileStream, line))
+        {
+            Log.error([fn = filename] { return "File " + fn + " is not an OFF-file"; });
+            return mesh;
+        }
+
+        readNextNonEmptyLineInOFF(fileStream, line);
+
+        // read the number of vertices and faces
+        ASizeT verticesCount, facetsCount;
+        std::istringstream{line} >> verticesCount >> facetsCount;
+        assert(verticesCount > 0);
+        assert(facetsCount > 0);
+
+        // read vertices
+        mesh->vertices.resize(verticesCount);
+        for (ASizeT i{0}; i < verticesCount; i++)
+        {
+            readNextNonEmptyLineInOFF(fileStream, line);
+
+            Float x, y, z;
+            std::istringstream{line} >> x >> y >> z;
+            mesh->vertices[i] = Float4{x, y, z, One<Float>()};
+        }
+
+        // read faces
+        mesh->facetIndices.resize(facetsCount);
+        for (ASizeT i{0}; i < facetsCount; i++)
+        {
+            readNextNonEmptyLineInOFF(fileStream, line);
+
+            std::istringstream lineStream{line};
+
+            ASizeT faceVerticesCount;
+            lineStream >> faceVerticesCount;
+            if (faceVerticesCount != 3)
+            {
+                Log.error([fn = filename] { return fn + " is corrupted!"; });
+                return mesh;
+            }
+
+            UInt v1, v2, v3;
+            lineStream >> v1 >> v2 >> v3;
+            if (flipNormals)
+            {
+                mesh->facetIndices[i] = UInt3{v1, v3, v2};
+            }
+            else
+            {
+                mesh->facetIndices[i] = UInt3{v1, v2, v3};
+            }
+        }
+
+        mesh->setupMesh();
+        computeTexCoordsSpherical(mesh->facetIndices, mesh->facets, mesh->texCoords);
+
+        Log.info([fn = filename, vc = verticesCount, fc = facetsCount]
+        {
+            return "loaded " + fn + ": " + std::to_string(vc) + " vertices, " + std::to_string(fc) + " faces";
+        });
+
+        return mesh;
     }
-    nodes.clear();
-    Log.info([n = facets.size()] { return "Building culling tree for mesh (" + std::to_string(n) + " faces) ..."; });
-    computeNodes(facets, nodes);
-    buildGraph();
-    Log.info([] { return "done"; });
-  }
 
-  const std::vector<Float4>& Mesh::getVertices() const noexcept
-  {
-    return vertices;
-  }
+    void Mesh::setTreeBalancer(std::unique_ptr<const KDTreeBalancer> newBalancer)
+    {
+        this->balancer = std::move(newBalancer);
+        graph.reset();
+        for (const auto* node : nodes)
+        {
+            delete node;
+        }
+        nodes.clear();
+        Log.info([n = facets.size()]
+        {
+            return "Building culling tree for mesh (" + std::to_string(n) + " faces) ...";
+        });
+        computeNodes(facets, nodes);
+        buildGraph();
+        Log.info([] { return "done"; });
+    }
 
-  const std::vector<Facet>& Mesh::getFacets() const noexcept
-  {
-    return facets;
-  }
+    const std::vector<Float4>& Mesh::getVertices() const noexcept
+    {
+        return vertices;
+    }
 
-  bool Mesh::deform(const std::span<const Float4> positions)
-  {
-    assert(positions.size() == vertices.size());
+    const std::vector<Facet>& Mesh::getFacets() const noexcept
+    {
+        return facets;
+    }
+
+    bool Mesh::deform(const std::span<const Float4> positions)
+    {
+        assert(positions.size() == vertices.size());
 
 #pragma omp parallel for
-    for (auto i = int{0}; i < static_cast<int>(vertices.size()); i++)
-    {
-      const auto index = static_cast<ASizeT>(i);
-      vertices[index] = replaceW(positions[index], One<Float>());
-    }
-    bounding = computeBounding(vertices);
-    computeFacets(vertices, facetIndices, facets);
-    computeNormals(
-      vertices, facetIndices, facets, vertexNormals, flatNormals, smoothNormals, planeNormals, facetEdges,
-      weightedNormals
-    );
+        for (auto i = int{0}; i < static_cast<int>(vertices.size()); i++)
+        {
+            const auto index = static_cast<ASizeT>(i);
+            vertices[index] = replaceW(positions[index], One<Float>());
+        }
+        bounding = computeBounding(vertices);
+        computeFacets(vertices, facetIndices, facets);
+        computeNormals(
+            vertices, facetIndices, facets, vertexNormals, flatNormals, smoothNormals, planeNormals, facetEdges,
+            weightedNormals
+        );
 
-    if (!graph)
-    {
-      return true;
+        if (!graph)
+        {
+            return true;
+        }
+        // each facet in one leaf
+        if (graph->leafGeometry.size() == nodes.size() && refits < MaxRefits)
+        {
+            graph->refit();
+            ++refits;
+            const auto cost = graphCost();
+            if (cost <= RebuildCostRatio * builtCost)
+            {
+                packLeafFacets();
+                return true;
+            }
+            Log.info([r = cost / builtCost]
+            {
+                return "Building the KD-tree anew: its SAH cost is " + std::to_string(r) + " times the last build's";
+            });
+        }
+        buildGraph();
+        return false;
     }
-    // each facet in one leaf
-    if (graph->leafGeometry.size() == nodes.size() && refits < MaxRefits)
+
+    void Mesh::buildGraph()
     {
-      graph->refit();
-      ++refits;
-      const auto cost = graphCost();
-      if (cost <= RebuildCostRatio * builtCost)
-      {
+        graph = balancer ? balancer->build(nodes) : nullptr;
+        builtCost = graph ? graphCost() : Zero<Float>();
+        refits = Zero<ASizeT>();
+
+        const auto entries = graph ? graph->leafGeometry.size() : Zero<ASizeT>();
+        leafFacetIndices.resize(entries);
+        for (auto entry = ASizeT{0}; entry < entries; ++entry)
+        {
+            const auto* node = graph->leafGeometry[entry];
+            // the mesh's own nodes
+            assert(dynamic_cast<const MeshGeometryNode*>(node));
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+            leafFacetIndices[entry] = static_cast<std::uint32_t>(static_cast<const MeshGeometryNode*>(node)->index);
+        }
         packLeafFacets();
-        return true;
-      }
-      Log.info([r = cost / builtCost]
-      {
-        return "Building the KD-tree anew: its SAH cost is " + std::to_string(r) + " times the last build's";
-      });
     }
-    buildGraph();
-    return false;
-  }
 
-  void Mesh::buildGraph()
-  {
-    graph = balancer ? balancer->build(nodes) : nullptr;
-    builtCost = graph ? graphCost() : Zero<Float>();
-    refits = Zero<ASizeT>();
-
-    const auto entries = graph ? graph->leafGeometry.size() : Zero<ASizeT>();
-    leafFacetIndices.resize(entries);
-    for (auto entry = ASizeT{0}; entry < entries; ++entry)
+    Float Mesh::graphCost() const
     {
-      const auto* node = graph->leafGeometry[entry];
-      assert(dynamic_cast<const MeshGeometryNode*>(node));
-      leafFacetIndices[entry] = static_cast<std::uint32_t>(static_cast<const MeshGeometryNode*>(node)->index);
+        // without an extent, a tree costs nothing
+        return graph->cost(KDTreeBalancer::buildParameters(nodes.size()))
+            / std::max(surfaceArea(graph->rootBounding), std::numeric_limits<Float>::min());
     }
-    packLeafFacets();
-  }
 
-  Float Mesh::graphCost() const
-  {
-    // without an extent, a tree costs nothing
-    return graph->cost(KDTreeBalancer::buildParameters(nodes.size()))
-      / std::max(surfaceArea(graph->rootBounding), std::numeric_limits<Float>::min());
-  }
-
-  void Mesh::packLeafFacets()
-  {
-    const auto entries = leafFacetIndices.size();
-    const auto blockCount = static_cast<int>((entries + BlockWidth - 1) / BlockWidth);
-    leafPlaneNormalBlocks.resize(static_cast<ASizeT>(blockCount));
+    void Mesh::packLeafFacets()
+    {
+        const auto entries = leafFacetIndices.size();
+        const auto blockCount = static_cast<int>((entries + BlockWidth - 1) / BlockWidth);
+        leafPlaneNormalBlocks.resize(static_cast<ASizeT>(blockCount));
 
 #pragma omp parallel for
-    for (auto b = int{0}; b < blockCount; b++)
-    {
-      const auto first = static_cast<ASizeT>(b) * BlockWidth;
-      // the lanes past the last entry stay zero
-      std::array<Float4, BlockWidth> v0, v1, v2;
-      v0.fill(Zero<Float4>());
-      v1.fill(Zero<Float4>());
-      v2.fill(Zero<Float4>());
-      for (auto lane = ASizeT{0}; lane < std::min(BlockWidth, entries - first); ++lane)
-      {
-        const auto& normals = planeNormals[leafFacetIndices[first + lane]];
-        v0[lane] = normals.v0;
-        v1[lane] = normals.v1;
-        v2[lane] = normals.v2;
-      }
-      leafPlaneNormalBlocks[static_cast<ASizeT>(b)] = FacetNormalsBlock{toLanes(v0), toLanes(v1), toLanes(v2)};
+        for (auto b = int{0}; b < blockCount; b++)
+        {
+            const auto first = static_cast<ASizeT>(b) * BlockWidth;
+            // the lanes past the last entry stay zero
+            std::array<Float4, BlockWidth> v0, v1, v2;
+            v0.fill(Zero<Float4>());
+            v1.fill(Zero<Float4>());
+            v2.fill(Zero<Float4>());
+            for (auto lane = ASizeT{0}; lane < std::min(BlockWidth, entries - first); ++lane)
+            {
+                const auto& normals = planeNormals[leafFacetIndices[first + lane]];
+                v0[lane] = normals.v0;
+                v1[lane] = normals.v1;
+                v2[lane] = normals.v2;
+            }
+            leafPlaneNormalBlocks[static_cast<ASizeT>(b)] = FacetNormalsBlock{toLanes(v0), toLanes(v1), toLanes(v2)};
+        }
     }
-  }
 
-  const KDTreeRoot* Mesh::getGraph() const noexcept
-  {
-    return graph.get();
-  }
-
-  void Mesh::clear() noexcept
-  {
-    graph.reset();
-
-    for (const auto* node : nodes)
+    const KDTreeRoot* Mesh::getGraph() const noexcept
     {
-      delete node;
+        return graph.get();
     }
-    nodes.clear();
 
-    vertices.clear();
-    vertexNormals.clear();
-
-    facetIndices.clear();
-    facets.clear();
-    texCoords.clear();
-    flatNormals.clear();
-    smoothNormals.clear();
-    planeNormals.clear();
-    facetEdges.clear();
-    leafPlaneNormalBlocks.clear();
-    leafFacetIndices.clear();
-    weightedNormals.clear();
-    closed = false;
-  }
-
-  void Mesh::setupMesh(const bool standardize)
-  {
-    bounding = standardize ? computeStandardMesh(vertices) : computeBounding(vertices);
-    if (const auto removed = removeDegenerateFacets(vertices, facetIndices))
+    void Mesh::clear() noexcept
     {
-      Log.warn([removed] { return "Removed " + std::to_string(removed) + " facets without area"; });
+        graph.reset();
+
+        for (const auto* node : nodes)
+        {
+            delete node;
+        }
+        nodes.clear();
+
+        vertices.clear();
+        vertexNormals.clear();
+
+        facetIndices.clear();
+        facets.clear();
+        texCoords.clear();
+        flatNormals.clear();
+        smoothNormals.clear();
+        planeNormals.clear();
+        facetEdges.clear();
+        leafPlaneNormalBlocks.clear();
+        leafFacetIndices.clear();
+        weightedNormals.clear();
+        closed = false;
     }
-    computeFacets(vertices, facetIndices, facets);
-    computeNormals(
-      vertices, facetIndices, facets, vertexNormals, flatNormals, smoothNormals, planeNormals, facetEdges,
-      weightedNormals
-    );
-    // most meshes don't deform
-    weightedNormals = std::vector<FacetNormals>();
-    closed = isClosedSurface(vertices, facetIndices);
-    computeNodes(facets, nodes);
-    buildGraph();
-  }
+
+    void Mesh::setupMesh(const bool standardize)
+    {
+        bounding = standardize ? computeStandardMesh(vertices) : computeBounding(vertices);
+        if (const auto removed = removeDegenerateFacets(vertices, facetIndices))
+        {
+            Log.warn([removed] { return "Removed " + std::to_string(removed) + " facets without area"; });
+        }
+        computeFacets(vertices, facetIndices, facets);
+        computeNormals(
+            vertices, facetIndices, facets, vertexNormals, flatNormals, smoothNormals, planeNormals, facetEdges,
+            weightedNormals
+        );
+        // most meshes don't deform
+        weightedNormals = std::vector<FacetNormals>();
+        closed = isClosedSurface(vertices, facetIndices);
+        computeNodes(facets, nodes);
+        buildGraph();
+    }
 }

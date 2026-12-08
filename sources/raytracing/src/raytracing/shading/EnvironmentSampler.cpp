@@ -111,11 +111,10 @@ namespace raytracer
                         multiplyAdd(inSubRows + Half<Float8>(), perSubRow, Float8(static_cast<Float>(row)));
                     const auto azimuths = atColumns * perColumn;
                     const auto heights = atRows * perRow - One<Float8>();
-                    Float3 directions[Lanes];
-                    store(directionsAt(azimuths, heights), directions);
-                    for (const auto& direction : directions)
+                    const auto directions = directionsAt(azimuths, heights);
+                    for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
                     {
-                        sum += std::max(luminance(convert<Float4>(direction)), Zero<Float>());
+                        sum += std::max(luminance(convert<Float4>(aos(directions, lane))), Zero<Float>());
                     }
                 }
                 const auto weight = sum / static_cast<Float>(subCount);

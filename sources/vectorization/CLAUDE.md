@@ -212,7 +212,8 @@ and the AVX level's width): one `transpose` converts all their lanes; those with
 - **Construction:** from the soa vectors, from one aos vector (broadcast into every lane), from `SIZE_SOA` aos
   vectors (`vectors[i]` into lane i), from `SIZE` values in soa order; `store(src, AOSVectorType*)` gives the lanes
   back as aos vectors. The conversions go through `v_f32_4x4`'s `transpose`, without scalar construction.
-- **Accessors:** `aos<Index>` reads or writes a lane's vector, `soa<Index>` a component's soa vector.
+- **Accessors:** `aos<Index>` reads or writes a lane's vector, `soa<Index>` a component's soa vector; the
+  three-component types' `aos(v, lane)` reads the lane of an index known at run time (a loop over the lanes).
 - **Functions** take each lane's aos vector as one vector: `dot`, `length`, `rlength`, `distance` return a soa
   vector (one value per lane), `normalize`, `reflect`, `multiplyAdd`, `mix` (and the three-component types' `cross`
   and `refractEta`, with the ratio of the refraction indices per lane and the zero vector in the lanes that reflect

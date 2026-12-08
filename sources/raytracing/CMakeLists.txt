@@ -291,6 +291,7 @@ set(HEADERS
         include/raytracing/shading/EmitterKind.h
         include/raytracing/shading/EmitterSPD.h
         include/raytracing/shading/LightInfo.h
+        include/raytracing/shading/LightPolygon.h
         include/raytracing/shading/LightShading.h
         include/raytracing/shading/ObjectShader.h
         include/raytracing/shading/PerLightShadowCache.h

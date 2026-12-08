@@ -33,11 +33,10 @@ namespace raytracer
 
         // Zero for a point, sphere or box light. Otherwise a directional light, a distant one like the sun: the unit
         // direction towards it, the same from every point (the position is unused). Its emittance is its irradiance on
-        // a surface facing it, without falloff. Its angular radius (in radians; 0 for a delta light) gives soft shadows
-        // (up to areaLightRays shadow rays into its cone) and widens its highlight (Karis 2013). It has no emitter
-        // that mirrors could show.
+        // a surface facing it, without falloff. Its angular radius (setAngularRadius, in radians; 0 for a delta light)
+        // gives soft shadows (up to areaLightRays shadow rays into its cone) and widens its highlight (Karis 2013). It
+        // has no emitter that mirrors could show.
         Float4 direction;
-        Float angularRadius;
 
         // 0 for a point light. Otherwise a spherical area light of this radius around the position: shadow rays to
         // points spread over its cap visible from the intersection give soft shadows. Show it by an emissive sphere of
@@ -93,6 +92,13 @@ namespace raytracer
         // A directional light (direction)
         [[nodiscard]] bool isDirectional() const noexcept;
 
+        // A directional light's angular radius in radians, and its sine and cosine, which every hit takes: computed
+        // when the radius is set
+        void setAngularRadius(Float radians) noexcept;
+        [[nodiscard]] Float angularRadius() const noexcept;
+        [[nodiscard]] Float angularRadiusSine() const noexcept;
+        [[nodiscard]] Float angularRadiusCosine() const noexcept;
+
         // A spot light (spot)
         [[nodiscard]] bool isSpot() const noexcept;
 
@@ -112,5 +118,10 @@ namespace raytracer
         [[nodiscard]] static LightInfo blackbody(Float temperatureKelvin, Float brightness) noexcept;
         [[nodiscard]] static LightInfo d65(Float brightness) noexcept;
         [[nodiscard]] static LightInfo illuminantA(Float brightness) noexcept;
+
+    private:
+        Float angularRadiusRadians;
+        Float angularSine;
+        Float angularCosine;
     };
 }

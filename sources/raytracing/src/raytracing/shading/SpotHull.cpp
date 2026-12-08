@@ -47,11 +47,9 @@ namespace raytracer
                     Float3x8(convert<Float3>(alongU)), cosines * radius,
                     multiplyAdd(Float3x8(convert<Float3>(alongV)), sines * radius, Float3x8(convert<Float3>(center)))
                 );
-                Float3 lanes[Lanes];
-                store(points, lanes);
-                for (const auto& lane : lanes)
+                for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
                 {
-                    corners.push_back(convert<Float4>(lane));
+                    corners.push_back(convert<Float4>(aos(points, lane)));
                 }
             }
             return corners;
@@ -206,12 +204,12 @@ namespace raytracer
                 toWall = select(
                     nearestApproaches > Zero<Float8>(), nearestGaps / nearestApproaches, Infinity<Float8>()
                 );
-                Float3 laneNormals[Lanes];
-                for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
-                {
-                    laneNormals[lane] = convert<Float3>(planes[static_cast<ASizeT>(nearestPlanes[lane])]);
-                }
-                wallNormals = Float3x8(laneNormals);
+                // the nearest planes' normals, gathered by their indices. As selects in the loop above (three per
+                // plane) the Spot Reflectors scene took 10.0 s of CPU on one core instead of 9.6
+                const auto normalsAt = convert<Int8>(nearestPlanes) << static_cast<Int8::ValueType>(2);
+                wallNormals = Float3x8(
+                    gather(components, normalsAt), gather(components + 1, normalsAt), gather(components + 2, normalsAt)
+                );
             }
 
             // a ray meeting the emitter's plane first: within the emitter it hits

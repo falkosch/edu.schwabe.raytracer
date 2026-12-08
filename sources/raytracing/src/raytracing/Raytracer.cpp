@@ -1555,7 +1555,7 @@ namespace raytracer
         // the samples 8 at a time too: their microfacet normals, directions, cosines (to the normal and the geometric
         // normal), the angular part of their microfacets' Fresnel reflectance and their masking in SIMD lanes; the
         // rays one by one
-        Float3 directions[Float3x8::SIZE_SOA];
+        Float3x8 directions;
         Float8 fresnelTerms;
         Float8 maskings;
         // the lanes whose directions go below the surface, as bits
@@ -1583,7 +1583,7 @@ namespace raytracer
                     sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample), xiX, xiY
                 );
                 const auto lobeSamples = lobe.sample(xiX, xiY);
-                store(lobeSamples.directions, directions);
+                directions = lobeSamples.directions;
                 below = static_cast<Int_32>(isNegative(
                     (dot(lobeSamples.directions, convert<Float3>(N)) <= Zero<Float8>())
                     | (dot(lobeSamples.directions, convert<Float3>(geometricNormal)) <= Zero<Float8>())
@@ -1596,7 +1596,7 @@ namespace raytracer
             {
                 continue;
             }
-            const auto direction = convert<Float4>(directions[lane]);
+            const auto direction = convert<Float4>(aos(directions, lane));
 
             const auto reflectedRayCast = RayCast(
                 Ray(intersection.vertex, direction), incidentRaytrace.rayCast.cullingMask,
@@ -1749,7 +1749,7 @@ namespace raytracer
         // the hit, their directions and lengths; the rays and the entry points' light one by one
         UInt8_32 seeds;
         Float3 origins[Float3x8::SIZE_SOA];
-        Float3 directions[Float3x8::SIZE_SOA];
+        Float3x8 directions;
         Float8 lengths;
 
         auto gathered = Zero<spectral::SpectralVector>();
@@ -1805,13 +1805,13 @@ namespace raytracer
                     select(alongNormal, zero, select(alongFirst, zero, one)), select(alongNormal, one, zero)
                 );
                 store(local * frame, origins);
-                store(localAxes * frame * NegativeOne<Float8>(), directions);
+                directions = localAxes * frame * NegativeOne<Float8>();
                 lengths = height + height;
             }
 
             // the probe ray's crossings with the object: each is an entry point (picking one of them would add its
             // noise where one side is lit much brighter, a thin part with a lamp behind it)
-            const auto direction = convert<Float4>(directions[lane]);
+            const auto direction = convert<Float4>(aos(directions, lane));
             auto remaining = lengths[lane];
             auto probe = RayCast(
                 Ray(intersection.vertex + convert<Float4>(origins[lane]), direction), probeCulling, Zero<Size2>(),
@@ -2008,7 +2008,7 @@ namespace raytracer
         const auto entries = LambertLobe(-intersection.smoothedNormal);
         const auto sequenceOffset = sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, WalkSequenceSeed));
         UInt8_32 seeds;
-        Float3 directions[Float3x8::SIZE_SOA];
+        Float3x8 directions;
 
         auto gathered = Zero<spectral::SpectralVector>();
         auto weights = Zero<spectral::SpectralVector>();
@@ -2023,10 +2023,10 @@ namespace raytracer
                 sequencePoints2D(
                     sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, walks, sample), xiX, xiY
                 );
-                store(entries.sample(xiX, xiY).directions, directions);
+                directions = entries.sample(xiX, xiY).directions;
             }
             // a direction that the geometric normal doesn't let into the object
-            if (!(dot3(convert<Float4>(directions[lane]), intersection.surfaceNormal) < Zero<Float>()))
+            if (!(dot3(convert<Float4>(aos(directions, lane)), intersection.surfaceNormal) < Zero<Float>()))
             {
                 continue;
             }
@@ -2034,7 +2034,7 @@ namespace raytracer
             // the first walk of each cycle goes back to the near side
             const auto intoDepth = farWalks > Zero<ASizeT>() && sample % FarWalkCycle != Zero<ASizeT>();
             auto walk = RandomWalk(
-                medium, similar, guide, intersection.smoothedNormal, convert<Float4>(directions[lane]),
+                medium, similar, guide, intersection.smoothedNormal, convert<Float4>(aos(directions, lane)),
                 intoDepth ? RandomWalk::Kind::Far : RandomWalk::Kind::Near, farShare, seeds[lane]
             );
             auto position = intersection.vertex;
@@ -2153,7 +2153,7 @@ namespace raytracer
         const auto sampleVisibilityIndex = visibilityIndex / static_cast<Float>(samples);
         const auto sequenceOffset = sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, sequenceSeed));
         UInt8_32 seeds;
-        Float3 directions[Float3x8::SIZE_SOA];
+        Float3x8 directions;
         Float8 rayWeights;
         Float8 densities;
         // the lanes whose directions go below the surface, as bits
@@ -2171,7 +2171,7 @@ namespace raytracer
                     sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample), xiX, xiY
                 );
                 const auto lobeSamples = lobe.sample(xiX, xiY);
-                store(lobeSamples.directions, directions);
+                directions = lobeSamples.directions;
                 below = static_cast<Int_32>(isNegative(
                     dot(lobeSamples.directions, convert<Float3>(geometricNormal)) <= Zero<Float8>()
                 ));
@@ -2182,7 +2182,7 @@ namespace raytracer
             {
                 continue;
             }
-            const auto direction = convert<Float4>(directions[lane]);
+            const auto direction = convert<Float4>(aos(directions, lane));
             auto raytrace = Raytrace(
                 RayCast(
                     Ray(origin.vertex, direction), incidentRaytrace.rayCast.cullingMask,
@@ -2381,7 +2381,7 @@ namespace raytracer
         UInt8_32 diffuseSeeds;
         const auto lobe = LambertLobe(N);
         // the directions 8 at a time in SIMD lanes, with their cosines to the geometric normal; the rays one by one
-        Float3 directions[Float3x8::SIZE_SOA];
+        Float3x8 directions;
         // the lanes whose directions go below the surface, as bits
         auto below = Zero<Int_32>();
 
@@ -2408,7 +2408,7 @@ namespace raytracer
                     sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample), xiX, xiY
                 );
                 const auto diffuseDirections = lobe.sample(xiX, xiY).directions;
-                store(diffuseDirections, directions);
+                directions = diffuseDirections;
                 below = static_cast<Int_32>(isNegative(
                     dot(diffuseDirections, convert<Float3>(geometricNormal)) <= Zero<Float8>()
                 ));
@@ -2417,7 +2417,7 @@ namespace raytracer
             {
                 continue;
             }
-            const auto direction = convert<Float4>(directions[lane]);
+            const auto direction = convert<Float4>(aos(directions, lane));
 
             const auto diffuseRayCast = RayCast(
                 Ray(intersection.vertex, direction), incidentRaytrace.rayCast.cullingMask,
@@ -2624,7 +2624,7 @@ namespace raytracer
 
         // the samples 8 at a time in SIMD lanes: their microfacet normals, refracted directions, cosines and masking,
         // and whether they transmit; the rays one by one
-        Float3 directions[Float3x8::SIZE_SOA];
+        Float3x8 directions;
         Float8 fresnelTerms;
         Float8 maskings;
         auto transmitting = Zero<Int_32>();
@@ -2645,7 +2645,7 @@ namespace raytracer
                 const auto NoT = -dot(refractedDirections, convert<Float3>(N));
                 const auto crosses = dot(refractedDirections, convert<Float3>(geometricNormal)) < Zero<Float8>();
                 transmitting = static_cast<Int_32>(isNegative((NoT > Zero<Float8>()) & crosses));
-                store(refractedDirections, directions);
+                directions = refractedDirections;
                 fresnelTerms = brdf.fresnel.angularTerms(lobeSamples.fresnelCosines);
                 maskings = lobeSamples.weights;
             }
@@ -2653,7 +2653,7 @@ namespace raytracer
             {
                 continue;
             }
-            const auto refracted = convert<Float4>(directions[lane]);
+            const auto refracted = convert<Float4>(aos(directions, lane));
             const auto weight = spectral::SpectralVector(maskings[lane]) * undiffused * compensation
                 * (One<spectral::SpectralVector>() - brdf.fresnel.reflectanceOf(fresnelTerms[lane]));
 
