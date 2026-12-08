@@ -56,6 +56,9 @@ Read from the code 2026-11-30, not measured. By how often they run:
 
 ### 3. Blocked on the library
 
+The gather exists since `94fbcfea` (`DONE/simd-lane-buffers-filled-by-scalars.md`): the two items that wait for it
+can go ahead.
+
 - `SpecularAlbedo`'s lookups per cosine (`diffuseShare` per shadow sample, `directionalAlbedo`): scalar grid
   positions and four table reads per call; the 8 cosines of a block are in a `Float8` already. Lanes need gathers
   (AVX2 `vgatherdps`, with AVX and SSE 4.2 versions that read lane by lane).
