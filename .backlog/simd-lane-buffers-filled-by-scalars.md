@@ -8,19 +8,13 @@ vectors. Beyond the style this is the store that can't be forwarded to its load,
 `DONE/simd-scalar-hot-paths.md` measured in the box light (20 ns for gathering the vertices). About half of them go
 with what the library has; the rest wait for a gather, a lane shift across blocks or a compaction. The replacements
 are sketches that weren't compiled: check each site. `DONE/simd-lane-buffers-filled-by-scalars.md` has the sites
-that are done and the gather; open are the denoiser's taps and what waits for a lane shift or a compaction.
+that are done and the gather; open is what waits for a lane shift or a compaction.
 
 ## Scope
 
 Paths under `sources/`; the count of declarations in parentheses.
 
-### 1. With the gather
-
-- `raytracing/src/raytracing/ATrousDenoiser.cpp:62-67` `cosines`, `depthDifferences`, `expectedDepthDifferences`,
-  `albedoDifferences`, `luminanceDifferences`, `kernels` (6): scalars per tap from pixels looked up by index;
-  `Float8` blocks at least, in lanes with the 8 taps' pixels as `Float4x8` (which rounds differently).
-
-### 2. Waiting for a lane shift across blocks, or a compaction
+### Waiting for a lane shift across blocks, or a compaction
 
 - `raytracing/src/raytracing/shading/SpotLightPatch.cpp` (15): `aroundLanes` copies a polygon's corners rotated by
   a count into 164-166 `previousSides`, `previousU`, `previousV`, 764-767 `EdgeLanes::startsU`, `startsV`, `edgesU`,
@@ -33,7 +27,7 @@ Paths under `sources/`; the count of declarations in parentheses.
   the polygon's lanes shifted by one and two. `LocalPolygon` and `clipAtHorizon` are scalar (the open clipping of
   `simd-scalar-style-cleanups.md`), and unpacked faces take up to 3 blocks instead of 2.
 
-### 3. Library additions
+### Library additions
 
 - A lane shift or rotation with carry across a sequence of `Float8` blocks, or an unaligned load.
 - A compaction (the lanes of a mask packed to the front).
@@ -41,11 +35,9 @@ Paths under `sources/`; the count of declarations in parentheses.
 ## Constraints
 
 - Those of `simd-lane-buffers-read-by-index.md`: measured, nothing slower.
-- Rounding: the denoiser's terms in lanes change the previews. Decide per site, compare within rounding and say so.
 - New operations at all three intrinsics levels, with tests (`sources/vectorization/CLAUDE.md`).
 
 ## Key files
 
-- `sources/raytracing/src/raytracing/shading/SpotLightPatch.cpp`, `BoxLightFaces.cpp`,
-  `sources/raytracing/src/raytracing/ATrousDenoiser.cpp`
+- `sources/raytracing/src/raytracing/shading/SpotLightPatch.cpp`, `BoxLightFaces.cpp`
 - `.backlog/DONE/simd-scalar-hot-paths.md` -- the store that isn't forwarded, measured

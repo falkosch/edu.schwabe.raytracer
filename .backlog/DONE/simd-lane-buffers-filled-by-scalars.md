@@ -116,8 +116,34 @@ path, measure it against building the vector in registers.
   runs' spread (least -1.5 to +1.2 %), the tests in three presets. No aligned float array is left outside the
   library but the denoiser's taps.
 
+### The denoiser's taps
+
+- `raytracing/src/raytracing/ATrousDenoiser.cpp:62-67` `cosines`, `depthDifferences`, `expectedDepthDifferences`,
+  `albedoDifferences`, `luminanceDifferences`, `kernels` (6): scalars per tap from pixels looked up by index;
+  `Float8` blocks at least, in lanes with the 8 taps' pixels as `Float4x8` (which rounds differently).
+
+Resolved (`0af3ff63`), the rounding accepted 2026-12-08 but not needed: a window's taps come in blocks of 8 lanes
+(`ATrousDenoiser::Window`: offsets, kernel weights, which lanes are taps; one per pass), and `gatherTaps` gathers
+their pixels' normals, depths, albedos and luminances by their indices, computes the guides' terms and the weights
+per block and masks the taps outside the image or without a surface, where `addTap` packed the others. Each term
+keeps the order of its scalar form (the normals' dot product as `dot3` sums it, the expected depth difference
+without an FMA) and the weighted sums stay tap by tap in the window's order, so `cornell-box`, `lighting` and
+`showcase` are byte-identical, with MSVC and clang-cl. The denoising pass with one thread on one core, 5
+alternating runs, the least (median): Lighting 0.320 (0.327) -> 0.256 (0.272) s, Showcase 0.332 (0.350) -> 0.274
+(0.281) s; with 32 threads about 50 ms either way. The tests in three presets.
+
+### The benchmarks
+
+`benchmarks --only=intersections` and `--only=meshes` of `9e1591df` (before the lane buffers' commits) against
+`f6b8b804`, alternating. Meshes, the median of 5 runs' best core cycles per ray: within 2 % for every query of both
+meshes (teapot nearest coherent 167.0 -> 168.1, dragon 223.8 -> 220.8), hits and checksums equal. Intersections, 10
+runs that spread by 20 to 60 % that day: the changed geometries (truncated pyramid, slab solids, lathe) between
+-3.8 and +4.5 % by the median and -4.2 and +0.3 % by the least, the others between -7.6 and +3.7 %: no difference
+to tell.
+
 ## Commits
 
 - `94fbcfea` feat(vectorization): gather, a table's elements by an index per lane
 - `01078141` refactor: lane arrays filled by scalars are built as vectors
 - `771d6aed` refactor: the box light's triangle and edge lanes are Float8 blocks
+- `0af3ff63` refactor: the denoiser's taps are gathered into lanes
