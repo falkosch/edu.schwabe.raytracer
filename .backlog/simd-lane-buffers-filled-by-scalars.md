@@ -18,8 +18,6 @@ Paths under `sources/`; the count of declarations in parentheses.
 - `primitives/src/primitives/TruncatedPyramidGeometry.cpp:52` `distances` (1): two halves stored and loaded as
   one: `Float8(first.row3, second.row3)`.
 - `scenemodel/src/scenemodel/SceneCompiler.cpp:175` `laneIndices` (1): `Float8(0, 1, 2, 3, 4, 5, 6, 7)`.
-- `raytracing/src/raytracing/Raytracer.cpp:1778` `xis[2][8]` (1): goes with the permutation of `points`
-  (`simd-lane-buffers-scalar-loops.md`).
 - A `select` in the loop that already broadcasts each table entry, in place of the lookups per lane after it:
     - `raytracing/src/raytracing/shading/PhotometricProfile.cpp:107-108` `lows`, `highs` (2): `m = values >=
       Float8(angles[i]); lows = select(m, Float8(angles[i]), lows); highs = select(m, Float8(angles[i + 1]),
