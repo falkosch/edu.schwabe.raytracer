@@ -753,10 +753,15 @@ namespace raytracerui
 
         if (kind == SelectionKind::Light && index < model.lights.size())
         {
-            constexpr std::array TypeNames{"point", "sphere", "box", "directional", "spot"};
+            // in the order of scenemodel::LightType (a type without a name would end the app: at() throws, and
+            // exceptions are off)
+            constexpr std::array TypeNames{"point", "sphere", "box", "directional", "spot",
+                                           "disc",  "tube",   "form", "photometric"};
+            static_assert(TypeNames.size() == static_cast<size_t>(scenemodel::LightType::Photometric) + 1);
             const auto& light = model.lights[index];
+            const auto type = static_cast<size_t>(light.type);
             ImGui::Text("Light:  %s", nameOf(light.name));
-            ImGui::Text("Type:   %s", TypeNames.at(static_cast<size_t>(light.type)));
+            ImGui::Text("Type:   %s", type < TypeNames.size() ? TypeNames[type] : "unknown");
             if (light.type == scenemodel::LightType::Directional)
             {
                 ImGui::Text("Toward: %.3f  %.3f  %.3f", light.direction[0], light.direction[1], light.direction[2]);
