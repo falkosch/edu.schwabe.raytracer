@@ -638,8 +638,8 @@ namespace raytracer
         // The walls of a rectangle's hull (mirrored, SpotLightGeometry::mirrorImages), and the index for none
         constexpr ASizeT Walls = 4;
 
-        // The images a patch makes room for at once: their storage stays below the size the heap serves from its
-        // low-fragmentation buckets (16 KB), which threads don't contend for
+        // The images a patch makes room for at once, with its first one: their storage stays below the size the heap
+        // serves from its low-fragmentation buckets (16 KB), which threads don't contend for
         constexpr ASizeT ImagesReserved = 8;
 
         // How far behind the shutter's plane a mirrored corner must lie to count, per the luminaire's size: the parts in
@@ -708,6 +708,17 @@ namespace raytracer
                 polygon.v[index] = Zero<Float>();
             }
             polygon.vertexCount = kept;
+        }
+
+        // The corners and their count into another polygon, as far as their blocks go: the blocks beyond aren't read
+        void copyCorners(const LightPolygon& from, LightPolygon& to) noexcept
+        {
+            for (auto first = Zero<ASizeT>(); first < laneCount(from.vertexCount); first += Lanes)
+            {
+                to.u.block(first) = from.u.block(first);
+                to.v.block(first) = from.v.block(first);
+            }
+            to.vertexCount = from.vertexCount;
         }
 
         // The convex polygon u, v clipped by the counterclockwise convex polygon by: on the left of each of its edges
@@ -904,7 +915,6 @@ namespace raytracer
             }
             if (window.vertexCount >= 3)
             {
-                images.reserve(ImagesReserved);
                 addImages(spot, inShutter, window, pointNormal);
             }
             for (const auto& image : images)
@@ -917,9 +927,10 @@ namespace raytracer
     SpotLightPatch::SpotLightPatch(
         const SpotLightPatch& parent, const LightPolygon& part, const ASizeT partBounces, const Float4& pointNormal
     ) noexcept
-        : LightPolygon(), origin(parent.origin), anchor(parent.anchor), tangentU(parent.tangentU),
+        : LightPolygon(Uninitialized{}), origin(parent.origin), anchor(parent.anchor), tangentU(parent.tangentU),
           tangentV(parent.tangentV), normal(parent.normal), height(parent.height), area(), projectedSolidAngle(),
-          totalArea(), tube(), bounces(partBounces), form(), triangleCount()
+          totalArea(), tube(), bounces(partBounces), form(), triangleCount(), triangleStarts(Uninitialized{}),
+          triangleAreas(Uninitialized{})
     {
         // around the parent's anchor, 8 corners at a time (the corners' and triangles' lanes are written before they
         // are read: no need to clear them)
@@ -1104,25 +1115,32 @@ namespace raytracer
         }
 
         // the windows of one bounce count: the part of the opening that sees the hull's last wall, the mirror the walls
-        // so far make
+        // so far make. Those of a bounce count and the next's in two buffers that take turns, each window opening onto
+        // the walls but its last one; the corners copied as far as their blocks go
         struct Window
         {
-            LightPolygon polygon;
+            LightPolygon polygon{Uninitialized{}};
             ASizeT lastWall{};
             MFloat4x4 mirror;
         };
-        std::vector<Window> windows(1);
-        windows.reserve(Walls);
-        windows[0].polygon = opening;
+        static_assert(SpotLightGeometry::MaxImageBounces <= 3, "the windows of more bounces need larger buffers");
+        constexpr auto MaxWindows = Walls * (Walls - 1);
+        std::array<Window, MaxWindows> buffers[2];
+        auto* windows = buffers[0].data();
+        auto* next = buffers[1].data();
+        copyCorners(opening, windows[0].polygon);
         windows[0].mirror = Identity<MFloat4x4>();
         windows[0].lastWall = Walls;
-        std::vector<Window> next;
-        next.reserve(Walls * (Walls - One<ASizeT>()));
-        for (auto depth = Zero<ASizeT>(); depth < SpotLightGeometry::MaxImageBounces && !windows.empty(); ++depth)
+        auto windowCount = One<ASizeT>();
+        for (auto depth = Zero<ASizeT>(); depth < SpotLightGeometry::MaxImageBounces && windowCount > Zero<ASizeT>();
+             ++depth)
         {
-            next.clear();
-            for (const auto& window : windows)
+            // the windows for more bounces, while there are more
+            const auto deeper = depth + One<ASizeT>() < SpotLightGeometry::MaxImageBounces;
+            auto nextCount = Zero<ASizeT>();
+            for (auto windowIndex = Zero<ASizeT>(); windowIndex < windowCount; ++windowIndex)
             {
+                const auto& window = windows[windowIndex];
                 for (auto wall = Zero<ASizeT>(); wall < Walls; ++wall)
                 {
                     if (wall == window.lastWall)
@@ -1135,14 +1153,16 @@ namespace raytracer
                     {
                         mirrored[index] = window.mirror * walls[wall][index];
                     }
-                    LightPolygon seenWall;
+                    LightPolygon seenWall(Uninitialized{});
                     projectFromPoint(mirrored.data(), 4, inShutter, limit, seenWall);
                     if (seenWall.vertexCount < 3)
                     {
                         continue;
                     }
-                    Window through;
-                    through.polygon = window.polygon;
+                    // in the next bounce count's buffer, where it stays for more bounces
+                    assert(nextCount < MaxWindows);
+                    auto& through = next[deeper ? nextCount : Zero<ASizeT>()];
+                    copyCorners(window.polygon, through.polygon);
                     clipByPolygon(through.polygon, seenWall);
                     if (through.polygon.vertexCount < 3)
                     {
@@ -1157,29 +1177,34 @@ namespace raytracer
                     {
                         image[index] = through.mirror * emitter[index];
                     }
-                    LightPolygon seenImage;
+                    LightPolygon seenImage(Uninitialized{});
                     projectFromPoint(image.data(), 4, inShutter, limit, seenImage);
                     if (seenImage.vertexCount >= 3)
                     {
-                        auto seen = through.polygon;
+                        LightPolygon seen(Uninitialized{});
+                        copyCorners(through.polygon, seen);
                         clipByPolygon(seen, seenImage);
                         if (seen.vertexCount >= 3)
                         {
                             if (SpotLightPatch part(*this, seen, depth + One<ASizeT>(), pointNormal);
                                 part.area > Zero<Float>())
                             {
+                                if (images.empty())
+                                {
+                                    images.reserve(ImagesReserved);
+                                }
                                 images.push_back(std::move(part));
                             }
                         }
                     }
-                    // the windows for more bounces, while there are more
-                    if (depth + One<ASizeT>() < SpotLightGeometry::MaxImageBounces)
+                    if (deeper)
                     {
-                        next.push_back(through);
+                        ++nextCount;
                     }
                 }
             }
             std::swap(windows, next);
+            windowCount = nextCount;
         }
     }
 

@@ -9,7 +9,8 @@ namespace raytracer
     using namespace vectorization;
 
     // A convex polygon in a plane, as the lights' patches build, clip and measure it (SpotLightPatch): its corners in
-    // order, component-wise in blocks of 8 lanes, and how many there are (finite values in the lanes beyond them).
+    // order, component-wise in blocks of 8 lanes, and how many there are (finite values in the lanes beyond them, as far
+    // as their blocks go; the blocks beyond aren't read).
     // Aligned for the lanes: MSVC reports the padding that takes (C4324)
 #ifdef _MSC_VER
 #pragma warning(push)
@@ -32,6 +33,13 @@ namespace raytracer
 
         // no corners
         LightPolygon() noexcept : u(), v(), vertexCount()
+        {
+        }
+
+        // no corners, the lanes left as they are: for a polygon whose corners are written before they are read
+        // (LaneBlocks)
+        explicit LightPolygon(const Uninitialized uninitialized) noexcept
+            : u(uninitialized), v(uninitialized), vertexCount()
         {
         }
     };
