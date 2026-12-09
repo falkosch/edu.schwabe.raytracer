@@ -433,6 +433,17 @@ namespace raytracerui
                     changed = true;
                 }
 
+                // previews: no more rays to an area light whose first ones agree; 0 for all (full renders take all)
+                if (parameters.areaLightRays > Zero<ASizeT>())
+                {
+                    auto firstRays = static_cast<int>(parameters.areaLightFirstRays);
+                    if (ImGui::SliderInt("Area Light First Rays", &firstRays, 0, 64))
+                    {
+                        parameters.areaLightFirstRays = static_cast<ASizeT>(firstRays);
+                        changed = true;
+                    }
+                }
+
                 // diffuse interreflection (one bounce) in place of the ambient light, 0 for none
                 auto diffuseSamples = static_cast<int>(parameters.diffuseSamples);
                 if (ImGui::SliderInt("Diffuse Rays", &diffuseSamples, 0, 64))

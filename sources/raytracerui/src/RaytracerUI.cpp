@@ -66,6 +66,8 @@ namespace raytracerui
             auto fullRender = parameters;
             fullRender.superSamplingFactor = max(parameters.superSamplingFactor, fullRenderSuperSamplingFactor);
             fullRender.denoise = fullRenderDenoise;
+            // every hit's area lights take all their shadow rays
+            fullRender.areaLightFirstRays = Zero<ASizeT>();
             lastRunId = raytracer->trigger(fullRender);
             lastFullRenderRunId = lastRunId;
             fullRenderRunIds.push_back(lastRunId);

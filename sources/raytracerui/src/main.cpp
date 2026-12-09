@@ -42,6 +42,8 @@ constexpr ASizeT SUPER_SAMPLING_FACTOR = 0;
 // light), 0 for Whitted
 constexpr ASizeT GLOSSY_SAMPLES = 16;
 constexpr ASizeT AREA_LIGHT_RAYS = 16;
+// previews: an area light whose first rays agree (all reach it, or none) takes no more at that hit
+constexpr ASizeT AREA_LIGHT_FIRST_RAYS = 4;
 
 // diffuse interreflection (one bounce): the most rays a diffuse hit gathers the light of other surfaces with, in place
 // of the ambient light; 0 for none
@@ -111,6 +113,7 @@ constexpr std::string_view EXPOSURE_OPTION = "--exposure=";
 constexpr std::string_view MAX_TRACE_DEPTH_OPTION = "--max-trace-depth=";
 constexpr std::string_view GLOSSY_SAMPLES_OPTION = "--glossy-samples=";
 constexpr std::string_view AREA_LIGHT_RAYS_OPTION = "--area-light-rays=";
+constexpr std::string_view AREA_LIGHT_FIRST_RAYS_OPTION = "--area-light-first-rays=";
 constexpr std::string_view DIFFUSE_SAMPLES_OPTION = "--diffuse-samples=";
 constexpr std::string_view SUBSURFACE_SAMPLES_OPTION = "--subsurface-samples=";
 constexpr std::string_view MANY_LIGHT_SAMPLES_OPTION = "--many-light-samples=";
@@ -224,6 +227,7 @@ namespace raytracerui
             parameters.maxTraceDepth = tracing.maxTraceDepth;
             parameters.glossySamples = tracing.glossySamples;
             parameters.areaLightRays = tracing.areaLightRays;
+            parameters.areaLightFirstRays = tracing.areaLightFirstRays;
             parameters.diffuseSamples = tracing.diffuseSamples;
             parameters.subsurfaceSamples = tracing.subsurfaceSamples;
             parameters.manyLightSamples = tracing.manyLightSamples;
@@ -301,6 +305,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     tracing.maxTraceDepth = MAX_TRACE_DEPTH;
     tracing.glossySamples = GLOSSY_SAMPLES;
     tracing.areaLightRays = AREA_LIGHT_RAYS;
+    tracing.areaLightFirstRays = AREA_LIGHT_FIRST_RAYS;
     tracing.diffuseSamples = DIFFUSE_SAMPLES;
     tracing.subsurfaceSamples = SUBSURFACE_SAMPLES;
     tracing.manyLightSamples = MANY_LIGHT_SAMPLES;
@@ -352,6 +357,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
         else if (argument.starts_with(AREA_LIGHT_RAYS_OPTION))
         {
             tracing.areaLightRays = parseCount(argument, AREA_LIGHT_RAYS_OPTION);
+        }
+        else if (argument.starts_with(AREA_LIGHT_FIRST_RAYS_OPTION))
+        {
+            tracing.areaLightFirstRays = parseCount(argument, AREA_LIGHT_FIRST_RAYS_OPTION);
         }
         else if (argument.starts_with(DIFFUSE_SAMPLES_OPTION))
         {

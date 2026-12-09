@@ -88,6 +88,7 @@ MessageLoopBasedUI (abstract, Windows message loop)
 | `FULL_RENDER_SUPER_SAMPLING` | 2 (3x3)       | 0     |
 | `GLOSSY_SAMPLES`             | 16            | 16    |
 | `AREA_LIGHT_RAYS`            | 16            | 16    |
+| `AREA_LIGHT_FIRST_RAYS`      | 4             | 4     |
 | `DIFFUSE_SAMPLES`            | 16            | 16    |
 | `SUBSURFACE_SAMPLES`         | 16            | 16    |
 | `MANY_LIGHT_SAMPLES`         | 16            | 16    |
@@ -218,6 +219,9 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
   reflection rays per glossy hit and shadow rays per area light, sphere or box (distribution ray tracing; also sliders
   in the Config panel). 0 for both and `--diffuse-samples=0` is Whitted ray tracing: mirror reflections and hard
   shadows
+- `--area-light-first-rays=<n>` -- replace `AREA_LIGHT_FIRST_RAYS`: in previews a sphere or box light whose first n
+  shadow rays at a hit all reach it or all don't takes no more there (penumbrae keep all; 0 for all rays
+  everywhere: the previews of before; a Config slider). Full renders always take all
 - `--diffuse-samples=<n>` -- replace `DIFFUSE_SAMPLES`, the most rays a diffuse hit gathers the light of other surfaces
   with (one bounce of interreflection, in place of the ambient light; 0 for none; a Config slider)
 - `--subsurface-samples=<n>` -- replace `SUBSURFACE_SAMPLES`, the most points around a hit on a subsurface material at

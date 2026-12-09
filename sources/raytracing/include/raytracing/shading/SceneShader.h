@@ -70,13 +70,15 @@ namespace raytracer
         // own): with more of them, the intersection picks that many by their unshadowed diffuse light, each picked
         // light weighed by its picks per their expected number (unbiased; 0 takes every light). An environment
         // background lights as a light too (sampleEnvironmentLight), its diffuse light weighed against the diffuseRays
-        // the intersection gathers its indirect light with (0: none).
+        // the intersection gathers its indirect light with (0: none). With areaLightFirstRays (not 0), a sphere or
+        // box light whose first so many shadow rays all reach it or all don't gets no more of them
+        // (RaytraceBaseParameters::areaLightFirstRays).
         [[nodiscard]] LightShading sampleLighting(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff,
             Float roughness, const brdf::SpecularFresnel& fresnel,
             const SceneIntersection& intersection, ASizeT areaLightRays, ASizeT glossyRays,
             ASizeT pointLightSamples, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics,
-            ASizeT diffuseRays = 0
+            ASizeT diffuseRays = 0, ASizeT areaLightFirstRays = 0
         ) const noexcept;
 
         // The same with the specular lobe given (the overload above takes the GGX reflection of the roughness around
@@ -91,7 +93,7 @@ namespace raytracer
             Float roughness, const brdf::SpecularFresnel& fresnel,
             const SceneIntersection& intersection, ASizeT areaLightRays, ASizeT glossyRays,
             ASizeT pointLightSamples, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics,
-            ASizeT diffuseRays = 0
+            ASizeT diffuseRays = 0, ASizeT areaLightFirstRays = 0
         ) const noexcept;
 
         // How an environment light (an environment background) and the rays that find the background share its light
@@ -273,7 +275,7 @@ namespace raytracer
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
             const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
             ASizeT lightIndex,
-            const LightInfo& light, ASizeT maxSamples, ASizeT glossyRays,
+            const LightInfo& light, ASizeT maxSamples, ASizeT firstSamples, ASizeT glossyRays,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
         ) const noexcept;
 
@@ -290,7 +292,7 @@ namespace raytracer
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
             const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
             ASizeT lightIndex,
-            const LightInfo& light, ASizeT maxSamples, ASizeT glossyRays,
+            const LightInfo& light, ASizeT maxSamples, ASizeT firstSamples, ASizeT glossyRays,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
         ) const noexcept;
 

@@ -40,10 +40,11 @@ namespace raytracer::test {
 
     // A point on the floor (y = -1) lit by a white light above it (y = 2, a point light or a sphere light of the
     // radius), with a sphere in between at the origin. Returns the diffuse lighting of the point, averaged over the
-    // wavelengths.
+    // wavelengths; shadowRays gets the shadow rays it took.
     static Float diffuseBelowSphere(
         const Float4 &transmittance, const Float refractionIndex, const Float sphereRadius = Half<Float>(),
-        const Float lightRadius = Zero<Float>(), const ASizeT areaLightRays = 16
+        const Float lightRadius = Zero<Float>(), const ASizeT areaLightRays = 16,
+        const ASizeT areaLightFirstRays = 0, ASizeT *const shadowRays = nullptr
     ) {
       Scene scene{};
       auto sphere = std::make_unique<SceneObject>("sphere");
@@ -87,8 +88,11 @@ namespace raytracer::test {
 
       const auto lighting = scene.sampleLighting(
           incident, Float4(static_cast<Float>(1e-6)), Half<Float>(), brdf::SpecularFresnel(), floor, areaLightRays,
-          0, 0, shadowCache, statistics
+          0, 0, shadowCache, statistics, 0, areaLightFirstRays
       );
+      if (shadowRays) {
+        *shadowRays = statistics.shadowRays;
+      }
       return horizontalSum(lighting.diffuse.data) / static_cast<Float>(8);
     }
 
@@ -1040,6 +1044,38 @@ namespace raytracer::test {
           );
         }
       }
+    }
+
+    TEST_METHOD(anAreaLightsFirstRaysDecideWhereTheyAgree) {
+      // a sphere light above the floor point behind an opaque sphere: a speck that hides nothing, one that hides all
+      // of the light, one that hides a part. With 4 first rays the seen and the hidden light take 4 rays and light
+      // as with all 16; the part takes all 16
+      const auto opaque = Zero<Float4>();
+      const auto lit = [&](const Float sphereRadius, const Float lightRadius, const ASizeT firstRays, ASizeT &rays) {
+        return diffuseBelowSphere(opaque, RefractionIndices::Vacuum, sphereRadius, lightRadius, 16, firstRays, &rays);
+      };
+      ASizeT all{};
+      ASizeT first{};
+
+      const auto seen = lit(static_cast<Float>(1e-4), static_cast<Float>(0.3), 0, all);
+      const auto seenFirst = lit(static_cast<Float>(1e-4), static_cast<Float>(0.3), 4, first);
+      Assert::AreEqual(ASizeT{16}, all, L"seen: all rays", LINE_INFO());
+      Assert::AreEqual(ASizeT{4}, first, L"seen: first rays", LINE_INFO());
+      Assert::IsTrue(seen > Zero<Float>(), L"seen: lit", LINE_INFO());
+      Assert::AreEqual(seen, seenFirst, static_cast<Float>(1e-5) * seen, L"seen: the same light", LINE_INFO());
+
+      const auto hiddenFirst = lit(static_cast<Float>(0.9), static_cast<Float>(0.1), 4, first);
+      // the shadow cache's occluder answers the rays after the first, which aren't counted
+      Assert::IsTrue(first <= ASizeT{4}, L"hidden: first rays", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), hiddenFirst, L"hidden: no light", LINE_INFO());
+
+      const auto part = lit(static_cast<Float>(0.3), static_cast<Float>(1.5), 0, all);
+      const auto partFirst = lit(static_cast<Float>(0.3), static_cast<Float>(1.5), 4, first);
+      // (the shadow cache answers some without counting them)
+      Assert::AreEqual(all, first, L"part: all rays", LINE_INFO());
+      Assert::IsTrue(first > ASizeT{4}, L"part: more than the first rays", LINE_INFO());
+      Assert::IsTrue(part > Zero<Float>() && part < seen * static_cast<Float>(30), L"part: lit", LINE_INFO());
+      Assert::AreEqual(part, partFirst, L"part: the same light", LINE_INFO());
     }
 
     TEST_METHOD(lightCutoffReadsTheImportanceNotTheVisibilityIndex) {

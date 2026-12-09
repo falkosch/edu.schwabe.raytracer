@@ -118,6 +118,7 @@ set(SOURCES
         src/raytracing/shading/RaytraceBaseParameters.cpp
         src/raytracing/shading/SceneShader.cpp
         src/raytracing/shading/SceneShaderContainment.cpp
+        src/raytracing/shading/ShadowAgreement.cpp
         src/raytracing/shading/PointLightLanes.cpp
         src/raytracing/shading/SpectralContext.cpp
         src/raytracing/shading/SphereLightCap.cpp
@@ -300,6 +301,7 @@ set(HEADERS
         include/raytracing/shading/RaytraceBaseParameters.h
         include/raytracing/shading/SceneShader.h
         include/raytracing/shading/SceneShaderContainment.h
+        include/raytracing/shading/ShadowAgreement.h
         include/raytracing/shading/SpectralContext.h
         include/raytracing/shading/Shader.h
         include/raytracing/shading/PointLightLanes.h

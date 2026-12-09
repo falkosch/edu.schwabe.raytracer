@@ -1415,7 +1415,7 @@ namespace raytracer
         brdf.lighting = cache.configuration.sceneShader->sampleLighting(
             raytrace, adapted_visibility_cutoff, x(brdf.surface.roughness), brdf.fresnel,
             brdf.intersection, cache.configuration.areaLightRays, glossyRays, pointLightSamples,
-            cache.shadowCache, cache.statistics, diffuseRays
+            cache.shadowCache, cache.statistics, diffuseRays, cache.configuration.areaLightFirstRays
         );
 
         cache.statistics.shadingTicks += __rdtsc() - shadingStart;

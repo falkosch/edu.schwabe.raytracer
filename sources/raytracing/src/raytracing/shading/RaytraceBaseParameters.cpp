@@ -5,7 +5,7 @@ namespace raytracer
 {
     RaytraceBaseParameters::RaytraceBaseParameters() noexcept
         : visibilityCutoff(), maxDistance(), maxTraceDepth(), sceneShader(), cullingOrientation(), glossySamples(16),
-          areaLightRays(16), diffuseSamples(), subsurfaceSamples(), manyLightSamples(), seedOffset(), glossyClamp(),
+          areaLightRays(16), areaLightFirstRays(), diffuseSamples(), subsurfaceSamples(), manyLightSamples(), seedOffset(), glossyClamp(),
           regularizePaths(), logPassLoad(), adaptiveRounds(), adaptiveThreshold(), denoise(), irradianceCaching()
     {
     }

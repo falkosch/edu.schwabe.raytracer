@@ -4,6 +4,7 @@
 #include "raytracing/common/StatisticsCookie.h"
 #include "raytracing/shading/BoxLightFaces.h"
 #include "raytracing/shading/ObjectShader.h"
+#include "raytracing/shading/ShadowAgreement.h"
 #include "raytracing/shading/SphereLightCap.h"
 #include "raytracing/shading/SpotHullWays.h"
 #include "raytracing/shading/shaders/EnvironmentShader.h"
@@ -446,7 +447,7 @@ namespace raytracer
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
         const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
         const ASizeT lightIndex,
-        const LightInfo& light, const ASizeT maxSamples, const ASizeT glossyRays,
+        const LightInfo& light, const ASizeT maxSamples, const ASizeT firstSamples, const ASizeT glossyRays,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
     ) const noexcept
     {
@@ -497,8 +498,16 @@ namespace raytracer
         Float8 highlightWeights;
         // the lanes above the horizon that the cap's density covers, as bits
         auto sampled = Zero<Int_32>();
+        // the rays taken: all, or the first ones where they agree (firstSamples)
+        auto agreement = ShadowAgreement();
+        auto taken = samples;
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
         {
+            if (sample == firstSamples && sample > Zero<ASizeT>() && agreement.unanimous())
+            {
+                taken = sample;
+                break;
+            }
             const auto lane = sample % Float3x8::SIZE_SOA;
             if (lane == Zero<ASizeT>())
             {
@@ -551,6 +560,7 @@ namespace raytracer
                 shadowRay, intersection, lightIndex, spectralContext, shadowCache, statistics
             );
 #endif
+            agreement.add(sampleFraction);
             const auto irradianceWeight = NoL / lightPdf;
             const auto litWeight = sampleFraction * spectral::SpectralVector(irradianceWeight);
             lit += litWeight;
@@ -572,7 +582,7 @@ namespace raytracer
             // with the multiple scattering between the microfacets compensated
             const auto radianceScale = sphereLightRadianceScale(light);
             lighting.specular += emittance * (highlight * fresnel.multipleScattering(NoV, roughness)
-                * spectral::SpectralVector(radianceScale / static_cast<Float>(samples)));
+                * spectral::SpectralVector(radianceScale / static_cast<Float>(taken)));
         }
 
         if (!(weights > Zero<Float>()))
@@ -661,7 +671,7 @@ namespace raytracer
         const Float roughness, const brdf::SpecularFresnel& fresnel,
         const SceneIntersection& intersection, const ASizeT areaLightRays, const ASizeT glossyRays,
         const ASizeT pointLightSamples, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics,
-        const ASizeT diffuseRays
+        const ASizeT diffuseRays, const ASizeT areaLightFirstRays
     ) const noexcept
     {
         // without a specular lobe no highlight is asked of it
@@ -669,13 +679,15 @@ namespace raytracer
         {
             return sampleLighting(
                 incidentRay, adaptedVisibilityCutoff, LambertLobe(intersection.smoothedNormal), roughness, fresnel,
-                intersection, areaLightRays, glossyRays, pointLightSamples, shadowCache, statistics, diffuseRays
+                intersection, areaLightRays, glossyRays, pointLightSamples, shadowCache, statistics, diffuseRays,
+                areaLightFirstRays
             );
         }
         return sampleLighting(
             incidentRay, adaptedVisibilityCutoff,
             GGXReflectionLobe(intersection.smoothedNormal, -incidentRay.rayCast.ray.direction, roughness), roughness,
-            fresnel, intersection, areaLightRays, glossyRays, pointLightSamples, shadowCache, statistics, diffuseRays
+            fresnel, intersection, areaLightRays, glossyRays, pointLightSamples, shadowCache, statistics, diffuseRays,
+            areaLightFirstRays
         );
     }
 
@@ -684,7 +696,7 @@ namespace raytracer
         const Float roughness, const brdf::SpecularFresnel& fresnel,
         const SceneIntersection& intersection, const ASizeT areaLightRays, const ASizeT glossyRays,
         const ASizeT pointLightSamples, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics,
-        const ASizeT diffuseRays
+        const ASizeT diffuseRays, const ASizeT areaLightFirstRays
     ) const noexcept
     {
         // the picks among the point lights take the incident ray's seed with this value (the Raytracer derives its
@@ -846,7 +858,7 @@ namespace raytracer
                 sampleBoxLight(
                     incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection, lightIndex,
                     light,
-                    areaLightRays, glossyRays, shadowCache, statistics, lighting
+                    areaLightRays, areaLightFirstRays, glossyRays, shadowCache, statistics, lighting
                 );
                 continue;
             }
@@ -891,7 +903,7 @@ namespace raytracer
                 sampleSphereLight(
                     incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection, lightIndex,
                     light,
-                    areaLightRays, glossyRays, shadowCache, statistics, lighting
+                    areaLightRays, areaLightFirstRays, glossyRays, shadowCache, statistics, lighting
                 );
                 continue;
             }
@@ -1247,7 +1259,7 @@ namespace raytracer
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
         const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
         const ASizeT lightIndex,
-        const LightInfo& light, const ASizeT maxSamples, const ASizeT glossyRays,
+        const LightInfo& light, const ASizeT maxSamples, const ASizeT firstSamples, const ASizeT glossyRays,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
     ) const noexcept
     {
@@ -1361,8 +1373,16 @@ namespace raytracer
         Float8 highlightWeights;
         // the lanes whose points light the surface, as bits
         auto weighted = Zero<Int_32>();
+        // the rays taken: all, or the first ones where they agree (firstSamples)
+        auto agreement = ShadowAgreement();
+        auto taken = samples;
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
         {
+            if (sample == firstSamples && sample > Zero<ASizeT>() && agreement.unanimous())
+            {
+                taken = sample;
+                break;
+            }
             const auto lane = sample % Float3x8::SIZE_SOA;
             if (lane == Zero<ASizeT>())
             {
@@ -1407,8 +1427,9 @@ namespace raytracer
             {
                 continue;
             }
-            const auto litWeight =
-                traceTo(convert<Float4>(aos(directions, lane)), distances[lane]) * spectral::SpectralVector(weight);
+            const auto rayFraction = traceTo(convert<Float4>(aos(directions, lane)), distances[lane]);
+            agreement.add(rayFraction);
+            const auto litWeight = rayFraction * spectral::SpectralVector(weight);
             lit += litWeight;
             coupledLit += litWeight * diffuseShareOf(fresnel, diffuseTerms, lane);
             weights += weight;
@@ -1427,7 +1448,7 @@ namespace raytracer
         // to it (lightPointDensity)
         if (glossy)
         {
-            const auto perSample = spectral::SpectralVector(faces.area / static_cast<Float>(samples));
+            const auto perSample = spectral::SpectralVector(faces.area / static_cast<Float>(taken));
             lighting.specular += radiance * (highlight * perSample);
         }
         if (const auto litFraction = lit * spectral::SpectralVector(One<Float>() / weights);

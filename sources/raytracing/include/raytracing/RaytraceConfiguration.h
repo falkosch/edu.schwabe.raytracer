@@ -22,6 +22,7 @@ namespace raytracer {
       this->cullingOrientation = parameters.cullingOrientation;
       this->glossySamples = parameters.glossySamples;
       this->areaLightRays = parameters.areaLightRays;
+      this->areaLightFirstRays = parameters.areaLightFirstRays;
       this->diffuseSamples = parameters.diffuseSamples;
       this->subsurfaceSamples = parameters.subsurfaceSamples;
       this->manyLightSamples = parameters.manyLightSamples;

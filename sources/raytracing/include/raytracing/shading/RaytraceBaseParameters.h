@@ -26,6 +26,12 @@ namespace raytracer {
     ASizeT glossySamples;
     ASizeT areaLightRays;
 
+    // The shadow rays to a sphere or box light after which a hit takes no more where they agree: all reached the
+    // light (wholly seen) or none did (wholly hidden). Penumbrae keep all areaLightRays; a shadow that these first
+    // rays all miss is lost at that hit. 0 is off: every hit takes all its rays. For previews: a third to a half
+    // fewer shadow rays for little more noise.
+    ASizeT areaLightFirstRays;
+
     // Diffuse interreflection (one bounce): the most rays a diffuse hit gathers the light of other surfaces with,
     // fewer the less it adds to the pixel. They replace the ambient light at that hit; their own hits keep it. 0 is
     // off: the ambient light stands in for the interreflection everywhere.
