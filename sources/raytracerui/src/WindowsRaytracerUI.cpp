@@ -107,6 +107,12 @@ namespace raytracerui
     {
         RECT rect{};
         GetClientRect(hWnd, &rect);
+        // a minimized window has no client area: a projection for a view of no size holds no numbers (0 / 0), and
+        // the rays of a render with it neither. The view keeps its size until the window is back
+        if (rect.right <= rect.left || rect.bottom <= rect.top)
+        {
+            return;
+        }
         reshape(Size2(rect.right, rect.bottom) - Size2(rect.left, rect.top));
     }
 
