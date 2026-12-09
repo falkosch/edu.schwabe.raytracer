@@ -120,7 +120,8 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    contexts at their own wavelengths (`IrradianceCache`, `spectral::shiftWavelengths`: linear between the record's
    wavelengths, 50 nm apart; accuracy 0.1, the normals' term at half Ward's weight, so valid up to 16 degrees from a
    record's normal; weights `1 / eps - 1 / a`, one grid per level, whose cells keep their records' points, normals and
-   radii component-wise so that a query tests 8 records at once): where their coverage (the weight sum times a)
+   radii component-wise so that a query tests 8 records at once, and which a query finds by an open-addressing table
+   of the cells' keys per level, `Level::index` after every level): where their coverage (the weight sum times a)
    reaches 0.5 instead of tracing diffuse rays, below it blended with the rays by the coverage, so that no seam shows
    between the two. The records are the scene's, not the view's: a render whose request says
    `RaytraceParameters::keepIrradianceRecords` (nothing but the view changed since the request before: the UI's

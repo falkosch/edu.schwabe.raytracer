@@ -3,8 +3,10 @@
 
 #include "raytracing/shading/SpectralContext.h"
 
+#include <bit>
 #include <cassert>
 #include <ranges>
+#include <span>
 
 namespace raytracer
 {
@@ -27,6 +29,12 @@ namespace raytracer
 
         // where the lanes without a record lie: beyond every scene, and its square is still a number
         constexpr auto NoRecordPosition = static_cast<Float>(1e18);
+
+        // a slot without a cell (the keys take 3 * KeyBits bits), the least slots of a level, and the multiplier of
+        // the keys' hash (Fibonacci hashing: the high bits of the product index the slots)
+        constexpr auto EmptyKey = ~UInt_64{0};
+        constexpr ASizeT LeastSlots = 8;
+        constexpr UInt_64 HashMultiplier = 0x9e3779b97f4a7c15ull;
     }
 
     IrradianceCache::RecordLanes::RecordLanes() noexcept
@@ -110,6 +118,47 @@ namespace raytracer
         contexts = contextsIn;
     }
 
+    void IrradianceCache::Level::index()
+    {
+        auto capacity = LeastSlots;
+        while (capacity < Two<ASizeT>() * cells.size())
+        {
+            capacity *= Two<ASizeT>();
+        }
+        slotShift = static_cast<UInt_32>(64 - std::countr_zero(capacity));
+        slots.assign(capacity, CellSlot{EmptyKey, nullptr, Zero<ASizeT>()});
+        const auto mask = capacity - One<ASizeT>();
+        for (const auto& [key, cellRecords] : cells)
+        {
+            auto slot = static_cast<ASizeT>((key * HashMultiplier) >> slotShift);
+            while (slots[slot].key != EmptyKey)
+            {
+                slot = (slot + One<ASizeT>()) & mask;
+            }
+            slots[slot] = CellSlot{key, cellRecords.data(), cellRecords.size()};
+        }
+    }
+
+    const IrradianceCache::RecordLanes* IrradianceCache::Level::find(const UInt_64 key, ASizeT& count) const noexcept
+    {
+        assert(!slots.empty());
+        const auto mask = slots.size() - One<ASizeT>();
+        for (auto slot = static_cast<ASizeT>((key * HashMultiplier) >> slotShift);;
+             slot = (slot + One<ASizeT>()) & mask)
+        {
+            const auto& entry = slots[slot];
+            if (entry.key == key)
+            {
+                count = entry.count;
+                return entry.lanes;
+            }
+            if (entry.key == EmptyKey)
+            {
+                return nullptr;
+            }
+        }
+    }
+
     UInt_64 IrradianceCache::cellKey(const Int4& cell) noexcept
     {
         const auto offset = cell + Int4(KeyOffset);
@@ -135,14 +184,16 @@ namespace raytracer
         auto weightSum = Zero<Float>();
         const auto queryPosition = Float3x8(convert<Float3>(position));
         const auto queryNormal = Float3x8(convert<Float3>(normal));
-        for (const auto& [cellSize, cells] : levels[set])
+        for (const auto& level : levels[set])
         {
-            const auto cell = cells.find(cellKey(convert<Int4>(floor(position / Float4(cellSize)))));
-            if (cell == cells.end())
+            auto count = Zero<ASizeT>();
+            const auto* const cell =
+                level.find(cellKey(convert<Int4>(floor(position / Float4(level.cellSize)))), count);
+            if (!cell)
             {
                 continue;
             }
-            for (const auto& lanes : cell->second)
+            for (const auto& lanes : std::span(cell, count))
             {
                 // the error estimates of 8 records at once
                 const auto offsets = queryPosition - lanes.positions;
@@ -322,28 +373,33 @@ namespace raytracer
                     }
                 }
             }
-            if (unplaced.empty())
+            if (!unplaced.empty())
             {
-                continue;
-            }
-            auto cellSize = Zero<Float>();
-            for (const auto index : unplaced)
-            {
-                cellSize = max(cellSize, accuracy * setRecords[index].validRadius());
-            }
-            auto level = Level{cellSize, {}};
-            for (const auto index : unplaced)
-            {
-                place(level, setRecords[index], index);
-            }
-            for (auto& cell : level.cells | std::views::values)
-            {
-                for (auto& lanes : cell)
+                auto cellSize = Zero<Float>();
+                for (const auto index : unplaced)
                 {
-                    lanes.read(setRecords);
+                    cellSize = max(cellSize, accuracy * setRecords[index].validRadius());
                 }
+                auto level = Level{cellSize, {}, {}, {}};
+                for (const auto index : unplaced)
+                {
+                    place(level, setRecords[index], index);
+                }
+                for (auto& cell : level.cells | std::views::values)
+                {
+                    for (auto& lanes : cell)
+                    {
+                        lanes.read(setRecords);
+                    }
+                }
+                levels[set].push_back(std::move(level));
             }
-            levels[set].push_back(std::move(level));
+            // the tables last: they point into the cells' lanes, which a merged record may have moved, and the levels
+            // are copied where the vector grows (unordered_map's move isn't noexcept with MSVC)
+            for (auto& level : levels[set])
+            {
+                level.index();
+            }
         }
     }
 }

@@ -271,6 +271,32 @@ namespace raytracer::test {
       );
     }
 
+    TEST_METHOD(eachOfManyCellsFindsItsRecords) {
+      // 64 records 3 apart along x (both sides of 0) and z, far beyond each other's validity: a level of more cells
+      // than its least table holds; each query finds its own record's cell, the points between them none
+      const auto contexts = Contexts();
+      auto records = std::vector<IrradianceRecord>();
+      for (auto i = 0; i < 64; ++i) {
+        const auto along = static_cast<Float>(3 * (i % 8 - 4));
+        const auto across = static_cast<Float>(3 * (i / 8 - 4));
+        records.push_back(floorRecord(Float4(along, Zero<Float>(), across, One<Float>()), static_cast<Float>(i)));
+      }
+      const auto cache = cacheOf(contexts, records);
+      for (auto i = 0; i < 64; ++i) {
+        const auto along = static_cast<Float>(3 * (i % 8 - 4));
+        const auto across = static_cast<Float>(3 * (i / 8 - 4));
+        Assert::AreEqual(
+            static_cast<Float>(i), irradianceAt(cache, Float4(along, Zero<Float>(), across, One<Float>()), up()),
+            static_cast<Float>(1e-5), L"its record", LINE_INFO()
+        );
+        Assert::AreEqual(
+            NegativeOne<Float>(),
+            irradianceAt(cache, Float4(along + static_cast<Float>(1.5), Zero<Float>(), across, One<Float>()), up()),
+            L"between", LINE_INFO()
+        );
+      }
+    }
+
     TEST_METHOD(neighboursClampTheRadius) {
       // a record far too large for its neighbourhood (R 10, the small one 0.5 away has R 0.1) reaches only its
       // neighbour's radius plus their distance: R 0.6, valid up to 0.12

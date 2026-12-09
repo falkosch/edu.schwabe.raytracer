@@ -85,11 +85,30 @@ namespace raytracer
 
         using CellRecords = std::vector<RecordLanes, AlignedAllocator<RecordLanes>>;
 
-        // A level's grid: the cell size and the records in each cell
+        // A cell as the queries find it: its key and its records' lanes (the map's)
+        struct CellSlot
+        {
+            UInt_64 key;
+            const RecordLanes* lanes;
+            ASizeT count;
+        };
+
+        // A level's grid: the cell size and the records in each cell, which the records are placed in, and the cells
+        // by their keys in an open-addressing table, which the queries read (the map's lookup took 0.3 to 1 % of a
+        // render): a power of two of slots, at most half of them taken, a cell in the slot of its key's hash or in the
+        // first free one after it
         struct Level
         {
             Float cellSize;
             std::unordered_map<UInt_64, CellRecords> cells;
+            std::vector<CellSlot> slots;
+            UInt_32 slotShift{};
+
+            // Builds the table from the cells, once records were placed in them
+            void index();
+
+            // The lanes of the cell of the key and their count; nullptr where the level has no such cell
+            [[nodiscard]] const RecordLanes* find(UInt_64 key, ASizeT& count) const noexcept;
         };
 
         const SpectralContext* contexts;
