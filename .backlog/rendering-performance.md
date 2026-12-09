@@ -61,8 +61,13 @@ time, counters, CPU load with `--pass-load`, render result of the three scenes).
 - The same rays cheaper: done (`DONE/simd-scalar-hot-paths.md`): their points, directions, cosines, densities and
   BRDF terms come 8 at a time in `Float8` lanes, 6 times faster per sample, and the render times didn't move: the
   rays' traversal is what costs.
-- Fewer rays, previews only: an adaptive count (a few rays first, the rest only where they disagree: penumbrae),
-  or fewer at the hits of diffuse and glossy rays. Changes the noise: compare it.
+- Fewer rays, previews only: done for sphere and box lights (`DONE/rendering-performance.md`, section 3): a light
+  whose first 4 rays agree takes no more at that hit.
+- Open: the same for the other sampled lights (spots, discs, tubes, form lights, the environment: their samplers
+  have loops of their own, `samplePatchLight`, `sampleSurfaceLight`, `sampleEnvironmentLight`), which the three
+  check scenes don't hold; measure with Spots, Light Shapes, Form Lights and Shading. And full renders: the first
+  rays decide wrongly where a small occluder hides less than a quarter of the light, so there only with a
+  measurement of what the adaptive rounds make of it.
 
 ### 2. Denoiser
 
@@ -103,6 +108,20 @@ rays' included), 6 to 16 % of Lighting's and 5 to 6 % of the Showcase's, without
 (`DONE/simd-scalar-hot-paths.md`): what is left is to do less of it. At the hits of diffuse rays (a third of the
 Cornell box's samples belong to them) a cheaper estimate may do: the far-field form factor from a few faces away on,
 or fewer faces. Changes the image there: compare the noise.
+
+Measured 2026-12-09, by the full renders' samples: the `BoxLightFaces` constructor 12.9 % (Cornell box) and 10.3 %
+(Lighting), `sampleBoxLight` itself 7.1 % and 2.7 %, `samplePoints` 2.9 % and 1.6 %. A bound before the faces are
+built (the light too dim for the cutoff, or below the horizon) saves little: of a preview's calls
+
+| Preview     | Calls  | No face seen | Dropped by the cutoff after building |
+|-------------|--------|--------------|--------------------------------------|
+| Cornell box | 7.21 M | 1.28 M       | 0.30 M                               |
+| Lighting    | 0.98 M | 0.05 M       | 0.19 M                               |
+| Showcase    | 1.99 M | 0.38 M       | 0.40 M                               |
+
+so a conservative bound on the form factor would skip 4 % (Cornell box) to 20 % of the set-ups, about 1 % of a
+render: not taken. What remains is the cheaper estimate at the hits of diffuse rays (6.32 M of the Cornell box's
+calls), which changes the image.
 
 ### 5. Kept irradiance records: what they leave open
 

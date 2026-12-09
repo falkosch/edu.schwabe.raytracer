@@ -164,7 +164,38 @@ other interpolation.
 `IrradianceCacheTest` (`recordsOfALaterFrameMergeIntoTheGrids`, `aLaterFramesRecordClampsTheEarlierOnes`,
 `fitsAFrameOfItsContexts`) and `RaytracerTest::aRenderKeepsTheRecordsOfTheOneBeforeItWhereItsRequestSaysSo`.
 
+## 3. Fewer shadow rays to area lights in previews
+
+From the open item's candidate 1: "Fewer rays, previews only: an adaptive count (a few rays first, the rest only
+where they disagree: penumbrae), or fewer at the hits of diffuse and glossy rays. Changes the noise: compare it."
+
+### Resolution
+
+`RaytraceBaseParameters::areaLightFirstRays` (0 in the library; the app's previews 4, `AREA_LIGHT_FIRST_RAYS`,
+`--area-light-first-rays=<n>`, a Config slider; its full renders 0): a sphere or box light whose first so many shadow
+rays at a hit all reach it, or all don't, takes no more there (`ShadowAgreement`, `sampleSphereLight`,
+`sampleBoxLight`). The ratio estimator gives a wholly seen or hidden light the same irradiance from 4 rays as from
+16; a penumbra's rays disagree and it keeps all; a highlight takes its mean over the rays taken. A ray through a
+transmissive object agrees with none. What is lost: a shadow's edge that the first rays all miss.
+
+Previews, medians of 9 alternating runs (wall time, CPU time of the trace), and the noise as the RMS difference of
+two seeds' undenoised images in 8-bit steps:
+
+| Preview     | Shadow rays      | Wall             | CPU              | Noise, 16 rays | first 8 | first 4 |
+|-------------|------------------|------------------|------------------|----------------|---------|---------|
+| Cornell box | 11.92 to 7.69 M  | 0.432 to 0.403 s | 10.00 to 9.08 s  | 5.73           | 5.88    | 6.28    |
+| Lighting    | 15.01 to 9.17 M  | 0.220 to 0.194 s | 4.95 to 4.19 s   | 1.31           | 1.32    | 1.33    |
+| Showcase    | 12.52 to 6.17 M  | 0.462 to 0.417 s | 10.97 to 9.86 s  | 7.31           | 7.34    | 7.41    |
+
+7 to 12 % less time for 1 to 10 % more noise before the denoiser. With 8 first rays the gain is 5 to 7 %, the
+noise 0.5 to 3 % more: 4 taken. The denoised previews against those before: the same to the eye; 5320 (Lighting)
+to 93382 (Cornell box) of 262144 pixels differ, 15 to 2906 by more than 2 of 255, at most 41. Secondary rays and
+irradiance records as before. `--area-light-first-rays=0` and the full renders are byte-identical to before.
+
+`SceneShaderTest::anAreaLightsFirstRaysDecideWhereTheyAgree`.
+
 ## Commits
 
 - `27cf6eb1` perf: a ray is tested against an object's box or plane before it is brought into the object's space
 - `22856fea` perf: previews after a camera move keep the irradiance records
+- `3310dafb` perf: previews stop an area light's shadow rays where the first ones agree
