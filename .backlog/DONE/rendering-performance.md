@@ -67,7 +67,7 @@ time, counters, CPU load with `--pass-load`, render result of the three scenes).
 ### Resolution
 
 A real profile, without administrator rights (2026-12-09, `804dda59`): the sampler of
-`rendering-runtime-support-costs.md` (our own, over `dbghelp`: `SuspendThread`, `StackWalkEx`, inline frames), with
+`DONE/rendering-runtime-support-costs.md` (our own, over `dbghelp`: `SuspendThread`, `StackWalkEx`, inline frames), with
 two changes for renders of half a second. It stops the process while the symbols load (`NtSuspendProcess`; the first
 version loaded them while the preview ran and saw 15 samples of it), and it keeps the stacks as addresses and names
 them after the process has ended. Each sample's whole stack is written out, and a script attributes a sample to the
@@ -166,7 +166,7 @@ sends every ray to its form (4000 rays each from around and from the surface, of
 distances, points and normals to the bit); `AxisAlignedBoundingBoxTest::overlapsWithinAReachOfItsOwn`.
 
 The measuring tools aren't in the repository: the sampler and its scripts were scratch files, as for
-`rendering-runtime-support-costs.md`.
+`DONE/rendering-runtime-support-costs.md`.
 
 ## 2. Irradiance records kept between frames
 
@@ -404,7 +404,7 @@ light without noise (in previews from 4 rays, section 3): not taken.
 
 ## Related backlog items
 
-- `rendering-runtime-support-costs.md`: the small costs the first profile found (casts, heap, copies, hashing)
+- `DONE/rendering-runtime-support-costs.md`: the small costs the first profile found (casts, heap, copies, hashing)
 - `DONE/rendering-image-tiles.md`: the scheduling, `PassLoad` and `--pass-load`, the method for comparing builds
   (medians of alternating runs in one batch)
 - `DONE/simd-scalar-hot-paths.md`, `DONE/simd-scalar-style-cleanups.md`: scalar chains in the shading and the
