@@ -61,9 +61,12 @@ namespace raytracer
         [[nodiscard]] UInt_32 spotLanes(ASizeT firstLight) const noexcept;
 
         // The incidence of the lights firstLight to firstLight + 7 (firstLight a multiple of BlockSize) at the
-        // intersection, as SceneShader::pointLightIncidence tells it for one light, apart from it by rounding
-        [[nodiscard]] Incidence incidence(
-            ASizeT firstLight, const SceneIntersection& intersection, const Float4& adaptedVisibilityCutoff
+        // intersection, as SceneShader::pointLightIncidence tells it for one light, apart from it by rounding: written
+        // into the caller's block (returned, its copy into the block that SceneShader::sampleLighting keeps took 2.4 %
+        // of the Procedural scene's render)
+        void incidence(
+            ASizeT firstLight, const SceneIntersection& intersection, const Float4& adaptedVisibilityCutoff,
+            Incidence& result
         ) const noexcept;
 
         // The weights of the picks among these lights alone: incidence's pickWeights in weights and its lit bits

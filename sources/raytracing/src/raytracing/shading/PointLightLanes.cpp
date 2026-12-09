@@ -96,8 +96,9 @@ namespace raytracer
         return blocks[firstLight / BlockSize].spots;
     }
 
-    PointLightLanes::Incidence PointLightLanes::incidence(
-        const ASizeT firstLight, const SceneIntersection& intersection, const Float4& adaptedVisibilityCutoff
+    void PointLightLanes::incidence(
+        const ASizeT firstLight, const SceneIntersection& intersection, const Float4& adaptedVisibilityCutoff,
+        Incidence& result
     ) const noexcept
     {
         assert(firstLight % BlockSize == Zero<ASizeT>());
@@ -105,7 +106,6 @@ namespace raytracer
         const auto cutoff = Float8(x(adaptedVisibilityCutoff));
         const auto toLights = block.positions - Float3x8(convert<Float3>(intersection.vertex));
         const auto distancesSquared = dot(toLights, toLights);
-        auto result = Incidence();
         result.distances = vectorization::sqrt(distancesSquared);
         result.directions = toLights / result.distances;
         const auto behind = dot(result.directions, convert<Float3>(intersection.surfaceNormal)) < Zero<Float8>();
@@ -148,7 +148,6 @@ namespace raytracer
         result.pickWeights = result.attenuatedDiffuseIntensities * block.emittanceSums;
         unlit = unlit | (result.attenuatedDiffuseIntensities < cutoff);
         result.lit = ~static_cast<UInt_32>(isNegative(unlit)) & block.plain;
-        return result;
     }
 
     UInt_32 PointLightLanes::pickWeights(
@@ -156,7 +155,8 @@ namespace raytracer
         Float8& weights
     ) const noexcept
     {
-        const auto lights = incidence(firstLight, intersection, adaptedVisibilityCutoff);
+        Incidence lights;
+        incidence(firstLight, intersection, adaptedVisibilityCutoff, lights);
         weights = lights.pickWeights;
         return lights.lit;
     }

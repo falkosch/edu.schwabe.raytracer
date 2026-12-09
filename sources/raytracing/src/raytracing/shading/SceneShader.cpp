@@ -843,7 +843,7 @@ namespace raytracer
                 lanesLit = Zero<UInt_32>();
                 if (lightLanes.anyPlain(lightIndex))
                 {
-                    incidences = lightLanes.incidence(lightIndex, intersection, adaptedVisibilityCutoff);
+                    lightLanes.incidence(lightIndex, intersection, adaptedVisibilityCutoff, incidences);
                     lanesLit = incidences.lit & ~ownSpotLane(lightIndex);
                     store(incidences.directions, laneDirections);
                     if (reflects && lanesLit != Zero<UInt_32>())

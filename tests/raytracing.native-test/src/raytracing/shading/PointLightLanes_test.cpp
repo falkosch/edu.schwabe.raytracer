@@ -100,7 +100,8 @@ namespace raytracer::test {
       const auto context = scene.createSpectralContext(spectral::LAMBDA_MIN + Half<Float>() * spectral::LAMBDA_RANGE);
       const auto intersection = floor();
       Assert::IsTrue(context.pointLights.anyPlain(0) && context.pointLights.anyPlain(8), L"both blocks", LINE_INFO());
-      const auto incidences = context.pointLights.incidence(0, intersection, Float4(Cutoff));
+      PointLightLanes::Incidence incidences;
+      context.pointLights.incidence(0, intersection, Float4(Cutoff), incidences);
       Float3 directions[PointLightLanes::BlockSize];
       alignas(YMM_ALIGNMENT) Float distances[PointLightLanes::BlockSize];
       alignas(YMM_ALIGNMENT) Float cosines[PointLightLanes::BlockSize];
@@ -173,7 +174,8 @@ namespace raytracer::test {
       }
       Assert::IsFalse(context.pointLights.isPlain(5), L"an emitter of an area has none", LINE_INFO());
 
-      const auto incidences = context.pointLights.incidence(0, intersection, Float4(Cutoff));
+      PointLightLanes::Incidence incidences;
+      context.pointLights.incidence(0, intersection, Float4(Cutoff), incidences);
       Assert::AreEqual(UInt_32{0b1011u}, incidences.lit, L"the point light and the spots aimed at the point",
                        LINE_INFO());
       Float3 directions[PointLightLanes::BlockSize];
