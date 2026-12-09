@@ -59,6 +59,32 @@ namespace raytracerui
         exitAfterFirstImage = value;
     }
 
+    void WindowsRaytracerUI::setCameraMoveKey(const int key) noexcept
+    {
+        cameraMoveKey = key;
+    }
+
+    Float3 WindowsRaytracerUI::cameraStepOf(const int key) noexcept
+    {
+        switch (key)
+        {
+        case 'W':
+            return Float3(0, 0, CAMERA_STEP);
+        case 'S':
+            return Float3(0, 0, -CAMERA_STEP);
+        case 'A':
+            return Float3(CAMERA_STEP, 0, 0);
+        case 'D':
+            return Float3(-CAMERA_STEP, 0, 0);
+        case VK_SPACE:
+            return Float3(0, -CAMERA_STEP, 0);
+        case 'C':
+            return Float3(0, CAMERA_STEP, 0);
+        default:
+            return Zero<Float3>();
+        }
+    }
+
     void WindowsRaytracerUI::InitWindowClass()
     {
         windowClass.hInstance = GetModuleHandle(nullptr);
@@ -208,6 +234,8 @@ namespace raytracerui
 
     void WindowsRaytracerUI::keyPressed(const WPARAM wParam)
     {
+        // what changes the view only (the display, the camera, the tiles): the render keeps the irradiance records
+        auto viewOnly = false;
         switch (wParam)
         {
         case 'Q':
@@ -217,10 +245,12 @@ namespace raytracerui
 
         case 'E':
             showMapIndex = (showMapIndex + 1) % 3;
+            viewOnly = true;
             break;
 
         case 'R':
             applySceneCamera();
+            viewOnly = true;
             break;
 
         case 'T':
@@ -231,11 +261,13 @@ namespace raytracerui
         case 'G':
             parameters.tileSize = max(parameters.tileSize / ASizeT{2}, MIN_TILE_SIZE);
             Log.info([v = parameters.tileSize] { return "Tile size: " + std::to_string(v); });
+            viewOnly = true;
             break;
 
         case 'H':
             parameters.tileSize = min(max(parameters.tileSize, MIN_TILE_SIZE) * ASizeT{2}, MAX_TILE_SIZE);
             Log.info([v = parameters.tileSize] { return "Tile size: " + std::to_string(v); });
+            viewOnly = true;
             break;
 
         case 'J':
@@ -274,18 +306,24 @@ namespace raytracerui
             return;
         }
 
-        triggerRaytracing(true);
+        if (viewOnly)
+        {
+            triggerCameraPreview();
+        }
+        else
+        {
+            triggerRaytracing(true);
+        }
     }
 
     void WindowsRaytracerUI::updateMovement()
     {
         auto move = Zero<Float3>();
-        if (keyDown['W']) move = move + Float3(0, 0, CAMERA_STEP);
-        if (keyDown['S']) move = move + Float3(0, 0, -CAMERA_STEP);
-        if (keyDown['A']) move = move + Float3(CAMERA_STEP, 0, 0);
-        if (keyDown['D']) move = move + Float3(-CAMERA_STEP, 0, 0);
-        if (keyDown[VK_SPACE]) move = move + Float3(0, -CAMERA_STEP, 0);
-        if (keyDown['C']) move = move + Float3(0, CAMERA_STEP, 0);
+        constexpr int MovementKeys[] = {'W', 'S', 'A', 'D', VK_SPACE, 'C'};
+        for (const auto key : MovementKeys)
+        {
+            if (keyDown[key]) move = move + cameraStepOf(key);
+        }
 
         if (!allTrue(move == Zero<Float3>()))
         {
@@ -515,8 +553,8 @@ namespace raytracerui
             }
             else if (exitAfterFirstImage && frameCount > Zero<ASizeT>())
             {
-                // as the A key held
-                parameters.camera->translate(Float3(CAMERA_STEP, 0, 0));
+                // as the key held
+                parameters.camera->translate(cameraStepOf(cameraMoveKey));
                 triggerCameraPreview();
             }
             break;

@@ -269,9 +269,13 @@ namespace raytracerui
             {
                 applySceneCamera();
             }
-            if (sceneChanged || cameraChanged)
+            if (sceneChanged)
             {
                 triggerRaytracing(true);
+            }
+            else if (cameraChanged)
+            {
+                triggerCameraPreview();
             }
         }
 
@@ -403,6 +407,9 @@ namespace raytracerui
             if (ImGui::Begin("Configuration (F3)", &showConfig))
             {
                 bool changed = false;
+                // what changes the view only (the camera, the display, the exposure, the tiles): the render keeps
+                // the irradiance records (triggerCameraPreview)
+                bool viewChanged = false;
 
                 auto samplingFactor = static_cast<float>(parameters.samplingFactor);
                 if (ImGui::SliderFloat("Sampling Factor", &samplingFactor, 0.125f, 4.0f, "%.3f"))
@@ -528,14 +535,14 @@ namespace raytracerui
                 ))
                 {
                     parameters.tileSize = static_cast<ASizeT>(tileSize);
-                    changed = true;
+                    viewChanged = true;
                 }
 
                 auto exposureStops = static_cast<float>(exposure);
                 if (ImGui::SliderFloat("Exposure (stops)", &exposureStops, -6.0f, 6.0f, "%.1f"))
                 {
                     exposure = static_cast<Float>(exposureStops);
-                    changed = true;
+                    viewChanged = true;
                 }
 
                 ImGui::Separator();
@@ -597,7 +604,7 @@ namespace raytracerui
                 if (ImGui::Combo("Display Mode", &displayIndex, displayItems, 3))
                 {
                     showMapIndex = static_cast<ASizeT>(displayIndex);
-                    changed = true;
+                    viewChanged = true;
                 }
 
                 auto fov = static_cast<float>(parameters.perspectiveFOV);
@@ -607,7 +614,7 @@ namespace raytracerui
                     parameters.camera->setProjection(
                         parameters.perspectiveFOV, convert<Float2>(screenSize), parameters.perspectiveZPlanes
                     );
-                    changed = true;
+                    viewChanged = true;
                 }
 
                 const char* modeItems[] = {"Camera", "Object", "Light"};
@@ -621,7 +628,7 @@ namespace raytracerui
                 if (ImGui::Button("Reset Camera"))
                 {
                     applySceneCamera();
-                    changed = true;
+                    viewChanged = true;
                 }
                 ImGui::SameLine();
                 if (ImGui::Button("Full Render"))
@@ -662,6 +669,10 @@ namespace raytracerui
                 if (changed)
                 {
                     triggerRaytracing(true);
+                }
+                else if (viewChanged)
+                {
+                    triggerCameraPreview();
                 }
             }
             ImGui::End();

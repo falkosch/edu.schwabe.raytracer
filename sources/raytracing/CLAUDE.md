@@ -123,8 +123,8 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    radii component-wise so that a query tests 8 records at once): where their coverage (the weight sum times a)
    reaches 0.5 instead of tracing diffuse rays, below it blended with the rays by the coverage, so that no seam shows
    between the two. The records are the scene's, not the view's: a render whose request says
-   `RaytraceParameters::keepIrradianceRecords` (nothing but the camera changed since the request before: the UI's
-   camera moves in previews) adds to the records of the render before it (`Raytracer::irradianceRecords`) and traces
+   `RaytraceParameters::keepIrradianceRecords` (nothing but the view changed since the request before: the UI's
+   camera moves, field of view, window size, exposure, display mode and tile size in previews) adds to the records of the render before it (`Raytracer::irradianceRecords`) and traces
    new ones only where the levels' pixels aren't covered: 20 to 40 % less time per moved frame. Any request
    without it since (`recordsStale`: requests replace each other before they render), work on the scene
    (`enqueueWork`), other contexts (another number of sub-samples) or more than `MaxKeptRecords` start anew, so a

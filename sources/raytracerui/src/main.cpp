@@ -8,6 +8,7 @@
 #include <logging.h>
 
 #include <algorithm>
+#include <cctype>
 #include <csignal>
 #include <cstdlib>
 #include <memory>
@@ -137,6 +138,7 @@ constexpr std::string_view SAVE_HDR_OPTION = "--save-hdr=";
 // the render before them (they do, as the window's camera moves).
 constexpr std::string_view CAMERA_MOVES_OPTION = "--camera-moves=";
 constexpr std::string_view KEEP_RECORDS_OPTION = "--keep-records=";
+constexpr std::string_view CAMERA_KEY_OPTION = "--camera-key=";
 
 static const auto Log = logging::scope("Main");
 
@@ -190,7 +192,7 @@ namespace raytracerui
             const RaytraceBaseParameters& tracing, const ASizeT superSampling, const ASizeT tileSize,
             const bool fullRender,
             const bool fullRenderDenoise, const bool exitAfterRender, const std::string& hdrFile,
-            const ASizeT cameraMoves, const bool keepRecords
+            const ASizeT cameraMoves, const int cameraKey, const bool keepRecords
         )
         {
             Resources resources{};
@@ -261,6 +263,7 @@ namespace raytracerui
             ui->setExitAfterFirstImage(exitAfterRender);
             ui->setFirstImageHDRFile(hdrFile);
             ui->setCameraMoves(cameraMoves);
+            ui->setCameraMoveKey(cameraKey);
             ui->setKeepIrradianceRecords(keepRecords);
             WPARAM returnCode{};
             try
@@ -321,6 +324,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     auto exitAfterRender = false;
     auto cameraMoves = Zero<ASizeT>();
     auto keepRecords = true;
+    auto cameraKey = int{'A'};
     std::string hdrFile;
     std::istringstream arguments{commandLine};
     for (std::string argument; arguments >> argument;)
@@ -441,6 +445,23 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
         {
             keepRecords = parseCount(argument, KEEP_RECORDS_OPTION) != Zero<ASizeT>();
         }
+        else if (argument.starts_with(CAMERA_KEY_OPTION))
+        {
+            // the keys that move the camera: w, s, a, d, space, c
+            const auto key = argument.substr(CAMERA_KEY_OPTION.size());
+            if (key == "space")
+            {
+                cameraKey = VK_SPACE;
+            }
+            else if (key.size() == 1 && std::string_view{"wsadc"}.contains(key[0]))
+            {
+                cameraKey = std::toupper(static_cast<unsigned char>(key[0]));
+            }
+            else
+            {
+                Log.warn([key] { return "Ignoring --camera-key=" + key + ": it takes w, s, a, d, space or c"; });
+            }
+        }
         else if (argument.starts_with(SAVE_HDR_OPTION))
         {
             const auto file = argument.substr(SAVE_HDR_OPTION.size());
@@ -470,7 +491,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     const auto result = static_cast<int>(
         raytracerui::runRaytracerUI(
             sceneIndex, sceneFile, exposure, tracing, superSampling, tileSize, fullRender, fullRenderDenoise,
-            exitAfterRender, hdrFile, cameraMoves, keepRecords
+            exitAfterRender, hdrFile, cameraMoves, cameraKey, keepRecords
         )
     );
     logging::Logger::instance().stop();

@@ -56,6 +56,9 @@ namespace raytracerui
 
         bool exitAfterFirstImage{false};
 
+        // the key that --camera-moves holds for each move
+        int cameraMoveKey{'A'};
+
         LRESULT WndProc(UINT message, WPARAM wParam, LPARAM lParam);
 
         void delegateReshape();
@@ -67,6 +70,9 @@ namespace raytracerui
         void mouseDragged(const Int2& position);
 
         void updateMovement();
+
+        // The camera's step for a held key (W, S, A, D, Space, C), none for another key
+        [[nodiscard]] static Float3 cameraStepOf(int key) noexcept;
 
         // Sets the hovered light or object to what the cursor at the position picks, and repaints where that changes
         void updateHover(const Int2& position);
@@ -145,6 +151,9 @@ namespace raytracerui
 
         // Closes the (hidden) window once the first image is rendered and saved (--exit-after-render).
         void setExitAfterFirstImage(bool value) noexcept;
+
+        // The key the camera moves of --camera-moves hold, as the window's (W, S, A, D, Space, C; A by default)
+        void setCameraMoveKey(int key) noexcept;
 
         [[nodiscard]] WPARAM run() override;
     };

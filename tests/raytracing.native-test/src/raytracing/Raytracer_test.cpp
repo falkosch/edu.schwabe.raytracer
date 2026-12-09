@@ -224,11 +224,13 @@ namespace raytracer::test {
       std::condition_variable rendered;
       ASizeT run{};
       ASizeT secondaryRays{};
+      std::shared_ptr<HDRImage> image;
 
       void notifyUpdate(const RaytraceConfiguration &configuration) override {
         std::lock_guard lock(mutex);
         run = configuration.runId;
         secondaryRays = configuration.statistics.secondaryRays;
+        image = configuration.image;
         rendered.notify_all();
       }
     };
@@ -726,6 +728,66 @@ namespace raytracer::test {
       Assert::AreEqual(first, anew, L"anew", LINE_INFO());
       Assert::AreEqual(first, afterWork, L"anew after work", LINE_INFO());
       Assert::AreEqual(kept, keptAgain, L"kept again", LINE_INFO());
+    }
+
+    TEST_METHOD(aRenderWithKeptRecordsLooksLikeOneFromScratch) {
+      // the wall and the plate under ambient light, rendered, then after a step of the camera to the side once with
+      // the records of the render before and once anew: the kept records' image is the new one's within the
+      // interpolation's difference, by fewer diffuse rays
+      Scene scene{};
+      setUpEmpty(scene, Zero<RGBS>(), static_cast<Float>(0.2) * One<RGBS>());
+      scene.getSceneObjects().push_back(wall());
+      scene.getSceneObjects().push_back(plate(zeroW(One<Float4>())));
+      scene.buildSceneGraph();
+
+      constexpr auto FieldOfView = static_cast<Float>(20);
+      const auto zPlanes = Float2(static_cast<Float>(0.01), static_cast<Float>(10));
+      Camera camera{};
+      camera.setProjection(FieldOfView, Float2(static_cast<Float>(32)), zPlanes);
+      camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
+
+      RaysObserver observer{};
+      RaytraceParameters parameters{};
+      parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
+      parameters.maxTraceDepth = 4;
+      parameters.diffuseSamples = 16;
+      parameters.irradianceCaching = true;
+      parameters.sceneShader = &scene;
+      parameters.cullingOrientation = -1;
+      parameters.resolution = Size2(32, 32);
+      parameters.perspectiveZPlanes = zPlanes;
+      parameters.perspectiveFOV = FieldOfView;
+      parameters.samplingFactor = One<Float>();
+      parameters.tileSize = 8;
+      parameters.observer = &observer;
+      parameters.camera = &camera;
+
+      Raytracer raytracer{};
+      const auto render = [&](const bool keep) {
+        std::unique_lock lock(observer.mutex);
+        parameters.keepIrradianceRecords = keep;
+        const auto run = raytracer.trigger(parameters);
+        observer.rendered.wait(lock, [&] { return observer.run == run; });
+        const auto* const pixels = observer.image->getData();
+        return std::pair{observer.secondaryRays, std::vector(pixels, pixels + 32 * 32)};
+      };
+      render(false);
+      camera.translate(Float3(static_cast<Float>(0.05), Zero<Float>(), Zero<Float>()));
+      const auto [keptRays, kept] = render(true);
+      const auto [anewRays, anew] = render(false);
+      Assert::IsTrue(keptRays + ASizeT{256} <= anewRays, L"fewer diffuse rays", LINE_INFO());
+
+      auto keptSum = Zero<Float>();
+      auto anewSum = Zero<Float>();
+      auto difference = Zero<Float>();
+      for (auto i = Zero<ASizeT>(); i < kept.size(); ++i) {
+        keptSum += y(kept[i]);
+        anewSum += y(anew[i]);
+        difference += vectorization::abs(y(kept[i]) - y(anew[i]));
+      }
+      Assert::IsTrue(anewSum > Zero<Float>(), L"lit", LINE_INFO());
+      Assert::AreEqual(anewSum, keptSum, static_cast<Float>(0.02) * anewSum, L"mean", LINE_INFO());
+      Assert::IsTrue(difference < static_cast<Float>(0.05) * anewSum, L"pixels", LINE_INFO());
     }
 
     TEST_METHOD(subSampleCountsAgreeOnSaturatedColours) {

@@ -35,7 +35,8 @@ namespace raytracerui
         parameters.camera->setProjection(
             parameters.perspectiveFOV, convert<Float2>(newSize), parameters.perspectiveZPlanes
         );
-        triggerRaytracing(true);
+        // the scene stays: the render keeps the irradiance records
+        triggerCameraPreview();
     }
 
     void RaytracerUI::triggerRaytracing(const bool fastPreview)
