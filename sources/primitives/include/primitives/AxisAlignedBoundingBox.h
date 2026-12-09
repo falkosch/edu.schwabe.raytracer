@@ -48,6 +48,9 @@ namespace primitives
    */
   [[nodiscard]] bool overlaps(const AxisAlignedBoundingBox& a, const AxisAlignedBoundingBox& b) noexcept;
   [[nodiscard]] bool overlaps(const RayCast& rayCast, const AxisAlignedBoundingBox& box) noexcept;
+  // Like overlaps(rayCast, box), but with the given reach in place of the ray's (a longer one: for a test that must
+  // not miss what the ray reaches by its rounding); a ray whose distances are no numbers overlaps
+  [[nodiscard]] bool overlapsWithin(const RayCast& rayCast, const AxisAlignedBoundingBox& box, Float reach) noexcept;
   Float4::VectorBoolType
   overlaps(const RayCast& rayCast, const AxisAlignedBoundingBox& a, const AxisAlignedBoundingBox& b) noexcept;
   // Like overlaps(rayCast, a, b), and sets entryDistancesOut to the distances where the ray enters the boxes' slabs:

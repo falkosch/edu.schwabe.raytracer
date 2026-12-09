@@ -59,10 +59,23 @@ namespace raytracer {
 
   protected:
     AxisAlignedBoundingBox bounding;
+    // What a ray must meet to meet the form, in world space: the bounding with a margin for the rounding of the
+    // rays' tests against it (bounded: a finite form's), or a plane's equation, the sum of a point's coordinates times
+    // it is the point's height above the plane in the object's space (planar; a plane has no bounding)
+    AxisAlignedBoundingBox rayBounding;
+    Float4 halfSpace;
+    bool bounded{};
+    bool planar{};
     std::unique_ptr<const Form> ownedForm;
     const Form *form;
     std::string id;
     UInt_32 passIndex{};
+
+    // Whether the ray misses the object's bounding, or lies on one side of its plane: its form needs no test then
+    [[nodiscard]] bool missesBounding(const RayCast &rayCast) const noexcept;
+
+    // Whether the ray starts on the object's plane, which it doesn't meet again
+    [[nodiscard]] bool leavesOwnPlane(const RayCast &rayCast, const FacetIntersection *ownOrigin) const noexcept;
 
     [[nodiscard]] Float transformIntersection(
         const RayCast &rayCast, const FacetIntersection &facetIntersection, FacetIntersection &intersectionOut

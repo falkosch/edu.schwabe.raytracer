@@ -27,7 +27,8 @@ All intersection functions follow the pattern:
   inside a sphere or box leaves it: the exit ahead)
 
 `AxisAlignedBoundingBox` additionally provides: `extendBy`, `clamp`, `transform` (Arvo's Graphics Gems method),
-`surfaceArea`, `center`, `halfLengths`.
+`surfaceArea`, `center`, `halfLengths`, and `overlapsWithin(rayCast, box, reach)`: the ray's test with a reach of the
+caller's (a longer one, for a test before another that must not miss by rounding what the ray reaches).
 
 The sphere's test takes the center's squared distance from the ray from the vector between them (`oc - s d`, Haines et
 al. 2019), not as `|oc|^2 - s^2`, which loses its digits where the sphere is small for its distance (a thousandth of it

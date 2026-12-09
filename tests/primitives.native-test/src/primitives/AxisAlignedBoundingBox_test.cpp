@@ -163,6 +163,26 @@ namespace primitives::test {
       Assert::IsFalse(overlaps(rayCast, box), L"ray aimed away should not overlap", LINE_INFO());
     }
 
+    TEST_METHOD(overlapsWithinAReachOfItsOwn) {
+      const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(4)};
+      const AxisAlignedBoundingBox box{zeroW(NegativeOne<Float4>()), zeroW(One<Float4>())};
+      Assert::IsFalse(overlaps(rayCast, box), L"the ray ends where it enters the box", LINE_INFO());
+      Assert::IsTrue(overlapsWithin(rayCast, box, static_cast<Float>(4.5)), L"a longer reach", LINE_INFO());
+      Assert::IsFalse(overlapsWithin(rayCast, box, static_cast<Float>(3.5)), L"a shorter reach", LINE_INFO());
+      Assert::IsTrue(
+          overlapsWithin(rayCast, box, std::numeric_limits<Float>::infinity()), L"an unlimited reach", LINE_INFO()
+      );
+
+      const Ray inside{Zero<Float4>(), OneZ<Float4>()};
+      const RayCast insideCast{inside, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(0.5)};
+      Assert::IsTrue(overlapsWithin(insideCast, box, static_cast<Float>(0.5)), L"from inside", LINE_INFO());
+
+      const Ray away{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneY<Float4>()};
+      const RayCast awayCast{away, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
+      Assert::IsFalse(overlapsWithin(awayCast, box, static_cast<Float>(1000)), L"aimed away", LINE_INFO());
+    }
+
     TEST_METHOD(computesNearestIntersectionHit) {
       const Ray ray{Float4{Zero<Float>(), Zero<Float>(), static_cast<Float>(-5), Zero<Float>()}, OneZ<Float4>()};
       const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 1), static_cast<Float>(100)};

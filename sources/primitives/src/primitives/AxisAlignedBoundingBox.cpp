@@ -246,6 +246,20 @@ namespace primitives
         return !x(andnot(zzww(check), outOfReach(rayCast, c)));
     }
 
+    bool overlapsWithin(const RayCast& rayCast, const AxisAlignedBoundingBox& box, const Float reach) noexcept
+    {
+        const auto c = computeBoxIntersectionCoefficients(rayCast.ray, box);
+
+        // no hit when t.y < t.x or t.y < 0
+        if (const auto check = testBoxIntersectionCoefficients(c); y(check | wwww(check)))
+        {
+            return false;
+        }
+
+        // the ray starts inside (t.x < 0) or enters the box within the reach
+        return !(x(c) >= reach);
+    }
+
     Float nearestIntersection(
         const RayCast& rayCast, const AxisAlignedBoundingBox& box, const Size2::ValueType originId
     ) noexcept

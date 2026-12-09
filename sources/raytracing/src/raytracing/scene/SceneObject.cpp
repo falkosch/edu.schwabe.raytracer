@@ -3,10 +3,23 @@
 #include "../../stdafx.h"
 #include "raytracing/scene/SceneObject.h"
 
+#include "raytracing/geometry/forms/Plane.h"
 #include "raytracing/geometry/forms/csg/merge_spans.h"
 
 namespace raytracer
 {
+  namespace
+  {
+    // The margins of the tests that rays take before the form's: a thousandth of the box's largest extent, of the
+    // ray's reach and of its height above a plane, and the rounding of the coordinates. The form's test in the
+    // object's space rounds differently from these, and without margins a few hits along the box's faces and edges
+    // and at the end of the reach were lost (the Cornell box's preview differed in 99 pixels, Lighting's in 93; with
+    // them the catalog's scenes are byte-identical).
+    constexpr auto BoundingMargin = static_cast<Float>(1e-3);
+    constexpr auto BoundingRounding = static_cast<Float>(64);
+    constexpr auto ReachMargin = static_cast<Float>(1.001);
+  }
+
   SceneObject::SceneObject(std::string idIn) noexcept
       : form(), id(std::move(idIn))
   {
@@ -59,7 +72,52 @@ namespace raytracer
     if (form)
     {
       bounding = transform(form->getBounding(), modelMatrix);
+      const auto margin = Float4(
+        BoundingMargin * max3(extents(bounding))
+        + BoundingRounding * Epsilon<Float>() * max3(max(abs(bounding.minimum), abs(bounding.maximum)))
+      );
+      rayBounding = AxisAlignedBoundingBox(bounding.minimum - margin, bounding.maximum + margin);
+      bounded = !form->isInfinite();
+      // a point's height above the plane is that of the point in the object's space: linear in the point
+      const auto* const plane = dynamic_cast<const Plane*>(form);
+      planar = plane != nullptr;
+      halfSpace = plane ? transposeInverseModelMatrix * plane->plane.normalDistance : Zero<Float4>();
     }
+  }
+
+  // A ray that misses the object's box misses its form, and needn't be brought into the object's space to find that
+  // out: a leaf of the scene's tree bounds two objects together, and the shadow cache's occluder is tried without the
+  // tree, so that the rays of 34 to 71 % of the shadow rays' object tests in the check scenes miss the object's box.
+  // A plane has no box and no place in the tree, so every ray that the tree's objects let pass tests it: one that
+  // starts and ends on one side of it misses it (.backlog/DONE/rendering-performance.md has the measurements).
+  bool SceneObject::missesBounding(const RayCast& rayCast) const noexcept
+  {
+    if (bounded)
+    {
+      return !overlapsWithin(rayCast, rayBounding, rayCast.maxDistance * ReachMargin);
+    }
+    if (!planar)
+    {
+      return false;
+    }
+    // the heights of the ray's start and end above the plane (the same in every lane): both on one side, the start
+    // off the plane by more than its rounding and the end by a share of the start's height. An end that is no number
+    // (a reach without limit along the plane) compares false: no miss.
+    const auto start = dotv(rayCast.ray.origin, halfSpace);
+    const auto end = start + dot3v(rayCast.ray.direction, halfSpace) * Float4(rayCast.maxDistance * ReachMargin);
+    const auto rounding =
+      Float4(BoundingRounding * Epsilon<Float>()) * dotv(abs(rayCast.ray.origin), abs(halfSpace));
+    const auto clearance = rounding + Float4(BoundingMargin) * abs(start);
+    const auto above = (start > rounding) & (end > clearance);
+    const auto below = (start < -rounding) & (end < -clearance);
+    return !!x(above | below);
+  }
+
+  // Plane::findNearestIntersection's own answer for such a ray (SplittingPlane's nearestIntersection: a ray that
+  // starts on the plane doesn't meet it again), before the ray is brought into the object's space
+  bool SceneObject::leavesOwnPlane(const RayCast& rayCast, const FacetIntersection* const ownOrigin) const noexcept
+  {
+    return planar && ownOrigin && selfOcclusion(rayCast, reinterpret_cast<ASizeT>(form));
   }
 
   AxisAlignedBoundingBox SceneObject::includeInBounding(const AxisAlignedBoundingBox& aabb) const noexcept
@@ -136,8 +194,17 @@ namespace raytracer
     const RayCast& r, const FacetIntersection* const originIntersection, FacetIntersection& intersectionOut
   ) const noexcept
   {
+    if (missesBounding(r))
+    {
+      return r.maxDistance;
+    }
+
     // check for intersections with the Form
     const auto* const ownOrigin = originOnObject(*this, r, originIntersection);
+    if (leavesOwnPlane(r, ownOrigin))
+    {
+      return r.maxDistance;
+    }
     const RayCast osr = transformRayCastToObjectSpace(r, ownOrigin, transposeInverseModelMatrix);
     FacetIntersection osIntersectionOut = intersectionOut;
     osIntersectionOut.material = Zero<UInt_32>();
@@ -154,8 +221,17 @@ namespace raytracer
     const RayCast& r, const FacetIntersection* const originIntersection, FacetIntersection& intersectionOut
   ) const noexcept
   {
+    if (missesBounding(r))
+    {
+      return r.maxDistance;
+    }
+
     // check for intersections with the Form
     const auto* const ownOrigin = originOnObject(*this, r, originIntersection);
+    if (leavesOwnPlane(r, ownOrigin))
+    {
+      return r.maxDistance;
+    }
     const RayCast osr = transformRayCastToObjectSpace(r, ownOrigin, transposeInverseModelMatrix);
     FacetIntersection osIntersectionOut = intersectionOut;
     osIntersectionOut.material = Zero<UInt_32>();

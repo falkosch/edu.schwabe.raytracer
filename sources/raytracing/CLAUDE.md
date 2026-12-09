@@ -211,6 +211,11 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
   `updateSceneGraph(moved)`
 - `SceneObject` -- Form + ObjectShader + transform + ID string + pass index (an object index pass's id, set by its
   owner: `SceneCompiler` numbers the model's objects and lights' glowing objects, `scenemodel/pass_index.h`)
+  Before a ray is brought into the object's space for the form's test, it is tested in world space: against the
+  object's box (`missesBounding`: a leaf of the scene's tree bounds two objects together, and the shadow cache's
+  occluder is tried without the tree), a plane's object by the sides of the plane its two ends lie on, and a ray
+  that starts on its plane leaves at once (`leavesOwnPlane`). With margins (`BoundingMargin`, `ReachMargin`), so
+  that no hit is lost to rounding: the images stay byte-identical
 - `Camera` -- perspective projection, view/model matrices, frustum plane computation. Its header documents the
   conventions: the frustum's "top left" is image row 0, the bottom of the view; `translate(v)` moves the camera by
   -v; `rotate` takes yaw, pitch and roll

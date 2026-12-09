@@ -1,6 +1,7 @@
 #include "raytracing_tests.h"
 
 #include "raytracing/geometry/forms/Box.h"
+#include "raytracing/geometry/forms/Plane.h"
 #include "raytracing/geometry/forms/Sphere.h"
 #include "raytracing/geometry/forms/csg/CSGNode.h"
 #include "raytracing/geometry/forms/meshes/Mesh.h"
@@ -54,6 +55,53 @@ namespace raytracer::test
             object->translate(Float3(One<Float>(), Two<Float>(), static_cast<Float>(3)));
             return object;
         }
+
+        // An object whose rays all go to its form's test: without the tests against its bounding and its plane
+        class UnboundedObject final : public SceneObject
+        {
+        public:
+            using SceneObject::SceneObject;
+
+            void updateBounding() noexcept override
+            {
+                SceneObject::updateBounding();
+                bounded = false;
+                planar = false;
+            }
+        };
+
+        template <typename Object>
+        static std::unique_ptr<Object> placed(std::unique_ptr<const Form> form)
+        {
+            auto object = std::make_unique<Object>("object");
+            object->setForm(std::move(form));
+            object->scale(Float3(Half<Float>(), static_cast<Float>(0.75), static_cast<Float>(0.25)));
+            object->rotate(Float3(static_cast<Float>(20), static_cast<Float>(30), static_cast<Float>(40)));
+            object->translate(Float3(One<Float>(), Two<Float>(), static_cast<Float>(3)));
+            return object;
+        }
+
+        // Numbers from -1 to 1, the same in every run
+        class Numbers
+        {
+        public:
+            [[nodiscard]] Float next() noexcept
+            {
+                state = state * 1664525u + 1013904223u;
+                return static_cast<Float>(state >> 8) / static_cast<Float>(1u << 23) - One<Float>();
+            }
+
+            [[nodiscard]] Float4 direction() noexcept
+            {
+                const auto x = next();
+                const auto y = next();
+                const auto z = next();
+                return normalize3(Float4(x, y, z, Zero<Float>()) + Float4(static_cast<Float>(1e-3)) * OneX<Float4>());
+            }
+
+        private:
+            UInt_32 state{12345u};
+        };
 
         static RayCast rayFrom(
             const SceneIntersection& origin, const ObjectGeometry& object, const Float4& direction,
@@ -178,6 +226,100 @@ namespace raytracer::test
                 // without culling: the far side, outwards nothing
                 assertHitAt(*object, front, into, 0, One<Float>());
                 assertHitAt(*object, front, -into, 0, Unlimited);
+            }
+        }
+
+        // The tests a ray takes before the form's (against the object's box, a plane's sides, the plane it starts on)
+        // change no hit: rays from around the object and from its surface, of every reach and culling, find what
+        // they find without them, to the bit
+        TEST_METHOD(testsBeforeTheFormChangeNoHit)
+        {
+            const auto center = Float4(One<Float>(), Two<Float>(), static_cast<Float>(3), One<Float>());
+            for (const auto kind : {0, 1, 2})
+            {
+                const auto form = [kind]() -> std::unique_ptr<const Form>
+                {
+                    if (kind == 0)
+                    {
+                        return std::make_unique<Sphere>();
+                    }
+                    if (kind == 1)
+                    {
+                        return std::make_unique<Box>();
+                    }
+                    return std::make_unique<Plane>();
+                };
+                const auto object = placed<SceneObject>(form());
+                const auto plain = placed<UnboundedObject>(form());
+                auto numbers = Numbers();
+                auto hits = 0;
+                auto misses = 0;
+                auto surfaceRays = 0;
+                // whether the ray hits; the hits of the two objects
+                const auto compare = [&](const RayCast& rayCast, const SceneIntersection* const origin,
+                                         const RayCast& plainCast, const SceneIntersection* const plainOrigin,
+                                         SceneIntersection& hit, SceneIntersection& plainHit)
+                {
+                    const auto distance = object->findNearestIntersection(rayCast, origin, hit);
+                    const auto plainDistance = plain->findNearestIntersection(plainCast, plainOrigin, plainHit);
+                    Assert::AreEqual(plainDistance, distance, L"the nearest hit", LINE_INFO());
+                    if (distance < rayCast.maxDistance)
+                    {
+                        Assert::IsTrue(allTrue(hit.vertex == plainHit.vertex), L"its point", LINE_INFO());
+                        Assert::IsTrue(allTrue(hit.surfaceNormal == plainHit.surfaceNormal), L"its normal", LINE_INFO());
+                        ++hits;
+                    }
+                    else
+                    {
+                        ++misses;
+                    }
+                    auto any = SceneIntersection();
+                    auto plainAny = SceneIntersection();
+                    Assert::AreEqual(
+                        plain->findAnyIntersection(plainCast, plainOrigin, plainAny),
+                        object->findAnyIntersection(rayCast, origin, any), L"any hit", LINE_INFO()
+                    );
+                    return distance < rayCast.maxDistance;
+                };
+                for (auto i = 0; i < 4000; ++i)
+                {
+                    // from around the object, towards it or anywhere, with a reach of up to twice the distance
+                    const auto offset = Float4(numbers.next(), numbers.next(), numbers.next(), Zero<Float>());
+                    const auto origin = center + offset * Float4(static_cast<Float>(i % 4 == 0 ? 40 : 4));
+                    const auto aim = center + Float4(numbers.next(), numbers.next(), numbers.next(), Zero<Float>());
+                    const auto direction = i % 3 == 0 ? numbers.direction() : normalize3(zeroW(aim - origin));
+                    const auto reach = i % 5 == 0
+                                           ? Unlimited
+                                           : (One<Float>() + numbers.next()) * length3(zeroW(center - origin));
+                    const auto culling = cullingOrientationToMask(i % 3 - 1);
+                    const auto rayCast = RayCast{Ray{origin, direction}, culling, Size2(0, 0), reach};
+                    auto hit = SceneIntersection();
+                    auto plainHit = SceneIntersection();
+                    if (!compare(rayCast, nullptr, rayCast, nullptr, hit, plainHit))
+                    {
+                        continue;
+                    }
+                    // from the hit on, each object with its own origin ids
+                    const auto onward = i % 2 == 0 ? numbers.direction() : direction;
+                    const auto onwardReach =
+                        i % 7 == 0 ? Unlimited : static_cast<Float>(3) * (One<Float>() + numbers.next());
+                    const auto idsOf = [](const SceneObject& of, const SceneIntersection& at)
+                    {
+                        return Size2(reinterpret_cast<ASizeT>(&of), reinterpret_cast<ASizeT>(at.node));
+                    };
+                    auto next = SceneIntersection();
+                    auto plainNext = SceneIntersection();
+                    (void)compare(
+                        RayCast{Ray{hit.vertex, onward}, culling, idsOf(*object, hit), onwardReach}, &hit,
+                        RayCast{Ray{plainHit.vertex, onward}, culling, idsOf(*plain, plainHit), onwardReach}, &plainHit,
+                        next, plainNext
+                    );
+                    ++surfaceRays;
+                }
+                const auto message = L"form " + std::to_wstring(kind);
+                Assert::IsTrue(hits > 100, (message + L": rays that hit").c_str(), LINE_INFO());
+                Assert::IsTrue(misses > 100, (message + L": rays that miss").c_str(), LINE_INFO());
+                Assert::IsTrue(surfaceRays > 100, (message + L": rays from the surface").c_str(), LINE_INFO());
             }
         }
 
