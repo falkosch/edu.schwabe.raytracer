@@ -206,7 +206,9 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
     smooth mirror or glass; the albedo is the diffusion's RGB, `ObjectShader::sampleDiffusion`, the same at every hero
     wavelength), summed per pixel; `ATrousDenoiser` filters the image with them (edge-avoiding a-trous
     wavelets, Dammertz et al. 2010, with SVGF's edge-stopping weights, Schied et al. 2017; a pixel's taps are gathered
-    and their weights computed 8 at a time, one `exp` per 8 taps). The luminance weight
+    and their weights computed 8 at a time, one `exp` per 8 taps; its passes over the rows scheduled dynamically, 4 rows
+    at a time: the threads aren't alike, the efficiency cores and other processes', and with equal shares the pass took
+    1.7 times as long). The luminance weight
     compares against the variance of each pixel's mean from its subsamples, or with one subsample against the
     surrounding variance among pixels of the same surface. With one subsample, a pixel brighter than the mean of
     its surface around it (7 x 7) by more than 2.5 of its deviations is limited to that first, unless a pixel next to

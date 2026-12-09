@@ -306,7 +306,7 @@ namespace raytracer
         const auto window = Window(VarianceRadius, 1, width, nullptr);
         // the window's middle tap is the pixel itself
         constexpr auto Own = static_cast<ASizeT>((2 * VarianceRadius + 1) * (2 * VarianceRadius + 1) / 2);
-#pragma omp parallel for
+#pragma omp parallel for schedule(dynamic, 4)
         for (int py = 0; py < height; ++py)
         {
             Taps taps;
@@ -401,7 +401,7 @@ namespace raytracer
     ) const noexcept
     {
         const auto window = Window(2, step, width, Kernel.data());
-#pragma omp parallel for
+#pragma omp parallel for schedule(dynamic, 4)
         for (int py = 0; py < height; ++py)
         {
             Taps taps;
