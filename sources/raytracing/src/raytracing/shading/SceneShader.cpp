@@ -732,35 +732,26 @@ namespace raytracer
         // come 8 lights at a time in SIMD lanes (PointLightLanes), in both passes over the lights.
         const auto& lightLanes = spectralContext.pointLights;
         // A spot lights nothing of its own luminaire (its opening and housing): its light leaves through the opening
-        // only, and the opening's back, in the shutter's plane, faces the emitter. The index of the light whose glowing
-        // object the intersection lies on (the lights' count for none), looked up where a spot comes up first.
-        auto ownLightIndex = std::optional<ASizeT>();
-        const auto ownLight = [&]
-        {
-            if (!ownLightIndex)
-            {
-                const auto* const shader = dynamic_cast<const ObjectShader*>(intersection.object);
-                const auto* const emitted = shader ? shader->getEmittedLight() : nullptr;
-                auto index = Zero<ASizeT>();
-                while (index < lights.size() && lights[index].get() != emitted)
-                {
-                    ++index;
-                }
-                ownLightIndex = index;
-            }
-            return *ownLightIndex;
-        };
+        // only, and the opening's back, in the shutter's plane, faces the emitter. The light whose glowing object the
+        // intersection lies on, or none: every object a ray hits is its shader (a checked cast and a search over the
+        // lights for the light's index took 0.8 to 1.8 % of the spot scenes' renders).
+        assert(!intersection.object || dynamic_cast<const ObjectShader*>(intersection.object));
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+        const auto* const ownShader = static_cast<const ObjectShader*>(intersection.object);
+        const auto* const ownLight = ownShader ? ownShader->getEmittedLight() : nullptr;
         // the lane of the lights from firstLight that holds the intersection's own spot, as a bit
         const auto ownSpotLane = [&](const ASizeT firstLight)
         {
-            const auto spots = lightLanes.spotLanes(firstLight);
-            if (spots == Zero<UInt_32>())
+            auto spots = ownLight ? lightLanes.spotLanes(firstLight) : Zero<UInt_32>();
+            for (; spots != Zero<UInt_32>(); spots &= spots - One<UInt_32>())
             {
-                return Zero<UInt_32>();
+                const auto lane = static_cast<UInt_32>(std::countr_zero(spots));
+                if (lights[firstLight + lane].get() == ownLight)
+                {
+                    return One<UInt_32>() << lane;
+                }
             }
-            const auto own = ownLight();
-            const auto inBlock = own >= firstLight && own - firstLight < PointLightLanes::BlockSize;
-            return inBlock ? (One<UInt_32>() << static_cast<UInt_32>(own - firstLight)) & spots : Zero<UInt_32>();
+            return Zero<UInt_32>();
         };
         Float8 laneWeights;
         auto lanesLit = Zero<UInt_32>();
@@ -888,7 +879,7 @@ namespace raytracer
             // a spot light's emitter of an area: the part of it seen through the shutter (none of its own luminaire)
             if (isPatchLight(light))
             {
-                if (ownLight() == lightIndex)
+                if (&light == ownLight)
                 {
                     continue;
                 }
