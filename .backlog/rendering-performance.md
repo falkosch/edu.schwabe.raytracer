@@ -7,6 +7,11 @@ itself. A ray costs about 1.3 microseconds of CPU time even in the Cornell box w
 in about 23 CPU seconds), a Whitted render of the same image takes about a tenth of the time: the time is mostly in
 the shading and the sampling, not in the traversal.
 
+The profile is done (`DONE/rendering-performance.md`, 2026-12-09) and says otherwise: 53 to 75 % of a render is the
+scene's tree and the tests of its objects, a third to a half the shadow rays' alone. Its first consequence is done
+too: `SceneObject` tests a ray against the object's box or plane before it brings it into the object's space (full
+renders 9 to 14 % faster, images byte-identical). The times below are from before that.
+
 ## Where the time goes
 
 Fast previews (512 x 512, 32 threads, `--pass-load`, medians of 3, 2026-11-30), with one feature switched off at a
@@ -37,8 +42,8 @@ box about 0.45 s), the first round 0.52 / 0.20 / 0.72 s, the denoising 0.10 s in
 - The single-run times scatter by about 10 % (the Cornell box without its denoiser or its glossy rays isn't
   slower): shares below that are noise.
 
-A sampling profiler wasn't available (no administrator rights for ETW, no debug symbols in the release build): the
-numbers above attribute by feature, not by function.
+The numbers above attribute by feature; `DONE/rendering-performance.md` has them by function (a sampling profile of
+the three scenes, previews and full renders) and the method.
 
 ## Constraint
 
@@ -49,17 +54,7 @@ time, counters, CPU load with `--pass-load`, render result of the three scenes).
 
 ## Candidates
 
-### 1. Profile inside the app
-
-- Finer time counters behind `--pass-load` (`StatisticsCookie` has the intersection and shading ticks already):
-  shadow-ray traversal, the area lights' sampling and BRDF terms, the diffuse rays, the records' interpolation,
-  the spectral conversions, per thread and summed.
-- Or a real profile: debug symbols in the release build (`/Zi`, `/DEBUG`) and one elevated run of a sampling
-  profiler (`VSDiagnostics.exe` or `xperf`, both installed).
-- Result: the functions and their shares for the three scenes, preview and full render; the other candidates' order
-  follows from it.
-
-### 2. Area lights' shadow rays
+### 1. Area lights' shadow rays
 
 - The same rays cheaper: done (`DONE/simd-scalar-hot-paths.md`): their points, directions, cosines, densities and
   BRDF terms come 8 at a time in `Float8` lanes, 6 times faster per sample, and the render times didn't move: the
@@ -67,7 +62,7 @@ time, counters, CPU load with `--pass-load`, render result of the three scenes).
 - Fewer rays, previews only: an adaptive count (a few rays first, the rest only where they disagree: penumbrae),
   or fewer at the hits of diffuse and glossy rays. Changes the noise: compare it.
 
-### 3. Irradiance records kept between frames
+### 2. Irradiance records kept between frames
 
 - The records are world-space and don't depend on the view: keep the cache while only the camera moves, and trace
   records only where the new view's grids aren't covered. Most of the records pass (up to 40 % of a Cornell box
@@ -77,14 +72,41 @@ time, counters, CPU load with `--pass-load`, render result of the three scenes).
   equals today's (the regression counters hold for it). A frame with kept records isn't byte-identical to one
   rendered from scratch: previews only, or full renders start from scratch.
 
-### 4. Denoiser
+### 3. Denoiser
 
 - Its taps in lanes: done (`DONE/simd-scalar-hot-paths.md`): 8 taps' weights per `exp`, the pass takes 35 to 38 %
   less (0.05 to 0.06 s of a preview).
 - It weighs most where previews are fast already (20 % of the Lighting scene's).
 
+### 4. The object tests that remain
+
+From the profile after the tests in world space (full renders, shares of the render; `DONE/rendering-performance.md`
+has the method):
+
+- The ray's way into the object's space is still 5 to 8 % (three products with the matrix, two square roots, two
+  divisions per object the ray's box test lets through). An object placed without stretching (a rotation, a
+  translation, one scale for all axes) needs no root and one division less: the direction's length and the reach
+  scale by a constant. Within rounding, not byte-identical: compare the renders.
+- `SceneObject`'s own part (the call, the copy of the hit record per test, the reach): 4 to 13 % (Lighting, whose
+  planes most rays still reach). The form could write into the caller's record, or get the copy only on a hit.
+- The shadow cache's occluder is tested twice where its try misses (86 % of the Cornell box's tries): by the try,
+  then by the traversal that follows. The traversal could leave it out.
+- The scene tree itself (boxes, stack, leaf loops) is 16 to 24 %, a mesh's tree and facets 8 % (Cornell box) to 22 %
+  (Showcase): `DONE/mesh-traversal-benchmark.md` has the meshes' own benchmark.
+
+### 5. The box lights' set-up per hit
+
+`BoxLightFaces` (the faces a hit sees, clipped at its horizon, their form factors and the sample points) and
+`sampleBoxLight` around it are 18 to 24 % of the Cornell box's renders (two box lights, at every hit, the diffuse
+rays' included), 6 to 16 % of Lighting's and 5 to 6 % of the Showcase's, without their shadow rays. In lanes already
+(`DONE/simd-scalar-hot-paths.md`): what is left is to do less of it. At the hits of diffuse rays (a third of the
+Cornell box's samples belong to them) a cheaper estimate may do: the far-field form factor from a few faces away on,
+or fewer faces. Changes the image there: compare the noise.
+
 ## Related backlog items
 
+- `DONE/rendering-performance.md`: the profile, its method, and the tests in world space before the form's
+- `rendering-runtime-support-costs.md`: the small costs the first profile found (casts, heap, copies, hashing)
 - `DONE/rendering-image-tiles.md`: the scheduling, `PassLoad` and `--pass-load`, the method for comparing builds
   (medians of alternating runs in one batch)
 - `DONE/simd-scalar-hot-paths.md`, `DONE/simd-scalar-style-cleanups.md`: scalar chains in the shading and the

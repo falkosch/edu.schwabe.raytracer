@@ -112,7 +112,7 @@ The minimum of the runs, the durations with their median in parentheses.
 
 - The denoising pass takes 35 to 38 % less. The render times stay within their noise: the samples' arithmetic was
   5 to 7 times slower than now, but a small share of a render, which the rays' traversal dominates
-  (`rendering-performance.md`, section 1, asks for the profile).
+  (`DONE/rendering-performance.md` has the profile).
 - Counters (cornell-box, base to final): 9146 to 9145 records, secondary rays 4386324 to 4385495, shadow rays
   12159040 to 12157360, KD-tree nodes visited 26040222 to 26026680; the other scenes within 0.5 % as well. The
   samples' rounding moves single rays across a cutoff or an edge.

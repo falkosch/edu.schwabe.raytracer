@@ -120,7 +120,7 @@ Done (`DONE/illumination-emissive-surfaces.md`). Left open:
 - `DONE/geometry-analytic-forms.md`: the forms, their parameters, ray tests and costs
 - `illumination-non-thermal-emitters.md`: neon and other lamp spectra
 - `illumination-environment-light.md`: HDR images; sampling by brightness
-- `rendering-performance.md` (2): the area lights' shadow rays are the largest share of some renders
+- `rendering-performance.md` (1): the area lights' shadow rays are the largest share of some renders
 - `DONE/rendering-subsurface-scattering.md`: a BSDF interface, which would give every light multiple importance sampling
 
 ## Key files
