@@ -87,10 +87,19 @@ has the method):
   divisions per object the ray's box test lets through). An object placed without stretching (a rotation, a
   translation, one scale for all axes) needs no root and one division less: the direction's length and the reach
   scale by a constant. Within rounding, not byte-identical: compare the renders.
+  Measured (2026-12-09, for placements whose axes keep one length and their right angles within 16 eps): 2 to 3 %
+  less wall and CPU time in the previews of the Cornell box, Lighting, the Showcase, Neon and Procedural (medians
+  of 11 alternating runs, 3 for the last two). The images differ by more than their last bit where a ray's other
+  rounding decides what it hits: the Showcase's preview in 6080 pixels, 807 by more than 2 of 255 (up to 174: glass,
+  mesh edges, the records' places), Materials in 58, Meshes in 51, the Cornell box in 11, ten scenes in none. Not
+  taken: a new baseline for every scene for 2 %.
 - `SceneObject`'s own part (the call, the copy of the hit record per test, the reach): 4 to 13 % (Lighting, whose
   planes most rays still reach). The form could write into the caller's record, or get the copy only on a hit.
 - The shadow cache's occluder is tested twice where its try misses (86 % of the Cornell box's tries): by the try,
-  then by the traversal that follows. The traversal could leave it out.
+  then by the traversal that follows. Measured (2026-12-09, the traversal's leaf loop leaving the occluder out by a
+  pointer in the hit record): no gain. CPU time of the previews +1 % (Cornell box), +1 % (Lighting), 0 % (Showcase),
+  -5 % (Neon, 3 rounds), medians of 11 alternating runs, within their noise; images byte-identical. The box test
+  made the second test cheap. Not taken.
 - The scene tree itself (boxes, stack, leaf loops) is 16 to 24 %, a mesh's tree and facets 8 % (Cornell box) to 22 %
   (Showcase): `DONE/mesh-traversal-benchmark.md` has the meshes' own benchmark.
 
