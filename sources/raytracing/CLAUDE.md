@@ -593,11 +593,14 @@ Traversers (template on intersection type):
       one by one through `pointLightIncidence` (not in the point lights' lanes)
 
   With `RaytraceBaseParameters::areaLightFirstRays` (0 in the library, 4 in the app's previews, 0 in its full
-  renders), a sphere or box light whose first so many shadow rays at a hit all reach it or all don't takes no more
-  there (`ShadowAgreement`): seen and hidden lights light as with all rays (the ratio estimator
-  is exact for them), penumbrae keep all rays; a highlight then takes its mean over the rays taken. A third to a
-  half fewer shadow rays, previews 7 to 12 % faster, 1 to 10 % more noise before denoising. The other area lights
-  (spots, discs, tubes, forms, the environment) take all their rays.
+  renders), an area light whose first so many shadow rays at a hit all reach it or all don't takes no more there
+  (`ShadowAgreement`): seen and hidden lights light as with all rays (the ratio estimator is exact for them),
+  penumbrae keep all rays. Sphere, box, disc, tube and form lights, and spots without gobo, honeycomb and mirrored
+  hull, and only where the hit takes no highlight from the light: a gobo's, a honeycomb's and the mirror images'
+  transmissions and bounces differ by the point, as the highlight's BRDF does (taken from 4 rays, the Showcase's
+  undenoised noise was 1.4 % higher, the Cornell box's 5 %). Not the environment, whose samples differ by its
+  brightness. Previews 4 to 11 % less CPU time (Neon 8 %, Light Shapes and Form Lights 10 to 11 %), 0 to 14 % more
+  noise before denoising (Light Shapes, whose large lights cast wide penumbrae that the first rays miss).
 
   Point and sphere lights fall off as the inverse square of the distance (their emittance is an intensity). The light's
   emissive object (`setLightEmitter`, which takes the light; only where it emits, `ObjectShader::emitsAt`: a box light's

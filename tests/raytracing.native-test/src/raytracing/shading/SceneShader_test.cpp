@@ -190,11 +190,13 @@ namespace raytracer::test {
     // The lighting of a point on the floor (y = -1, seen from (0, 0, -2)) by the light, with the object in the scene
     // and up to the samples shadow rays: diffuse and specular, averaged over the wavelengths and divided by the
     // average of upsampled white. With a lobe, the highlights are that lobe's (around the floor's normal +y, for
-    // the view direction floorView()).
+    // the view direction floorView()). firstRays is the area lights' first rays (areaLightFirstRays); shadowRays gets
+    // the shadow rays taken.
     static FloorLighting floorLighting(
         std::unique_ptr<SceneObject> object, std::unique_ptr<LightInfo> light, const ASizeT samples = 16,
         const Float roughness = Half<Float>(), const Float F0 = Zero<Float>(), const ASizeT glossyRays = 0,
-        const bool fromBelow = false, const Lobe *const lobe = nullptr
+        const bool fromBelow = false, const Lobe *const lobe = nullptr, const ASizeT firstRays = 0,
+        ASizeT *const shadowRays = nullptr
     ) {
       Scene scene{};
       scene.getSceneObjects().push_back(std::move(object));
@@ -228,12 +230,15 @@ namespace raytracer::test {
       const auto lighting =
           lobe ? scene.sampleLighting(
                      incident, Float4(static_cast<Float>(1e-6)), *lobe, roughness, opaqueLobe(F0), floor, samples,
-                     glossyRays, 0, shadowCache, statistics
+                     glossyRays, 0, shadowCache, statistics, 0, firstRays
                  )
                : scene.sampleLighting(
                      incident, Float4(static_cast<Float>(1e-6)), roughness, opaqueLobe(F0), floor, samples, glossyRays,
-                     0, shadowCache, statistics
+                     0, shadowCache, statistics, 0, firstRays
                  );
+      if (shadowRays) {
+        *shadowRays = statistics.shadowRays;
+      }
       const auto white = horizontalSum(context.fromRGB(zeroW(One<Float4>())).data);
       return {horizontalSum(lighting.diffuse.data) / white, horizontalSum(lighting.specular.data) / white};
     }
@@ -739,6 +744,51 @@ namespace raytracer::test {
         const auto shadowed = floorLighting(sphereOccluder(static_cast<Float>(0.25)), shapeLight()).diffuse;
         Assert::IsTrue(shadowed < static_cast<Float>(0.9) * exact, L"shadowed", LINE_INFO());
       }
+    }
+
+    TEST_METHOD(shapeLightsFirstRaysDecideWhereTheyAgreeWithoutAHighlight) {
+      // a disc light and a box's form light seen whole: 4 rays light the floor as all 16 do; a glossy floor's
+      // highlight takes all of them
+      const auto disc = [] {
+        auto light = std::make_unique<LightInfo>();
+        light->position = Float4(static_cast<Float>(0.3), One<Float>(), Zero<Float>(), One<Float>());
+        light->emittance = One<RGBS>();
+        ShapeLightGeometry shape{};
+        shape.kind = ShapeLightKind::Disc;
+        shape.radius = static_cast<Float>(0.4);
+        shape.halfLength = static_cast<Float>(0.6);
+        shape.axis = -OneY<Float4>();
+        shape.tangentU = OneZ<Float4>();
+        shape.tangentV = cross3(shape.axis, shape.tangentU);
+        light->shape = shape;
+        return light;
+      };
+      const auto box = [] {
+        return formLight(
+            std::make_shared<Box>(), Float4(static_cast<Float>(0.3), One<Float>(), Zero<Float>(), One<Float>()),
+            Float3(static_cast<Float>(0.2))
+        );
+      };
+      const auto rough = Half<Float>();
+      const auto lit = [&](std::unique_ptr<LightInfo> light, const Float F0, const ASizeT firstRays, ASizeT &rays) {
+        return floorLighting(nothing(), std::move(light), 16, rough, F0, 0, false, nullptr, firstRays, &rays).diffuse;
+      };
+      ASizeT all{};
+      ASizeT first{};
+      const auto discAll = lit(disc(), Zero<Float>(), 0, all);
+      const auto discFirst = lit(disc(), Zero<Float>(), 4, first);
+      Assert::AreEqual(ASizeT{16}, all, L"disc: all rays", LINE_INFO());
+      Assert::AreEqual(ASizeT{4}, first, L"disc: first rays", LINE_INFO());
+      Assert::AreEqual(discAll, discFirst, static_cast<Float>(1e-5) * discAll, L"disc: the same light", LINE_INFO());
+
+      const auto boxAll = lit(box(), Zero<Float>(), 0, all);
+      const auto boxFirst = lit(box(), Zero<Float>(), 4, first);
+      Assert::AreEqual(ASizeT{16}, all, L"box: all rays", LINE_INFO());
+      Assert::AreEqual(ASizeT{4}, first, L"box: first rays", LINE_INFO());
+      Assert::AreEqual(boxAll, boxFirst, static_cast<Float>(1e-5) * boxAll, L"box: the same light", LINE_INFO());
+
+      lit(disc(), static_cast<Float>(0.04), 4, first);
+      Assert::AreEqual(ASizeT{16}, first, L"glossy: all rays", LINE_INFO());
     }
 
     // A form light of radiance 1 around the position

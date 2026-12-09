@@ -26,10 +26,12 @@ namespace raytracer {
     ASizeT glossySamples;
     ASizeT areaLightRays;
 
-    // The shadow rays to a sphere or box light after which a hit takes no more where they agree: all reached the
-    // light (wholly seen) or none did (wholly hidden). Penumbrae keep all areaLightRays; a shadow that these first
-    // rays all miss is lost at that hit. 0 is off: every hit takes all its rays. For previews: a third to a half
-    // fewer shadow rays for little more noise.
+    // The shadow rays to an area light after which a hit takes no more where they agree: all reached the light
+    // (wholly seen) or none did (wholly hidden). For sphere, box, disc, tube and form lights and spots without gobo,
+    // honeycomb and mirrored hull (whose points light by their irradiance alone), not for the environment, and only
+    // where the hit takes no highlight from the light (whose BRDF differs by the point). Penumbrae keep all
+    // areaLightRays; a shadow that these first rays all miss is lost at that hit. 0 is off: every hit takes all its
+    // rays. For previews: a third fewer shadow rays for little more noise.
     ASizeT areaLightFirstRays;
 
     // Diffuse interreflection (one bounce): the most rays a diffuse hit gathers the light of other surfaces with,

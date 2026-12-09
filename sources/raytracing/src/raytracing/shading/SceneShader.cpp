@@ -498,12 +498,13 @@ namespace raytracer
         Float8 highlightWeights;
         // the lanes above the horizon that the cap's density covers, as bits
         auto sampled = Zero<Int_32>();
-        // the rays taken: all, or the first ones where they agree (firstSamples)
+        // the rays taken: all, or the first ones where they agree (firstSamples) and give no highlight, whose BRDF
+        // varies over the light's points
         auto agreement = ShadowAgreement();
         auto taken = samples;
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
         {
-            if (sample == firstSamples && sample > Zero<ASizeT>() && agreement.unanimous())
+            if (sample == firstSamples && sample > Zero<ASizeT>() && !glossy && agreement.unanimous())
             {
                 taken = sample;
                 break;
@@ -876,7 +877,7 @@ namespace raytracer
                     (this->*sampleShape)(
                         incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection, lightIndex,
                     light,
-                        areaLightRays, glossyRays, shadowCache, statistics, shapeLighting
+                        areaLightRays, areaLightFirstRays, glossyRays, shadowCache, statistics, shapeLighting
                     );
                     lighting.diffuse += shapeLighting.diffuse * spectral::SpectralVector(weight);
                     lighting.specular += shapeLighting.specular * spectral::SpectralVector(weight);
@@ -893,7 +894,7 @@ namespace raytracer
                 samplePatchLight(
                     incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection, lightIndex,
                     light,
-                    areaLightRays, glossyRays, shadowCache, statistics, lighting
+                    areaLightRays, areaLightFirstRays, glossyRays, shadowCache, statistics, lighting
                 );
                 continue;
             }
@@ -1373,12 +1374,13 @@ namespace raytracer
         Float8 highlightWeights;
         // the lanes whose points light the surface, as bits
         auto weighted = Zero<Int_32>();
-        // the rays taken: all, or the first ones where they agree (firstSamples)
+        // the rays taken: all, or the first ones where they agree (firstSamples) and give no highlight, whose BRDF
+        // varies over the light's points
         auto agreement = ShadowAgreement();
         auto taken = samples;
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
         {
-            if (sample == firstSamples && sample > Zero<ASizeT>() && agreement.unanimous())
+            if (sample == firstSamples && sample > Zero<ASizeT>() && !glossy && agreement.unanimous())
             {
                 taken = sample;
                 break;
@@ -1508,7 +1510,7 @@ namespace raytracer
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
         const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
         const ASizeT lightIndex,
-        const LightInfo& light, const ASizeT maxSamples, const ASizeT glossyRays,
+        const LightInfo& light, const ASizeT maxSamples, const ASizeT firstSamples, const ASizeT glossyRays,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
     ) const noexcept
     {
@@ -1751,8 +1753,20 @@ namespace raytracer
             auto coupledLit = Zero<spectral::SpectralVector>();
             auto weights = Zero<spectral::SpectralVector>();
             auto highlight = Zero<spectral::SpectralVector>();
+            // the rays taken: all, or the first ones where they agree (firstSamples), where every point lights by its
+            // irradiance alone: no highlight (its BRDF), gobo, honeycomb or mirror images (their transmissions and
+            // bounces), which differ by the point
+            const auto uniform = !spot || (!spot->hasGobo() && !(spot->honeycombSlope > Zero<Float>()) && !mirrored);
+            const auto firstTaken = uniform ? firstSamples : Zero<ASizeT>();
+            auto agreement = ShadowAgreement();
+            auto taken = samples;
             for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
             {
+                if (sample == firstTaken && sample > Zero<ASizeT>() && !glossy && agreement.unanimous())
+                {
+                    taken = sample;
+                    break;
+                }
                 const auto lane = sample % Float3x8::SIZE_SOA;
                 if (lane == Zero<ASizeT>())
                 {
@@ -1798,7 +1812,9 @@ namespace raytracer
                 {
                     continue;
                 }
-                const auto litWeight = traceTo(convert<Float4>(aos(directions, lane)), shutterDistances[lane]) * power
+                const auto rayFraction = traceTo(convert<Float4>(aos(directions, lane)), shutterDistances[lane]);
+                agreement.add(rayFraction);
+                const auto litWeight = rayFraction * power
                     * goboShare(coloredGobo, convert<Float4>(aos(goboColors, lane)), spectralContext)
                     * spectral::SpectralVector(weight * transmissions[lane]);
                 lit += litWeight;
@@ -1815,7 +1831,7 @@ namespace raytracer
                 // share to it (lightPointDensity)
                 if (glossy)
                 {
-                    const auto perSample = spectral::SpectralVector(patch.totalArea / static_cast<Float>(samples));
+                    const auto perSample = spectral::SpectralVector(patch.totalArea / static_cast<Float>(taken));
                     lighting.specular += radiance * (highlight * perSample);
                 }
                 const auto safeWeights = max(weights, Epsilon<spectral::SpectralVector>());
@@ -1902,7 +1918,7 @@ namespace raytracer
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
         const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
         const ASizeT lightIndex,
-        const LightInfo& light, const ASizeT maxSamples, const ASizeT glossyRays,
+        const LightInfo& light, const ASizeT maxSamples, const ASizeT firstSamples, const ASizeT glossyRays,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
     ) const noexcept
     {
@@ -2021,8 +2037,17 @@ namespace raytracer
         auto coupledLit = Zero<spectral::SpectralVector>();
         auto weights = Zero<Float>();
         auto highlight = Zero<spectral::SpectralVector>();
+        // the rays taken: all, or the first ones where they agree (firstSamples) and give no highlight, whose BRDF
+        // varies over the light's points
+        auto agreement = ShadowAgreement();
+        auto taken = samples;
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
         {
+            if (sample == firstSamples && sample > Zero<ASizeT>() && !glossy && agreement.unanimous())
+            {
+                taken = sample;
+                break;
+            }
             const auto lane = sample % Float3x8::SIZE_SOA;
             if (lane == Zero<ASizeT>())
             {
@@ -2060,8 +2085,9 @@ namespace raytracer
             {
                 continue;
             }
-            const auto litWeight =
-                traceTo(convert<Float4>(aos(directions, lane)), distances[lane]) * spectral::SpectralVector(weight);
+            const auto rayFraction = traceTo(convert<Float4>(aos(directions, lane)), distances[lane]);
+            agreement.add(rayFraction);
+            const auto litWeight = rayFraction * spectral::SpectralVector(weight);
             lit += litWeight;
             coupledLit += litWeight * diffuseShareOf(fresnel, diffuseTerms, lane);
             weights += weight;
@@ -2081,7 +2107,7 @@ namespace raytracer
         if (glossy)
         {
             lighting.specular +=
-                radiance * (highlight * spectral::SpectralVector(One<Float>() / static_cast<Float>(samples)));
+                radiance * (highlight * spectral::SpectralVector(One<Float>() / static_cast<Float>(taken)));
         }
         if (visible(spectral::spectralMax(lit) / weights))
         {
