@@ -72,6 +72,23 @@ namespace raytracerui
         }
     }
 
+    void RaytracerUI::triggerCameraPreview()
+    {
+        parameters.keepIrradianceRecords = keepIrradianceRecords;
+        triggerRaytracing(true);
+        parameters.keepIrradianceRecords = false;
+    }
+
+    void RaytracerUI::setKeepIrradianceRecords(const bool value) noexcept
+    {
+        keepIrradianceRecords = value;
+    }
+
+    void RaytracerUI::setCameraMoves(const ASizeT count) noexcept
+    {
+        cameraMoves = count;
+    }
+
     void RaytracerUI::setExposure(const Float stops) noexcept
     {
         exposure = stops;
@@ -156,7 +173,7 @@ namespace raytracerui
         output = std::make_unique<Bitmap>(*outputHDR);
 
         ++frameCount;
-        if (frameCount == 1)
+        if (frameCount == One<ASizeT>() + cameraMoves)
         {
             Log.info([] { return "Saving ray-traced image ..."; });
             const auto res = output->saveAsPNG("ray-traced.png");

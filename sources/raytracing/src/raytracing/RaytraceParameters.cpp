@@ -4,7 +4,7 @@
 namespace raytracer
 {
     RaytraceParameters::RaytraceParameters() noexcept
-        : perspectiveFOV(), samplingFactor(), superSamplingFactor(), tileSize(), cancellable(), centerFirst(),
+        : perspectiveFOV(), samplingFactor(), superSamplingFactor(), tileSize(), cancellable(), centerFirst(), keepIrradianceRecords(),
           observer(), camera()
     {
     }

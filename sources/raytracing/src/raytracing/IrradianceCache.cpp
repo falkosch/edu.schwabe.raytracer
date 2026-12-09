@@ -100,6 +100,16 @@ namespace raytracer
         return count;
     }
 
+    bool IrradianceCache::fits(const ASizeT contextCountIn, const ASizeT contextsPerSetIn) const noexcept
+    {
+        return contextCount == contextCountIn && contextsPerSet == contextsPerSetIn;
+    }
+
+    void IrradianceCache::setContexts(const SpectralContext* const contextsIn) noexcept
+    {
+        contexts = contextsIn;
+    }
+
     UInt_64 IrradianceCache::cellKey(const Int4& cell) noexcept
     {
         const auto offset = cell + Int4(KeyOffset);
@@ -184,7 +194,7 @@ namespace raytracer
         return weightSum * accuracy;
     }
 
-    void IrradianceCache::clampByNeighbours(std::vector<IrradianceRecord>& setRecords)
+    void IrradianceCache::clampByNeighbours(std::vector<IrradianceRecord>& setRecords, const ASizeT first)
     {
         // the records' points and radii component-wise in blocks of 8: R_i is the least R_j + |x_i - x_j| over all
         // records j (itself among them), 8 neighbours per step. The lanes beyond the records have a radius that never
@@ -215,7 +225,9 @@ namespace raytracer
             const auto& record = setRecords[static_cast<ASizeT>(i)];
             const auto position = Float3x8(convert<Float3>(record.position));
             auto reach = Float8(record.radius);
-            for (auto block = Zero<ASizeT>(); block < blockCount; ++block)
+            // a record of an earlier frame takes the new ones only: the others have clamped it
+            const auto firstBlock = static_cast<ASizeT>(i) < first ? first / Lanes : Zero<ASizeT>();
+            for (auto block = firstBlock; block < blockCount; ++block)
             {
                 reach = min(reach, blockRadii[block] + distance(position, positions[block]));
             }
@@ -227,8 +239,34 @@ namespace raytracer
         }
     }
 
-    void IrradianceCache::addLevel(const std::vector<std::vector<IrradianceRecord>>& levelRecords)
+    void IrradianceCache::place(Level& level, const IrradianceRecord& record, const ASizeT index) const
     {
+        const auto validity = Float4(accuracy * record.validRadius());
+        const auto lower = convert<Int4>(floor((record.position - validity) / Float4(level.cellSize)));
+        const auto upper = convert<Int4>(floor((record.position + validity) / Float4(level.cellSize)));
+        for (auto cz = z(lower); cz <= z(upper); ++cz)
+        {
+            for (auto cy = y(lower); cy <= y(upper); ++cy)
+            {
+                for (auto cx = x(lower); cx <= x(upper); ++cx)
+                {
+                    auto& cell = level.cells[cellKey(Int4(cx, cy, cz, 0))];
+                    if (cell.empty() || cell.back().count == RecordLanes::Size)
+                    {
+                        cell.emplace_back();
+                    }
+                    auto& lanes = cell.back();
+                    lanes.indices[lanes.count++] = static_cast<UInt_32>(index);
+                }
+            }
+        }
+    }
+
+    void IrradianceCache::addLevel(const std::vector<std::vector<IrradianceRecord>>& levelRecords, const bool merge)
+    {
+        // the cells of a grid a record merges into, per its validity radius, at most
+        constexpr auto MergedCellSizes = static_cast<Float>(4);
+
         for (auto set = Zero<ASizeT>(); set < records.size(); ++set)
         {
             auto& setRecords = records[set];
@@ -247,7 +285,33 @@ namespace raytracer
             }
             // the radii only shrink: the cells of the earlier levels still hold every record that reaches into them,
             // and read their radii again
-            clampByNeighbours(setRecords);
+            clampByNeighbours(setRecords, merge ? first : Zero<ASizeT>());
+            // with merge: the new records into the earlier grids that fit them (the finest such), as far as there are
+            auto unplaced = std::vector<ASizeT>();
+            for (auto index = first; index < setRecords.size(); ++index)
+            {
+                Level* fitting = nullptr;
+                if (merge)
+                {
+                    const auto validity = accuracy * setRecords[index].validRadius();
+                    for (auto& earlier : levels[set])
+                    {
+                        if (earlier.cellSize >= validity && earlier.cellSize <= MergedCellSizes * validity
+                            && (!fitting || earlier.cellSize < fitting->cellSize))
+                        {
+                            fitting = &earlier;
+                        }
+                    }
+                }
+                if (fitting)
+                {
+                    place(*fitting, setRecords[index], index);
+                }
+                else
+                {
+                    unplaced.push_back(index);
+                }
+            }
             for (auto& earlier : levels[set])
             {
                 for (auto& cell : earlier.cells | std::views::values)
@@ -258,34 +322,19 @@ namespace raytracer
                     }
                 }
             }
+            if (unplaced.empty())
+            {
+                continue;
+            }
             auto cellSize = Zero<Float>();
-            for (auto index = first; index < setRecords.size(); ++index)
+            for (const auto index : unplaced)
             {
                 cellSize = max(cellSize, accuracy * setRecords[index].validRadius());
             }
             auto level = Level{cellSize, {}};
-            for (auto index = first; index < setRecords.size(); ++index)
+            for (const auto index : unplaced)
             {
-                const auto& record = setRecords[index];
-                const auto validity = Float4(accuracy * record.validRadius());
-                const auto lower = convert<Int4>(floor((record.position - validity) / Float4(cellSize)));
-                const auto upper = convert<Int4>(floor((record.position + validity) / Float4(cellSize)));
-                for (auto cz = z(lower); cz <= z(upper); ++cz)
-                {
-                    for (auto cy = y(lower); cy <= y(upper); ++cy)
-                    {
-                        for (auto cx = x(lower); cx <= x(upper); ++cx)
-                        {
-                            auto& cell = level.cells[cellKey(Int4(cx, cy, cz, 0))];
-                            if (cell.empty() || cell.back().count == RecordLanes::Size)
-                            {
-                                cell.emplace_back();
-                            }
-                            auto& lanes = cell.back();
-                            lanes.indices[lanes.count++] = static_cast<UInt_32>(index);
-                        }
-                    }
-                }
+                place(level, setRecords[index], index);
             }
             for (auto& cell : level.cells | std::views::values)
             {

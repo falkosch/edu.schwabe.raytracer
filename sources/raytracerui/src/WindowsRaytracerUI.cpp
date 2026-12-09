@@ -290,7 +290,7 @@ namespace raytracerui
         if (!allTrue(move == Zero<Float3>()))
         {
             parameters.camera->translate(move);
-            triggerRaytracing(true);
+            triggerCameraPreview();
         }
         else
         {
@@ -375,7 +375,7 @@ namespace raytracerui
         {
         case DragTypes::Rotate:
             parameters.camera->rotate(Float3(x(delta), y(delta)));
-            triggerRaytracing(true);
+            triggerCameraPreview();
             break;
 
         case DragTypes::Scale:
@@ -509,9 +509,15 @@ namespace raytracerui
 
         case WM_RENDER_COMPLETE:
             onRenderComplete();
-            if (exitAfterFirstImage && frameCount > Zero<ASizeT>())
+            if (exitAfterFirstImage && frameCount > cameraMoves)
             {
                 PostMessage(hWnd, WM_CLOSE, 0, 0);
+            }
+            else if (exitAfterFirstImage && frameCount > Zero<ASizeT>())
+            {
+                // as the A key held
+                parameters.camera->translate(Float3(CAMERA_STEP, 0, 0));
+                triggerCameraPreview();
             }
             break;
 

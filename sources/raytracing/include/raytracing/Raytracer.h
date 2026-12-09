@@ -63,6 +63,17 @@ namespace raytracer
         // renders the middle of its image before it can be stopped
         bool previousCancelled{false};
 
+        // The irradiance records of the last render that traced any (worker thread only), which a render whose
+        // request says keepIrradianceRecords adds to instead of starting anew
+        std::unique_ptr<IrradianceCache> irradianceRecords;
+
+        // whether a request since the running render's records didn't say keepIrradianceRecords (under the mutex):
+        // requests replace each other before they render, and one that changed the scene must not be forgotten
+        bool recordsStale{true};
+
+        // whether the running render adds to the records of the one before it (worker thread only)
+        bool keepsRecords{false};
+
         // when the newest request came (under the mutex): a cancelled render logs how long it took to stop
         std::chrono::steady_clock::time_point requested;
 

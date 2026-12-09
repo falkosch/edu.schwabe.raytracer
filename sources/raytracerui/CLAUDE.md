@@ -202,6 +202,12 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
 - `--exit-after-render` -- render without showing the window (it stays hidden) and exit once the first image is
   saved as `ray-traced.png`, e.g. `raytracerui.exe --scene=showcase --exit-after-render` from `data/` to render a
   scene without interaction. Failed asserts then print to stderr instead of opening a dialog
+- `--camera-moves=<n>` -- with `--exit-after-render`: n more previews before the exit, each after a step of the
+  camera to the side (the A key), the last one saved. They keep the irradiance records of the render before them, as
+  the window's camera moves do (W, A, S, D, Space, C and the rotating drag: `RaytracerUI::triggerCameraPreview`,
+  `RaytraceParameters::keepIrradianceRecords`; every other request, a full render too, starts the records anew).
+  `--keep-records=0` makes each start anew: the two logs' `Duration` lines after the first tell what the kept records
+  save, the two images what they change
 - `--save-hdr=<file>` -- save the first image also scene-referred, besides `ray-traced.png`: as a `.pfm`, `.hdr`
   (Radiance RGBE) or `.exr` file (32-bit floats) by the extension (`saveImageFile`), so that test renders compare in
   float. The shown map before the exposure and the view transform: for the image the render's sRGB-linear one

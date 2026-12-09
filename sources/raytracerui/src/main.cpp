@@ -129,6 +129,11 @@ constexpr std::string_view TILE_SIZE_OPTION = "--tile-size=";
 constexpr std::string_view FULL_RENDER_OPTION = "--full-render";
 constexpr std::string_view EXIT_AFTER_RENDER_OPTION = "--exit-after-render";
 constexpr std::string_view SAVE_HDR_OPTION = "--save-hdr=";
+// --camera-moves=<n> renders n more previews before --exit-after-render exits, each after a step of the camera to the
+// side (the A key), and saves the last one; --keep-records=<0|1> tells whether they keep the irradiance records of
+// the render before them (they do, as the window's camera moves).
+constexpr std::string_view CAMERA_MOVES_OPTION = "--camera-moves=";
+constexpr std::string_view KEEP_RECORDS_OPTION = "--keep-records=";
 
 static const auto Log = logging::scope("Main");
 
@@ -181,7 +186,8 @@ namespace raytracerui
             const ASizeT sceneIndex, const std::string& sceneFile, const Float exposure,
             const RaytraceBaseParameters& tracing, const ASizeT superSampling, const ASizeT tileSize,
             const bool fullRender,
-            const bool fullRenderDenoise, const bool exitAfterRender, const std::string& hdrFile
+            const bool fullRenderDenoise, const bool exitAfterRender, const std::string& hdrFile,
+            const ASizeT cameraMoves, const bool keepRecords
         )
         {
             Resources resources{};
@@ -250,6 +256,8 @@ namespace raytracerui
             }
             ui->setExitAfterFirstImage(exitAfterRender);
             ui->setFirstImageHDRFile(hdrFile);
+            ui->setCameraMoves(cameraMoves);
+            ui->setKeepIrradianceRecords(keepRecords);
             WPARAM returnCode{};
             try
             {
@@ -306,6 +314,8 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     auto fullRender = false;
     auto fullRenderDenoise = FULL_RENDER_DENOISE;
     auto exitAfterRender = false;
+    auto cameraMoves = Zero<ASizeT>();
+    auto keepRecords = true;
     std::string hdrFile;
     std::istringstream arguments{commandLine};
     for (std::string argument; arguments >> argument;)
@@ -414,6 +424,14 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
         {
             exitAfterRender = true;
         }
+        else if (argument.starts_with(CAMERA_MOVES_OPTION))
+        {
+            cameraMoves = parseCount(argument, CAMERA_MOVES_OPTION);
+        }
+        else if (argument.starts_with(KEEP_RECORDS_OPTION))
+        {
+            keepRecords = parseCount(argument, KEEP_RECORDS_OPTION) != Zero<ASizeT>();
+        }
         else if (argument.starts_with(SAVE_HDR_OPTION))
         {
             const auto file = argument.substr(SAVE_HDR_OPTION.size());
@@ -443,7 +461,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     const auto result = static_cast<int>(
         raytracerui::runRaytracerUI(
             sceneIndex, sceneFile, exposure, tracing, superSampling, tileSize, fullRender, fullRenderDenoise,
-            exitAfterRender, hdrFile
+            exitAfterRender, hdrFile, cameraMoves, keepRecords
         )
     );
     logging::Logger::instance().stop();

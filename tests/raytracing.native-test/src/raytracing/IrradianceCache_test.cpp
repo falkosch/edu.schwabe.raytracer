@@ -177,6 +177,65 @@ namespace raytracer::test {
       );
     }
 
+    TEST_METHOD(recordsOfALaterFrameMergeIntoTheGrids) {
+      // a later frame's records beside an earlier frame's: one of the same size (it fits the grid there is), one a
+      // hundredth of it (a grid of its own); each found where it is valid
+      const auto contexts = Contexts();
+      auto cache = IrradianceCache(contexts.contexts.data(), 2, 1, Accuracy);
+      cache.addLevel({{floorRecord(OneW<Float4>(), One<Float>())}, {}});
+      auto small = floorRecord(Float4(static_cast<Float>(3), Zero<Float>(), Zero<Float>(), One<Float>()), Two<Float>());
+      small.radius = static_cast<Float>(0.01);
+      cache.addLevel(
+          {{floorRecord(
+                Float4(static_cast<Float>(0.1), Zero<Float>(), Zero<Float>(), One<Float>()), static_cast<Float>(5)
+            ),
+            small},
+           {}},
+          true
+      );
+      Assert::AreEqual(ASizeT{3}, cache.size(), L"records", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<Float>(3),
+          irradianceAt(cache, Float4(static_cast<Float>(0.05), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          static_cast<Float>(1e-5), L"both", LINE_INFO()
+      );
+      Assert::AreEqual(
+          One<Float>(),
+          irradianceAt(cache, Float4(static_cast<Float>(-0.15), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          static_cast<Float>(1e-6), L"the first only", LINE_INFO()
+      );
+      Assert::AreEqual(
+          Two<Float>(),
+          irradianceAt(cache, Float4(static_cast<Float>(3.001), Zero<Float>(), Zero<Float>(), One<Float>()), up()),
+          static_cast<Float>(1e-6), L"the small one", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(aLaterFramesRecordClampsTheEarlierOnes) {
+      // a record of radius 10, valid 1 away; a later frame's record of radius 1 half a unit beside it bounds it to
+      // 1.5, and it isn't valid there any more
+      const auto contexts = Contexts();
+      auto large = floorRecord(OneW<Float4>(), One<Float>());
+      large.radius = static_cast<Float>(10);
+      auto cache = IrradianceCache(contexts.contexts.data(), 2, 1, Accuracy);
+      cache.addLevel({{large}, {}});
+      const auto away = Float4(NegativeOne<Float>(), Zero<Float>(), Zero<Float>(), One<Float>());
+      Assert::AreEqual(One<Float>(), irradianceAt(cache, away, up()), static_cast<Float>(1e-6), L"before", LINE_INFO());
+      cache.addLevel(
+          {{floorRecord(Float4(Half<Float>(), Zero<Float>(), Zero<Float>(), One<Float>()), static_cast<Float>(5))}, {}},
+          true
+      );
+      Assert::AreEqual(NegativeOne<Float>(), irradianceAt(cache, away, up()), L"after", LINE_INFO());
+    }
+
+    TEST_METHOD(fitsAFrameOfItsContexts) {
+      const auto contexts = Contexts();
+      const auto cache = IrradianceCache(contexts.contexts.data(), 2, 1, Accuracy);
+      Assert::IsTrue(cache.fits(2, 1), L"the same", LINE_INFO());
+      Assert::IsFalse(cache.fits(2, 2), L"other sets", LINE_INFO());
+      Assert::IsFalse(cache.fits(4, 1), L"more contexts", LINE_INFO());
+    }
+
     TEST_METHOD(aCellsRecordsBeyondEightLanesCount) {
       // 19 records in a row 0.01 apart (three blocks of lanes, the last with 3 records), irradiance 0 to 18: a query
       // at the 13th gets the mean by the weights 1 / eps - 1 / a of those valid there

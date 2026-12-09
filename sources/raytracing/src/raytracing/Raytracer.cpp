@@ -69,6 +69,10 @@ namespace raytracer
         // records' levels (in pixels, coarse to fine), the span of a record's validity radius a R (in pixels at its
         // distance: from MinRecordPixels to twice its level's grid, the cap) and its rays per diffuseSamples
         constexpr auto IrradianceAccuracy = static_cast<Float>(0.1);
+
+        // The irradiance records up to which a render keeps those of the render before it
+        // (RaytraceParameters::keepIrradianceRecords); beyond them it starts anew
+        constexpr ASizeT MaxKeptRecords = 200000;
         const auto FullCoverage = Half<Float>();
         constexpr int CoarsestRecordGrid = 32;
         constexpr int FinestRecordGrid = 4;
@@ -530,6 +534,9 @@ namespace raytracer
                     work = std::move(pendingWork);
                     pendingWork = nullptr;
                     running = current;
+                    // work changes the scene
+                    keepsRecords = !recordsStale && !work;
+                    recordsStale = false;
                 }
                 if (work) work();
             }
@@ -599,6 +606,7 @@ namespace raytracer
 
             // build raytrace configuration
             current = parameters;
+            recordsStale = recordsStale || !parameters.keepIrradianceRecords;
             current.maxDistance =
                 select(parameters.maxDistance > Zero<Float>(), parameters.maxDistance,
                        std::numeric_limits<Float>::max());
@@ -760,7 +768,8 @@ namespace raytracer
         UInt_32 passIndexSubSample;
         ASizeT perSubSample;
         SpectralContexts spectralContexts;
-        std::unique_ptr<IrradianceCache> irradianceCache;
+        // the raytracer's, kept between frames; null without irradiance caching
+        IrradianceCache* irradianceCache{};
         AdaptiveRounds adaptive;
         // the denoiser's guides per pixel, summed over the hits of its first round's sub-samples: normal (x, y, z) and
         // depth (w), albedo (x, y, z) and the number of hits (w); and with several sub-samples, the moments of their
@@ -861,6 +870,7 @@ namespace raytracer
     {
         if (!running.irradianceCaching || running.diffuseSamples == Zero<ASizeT>())
         {
+            irradianceRecords.reset();
             return;
         }
         const auto& rays = frame.rays;
@@ -869,9 +879,25 @@ namespace raytracer
         const auto perSubSample = frame.perSubSample;
         const auto& sceneResolution = running.image->getResolution();
 
-        frame.irradianceCache = std::make_unique<IrradianceCache>(
-            spectralContexts.data(), subSamplesCount * perSubSample, perSubSample, IrradianceAccuracy
-        );
+        // the records of the render before, where only the camera moved since (keepIrradianceRecords): they are
+        // the scene's, not the view's, and this frame's contexts have the wavelengths of theirs. The levels below
+        // then trace records only where the new view isn't covered. Not without end: a camera that travels far
+        // leaves records behind it
+        const auto kept = keepsRecords && irradianceRecords
+            && irradianceRecords->fits(subSamplesCount * perSubSample, perSubSample)
+            && irradianceRecords->size() <= MaxKeptRecords;
+        if (kept)
+        {
+            irradianceRecords->setContexts(spectralContexts.data());
+        }
+        else
+        {
+            irradianceRecords = std::make_unique<IrradianceCache>(
+                spectralContexts.data(), subSamplesCount * perSubSample, perSubSample, IrradianceAccuracy
+            );
+        }
+        frame.irradianceCache = irradianceRecords.get();
+        const auto keptRecords = irradianceRecords->size();
         const auto width = static_cast<int>(x(sceneResolution));
         const auto height = static_cast<int>(y(sceneResolution));
         const auto cullingMask = cullingOrientationToMask(running.cullingOrientation);
@@ -916,7 +942,7 @@ namespace raytracer
 #pragma omp parallel
             {
                 auto cache = RaytracerCache(running);
-                cache.irradianceCache = frame.irradianceCache.get();
+                cache.irradianceCache = frame.irradianceCache;
                 StatisticsCookie::current = &cache.statistics;
                 // chunks of records, each to the next free thread and with a fresh shadow cache, as the tiles
 #pragma omp for schedule(dynamic, RecordsChunk) nowait
@@ -984,11 +1010,12 @@ namespace raytracer
                 record.maxRadius = static_cast<Float>(2 * grid) * pixelSize;
                 levelRecords[slot % sets].push_back(record);
             }
-            frame.irradianceCache->addLevel(levelRecords);
+            frame.irradianceCache->addLevel(levelRecords, kept);
         }
-        Log.info([records = frame.irradianceCache->size()]
+        Log.info([records = frame.irradianceCache->size(), keptRecords]
         {
-            return "Irradiance cache: " + std::to_string(records) + " records";
+            return "Irradiance cache: " + std::to_string(records) + " records"
+                + (keptRecords > Zero<ASizeT>() ? ", " + std::to_string(keptRecords) + " kept" : std::string());
         });
     }
 
@@ -1006,7 +1033,7 @@ namespace raytracer
         {
             // per worker states
             auto cache = RaytracerCache(running);
-            cache.irradianceCache = frame.irradianceCache.get();
+            cache.irradianceCache = frame.irradianceCache;
             StatisticsCookie::current = &cache.statistics;
 
             const auto cancelled = [&frame] { return frame.cancelled(); };

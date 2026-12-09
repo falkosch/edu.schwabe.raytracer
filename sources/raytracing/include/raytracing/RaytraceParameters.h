@@ -43,6 +43,11 @@ namespace raytracer {
     // much
     bool centerFirst;
 
+    // The scene is as it was at the request before this one, only the camera may have moved: the render keeps the
+    // irradiance records of the render before it and traces records only where the new view isn't covered by them
+    // (Raytracer::traceIrradianceRecords). Its image then isn't the one a render from scratch gives: for previews
+    bool keepIrradianceRecords;
+
     RaytraceObserver *observer;
 
     Camera *camera;

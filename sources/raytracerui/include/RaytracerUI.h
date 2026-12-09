@@ -66,6 +66,10 @@ namespace raytracerui
         // the file the first image is saved to scene-referred besides ray-traced.png (--save-hdr), empty for none
         std::string firstImageHDRFile;
 
+        bool keepIrradianceRecords{true};
+
+        ASizeT cameraMoves{};
+
 
         Raytracer* raytracer;
 
@@ -77,6 +81,17 @@ namespace raytracerui
         ~RaytracerUI() override;
 
         virtual void triggerRaytracing(bool fastPreview);
+
+        // A fast preview after nothing but a move of the camera: it keeps the irradiance records of the render before
+        // it (RaytraceParameters::keepIrradianceRecords)
+        void triggerCameraPreview();
+
+        // Whether the previews after camera moves keep the irradiance records (--keep-records)
+        void setKeepIrradianceRecords(bool value) noexcept;
+
+        // The previews after the first image, each after a step of the camera to the side, that --exit-after-render
+        // renders before it exits (--camera-moves); the last one is the image saved
+        void setCameraMoves(ASizeT count) noexcept;
 
         void setExposure(Float stops) noexcept;
 

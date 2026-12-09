@@ -42,6 +42,7 @@ namespace raytracer {
       this->tileSize = parameters.tileSize;
       this->cancellable = parameters.cancellable;
       this->centerFirst = parameters.centerFirst;
+      this->keepIrradianceRecords = parameters.keepIrradianceRecords;
       this->observer = parameters.observer;
       this->camera = parameters.camera;
 

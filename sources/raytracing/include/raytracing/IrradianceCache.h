@@ -44,6 +44,12 @@ namespace raytracer
         // The number of records of all contexts
         [[nodiscard]] ASizeT size() const noexcept;
 
+        // Whether the records fit a frame of that many contexts in such sets (the hero wavelengths follow from them)
+        [[nodiscard]] bool fits(ASizeT contextCount, ASizeT contextsPerSet) const noexcept;
+
+        // The next frame's contexts, of the same wavelengths: the records are kept between frames
+        void setContexts(const SpectralContext* contexts) noexcept;
+
         // The irradiance at the point of the normal interpolated from the records of the context's set valid there
         // (at the context's wavelengths), and their coverage: the sum of their weights times the accuracy (1 for a
         // single record at half its validity radius); 0 where no record is valid (irradiance stays)
@@ -52,8 +58,11 @@ namespace raytracer
         ) const noexcept;
 
         // Adds a level of records, those of each set (records of radius 0 are skipped; the others of a context of the
-        // set), and clamps the radii of the set's records by their neighbours'
-        void addLevel(const std::vector<std::vector<IrradianceRecord>>& levelRecords);
+        // set), and clamps the radii of the set's records by their neighbours'. With merge (records added to those
+        // of earlier frames), a record goes into a grid there is whose cells are 1 to 4 times its validity radius,
+        // and only the others get a new one: the grids, of which a query reads one cell each, don't grow with the
+        // frames
+        void addLevel(const std::vector<std::vector<IrradianceRecord>>& levelRecords, bool merge = false);
 
     private:
         // 8 records of a cell, one per lane: their points, normals and valid radii, and their indices into the set's
@@ -94,7 +103,11 @@ namespace raytracer
 
         [[nodiscard]] static UInt_64 cellKey(const Int4& cell) noexcept;
 
-        // R_i <= R_j + |x_i - x_j| for every pair of the records
-        static void clampByNeighbours(std::vector<IrradianceRecord>& setRecords);
+        // R_i <= R_j + |x_i - x_j| for every pair of the records; those before first are clamped among each other
+        // already
+        static void clampByNeighbours(std::vector<IrradianceRecord>& setRecords, ASizeT first);
+
+        // Puts the record of that index into the level's cells its validity reaches
+        void place(Level& level, const IrradianceRecord& record, ASizeT index) const;
     };
 }

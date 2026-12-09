@@ -218,6 +218,21 @@ namespace raytracer::test {
     }
 
     // Keeps the runs it gets, in their order
+    // The last run and its secondary rays
+    struct RaysObserver final : RaytraceObserver {
+      std::mutex mutex;
+      std::condition_variable rendered;
+      ASizeT run{};
+      ASizeT secondaryRays{};
+
+      void notifyUpdate(const RaytraceConfiguration &configuration) override {
+        std::lock_guard lock(mutex);
+        run = configuration.runId;
+        secondaryRays = configuration.statistics.secondaryRays;
+        rendered.notify_all();
+      }
+    };
+
     struct RunObserver final : RaytraceObserver {
       std::mutex mutex;
       std::condition_variable rendered;
@@ -655,6 +670,62 @@ namespace raytracer::test {
           One<Float>(), rgbSum(cached) / rgbSum(traced), static_cast<Float>(0.02), L"the same irradiance", LINE_INFO()
       );
       Assert::AreNotEqual(rgbSum(traced), rgbSum(cached), L"from the records' rays", LINE_INFO());
+    }
+
+    TEST_METHOD(aRenderKeepsTheRecordsOfTheOneBeforeItWhereItsRequestSaysSo) {
+      // the wall and the plate under ambient light, four times from the same view: a render that keeps the records
+      // of the one before it traces no diffuse rays for new ones; one that doesn't say so, or that comes with work
+      // on the scene, starts anew
+      Scene scene{};
+      setUpEmpty(scene, Zero<RGBS>(), static_cast<Float>(0.2) * One<RGBS>());
+      scene.getSceneObjects().push_back(wall());
+      scene.getSceneObjects().push_back(plate(zeroW(One<Float4>())));
+      scene.buildSceneGraph();
+
+      constexpr auto FieldOfView = static_cast<Float>(10);
+      const auto zPlanes = Float2(static_cast<Float>(0.01), static_cast<Float>(10));
+      Camera camera{};
+      camera.setProjection(FieldOfView, Float2(static_cast<Float>(32)), zPlanes);
+      camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
+
+      RaysObserver observer{};
+      RaytraceParameters parameters{};
+      parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
+      parameters.maxTraceDepth = 4;
+      parameters.diffuseSamples = 16;
+      parameters.irradianceCaching = true;
+      parameters.sceneShader = &scene;
+      parameters.cullingOrientation = -1;
+      parameters.resolution = Size2(32, 32);
+      parameters.perspectiveZPlanes = zPlanes;
+      parameters.perspectiveFOV = FieldOfView;
+      parameters.samplingFactor = One<Float>();
+      parameters.tileSize = 8;
+      parameters.observer = &observer;
+      parameters.camera = &camera;
+
+      Raytracer raytracer{};
+      const auto render = [&](const bool keep, const bool withWork = false) {
+        std::unique_lock lock(observer.mutex);
+        parameters.keepIrradianceRecords = keep;
+        if (withWork) {
+          raytracer.enqueueWork([] {});
+        }
+        const auto run = raytracer.trigger(parameters);
+        observer.rendered.wait(lock, [&] { return observer.run == run; });
+        return observer.secondaryRays;
+      };
+      const auto first = render(false);
+      const auto kept = render(true);
+      const auto anew = render(false);
+      const auto afterWork = render(true, true);
+      const auto keptAgain = render(true);
+      Assert::IsTrue(first > ASizeT{256}, L"records' rays", LINE_INFO());
+      // a record takes 256 diffuse rays; the pixels the records don't cover fully trace their own either way
+      Assert::IsTrue(kept + ASizeT{256} <= first, L"no new records", LINE_INFO());
+      Assert::AreEqual(first, anew, L"anew", LINE_INFO());
+      Assert::AreEqual(first, afterWork, L"anew after work", LINE_INFO());
+      Assert::AreEqual(kept, keptAgain, L"kept again", LINE_INFO());
     }
 
     TEST_METHOD(subSampleCountsAgreeOnSaturatedColours) {
