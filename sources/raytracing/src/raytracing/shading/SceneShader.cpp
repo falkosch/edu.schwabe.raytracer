@@ -265,6 +265,7 @@ namespace raytracer
     void SceneShader::setBackgroundShader(std::unique_ptr<const BackgroundShader> value) noexcept
     {
         backgroundShader = std::move(value);
+        backgroundEnvironment = dynamic_cast<const EnvironmentShader*>(backgroundShader.get());
     }
 
     RGBS SceneShader::getAmbientLight() const noexcept
@@ -976,7 +977,7 @@ namespace raytracer
 
     const EnvironmentShader* SceneShader::environment() const noexcept
     {
-        return dynamic_cast<const EnvironmentShader*>(backgroundShader.get());
+        return backgroundEnvironment;
     }
 
     Float SceneShader::environmentWeight(

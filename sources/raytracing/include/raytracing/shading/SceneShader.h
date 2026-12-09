@@ -209,6 +209,9 @@ namespace raytracer
         };
 
         std::unique_ptr<const BackgroundShader> backgroundShader;
+        // the background shader as an environment (environment()), cast where it is set: a checked cast per hit took
+        // 0.5 to 2 % of a render
+        const EnvironmentShader* backgroundEnvironment{};
 
         RGBS ambientLight;
         LightsCollection lights;
