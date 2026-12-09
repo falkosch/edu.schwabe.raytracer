@@ -616,7 +616,9 @@ Traversers (template on intersection type):
   `ObjectShader::Material`, with the subsurface method and the walk's anisotropy) + texture transform, its scattering
   group, and the materials that
   operands of its CSG form name (`setOperandMaterials`): every channel is sampled from the hit's material
-  (`FacetIntersection::material`)
+  (`FacetIntersection::material`). `mayTransmit()`: whether any of its materials' transmittance may let light through
+  (anything but a constant without absorption lengths), kept as the materials are set: a shadow ray's opaque occluder
+  blocks it without a sample of the transmittance
 - `SpectralContext` -- per hero wavelength: wavelengths, Smits basis, XYZ context, ambient and per-light spectra;
   built once per subsample (and pixel context, with fewer than 8 subsamples) and frame
   (`SceneShader::createSpectralContext()`)

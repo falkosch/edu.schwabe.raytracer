@@ -124,6 +124,10 @@ namespace raytracer
         [[nodiscard]] Float4 sampleRefractionEta(const FacetIntersection& intersection) const noexcept;
         [[nodiscard]] Float4 sampleReflectance(const FacetIntersection& intersection) const noexcept;
 
+        // Whether any of its materials may let light through: a transmittance channel other than a constant without
+        // absorption lengths (none in x, y, z). A shadow ray's occluder that can't blocks it without a sample.
+        [[nodiscard]] bool mayTransmit() const noexcept;
+
         // Whether the intersection emits light (an emittance above 0): a light's emitter is the light only there
         [[nodiscard]] bool emitsAt(const FacetIntersection& intersection) const noexcept;
 
@@ -140,11 +144,15 @@ namespace raytracer
         std::vector<Material> operandMaterials;
 
         const LightInfo* emittedLight{};
+        // mayTransmit, from the materials' transmittance channels as they are set
+        bool transmits{};
         std::shared_ptr<const ScatteringGroup> scatteringGroup;
         // the operand materials' groups, as far as one was set
         std::vector<std::shared_ptr<const ScatteringGroup>> operandScatteringGroups;
 
         void updateTextureMatrix() noexcept;
+
+        void updateTransmits() noexcept;
 
         // The material of the hit
         [[nodiscard]] const Material& materialAt(const FacetIntersection& intersection) const noexcept;

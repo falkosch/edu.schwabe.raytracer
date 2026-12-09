@@ -2,10 +2,27 @@
 #include "../../stdafx.h"
 
 #include "raytracing/shading/SpectralContext.h"
+#include "raytracing/shading/shaders/ConstShader.h"
 #include "raytracing/shading/spectral/wavelengths.h"
 
 namespace raytracer
 {
+    namespace
+    {
+        // Whether a transmittance channel may give absorption lengths above 0 somewhere: anything but a constant
+        // without any (none set: nothing passes)
+        [[nodiscard]] bool mayTransmitBy(const ObjectShader::MaterialShader* const transmittance) noexcept
+        {
+            if (!transmittance)
+            {
+                return false;
+            }
+            const auto* const constant =
+                dynamic_cast<const ConstShader<ObjectShader, FacetIntersection, Float4>*>(transmittance);
+            return !constant || anyTrue3(constant->getConstant() > Zero<Float4>());
+        }
+    }
+
     ObjectShader::ObjectShader() noexcept
     {
         resetTextureMatrix();
@@ -61,6 +78,7 @@ namespace raytracer
     void ObjectShader::setTransmittanceShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
         material.transmittance = std::move(value);
+        updateTransmits();
     }
 
     const ObjectShader::MaterialShader* ObjectShader::getRefractionEtaShader() const noexcept
@@ -166,6 +184,7 @@ namespace raytracer
     void ObjectShader::setMaterial(Material value) noexcept
     {
         material = std::move(value);
+        updateTransmits();
     }
 
     const std::vector<ObjectShader::Material>& ObjectShader::getOperandMaterials() const noexcept
@@ -176,6 +195,7 @@ namespace raytracer
     void ObjectShader::setOperandMaterials(std::vector<Material> value) noexcept
     {
         operandMaterials = std::move(value);
+        updateTransmits();
         if (operandScatteringGroups.size() > operandMaterials.size())
         {
             operandScatteringGroups.resize(operandMaterials.size());
@@ -245,6 +265,20 @@ namespace raytracer
     SurfaceShading ObjectShader::sample(const SceneShader&, const SceneIntersection& intersection) const noexcept
     {
         return shade(intersection, SpectralContext(spectral::LAMBDA_MIN + spectral::LAMBDA_RANGE * Half<Float>()));
+    }
+
+    bool ObjectShader::mayTransmit() const noexcept
+    {
+        return transmits;
+    }
+
+    void ObjectShader::updateTransmits() noexcept
+    {
+        transmits = mayTransmitBy(material.transmittance.get());
+        for (const auto& operand : operandMaterials)
+        {
+            transmits = transmits || mayTransmitBy(operand.transmittance.get());
+        }
     }
 
     Float4 ObjectShader::sampleTransmittance(const FacetIntersection& intersection) const noexcept
