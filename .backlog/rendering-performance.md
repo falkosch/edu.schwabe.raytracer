@@ -11,6 +11,8 @@ The profile is done (`DONE/rendering-performance.md`, 2026-12-09) and says other
 scene's tree and the tests of its objects, a third to a half the shadow rays' alone. Its first consequence is done
 too: `SceneObject` tests a ray against the object's box or plane before it brings it into the object's space (full
 renders 9 to 14 % faster, images byte-identical). The times below are from before that.
+Previews after a move of the camera keep the irradiance records of the render before them (done too, there: 20 to
+40 % less time per moved frame).
 
 ## Where the time goes
 
@@ -62,23 +64,13 @@ time, counters, CPU load with `--pass-load`, render result of the three scenes).
 - Fewer rays, previews only: an adaptive count (a few rays first, the rest only where they disagree: penumbrae),
   or fewer at the hits of diffuse and glossy rays. Changes the noise: compare it.
 
-### 2. Irradiance records kept between frames
-
-- The records are world-space and don't depend on the view: keep the cache while only the camera moves, and trace
-  records only where the new view's grids aren't covered. Most of the records pass (up to 40 % of a Cornell box
-  preview) would go from every preview after the first.
-- To settle: what invalidates the cache (any scene edit, the sample counts, the seed), the records' hero wavelengths
-  per sub-sample set (a full render after previews has other sets), and that the first frame after an invalidation
-  equals today's (the regression counters hold for it). A frame with kept records isn't byte-identical to one
-  rendered from scratch: previews only, or full renders start from scratch.
-
-### 3. Denoiser
+### 2. Denoiser
 
 - Its taps in lanes: done (`DONE/simd-scalar-hot-paths.md`): 8 taps' weights per `exp`, the pass takes 35 to 38 %
   less (0.05 to 0.06 s of a preview).
 - It weighs most where previews are fast already (20 % of the Lighting scene's).
 
-### 4. The object tests that remain
+### 3. The object tests that remain
 
 From the profile after the tests in world space (full renders, shares of the render; `DONE/rendering-performance.md`
 has the method):
@@ -103,7 +95,7 @@ has the method):
 - The scene tree itself (boxes, stack, leaf loops) is 16 to 24 %, a mesh's tree and facets 8 % (Cornell box) to 22 %
   (Showcase): `DONE/mesh-traversal-benchmark.md` has the meshes' own benchmark.
 
-### 5. The box lights' set-up per hit
+### 4. The box lights' set-up per hit
 
 `BoxLightFaces` (the faces a hit sees, clipped at its horizon, their form factors and the sample points) and
 `sampleBoxLight` around it are 18 to 24 % of the Cornell box's renders (two box lights, at every hit, the diffuse
@@ -111,6 +103,17 @@ rays' included), 6 to 16 % of Lighting's and 5 to 6 % of the Showcase's, without
 (`DONE/simd-scalar-hot-paths.md`): what is left is to do less of it. At the hits of diffuse rays (a third of the
 Cornell box's samples belong to them) a cheaper estimate may do: the far-field form factor from a few faces away on,
 or fewer faces. Changes the image there: compare the noise.
+
+### 5. Kept irradiance records: what they leave open
+
+- A kept record keeps the radius of the view it was made in (at least 1.5 of that view's pixels, capped by that
+  view's grid). After a move towards a surface its records are coarser than a new render's there. Not seen in the
+  check scenes' sideways steps; to judge with a move into a corner, and if it shows: drop the kept records whose
+  least radius is more than a few of the new view's pixels at their place.
+- Other requests that leave the scene alone could keep the records too: a new window size, the exposure, the display
+  mode, the field of view.
+- The kept frames' images depend on the frames before them: nothing to compare byte by byte. The tests check the
+  counters only.
 
 ## Related backlog items
 

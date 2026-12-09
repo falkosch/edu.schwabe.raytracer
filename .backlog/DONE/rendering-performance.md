@@ -1,8 +1,8 @@
 # Render time: where it goes and what to cut (done parts)
 
 Carved out of `.backlog/rendering-performance.md`. The candidates that the profile ranks stay open there: the object
-tests that remain, the box lights' set-up per hit, fewer shadow rays in previews, the irradiance records kept between
-frames.
+tests that remain, the box lights' set-up per hit, fewer shadow rays in previews, what the kept irradiance records
+leave open.
 
 ## 1. Profile inside the app
 
@@ -117,6 +117,54 @@ distances, points and normals to the bit); `AxisAlignedBoundingBoxTest::overlaps
 The measuring tools aren't in the repository: the sampler and its scripts were scratch files, as for
 `rendering-runtime-support-costs.md`.
 
+## 2. Irradiance records kept between frames
+
+- The records are world-space and don't depend on the view: keep the cache while only the camera moves, and trace
+  records only where the new view's grids aren't covered. Most of the records pass (up to 40 % of a Cornell box
+  preview) would go from every preview after the first.
+- To settle: what invalidates the cache (any scene edit, the sample counts, the seed), the records' hero wavelengths
+  per sub-sample set (a full render after previews has other sets), and that the first frame after an invalidation
+  equals today's (the regression counters hold for it). A frame with kept records isn't byte-identical to one
+  rendered from scratch: previews only, or full renders start from scratch.
+
+### Resolution
+
+Done for the previews after a move of the camera (2026-12-09):
+
+- The request says it: `RaytraceParameters::keepIrradianceRecords`, set by the UI where nothing but the camera
+  changed (`RaytracerUI::triggerCameraPreview`: the keys W, A, S, D, Space, C and the rotating drag). The raytracer
+  doesn't try to find out what changed: every other request starts the records anew, and so does one that was
+  replaced before it rendered (`Raytracer::recordsStale`, set by `trigger`), work on the scene (`enqueueWork`),
+  another number of contexts or sets (a full render after previews) and more than 200000 records
+  (`MaxKeptRecords`). A single render and every full render are what they were: the three check scenes' previews
+  are byte-identical to before, with the same counters.
+- The hero wavelengths follow from the number of sub-samples and contexts per sub-sample alone, so the next frame's
+  contexts have those of the kept records (`IrradianceCache::fits`, `setContexts`).
+- The levels run as before, from the coarse grid to the fine one; a pixel the kept records cover traces its primary
+  ray and no diffuse rays. The new records merge into the grids there are (`addLevel`'s `merge`: a grid whose cells
+  are 1 to 4 times the record's validity radius, else a new grid), so a query doesn't read more cells with every
+  frame, and the neighbours' clamp takes the new records against all and the earlier ones against the new only.
+
+`--camera-moves=<n>` renders n more previews before `--exit-after-render` exits, each a step of the camera to the
+side, and saves the last; `--keep-records=0` starts each anew. The frames after the first, medians of 5 alternating
+runs of 4 moves (wall time, CPU time of the trace):
+
+| Preview     | Anew             | Kept            | Wall  | CPU   | Records after 4 moves |
+|-------------|------------------|-----------------|-------|-------|-----------------------|
+| Cornell box | 0.439 s, 10.05 s | 0.263 s, 6.02 s | -40 % | -40 % | 9145 to 13800         |
+| Lighting    | 0.204 s, 4.94 s  | 0.159 s, 3.66 s | -22 % | -26 % | 4435 to 5486          |
+| Showcase    | 0.481 s, 11.42 s | 0.376 s, 9.09 s | -22 % | -20 % | 4357 to 5688          |
+
+A moved frame adds 150 to 1400 records where a new render traces 4300 to 9100, and its secondary rays fall to 0.2 to
+0.5 of a new render's (Cornell box 4.3 to 1.3 M). Over 60 moves the Cornell box's records grow to 23000 and the
+frames don't get slower. The fifth image against the one rendered anew: the same to the eye; 2 to 60 % of the pixels
+differ in a bit, 154 (Showcase) to 5664 (Cornell box) of 262144 by more than 2 of 255, at most 39: other records,
+other interpolation.
+
+`IrradianceCacheTest` (`recordsOfALaterFrameMergeIntoTheGrids`, `aLaterFramesRecordClampsTheEarlierOnes`,
+`fitsAFrameOfItsContexts`) and `RaytracerTest::aRenderKeepsTheRecordsOfTheOneBeforeItWhereItsRequestSaysSo`.
+
 ## Commits
 
 - `27cf6eb1` perf: a ray is tested against an object's box or plane before it is brought into the object's space
+- `22856fea` perf: previews after a camera move keep the irradiance records
