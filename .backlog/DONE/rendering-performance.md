@@ -1,8 +1,58 @@
-# Render time: where it goes and what to cut (done parts)
+# Render time: where it goes and what to cut
 
-Carved out of `.backlog/rendering-performance.md`. The candidates that the profile ranks stay open there: the object
-tests that remain, the box lights' set-up per hit, fewer shadow rays in previews, what the kept irradiance records
-leave open.
+## Motivation
+
+After the image tiles (`DONE/rendering-image-tiles.md`) the threads are busy and evenly loaded: what is left is the work
+itself. A ray costs about 1.3 microseconds of CPU time even in the Cornell box with its 13 objects (16.8 million rays
+in about 23 CPU seconds), a Whitted render of the same image takes about a tenth of the time: the time is mostly in
+the shading and the sampling, not in the traversal.
+
+The profile is done (section 1, 2026-12-09) and says otherwise: 53 to 75 % of a render is the scene's tree and the
+tests of its objects, a third to a half the shadow rays' alone. Its first consequence is done too: `SceneObject` tests
+a ray against the object's box or plane before it brings it into the object's space (full renders 9 to 14 % faster,
+images byte-identical). The times below are from before that.
+Previews after a move of the camera keep the irradiance records of the render before them (section 2: 20 to 40 %
+less time per moved frame).
+
+## Where the time goes
+
+Fast previews (512 x 512, 32 threads, `--pass-load`, medians of 3, 2026-11-30), with one feature switched off at a
+time: the difference to the default render is roughly what the feature costs (the features overlap, the shares
+don't add up to 100 %).
+
+| Render                             | Cornell box | Lighting | Showcase |
+|------------------------------------|-------------|----------|----------|
+| Default                            | 1.16 s      | 0.48 s   | 1.17 s   |
+| `--area-light-rays=0`              | 1.09 s      | 0.34 s   | 0.65 s   |
+| `--diffuse-samples=0`              | 0.58 s      | 0.30 s   | 0.73 s   |
+| `--irradiance-caching=0`           | 1.09 s      | 0.58 s   | 0.87 s   |
+| `--glossy-samples=0`               | 1.19 s      | 0.46 s   | 0.88 s   |
+| `--denoise=0`                      | 1.16 s      | 0.37 s   | 0.94 s   |
+| `--max-trace-depth=1`              | 1.23 s      | 0.48 s   | 0.70 s   |
+| Whitted (the three samples at 0)   | 0.13 s      | 0.08 s   | 0.17 s   |
+
+Passes of the default render: the finest level of irradiance records 0.31 / 0.08 / 0.15 s (all levels of the Cornell
+box about 0.45 s), the first round 0.52 / 0.20 / 0.72 s, the denoising 0.10 s in each.
+
+- **Area lights' shadow rays** (up to 16 per hit and box or sphere light): the first round falls from 0.52 to
+  0.31 s, 0.20 to 0.07 s and 0.72 to 0.27 s without them. The largest share in the Lighting scene (30 % of the
+  render) and the Showcase (44 %).
+- **Diffuse interreflection**, the irradiance records included: half of the Cornell box's render, 38 % of the
+  other two. The records pass alone is about 40 % of a Cornell box preview.
+- **The denoiser**: a fixed 0.1 s per preview, 9 to 20 % of it.
+- **Glossy rays**: 24 % of the Showcase (gold, chrome, rough glass), nothing measurable in the other two.
+- The single-run times scatter by about 10 % (the Cornell box without its denoiser or its glossy rays isn't
+  slower): shares below that are noise.
+
+The numbers above attribute by feature; section 1 has them by function (a sampling profile of
+the three scenes, previews and full renders) and the method.
+
+## Constraint
+
+Full renders keep their image: byte-identical or within floating-point rounding. Only the fast preview may trade
+image for time (other noise, coarser approximations), and then against a noise comparison
+(`DONE/rendering-distribution-noise.md` has the method). Each change is checked as the root `CLAUDE.md` asks (render
+time, counters, CPU load with `--pass-load`, render result of the three scenes).
 
 ## 1. Profile inside the app
 
@@ -22,9 +72,10 @@ two changes for renders of half a second. It stops the process while the symbols
 version loaded them while the preview ran and saw 15 samples of it), and it keeps the stacks as addresses and names
 them after the process has ended. Each sample's whole stack is written out, and a script attributes a sample to the
 first frame from the leaf up that matches a list of functions: shares that add up to 100 %, where the switched-off
-features of the open file's table overlap. The release build with `/Z7` and `/DEBUG` (the flags patched into a
-throwaway build directory's `build.ninja`). A stack walk of 32 threads takes about 60 ms, so a preview gives about 55
-samples of working threads: 60 previews and 3 full renders per scene, 800 to 3700 samples each.
+features of the table under *Where the time goes* overlap. The release build with `/Z7` and `/DEBUG` (the flags
+patched into a throwaway build directory's `build.ninja`). A stack walk of 32 threads takes about 60 ms, so a
+preview gives about 55 samples of working threads: 60 previews and 3 full renders per scene, 800 to 3700 samples
+each.
 
 Shares of the working threads' samples, by the kind of work (previews / full renders):
 
@@ -43,8 +94,8 @@ Shares of the working threads' samples, by the kind of work (previews / full ren
 By the ray a sample's work belongs to (previews): shadow rays 37 / 53 / 48 %, the hits of diffuse rays 35 / 9 / 10 %,
 of glossy and mirror rays 12 / 0 / 18 %, of transmitted rays 4 / 0 / 7 %, of primary rays 6 / 17 / 5 %. By the pass
 (previews): the records 39 / 1 / 19 %, the first round 54 / 78 / 71 %, the denoising 6 / 20 / 10 %; in full renders the
-adaptive rounds take 26 / 1 / 43 %. (Lighting's previews gave too few samples of its records pass: the pass table of
-the open file has it at 0.08 of 0.48 s. A full render's run renders a preview first: the denoiser's samples
+adaptive rounds take 26 / 1 / 43 %. (Lighting's previews gave too few samples of its records pass: the passes under
+*Where the time goes* have it at 0.08 of 0.48 s. A full render's run renders a preview first: the denoiser's samples
 there.)
 
 The time is in the traversal after all, not in the shading or the sampling: 53 to 75 % of a render is the scene's
@@ -194,8 +245,179 @@ irradiance records as before. `--area-light-first-rays=0` and the full renders a
 
 `SceneShaderTest::anAreaLightsFirstRaysDecideWhereTheyAgree`.
 
+## 4. Area lights' shadow rays
+
+- The same rays cheaper: done (`DONE/simd-scalar-hot-paths.md`): their points, directions, cosines, densities and
+  BRDF terms come 8 at a time in `Float8` lanes, 6 times faster per sample, and the render times didn't move: the
+  rays' traversal is what costs.
+- Fewer rays, previews only: done for sphere and box lights (section 3): a light
+  whose first 4 rays agree takes no more at that hit.
+- Open: the same for the other sampled lights (spots, discs, tubes, form lights, the environment: their samplers
+  have loops of their own, `samplePatchLight`, `sampleSurfaceLight`, `sampleEnvironmentLight`), which the three
+  check scenes don't hold; measure with Spots, Light Shapes, Form Lights and Shading. And full renders: the first
+  rays decide wrongly where a small occluder hides less than a quarter of the light, so there only with a
+  measurement of what the adaptive rounds make of it.
+
+### Resolution
+
+Done for disc, tube and form lights and the spots without gobo, honeycomb and mirrored hull (`samplePatchLight`,
+`sampleSurfaceLight`: the same `firstSamples` as sphere and box lights), and for none of them where the hit takes a
+highlight from the light: the highlight's BRDF differs from ray to ray, so first rays that agree on the shadow don't
+agree on the highlight (with the highlights from 4 rays the Cornell box's undenoised noise was 9.6 % above all rays',
+the Showcase's 1.4 %; without, 5 % and 0). A gobo's and a honeycomb's transmission and the mirror images' bounces
+differ by the point as well: those spots take all their rays, the traced bounces too. So does the environment: its
+samples differ by its brightness, and their weights against the diffuse and glossy rays by the densities.
+
+Full renders: not taken. The first rays decide wrongly where a small occluder hides less than a quarter of the light,
+which changes the image, and full renders keep theirs (the constraint).
+
+Previews against all 16 rays, CPU time of the trace (medians of 9 alternating runs, 5 for the last four scenes), the
+noise as in section 3:
+
+| Preview      | Shadow rays                    | CPU    | Noise, 16 rays | first 4 |
+|--------------|--------------------------------|--------|----------------|---------|
+| Cornell box  | 11.92 to 7.99 M                | -7 %   | 5.73           | 6.02    |
+| Lighting     | 15.01 to 9.17 M                | -11 %  | 1.31           | 1.33    |
+| Showcase     | 12.52 to 7.92 M                | -5 %   | 7.31           | 7.31    |
+| Spots        | 1.86 to 0.77 M                 | +3 %   | 1.94           | 1.94    |
+| Light Shapes | 14.4 to 5.3 M                  | -10 %  | 3.40           | 3.88    |
+| Form Lights  | 124 to 80 M object shadow rays | -11 %  | 5.33           | 5.65    |
+| Neon         | 41.9 to 32.2 M                 | -8 %   | 10.64          | 10.65   |
+
+(Spots: a render of 0.17 s, within the noise; Form Lights' wall time -26 %, Neon's -15 %.) The highlights' rays cost
+the sphere and box lights of section 3 2 to 4 % of the time they had saved. Light Shapes pays most: its large lights
+cast wide penumbrae, and where the first rays all miss a part of one, the hit takes 4 rays; its undenoised image per
+CPU time is noisier than with all rays (variance times time 1.18). Its denoised preview is the same to the eye (3950
+pixels by more than 2 of 255, at most 21). Spot Optics: 1.31 to 0.56 M shadow rays, 25 pixels differ by at most 1.
+
+`SceneShaderTest::shapeLightsFirstRaysDecideWhereTheyAgreeWithoutAHighlight` (a disc and a box's form light: 4 rays
+light as 16; a glossy floor takes all 16).
+
+## 5. Denoiser
+
+- Its taps in lanes: done (`DONE/simd-scalar-hot-paths.md`): 8 taps' weights per `exp`, the pass takes 35 to 38 %
+  less (0.05 to 0.06 s of a preview).
+- It weighs most where previews are fast already (20 % of the Lighting scene's).
+
+### Resolution
+
+The a-trous passes' and the variance estimate's loops over the rows give 4 rows at a time to the next free thread
+(`schedule(dynamic, 4)`) instead of an equal share to each: the threads aren't alike (the i9-14900KF's efficiency
+cores, the other processes), and at the end of each of the 5 passes the fast ones waited for the slow. Images
+byte-identical. The pass in previews, medians of 9 alternating runs: 0.059 to 0.034 s (Cornell box), 0.065 to 0.039 s
+(Lighting), 0.072 to 0.039 s (Showcase), its CPU time 0.98 to 0.58 s (Cornell box): 40 to 45 % less, 6 to 13 % of
+the previews' wall time.
+
+## 6. The object tests that remain
+
+From the profile after the tests in world space (full renders, shares of the render; section 1 has the
+method):
+
+- The ray's way into the object's space is still 5 to 8 % (three products with the matrix, two square roots, two
+  divisions per object the ray's box test lets through). An object placed without stretching (a rotation, a
+  translation, one scale for all axes) needs no root and one division less: the direction's length and the reach
+  scale by a constant. Within rounding, not byte-identical: compare the renders.
+  Measured (2026-12-09, for placements whose axes keep one length and their right angles within 16 eps): 2 to 3 %
+  less wall and CPU time in the previews of the Cornell box, Lighting, the Showcase, Neon and Procedural (medians
+  of 11 alternating runs, 3 for the last two). The images differ by more than their last bit where a ray's other
+  rounding decides what it hits: the Showcase's preview in 6080 pixels, 807 by more than 2 of 255 (up to 174: glass,
+  mesh edges, the records' places), Materials in 58, Meshes in 51, the Cornell box in 11, ten scenes in none. Not
+  taken: a new baseline for every scene for 2 %.
+- `SceneObject`'s own part (the call, the copy of the hit record per test, the reach): 4 to 13 % (Lighting, whose
+  planes most rays still reach). The form could write into the caller's record, or get the copy only on a hit.
+- The shadow cache's occluder is tested twice where its try misses (86 % of the Cornell box's tries): by the try,
+  then by the traversal that follows. Measured (2026-12-09, the traversal's leaf loop leaving the occluder out by a
+  pointer in the hit record): no gain. CPU time of the previews +1 % (Cornell box), +1 % (Lighting), 0 % (Showcase),
+  -5 % (Neon, 3 rounds), medians of 11 alternating runs, within their noise; images byte-identical. The box test
+  made the second test cheap. Not taken.
+- The scene tree itself (boxes, stack, leaf loops) is 16 to 24 %, a mesh's tree and facets 8 % (Cornell box) to 22 %
+  (Showcase): `DONE/mesh-traversal-benchmark.md` has the meshes' own benchmark.
+
+### Resolution
+
+- `SceneObject`'s own part: measured (2026-12-09) with the form writing into the caller's hit record instead of the
+  copy per test: CPU time of the previews -2 % (Cornell box), +2 % (Lighting), +2 % (Showcase), medians of 9
+  alternating runs, images byte-identical. No gain: not taken.
+- The scene tree: measured (2026-12-09) with leaves of one object (`DynamicKDTree::MaxLeafSize` 1 instead of 2): CPU
+  time of the previews -3 % (Cornell box), -1 % (Lighting), -4 % (Showcase), medians of 9 alternating runs; node
+  visits +4 % (Cornell box 58.4 to 60.7 M). The images change where two objects are hit at the same distance (the
+  first one tested has the hit): along the Cornell box's edges where its walls meet, 97 pixels, 4 by more than 2 of
+  255, up to 85; Lighting 96 pixels by at most 2; the Showcase none. Another object, not another rounding: full
+  renders would change too (the constraint). Not taken. The meshes' trees have their own benchmark
+  (`DONE/mesh-traversal-benchmark.md`).
+
+## 7. The box lights' set-up per hit
+
+`BoxLightFaces` (the faces a hit sees, clipped at its horizon, their form factors and the sample points) and
+`sampleBoxLight` around it are 18 to 24 % of the Cornell box's renders (two box lights, at every hit, the diffuse
+rays' included), 6 to 16 % of Lighting's and 5 to 6 % of the Showcase's, without their shadow rays. In lanes already
+(`DONE/simd-scalar-hot-paths.md`): what is left is to do less of it. At the hits of diffuse rays (a third of the
+Cornell box's samples belong to them) a cheaper estimate may do: the far-field form factor from a few faces away on,
+or fewer faces. Changes the image there: compare the noise.
+
+Measured 2026-12-09, by the full renders' samples: the `BoxLightFaces` constructor 12.9 % (Cornell box) and 10.3 %
+(Lighting), `sampleBoxLight` itself 7.1 % and 2.7 %, `samplePoints` 2.9 % and 1.6 %. A bound before the faces are
+built (the light too dim for the cutoff, or below the horizon) saves little: of a preview's calls
+
+| Preview     | Calls  | No face seen | Dropped by the cutoff after building |
+|-------------|--------|--------------|--------------------------------------|
+| Cornell box | 7.21 M | 1.28 M       | 0.30 M                               |
+| Lighting    | 0.98 M | 0.05 M       | 0.19 M                               |
+| Showcase    | 1.99 M | 0.38 M       | 0.40 M                               |
+
+so a conservative bound on the form factor would skip 4 % (Cornell box) to 20 % of the set-ups, about 1 % of a
+render: not taken. What remains is the cheaper estimate at the hits of diffuse rays (6.32 M of the Cornell box's
+calls), which changes the image.
+
+### Resolution
+
+Measured (2026-12-09): the `BoxLightFaces` constructor is 9 % of a Cornell box preview (13.7 % of a full render),
+spread over its arithmetic (the corners, the clipping, the edges' `atan2`), all in lanes already. A cheaper estimate
+at the hits of diffuse rays (a plain Monte Carlo estimate from points of the faces, without the clipping and the form
+factor) would save about 3 % of a preview at most, and give up the exact form factor, which lights a wholly seen
+light without noise (in previews from 4 rays, section 3): not taken.
+
+## 8. Kept irradiance records: what they leave open
+
+- A kept record keeps the radius of the view it was made in (at least 1.5 of that view's pixels, capped by that
+  view's grid). After a move towards a surface its records are coarser than a new render's there. Not seen in the
+  check scenes' sideways steps; to judge with a move into a corner, and if it shows: drop the kept records whose
+  least radius is more than a few of the new view's pixels at their place.
+- Other requests that leave the scene alone could keep the records too: a new window size, the exposure, the display
+  mode, the field of view.
+- The kept frames' images depend on the frames before them: nothing to compare byte by byte. The tests check the
+  counters only.
+
+### Resolution
+
+- The move towards a surface: 24 steps forward into the Cornell box (`--camera-key=w --camera-moves=24`: the
+  previews step by the W key), the last frame with the records kept (27368, 27190 of them from the frames before)
+  against one rendered anew (5667): the same to the eye, the mean within 0.01 %, the differences the interpolation's
+  blotches all over the image, 7871 pixels by more than 2 of 255, at most 28. The kept coarser records don't show:
+  none dropped. 0.205 instead of 0.342 s.
+- The other requests that leave the scene alone keep the records too (`RaytracerUI::triggerCameraPreview`): the
+  window's R, E, G and H and a resize, the Config panel's field of view, exposure, display mode, tile size and Reset
+  Camera, the explorer's camera. An edit of the scene or of a setting of the rendering starts anew.
+- `RaytracerTest::aRenderWithKeptRecordsLooksLikeOneFromScratch`: a frame after a step of the camera with the records
+  kept against one rendered anew, the mean within 2 %, the pixels' differences within 5 % of their sum, by fewer
+  diffuse rays.
+
+## Related backlog items
+
+- `rendering-runtime-support-costs.md`: the small costs the first profile found (casts, heap, copies, hashing)
+- `DONE/rendering-image-tiles.md`: the scheduling, `PassLoad` and `--pass-load`, the method for comparing builds
+  (medians of alternating runs in one batch)
+- `DONE/simd-scalar-hot-paths.md`, `DONE/simd-scalar-style-cleanups.md`: scalar chains in the shading and the
+  denoiser, with the lesson of `sampleGGXNormal` (rewriting a dependent chain gains little, lanes of independent
+  work do) and the measurements of the samples in lanes
+- `DONE/rendering-distribution-noise.md`: the noise measurements for sampling changes
+- `DONE/mesh-traversal-benchmark.md`: the traversal's own benchmark
+
 ## Commits
 
 - `27cf6eb1` perf: a ray is tested against an object's box or plane before it is brought into the object's space
 - `22856fea` perf: previews after a camera move keep the irradiance records
 - `3310dafb` perf: previews stop an area light's shadow rays where the first ones agree
+- `3340c96f` perf: the denoiser's row loops take 4 rows at a time to the next free thread
+- `1b53108d` perf: previews stop the shadow rays of disc, tube, form and spot lights where the first ones agree
+- `e28ba10c` perf(raytracerui): every change of the view keeps the irradiance records

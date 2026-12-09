@@ -141,5 +141,5 @@ Cited from memory for this item, not checked yet:
 - `DONE/rendering-subsurface-scattering.md`: a medium inside objects; its random walk (option 2, built) shares the phase
   function, the spectral coefficients and the question of which medium a ray is in
 - `illumination-emissive-surfaces.md`: lights whose radiance varies over their area, the same factor per sampled point
-- `rendering-performance.md`: shadow rays are most of the cost
+- `DONE/rendering-performance.md`: shadow rays are most of the cost
 - `DONE/rendering-distribution-noise.md`: the method for measuring noise against a reference

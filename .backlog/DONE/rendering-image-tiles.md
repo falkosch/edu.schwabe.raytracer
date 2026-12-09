@@ -24,7 +24,7 @@ Modern renderers hand screen tiles (buckets) to their workers instead. The setti
 Steps 0 to 6 are implemented and measured, each with its result below, and the two points found under step 1 are
 settled (the thread-count dependence fixed, the shadow cache measured and kept). The held camera key with slow
 previews was judged good enough (2026-11-30): no further work on how slow renders feel; the render time itself is
-`rendering-performance.md`. The two exact-comparison tests that fail in the `clang-release` build (below) are
+`DONE/rendering-performance.md`. The two exact-comparison tests that fail in the `clang-release` build (below) are
 `DONE/tests-clang-release-exact-comparisons.md`. The unmodified build against the result of steps 0 to 4, medians of 5
 alternating runs in one batch (below-normal priority, no window), images byte-identical:
 
@@ -395,7 +395,7 @@ the eight-wide KD-tree traversal).
 
 ## Related backlog items
 
-- `rendering-performance.md`: where the render time goes now, and the candidates to cut it
+- `DONE/rendering-performance.md`: where the render time goes now, and the candidates to cut it
 - `DONE/tests-clang-release-exact-comparisons.md`: the two tests that fail in the `clang-release` build
 - `DONE/rendering-diffuse-interreflection.md`: the irradiance cache's levels and the adaptive rounds
 - `DONE/mesh-traversal-benchmark.md`: the method for comparing render variants and their noise
