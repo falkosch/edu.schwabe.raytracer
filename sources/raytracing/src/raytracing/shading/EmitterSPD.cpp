@@ -6,7 +6,7 @@
 
 namespace raytracer
 {
-    spectral::Spectrum sampleEmitter(const LightInfo& light, const Float8& wavelengths) noexcept
+    spectral::Spectrum sampleEmitter(const LightInfo& light, const Float8& wavelengths, const Float bandwidth) noexcept
     {
         switch (light.kind)
         {
@@ -19,6 +19,10 @@ namespace raytracer
         case EmitterKind::Tabulated:
             return spectral::Spectrum{
                 light.spectrum ? light.spectrum->at(wavelengths) * light.intensity : Zero<Float8>()
+            };
+        case EmitterKind::Banded:
+            return spectral::Spectrum{
+                light.bands ? light.bands->meanAt(wavelengths, bandwidth) * light.intensity : Zero<Float8>()
             };
         case EmitterKind::RGB:
         default:

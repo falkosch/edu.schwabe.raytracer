@@ -153,8 +153,7 @@ namespace raytracer
           emitterShape(SpotShape::Disc), shutterShape(SpotShape::Disc), gobo(nullptr), goboPlane(SpotGoboPlane::Gate),
           goboTurn(OneX<Float4>()), shutterTilt(Float4(One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>())),
           barnDoorHalfSize(Zero<Float4>()), barnDoorDistance(Zero<Float>()), length(static_cast<Float>(0.1)),
-          honeycombSlope(Zero<Float>()), lensPower(Zero<Float>()), gel(zeroW(One<Float4>())),
-          hullReflectance(Zero<Float4>())
+          honeycombSlope(Zero<Float>()), lensPower(Zero<Float>()), hullReflectance(Zero<Float4>())
     {
     }
 
@@ -189,11 +188,6 @@ namespace raytracer
     bool SpotLightGeometry::hasBarnDoors() const noexcept
     {
         return anyTrue(barnDoorHalfSize * sideLanes() > Zero<Float4>());
-    }
-
-    bool SpotLightGeometry::hasGel() const noexcept
-    {
-        return anyTrue3(gel != One<Float4>());
     }
 
     bool SpotLightGeometry::hasGobo() const noexcept

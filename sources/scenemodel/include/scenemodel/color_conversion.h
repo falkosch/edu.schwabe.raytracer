@@ -26,8 +26,14 @@ namespace scenemodel
     Float3 xyzToXyY(const Float3& xyz) noexcept;
     Float3 xyYToXYZ(const Float3& xyY) noexcept;
 
-    // Blackbody, D65 or IlluminantA: colours of a spectrum rather than of values
+    // Blackbody, D65, IlluminantA, Lamp or NarrowBand: colours of a spectrum rather than of values
     [[nodiscard]] bool isSpectral(ColorSpace space) noexcept;
+
+    // The XYZ of a lamp's spectrum at luminance 1
+    Float3 lampXYZ(raytracer::spectral::Lamp lamp) noexcept;
+
+    // The lamp whose chromaticity is nearest to the colour's (in CIE 1960 uv)
+    [[nodiscard]] raytracer::spectral::Lamp nearestLamp(const Float3& xyz) noexcept;
 
     // The XYZ of a spectral space's spectrum at luminance 1 (Blackbody at the temperature, clamped to MinKelvin to
     // MaxKelvin), integrated over the visible range against the CIE 1931 colour matching functions
@@ -45,6 +51,8 @@ namespace scenemodel
     Float3 toLinearSRGB(const Color& color) noexcept;
 
     // The colour picked in another space: the same colour where the space can show it (Blackbody: the correlated
-    // temperature; D65 and IlluminantA: their own colour), at luminance 1 when coming from a spectral space
+    // temperature; D65 and IlluminantA: their own colour; Lamp: the lamp of the nearest chromaticity; NarrowBand: the
+    // band of the colour's hue as far from white as the colour, or as near as a band of the hue comes), at luminance 1
+    // when coming from a spectral space
     [[nodiscard]] Color convertColor(const Color& color, ColorSpace space) noexcept;
 }

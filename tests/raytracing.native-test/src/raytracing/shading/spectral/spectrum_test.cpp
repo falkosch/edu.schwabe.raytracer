@@ -127,6 +127,42 @@ namespace raytracer::test
             Assert::AreEqual(OneHalf<Float>(), x8(limitPeak(dim, OneHalf<Float>()).data), L"at the limit", LINE_INFO());
         }
 
+        // Weighed, a lane may peak higher by the inverse of its weight; weights of 1 limit as the plain clamp does
+        TEST_METHOD(limitPeakWeighsTheLanes)
+        {
+            const Spectrum line{Float8(
+                Zero<Float>(), Zero<Float>(), Zero<Float>(), static_cast<Float>(6), Zero<Float>(), Zero<Float>(),
+                Zero<Float>(), Zero<Float>()
+            )};
+            const Spectrum weights{Float8(
+                One<Float>(), One<Float>(), One<Float>(), static_cast<Float>(0.25), One<Float>(), One<Float>(),
+                One<Float>(), One<Float>()
+            )};
+            Assert::AreEqual(
+                static_cast<Float>(6), x4(limitPeak(line, weights, Two<Float>()).data), L"within 2 / 0.25",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(4), x4(limitPeak(line, weights, One<Float>()).data), static_cast<Float>(1e-6),
+                L"limited to 1 / 0.25", LINE_INFO()
+            );
+            const Spectrum white{Float8(static_cast<Float>(3))};
+            Assert::AreEqual(
+                Two<Float>(), x1(limitPeak(white, weights, Two<Float>()).data), static_cast<Float>(1e-6),
+                L"white by its other lanes", LINE_INFO()
+            );
+            const Spectrum bright{Float8(
+                static_cast<Float>(8), static_cast<Float>(4), Two<Float>(), One<Float>(), Zero<Float>(), Half<Float>(),
+                static_cast<Float>(6), static_cast<Float>(3)
+            )};
+            const auto plain = limitPeak(bright, Two<Float>());
+            const auto weighed = limitPeak(bright, Spectrum{One<Float8>()}, Two<Float>());
+            for (auto lane = Zero<ASizeT>(); lane < 8; ++lane)
+            {
+                Assert::AreEqual(plain.data[lane], weighed.data[lane], L"weights of 1", LINE_INFO());
+            }
+        }
+
         TEST_METHOD(shiftWavelengthsInterpolatesBetweenNeighbouringLanes)
         {
             const Spectrum ramp{Float8(

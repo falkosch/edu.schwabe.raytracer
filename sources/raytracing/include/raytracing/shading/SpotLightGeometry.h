@@ -73,10 +73,6 @@ namespace raytracer
         // A thin converging lens that fills the shutter, in its plane: 1 / its focal length, 0 for none
         Float lensPower;
 
-        // A colour gel in the shutter: its transmission per linear sRGB channel ((1, 1, 1) for none, w 0). The light's
-        // spectrum takes its reflectance spectrum (SpectralContext), the glowing opening's radiance its colour.
-        Float4 gel;
-
         // A mirror lining the hull: its reflectance per bounce (linear sRGB, w 0) and its walls (buildHull); none for the
         // black hull
         Float4 hullReflectance;
@@ -89,7 +85,7 @@ namespace raytracer
         static constexpr ASizeT MaxImageBounces = 3;
 
         // A point emitter aimed down (-y), behind a disc shutter of radius 0.05 at the length 0.1, without honeycomb,
-        // tilt, lens, barn doors, gel or gobo
+        // tilt, lens, barn doors or gobo (a gel is the light's, LightInfo::gel)
         SpotLightGeometry() noexcept;
 
         [[nodiscard]] Float emitterArea() const noexcept;
@@ -103,8 +99,7 @@ namespace raytracer
         [[nodiscard]] bool hasLens() const noexcept;
         [[nodiscard]] bool hasBarnDoors() const noexcept;
 
-        // Whether a gel colours or a gobo shapes the light (colours it too), whether the hull mirrors it
-        [[nodiscard]] bool hasGel() const noexcept;
+        // Whether a gobo shapes the light (colours it too), whether the hull mirrors it
         [[nodiscard]] bool hasGobo() const noexcept;
         [[nodiscard]] bool hasColoredGobo() const noexcept;
         [[nodiscard]] bool hasReflector() const noexcept;

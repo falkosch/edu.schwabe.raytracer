@@ -20,6 +20,9 @@ namespace scenemodel
     // (black).
     Float3 unitLuminanceColor(const Color& color) noexcept;
 
+    // The light's gel as a transmission per linear sRGB channel, within [0, 1] (w 0): (1, 1, 1) without one
+    Float4 gelTransmission(const LightModel& light) noexcept;
+
     // The area of a box light's emitting faces (LightModel::faceBit) at the full size
     [[nodiscard]] Float emittingArea(const Float3& size, UInt_32 emittingFaces) noexcept;
 
@@ -44,7 +47,8 @@ namespace scenemodel
     // The raytracer's luminaire of a spot light: its axis towards the target (down without one), its sides u level
     // with the horizon (up x axis; -x for a spot aimed straight up or down) and v = axis x u, rolled about the axis,
     // the emitter's and the shutter's half sizes, the length, the honeycomb's slope, the shutter's tilt, the lens's
-    // power (its focus along the axis), the barn doors, the gel, the mirrored hull and the gobo's placement
+    // power (its focus along the axis), the barn doors, the mirrored hull and the gobo's placement (the gel is any
+    // light's: compileLight)
     [[nodiscard]] raytracer::SpotLightGeometry compileSpot(const LightModel& light);
 
     // The rotation in degrees about x, y and z (in the order ObjectGeometry::rotate applies them) that turns the model's
@@ -60,16 +64,17 @@ namespace scenemodel
         const LightModel& light, const std::shared_ptr<const raytracer::SpotGobo>& gobo = nullptr
     );
 
-    // The raytracer's light: placement and emittance; spectral colours keep their spectrum (EmitterKind), the others
-    // emit linear sRGB. A form light whose form can't be a light's (a mesh of too many faces, a plane, a CSG form
-    // that isn't finite or whose surface takes too many facets, none) emits nothing: there are no shadow rays to it
-    // (a mesh and a CSG form with a glowingForm still glow).
+    // The raytracer's light: placement and emittance; spectral colours keep their spectrum (EmitterKind: a lamp's or a
+    // narrow band's as a banded spectrum), the others emit linear sRGB; a gel its transmission (LightInfo::gel). A
+    // form light whose form can't be a light's (a mesh of too many faces, a plane, a CSG form that isn't finite or
+    // whose surface takes too many facets, none) emits nothing: there are no shadow rays to it (a mesh and a CSG form
+    // with a glowingForm still glow).
     [[nodiscard]] raytracer::LightInfo compileLight(
         const LightModel& light, const raytracer::Mesh* mesh = nullptr, const MeshLookup& meshes = nullptr
     );
 
-    // The radiance (linear sRGB, w 0) the glowing object of a light shows (a spot's opening: its emitter's, seen
-    // through it by the direction; none for a point emitter); zero for lights without one
+    // The radiance (linear sRGB, w 0) the glowing object of a light shows, through its gel (a spot's opening: its
+    // emitter's, seen through it by the direction; none for a point emitter); zero for lights without one
     Float4 emitterRadiance(
         const LightModel& light, const raytracer::Mesh* mesh = nullptr, const MeshLookup& meshes = nullptr
     );

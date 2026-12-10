@@ -21,5 +21,10 @@ namespace scenemodel
         D65,
         // CIE standard illuminant A (tungsten)
         IlluminantA,
+        // A lamp's spectrum (Color::lamp): a gas discharge's lines, a fluorescent, high pressure discharge or LED lamp
+        Lamp,
+        // A Gaussian band: its peak wavelength in nm in values[0], its full width at half maximum in nm in values[1] (0
+        // for a line: a laser)
+        NarrowBand,
     };
 }

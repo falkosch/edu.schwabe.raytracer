@@ -181,6 +181,16 @@ namespace scenemodel::test
             }
         }
 
+        TEST_METHOD(differsByGel)
+        {
+            {
+                auto changed = given();
+                changed.gel = Color::grey(Half<Float>());
+                Assert::IsFalse(changed == given(), L"changed.gel = Color::grey(Half<Float>());", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.gel = Color::grey(Half<Float>());", LINE_INFO());
+            }
+        }
+
         TEST_METHOD(differsByRadius)
         {
             {

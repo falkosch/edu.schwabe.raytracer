@@ -1,6 +1,10 @@
 #include "scenemodel_tests.h"
 
 #include <raytracing/common/float_array.h>
+#include <raytracing/shading/EmitterSPD.h>
+#include <raytracing/shading/spectral/conversion.h>
+#include <raytracing/shading/spectral/lamp_spectrum.h>
+#include <raytracing/shading/spectral/wavelengths.h>
 
 #include "changed_forms.h"
 
@@ -341,13 +345,71 @@ namespace scenemodel::test
             }
         }
 
+        // A lamp or a narrow band emits its spectrum as bands at the brightness; any light's gel is its transmission
+        TEST_METHOD(lampsBandsAndGelsCompile)
+        {
+            auto model = light(LightType::Point);
+            model.color = Color::ofLamp(raytracer::spectral::Lamp::HP1);
+            model.brightness = static_cast<Float>(3);
+            const auto lamp = compileLight(model);
+            Assert::IsTrue(lamp.kind == raytracer::EmitterKind::Banded, L"banded", LINE_INFO());
+            Assert::IsTrue(lamp.bands == raytracer::spectral::lampSpectrum(raytracer::spectral::Lamp::HP1),
+                           L"the lamp's spectrum", LINE_INFO());
+            // its brightness's luminance over a full render's 9 sub-samples, as an sRGB white light of it emits
+            const auto luminance = [](const raytracer::LightInfo& info)
+            {
+                constexpr ASizeT Strata = 9;
+                const auto width = raytracer::spectral::DELTA_LAMBDA / static_cast<Float>(Strata);
+                auto sum = Zero<Float>();
+                for (auto stratum = Zero<ASizeT>(); stratum < Strata; ++stratum)
+                {
+                    const auto hero =
+                        raytracer::spectral::LAMBDA_MIN + (static_cast<Float>(stratum) + Half<Float>()) * width;
+                    const auto spectrum =
+                        raytracer::sampleEmitter(info, raytracer::spectral::wavelengthsAt(hero), width);
+                    sum += y(raytracer::spectral::spectrumToXYZ(spectrum, raytracer::spectral::makeXYZContext(hero)));
+                }
+                return sum / static_cast<Float>(Strata);
+            };
+            auto white = model;
+            white.color = Color::grey(One<Float>());
+            const auto emitted = x(compileLight(white).emittance.value);
+            Assert::AreEqual(
+                emitted, lamp.intensity, static_cast<Float>(1e-5) * emitted, L"the intensity", LINE_INFO()
+            );
+            Assert::AreEqual(emitted, luminance(lamp), static_cast<Float>(0.01) * emitted, L"its luminance",
+                             LINE_INFO());
+            Assert::IsFalse(lamp.hasGel(), L"no gel", LINE_INFO());
+
+            model.color = Color::narrowBand(static_cast<Float>(630), static_cast<Float>(18));
+            const auto band = compileLight(model);
+            Assert::IsTrue(
+                band.kind == raytracer::EmitterKind::Banded && band.bands != nullptr, L"a band", LINE_INFO()
+            );
+            Assert::AreEqual(One<Float>(), y(band.bands->xyz()), static_cast<Float>(1e-4), L"luminance 1",
+                             LINE_INFO());
+
+            // a gel on a sphere light: in its light and in its glow
+            auto sphere = light(LightType::Sphere);
+            const auto plain = emitterRadiance(sphere);
+            sphere.gel = Color::linearSRGB(Half<Float>(), static_cast<Float>(0.25), Zero<Float>());
+            const auto filtered = compileLight(sphere);
+            Assert::IsTrue(filtered.hasGel(), L"a gel", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.25), y(filtered.gel), static_cast<Float>(1e-6), L"green",
+                             LINE_INFO());
+            const auto glow = emitterRadiance(sphere);
+            Assert::AreEqual(Half<Float>() * x(plain), x(glow), static_cast<Float>(1e-5) * x(plain), L"half the red",
+                             LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), z(glow), L"no blue", LINE_INFO());
+        }
+
         TEST_METHOD(spotGelAndGoboCompile)
         {
             auto model = light(LightType::Spot);
             model.spot.emitter.radius = static_cast<Float>(0.01);
-            Assert::IsFalse(compileSpot(model).hasGel(), L"no gel", LINE_INFO());
-            model.spot.gel = Color::linearSRGB(OneHalf<Float>(), Half<Float>(), Zero<Float>());
-            const auto gel = compileSpot(model).gel;
+            Assert::IsFalse(compileLight(model).hasGel(), L"no gel", LINE_INFO());
+            model.gel = Color::linearSRGB(OneHalf<Float>(), Half<Float>(), Zero<Float>());
+            const auto gel = compileLight(model).gel;
             Assert::AreEqual(One<Float>(), x(gel), L"at most 1", LINE_INFO());
             Assert::AreEqual(Half<Float>(), y(gel), static_cast<Float>(1e-6), L"green", LINE_INFO());
             // the opening's colour and the on-axis readout take it
@@ -355,9 +417,9 @@ namespace scenemodel::test
             Assert::IsTrue(
                 z(emitterRadiance(model)) == Zero<Float>() && z(plain) > Zero<Float>(), L"no blue", LINE_INFO()
             );
-            model.spot.gel.reset();
+            model.gel.reset();
             const auto unfiltered = spotAxisBrightness(model);
-            model.spot.gel = Color::linearSRGB(Half<Float>(), Half<Float>(), Half<Float>());
+            model.gel = Color::linearSRGB(Half<Float>(), Half<Float>(), Half<Float>());
             Assert::AreEqual(
                 Half<Float>() * unfiltered, spotAxisBrightness(model), static_cast<Float>(1e-3) * unfiltered,
                 L"half the light", LINE_INFO()

@@ -9,6 +9,7 @@
 #include <raytracing/shading/FormLightGeometry.h>
 #include <raytracing/shading/SpotHullWays.h>
 #include <raytracing/shading/SpotLightPatch.h>
+#include <raytracing/shading/spectral/lamp_spectrum.h>
 
 #include <algorithm>
 #include <bit>
@@ -246,6 +247,12 @@ namespace scenemodel
         }
     }
 
+    Float4 gelTransmission(const LightModel& light) noexcept
+    {
+        return light.gel ? clamp(convert<Float4>(toLinearSRGB(*light.gel)), Zero<Float4>(), zeroW(One<Float4>()))
+                         : zeroW(One<Float4>());
+    }
+
     Float3 unitLuminanceColor(const Color& color) noexcept
     {
         const auto rgb = toLinearSRGB(color);
@@ -361,11 +368,7 @@ namespace scenemodel
             );
             spot.barnDoorDistance = std::max(distance, Zero<Float>());
         }
-        // the gel's transmission per channel; the gobo's plane and turn (its image comes from the scene's resources)
-        if (light.spot.gel)
-        {
-            spot.gel = clamp(convert<Float4>(toLinearSRGB(*light.spot.gel)), Zero<Float4>(), One<Float4>());
-        }
+        // the gobo's plane and turn (its image comes from the scene's resources)
         // a mirror lining the hull: its walls from the luminaire as compiled so far
         if (light.spot.reflector)
         {
@@ -419,7 +422,7 @@ namespace scenemodel
         info.spot->gobo = light.spot.gobo ? gobo : nullptr;
         const auto& spot = *info.spot;
         // the gel and a coloured gobo take their share of the light's luminance (in linear sRGB)
-        const auto color = unitLuminanceColor(light.color) * convert<Float3>(spot.gel);
+        const auto color = unitLuminanceColor(light.color) * convert<Float3>(gelTransmission(light));
         const auto brightness = [&](const Float4& goboColor)
         {
             return std::max(light.brightness, Zero<Float>()) * luminance(color * convert<Float3>(goboColor));
@@ -502,10 +505,24 @@ namespace scenemodel
         case ColorSpace::IlluminantA:
             info = raytracer::LightInfo::illuminantA(emitted);
             break;
+        case ColorSpace::Lamp:
+            info = raytracer::LightInfo::banded(raytracer::spectral::lampSpectrum(light.color.lamp), emitted);
+            break;
+        case ColorSpace::NarrowBand:
+            info = raytracer::LightInfo::banded(
+                std::make_shared<const raytracer::spectral::CumulativeSpectrum>(
+                    raytracer::spectral::CumulativeSpectrum::narrowBand(
+                        x(light.color.values), std::max(y(light.color.values), Zero<Float>())
+                    )
+                ),
+                emitted
+            );
+            break;
         default:
             info.emittance = raytracer::RGBS(convert<Float4>(unitLuminanceColor(light.color)) * Float4(emitted));
             break;
         }
+        info.gel = gelTransmission(light);
 
         switch (light.type)
         {
@@ -567,7 +584,8 @@ namespace scenemodel
 
     Float4 emitterRadiance(const LightModel& light, const raytracer::Mesh* const mesh, const MeshLookup& meshes)
     {
-        const auto color = convert<Float4>(unitLuminanceColor(light.color));
+        // the gel's colour
+        const auto color = convert<Float4>(unitLuminanceColor(light.color)) * gelTransmission(light);
         switch (light.type)
         {
         case LightType::Sphere:
@@ -583,9 +601,8 @@ namespace scenemodel
         case LightType::Form: return color * Float4(emittedLuminance(light, mesh, meshes));
         case LightType::Spot:
             {
-                // the opening shows the gel's colour
                 const auto spot = compileSpot(light);
-                return spot.pointEmitter() ? Zero<Float4>() : color * spot.gel * Float4(emittedLuminance(light));
+                return spot.pointEmitter() ? Zero<Float4>() : color * Float4(emittedLuminance(light));
             }
         default: return Zero<Float4>();
         }
@@ -593,7 +610,8 @@ namespace scenemodel
 
     Float4 areaEmitterRadiance(const LightModel& light, const Float emittingArea) noexcept
     {
-        return convert<Float4>(unitLuminanceColor(light.color)) * Float4(areaLuminance(light, emittingArea));
+        return convert<Float4>(unitLuminanceColor(light.color)) * gelTransmission(light)
+            * Float4(areaLuminance(light, emittingArea));
     }
 
     std::optional<GlowingForm> glowingForm(const LightModel& light, const MeshLookup& meshes)

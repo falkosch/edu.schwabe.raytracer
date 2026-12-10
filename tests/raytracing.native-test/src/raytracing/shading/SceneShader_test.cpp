@@ -1141,7 +1141,7 @@ namespace raytracer::test {
             std::pair{Zero<Float>(), ASizeT{16}}}) {
         const auto lit = [&, emitterRadius = radius, sampleCount = samples](const bool gel, const bool mirrored) {
           auto light = spotLight(Two<Float>(), emitterRadius);
-          light->spot->gel = gel ? color : light->spot->gel;
+          light->gel = gel ? color : light->gel;
           light->spot->gobo = gel ? nullptr : gobo;
           if (mirrored) {
             light->spot->buildHull(zeroW(Float4(static_cast<Float>(0.8))));

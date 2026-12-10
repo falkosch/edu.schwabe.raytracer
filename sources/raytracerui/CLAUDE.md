@@ -51,10 +51,10 @@ MessageLoopBasedUI (abstract, Windows message loop)
   direction (and a directional light's anchor), a spot's target, emitter, shutter, roll, length, beam and field angles
   (editable where both outlines have one shape, also with a lens: they set the sizes at the length; where the shapes
   differ, the shutter tilts or barn doors cut the beam, notes tell where it goes to each side,
-  `scenemodel::spotAngles`), lens and focus, barn doors (opening, distance), tilt, filter, gel and its color, gobo (an
+  `scenemodel::spotAngles`), lens and focus, barn doors (opening, distance), tilt, filter, gobo (an
   image of `data/gobos`, its plane and rotation), reflector and its reflectance, housing and its on-axis brightness
   (with the bounces and the gobo), a photometric light's target, roll and profile (the files of `data/ies`), color,
-  brightness, radius, length, two-sided, size, rotation, glowing faces; an object's name, notes, form (the mesh files of
+  brightness, gel and its color (any light's), radius, length, two-sided, size, rotation, glowing faces; an object's name, notes, form (the mesh files of
   `data/meshes`, a lathe's profile (its points dragged, added and removed) and smoothing, a CSG form's operation and its
   operands' forms (closed meshes among them, the bunny to start with), placements and own materials (ticked, one starts
   from the material around it), a CSG layer's positives and cutouts, each with its form, placement, material and grid
@@ -78,7 +78,9 @@ MessageLoopBasedUI (abstract, Windows message loop)
   longest entry (`comboWidth`), buttons and checkboxes that wrap where the column ends (`sameLineIfFits`)
 - `colorRows` (`color_picker.h`) -- a color in the space it was picked in, as rows: the space's combo with the swatch
   after it, then its values; picking another space converts it (`scenemodel::convertColor`). A light's color hides
-  the luminance values (its brightness sets them)
+  the luminance values (its brightness sets them). A lamp is a combo of the lamps by their names (`lampLabel`: "F2
+  cool white fluorescent", the CIE's types) with its chromaticity and, for whites, its correlated colour temperature
+  as a readout; a narrow band its peak and width in nm (0 for a line)
 
 ## Configuration (main.cpp)
 
@@ -188,6 +190,11 @@ any scene as one).
   sun, a directional light of the sun's size and spectrum: a spring morning at 48 degrees north (April 6, 9:45), the
   camera looking north, the sun at 39 degrees behind it on the right; brightness 1.6 (the sky gives 0.62 of 100000
   lux); the image's sky as the model gives it, the sun's light without the image's noise
+- `lamps` (`scenes/lamps.json`) -- a cabinet of twelve niches over the same eight colour patches, each lit by one lamp
+  (a tube light under its top, glowing in the lamp's spectrum): whites of about 4000 K whose spectra differ (a
+  blackbody, F2, F11, LED-B3: the patches change between them, metamerism), gas discharges (low and high pressure
+  sodium, mercury, neon), a green LED, a green laser, red, green and blue LEDs mixed to white (LED-RGB1) and tungsten
+  through a blue gel. Its ambient light is 0: the diffuse rays give the niches' interreflection
 
 Opening a scene (the dropdown, `--scene`, the explorer's Open and Reload) moves the view to its camera
 (`scenemodel::CameraModel`; the field of view comes with it), R and the Config panel's Reset Camera move it back; scenes

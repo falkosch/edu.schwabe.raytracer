@@ -30,7 +30,21 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    saturated colors (the Cornell box's red wall was +6 % in previews). Undenoised images (Whitted ray tracing,
    `denoise` off) keep that quadrature: their pixels' dither would show on saturated colors. Per frame, the
    raytracer builds one `SpectralContext` per subsample and pixel context (wavelengths, Smits basis, CMF/XYZ context,
-   ambient and light spectra), and every `Raytrace` points to the context of its subsample and pixel
+   ambient and light spectra), and every `Raytrace` points to the context of its subsample and pixel. Each wavelength
+   stands for the band of three subsamples' strata around it, at most `DELTA_LAMBDA` (`SpectralContext::bandwidth`:
+   a preview's 50 nm, a full render's 16.7): a lamp's spectrum is the mean over it, so a line between the sampled
+   wavelengths lights the subsamples whose wavelengths lie within half a band of it, in every pixel (the pixel
+   contexts' narrower strata would light one pixel in 8, dots the denoiser keeps; over a preview's 50 nm a line's
+   colour shifts a little: the sodium D lines' x by -0.017, a green laser 9 % darker). The bands nearest the ends of
+   the visible range reach them (`CumulativeSpectrum::meanAt`), so a pixel's bands cover it: a line near 380 or 780
+   nm lights each pixel, one beyond none. In a full render a line's light lies in three of the nine subsamples, at a
+   third of their number times its share (`SpectralContext::lineConcentration`, how much higher a banded light's peak
+   is than over 50 nm): with each subsample's own stratum (5.6 nm) it lay in one, and the Lamps scene's line niches
+   had 1.1 to 2.6 times the noise (sodium 6.7 % of its luminance against 3.9, mercury 6.8 against 2.7, the laser 6.6
+   against 4.4; two seeds); the wider bands shift a narrow band's colour a little more (a green LED's y -0.005, the
+   laser's x +0.002). The first round's strata are the same in every pixel, so a full render sees a line at the
+   wavelengths near it, not at its own: a laser's x +0.006, sodium's -0.004 against their integrals (with the
+   adaptive rounds' shifted strata; the first round alone +0.008 and -0.006)
 4. KD-tree traversal finds nearest geometry intersection
 5. `ObjectShader::shade()` evaluates 9 material channels, upsamples RGB to `Spectrum` via the context's Smits basis:
    the reflectances (diffusion, reflectance, specular) within `[0, 1]` at every wavelength, white at 1
@@ -75,7 +89,9 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    block's lanes, and the light as the hit sees it once per hit (`SceneShader::lightPointSampler`). The
    subsamples of a pixel share one sample sequence (`Raytrace::strataSeed`, `stratum`, `stratifiedIndex`);
    `seedOffset` picks another sample pattern. Against
-   fireflies, `glossyClamp` limits the radiance of one glossy ray (`spectral::limitPeak`), and `regularizePaths` keeps
+   fireflies, `glossyClamp` limits the radiance of one glossy ray (`spectral::limitPeak`, its spectrum weighed by the
+   context's `clampWeights`: where a banded light peaks above white light of its luminance, so that a line is limited
+   as that white is), and `regularizePaths` keeps
    `Raytrace::glossy` along mirror and refraction chains (both biased, off by default in the library). The sample
    budgets shrink with `Raytrace::visibilityIndex` (divided among a glossy reflection's rays), the cutoffs of dim rays
    and lights read `Raytrace::importance` (not divided: each glossy ray estimates the whole reflection), so that more
@@ -139,7 +155,11 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    its display luminance (`SubSampleSpread`, the standard error of the mean); then each takes the further rounds that
    its neighbors' spread asks for (`AdaptiveRounds`: the root-mean-square of their errors, never its own, which would
    bias it dark where rare bright rays dominate), on the grid shifted by Roberts' R2 sequence, at hero wavelengths of
-   their own (one set of `SpectralContext`s per round), continuing the pixel's sample sequence
+   their own (one set of `SpectralContext`s per round), continuing the pixel's sample sequence. With a lamp's lines in
+   a few subsamples (a context's `lineConcentration` above 1), a pixel's first-round error pairs its subsamples with
+   those of the pixel two columns on in its tile row, at the same wavelengths (`SubSampleSpread::pairedError`; not a
+   neighbour, so a pixel's own samples don't decide its rounds; tiles narrower than 4 pixels take the spread): the
+   spread of its own subsamples, 0 but those with the line, would count the strata as noise
    Subsurface scattering (`subsurfaceSamples`, 0 in the library; `Raytracer::traceSubsurface`): a hit on a surface
    with mean free paths (`SurfaceShading::subsurface`) takes the lights' diffuse light not at the hit but at up to that
    many entry points around it, each weighed per wavelength by the reflectance profile at its distance
@@ -509,8 +529,8 @@ Traversers (template on intersection type):
       unless tilted (`shutterTilt`, the shutter's own frame); the light's position is the shutter's center; optionally a
       honeycomb in the shutter, `honeycombSlope`, averaged over its cells, a thin lens filling it (`lensPower`: the
       emitter's outline projects sharp at its focus), barn doors in front of it (a rectangular opening, the flaps from
-      the shutter's bounding rectangle), a colour gel (`gel`: the `SpectralContext`'s light spectrum times its
-      reflectance spectrum) and a gobo (`gobo`, a `SpotGobo` of `Resources::getGobo`: a transmission per channel in the
+      the shutter's bounding rectangle), a colour gel (any light's, `LightInfo::gel`: the `SpectralContext`'s light
+      spectrum times its reflectance spectrum, `SpectralContext::emittanceOf`) and a gobo (`gobo`, a `SpotGobo` of `Resources::getGobo`: a transmission per channel in the
       gate over the emitter or in the shutter's plane, `goboPlane`, the samples carrying it like the honeycomb's,
       `goboAlong` in lanes: its peak channel weighs the sample, a coloured gobo's colour apart from it
       (`GoboTransmission`) goes through the context's reflectance spectra as the gel does, a grey one, `isColored`,
@@ -630,6 +650,20 @@ Traversers (template on intersection type):
 - `SpectralContext` -- per hero wavelength: wavelengths, Smits basis, XYZ context, ambient and per-light spectra;
   built once per subsample (and pixel context, with fewer than 8 subsamples) and frame
   (`SceneShader::createSpectralContext()`)
+- Lamps (`LightInfo::banded`, `EmitterKind::Banded`): a spectrum by its integral (`spectral::CumulativeSpectrum`,
+  every 0.5 nm from 330 to 833.5 nm: the mean over any band is two lookups, 8 wavelengths at a time; scaled to
+  luminance 1 by its mean in 1 nm steps against y-bar, so a brightness gives that luminance whatever the spectrum).
+  `lampSpectrum` (`spectral::Lamp`, built once per lamp): the lines of low pressure sodium, mercury and neon (NIST's
+  atomic spectra database, air wavelengths from 360 to 830 nm with their intensities; neon's 3p-3s lines alone, a
+  sign's orange-red: all its lines give a pink) and the CIE's fluorescent (F1 to F12, FL3.1 to FL3.15), high pressure
+  (HP1 to HP5) and LED illuminants (LED-B1 to B5, BH1, RGB1, V1, V2) of CIE 015:2018 (its data tables, CC BY-SA 4.0:
+  linear between their 5 nm steps, 0 beyond 380 to 780 nm); `CumulativeSpectrum::narrowBand` a Gaussian of a peak and
+  a full width at half maximum (an LED's; width 0 a line, a laser's). `sampleEmitter` takes the context's bandwidth.
+  The glowing objects of lights that aren't RGB show the light's own spectrum (`Raytracer::trace`:
+  `SpectralContext::emittanceOf`, a sphere light's per its cross-section), not their RGB colour upsampled. In
+  previews the irradiance records of the other pixel contexts shift a narrow band's light (linear between their
+  wavelengths 50 nm apart): in the Lamps scene a green LED's and laser's niche y -0.017, sodium's x -0.004, the rest
+  within 0.003, luminance within 2 % (full renders take their own contexts' records)
 - `Shader<C, I, O>` -- template base for all shaders (Containment, Intersection -> Output)
 - `beerLambertTransmittance()` (`beer_lambert_transmittance.h`) -- the absorption along a path through a
   transmissive material, for transmitted rays (`traceTransmission`) and shadow rays (`transmitShadowRay`)

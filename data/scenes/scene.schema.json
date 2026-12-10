@@ -20,7 +20,7 @@
     "vector2": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
     "nonZero": {"type": "number", "not": {"const": 0}},
     "color": {
-      "description": "A colour as picked, in one space. A light takes only its chromaticity (its brightness sets the amount); the spectral spaces (blackbody, illuminant) keep their spectrum for lights and stand for luminance 1 elsewhere.",
+      "description": "A colour as picked, in one space. A light takes only its chromaticity (its brightness sets the amount); the spectral spaces (blackbody, illuminant, lamp, band) keep their spectrum for lights and stand for luminance 1 elsewhere.",
       "oneOf": [
         {
           "type": "object",
@@ -76,6 +76,36 @@
           "additionalProperties": false,
           "required": ["illuminant"],
           "properties": {"illuminant": {"enum": ["D65", "A"], "description": "CIE standard illuminant D65 or A"}}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["lamp"],
+          "properties": {
+            "lamp": {
+              "enum": [
+                "sodium", "mercury", "neon", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "FL3.1", "FL3.2", "FL3.3", "FL3.4", "FL3.5", "FL3.6", "FL3.7", "FL3.8", "FL3.9", "FL3.10", "FL3.11", "FL3.12", "FL3.13", "FL3.14", "FL3.15", "HP1", "HP2", "HP3", "HP4", "HP5", "LED-B1", "LED-B2", "LED-B3", "LED-B4", "LED-B5", "LED-BH1", "LED-RGB1", "LED-V1", "LED-V2"
+              ],
+              "description": "A lamp's spectrum: the lines of a low pressure sodium, mercury or neon discharge (NIST's atomic spectra), or the CIE's fluorescent (F1 to F12, FL3.1 to FL3.15), high pressure discharge (HP1 to HP5) and LED illuminants (CIE 015:2018)"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["band"],
+          "properties": {
+            "band": {
+              "description": "A Gaussian band: an LED's, or a laser's line",
+              "type": "object",
+              "required": ["peak"],
+              "properties": {
+                "peak": {"type": "number", "exclusiveMinimum": 0, "description": "Its peak wavelength in nm"},
+                "width": {"type": "number", "minimum": 0, "default": 0, "description": "Its full width at half maximum in nm: 0 for a line"}
+              },
+              "additionalProperties": false
+            }
+          }
         }
       ]
     },
@@ -196,12 +226,16 @@
         "description": {"type": "string"},
         "type": {"enum": ["point", "sphere", "box", "directional", "spot", "disc", "tube", "form", "photometric"]},
         "color": {"$ref": "#/$defs/color"},
-        "brightness": {"type": "number", "minimum": 0, "default": 1}
+        "brightness": {"type": "number", "minimum": 0, "default": 1},
+        "gel": {
+          "$ref": "#/$defs/color",
+          "description": "A colour gel in front of the light: its colour as picked is a transmission per channel (its luminance counts: it takes light away); the light's spectrum takes the gel's reflectance spectrum"
+        }
       },
       "oneOf": [
         {
           "properties": {
-            "name": true, "description": true, "color": true, "brightness": true,
+            "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "point"},
             "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]}
           },
@@ -209,7 +243,7 @@
         },
         {
           "properties": {
-            "name": true, "description": true, "color": true, "brightness": true,
+            "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "sphere"},
             "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]},
             "radius": {"type": "number", "exclusiveMinimum": 0, "default": 0.1}
@@ -218,7 +252,7 @@
         },
         {
           "properties": {
-            "name": true, "description": true, "color": true, "brightness": true,
+            "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "box"},
             "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]},
             "size": {
@@ -240,7 +274,7 @@
         },
         {
           "properties": {
-            "name": true, "description": true, "color": true, "brightness": true,
+            "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "directional"},
             "direction": {"$ref": "#/$defs/vector3", "description": "Towards the light, any length", "default": [0, 1, 0]},
             "angularRadius": {"type": "number", "minimum": 0, "default": 0, "description": "Degrees; 0 for hard shadows"},
@@ -254,7 +288,7 @@
         {
           "description": "A point at its position aimed at its target, its intensity by the direction from a measured profile (an IES LM-63 file of type C: its nadir towards the target, its plane C = 0 along the side the roll turns); its brightest direction lights a white surface facing it at the distance 1 to its brightness",
           "properties": {
-            "name": true, "description": true, "color": true, "brightness": true,
+            "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "photometric"},
             "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]},
             "target": {"$ref": "#/$defs/vector3", "description": "The point it aims at", "default": [0, 0, 0]},
@@ -266,7 +300,7 @@
         {
           "description": "A glowing disc around its position, its front along +y turned by the rotation (or both sides): soft shadows; a point light's light spread over its glowing area",
           "properties": {
-            "name": true, "description": true, "color": true, "brightness": true,
+            "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "disc"},
             "position": {"$ref": "#/$defs/vector3", "description": "Its center", "default": [0, 0, 0]},
             "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z, as objects rotate", "default": [0, 0, 0]},
@@ -278,7 +312,7 @@
         {
           "description": "A glowing cylinder (its caps too) around its position along y turned by the rotation: soft shadows; a point light's light spread over its glowing area",
           "properties": {
-            "name": true, "description": true, "color": true, "brightness": true,
+            "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "tube"},
             "position": {"$ref": "#/$defs/vector3", "description": "Its center", "default": [0, 0, 0]},
             "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z, as objects rotate", "default": [0, 0, 0]},
@@ -291,7 +325,7 @@
           "description": "A glowing form of an object around its position, scaled along its axes, then rotated: soft shadows; a point light's light spread over its glowing area (a disc glows from its front, +y). A mesh gets shadow rays up to 576 faces, a finer one only glows.",
           "required": ["form"],
           "properties": {
-            "name": true, "description": true, "color": true, "brightness": true,
+            "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "form"},
             "position": {"$ref": "#/$defs/vector3", "description": "Its center", "default": [0, 0, 0]},
             "form": {
@@ -319,7 +353,7 @@
         {
           "description": "A luminaire: an emitter inside a closed black hull whose only opening is the shutter, the length in front of it, both facing the target. The beam's soft edge follows from the sizes: all of the emitter shows up to the beam angle, tan = (shutter - emitter) / length, none beyond the field angle, tan = (shutter + emitter) / length (radii or half sizes).",
           "properties": {
-            "name": true, "description": true, "color": true, "brightness": true,
+            "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "spot"},
             "position": {"$ref": "#/$defs/vector3", "description": "The shutter's center", "default": [0, 0, 0]},
             "target": {"$ref": "#/$defs/vector3", "description": "The point it aims at", "default": [0, 0, 0]},
@@ -375,10 +409,6 @@
                 }
               ],
               "default": "passthrough"
-            },
-            "gel": {
-              "$ref": "#/$defs/color",
-              "description": "A colour gel in the shutter: its colour as picked is a transmission per channel (its luminance counts: it takes light away)"
             },
             "gobo": {
               "description": "A transmission texture (data/gobos/<texture>.ppm, whose colours colour the light; opaque beyond it) spanning the bounding square of its plane's outline: in the gate over the emitter (a lens projects it sharp) or in the shutter's plane (a point emitter casts it as a sharp shadow)",

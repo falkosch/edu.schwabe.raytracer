@@ -122,6 +122,26 @@ namespace scenemodel
 
         constexpr std::array Illuminants{Named{ColorSpace::D65, "D65"}, Named{ColorSpace::IlluminantA, "A"}};
 
+        // The lamps in their order (raytracer::spectral::Lamp)
+        using raytracer::spectral::Lamp;
+        constexpr std::array Lamps{
+            Named{Lamp::Sodium, "sodium"}, Named{Lamp::Mercury, "mercury"}, Named{Lamp::Neon, "neon"},
+            Named{Lamp::F1, "F1"}, Named{Lamp::F2, "F2"}, Named{Lamp::F3, "F3"}, Named{Lamp::F4, "F4"},
+            Named{Lamp::F5, "F5"}, Named{Lamp::F6, "F6"}, Named{Lamp::F7, "F7"}, Named{Lamp::F8, "F8"},
+            Named{Lamp::F9, "F9"}, Named{Lamp::F10, "F10"}, Named{Lamp::F11, "F11"}, Named{Lamp::F12, "F12"},
+            Named{Lamp::FL3_1, "FL3.1"}, Named{Lamp::FL3_2, "FL3.2"}, Named{Lamp::FL3_3, "FL3.3"},
+            Named{Lamp::FL3_4, "FL3.4"}, Named{Lamp::FL3_5, "FL3.5"}, Named{Lamp::FL3_6, "FL3.6"},
+            Named{Lamp::FL3_7, "FL3.7"}, Named{Lamp::FL3_8, "FL3.8"}, Named{Lamp::FL3_9, "FL3.9"},
+            Named{Lamp::FL3_10, "FL3.10"}, Named{Lamp::FL3_11, "FL3.11"}, Named{Lamp::FL3_12, "FL3.12"},
+            Named{Lamp::FL3_13, "FL3.13"}, Named{Lamp::FL3_14, "FL3.14"}, Named{Lamp::FL3_15, "FL3.15"},
+            Named{Lamp::HP1, "HP1"}, Named{Lamp::HP2, "HP2"}, Named{Lamp::HP3, "HP3"}, Named{Lamp::HP4, "HP4"},
+            Named{Lamp::HP5, "HP5"}, Named{Lamp::LED_B1, "LED-B1"}, Named{Lamp::LED_B2, "LED-B2"},
+            Named{Lamp::LED_B3, "LED-B3"}, Named{Lamp::LED_B4, "LED-B4"}, Named{Lamp::LED_B5, "LED-B5"},
+            Named{Lamp::LED_BH1, "LED-BH1"}, Named{Lamp::LED_RGB1, "LED-RGB1"}, Named{Lamp::LED_V1, "LED-V1"},
+            Named{Lamp::LED_V2, "LED-V2"},
+        };
+        static_assert(Lamps.size() == raytracer::spectral::LampCount);
+
         // The faces of box lights: axis and side, in LightModel::faceBit's order
         constexpr std::array<std::string_view, 6> FaceNames{"-x", "+x", "-y", "+y", "-z", "+z"};
 
@@ -447,11 +467,31 @@ namespace scenemodel
                 }
             }
 
+            // A Gaussian band: its peak and full width at half maximum in nm
+            [[nodiscard]] Color band(const json::value& value)
+            {
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return {};
+                }
+                keys(*found, {"peak", "width"});
+                if (!found->contains("peak"))
+                {
+                    fail("missing key 'peak'");
+                }
+                auto peak = Zero<Float>();
+                auto width = Zero<Float>();
+                field(*found, "peak", [&](const auto& v) { peak = positive(v); });
+                field(*found, "width", [&](const auto& v) { width = nonNegative(v); });
+                return Color::narrowBand(peak, width);
+            }
+
             [[nodiscard]] Color color(const json::value& value)
             {
                 const auto* found = object(value);
                 const std::initializer_list<std::string_view> spaces{
-                    "srgb", "linear-srgb", "xyz", "xyY", "hsv", "blackbody", "illuminant"
+                    "srgb", "linear-srgb", "xyz", "xyY", "hsv", "blackbody", "illuminant", "lamp", "band"
                 };
                 if (!found || found->size() != 1)
                 {
@@ -496,6 +536,14 @@ namespace scenemodel
                 if (key == "illuminant")
                 {
                     return Color::illuminant(enumeration(values, Illuminants));
+                }
+                if (key == "lamp")
+                {
+                    return Color::ofLamp(enumeration(values, Lamps));
+                }
+                if (key == "band")
+                {
+                    return band(values);
                 }
                 fail("unknown colour space (expected " + listed(spaces) + ")");
                 return {};
@@ -1188,41 +1236,44 @@ namespace scenemodel
                 switch (light.type)
                 {
                 case LightType::Point:
-                    keys(*found, {"name", "description", "type", "position", "color", "brightness"});
+                    keys(*found, {"name", "description", "type", "position", "color", "brightness", "gel"});
                     break;
                 case LightType::Sphere:
-                    keys(*found, {"name", "description", "type", "position", "color", "brightness", "radius"});
+                    keys(*found, {"name", "description", "type", "position", "color", "brightness", "gel", "radius"});
                     break;
                 case LightType::Box:
                     keys(
                         *found,
-                        {"name", "description", "type", "position", "color", "brightness", "size", "rotation", "faces"}
+                        {"name", "description", "type", "position", "color", "brightness", "gel", "size", "rotation",
+                         "faces"}
                     );
                     break;
                 case LightType::Directional:
                     keys(
                         *found,
-                        {"name", "description", "type", "direction", "angularRadius", "anchor", "color", "brightness"}
+                        {"name", "description", "type", "direction", "angularRadius", "anchor", "color", "brightness",
+                         "gel"}
                     );
                     break;
                 case LightType::Disc:
                     keys(
                         *found,
                         {"name", "description", "type", "position", "rotation", "radius", "twoSided", "color",
-                         "brightness"}
+                         "brightness", "gel"}
                     );
                     break;
                 case LightType::Tube:
                     keys(
                         *found,
                         {"name", "description", "type", "position", "rotation", "radius", "length", "color",
-                         "brightness"}
+                         "brightness", "gel"}
                     );
                     break;
                 case LightType::Form:
                     keys(
                         *found,
-                        {"name", "description", "type", "position", "form", "scale", "rotation", "color", "brightness"}
+                        {"name", "description", "type", "position", "form", "scale", "rotation", "color", "brightness",
+                         "gel"}
                     );
                     if (!found->contains("form"))
                     {
@@ -1232,15 +1283,16 @@ namespace scenemodel
                 case LightType::Photometric:
                     keys(
                         *found,
-                        {"name", "description", "type", "position", "target", "roll", "profile", "color", "brightness"}
+                        {"name", "description", "type", "position", "target", "roll", "profile", "color", "brightness",
+                         "gel"}
                     );
                     break;
                 case LightType::Spot:
                     keys(
                         *found,
                         {"name", "description", "type", "position", "target", "roll", "emitter", "shutter", "length",
-                         "focus", "barnDoors", "tilt", "filter", "gel", "gobo", "reflector", "housing", "color",
-                         "brightness"}
+                         "focus", "barnDoors", "tilt", "filter", "gobo", "reflector", "housing", "color",
+                         "brightness", "gel"}
                     );
                     break;
                 }
@@ -1252,6 +1304,7 @@ namespace scenemodel
                 field(*found, "anchor", [&](const auto& v) { light.anchor = vector3(v, false); });
                 field(*found, "color", [&](const auto& v) { light.color = color(v); });
                 field(*found, "brightness", [&](const auto& v) { light.brightness = nonNegative(v); });
+                field(*found, "gel", [&](const auto& v) { light.gel = color(v); });
                 field(*found, "radius", [&](const auto& v) { light.radius = positive(v); });
                 field(*found, "size", [&](const auto& v) { light.size = vector3(v, true); });
                 field(*found, "rotation", [&](const auto& v) { light.rotation = vector3(v, false); });
@@ -1293,7 +1346,6 @@ namespace scenemodel
                     }
                 });
                 field(*found, "filter", [&](const auto& v) { spotFilter(v, light.spot); });
-                field(*found, "gel", [&](const auto& v) { light.spot.gel = color(v); });
                 field(*found, "gobo", [&](const auto& v) { light.spot.gobo = gobo(v); });
                 field(*found, "reflector", [&](const auto& v) { light.spot.reflector = color(v); });
                 field(*found, "housing", [&](const auto& v) { light.spot.housing = boolean(v); });
@@ -1562,6 +1614,19 @@ namespace scenemodel
             case ColorSpace::D65:
             case ColorSpace::IlluminantA: object["illuminant"] = nameOf(Illuminants, color.space);
                 break;
+            case ColorSpace::Lamp: object["lamp"] = nameOf(Lamps, color.lamp);
+                break;
+            case ColorSpace::NarrowBand:
+            {
+                json::object band;
+                band["peak"] = number(x(color.values));
+                if (y(color.values) != Zero<Float>())
+                {
+                    band["width"] = number(y(color.values));
+                }
+                object["band"] = std::move(band);
+                break;
+            }
             }
             return object;
         }
@@ -2064,10 +2129,6 @@ namespace scenemodel
                 {
                     object["filter"] = spotFilter(light.spot);
                 }
-                if (light.spot.gel)
-                {
-                    object["gel"] = color(*light.spot.gel);
-                }
                 if (light.spot.gobo)
                 {
                     json::object gobo;
@@ -2093,6 +2154,10 @@ namespace scenemodel
             }
             object["color"] = color(light.color);
             object["brightness"] = number(light.brightness);
+            if (light.gel)
+            {
+                object["gel"] = color(*light.gel);
+            }
             return object;
         }
 

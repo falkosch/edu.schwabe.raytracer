@@ -8,9 +8,9 @@ namespace scenemodel
         [[nodiscard]] bool sameMembers(const Color& a, const Color& b) noexcept
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
-            const auto& [space, values] = a;
-            const auto& [otherSpace, otherValues] = b;
-            return space == otherSpace && allTrue(values == otherValues);
+            const auto& [space, values, lamp] = a;
+            const auto& [otherSpace, otherValues, otherLamp] = b;
+            return space == otherSpace && allTrue(values == otherValues) && lamp == otherLamp;
         }
     }
 
@@ -37,5 +37,15 @@ namespace scenemodel
     Color Color::illuminant(const ColorSpace space) noexcept
     {
         return {space, Zero<Float3>()};
+    }
+
+    Color Color::ofLamp(const raytracer::spectral::Lamp lamp) noexcept
+    {
+        return {ColorSpace::Lamp, Zero<Float3>(), lamp};
+    }
+
+    Color Color::narrowBand(const Float peak, const Float width) noexcept
+    {
+        return {ColorSpace::NarrowBand, Float3(peak, width, Zero<Float>())};
     }
 }

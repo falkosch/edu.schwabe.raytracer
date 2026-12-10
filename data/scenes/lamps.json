@@ -1,0 +1,781 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Lamps",
+  "description": "A cabinet of twelve niches, each lit by one lamp (a tube under its top, at the front) over the same eight colour patches. The top row are whites of about 4000 K whose spectra differ (a blackbody, a halophosphate and a three-band fluorescent, a white LED): the patches change between them (metamerism), which RGB lights can't show. The middle row are gas discharges (low and high pressure sodium, mercury, neon), the bottom row narrow bands (a green LED and a green laser, red, green and blue LEDs mixed to white) and a tungsten light through a blue gel. Each lamp's tube glows in its own spectrum",
+  "camera": {"position": [0, 0, 7], "lookAt": [0, 0, 0], "fieldOfView": 30},
+  "background": {"color": {"linear-srgb": [0, 0, 0]}},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0},
+  "lights": [
+    {
+      "name": "blackbody 4000 K",
+      "description": "A Planck radiator of 4000 K: the smooth spectrum the others are compared with",
+      "type": "tube",
+      "position": [-1.26, 1.04, 0.17],
+      "rotation": [0, 0, 90],
+      "radius": 0.015,
+      "length": 0.7,
+      "color": {"blackbody": 4000},
+      "brightness": 0.35
+    },
+    {
+      "name": "F2 cool white",
+      "description": "CIE F2, a standard halophosphate fluorescent of 4230 K: a broad band with mercury's lines on it",
+      "type": "tube",
+      "position": [-0.42, 1.04, 0.17],
+      "rotation": [0, 0, 90],
+      "radius": 0.015,
+      "length": 0.7,
+      "color": {"lamp": "F2"},
+      "brightness": 0.35
+    },
+    {
+      "name": "F11 three-band",
+      "description": "CIE F11, a narrow-band (three-band) fluorescent of 4000 K: peaks at 435, 545 and 610 nm, little between them",
+      "type": "tube",
+      "position": [0.42, 1.04, 0.17],
+      "rotation": [0, 0, 90],
+      "radius": 0.015,
+      "length": 0.7,
+      "color": {"lamp": "F11"},
+      "brightness": 0.35
+    },
+    {
+      "name": "LED-B3 white",
+      "description": "CIE LED-B3, a phosphor-converted white LED of 4100 K: a blue peak and a broad yellow band",
+      "type": "tube",
+      "position": [1.26, 1.04, 0.17],
+      "rotation": [0, 0, 90],
+      "radius": 0.015,
+      "length": 0.7,
+      "color": {"lamp": "LED-B3"},
+      "brightness": 0.35
+    },
+    {
+      "name": "low pressure sodium",
+      "description": "The sodium D lines at 589.0 and 589.6 nm (NIST's atomic spectra): monochromatic orange, under which every colour is a shade of it",
+      "type": "tube",
+      "position": [-1.26, 0.3, 0.17],
+      "rotation": [0, 0, 90],
+      "radius": 0.015,
+      "length": 0.7,
+      "color": {"lamp": "sodium"},
+      "brightness": 0.35
+    },
+    {
+      "name": "high pressure sodium",
+      "description": "CIE HP1, a standard high pressure sodium street lamp of about 1950 K: the D lines broadened and self-reversed",
+      "type": "tube",
+      "position": [-0.42, 0.3, 0.17],
+      "rotation": [0, 0, 90],
+      "radius": 0.015,
+      "length": 0.7,
+      "color": {"lamp": "HP1"},
+      "brightness": 0.35
+    },
+    {
+      "name": "mercury",
+      "description": "Mercury's lines at 405, 436, 546 and 578 nm (NIST's atomic spectra) without a phosphor: a blue-green light without red",
+      "type": "tube",
+      "position": [0.42, 0.3, 0.17],
+      "rotation": [0, 0, 90],
+      "radius": 0.015,
+      "length": 0.7,
+      "color": {"lamp": "mercury"},
+      "brightness": 0.35
+    },
+    {
+      "name": "neon",
+      "description": "Neon's lines of its 3p-3s transitions (NIST's atomic spectra), 585 to 725 nm: a sign's orange-red",
+      "type": "tube",
+      "position": [1.26, 0.3, 0.17],
+      "rotation": [0, 0, 90],
+      "radius": 0.015,
+      "length": 0.7,
+      "color": {"lamp": "neon"},
+      "brightness": 0.35
+    },
+    {
+      "name": "green LED",
+      "description": "A green LED: a Gaussian band at 530 nm, 20 nm wide at half its peak",
+      "type": "tube",
+      "position": [-1.26, -0.44, 0.17],
+      "rotation": [0, 0, 90],
+      "radius": 0.015,
+      "length": 0.7,
+      "color": {"band": {"peak": 530, "width": 20}},
+      "brightness": 0.35
+    },
+    {
+      "name": "green laser",
+      "description": "A green laser's line at 532 nm: purer than the LED, as far out on the spectral locus as a colour can be",
+      "type": "tube",
+      "position": [-0.42, -0.44, 0.17],
+      "rotation": [0, 0, 90],
+      "radius": 0.015,
+      "length": 0.7,
+      "color": {"band": {"peak": 532}},
+      "brightness": 0.35
+    },
+    {
+      "name": "LED-RGB1",
+      "description": "CIE LED-RGB1, red, green and blue LEDs mixed to a white of 2840 K: three narrow bands",
+      "type": "tube",
+      "position": [0.42, -0.44, 0.17],
+      "rotation": [0, 0, 90],
+      "radius": 0.015,
+      "length": 0.7,
+      "color": {"lamp": "LED-RGB1"},
+      "brightness": 0.35
+    },
+    {
+      "name": "tungsten through a blue gel",
+      "description": "A blackbody of 3200 K through a colour correction gel (full CTB): any light takes a gel, its spectrum the gel's reflectance spectrum",
+      "type": "tube",
+      "position": [1.26, -0.44, 0.17],
+      "rotation": [0, 0, 90],
+      "radius": 0.015,
+      "length": 0.7,
+      "color": {"blackbody": 3200},
+      "brightness": 0.35,
+      "gel": {"srgb": "#5b8cff"}
+    }
+  ],
+  "objects": [
+    {
+      "name": "back",
+      "form": "box",
+      "placement": {"scale": [1.7, 1.13, 0.02], "translation": [0, 0, -0.27]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
+    },
+    {
+      "name": "partition 1",
+      "form": "box",
+      "placement": {"scale": [0.02, 1.13, 0.25], "translation": [-1.68, 0, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
+    },
+    {
+      "name": "partition 2",
+      "form": "box",
+      "placement": {"scale": [0.02, 1.13, 0.25], "translation": [-0.84, 0, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
+    },
+    {
+      "name": "partition 3",
+      "form": "box",
+      "placement": {"scale": [0.02, 1.13, 0.25], "translation": [0.0, 0, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
+    },
+    {
+      "name": "partition 4",
+      "form": "box",
+      "placement": {"scale": [0.02, 1.13, 0.25], "translation": [0.84, 0, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
+    },
+    {
+      "name": "partition 5",
+      "form": "box",
+      "placement": {"scale": [0.02, 1.13, 0.25], "translation": [1.68, 0, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
+    },
+    {
+      "name": "shelf 1",
+      "form": "box",
+      "placement": {"scale": [1.66, 0.02, 0.25], "translation": [0, 1.11, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
+    },
+    {
+      "name": "shelf 2",
+      "form": "box",
+      "placement": {"scale": [1.66, 0.02, 0.25], "translation": [0, 0.37, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
+    },
+    {
+      "name": "shelf 3",
+      "form": "box",
+      "placement": {"scale": [1.66, 0.02, 0.25], "translation": [0, -0.37, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
+    },
+    {
+      "name": "shelf 4",
+      "form": "box",
+      "placement": {"scale": [1.66, 0.02, 0.25], "translation": [0, -1.11, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
+    },
+    {
+      "name": "blackbody 4000 K: red",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, 0.78, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+    },
+    {
+      "name": "blackbody 4000 K: orange",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, 0.78, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+    },
+    {
+      "name": "blackbody 4000 K: yellow",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, 0.78, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+    },
+    {
+      "name": "blackbody 4000 K: green",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, 0.78, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+    },
+    {
+      "name": "blackbody 4000 K: cyan",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, 0.62, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+    },
+    {
+      "name": "blackbody 4000 K: blue",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, 0.62, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+    },
+    {
+      "name": "blackbody 4000 K: magenta",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, 0.62, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+    },
+    {
+      "name": "blackbody 4000 K: white",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, 0.62, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+    },
+    {
+      "name": "F2 cool white: red",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, 0.78, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+    },
+    {
+      "name": "F2 cool white: orange",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, 0.78, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+    },
+    {
+      "name": "F2 cool white: yellow",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, 0.78, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+    },
+    {
+      "name": "F2 cool white: green",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, 0.78, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+    },
+    {
+      "name": "F2 cool white: cyan",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, 0.62, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+    },
+    {
+      "name": "F2 cool white: blue",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, 0.62, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+    },
+    {
+      "name": "F2 cool white: magenta",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, 0.62, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+    },
+    {
+      "name": "F2 cool white: white",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, 0.62, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+    },
+    {
+      "name": "F11 three-band: red",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, 0.78, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+    },
+    {
+      "name": "F11 three-band: orange",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, 0.78, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+    },
+    {
+      "name": "F11 three-band: yellow",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, 0.78, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+    },
+    {
+      "name": "F11 three-band: green",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, 0.78, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+    },
+    {
+      "name": "F11 three-band: cyan",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, 0.62, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+    },
+    {
+      "name": "F11 three-band: blue",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, 0.62, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+    },
+    {
+      "name": "F11 three-band: magenta",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, 0.62, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+    },
+    {
+      "name": "F11 three-band: white",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, 0.62, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+    },
+    {
+      "name": "LED-B3 white: red",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, 0.78, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+    },
+    {
+      "name": "LED-B3 white: orange",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, 0.78, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+    },
+    {
+      "name": "LED-B3 white: yellow",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, 0.78, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+    },
+    {
+      "name": "LED-B3 white: green",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, 0.78, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+    },
+    {
+      "name": "LED-B3 white: cyan",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, 0.62, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+    },
+    {
+      "name": "LED-B3 white: blue",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, 0.62, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+    },
+    {
+      "name": "LED-B3 white: magenta",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, 0.62, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+    },
+    {
+      "name": "LED-B3 white: white",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, 0.62, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+    },
+    {
+      "name": "low pressure sodium: red",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, 0.04, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+    },
+    {
+      "name": "low pressure sodium: orange",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, 0.04, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+    },
+    {
+      "name": "low pressure sodium: yellow",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, 0.04, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+    },
+    {
+      "name": "low pressure sodium: green",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, 0.04, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+    },
+    {
+      "name": "low pressure sodium: cyan",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, -0.12, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+    },
+    {
+      "name": "low pressure sodium: blue",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, -0.12, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+    },
+    {
+      "name": "low pressure sodium: magenta",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, -0.12, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+    },
+    {
+      "name": "low pressure sodium: white",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, -0.12, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+    },
+    {
+      "name": "high pressure sodium: red",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, 0.04, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+    },
+    {
+      "name": "high pressure sodium: orange",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, 0.04, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+    },
+    {
+      "name": "high pressure sodium: yellow",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, 0.04, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+    },
+    {
+      "name": "high pressure sodium: green",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, 0.04, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+    },
+    {
+      "name": "high pressure sodium: cyan",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, -0.12, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+    },
+    {
+      "name": "high pressure sodium: blue",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, -0.12, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+    },
+    {
+      "name": "high pressure sodium: magenta",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, -0.12, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+    },
+    {
+      "name": "high pressure sodium: white",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, -0.12, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+    },
+    {
+      "name": "mercury: red",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, 0.04, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+    },
+    {
+      "name": "mercury: orange",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, 0.04, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+    },
+    {
+      "name": "mercury: yellow",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, 0.04, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+    },
+    {
+      "name": "mercury: green",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, 0.04, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+    },
+    {
+      "name": "mercury: cyan",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, -0.12, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+    },
+    {
+      "name": "mercury: blue",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, -0.12, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+    },
+    {
+      "name": "mercury: magenta",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, -0.12, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+    },
+    {
+      "name": "mercury: white",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, -0.12, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+    },
+    {
+      "name": "neon: red",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, 0.04, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+    },
+    {
+      "name": "neon: orange",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, 0.04, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+    },
+    {
+      "name": "neon: yellow",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, 0.04, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+    },
+    {
+      "name": "neon: green",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, 0.04, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+    },
+    {
+      "name": "neon: cyan",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, -0.12, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+    },
+    {
+      "name": "neon: blue",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, -0.12, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+    },
+    {
+      "name": "neon: magenta",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, -0.12, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+    },
+    {
+      "name": "neon: white",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, -0.12, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+    },
+    {
+      "name": "green LED: red",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, -0.7, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+    },
+    {
+      "name": "green LED: orange",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, -0.7, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+    },
+    {
+      "name": "green LED: yellow",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, -0.7, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+    },
+    {
+      "name": "green LED: green",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, -0.7, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+    },
+    {
+      "name": "green LED: cyan",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, -0.86, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+    },
+    {
+      "name": "green LED: blue",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, -0.86, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+    },
+    {
+      "name": "green LED: magenta",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, -0.86, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+    },
+    {
+      "name": "green LED: white",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, -0.86, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+    },
+    {
+      "name": "green laser: red",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, -0.7, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+    },
+    {
+      "name": "green laser: orange",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, -0.7, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+    },
+    {
+      "name": "green laser: yellow",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, -0.7, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+    },
+    {
+      "name": "green laser: green",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, -0.7, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+    },
+    {
+      "name": "green laser: cyan",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, -0.86, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+    },
+    {
+      "name": "green laser: blue",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, -0.86, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+    },
+    {
+      "name": "green laser: magenta",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, -0.86, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+    },
+    {
+      "name": "green laser: white",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, -0.86, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+    },
+    {
+      "name": "LED-RGB1: red",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, -0.7, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+    },
+    {
+      "name": "LED-RGB1: orange",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, -0.7, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+    },
+    {
+      "name": "LED-RGB1: yellow",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, -0.7, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+    },
+    {
+      "name": "LED-RGB1: green",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, -0.7, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+    },
+    {
+      "name": "LED-RGB1: cyan",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, -0.86, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+    },
+    {
+      "name": "LED-RGB1: blue",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, -0.86, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+    },
+    {
+      "name": "LED-RGB1: magenta",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, -0.86, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+    },
+    {
+      "name": "LED-RGB1: white",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, -0.86, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+    },
+    {
+      "name": "tungsten through a blue gel: red",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, -0.7, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+    },
+    {
+      "name": "tungsten through a blue gel: orange",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, -0.7, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+    },
+    {
+      "name": "tungsten through a blue gel: yellow",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, -0.7, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+    },
+    {
+      "name": "tungsten through a blue gel: green",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, -0.7, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+    },
+    {
+      "name": "tungsten through a blue gel: cyan",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, -0.86, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+    },
+    {
+      "name": "tungsten through a blue gel: blue",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, -0.86, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+    },
+    {
+      "name": "tungsten through a blue gel: magenta",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, -0.86, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+    },
+    {
+      "name": "tungsten through a blue gel: white",
+      "form": "box",
+      "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, -0.86, -0.245]},
+      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+    }
+  ]
+}

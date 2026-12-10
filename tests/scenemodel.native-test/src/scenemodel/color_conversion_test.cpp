@@ -2,6 +2,9 @@
 
 #include <raytracing/common/float_array.h>
 
+#include <cmath>
+#include <utility>
+
 namespace scenemodel::test
 {
     namespace
@@ -90,6 +93,85 @@ namespace scenemodel::test
             const auto planck = xyzToXyY(illuminantXYZ(ColorSpace::Blackbody, static_cast<Float>(2856)));
             Assert::AreEqual(a[0], planck[0], static_cast<Float>(2e-3), L"2856 K x", LINE_INFO());
             Assert::AreEqual(a[1], planck[1], static_cast<Float>(2e-3), L"2856 K y", LINE_INFO());
+        }
+
+        // Lamps and narrow bands are spectral colours of luminance 1 with their spectrum's chromaticity
+        TEST_METHOD(lampsAndBandsHaveLuminanceOneAndTheirChromaticities)
+        {
+            Assert::IsTrue(
+                isSpectral(ColorSpace::Lamp) && isSpectral(ColorSpace::NarrowBand), L"spectral", LINE_INFO()
+            );
+            const auto sodium = xyzToXyY(toXYZ(Color::ofLamp(raytracer::spectral::Lamp::Sodium)));
+            Assert::AreEqual(One<Float>(), sodium[2], static_cast<Float>(1e-4), L"sodium's luminance", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.5698), sodium[0], static_cast<Float>(3e-3), L"sodium x", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.4284), sodium[1], static_cast<Float>(3e-3), L"sodium y", LINE_INFO());
+            const auto green = xyzToXyY(toXYZ(Color::narrowBand(static_cast<Float>(530), static_cast<Float>(20))));
+            Assert::AreEqual(One<Float>(), green[2], static_cast<Float>(1e-4), L"the band's luminance", LINE_INFO());
+            Assert::IsTrue(green[1] > static_cast<Float>(0.7), L"a saturated green", LINE_INFO());
+        }
+
+        // A colour converted to a lamp is the lamp of the nearest chromaticity: each lamp's own is itself
+        TEST_METHOD(convertingToALampFindsTheNearest)
+        {
+            for (const auto lamp : {raytracer::spectral::Lamp::Sodium, raytracer::spectral::Lamp::F11,
+                                    raytracer::spectral::Lamp::HP1, raytracer::spectral::Lamp::LED_B5})
+            {
+                const auto xyz = lampXYZ(lamp);
+                Assert::IsTrue(nearestLamp(xyz) == lamp, L"itself", LINE_INFO());
+                const auto converted = convertColor(Color{ColorSpace::XYZ, xyz}, ColorSpace::Lamp);
+                Assert::IsTrue(converted == Color::ofLamp(lamp), L"through XYZ", LINE_INFO());
+            }
+        }
+
+        // A colour converted to a narrow band keeps its hue and its distance from white, or comes as near to it as a
+        // band of its hue can (an orange's stays saturated: the spectral locus is straight there)
+        TEST_METHOD(convertingToANarrowBandKeepsHueAndPurity)
+        {
+            const auto distance = [](const Float3& xyY)
+            {
+                return std::hypot(xyY[0] - static_cast<Float>(0.3127), xyY[1] - static_cast<Float>(0.3290));
+            };
+            const auto hue = [](const Float3& xyY)
+            {
+                return std::atan2(xyY[1] - static_cast<Float>(0.3290), xyY[0] - static_cast<Float>(0.3127));
+            };
+            for (const auto& [picked, reachable] :
+                 {std::pair{Color::linearSRGB(One<Float>(), static_cast<Float>(0.2), static_cast<Float>(0.05)), false},
+                  std::pair{
+                      Color::linearSRGB(static_cast<Float>(0.1), static_cast<Float>(0.8), static_cast<Float>(0.2)), true
+                  },
+                  std::pair{Color::linearSRGB(Half<Float>(), static_cast<Float>(0.8), Half<Float>()), true},
+                  std::pair{Color::narrowBand(static_cast<Float>(470), static_cast<Float>(25)), true}})
+            {
+                const auto expected = xyzToXyY(toXYZ(picked));
+                const auto band = convertColor(picked, ColorSpace::NarrowBand);
+                Assert::IsTrue(band.space == ColorSpace::NarrowBand, L"a band", LINE_INFO());
+                const auto converted = xyzToXyY(toXYZ(band));
+                Assert::AreEqual(hue(expected), hue(converted), static_cast<Float>(0.01), L"hue", LINE_INFO());
+                if (reachable)
+                {
+                    Assert::AreEqual(distance(expected), distance(converted), static_cast<Float>(5e-3), L"purity",
+                                     LINE_INFO());
+                }
+                else
+                {
+                    Assert::IsTrue(distance(converted) > distance(expected), L"more saturated", LINE_INFO());
+                    Assert::IsTrue(distance(converted) < static_cast<Float>(0.28), L"less than the line", LINE_INFO());
+                }
+            }
+            // a colour paler than any band of its hue gets the widest
+            const auto pale = Color::linearSRGB(static_cast<Float>(0.99), One<Float>(), static_cast<Float>(0.99));
+            const auto widest = convertColor(pale, ColorSpace::NarrowBand);
+            Assert::AreEqual(static_cast<Float>(400), widest.values[1], L"the widest band", LINE_INFO());
+            Assert::AreEqual(hue(xyzToXyY(toXYZ(pale))), hue(xyzToXyY(toXYZ(widest))), static_cast<Float>(0.01),
+                             L"its hue", LINE_INFO());
+            Assert::IsTrue(distance(xyzToXyY(toXYZ(widest))) > distance(xyzToXyY(toXYZ(pale))),
+                           L"as near as a band comes", LINE_INFO());
+            const auto back = convertColor(Color::narrowBand(static_cast<Float>(470), static_cast<Float>(25)),
+                                           ColorSpace::XYZ);
+            const auto band = convertColor(back, ColorSpace::NarrowBand);
+            Assert::AreEqual(static_cast<Float>(470), band.values[0], One<Float>(), L"the peak", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(25), band.values[1], One<Float>(), L"the width", LINE_INFO());
         }
 
         TEST_METHOD(correlatedColorTemperatureFindsTheBlackbody)

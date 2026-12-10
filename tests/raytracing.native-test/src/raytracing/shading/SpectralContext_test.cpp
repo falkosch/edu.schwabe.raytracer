@@ -3,7 +3,9 @@
 #include <raytracing/shading/EmitterSPD.h>
 #include <raytracing/shading/LightInfo.h>
 #include <raytracing/shading/SpectralContext.h>
+#include <raytracing/shading/spectral/CumulativeSpectrum.h>
 #include <raytracing/shading/spectral/conversion.h>
+#include <raytracing/shading/spectral/lamp_spectrum.h>
 #include <raytracing/shading/spectral/spectrum.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
@@ -175,7 +177,7 @@ namespace raytracer::test
             std::vector<std::unique_ptr<LightInfo>> lights;
             lights.push_back(std::make_unique<LightInfo>(LightInfo::d65(One<Float>())));
             lights.back()->spot = SpotLightGeometry{};
-            lights.back()->spot->gel =
+            lights.back()->gel =
                 Float4{static_cast<Float>(0.9), static_cast<Float>(0.2), static_cast<Float>(0.1), Zero<Float>()};
             const SpectralContext context{static_cast<Float>(437), RGBS{}, lights};
             const auto expected =
@@ -188,6 +190,63 @@ namespace raytracer::test
                       )
                       .data;
             assertSpectraEqual(expected.data, context.lightEmittance[0].data, L"filtered by the gel");
+        }
+
+        // The clamp's weights: 1 with RGB and thermal lights; with a line, its radiance per white light's of its
+        // luminance inverted in the lane that holds it (a full render's stratum), 1 elsewhere; a line in one sub-sample
+        // only where the bands are narrower than DELTA_LAMBDA
+        TEST_METHOD(clampWeightsLowerTheLanesWhereALinePeaks)
+        {
+            std::vector<std::unique_ptr<LightInfo>> lights;
+            lights.push_back(std::make_unique<LightInfo>());
+            lights.back()->emittance = One<RGBS>();
+            lights.push_back(std::make_unique<LightInfo>(LightInfo::d65(static_cast<Float>(3))));
+            const auto bandwidth = spectral::DELTA_LAMBDA / static_cast<Float>(9);
+            const SpectralContext white{static_cast<Float>(407), RGBS{}, lights, bandwidth};
+            for (auto lane = Zero<ASizeT>(); lane < 8; ++lane)
+            {
+                Assert::AreEqual(One<Float>(), white.clampWeights.data[lane], L"no banded light", LINE_INFO());
+            }
+            Assert::AreEqual(One<Float>(), white.lineConcentration, L"no line", LINE_INFO());
+
+            const auto laser = spectral::CumulativeSpectrum::narrowBand(static_cast<Float>(532), Zero<Float>());
+            lights.push_back(std::make_unique<LightInfo>(LightInfo::banded(
+                std::make_shared<const spectral::CumulativeSpectrum>(laser), static_cast<Float>(3)
+            )));
+            // a full render's stratum around 532 nm (lane 3: 532.5), and the next one
+            const SpectralContext lit{static_cast<Float>(382.5), RGBS{}, lights, bandwidth};
+            const auto whiteOfLuminanceOne = lit.fromRGB(One<RGBS>().value);
+            const auto expected = whiteOfLuminanceOne.data[3] / laser.meanAt(lit.wavelengths, bandwidth)[3];
+            Assert::AreEqual(expected, lit.clampWeights.data[3], expected * static_cast<Float>(1e-5), L"the line's lane",
+                             LINE_INFO());
+            Assert::IsTrue(expected < static_cast<Float>(0.1), L"far above white", LINE_INFO());
+            Assert::AreEqual(One<Float>(), lit.clampWeights.data[0], L"elsewhere", LINE_INFO());
+            Assert::IsTrue(lit.lineConcentration > static_cast<Float>(8), L"in one sub-sample", LINE_INFO());
+            const SpectralContext next{static_cast<Float>(382.5) + bandwidth, RGBS{}, lights, bandwidth};
+            Assert::AreEqual(One<Float>(), next.clampWeights.data[3], L"not in the next stratum", LINE_INFO());
+            const SpectralContext preview{static_cast<Float>(405), RGBS{}, lights};
+            Assert::AreEqual(One<Float>(), preview.lineConcentration, L"over 50 nm", LINE_INFO());
+            Assert::IsTrue(preview.clampWeights.data[3] < One<Float>(), L"a line still peaks over 50 nm", LINE_INFO());
+        }
+
+        // Any light's gel (not only a spot's) filters its spectrum, a banded one's means too
+        TEST_METHOD(anyLightsGelFiltersItsSpectrum)
+        {
+            const auto gel =
+                Float4{static_cast<Float>(0.2), static_cast<Float>(0.9), static_cast<Float>(0.3), Zero<Float>()};
+            std::vector<std::unique_ptr<LightInfo>> lights;
+            lights.push_back(std::make_unique<LightInfo>(LightInfo::banded(
+                spectral::lampSpectrum(spectral::Lamp::F11), static_cast<Float>(3)
+            )));
+            lights.back()->gel = gel;
+            constexpr auto Bandwidth = static_cast<Float>(6.25);
+            const SpectralContext context{static_cast<Float>(437), RGBS{}, lights, Bandwidth};
+            const auto expected = spectral::lampSpectrum(spectral::Lamp::F11)->meanAt(context.wavelengths, Bandwidth)
+                * Float8(static_cast<Float>(3)) * context.reflectanceFromRGB(gel).data;
+            assertSpectraEqual(expected, context.lightEmittance[0].data, L"the gel's share of the lamp's means");
+            Assert::IsTrue(lights.back()->hasGel(), L"a gel", LINE_INFO());
+            lights.back()->gel = zeroW(One<Float4>());
+            Assert::IsFalse(lights.back()->hasGel(), L"no gel", LINE_INFO());
         }
     };
 }

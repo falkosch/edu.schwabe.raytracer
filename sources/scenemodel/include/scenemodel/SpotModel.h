@@ -43,10 +43,6 @@ namespace scenemodel
         // image.
         std::optional<Float> focus{};
 
-        // A colour gel in the shutter (its colour as picked: a transmission per channel, its own luminance counts: it
-        // takes light away), or none
-        std::optional<Color> gel{};
-
         // Barn doors in front of the shutter, or none
         std::optional<SpotBarnDoorsModel> barnDoors{};
 

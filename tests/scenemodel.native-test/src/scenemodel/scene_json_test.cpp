@@ -60,12 +60,14 @@ namespace scenemodel::test
                 ColorSpace::SRGB, Float3(One<Float>(), static_cast<Float>(128.0 / 255.0), Zero<Float>())
             };
             box.brightness = static_cast<Float>(0.6528131);
+            box.gel = Color::linearSRGB(static_cast<Float>(0.2), Half<Float>(), One<Float>());
             scene.lights.push_back(box);
             LightModel sun;
             sun.type = LightType::Directional;
             sun.direction = Float3(static_cast<Float>(-2.5), static_cast<Float>(3), static_cast<Float>(3));
             sun.angularRadius = static_cast<Float>(0.27);
             sun.color = Color::illuminant(ColorSpace::D65);
+            sun.gel = Color::linearSRGB(static_cast<Float>(0.9), static_cast<Float>(0.8), static_cast<Float>(0.6));
             sun.brightness = static_cast<Float>(0.45);
             sun.anchor = Float3(One<Float>(), Two<Float>(), -Half<Float>());
             scene.lights.push_back(sun);
@@ -74,6 +76,7 @@ namespace scenemodel::test
             sphere.type = LightType::Sphere;
             sphere.radius = static_cast<Float>(0.12);
             sphere.color = {ColorSpace::XyY, Float3(static_cast<Float>(0.4), static_cast<Float>(0.4), One<Float>())};
+            sphere.gel = Color{ColorSpace::HSV, Float3(static_cast<Float>(200), Half<Float>(), One<Float>())};
             scene.lights.push_back(sphere);
             LightModel point;
             point.name = "point";
@@ -104,7 +107,7 @@ namespace scenemodel::test
             profile.spot.focus = static_cast<Float>(4.5);
             profile.spot.tilt = {};
             profile.spot.barnDoors.reset();
-            profile.spot.gel =
+            profile.gel =
                 Color::linearSRGB(static_cast<Float>(0.9), static_cast<Float>(0.3), static_cast<Float>(0.1));
             profile.spot.gobo = SpotGoboModel{"window", GoboPlane::Shutter, static_cast<Float>(12)};
             profile.spot.reflector =
@@ -124,6 +127,7 @@ namespace scenemodel::test
             tube.rotation = Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(90));
             tube.radius = static_cast<Float>(0.02);
             tube.length = static_cast<Float>(1.2);
+            tube.color = Color::ofLamp(raytracer::spectral::Lamp::Neon);
             scene.lights.push_back(tube);
             LightModel ring;
             ring.name = "ring";
@@ -133,6 +137,7 @@ namespace scenemodel::test
             ring.form = FormModel::of(FormKind::CappedTorus);
             ring.form.angle = static_cast<Float>(300);
             ring.scale = Float3(Half<Float>(), Half<Float>(), static_cast<Float>(0.25));
+            ring.color = Color::narrowBand(static_cast<Float>(465), static_cast<Float>(22.5));
             scene.lights.push_back(ring);
             LightModel photometric;
             photometric.name = "photometric";
@@ -266,7 +271,10 @@ namespace scenemodel::test
                 {"type": "point", "color": {"xyY": [0.3, 0.3, 1]}},
                 {"type": "point", "color": {"hsv": [120, 1, 1]}},
                 {"type": "point", "color": {"blackbody": 3200}},
-                {"type": "point", "color": {"illuminant": "A"}}
+                {"type": "point", "color": {"illuminant": "A"}},
+                {"type": "point", "color": {"lamp": "FL3.15"}},
+                {"type": "point", "color": {"band": {"peak": 532}}},
+                {"type": "point", "color": {"band": {"peak": 590, "width": 15}}, "gel": {"srgb": "#ff8000"}}
             ]})");
             const auto& lights = scene.lights;
             Assert::IsTrue(lights[0].color.space == ColorSpace::SRGB, L"hex", LINE_INFO());
@@ -280,6 +288,16 @@ namespace scenemodel::test
             Assert::IsTrue(lights[5].color.space == ColorSpace::HSV, L"hsv", LINE_INFO());
             Assert::IsTrue(lights[6].color == Color::blackbody(static_cast<Float>(3200)), L"blackbody", LINE_INFO());
             Assert::IsTrue(lights[7].color.space == ColorSpace::IlluminantA, L"illuminant", LINE_INFO());
+            Assert::IsTrue(lights[8].color == Color::ofLamp(raytracer::spectral::Lamp::FL3_15), L"lamp", LINE_INFO());
+            Assert::IsTrue(lights[9].color == Color::narrowBand(static_cast<Float>(532), Zero<Float>()), L"line",
+                           LINE_INFO());
+            Assert::IsTrue(
+                lights[10].color == Color::narrowBand(static_cast<Float>(590), static_cast<Float>(15)), L"band",
+                LINE_INFO()
+            );
+            Assert::IsTrue(lights[10].gel.has_value() && lights[10].gel->space == ColorSpace::SRGB, L"a point's gel",
+                           LINE_INFO());
+            Assert::IsFalse(lights[9].gel.has_value(), L"no gel", LINE_INFO());
         }
 
         TEST_METHOD(reportsErrorsWithTheirPlace)
@@ -290,6 +308,12 @@ namespace scenemodel::test
             assertError(R"({"objects": [{"name": "x"}]})", "objects[0]: missing key 'form'");
             assertError(R"({"lights": [{"type": "point", "color": {"rgb": [1, 1, 1]}}]})",
                         "lights[0].color.rgb: unknown colour space");
+            assertError(R"({"lights": [{"type": "point", "color": {"lamp": "argon"}}]})",
+                        "lights[0].color.lamp: unknown value 'argon'");
+            assertError(R"({"lights": [{"type": "point", "color": {"band": {"width": 2}}}]})",
+                        "lights[0].color.band: missing key 'peak'");
+            assertError(R"({"lights": [{"type": "point", "color": {"band": {"peak": 500, "width": -1}}}]})",
+                        "lights[0].color.band.width: expected a number of at least 0");
             assertError(R"({"lights": [{"type": "point", "radius": 1}]})", "unknown key 'radius'");
             assertError(R"({"lights": [{"type": "form"}]})", "lights[0]: missing key 'form'");
             assertError(

@@ -5,10 +5,13 @@
 #include <raytracing/shading/spectral/blackbody.h>
 #include <raytracing/shading/spectral/cmf.h>
 #include <raytracing/shading/spectral/illuminants.h>
+#include <raytracing/shading/spectral/lamp_spectrum.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <numbers>
 
 namespace scenemodel
 {
@@ -55,6 +58,106 @@ namespace scenemodel
                 return raytracer::spectral::illuminantAt(raytracer::spectral::Illuminant::A, wavelengths);
             default: return Zero<Float8>();
             }
+        }
+
+        // The XYZ of a banded spectrum at luminance 1 (none without any)
+        [[nodiscard]] Float3 bandedXYZ(const raytracer::spectral::CumulativeSpectrum& spectrum) noexcept
+        {
+            const auto xyz = spectrum.xyz();
+            const auto luminance = yyyy(xyz);
+            return convert<Float3>(select(luminance > Zero<Float4>(), xyz / luminance, Zero<Float4>()));
+        }
+
+        // The colour of a narrow band at luminance 1
+        [[nodiscard]] Float3 narrowBandXYZ(const Float peak, const Float width) noexcept
+        {
+            return bandedXYZ(raytracer::spectral::CumulativeSpectrum::narrowBand(peak, width));
+        }
+
+        // The angle of a chromaticity around D65's, unwrapped across the purples: it falls from about 4.30 at 380 nm
+        // to -0.15 at 780 nm along the spectrum without a jump (the purples between the ends lie beyond either end)
+        [[nodiscard]] Float hueAngle(const Float3& xyY) noexcept
+        {
+            constexpr auto PurpleCut = static_cast<Float>(-1.07);
+            constexpr auto Turn = static_cast<Float>(2) * std::numbers::pi_v<Float>;
+            const auto angle = std::atan2(y(xyY) - D65Y, x(xyY) - D65X);
+            return angle < PurpleCut ? angle + Turn : angle;
+        }
+
+        // How far a chromaticity lies from D65's
+        [[nodiscard]] Float whiteDistance(const Float3& xyY) noexcept
+        {
+            return std::hypot(x(xyY) - D65X, y(xyY) - D65Y);
+        }
+
+        // Bisections of a band's peak and width: 16 steps narrow 400 nm to 0.006 nm. Each step builds a band, whose
+        // spectrum and colour are computed 8 wavelengths at a time; the steps depend on each other
+        constexpr auto BisectionSteps = 16;
+
+        // The peak of the band of the width whose hue is the angle (its hue falls with the peak), the nearer end of the
+        // spectrum for a purple
+        [[nodiscard]] Float peakOfHue(const Float hue, const Float width) noexcept
+        {
+            auto shorter = raytracer::spectral::LAMBDA_MIN;
+            auto longer = raytracer::spectral::LAMBDA_MAX;
+            for (auto step = 0; step < BisectionSteps; ++step)
+            {
+                const auto middle = Half<Float>() * (shorter + longer);
+                if (hueAngle(xyzToXyY(narrowBandXYZ(middle, width))) > hue)
+                {
+                    shorter = middle;
+                }
+                else
+                {
+                    longer = middle;
+                }
+            }
+            return Half<Float>() * (shorter + longer);
+        }
+
+        // A narrow band of the colour's hue and purity: the width (up to 400 nm) whose band of the colour's hue lies as
+        // far from D65 as the colour does (a band of a peak widened turns towards the yellow, where y-bar weighs it
+        // most: its peak follows the hue). The hue comes first: from 550 nm on the spectral locus is nearly straight,
+        // so a band of an orange or red hue stays saturated however wide (0.27 from D65 and more, where an sRGB
+        // orange may lie at 0.2), and the widest band that still has the hue is as near as a band comes
+        [[nodiscard]] Color narrowBandOf(const Float3& xyz) noexcept
+        {
+            constexpr auto HueTolerance = static_cast<Float>(2e-3);
+            const auto xyY = xyzToXyY(xyz);
+            const auto hue = hueAngle(xyY);
+            const auto target = whiteDistance(xyY);
+            // whether the band of the width can have the hue and lies farther from D65 than the colour
+            const auto tooNarrow = [&](const Float width)
+            {
+                const auto band = xyzToXyY(narrowBandXYZ(peakOfHue(hue, width), width));
+                return std::abs(hueAngle(band) - hue) < HueTolerance && whiteDistance(band) > target;
+            };
+            auto narrow = Zero<Float>();
+            auto wide = static_cast<Float>(400);
+            if (tooNarrow(wide))
+            {
+                // even the widest band of the hue lies farther from D65: it is as near as a band comes
+                narrow = wide;
+            }
+            else
+            {
+                for (auto step = 0; step < BisectionSteps; ++step)
+                {
+                    const auto middle = Half<Float>() * (narrow + wide);
+                    if (tooNarrow(middle))
+                    {
+                        narrow = middle;
+                    }
+                    else
+                    {
+                        wide = middle;
+                    }
+                }
+            }
+            // a tenth of a nm is as fine as the explorer shows it
+            constexpr auto Tenths = static_cast<Float>(10);
+            const auto width = std::round(Half<Float>() * (narrow + wide) * Tenths) / Tenths;
+            return Color::narrowBand(std::round(peakOfHue(hue, width) * Tenths) / Tenths, width);
         }
 
         // CIE 1960 uv of XYZ
@@ -169,7 +272,31 @@ namespace scenemodel
 
     bool isSpectral(const ColorSpace space) noexcept
     {
-        return space == ColorSpace::Blackbody || space == ColorSpace::D65 || space == ColorSpace::IlluminantA;
+        return space == ColorSpace::Blackbody || space == ColorSpace::D65 || space == ColorSpace::IlluminantA
+            || space == ColorSpace::Lamp || space == ColorSpace::NarrowBand;
+    }
+
+    Float3 lampXYZ(const raytracer::spectral::Lamp lamp) noexcept
+    {
+        return bandedXYZ(*raytracer::spectral::lampSpectrum(lamp));
+    }
+
+    raytracer::spectral::Lamp nearestLamp(const Float3& xyz) noexcept
+    {
+        const auto target = uv(xyz);
+        auto nearest = raytracer::spectral::Lamp{};
+        auto distance = std::numeric_limits<Float>::infinity();
+        for (auto index = Zero<ASizeT>(); index < raytracer::spectral::LampCount; ++index)
+        {
+            const auto lamp = static_cast<raytracer::spectral::Lamp>(index);
+            const auto [u, v] = uv(lampXYZ(lamp));
+            if (const auto squared = sqr(u - target[0]) + sqr(v - target[1]); squared < distance)
+            {
+                distance = squared;
+                nearest = lamp;
+            }
+        }
+        return nearest;
     }
 
     Float3 illuminantXYZ(const ColorSpace space, const Float kelvin) noexcept
@@ -258,6 +385,8 @@ namespace scenemodel
         case ColorSpace::Blackbody:
         case ColorSpace::D65:
         case ColorSpace::IlluminantA: return illuminantXYZ(color.space, x(color.values));
+        case ColorSpace::Lamp: return lampXYZ(color.lamp);
+        case ColorSpace::NarrowBand: return narrowBandXYZ(x(color.values), std::max(y(color.values), Zero<Float>()));
         }
         return Zero<Float3>();
     }
@@ -284,6 +413,8 @@ namespace scenemodel
         case ColorSpace::Blackbody: return Color::blackbody(correlatedColorTemperature(toXYZ(color)));
         case ColorSpace::D65:
         case ColorSpace::IlluminantA: return Color::illuminant(space);
+        case ColorSpace::Lamp: return Color::ofLamp(nearestLamp(toXYZ(color)));
+        case ColorSpace::NarrowBand: return narrowBandOf(toXYZ(color));
         case ColorSpace::SRGB: return {space, linearToSRGB(toLinearSRGB(color))};
         case ColorSpace::LinearSRGB: return {space, toLinearSRGB(color)};
         case ColorSpace::XYZ: return {space, toXYZ(color)};

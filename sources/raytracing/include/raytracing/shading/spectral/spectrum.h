@@ -39,6 +39,10 @@ namespace raytracer::spectral
     // leaves it as it is
     Spectrum limitPeak(const Spectrum& s, Float limit) noexcept;
 
+    // limitPeak by the spectrum's largest value weighed per wavelength (weights within (0, 1]; all 1 is limitPeak):
+    // lower weights where light may peak higher than white light of its luminance (SpectralContext::clampWeights)
+    Spectrum limitPeak(const Spectrum& s, const Spectrum& weights, Float limit) noexcept;
+
     // The spectrum at its wavelengths shifted by steps (-1 to 1) wavelength steps (DELTA_LAMBDA): linearly
     // interpolated between neighbouring lanes, the first and last lane held beyond. For wavelengths that ascend over
     // the lanes, those of a hero wavelength within a step of LAMBDA_MIN.

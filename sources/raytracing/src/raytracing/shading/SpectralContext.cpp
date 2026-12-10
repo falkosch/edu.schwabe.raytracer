@@ -7,28 +7,39 @@
 
 namespace raytracer
 {
-    SpectralContext::SpectralContext(const Float heroLambdaIn) noexcept
+    SpectralContext::SpectralContext(const Float heroLambdaIn, const Float bandwidthIn) noexcept
         : wavelengths(spectral::wavelengthsAt(heroLambdaIn)), smitsBasis(spectral::smitsBasisAt(wavelengths)),
-          xyz(spectral::makeXYZContext(heroLambdaIn)), ambient(spectral::Spectrum::zero()), heroLambda(heroLambdaIn)
+          xyz(spectral::makeXYZContext(heroLambdaIn)), ambient(spectral::Spectrum::zero()), heroLambda(heroLambdaIn),
+          bandwidth(bandwidthIn), clampWeights(spectral::Spectrum{One<Float8>()}), lineConcentration(One<Float>())
     {
     }
 
     SpectralContext::SpectralContext(
-        const Float heroLambdaIn, const RGBS& ambientLight, const std::vector<std::unique_ptr<LightInfo>>& lights
+        const Float heroLambdaIn, const RGBS& ambientLight, const std::vector<std::unique_ptr<LightInfo>>& lights,
+        const Float bandwidthIn
     )
-        : SpectralContext(heroLambdaIn)
+        : SpectralContext(heroLambdaIn, bandwidthIn)
     {
         ambient = fromRGB(ambientLight.value);
         lightEmittance.reserve(lights.size());
+        // white light of luminance 1, and how far the banded lights exceed it per their luminance
+        const auto white = fromRGB(One<RGBS>().value);
+        auto excess = One<Float8>();
         for (const auto& light : lights)
         {
-            auto emittance = sampleEmitter(*light, wavelengths);
-            // a spot's gel lets its reflectance spectrum pass
-            if (light->isSpot() && light->spot->hasGel())
-            {
-                emittance = emittance * reflectanceFromRGB(light->spot->gel).data;
-            }
+            const auto emittance = emittanceOf(*light);
             lightEmittance.push_back(emittance);
+            if (light->kind == EmitterKind::Banded && light->intensity > Zero<Float>())
+            {
+                excess = max(excess, emittance.data / (white.data * Float8(light->intensity)));
+                const auto wide = spectral::spectralMax(sampleEmitter(*light, wavelengths, spectral::DELTA_LAMBDA));
+                if (bandwidth < spectral::DELTA_LAMBDA && wide > Zero<Float>())
+                {
+                    lineConcentration = std::max(
+                        lineConcentration, spectral::spectralMax(sampleEmitter(*light, wavelengths, bandwidth)) / wide
+                    );
+                }
+            }
             if (light->showsDisc && light->isDirectional() && light->angularSolidAngle() > Zero<Float>())
             {
                 discs.push_back(Disc{
@@ -36,7 +47,15 @@ namespace raytracer
                 });
             }
         }
+        clampWeights = spectral::Spectrum{One<Float8>() / excess};
         pointLights = PointLightLanes(lights, lightEmittance);
+    }
+
+    spectral::Spectrum SpectralContext::emittanceOf(const LightInfo& light) const noexcept
+    {
+        const auto emittance = sampleEmitter(light, wavelengths, bandwidth);
+        // a gel lets its reflectance spectrum pass
+        return light.hasGel() ? emittance * reflectanceFromRGB(light.gel).data : emittance;
     }
 
     spectral::Spectrum SpectralContext::discRadiance(const Float4& direction) const noexcept

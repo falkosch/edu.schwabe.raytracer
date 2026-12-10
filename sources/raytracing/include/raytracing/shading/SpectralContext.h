@@ -6,6 +6,7 @@
 #include "spectral/conversion.h"
 #include "spectral/smits.h"
 #include "spectral/spectrum.h"
+#include "spectral/wavelengths.h"
 
 #include <memory>
 #include <vector>
@@ -38,6 +39,26 @@ namespace raytracer
 
         Float heroLambda;
 
+        // The width of the band each wavelength stands for (nm): three sub-samples' strata, at most DELTA_LAMBDA (a
+        // preview's 50 nm, a full render's 50 / 3). Lights of banded spectra (lamps' lines, narrow bands) give their
+        // mean over it (CumulativeSpectrum::meanAt), so that a line lights the sub-samples whose wavelengths lie within
+        // half a band of it (three of a full render's nine), in every pixel
+        Float bandwidth;
+
+        // Per wavelength, at most 1: a white light's radiance (D65) per that of the banded light of the same luminance
+        // whose radiance there is highest, where it is higher (a lamp's line, a narrow band; in a full render a line's
+        // light lies in three sub-samples, at a third of the sub-samples' count times its share). The firefly clamp
+        // (RaytraceBaseParameters::glossyClamp) weighs a ray's spectrum by it (spectral::limitPeak), so that it limits
+        // a line's light as it limits white light of that luminance, not by its peak: in the Lamps scene it took 1.5 to
+        // 3 times as much light from a line's niche as from a white one in previews, up to 3.5 times in full renders,
+        // and now about as much (a white's rays may peak in a line's lane a little higher too). 1 at every wavelength
+        // without banded lights
+        spectral::Spectrum clampWeights;
+
+        // How much higher a banded light's peak is here than over DELTA_LAMBDA, 1 at least: a full render's narrow
+        // bands carry a line's light in three of its nine sub-samples (adaptive sampling's paired errors)
+        Float lineConcentration;
+
         // Emitted spectrum of each light, in SceneShader::getLights() order; empty for a context without scene lighting
         SpectrumList lightEmittance;
 
@@ -56,11 +77,16 @@ namespace raytracer
         std::vector<Disc, AlignedAllocator<Disc>> discs;
 
         // Wavelength-dependent data only, without scene lighting.
-        explicit SpectralContext(Float heroLambda) noexcept;
+        explicit SpectralContext(Float heroLambda, Float bandwidth = spectral::DELTA_LAMBDA) noexcept;
 
         SpectralContext(
-            Float heroLambda, const RGBS& ambientLight, const std::vector<std::unique_ptr<LightInfo>>& lights
+            Float heroLambda, const RGBS& ambientLight, const std::vector<std::unique_ptr<LightInfo>>& lights,
+            Float bandwidth = spectral::DELTA_LAMBDA
         );
+
+        // The light's emitted spectrum at the context's wavelengths (sampleEmitter, over the bandwidth), through its
+        // gel: lightEmittance's, and what a glowing object of a light with a spectrum of its own shows
+        [[nodiscard]] spectral::Spectrum emittanceOf(const LightInfo& light) const noexcept;
 
         // Upsamples an RGB light to a Spectrum at the context's wavelengths: an emittance, a background's radiance, the
         // ambient light; white is D65 of luminance 1 (spectral::rgbToIlluminant).

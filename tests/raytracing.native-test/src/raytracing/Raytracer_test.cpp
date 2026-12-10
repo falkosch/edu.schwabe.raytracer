@@ -15,9 +15,12 @@
 #include <raytracing/scene/Scene.h>
 #include <raytracing/shading/BoxLightFaces.h>
 #include <raytracing/shading/LightInfo.h>
+#include <raytracing/shading/color/primaries.h>
+#include <raytracing/shading/spectral/CumulativeSpectrum.h>
 #include <raytracing/shading/shaders/RGBBackgroundShader.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
+#include <cmath>
 #include <condition_variable>
 #include <functional>
 #include <memory>
@@ -319,6 +322,26 @@ namespace raytracer::test {
       return x(rgb) + y(rgb) + z(rgb);
     }
 
+    // The XYZ of an image's sRGB-linear colour (its w left out)
+    [[nodiscard]] static Float4 xyzOf(const Float4 &rgb) {
+      return color::sRGBLinearToXYZ() * zeroW(rgb);
+    }
+
+    // Whether two XYZ colours have the same chromaticity (x and y within the tolerance)
+    [[nodiscard]] static bool sameChromaticity(const Float4 &a, const Float4 &b, const Float tolerance) {
+      const auto sumA = x(a) + y(a) + z(a);
+      const auto sumB = x(b) + y(b) + z(b);
+      return std::abs(x(a) / sumA - x(b) / sumB) <= tolerance && std::abs(y(a) / sumA - y(b) / sumB) <= tolerance;
+    }
+
+    // A narrow band of luminance 1, a line for width 0
+    [[nodiscard]] static std::shared_ptr<const spectral::CumulativeSpectrum>
+    narrowBand(const Float peak, const Float width) {
+      return std::make_shared<const spectral::CumulativeSpectrum>(
+          spectral::CumulativeSpectrum::narrowBand(peak, width)
+      );
+    }
+
   public:
     TEST_METHOD(diffuseRaysEstimateAnEmittersIrradianceAsALightsFormFactor) {
       // a box light of the square lights the wall by its exact form factor, the square as an emissive object (no
@@ -613,6 +636,37 @@ namespace raytracer::test {
       );
     }
 
+    TEST_METHOD(aGlowingObjectShowsItsLightsSpectrum) {
+      // the wall glows as a box light's emitter, its emittance channel red: a green LED's shows the LED's band (a
+      // saturated green of the light's luminance), not the channel; an RGB light's shows the channel's red
+      const auto band = narrowBand(static_cast<Float>(530), static_cast<Float>(20));
+      const auto render = [](LightInfo info) {
+        Scene scene{};
+        setUpEmpty(scene);
+        auto emitter = wall();
+        emitter->setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+        emitter->setEmittanceShader(std::make_unique<Resources::ConstMaterialShader>(OneX<Float4>()));
+        auto light = std::make_unique<LightInfo>(std::move(info));
+        light->position = Float4(Zero<Float>(), Zero<Float>(), WallZ, One<Float>());
+        light->halfExtents = Float4(Two<Float>(), Two<Float>(), Zero<Float>(), Zero<Float>());
+        light->emittingFaces = LightInfo::faceBit(2, true);
+        emitter->setLightEmitter(light.get());
+        scene.getSceneObjects().push_back(std::move(emitter));
+        scene.getLights().push_back(std::move(light));
+        return renderWallCenter(scene, 0);
+      };
+
+      LightInfo white{};
+      white.emittance = One<RGBS>();
+      const auto red = render(std::move(white));
+      Assert::AreEqual(One<Float>(), x(red), static_cast<Float>(0.05), L"the channel's red", LINE_INFO());
+      Assert::IsTrue(std::abs(y(red)) < static_cast<Float>(0.05) && std::abs(z(red)) < static_cast<Float>(0.05),
+                     L"nothing but red", LINE_INFO());
+      const auto green = xyzOf(render(LightInfo::banded(band, One<Float>())));
+      Assert::IsTrue(sameChromaticity(band->xyz(), green, static_cast<Float>(0.01)), L"the band's", LINE_INFO());
+      Assert::AreEqual(One<Float>(), y(green), static_cast<Float>(0.02), L"its luminance", LINE_INFO());
+    }
+
     TEST_METHOD(whiteSurfaceUnderAUniformSkyShowsTheSkysRadiance) {
       // the diffuse rays replace the ambient light with what they find, here the background in every direction
       Scene scene{};
@@ -672,6 +726,33 @@ namespace raytracer::test {
           One<Float>(), rgbSum(cached) / rgbSum(traced), static_cast<Float>(0.02), L"the same irradiance", LINE_INFO()
       );
       Assert::AreNotEqual(rgbSum(traced), rgbSum(cached), L"from the records' rays", LINE_INFO());
+    }
+
+    TEST_METHOD(irradianceRecordsKeepALinesColour) {
+      // a distant green laser along the wall lights the white plate evenly: the wall's center gets its light from the
+      // plate (one bounce), from the irradiance records (each sub-sample's at its own wavelengths) as from its diffuse
+      // rays, both in the line's colour. 256 diffuse rays: only the sub-sample whose band holds the line sees it, so
+      // its rays alone estimate the bounce (with 64 they scatter by 6 %, the records by 2 %)
+      const auto line = narrowBand(static_cast<Float>(532), Zero<Float>());
+      const auto render = [&line](const bool irradianceCaching) {
+        Scene scene{};
+        setUpEmpty(scene);
+        scene.getSceneObjects().push_back(wall());
+        scene.getSceneObjects().push_back(plate(zeroW(One<Float4>())));
+        auto light = std::make_unique<LightInfo>(LightInfo::banded(line, One<Float>()));
+        light->direction = Float4(NegativeOne<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>());
+        scene.getLights().push_back(std::move(light));
+        return xyzOf(renderWallCenter(scene, 256, irradianceCaching));
+      };
+
+      const auto traced = render(false);
+      const auto cached = render(true);
+      Assert::IsTrue(y(traced) > static_cast<Float>(0.01), L"the plate's light reaches the wall", LINE_INFO());
+      Assert::IsTrue(sameChromaticity(line->xyz(), traced, static_cast<Float>(0.01)), L"traced", LINE_INFO());
+      Assert::IsTrue(sameChromaticity(line->xyz(), cached, static_cast<Float>(0.01)), L"cached", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(), y(cached) / y(traced), static_cast<Float>(0.03), L"the same brightness", LINE_INFO()
+      );
     }
 
     TEST_METHOD(aRenderKeepsTheRecordsOfTheOneBeforeItWhereItsRequestSaysSo) {

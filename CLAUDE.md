@@ -132,7 +132,10 @@ doors, a tilted shutter, a colour gel, a (coloured) gobo, a mirrored hull; their
 housing optional), disc and tube lights (by their outlines' exact form factor, soft shadows), form lights (any form but
 the plane glowing: convex ones by their outlines, rings by points of their tubes, flat-sided ones by their facets,
 Goursat's surface and lathes by facets that stand for them, CSG forms by their operands' facets cut to their surface),
-photometric lights (a point's intensity by the direction from an IES profile of type A, B or C), an environment
+photometric lights (a point's intensity by the direction from an IES profile of type A, B or C), lamps of any light
+type (the CIE's fluorescent, high pressure and LED illuminants, the lines of sodium, mercury and neon, narrow bands and
+laser lines: spectra kept as their integral, each wavelength the mean over its band, so that lines between the sampled
+wavelengths keep their light; the glowing objects in the lamp's spectrum), a colour gel on any light, an environment
 background as a light (an image or a physical sky, Hosek and Wilkie 2012, spectral, with its sun as a directional light
 whose disc shows, placed by the latitude, the date, the time and the planet's axial tilt; shadow rays to its directions
 by its brightness, weighed against the diffuse and glossy rays by multiple importance sampling), shadows through
@@ -180,7 +183,8 @@ Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; 
 file): CornellBox (default), Procedural, and the test scenes Forms, Lighting, Shading, Materials & Noise, Meshes,
 Scattering, the Showcase, Spots, Spot Optics, Spot Projections, Spot Reflectors, Light Shapes, Form Lights, Neon,
 Photometric, the
-second showcase Halloween, Outdoors (an HDR sky with its sun) and Clear Sky (a physical sky with its sun); all but
+second showcase Halloween, Outdoors (an HDR sky with its sun), Clear Sky (a physical sky with its sun) and Lamps
+(lamps over colour patches: metamerism); all but
 Procedural and Meshes (built in code) are scene files in `data/scenes`. Opening a scene moves the view to its camera,
 R resets it there.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;

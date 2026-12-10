@@ -2,6 +2,7 @@
 
 #include <raytracing/shading/EmitterSPD.h>
 #include <raytracing/shading/LightInfo.h>
+#include <raytracing/shading/spectral/CumulativeSpectrum.h>
 #include <raytracing/shading/spectral/conversion.h>
 #include <raytracing/shading/spectral/spectrum.h>
 #include <raytracing/shading/spectral/wavelengths.h>
@@ -130,6 +131,39 @@ namespace raytracer::test
             Assert::AreEqual(
                 yCool, yA, static_cast<Float>(1e-3), L"blackbody Y == illuminantA Y at same brightness", LINE_INFO()
             );
+        }
+
+        // Banded spectra at one brightness are as bright, whatever their colour: averaged over a full render's 9
+        // sub-samples, each wavelength the mean over its stratum (each context normalizes by its own wavelengths'
+        // y-bar: within 1.5 % for a blue band on the steep side of y-bar)
+        TEST_METHOD(bandedLightsOfOneBrightnessAreAsBright)
+        {
+            const auto luminance = [](const LightInfo& light)
+            {
+                constexpr ASizeT Strata = 9;
+                const auto width = spectral::DELTA_LAMBDA / static_cast<Float>(Strata);
+                auto sum = Zero<Float>();
+                for (auto stratum = Zero<ASizeT>(); stratum < Strata; ++stratum)
+                {
+                    const auto hero = spectral::LAMBDA_MIN + (static_cast<Float>(stratum) + Half<Float>()) * width;
+                    sum += computeY(sampleEmitter(light, spectral::wavelengthsAt(hero), width), hero);
+                }
+                return sum / static_cast<Float>(Strata);
+            };
+            const auto band = [](const Float peak)
+            {
+                return std::make_shared<const spectral::CumulativeSpectrum>(
+                    spectral::CumulativeSpectrum::narrowBand(peak, static_cast<Float>(20))
+                );
+            };
+            const auto green = LightInfo::banded(band(static_cast<Float>(530)), Two<Float>());
+            const auto blue = LightInfo::banded(band(static_cast<Float>(450)), Two<Float>());
+            Assert::IsTrue(green.kind == EmitterKind::Banded, L"banded", LINE_INFO());
+            Assert::AreEqual(Two<Float>(), luminance(green), static_cast<Float>(0.03), L"green", LINE_INFO());
+            Assert::AreEqual(Two<Float>(), luminance(blue), static_cast<Float>(0.03), L"blue", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), x1(sampleEmitter(LightInfo::banded(nullptr, One<Float>()),
+                                                             spectral::wavelengthsAt(spectral::LAMBDA_MIN)).data),
+                             L"none without bands", LINE_INFO());
         }
 
         // brightness scales the SPD linearly: doubling brightness doubles Y.

@@ -50,6 +50,10 @@ namespace scenemodel
         Color color{};
         Float brightness{One<Float>()};
 
+        // A colour gel in front of it (its colour as picked: a transmission per channel, its own luminance counts: it
+        // takes light away), or none. The light's spectrum takes the gel's reflectance spectrum
+        std::optional<Color> gel{};
+
         // Sphere, disc and tube lights
         Float radius{static_cast<Float>(0.1)};
 

@@ -18,4 +18,7 @@ namespace raytracerui
 
     // A swatch of the colour on the current line, the text's height and twice as wide; not an interactive item
     void swatch(const scenemodel::Color& color, bool chromaticityOnly);
+
+    // The lamp's name as the explorer shows it ("F2 cool white fluorescent")
+    [[nodiscard]] const char* lampLabel(raytracer::spectral::Lamp lamp) noexcept;
 }

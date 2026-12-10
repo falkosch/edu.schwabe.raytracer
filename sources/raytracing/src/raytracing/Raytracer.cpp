@@ -25,6 +25,7 @@
 #include "raytracing/common/StatisticsCookie.h"
 #include "raytracing/shading/shaders/EnvironmentLight.h"
 
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <limits>
@@ -670,7 +671,15 @@ namespace raytracer
         // that strata of the whole visible range would give 1, 2, 4 or 8 sub-samples the same 8 wavelengths, and strata
         // of the sub-samples alone would give every pixel the same 8 or 32 (a fixed quadrature that shifts saturated
         // colours). Context round * subSamplesCount * perSubSample + s * perSubSample + c is the sub-sample s's
-        // context c.
+        // context c. Each wavelength stands for the band of LineStrata sub-samples' strata around it, at most a step
+        // (SpectralContext::bandwidth: a preview's 50 nm, a full render's 16.7), so that a lamp's line lights the
+        // sub-samples whose wavelengths lie within half a band of it, at the mean over their bands: every pixel has all
+        // its sub-samples' strata, and sees the line in three of a full render's nine. In one of them (each its own
+        // stratum's band) the line's noise in the Lamps scene was 1.1 to 2.6 times as high; over three, a narrow
+        // band's colour shifts a little more (a green LED's y by -0.005, a laser's x by +0.002). Not the pixel
+        // contexts' narrower strata: the line would light one pixel in 8 (dots the denoiser keeps); over the
+        // sub-sample's band its colour shifts a little instead (the sodium D lines' x by -0.017 in a preview's 50 nm, a
+        // green laser 9 % darker).
         [[nodiscard]] SpectralContexts createSpectralContexts(
             const SceneShader& sceneShader, const Size2::ValueType subSamplesCount, const ASizeT perSubSample,
             const ASizeT rounds
@@ -678,6 +687,9 @@ namespace raytracer
         {
             constexpr auto GoldenRatioFraction = static_cast<Float>(0.6180339887);
             const auto strata = subSamplesCount * perSubSample;
+            constexpr auto LineStrata = static_cast<Float>(3);
+            const auto bandwidth =
+                spectral::DELTA_LAMBDA * min(One<Float>(), LineStrata / static_cast<Float>(subSamplesCount));
             auto contexts = SpectralContexts();
             contexts.reserve(strata * (rounds + One<ASizeT>()));
             for (auto round = Zero<ASizeT>(); round <= rounds; ++round)
@@ -689,14 +701,28 @@ namespace raytracer
                 {
                     const auto heroLambda = spectral::LAMBDA_MIN
                         + (static_cast<Float>(stratum) + shift) / static_cast<Float>(strata) * spectral::DELTA_LAMBDA;
-                    contexts.push_back(sceneShader.createSpectralContext(heroLambda));
+                    contexts.push_back(sceneShader.createSpectralContext(heroLambda, bandwidth));
                 }
             }
             return contexts;
         }
 
+        // Whether a context's narrow bands carry a lamp's line in a few sub-samples (SpectralContext::lineConcentration):
+        // a full render's with a banded light
+        [[nodiscard]] bool concentratesLines(const SpectralContexts& contexts) noexcept
+        {
+            return std::ranges::any_of(
+                contexts, [](const SpectralContext& context) { return context.lineConcentration > One<Float>(); }
+            );
+        }
+
         // adaptive sampling judges a pixel by the spread of its sub-samples, which needs a few of them
         constexpr Size2::ValueType AdaptiveSubSamples = 4;
+
+        // With lines in a few sub-samples (concentratesLines), the first round's error pairs a pixel's sub-samples with
+        // those of the pixel this many columns on in its tile row (SubSampleSpread::pairedError): not a neighbour
+        // (AdaptiveRounds takes the 3 x 3 around a pixel), so that a pixel's own samples don't decide its rounds
+        constexpr ASizeT PairedColumns = 2;
 
         // A render after a cancelled one renders one of this many tiles before a newer request can stop it
         constexpr ASizeT ProtectedTilesShare = 4;
@@ -768,6 +794,9 @@ namespace raytracer
         UInt_32 passIndexSubSample;
         ASizeT perSubSample;
         SpectralContexts spectralContexts;
+        // whether the first round's error pairs the pixels' sub-samples (PairedColumns): with lines in a few
+        // sub-samples and adaptive sampling
+        bool pairedErrors;
         // the raytracer's, kept between frames; null without irradiance caching
         IrradianceCache* irradianceCache{};
         AdaptiveRounds adaptive;
@@ -804,6 +833,7 @@ namespace raytracer
               spectralContexts(
                   createSpectralContexts(*configuration.sceneShader, subSamplesCount, perSubSample, adaptiveRounds)
               ),
+              pairedErrors(adaptiveRounds > Zero<ASizeT>() && concentratesLines(spectralContexts)),
               adaptive(adaptiveRounds > Zero<ASizeT>() ? configuration.image->getResolution() : Zero<Size2>()),
               guides(denoising ? configuration.image->getResolution() : Zero<Size2>()),
               albedos(denoising ? configuration.image->getResolution() : Zero<Size2>()),
@@ -1096,8 +1126,16 @@ namespace raytracer
         const auto& resolution = configuration.image->getResolution();
         cache.statistics.primaryRays += x(tileExtent) * y(tileExtent) * subSamplesCount;
 
+        // the luminances of a tile row's sub-samples, a pixel's in blocks of 8 lanes, for the paired errors (a tile
+        // too narrow for a partner of every pixel takes the spread of each pixel's own sub-samples)
+        const auto columns = static_cast<ASizeT>(x(tileExtent));
+        const auto paired = frame.pairedErrors && columns >= Two<ASizeT>() * PairedColumns;
+        const auto blocks = (static_cast<ASizeT>(subSamplesCount) + 7) / 8;
+        auto rowLuminances = std::vector<Float8, AlignedAllocator<Float8>>(paired ? columns * blocks : Zero<ASizeT>());
+
         for (auto row = Zero<Size2::ValueType>(); row < y(tileExtent); ++row)
         {
+            std::ranges::fill(rowLuminances, Zero<Float8>());
             for (auto column = Zero<Size2::ValueType>(); column < x(tileExtent); ++column)
             {
                 const auto pixel = tileStart + Size2(column, row);
@@ -1167,16 +1205,36 @@ namespace raytracer
                             features.albedo, One<Float4>()
                         );
                     }
-                    if (frame.adaptiveRounds > Zero<ASizeT>())
+                    if (paired)
+                    {
+                        rowLuminances[column * blocks + s / 8][static_cast<ASizeT>(s % 8)] =
+                            SubSampleSpread::luminanceOf(displayRGB.value);
+                    }
+                    else if (frame.adaptiveRounds > Zero<ASizeT>())
                     {
                         spread.add(displayRGB.value);
                     }
                 }
                 // Store timings: one logarithm per pixel
                 store(perPixelTiming(start), configuration.timingMap->getData() + imageIndex);
-                if (frame.adaptiveRounds > Zero<ASizeT>())
+                if (!paired && frame.adaptiveRounds > Zero<ASizeT>())
                 {
                     frame.adaptive.setFirstRoundError(imageIndex, spread.error());
+                }
+            }
+            if (paired)
+            {
+                for (auto column = Zero<ASizeT>(); column < columns; ++column)
+                {
+                    const auto partner = column >= PairedColumns ? column - PairedColumns : column + PairedColumns;
+                    frame.adaptive.setFirstRoundError(
+                        PixelRays::imageIndexOfPixel(
+                            tileStart + Size2(static_cast<Size2::ValueType>(column), row), resolution
+                        ),
+                        SubSampleSpread::pairedError(
+                            &rowLuminances[column * blocks], &rowLuminances[partner * blocks], blocks, subSamplesCount
+                        )
+                    );
                 }
             }
         }
@@ -1347,6 +1405,27 @@ namespace raytracer
             return {brdf.viewDistance, spectral::Spectrum::zero()};
         }
         brdf.surface = objectShader.shade(brdf.intersection, *raytrace.spectralContext);
+        // the glowing object of a light with a spectrum of its own (not RGB) shows that spectrum, not its colour's
+        // upsampling: its emittance channel is the light's colour times its radiance, the light's emittance its
+        // radiance already (box, spot, disc, tube and form lights) or a sphere's intensity over its cross section
+        if (const auto* const emittedLight = objectShader.getEmittedLight(); emittedLight
+            && emittedLight->kind != EmitterKind::RGB && spectral::spectralMax(brdf.surface.emittance) > Zero<Float>())
+        {
+            const auto& context = *raytrace.spectralContext;
+            const auto lightIndex = cache.configuration.sceneShader->lightIndexOf(*emittedLight);
+            const auto crossSection = Pi<Float>() * emittedLight->radius * emittedLight->radius;
+            const auto perArea = crossSection > Zero<Float>() ? One<Float>() / crossSection : One<Float>();
+            // the context's spectrum of the light; a branch, not a select: only a light that isn't the scene's (a
+            // context without lights) computes its own
+            if (lightIndex < context.lightEmittance.size())
+            {
+                brdf.surface.emittance = context.lightEmittance[lightIndex] * perArea;
+            }
+            else
+            {
+                brdf.surface.emittance = context.emittanceOf(*emittedLight) * perArea;
+            }
+        }
         // a spot light's opening glows by the direction: the emitter where the ray, traced on into the hull, meets it
         if (const auto* const emittedLight = objectShader.getEmittedLight(); emittedLight && emittedLight->isSpot())
         {
@@ -1681,7 +1760,10 @@ namespace raytracer
                     densities[lane]
                 );
             }
-            reflected += spectral::limitPeak(reflectedHit.color, cache.configuration.glossyClamp)
+            reflected += spectral::limitPeak(
+                             reflectedHit.color, incidentRaytrace.spectralContext->clampWeights,
+                             cache.configuration.glossyClamp
+                         )
                 * (fresnel * compensation * spectral::SpectralVector(weight));
         }
         const auto perSample = One<Float>() / static_cast<Float>(samples);
@@ -2238,7 +2320,10 @@ namespace raytracer
                     configuration.diffuseSamples, densities[lane]
                 );
             }
-            gathered += spectral::limitPeak(hit.color, configuration.glossyClamp) * weight;
+            gathered += spectral::limitPeak(
+                            hit.color, incidentRaytrace.spectralContext->clampWeights, configuration.glossyClamp
+                        )
+                * weight;
         }
         return gathered * (Pi<Float>() / static_cast<Float>(samples));
     }
@@ -2475,7 +2560,9 @@ namespace raytracer
 
             // the firefly clamp of the glossy rays: a ray that finds a light through a mirror or glass stays bounded; a
             // ray that finds an environment light's background shares its light with the light's shadow rays
-            auto ray = spectral::limitPeak(diffuseHit.color, configuration.glossyClamp);
+            auto ray = spectral::limitPeak(
+                diffuseHit.color, incidentRaytrace.spectralContext->clampWeights, configuration.glossyClamp
+            );
             if (missed && environment)
             {
                 ray = ray * (One<Float>() - SceneShader::environmentWeight(

@@ -47,8 +47,14 @@ namespace raytracer
         [[nodiscard]] const LightsCollection& getLights() const noexcept;
         [[nodiscard]] LightsCollection& getLights() noexcept;
 
-        // Precomputes the spectral data of a hero wavelength, including this scene's ambient light and light spectra.
-        [[nodiscard]] SpectralContext createSpectralContext(Float heroLambda) const;
+        // The light's index in getLights(), its spectrum's in a SpectralContext's lightEmittance; getLights().size()
+        // for a light that isn't the scene's
+        [[nodiscard]] ASizeT lightIndexOf(const LightInfo& light) const noexcept;
+
+        // Precomputes the spectral data of a hero wavelength, including this scene's ambient light and light spectra,
+        // the banded ones over the bandwidth (SpectralContext::bandwidth).
+        [[nodiscard]] SpectralContext
+        createSpectralContext(Float heroLambda, Float bandwidth = spectral::DELTA_LAMBDA) const;
 
         // Samples the lighting of a facet in the scene.
         spectral::Spectrum

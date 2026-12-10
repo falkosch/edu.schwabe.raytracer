@@ -28,7 +28,6 @@ namespace scenemodel::test
                 {L"length", [](SpotModel& spot) { spot.length += One<Float>(); }},
                 {L"filter", [](SpotModel& spot) { spot.filter = SpotFilter::Honeycomb; }},
                 {L"cutoffAngle", [](SpotModel& spot) { spot.cutoffAngle += One<Float>(); }},
-                {L"gel", [](SpotModel& spot) { spot.gel = Color::grey(Half<Float>()); }},
                 {L"gobo", [](SpotModel& spot) { spot.gobo = SpotGoboModel{}; }},
                 {L"reflector", [](SpotModel& spot) { spot.reflector = Color::grey(Half<Float>()); }},
                 {L"focus", [](SpotModel& spot) { spot.focus = One<Float>(); }},

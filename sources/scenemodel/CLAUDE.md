@@ -34,16 +34,24 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   are the start camera the scenes were composed for. `camera_compilation.h` turns it into the raytracer camera's view
   matrix (`compileCamera`) and a view back into a model (`cameraOfView`, at a look-at distance). The UI applies it,
   the compiler doesn't
-- `Color` -- a color as picked: its `ColorSpace` (sRGB, linear sRGB, XYZ, xyY, HSV, blackbody, D65, A) and its values
-  there. `color_conversion.h` converts between them (the raytracer's sRGB/XYZ matrices; the spectral spaces integrate
-  their spectrum against the CIE 1931 color matching functions, at luminance 1; `correlatedColorTemperature` finds the
-  nearest blackbody in CIE 1960 uv)
+- `Color` -- a color as picked: its `ColorSpace` (sRGB, linear sRGB, XYZ, xyY, HSV, blackbody, D65, A, a lamp, a
+  narrow band) and its values there (a narrow band's peak and full width at half maximum in nm, 0 for a line), a
+  lamp's `raytracer::spectral::Lamp` in `lamp`. `color_conversion.h` converts between them (the raytracer's sRGB/XYZ
+  matrices; the spectral spaces integrate their spectrum against the CIE 1931 color matching functions, at luminance
+  1; `correlatedColorTemperature` finds the nearest blackbody in CIE 1960 uv, `nearestLamp` the nearest lamp; a colour
+  becomes the narrow band of its hue as far from white as the colour, by bisections of the peak per width and of the
+  width, or the widest band of its hue where none is that pale: from 550 nm on the spectral locus is nearly straight,
+  so a band of an orange or red hue stays saturated). A light of a lamp or a band emits its spectrum (`compileLight`:
+  `LightInfo::banded`)
 - `LightModel` -- point, sphere, box, directional, spot, disc, tube, form or photometric light; color (only its
   chromaticity counts) and brightness: a point or sphere light of brightness 1 lights a white surface facing it at the
   distance 1 to white, a directional one everywhere, a box, disc, tube or form light emits a point light's light spread
   over its glowing area, a spot's bare emitter lights a white surface on its axis like a point light (its hull and
   shutter only take light away). Resizing keeps the light. A disc light has a radius, a rotation (its front the rotated
   +y) and may glow from both sides; a tube light a radius, a length along the rotated y and a rotation (`compileShape`).
+  Any light may have a gel (a `Color`, optional: a transmission per linear sRGB channel, `gelTransmission`; the
+  raytracer filters the light's spectrum by its reflectance spectrum, `LightInfo::gel`), which its glowing object
+  shows too.
   A form light has an object's `FormModel` (any but the plane), a scale per axis and a rotation, as objects have them;
   `compileLight` builds its `FormLightGeometry`, whose form the glowing object shares. A mesh comes from the resources
   (`SceneCompiler::lightMesh`); one of more than 576 faces only glows, with a warning in the log. A CSG form's operands
@@ -59,9 +67,9 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   radius or a rectangle's size, `SpotOutlineShape`), the length between them, a lens's focus (optional), barn doors
   (`SpotBarnDoorsModel`, optional: the opening's size and distance), the shutter's tilt (degrees about u and v, a lens
   tilting with it; `compileSpot` turns it less where the shutter would reach behind the emitter), the filter
-  (`SpotFilter`: passthrough or a honeycomb with its cut-off angle), a gel (a `Color`, optional: a transmission per
-  channel), a gobo (`SpotGoboModel`, optional: an image of `data/gobos`, its `GoboPlane` and rotation, its colors a
-  transmission per channel; `SceneCompiler` loads the image), a reflector (a `Color`, optional: the hull's mirror
+  (`SpotFilter`: passthrough or a honeycomb with its cut-off angle), a gobo (`SpotGoboModel`, optional: an image of
+  `data/gobos`, its `GoboPlane` and rotation, its colors a transmission per channel; `SceneCompiler` loads the image),
+  a reflector (a `Color`, optional: the hull's mirror
   lining, its reflectance per bounce; `compileSpot` builds the raytracer's `SpotHull`) and whether its housing shows.
   `compileSpot` turns it into the raytracer's `SpotLightGeometry` (the axis towards the target, the side u level with
   the horizon, rolled), `spotRotation` into the Euler angles that turn a form around the y-axis into its frame,
@@ -128,7 +136,10 @@ A CSG form is `{"type": "csg", "operation": ..., "operands": [{"form": ..., "pla
 JSON 64 levels deep (Boost.JSON's default is 32), as deep as CSG forms nest. A CSG layer is `{"type": "csg-layer",
 "positives": [...], "cutouts": [...]}`, each operand `{"form": ..., "placement": ..., "count": [nx, ny, nz], "spacing":
 [dx, dy, dz]}`; an operand of either may have a `"material"` as an object has. A lathe is `{"type": "lathe", "profile":
-[[r, y], ...], "smoothing": degrees}`. A material's `"translucency"` (translucent), `"cloudiness"` (dielectric; its
+[[r, y], ...], "smoothing": degrees}`. A colour may be a lamp, `{"lamp": "F11"}` (`sodium`, `mercury`, `neon`, the
+CIE's names: `F1` ... `F12`, `FL3.1` ... `FL3.15`, `HP1` ... `HP5`, `LED-B1` ... `LED-V2`), or a narrow band,
+`{"band": {"peak": nm, "width": nm}}` (the width 0 by default: a line). A light's `"gel"` is a colour (any light's; a
+spot's was there before). A material's `"translucency"` (translucent), `"cloudiness"` (dielectric; its
 `"color"` and `"scattering"` are written only above 0), `"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"`
 (written where it scatters and they aren't the defaults). Its `"absorption"` is `{"color": ..., "distance": above 0}`
 (a dielectric's, left out for clear glass, also read as that without the key), its `"scattering"` `{"color": ...,

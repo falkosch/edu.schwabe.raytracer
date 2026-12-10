@@ -294,9 +294,9 @@ namespace raytracer
         return lights;
     }
 
-    SpectralContext SceneShader::createSpectralContext(const Float heroLambda) const
+    SpectralContext SceneShader::createSpectralContext(const Float heroLambda, const Float bandwidth) const
     {
-        return SpectralContext(heroLambda, ambientLight, lights);
+        return SpectralContext(heroLambda, ambientLight, lights, bandwidth);
     }
 
     spectral::Spectrum SceneShader::sampleBackground(
@@ -2143,6 +2143,16 @@ namespace raytracer
         );
     }
 
+    ASizeT SceneShader::lightIndexOf(const LightInfo& light) const noexcept
+    {
+        auto index = Zero<ASizeT>();
+        while (index < lights.size() && lights[index].get() != &light)
+        {
+            ++index;
+        }
+        return index;
+    }
+
     SceneShader::LightPointSampler SceneShader::lightPointSampler(
         const LightInfo& light, const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff,
         const SceneIntersection& intersection
@@ -2152,11 +2162,7 @@ namespace raytracer
             spectral::Spectrum::zero(), intersection.vertex, std::nullopt, std::nullopt, std::nullopt, std::nullopt, {},
             nullptr, nullptr, false, false
         };
-        auto lightIndex = Zero<ASizeT>();
-        while (lightIndex < lights.size() && lights[lightIndex].get() != &light)
-        {
-            ++lightIndex;
-        }
+        const auto lightIndex = lightIndexOf(light);
         // a point light has no emitter that lights, nor a spot's point emitter
         if (lightIndex == lights.size()
             || !(light.isBox() || light.isForm() || isPatchLight(light) || light.radius > Zero<Float>()))

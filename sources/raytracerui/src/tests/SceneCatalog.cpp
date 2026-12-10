@@ -31,6 +31,7 @@ namespace raytracerui
             SceneEntry{"halloween", "Halloween", "scenes/halloween.json", nullptr},
             SceneEntry{"outdoors", "Outdoors", "scenes/outdoors.json", nullptr},
             SceneEntry{"clear-sky", "Clear Sky", "scenes/clear-sky.json", nullptr},
+            SceneEntry{"lamps", "Lamps", "scenes/lamps.json", nullptr},
         };
     }
 

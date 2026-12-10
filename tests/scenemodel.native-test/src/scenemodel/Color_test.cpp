@@ -52,6 +52,16 @@ namespace scenemodel::test
             }
         }
 
+        TEST_METHOD(differsByLamp)
+        {
+            {
+                auto changed = given();
+                changed.lamp = raytracer::spectral::Lamp::Neon;
+                Assert::IsFalse(changed == given(), L"changed.lamp = Lamp::Neon;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.lamp = Lamp::Neon;", LINE_INFO());
+            }
+        }
+
         TEST_METHOD(factoriesSetSpaceAndValues)
         {
             Assert::IsTrue(
@@ -64,6 +74,14 @@ namespace scenemodel::test
                 == Color{ColorSpace::Blackbody, Float3(static_cast<Float>(3000), Zero<Float>(), Zero<Float>())}
             );
             Assert::IsTrue(Color::illuminant(ColorSpace::D65) == Color{ColorSpace::D65, Zero<Float3>()});
+            Assert::IsTrue(
+                Color::ofLamp(raytracer::spectral::Lamp::F11)
+                == Color{ColorSpace::Lamp, Zero<Float3>(), raytracer::spectral::Lamp::F11}
+            );
+            Assert::IsTrue(
+                Color::narrowBand(static_cast<Float>(532), Two<Float>())
+                == Color{ColorSpace::NarrowBand, Float3(static_cast<Float>(532), Two<Float>(), Zero<Float>())}
+            );
         }
     };
 }

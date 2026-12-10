@@ -6,6 +6,7 @@
 #include "ShapeLightGeometry.h"
 #include "SpotLightGeometry.h"
 
+#include "spectral/CumulativeSpectrum.h"
 #include "spectral/TabulatedSpectrum.h"
 
 #include "../common/RGBS.h"
@@ -84,6 +85,11 @@ namespace raytracer
         Float temperatureKelvin; // used when kind == Blackbody
         Float intensity; // raw multiplier on the SPD (pre-normalized by factories)
         std::shared_ptr<const spectral::TabulatedSpectrum> spectrum; // used when kind == Tabulated
+        std::shared_ptr<const spectral::CumulativeSpectrum> bands; // used when kind == Banded
+
+        // A colour gel in front of the light: its transmission per linear sRGB channel ((1, 1, 1) for none, w 0). The
+        // light's spectrum takes its reflectance spectrum (SpectralContext), the glowing object's radiance its colour
+        Float4 gel;
 
         static constexpr UInt_32 AllFaces = 0x3fu;
 
@@ -122,6 +128,9 @@ namespace raytracer
         // A photometric light (photometric)
         [[nodiscard]] bool isPhotometric() const noexcept;
 
+        // Whether a gel colours the light
+        [[nodiscard]] bool hasGel() const noexcept;
+
         // `brightness` is calibrated against the same Y convention as spectrumToXYZ:
         // brightness=X produces a spectrum whose Y component is X, equivalent in
         // perceived luminance to an RGB(X, X, X) light (D65 of luminance X, spectral::rgbToIlluminant).
@@ -129,6 +138,10 @@ namespace raytracer
         [[nodiscard]] static LightInfo blackbody(Float temperatureKelvin, Float brightness) noexcept;
         [[nodiscard]] static LightInfo d65(Float brightness) noexcept;
         [[nodiscard]] static LightInfo illuminantA(Float brightness) noexcept;
+        // A spectrum of luminance 1 (CumulativeSpectrum's factories make it so) scaled by the brightness: lamps, narrow
+        // bands
+        [[nodiscard]] static LightInfo
+        banded(std::shared_ptr<const spectral::CumulativeSpectrum> bands, Float brightness) noexcept;
 
     private:
         Float angularRadiusRadians;

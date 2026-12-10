@@ -93,7 +93,9 @@ set(SOURCES
         src/raytracing/shading/spectral/blackbody_test.cpp
         src/raytracing/shading/spectral/cmf_test.cpp
         src/raytracing/shading/spectral/conversion_test.cpp
+        src/raytracing/shading/spectral/CumulativeSpectrum_test.cpp
         src/raytracing/shading/spectral/illuminants_test.cpp
+        src/raytracing/shading/spectral/lamp_spectrum_test.cpp
         src/raytracing/shading/spectral/metal_ior_test.cpp
         src/raytracing/shading/spectral/smits_test.cpp
         src/raytracing/shading/spectral/spectrum_test.cpp

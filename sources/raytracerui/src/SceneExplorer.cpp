@@ -413,6 +413,11 @@ namespace raytracerui
             case ColorSpace::Blackbody: return std::format("blackbody {:g} K", x(color.values));
             case ColorSpace::D65: return "illuminant D65";
             case ColorSpace::IlluminantA: return "illuminant A";
+            case ColorSpace::Lamp: return lampLabel(color.lamp);
+            case ColorSpace::NarrowBand:
+                return y(color.values) > Zero<Float>()
+                    ? std::format("band {:g} nm, {:g} nm wide", x(color.values), y(color.values))
+                    : std::format("line {:g} nm", x(color.values));
             }
             return {};
         }
@@ -843,25 +848,33 @@ namespace raytracerui
             return changed;
         }
 
-        // A spot's gel and gobo
-        bool spotFilterRows(SpotModel& spot, const std::vector<std::string>& gobos)
+        // A light's gel
+        bool gelRows(std::optional<Color>& gel)
         {
-            auto gel = spot.gel.has_value();
+            auto hasGel = gel.has_value();
             auto changed = false;
-            if (row("Gel", "A colour gel in the shutter: its colour is what it lets pass of each channel (its "
-                           "luminance counts: it takes light away)",
-                    [&] { return ImGui::Checkbox("##value", &gel); }))
+            if (row("Gel", "A colour gel in front of the light: its colour is what it lets pass of each channel (its "
+                           "luminance counts: it takes light away); the light's spectrum takes the gel's reflectance "
+                           "spectrum",
+                    [&] { return ImGui::Checkbox("##value", &hasGel); }))
             {
-                spot.gel = gel ? std::optional(
-                                     Color::linearSRGB(One<Float>(), static_cast<Float>(0.3), static_cast<Float>(0.05))
-                                 )
-                               : std::nullopt;
+                gel = hasGel ? std::optional(
+                                   Color::linearSRGB(One<Float>(), static_cast<Float>(0.3), static_cast<Float>(0.05))
+                               )
+                             : std::nullopt;
                 changed = true;
             }
-            if (spot.gel)
+            if (gel)
             {
-                changed |= colorRows("Gel colour", *spot.gel, false);
+                changed |= colorRows("Gel colour", *gel, false);
             }
+            return changed;
+        }
+
+        // A spot's gobo
+        bool spotFilterRows(SpotModel& spot, const std::vector<std::string>& gobos)
+        {
+            auto changed = false;
             auto gobo = spot.gobo.has_value();
             if (row("Gobo", "A transmission texture (an image of data/gobos, whose colours colour the light) in the "
                             "gate or the shutter's plane, spanning that outline's bounding square",
@@ -1928,6 +1941,7 @@ namespace raytracerui
                   "distance). Lights with a shape keep the light they give when resized: only their shadows soften and "
                   "their glow dims"
         );
+        changed |= gelRows(light.gel);
 
         if (light.type == LightType::Sphere)
         {

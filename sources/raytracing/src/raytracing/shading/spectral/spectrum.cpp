@@ -62,6 +62,13 @@ namespace raytracer::spectral
         return limit > Zero<Float>() && peak > limit ? s * (limit / peak) : s;
     }
 
+    Spectrum limitPeak(const Spectrum& s, const Spectrum& weights, const Float limit) noexcept
+    {
+        // a branch, as above
+        const auto peak = spectralMax(s * weights.data);
+        return limit > Zero<Float>() && peak > limit ? s * (limit / peak) : s;
+    }
+
     Spectrum shiftWavelengths(const Spectrum& s, const Float steps) noexcept
     {
         // the lanes a step further in the shift's direction, permuted across the halves; the last lane that way is
