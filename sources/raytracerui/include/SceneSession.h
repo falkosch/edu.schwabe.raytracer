@@ -86,6 +86,10 @@ namespace raytracerui
         [[nodiscard]] std::vector<scenemodel::CompiledObjectInfo> lightInfos() const;
         [[nodiscard]] scenemodel::CompiledObjectInfo lightInfo(ASizeT index) const;
 
+        // How bright the environment background lights a white surface facing up, without shadows, as compiled last (0
+        // without an environment); any thread
+        [[nodiscard]] Float environmentLight() const;
+
         // The raytracer's scene in numbers, as compiled last; any thread
         [[nodiscard]] SceneStatistics statistics() const;
 

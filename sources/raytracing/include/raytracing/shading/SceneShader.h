@@ -24,7 +24,7 @@ namespace raytracer
     using namespace vectorization;
     using namespace primitives;
 
-    class EnvironmentShader;
+    class EnvironmentLight;
 
     class SceneShader : public SceneGeometry, public Shader<SceneShaderContainment, SceneIntersection, LightShading>
     {
@@ -54,8 +54,9 @@ namespace raytracer
         spectral::Spectrum
         sampleBackground(const Float4& rayDirection, const SpectralContext& spectralContext) const noexcept;
 
-        // The environment image the background shows, which lights the scene as a light too; none for a colour
-        [[nodiscard]] const EnvironmentShader* environment() const noexcept;
+        // The environment (an image or a sky) the background shows, which lights the scene as a light too; none for a
+        // colour
+        [[nodiscard]] const EnvironmentLight* environment() const noexcept;
 
         // Samples the lighting of a facet in the scene.
         [[nodiscard]] LightShading sample(
@@ -211,7 +212,7 @@ namespace raytracer
         std::unique_ptr<const BackgroundShader> backgroundShader;
         // the background shader as an environment (environment()), cast where it is set: a checked cast per hit took
         // 0.5 to 2 % of a render
-        const EnvironmentShader* backgroundEnvironment{};
+        const EnvironmentLight* backgroundEnvironment{};
 
         RGBS ambientLight;
         LightsCollection lights;
@@ -352,7 +353,7 @@ namespace raytracer
         // diffuseRays (their density cos / pi) and its highlight against the glossyRays by the power heuristic (those
         // rays weigh it back where they find the background: Raytracer). The shadow cache's slot after the lights'.
         void sampleEnvironmentLight(
-            const EnvironmentShader& environmentShader, const Raytrace& incidentRay, Float roughness,
+            const EnvironmentLight& environmentShader, const Raytrace& incidentRay, Float roughness,
             const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
             ASizeT maxSamples,
             ASizeT glossyRays, ASizeT diffuseRays, PerLightShadowCache::ShadowCacheType& shadowCache,

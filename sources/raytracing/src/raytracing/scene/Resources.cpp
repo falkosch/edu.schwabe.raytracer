@@ -2,6 +2,7 @@
 #include "../../stdafx.h"
 
 #include "raytracing/common/HDRImage.h"
+#include "raytracing/common/clamp_texels.h"
 #include "raytracing/geometry/partitioning/treebalancer/ArithmeticMeanKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treebalancer/FixedIterationsSAHKDTreeBalancer.h"
@@ -16,6 +17,8 @@
 #include <logging.h>
 
 #include <algorithm>
+#include <cctype>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <ranges>
@@ -25,6 +28,47 @@ static const auto Log = logging::scope("Resources");
 
 namespace raytracer
 {
+    namespace
+    {
+        // The extension of the name, in lower case
+        [[nodiscard]] std::string extensionOf(const std::string& identifier)
+        {
+            auto extension = std::filesystem::path(identifier).extension().string();
+            std::ranges::transform(extension, extension.begin(), [](const unsigned char c)
+            {
+                return static_cast<char>(std::tolower(c));
+            });
+            return extension;
+        }
+
+        using LinearLoader = std::unique_ptr<HDRImage> (*)(const std::string&);
+
+        // The loader of a texture's scene-linear file by its extension, or none (a .ppm)
+        [[nodiscard]] LinearLoader linearLoaderOf(const std::string& identifier)
+        {
+            const auto extension = extensionOf(identifier);
+            if (extension == ".pfm")
+            {
+                return &HDRImage::loadPFM;
+            }
+            if (extension == ".hdr")
+            {
+                return &HDRImage::loadHDR;
+            }
+            if (extension == ".exr")
+            {
+                return &HDRImage::loadEXR;
+            }
+            return nullptr;
+        }
+
+        // The name of a .ppm texture without its extension, which the cache keys it by
+        [[nodiscard]] std::string ppmNameOf(const std::string& identifier)
+        {
+            return extensionOf(identifier) == ".ppm" ? identifier.substr(0, identifier.size() - 4) : identifier;
+        }
+    }
+
     Resources::Resources()
         : meshTreeBalancer([]
         {
@@ -114,14 +158,44 @@ namespace raytracer
         return found->second.get();
     }
 
-    HDRImage* Resources::getPPM(const std::string& identifier)
+    HDRImage* Resources::loadLinear(
+        const std::string& file, std::unique_ptr<HDRImage> (*const loader)(const std::string&)
+    )
     {
-        return loadPPM("textures/" + identifier + ".ppm", identifier, true);
+        if (const auto found = textures.find(file); found != textures.end())
+        {
+            return found->second.get();
+        }
+        auto image = loader(file);
+        if (!image)
+        {
+            // a texture named in a scene file that doesn't exist: the caller decides
+            return nullptr;
+        }
+        clampTexels(*image);
+        auto* const loaded = image.get();
+        textures[file] = std::move(image);
+        return loaded;
     }
 
-    HDRImage* Resources::getLinearPPM(const std::string& identifier)
+    HDRImage* Resources::getTexture(const std::string& identifier)
     {
-        return loadPPM("textures/" + identifier + ".ppm", "linear:" + identifier, false);
+        if (const auto loader = linearLoaderOf(identifier))
+        {
+            return loadLinear("textures/" + identifier, loader);
+        }
+        const auto name = ppmNameOf(identifier);
+        return loadPPM("textures/" + name + ".ppm", name, true);
+    }
+
+    HDRImage* Resources::getLinearTexture(const std::string& identifier)
+    {
+        if (const auto loader = linearLoaderOf(identifier))
+        {
+            return loadLinear("textures/" + identifier, loader);
+        }
+        const auto name = ppmNameOf(identifier);
+        return loadPPM("textures/" + name + ".ppm", "linear:" + name, false);
     }
 
     std::shared_ptr<const SpotGobo> Resources::getGobo(const std::string& identifier)

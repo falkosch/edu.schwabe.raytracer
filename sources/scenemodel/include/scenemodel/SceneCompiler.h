@@ -56,6 +56,11 @@ namespace scenemodel
 
         [[nodiscard]] CompiledObjectInfo lightInfo(ASizeT index) const;
 
+        // How bright the environment background as applied last lights a white surface facing up (+y), without shadows:
+        // the luminance of its irradiance over pi, in the units of the lights' brightness; 0 without an environment.
+        // Safe to call from any thread
+        [[nodiscard]] Float environmentLight() const;
+
     private:
         using MaterialShader = raytracer::ObjectShader::MaterialShader;
 
@@ -70,6 +75,8 @@ namespace scenemodel
         // per light: the form of its glowing object where the light has none (a GlowingForm's), which the object
         // borrows
         std::vector<std::shared_ptr<const raytracer::Form>> glowForms;
+        // A sky's sun, the scene's last light (nullptr without a sky)
+        raytracer::LightInfo* sun{};
 
         // By the model's objects: the shaders that their shaders sample without owning them (products); and the noise
         // generators of noise shaders. They live as long as the shaders that use them.
@@ -81,6 +88,7 @@ namespace scenemodel
         mutable std::mutex infosMutex;
         std::vector<CompiledObjectInfo> infos;
         std::vector<CompiledObjectInfo> emitterInfos;
+        Float environmentBrightness{};
 
         void rebuild(const SceneModel& model);
 
@@ -139,7 +147,9 @@ namespace scenemodel
             const std::optional<GlowingForm>& glowing
         ) const;
 
-        void setBackground(const BackgroundModel& background) const;
+        // The background's shader; an environment of the same image in the same projection as the scene's keeps its
+        // sampler (turning or brightening it builds no new grid)
+        void setBackground(const BackgroundModel& background);
 
         // The channel's shader; the shaders it samples without owning them go to inner
         [[nodiscard]] std::unique_ptr<const MaterialShader> compileChannel(

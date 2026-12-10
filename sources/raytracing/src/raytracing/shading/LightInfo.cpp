@@ -22,9 +22,10 @@ namespace raytracer
 
     LightInfo::LightInfo() noexcept
         : position(OneW<Float4>()), halfExtents(Zero<Float4>()), orientation(Identity<MFloat4x4>()),
-          direction(Zero<Float4>()), radius(Zero<Float>()), emittingFaces(AllFaces),
+          direction(Zero<Float4>()), showsDisc(false), radius(Zero<Float>()), emittingFaces(AllFaces),
           kind(EmitterKind::RGB), temperatureKelvin(Zero<Float>()), intensity(One<Float>()),
-          angularRadiusRadians(Zero<Float>()), angularSine(Zero<Float>()), angularCosine(One<Float>())
+          angularRadiusRadians(Zero<Float>()), angularSine(Zero<Float>()), angularCosine(One<Float>()),
+          coneSolidAngle(Zero<Float>())
     {
     }
 
@@ -43,6 +44,8 @@ namespace raytracer
         angularRadiusRadians = radians;
         angularSine = std::sin(radians);
         angularCosine = std::cos(radians);
+        const auto halfSine = std::sin(Half<Float>() * radians);
+        coneSolidAngle = static_cast<Float>(4) * Pi<Float>() * halfSine * halfSine;
     }
 
     Float LightInfo::angularRadius() const noexcept
@@ -58,6 +61,11 @@ namespace raytracer
     Float LightInfo::angularRadiusCosine() const noexcept
     {
         return angularCosine;
+    }
+
+    Float LightInfo::angularSolidAngle() const noexcept
+    {
+        return coneSolidAngle;
     }
 
     bool LightInfo::isSpot() const noexcept

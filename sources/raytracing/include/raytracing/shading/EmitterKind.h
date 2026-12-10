@@ -7,11 +7,13 @@ namespace raytracer
     // Blackbody: Planck radiation at temperatureKelvin, scaled by intensity.
     // D65: CIE D65 daylight illuminant SPD, scaled by intensity.
     // IlluminantA: CIE A tungsten illuminant SPD, scaled by intensity.
+    // Tabulated: LightInfo::spectrum, scaled by intensity (the sun of a sky).
     enum class EmitterKind
     {
         RGB,
         Blackbody,
         D65,
-        IlluminantA
+        IlluminantA,
+        Tabulated
     };
 }

@@ -3,6 +3,7 @@ project("raytracing.native-test" LANGUAGES CXX VERSION 1.0.0)
 set(SOURCES
         src/raytracing/common/Bitmap_test.cpp
         src/raytracing/common/HDRImage_test.cpp
+        src/raytracing/common/clamp_texels_test.cpp
         src/raytracing/common/load_exr_test.cpp
         src/raytracing/common/load_radiance_hdr_test.cpp
         src/raytracing/common/save_exr_test.cpp
@@ -46,6 +47,7 @@ set(SOURCES
         src/raytracing/geometry/partitioning/Traverser_test.cpp
         src/raytracing/geometry/partitioning/sort_by_value_test.cpp
         src/raytracing/scene/Camera_test.cpp
+        src/raytracing/scene/Resources_test.cpp
         src/raytracing/scene/SceneObject_test.cpp
         src/raytracing/AdaptiveRounds_test.cpp
         src/raytracing/ImageTiles_test.cpp
@@ -80,6 +82,8 @@ set(SOURCES
         src/raytracing/shading/brdf/SpecularAlbedo_test.cpp
         src/raytracing/shading/brdf/SpecularFresnel_test.cpp
         src/raytracing/shading/shaders/BoxFacesShader_test.cpp
+        src/raytracing/shading/shaders/SkyShader_test.cpp
+        src/raytracing/shading/sky/HosekWilkieSky_test.cpp
         src/raytracing/shading/shaders/TopCapShader_test.cpp
         src/raytracing/shading/shaders/environment_coordinates_test.cpp
         src/raytracing/shading/shaders/NoiseGeneratorMap_test.cpp

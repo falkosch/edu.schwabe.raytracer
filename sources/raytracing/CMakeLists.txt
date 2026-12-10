@@ -26,6 +26,7 @@ set(SOURCES
         src/raytracing/common/RefractionIndices.cpp
         src/raytracing/common/StatisticsCookie.cpp
         src/raytracing/common/Tools.cpp
+        src/raytracing/common/clamp_texels.cpp
         src/raytracing/common/load_exr.cpp
         src/raytracing/common/load_png.cpp
         src/raytracing/common/load_radiance_hdr.cpp
@@ -146,10 +147,15 @@ set(SOURCES
         src/raytracing/shading/color/primaries.cpp
         src/raytracing/shading/color/view_transform.cpp
         src/raytracing/shading/shaders/EnvironmentShader.cpp
+        src/raytracing/shading/shaders/EnvironmentLight.cpp
+        src/raytracing/shading/shaders/SkyShader.cpp
+        src/raytracing/shading/sky/HosekWilkieSky.cpp
+        src/raytracing/shading/sky/hosek_wilkie_data.cpp
         src/raytracing/shading/shaders/environment_coordinates.cpp
         src/raytracing/shading/shaders/HDRImageShader.cpp
         src/raytracing/shading/shaders/IntersectionNormalShader.cpp
         src/raytracing/shading/shaders/RGBBackgroundShader.cpp
+        src/raytracing/shading/spectral/TabulatedSpectrum.cpp
         src/raytracing/shading/spectral/blackbody.cpp
         src/raytracing/shading/spectral/cmf.cpp
         src/raytracing/shading/spectral/conversion.cpp
@@ -193,6 +199,7 @@ set(HEADERS
         include/raytracing/common/TextureWrap.h
         include/raytracing/common/StatisticsCookie.h
         include/raytracing/common/Tools.h
+        include/raytracing/common/clamp_texels.h
         include/raytracing/common/load_exr.h
         include/raytracing/common/load_radiance_hdr.h
         include/raytracing/common/save_exr.h
@@ -316,6 +323,7 @@ set(HEADERS
         include/raytracing/shading/color/color_matrix.h
         include/raytracing/shading/color/primaries.h
         include/raytracing/shading/color/view_transform.h
+        include/raytracing/shading/spectral/TabulatedSpectrum.h
         include/raytracing/shading/spectral/blackbody.h
         include/raytracing/shading/spectral/cmf.h
         include/raytracing/shading/spectral/complex_ior.h
@@ -332,6 +340,10 @@ set(HEADERS
         include/raytracing/shading/shaders/ConstShader.h
         include/raytracing/shading/shaders/EnvironmentProjection.h
         include/raytracing/shading/shaders/EnvironmentShader.h
+        include/raytracing/shading/shaders/EnvironmentLight.h
+        include/raytracing/shading/shaders/SkyShader.h
+        include/raytracing/shading/sky/HosekWilkieSky.h
+        include/raytracing/shading/sky/hosek_wilkie_data.h
         include/raytracing/shading/shaders/environment_coordinates.h
         include/raytracing/shading/shaders/HDRImageShader.h
         include/raytracing/shading/shaders/IntersectionNormalShader.h

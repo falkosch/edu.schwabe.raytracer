@@ -241,6 +241,11 @@ namespace raytracerui
         return worker->compiler.lightInfo(index);
     }
 
+    Float SceneSession::environmentLight() const
+    {
+        return worker->compiler.environmentLight();
+    }
+
     SceneStatistics SceneSession::statistics() const
     {
         std::lock_guard lock(worker->mutex);

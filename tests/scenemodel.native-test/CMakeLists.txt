@@ -2,6 +2,7 @@ project("scenemodel.native-test" LANGUAGES CXX VERSION 1.0.0)
 
 set(SOURCES
         src/changed_forms.cpp
+        src/scenemodel/BackgroundModel_test.cpp
         src/scenemodel/CameraModel_test.cpp
         src/scenemodel/Color_test.cpp
         src/scenemodel/FormModel_test.cpp
@@ -22,6 +23,7 @@ set(SOURCES
         src/scenemodel/scene_json_test.cpp
         src/scenemodel/scene_schema_test.cpp
         src/scenemodel/spot_angles_test.cpp
+        src/scenemodel/sun_position_test.cpp
         src/test_module.cpp
 )
 

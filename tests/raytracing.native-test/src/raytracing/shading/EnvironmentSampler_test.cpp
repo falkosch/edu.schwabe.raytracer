@@ -120,5 +120,32 @@ namespace raytracer::test {
           static_cast<Float>(0.1), L"half of the samples", LINE_INFO()
       );
     }
+
+    TEST_METHOD(itsIrradianceIsTheCosineWeighedIntegral) {
+      // radiance 1 from all directions: pi on every surface; from the upper hemisphere only: pi facing up, none facing
+      // down, half of it on an upright surface
+      const EnvironmentSampler uniform([](const Float4 &) { return One<Float>(); });
+      const auto pi = std::numbers::pi_v<Float>;
+      for (const auto &normal :
+           {OneY<Float4>(), -OneZ<Float4>(),
+            normalize3(Float4(static_cast<Float>(0.3), static_cast<Float>(-0.7), static_cast<Float>(0.2), Zero<Float>()))}) {
+        Assert::AreEqual(pi, uniform.irradiance(normal), static_cast<Float>(1e-3) * pi, L"all around", LINE_INFO());
+      }
+      const EnvironmentSampler sky([](const Float4 &direction) {
+        return y(direction) > Zero<Float>() ? One<Float>() : Zero<Float>();
+      });
+      Assert::AreEqual(pi, sky.irradiance(OneY<Float4>()), static_cast<Float>(1e-3) * pi, L"facing up", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), sky.irradiance(-OneY<Float4>()), static_cast<Float>(1e-6), L"down", LINE_INFO());
+      Assert::AreEqual(
+          Half<Float>() * pi, sky.irradiance(OneX<Float4>()), static_cast<Float>(1e-3) * pi, L"upright", LINE_INFO()
+      );
+      // a column count that isn't a multiple of 8 (the last block's lanes beyond it count nothing)
+      const EnvironmentSampler odd([](const Float4 &) { return One<Float>(); }, 1002);
+      Assert::AreEqual(pi, odd.irradiance(OneZ<Float4>()), static_cast<Float>(1e-3) * pi, L"1002 columns", LINE_INFO());
+      Assert::AreEqual(
+          Zero<Float>(), EnvironmentSampler([](const Float4 &) { return Zero<Float>(); }).irradiance(OneY<Float4>()),
+          Zero<Float>(), L"black", LINE_INFO()
+      );
+    }
   };
 }

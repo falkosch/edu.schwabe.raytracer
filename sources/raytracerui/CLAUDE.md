@@ -43,8 +43,11 @@ MessageLoopBasedUI (abstract, Windows message loop)
   nothing in Camera mode
 - `SceneExplorer` -- the F5 panel: one tree in a table of two columns (the labels in a resizable column fitted to the
   longest label at a material's depth, the values filling the rest). The scene's notes, environment (camera: position,
-  look-at point, field of view, *Use current view*, *Back to it*; ambient light; background color or environment image),
-  then the lights and objects, each a node whose children are its properties: a light's name, notes, type, position or
+  look-at point, field of view, *Use current view*, *Back to it*; ambient light; background color, environment image
+  (its rotation and brightness) or sky (the latitude, the day of the year, the solar time, the axial tilt and north,
+  the sun's elevation and azimuth they give, the turbidity, the ground's colour, the brightness), with the light it
+  gives a white surface facing up (and a sky's illuminance in lux)), then the lights and objects, each a node
+  whose children are its properties: a light's name, notes, type, position or
   direction (and a directional light's anchor), a spot's target, emitter, shutter, roll, length, beam and field angles
   (editable where both outlines have one shape, also with a lens: they set the sizes at the length; where the shapes
   differ, the shutter tilts or barn doors cut the beam, notes tell where it goes to each side,
@@ -177,6 +180,14 @@ any scene as one).
   jack-o'-lantern lit from inside, a glowing brew (a disc light), a moon projected by a gobo, a ghost that lets light
   through, a spider lifting its top hat. Its 15 lights take their time (8 s for the preview, 80 s for a full render);
   its meshes were modeled for it with Blender.
+- `outdoors` (`scenes/outdoors.json`) -- under a clear sky with the sun, lit by its environment image alone
+  (`textures/sunny_sky.hdr`, a generated scene-linear sky of 512 x 256, the sun 0.53 degrees across at 35 degrees
+  behind the camera on the right): chalk, gold, glass and a red block on a grey ground, crisp shadows from the sun,
+  soft light from the sky
+- `clear-sky` (`scenes/clear-sky.json`) -- the same objects under a physical sky (Hosek and Wilkie, spectral) and its
+  sun, a directional light of the sun's size and spectrum: a spring morning at 48 degrees north (April 6, 9:45), the
+  camera looking north, the sun at 39 degrees behind it on the right; brightness 1.6 (the sky gives 0.62 of 100000
+  lux); the image's sky as the model gives it, the sun's light without the image's noise
 
 Opening a scene (the dropdown, `--scene`, the explorer's Open and Reload) moves the view to its camera
 (`scenemodel::CameraModel`; the field of view comes with it), R and the Config panel's Reset Camera move it back; scenes

@@ -23,7 +23,8 @@ namespace scenemodel
         int seed{42};
         int octaves{4};
 
-        // Texture: the image in data/textures (without .ppm), decoded from sRGB unless linear, and its wrapping
+        // Texture: the image in data/textures (Resources::getTexture: a .ppm without the extension, decoded from sRGB
+        // unless linear; a scene-linear .pfm, .hdr or .exr with it), and its wrapping
         std::string texture;
         bool linear{};
         raytracer::TextureWrap wrap{raytracer::TextureWrap::Repeat};

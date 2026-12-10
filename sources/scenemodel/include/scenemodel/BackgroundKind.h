@@ -9,5 +9,7 @@ namespace scenemodel
         Color,
         // An environment image around the scene
         Environment,
+        // A clear sky with its sun (Hosek and Wilkie)
+        Sky,
     };
 }

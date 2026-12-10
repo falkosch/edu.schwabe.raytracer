@@ -2,6 +2,8 @@
 #include "../../stdafx.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 
 namespace raytracer
 {
@@ -74,7 +76,7 @@ namespace raytracer
         const std::function<Float(const Float4&)>& luminance, const ASizeT texelsPerTurn
     )
         : columns(columnsFor(texelsPerTurn)), rows(columns / Two<ASizeT>()), rowStarts(rows + 1),
-          cellStarts(rows * (columns + 1)), densities(rows * columns), empty(true)
+          cellStarts(rows * (columns + 1)), densities(rows * columns), total(Zero<Float>()), empty(true)
     {
         // each cell's mean luminance over subColumns x subRows directions in it, at least one per texel, 8 at a time;
         // every cell has the same solid angle. The rows' running sums, normalized, with them; the densities hold the
@@ -132,7 +134,6 @@ namespace raytracer
             rowTotals[row] = rowTotal;
         }
 
-        auto total = Zero<Float>();
         for (auto row = Zero<ASizeT>(); row < rows; ++row)
         {
             rowStarts[row] = total;
@@ -204,5 +205,53 @@ namespace raytracer
     Float EnvironmentSampler::density(const Float4& direction) const noexcept
     {
         return x1(density(Float3x8(convert<Float3>(direction))));
+    }
+
+    Float EnvironmentSampler::irradiance(const Float4& normal) const noexcept
+    {
+        if (empty)
+        {
+            return Zero<Float>();
+        }
+        // the cosine to a cell's center (r sin a, h, -r cos a) is r (n_x sin a - n_z cos a) + n_y h: the azimuths' terms
+        // once per column, 8 at a time
+        alignas(YMM_ALIGNMENT) static constexpr Float Indices[Lanes] = {0, 1, 2, 3, 4, 5, 6, 7};
+        const auto blocks = (columns + Lanes - One<ASizeT>()) / Lanes;
+        std::array<Float8, MaxColumns / Lanes> azimuthTerms;
+        const auto perColumn = Float8(Two<Float>() * Pi<Float>() / static_cast<Float>(columns));
+        const auto normalX = Float8(x(normal));
+        const auto normalZ = Float8(z(normal));
+        for (auto block = Zero<ASizeT>(); block < blocks; ++block)
+        {
+            const auto atColumns = Float8(Indices) + Float8(static_cast<Float>(block * Lanes));
+            Float8 sines, cosines;
+            sincos((atColumns + Half<Float8>()) * perColumn, sines, cosines);
+            azimuthTerms[block] = normalX * sines - normalZ * cosines;
+        }
+        // the cells' densities (their mean luminances per the total and their solid angle) by the cosines, row by row;
+        // the lanes beyond the last column read its cell and count nothing. The height and radius once per row.
+        const auto lastColumn = Float8(static_cast<Float>(columns - One<ASizeT>()));
+        const auto columnCount = Float8(static_cast<Float>(columns));
+        auto sum = Zero<Float>();
+        for (auto row = Zero<ASizeT>(); row < rows; ++row)
+        {
+            const auto height =
+                (static_cast<Float>(row) + Half<Float>()) * Two<Float>() / static_cast<Float>(rows) - One<Float>();
+            const auto radii = Float8(std::sqrt(std::max(One<Float>() - height * height, Zero<Float>())));
+            const auto heightTerms = Float8(y(normal) * height);
+            const auto rowStart = Float8(static_cast<Float>(row * columns));
+            auto rowSum = Zero<Float8>();
+            for (auto block = Zero<ASizeT>(); block < blocks; ++block)
+            {
+                const auto atColumns = Float8(Indices) + Float8(static_cast<Float>(block * Lanes));
+                const auto cellDensities = gather(densities.data(), convert<Int8>(rowStart + min(atColumns, lastColumn)));
+                const auto cosines = max(multiplyAdd(radii, azimuthTerms[block], heightTerms), Zero<Float8>());
+                rowSum += select(atColumns < columnCount, cellDensities * cosines, Zero<Float8>());
+            }
+            sum += horizontalSum(rowSum);
+        }
+        // a cell's mean luminance is its density times the total and its solid angle, 4 pi / (rows columns)
+        const auto solidAngle = static_cast<Float>(4) * Pi<Float>() / static_cast<Float>(rows * columns);
+        return sum * total * solidAngle * solidAngle;
     }
 }

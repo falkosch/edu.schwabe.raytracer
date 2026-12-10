@@ -50,11 +50,14 @@ namespace raytracer
         // trees with one of their own, those loaded later get one
         void setMeshTreeBalancer(std::function<std::unique_ptr<const KDTreeBalancer>()> balancerFactory);
 
-        // The image textures/<identifier>.ppm, loaded once, decoded from sRGB (getPPM) or as it is (getLinearPPM);
-        // nullptr where the file doesn't load
-        [[nodiscard]] HDRImage* getPPM(const std::string& identifier);
+        // The image textures/<identifier>, loaded once; nullptr where the file doesn't load. A name with the extension
+        // .pfm, .hdr or .exr (any case) is a scene-linear image of that format, taken as it is by both (infinite
+        // channels clamped to the image's largest finite value, NaN and negative ones to 0: clampTexels); any other is
+        // a .ppm (the extension added unless the name has it), decoded from sRGB (getTexture) or as it is
+        // (getLinearTexture)
+        [[nodiscard]] HDRImage* getTexture(const std::string& identifier);
 
-        [[nodiscard]] HDRImage* getLinearPPM(const std::string& identifier);
+        [[nodiscard]] HDRImage* getLinearTexture(const std::string& identifier);
 
         // The gobo of the image gobos/<identifier>.ppm (a spot's transmission texture), loaded once, decoded from sRGB;
         // nullptr where the file doesn't load
@@ -68,6 +71,11 @@ namespace raytracer
         std::function<std::unique_ptr<const KDTreeBalancer>()> meshTreeBalancer;
 
         [[nodiscard]] HDRImage* loadPPM(const std::string& file, const std::string& cacheKey, bool srgbColorConversion);
+
+        // The scene-linear image file by its loader, clamped, cached by the file's name
+        [[nodiscard]] HDRImage* loadLinear(
+            const std::string& file, std::unique_ptr<HDRImage> (*loader)(const std::string&)
+        );
 
     protected:
         std::vector<std::string, AlignedAllocator<std::string>> revertedNormalsCheckList;

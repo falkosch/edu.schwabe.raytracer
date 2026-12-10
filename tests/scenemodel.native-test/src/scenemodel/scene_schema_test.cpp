@@ -69,6 +69,8 @@ namespace scenemodel::test
             scene.background.texture = "env_eso_bright_night_at_paranal";
             scene.background.projection = raytracer::EnvironmentProjection::AllSkyFisheye;
             scene.background.horizonRadius = static_cast<Float>(0.43);
+            scene.background.rotation = Float3(static_cast<Float>(-5), static_cast<Float>(120), Zero<Float>());
+            scene.background.brightness = static_cast<Float>(2.5);
             scene.ambient = {Color::blackbody(static_cast<Float>(4000)), static_cast<Float>(0.05)};
 
             for (const auto type :

@@ -106,5 +106,95 @@ namespace raytracer::test
             Assert::AreEqual(Zero<Float>(), y(color), static_cast<Float>(1e-6), L"g", LINE_INFO());
             Assert::AreEqual(Zero<Float>(), z(color), static_cast<Float>(1e-6), L"b", LINE_INFO());
         }
+
+        TEST_METHOD(aTurnedEnvironmentShowsWhatTheUnturnedShowsTheOtherWay)
+        {
+            // a latitude-longitude image of distinct texels, turned 70 degrees about y after 30 about x: towards a
+            // turned direction it shows what the unturned shows towards the direction, with the same density, and its
+            // samples are the unturned ones turned (not straight up, where the image's azimuth is any and rounding
+            // picks one)
+            HDRImage image{Size2{8, 4}};
+            for (auto i = Zero<ASizeT>(); i < 32; ++i)
+            {
+                const auto value = static_cast<Float>(i + 1) / static_cast<Float>(32);
+                image[i] = Float4{value, One<Float>() - value, value * value, One<Float>()};
+            }
+            const EnvironmentShader unturned{image, EnvironmentProjection::LatitudeLongitude};
+            const auto orientation = rotate(
+                rotate(Identity<MFloat4x4>(), static_cast<Float>(70), OneY<Float4>()), static_cast<Float>(30),
+                OneX<Float4>()
+            );
+            const EnvironmentShader turned{image, EnvironmentProjection::LatitudeLongitude, Half<Float>(), orientation};
+            for (const auto& direction :
+                 {normalize3(Float4{static_cast<Float>(0.3), static_cast<Float>(0.4), static_cast<Float>(-0.8), Zero<Float>()}),
+                  normalize3(Float4{static_cast<Float>(-0.9), static_cast<Float>(-0.2), static_cast<Float>(0.1), Zero<Float>()}),
+                  normalize3(Float4{static_cast<Float>(0.1), static_cast<Float>(0.95), static_cast<Float>(0.2), Zero<Float>()})})
+            {
+                const auto turnedDirection = orientation * direction;
+                const auto expected = unturned.rgb(direction);
+                const auto shown = turned.rgb(turnedDirection);
+                Assert::AreEqual(x(expected), x(shown), static_cast<Float>(1e-4), L"r", LINE_INFO());
+                Assert::AreEqual(y(expected), y(shown), static_cast<Float>(1e-4), L"g", LINE_INFO());
+                Assert::AreEqual(z(expected), z(shown), static_cast<Float>(1e-4), L"b", LINE_INFO());
+                Assert::AreEqual(
+                    unturned.density(direction), turned.density(turnedDirection),
+                    static_cast<Float>(1e-4) * unturned.density(direction), L"density", LINE_INFO()
+                );
+            }
+            Float8 xiX, xiY, densities, turnedDensities;
+            sequencePoints2D(sequenceOffset2D(11u), 0, xiX, xiY);
+            Float3 directions[Float8::SIZE];
+            Float3 turnedDirections[Float8::SIZE];
+            store(unturned.sampleDirections(xiX, xiY, densities), directions);
+            store(turned.sampleDirections(xiX, xiY, turnedDensities), turnedDirections);
+            for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
+            {
+                const auto expected = orientation * convert<Float4>(directions[lane]);
+                Assert::AreEqual(
+                    Zero<Float>(), length3(expected - convert<Float4>(turnedDirections[lane])), static_cast<Float>(1e-5),
+                    L"the samples turned", LINE_INFO()
+                );
+                Assert::AreEqual(densities[lane], turnedDensities[lane], L"their densities", LINE_INFO());
+            }
+            // a surface facing up under the turned image is lit as one facing the unturned direction under the other
+            Assert::AreEqual(
+                unturned.irradiance(transpose(orientation) * OneY<Float4>()), turned.irradiance(OneY<Float4>()),
+                static_cast<Float>(1e-4), L"irradiance", LINE_INFO()
+            );
+        }
+
+        TEST_METHOD(brightnessScalesTheRadianceNotTheDensities)
+        {
+            HDRImage image{Size2{8, 4}};
+            for (auto i = Zero<ASizeT>(); i < 32; ++i)
+            {
+                image[i] = i < 16 ? Float4{One<Float>(), Half<Float>(), Zero<Float>(), One<Float>()} : OneW<Float4>();
+            }
+            const EnvironmentShader plain{image, EnvironmentProjection::LatitudeLongitude};
+            // made from the plain one: its image and sampler, brightened
+            const EnvironmentShader brighter{plain, Identity<MFloat4x4>(), static_cast<Float>(3)};
+            Assert::IsTrue(
+                brighter.shows(image, EnvironmentProjection::LatitudeLongitude, Half<Float>()), L"the same image",
+                LINE_INFO()
+            );
+            Assert::IsFalse(brighter.shows(image, EnvironmentProjection::MirrorBall, Half<Float>()), L"projection",
+                            LINE_INFO());
+            const auto down = -OneY<Float4>();
+            Assert::AreEqual(
+                static_cast<Float>(3) * x(plain.rgb(down)), x(brighter.rgb(down)), static_cast<Float>(1e-6), L"radiance",
+                LINE_INFO()
+            );
+            Assert::AreEqual(plain.density(down), brighter.density(down), L"density", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(3) * plain.irradiance(down), brighter.irradiance(down),
+                static_cast<Float>(1e-5) * brighter.irradiance(down), L"irradiance", LINE_INFO()
+            );
+            // brightness 0: black, nothing to sample
+            const EnvironmentShader off{plain, Identity<MFloat4x4>(), Zero<Float>()};
+            Assert::IsFalse(plain.black(), L"bright", LINE_INFO());
+            Assert::IsTrue(off.black(), L"off", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), off.density(down), L"no density", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), off.irradiance(down), L"no light", LINE_INFO());
+        }
     };
 }

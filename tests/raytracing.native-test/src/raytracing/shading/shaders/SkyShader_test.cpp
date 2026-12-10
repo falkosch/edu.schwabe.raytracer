@@ -1,0 +1,260 @@
+#include "raytracing_tests.h"
+
+#include "../StubSceneShader.h"
+
+#include <raytracing/shading/EmitterSPD.h>
+#include <raytracing/shading/LightInfo.h>
+#include <raytracing/shading/SpectralContext.h>
+#include <raytracing/shading/shaders/SkyShader.h>
+#include <raytracing/shading/spectral/wavelengths.h>
+
+#include <cmath>
+#include <numbers>
+
+namespace raytracer::test
+{
+    using sky::HosekWilkieSky;
+
+    namespace
+    {
+        [[nodiscard]] Float radians(const double degrees)
+        {
+            return static_cast<Float>(degrees * std::numbers::pi / 180.0);
+        }
+
+        [[nodiscard]] Float4 grey(const Float value)
+        {
+            return zeroW(Float4(value));
+        }
+
+        // A unit direction at the elevation and the azimuth (radians: 0 towards -z, pi / 2 towards +x)
+        [[nodiscard]] Float4 towards(const Float elevation, const Float azimuth)
+        {
+            return Float4(
+                std::cos(elevation) * std::sin(azimuth), std::sin(elevation), -std::cos(elevation) * std::cos(azimuth),
+                Zero<Float>()
+            );
+        }
+
+        [[nodiscard]] const SpectralContext& testContext()
+        {
+            static const SpectralContext context{spectral::LAMBDA_MIN + Half<Float>() * spectral::LAMBDA_RANGE};
+            return context;
+        }
+
+        [[nodiscard]] Float8 sampled(const SkyShader& shader, const Float4& direction)
+        {
+            const StubSceneShader sceneShader{};
+            return shader.sample(sceneShader, BackgroundQuery{direction, testContext()}).data;
+        }
+
+        void
+        assertSameLanes(const Float8& expected, const Float8& actual, const Float tolerance, const wchar_t* message)
+        {
+            for (auto lane = Zero<ASizeT>(); lane < 8; ++lane)
+            {
+                const Float value = expected[lane];
+                Assert::AreEqual(
+                    value, static_cast<Float>(actual[lane]), std::abs(value) * tolerance, message, LINE_INFO()
+                );
+            }
+        }
+    }
+
+    TEST_CLASS(SkyShaderTest)
+    {
+    public:
+        TEST_METHOD(brightnessOneShowsAHundredThousandLuxWhite)
+        {
+            // the illuminance of the sun and the sky on a surface facing up (the sky's part by its sampler) per
+            // WhiteIlluminance, against the reference code ported to Python (CIE y-bar by Wyman et al.'s fit, the sky
+            // on a grid of 96 x 192 cells): turbidity 3, a ground of 0.2
+            for (const auto& [elevation, lux] : {std::pair{5.0, 6545.0 + 1866.0}, std::pair{35.0, 15617.0 + 41751.0},
+                                                 std::pair{90.0, 19286.0 + 81623.0}})
+            {
+                const SkyShader shader(
+                    radians(elevation), radians(40.0), static_cast<Float>(3), grey(static_cast<Float>(0.2)),
+                    One<Float>()
+                );
+                const auto expected = static_cast<Float>(lux / SkyShader::WhiteIlluminance);
+                Assert::AreEqual(
+                    expected, shader.daylight(OneY<Float4>()) / Pi<Float>(), static_cast<Float>(0.03) * expected,
+                    L"lux", LINE_INFO()
+                );
+                const SkyShader brighter(shader, radians(elevation), radians(40.0), Two<Float>());
+                Assert::AreEqual(
+                    Two<Float>() * shader.daylight(OneY<Float4>()), brighter.daylight(OneY<Float4>()),
+                    static_cast<Float>(1e-5), L"twice as bright", LINE_INFO()
+                );
+            }
+        }
+
+        TEST_METHOD(belowTheHorizonTheSunIsOffAndTheSkyDims)
+        {
+            // the sky of the sun at the horizon, e per degree darker; the sun off
+            const SkyShader sunset(
+                Zero<Float>(), radians(40.0), static_cast<Float>(3), grey(static_cast<Float>(0.2)), One<Float>()
+            );
+            const SkyShader dusk(
+                radians(-6.0), radians(40.0), static_cast<Float>(3), grey(static_cast<Float>(0.2)), One<Float>()
+            );
+            Assert::IsTrue(
+                dusk.shows(Zero<Float>(), static_cast<Float>(3), grey(static_cast<Float>(0.2))), L"the sunset's sky",
+                LINE_INFO()
+            );
+            const auto dimming = std::exp(static_cast<Float>(-6));
+            const auto light = sunset.daylight(OneY<Float4>()) * dimming;
+            Assert::AreEqual(
+                light, dusk.daylight(OneY<Float4>()), light * static_cast<Float>(1e-4), L"dimmed", LINE_INFO()
+            );
+            const auto direction = towards(radians(10.0), radians(60.0));
+            assertSameLanes(
+                sampled(sunset, direction) * Float8(dimming), sampled(dusk, direction), static_cast<Float>(1e-4),
+                L"its radiance"
+            );
+            const auto sun = dusk.sun();
+            Assert::IsTrue(!sun.showsDisc && sun.intensity == Zero<Float>(), L"the sun off", LINE_INFO());
+            Assert::AreEqual(
+                std::sin(radians(-6.0)), y(sun.direction), static_cast<Float>(1e-6), L"below the horizon", LINE_INFO()
+            );
+            Assert::IsTrue(sunset.sun().showsDisc, L"at the horizon still on", LINE_INFO());
+            // deeper below the horizon: the same model
+            const SkyShader night(dusk, radians(-20.0), radians(40.0), One<Float>());
+            Assert::IsTrue(&night.getModel() == &dusk.getModel(), L"one model", LINE_INFO());
+            Assert::IsTrue(
+                night.daylight(OneY<Float4>()) < dusk.daylight(OneY<Float4>()) * static_cast<Float>(1e-5), L"darker",
+                LINE_INFO()
+            );
+        }
+
+        TEST_METHOD(theSamplersIrradianceIsTheSkysOwn)
+        {
+            // the sampler's cells against the model's integral (the sun apart): their shares of the daylight
+            const SkyShader shader(
+                radians(30.0), Zero<Float>(), static_cast<Float>(3), grey(static_cast<Float>(0.2)), One<Float>()
+            );
+            const auto& model = shader.getModel();
+            const auto& sky = model.skyIrradiance();
+            const auto& sun = model.sunIrradiance();
+            const auto share =
+                HosekWilkieSky::luminanceOf(sky) / HosekWilkieSky::luminanceOf({sky[0] + sun[0], sky[1] + sun[1]});
+            Assert::AreEqual(
+                share, shader.irradiance(OneY<Float4>()) / shader.daylight(OneY<Float4>()), static_cast<Float>(0.01),
+                L"the sky's share", LINE_INFO()
+            );
+            Assert::IsTrue(
+                share > static_cast<Float>(0.1) && share < Half<Float>(), L"a clear sky's share", LINE_INFO()
+            );
+        }
+
+        TEST_METHOD(theAzimuthTurnsTheSkyAboutTheVertical)
+        {
+            const auto elevation = radians(35.0);
+            const SkyShader south(
+                elevation, Zero<Float>(), static_cast<Float>(4), grey(static_cast<Float>(0.3)), One<Float>()
+            );
+            const SkyShader east(south, elevation, Half<Float>() * Pi<Float>(), One<Float>());
+            const auto sun = east.sun().direction;
+            const auto expected = towards(elevation, Half<Float>() * Pi<Float>());
+            for (const auto& [component, actual, wanted] :
+                 {std::tuple{L"x", x(sun), x(expected)}, std::tuple{L"y", y(sun), y(expected)},
+                  std::tuple{L"z", z(sun), z(expected)}})
+            {
+                Assert::AreEqual(wanted, actual, static_cast<Float>(1e-6), component, LINE_INFO());
+            }
+            // the same sky around its sun
+            const auto a = sampled(south, towards(radians(20.0), radians(-60.0)));
+            const auto b = sampled(east, towards(radians(20.0), radians(30.0)));
+            assertSameLanes(a, b, static_cast<Float>(1e-4), L"turned with the sun");
+            Assert::IsTrue(&south.getModel() == &east.getModel(), L"one model", LINE_INFO());
+        }
+
+        TEST_METHOD(theSkyIsBrightestAroundTheSunAndTheGroundEven)
+        {
+            const SkyShader shader(
+                radians(30.0), Zero<Float>(), static_cast<Float>(3), grey(static_cast<Float>(0.3)), One<Float>()
+            );
+            const auto nearSun = horizontalSum(sampled(shader, towards(radians(33.0), Zero<Float>())));
+            const auto opposite = horizontalSum(sampled(shader, towards(radians(33.0), Pi<Float>())));
+            Assert::IsTrue(nearSun > static_cast<Float>(3) * opposite, L"circumsolar", LINE_INFO());
+            const auto ground = sampled(shader, towards(radians(-20.0), radians(10.0)));
+            assertSameLanes(
+                ground, sampled(shader, towards(radians(-70.0), radians(200.0))), static_cast<Float>(1e-6),
+                L"the ground"
+            );
+            Assert::IsTrue(horizontalSum(ground) > Zero<Float>(), L"a lit ground", LINE_INFO());
+        }
+
+        TEST_METHOD(theSunIsADirectionalLightOfItsSpectrum)
+        {
+            const SkyShader shader(
+                radians(50.0), radians(120.0), static_cast<Float>(2), grey(static_cast<Float>(0.2)), Two<Float>()
+            );
+            const auto sun = shader.sun();
+            Assert::IsTrue(sun.isDirectional() && sun.showsDisc, L"a directional light with its disc", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(HosekWilkieSky::SolarRadius), sun.angularRadius(), L"the sun's size", LINE_INFO()
+            );
+            const auto wavelengths = testContext().wavelengths;
+            const auto expected = shader.getModel().sunSpectrum()->at(wavelengths) * Float8(sun.intensity);
+            assertSameLanes(expected, sampleEmitter(sun, wavelengths).data, static_cast<Float>(1e-6), L"its spectrum");
+            // the sky's brightness: twice the factor that brightness 1 takes
+            const SkyShader once(shader, radians(50.0), radians(120.0), One<Float>());
+            Assert::AreEqual(
+                Two<Float>() * once.sun().intensity, sun.intensity, sun.intensity * static_cast<Float>(1e-6),
+                L"brightened as the sky", LINE_INFO()
+            );
+        }
+
+        TEST_METHOD(theSunsDiscShowsItsLightOverItsSolidAngle)
+        {
+            // the disc in the background against the directional light: its radiance times its solid angle
+            const SkyShader shader(
+                radians(40.0), radians(-30.0), static_cast<Float>(3), grey(static_cast<Float>(0.2)), One<Float>()
+            );
+            std::vector<std::unique_ptr<LightInfo>> lights;
+            lights.push_back(std::make_unique<LightInfo>(shader.sun()));
+            const SpectralContext context(spectral::LAMBDA_MIN + static_cast<Float>(17), Zero<RGBS>(), lights);
+            Assert::AreEqual(One<ASizeT>(), context.discs.size(), L"one disc", LINE_INFO());
+            const auto& sun = *lights.front();
+            const auto inside = context.discRadiance(sun.direction).data * Float8(sun.angularSolidAngle());
+            assertSameLanes(context.lightEmittance.front().data, inside, static_cast<Float>(1e-5), L"its light");
+            const auto solidAngle = Two<Float>() * Pi<Float>() * (One<Float>() - std::cos(sun.angularRadius()));
+            Assert::AreEqual(
+                solidAngle, sun.angularSolidAngle(), solidAngle * static_cast<Float>(1e-3), L"solid angle", LINE_INFO()
+            );
+            // just beyond its rim: none
+            const auto beside = towards(radians(40.0) + Two<Float>() * sun.angularRadius(), radians(-30.0));
+            Assert::AreEqual(
+                Zero<Float>(), horizontalSum(context.discRadiance(beside).data), L"beside it", LINE_INFO()
+            );
+            // a light without a disc shows none
+            lights.front()->showsDisc = false;
+            Assert::IsTrue(
+                SpectralContext(spectral::LAMBDA_MIN, Zero<RGBS>(), lights).discs.empty(), L"no disc", LINE_INFO()
+            );
+        }
+
+        TEST_METHOD(showsComparesTheSkysParameters)
+        {
+            const SkyShader shader(
+                radians(30.0), Zero<Float>(), static_cast<Float>(3), grey(static_cast<Float>(0.2)), One<Float>()
+            );
+            Assert::IsTrue(
+                shader.shows(radians(30.0), static_cast<Float>(3), grey(static_cast<Float>(0.2))), L"same", LINE_INFO()
+            );
+            Assert::IsFalse(
+                shader.shows(radians(31.0), static_cast<Float>(3), grey(static_cast<Float>(0.2))), L"elevation",
+                LINE_INFO()
+            );
+            Assert::IsFalse(
+                shader.shows(radians(30.0), static_cast<Float>(4), grey(static_cast<Float>(0.2))), L"turbidity",
+                LINE_INFO()
+            );
+            Assert::IsFalse(
+                shader.shows(radians(30.0), static_cast<Float>(3), grey(static_cast<Float>(0.3))), L"ground",
+                LINE_INFO()
+            );
+        }
+    };
+}

@@ -7,16 +7,29 @@ Keep the two models apart: names, colors as picked, Euler angles, brightness uni
 `LightInfo`, `SceneObject` or the shaders. The model is plain data with `operator==`, so the compiler can diff two
 models. Its vectors are `Float3` (positions, scales, angles, color values) and `Float2` (a pyramid's sides, a spot's
 outline sizes, barn doors and tilt, a texture's scale and translation), whose `==` yields a mask per component: the
-structs that hold one (`CameraModel`, `Color`, `FormModel`, `LightModel`, `PlacementModel`, `MaterialModel`,
-`SpotModel`, `SpotOutlineModel`, `SpotBarnDoorsModel`, `TextureTransformModel`) compare every member by hand in their
+structs that hold one (`BackgroundModel`, `CameraModel`, `Color`, `FormModel`, `LightModel`, `PlacementModel`,
+`MaterialModel`, `SpotModel`, `SpotOutlineModel`, `SpotBarnDoorsModel`, `TextureTransformModel`) compare every member by hand in their
 `.cpp` (`allTrue(a == b)` for the vectors), through structured bindings that stop compiling when a member is added,
 and each has a test that changes every member. The other structs default it. The scene files' arrays of numbers become
 the vectors at the reader's and writer's boundary (`scene_json.cpp`).
 
 ## Model (`include/scenemodel/`)
 
-- `SceneModel` -- name, description, `CameraModel`, `BackgroundModel` (a color or an environment image, which lights
-  the scene as a light too), `AmbientLightModel`, `LightModel`s, `ObjectModel`s
+- `SceneModel` -- name, description, `CameraModel`, `BackgroundModel` (a color, an environment image or a sky, which
+  light the scene as a light too: the image's texture, projection, horizon radius, rotation in degrees as an object's
+  and brightness, a plain factor of the image's radiance; the sky's place and time on the planet, turbidity, ground
+  colour and brightness, an exposure: 1 shows a white surface facing up white under 100000 lux;
+  `SceneCompiler::environmentLight` tells how bright either lights a white surface facing up, in the lights' units, a
+  sky with its sun), `AmbientLightModel`, `LightModel`s, `ObjectModel`s
+- The sky's sun stands where the planet puts it, not where it is set: the latitude, the day of the year, the local
+  mean solar time (the planet's turn, 12 when the mean sun culminates), the planet's axial tilt (0 to 180 degrees,
+  the Earth's 23.44) and where north lies in the scene (0 towards -z, 90 towards +x). `sun_position.h`
+  (`sunPosition`, a `SunPosition`: the elevation and the azimuth from north towards east) takes the Earth's orbit as
+  an ellipse (Kepler's equation; eccentricity and perihelion of 2000, the tropical year), the tilt between the orbit
+  and the equator, and the turn by the mean sun: noon wanders by the equation of time and the noon sun draws the
+  analemma; beyond 90 degrees of tilt the planet turns against its orbit (the mean sun's right ascension runs
+  backwards). No refraction. Tests against the Astronomical Almanac's low-precision formula (0.02 degrees; it agrees
+  within 0.006), the equation of time's extremes (February 11, November 3), the solstices' noon sun, the polar night
 - `CameraModel` -- position, look-at point (level with the horizon: no roll) and vertical field of view; the defaults
   are the start camera the scenes were composed for. `camera_compilation.h` turns it into the raytracer camera's view
   matrix (`compileCamera`) and a view back into a model (`cameraOfView`, at a look-at distance). The UI applies it,
@@ -143,8 +156,12 @@ rectangle and for a tilted shutter or barn doors: its top tilted, the flaps as s
 its top cap (`TopCapShader`, the emitter's radiance: the raytracer makes it depend on the direction); a change of its
 placement or luminaire replaces its form. Otherwise, it updates lights (in place: the emitters keep pointing at them),
 placements, materials (the object's shaders recompiled, with its CSG form's operand materials:
-`ObjectShader::setOperandMaterials`), texture transforms, the ambient light and the background, and updates the scene
-graph for the objects and glowing objects that moved (`Scene::updateSceneGraph`). Objects of one scattering medium
+`ObjectShader::setOperandMaterials`), texture transforms, the ambient light and the background (an image only
+turned or brightened keeps its sampler, a sky only turned (north) or brightened, or with the sun below the horizon at
+another elevation, its model and sampler; a sky's sun, a
+directional light, is the scene's last light, after the model's, and changes in place: a background that becomes a sky
+or stops being one rebuilds), and updates the scene graph for the objects and glowing objects that moved
+(`Scene::updateSceneGraph`). Objects of one scattering medium
 share a group (`updateScatteringGroups`, `ObjectShader::setScatteringGroup`): the finite objects with a subsurface
 channel whose `MaterialModel`s are equal and whose world bounds touch or overlap (within `TouchingMargin` = 1e-3 of the
 larger one's longest side), and those they touch in turn; an object alone has none. They are grouped anew after a

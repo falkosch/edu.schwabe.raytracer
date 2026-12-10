@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cfloat>
 #include <cmath>
 #include <cstdint>
@@ -111,8 +112,9 @@ namespace raytracerui
              {EnvironmentProjection::LatitudeLongitude, "Latitude-longitude"},
              {EnvironmentProjection::AllSkyFisheye, "All-sky fisheye"}}
         };
-        constexpr std::array<Option<BackgroundKind>, 2> BackgroundKinds{
-            {{BackgroundKind::Color, "Colour"}, {BackgroundKind::Environment, "Environment image"}}
+        constexpr std::array<Option<BackgroundKind>, 3> BackgroundKinds{
+            {{BackgroundKind::Color, "Colour"}, {BackgroundKind::Environment, "Environment image"},
+             {BackgroundKind::Sky, "Sky"}}
         };
         constexpr std::array ChannelNames{
             "Diffusion", "Reflectance", "Specular", "Roughness", "Transmittance", "Emittance", "Subsurface",
@@ -413,6 +415,39 @@ namespace raytracerui
             case ColorSpace::IlluminantA: return "illuminant A";
             }
             return {};
+        }
+
+        // A day of the year as a date of a common year ("6 April"; 366 is December 31 of a leap year)
+        [[nodiscard]] std::string dateName(const Float day)
+        {
+            static constexpr std::array<std::pair<const char*, int>, 12> Months{{
+                {"January", 31}, {"February", 28}, {"March", 31}, {"April", 30}, {"May", 31}, {"June", 30},
+                {"July", 31}, {"August", 31}, {"September", 30}, {"October", 31}, {"November", 30},
+                {"December", 31},
+            }};
+            auto remaining = std::clamp(static_cast<int>(std::floor(day)), 1, 365);
+            for (const auto& [name, days] : Months)
+            {
+                if (remaining <= days)
+                {
+                    return std::format("{} {}", remaining, name);
+                }
+                remaining -= days;
+            }
+            return "31 December";
+        }
+
+        // Hours as a clock's time ("09:45")
+        [[nodiscard]] std::string clockTime(const Float hours)
+        {
+            const auto minutes = static_cast<int>(std::lround(static_cast<double>(hours) * 60.0));
+            return std::format("{:02}:{:02}", minutes / 60, minutes % 60);
+        }
+
+        // Where the sky's place and time put the sun
+        [[nodiscard]] SunPosition skySun(const BackgroundModel& background) noexcept
+        {
+            return sunPosition(background.latitude, background.day, background.time, background.axialTilt);
         }
 
         [[nodiscard]] bool isGrey(const Color& color) noexcept
@@ -1343,6 +1378,29 @@ namespace raytracerui
             std::ranges::sort(names);
             return names;
         }
+
+        // The images of data/textures by the names scenes give them: a .ppm's without the extension, a scene-linear
+        // image's (.pfm, .hdr, .exr, any case) with it; sorted
+        [[nodiscard]] std::vector<std::string> listTextures()
+        {
+            auto names = listDirectory("textures", ".ppm");
+            std::error_code error;
+            for (std::filesystem::directory_iterator entry{"textures", error}, end; !error && entry != end;
+                 entry.increment(error))
+            {
+                auto extension = entry->path().extension().string();
+                std::ranges::transform(extension, extension.begin(), [](const unsigned char c)
+                {
+                    return static_cast<char>(std::tolower(c));
+                });
+                if (extension == ".pfm" || extension == ".hdr" || extension == ".exr")
+                {
+                    names.push_back(entry->path().filename().string());
+                }
+            }
+            std::ranges::sort(names);
+            return names;
+        }
     }
 
     SceneExplorer::SceneExplorer(HWND ownerIn) noexcept : owner(ownerIn)
@@ -1357,7 +1415,7 @@ namespace raytracerui
         }
         listed = true;
         meshes = listDirectory("meshes", ".off");
-        textures = listDirectory("textures", ".ppm");
+        textures = listTextures();
         gobos = listDirectory("gobos", ".ppm");
         profiles = listDirectory("ies", ".ies");
     }
@@ -1565,8 +1623,15 @@ namespace raytracerui
 
         auto backgroundChanged = false;
         auto& background = model.background;
-        const auto backgroundSummary = background.kind == BackgroundKind::Color ? colorName(background.color)
-                                                                                : background.texture;
+        const auto skySummary = [&]
+        {
+            const auto elevation = skySun(background).elevation;
+            return std::format("{}, {}, ", dateName(background.day), clockTime(background.time))
+                   + (elevation >= Zero<Float>() ? std::format("sun at {:.0f} deg", elevation) : "sun down");
+        };
+        const auto backgroundSummary = background.kind == BackgroundKind::Color         ? colorName(background.color)
+                                       : background.kind == BackgroundKind::Environment ? background.texture
+                                                                                        : skySummary();
         if (groupNode("Background", backgroundSummary, ImGuiTreeNodeFlags_DefaultOpen))
         {
             backgroundChanged = choiceRow("Kind", background.kind, BackgroundKinds);
@@ -1577,6 +1642,60 @@ namespace raytracerui
             if (background.kind == BackgroundKind::Color)
             {
                 backgroundChanged |= colorRows("Colour", background.color, false);
+            }
+            else if (background.kind == BackgroundKind::Sky)
+            {
+                backgroundChanged |= dragRow("Latitude", background.latitude, 0.1f, -90.f, 90.f, "%.2f deg",
+                                             "Where the scene lies on the planet: degrees north of the equator, "
+                                             "negative south");
+                backgroundChanged |= dragRow("Day of year", background.day, 0.25f, 1.f, 366.f, "%.0f",
+                                             "The planet's place in its orbit: 1 on January 1, 172 on June 21");
+                backgroundChanged |= dragRow("Solar time", background.time, 0.01f, 0.f, 24.f, "%.2f h",
+                                             "The planet's turn: the local mean solar time in hours, 12 when the mean "
+                                             "sun culminates (a sundial differs by the equation of time, up to 16 "
+                                             "minutes)");
+                backgroundChanged |= dragRow("Axial tilt", background.axialTilt, 0.05f, 0.f, 180.f, "%.2f deg",
+                                             "The planet's axis against its orbit, which brings the seasons: the "
+                                             "Earth's 23.44; beyond 90 the planet turns against its orbit");
+                backgroundChanged |= dragRow("North", background.north, 0.5f, -360.f, 360.f, "%.1f deg",
+                                             "Where north lies in the scene, about the vertical: 0 towards -z (the "
+                                             "start camera's view), 90 towards +x");
+                propertyRow("Sun", "Where the place and the time put the sun: its elevation and its azimuth from north "
+                                   "towards east, without the atmosphere's refraction. Below the horizon the sun is "
+                                   "off and the sky of the sunset dims by e per degree (the model has no twilight)");
+                const auto sun = skySun(background);
+                ImGui::TextUnformatted(
+                    (std::format("{}, {}: ", dateName(background.day), clockTime(background.time))
+                     + (sun.elevation >= Zero<Float>()
+                            ? std::format("{:.1f} deg high, {:.1f} deg from north", sun.elevation, sun.azimuth)
+                            : std::format("{:.1f} deg below the horizon", -sun.elevation)))
+                        .c_str()
+                );
+                backgroundChanged |= dragRow("Turbidity", background.turbidity, 0.02f, 1.f, 10.f, "%.2f",
+                                             "The haze: 1 a very clear sky, 10 a hazy one");
+                backgroundChanged |= colorRows(
+                    "Ground", background.ground, false,
+                    "The ground's albedo: it brightens the sky and fills the lower hemisphere"
+                );
+                backgroundChanged |= brightnessRow(
+                    "Brightness", background.brightness,
+                    "The exposure: 1 shows a white surface facing up white under 100000 lux of the sun and the sky (a "
+                    "clear noon with the sun overhead), so the light falls with the sun as it does outdoors"
+                );
+                propertyRow("Lights", "How bright the sun and the sky light a white surface facing up, without "
+                                      "shadows: comparable with the lights' brightness; and their illuminance");
+                const auto light = session.environmentLight();
+                ImGui::TextUnformatted(
+                    (std::format("a white surface facing up to {:.3g}", light)
+                     + (background.brightness > Zero<Float>()
+                            ? std::format(
+                                  " ({:.0f} lx)",
+                                  static_cast<double>(light / background.brightness)
+                                      * raytracer::SkyShader::WhiteIlluminance
+                              )
+                            : std::string{}))
+                        .c_str()
+                );
             }
             else
             {
@@ -1591,6 +1710,15 @@ namespace raytracerui
                     backgroundChanged |= dragRow("Horizon radius", background.horizonRadius, 0.002f, 0.01f, 1.f, "%.3f",
                                                  "The horizon's radius in the image, half its width is 0.5");
                 }
+                backgroundChanged |= dragRow("Rotation", background.rotation, 0.5f, -360.f, 360.f, "%.1f deg",
+                                             "The image turned: degrees about x, y and z, as objects rotate");
+                backgroundChanged |= brightnessRow("Brightness", background.brightness,
+                                                   "The factor of the image's radiance: 1 shows it as it is");
+                propertyRow("Lights", "How bright the environment lights a white surface facing up, without shadows: "
+                                      "comparable with the lights' brightness");
+                ImGui::TextUnformatted(
+                    std::format("a white surface facing up to {:.3g}", session.environmentLight()).c_str()
+                );
             }
             ImGui::TreePop();
         }

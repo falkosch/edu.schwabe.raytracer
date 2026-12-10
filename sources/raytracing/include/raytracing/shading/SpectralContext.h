@@ -45,6 +45,16 @@ namespace raytracer
         // picks among many point lights
         PointLightLanes pointLights;
 
+        // A directional light's disc that shows in the background (LightInfo::showsDisc): its direction, the cosine of
+        // its angular radius and its radiance, the emittance spread evenly over its cone
+        struct Disc
+        {
+            Float4 direction;
+            Float cosine;
+            spectral::Spectrum radiance;
+        };
+        std::vector<Disc, AlignedAllocator<Disc>> discs;
+
         // Wavelength-dependent data only, without scene lighting.
         explicit SpectralContext(Float heroLambda) noexcept;
 
@@ -71,5 +81,8 @@ namespace raytracer
         // Upsamples an RGB reflectance (the diffusion, reflectance and specular channels) to a Spectrum within [0, 1]
         // at the context's wavelengths, white at about 1 (spectral::rgbToReflectance).
         spectral::Spectrum reflectanceFromRGB(const Float4& rgb) const noexcept;
+
+        // The radiance of the discs that a unit direction points into (none: black)
+        [[nodiscard]] spectral::Spectrum discRadiance(const Float4& direction) const noexcept;
     };
 }

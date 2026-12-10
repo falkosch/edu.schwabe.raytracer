@@ -42,6 +42,10 @@ namespace raytracer
         [[nodiscard]] Float8 density(const Float3x8& directions) const noexcept;
         [[nodiscard]] Float density(const Float4& direction) const noexcept;
 
+        // The luminance of the irradiance on a surface facing the unit direction, without shadows: each cell's mean
+        // luminance by the cosine at its center times its solid angle
+        [[nodiscard]] Float irradiance(const Float4& normal) const noexcept;
+
     private:
         ASizeT columns;
         ASizeT rows;
@@ -51,6 +55,8 @@ namespace raytracer
         std::vector<Float> rowStarts;
         std::vector<Float> cellStarts;
         std::vector<Float> densities;
+        // the cells' mean luminances summed
+        Float total;
         bool empty;
     };
 }

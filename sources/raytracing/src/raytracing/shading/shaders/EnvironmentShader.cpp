@@ -38,24 +38,35 @@ namespace raytracer
     }
 
     EnvironmentShader::EnvironmentShader(
-        const HDRImage& imageIn, const EnvironmentProjection projectionIn, const Float horizonRadiusIn
+        const HDRImage& imageIn, const EnvironmentProjection projectionIn, const Float horizonRadiusIn,
+        const MFloat4x4& orientationIn, const Float brightnessIn
     )
-        : environmentImage(&imageIn), projection(projectionIn), horizonRadius(horizonRadiusIn),
+        : EnvironmentLight(orientationIn, brightnessIn), environmentImage(&imageIn), projection(projectionIn),
+          horizonRadius(horizonRadiusIn),
           // A latitude-longitude map's rows end at the poles, the other projections fill a disc that ends at the
           // image's border
-          wrap(projectionIn == EnvironmentProjection::LatitudeLongitude ? TextureWrap::ClampV : TextureWrap::Clamp),
-          // the luminance of the linear sRGB (Rec. 709 weights)
-          directions(
-              [this](const Float4& direction)
-              {
-                  const Float4 weights(
-                      static_cast<Float>(0.2126), static_cast<Float>(0.7152), static_cast<Float>(0.0722), Zero<Float>()
-                  );
-                  return dot3(rgb(direction), weights);
-              },
-              texelsPerTurn(imageIn, projectionIn, horizonRadiusIn)
-          )
+          wrap(projectionIn == EnvironmentProjection::LatitudeLongitude ? TextureWrap::ClampV : TextureWrap::Clamp)
     {
+        // the luminance of the image's linear sRGB (Rec. 709 weights), in its own frame and unbrightened
+        setDirections(std::make_shared<const EnvironmentSampler>(
+            [this](const Float4& direction)
+            {
+                const Float4 weights(
+                    static_cast<Float>(0.2126), static_cast<Float>(0.7152), static_cast<Float>(0.0722), Zero<Float>()
+                );
+                return dot3(imageRGB(direction), weights);
+            },
+            texelsPerTurn(imageIn, projectionIn, horizonRadiusIn)
+        ));
+    }
+
+    EnvironmentShader::EnvironmentShader(
+        const EnvironmentShader& shader, const MFloat4x4& orientationIn, const Float brightnessIn
+    )
+        : EnvironmentLight(orientationIn, brightnessIn), environmentImage(shader.environmentImage),
+          projection(shader.projection), horizonRadius(shader.horizonRadius), wrap(shader.wrap)
+    {
+        setDirections(shader.getDirections());
     }
 
     EnvironmentShader::~EnvironmentShader() = default;
@@ -68,13 +79,20 @@ namespace raytracer
         return query.spectralContext.fromRGB(rgb(query.direction));
     }
 
-    Float4 EnvironmentShader::rgb(const Float4& direction) const noexcept
+    Float4 EnvironmentShader::imageRGB(const Float4& imageDirection) const noexcept
     {
-        return environmentImage->sampleBilinear(environmentCoordinates(projection, direction, horizonRadius), wrap);
+        return environmentImage->sampleBilinear(environmentCoordinates(projection, imageDirection, horizonRadius), wrap);
     }
 
-    const EnvironmentSampler& EnvironmentShader::sampler() const noexcept
+    Float4 EnvironmentShader::rgb(const Float4& direction) const noexcept
     {
-        return directions;
+        return imageRGB(toFrame(direction)) * Float4(getBrightness());
+    }
+
+    bool EnvironmentShader::shows(
+        const HDRImage& image, const EnvironmentProjection imageProjection, const Float imageHorizonRadius
+    ) const noexcept
+    {
+        return environmentImage == &image && projection == imageProjection && horizonRadius == imageHorizonRadius;
     }
 }

@@ -35,6 +35,8 @@
 #include "raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h"
 #include "raytracing/scene/Resources.h"
 #include "raytracing/scene/Scene.h"
+#include "raytracing/shading/shaders/EnvironmentLight.h"
 #include "raytracing/shading/shaders/EnvironmentShader.h"
+#include "raytracing/shading/shaders/SkyShader.h"
 #include "raytracing/shading/shaders/HDRImageShader.h"
 #include "raytracing/shading/shaders/RGBBackgroundShader.h"

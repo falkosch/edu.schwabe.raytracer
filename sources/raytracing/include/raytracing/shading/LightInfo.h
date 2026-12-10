@@ -6,9 +6,12 @@
 #include "ShapeLightGeometry.h"
 #include "SpotLightGeometry.h"
 
+#include "spectral/TabulatedSpectrum.h"
+
 #include "../common/RGBS.h"
 #include "../geometry/ObjectGeometry.h"
 
+#include <memory>
 #include <optional>
 
 namespace raytracer
@@ -35,8 +38,13 @@ namespace raytracer
         // direction towards it, the same from every point (the position is unused). Its emittance is its irradiance on
         // a surface facing it, without falloff. Its angular radius (setAngularRadius, in radians; 0 for a delta light)
         // gives soft shadows (up to areaLightRays shadow rays into its cone) and widens its highlight (Karis 2013). It
-        // has no emitter that mirrors could show.
+        // has no emitter that mirrors could show, unless it shows its disc.
         Float4 direction;
+
+        // A directional light's disc shows in the background (SceneShader::directionalDiscs: its emittance spread
+        // evenly over its cone) to the rays that aren't glossy, and mirrors reflect it there instead of taking its
+        // highlight: the sun of a sky. Off by default.
+        bool showsDisc;
 
         // 0 for a point light. Otherwise a spherical area light of this radius around the position: shadow rays to
         // points spread over its cap visible from the intersection give soft shadows. Show it by an emissive sphere of
@@ -75,6 +83,7 @@ namespace raytracer
         EmitterKind kind;
         Float temperatureKelvin; // used when kind == Blackbody
         Float intensity; // raw multiplier on the SPD (pre-normalized by factories)
+        std::shared_ptr<const spectral::TabulatedSpectrum> spectrum; // used when kind == Tabulated
 
         static constexpr UInt_32 AllFaces = 0x3fu;
 
@@ -98,6 +107,8 @@ namespace raytracer
         [[nodiscard]] Float angularRadius() const noexcept;
         [[nodiscard]] Float angularRadiusSine() const noexcept;
         [[nodiscard]] Float angularRadiusCosine() const noexcept;
+        // The solid angle of its cone, 4 pi sin^2(radius / 2) (without 1 - cos, which loses a small sun's digits)
+        [[nodiscard]] Float angularSolidAngle() const noexcept;
 
         // A spot light (spot)
         [[nodiscard]] bool isSpot() const noexcept;
@@ -123,5 +134,6 @@ namespace raytracer
         Float angularRadiusRadians;
         Float angularSine;
         Float angularCosine;
+        Float coneSolidAngle;
     };
 }

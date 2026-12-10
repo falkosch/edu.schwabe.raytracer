@@ -4,7 +4,9 @@
 #include "scenemodel/color_conversion.h"
 #include "scenemodel/form_compilation.h"
 #include "scenemodel/light_compilation.h"
+#include "scenemodel/orientation_of.h"
 #include "scenemodel/pass_index.h"
+#include "scenemodel/sun_position.h"
 
 #include <raytracing/common/noise/PerlinNoiseGenerator.h>
 #include <raytracing/geometry/forms/CappedCone.h>
@@ -17,6 +19,7 @@
 #include <raytracing/shading/shaders/ConcatenatingShader.h>
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
 #include <raytracing/shading/shaders/NoiseGeneratorMap.h>
+#include <raytracing/shading/shaders/SkyShader.h>
 
 #include <logging.h>
 
@@ -82,7 +85,9 @@ namespace scenemodel
 
         [[nodiscard]] bool sameStructure(const SceneModel& a, const SceneModel& b)
         {
-            if (a.objects.size() != b.objects.size() || a.lights.size() != b.lights.size())
+            // a sky adds its sun to the lights
+            if (a.objects.size() != b.objects.size() || a.lights.size() != b.lights.size()
+                || (a.background.kind == BackgroundKind::Sky) != (b.background.kind == BackgroundKind::Sky))
             {
                 return false;
             }
@@ -562,6 +567,7 @@ namespace scenemodel
         lights.clear();
         emitters.clear();
         glowForms.clear();
+        sun = nullptr;
 
         setBackground(model.background);
         scene->setAmbientLight(RGBS(ambientRadiance(model.ambient)));
@@ -582,6 +588,13 @@ namespace scenemodel
             lights.push_back(info.get());
             emitters.push_back(emitter);
             glowForms.push_back(glowing ? glowing->form : nullptr);
+            sceneLights.push_back(std::move(info));
+        }
+        // after the model's lights, which keep their indices
+        if (const auto* const sky = dynamic_cast<const SkyShader*>(scene->environment()))
+        {
+            auto info = std::make_unique<LightInfo>(sky->sun());
+            sun = info.get();
             sceneLights.push_back(std::move(info));
         }
 
@@ -1039,25 +1052,68 @@ namespace scenemodel
         return mesh && mesh->getFaceCount() > Zero<ASizeT>() ? mesh : nullptr;
     }
 
-    void SceneCompiler::setBackground(const BackgroundModel& background) const
+    void SceneCompiler::setBackground(const BackgroundModel& background)
     {
+        auto light = Zero<Float>();
         if (background.kind == BackgroundKind::Environment)
         {
-            if (const auto* image = resources->getPPM(background.texture))
+            if (const auto* image = resources->getTexture(background.texture))
             {
-                scene->setBackgroundShader(
-                    std::make_unique<EnvironmentShader>(*image, background.projection, background.horizonRadius)
-                );
-                return;
+                const auto orientation = orientationOf(background.rotation);
+                const auto* const current = dynamic_cast<const EnvironmentShader*>(scene->environment());
+                auto shader = current && current->shows(*image, background.projection, background.horizonRadius)
+                                  ? std::make_unique<EnvironmentShader>(*current, orientation, background.brightness)
+                                  : std::make_unique<EnvironmentShader>(
+                                        *image, background.projection, background.horizonRadius, orientation,
+                                        background.brightness
+                                    );
+                light = shader->irradiance(OneY<Float4>()) / Pi<Float>();
+                scene->setBackgroundShader(std::move(shader));
             }
-            Log.error([texture = background.texture]
+            else
             {
-                return "Background: texture '" + texture + "' not found in data/textures";
-            });
-            scene->setBackgroundShader(std::make_unique<RGBBackgroundShader>(Zero<RGBS>()));
-            return;
+                Log.error([texture = background.texture]
+                {
+                    return "Background: texture '" + texture + "' not found in data/textures";
+                });
+                scene->setBackgroundShader(std::make_unique<RGBBackgroundShader>(Zero<RGBS>()));
+            }
         }
-        scene->setBackgroundShader(std::make_unique<RGBBackgroundShader>(RGBS(constantValue(background.color))));
+        else if (background.kind == BackgroundKind::Sky)
+        {
+            // the sun where the place and the time put it, north turning it about the vertical
+            const auto perDegree = Pi<Float>() / static_cast<Float>(180);
+            const auto position =
+                sunPosition(background.latitude, background.day, background.time, background.axialTilt);
+            const auto elevation = position.elevation * perDegree;
+            const auto azimuth = (background.north + position.azimuth) * perDegree;
+            const auto ground = constantValue(background.ground);
+            const auto* const current = dynamic_cast<const SkyShader*>(scene->environment());
+            auto shader = current && current->shows(elevation, background.turbidity, ground)
+                              ? std::make_unique<SkyShader>(*current, elevation, azimuth, background.brightness)
+                              : std::make_unique<SkyShader>(
+                                    elevation, azimuth, background.turbidity, ground, background.brightness
+                                );
+            light = shader->daylight(OneY<Float4>()) / Pi<Float>();
+            // the sun in place (a rebuild adds it after the lights)
+            if (sun)
+            {
+                *sun = shader->sun();
+            }
+            scene->setBackgroundShader(std::move(shader));
+        }
+        else
+        {
+            scene->setBackgroundShader(std::make_unique<RGBBackgroundShader>(RGBS(constantValue(background.color))));
+        }
+        std::lock_guard lock(infosMutex);
+        environmentBrightness = light;
+    }
+
+    Float SceneCompiler::environmentLight() const
+    {
+        std::lock_guard lock(infosMutex);
+        return environmentBrightness;
     }
 
     std::unique_ptr<const SceneCompiler::MaterialShader> SceneCompiler::compileChannel(
@@ -1072,8 +1128,8 @@ namespace scenemodel
         case ChannelKind::Texture:
             {
                 const auto* image = channel.linear
-                                        ? resources->getLinearPPM(channel.texture)
-                                        : resources->getPPM(channel.texture);
+                                        ? resources->getLinearTexture(channel.texture)
+                                        : resources->getTexture(channel.texture);
                 if (!image)
                 {
                     Log.error([texture = channel.texture]

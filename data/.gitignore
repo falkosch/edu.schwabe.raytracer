@@ -1,5 +1,5 @@
 meshes/
-textures/
+textures/*
 
 *.bmp
 *.png
@@ -7,3 +7,6 @@ textures/
 *.pfm
 *.hdr
 *.exr
+
+# the generated sky of the tests and the Outdoors scene (the other textures come from data.zip)
+!textures/sunny_sky.hdr

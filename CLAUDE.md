@@ -133,8 +133,10 @@ housing optional), disc and tube lights (by their outlines' exact form factor, s
 the plane glowing: convex ones by their outlines, rings by points of their tubes, flat-sided ones by their facets,
 Goursat's surface and lathes by facets that stand for them, CSG forms by their operands' facets cut to their surface),
 photometric lights (a point's intensity by the direction from an IES profile of type A, B or C), an environment
-background as a light (shadow rays to its directions by its brightness, weighed against the diffuse and glossy rays by
-multiple importance sampling), shadows through transmissive objects, one bounce of diffuse interreflection
+background as a light (an image or a physical sky, Hosek and Wilkie 2012, spectral, with its sun as a directional light
+whose disc shows, placed by the latitude, the date, the time and the planet's axial tilt; shadow rays to its directions
+by its brightness, weighed against the diffuse and glossy rays by multiple importance sampling), shadows through
+transmissive objects, one bounce of diffuse interreflection
 (cosine-weighted rays in place of the ambient light, or interpolated from an irradiance cache), subsurface scattering
 by a reflectance profile (Christensen and Burley 2015, entry points by probe rays, King et al. 2013) or by a random
 walk through the object (light through thin parts; touching objects of one medium share their light), thin
@@ -157,8 +159,8 @@ and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-enco
   through transmissive objects and soft for sphere, box and directional lights), ObjectShader (9 material channels:
   diffusion, reflectance, specular, roughness, transmittance, refractionEta, emittance, subsurface, translucency),
   concrete shaders (Const,
-  HDRImage, Environment with five projections, IntersectionNormal, MultiplyByConst, Concatenating, NoiseGeneratorMap,
-  BoxFaces)
+  HDRImage, Environment with five projections, Sky, IntersectionNormal, MultiplyByConst, Concatenating,
+  NoiseGeneratorMap, BoxFaces)
 - **Color**: sRGB/Rec.2020 primaries, Bradford chromatic adaptation, AgX and ACES filmic view transforms
 - **Utilities**: RGBS color type, Bitmap, HDRImage, Perlin/Simplex noise, StatisticsCookie, PixelRays, ImageTiles,
   PassLoad, RenderProgress
@@ -177,9 +179,10 @@ See `sources/scenemodel/CLAUDE.md`.
 Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; `--scene=<file>.json` opens a scene
 file): CornellBox (default), Procedural, and the test scenes Forms, Lighting, Shading, Materials & Noise, Meshes,
 Scattering, the Showcase, Spots, Spot Optics, Spot Projections, Spot Reflectors, Light Shapes, Form Lights, Neon,
-Photometric and the
-second showcase Halloween; all but Procedural and Meshes (built in code) are scene files in `data/scenes`. Opening a
-scene moves the view to its camera, R resets it there.
+Photometric, the
+second showcase Halloween, Outdoors (an HDR sky with its sun) and Clear Sky (a physical sky with its sun); all but
+Procedural and Meshes (built in code) are scene files in `data/scenes`. Opening a scene moves the view to its camera,
+R resets it there.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;
 `--save-hdr=<file>` saves that image also scene-referred (PFM, Radiance HDR or OpenEXR, by the extension);
 `--full-render`, `--exposure=<stops>` and `--max-trace-depth=<n>` are listed in `sources/raytracerui/CLAUDE.md`.

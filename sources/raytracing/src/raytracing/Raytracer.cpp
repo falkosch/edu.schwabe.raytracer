@@ -23,7 +23,7 @@
 #include "raytracing/shading/spectral/wavelengths.h"
 
 #include "raytracing/common/StatisticsCookie.h"
-#include "raytracing/shading/shaders/EnvironmentShader.h"
+#include "raytracing/shading/shaders/EnvironmentLight.h"
 
 #include <cassert>
 #include <chrono>
@@ -1308,12 +1308,15 @@ namespace raytracer
 
         if (outOfReach(raytrace.rayCast, brdf.viewDistance))
         {
-            return {
-                raytrace.rayCast.maxDistance,
-                cache.configuration.sceneShader->sampleBackground(
-                    raytrace.rayCast.ray.direction, *raytrace.spectralContext
-                )
-            };
+            auto background = cache.configuration.sceneShader->sampleBackground(
+                raytrace.rayCast.ray.direction, *raytrace.spectralContext
+            );
+            // the discs of directional lights (a sky's sun), whose light glossy and diffuse rays take as the lights'
+            if (!raytrace.glossy && !raytrace.spectralContext->discs.empty())
+            {
+                background += raytrace.spectralContext->discRadiance(raytrace.rayCast.ray.direction);
+            }
+            return {raytrace.rayCast.maxDistance, background};
         }
 
         // Sample surface properties and lighting at the intersection
@@ -1674,7 +1677,7 @@ namespace raytracer
                 && outOfReach(reflectedRaytrace.rayCast, x(reflectedHit.depth)))
             {
                 weight *= One<Float>() - SceneShader::environmentWeight(
-                    cache.configuration.areaLightRays, environment->sampler().density(direction), samples,
+                    cache.configuration.areaLightRays, environment->density(direction), samples,
                     densities[lane]
                 );
             }
@@ -2231,7 +2234,7 @@ namespace raytracer
             if (missed && environment)
             {
                 weight *= One<Float>() - SceneShader::environmentWeight(
-                    configuration.areaLightRays, environment->sampler().density(direction),
+                    configuration.areaLightRays, environment->density(direction),
                     configuration.diffuseSamples, densities[lane]
                 );
             }
@@ -2476,7 +2479,7 @@ namespace raytracer
             if (missed && environment)
             {
                 ray = ray * (One<Float>() - SceneShader::environmentWeight(
-                    configuration.areaLightRays, environment->sampler().density(direction),
+                    configuration.areaLightRays, environment->density(direction),
                     configuration.diffuseSamples, max(dot3(direction, N), Zero<Float>()) * ReciprocalPi<Float>()
                 ));
             }

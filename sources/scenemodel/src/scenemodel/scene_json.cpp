@@ -1308,10 +1308,10 @@ namespace scenemodel
                 {
                     return background;
                 }
-                keys(*found, {"color", "environment"});
+                keys(*found, {"color", "environment", "sky"});
                 if (found->size() != 1)
                 {
-                    fail("expected one of 'color' or 'environment'");
+                    fail("expected one of 'color', 'environment' or 'sky'");
                     return background;
                 }
                 field(*found, "color", [&](const auto& v) { background.color = color(v); });
@@ -1323,7 +1323,7 @@ namespace scenemodel
                     {
                         return;
                     }
-                    keys(*environment, {"texture", "projection", "horizonRadius"});
+                    keys(*environment, {"texture", "projection", "horizonRadius", "rotation", "brightness"});
                     if (!environment->contains("texture"))
                     {
                         fail("missing key 'texture'");
@@ -1331,6 +1331,41 @@ namespace scenemodel
                     field(*environment, "texture", [&](const auto& t) { background.texture = string(t); });
                     field(*environment, "projection", [&](const auto& p) { background.projection = enumeration(p, Projections); });
                     field(*environment, "horizonRadius", [&](const auto& r) { background.horizonRadius = positive(r); });
+                    field(*environment, "rotation", [&](const auto& r) { background.rotation = vector3(r, false); });
+                    field(*environment, "brightness", [&](const auto& b) { background.brightness = nonNegative(b); });
+                });
+                field(*found, "sky", [&](const auto& v)
+                {
+                    background.kind = BackgroundKind::Sky;
+                    const auto* sky = object(v);
+                    if (!sky)
+                    {
+                        return;
+                    }
+                    keys(*sky, {"latitude", "day", "time", "axialTilt", "north", "turbidity", "ground", "brightness"});
+                    field(*sky, "latitude", [&](const auto& l)
+                    {
+                        background.latitude = within(l, static_cast<Float>(-90), static_cast<Float>(90));
+                    });
+                    field(*sky, "day", [&](const auto& d)
+                    {
+                        background.day = within(d, One<Float>(), static_cast<Float>(366));
+                    });
+                    field(*sky, "time", [&](const auto& t)
+                    {
+                        background.time = within(t, Zero<Float>(), static_cast<Float>(24));
+                    });
+                    field(*sky, "axialTilt", [&](const auto& a)
+                    {
+                        background.axialTilt = within(a, Zero<Float>(), static_cast<Float>(180));
+                    });
+                    field(*sky, "north", [&](const auto& n) { background.north = number(n); });
+                    field(*sky, "turbidity", [&](const auto& t)
+                    {
+                        background.turbidity = within(t, One<Float>(), static_cast<Float>(10));
+                    });
+                    field(*sky, "ground", [&](const auto& g) { background.ground = color(g); });
+                    field(*sky, "brightness", [&](const auto& b) { background.brightness = nonNegative(b); });
                 });
                 return background;
             }
@@ -2081,12 +2116,59 @@ namespace scenemodel
                 object["color"] = color(background.color);
                 return object;
             }
+            const BackgroundModel defaults;
+            if (background.kind == BackgroundKind::Sky)
+            {
+                json::object sky;
+                if (background.latitude != defaults.latitude)
+                {
+                    sky["latitude"] = number(background.latitude);
+                }
+                if (background.day != defaults.day)
+                {
+                    sky["day"] = number(background.day);
+                }
+                if (background.time != defaults.time)
+                {
+                    sky["time"] = number(background.time);
+                }
+                if (background.axialTilt != defaults.axialTilt)
+                {
+                    sky["axialTilt"] = number(background.axialTilt);
+                }
+                if (background.north != defaults.north)
+                {
+                    sky["north"] = number(background.north);
+                }
+                if (background.turbidity != defaults.turbidity)
+                {
+                    sky["turbidity"] = number(background.turbidity);
+                }
+                if (background.ground != defaults.ground)
+                {
+                    sky["ground"] = color(background.ground);
+                }
+                if (background.brightness != defaults.brightness)
+                {
+                    sky["brightness"] = number(background.brightness);
+                }
+                object["sky"] = std::move(sky);
+                return object;
+            }
             json::object environment;
             environment["texture"] = text(background.texture);
             environment["projection"] = nameOf(Projections, background.projection);
             if (background.horizonRadius != BackgroundModel{}.horizonRadius)
             {
                 environment["horizonRadius"] = number(background.horizonRadius);
+            }
+            if (!allTrue(background.rotation == BackgroundModel{}.rotation))
+            {
+                environment["rotation"] = numbers(background.rotation);
+            }
+            if (background.brightness != BackgroundModel{}.brightness)
+            {
+                environment["brightness"] = number(background.brightness);
             }
             object["environment"] = std::move(environment);
             return object;

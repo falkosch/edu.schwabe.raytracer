@@ -15,15 +15,36 @@ namespace scenemodel
     {
         BackgroundKind kind{BackgroundKind::Color};
 
-        // Environment: the image in data/textures (without .ppm), its projection and, for AllSkyFisheye, the radius of
-        // its horizon in the image (half its width covers 0.5)
+        // Environment: the image in data/textures (Resources::getTexture: a .ppm without the extension, a scene-linear
+        // .pfm, .hdr or .exr with it), its projection and, for AllSkyFisheye, the radius of its horizon in the image
+        // (half its width covers 0.5)
         std::string texture;
         raytracer::EnvironmentProjection projection{raytracer::EnvironmentProjection::FisheyeDome};
         Float horizonRadius{Half<Float>()};
+        // Environment: the image turned by the angles in degrees about x, y and z (as an object's rotation), and the
+        // factor of its radiance (1: the image as it is). Sky: its exposure (1: a white surface facing up under the
+        // sun and the sky of raytracer::SkyShader::WhiteIlluminance, 100000 lux, shows white)
+        Float3 rotation{};
+        Float brightness{One<Float>()};
 
         // Color: the radiance it shows, as picked (not normalized)
         Color color{Color::grey(Zero<Float>())};
 
-        [[nodiscard]] bool operator==(const BackgroundModel&) const = default;
+        // Sky: the place on the planet and the time, which put the sun where it is (sunPosition): the latitude
+        // (degrees, -90 to 90, north positive), the day of the year (1: January 1) and the local mean solar time
+        // (hours, 0 to 24: the planet's turn, 12 when the mean sun culminates), the planet's axial tilt (degrees, 0 to
+        // 180: the Earth's 23.44) and where north lies in the scene (degrees about the vertical: 0 towards -z, the
+        // start camera's view, 90 towards +x); the haze (turbidity, 1 to 10) and the ground's colour (its albedo,
+        // which brightens the sky and fills the lower hemisphere)
+        Float latitude{static_cast<Float>(45)};
+        Float day{static_cast<Float>(172)};
+        Float time{static_cast<Float>(10)};
+        Float axialTilt{static_cast<Float>(23.44)};
+        Float north{};
+        Float turbidity{static_cast<Float>(3)};
+        Color ground{Color::grey(static_cast<Float>(0.2))};
+
+        // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
+        [[nodiscard]] bool operator==(const BackgroundModel& other) const noexcept;
     };
 }

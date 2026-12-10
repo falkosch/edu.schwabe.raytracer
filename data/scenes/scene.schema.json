@@ -80,7 +80,7 @@
       ]
     },
     "background": {
-      "description": "What rays that leave the scene see: one colour (a radiance, not normalized) or an environment image",
+      "description": "What rays that leave the scene see: one colour (a radiance, not normalized), an environment image or a clear sky with its sun",
       "oneOf": [
         {
           "type": "object",
@@ -98,7 +98,7 @@
               "additionalProperties": false,
               "required": ["texture"],
               "properties": {
-                "texture": {"type": "string", "description": "An image of data/textures, without .ppm"},
+                "texture": {"type": "string", "description": "An image of data/textures: a .ppm without its extension (display-encoded sRGB), or a scene-linear .pfm, .hdr or .exr with it"},
                 "projection": {
                   "enum": ["fisheye-dome", "mirror-ball", "angular-map", "latitude-longitude", "all-sky-fisheye"],
                   "default": "fisheye-dome"
@@ -108,7 +108,31 @@
                   "exclusiveMinimum": 0,
                   "default": 0.5,
                   "description": "all-sky-fisheye: where the horizon lies in the image (half its width is 0.5)"
-                }
+                },
+                "rotation": {"$ref": "#/$defs/vector3", "description": "The image turned: degrees about x, y and z, as objects rotate", "default": [0, 0, 0]},
+                "brightness": {"type": "number", "minimum": 0, "default": 1, "description": "The factor of the image's radiance: 1 shows it as it is"}
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sky"],
+          "properties": {
+            "sky": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "A clear sky (Hosek and Wilkie 2012, spectral) with its sun as a directional light (their solar radiance, 2013), which light the scene. The place on the planet and the time put the sun where it is: the planet turns and goes round the sun in the Earth's orbit, an ellipse. Below the horizon the sun is off and the sky of the sunset dims by e per degree (the model has no twilight).",
+              "properties": {
+                "latitude": {"type": "number", "minimum": -90, "maximum": 90, "default": 45, "description": "Where the scene lies on the planet: degrees north of the equator (negative south)"},
+                "day": {"type": "number", "minimum": 1, "maximum": 366, "default": 172, "description": "The day of the year, 1 on January 1: the planet's place in its orbit"},
+                "time": {"type": "number", "minimum": 0, "maximum": 24, "default": 10, "description": "The local mean solar time in hours: the planet's turn, 12 when the mean sun culminates (a sundial differs by the equation of time, up to 16 minutes)"},
+                "axialTilt": {"type": "number", "minimum": 0, "maximum": 180, "default": 23.44, "description": "The planet's axial tilt in degrees against its orbit: the Earth's 23.44; beyond 90 the planet turns against its orbit"},
+                "north": {"type": "number", "default": 0, "description": "Where north lies in the scene, degrees about the vertical: 0 towards -z (the start camera's view), 90 towards +x"},
+                "turbidity": {"type": "number", "minimum": 1, "maximum": 10, "default": 3, "description": "The haze: 1 a very clear sky, 10 a hazy one"},
+                "ground": {"$ref": "#/$defs/color", "description": "The ground's colour, its albedo: it brightens the sky and fills the lower hemisphere (default linear grey 0.2)"},
+                "brightness": {"type": "number", "minimum": 0, "default": 1, "description": "The exposure: 1 shows a white surface facing up white under 100000 lux of the sun and the sky (a clear noon with the sun overhead)"}
               }
             }
           }
@@ -783,7 +807,7 @@
           "additionalProperties": false,
           "required": ["texture"],
           "properties": {
-            "texture": {"type": "string", "description": "An image of data/textures, without .ppm"},
+            "texture": {"type": "string", "description": "An image of data/textures: a .ppm without its extension (display-encoded sRGB), or a scene-linear .pfm, .hdr or .exr with it"},
             "linear": {"type": "boolean", "default": false, "description": "Not decoded from sRGB"},
             "wrap": {"enum": ["repeat", "clamp-v", "clamp"], "default": "repeat"}
           }

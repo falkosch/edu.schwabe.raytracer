@@ -3,6 +3,7 @@
 
 #include "scenemodel/color_conversion.h"
 #include "scenemodel/form_compilation.h"
+#include "scenemodel/orientation_of.h"
 
 #include <raytracing/geometry/forms/form_facets.h>
 #include <raytracing/shading/FormLightGeometry.h>
@@ -27,15 +28,6 @@ namespace scenemodel
 
         // The least scale of a form light's form: one of no size has no inverse model matrix
         constexpr auto MinFormScale = static_cast<Float>(1e-4);
-
-        // The rotation in the order ObjectGeometry applies it
-        MFloat4x4 orientationOf(const Float3& rotation) noexcept
-        {
-            return rotate(
-                rotate(rotate(Identity<MFloat4x4>(), z(rotation), OneZ<Float4>()), y(rotation), OneY<Float4>()),
-                x(rotation), OneX<Float4>()
-            );
-        }
 
         // A form light's form: the model's own (a CSG form's operands with the meshes they name), or the mesh, which
         // the resources keep

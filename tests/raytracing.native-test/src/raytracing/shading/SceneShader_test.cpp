@@ -606,18 +606,22 @@ namespace raytracer::test {
       return environmentFloorLighting(samples, diffuseRays, Half<Float>(), Zero<Float>()).diffuse;
     }
 
-    // The same with the highlight of a surface of the roughness and F0
+    // The same with the highlight of a surface of the roughness and F0, or of the latitude-longitude sky (nullptr: the
+    // white one) with the object in the scene
     static FloorLighting environmentFloorLighting(
-        const ASizeT samples, const ASizeT diffuseRays, const Float roughness, const Float F0
+        const ASizeT samples, const ASizeT diffuseRays, const Float roughness, const Float F0,
+        std::unique_ptr<SceneObject> object = nothing(), const HDRImage *const sky = nullptr
     ) {
       HDRImage image(Size2(8, 4));
       for (ASizeT index = 0; index < 32; ++index) {
         image[index] = zeroW(One<Float4>());
       }
       Scene scene{};
-      scene.getSceneObjects().push_back(nothing());
+      scene.getSceneObjects().push_back(std::move(object));
       scene.buildSceneGraph();
-      scene.setBackgroundShader(std::make_unique<EnvironmentShader>(image, EnvironmentProjection::LatitudeLongitude));
+      scene.setBackgroundShader(
+          std::make_unique<EnvironmentShader>(sky ? *sky : image, EnvironmentProjection::LatitudeLongitude)
+      );
       const auto context = scene.createSpectralContext(spectral::LAMBDA_MIN + Half<Float>() * spectral::LAMBDA_RANGE);
       const auto floor = floorPoint();
       const Raytrace incident{
@@ -676,6 +680,65 @@ namespace raytracer::test {
       Assert::AreEqual(
           Zero<Float>(), environmentLighting(0, Samples), Zero<Float>(), L"without shadow rays", LINE_INFO()
       );
+    }
+
+    // A latitude-longitude sky of the width (half as high), black but for a sun of the angular radius straight above,
+    // whose radiance lights a surface facing it to 1: each row the share of its solid angle that the disc covers
+    static std::unique_ptr<HDRImage> sunSky(const ASizeT width, const double angularRadius) {
+      const auto height = width / 2;
+      auto sky = std::make_unique<HDRImage>(Size2(width, height));
+      const auto radiance = 1.0 / (std::numbers::pi * std::sin(angularRadius) * std::sin(angularRadius));
+      for (ASizeT row = 0; row < height; ++row) {
+        // row 0 at the bottom: the polar angles of the row's edges, the upper one first
+        const auto upper = std::numbers::pi * (1.0 - static_cast<double>(row + 1) / static_cast<double>(height));
+        const auto lower = std::numbers::pi * (1.0 - static_cast<double>(row) / static_cast<double>(height));
+        const auto edge = std::min(std::max(angularRadius, upper), lower);
+        const auto share = (std::cos(upper) - std::cos(edge)) / (std::cos(upper) - std::cos(lower));
+        for (ASizeT column = 0; column < width; ++column) {
+          (*sky)[row * width + column] = zeroW(Float4(static_cast<Float>(radiance * share)));
+        }
+      }
+      return sky;
+    }
+
+    TEST_METHOD(aSunInTheEnvironmentLightsAsADirectionalLightOfItsSize) {
+      // a sun of the angular radius 0.1 straight above in a black sky and a directional light of its size and
+      // irradiance: the same light on the floor point, and the same penumbra beside the sphere of
+      // directionalLightCastsSoftShadowsOfItsAngularSize
+      constexpr ASizeT Samples = 256;
+      const auto angularRadius = static_cast<Float>(0.1);
+      const auto sky = sunSky(1024, static_cast<double>(angularRadius));
+      const auto sphere = [] {
+        return occluder(
+            std::make_unique<Sphere>(), Half<Float3>(), Float3(static_cast<Float>(0.52), Zero<Float>(), Zero<Float>())
+        );
+      };
+      const auto sun = [&sky](std::unique_ptr<SceneObject> object) {
+        return environmentFloorLighting(Samples, 0, Half<Float>(), Zero<Float>(), std::move(object), sky.get())
+            .diffuse;
+      };
+      const auto directional = [angularRadius](std::unique_ptr<SceneObject> object) {
+        auto light = std::make_unique<LightInfo>();
+        light->direction = OneY<Float4>();
+        light->setAngularRadius(angularRadius);
+        light->emittance = One<RGBS>();
+        return floorLighting(std::move(object), std::move(light), Samples).diffuse;
+      };
+      const auto open = sun(nothing());
+      const auto directionalOpen = directional(nothing());
+      Assert::AreEqual(directionalOpen, open, static_cast<Float>(0.02) * directionalOpen, L"the same light", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(),
+          EnvironmentShader(*sky, EnvironmentProjection::LatitudeLongitude).irradiance(OneY<Float4>()),
+          static_cast<Float>(0.02), L"the irradiance the explorer shows", LINE_INFO()
+      );
+      const auto penumbra = sun(sphere()) / open;
+      const auto directionalPenumbra = directional(sphere()) / directionalOpen;
+      Assert::IsTrue(
+          directionalPenumbra > static_cast<Float>(0.2) && directionalPenumbra < static_cast<Float>(0.8), L"a penumbra",
+          LINE_INFO()
+      );
+      Assert::AreEqual(directionalPenumbra, penumbra, static_cast<Float>(0.05), L"the same penumbra", LINE_INFO());
     }
 
     TEST_METHOD(photometricLightsLightAsPointLightsByTheirProfile) {
@@ -1302,6 +1365,23 @@ namespace raytracer::test {
       Assert::AreEqual(
           One<Float>(), lit(0) / unshadowed, static_cast<Float>(1e-5), L"hard without samples", LINE_INFO()
       );
+    }
+
+    TEST_METHOD(aDirectionalLightThatShowsItsDiscLeavesMirrorsToIt) {
+      // a light along the mirror direction of floorLighting's view: a mirror shows its disc where the background does
+      // (LightInfo::showsDisc) instead of taking its highlight; rough surfaces keep the highlight
+      const auto specular = [](const bool showsDisc, const Float roughness) {
+        auto light = std::make_unique<LightInfo>();
+        light->direction = normalize3(Float4(Zero<Float>(), One<Float>(), Two<Float>(), Zero<Float>()));
+        light->setAngularRadius(static_cast<Float>(0.05));
+        light->emittance = One<RGBS>();
+        light->showsDisc = showsDisc;
+        return floorLighting(nothing(), std::move(light), 16, roughness, One<Float>()).specular;
+      };
+      Assert::IsTrue(specular(false, Zero<Float>()) > Zero<Float>(), L"a highlight without the disc", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), specular(true, Zero<Float>()), L"the mirror shows the disc", LINE_INFO());
+      const auto rough = static_cast<Float>(0.3);
+      Assert::AreEqual(specular(false, rough), specular(true, rough), L"rough surfaces keep it", LINE_INFO());
     }
 
     TEST_METHOD(sphereLightCastsSoftShadows) {

@@ -1084,6 +1084,124 @@ namespace scenemodel::test
             Assert::IsTrue(compiler.lightInfo(1).gobo == nullptr, L"none to publish", LINE_INFO());
         }
 
+        TEST_METHOD(environmentImagesLightTheSceneByTheirBrightness)
+        {
+            // the generated sky of data/textures (a scene-linear .hdr, the sun at 35 degrees) lights a white surface
+            // facing up to 1.09 (its generator's sum over its texels); turned about the vertical the same, twice as
+            // bright twice that, upside down only by its ground's light
+            const auto previous = std::filesystem::current_path();
+            std::filesystem::current_path(std::filesystem::path{SCENES_DIRECTORY}.parent_path());
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            model.background.kind = BackgroundKind::Environment;
+            model.background.texture = "sunny_sky.hdr";
+            model.background.projection = raytracer::EnvironmentProjection::LatitudeLongitude;
+            const auto lightOf = [&](const Float3& rotation, const Float brightness)
+            {
+                model.background.rotation = rotation;
+                model.background.brightness = brightness;
+                compiler.apply(model);
+                return compiler.environmentLight();
+            };
+            const auto light = lightOf(Zero<Float3>(), One<Float>());
+            const auto turned = lightOf(Float3(Zero<Float>(), static_cast<Float>(90), Zero<Float>()), One<Float>());
+            const auto brighter = lightOf(Zero<Float3>(), Two<Float>());
+            const auto upsideDown = lightOf(Float3(static_cast<Float>(180), Zero<Float>(), Zero<Float>()), One<Float>());
+            Assert::IsNotNull(scene.environment(), L"an environment", LINE_INFO());
+            model.background.texture = "no such sky.hdr";
+            compiler.apply(model);
+            const auto missing = compiler.environmentLight();
+            std::filesystem::current_path(previous);
+            Assert::AreEqual(static_cast<Float>(1.09), light, static_cast<Float>(0.03), L"the sky's light", LINE_INFO());
+            Assert::AreEqual(light, turned, static_cast<Float>(1e-3) * light, L"turned about the vertical", LINE_INFO());
+            Assert::AreEqual(Two<Float>() * light, brighter, static_cast<Float>(1e-5) * light, L"brighter", LINE_INFO());
+            Assert::IsTrue(upsideDown < static_cast<Float>(0.3) * light, L"the ground's light", LINE_INFO());
+            Assert::IsNull(scene.environment(), L"black where the image doesn't load", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), missing, L"no light", LINE_INFO());
+        }
+
+        TEST_METHOD(aSkyLightsTheSceneWithItsSun)
+        {
+            // the sun after the model's lights, a directional light that shows its disc, where the place and the time
+            // put it
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            LightModel point;
+            point.name = "point";
+            model.lights.push_back(point);
+            model.background.kind = BackgroundKind::Sky;
+            model.background.latitude = static_cast<Float>(48);
+            model.background.day = static_cast<Float>(96);
+            model.background.time = static_cast<Float>(9.75);
+            compiler.apply(model);
+            const auto& lights = scene.getLights();
+            Assert::AreEqual(Two<ASizeT>(), lights.size(), L"the point light and the sun", LINE_INFO());
+            const auto* const sun = lights.back().get();
+            Assert::IsTrue(sun->isDirectional() && sun->showsDisc, L"the sun", LINE_INFO());
+            const auto perDegree = Pi<Float>() / static_cast<Float>(180);
+            const auto position = sunPosition(
+                model.background.latitude, model.background.day, model.background.time, model.background.axialTilt
+            );
+            const auto elevation = position.elevation * perDegree;
+            const auto azimuth = position.azimuth * perDegree;
+            const auto tolerance = static_cast<Float>(1e-5);
+            Assert::AreEqual(std::sin(elevation), y(sun->direction), tolerance, L"its elevation", LINE_INFO());
+            Assert::AreEqual(
+                std::sin(azimuth) * std::cos(elevation), x(sun->direction), tolerance, L"east towards +x", LINE_INFO()
+            );
+            Assert::AreEqual(
+                -std::cos(azimuth) * std::cos(elevation), z(sun->direction), tolerance, L"north towards -z",
+                LINE_INFO()
+            );
+            const auto morning = compiler.environmentLight();
+            Assert::IsTrue(morning > Zero<Float>(), L"it lights", LINE_INFO());
+            const auto* const sky = dynamic_cast<const raytracer::SkyShader*>(scene.environment());
+            Assert::IsNotNull(sky, L"a sky", LINE_INFO());
+            const auto* const morningModel = &sky->getModel();
+
+            // north turned and brightened in place: the same sun turned about the vertical, the same model
+            model.background.north = static_cast<Float>(90);
+            model.background.brightness = Two<Float>();
+            compiler.apply(model);
+            Assert::IsTrue(sun == scene.getLights().back().get(), L"the sun in place", LINE_INFO());
+            Assert::AreEqual(
+                std::cos(azimuth) * std::cos(elevation), x(sun->direction), tolerance, L"turned", LINE_INFO()
+            );
+            Assert::AreEqual(
+                std::sin(azimuth) * std::cos(elevation), z(sun->direction), tolerance, L"turned", LINE_INFO()
+            );
+            Assert::AreEqual(
+                Two<Float>() * morning, compiler.environmentLight(), static_cast<Float>(1e-4) * morning, L"twice",
+                LINE_INFO()
+            );
+            const auto* const turned = dynamic_cast<const raytracer::SkyShader*>(scene.environment());
+            Assert::IsTrue(morningModel == &turned->getModel(), L"the model shared", LINE_INFO());
+
+            // noon: the sun higher, more light
+            model.background.time = static_cast<Float>(12);
+            compiler.apply(model);
+            Assert::IsTrue(y(sun->direction) > std::sin(elevation), L"higher", LINE_INFO());
+            Assert::IsTrue(compiler.environmentLight() > Two<Float>() * morning, L"brighter", LINE_INFO());
+
+            // midnight: the sun down and off, the sky dark
+            model.background.time = Zero<Float>();
+            compiler.apply(model);
+            Assert::IsTrue(sun == scene.getLights().back().get(), L"the sun in place", LINE_INFO());
+            Assert::IsTrue(y(sun->direction) < Zero<Float>(), L"below the horizon", LINE_INFO());
+            Assert::IsTrue(!sun->showsDisc && sun->intensity == Zero<Float>(), L"off", LINE_INFO());
+            Assert::IsTrue(compiler.environmentLight() < static_cast<Float>(1e-9), L"dark", LINE_INFO());
+
+            // a colour: no sun
+            model.background.kind = BackgroundKind::Color;
+            compiler.apply(model);
+            Assert::AreEqual(One<ASizeT>(), scene.getLights().size(), L"the point light alone", LINE_INFO());
+            Assert::IsNull(scene.environment(), L"no environment", LINE_INFO());
+        }
+
         TEST_METHOD(photometricProfilesComeFromTheDataDirectory)
         {
             const auto previous = std::filesystem::current_path();

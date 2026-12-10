@@ -16,6 +16,10 @@ namespace raytracer
             return spectral::Spectrum{spectral::illuminantAt(spectral::Illuminant::D65, wavelengths) * light.intensity};
         case EmitterKind::IlluminantA:
             return spectral::Spectrum{spectral::illuminantAt(spectral::Illuminant::A, wavelengths) * light.intensity};
+        case EmitterKind::Tabulated:
+            return spectral::Spectrum{
+                light.spectrum ? light.spectrum->at(wavelengths) * light.intensity : Zero<Float8>()
+            };
         case EmitterKind::RGB:
         default:
             return spectral::fromRGB(wavelengths, light.emittance.value);

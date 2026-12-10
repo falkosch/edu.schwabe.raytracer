@@ -7,7 +7,7 @@
 #include "raytracing/shading/ShadowAgreement.h"
 #include "raytracing/shading/SphereLightCap.h"
 #include "raytracing/shading/SpotHullWays.h"
-#include "raytracing/shading/shaders/EnvironmentShader.h"
+#include "raytracing/shading/shaders/EnvironmentLight.h"
 #include "raytracing/shading/SpotLightPatch.h"
 #include "raytracing/shading/beer_lambert_transmittance.h"
 #include "raytracing/shading/half_angle_sum.h"
@@ -271,7 +271,7 @@ namespace raytracer
     void SceneShader::setBackgroundShader(std::unique_ptr<const BackgroundShader> value) noexcept
     {
         backgroundShader = std::move(value);
-        backgroundEnvironment = dynamic_cast<const EnvironmentShader*>(backgroundShader.get());
+        backgroundEnvironment = dynamic_cast<const EnvironmentLight*>(backgroundShader.get());
     }
 
     RGBS SceneShader::getAmbientLight() const noexcept
@@ -972,7 +972,7 @@ namespace raytracer
         return lighting;
     }
 
-    const EnvironmentShader* SceneShader::environment() const noexcept
+    const EnvironmentLight* SceneShader::environment() const noexcept
     {
         return backgroundEnvironment;
     }
@@ -989,7 +989,7 @@ namespace raytracer
     }
 
     void SceneShader::sampleEnvironmentLight(
-        const EnvironmentShader& environmentShader, const Raytrace& incidentRay, const Float roughness,
+        const EnvironmentLight& environmentShader, const Raytrace& incidentRay, const Float roughness,
         const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
         const ASizeT maxSamples,
         const ASizeT glossyRays, const ASizeT diffuseRays, PerLightShadowCache::ShadowCacheType& shadowCache,
@@ -997,9 +997,8 @@ namespace raytracer
     ) const noexcept
     {
         constexpr UInt_32 EnvironmentSeed = 0x7000u;
-        const auto& sampler = environmentShader.sampler();
         // seen from inside its object, the intersection gets no light from outside
-        if (maxSamples == Zero<ASizeT>() || sampler.black() || !(x(intersection.smoothedNdotI) < Zero<Float>()))
+        if (maxSamples == Zero<ASizeT>() || environmentShader.black() || !(x(intersection.smoothedNdotI) < Zero<Float>()))
         {
             return;
         }
@@ -1041,7 +1040,7 @@ namespace raytracer
             {
                 Float8 xiX, xiY, densities;
                 sequencePoints2D(sequenceOffset, stratifiedIndex(incidentRay.stratum, samples, sample), xiX, xiY);
-                const auto sampled = sampler.sample(xiX, xiY, densities);
+                const auto sampled = environmentShader.sampleDirections(xiX, xiY, densities);
                 const auto NoL = dot(sampled, convert<Float3>(N));
                 const auto above = (NoL > Zero<Float8>()) & (densities > Zero<Float8>())
                     & (dot(sampled, convert<Float3>(intersection.surfaceNormal)) > Zero<Float8>());
@@ -1108,6 +1107,11 @@ namespace raytracer
     {
         auto incidence = PointLightIncidence();
         incidence.lit = false;
+        // a dark light lights nothing, without shadow rays (a sky's sun below the horizon)
+        if (!(light.intensity > Zero<Float>()))
+        {
+            return incidence;
+        }
         // a spot's point emitter: its light comes from the emitter (through a lens from the lens's point it passes),
         // its shadow ray ends at the shutter, its cone takes its share
         if (light.isSpot())
@@ -1229,9 +1233,11 @@ namespace raytracer
             * (intensity * goboShare(incidence.colored, incidence.goboColor, spectralContext));
 
         lighting.diffuse += lightContribution * diffuseShare(fresnel, roughness, x(incidence.diffuseIntensity));
-        // a mirror reflects a sphere light's emissive sphere instead
+        // a mirror reflects a sphere light's emissive sphere instead, and a directional light's disc where the
+        // background shows it
         if (const auto isSphereLight = light.radius > Zero<Float>();
-            fresnel.reflects() && (!isSphereLight || roughness > brdf::MirrorRoughness))
+            fresnel.reflects()
+            && (!(isSphereLight || (directional && light.showsDisc)) || roughness > brdf::MirrorRoughness))
         {
             if (highlight)
             {
@@ -1242,7 +1248,7 @@ namespace raytracer
             }
             // a sphere light widens the lobe by its size, the normalization keeps the energy (Karis 2013); a
             // directional light by its angular radius, without the normalization: the lobe convolved with its cone
-            // (a mirror shows its disk this way, having no emitter)
+            // (a mirror shows its disk this way, unless the background shows it)
             const auto spread = isSphereLight ? light.radius / x(incidence.distance)
                                 : directional ? light.angularRadiusSine()
                                               : Zero<Float>();

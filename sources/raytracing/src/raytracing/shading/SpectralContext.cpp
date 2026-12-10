@@ -29,8 +29,27 @@ namespace raytracer
                 emittance = emittance * reflectanceFromRGB(light->spot->gel).data;
             }
             lightEmittance.push_back(emittance);
+            if (light->showsDisc && light->isDirectional() && light->angularSolidAngle() > Zero<Float>())
+            {
+                discs.push_back(Disc{
+                    light->direction, light->angularRadiusCosine(), emittance * (One<Float>() / light->angularSolidAngle())
+                });
+            }
         }
         pointLights = PointLightLanes(lights, lightEmittance);
+    }
+
+    spectral::Spectrum SpectralContext::discRadiance(const Float4& direction) const noexcept
+    {
+        auto radiance = spectral::Spectrum{Zero<spectral::SpectralVector>()};
+        for (const auto& disc : discs)
+        {
+            if (dot3(direction, disc.direction) >= disc.cosine)
+            {
+                radiance += disc.radiance;
+            }
+        }
+        return radiance;
     }
 
     spectral::Spectrum SpectralContext::fromRGB(const Float4& rgb) const noexcept

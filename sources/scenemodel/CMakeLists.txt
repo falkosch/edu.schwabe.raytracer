@@ -1,6 +1,7 @@
 project(scenemodel LANGUAGES CXX VERSION 1.0.0)
 
 set(SOURCES
+        src/scenemodel/BackgroundModel.cpp
         src/scenemodel/CameraModel.cpp
         src/scenemodel/ChannelModel.cpp
         src/scenemodel/Color.cpp
@@ -18,10 +19,12 @@ set(SOURCES
         src/scenemodel/color_conversion.cpp
         src/scenemodel/form_compilation.cpp
         src/scenemodel/light_compilation.cpp
+        src/scenemodel/orientation_of.cpp
         src/scenemodel/pass_index.cpp
         src/scenemodel/scene_file.cpp
         src/scenemodel/scene_json.cpp
         src/scenemodel/spot_angles.cpp
+        src/scenemodel/sun_position.cpp
 )
 
 set(HEADERS
@@ -52,15 +55,18 @@ set(HEADERS
         include/scenemodel/SceneCompiler.h
         include/scenemodel/SceneModel.h
         include/scenemodel/SpotAngles.h
+        include/scenemodel/SunPosition.h
         include/scenemodel/TextureTransformModel.h
         include/scenemodel/camera_compilation.h
         include/scenemodel/color_conversion.h
         include/scenemodel/form_compilation.h
         include/scenemodel/light_compilation.h
+        include/scenemodel/orientation_of.h
         include/scenemodel/pass_index.h
         include/scenemodel/scene_file.h
         include/scenemodel/scene_json.h
         include/scenemodel/spot_angles.h
+        include/scenemodel/sun_position.h
         src/stdafx.h
 )
 

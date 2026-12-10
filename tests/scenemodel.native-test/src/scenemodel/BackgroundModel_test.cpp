@@ -1,0 +1,58 @@
+#include "scenemodel_tests.h"
+
+#include <functional>
+
+namespace scenemodel::test
+{
+    // Every member counts in ==, and every component of the rotation
+    TEST_CLASS (BackgroundModelTest)
+    {
+        public
+        :
+        TEST_METHOD(equalsItsCopy)
+        {
+            BackgroundModel given;
+            given.kind = BackgroundKind::Environment;
+            given.texture = "sunny_sky.hdr";
+            given.rotation = Float3(One<Float>(), Two<Float>(), static_cast<Float>(3));
+            given.brightness = Two<Float>();
+            const auto copy = given;
+            Assert::IsTrue(copy == given, L"equal", LINE_INFO());
+            Assert::IsFalse(copy != given, L"not unequal", LINE_INFO());
+            Assert::IsTrue(BackgroundModel{} == BackgroundModel{}, L"defaults", LINE_INFO());
+        }
+
+        TEST_METHOD(differsByEveryMember)
+        {
+            const std::pair<const wchar_t*, std::function<void(BackgroundModel&)>> changes[]{
+                {L"kind", [](BackgroundModel& background) { background.kind = BackgroundKind::Environment; }},
+                {L"texture", [](BackgroundModel& background) { background.texture = "sky"; }},
+                {L"projection",
+                 [](BackgroundModel& background)
+                 {
+                     background.projection = raytracer::EnvironmentProjection::LatitudeLongitude;
+                 }},
+                {L"horizon radius", [](BackgroundModel& background) { background.horizonRadius += One<Float>(); }},
+                {L"rotation x", [](BackgroundModel& background) { background.rotation[0] += One<Float>(); }},
+                {L"rotation y", [](BackgroundModel& background) { background.rotation[1] += One<Float>(); }},
+                {L"rotation z", [](BackgroundModel& background) { background.rotation[2] += One<Float>(); }},
+                {L"brightness", [](BackgroundModel& background) { background.brightness += One<Float>(); }},
+                {L"color", [](BackgroundModel& background) { background.color = Color::grey(One<Float>()); }},
+                {L"latitude", [](BackgroundModel& background) { background.latitude += One<Float>(); }},
+                {L"day", [](BackgroundModel& background) { background.day += One<Float>(); }},
+                {L"time", [](BackgroundModel& background) { background.time += One<Float>(); }},
+                {L"axial tilt", [](BackgroundModel& background) { background.axialTilt += One<Float>(); }},
+                {L"north", [](BackgroundModel& background) { background.north += One<Float>(); }},
+                {L"turbidity", [](BackgroundModel& background) { background.turbidity += One<Float>(); }},
+                {L"ground", [](BackgroundModel& background) { background.ground = Color::grey(One<Float>()); }},
+            };
+            for (const auto& [name, change] : changes)
+            {
+                BackgroundModel changed;
+                change(changed);
+                Assert::IsFalse(changed == BackgroundModel{}, name, LINE_INFO());
+                Assert::IsTrue(changed != BackgroundModel{}, name, LINE_INFO());
+            }
+        }
+    };
+}

@@ -232,7 +232,10 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
 - `Camera` -- perspective projection, view/model matrices, frustum plane computation. Its header documents the
   conventions: the frustum's "top left" is image row 0, the bottom of the view; `translate(v)` moves the camera by
   -v; `rotate` takes yaw, pitch and roll
-- `Resources` -- loads OFF meshes and HDR/PPM textures
+- `Resources` -- loads OFF meshes and textures (`getTexture`, `getLinearTexture`: a name with the extension `.pfm`,
+  `.hdr` or `.exr` is a scene-linear image of that format, its infinite channels clamped to its largest finite value,
+  NaN and negative ones to 0, `clampTexels`; any other name a `.ppm`, decoded from sRGB or as it is), gobos and IES
+  profiles
 
 ### Geometry (`geometry/`)
 
@@ -496,7 +499,11 @@ Traversers (template on intersection type):
     - a directional light (`LightInfo::direction`, a distant light like the sun: its emittance is its irradiance,
       without falloff) into its cone (`setAngularRadius`, which keeps the sine and cosine the hits take; uniform in
       solid angle), lighting from its direction; its
-      highlight is the lobe widened by the cone (Karis 2013), and it has no emitter
+      highlight is the lobe widened by the cone (Karis 2013), and it has no emitter. One that shows its disc
+      (`LightInfo::showsDisc`: a sky's sun) shows it in the background to the rays that aren't glossy
+      (`Raytracer::trace`, `SpectralContext::discs`: its emittance spread evenly over its cone,
+      `angularSolidAngle`), and mirrors leave the highlight to that disc; glossy and diffuse rays skip it, the light's
+      highlight and shadow rays are its light there
     - a spot light (`LightInfo::spot`, `SpotLightGeometry`: a Lambertian emitter, a disc or a rectangle, in a closed
       black hull whose only opening is the shutter, a disc or a rectangle `length` in front of it, coaxial and parallel
       unless tilted (`shutterTilt`, the shutter's own frame); the light's position is the shutter's center; optionally a
@@ -626,10 +633,14 @@ Traversers (template on intersection type):
 - `Shader<C, I, O>` -- template base for all shaders (Containment, Intersection -> Output)
 - `beerLambertTransmittance()` (`beer_lambert_transmittance.h`) -- the absorption along a path through a
   transmissive material, for transmitted rays (`traceTransmission`) and shadow rays (`transmitShadowRay`)
-- Concrete shaders: `ConstShader`, `HDRImageShader`, `EnvironmentShader`, `IntersectionNormalShader`,
+- Concrete shaders: `ConstShader`, `HDRImageShader`, `EnvironmentShader`, `SkyShader`, `IntersectionNormalShader`,
   `MultiplyByConstShader`, `ConcatenatingShader`, `NoiseGeneratorMap<Octaves>`, `BoxFacesShader` (one value on a
   box's faces of a mask, another elsewhere), `TopCapShader` (one value where the model-space normal points along +y,
   a form's top cap, another elsewhere)
+- `EnvironmentLight` -- the base of the backgrounds that light the scene as a light (`SceneShader::environment()`):
+  the radiance towards a direction, an orientation that turns the background's frame into the world's, a brightness
+  and an `EnvironmentSampler` in the background's frame (shared by shaders that differ in these two alone); an image
+  (`EnvironmentShader`) or a sky (`SkyShader`)
 - `EnvironmentShader` maps the ray direction into its image by an `EnvironmentProjection`
   (`environment_coordinates.h`; the image center faces the start camera's view direction -z; latitude-longitude maps
   sample with `TextureWrap::ClampV`, the disc projections with `Clamp`). It lights the scene as a light too: its
@@ -641,15 +652,46 @@ Traversers (template on intersection type):
   after the lights'), its diffuse light weighed against the hit's diffuse rays (`diffuseSamples` where it gathers,
   `diffuseRaysOf`) and its highlight against the glossy rays by the power heuristic (`environmentWeight`: the
   strategies' counts the most samples, alike for the rays that find the background, which `Raytracer` weighs back).
-  The Shading scene, the only one with an environment: the same image, 8.5 to 11.8 s CPU. The projections of
-  `data/textures`:
+  The shader turns the image by an orientation (the scene model's Euler angles: world directions into the image's
+  frame by its transpose, the sampler's directions back) and scales its radiance by a brightness; a shader built from
+  another one with only these changed shares its sampler (no new grid). `irradiance(normal)` integrates the sampler's
+  cells times the cosine without shadows (the explorer's readout of how bright the environment lights a white surface
+  facing up). Scenes with an environment: Shading (an 8-bit image, besides lights; the same image, 8.5 to 11.8 s CPU)
+  and Outdoors (`sunny_sky.hdr`, a generated sky whose sun, 0.53 degrees across, lights the scene alone). A sun in an
+  image is noisier than a directional light of its size and irradiance: undenoised, the Outdoors scene's noise is 4 to
+  10 times the directional light's (whole image 6.3 at 512 x 256, 4.9 at 4096 x 2048, against 1.5; its sunlit ground
+  7.2 and 5.4 against 0.5), denoised twice (0.83 against 0.40 of 255): its share of the 16 shadow rays varies with
+  the sample sequence, where the directional light's ratio estimator is exact. The projections of `data/textures`:
     - `FisheyeDome` (default): `distorted_environment`
     - `AllSkyFisheye` (equidistant, the horizon at a radius the shader takes): `env_eso_bright_night_at_paranal`
       (all-sky photo, horizon at 0.43; the walkway around the camera fills the ring beyond)
     - `MirrorBall`: `env_spherical_cameraman`, `env_spherical_forest` (photos of a chrome ball), and the radial
       `env_spherical_supernova`, `env_spherical_gradient`, `env_spherical_phong_gradient`
     - `AngularMap`: `env_spherical_stpeters`, `env_spherical_uffizium` (Debevec's light probes)
-    - `LatitudeLongitude`: `env_latitude_checker`
+    - `LatitudeLongitude`: `env_latitude_checker`, `sunny_sky.hdr` (Radiance RGBE, scene-linear, in the repository)
+- `SkyShader` -- a clear sky with its sun (`sky::HosekWilkieSky`: Hosek and Wilkie's spectral sky model, 2012, and
+  their solar radiance, 2013, version 1.4a; their coefficients compiled in, `hosek_wilkie_data.cpp`, generated from
+  their `ArHosekSkyModelData_Spectral.h` under their BSD license). Spectral by itself: per direction the model's 11
+  bands (320 to 720 nm) in two `Float8` blocks (one `acos` per direction, its parameters cooked once per sky in double
+  as the reference), at the context's wavelengths linear between the bands and held beyond 720 nm (the reference falls
+  to 0 at 760). The sun's elevation (0 to 90 degrees), the turbidity (1 to 10) and the ground's albedo per band (its
+  linear sRGB as a Smits reflectance) make the model; below the horizon the ground, Lambertian, lit by the sky and the
+  sun without shadows. The sun's azimuth is the orientation about the vertical (0 towards -z, 90 degrees towards +x),
+  so a sky turned or brightened shares the model and the sampler (the coarsest grid: the sky without the sun is
+  smooth). The sun is a directional light (`sun()`: the reference's angular radius, 0.255 degrees, an
+  `EmitterKind::Tabulated` spectrum per band, `spectral::TabulatedSpectrum`: the solar radiance times its limb
+  darkening's mean over the disc times the disc's solid angle) that shows its disc; the scene model adds it after the
+  lights and places the sun by the planet (`scenemodel::sunPosition`). The brightness is an exposure of the model's
+  absolute radiances (W / (m^2 sr nm)): 1 shows a white surface facing up white under `WhiteIlluminance` (100000 lux,
+  a clear noon with the sun overhead; the luminance as the image averages its contexts' Y, per 683 lm / W and the
+  integral of y-bar), so the light falls with the sun (about 0.57 at 35 degrees, 0.08 at 5, turbidity 3; `daylight`:
+  the sky's irradiance by the model's integral, 256 x 256 cells, and the sun's). The model has no twilight: below the
+  horizon (elevations down to -90 degrees) the sun is off (no disc, intensity 0: `pointLightIncidence` skips a dark
+  light without shadow rays) and the sky is the sunset's, dimmed by e per degree (about as twilight's light falls,
+  a factor of 400 from 6 to 12 degrees down), its model shared. Tests against the reference code ported to Python
+  (radiances within 0.2 %, near the sun 0.5 %, the sun's and the sky's irradiance against numeric integrals, the
+  illuminance within 3 %). Built in 1 to 4 ms. Scene: Clear Sky (the Outdoors objects under a spring morning's sky:
+  0.18 s for the preview, as Outdoors; at night half the shadow rays)
 
 ### BRDF (`shading/brdf/`)
 

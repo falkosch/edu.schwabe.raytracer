@@ -1,0 +1,48 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Outdoors",
+  "description": "Under a clear sky with the sun: a scene-linear environment image (textures/sunny_sky.hdr, generated: the sun 0.53 degrees across at 35 degrees of elevation behind the camera on the right) lights the scene alone, the sun with crisp shadows, the sky softly from everywhere",
+  "camera": {"position": [0, 0.3, 3.2], "lookAt": [0, -0.6, -0.6], "fieldOfView": 45},
+  "background": {"environment": {"texture": "sunny_sky.hdr", "projection": "latitude-longitude"}},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
+  "lights": [],
+  "objects": [
+    {
+      "name": "ground",
+      "form": "plane",
+      "placement": {"rotation": [-90, 0, 0], "translation": [0, -1, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.45, 0.43, 0.4]}}
+    },
+    {
+      "name": "chalk sphere",
+      "description": "White matte: lit by the sun on the right, by the blue sky on the left",
+      "form": "sphere",
+      "placement": {"scale": 0.35, "translation": [-1.1, -0.65, -0.4]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.85, 0.85, 0.85]}}
+    },
+    {
+      "name": "gold sphere",
+      "description": "Brushed gold: the sky and the sun's highlight in it",
+      "form": "sphere",
+      "placement": {"scale": 0.35, "translation": [-0.1, -0.65, -0.9]},
+      "material": {"type": "metal", "color": {"linear-srgb": [1, 0.71, 0.29]}, "roughness": 0.15}
+    },
+    {
+      "name": "glass sphere",
+      "form": "sphere",
+      "placement": {"scale": 0.3, "translation": [0.75, -0.7, -0.2]},
+      "material": {"type": "dielectric", "roughness": 0, "ior": 1.5}
+    },
+    {
+      "name": "red block",
+      "form": {"type": "round-box", "rounding": 0.2},
+      "placement": {"scale": 0.25, "rotation": [0, 25, 0], "translation": [1.3, -0.75, -1.3]},
+      "material": {
+        "type": "plastic",
+        "color": {"linear-srgb": [0.6, 0.06, 0.04]},
+        "specular": 0.04,
+        "roughness": 0.25
+      }
+    }
+  ]
+}
