@@ -52,7 +52,7 @@ is done.
   transmission, as the gobo's) and whose mean keeps the light's brightness (or dims it: see the open questions). Box
   lights: one image per emitting face, or over the faces as `BoxFacesShader` and the box's texture mapping have them.
 - Colours go through the context's reflectance spectra, as coloured gobos do (`goboShare`).
-- HDR images (`illumination-environment-light.md`, part 2) make hot spots brighter than 1.
+- HDR images (`DONE/illumination-environment-light.md`, part 2) make hot spots brighter than 1.
 - A honeycomb grid on a softbox (the light narrowed by the direction) would be the same kind of factor.
 - Points by the texels' power in a second step, where the noise asks for it.
 

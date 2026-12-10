@@ -19,7 +19,7 @@ Goal: save the rendered image scene-linear in the common HDR formats, from the l
 - Writing may store flat scanlines; reading must also decode the run-length encoded scanlines (widths 8 to 32767)
   that other tools write, and the old-style RLE if it's cheap.
 - No library needed.
-- The reading half also serves HDR environment images (`illumination-environment-light.md`, part 2): whichever item
+- The reading half also serves HDR environment images (`DONE/illumination-environment-light.md`, part 2): whichever item
   starts first brings `loadHDR`.
 
 #### Resolution
