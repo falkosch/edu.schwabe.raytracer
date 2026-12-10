@@ -1,7 +1,7 @@
 # Non-thermal emitter SPDs (done parts)
 
-Carved out of `.backlog/illumination-non-thermal-emitters.md`. The denoiser's loss of light on the previews' dither of
-lines stays open there.
+Carved out of `.backlog/illumination-non-thermal-emitters.md`. The denoiser's shift of a laser's colour and the specks
+of lines on narrow strips in previews stay open there.
 
 ## Scope
 
@@ -447,6 +447,132 @@ under 0.2 % of the Lamps renders' busy samples (`traceDiffuseReflection`'s own t
 0.11 %; `IrradianceCache::addLevel` 0.16 and 0.05 %; `interpolate` 0 and 0.14 %), in the Cornell box, whose records
 keep one spectrum each as before, 0.5 %, 0.25 % and 1 %; the tents' means and the contexts' set-up not sampled.
 
+## The denoiser's loss of light on the pixel contexts' dither
+
+From the open file's scope:
+
+1. **The denoiser and the pixel contexts' dither.** With tents a line lies in about four of a preview's eight pixel
+   contexts (`DONE/illumination-non-thermal-emitters.md`): a lamp of one line lights about half the pixels, one in
+   eight up to four times its mean. Undenoised, such a preview is exact within 1 to 2 % (a temporary build that kept
+   the pixel contexts without the denoiser, the default clamp off: the Lamps scene's laser niche Y +1 % and xy 0.1737,
+   0.7914 against a full render's 0.1731, 0.7924, sodium +2 %). The denoiser (`ATrousDenoiser`: SVGF's luminance
+   weights, which don't keep the mean where neighbouring pixels differ this much, and grow stricter pass by pass as
+   the variance shrinks) takes 6 to 7 % of their light and shifts their colour (the laser's x +0.0035 and y -0.005,
+   mercury's y -0.004 against the undenoised preview), and narrow strips seen at grazing angles keep specks of the
+   line's colours at the strata's wavelengths (the laser niche's right wall). Lamps of many lines (mercury, neon, the
+   fluorescents) and bands lose about nothing. A wall lit by a line alone in `Raytracer_test` (16 x 16 and 48 x 48
+   pixels, a directional and a sphere light, the denoised preview against 3 x 3 sub-samples) loses 0.2 to 0.5 %:
+   the Lamps scene's niches (patches, corners, the falloff from the tube) show it, those test scenes don't.
+
+   | Niche, Y      | Full render | Preview | Preview undenoised |
+   |---------------|-------------|---------|--------------------|
+   | Laser 532     | 0.7572      | 0.7190  | 0.7654             |
+   | Sodium        | 0.9249      | 0.8748  | 0.9428             |
+   | Mercury       | 0.8747      | 0.8765  | 0.8843             |
+   | LED 530       | 0.7619      | 0.7736  | 0.7637             |
+
+   (The clamp off, the niches without the tubes' edge rows.) The 50 nm boxes before had every context see the line,
+   at its colour matching functions' value there: less dither, the laser 8 % dark by the boxes themselves.
+
+From its tests:
+
+- A denoised preview keeps a line's brightness and colour over the pixel contexts' dither, in a scene where the
+  denoiser loses them now (the walls of `Raytracer_test` don't)
+
+### Resolution
+
+#### The cause
+
+The luminance weights normalize per pixel. A pixel of a context whose tent holds the line is brighter than its
+neighbours of the other contexts, and has fewer like it: its weights sum to less, so it takes a larger share of their
+light than they take of its own, and the surface's mean drops towards the dim pixels' (a bilateral filter's pull to
+the mode). The outlier limit isn't it: without it the laser niche keeps 0.7198 instead of 0.7190. A temporary test of
+a 64 x 64 plane: random bright pixels (1.6 against 0.2, by a hash) lost 18 % at a share of 1/8 and 10 % at 1/4, at
+1/2 they gained 0.8 %; the contexts' dither of a line in contexts 2 to 4 (1/2, 1, 1/2) lost 7.4 %.
+
+#### Approaches
+
+Lamps previews (the clamp off) against the undenoised preview (the temporary build); the noise of the default
+previews between seeds 0 and 1 (of 255), and of the Cornell box; the line of `aBrightLineStays` (4 on 0.5):
+
+| First pass compares                                      | Laser, sodium | Lamps noise | Cornell box noise | Line |
+|----------------------------------------------------------|---------------|-------------|-------------------|------|
+| the luminance (before)                                   | -6.1, -7.2 %  | 1.011       | 1.043             | 1.97 |
+| the 3 x 3 same-surface mean, a third of the spread       | -1.7, -2.2 %  | 1.010       | 0.973             | 1.50 |
+| pairs weighing each other alike, all passes              | -0.4, -0.2 %  | 1.218       | 1.383             | 2.54 |
+| the luminance less its context's excess (chosen)         | -0.2, -0.1 %  | 1.043       | 1.043 (no lines)  | 2.03 |
+
+- The 3 x 3 mean spread a line one pixel wide over three columns (1.37 beside it), and the random dither at a share
+  of 1/8 lost 6 to 10 % still.
+- Pairs alike: the weights symmetric in each pair (the smaller of the two pixels' spreads, normalized by the larger
+  of their weight sums, the rest of the weight to the pixel itself), so each pass keeps every surface's light exactly
+  (the contexts' dither and the random one at 1/2: +0.00 %; at 1/8 -3.6 % from the outlier limit alone). But single
+  bright pixels stay where the luminance weights keep them apart, which the normalization per pixel takes into the
+  surface: white specks on the Cornell box's wall, yellow ones in the Showcase's background, the dither as grain on
+  the Lamps niches' patches (their noise 40 to 75 % higher). With the mean of the two spreads a line washed out (1.16
+  to 1.38); the pixel itself taking the weight the luminance takes from its neighbours (normalized by the geometric
+  weights alone) lost 3.6 % at a share of 1/4; either only in the first one or two passes, the later passes took the
+  light again (-11 % at 1/8).
+- The context's excess as a ratio of the means (the dither as a factor on the light) brightened sodium by 2.5 %: a
+  context with almost no light makes the ratio noisy. A least weight of the context's neighbours (2 or 3) below which
+  a pixel keeps its luminance lost light again (sodium -0.8 and -1.8 %) without less noise (1.042 and 1.053).
+
+#### The change
+
+`ATrousDenoiser::denoise(image, moments, contexts)`: where the pixel contexts dither a lamp's lines
+(`Raytracer::Frame::lineContexts`: a sub-sample's pixel contexts where their tents hold lines, as
+`IrradianceCache::separatesContexts`; 1 elsewhere), the first pass compares each pixel's compressed luminance less the
+amount by which its context's pixels around it exceed all (`contextGuide`: the 7 x 7 pixels of its surface by the
+guides' weights, without the pixel itself, the pixels' contexts gathered 8 at a time, the four sums in the lanes of one
+vector); the later passes compare what it left. A line one pixel wide changes its context's mean around it as much as
+all pixels', so it stays. `pixelContext` moved from `Raytracer.cpp` into `raytracing/pixel_context.h`, which both
+take. The variance and the outlier limit stay as they were; frames without lines (the Cornell box, Lighting, Showcase)
+are byte-identical.
+
+#### Lamps
+
+The niches' Y against the undenoised preview (the clamp off), seeds 0 and 1, and their xy (seed 0):
+
+| Niche     | Undenoised Y | Before         | After          | xy undenoised  | xy before      | xy after       |
+|-----------|--------------|----------------|----------------|----------------|----------------|----------------|
+| bb 4000   | 0.9830       | -0.2, -0.3 %   | -0.0, -0.1 %   | 0.3917, 0.3790 | 0.3917, 0.3790 | 0.3917, 0.3790 |
+| F2        | 0.9790       | -0.1, +0.0 %   | +0.0, +0.2 %   | 0.3817, 0.3808 | 0.3817, 0.3807 | 0.3817, 0.3809 |
+| F11       | 0.9932       | +0.2, +0.1 %   | +0.5, +0.4 %   | 0.3908, 0.3825 | 0.3919, 0.3810 | 0.3905, 0.3826 |
+| LED-B3    | 0.9894       | -0.3, -0.2 %   | -0.1, -0.1 %   | 0.3862, 0.3771 | 0.3862, 0.3771 | 0.3861, 0.3771 |
+| Sodium    | 0.9428       | -7.2, -6.8 %   | -0.1, +0.1 %   | 0.5692, 0.4295 | 0.5690, 0.4295 | 0.5691, 0.4295 |
+| HP1       | 0.9149       | +0.1, +0.2 %   | +0.1, +0.2 %   | 0.5377, 0.4152 | 0.5361, 0.4150 | 0.5366, 0.4146 |
+| Mercury   | 0.8843       | -0.9, -0.9 %   | +0.0, -0.1 %   | 0.2392, 0.2421 | 0.2412, 0.2384 | 0.2407, 0.2428 |
+| Neon      | 0.9440       | -1.5, -1.3 %   | +0.3, +0.4 %   | 0.6018, 0.3962 | 0.6039, 0.3936 | 0.6014, 0.3961 |
+| LED 530   | 0.7637       | +1.3, +1.3 %   | +0.7, +0.7 %   | 0.1687, 0.7833 | 0.1688, 0.7832 | 0.1688, 0.7832 |
+| Laser 532 | 0.7654       | -6.1, -6.0 %   | -0.2, -0.2 %   | 0.1737, 0.7914 | 0.1772, 0.7866 | 0.1769, 0.7872 |
+| LED-RGB1  | 0.8060       | -0.1, -0.0 %   | +0.0, +0.1 %   | 0.4704, 0.4176 | 0.4696, 0.4182 | 0.4698, 0.4183 |
+| Gel       | 0.1945       | -0.7, -0.6 %   | -0.5, -0.4 %   | 0.2847, 0.2907 | 0.2847, 0.2907 | 0.2848, 0.2907 |
+
+Mercury's and neon's colour are back to the undenoised preview's; the laser's isn't (still open). The niches' noise
+between the seeds is the same or less (HP1 1.24 against 1.13, neon 0.61 against 0.55, the others within 0.04); the
+whole image's 1.043 against 1.011, on the narrow strips seen at grazing angles, where the 7 x 7 pixels of a surface
+hold one or two of each context.
+
+#### Performance
+
+The guide is a pass over the 7 x 7 pixels as the variance's: the denoiser of a 512 x 512 surface 34 ms without it, 37
+to 40 ms with it (best of 10, alternating, two runs: +9 and +20 %). In the Lamps preview the denoising pass took 31
+to 45 ms either way and the render 19.3 to 20.5 s CPU either way (5 alternating rounds, `--pass-load`): under 1 %.
+Frames without lines don't run it.
+
+#### Tests
+
+- `ATrousDenoiser_test`: `aDitherOfThePixelContextsKeepsItsLight` (the line in contexts 2 to 4: -7.4 % without the
+  guide, -0.5 % with it, its spread a 300th), `aBrightLineStaysWhereThePixelContextsDither` (the line on a plain
+  surface 2.03 of 4, on the dither 1.57; without the guide 1.63)
+- `Raytracer_test`: `aDenoisedPreviewKeepsALinesLight` (a laser-lit white panel, 32 x 32 pixels: the preview -1.1 %
+  against 4 x 4 sub-samples, without the guide -9.8 %)
+- `pixel_context_test`: every 5 x 5 pixels take all 8 contexts, every 3 x 3 at least 6; a pixel's context lies within
+  the count
+
+Checks: the Cornell box, Lighting and Showcase previews byte-identical; the release and high-precision builds pass
+the raytracing (1052), scenemodel (192) and raytracerui (41) tests.
+
 ## Commits
 
 - `20e96ea` feat: lamps light in their own spectra: the CIE's fluorescent, high pressure and LED illuminants, sodium,
@@ -455,3 +581,5 @@ keep one spectrum each as before, 0.5 %, 0.25 % and 1 %; the tents' means and th
   dim)
 - `18fc8ff` feat: a lamp's lines at their own colour in every pixel: each wavelength the mean over a tent two strata
   wide, the previews' irradiance records kept per pixel context
+- `73471a2` fix: the denoiser keeps the light of a lamp's lines in previews: its first pass compares each pixel less
+  its pixel context's excess around it (the Lamps scene's laser and sodium niches lost 6 and 7 %)
