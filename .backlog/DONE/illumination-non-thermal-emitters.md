@@ -1,7 +1,7 @@
 # Non-thermal emitter SPDs (done parts)
 
-Carved out of `.backlog/illumination-non-thermal-emitters.md`. The irradiance records' shift of narrow bands in
-previews, the previews' bias of lines and the full renders' first-round colour of lines stay open there.
+Carved out of `.backlog/illumination-non-thermal-emitters.md`. The denoiser's loss of light on the previews' dither of
+lines stays open there.
 
 ## Scope
 
@@ -305,9 +305,152 @@ the Lamps scene's render, its convex hull of the caps' 64 points 41 to 42 % and 
 - `LightInfo_test`: the thermal factories' luminance is 1 in the mean over 50 hero wavelengths 1 nm apart (`meanY`,
   within 1e-3), alike across kinds.
 
+## Lines between the wavelengths: tents, the previews' records
+
+From the open file's scope:
+
+1. **Lines between the wavelengths.** A sub-sample's context has 8 wavelengths 50 nm apart
+   (`spectral::DELTA_LAMBDA`). Over a preview's 8 pixel contexts or a full render's 9 sub-samples
+   they lie about 6 nm apart, in an undenoised image with one sub-sample 50 nm. A line of 1 nm falls
+   between them in most pixels: noise, or no light at all. Left to settle (the light's spectrum and the lamps'
+   brightness are done):
+   - the irradiance records: a hit of another context takes them by linear interpolation between
+     their wavelengths (`spectral::shiftWavelengths`), which smears a line over 50 nm. Records store
+     the irradiance spectrum, so a scene with line spectra needs records of its own context only, or
+     another representation
+
+     Full renders interpolate their own contexts' records (exact); previews take the other pixel contexts' records,
+     shifted. Measured in the Lamps preview (`data/scenes/lamps.json`), records on against off, each niche's mean from
+     a PFM:
+
+     | Niche     | Records on (x, y) | Records off (x, y) |
+     |-----------|-------------------|--------------------|
+     | LED 530   | 0.2015, 0.7226    | 0.1936, 0.7399     |
+     | Laser 532 | 0.1939, 0.7401    | 0.1875, 0.7562     |
+     | Sodium    | 0.5508, 0.4476    | 0.5545, 0.4440     |
+
+     The other niches agree within 0.003, luminance within 2 %.
+   - the previews' lines: each wavelength stands for its sub-sample's band (`SpectralContext::bandwidth`), 50 nm in a
+     preview, so a line lights every pixel, but at the colour matching functions of the wavelength, not of the line:
+     the sodium D lines' x -0.017, a 532 nm laser 9 % darker (y 0.758 against 0.797). The pixel contexts' strata
+     (6.25 nm) were exact on average but lit one pixel in 8, dots the denoiser kept. Full renders take 16.7 nm, a
+     line in three of nine sub-samples (see their first round below).
+     The bands nearest the range's ends reach them, 25 to 75 nm wide by the pixel's hero wavelength, and a line in one
+     weighs 50 nm per that width: 1.10 on average at 380 and 780 nm.
+   - the full renders' first round: its strata are the same in every pixel, so a full render sees a line at the
+     wavelengths of the strata near it, not at its own. Over 9 sub-samples against the integral: a 532 nm laser's x
+     +0.008 and y -0.007, the sodium D lines' x -0.006 and y +0.006 (each sub-sample's own stratum as its band: +0.006
+     and -0.005); in the Lamps scene's full render, with the adaptive rounds' shifted strata, x +0.006 and -0.004.
+     Strata shifted per pixel (as the previews' pixel contexts) would average it over neighbouring pixels, but take
+     the records of other contexts, shifted (the first point).
+
+   Sampling the strata by the lights' spectra (half even, half the lights' light, each lane weighed by its part of
+   the band) is ruled out: one context's view of white light swung with its parts' widths (y 0.28 to 0.49), which
+   stayed in the pixels whose sub-samples see different things, at edges (`DONE/illumination-non-thermal-emitters.md`).
+
+From its tests:
+
+- A line spectrum's colour and brightness in the mean over the pixel contexts, also where the
+  irradiance records light the surface, against the integral in fine steps (done for full renders:
+  `Raytracer_test`'s `irradianceRecordsKeepALinesColour`; previews' pixel contexts open)
+
+### Resolution
+
+#### Tents
+
+Each wavelength stands for a tent instead of a box (`CumulativeSpectrum::meanAt`: the spectrum's mean weighted by
+max(0, 1 - |lambda - w| / h) / h, the second difference of its double integral, three lookups 8 wavelengths at a
+time; the spectrum mirrored at 380 and 780 nm, so a pixel's tents cover the range), two of the frame's strata wide to
+either side (`createSpectralContexts`' `TentStrata`, at most `DELTA_LAMBDA`): a full render's half-width 11.1 nm, a
+preview's 12.5. The tents of a lattice whose half-width is a whole number of its steps sum to the same everywhere and
+reproduce it linearly, so every pixel gets all of a line's light, to first order at the line's own wavelength; a box
+saw it at the mean of the strata it covered. Over the contexts against the integral in 1 nm steps
+(`CumulativeSpectrum_test`, the item's model in Python):
+
+| Contexts                          | Laser 532 (x, y, Y)    | Sodium (x, y)  |
+|-----------------------------------|------------------------|----------------|
+| Full render, boxes of 3 strata    | +0.008, -0.007         | -0.006, +0.006 |
+| Full render, tents of 11.1 nm     | +0.003, -0.004, 0.986  | -0.001, +0.002 |
+| Preview, boxes of 50 nm           | +0.013, -0.038, 0.909  | -0.017, +0.017 |
+| Preview, tents of 12.5 nm         | +0.004, -0.005, 0.984  | -0.001, +0.002 |
+
+A single line swept from 440 to 660 nm stays within 0.008 to 0.011 in x, 0.014 to 0.015 in y and 5 to 6 % in Y.
+Tents of one stratum were closer (the laser +0.001, -0.0015) but leave a line in two strata; a preview's tents of
+four strata (25 nm, the line in all eight pixel contexts) +0.014 and -0.021, a tent of 50 nm worse than the box. The
+double integral is kept less the quadratic of the spectrum's mean over the visible range (`meanLevel`), so that an
+even spectrum's second differences keep their digits in single precision (it was 1.00024 instead of 1).
+
+#### The previews' records per pixel context
+
+With the tents a line lies in about four of a preview's eight pixel contexts, and the records of the others, shifted
+50 nm (`spectral::shiftWavelengths`), smeared it. Where a frame's contexts concentrate lines (`concentratesLines`)
+and its sub-samples have pixel contexts, the irradiance cache keeps them apart (`IrradianceCache::separatesContexts`,
+part of `fits`): a record traces its 256 rays at its sub-sample's eight contexts, a run of 32 of the sample sequence
+each (a stride would put a context's points along a line), limits each context's rays against their own mean
+(`RecordOutlierFactor`) with that context's clamp weights, and keeps the irradiance at each
+(`RaytracerCache::recordingContexts`, `addLevel`'s `levelIrradiances`); a query takes its own context's, unshifted.
+Full renders and scenes without lines keep one spectrum per record. `Raytracer_test`'s
+`aPreviewsIrradianceRecordsKeepALinesColour` (a laser's bounce off a white plate in a denoised preview of one
+sub-sample): records and diffuse rays within 0.005 of the line's xy, the records within 1 % of the rays' brightness;
+with the shifted records x +0.014, y -0.021 and 5 % dark.
+
+#### The Lamps scene
+
+Each niche's mean from PFMs (without the tubes' edge rows: there the tubes' coverage decides, which a render of 49
+sub-samples resolves finer than one of 9) against a full render of 49 sub-samples (`--super-sampling=7`, no clamp, no
+adaptive rounds, no records; with records the same xy within 0.0005):
+
+| Niche     | Reference      | Full render    | Full, before   | Preview        | Preview, before |
+|-----------|----------------|----------------|----------------|----------------|-----------------|
+| Sodium    | 0.5698, 0.4288 | 0.5695, 0.4292 | 0.5662, 0.4325 | 0.5691, 0.4294 | 0.5510, 0.4474  |
+| HP1       | 0.5387, 0.4142 | 0.5382, 0.4149 | 0.5381, 0.4150 | 0.5362, 0.4149 | 0.5244, 0.4258  |
+| Mercury   | 0.2388, 0.2408 | 0.2401, 0.2429 | 0.2355, 0.2389 | 0.2415, 0.2379 | 0.2514, 0.2517  |
+| Neon      | 0.6020, 0.3953 | 0.6017, 0.3963 | 0.6005, 0.3973 | 0.6035, 0.3939 | 0.5934, 0.4030  |
+| LED 530   | 0.1653, 0.7889 | 0.1697, 0.7834 | 0.1701, 0.7828 | 0.1705, 0.7822 | 0.2026, 0.7201  |
+| Laser 532 | 0.1709, 0.7955 | 0.1730, 0.7923 | 0.1769, 0.7899 | 0.1771, 0.7864 | 0.1947, 0.7376  |
+| F2        | 0.3818, 0.3800 | 0.3814, 0.3801 | 0.3814, 0.3802 | 0.3812, 0.3802 | 0.3817, 0.3885  |
+| F11       | 0.3912, 0.3820 | 0.3913, 0.3819 | 0.3915, 0.3820 | 0.3917, 0.3807 | 0.3899, 0.3921  |
+| LED-B3    | 0.3858, 0.3760 | 0.3862, 0.3774 | 0.3862, 0.3775 | 0.3860, 0.3772 | 0.3894, 0.3878  |
+
+The renders in the default configuration (clamp, adaptive rounds, records). The full render's remaining offset of
+the LED and the laser is the tents' second order (9 strata against 49 in the model: the laser +0.002, -0.003). Under
+low pressure sodium the preview's patches are shades of orange, as in the full render; before, they had olive and red
+hues. Previews of a lamp of one line are 5 to 6 % darker than the full render (the laser, sodium; before the laser 8
+%, sodium 2.6 %): the denoiser on the pixel contexts' dither, open in the item.
+
+Noise (two seeds, the RMS of the pixels' luminance difference over the root of 2, per the niche's luminance without
+the tubes' rows; so higher than the table above, whose means included the bright tubes):
+
+| Niche     | Preview | Preview, before | Full render | Full, before |
+|-----------|---------|-----------------|-------------|--------------|
+| Sodium    | 1.50 %  | 1.71 %          | 4.02 %      | 3.93 %       |
+| HP1       | 1.96 %  | 1.94 %          | 3.15 %      | 3.22 %       |
+| Mercury   | 1.24 %  | 1.63 %          | 2.50 %      | 2.69 %       |
+| Neon      | 1.54 %  | 1.98 %          | 2.44 %      | 2.47 %       |
+| LED 530   | 1.90 %  | 1.87 %          | 3.99 %      | 4.05 %       |
+| Laser 532 | 2.07 %  | 1.53 %          | 4.65 %      | 4.67 %       |
+| F11       | 1.40 %  | 1.98 %          | 2.27 %      | 2.20 %       |
+| 4000 K    | 1.98 %  | 2.01 %          | 1.73 %      | 1.70 %       |
+
+The Cornell box, Lighting and Showcase render byte-identical, with the same counters.
+
+#### Performance review
+
+The tents' means run per light and context, per frame; the records' contexts per record (8 limits of 32 rays instead
+of one of 256) and per query (one sum instead of eight shifted ones). The build before against the build after, the
+median of 9 alternating runs for previews and 5 for full renders, CPU time of the `Pass trace` line: Lamps 0.981,
+Cornell box 1.010, Lighting 0.992, Showcase 1.002; the Lamps full render 0.998. The Lamps preview traces 3 % fewer
+shadow rays (5.79 M against 5.98 M): a lamp of lines is dark in the contexts whose tents miss its lines. A sampling
+profile (`/Z7`, `/DEBUG`; 10 previews each of Lamps and the Cornell box, a full render of Lamps) has the changed code
+under 0.2 % of the Lamps renders' busy samples (`traceDiffuseReflection`'s own time, the records' limits, 0.08 and
+0.11 %; `IrradianceCache::addLevel` 0.16 and 0.05 %; `interpolate` 0 and 0.14 %), in the Cornell box, whose records
+keep one spectrum each as before, 0.5 %, 0.25 % and 1 %; the tents' means and the contexts' set-up not sampled.
+
 ## Commits
 
 - `20e96ea` feat: lamps light in their own spectra: the CIE's fluorescent, high pressure and LED illuminants, sodium,
   mercury and neon lines, narrow bands and lasers
 - `5cc5722` fix: thermal lights normalized over 400 wavelengths 1 nm apart, not one hero's 8 (a D65 light was 1.25 %
   dim)
+- `18fc8ff` feat: a lamp's lines at their own colour in every pixel: each wavelength the mean over a tent two strata
+  wide, the previews' irradiance records kept per pixel context

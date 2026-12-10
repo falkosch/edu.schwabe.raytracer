@@ -30,55 +30,39 @@ and stage lighting.
 
 The lamps, narrow bands and lines, the gel on every light, the glowing objects' spectrum, the scene model and the
 Lamps scene are done (`DONE/illumination-non-thermal-emitters.md`): spectra kept as their integral, each wavelength
-the mean over its sub-sample's band; so are the full renders' noise of lines (a line in three sub-samples) and the
-thermal factories' brightness. What stays open is below.
+the mean over its tent; so are the full renders' noise of lines, the thermal factories' brightness and the lines
+between the wavelengths (tents over the strata, the previews' irradiance records per pixel context). What stays open
+is below.
 
 ## Scope
 
-1. **Lines between the wavelengths.** A sub-sample's context has 8 wavelengths 50 nm apart
-   (`spectral::DELTA_LAMBDA`). Over a preview's 8 pixel contexts or a full render's 9 sub-samples
-   they lie about 6 nm apart, in an undenoised image with one sub-sample 50 nm. A line of 1 nm falls
-   between them in most pixels: noise, or no light at all. Left to settle (the light's spectrum and the lamps'
-   brightness are done):
-   - the irradiance records: a hit of another context takes them by linear interpolation between
-     their wavelengths (`spectral::shiftWavelengths`), which smears a line over 50 nm. Records store
-     the irradiance spectrum, so a scene with line spectra needs records of its own context only, or
-     another representation
+1. **The denoiser and the pixel contexts' dither.** With tents a line lies in about four of a preview's eight pixel
+   contexts (`DONE/illumination-non-thermal-emitters.md`): a lamp of one line lights about half the pixels, one in
+   eight up to four times its mean. Undenoised, such a preview is exact within 1 to 2 % (a temporary build that kept
+   the pixel contexts without the denoiser, the default clamp off: the Lamps scene's laser niche Y +1 % and xy 0.1737,
+   0.7914 against a full render's 0.1731, 0.7924, sodium +2 %). The denoiser (`ATrousDenoiser`: SVGF's luminance
+   weights, which don't keep the mean where neighbouring pixels differ this much, and grow stricter pass by pass as
+   the variance shrinks) takes 6 to 7 % of their light and shifts their colour (the laser's x +0.0035 and y -0.005,
+   mercury's y -0.004 against the undenoised preview), and narrow strips seen at grazing angles keep specks of the
+   line's colours at the strata's wavelengths (the laser niche's right wall). Lamps of many lines (mercury, neon, the
+   fluorescents) and bands lose about nothing. A wall lit by a line alone in `Raytracer_test` (16 x 16 and 48 x 48
+   pixels, a directional and a sphere light, the denoised preview against 3 x 3 sub-samples) loses 0.2 to 0.5 %:
+   the Lamps scene's niches (patches, corners, the falloff from the tube) show it, those test scenes don't.
 
-     Full renders interpolate their own contexts' records (exact); previews take the other pixel contexts' records,
-     shifted. Measured in the Lamps preview (`data/scenes/lamps.json`), records on against off, each niche's mean from
-     a PFM:
+   | Niche, Y      | Full render | Preview | Preview undenoised |
+   |---------------|-------------|---------|--------------------|
+   | Laser 532     | 0.7572      | 0.7190  | 0.7654             |
+   | Sodium        | 0.9249      | 0.8748  | 0.9428             |
+   | Mercury       | 0.8747      | 0.8765  | 0.8843             |
+   | LED 530       | 0.7619      | 0.7736  | 0.7637             |
 
-     | Niche     | Records on (x, y) | Records off (x, y) |
-     |-----------|-------------------|--------------------|
-     | LED 530   | 0.2015, 0.7226    | 0.1936, 0.7399     |
-     | Laser 532 | 0.1939, 0.7401    | 0.1875, 0.7562     |
-     | Sodium    | 0.5508, 0.4476    | 0.5545, 0.4440     |
-
-     The other niches agree within 0.003, luminance within 2 %.
-   - the previews' lines: each wavelength stands for its sub-sample's band (`SpectralContext::bandwidth`), 50 nm in a
-     preview, so a line lights every pixel, but at the colour matching functions of the wavelength, not of the line:
-     the sodium D lines' x -0.017, a 532 nm laser 9 % darker (y 0.758 against 0.797). The pixel contexts' strata
-     (6.25 nm) were exact on average but lit one pixel in 8, dots the denoiser kept. Full renders take 16.7 nm, a
-     line in three of nine sub-samples (see their first round below).
-     The bands nearest the range's ends reach them, 25 to 75 nm wide by the pixel's hero wavelength, and a line in one
-     weighs 50 nm per that width: 1.10 on average at 380 and 780 nm.
-   - the full renders' first round: its strata are the same in every pixel, so a full render sees a line at the
-     wavelengths of the strata near it, not at its own. Over 9 sub-samples against the integral: a 532 nm laser's x
-     +0.008 and y -0.007, the sodium D lines' x -0.006 and y +0.006 (each sub-sample's own stratum as its band: +0.006
-     and -0.005); in the Lamps scene's full render, with the adaptive rounds' shifted strata, x +0.006 and -0.004.
-     Strata shifted per pixel (as the previews' pixel contexts) would average it over neighbouring pixels, but take
-     the records of other contexts, shifted (the first point).
-
-   Sampling the strata by the lights' spectra (half even, half the lights' light, each lane weighed by its part of
-   the band) is ruled out: one context's view of white light swung with its parts' widths (y 0.28 to 0.49), which
-   stayed in the pixels whose sub-samples see different things, at edges (`DONE/illumination-non-thermal-emitters.md`).
+   (The clamp off, the niches without the tubes' edge rows.) The 50 nm boxes before had every context see the line,
+   at its colour matching functions' value there: less dither, the laser 8 % dark by the boxes themselves.
 
 ## Tests
 
-- A line spectrum's colour and brightness in the mean over the pixel contexts, also where the
-  irradiance records light the surface, against the integral in fine steps (done for full renders:
-  `Raytracer_test`'s `irradianceRecordsKeepALinesColour`; previews' pixel contexts open)
+- A denoised preview keeps a line's brightness and colour over the pixel contexts' dither, in a scene where the
+  denoiser loses them now (the walls of `Raytracer_test` don't)
 
 ## Out of scope
 
@@ -91,9 +75,8 @@ thermal factories' brightness. What stays open is below.
 
 ## Key files
 
-- `sources/raytracing/src/raytracing/Raytracer.cpp` — the contexts' bandwidth (`createSpectralContexts`)
-- `sources/raytracing/src/raytracing/IrradianceCache.cpp`, `spectral::shiftWavelengths` — the records of other
-  contexts
+- `sources/raytracing/src/raytracing/ATrousDenoiser.cpp` — the luminance weights, the variance estimate
+- `sources/raytracing/src/raytracing/Raytracer.cpp` — the pixel contexts (`pixelContext`, `createSpectralContexts`)
 
 ## Related backlog items
 
