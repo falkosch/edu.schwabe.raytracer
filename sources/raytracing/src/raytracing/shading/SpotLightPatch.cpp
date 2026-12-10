@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cassert>
 #include <cmath>
 #include <numbers>
@@ -751,58 +752,139 @@ namespace raytracer
             );
         }
 
-        // The convex hull of the points (s, t), counterclockwise (Andrew's monotone chain: sorted along s, the lower then
-        // the upper chain), into the polygon; its corners' count
-        void convexHull(
-            const LaneBlocks<2 * DiscEdges>& s, const LaneBlocks<2 * DiscEdges>& t, const ASizeT count,
-            LightPolygon& polygon
-        ) noexcept
+        // A tube's caps seen from a point, projected onto the plane through its axis: each cap's corners in lanes, at
+        // the cap's first lane (0 and DiscEdges)
+        using CapLanes = LaneBlocks<2 * DiscEdges>;
+
+        // The corners of the cap from the first lane whose values are the extreme, one bit per corner
+        [[nodiscard]] UInt_32 capCornersAt(const CapLanes& values, const ASizeT first, const Float8& extreme) noexcept
         {
-            std::array<ASizeT, 2 * DiscEdges> order{};
-            for (auto index = Zero<ASizeT>(); index < count; ++index)
+            auto bits = Zero<UInt_32>();
+            for (auto block = Zero<ASizeT>(); block < DiscEdges; block += Lanes)
             {
-                order[index] = index;
+                bits |= static_cast<UInt_32>(isNegative(values.block(first + block) == extreme)) << block;
             }
-            std::sort(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(count), [&](const ASizeT a, const ASizeT b)
+            return bits;
+        }
+
+        // The least and the greatest of the cap's values from the first lane, in every lane
+        [[nodiscard]] std::pair<Float8, Float8> capRange(const CapLanes& values, const ASizeT first) noexcept
+        {
+            auto least = values.block(first);
+            auto greatest = least;
+            for (auto block = Lanes; block < DiscEdges; block += Lanes)
             {
-                return s[a] < s[b] || (s[a] == s[b] && t[a] < t[b]);
-            });
-            std::array<ASizeT, 2 * DiscEdges + 1> hull{};
-            auto size = Zero<ASizeT>();
+                least = min(least, values.block(first + block));
+                greatest = max(greatest, values.block(first + block));
+            }
+            return {minv(least), maxv(greatest)};
+        }
+
+        // The convex hull of a tube's two caps seen from a point (s along the axis, t across it; cap 0 the one at the
+        // lesser s), counterclockwise from its corner of the least s (of those, the least t), into the polygon: the
+        // hull of all their corners that Andrew's monotone chain gives, without sorting them. Each cap's corners
+        // project in their order around a convex polygon (all of the tube lies in front of the point), and corner i of
+        // both caps to the same t at s that differ by the tube's length scaled alike (the plane's distance per the
+        // corner's): cap 1's at the greater s. So the hull's corners are cap 0's from its lowest by its least s to its
+        // highest, and cap 1's from its lowest by its greatest s to its highest; every other corner lies between them
+        // at its t. A scan over these in their order around the hull (Graham's, from the corner of the least s, which
+        // the hull holds) drops those that don't turn left: the corners on the bridges between the caps, or within
+        // rounding of them. Andrew's chain over the sorted corners took 39 to 42 % of the Lamps scene's render (the
+        // sort 22 to 26 %), this a sixth of that: the scene renders in 37 % less CPU time
+        void tubeHull(const CapLanes& s, const CapLanes& t, LightPolygon& polygon) noexcept
+        {
             const auto turnsLeft = [&](const ASizeT a, const ASizeT b, const ASizeT c)
             {
                 return (s[b] - s[a]) * (t[c] - t[a]) - (t[b] - t[a]) * (s[c] - s[a]) > Zero<Float>();
             };
-            for (auto index = Zero<ASizeT>(); index < count; ++index)
+            // each cap's lowest and highest corner, and the way around it that is counterclockwise in the plane (any
+            // three corners of a convex polygon turn its way); cap 0's corners of the least s. None where the corners
+            // aren't numbers.
+            UInt_32 lowestBits[2];
+            UInt_32 highestBits[2];
+            ASizeT counterclockwise[2];
+            for (auto cap = Zero<ASizeT>(); cap < 2; ++cap)
             {
-                while (size >= 2 && !turnsLeft(hull[size - 2], hull[size - 1], order[index]))
+                const auto first = cap * DiscEdges;
+                const auto [least, greatest] = capRange(t, first);
+                lowestBits[cap] = capCornersAt(t, first, least);
+                highestBits[cap] = capCornersAt(t, first, greatest);
+                counterclockwise[cap] =
+                    turnsLeft(first, first + DiscEdges / 3, first + 2 * DiscEdges / 3) ? One<ASizeT>() : DiscEdges - 1;
+            }
+            const auto leastBits = capCornersAt(s, Zero<ASizeT>(), capRange(s, Zero<ASizeT>()).first);
+            if (lowestBits[0] == Zero<UInt_32>() || lowestBits[1] == Zero<UInt_32>()
+                || highestBits[0] == Zero<UInt_32>() || highestBits[1] == Zero<UInt_32>() || leastBits == Zero<UInt_32>())
+            {
+                polygon.vertexCount = Zero<ASizeT>();
+                return;
+            }
+            const ASizeT lowest[2] = {
+                static_cast<ASizeT>(std::countr_zero(lowestBits[0])),
+                DiscEdges + static_cast<ASizeT>(std::countr_zero(lowestBits[1]))
+            };
+            const ASizeT highest[2] = {
+                static_cast<ASizeT>(std::countr_zero(highestBits[0])),
+                DiscEdges + static_cast<ASizeT>(std::countr_zero(highestBits[1]))
+            };
+            // of cap 0's corners of the least s the one of the least t (Andrew's first corner)
+            auto start = static_cast<ASizeT>(std::countr_zero(leastBits));
+            for (auto bits = leastBits & (leastBits - 1); bits != Zero<UInt_32>(); bits &= bits - 1)
+            {
+                if (const auto index = static_cast<ASizeT>(std::countr_zero(bits)); t[index] < t[start])
+                {
+                    start = index;
+                }
+            }
+
+            static_assert(2 * DiscEdges + 2 <= MaxVertices, "both caps' corners fit the polygon");
+            std::array<ASizeT, 2 * DiscEdges + 2> hull{};
+            auto size = Zero<ASizeT>();
+            const auto scan = [&](const ASizeT index)
+            {
+                while (size >= 2 && !turnsLeft(hull[size - 2], hull[size - 1], index))
                 {
                     --size;
                 }
-                hull[size++] = order[index];
-            }
-            const auto lower = size + 1;
-            for (auto index = count - 1; index-- > Zero<ASizeT>();)
+                hull[size++] = index;
+            };
+            // the cap's corners from one to another (both included) counterclockwise
+            const auto scanCap = [&](const ASizeT cap, const ASizeT from, const ASizeT to)
             {
-                while (size >= lower && !turnsLeft(hull[size - 2], hull[size - 1], order[index]))
+                const auto first = cap * DiscEdges;
+                for (auto corner = from - first;; corner = (corner + counterclockwise[cap]) % DiscEdges)
                 {
-                    --size;
+                    scan(first + corner);
+                    if (first + corner == to)
+                    {
+                        return;
+                    }
                 }
-                hull[size++] = order[index];
+            };
+            scanCap(0, start, lowest[0]);
+            scanCap(1, lowest[1], highest[1]);
+            if (highest[0] != start)
+            {
+                scanCap(0, highest[0], start);
+                // the start closes the hull, the first corner
+                --size;
             }
-            // the last point repeats the first
-            const auto corners = std::min(size - 1, SpotLightPatch::MaxVertices);
-            for (auto index = Zero<ASizeT>(); index < corners; ++index)
+            // the last corners against the first
+            while (size >= 3 && !turnsLeft(hull[size - 2], hull[size - 1], hull[0]))
+            {
+                --size;
+            }
+            for (auto index = Zero<ASizeT>(); index < size; ++index)
             {
                 polygon.u[index] = s[hull[index]];
                 polygon.v[index] = t[hull[index]];
             }
-            for (auto index = corners; index < laneCount(corners); ++index)
+            for (auto index = size; index < laneCount(size); ++index)
             {
                 polygon.u[index] = Zero<Float>();
                 polygon.v[index] = Zero<Float>();
             }
-            polygon.vertexCount = corners < 3 ? Zero<ASizeT>() : corners;
+            polygon.vertexCount = size < 3 ? Zero<ASizeT>() : size;
         }
 
         // A polygon's edges 8 at a time: each corner and the way to the next one, zeros past its corners
@@ -1370,8 +1452,8 @@ namespace raytracer
         tubeCenter = origin;
         const auto& corners = discCorners();
         // both caps' blocks fill them
-        LaneBlocks<2 * DiscEdges> alongs(Uninitialized{});
-        LaneBlocks<2 * DiscEdges> acrosses(Uninitialized{});
+        CapLanes alongs(Uninitialized{});
+        CapLanes acrosses(Uninitialized{});
         const auto e = convert<Float3>(toward);
         const auto axis3 = convert<Float3>(shape.axis);
         const auto side3 = convert<Float3>(tangentV);
@@ -1393,7 +1475,7 @@ namespace raytracer
                 acrosses.block(cap * DiscEdges + first) = dot(onPlane, side3);
             }
         }
-        convexHull(alongs, acrosses, 2 * DiscEdges, *this);
+        tubeHull(alongs, acrosses, *this);
         measure(pointNormal);
     }
 

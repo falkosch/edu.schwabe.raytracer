@@ -4,13 +4,17 @@
 #include <raytracing/shading/ShapeLightGeometry.h>
 #include <raytracing/shading/SpotLightPatch.h>
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
+#include <utility>
+#include <vector>
 
 namespace raytracer::test {
   TEST_CLASS(ShapeLightGeometryTest) {
     // A tube of radius 0.1 along x, 1 long, around (0, 2, 0)
-    static LightInfo tubeLight() {
+    static LightInfo tubeLight(const Float radius = static_cast<Float>(0.1), const Float halfLength = Half<Float>()) {
       LightInfo light{};
       light.position = Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>());
       ShapeLightGeometry shape{};
@@ -18,8 +22,8 @@ namespace raytracer::test {
       shape.axis = OneX<Float4>();
       shape.tangentU = OneZ<Float4>();
       shape.tangentV = cross3(shape.axis, shape.tangentU);
-      shape.radius = static_cast<Float>(0.1);
-      shape.halfLength = Half<Float>();
+      shape.radius = radius;
+      shape.halfLength = halfLength;
       light.shape = shape;
       return light;
     }
@@ -166,6 +170,99 @@ namespace raytracer::test {
           tubeLight(), Float4(OneHalf<Float>(), static_cast<Float>(2.02), static_cast<Float>(0.03), One<Float>()),
           -OneX<Float4>(), L"along its axis"
       );
+    }
+
+    TEST_METHOD(aTubesOutlineIsTheHullOfItsCaps) {
+      // tubes of several proportions seen from points beside them, beyond their caps (outside the radius), near and
+      // far, the whole tube above the horizon: the outline is the convex hull of the caps' polygons (32 corners each,
+      // the disc's area) projected onto the plane through the axis, counterclockwise from its corner of the least u
+      constexpr double Edges = 32.0;
+      const auto cornerRadius = std::sqrt(2.0 * std::numbers::pi / (Edges * std::sin(2.0 * std::numbers::pi / Edges)));
+      const double proportions[][2] = {{0.1, 0.5}, {0.02, 1.5}, {0.4, 0.1}, {0.25, 0.25}};
+      const double alongs[] = {0.0, 0.4, -0.95, 1.3, -2.5};
+      const double angles[] = {0.3, 1.9, 4.0};
+      auto checked = 0;
+      for (const auto &[r, h] : proportions) {
+        const auto light = tubeLight(static_cast<Float>(r), static_cast<Float>(h));
+        double center[3], tu[3], tv[3];
+        components(light.position, center);
+        components(light.shape->tangentU, tu);
+        components(light.shape->tangentV, tv);
+        const double distances[] = {1.5 * r, 3.0 * r, 2.0 * (h + r), 6.0 * (h + r)};
+        for (const auto alongFactor : alongs) {
+          for (const auto distance : distances) {
+            for (const auto angle : angles) {
+              const auto along = alongFactor * h;
+              if (along * along + distance * distance < 1.1 * (h * h + r * r)) {
+                continue;
+              }
+              double offset[3] = {along, distance * std::cos(angle), distance * std::sin(angle)};
+              const auto point = light.position
+                  + Float4(static_cast<Float>(offset[0]), static_cast<Float>(offset[1]), static_cast<Float>(offset[2]),
+                           Zero<Float>());
+              const auto patch = SpotLightPatch(light, point, -normalize3(zeroW(point - light.position)));
+              double p[3], u[3], v[3], n[3];
+              components(point, p);
+              components(patch.tangentU, u);
+              components(patch.tangentV, v);
+              components(patch.normal, n);
+              // the caps' corners projected from the point onto the plane through the center (normal n), around the
+              // center
+              std::vector<std::pair<double, double>> corners;
+              for (const auto cap : {-1.0, 1.0}) {
+                for (int i = 0; i < static_cast<int>(Edges); ++i) {
+                  const auto theta = 2.0 * std::numbers::pi * i / Edges;
+                  double fromPoint[3], toCenter[3];
+                  for (int k = 0; k < 3; ++k) {
+                    const auto corner = center[k] + (k == 0 ? cap * h : 0.0)
+                        + r * cornerRadius * (std::cos(theta) * tu[k] + std::sin(theta) * tv[k]);
+                    fromPoint[k] = corner - p[k];
+                    toCenter[k] = center[k] - p[k];
+                  }
+                  const auto scale = dot(toCenter, n) / dot(fromPoint, n);
+                  double onPlane[3];
+                  for (int k = 0; k < 3; ++k) {
+                    onPlane[k] = fromPoint[k] * scale - toCenter[k];
+                  }
+                  corners.emplace_back(dot(onPlane, u), dot(onPlane, v));
+                }
+              }
+              auto extent = 0.0;
+              for (const auto &[cu, cv] : corners) {
+                extent = std::max({extent, std::abs(cu), std::abs(cv)});
+              }
+              const auto tolerance = 1e-4 * extent;
+              const auto count = patch.vertexCount;
+              Assert::IsTrue(count >= 3, L"an outline", LINE_INFO());
+              const auto at = [&](const ASizeT index) {
+                return std::pair{
+                    static_cast<double>(patch.u[index % count]), static_cast<double>(patch.v[index % count])
+                };
+              };
+              for (ASizeT i = 0; i < count; ++i) {
+                const auto [au, av] = at(i);
+                const auto [bu, bv] = at(i + 1);
+                const auto [cu, cv] = at(i + 2);
+                Assert::IsTrue((bu - au) * (cv - av) - (bv - av) * (cu - au) > -tolerance * tolerance,
+                               L"convex, counterclockwise", LINE_INFO());
+                Assert::IsTrue(au >= static_cast<double>(patch.u[0]), L"from the corner of the least u", LINE_INFO());
+                auto nearest = std::numeric_limits<double>::max();
+                for (const auto &[qu, qv] : corners) {
+                  nearest = std::min(nearest, std::hypot(qu - au, qv - av));
+                }
+                Assert::IsTrue(nearest < tolerance, L"its corners are the caps'", LINE_INFO());
+                const auto length = std::hypot(bu - au, bv - av);
+                for (const auto &[qu, qv] : corners) {
+                  Assert::IsTrue((bu - au) * (qv - av) - (bv - av) * (qu - au) > -tolerance * length,
+                                 L"it holds every corner", LINE_INFO());
+                }
+              }
+              ++checked;
+            }
+          }
+        }
+      }
+      Assert::IsTrue(checked > 100, L"enough points", LINE_INFO());
     }
 
     TEST_METHOD(shadowRaysEndWhereTheyEnterTheTube) {
