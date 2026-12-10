@@ -84,9 +84,9 @@ Done (`DONE/illumination-emissive-surfaces.md`). Left open:
 - Form lights take meshes of up to 576 facets, each weighed at every hit (part 3); this part is about the finer ones.
 - The light's shape is a mesh of `data/meshes`, the form light's `FormKind::Mesh` (part 3), with the light's colour and
   brightness, the compiler making its glowing object, as for the other area lights: the power stays on resizing, and
-  lamp spectra work (neon: `illumination-non-thermal-emitters.md`). Objects with an emissive material keep glowing only.
-  The alternative, a "lights the scene" switch on such objects, needs no new light type but has no light colour or
-  brightness.
+  lamp spectra work (neon: `DONE/illumination-non-thermal-emitters.md`). Objects with an emissive material keep
+  glowing only. The alternative, a "lights the scene" switch on such objects, needs no new light type but has no light
+  colour or brightness.
 - Triangles by their area (and power, with a texture), in world space, since a non-uniform scale changes the areas. A
   closed mesh glows outwards only.
 - A large mesh (dragon2: 100400 faces) has most of its triangles turned away from a point: picks by power alone waste
@@ -118,7 +118,7 @@ Done (`DONE/illumination-emissive-surfaces.md`). Left open:
 
 - `DONE/illumination-light-types.md`: the area lights, the spots' gobos and honeycombs, the IES profiles
 - `DONE/geometry-analytic-forms.md`: the forms, their parameters, ray tests and costs
-- `illumination-non-thermal-emitters.md`: neon and other lamp spectra
+- `DONE/illumination-non-thermal-emitters.md`: neon and other lamp spectra
 - `illumination-environment-light.md`: HDR images; sampling by brightness
 - `DONE/rendering-performance.md` (4): the area lights' shadow rays are the largest share of some renders; the
   previews' early stop (`areaLightFirstRays`) holds where the light's points light alike, not for a radiance that
