@@ -96,7 +96,7 @@ records; the root `CLAUDE.md` has its counters (since with the irradiance cache'
 ## Related backlog items
 
 - `DONE/rendering-distribution-noise.md`, section 8: the strata fix, irradiance caching, the denoiser
-- `illumination-spectral-docs.md`: documents hero sampling across sub-samples
+- `DONE/illumination-spectral-docs.md`: documents hero sampling across sub-samples
 
 ## Commits
 

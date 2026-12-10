@@ -9,78 +9,55 @@
 
 ## Motivation
 
-Today the renderer projects every pixel's accumulated `Spectrum` to sRGB-linear via
-`spectrumToXYZ → xyzToDisplayRGB`, then runs the AgX view transform, then writes 8-bit
-sRGB to disk (PNG / BMP). All spectral information is collapsed to three channels at
-output time.
+Each sub-sample's `Spectrum` goes to XYZ and display RGB as soon as its primary ray returns (`spectrumToXYZ` with its
+context's XYZ context, `xyzToDisplayRGB`, `Raytracer.cpp`), and the pixel averages the RGB values. `--save-hdr` saves
+that scene-referred RGB image (PFM, Radiance HDR or OpenEXR, `DONE/raytracing-hdr-export-formats.md`); the PNG takes
+the view transform. All spectral information is collapsed to three channels.
 
-For uses where preserving full spectral fidelity matters — re-grading under different
-illuminants, spectral comparison against reference renderers, scientific visualization,
-post-process color science experiments — the current path is lossy in a way that can't
-be recovered. A wide-channel output format (8 channels for unpolarized, or 32 for
-polarized Stokes at level 3) keeps the spectral information available downstream.
+For uses where preserving full spectral fidelity matters — re-grading under different illuminants, spectral comparison
+against reference renderers, scientific visualization, post-process color science experiments — the current path is
+lossy in a way that can't be recovered. A wide-channel output format (8 channels for unpolarized, or 32 for polarized
+Stokes at level 3) keeps the spectral information available downstream.
 
-The original unpolarized-spectral implementation flagged this as
-*"explicit non-goal in this item, log a follow-up if requested."* This is that follow-up.
+The original unpolarized-spectral implementation flagged this as *"explicit non-goal in this item, log a follow-up if
+requested."* This is that follow-up.
+
+## What a pixel's spectrum is
+
+A pixel has no spectrum of its own on a fixed grid: each sub-sample samples 8 wavelengths of its context, 50 nm apart,
+the hero in the first stratum (380 to 430 nm); previews spread 8 strata over neighbouring pixels (`pixelContext`),
+full renders take one per sub-sample and round. But lane k of every context lies in [380 + 50 k, 430 + 50 k): averaging
+the lanes over a pixel's sub-samples gives its spectrum in 8 bins of 50 nm, whatever the number of sub-samples. Finer
+bins (25 or 10 nm) would hold a pixel's lanes in some bins only: they need many sub-samples per pixel, or neighbouring
+pixels pooled.
 
 ## Scope
 
-Add an alternative output path that writes the raw `Spectrum` per pixel before the
-spectrum → XYZ → sRGB collapse, plus a corresponding file-format writer.
-
-### Format choice
-
-- **`.pfm` (Portable Float Map):** simple ASCII header + raw little-endian float32
-  payload. The PFM spec supports 1-channel (grayscale) and 3-channel (RGB) variants;
-  there is no standard for arbitrary N channels, but the format generalizes naturally
-  by reading the header as N-channel float32 raster. Most viewers won't display
-  N-channel PFM, but tools like Python/numpy can load it trivially. Recommended for
-  the renderer-internal debugging use case.
-- **`.exr` (OpenEXR):** the industry standard for multi-channel HDR. Supports
-  arbitrary channel names, per-channel float32/half data, and is read by every DCC
-  tool. Requires a `libopenexr` dependency (vcpkg has it). Recommended if interop
-  with external tools matters.
-
-Pick PFM first (zero external dependency, drop-in writer). EXR if/when an interop need
-arises — file a separate item then.
-
-### Implementation outline
-
-1. Add `sources/raytracing/include/raytracing/common/save_spectral_pfm.h` mirroring
-   `save_png.h`'s shape — `saveSpectralPFM(const HDRImage& spectralImage, const path&)`.
-2. Extend the render loop to capture the per-pixel `Spectrum` (8-channel) into a
-   parallel buffer, alongside the existing 3-channel sRGB-linear `HDRImage`.
-3. Surface a UI toggle / hotkey (or CLI flag in `main.cpp`) to save the spectral PFM
-   on demand instead of always paying the storage cost.
-
-### Storage
-
-`Spectrum.data` is a `Float8` (32 bytes). For a 512×512 image: 512·512·32 = 8 MB per
-spectral frame. Negligible compared to render time; no need for compression in the
-PFM path.
+- An 8-channel image of the bins' mean radiances (`Float8` per pixel, beside the RGB `HDRImage`, only when asked:
+  512 x 512 x 32 bytes = 8 MB), from the same sub-samples as the RGB image, adaptive rounds included.
+- The denoiser filters RGB: the spectral image stays undenoised, or the a-trous passes apply the RGB image's weights
+  to its channels too.
+- **Format:** OpenEXR with 8 named channels (tinyexr is already a dependency, `save_exr.h`: it writes R, G and B only
+  today), readable by DCC tools and numpy; or PFM generalized to N channels (no standard, but trivial to read). EXR
+  first, now that the dependency is there.
+- A CLI option beside `--save-hdr` (`--save-spectral=<file>.exr`), and possibly a key in the UI.
 
 ## Acceptance criteria
 
-- `saveSpectralPFM` writes a file readable by Python/numpy as a `[height, width, 8]`
-  float32 array.
-- Loaded array's per-pixel 8-channel values, integrated against the same CMF tables the
-  renderer uses, match the displayed sRGB output to within numerical tolerance.
+- The file loads as a `[height, width, 8]` float32 array (numpy via an EXR reader), channel names telling the bins.
+- The bins integrated against the CIE 1931 functions averaged over each bin match the RGB image within the binning's
+  error (measure it: the renderer integrates at the exact wavelengths), exactly for a flat spectrum.
 
 ## Out of scope
 
-- OpenEXR support (file a follow-up if needed; RGB OpenEXR: `DONE/raytracing-hdr-export-formats.md`).
-- Stokes-vector (polarized) output — that's level 3, file under
-  `illumination-polarized-spectral.md` follow-ups.
-- A spectral viewer / falsecolor visualization tool. Standard image viewers handle the
-  sRGB PNG output already.
+- Stokes-vector (polarized) output — that's level 3, file under `illumination-polarized-spectral.md` follow-ups.
+- A spectral viewer / falsecolor visualization tool. Standard image viewers handle the sRGB PNG output already.
 
 ## Key files
 
-- `sources/raytracing/include/raytracing/common/save_spectral_pfm.h` (new)
-- `sources/raytracing/src/raytracing/common/save_spectral_pfm.cpp` (new)
-- `sources/raytracing/include/raytracing/RaytraceConfiguration.h` — optional spectral
-  output buffer pointer alongside the existing image/depthMap/timingMap
-- `sources/raytracing/src/raytracing/Raytracer.cpp` — capture the per-pixel Spectrum
-  into the spectral buffer (gated by a configuration flag) before projecting to RGB
-- `sources/raytracerui/src/main.cpp` or UI input layer — toggle/hotkey to save the
-  spectral PFM
+- `sources/raytracing/include/raytracing/common/save_exr.h`, `sources/raytracing/src/raytracing/common/save_exr.cpp`
+  — channels beyond RGB
+- `sources/raytracing/include/raytracing/RaytraceOutput.h`, `RaytraceConfiguration.h` — the spectral image beside
+  `image`, `depthMap`, `timingMap`
+- `sources/raytracing/src/raytracing/Raytracer.cpp` — the bins accumulated where the sub-samples' spectra go to XYZ
+- `sources/raytracerui/src/main.cpp` — the option beside `--save-hdr`

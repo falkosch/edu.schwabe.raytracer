@@ -9,103 +9,105 @@
 
 ## Motivation
 
-`Raytracer::traceTransmission` refracts the entire ray with a single scalar `refractionEta`,
-so all 8 wavelengths follow the same refracted direction. Glass refracts but never
-disperses; the canonical glass-prism rainbow is impossible to produce.
+A hit's indices of refraction are one `Float4` for all 8 wavelengths (`SurfaceShading::refractionEta`, from
+`RefractionIndices::refractionEta` of the material's ior), so `refract` in `Raytracer::trace` gives one direction,
+`traceTransmission` traces one ray and `traceRoughTransmission` refracts all lanes through each sampled microfacet
+alike; the dielectric Fresnel takes the same indices at every wavelength. Glass refracts but never disperses.
 
-The acceptance criterion from the original unpolarized-spectral implementation —
-*"A glass prism scene shows visible color separation (rainbow)"* — is unmet.
+The acceptance criterion from the original unpolarized-spectral implementation — *"A glass prism scene shows visible
+color separation (rainbow)"* — is unmet.
+
+## What dispersion can show here
+
+Shadow rays pass transmissive objects along the straight chord (`SceneShader`: no caustics), and the glossy and diffuse
+rays don't count an area light's emitter (its light is the shadow rays'). The rainbow a prism casts on a wall is a
+caustic: none of the options below brings it. Dispersion shows where camera, mirror and glossy rays pass the glass: a
+light, a bright line or the environment seen through a prism, a diamond's fire, colour fringes at the edges of what
+lies behind thick glass.
 
 ## Why this isn't trivial
 
-The original unpolarized-spectral implementation §5 proposed a Monte Carlo trick: at refraction,
-evaluate η(λ_hero), zero the other 7 spectral lanes, multiply the hero lane by 8 to preserve
-the expected value of the MC estimator. Pixel-sample averaging reabsorbs the variance.
+The 8 wavelengths of a context lie 50 nm apart and share one path. Where they refract apart, either the path splits
+or all but one wavelength drop. The renderer has changed since this item was written:
 
-This only works in a renderer that **accumulates many samples per pixel**. The current
-Whitted raytracer renders deterministically: 1 ray per pixel (or N stratified sub-samples
-under `superSamplingFactor`, but N is small). With small N the "×8 hero lane" produces
-extremely noisy refracted regions — the variance has nowhere to go.
+- Previews (one sub-sample) take 8 hero strata across neighbouring pixels (`pixelContext`) and are denoised; full
+  renders take 3 x 3 sub-samples and up to 3 adaptive rounds, each sub-sample its own hero (9 to 36 contexts per
+  pixel). Whitted renders keep one fixed context of 8 wavelengths: no noise to hide anything in.
+- The hero wavelength always lies in the first stratum (380 to 430 nm: the strata divide one step, `DELTA_LAMBDA`).
+  Keeping "the hero lane" at a dispersive event would keep violet only: a lane kept must be picked per sample.
+- Rough glass already traces several refracted rays per hit (`traceRoughTransmission`, VNDF samples).
 
 ## Options
 
-### A. Spawn per-wavelength sub-rays at refraction (deterministic, costly)
+### A. Split into single-wavelength rays (deterministic, costly)
 
-At every refraction event, spawn 8 child rays, one per wavelength, each with its own
-η(λ_k) and refracted direction. Accumulate the resulting per-λ radiance into the
-corresponding spectrum lane.
+At a refraction whose lanes' directions spread by more than a threshold (about a pixel's footprint), trace 8 child
+rays, one per lane with its own direction, each carrying its lane only; elsewhere one ray as today (thin panes of
+ordinary glass shift the wavelengths by less than a pixel).
 
-- **Pro:** deterministic, no variance, single-sample pixel still renders a correct prism.
-- **Con:** 8× ray count on refractive paths. For deeply nested refractive geometry
-  (e.g. multi-bounce inside a glass mesh), cost compounds. KD-tree traversal is the
-  dominant cost; this multiplies it on the affected paths.
-- **Mitigation:** Hero-only refraction below a configurable visibility-index threshold so
-  deep paths don't keep fanning out. Or cap recursion depth specifically for dispersive
-  refraction (a separate counter from `maxTraceDepth`).
+- **Pro:** deterministic, no colour noise, Whitted renders and previews disperse correctly.
+- **Con:** 8 times the rays on the affected paths. A child carries one lane and refracts with its index alone, so the
+  fan-out happens once per path, not at every interface; but each child shades all 8 lanes at its hits and keeps one.
+- **Mitigation:** the threshold; the visibility cutoff divided among the children.
 
-### B. Adopt path tracing / MC averaging (large change)
+### B. Keep one lane per ray (hero-wavelength sampling's own answer)
 
-Switch the integrator from Whitted to a multi-sample path tracer with sufficient samples
-per pixel for the ×8 hero trick to converge. Out of scope for this item, and explicitly
-listed as "Out of scope" in the original unpolarized-spectral implementation.
+At a dispersive refraction, keep one lane, weighed 8 times (the other wavelengths' paths have zero density), as
+hero-wavelength sampling does at dispersive events (Wilkie et al. 2014). The lane comes from the pixel's sample
+sequence, stratified over its sub-samples and the preview's pixel contexts.
+
+- **Pro:** no extra rays; natural for rough glass, whose sampled rays could each take another lane.
+- **Con:** colour noise behind all dispersive glass, also where the dispersion itself is too small to see; Whitted
+  renders can't use it.
 
 ### C. Status quo: no dispersion
 
-Document the limitation and live without prism rainbows. The rest of the spectral pipeline
-delivers the bulk of its value (metals, light-source character, monochromatic sources)
-without dispersion.
+Document the limitation and live without prism rainbows.
 
 ## Recommended approach
 
-**Option A**, deterministic per-wavelength sub-ray spawning, with a tunable cutoff so
-recursive refractive paths don't explode. The 8× cost is bounded and predictable;
-profile-driven cutoffs can keep regression scenes within budget while still rendering
-single-refraction prisms correctly.
-
-If profiling shows the cost is unacceptable even with cutoffs, fall back to Option C
-and revisit when Option B becomes viable.
+**Option A** for smooth interfaces, with the threshold, so that only visible dispersion costs rays; **B** within rough
+transmission's samples, if its rays are many enough to stratify the lanes. Measure both on a prism scene and the
+Cornell box's glass teapot before deciding. If the cost is unacceptable even with the threshold, fall back to C.
 
 ## Scope (when implemented)
 
-- Sellmeier dispersion formula in `RefractionIndices.h` for common glass types (BK7,
-  flint, dense flint) — produces η(λ) from coefficients.
-- `refractionEtaShader` returns a `Float8` of per-λ η values instead of a scalar
-  `Float4`.
-- `Raytracer::traceTransmission` spawns up to 8 sub-rays, one per wavelength lane that
-  passes a per-lane visibility/depth cutoff.
-- Each sub-ray carries a single-lane Spectrum (other lanes zero) and accumulates back into
-  the parent's transmitted Spectrum at the original lane index.
-- Sellmeier coefficients for BK7 at minimum (the prism standard).
+- Dispersion per material: the scene model's dielectric keeps its index (as n_d at 587.6 nm, so that the scene files
+  keep their look) and gains an Abbe number or a named glass (BK7, flint F2, dense flint SF11, water, diamond:
+  Sellmeier coefficients compiled in; a Cauchy fit from n_d and the Abbe number for the others). No dispersion by
+  default: the existing scenes stay as they are. `MaterialModel`, `scene.schema.json`, the explorer's material rows.
+- The technical model: the indices per wavelength at the hit (`Float8` at the context's wavelengths), from the
+  material's dispersion (`ObjectShader::Material`, not an RGB channel); the dielectric Fresnel per lane.
+- `Raytracer::trace` and `traceTransmission`: the lanes' directions, the split or the kept lane; a ray's spectrum with
+  one lane (the others zero) accumulates into its parent's transmitted light at its lane.
+- The shadow rays through glass stay straight.
 
 ## Tests
 
-- Glass prism scene (white light, wedge of glass) produces a visible RGB spread on the
-  far wall — quantitatively, integrated radiance has measurably different chromaticities
-  between left and right edges of the refracted band.
-- Regression baseline (teapot in CornellBox) stays within ≤ 1.3× of pre-dispersion runtime
-  (1 refraction event per primary ray inside the teapot at most).
+- BK7's Sellmeier index at 656.3 nm (C line) lower than at 486.1 nm (F line), the Abbe number (n_d - 1) / (n_F - n_C)
+  64.17 within 0.5 %.
+- A prism seen against a white slit (an emitter strip, or a bright line in the background) spreads it into a band whose
+  chromaticities differ measurably from one edge to the other.
+- The three check scenes byte-identical without dispersion; the Cornell box with a dispersive teapot within 1.3 times
+  the render time.
 
 ## Acceptance criteria
 
-- Glass prism visibly disperses white light into a rainbow.
-- BK7 Sellmeier η at 656nm (red C-line) lower than at 486nm (blue F-line) by the textbook
-  Abbe-number margin.
-- No regression in non-refractive scenes (CornellBox without glass teapot, all other test
-  scenes).
+- A white line seen through a glass prism splits into a rainbow.
+- No regression in scenes without dispersion.
 
 ## Out of scope
 
-- Path-tracing-based MC dispersion (Option B above).
-- Wavelength-dependent absorption inside glass (Beer-Lambert already works per-λ; this
-  item is purely about the refraction direction).
-- Dispersion in non-glass materials (water, diamond — same machinery, just different
-  Sellmeier coefficients; add as needed).
+- Caustics (the prism's rainbow on a wall): shadow rays through refraction, photon mapping or path guiding.
+- Wavelength-dependent absorption inside glass (Beer-Lambert already works per wavelength; this item is purely about
+  the refraction direction).
 
 ## Key files (when implemented)
 
-- `sources/raytracing/include/raytracing/common/RefractionIndices.h` — add Sellmeier
-- `sources/raytracing/src/raytracing/Raytracer.cpp` — per-λ refraction loop in
-  `traceTransmission`
-- `sources/raytracing/include/raytracing/shading/ObjectShader.h` — `refractionEtaShader`
-  output type widens to `Float8`
-- `sources/raytracerui/src/tests/PrismScene.cpp` (new) — regression scene for dispersion
+- `sources/raytracing/include/raytracing/common/RefractionIndices.h` — dispersion formulas and named glasses
+- `sources/raytracing/src/raytracing/Raytracer.cpp` — `trace` (`refract`, the Fresnel), `traceTransmission`,
+  `traceRoughTransmission`
+- `sources/raytracing/include/raytracing/shading/ObjectShader.h`, `SurfaceShading.h` — the indices per wavelength
+- `sources/scenemodel/include/scenemodel/MaterialModel.h`, `data/scenes/scene.schema.json`,
+  `sources/raytracerui/src/SceneExplorer.cpp`
+- `data/scenes/` — a prism scene

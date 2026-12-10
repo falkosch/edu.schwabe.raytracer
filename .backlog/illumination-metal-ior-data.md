@@ -4,73 +4,85 @@
 
 - **Type:** extension
 - **Level:** 2 (unpolarized spectral)
-- **Depends on:** Level 2 unpolarized spectral pipeline (shipped — per-λ Schlick-Fresnel
-  dispatch over `MetalConstants` already in place)
+- **Depends on:** Level 2 unpolarized spectral pipeline (shipped); the one specular BRDF, conductors by Schlick's F0
+  (`DONE/rendering-physical-material-model.md`)
 - **Blocks:** nothing
 
 ## Motivation
 
-`sources/raytracing/src/raytracing/shading/spectral/metal_ior.cpp` currently returns
-wavelength-independent placeholder values per metal:
+Metals are authored by a colour: the scene model's `MaterialType::Metal` takes it as the specular channel's F0
+(`MaterialModel.cpp`, the explorer's "Reflectance (F0)"), upsampled per wavelength as a reflectance
+(`reflectanceFromRGB`), and `SpecularFresnel` takes Schlick's reflectance of that F0, its multiple scattering
+compensated by the `SpecularAlbedo` tables of Schlick's lobe (E_1, E_5). Gold and copper look warm because their
+colour is picked so, not from measured data: a measured metal can't be chosen, and what Schlick's curve lacks is
+missing (a metal's dip below Schlick's curve at 60 to 85 degrees and its colour shift towards grazing angles).
 
-```cpp
-case Metal::Cu: return {0.27f, 3.60f};
-case Metal::Au: return {0.18f, 3.00f};
-...
-```
+`spectral::metalIOR` (`metal_ior.cpp`) and `ComplexIOR` exist for that, but return wavelength-independent placeholders
+(`getPlaceholderConstants`: Cu 0.27 / 3.60, Au 0.18 / 3, ...), and nothing calls them outside `metal_ior_test.cpp`.
 
-With placeholders, all 8 spectral lanes get the same `(n, k)`, so the per-λ Schlick-Fresnel
-collapses to a single Fresnel value. Gold and copper end up looking like neutral mirrors
-with no characteristic warm tint. The spectral pipeline is in place; only the data is
-missing.
-
-The acceptance criterion from the original unpolarized-spectral implementation —
-*"Gold (Au) and copper (Cu) metals look distinctly yellow and reddish-pink without any
-manual color tweaking — purely from the IOR tables"* — is unmet until real data is loaded.
+The acceptance criterion from the original unpolarized-spectral implementation, *"Gold (Au) and copper (Cu) metals look
+distinctly yellow and reddish-pink without any manual color tweaking — purely from the IOR tables"*, is unmet.
 
 ## Scope
 
-Replace the placeholder constants with real wavelength-dependent n(λ)/k(λ) for the existing
-`Metal` enum (Cu, Au, Al, Fe, Ag), tabulated at 5nm step over 380–780nm, looked up via
-linear interpolation — same pattern as `cmf.cpp` and `illuminants.cpp`.
+### 1. Tables
 
-**Data source:** Mitsuba's [`mitsuba-data/ior/`](https://github.com/mitsuba-renderer/mitsuba-data)
-repository (BSD 3-Clause). Files like `Au.eta.spd`, `Au.k.spd` contain wavelength-value
-pairs from published measurements:
+Real wavelength-dependent n(λ)/k(λ) for the `Metal` enum (Cu, Au, Al, Fe, Ag), tabulated at 5 nm over 380–780 nm and
+looked up by linear interpolation, as `cmf.cpp` and `illuminants.cpp` do (`floatArray`, `table_lookup.h`). Compiled
+in, no runtime data files. `metalIOR` looks its wavelengths up (it ignores them now), `getPlaceholderConstants` goes.
+
+**Data source:** Mitsuba's [`mitsuba-data/ior/`](https://github.com/mitsuba-renderer/mitsuba-data) (check its licence
+and each file's source before taking them): files like `Au.eta.spd`, `Au.k.spd` with wavelength-value pairs from
+published measurements:
 
 - Cu/Au/Ag: Johnson & Christy 1972
 - Al: Rakic 1998
 - Fe: Johnson & Christy 1974 or similar
 
-Convert to `constexpr Float[81]` arrays at 5nm step. No external runtime data files;
-compile-time embed only.
+Measurements spaced in photon energy need resampling to the 5 nm grid.
 
-## Implementation notes
+### 2. The Fresnel reflectance of a conductor
 
-- Drop the now-unused `wavelengths` parameter omission: with real tables, the parameter
-  is consumed via lookup.
-- Keep the `MetalConstants` placeholder path removed; replace `metalIOR()` with a per-metal
-  table lookup that broadcasts to all 8 lanes.
+To be decided, by the difference each makes in a render:
+
+- **F0 from n and k, Schlick's curve:** F0 = ((n - 1)^2 + k^2) / ((n + 1)^2 + k^2) at each of the context's
+  wavelengths, in place of the upsampled colour. The albedo tables and the compensation stay as they are; the dip
+  near grazing angles stays missing. The least work.
+- **Schlick's curve with an edge term (F82-tint):** F0 and the reflectance at about 82 degrees from the exact
+  equations, per wavelength; the term mu (1 - mu)^6 that fits the second, whose lobe albedo is one more column of
+  `SpecularAlbedo` (Kutz et al. 2021, "Novel aspects of the Adobe Standard Material"; OpenPBR's metals).
+- **The exact equations** for the complex index n + ik (Rs and Rp, as `shading/fresnel_reflectance.h` has them for
+  real indices): exact at every angle, but the compensation needs the albedo of that curve, which Schlick's tables
+  don't give (a table over n and k, or the albedo of the fitted F0 as an approximation).
+
+### 3. Scene model and explorer
+
+- `MaterialType::Metal` takes either a colour (F0, as today, so that the scene files keep their meaning) or a measured
+  metal by name (`"metal": "gold"`): `MaterialModel`, `scene.schema.json`, `scene_json.cpp`, the explorer's material
+  rows (a list beside the colour).
+- The material channels carry RGB (`MaterialShader` returns a `Float4`): a measured metal needs its spectrum (F0, or n
+  and k) at the context's wavelengths at the hit. That is the question of `illumination-spectral-colours.md` (a
+  spectral constant at the hit): answer both the same way.
+- The swatch, the denoiser's albedo guide and the object index pass need an RGB colour of it: its F0 spectrum under D65.
 
 ## Tests
 
-- `metalIOR(Au, wavelengthsAt(589))` returns n ≈ 0.18, k ≈ 3.07 (Johnson & Christy 1972 value)
-  within 1% tolerance.
-- `metalIOR(Cu, wavelengthsAt(580))` has lower n than at 450 (copper's characteristic dip
-  in the green-yellow region).
-- Schlick-Fresnel at normal incidence applied to gold yields a reflectance spectrum that
-  integrates to a yellow chromaticity (Y > 0.5, x > 0.4, y > 0.4 in xyY).
+- `metalIOR` gives the tables' values at their wavelengths within 1 %, linear between them.
+- `metalIOR(Cu, wavelengthsAt(580))` has lower n than at 450 (copper's characteristic dip in the green-yellow region).
+- The normal-incidence reflectance of gold integrates to a yellow chromaticity (Y > 0.5, x > 0.4, y > 0.4 in xyY).
+- The chosen Fresnel against the exact equations over the angles, and its compensation in a white furnace (as
+  `RaytracerTest::roughWhiteConductorReflectsAllTheLightAroundIt`).
 
 ## Out of scope
 
 - Adding new metals beyond the existing enum (Cu, Au, Al, Fe, Ag). Easy follow-up if needed.
-- Complex-IOR-aware Fresnel formula. Current Schlick approximation is kept; for full accuracy
-  the Fresnel call would need to take the complex (n, k) and use the proper conducting
-  formula. File as a separate item if the visual delta matters.
+- The polarized conductor Fresnel (`illumination-polarized-spectral-enabler.md`).
 
 ## Key files
 
-- `sources/raytracing/src/raytracing/shading/spectral/metal_ior.cpp` — replace placeholder
-  with real tables and lookup
-- `tests/raytracing.native-test/src/raytracing/shading/spectral/metal_ior_test.cpp` —
-  update tests to check against published values
+- `sources/raytracing/src/raytracing/shading/spectral/metal_ior.cpp`, `metal_ior.h`, `complex_ior.h`, `metal.h`
+- `sources/raytracing/include/raytracing/shading/brdf/SpecularFresnel.h`, `sources/shading/include/shading/`
+  `fresnel_reflectance.h`, `SpecularAlbedo.h`
+- `sources/scenemodel/include/scenemodel/MaterialModel.h`, `sources/scenemodel/src/scenemodel/MaterialModel.cpp`,
+  `scene_json.cpp`, `data/scenes/scene.schema.json`, `sources/raytracerui/src/SceneExplorer.cpp`
+- `tests/raytracing.native-test/src/raytracing/shading/spectral/metal_ior_test.cpp`
