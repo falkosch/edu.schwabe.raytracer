@@ -270,7 +270,8 @@ full render each of Lamps and Showcase) has the changed code under 0.2 % of the 
 contexts' set-up, the bands' means and the emitters' spectra not sampled at all, `limitPeak` 0.1 to 0.2 %,
 `pairedError` 0.03 %. A thermal factory takes 0.72 microseconds (50 heroes instead of 1), once per compiled light.
 The profile's largest item is older code: a tube light's outline (`SpotLightPatch::shapeOutline`) is 60 to 63 % of
-the Lamps scene's render, its convex hull of the caps' 64 points 41 to 42 % and that hull's sort alone 24 to 25 %.
+the Lamps scene's render, its convex hull of the caps' 64 points 41 to 42 % and that hull's sort alone 24 to 25 %
+(`.backlog/DONE/rendering-tube-light-outline.md`).
 
 ## Tests (done parts)
 
