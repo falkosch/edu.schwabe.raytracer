@@ -56,6 +56,7 @@ set(SOURCES
         src/raytracing/IrradianceCache_test.cpp
         src/raytracing/Raytracer_test.cpp
         src/raytracing/SubSampleSpread_test.cpp
+        src/raytracing/pixel_context_test.cpp
         src/raytracing/shading/BoxLightFaces_test.cpp
         src/raytracing/shading/beer_lambert_transmittance_test.cpp
         src/raytracing/shading/half_angle_sum_test.cpp

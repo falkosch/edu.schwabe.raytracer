@@ -10,6 +10,7 @@
 #include "raytracing/PixelRays.h"
 #include "raytracing/RenderProgress.h"
 #include "raytracing/SubSampleSpread.h"
+#include "raytracing/pixel_context.h"
 
 #include "raytracing/scene/SceneObject.h"
 #include "raytracing/shading/LightInfo.h"
@@ -652,17 +653,6 @@ namespace raytracer
                        : One<ASizeT>();
         }
 
-        // The pixel's one of a sub-sample's contexts, by Roberts' R2 sequence over the pixels (a dither: every 5 x 5
-        // pixels, the denoiser's first pass, take all 8, every 3 x 3 at least 6). A lattice such as (x + 3 y) mod 8
-        // takes all 8 in every 3 x 3 pixels, but shows as diagonal stripes before denoising.
-        [[nodiscard]] ASizeT pixelContext(const Size2& pixel, const ASizeT contexts) noexcept
-        {
-            constexpr auto R2X = static_cast<Float>(0.7548776662);
-            constexpr auto R2Y = static_cast<Float>(0.5698402910);
-            const auto position = fract(R2X * static_cast<Float>(x(pixel)) + R2Y * static_cast<Float>(y(pixel)));
-            return min(static_cast<ASizeT>(position * static_cast<Float>(contexts)), contexts - One<ASizeT>());
-        }
-
         // Every ray of a path keeps the hero wavelength of its primary ray, which depends on the pixel sub-sample and,
         // with perSubSample contexts per sub-sample, on the pixel (pixelContext). So a frame needs one SpectralContext
         // per sub-sample and pixel context, shared by all pixels, and per round of adaptive sampling: round 0 at the
@@ -798,6 +788,9 @@ namespace raytracer
         UInt_32 passIndexSubSample;
         ASizeT perSubSample;
         SpectralContexts spectralContexts;
+        // the pixel contexts whose dither of a lamp's lines the denoiser takes out of its first pass's luminance
+        // (ATrousDenoiser::denoise): a sub-sample's, where their tents hold lines; else 1
+        ASizeT lineContexts;
         // whether the first round's error pairs the pixels' sub-samples (PairedColumns): with lines in a few
         // sub-samples and adaptive sampling
         bool pairedErrors;
@@ -836,6 +829,9 @@ namespace raytracer
               perSubSample(contextsPerSubSample(subSamplesCount, denoising)),
               spectralContexts(
                   createSpectralContexts(*configuration.sceneShader, subSamplesCount, perSubSample, adaptiveRounds)
+              ),
+              lineContexts(
+                  perSubSample > One<ASizeT>() && concentratesLines(spectralContexts) ? perSubSample : One<ASizeT>()
               ),
               pairedErrors(adaptiveRounds > Zero<ASizeT>() && concentratesLines(spectralContexts)),
               adaptive(adaptiveRounds > Zero<ASizeT>() ? configuration.image->getResolution() : Zero<Size2>()),
@@ -1370,7 +1366,8 @@ namespace raytracer
             const auto index = static_cast<ASizeT>(i);
             ATrousDenoiser::meanGuides(guides[index], albedos[index]);
         }
-        ATrousDenoiser(guides, albedos).denoise(*running.image, frame.subSampleMoments ? &frame.moments : nullptr);
+        ATrousDenoiser(guides, albedos)
+            .denoise(*running.image, frame.subSampleMoments ? &frame.moments : nullptr, frame.lineContexts);
         denoisingLoad.finish();
     }
 

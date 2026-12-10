@@ -19,6 +19,7 @@ set(SOURCES
         src/raytracing/RaytracerCache.cpp
         src/raytracing/RenderProgress.cpp
         src/raytracing/SubSampleSpread.cpp
+        src/raytracing/pixel_context.cpp
         src/raytracing/common/Bitmap.cpp
         src/raytracing/common/HDRImage.cpp
         src/raytracing/common/PassIndexMap.cpp
@@ -189,6 +190,7 @@ set(HEADERS
         include/raytracing/RaytracerCache.h
         include/raytracing/RenderProgress.h
         include/raytracing/SubSampleSpread.h
+        include/raytracing/pixel_context.h
         include/raytracing/common/Bitmap.h
         include/raytracing/common/EXRPixelType.h
         include/raytracing/common/float_array.h

@@ -1,6 +1,8 @@
 #include "raytracing_tests.h"
 
 #include <raytracing/ATrousDenoiser.h>
+#include <raytracing/common/float_array.h>
+#include <raytracing/pixel_context.h>
 
 #include <cmath>
 
@@ -60,9 +62,29 @@ namespace raytracer::test {
       return {static_cast<Float>(mean), static_cast<Float>(std::sqrt(squares / count - mean * mean))};
     }
 
-    static void denoise(TwoSurfaces &scene) {
-      ATrousDenoiser(scene.guides, scene.albedos).denoise(scene.image);
+    static void denoise(TwoSurfaces &scene, const ASizeT contexts = One<ASizeT>()) {
+      ATrousDenoiser(scene.guides, scene.albedos).denoise(scene.image, nullptr, contexts);
     }
+
+    // The pixel contexts of a preview (pixelContext)
+    static constexpr auto PreviewContexts = static_cast<ASizeT>(8);
+
+    // Two halves of one plane whose pixels see a lamp's line as the tents of a preview's pixel contexts hold it (3 of
+    // the 8: 1/2, 1 and 1/2), besides light that all of them see, each with noise of +-20 % (a hash per pixel)
+    struct DitheredLine : TwoSurfaces {
+      DitheredLine() : TwoSurfaces(plane(Zero<Float>()), plane(Zero<Float>()), Zero<Float>()) {
+        constexpr auto shares = floatArray({0.0, 0.0, 0.5, 1.0, 0.5, 0.0, 0.0, 0.0});
+        for (auto py = 0; py < Size; ++py) {
+          for (auto px = 0; px < Size; ++px) {
+            const auto index = static_cast<ASizeT>(py * Size + px);
+            const auto context = pixelContext(Size2(px, py), PreviewContexts);
+            const auto noise = x(sequencePoint2D(deriveSeed(29u, static_cast<UInt_32>(index)), 0));
+            const auto light = static_cast<Float>(0.1) + static_cast<Float>(0.8) * shares[context];
+            image[index] = zeroW(Float4(light * (static_cast<Float>(0.8) + static_cast<Float>(0.4) * noise)));
+          }
+        }
+      }
+    };
 
   public:
     TEST_METHOD(noiseOfASurfaceFadesAndItsMeanStays) {
@@ -103,6 +125,48 @@ namespace raytracer::test {
       // (the filter alone leaves 1.97 of it: it spreads into the pixels beside it)
       Assert::IsTrue(line > static_cast<Float>(1.85), L"the line", LINE_INFO());
       Assert::AreEqual(vectorization::Half<Float>(), beside, static_cast<Float>(0.02), L"beside it", LINE_INFO());
+    }
+
+    TEST_METHOD(aDitherOfThePixelContextsKeepsItsLight) {
+      // a lamp's line in 3 of a preview's 8 pixel contexts: their pixels are the brighter and the fewer. Compared by
+      // their luminance as it is (contexts 1), each of them took more of the others' light than they took of its own,
+      // and the surface lost 7.4 % of its light
+      auto scene = DitheredLine();
+      const auto [mean, spread] = columns(scene.image, 0, Size);
+      denoise(scene, PreviewContexts);
+      const auto [denoisedMean, denoisedSpread] = columns(scene.image, 0, Size);
+      Assert::AreEqual(mean, denoisedMean, static_cast<Float>(0.01) * mean, L"mean", LINE_INFO());
+      Assert::IsTrue(denoisedSpread < static_cast<Float>(0.01) * spread, L"evened out", LINE_INFO());
+    }
+
+    TEST_METHOD(aBrightLineStaysWhereThePixelContextsDither) {
+      // the first pass compares each pixel less its context's excess over all pixels around it, which a line one
+      // pixel wide hardly changes: it keeps its light (the mean of the 3 x 3 pixels as the first pass's luminance
+      // left 1.50 of aBrightLineStays's line, and spread it to 1.37 beside it)
+      auto plain = TwoSurfaces(
+          plane(vectorization::Half<Float>()), plane(vectorization::Half<Float>()), static_cast<Float>(0.02)
+      );
+      auto dithered = DitheredLine();
+      const auto ditheredBeside = columns(dithered.image, 10, 15).first;
+      for (auto py = 0; py < Size; ++py) {
+        plain.image[static_cast<ASizeT>(py * Size + 20)] = zeroW(Float4(static_cast<Float>(4)));
+        dithered.image[static_cast<ASizeT>(py * Size + 20)] = zeroW(Float4(static_cast<Float>(4)));
+      }
+      denoise(plain, PreviewContexts);
+      denoise(dithered, PreviewContexts);
+      Assert::IsTrue(columns(plain.image, 20, 21).first > static_cast<Float>(1.85), L"the line", LINE_INFO());
+      Assert::AreEqual(
+          vectorization::Half<Float>(), columns(plain.image, 10, 15).first, static_cast<Float>(0.02), L"beside it",
+          LINE_INFO()
+      );
+      // (as without the dither's guide: 1.63 of it)
+      Assert::IsTrue(
+          columns(dithered.image, 20, 21).first > static_cast<Float>(1.5), L"the line on the dither", LINE_INFO()
+      );
+      Assert::AreEqual(
+          ditheredBeside, columns(dithered.image, 10, 15).first, static_cast<Float>(0.03) * ditheredBeside,
+          L"beside it on the dither", LINE_INFO()
+      );
     }
 
     TEST_METHOD(surfacesOfOtherNormalsDontBleed) {

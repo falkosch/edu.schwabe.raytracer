@@ -1,6 +1,7 @@
 #include "raytracing/ATrousDenoiser.h"
 #include "../stdafx.h"
 #include "raytracing/common/float_array.h"
+#include "raytracing/pixel_context.h"
 
 #include <bit>
 #include <cassert>
@@ -159,7 +160,7 @@ namespace raytracer
         albedo = zeroW(albedo / hits);
     }
 
-    void ATrousDenoiser::denoise(HDRImage& image, const HDRImage* const moments) const
+    void ATrousDenoiser::denoise(HDRImage& image, const HDRImage* const moments, const ASizeT contexts) const
     {
         const auto count = static_cast<ASizeT>(width) * static_cast<ASizeT>(height);
         auto colors = Pixels(image.getData(), image.getData() + count);
@@ -175,9 +176,16 @@ namespace raytracer
         {
             estimateVariance(luminance, colors);
         }
+        // the first pass compares the luminance without the pixel contexts' dither, the later ones what it left
+        auto guide = std::vector<Float>();
+        if (contexts > One<ASizeT>())
+        {
+            guide.resize(count);
+            contextGuide(luminance, contexts, guide);
+        }
         for (auto pass = 0; pass < Passes; ++pass)
         {
-            filterPass(1 << pass, colors, luminance, filtered);
+            filterPass(1 << pass, colors, pass == 0 && !guide.empty() ? guide : luminance, filtered);
             std::swap(colors, filtered);
             computeLuminance(colors, luminance);
         }
@@ -393,6 +401,74 @@ namespace raytracer
                                           / count
                                       : Zero<Float>();
             colors[index] = blend<false, false, false, true>(colors[index], Float4(variance));
+        }
+    }
+
+    void ATrousDenoiser::contextGuide(
+        const std::vector<Float>& luminance, const ASizeT contexts, std::vector<Float>& guide
+    ) const
+    {
+        // the pixels' contexts, as values to gather
+        auto pixelContexts = std::vector<Float>(luminance.size());
+#pragma omp parallel for
+        for (int py = 0; py < height; ++py)
+        {
+            for (int px = 0; px < width; ++px)
+            {
+                const auto pixel = Size2(static_cast<Size2::ValueType>(px), static_cast<Size2::ValueType>(py));
+                pixelContexts[indexOf(px, py)] = static_cast<Float>(pixelContext(pixel, contexts));
+            }
+        }
+        const auto window = Window(VarianceRadius, 1, width, nullptr);
+#pragma omp parallel for schedule(dynamic, 4)
+        for (int py = 0; py < height; ++py)
+        {
+            Taps taps;
+            for (int px = 0; px < width; ++px)
+            {
+                const auto p = indexOf(px, py);
+                guide[p] = luminance[p];
+                if (!seesSurface(p))
+                {
+                    continue;
+                }
+                gatherTaps(taps, window, px, py, nullptr, One<Float>());
+                const auto own = Int8(static_cast<Int8::ValueType>(p));
+                const auto ownContext = Float8(pixelContexts[p]);
+                // the weights and weighted luminance of all neighbours and of those of the pixel's context
+                auto all = Zero<Float8>();
+                auto allWeights = Zero<Float8>();
+                auto same = Zero<Float8>();
+                auto sameWeights = Zero<Float8>();
+                for (auto block = Zero<ASizeT>(); block < window.blocks; ++block)
+                {
+                    if (taps.valid[block] == Zero<UInt_32>())
+                    {
+                        continue;
+                    }
+                    const auto& indices = taps.indices[block];
+                    // the pixel itself is the only tap with its index that weighs anything
+                    const auto weights = select(indices == own, Zero<Float8>(), taps.weights[block]);
+                    const auto values = weights * gather(luminance.data(), indices);
+                    const auto sameContext = gather(pixelContexts.data(), indices) == ownContext;
+                    all += values;
+                    allWeights += weights;
+                    same += select(sameContext, values, Zero<Float8>());
+                    sameWeights += select(sameContext, weights, Zero<Float8>());
+                }
+                // the four sums in the lanes of one vector
+                const auto sums = transpose(Float4x4(
+                    lowerHalf(all) + upperHalf(all), lowerHalf(allWeights) + upperHalf(allWeights),
+                    lowerHalf(same) + upperHalf(same), lowerHalf(sameWeights) + upperHalf(sameWeights)
+                ));
+                const auto totals = (sums.soaX + sums.soaW) + (sums.soaY + sums.soaZ);
+                if (w(totals) > Zero<Float>())
+                {
+                    // the means of all (x) and of the context (z) in one division
+                    const auto means = totals / yyww(totals);
+                    guide[p] -= z(means) - x(means);
+                }
+            }
         }
     }
 

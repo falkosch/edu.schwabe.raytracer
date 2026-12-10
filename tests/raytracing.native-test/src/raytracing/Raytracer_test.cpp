@@ -930,6 +930,33 @@ namespace raytracer::test {
       Assert::AreEqual(x(fourByFour), x(threeByThree), static_cast<Float>(0.01) * x(fourByFour), L"3 x 3", LINE_INFO());
     }
 
+    TEST_METHOD(aDenoisedPreviewKeepsALinesLight) {
+      // a green laser lights a white panel: in a preview, the tents of 2 to 4 of the 8 pixel contexts hold its line,
+      // and the pixels of the others are dark. The denoiser's first pass compares the pixels without that dither
+      // (ATrousDenoiser::contextGuide): the preview within 1.1 % of the light of 4 x 4 sub-samples; compared as they
+      // were, the pixels of the line's contexts took more of the others' light than they took of theirs, 9.8 % less
+      const auto line = narrowBand(static_cast<Float>(532), Zero<Float>());
+      const auto render = [&line](const ASizeT superSampling) {
+        Scene scene{};
+        setUpEmpty(scene);
+        scene.getSceneObjects().push_back(panel(
+            Float3(Two<Float>(), Two<Float>(), static_cast<Float>(0.001)),
+            Float3(Zero<Float>(), Zero<Float>(), NegativeOne<Float>()), static_cast<Float>(0.8) * zeroW(One<Float4>())
+        ));
+        auto light = std::make_unique<LightInfo>(LightInfo::banded(line, One<Float>()));
+        light->direction = Float4(Zero<Float>(), Zero<Float>(), One<Float>(), Zero<Float>());
+        scene.getLights().push_back(std::move(light));
+        auto redSpread = Zero<Float>();
+        return xyzOf(renderPanelMean(scene, 32, superSampling, true, redSpread));
+      };
+      const auto preview = render(0);
+      const auto fourByFour = render(3);
+      Assert::IsTrue(y(fourByFour) > static_cast<Float>(0.1), L"the laser lights the panel", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(), y(preview) / y(fourByFour), static_cast<Float>(0.02), L"the same brightness", LINE_INFO()
+      );
+    }
+
     TEST_METHOD(denoisedPreviewPixelsVaryTheirWavelengths) {
       // A single sub-sample per pixel (the fast preview) takes one of 8 hero wavelengths per pixel where the denoiser
       // averages them, so that every 5 x 5 pixels take 64 wavelengths: the saturated red's mean comes out as from

@@ -23,8 +23,10 @@ namespace raytracer
         // variance of each pixel's mean from its sub-samples where moments has them (the count, sum and sum of
         // squares of their compressed luminance in x, y and z; at least 2), and otherwise the variance of the
         // luminance around the pixel, among the pixels of the same surface (a single sub-sample), where a single
-        // pixel far brighter than the pixels around it is limited first (estimateVariance)
-        void denoise(HDRImage& image, const HDRImage* moments = nullptr) const;
+        // pixel far brighter than the pixels around it is limited first (estimateVariance). contexts: the pixel
+        // contexts that dither a sub-sample's hero wavelengths over the pixels (pixelContext) where their tents hold a
+        // lamp's lines, whose dither the first pass takes out of the luminance it compares (contextGuide); 1 without
+        void denoise(HDRImage& image, const HDRImage* moments = nullptr, ASizeT contexts = One<ASizeT>()) const;
 
         // The luminance the weights compare: compressed like a filmic view transform's shoulder (y / (1 + y)), so
         // that bright pixels don't dominate the differences
@@ -78,6 +80,15 @@ namespace raytracer
 
         // The variance of each pixel's mean (w of colors) from the moments of its sub-samples
         static void varianceOfMeans(const HDRImage& moments, Pixels& colors) noexcept;
+
+        // The luminance the first pass compares where the pixel contexts dither a lamp's lines (guide): each pixel's
+        // less the amount by which the pixels of its context around it (7 x 7, of its surface by the guides' weights,
+        // without the pixel itself) exceed all of them there. The contexts whose tents hold a line are brighter than
+        // the others on every surface it lights; compared as they are, the luminance weights keep them apart, and
+        // as they are the fewer, each of their pixels takes more of the others' light than they take of its own
+        // (the Lamps scene's laser and sodium niches lost 6 and 7 % of their light in previews). A feature of the
+        // image stays: around a line one pixel wide, its pixels' context is as bright as all.
+        void contextGuide(const std::vector<Float>& luminance, ASizeT contexts, std::vector<Float>& guide) const;
 
         // One pass of the filter at the step (the kernel's spread): colours (x, y, z) and their variance (w)
         void filterPass(int step, const Pixels& in, const std::vector<Float>& luminance, Pixels& out) const noexcept;

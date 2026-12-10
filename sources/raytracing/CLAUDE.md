@@ -49,8 +49,9 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    each subsample's own stratum (5.6 nm) it lay in one, and the Lamps scene's line niches had 1.1 to 2.6 times the
    noise (sodium 6.7 % of its luminance against 3.9, mercury 6.8 against 2.7, the laser 6.6 against 4.4; two
    seeds). In a preview it lies in about four of the eight pixel contexts: the denoiser evens that out on surfaces
-   (the Lamps scene's niches 1.3 to 2.3 % noise, as with the 50 nm boxes; the laser's 2.1 against 1.5), not on
-   narrow strips seen at grazing angles, which keep specks of the line's colour at the strata's wavelengths
+   (the Lamps scene's niches 1.3 to 2.3 % noise, as with the 50 nm boxes; the laser's 2.1 against 1.5) and keeps
+   its light (its first pass compares the pixels without that dither, see 10), not on narrow strips seen at grazing
+   angles, which keep specks of the line's colour at the strata's wavelengths
 4. KD-tree traversal finds nearest geometry intersection
 5. `ObjectShader::shade()` evaluates 9 material channels, upsamples RGB to `Spectrum` via the context's Smits basis:
    the reflectances (diffusion, reflectance, specular) within `[0, 1]` at every wavelength, white at 1
@@ -245,7 +246,20 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
     surrounding variance among pixels of the same surface. With one subsample, a pixel brighter than the mean of
     its surface around it (7 x 7) by more than 2.5 of its deviations is limited to that first, unless a pixel next to
     it is as bright: a sample's rare bright path (a walk that found the lamp behind the object, a caustic path),
-    which the luminance weight would keep as a speck. A highlight one pixel small is dimmed too
+    which the luminance weight would keep as a speck. A highlight one pixel small is dimmed too. Where the pixel
+    contexts dither a lamp's lines (`Raytracer::Frame::lineContexts`: pixel contexts whose tents hold lines, as
+    `IrradianceCache::separatesContexts`), the contexts that hold a line are brighter than the others on every
+    surface it lights, and the fewer: compared as they are, the luminance weights keep their pixels apart, each
+    takes more of the others' light than they take of its own, and the surface loses light (the Lamps scene's laser
+    and sodium niches 6 and 7 % in previews, a laser-lit panel 10 %). The first pass compares each pixel's
+    luminance less the amount by which its context's pixels around it exceed all (`contextGuide`: 7 x 7 of its
+    surface, without the pixel itself; `pixelContext` gives the contexts); the later passes compare what it left.
+    The niches then keep their light within 0.7 %, at the same noise, and a line one pixel wide its own (a mean of
+    3 x 3 pixels as the first pass's luminance spread it over three columns). Filters that keep the light by their
+    weights instead (each pair of pixels weighing each other alike, or the pixel itself taking the weight that the
+    luminance takes from its neighbours) kept single bright pixels as specks, which these weights take into the
+    surface (Cornell box 33 % more noise).
+    9 to 20 % more time for the denoiser in those frames; others stay as they were
 
 ## Subsystems
 
