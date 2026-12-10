@@ -1415,11 +1415,16 @@ namespace raytracer
         const auto& shape = *light.shape;
         const auto fromCenter = zeroW(point - light.position);
         const auto along = dot3v(fromCenter, shape.axis);
-        // a disc, or the cap of a tube that a point beyond it sees (within the tube's radius from its axis): its polygon
-        // in its plane, the side facing the point
+        // a disc, or the cap of a tube that a point beyond it sees (within the reach of the caps' corners from its axis):
+        // its polygon in its plane, the side facing the point. The corners lie beyond the tube's radius (the polygon has
+        // the disc's area): a point nearer to the axis has corners behind it, which wouldn't project onto the plane
+        // through the axis. Beyond a cap it sees the side edge-on; beside the tube it lies within the caps' prism, as on
+        // the tube itself, and gets no light
         const auto acrossLength = length3(fromCenter - shape.axis * along);
         const auto disc = shape.kind == ShapeLightKind::Disc;
-        if (const auto beyondCap = !disc && acrossLength <= shape.radius * static_cast<Float>(1.0001);
+        const auto& corners = discCorners();
+        if (const auto beyondCap =
+                !disc && acrossLength <= shape.radius * corners.cornerRadius * static_cast<Float>(1.0001);
             disc || beyondCap)
         {
             const auto front = x(along) > Zero<Float>();
@@ -1450,7 +1455,6 @@ namespace raytracer
         height = acrossLength;
         tube = &shape;
         tubeCenter = origin;
-        const auto& corners = discCorners();
         // both caps' blocks fill them
         CapLanes alongs(Uninitialized{});
         CapLanes acrosses(Uninitialized{});

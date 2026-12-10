@@ -265,6 +265,24 @@ namespace raytracer::test {
       Assert::IsTrue(checked > 100, L"enough points", LINE_INFO());
     }
 
+    TEST_METHOD(beyondACapAtTheRadiusItLightsAsTheCap) {
+      // a tube as the Lamps scene's (radius 0.015, 0.7 long) and points on a wall beyond a cap, facing it, just outside
+      // the radius: within the reach of the caps' polygon corners (the radius times 1.0032), which lie behind such a
+      // point and would project to the wrong side; it sees the cap, the side edge-on
+      const auto light = tubeLight(static_cast<Float>(0.015), static_cast<Float>(0.35));
+      const double beyond[] = {0.05, 0.4, 1.5};
+      const double across[] = {1.0005, 1.001, 1.002, 1.003};
+      for (const auto distance : beyond) {
+        for (const auto factor : across) {
+          const auto offset = 0.015 * factor;
+          const auto point = light.position
+              + Float4(static_cast<Float>(-0.35 - distance), static_cast<Float>(offset * 0.6),
+                       static_cast<Float>(offset * 0.8), Zero<Float>());
+          assertMatches(light, point, OneX<Float4>(), L"beyond a cap, at the radius");
+        }
+      }
+    }
+
     TEST_METHOD(shadowRaysEndWhereTheyEnterTheTube) {
       const auto light = tubeLight();
       const auto point = Float4(static_cast<Float>(0.1), Zero<Float>(), static_cast<Float>(0.2), One<Float>());
