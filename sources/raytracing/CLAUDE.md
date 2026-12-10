@@ -31,20 +31,26 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    `denoise` off) keep that quadrature: their pixels' dither would show on saturated colors. Per frame, the
    raytracer builds one `SpectralContext` per subsample and pixel context (wavelengths, Smits basis, CMF/XYZ context,
    ambient and light spectra), and every `Raytrace` points to the context of its subsample and pixel. Each wavelength
-   stands for the band of three subsamples' strata around it, at most `DELTA_LAMBDA` (`SpectralContext::bandwidth`:
-   a preview's 50 nm, a full render's 16.7): a lamp's spectrum is the mean over it, so a line between the sampled
-   wavelengths lights the subsamples whose wavelengths lie within half a band of it, in every pixel (the pixel
-   contexts' narrower strata would light one pixel in 8, dots the denoiser keeps; over a preview's 50 nm a line's
-   colour shifts a little: the sodium D lines' x by -0.017, a green laser 9 % darker). The bands nearest the ends of
-   the visible range reach them (`CumulativeSpectrum::meanAt`), so a pixel's bands cover it: a line near 380 or 780
-   nm lights each pixel, one beyond none. In a full render a line's light lies in three of the nine subsamples, at a
-   third of their number times its share (`SpectralContext::lineConcentration`, how much higher a banded light's peak
-   is than over 50 nm): with each subsample's own stratum (5.6 nm) it lay in one, and the Lamps scene's line niches
-   had 1.1 to 2.6 times the noise (sodium 6.7 % of its luminance against 3.9, mercury 6.8 against 2.7, the laser 6.6
-   against 4.4; two seeds); the wider bands shift a narrow band's colour a little more (a green LED's y -0.005, the
-   laser's x +0.002). The first round's strata are the same in every pixel, so a full render sees a line at the
-   wavelengths near it, not at its own: a laser's x +0.006, sodium's -0.004 against their integrals (with the
-   adaptive rounds' shifted strata; the first round alone +0.008 and -0.006)
+   stands for a tent two of the frame's strata (its subsamples' and pixel contexts') wide to either side, at most
+   `DELTA_LAMBDA` (`SpectralContext::bandwidth`, its half-width: a full render's 11.1 nm, a preview's 12.5): a lamp's
+   spectrum is its mean weighted by the tent (`CumulativeSpectrum::meanAt`), so a line between the sampled
+   wavelengths lights the strata whose wavelengths lie within the half-width of it, each by its distance. The tents of
+   the strata's lattice sum to the same everywhere and reproduce it linearly, so every pixel sees all of a line's
+   light, to first order at the line's own wavelength: a green laser's xy within 0.005 of its exact integral over a
+   full render's nine subsamples or a preview's eight pixel contexts, sodium's within 0.002. In the Lamps scene's
+   niches against a full render of 49 subsamples: a full render's within 0.003, but the green LED's and the laser's
+   x +0.002 to +0.004 and y -0.003 to -0.006; a preview's within 0.003, but the laser's +0.006 and -0.009 and the
+   LED's +0.005 and -0.007 (boxes of three subsamples' strata, which saw a line at their strata's mean, had the
+   full render's laser at +0.006 and -0.006 and sodium at -0.004 and +0.004; a preview's 50 nm boxes the laser at
+   +0.024 and -0.058, sodium at -0.019 and +0.019, its patches in hues that low pressure sodium doesn't show). The
+   tents nearest the ends of the visible range take the spectrum mirrored there, so a pixel's tents cover it: a line
+   near 380 or 780 nm lights each pixel, one beyond none. A line's light lies in about four of a full render's nine
+   subsamples (`SpectralContext::lineConcentration`, how much higher a banded light's peak is than over 50 nm): with
+   each subsample's own stratum (5.6 nm) it lay in one, and the Lamps scene's line niches had 1.1 to 2.6 times the
+   noise (sodium 6.7 % of its luminance against 3.9, mercury 6.8 against 2.7, the laser 6.6 against 4.4; two
+   seeds). In a preview it lies in about four of the eight pixel contexts: the denoiser evens that out on surfaces
+   (the Lamps scene's niches 1.3 to 2.3 % noise, as with the 50 nm boxes; the laser's 2.1 against 1.5), not on
+   narrow strips seen at grazing angles, which keep specks of the line's colour at the strata's wavelengths
 4. KD-tree traversal finds nearest geometry intersection
 5. `ObjectShader::shade()` evaluates 9 material channels, upsamples RGB to `Spectrum` via the context's Smits basis:
    the reflectances (diffusion, reflectance, specular) within `[0, 1]` at every wavelength, white at 1
@@ -139,7 +145,12 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    radii component-wise so that a query tests 8 records at once, and which a query finds by an open-addressing table
    of the cells' keys per level, `Level::index` after every level): where their coverage (the weight sum times a)
    reaches 0.5 instead of tracing diffuse rays, below it blended with the rays by the coverage, so that no seam shows
-   between the two. The records are the scene's, not the view's: a render whose request says
+   between the two. Where a preview's narrow tents hold a lamp's lines (`IrradianceCache::separatesContexts`: a
+   context's `lineConcentration` above 1 and pixel contexts), shifted records would smear a line over 50 nm (a laser's
+   light x +0.014 and y -0.021 off and 5 % dark in `Raytracer_test`) and light their surroundings in blotches: there
+   each record keeps the irradiance at every context of its subsample, each from its share of the rays (32 of 256,
+   traced at that context and limited against their own mean), and a query takes its own context's, unshifted. The
+   records are the scene's, not the view's: a render whose request says
    `RaytraceParameters::keepIrradianceRecords` (nothing but the view changed since the request before: the UI's
    camera moves, field of view, window size, exposure, display mode and tile size in previews) adds to the records of the render before it (`Raytracer::irradianceRecords`) and traces
    new ones only where the levels' pixels aren't covered: 20 to 40 % less time per moved frame. Any request
@@ -651,7 +662,8 @@ Traversers (template on intersection type):
   built once per subsample (and pixel context, with fewer than 8 subsamples) and frame
   (`SceneShader::createSpectralContext()`)
 - Lamps (`LightInfo::banded`, `EmitterKind::Banded`): a spectrum by its integral (`spectral::CumulativeSpectrum`,
-  every 0.5 nm from 330 to 833.5 nm: the mean over any band is two lookups, 8 wavelengths at a time; scaled to
+  every 0.5 nm from 330 to 833.5 nm, and its integral again, less the quadratic of its mean over the visible range,
+  so that its differences keep their digits: the mean over a tent is three lookups, 8 wavelengths at a time; scaled to
   luminance 1 by its mean in 1 nm steps against y-bar, so a brightness gives that luminance whatever the spectrum).
   `lampSpectrum` (`spectral::Lamp`, built once per lamp): the lines of low pressure sodium, mercury and neon (NIST's
   atomic spectra database, air wavelengths from 360 to 830 nm with their intensities; neon's 3p-3s lines alone, a
@@ -661,9 +673,7 @@ Traversers (template on intersection type):
   a full width at half maximum (an LED's; width 0 a line, a laser's). `sampleEmitter` takes the context's bandwidth.
   The glowing objects of lights that aren't RGB show the light's own spectrum (`Raytracer::trace`:
   `SpectralContext::emittanceOf`, a sphere light's per its cross-section), not their RGB colour upsampled. In
-  previews the irradiance records of the other pixel contexts shift a narrow band's light (linear between their
-  wavelengths 50 nm apart): in the Lamps scene a green LED's and laser's niche y -0.017, sodium's x -0.004, the rest
-  within 0.003, luminance within 2 % (full renders take their own contexts' records)
+  previews the irradiance records keep their pixel contexts apart (`IrradianceCache::separatesContexts`)
 - `Shader<C, I, O>` -- template base for all shaders (Containment, Intersection -> Output)
 - `beerLambertTransmittance()` (`beer_lambert_transmittance.h`) -- the absorption along a path through a
   transmissive material, for transmitted rays (`traceTransmission`) and shadow rays (`transmitShadowRay`)

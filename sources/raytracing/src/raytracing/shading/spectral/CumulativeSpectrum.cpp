@@ -16,6 +16,17 @@ namespace raytracer::spectral
 
         constexpr ASizeT Blocks = CumulativeSpectrum::Size / 8;
 
+        // The grid points at the visible range's ends
+        constexpr auto MinIndex =
+            static_cast<ASizeT>((LAMBDA_MIN - CumulativeSpectrum::First) / CumulativeSpectrum::Step);
+        constexpr auto MaxIndex =
+            static_cast<ASizeT>((LAMBDA_MAX - CumulativeSpectrum::First) / CumulativeSpectrum::Step);
+        static_assert(
+            CumulativeSpectrum::First + static_cast<Float>(MinIndex) * CumulativeSpectrum::Step == LAMBDA_MIN
+                && CumulativeSpectrum::First + static_cast<Float>(MaxIndex) * CumulativeSpectrum::Step == LAMBDA_MAX,
+            "the visible range's ends lie on the grid"
+        );
+
         // The grid points of a block of 8
         [[nodiscard]] Float8 gridPoints(const ASizeT block) noexcept
         {
@@ -28,20 +39,34 @@ namespace raytracer::spectral
         }
     }
 
-    Float8 CumulativeSpectrum::meanAt(const Float8& wavelengths, const Float width) const noexcept
+    Float8 CumulativeSpectrum::meanAt(const Float8& wavelengths, const Float halfWidth) const noexcept
     {
-        const auto half = Float8(Half<Float>() * width);
         const auto minimum = Float8(LAMBDA_MIN);
         const auto maximum = Float8(LAMBDA_MAX);
-        const auto inRange = (wavelengths >= minimum) & (wavelengths < maximum);
-        // a pixel's bands tile the visible range shifted by less than half a band: the first and the last reach its
-        // ends, so that a line within it lights one band of each pixel (a preview's with its pixel context's
-        // wavelengths too), and none beyond it
-        const auto from = select(inRange & (wavelengths < minimum + Float8(width)), minimum, wavelengths - half);
-        const auto to = select(inRange & (wavelengths >= maximum - Float8(width)), maximum, wavelengths + half);
-        const auto upper = lookupTable(integral.data(), tableCoordinates(to, First, Step, Size));
-        const auto lower = lookupTable(integral.data(), tableCoordinates(from, First, Step, Size));
-        return (upper - lower) / (to - from);
+        // the double integral of the spectrum mirrored at the range's ends is the table's at the mirrored wavelength
+        // plus the mean's quadratic at the wavelength itself (the quadratic of the mean level from LAMBDA_MIN is
+        // symmetric about LAMBDA_MIN, and about LAMBDA_MAX once the mirrored spectrum's integral rises on beyond it),
+        // whose second difference is the mean level times the half-width squared
+        const auto tableAt = [&](const Float8& lambda)
+        {
+            const auto mirrored = select(
+                lambda < minimum, minimum + minimum - lambda, select(lambda > maximum, maximum + maximum - lambda, lambda)
+            );
+            return lookupTable(doubleIntegral.data(), tableCoordinates(mirrored, First, Step, Size));
+        };
+        const auto h = Float8(halfWidth);
+        const auto secondDifference =
+            tableAt(wavelengths + h) - Two<Float8>() * tableAt(wavelengths) + tableAt(wavelengths - h);
+        // rounding may leave a little below 0 where the spectrum has nothing
+        return max(Zero<Float8>(), secondDifference / (h * h) + Float8(meanLevel));
+    }
+
+    Float8 CumulativeSpectrum::boxMeanAt(const Float8& wavelengths, const Float width) const noexcept
+    {
+        const auto half = Float8(Half<Float>() * width);
+        const auto upper = lookupTable(integral.data(), tableCoordinates(wavelengths + half, First, Step, Size));
+        const auto lower = lookupTable(integral.data(), tableCoordinates(wavelengths - half, First, Step, Size));
+        return (upper - lower) / Float8(width);
     }
 
     Float4 CumulativeSpectrum::xyz() const noexcept
@@ -55,7 +80,7 @@ namespace raytracer::spectral
         for (auto index = Zero<ASizeT>(); index < Steps; ++index)
         {
             const auto wavelengths = wavelengthsAt(LAMBDA_MIN + static_cast<Float>(index) + Half<Float>());
-            const auto mean = meanAt(wavelengths, One<Float>());
+            const auto mean = boxMeanAt(wavelengths, One<Float>());
             const auto [xBar, yBar, zBar] = cmfAt(wavelengths);
             xs += mean * xBar;
             ys += mean * yBar;
@@ -148,15 +173,29 @@ namespace raytracer::spectral
 
     void CumulativeSpectrum::normalize() noexcept
     {
-        const auto luminance = y(xyz());
-        if (!(luminance > Zero<Float>()))
+        if (const auto luminance = y(xyz()); luminance > Zero<Float>())
         {
-            return;
+            const auto scale = Float8(One<Float>() / luminance);
+            for (auto block = Zero<ASizeT>(); block < Blocks; ++block)
+            {
+                store(Float8(integral.data() + 8 * block) * scale, integral.data() + 8 * block);
+            }
         }
-        const auto scale = Float8(One<Float>() / luminance);
-        for (auto block = Zero<ASizeT>(); block < Blocks; ++block)
+        // a running sum of the trapezoids of the integral less its value at LAMBDA_MIN (exact: the integral is linear
+        // between the grid points), in double precision, less the mean level's quadratic
+        const auto base = static_cast<Float_64>(integral[MinIndex]);
+        const auto level = (static_cast<Float_64>(integral[MaxIndex]) - base)
+            / (static_cast<Float_64>(LAMBDA_MAX) - static_cast<Float_64>(LAMBDA_MIN));
+        meanLevel = static_cast<Float>(level);
+        const auto step = static_cast<Float_64>(Step);
+        auto sum = Zero<Float_64>();
+        for (auto index = MinIndex + One<ASizeT>(); index < Size; ++index)
         {
-            store(Float8(integral.data() + 8 * block) * scale, integral.data() + 8 * block);
+            const auto from = static_cast<Float_64>(integral[index - 1]) - base;
+            const auto to = static_cast<Float_64>(integral[index]) - base;
+            sum += Half<Float_64>() * step * (from + to);
+            const auto distance = step * static_cast<Float_64>(index - MinIndex);
+            doubleIntegral[index] = static_cast<Float>(sum - Half<Float_64>() * level * distance * distance);
         }
     }
 }

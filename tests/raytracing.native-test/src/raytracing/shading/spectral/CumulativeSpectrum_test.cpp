@@ -17,8 +17,8 @@ namespace raytracer::test
     namespace
     {
         // The chromaticity and luminance the raytracer averages over its contexts: strata heroes a stratum apart at
-        // the strata's centres, each context's wavelengths the spectrum's means over the width
-        [[nodiscard]] Float4 contextsXYZ(const CumulativeSpectrum& spectrum, const ASizeT strata, const Float width)
+        // the strata's centres, each context's wavelengths the spectrum's means over the tents of the half-width
+        [[nodiscard]] Float4 contextsXYZ(const CumulativeSpectrum& spectrum, const ASizeT strata, const Float halfWidth)
         {
             const auto stratumWidth = DELTA_LAMBDA / static_cast<Float>(strata);
             auto sum = Zero<Float4>();
@@ -26,7 +26,7 @@ namespace raytracer::test
             {
                 const auto hero = LAMBDA_MIN + (static_cast<Float>(stratum) + Half<Float>()) * stratumWidth;
                 const auto wavelengths = wavelengthsAt(hero);
-                sum += spectrumToXYZ(Spectrum{spectrum.meanAt(wavelengths, width)}, makeXYZContext(hero));
+                sum += spectrumToXYZ(Spectrum{spectrum.meanAt(wavelengths, halfWidth)}, makeXYZContext(hero));
             }
             return sum / Float4(static_cast<Float>(strata));
         }
@@ -40,83 +40,101 @@ namespace raytracer::test
         {
             return y(xyz) / (x(xyz) + y(xyz) + z(xyz));
         }
+
+        // The spectrum's integral over the visible range
+        [[nodiscard]] Float visiblePower(const CumulativeSpectrum& spectrum) noexcept
+        {
+            constexpr auto Step = CumulativeSpectrum::Step;
+            constexpr auto Lower = static_cast<ASizeT>((LAMBDA_MIN - CumulativeSpectrum::First) / Step);
+            constexpr auto Upper = static_cast<ASizeT>((LAMBDA_MAX - CumulativeSpectrum::First) / Step);
+            return spectrum.integral[Upper] - spectrum.integral[Lower];
+        }
     }
 
     TEST_CLASS(CumulativeSpectrumTest)
     {
     public:
-        // A line's light lies within any band around it: its mean is its power per the band's width, 0 off it
-        TEST_METHOD(aLinesMeanIsItsPowerPerTheWidth)
+        // A line's light lies within any tent around it: its mean is its power per the half-width at the tent's peak,
+        // less by the distance from it, 0 beyond it; two tents of a half-width apart share it. (The line lies on a grid
+        // point, so that it spreads over the two steps around it: at the peak, a quarter nm per the half-width less.)
+        TEST_METHOD(aLinesTentMeanIsItsPowerByTheDistance)
         {
             const std::array lines{SpectralLine{static_cast<Float>(550), One<Float>()}};
             const auto spectrum = CumulativeSpectrum::ofLines(lines);
+            const auto power = visiblePower(spectrum);
             const auto at = wavelengthsAt(static_cast<Float>(550));
-            const auto narrow = x1(spectrum.meanAt(at, static_cast<Float>(5)));
-            const auto wide = x1(spectrum.meanAt(at, static_cast<Float>(20)));
-            Assert::IsTrue(narrow > Zero<Float>(), L"lit", LINE_INFO());
+            for (const auto halfWidth : {static_cast<Float>(5), static_cast<Float>(20)})
+            {
+                Assert::AreEqual(
+                    power * (One<Float>() - static_cast<Float>(0.25) / halfWidth),
+                    x1(spectrum.meanAt(at, halfWidth)) * halfWidth, static_cast<Float>(1e-3) * power, L"its peak",
+                    LINE_INFO()
+                );
+            }
             Assert::AreEqual(
-                narrow * static_cast<Float>(5), wide * static_cast<Float>(20), static_cast<Float>(1e-4) * narrow,
-                L"the same power", LINE_INFO()
+                static_cast<Float>(0.75) * power,
+                x1(spectrum.meanAt(wavelengthsAt(static_cast<Float>(545)), static_cast<Float>(20)))
+                    * static_cast<Float>(20),
+                static_cast<Float>(1e-3) * power, L"a quarter of the half-width away", LINE_INFO()
             );
             Assert::AreEqual(
-                Zero<Float>(), x2(spectrum.meanAt(at, static_cast<Float>(20))), L"none at 600 nm", LINE_INFO()
+                Zero<Float>(), x2(spectrum.meanAt(at, static_cast<Float>(20))), static_cast<Float>(1e-6) * power,
+                L"none at 600 nm", LINE_INFO()
             );
-            // halfway between the bands of two contexts' wavelengths
-            const auto between = wavelengthsAt(static_cast<Float>(525));
+            // halfway between two of a context's wavelengths, tents of their distance
+            const auto between = spectrum.meanAt(wavelengthsAt(static_cast<Float>(525)), static_cast<Float>(50));
             Assert::AreEqual(
-                narrow * static_cast<Float>(5),
-                (x1(spectrum.meanAt(between, static_cast<Float>(50)))
-                 + x2(spectrum.meanAt(between, static_cast<Float>(50))))
-                    * static_cast<Float>(50),
-                static_cast<Float>(1e-4) * narrow, L"in one band", LINE_INFO()
+                power, (x1(between) + x2(between)) * static_cast<Float>(50), static_cast<Float>(1e-3) * power,
+                L"shared", LINE_INFO()
             );
         }
 
-        // A preview pixel's bands (its context's 8 wavelengths, each over 50 nm) tile the visible range: a line near
-        // either end lies in the first or the last band, of the width that reaches the end, a line beyond the range in
-        // none; an even table is 1 in the end bands too
-        TEST_METHOD(aPixelsBandsTileTheVisibleRange)
+        // The tents of a preview's pixel contexts (8 strata of a step, each wavelength's tent two strata wide to either
+        // side) cover the visible range: over all of them, a line at either end has its whole power as one in the
+        // middle, a line beyond the range none; an even table is 1 at every wavelength, at the ends too (the spectrum
+        // mirrored there)
+        TEST_METHOD(aPixelsTentsCoverTheVisibleRange)
         {
-            const std::array lines{
-                SpectralLine{static_cast<Float>(381), One<Float>()}, SpectralLine{static_cast<Float>(600), One<Float>()},
-                SpectralLine{static_cast<Float>(779), One<Float>()}
+            constexpr ASizeT Strata = 8;
+            const auto spacing = DELTA_LAMBDA / static_cast<Float>(Strata);
+            const auto halfWidth = Two<Float>() * spacing;
+            // the sum of the means over the contexts' wavelengths, per a stratum
+            const auto covered = [&](const CumulativeSpectrum& spectrum)
+            {
+                auto sum = Zero<Float8>();
+                for (auto stratum = Zero<ASizeT>(); stratum < Strata; ++stratum)
+                {
+                    const auto hero = LAMBDA_MIN + (static_cast<Float>(stratum) + Half<Float>()) * spacing;
+                    sum += spectrum.meanAt(wavelengthsAt(hero), halfWidth);
+                }
+                return horizontalSum(sum) * spacing;
             };
+            for (const auto wavelength : {static_cast<Float>(381), static_cast<Float>(600), static_cast<Float>(779)})
+            {
+                const std::array line{SpectralLine{wavelength, One<Float>()}};
+                const auto spectrum = CumulativeSpectrum::ofLines(line);
+                const auto power = visiblePower(spectrum);
+                Assert::AreEqual(power, covered(spectrum), static_cast<Float>(2e-3) * power, L"all of it", LINE_INFO());
+            }
             const std::array outside{
                 SpectralLine{static_cast<Float>(375), One<Float>()}, SpectralLine{static_cast<Float>(600), One<Float>()},
                 SpectralLine{static_cast<Float>(790), One<Float>()}
             };
+            const auto beyond = CumulativeSpectrum::ofLines(outside);
+            Assert::AreEqual(
+                visiblePower(beyond), covered(beyond), static_cast<Float>(2e-3) * visiblePower(beyond),
+                L"the line within the range only", LINE_INFO()
+            );
             std::array<Float, 81> values{};
             values.fill(static_cast<Float>(7));
-            const auto spectrum = CumulativeSpectrum::ofLines(lines);
-            const auto beyond = CumulativeSpectrum::ofLines(outside);
             const auto even = CumulativeSpectrum::ofTable(LAMBDA_MIN, static_cast<Float>(5), values);
-            const auto width = static_cast<Float>(50);
-            for (auto stratum = Zero<ASizeT>(); stratum < 8; ++stratum)
+            for (auto stratum = Zero<ASizeT>(); stratum < Strata; ++stratum)
             {
-                // the pixel contexts of a preview's sub-sample
-                const auto hero = LAMBDA_MIN + (static_cast<Float>(stratum) + Half<Float>()) * width / static_cast<Float>(8);
-                const auto means = spectrum.meanAt(wavelengthsAt(hero), width);
-                auto interior = Zero<Float>();
-                for (auto lane = One<ASizeT>(); lane < 7; ++lane)
-                {
-                    interior += means[lane] * width;
-                }
-                Assert::IsTrue(interior > Zero<Float>(), L"the line at 600 nm", LINE_INFO());
-                Assert::AreEqual(
-                    interior, means[0] * (hero + Half<Float>() * width - LAMBDA_MIN),
-                    static_cast<Float>(1e-4) * interior, L"the first band's line", LINE_INFO()
-                );
-                Assert::AreEqual(
-                    interior, means[7] * (LAMBDA_MAX - (hero + static_cast<Float>(325))),
-                    static_cast<Float>(1e-4) * interior, L"the last band's line", LINE_INFO()
-                );
-                const auto none = beyond.meanAt(wavelengthsAt(hero), width);
-                Assert::AreEqual(Zero<Float>(), none[0], L"none below 380 nm", LINE_INFO());
-                Assert::AreEqual(Zero<Float>(), none[7], L"none beyond 780 nm", LINE_INFO());
-                const auto ones = even.meanAt(wavelengthsAt(hero), width);
+                const auto hero = LAMBDA_MIN + (static_cast<Float>(stratum) + Half<Float>()) * spacing;
+                const auto ones = even.meanAt(wavelengthsAt(hero), halfWidth);
                 for (auto lane = Zero<ASizeT>(); lane < 8; ++lane)
                 {
-                    Assert::AreEqual(One<Float>(), ones[lane], static_cast<Float>(1e-4), L"1", LINE_INFO());
+                    Assert::AreEqual(One<Float>(), ones[lane], static_cast<Float>(1e-3), L"1", LINE_INFO());
                 }
             }
         }
@@ -138,7 +156,7 @@ namespace raytracer::test
             }
         }
 
-        // An even table is 1 everywhere at luminance 1, and 0 beyond its ends
+        // An even table is 1 everywhere at luminance 1, also where a tent reaches over the range's ends
         TEST_METHOD(anEvenTableIsOneWithinItsEnds)
         {
             std::array<Float, 81> values{};
@@ -149,15 +167,10 @@ namespace raytracer::test
             {
                 Assert::AreEqual(One<Float>(), means[lane], static_cast<Float>(1e-4), L"1", LINE_INFO());
             }
-            // (wavelengthsAt would wrap these into the visible range)
-            Assert::AreEqual(
-                Zero<Float>(), x1(spectrum.meanAt(Float8(static_cast<Float>(790)), Two<Float>())),
-                L"none beyond 780 nm", LINE_INFO()
-            );
-            Assert::AreEqual(
-                Zero<Float>(), x1(spectrum.meanAt(Float8(static_cast<Float>(370)), Two<Float>())), L"none below 380 nm",
-                LINE_INFO()
-            );
+            const auto ends = spectrum.meanAt(wavelengthsAt(static_cast<Float>(381)), static_cast<Float>(12));
+            Assert::AreEqual(One<Float>(), x1(ends), static_cast<Float>(1e-3), L"at the lower end", LINE_INFO());
+            const auto upper = spectrum.meanAt(Float8(static_cast<Float>(779)), static_cast<Float>(12));
+            Assert::AreEqual(One<Float>(), x1(upper), static_cast<Float>(1e-3), L"at the upper end", LINE_INFO());
         }
 
         // A narrow band is half its peak at half its width from it; of width 0 it is a line
@@ -188,11 +201,12 @@ namespace raytracer::test
             Assert::IsTrue(chromaticityX(green) < static_cast<Float>(0.25), L"saturated", LINE_INFO());
         }
 
-        // A line's colour and brightness over a full render's contexts (9 sub-samples, each wavelength the mean over
-        // its stratum of 5.56 nm) are those of its exact integral (the laser's xy 0.1702, 0.7965, Y 1; the sodium D
-        // lines' 0.5698, 0.4284), over a preview's (8 pixel contexts of one sub-sample, each wavelength the mean over
-        // the sub-sample's 50 nm, so that every pixel sees the line) a little off: the laser's 0.1833, 0.7583, Y 0.909,
-        // sodium's 0.5531, 0.4451, Y 0.988 (the item's tools in Python, 1 nm CMFs)
+        // A line's colour and brightness over a full render's contexts (9 sub-samples, each wavelength's tent two
+        // strata of 5.56 nm wide to either side) and over a preview's (8 pixel contexts of one sub-sample, 6.25 nm) are
+        // those of its exact integral (the laser's xy 0.1702, 0.7965, Y 1; the sodium D lines' 0.5698, 0.4284; the
+        // item's tools in Python, 1 nm CMFs) to the tents' second order: the laser's x +0.003 and y -0.004, Y 0.986
+        // (the preview's +0.004, -0.005, 0.984), sodium's within 0.002. Boxes of three strata had the laser at +0.008
+        // and -0.007, the preview's 50 nm boxes at +0.013, -0.038 and Y 0.909
         TEST_METHOD(aLinesColourOverTheContextsIsItsOwn)
         {
             const auto laser = CumulativeSpectrum::narrowBand(static_cast<Float>(532), Zero<Float>());
@@ -203,14 +217,18 @@ namespace raytracer::test
             const auto sodium = CumulativeSpectrum::ofLines(sodiumLines);
             const std::tuple<const CumulativeSpectrum*, ASizeT, Float, double, double, double, double, const wchar_t*>
                 cases[]{
-                    {&laser, 9, DELTA_LAMBDA / static_cast<Float>(9), 0.1702, 0.7965, 1, 0.01, L"laser, full render"},
-                    {&sodium, 9, DELTA_LAMBDA / static_cast<Float>(9), 0.5698, 0.4284, 1, 0.01, L"sodium, full render"},
-                    {&laser, 8, DELTA_LAMBDA, 0.1833, 0.7583, 0.909, 0.005, L"laser, preview"},
-                    {&sodium, 8, DELTA_LAMBDA, 0.5531, 0.4451, 0.988, 0.005, L"sodium, preview"},
+                    {&laser, 9, Two<Float>() * DELTA_LAMBDA / static_cast<Float>(9), 0.1702, 0.7965, 1, 0.006,
+                     L"laser, full render"},
+                    {&sodium, 9, Two<Float>() * DELTA_LAMBDA / static_cast<Float>(9), 0.5698, 0.4284, 1, 0.003,
+                     L"sodium, full render"},
+                    {&laser, 8, Two<Float>() * DELTA_LAMBDA / static_cast<Float>(8), 0.1702, 0.7965, 1, 0.006,
+                     L"laser, preview"},
+                    {&sodium, 8, Two<Float>() * DELTA_LAMBDA / static_cast<Float>(8), 0.5698, 0.4284, 1, 0.003,
+                     L"sodium, preview"},
                 };
-            for (const auto& [spectrum, strata, width, expectedX, expectedY, luminance, tolerance, name] : cases)
+            for (const auto& [spectrum, strata, halfWidth, expectedX, expectedY, luminance, tolerance, name] : cases)
             {
-                const auto xyz = contextsXYZ(*spectrum, strata, width);
+                const auto xyz = contextsXYZ(*spectrum, strata, halfWidth);
                 Assert::AreEqual(
                     static_cast<Float>(expectedX), chromaticityX(xyz), static_cast<Float>(tolerance), name, LINE_INFO()
                 );

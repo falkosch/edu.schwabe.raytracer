@@ -52,7 +52,7 @@ namespace raytracer
         [[nodiscard]] ASizeT lightIndexOf(const LightInfo& light) const noexcept;
 
         // Precomputes the spectral data of a hero wavelength, including this scene's ambient light and light spectra,
-        // the banded ones over the bandwidth (SpectralContext::bandwidth).
+        // the banded ones over the tents of the bandwidth (SpectralContext::bandwidth).
         [[nodiscard]] SpectralContext
         createSpectralContext(Float heroLambda, Float bandwidth = spectral::DELTA_LAMBDA) const;
 

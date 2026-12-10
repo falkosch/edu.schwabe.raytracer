@@ -39,15 +39,17 @@ namespace raytracer
 
         Float heroLambda;
 
-        // The width of the band each wavelength stands for (nm): three sub-samples' strata, at most DELTA_LAMBDA (a
-        // preview's 50 nm, a full render's 50 / 3). Lights of banded spectra (lamps' lines, narrow bands) give their
-        // mean over it (CumulativeSpectrum::meanAt), so that a line lights the sub-samples whose wavelengths lie within
-        // half a band of it (three of a full render's nine), in every pixel
+        // The half-width of the tent each wavelength stands for (nm): two of the frame's strata (its sub-samples' and
+        // pixel contexts'), at most DELTA_LAMBDA (a full render's 50 / 4.5, a preview's 12.5, 50 for a single
+        // stratum). Lights of banded spectra (lamps' lines, narrow bands) give their mean weighted by it
+        // (CumulativeSpectrum::meanAt), so that a line lights the strata whose wavelengths lie within the half-width of
+        // it by their distance (about four of a full render's nine sub-samples, of a preview's eight pixel contexts),
+        // and every pixel all of its light
         Float bandwidth;
 
         // Per wavelength, at most 1: a white light's radiance (D65) per that of the banded light of the same luminance
-        // whose radiance there is highest, where it is higher (a lamp's line, a narrow band; in a full render a line's
-        // light lies in three sub-samples, at a third of the sub-samples' count times its share). The firefly clamp
+        // whose radiance there is highest, where it is higher (a lamp's line, a narrow band; a line's light lies in the
+        // few strata whose tents hold it, SpectralContext::bandwidth). The firefly clamp
         // (RaytraceBaseParameters::glossyClamp) weighs a ray's spectrum by it (spectral::limitPeak), so that it limits
         // a line's light as it limits white light of that luminance, not by its peak: in the Lamps scene it took 1.5 to
         // 3 times as much light from a line's niche as from a white one in previews, up to 3.5 times in full renders,
@@ -55,8 +57,9 @@ namespace raytracer
         // without banded lights
         spectral::Spectrum clampWeights;
 
-        // How much higher a banded light's peak is here than over DELTA_LAMBDA, 1 at least: a full render's narrow
-        // bands carry a line's light in three of its nine sub-samples (adaptive sampling's paired errors)
+        // How much higher a banded light's peak is here than over DELTA_LAMBDA, 1 at least: the narrow tents of a full
+        // render or a preview carry a line's light in a few of its strata (adaptive sampling's paired errors, the
+        // irradiance records' contexts kept apart)
         Float lineConcentration;
 
         // Emitted spectrum of each light, in SceneShader::getLights() order; empty for a context without scene lighting

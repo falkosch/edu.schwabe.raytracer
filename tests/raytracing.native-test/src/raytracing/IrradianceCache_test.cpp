@@ -231,9 +231,10 @@ namespace raytracer::test {
     TEST_METHOD(fitsAFrameOfItsContexts) {
       const auto contexts = Contexts();
       const auto cache = IrradianceCache(contexts.contexts.data(), 2, 1, Accuracy);
-      Assert::IsTrue(cache.fits(2, 1), L"the same", LINE_INFO());
-      Assert::IsFalse(cache.fits(2, 2), L"other sets", LINE_INFO());
-      Assert::IsFalse(cache.fits(4, 1), L"more contexts", LINE_INFO());
+      Assert::IsTrue(cache.fits(2, 1, false), L"the same", LINE_INFO());
+      Assert::IsFalse(cache.fits(2, 2, false), L"other sets", LINE_INFO());
+      Assert::IsFalse(cache.fits(4, 1, false), L"more contexts", LINE_INFO());
+      Assert::IsFalse(cache.fits(2, 1, true), L"its contexts apart", LINE_INFO());
     }
 
     TEST_METHOD(aCellsRecordsBeyondEightLanesCount) {

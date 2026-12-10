@@ -671,15 +671,19 @@ namespace raytracer
         // that strata of the whole visible range would give 1, 2, 4 or 8 sub-samples the same 8 wavelengths, and strata
         // of the sub-samples alone would give every pixel the same 8 or 32 (a fixed quadrature that shifts saturated
         // colours). Context round * subSamplesCount * perSubSample + s * perSubSample + c is the sub-sample s's
-        // context c. Each wavelength stands for the band of LineStrata sub-samples' strata around it, at most a step
-        // (SpectralContext::bandwidth: a preview's 50 nm, a full render's 16.7), so that a lamp's line lights the
-        // sub-samples whose wavelengths lie within half a band of it, at the mean over their bands: every pixel has all
-        // its sub-samples' strata, and sees the line in three of a full render's nine. In one of them (each its own
-        // stratum's band) the line's noise in the Lamps scene was 1.1 to 2.6 times as high; over three, a narrow
-        // band's colour shifts a little more (a green LED's y by -0.005, a laser's x by +0.002). Not the pixel
-        // contexts' narrower strata: the line would light one pixel in 8 (dots the denoiser keeps); over the
-        // sub-sample's band its colour shifts a little instead (the sodium D lines' x by -0.017 in a preview's 50 nm, a
-        // green laser 9 % darker).
+        // context c. Each wavelength stands for a tent TentStrata strata wide to either side, at most a step
+        // (SpectralContext::bandwidth, its half-width: a full render's 11.1 nm, a preview's 12.5, a single stratum's
+        // 50): a lamp's line lights the strata whose wavelengths lie within the half-width of it, each by its distance.
+        // The tents of the strata's lattice sum to the same everywhere and reproduce it linearly
+        // (CumulativeSpectrum::meanAt), so every pixel sees all of the line's light, to first order at the line's own
+        // wavelength: a green laser's xy within +0.003 and -0.004 of its exact integral over a full render's nine
+        // sub-samples, +0.004 and -0.005 over a preview's eight pixel contexts, sodium's within 0.002. Boxes of three
+        // strata saw the line at the mean of the strata they covered (the laser at +0.008 and -0.007), a preview's
+        // 50 nm boxes at the sub-sample's (the laser at +0.013 and -0.038 and 9 % dark, sodium's x at -0.017). Tents
+        // of one stratum would leave the line in fewer strata: in a preview in fewer pixels (dots the denoiser keeps),
+        // in a full render with more noise (a box of one stratum each had 1.1 to 2.6 times the noise in the Lamps
+        // scene's line niches). In a preview the line lies in about four of the eight pixel contexts, so the irradiance
+        // records keep their contexts apart there (IrradianceCache::separatesContexts).
         [[nodiscard]] SpectralContexts createSpectralContexts(
             const SceneShader& sceneShader, const Size2::ValueType subSamplesCount, const ASizeT perSubSample,
             const ASizeT rounds
@@ -687,9 +691,9 @@ namespace raytracer
         {
             constexpr auto GoldenRatioFraction = static_cast<Float>(0.6180339887);
             const auto strata = subSamplesCount * perSubSample;
-            constexpr auto LineStrata = static_cast<Float>(3);
+            constexpr auto TentStrata = static_cast<Float>(2);
             const auto bandwidth =
-                spectral::DELTA_LAMBDA * min(One<Float>(), LineStrata / static_cast<Float>(subSamplesCount));
+                spectral::DELTA_LAMBDA * min(One<Float>(), TentStrata / static_cast<Float>(strata));
             auto contexts = SpectralContexts();
             contexts.reserve(strata * (rounds + One<ASizeT>()));
             for (auto round = Zero<ASizeT>(); round <= rounds; ++round)
@@ -707,8 +711,8 @@ namespace raytracer
             return contexts;
         }
 
-        // Whether a context's narrow bands carry a lamp's line in a few sub-samples (SpectralContext::lineConcentration):
-        // a full render's with a banded light
+        // Whether a context's narrow tents carry a lamp's line in a few strata (SpectralContext::lineConcentration): a
+        // full render's or a preview's with a banded light
         [[nodiscard]] bool concentratesLines(const SpectralContexts& contexts) noexcept
         {
             return std::ranges::any_of(
@@ -913,8 +917,11 @@ namespace raytracer
         // the scene's, not the view's, and this frame's contexts have the wavelengths of theirs. The levels below
         // then trace records only where the new view isn't covered. Not without end: a camera that travels far
         // leaves records behind it
+        // a sub-sample's pixel contexts whose tents hold lines keep their records' irradiance apart: shifted to the
+        // other contexts' wavelengths, a record's lines would smear over 50 nm and light the hits in blotches
+        const auto separateContexts = perSubSample > One<ASizeT>() && concentratesLines(spectralContexts);
         const auto kept = keepsRecords && irradianceRecords
-            && irradianceRecords->fits(subSamplesCount * perSubSample, perSubSample)
+            && irradianceRecords->fits(subSamplesCount * perSubSample, perSubSample, separateContexts)
             && irradianceRecords->size() <= MaxKeptRecords;
         if (kept)
         {
@@ -923,7 +930,8 @@ namespace raytracer
         else
         {
             irradianceRecords = std::make_unique<IrradianceCache>(
-                spectralContexts.data(), subSamplesCount * perSubSample, perSubSample, IrradianceAccuracy
+                spectralContexts.data(), subSamplesCount * perSubSample, perSubSample, IrradianceAccuracy,
+                separateContexts
             );
         }
         frame.irradianceCache = irradianceRecords.get();
@@ -966,6 +974,9 @@ namespace raytracer
         {
             const auto pixels = pixelsOfLevel(grid);
             auto slots = std::vector<IrradianceRecord, AlignedAllocator<IrradianceRecord>>(pixels.size() * sets);
+            // each slot's irradiance at its set's contexts, where they are kept apart
+            auto slotIrradiances =
+                IrradianceCache::SpectrumList(separateContexts ? slots.size() * perSubSample : Zero<ASizeT>());
             auto origins = std::vector<Float4, AlignedAllocator<Float4>>(slots.size());
             const auto levelName = "records " + std::to_string(grid);
             auto levelLoad = PassLoad(levelName.c_str(), running.logPassLoad);
@@ -1003,9 +1014,11 @@ namespace raytracer
                     raytrace.strataSeed = primarySeed(imageIndex, Zero<ASizeT>(), running.seedOffset);
                     raytrace.stratum = static_cast<UInt_32>(s);
                     cache.recording = &slots[slot];
+                    cache.recordingContexts = separateContexts ? &slotIrradiances[slot * perSubSample] : nullptr;
                     // for the record: the pixel's light isn't needed
                     (void)trace(raytrace, cache);
                     cache.recording = nullptr;
+                    cache.recordingContexts = nullptr;
                     origins[slot] = ray.origin;
                     frame.progress.advance(One<ASizeT>());
                 }
@@ -1028,6 +1041,8 @@ namespace raytracer
             // neighbours': they would shrink to the cap plus their distance, after the finer levels' candidates
             // took them as covering)
             auto levelRecords = std::vector<std::vector<IrradianceRecord>>(sets);
+            auto levelIrradiances =
+                std::vector<IrradianceCache::SpectrumList>(separateContexts ? sets : Zero<ASizeT>());
             for (auto slot = Zero<ASizeT>(); slot < slots.size(); ++slot)
             {
                 auto record = slots[slot];
@@ -1039,8 +1054,15 @@ namespace raytracer
                 record.radius = max(record.radius, MinRecordPixels * pixelSize);
                 record.maxRadius = static_cast<Float>(2 * grid) * pixelSize;
                 levelRecords[slot % sets].push_back(record);
+                if (separateContexts)
+                {
+                    const auto from = slotIrradiances.begin() + static_cast<std::ptrdiff_t>(slot * perSubSample);
+                    levelIrradiances[slot % sets].insert(
+                        levelIrradiances[slot % sets].end(), from, from + static_cast<std::ptrdiff_t>(perSubSample)
+                    );
+                }
             }
-            frame.irradianceCache->addLevel(levelRecords, kept);
+            frame.irradianceCache->addLevel(levelRecords, kept, separateContexts ? &levelIrradiances : nullptr);
         }
         Log.info([records = frame.irradianceCache->size(), keptRecords]
         {
@@ -2487,10 +2509,18 @@ namespace raytracer
             }
         }
 
+        // a record whose cache separates its contexts traces its rays at the contexts of its set, a share at each (a
+        // run of the sample sequence: a stride would put its points along a line), and keeps the irradiance of each
+        auto* const recordContexts = recording ? cache.recordingContexts : nullptr;
+        const auto contextsTraced = recordContexts ? cache.irradianceCache->getContextsPerSet() : One<ASizeT>();
+        const auto firstContext = context - context % contextsTraced;
         const auto diffuseVisibilityIndex = incidentRaytrace.visibilityIndex * diffuseWeight;
         const auto samples = recording
                                  ? max(MinRecordRays, configuration.diffuseSamples * RecordRaysPerDiffuseSample)
                                  : diffuseReflectionSamples(configuration.diffuseSamples, diffuseVisibilityIndex);
+        // 256 or 16 per diffuse sample, a set at most 8 contexts
+        assert(samples % contextsTraced == Zero<ASizeT>());
+        const auto raysPerContext = samples / contextsTraced;
         const auto sampleVisibilityIndex = diffuseVisibilityIndex / static_cast<Float>(samples);
         const auto sequenceOffset = sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, DiffuseSequenceSeed));
         UInt8_32 diffuseSeeds;
@@ -2530,9 +2560,17 @@ namespace raytracer
             }
             if ((below & (One<Int_32>() << lane)) != Zero<Int_32>())
             {
+                if (recording)
+                {
+                    // no light: the record's rays keep their places
+                    recordRays.push_back(spectral::Spectrum::zero());
+                }
                 continue;
             }
             const auto direction = convert<Float4>(aos(directions, lane));
+            const auto* const rayContext = recordContexts
+                                               ? cache.irradianceCache->context(firstContext + sample / raysPerContext)
+                                               : incidentRaytrace.spectralContext;
 
             const auto diffuseRayCast = RayCast(
                 Ray(intersection.vertex, direction), incidentRaytrace.rayCast.cullingMask,
@@ -2541,7 +2579,7 @@ namespace raytracer
             );
             auto diffuseRaytrace = Raytrace(
                 diffuseRayCast, &intersection, incidentRaytrace.traceDepth + One<ASizeT>(), sampleVisibilityIndex,
-                incidentRaytrace.spectralContext, diffuseSeeds[lane]
+                rayContext, diffuseSeeds[lane]
             );
             // each ray estimates the whole irradiance: the cutoffs see the diffuse reflection's importance
             diffuseRaytrace.importance = diffuseImportance;
@@ -2560,9 +2598,7 @@ namespace raytracer
 
             // the firefly clamp of the glossy rays: a ray that finds a light through a mirror or glass stays bounded; a
             // ray that finds an environment light's background shares its light with the light's shadow rays
-            auto ray = spectral::limitPeak(
-                diffuseHit.color, incidentRaytrace.spectralContext->clampWeights, configuration.glossyClamp
-            );
+            auto ray = spectral::limitPeak(diffuseHit.color, rayContext->clampWeights, configuration.glossyClamp);
             if (missed && environment)
             {
                 ray = ray * (One<Float>() - SceneShader::environmentWeight(
@@ -2579,30 +2615,43 @@ namespace raytracer
         const auto traced = gathered * (Pi<Float>() / static_cast<Float>(samples));
         if (recording)
         {
-            // rays that all leave the scene: the largest radius the clamp allows
-            auto limit = Zero<Float>();
-            for (auto pass = 0; pass < 2; ++pass)
-            {
-                auto peaks = Zero<Float>();
-                for (const auto& ray : recordRays)
-                {
-                    const auto peak = spectral::spectralMax(ray);
-                    peaks += limit > Zero<Float>() ? min(peak, limit) : peak;
-                }
-                limit = RecordOutlierFactor * peaks / static_cast<Float>(samples);
-            }
-            auto limited = spectral::Spectrum::zero();
-            if (limit > Zero<Float>())
-            {
-                for (const auto& ray : recordRays)
-                {
-                    limited += spectral::limitPeak(ray, limit);
-                }
-            }
             auto& record = *cache.recording;
+            // each context's rays, limited to RecordOutlierFactor times their mean
+            for (auto offset = Zero<ASizeT>(); offset < contextsTraced; ++offset)
+            {
+                const auto first = offset * raysPerContext;
+                // rays that all leave the scene: the largest radius the clamp allows
+                auto limit = Zero<Float>();
+                for (auto pass = 0; pass < 2; ++pass)
+                {
+                    auto peaks = Zero<Float>();
+                    for (auto index = first; index < first + raysPerContext; ++index)
+                    {
+                        const auto peak = spectral::spectralMax(recordRays[index]);
+                        peaks += limit > Zero<Float>() ? min(peak, limit) : peak;
+                    }
+                    limit = RecordOutlierFactor * peaks / static_cast<Float>(raysPerContext);
+                }
+                auto limited = spectral::Spectrum::zero();
+                if (limit > Zero<Float>())
+                {
+                    for (auto index = first; index < first + raysPerContext; ++index)
+                    {
+                        limited += spectral::limitPeak(recordRays[index], limit);
+                    }
+                }
+                const auto recorded = limited * (Pi<Float>() / static_cast<Float>(raysPerContext));
+                if (recordContexts)
+                {
+                    recordContexts[offset] = recorded;
+                }
+                if (firstContext + offset == context)
+                {
+                    record.irradiance = recorded;
+                }
+            }
             record.position = intersection.vertex;
             record.normal = N;
-            record.irradiance = limited * (Pi<Float>() / static_cast<Float>(samples));
             record.radius = hits > Zero<Float>() ? hits / reciprocalDistances : std::numeric_limits<Float>::max();
             record.context = context;
         }

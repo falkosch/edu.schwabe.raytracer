@@ -8,6 +8,10 @@ namespace raytracer {
   class IrradianceCache;
   struct IrradianceRecord;
 
+  namespace spectral {
+    struct Spectrum;
+  }
+
   // per worker thread cached raytracing information
   struct RaytracerCache {
     RaytraceConfiguration configuration;
@@ -18,6 +22,9 @@ namespace raytracer {
     // while it's filled, where the primary ray of a record leaves it (radius 0 where records cover its hit already)
     const IrradianceCache *irradianceCache;
     IrradianceRecord *recording;
+    // where the cache separates its contexts (IrradianceCache::separatesContexts): where the record leaves its
+    // irradiance at each context of its set
+    spectral::Spectrum *recordingContexts;
 
     explicit RaytracerCache(const RaytraceConfiguration &configuration);
 

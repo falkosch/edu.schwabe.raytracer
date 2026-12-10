@@ -18,7 +18,12 @@ namespace raytracer
     // its validity. The spectral contexts form sets of neighbouring hero wavelengths (a sub-sample's, which its pixels
     // take in turn), and each set has records of its own: a record keeps the context its irradiance is at, and a query
     // of another context of the set takes it at its own wavelengths, interpolated between the record's
-    // (spectral::shiftWavelengths, a step of 50 nm apart). The records come in levels: each level has its own grid of
+    // (spectral::shiftWavelengths, a step of 50 nm apart). Where lamps' lines lie in narrow tents (a preview's, over
+    // its pixel contexts' strata), that shift would smear a line over 50 nm (a laser's light x +0.014 and y -0.021
+    // off, 5 % dark), and the records of the contexts whose tents hold it would light their surroundings in blotches:
+    // there each record keeps the irradiance at every context of its set, each from its share of the rays traced at
+    // that context (separatesContexts: 32 of a preview's 256), and a query takes its own context's, unshifted. The
+    // records come in levels: each level has its own grid of
     // cells as large as the level's largest validity radius a R_i, so that a record lies in at most 8 cells and a query
     // reads one cell per level, 8 of its records at a time: a cell keeps their points, normals and radii component-wise
     // in lanes (RecordLanes). Each level clamps the radii by the neighbours' (Krivanek et al. 2006):
@@ -28,14 +33,29 @@ namespace raytracer
     class IrradianceCache
     {
     public:
+        using SpectrumList = std::vector<spectral::Spectrum, AlignedAllocator<spectral::Spectrum>>;
+
         // Records for the contextCount spectral contexts from contexts on, in sets of contextsPerSet (at most
-        // spectral::SPECTRAL_SAMPLES; hero wavelengths within a step of LAMBDA_MIN)
-        IrradianceCache(const SpectralContext* contexts, ASizeT contextCount, ASizeT contextsPerSet, Float accuracy);
+        // spectral::SPECTRAL_SAMPLES; hero wavelengths within a step of LAMBDA_MIN); with separateContexts, each record
+        // keeps the irradiance at every context of its set
+        IrradianceCache(
+            const SpectralContext* contexts, ASizeT contextCount, ASizeT contextsPerSet, Float accuracy,
+            bool separateContexts = false
+        );
 
         // The index of the spectral context, or contextCount for one without records
         [[nodiscard]] ASizeT contextIndex(const SpectralContext* context) const noexcept;
 
         [[nodiscard]] ASizeT getContextCount() const noexcept;
+
+        [[nodiscard]] ASizeT getContextsPerSet() const noexcept;
+
+        // The spectral context of the index
+        [[nodiscard]] const SpectralContext* context(ASizeT index) const noexcept;
+
+        // Whether each record keeps the irradiance at every context of its set (addLevel's levelIrradiances), from
+        // the rays traced at that context, and a query takes its own context's
+        [[nodiscard]] bool separatesContexts() const noexcept;
 
         [[nodiscard]] ASizeT getSetCount() const noexcept;
 
@@ -44,8 +64,9 @@ namespace raytracer
         // The number of records of all contexts
         [[nodiscard]] ASizeT size() const noexcept;
 
-        // Whether the records fit a frame of that many contexts in such sets (the hero wavelengths follow from them)
-        [[nodiscard]] bool fits(ASizeT contextCount, ASizeT contextsPerSet) const noexcept;
+        // Whether the records fit a frame of that many contexts in such sets (the hero wavelengths follow from them),
+        // kept apart or not
+        [[nodiscard]] bool fits(ASizeT contextCount, ASizeT contextsPerSet, bool separateContexts) const noexcept;
 
         // The next frame's contexts, of the same wavelengths: the records are kept between frames
         void setContexts(const SpectralContext* contexts) noexcept;
@@ -61,8 +82,12 @@ namespace raytracer
         // set), and clamps the radii of the set's records by their neighbours'. With merge (records added to those
         // of earlier frames), a record goes into a grid there is whose cells are 1 to 4 times its validity radius,
         // and only the others get a new one: the grids, of which a query reads one cell each, don't grow with the
-        // frames
-        void addLevel(const std::vector<std::vector<IrradianceRecord>>& levelRecords, bool merge = false);
+        // frames. Where the cache separates its contexts, levelIrradiances has the irradiances of each set's records at
+        // its contexts, contextsPerSet per record in their order
+        void addLevel(
+            const std::vector<std::vector<IrradianceRecord>>& levelRecords, bool merge = false,
+            const std::vector<SpectrumList>* levelIrradiances = nullptr
+        );
 
     private:
         // 8 records of a cell, one per lane: their points, normals and valid radii, and their indices into the set's
@@ -115,9 +140,12 @@ namespace raytracer
         ASizeT contextCount;
         ASizeT contextsPerSet;
         Float accuracy;
+        bool separateContexts;
 
         // per set
         std::vector<std::vector<IrradianceRecord>> records;
+        // per set, where the contexts are kept apart: each record's irradiance at the set's contexts
+        std::vector<SpectrumList> contextIrradiances;
         std::vector<std::vector<Level>> levels;
 
         [[nodiscard]] static UInt_64 cellKey(const Int4& cell) noexcept;

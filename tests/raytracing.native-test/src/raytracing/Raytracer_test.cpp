@@ -180,6 +180,12 @@ namespace raytracer::test {
     // has none) and denoises
     static Float4 renderPanelMean(Scene &scene, const ASizeT resolution, const ASizeT superSampling,
                                   const bool denoised, Float &redSpread) {
+      return renderPanelMean(scene, RaytraceParameters{}, resolution, superSampling, denoised, redSpread);
+    }
+
+    // The same with the sampling of the parameters
+    static Float4 renderPanelMean(Scene &scene, RaytraceParameters parameters, const ASizeT resolution,
+                                  const ASizeT superSampling, const bool denoised, Float &redSpread) {
       scene.buildSceneGraph();
       constexpr auto FieldOfView = static_cast<Float>(0.4);
       const auto zPlanes = Float2(static_cast<Float>(0.01), Two<Float>());
@@ -188,7 +194,6 @@ namespace raytracer::test {
       camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
 
       ImageObserver observer{};
-      RaytraceParameters parameters{};
       parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
       parameters.maxTraceDepth = 4;
       parameters.sceneShader = &scene;
@@ -743,6 +748,39 @@ namespace raytracer::test {
         light->direction = Float4(NegativeOne<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>());
         scene.getLights().push_back(std::move(light));
         return xyzOf(renderWallCenter(scene, 256, irradianceCaching));
+      };
+
+      const auto traced = render(false);
+      const auto cached = render(true);
+      Assert::IsTrue(y(traced) > static_cast<Float>(0.01), L"the plate's light reaches the wall", LINE_INFO());
+      Assert::IsTrue(sameChromaticity(line->xyz(), traced, static_cast<Float>(0.01)), L"traced", LINE_INFO());
+      Assert::IsTrue(sameChromaticity(line->xyz(), cached, static_cast<Float>(0.01)), L"cached", LINE_INFO());
+      Assert::AreEqual(
+          One<Float>(), y(cached) / y(traced), static_cast<Float>(0.03), L"the same brightness", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(aPreviewsIrradianceRecordsKeepALinesColour) {
+      // the laser of irradianceRecordsKeepALinesColour in a preview (one sub-sample of 8 pixel contexts, whose tents
+      // hold the line in 2 to 4 of them, denoised): each record keeps the irradiance at each of its sub-sample's
+      // contexts, so the wall's pixels get the line where their contexts hold it, from the records as from their
+      // diffuse rays (both within 0.005 of the line's xy, the records within 1 % of the rays' brightness). Shifted to
+      // the other contexts' wavelengths 50 nm apart, the records smeared the line over its neighbours' wavelengths:
+      // x +0.014, y -0.021 from the rays' and 5 % darker
+      const auto line = narrowBand(static_cast<Float>(532), Zero<Float>());
+      const auto render = [&line](const bool irradianceCaching) {
+        Scene scene{};
+        setUpEmpty(scene);
+        scene.getSceneObjects().push_back(wall());
+        scene.getSceneObjects().push_back(plate(zeroW(One<Float4>())));
+        auto light = std::make_unique<LightInfo>(LightInfo::banded(line, One<Float>()));
+        light->direction = Float4(NegativeOne<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>());
+        scene.getLights().push_back(std::move(light));
+        RaytraceParameters parameters{};
+        parameters.diffuseSamples = 256;
+        parameters.irradianceCaching = irradianceCaching;
+        auto redSpread = Zero<Float>();
+        return xyzOf(renderPanelMean(scene, parameters, 16, 1, true, redSpread));
       };
 
       const auto traced = render(false);

@@ -65,10 +65,12 @@ namespace raytracer
 
     IrradianceCache::IrradianceCache(
         const SpectralContext* const contextsIn, const ASizeT contextCountIn, const ASizeT contextsPerSetIn,
-        const Float accuracyIn
+        const Float accuracyIn, const bool separateContextsIn
     )
         : contexts(contextsIn), contextCount(contextCountIn), contextsPerSet(contextsPerSetIn), accuracy(accuracyIn),
-          records(contextCountIn / contextsPerSetIn), levels(contextCountIn / contextsPerSetIn)
+          separateContexts(separateContextsIn), records(contextCountIn / contextsPerSetIn),
+          contextIrradiances(separateContextsIn ? contextCountIn / contextsPerSetIn : Zero<ASizeT>()),
+          levels(contextCountIn / contextsPerSetIn)
     {
         assert(contextsPerSet > Zero<ASizeT>() && contextsPerSet <= spectral::SPECTRAL_SAMPLES);
         assert(contextCount % contextsPerSet == Zero<ASizeT>());
@@ -86,6 +88,22 @@ namespace raytracer
     ASizeT IrradianceCache::getContextCount() const noexcept
     {
         return contextCount;
+    }
+
+    ASizeT IrradianceCache::getContextsPerSet() const noexcept
+    {
+        return contextsPerSet;
+    }
+
+    const SpectralContext* IrradianceCache::context(const ASizeT index) const noexcept
+    {
+        assert(index < contextCount);
+        return contexts + index;
+    }
+
+    bool IrradianceCache::separatesContexts() const noexcept
+    {
+        return separateContexts;
     }
 
     ASizeT IrradianceCache::getSetCount() const noexcept
@@ -108,9 +126,12 @@ namespace raytracer
         return count;
     }
 
-    bool IrradianceCache::fits(const ASizeT contextCountIn, const ASizeT contextsPerSetIn) const noexcept
+    bool IrradianceCache::fits(
+        const ASizeT contextCountIn, const ASizeT contextsPerSetIn, const bool separateContextsIn
+    ) const noexcept
     {
-        return contextCount == contextCountIn && contextsPerSet == contextsPerSetIn;
+        return contextCount == contextCountIn && contextsPerSet == contextsPerSetIn
+            && separateContexts == separateContextsIn;
     }
 
     void IrradianceCache::setContexts(const SpectralContext* const contextsIn) noexcept
@@ -215,8 +236,17 @@ namespace raytracer
                     {
                         continue;
                     }
-                    const auto& record = setRecords[lanes.indices[lane]];
                     const auto weight = weights[lane];
+                    if (separateContexts)
+                    {
+                        // the record's irradiance at this context
+                        const auto& atContext =
+                            contextIrradiances[set][lanes.indices[lane] * contextsPerSet + (context - first)];
+                        sums[0] = multiplyAdd(atContext.data, spectral::SpectralVector(weight), sums[0]);
+                        weightSum += weight;
+                        continue;
+                    }
+                    const auto& record = setRecords[lanes.indices[lane]];
                     const auto recordContext = record.context - first;
                     sums[recordContext] =
                         multiplyAdd(record.irradiance.data, spectral::SpectralVector(weight), sums[recordContext]);
@@ -228,6 +258,11 @@ namespace raytracer
         if (!(weightSum > Zero<Float>()))
         {
             return Zero<Float>();
+        }
+        if (separateContexts)
+        {
+            irradiance = spectral::Spectrum{sums[0] * spectral::SpectralVector(reciprocal(weightSum))};
+            return weightSum * accuracy;
         }
         // the other contexts' sums at this context's wavelengths
         const auto own = context - first;
@@ -313,8 +348,12 @@ namespace raytracer
         }
     }
 
-    void IrradianceCache::addLevel(const std::vector<std::vector<IrradianceRecord>>& levelRecords, const bool merge)
+    void IrradianceCache::addLevel(
+        const std::vector<std::vector<IrradianceRecord>>& levelRecords, const bool merge,
+        const std::vector<SpectrumList>* const levelIrradiances
+    )
     {
+        assert(!separateContexts || (levelIrradiances && levelIrradiances->size() == records.size()));
         // the cells of a grid a record merges into, per its validity radius, at most
         constexpr auto MergedCellSizes = static_cast<Float>(4);
 
@@ -322,12 +361,22 @@ namespace raytracer
         {
             auto& setRecords = records[set];
             const auto first = setRecords.size();
-            for (const auto& record : levelRecords[set])
+            for (auto index = Zero<ASizeT>(); index < levelRecords[set].size(); ++index)
             {
+                const auto& record = levelRecords[set][index];
                 if (record.radius > Zero<Float>())
                 {
                     assert(record.context / contextsPerSet == set);
                     setRecords.push_back(record);
+                    if (separateContexts)
+                    {
+                        const auto& irradiances = (*levelIrradiances)[set];
+                        assert(irradiances.size() == levelRecords[set].size() * contextsPerSet);
+                        const auto from = irradiances.begin() + static_cast<std::ptrdiff_t>(index * contextsPerSet);
+                        contextIrradiances[set].insert(
+                            contextIrradiances[set].end(), from, from + static_cast<std::ptrdiff_t>(contextsPerSet)
+                        );
+                    }
                 }
             }
             if (setRecords.size() == first)
