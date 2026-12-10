@@ -338,7 +338,8 @@ rough check of four things with these renders, against the state before: the ren
 metrics (ray and KD-tree counters, irradiance records), the CPU load (how busy the cores are during the render: add
 `--pass-load` for the log's `Pass` lines, their cores busy, imbalance and tail) and the render result. No sweep over
 configurations, scenes, object types or shading variants; changes that don't touch the rendering itself (a new scene,
-an output format) don't need it. A backlog item may ask for more (e.g. `.backlog/DONE/rendering-image-tiles.md`).
+an output format) don't need it. A backlog item may ask for more (e.g. `.backlog/DONE/rendering-image-tiles.md`), and
+the performance review below takes scenes of its own.
 
 - The app renders the scene once at the fast-preview size (512x512 in release) without showing its window, saves
   `data/ray-traced.png`, logs the ray counters and exits. Read the PNG to judge it; compare `data/raytracer.log` with
@@ -366,6 +367,39 @@ an output format) don't need it. A backlog item may ask for more (e.g. `.backlog
   (redirect it, e.g. `Start-Process -RedirectStandardError`), the log notes the abort and the exit code is 3.
 - The `clang-release` build copies `libomp.dll` next to its executables and test DLLs (`copy_openmp_runtime` in the
   root `CMakeLists.txt`), so they start outside a developer shell.
+
+### Performance review
+
+Every change to the raytracing computations (code that runs per frame, light, hit, ray or sample: the raytracing,
+shading and primitives libraries and the vectorization library under them) gets a performance review before it is
+done, besides the three renders above:
+
+- Profile the app with several scenes that run the changed code: the catalog scenes whose lights, objects or materials
+  take it (`SceneCatalog.cpp`; e.g. Lamps for lamp spectra, Spot Reflectors for mirrored spot hulls, Scattering for
+  subsurface scattering, Form Lights for form lights), previews and full renders, besides the three check scenes. A
+  sampling profile of a release build with debug information (`/Z7` and `/DEBUG` patched into a throwaway build
+  directory's `build.ninja`): the sampler over `dbghelp` that `.backlog/DONE/rendering-performance.md` describes (no
+  administrator rights; its source isn't in the repository), or `VSDiagnostics.exe` or `xperf` from an elevated shell.
+- Focus on the changed parts: their functions' shares of the busy samples and the scenes' render times (`Duration`,
+  and the `Pass` lines' CPU time with `--pass-load`) against a build of the state before the change. Single runs
+  scatter by 5 to 10 %: differences of a few percent need paired runs
+  (`.backlog/DONE/rendering-runtime-support-costs.md`: both builds at once, one thread each pinned to a P-core of its
+  own, swapped every round, the ratios of their CPU times over 6 to 10 rounds).
+- Fix a regression before the change is done, and measure the fix the same way. Where the cost is what the change
+  buys (more rays, a new effect), measure it and name it in the backlog item.
+- Write the changed code vectorized from the start (Development Rules, *Scalar code in vectorized code*), and keep to
+  what the past performance items found (`.backlog/DONE/rendering-performance.md`,
+  `.backlog/DONE/rendering-runtime-support-costs.md`, `.backlog/DONE/simd-*.md`):
+    - The shadow rays and the scene's tree are 50 to 75 % of a render: work that adds rays or object tests costs the
+      most, and cheap tests go first (an object's box or plane in world space before its form's test, any-hit queries
+      that stop at the first occluder).
+    - Nothing per ray, hit or sample that reads as the tidy choice and pays for it: checked casts (`dynamic_cast`),
+      heap allocations, copies of containers or large structs, hashing, linear searches; pointers and indices are set
+      once (the environment's pointer, the hit's own light by its index). Each of these cost 1 to 5 % of a scene.
+    - What is constant per frame, light, hit or pixel is computed there (the spectral contexts, a light's set-up, the
+      sample sequence's shift), not per sample or lane.
+    - 8 items at a time in `Float8` lanes, gathers by index vectors, vectors kept in registers instead of lane buffers
+      in memory; a branch that skips costly work for most inputs stays a branch.
 
 ## Code Style
 
