@@ -17,6 +17,19 @@ namespace raytracer::test
         return y(spectral::spectrumToXYZ(spectrum, spectral::makeXYZContext(heroLambda)));
     }
 
+    // The mean Y over the contexts of hero wavelengths 1 nm apart: what the renderer shows of a light on average
+    static Float meanY(const LightInfo& light)
+    {
+        constexpr ASizeT Steps = 50;
+        auto sum = Zero<Float>();
+        for (auto step = Zero<ASizeT>(); step < Steps; ++step)
+        {
+            const auto hero = spectral::LAMBDA_MIN + static_cast<Float>(step) + Half<Float>();
+            sum += computeY(sampleEmitter(light, spectral::wavelengthsAt(hero)), hero);
+        }
+        return sum / static_cast<Float>(Steps);
+    }
+
     TEST_CLASS (LightInfoTest)
     {
         public
@@ -70,57 +83,49 @@ namespace raytracer::test
             Assert::IsTrue(light.intensity > Zero<Float>(), L"intensity > 0", LINE_INFO());
         }
 
-        // brightness=1 should yield Y=1 across the visible band, regardless of color.
+        // brightness=1 should yield Y=1 across the visible band, regardless of color: in the mean over the contexts
+        // (one context's 8 wavelengths alone took a D65 light 1.25 % dim)
         TEST_METHOD(blackbody3000KAtBrightness1YieldsUnitY)
         {
             const auto light = LightInfo::blackbody(static_cast<Float>(3000), One<Float>());
-            const auto wavelengths = spectral::wavelengthsAt(spectral::LAMBDA_MIN);
-            const auto spd = sampleEmitter(light, wavelengths);
-            Assert::AreEqual(One<Float>(), computeY(spd, spectral::LAMBDA_MIN), static_cast<Float>(1e-3),
-                             L"Y == 1 at brightness=1", LINE_INFO());
+            Assert::AreEqual(One<Float>(), meanY(light), static_cast<Float>(1e-3), L"Y == 1 at brightness=1",
+                             LINE_INFO());
         }
 
         TEST_METHOD(blackbody9500KAtBrightness1YieldsUnitY)
         {
             const auto light = LightInfo::blackbody(static_cast<Float>(9500), One<Float>());
-            const auto wavelengths = spectral::wavelengthsAt(spectral::LAMBDA_MIN);
-            const auto spd = sampleEmitter(light, wavelengths);
-            Assert::AreEqual(One<Float>(), computeY(spd, spectral::LAMBDA_MIN), static_cast<Float>(1e-3),
-                             L"Y == 1 at brightness=1", LINE_INFO());
+            Assert::AreEqual(One<Float>(), meanY(light), static_cast<Float>(1e-3), L"Y == 1 at brightness=1",
+                             LINE_INFO());
         }
 
         TEST_METHOD(d65AtBrightness1YieldsUnitY)
         {
             const auto light = LightInfo::d65(One<Float>());
-            const auto wavelengths = spectral::wavelengthsAt(spectral::LAMBDA_MIN);
-            const auto spd = sampleEmitter(light, wavelengths);
-            Assert::AreEqual(One<Float>(), computeY(spd, spectral::LAMBDA_MIN), static_cast<Float>(1e-3),
-                             L"Y == 1 at brightness=1", LINE_INFO());
+            Assert::AreEqual(One<Float>(), meanY(light), static_cast<Float>(1e-3), L"Y == 1 at brightness=1",
+                             LINE_INFO());
         }
 
         TEST_METHOD(illuminantAAtBrightness1YieldsUnitY)
         {
             const auto light = LightInfo::illuminantA(One<Float>());
-            const auto wavelengths = spectral::wavelengthsAt(spectral::LAMBDA_MIN);
-            const auto spd = sampleEmitter(light, wavelengths);
-            Assert::AreEqual(One<Float>(), computeY(spd, spectral::LAMBDA_MIN), static_cast<Float>(1e-3),
-                             L"Y == 1 at brightness=1", LINE_INFO());
+            Assert::AreEqual(One<Float>(), meanY(light), static_cast<Float>(1e-3), L"Y == 1 at brightness=1",
+                             LINE_INFO());
         }
 
         // Two different emitter kinds at the same brightness should produce the same Y —
         // that is the calibration's whole point.
         TEST_METHOD(equalBrightnessProducesEqualYAcrossKinds)
         {
-            const auto wavelengths = spectral::wavelengthsAt(spectral::LAMBDA_MIN);
             const auto bbCool = LightInfo::blackbody(static_cast<Float>(9500), Half<Float>());
             const auto bbWarm = LightInfo::blackbody(static_cast<Float>(3000), Half<Float>());
             const auto d65 = LightInfo::d65(Half<Float>());
             const auto a = LightInfo::illuminantA(Half<Float>());
 
-            const auto yCool = computeY(sampleEmitter(bbCool, wavelengths), spectral::LAMBDA_MIN);
-            const auto yWarm = computeY(sampleEmitter(bbWarm, wavelengths), spectral::LAMBDA_MIN);
-            const auto yD65 = computeY(sampleEmitter(d65, wavelengths), spectral::LAMBDA_MIN);
-            const auto yA = computeY(sampleEmitter(a, wavelengths), spectral::LAMBDA_MIN);
+            const auto yCool = meanY(bbCool);
+            const auto yWarm = meanY(bbWarm);
+            const auto yD65 = meanY(d65);
+            const auto yA = meanY(a);
 
             Assert::AreEqual(
                 yCool, yWarm, static_cast<Float>(1e-3), L"3000K Y == 9500K Y at same brightness", LINE_INFO()

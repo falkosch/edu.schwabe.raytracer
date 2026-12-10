@@ -10,14 +10,25 @@
 
 namespace raytracer
 {
-    // Photopic Y value matching spectrumToXYZ's convention (Σ(SPD·ȳ)/Σ(ȳ)). Used to
-    // normalize SPDs so `brightness=X` lands the spectrum's Y at X — equivalent in
-    // perceived luminance to RGB(X, X, X), whose spectrum is D65 of luminance X (spectral::rgbToIlluminant).
-    [[nodiscard]] static Float photopicLuminance(const Float8& spd) noexcept
+    // Photopic Y value matching spectrumToXYZ's convention (Σ(SPD·ȳ)/Σ(ȳ)), in steps of 1 nm over the visible range
+    // (50 hero wavelengths of 8 lanes, as CumulativeSpectrum::xyz() takes the lamps): the mean of what the contexts'
+    // wavelengths show. Used to normalize SPDs so `brightness=X` lands the spectrum's Y at X — equivalent in
+    // perceived luminance to RGB(X, X, X), whose spectrum is D65 of luminance X (spectral::rgbToIlluminant). The 8
+    // wavelengths of one hero alone took a D65 light 1.25 % dim.
+    template <typename Spd> [[nodiscard]] static Float photopicLuminance(const Spd& spd) noexcept
     {
-        const auto wavelengths = spectral::wavelengthsAt(spectral::LAMBDA_MIN);
-        const auto cmf = spectral::cmfAt(wavelengths);
-        return horizontalSum(spd * cmf.yBar) / horizontalSum(cmf.yBar);
+        constexpr ASizeT Steps = 50;
+        auto weighted = Zero<Float8>();
+        auto yBars = Zero<Float8>();
+        for (auto index = Zero<ASizeT>(); index < Steps; ++index)
+        {
+            const auto wavelengths =
+                spectral::wavelengthsAt(spectral::LAMBDA_MIN + static_cast<Float>(index) + Half<Float>());
+            const auto yBar = spectral::cmfAt(wavelengths).yBar;
+            weighted += spd(wavelengths) * yBar;
+            yBars += yBar;
+        }
+        return horizontalSum(weighted) / horizontalSum(yBars);
     }
 
     LightInfo::LightInfo() noexcept
@@ -98,8 +109,9 @@ namespace raytracer
         // T <= 0 is unphysical: Planck returns Zero<Float8>(), photopic luminance is 0,
         // and brightness/0 would taint the spectrum with infinities. Caller must pass T > 0.
         assert(temperatureKelvin > Zero<Float>());
-        const auto wavelengths = spectral::wavelengthsAt(spectral::LAMBDA_MIN);
-        const auto luminance = photopicLuminance(spectral::blackbody(temperatureKelvin, wavelengths));
+        const auto luminance = photopicLuminance(
+            [temperatureKelvin](const Float8& wavelengths) { return spectral::blackbody(temperatureKelvin, wavelengths); }
+        );
         LightInfo l;
         l.kind = EmitterKind::Blackbody;
         l.temperatureKelvin = temperatureKelvin;
@@ -109,8 +121,9 @@ namespace raytracer
 
     LightInfo LightInfo::d65(const Float brightness) noexcept
     {
-        const auto wavelengths = spectral::wavelengthsAt(spectral::LAMBDA_MIN);
-        const auto luminance = photopicLuminance(spectral::illuminantAt(spectral::Illuminant::D65, wavelengths));
+        const auto luminance = photopicLuminance(
+            [](const Float8& wavelengths) { return spectral::illuminantAt(spectral::Illuminant::D65, wavelengths); }
+        );
         LightInfo l;
         l.kind = EmitterKind::D65;
         l.intensity = brightness / luminance;
@@ -119,8 +132,9 @@ namespace raytracer
 
     LightInfo LightInfo::illuminantA(const Float brightness) noexcept
     {
-        const auto wavelengths = spectral::wavelengthsAt(spectral::LAMBDA_MIN);
-        const auto luminance = photopicLuminance(spectral::illuminantAt(spectral::Illuminant::A, wavelengths));
+        const auto luminance = photopicLuminance(
+            [](const Float8& wavelengths) { return spectral::illuminantAt(spectral::Illuminant::A, wavelengths); }
+        );
         LightInfo l;
         l.kind = EmitterKind::IlluminantA;
         l.intensity = brightness / luminance;
