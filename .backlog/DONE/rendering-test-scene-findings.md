@@ -180,8 +180,8 @@ the shadow cache. Without refraction there are no caustics. The lit fraction is 
 casts coloured light. Tests `SceneShaderTest`.
 
 3. **Emissive objects don't light the scene.** Emittance only colours the object itself (Lighting: the orange
-   emitter). There are no area lights; `illumination-non-thermal-emitters.md` lists light geometry as out of scope.
-   Decide whether to support emissive geometry as light sources (light sampling, soft shadows) or document it.
+   emitter). There are no area lights; `DONE/illumination-non-thermal-emitters.md` lists light geometry as out of
+   scope. Decide whether to support emissive geometry as light sources (light sampling, soft shadows) or document it.
 
 ### Resolution of 5.3
 
@@ -191,7 +191,7 @@ visible from the intersection (soft shadows; test `SceneShaderTest::sphereLightC
 `addSphereLight` in `raytracerui` adds the light with its emissive sphere, marked by `ObjectShader::setLightEmitter`.
 So that the light counts once: mirrors reflect the sphere and get no highlight of the light; rough surfaces get the
 highlight, its lobe widened by the light's size (Karis 2013), and their glossy reflection rays skip the sphere. This
-reverses the out-of-scope note of `illumination-non-thermal-emitters.md` for spheres (pointer added there). The
+reverses the out-of-scope note of `DONE/illumination-non-thermal-emitters.md` for spheres (pointer added there). The
 Lighting scene's orange emitter and the Showcase's softbox are sphere lights.
 
 Other emissive geometry is documented, not supported: only `LightInfo`s light the scene (point and sphere lights).
@@ -199,7 +199,7 @@ The emittance of any other object (boxes, planes, meshes, emissive textures) mak
 (directly, in mirrors, through glass), but it casts no light (`sources/raytracing/CLAUDE.md`, Shading). Box lights,
 for the Cornell box's ceiling light, are done in `DONE/rendering-cornell-box-area-light.md`. Emissive meshes and
 textures as light sources would need light sampling over arbitrary shapes and stay out of scope, like the light
-geometry of `illumination-non-thermal-emitters.md`.
+geometry of `DONE/illumination-non-thermal-emitters.md`.
 
 4. **Box texture coordinates are spherical.** `Box.cpp:34` uses `mapSpherical(normalize(orientation))`, so a checker
    swirls on the faces (Forms, Shading) and a flat box can't serve as a textured floor. Consider per-face planar

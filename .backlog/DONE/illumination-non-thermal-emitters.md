@@ -1,7 +1,32 @@
-# Non-thermal emitter SPDs (done parts)
+# Non-thermal emitter SPDs
 
-Carved out of `.backlog/illumination-non-thermal-emitters.md`. The denoiser's shift of a laser's colour and the specks
-of lines on narrow strips in previews stay open there.
+## Sequencing
+
+- **Type:** extension
+- **Level:** 2 (unpolarized spectral)
+- **Depends on:** Level 2 unpolarized spectral pipeline (shipped — `LightInfo` already dispatches over `EmitterKind`)
+- **Blocks:** nothing
+
+## Motivation
+
+`EmitterKind` currently covers thermal emitters (`Blackbody`, `D65`, `IlluminantA`) plus the
+generic `RGB` Smits fallback. Thermal emitters can only produce chromaticities on the
+Planckian locus — they cannot represent saturated green, magenta, cyan, or purple light.
+Real-world non-thermal sources cover those gaps:
+
+- **Gas discharge** (sodium ~589nm orange, mercury 405/436/546/578nm violet-green mix,
+  neon multiple red-orange lines) — line spectra
+- **LEDs** — narrow-band gaussian emission around a peak wavelength (e.g. green LED ≈ 530nm);
+  white ones a blue peak plus a broad phosphor band, or three narrow bands
+- **Lasers** — single-wavelength monochromatic emission
+- **Fluorescent** — broad phosphor SPD with characteristic peaks
+- **Filtered illuminants** — broad source × absorption spectrum (D65 through a colored gel);
+  spot lights have this already (`SpotLightGeometry::gel`), the other lights don't
+
+Today the only ways to get a saturated green or magenta light are `EmitterKind::RGB`, which is
+art-directed (a tint without spectral meaning), and a spot's gel. Adding physical non-thermal SPDs unlocks
+spectrally-correct rendering of LEDs, sodium-vapor street lights, neon signs, laser pointers,
+and stage lighting.
 
 ## Scope
 
@@ -573,6 +598,105 @@ Frames without lines don't run it.
 Checks: the Cornell box, Lighting and Showcase previews byte-identical; the release and high-precision builds pass
 the raytracing (1052), scenemodel (192) and raytracerui (41) tests.
 
+## The denoiser's colour shift and the specks on narrow strips
+
+1. **The denoiser and the pixel contexts' dither.** With tents a line lies in about four of a preview's eight pixel
+   contexts (`DONE/illumination-non-thermal-emitters.md`): a lamp of one line lights about half the pixels, one in
+   eight up to four times its mean. Undenoised, such a preview is exact within 1 to 2 % (a temporary build that kept
+   the pixel contexts without the denoiser, the default clamp off: the Lamps scene's laser niche Y +1 % and xy 0.1737,
+   0.7914 against a full render's 0.1731, 0.7924, sodium +2 %). The denoiser (`ATrousDenoiser`) shifts their colour
+   (the laser's x +0.0035 and y -0.005 against the undenoised preview), and narrow strips seen at grazing angles keep
+   specks of the line's colours at the strata's wavelengths (the laser niche's right wall). The Lamps scene's numbers
+   here were measured with its former patches, the ColorChecker's sRGB values; they are the CIE's test colour samples
+   now (`DONE/illumination-spectral-colours.md`), so niches measured anew differ by the patches too.
+
+   Since the denoiser keeps the dither's light (`DONE/illumination-non-thermal-emitters.md`), the laser niche is
+   0.1769, 0.7872 against the undenoised 0.1737, 0.7914 (0.1772, 0.7866 before), and without luminance weights at all
+   0.1869, 0.7755; mercury's and neon's colour are back to the undenoised preview's. A uniformly lit panel keeps its
+   colour in the denoiser (`Raytracer_test`'s `aDenoisedPreviewKeepsALinesLight`: the preview 0.1738, 0.7914, 4 x 4
+   sub-samples 0.1714, 0.7948, the line 0.1708, 0.7956): the filter's mixing within the niche moves it, not the
+   weights of the dither. The specks are where the 7 x 7 pixels of a surface hold one or two of each context; the
+   whole image's noise between two seeds rose from 1.011 to 1.043 there.
+
+### Tests
+
+- A denoised preview keeps a line's colour over the pixel contexts' dither in a scene of patches and corners, as the
+  laser niche (its brightness: `Raytracer_test`'s `aDenoisedPreviewKeepsALinesLight`)
+
+### Resolution
+
+#### The cause
+
+Not the filter's mixing within the niche. With the niches beside it dark (their lamps at brightness 0), the laser
+niche's denoised preview was 0.1734, 0.7916, as the undenoised one; in the whole scene 0.1806, 0.7820 (the CIE's test
+colour samples as patches). The niches lie behind one back wall and one shelf per row, and the passes' taps, up to 32
+pixels apart, reached over the partitions' fronts (7 pixels wide, 7 % of the depth in front of the wall) onto the
+next niche's wall: its normal, depth and albedo the same, its luminance about the same (LED-RGB1 4.06, the laser
+4.00), so that no weight stopped them. The specks were the same light: the strips beside the partitions are the
+back wall (the camera stands in the middle partition's plane, the partitions' sides hardly show), whose pixels took
+the other niche's colour where the luminance let them; with the neighbours dark they were clean.
+
+#### Approaches
+
+- The objects' pass indices: one back wall and one shelf per row span all niches.
+- A colour term in the weights (Dammertz et al. compared colours, SVGF only the luminance): the first pass's pixels
+  differ in hue by the pixel contexts' dither of lines, which such a term would keep, and it would take noise
+  wherever the colour is noisier than the luminance. Not built.
+- A tap only where the surface leads to it: built.
+
+#### The change
+
+`ATrousDenoiser::reaches`: per pixel how many pixels its surface goes on before and after it in its row and its
+column (up to 32, the farthest tap), where two pixels next to each other are connected if their depths differ by at
+most 64 times the smaller of their depth gradients along the step plus the depth tolerance (on a wall facing the
+camera about 2 % of its depth; the smaller gradient, so that a pixel between two jumps doesn't join its neighbours
+beyond them). Computed with the gradients, 8 rows or columns at a time in `Float8` lanes. A tap counts where one of
+the two ways to it stays on the surface: first along the pixel's row and then along the tap's column, or first along
+the column and then along the row; the pixel's reach towards the tap and the tap's back towards the pixel, two
+gathers per 8 taps, in every window (the passes', the variance's and the contexts' guide's).
+
+The factor, by the noise between two seeds (`--seed=0` and `1`) against the build before, and the Lamps niches:
+
+| factor | Cornell box | Showcase | Lamps' niches |
+|--------|-------------|----------|---------------|
+| 4      | +10.5 %     | +9.5 %   | separate      |
+| 16     | +3.7 %      | +5.4 %   | separate      |
+| 64     | +1.6 %      | +3.4 %   | separate      |
+| 256    | +0.1 %      | +1.7 %   | separate      |
+| 1024   | 0.0 %       | +0.4 %   | mercury's and neon's take their neighbours' light |
+
+A tolerance of 0.003 to 0.03 of the depth instead of 0.001 changed little. The noise rises inside glass and mirrors,
+whose guides are the surfaces seen through them (the teapot, the mirror sphere, the diamond's facets): their depths
+jump between their parts, and fewer taps count there. 64 keeps a margin of 4 to 16 from where the Lamps' partitions
+stop separating.
+
+#### Lamps
+
+The preview's niches before and after: the laser 0.1806, 0.7820 to 0.1733, 0.7916; HP1 x 0.5271 to 0.5321; mercury
+0.2393, 0.2360 to 0.2359, 0.2345; neon 0.5954, 0.3979 to 0.5984, 0.3995; the others within 0.001. The strips beside
+the partitions keep their niche's colour. The whole image's noise between two seeds 0.723 % of its mean luminance
+before, 0.699 after.
+
+#### Performance
+
+Paired runs (both builds at once, one thread each pinned to a P-core of its own, swapped every round, 6 rounds): the
+Cornell box's denoising pass +11 % CPU time (standard error 3 %; the two gathers per 8 taps and the scans, about 30
+ms of one thread per frame), its render +0.4 % (0.4 %); the Lamps scene's render +0.6 % (1.6 %), its denoising pass
+the same (the CPU times' ticks of 16 ms blur it). The cost is the check itself; the ray counters stay the same.
+
+#### Tests
+
+- `ATrousDenoiser_test`: `surfacesBehindSomethingInFrontDontBleed` (one plane in two colours as bright as each other,
+  a black strip 7 and 1 pixels wide in front of it between them: each side keeps its red within 0.02; without the
+  reaches the red beside the wider strip 0.70 of 0.9)
+- The test asked for above, a scene of patches and corners as the laser niche: the cause lies in the denoiser's taps
+  over what stands in front of a surface, which the test builds in the guides; the Lamps scene's niches are measured
+  above, `Raytracer_test`'s `aDenoisedPreviewKeepsALinesLight` stays as it was
+
+Checks: the Cornell box, Lighting and Showcase previews as before but for the denoising (their ray counters and
+irradiance records the same); the release and high-precision builds pass the raytracing (1064), scenemodel (224) and
+raytracerui (44) tests.
+
 ## Commits
 
 - `20e96ea` feat: lamps light in their own spectra: the CIE's fluorescent, high pressure and LED illuminants, sodium,
@@ -583,3 +707,27 @@ the raytracing (1052), scenemodel (192) and raytracerui (41) tests.
   wide, the previews' irradiance records kept per pixel context
 - `73471a2` fix: the denoiser keeps the light of a lamp's lines in previews: its first pass compares each pixel less
   its pixel context's excess around it (the Lamps scene's laser and sodium niches lost 6 and 7 %)
+- `c88affb` fix: the denoiser's taps don't reach over what lies in front of a surface (the Lamps scene's niches took the
+  light of the niches beside them: the laser's colour shift, specks beside the partitions)
+
+## Out of scope
+
+- Light source geometry. The emitter kind is independent of it: every light (point, sphere, box,
+  directional, spot, disc, tube, photometric: `DONE/illumination-light-types.md`) takes its
+  spectrum from `sampleEmitter`, so the new kinds work with all of them. Neon letters need mesh
+  lights (`illumination-emissive-surfaces.md`).
+- Time-varying SPDs (flicker, lightning, candle).
+- Wavelength-dependent angular emission patterns.
+
+## Key files
+
+- `sources/raytracing/src/raytracing/ATrousDenoiser.cpp` — the luminance weights, the variance estimate, the
+  contexts' guide (`contextGuide`)
+- `sources/raytracing/src/raytracing/Raytracer.cpp` — the pixel contexts (`createSpectralContexts`, `lineContexts`)
+- `sources/raytracing/src/raytracing/pixel_context.cpp` — `pixelContext`
+
+## Related backlog items
+
+- `DONE/illumination-light-types.md`: the light types and the spots' gels
+- `illumination-emissive-surfaces.md`: mesh lights (neon letters)
+- `DONE/rendering-preview-spectral-bias.md`: the pixel contexts' wavelengths

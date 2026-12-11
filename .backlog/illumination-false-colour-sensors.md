@@ -165,7 +165,7 @@ A thermal camera sees what objects emit by their temperature, not reflected ligh
 - `illumination-spectral-output-formats.md`: the 8-channel image could hold a sensor's bins too.
 - `DONE/illumination-metal-ior-data.md`: metals' n and k, tabulated from 380 to 780 nm; the sensors want them beyond.
 - `illumination-environment-light.md`: the sky's spectrum beyond 720 nm.
-- `illumination-non-thermal-emitters.md`: the lamps' integrals, `CumulativeSpectrum`'s range.
+- `DONE/illumination-non-thermal-emitters.md`: the lamps' integrals, `CumulativeSpectrum`'s range.
 
 ## Key files
 
