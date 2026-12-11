@@ -11,6 +11,11 @@ namespace raytracer
 {
     using namespace vectorization;
 
+    namespace spectral
+    {
+        struct CumulativeSpectrum;
+    }
+
     // Background of a clear sky with its sun (sky::HosekWilkieSky), spectral by itself: evaluated at the context's
     // wavelengths, not upsampled from RGB. It lights the scene as a light too (EnvironmentLight): its sampler picks
     // directions by the sky's luminance, the ground's below the horizon, without the sun, which is a directional light
@@ -23,14 +28,13 @@ namespace raytracer
     class SkyShader final : public EnvironmentLight
     {
         std::shared_ptr<const sky::HosekWilkieSky> model;
-        Float4 groundColor;
         Float elevationRadians;
         Float azimuthRadians;
         Float userBrightness;
 
         SkyShader(
             std::shared_ptr<const sky::HosekWilkieSky> model, std::shared_ptr<const EnvironmentSampler> directions,
-            const Float4& groundColor, Float elevation, Float azimuth, Float brightness
+            Float elevation, Float azimuth, Float brightness
         );
 
     public:
@@ -43,6 +47,19 @@ namespace raytracer
         // haze, within [1, 10]; groundAlbedo: the ground's linear sRGB reflectance, within [0, 1]; brightness: the
         // exposure (WhiteIlluminance)
         SkyShader(Float elevation, Float azimuth, Float turbidity, const Float4& groundAlbedo, Float brightness);
+        // The same with the ground's albedo per band (groundAlbedo)
+        SkyShader(
+            Float elevation, Float azimuth, Float turbidity,
+            const std::array<double, sky::HosekWilkieBands>& groundAlbedo, Float brightness
+        );
+
+        // The ground's albedo per band of the model (320 nm on, 40 nm apart): from its linear sRGB, a reflectance
+        // spectrum (Smits) at the bands' wavelengths; from a measured reflectance, its mean over each band's tent, as
+        // wide as the bands lie apart (the tents that the model's linear interpolation between the bands has), within
+        // [0, 1]
+        [[nodiscard]] static std::array<double, sky::HosekWilkieBands> groundAlbedo(const Float4& rgb) noexcept;
+        [[nodiscard]] static std::array<double, sky::HosekWilkieBands>
+        groundAlbedo(const spectral::CumulativeSpectrum& reflectance) noexcept;
 
         // The shader's sky with the sun at another azimuth and another brightness, and at another elevation where that
         // gives the same model (shows: both below the horizon)
@@ -55,6 +72,9 @@ namespace raytracer
         // Whether it is the sky of that elevation, turbidity and ground (its model and sampler would be the same: below
         // the horizon the sky of the sun at the horizon)
         [[nodiscard]] bool shows(Float elevation, Float turbidity, const Float4& groundAlbedo) const noexcept;
+        [[nodiscard]] bool shows(
+            Float elevation, Float turbidity, const std::array<double, sky::HosekWilkieBands>& groundAlbedo
+        ) const noexcept;
 
         // The sun as a directional light: its direction, angular radius and spectrum, brightened as the sky, its disc
         // shown in the background (LightInfo::showsDisc); dark and without a disc below the horizon

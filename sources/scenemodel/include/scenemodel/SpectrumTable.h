@@ -11,7 +11,8 @@ namespace scenemodel
 
     // A colour's spectrum as a table (ColorSpace::Spectrum): a reflectance or transmittance measured every step nm from
     // first on, linear between the values and held beyond them. From a file of data/spectra (file: its name without
-    // the extension, spectrum_file.h) or written into the scene (file empty). Its colour is the one under D65 (toXYZ)
+    // the extension, spectrum_file.h) or written into the scene (file empty). Its colour is the one under D65 (toXYZ).
+    // A measured emission's alike (ColorSpace::Emission, data/emissions)
     struct SpectrumTable
     {
         std::string file;

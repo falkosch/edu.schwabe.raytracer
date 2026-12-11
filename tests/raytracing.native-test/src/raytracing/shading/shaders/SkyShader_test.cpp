@@ -2,10 +2,12 @@
 
 #include "../StubSceneShader.h"
 
+#include <raytracing/common/float_array.h>
 #include <raytracing/shading/EmitterSPD.h>
 #include <raytracing/shading/LightInfo.h>
 #include <raytracing/shading/SpectralContext.h>
 #include <raytracing/shading/shaders/SkyShader.h>
+#include <raytracing/shading/spectral/CumulativeSpectrum.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
 #include <cmath>
@@ -232,6 +234,49 @@ namespace raytracer::test
             lights.front()->showsDisc = false;
             Assert::IsTrue(
                 SpectralContext(spectral::LAMBDA_MIN, Zero<RGBS>(), lights).discs.empty(), L"no disc", LINE_INFO()
+            );
+        }
+
+        // A measured ground's albedo per band is its mean over the band's tent (as wide as the bands lie apart):
+        // a flat one's its value, a linear one's its value at the band, within [0, 1]
+        TEST_METHOD(aMeasuredGroundTakesItsMeansOverTheBands)
+        {
+            const auto flat = spectral::CumulativeSpectrum::measured(
+                static_cast<Float>(380), static_cast<Float>(400), floatArray({0.3, 0.3})
+            );
+            for (const auto albedo : SkyShader::groundAlbedo(flat))
+            {
+                Assert::AreEqual(0.3, albedo, 1e-5, L"flat", LINE_INFO());
+            }
+            const auto ramp = spectral::CumulativeSpectrum::measured(
+                static_cast<Float>(400), static_cast<Float>(300), floatArray({0.1, 0.7})
+            );
+            const auto albedo = SkyShader::groundAlbedo(ramp);
+            Assert::AreEqual(0.42, albedo[6], 1e-4, L"at 560 nm", LINE_INFO());
+            Assert::AreEqual(0.5, albedo[7], 1e-4, L"at 600 nm", LINE_INFO());
+            const auto bright = spectral::CumulativeSpectrum::measured(
+                static_cast<Float>(380), static_cast<Float>(400), floatArray({1.5, 1.5})
+            );
+            for (const auto band : SkyShader::groundAlbedo(bright))
+            {
+                Assert::AreEqual(1.0, band, L"at most 1", LINE_INFO());
+            }
+
+            // the sky of that ground, and of an RGB ground by its bands
+            const SkyShader shader(radians(30.0), Zero<Float>(), static_cast<Float>(3), albedo, One<Float>());
+            Assert::IsTrue(shader.getModel().albedo() == albedo, L"the model's", LINE_INFO());
+            Assert::IsTrue(shader.shows(radians(30.0), static_cast<Float>(3), albedo), L"shows it", LINE_INFO());
+            Assert::IsFalse(
+                shader.shows(radians(30.0), static_cast<Float>(3), SkyShader::groundAlbedo(flat)), L"another",
+                LINE_INFO()
+            );
+            const SkyShader grey02(
+                radians(30.0), Zero<Float>(), static_cast<Float>(3), SkyShader::groundAlbedo(grey(static_cast<Float>(0.2))),
+                One<Float>()
+            );
+            Assert::IsTrue(
+                grey02.shows(radians(30.0), static_cast<Float>(3), grey(static_cast<Float>(0.2))), L"by RGB",
+                LINE_INFO()
             );
         }
 

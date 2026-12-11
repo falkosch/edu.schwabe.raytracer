@@ -9,6 +9,8 @@
 #include <raytracing/shading/spectral/smits.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
+#include "scenemodel/spectrum_compilation.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -275,7 +277,7 @@ namespace scenemodel
     bool isSpectral(const ColorSpace space) noexcept
     {
         return space == ColorSpace::Blackbody || space == ColorSpace::D65 || space == ColorSpace::IlluminantA
-            || space == ColorSpace::Lamp || space == ColorSpace::NarrowBand;
+            || space == ColorSpace::Lamp || space == ColorSpace::NarrowBand || space == ColorSpace::Emission;
     }
 
     Float3 spectrumXYZ(const SpectrumTable& table) noexcept
@@ -332,6 +334,75 @@ namespace scenemodel
             const auto basis = raytracer::spectral::smitsBasisAt(wavelengths);
             const auto values = max(raytracer::spectral::rgbToReflectance(rgb, basis), Zero<Float8>());
             store(values * Float8(peak), block.data());
+            std::copy_n(block.begin(), std::min<ASizeT>(8, Count - first), table.values.begin() + first);
+        }
+        return std::make_shared<const SpectrumTable>(std::move(table));
+    }
+
+    Float3 emissionXYZ(const SpectrumTable& table) noexcept
+    {
+        return bandedXYZ(emissionOf(table));
+    }
+
+    std::shared_ptr<const SpectrumTable> emissionSpectrumOf(const Color& color)
+    {
+        if (color.space == ColorSpace::Emission && color.spectrum)
+        {
+            return color.spectrum;
+        }
+        constexpr ASizeT Count = 81;
+        constexpr ASizeT Blocks = (Count + 7) / 8;
+        constexpr auto Step = static_cast<Float>(5);
+        // the light: a lamp's or a band's spectrum, else an illuminant's, through a filter where the colour is one
+        std::shared_ptr<const raytracer::spectral::CumulativeSpectrum> banded;
+        std::shared_ptr<const SpectrumTable> filter;
+        auto illuminant = ColorSpace::D65;
+        switch (color.space)
+        {
+        case ColorSpace::Lamp: banded = raytracer::spectral::lampSpectrum(color.lamp);
+            break;
+        case ColorSpace::NarrowBand:
+            banded = std::make_shared<const raytracer::spectral::CumulativeSpectrum>(
+                raytracer::spectral::CumulativeSpectrum::narrowBand(
+                    x(color.values), std::max(y(color.values), Zero<Float>())
+                )
+            );
+            break;
+        case ColorSpace::Blackbody:
+        case ColorSpace::IlluminantA: illuminant = color.space;
+            break;
+        case ColorSpace::D65:
+        case ColorSpace::Emission: break;
+        case ColorSpace::Spectrum: filter = color.spectrum;
+            break;
+        default: filter = reflectanceSpectrumOf(color);
+            break;
+        }
+        const auto kelvin = std::clamp(x(color.values), MinKelvin, MaxKelvin);
+        const auto steps = Float8(
+            Zero<Float>(), One<Float>(), static_cast<Float>(2), static_cast<Float>(3), static_cast<Float>(4),
+            static_cast<Float>(5), static_cast<Float>(6), static_cast<Float>(7)
+        );
+        std::array<Float8, Blocks> blocks{};
+        auto peak = Zero<Float8>();
+        for (auto index = Zero<ASizeT>(); index < Blocks; ++index)
+        {
+            const auto indices = Float8(static_cast<Float>(8 * index)) + steps;
+            const auto wavelengths = Float8(raytracer::spectral::LAMBDA_MIN) + indices * Float8(Step);
+            const auto light =
+                banded ? banded->meanAt(wavelengths, Step) : illuminantSpectrum(illuminant, kelvin, wavelengths);
+            blocks[index] = max(filter ? light * filter->at(wavelengths) : light, Zero<Float8>());
+            // the last block's lanes beyond the table don't count
+            peak = max(peak, select(indices < Float8(static_cast<Float>(Count)), blocks[index], Zero<Float8>()));
+        }
+        const auto highest = max(peak);
+        const auto scale = Float8(highest > Zero<Float>() ? One<Float>() / highest : One<Float>());
+        auto table = SpectrumTable{{}, raytracer::spectral::LAMBDA_MIN, Step, std::vector<Float>(Count)};
+        alignas(YMM_ALIGNMENT) std::array<Float, 8> block{};
+        for (auto index = Zero<ASizeT>(); index < Blocks; ++index)
+        {
+            store(blocks[index] * scale, block.data());
+            const auto first = 8 * index;
             std::copy_n(block.begin(), std::min<ASizeT>(8, Count - first), table.values.begin() + first);
         }
         return std::make_shared<const SpectrumTable>(std::move(table));
@@ -449,6 +520,7 @@ namespace scenemodel
         case ColorSpace::Lamp: return lampXYZ(color.lamp);
         case ColorSpace::NarrowBand: return narrowBandXYZ(x(color.values), std::max(y(color.values), Zero<Float>()));
         case ColorSpace::Spectrum: return color.spectrum ? spectrumXYZ(*color.spectrum) : Zero<Float3>();
+        case ColorSpace::Emission: return color.spectrum ? emissionXYZ(*color.spectrum) : Zero<Float3>();
         }
         return Zero<Float3>();
     }
@@ -483,6 +555,7 @@ namespace scenemodel
         case ColorSpace::XyY: return {space, xyzToXyY(toXYZ(color))};
         case ColorSpace::HSV: return {space, rgbToHSV(toLinearSRGB(color))};
         case ColorSpace::Spectrum: return Color::ofSpectrum(reflectanceSpectrumOf(color));
+        case ColorSpace::Emission: return Color::ofEmission(emissionSpectrumOf(color));
         }
         return color;
     }

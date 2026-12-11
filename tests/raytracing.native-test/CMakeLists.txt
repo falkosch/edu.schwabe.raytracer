@@ -83,6 +83,7 @@ set(SOURCES
         src/raytracing/shading/brdf/SpecularAlbedo_test.cpp
         src/raytracing/shading/brdf/SpecularFresnel_test.cpp
         src/raytracing/shading/shaders/BoxFacesShader_test.cpp
+        src/raytracing/shading/shaders/ColorSpectrumBackgroundShader_test.cpp
         src/raytracing/shading/shaders/SkyShader_test.cpp
         src/raytracing/shading/sky/HosekWilkieSky_test.cpp
         src/raytracing/shading/shaders/TopCapShader_test.cpp

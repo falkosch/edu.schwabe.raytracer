@@ -16,6 +16,7 @@ namespace raytracer
     using namespace vectorization;
 
     struct LightInfo;
+    struct SpotLightGeometry;
 
     namespace spectral
     {
@@ -108,6 +109,10 @@ namespace raytracer
         // scene's)
         [[nodiscard]] spectral::Spectrum colorSpectrum(UInt_32 index) const noexcept;
 
+        // A spot's mirrored hull's reflectance per bounce at the context's wavelengths: a measured reflector's mean
+        // over the tents within [0, 1] (SpotLightGeometry::hullSpectrum), else its RGB's reflectance spectrum
+        [[nodiscard]] spectral::Spectrum hullReflectanceOf(const SpotLightGeometry& spot) const noexcept;
+
         // Upsamples an RGB light to a Spectrum at the context's wavelengths: an emittance, a background's radiance, the
         // ambient light; white is D65 of luminance 1 (spectral::rgbToIlluminant).
         spectral::Spectrum fromRGB(const Float4& rgb) const noexcept;
@@ -119,6 +124,11 @@ namespace raytracer
         // (-distance / ln). The reference is rgb's w where it is above 0 (the distance a
         // colour was picked for), else the largest length. A length of 0 is opaque, an infinite one clear.
         spectral::Spectrum absorptionLengthsFromRGB(const Float4& rgb) const noexcept;
+
+        // The absorption lengths per wavelength of a transmittance spectrum, what white light has left after the
+        // reference distance (above 0): -reference / ln, within [0, 1] first; 0 opaque, 1 clear (an infinite length).
+        // For a measured absorption colour (ObjectShader::Material::transmittanceSpectrum)
+        spectral::Spectrum absorptionLengthsOf(const spectral::Spectrum& transmittance, Float reference) const noexcept;
 
         // Upsamples the RGB mean free paths of subsurface scattering (a distance times a tint) to a Spectrum at the
         // context's wavelengths, by Smits' spectra as they are (spectral::rgbToSpectrum).

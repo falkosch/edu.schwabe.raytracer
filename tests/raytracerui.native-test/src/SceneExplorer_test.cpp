@@ -450,6 +450,18 @@ namespace raytracerui::test
                 IM_CHECK(edited.values[80] == measured[80]);
                 IM_CHECK(edited.values[11] == measured[11]);
 
+                // a measured emission: the spectrum's light (D65 through it) as the scene's own, then a file of
+                // data/emissions picked by its label
+                ctx->ItemClick(ctx->GetID("Colour/##space", node));
+                ctx->ScrollToBottom("//$FOCUSED");
+                ctx->ItemClick("//$FOCUSED/$$11/Emission");
+                IM_CHECK(light().color.space == ColorSpace::Emission);
+                IM_CHECK(light().color.spectrum && light().color.spectrum->file.empty());
+                ctx->ItemClick(ctx->GetID("Colour/##file", node));
+                IM_CHECK(ctx->ItemInfo("//$FOCUSED/D50 daylight, about 5000 K###cie-d50").ID != 0);
+                ctx->ItemClick("//$FOCUSED/###cie-d50");
+                IM_CHECK(light().color.spectrum && light().color.spectrum->file == "cie-d50");
+
                 ctx->ItemClick(ctx->GetID("Type/##value", node));
                 ctx->ItemClick("//$FOCUSED/Box");
                 IM_CHECK(light().type == LightType::Box);

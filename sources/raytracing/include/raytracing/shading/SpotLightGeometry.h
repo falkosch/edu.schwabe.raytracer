@@ -14,6 +14,11 @@ namespace raytracer
     class SpotGobo;
     struct SpotHull;
 
+    namespace spectral
+    {
+        struct CumulativeSpectrum;
+    }
+
     // The luminaire of a spot light (LightInfo::spot): a Lambertian emitter inside a closed black hull whose only
     // opening is the shutter, length in front of the emitter. The light's position is the shutter's center, the
     // emitter's center lies length behind it along the axis. The emitter's sides run along tangentU and tangentV, the
@@ -77,6 +82,10 @@ namespace raytracer
         // black hull
         Float4 hullReflectance;
         std::shared_ptr<const SpotHull> hull;
+        // A measured reflector's reflectance by wavelength (a colour picked as a spectrum), which the bounces take
+        // instead of hullReflectance's reflectance spectrum (SpectralContext::hullReflectanceOf); hullReflectance is its
+        // colour under D65. Null for none
+        std::shared_ptr<const spectral::CumulativeSpectrum> hullSpectrum;
 
         // The most mirror bounces the light's paths through the hull take, and those among them that come as mirror
         // images (flat walls, mirrorImages; at most 4 + 4 * 3 + 4 * 3 * 3 images, few of which a point sees): the

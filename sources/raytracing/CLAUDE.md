@@ -70,7 +70,11 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    already: the scene model registers D65 through it), with other factors it multiplies their RGB upsampled (a branch
    per channel, which most channels skip); what takes RGB (the denoiser's albedo, `sampleDiffusion`) takes its colour
    under D65. A measured metal's specular channel is its F0 table, and its material's `edgeSpectrum` its reflectance at
-   F82-tint's edge, a colour spectrum too (`SurfaceShading::specularEdge`, `edged`)
+   F82-tint's edge, a colour spectrum too (`SurfaceShading::specularEdge`, `edged`). A measured absorption colour
+   (`transmittanceSpectrum`) is what white light has left after the distance in the transmittance's w: its lengths per
+   wavelength by `SpectralContext::absorptionLengthsOf` (-distance / ln), for the camera's rays and the shadow rays
+   alike (`ObjectShader::absorptionLengthsAt`); a measured scattering tint (`subsurfaceSpectrum`) times the distance in
+   the subsurface channel's w is the mean free paths. Both keep the RGB lengths in the shaders, for what takes RGB
 6. `SceneShader::sampleLighting()` computes per-light contributions in spectral domain (the diffuse irradiance,
    the highlights of a `shading::Lobe`, the hit's GGX reflection unless another is given, with the specular lobe's
    Fresnel, inverse-square falloff, shadow rays with caching). At the hits
@@ -526,11 +530,12 @@ Traversers (template on intersection type):
 ### Shading (`shading/`)
 
 - `SceneShader` -- scene-level: background shader, ambient light (a radiance from all directions, which a diffuse
-  surface reflects times its diffusion; a hit that traces diffuse rays takes what they gather instead), light
-  collection, shadow computation. Shadow rays pass transmissive objects (what their specular lobe and diffusion leave,
-  and the absorption along the straight chord, no caustics). A surface seen from inside its object gets no light from
-  outside (`sampleLighting`: a shadow ray starts where it leaves the object, so it wouldn't find it). Area lights get up
-  to `areaLightRays` shadow rays:
+  surface reflects times its diffusion; a hit that traces diffuse rays takes what they gather instead; its RGB
+  upsampled, or one of the scene's colour spectra times a scale, `setAmbientLight`), light collection, shadow
+  computation. Shadow rays pass transmissive objects (what their specular lobe and diffusion leave, and the absorption
+  along the straight chord, no caustics). A surface seen from inside its object gets no light from outside
+  (`sampleLighting`: a shadow ray starts where it leaves the object, so it wouldn't find it). Area lights get up to
+  `areaLightRays` shadow rays:
     - a sphere light (`LightInfo::radius`) to its visible cap (`SphereLightCap`: points of the disk the cap projects
       to, lifted onto it, and their density per solid angle), lighting by its exact form factor, also where the horizon
       cuts it (Snyder 1996), times the lit fraction of the rays, each weighed by its cosine per density (ratio
@@ -567,43 +572,44 @@ Traversers (template on intersection type):
       channel in the gate over the emitter or in the shutter's plane, `goboPlane`, the samples carrying it like the
       honeycomb's, `goboAlong` in lanes: its peak channel weighs the sample, a coloured gobo's colour apart from it
       (`GoboTransmission`) goes through the context's reflectance spectra as the gel does, a grey one, `isColored`,
-      skips that) and a mirror lining the hull (`hullReflectance`, `SpotHull`: its walls in the spot's frame as a cone
-      between discs or the planes of the outlines' loft, 8 rays at a time traced through up to `MaxTracedBounces` = 16
-      mirror bounces, which a narrow cone takes to let all the light out: 32 add 0.16 levels to the Spot Reflectors
-      scene for 28 % more CPU; between rectangles behind an untilted shutter without a lens, `mirrorImages`, the paths
-      of up to `MaxImageBounces` = 3 as exact mirror images instead: the patch's `images`, the emitter and the walls
-      mirrored by the walls before seen from the hit, searched bounce by bounce)) to the part of the opening through
-      which the hit sees the emitter (`SpotLightPatch`, a polygon in the shutter's plane (`LightPolygon`: the corners
-      in blocks of 8 and their count, which the helpers that build and clip a polygon take): the emitter seen from the
-      hit, or through the lens from its image, projects onto the shutter's plane scaled and shifted, so the part is a 2D
-      intersection, rectangles exactly, discs as polygons of 32 edges and their area, two discs' lens from its arcs; a
-      tilted shutter, with or without a lens, takes the emitter's polygon projected from the hit (or from its image),
-      clipped by the shutter's edges, or the shutter's polygon projected onto the emitter where the hit lies about in
-      focus; the barn doors' opening clips as seen from the hit; clipped at the horizon: its corners, crossings, arcs
-      and triangles 8 at a time in `Float8` lanes, around the center of the smaller of the emitter's image and the
-      shutter, so that they stay precise; its edges' products around its centroid, a part less than a hundredth of its
-      distance across by its far field, as the box lights' faces: a tiny emitter otherwise lit up to ten times too
-      bright, in rounding noise). It lights by the part's exact form factor times the lit fraction of the rays (ratio
-      estimator, with the honeycomb's transmission along each), which end at the part's points in the shutter: inside
-      the hull the light's way is known. The mirror images add their form factors times the reflectance to their bounces
-      (the samples spread over all parts); the bounces beyond the images, all of a curved hull's, add as many rays
-      again, uniform over the opening and traced back (`SpotHullWays`), those that meet the emitter after a bounce a
-      plain Monte Carlo estimate (`tracedIrradianceBound` tells where they are too dim to trace); without samples
-      (Whitted) the same 64 points of the opening for every hit (`HullQuadraturePoints`), shadowed as one: no noise,
-      0.15 to 1.2 s for the Spot Reflectors scene. Rough surfaces get the highlight from the same rays, weighed against
-      the glossy rays (multiple importance sampling), or from a representative point without samples. The beam's soft
-      edge comes from the sizes alone. A point emitter (no area) lights a hard-edged cone, its intensity along the axis
-      times the cosine to it (`pointEmitterFactor`), in the point lights' lanes; behind a tilted shutter, a lens
-      (through the point of the lens its light passes, a parallel beam where the emitter lies in the lens's focus) or
-      barn doors one by one (`pointEmitterIncidence`). The spot's emitter object is its opening (a disc, or a flat box's
-      top face) or its housing (a capped cone, a truncated pyramid or a loft mesh from the emitter's outline to the
-      shutter's, with a tilted top and the barn doors' flaps as slabs), glowing from its top cap (`TopCapShader`, a
-      tilted cap by its normal): its radiance depends on the direction, the emitter's where the ray traced on into the
-      hull (bent by the lens) meets it, black elsewhere, from behind and where barn doors hide it, times the honeycomb's
-      transmission (`SpotLightGeometry::openingView`: the factor, the gobo's color and the bounces, which
-      `openingShare` turns into a spectrum, applied in `Raytracer::trace` with the ray's origin; `lightPointDensity`
-      takes the same on the part of the opening the shadow rays spread over). A spot lights nothing of its own luminaire
-      (the opening's back faces the emitter): `sampleLighting` skips it there, the lanes' own spot by its lane
+      skips that) and a mirror lining the hull (`hullReflectance`, a measured reflector's spectrum in `hullSpectrum`,
+      `SpectralContext::hullReflectanceOf`; `SpotHull`: its walls in the spot's frame as a cone between discs or the
+      planes of the outlines' loft, 8 rays at a time traced through up to `MaxTracedBounces` = 16 mirror bounces, which
+      a narrow cone takes to let all the light out: 32 add 0.16 levels to the Spot Reflectors scene for 28 % more CPU;
+      between rectangles behind an untilted shutter without a lens, `mirrorImages`, the paths of up to `MaxImageBounces`
+      = 3 as exact mirror images instead: the patch's `images`, the emitter and the walls mirrored by the walls before
+      seen from the hit, searched bounce by bounce)) to the part of the opening through which the hit sees the emitter
+      (`SpotLightPatch`, a polygon in the shutter's plane (`LightPolygon`: the corners in blocks of 8 and their count,
+      which the helpers that build and clip a polygon take): the emitter seen from the hit, or through the lens from its
+      image, projects onto the shutter's plane scaled and shifted, so the part is a 2D intersection, rectangles exactly,
+      discs as polygons of 32 edges and their area, two discs' lens from its arcs; a tilted shutter, with or without a
+      lens, takes the emitter's polygon projected from the hit (or from its image), clipped by the shutter's edges, or
+      the shutter's polygon projected onto the emitter where the hit lies about in focus; the barn doors' opening clips
+      as seen from the hit; clipped at the horizon: its corners, crossings, arcs and triangles 8 at a time in `Float8`
+      lanes, around the center of the smaller of the emitter's image and the shutter, so that they stay precise; its
+      edges' products around its centroid, a part less than a hundredth of its distance across by its far field, as the
+      box lights' faces: a tiny emitter otherwise lit up to ten times too bright, in rounding noise). It lights by the
+      part's exact form factor times the lit fraction of the rays (ratio estimator, with the honeycomb's transmission
+      along each), which end at the part's points in the shutter: inside the hull the light's way is known. The mirror
+      images add their form factors times the reflectance to their bounces (the samples spread over all parts); the
+      bounces beyond the images, all of a curved hull's, add as many rays again, uniform over the opening and traced
+      back (`SpotHullWays`), those that meet the emitter after a bounce a plain Monte Carlo estimate
+      (`tracedIrradianceBound` tells where they are too dim to trace); without samples (Whitted) the same 64 points of
+      the opening for every hit (`HullQuadraturePoints`), shadowed as one: no noise, 0.15 to 1.2 s for the Spot
+      Reflectors scene. Rough surfaces get the highlight from the same rays, weighed against the glossy rays (multiple
+      importance sampling), or from a representative point without samples. The beam's soft edge comes from the sizes
+      alone. A point emitter (no area) lights a hard-edged cone, its intensity along the axis times the cosine to it
+      (`pointEmitterFactor`), in the point lights' lanes; behind a tilted shutter, a lens (through the point of the lens
+      its light passes, a parallel beam where the emitter lies in the lens's focus) or barn doors one by one
+      (`pointEmitterIncidence`). The spot's emitter object is its opening (a disc, or a flat box's top face) or its
+      housing (a capped cone, a truncated pyramid or a loft mesh from the emitter's outline to the shutter's, with a
+      tilted top and the barn doors' flaps as slabs), glowing from its top cap (`TopCapShader`, a tilted cap by its
+      normal): its radiance depends on the direction, the emitter's where the ray traced on into the hull (bent by the
+      lens) meets it, black elsewhere, from behind and where barn doors hide it, times the honeycomb's transmission
+      (`SpotLightGeometry::openingView`: the factor, the gobo's color and the bounces, which `openingShare` turns into a
+      spectrum, applied in `Raytracer::trace` with the ray's origin; `lightPointDensity` takes the same on the part of
+      the opening the shadow rays spread over). A spot lights nothing of its own luminaire (the opening's back faces the
+      emitter): `sampleLighting` skips it there, the lanes' own spot by its lane
     - a disc or tube light (`LightInfo::shape`, `ShapeLightGeometry`: a Lambertian disc glowing from its front or both
       sides, or a closed cylinder glowing from its side and caps) by its outline seen from the hit (`SpotLightPatch`: a
       uniformly glowing convex shape lights as its silhouette does: the disc's polygon in its plane, the tube's
@@ -707,9 +713,10 @@ Traversers (template on intersection type):
 - `beerLambertTransmittance()` (`beer_lambert_transmittance.h`) -- the absorption along a path through a
   transmissive material, for transmitted rays (`traceTransmission`) and shadow rays (`transmitShadowRay`)
 - Concrete shaders: `ConstShader`, `HDRImageShader`, `EnvironmentShader`, `SkyShader`, `IntersectionNormalShader`,
-  `MultiplyByConstShader`, `ConcatenatingShader`, `NoiseGeneratorMap<Octaves>`, `BoxFacesShader` (one value on a
-  box's faces of a mask, another elsewhere), `TopCapShader` (one value where the model-space normal points along +y,
-  a form's top cap, another elsewhere)
+  `ColorSpectrumBackgroundShader` (one of the scene's colour spectra from every direction: a background picked as a
+  measured spectrum), `MultiplyByConstShader`, `ConcatenatingShader`, `NoiseGeneratorMap<Octaves>`, `BoxFacesShader`
+  (one value on a box's faces of a mask, another elsewhere), `TopCapShader` (one value where the model-space normal
+  points along +y, a form's top cap, another elsewhere)
 - `EnvironmentLight` -- the base of the backgrounds that light the scene as a light (`SceneShader::environment()`):
   the radiance towards a direction, an orientation that turns the background's frame into the world's, a brightness
   and an `EnvironmentSampler` in the background's frame (shared by shaders that differ in these two alone); an image
@@ -742,29 +749,30 @@ Traversers (template on intersection type):
       `env_spherical_supernova`, `env_spherical_gradient`, `env_spherical_phong_gradient`
     - `AngularMap`: `env_spherical_stpeters`, `env_spherical_uffizium` (Debevec's light probes)
     - `LatitudeLongitude`: `env_latitude_checker`, `sunny_sky.hdr` (Radiance RGBE, scene-linear, in the repository)
-- `SkyShader` -- a clear sky with its sun (`sky::HosekWilkieSky`: Hosek and Wilkie's spectral sky model, 2012, and
-  their solar radiance, 2013, version 1.4a; their coefficients compiled in, `hosek_wilkie_data.cpp`, generated from
-  their `ArHosekSkyModelData_Spectral.h` under their BSD license). Spectral by itself: per direction the model's 11
-  bands (320 to 720 nm) in two `Float8` blocks (one `acos` per direction, its parameters cooked once per sky in double
-  as the reference), at the context's wavelengths linear between the bands and held beyond 720 nm (the reference falls
-  to 0 at 760). The sun's elevation (0 to 90 degrees), the turbidity (1 to 10) and the ground's albedo per band (its
-  linear sRGB as a Smits reflectance) make the model; below the horizon the ground, Lambertian, lit by the sky and the
-  sun without shadows. The sun's azimuth is the orientation about the vertical (0 towards -z, 90 degrees towards +x),
-  so a sky turned or brightened shares the model and the sampler (the coarsest grid: the sky without the sun is
-  smooth). The sun is a directional light (`sun()`: the reference's angular radius, 0.255 degrees, an
-  `EmitterKind::Tabulated` spectrum per band, `spectral::TabulatedSpectrum`: the solar radiance times its limb
-  darkening's mean over the disc times the disc's solid angle) that shows its disc; the scene model adds it after the
-  lights and places the sun by the planet (`scenemodel::sunPosition`). The brightness is an exposure of the model's
-  absolute radiances (W / (m^2 sr nm)): 1 shows a white surface facing up white under `WhiteIlluminance` (100000 lux,
-  a clear noon with the sun overhead; the luminance as the image averages its contexts' Y, per 683 lm / W and the
-  integral of y-bar), so the light falls with the sun (about 0.57 at 35 degrees, 0.08 at 5, turbidity 3; `daylight`:
-  the sky's irradiance by the model's integral, 256 x 256 cells, and the sun's). The model has no twilight: below the
-  horizon (elevations down to -90 degrees) the sun is off (no disc, intensity 0: `pointLightIncidence` skips a dark
-  light without shadow rays) and the sky is the sunset's, dimmed by e per degree (about as twilight's light falls,
-  a factor of 400 from 6 to 12 degrees down), its model shared. Tests against the reference code ported to Python
-  (radiances within 0.2 %, near the sun 0.5 %, the sun's and the sky's irradiance against numeric integrals, the
-  illuminance within 3 %). Built in 1 to 4 ms. Scene: Clear Sky (the Outdoors objects under a spring morning's sky:
-  0.18 s for the preview, as Outdoors; at night half the shadow rays)
+- `SkyShader` -- a clear sky with its sun (`sky::HosekWilkieSky`: Hosek and Wilkie's spectral sky model, 2012, and their
+  solar radiance, 2013, version 1.4a; their coefficients compiled in, `hosek_wilkie_data.cpp`, generated from their
+  `ArHosekSkyModelData_Spectral.h` under their BSD license). Spectral by itself: per direction the model's 11 bands (320
+  to 720 nm) in two `Float8` blocks (one `acos` per direction, its parameters cooked once per sky in double as the
+  reference), at the context's wavelengths linear between the bands and held beyond 720 nm (the reference falls to 0 at
+  760). The sun's elevation (0 to 90 degrees), the turbidity (1 to 10) and the ground's albedo per band (its linear sRGB
+  as a Smits reflectance, or a measured reflectance's means over the bands' tents, 80 nm wide:
+  `SkyShader::groundAlbedo`) make the model; below the horizon the ground, Lambertian, lit by the sky and the sun
+  without shadows. The sun's azimuth is the orientation about the vertical (0 towards -z, 90 degrees towards +x), so a
+  sky turned or brightened shares the model and the sampler (the coarsest grid: the sky without the sun is smooth). The
+  sun is a directional light (`sun()`: the reference's angular radius, 0.255 degrees, an `EmitterKind::Tabulated`
+  spectrum per band, `spectral::TabulatedSpectrum`: the solar radiance times its limb darkening's mean over the disc
+  times the disc's solid angle) that shows its disc; the scene model adds it after the lights and places the sun by the
+  planet (`scenemodel::sunPosition`). The brightness is an exposure of the model's absolute radiances (W / (m^2 sr nm)):
+  1 shows a white surface facing up white under `WhiteIlluminance` (100000 lux, a clear noon with the sun overhead; the
+  luminance as the image averages its contexts' Y, per 683 lm / W and the integral of y-bar), so the light falls with
+  the sun (about 0.57 at 35 degrees, 0.08 at 5, turbidity 3; `daylight`: the sky's irradiance by the model's integral,
+  256 x 256 cells, and the sun's). The model has no twilight: below the horizon (elevations down to -90 degrees) the sun
+  is off (no disc, intensity 0: `pointLightIncidence` skips a dark light without shadow rays) and the sky is the
+  sunset's, dimmed by e per degree (about as twilight's light falls, a factor of 400 from 6 to 12 degrees down), its
+  model shared. Tests against the reference code ported to Python (radiances within 0.2 %, near the sun 0.5 %, the sun's
+  and the sky's irradiance against numeric integrals, the illuminance within 3 %). Built in 1 to 4 ms. Scene: Clear Sky
+  (the Outdoors objects under a spring morning's sky: 0.18 s for the preview, as Outdoors; at night half the shadow
+  rays)
 
 ### BRDF (`shading/brdf/`)
 

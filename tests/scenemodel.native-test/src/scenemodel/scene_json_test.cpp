@@ -415,6 +415,46 @@ namespace scenemodel::test
             Assert::IsTrue(again.has_value() && *again == *scene, L"round trip", LINE_INFO());
         }
 
+        // A measured emission by a file of data/emissions (read once, shared) or written into the scene; written back
+        // the same
+        TEST_METHOD(readsAndWritesMeasuredEmissions)
+        {
+            const auto previous = std::filesystem::current_path();
+            std::filesystem::current_path(std::filesystem::path{SCENES_DIRECTORY}.parent_path());
+            const auto scene = readSceneJson(R"({"lights": [
+                {"type": "point", "color": {"emission": "cie-d50"}},
+                {"type": "point", "color": {"emission": {"start": 400, "step": 100, "values": [0.2, 0.6, 1, 0.4]}}},
+                {"type": "point", "color": {"emission": "cie-d50"}},
+                {"type": "point", "color": {"spectrum": "cie-tcs09"}}
+            ]})");
+            const auto missing = readSceneJson(R"({"lights": [{"type": "point", "color": {"emission": "cie-tcs09"}}]})");
+            std::filesystem::current_path(previous);
+            if (!scene)
+            {
+                Assert::Fail(wide(scene.error()).c_str(), LINE_INFO());
+            }
+            const auto& lights = scene->lights;
+            Assert::IsTrue(lights[0].color.space == ColorSpace::Emission && lights[0].color.spectrum, L"a file",
+                           LINE_INFO());
+            Assert::AreEqual(std::string{"cie-d50"}, lights[0].color.spectrum->file, L"its name", LINE_INFO());
+            Assert::IsTrue(lights[2].color.spectrum == lights[0].color.spectrum, L"read once", LINE_INFO());
+            Assert::IsTrue(lights[1].color.space == ColorSpace::Emission && lights[1].color.spectrum->file.empty(),
+                           L"in the scene", LINE_INFO());
+            Assert::AreEqual(ASizeT{4}, lights[1].color.spectrum->values.size(), L"values", LINE_INFO());
+            Assert::IsTrue(lights[3].color.space == ColorSpace::Spectrum, L"a spectrum beside it", LINE_INFO());
+            Assert::IsFalse(missing.has_value(), L"not a file of data/emissions", LINE_INFO());
+
+            const auto written = writeSceneJson(*scene);
+            Assert::IsTrue(written.find(R"("emission": "cie-d50")") != std::string::npos, wide(written).c_str(),
+                           LINE_INFO());
+            Assert::IsTrue(written.find(R"("emission": {"start": 400)") != std::string::npos, wide(written).c_str(),
+                           LINE_INFO());
+            std::filesystem::current_path(std::filesystem::path{SCENES_DIRECTORY}.parent_path());
+            const auto again = readSceneJson(written);
+            std::filesystem::current_path(previous);
+            Assert::IsTrue(again.has_value() && *again == *scene, L"round trip", LINE_INFO());
+        }
+
         TEST_METHOD(rejectsMeasuredSpectraThatArentOnes)
         {
             assertError(R"({"lights": [{"type": "point", "color": {"spectrum": {"start": 400, "values": [1, 2]}}}]})",

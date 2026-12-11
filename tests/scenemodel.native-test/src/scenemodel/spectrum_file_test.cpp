@@ -1,8 +1,10 @@
 #include "scenemodel_tests.h"
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <string>
+#include <utility>
 
 namespace scenemodel::test
 {
@@ -100,6 +102,51 @@ namespace scenemodel::test
             Assert::IsFalse(missing.has_value(), L"no file", LINE_INFO());
             Assert::IsTrue(missing.error().find("spectra/no-such-spectrum.csv") != std::string::npos,
                            wide(missing.error()).c_str(), LINE_INFO());
+        }
+
+        // The files of data/emissions: the CIE's daylight illuminants D50 (300 to 830 nm every nm), D55 and D75 (300
+        // to 780 nm every 5 nm), of their chromaticities (CIE 015:2018, table 2: the 2 degree observer)
+        TEST_METHOD(readsTheEmissionFilesOfTheDataDirectory)
+        {
+            const auto previous = std::filesystem::current_path();
+            std::filesystem::current_path(std::filesystem::path{SCENES_DIRECTORY}.parent_path());
+            const auto names = spectrumFiles(EmissionsDirectory);
+            const auto d50 = loadSpectrumFile("cie-d50", EmissionsDirectory);
+            const auto d55 = loadSpectrumFile("cie-d55", EmissionsDirectory);
+            const auto d75 = loadSpectrumFile("cie-d75", EmissionsDirectory);
+            const auto label = spectrumFileLabel("cie-d50", EmissionsDirectory);
+            const auto elsewhere = loadSpectrumFile("cie-d50");
+            std::filesystem::current_path(previous);
+
+            for (const auto* name : {"cie-d50", "cie-d55", "cie-d75"})
+            {
+                Assert::IsTrue(std::ranges::find(names, name) != names.end(), wide(name).c_str(), LINE_INFO());
+            }
+            Assert::IsFalse(elsewhere.has_value(), L"not a spectrum of data/spectra", LINE_INFO());
+            Assert::AreEqual(std::string{"D50 daylight, about 5000 K"}, label, L"its label", LINE_INFO());
+            for (const auto* table : {&d50, &d55, &d75})
+            {
+                if (!*table)
+                {
+                    Assert::Fail(wide(table->error()).c_str(), LINE_INFO());
+                }
+            }
+            Assert::AreEqual(static_cast<Float>(300), (*d50)->first, L"from 300 nm", LINE_INFO());
+            Assert::AreEqual(One<Float>(), (*d50)->step, L"every nm", LINE_INFO());
+            Assert::AreEqual(ASizeT{531}, (*d50)->values.size(), L"to 830 nm", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(5), (*d55)->step, L"every 5 nm", LINE_INFO());
+            Assert::AreEqual(ASizeT{97}, (*d75)->values.size(), L"to 780 nm", LINE_INFO());
+            const std::array expected{
+                std::pair{&d50, Float2(static_cast<Float>(0.3457), static_cast<Float>(0.3585))},
+                std::pair{&d55, Float2(static_cast<Float>(0.3324), static_cast<Float>(0.3474))},
+                std::pair{&d75, Float2(static_cast<Float>(0.2990), static_cast<Float>(0.3149))},
+            };
+            for (const auto& [table, xy] : expected)
+            {
+                const auto xyY = xyzToXyY(emissionXYZ(*table->value()));
+                Assert::AreEqual(x(xy), x(xyY), static_cast<Float>(1e-3), L"its x", LINE_INFO());
+                Assert::AreEqual(y(xy), y(xyY), static_cast<Float>(1e-3), L"its y", LINE_INFO());
+            }
         }
     };
 }

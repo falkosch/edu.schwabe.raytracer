@@ -55,4 +55,9 @@ namespace scenemodel
     {
         return {ColorSpace::Spectrum, Zero<Float3>(), {}, std::move(table)};
     }
+
+    Color Color::ofEmission(std::shared_ptr<const SpectrumTable> table) noexcept
+    {
+        return {ColorSpace::Emission, Zero<Float3>(), {}, std::move(table)};
+    }
 }

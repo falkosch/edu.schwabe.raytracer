@@ -57,6 +57,12 @@ namespace raytracer
             ChannelSpectrum specularSpectrum;
             ChannelSpectrum emittanceSpectrum;
             ChannelSpectrum translucencySpectrum;
+            // A measured absorption colour: what white light has left after the reference distance in the
+            // transmittance's w, which gives the lengths per wavelength (SpectralContext::absorptionLengthsOf); and a
+            // measured scattering tint, which the distance in the subsurface channel's w scales to the mean free
+            // paths. Both alone (the shaders' RGB lengths for what takes RGB: mayTransmit), None for RGB lengths
+            ChannelSpectrum transmittanceSpectrum;
+            ChannelSpectrum subsurfaceSpectrum;
             // A measured metal's reflectance at F82-tint's edge (SpecularFresnel::EdgeCosine) as a colour spectrum's
             // index, the specular channel its F0: its Fresnel reflectance meets the exact equations' there; None for
             // Schlick's curve of the specular channel
@@ -155,6 +161,12 @@ namespace raytracer
         [[nodiscard]] spectral::Spectrum
         diffusionAt(const FacetIntersection& intersection, const SpectralContext& spectralContext) const noexcept;
 
+        // The absorption lengths at the intersection at the context's wavelengths, as shade() takes them (the
+        // transmittance's RGB lengths upsampled, or its measured absorption colour's): for a shadow ray's chord
+        [[nodiscard]] spectral::Spectrum absorptionLengthsAt(
+            const FacetIntersection& intersection, const SpectralContext& spectralContext
+        ) const noexcept;
+
         // Whether any of its materials may let light through: a transmittance channel other than a constant without
         // absorption lengths (none in x, y, z). A shadow ray's occluder that can't blocks it without a sample.
         [[nodiscard]] bool mayTransmit() const noexcept;
@@ -195,6 +207,12 @@ namespace raytracer
             const SpectralContext& spectralContext
         ) const noexcept;
         [[nodiscard]] spectral::Spectrum channelEmittance(
+            const MaterialShader& shader, const ChannelSpectrum& spectrum, const FacetIntersection& intersection,
+            const SpectralContext& spectralContext
+        ) const noexcept;
+        // The absorption lengths of a transmittance channel at the context's wavelengths: its RGB lengths upsampled,
+        // or those of its measured absorption colour after the distance in its w
+        [[nodiscard]] spectral::Spectrum channelAbsorption(
             const MaterialShader& shader, const ChannelSpectrum& spectrum, const FacetIntersection& intersection,
             const SpectralContext& spectralContext
         ) const noexcept;

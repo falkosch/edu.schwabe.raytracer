@@ -115,6 +115,10 @@ namespace scenemodel::test
                 Color{ColorSpace::SRGB, Float3(One<Float>(), static_cast<Float>(128.0 / 255.0), Zero<Float>())};
             scene.lights[1].color = Color::illuminant(ColorSpace::D65);
             scene.lights[2].color = Color{ColorSpace::HSV, Float3(static_cast<Float>(30), Half<Float>(), One<Float>())};
+            // an emission written into the scene
+            scene.lights[3].color = Color::ofEmission(std::make_shared<const SpectrumTable>(
+                SpectrumTable{{}, static_cast<Float>(400), static_cast<Float>(10), {Half<Float>(), One<Float>()}}
+            ));
 
             auto forms = plainAndChangedForms();
             FormModel teapot;
@@ -287,6 +291,8 @@ namespace scenemodel::test
                     R"({"lights": [{"type": "point", "color": {"spectrum": {"start": 400, "values": [-1]}}}]})",
                     R"({"lights": [{"type": "point", "color": {"spectrum": {"start": 0, "values": [1]}}}]})",
                     R"({"lights": [{"type": "point", "color": {"spectrum": {"start": 400, "values": [1], "end": 1}}}]})",
+                    R"({"lights": [{"type": "point", "color": {"emission": ""}}]})",
+                    R"({"lights": [{"type": "point", "color": {"emission": {"start": 400, "values": [1, 2]}}}]})",
                     R"({"lights": [{"type": "spot", "radius": 1}]})",
                     R"({"lights": [{"type": "spot", "emitter": {"shape": "disc", "size": 1}}]})",
                     R"({"lights": [{"type": "spot", "shutter": {"shape": "oval"}}]})",

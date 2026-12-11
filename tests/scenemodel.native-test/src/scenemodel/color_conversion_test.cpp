@@ -2,8 +2,12 @@
 
 #include <raytracing/common/float_array.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <memory>
 #include <utility>
+#include <vector>
 
 namespace scenemodel::test
 {
@@ -63,6 +67,56 @@ namespace scenemodel::test
             const auto quarter = Float3(static_cast<Float>(0.25));
             assertNear(bright.values * quarter, toLinearSRGB(scaled) * quarter, static_cast<Float>(0.02), L"scaled");
             Assert::IsTrue(convertColor(measured, ColorSpace::Spectrum) == measured, L"the same space", LINE_INFO());
+        }
+
+        // A measured emission's colour is its own at luminance 1; colours picked as one are their light every 5 nm,
+        // their highest value 1: a spectral space's own spectrum, a measured spectrum's D65 through it, another colour's
+        // D65 through its reflectance spectrum (its colour as far as that has it)
+        TEST_METHOD(emissionsHaveTheirColourAtLuminanceOne)
+        {
+            Assert::IsTrue(isSpectral(ColorSpace::Emission), L"at luminance 1", LINE_INFO());
+            const auto flat = std::make_shared<const SpectrumTable>(
+                SpectrumTable{{}, static_cast<Float>(380), Zero<Float>(), {Half<Float>()}}
+            );
+            const auto white = xyzToXyY(toXYZ(Color::ofEmission(flat)));
+            const auto third = One<Float>() / static_cast<Float>(3);
+            Assert::AreEqual(third, x(white), static_cast<Float>(2e-3), L"E's x", LINE_INFO());
+            Assert::AreEqual(third, y(white), static_cast<Float>(2e-3), L"E's y", LINE_INFO());
+            Assert::AreEqual(One<Float>(), z(white), static_cast<Float>(1e-4), L"luminance 1", LINE_INFO());
+            assertNear(Zero<Float3>(), toXYZ(Color::ofEmission(nullptr)), Zero<Float>(), L"no table");
+
+            const auto values = raytracer::floatArray({0.2, 0.6, 1.0, 0.4});
+            const auto measured = Color::ofSpectrum(std::make_shared<const SpectrumTable>(SpectrumTable{
+                {}, static_cast<Float>(400), static_cast<Float>(100), std::vector<Float>(values.begin(), values.end())
+            }));
+            const auto picked =
+                Color::linearSRGB(static_cast<Float>(0.6), static_cast<Float>(0.3), static_cast<Float>(0.1));
+            const std::array colors{
+                Color::blackbody(static_cast<Float>(3000)), Color::illuminant(ColorSpace::D65),
+                Color::ofLamp(raytracer::spectral::Lamp::F11),
+                Color::narrowBand(static_cast<Float>(530), static_cast<Float>(30)), measured, picked
+            };
+            for (const auto& color : colors)
+            {
+                const auto emission = convertColor(color, ColorSpace::Emission);
+                Assert::IsTrue(emission.space == ColorSpace::Emission && emission.spectrum, L"an emission", LINE_INFO());
+                const auto& table = *emission.spectrum;
+                Assert::AreEqual(static_cast<Float>(380), table.first, L"from 380 nm", LINE_INFO());
+                Assert::AreEqual(static_cast<Float>(5), table.step, L"every 5 nm", LINE_INFO());
+                Assert::AreEqual(ASizeT{81}, table.values.size(), L"to 780 nm", LINE_INFO());
+                Assert::IsTrue(table.file.empty(), L"in the scene", LINE_INFO());
+                Assert::AreEqual(One<Float>(), *std::ranges::max_element(table.values), L"its highest 1", LINE_INFO());
+                const auto expected = xyzToXyY(
+                    toXYZ(color.space == ColorSpace::LinearSRGB ? convertColor(color, ColorSpace::Spectrum) : color)
+                );
+                const auto actual = xyzToXyY(toXYZ(emission));
+                // a lamp's lines as their tents: within 0.003
+                Assert::AreEqual(x(expected), x(actual), static_cast<Float>(3e-3), L"its x", LINE_INFO());
+                Assert::AreEqual(y(expected), y(actual), static_cast<Float>(3e-3), L"its y", LINE_INFO());
+                Assert::AreEqual(One<Float>(), z(actual), static_cast<Float>(1e-4), L"luminance 1", LINE_INFO());
+            }
+            const auto emission = convertColor(picked, ColorSpace::Emission);
+            Assert::IsTrue(convertColor(emission, ColorSpace::Emission) == emission, L"the same space", LINE_INFO());
         }
 
         TEST_METHOD(srgbTransferRoundTrips)

@@ -1000,6 +1000,140 @@ namespace scenemodel::test
             Assert::AreEqual(ASizeT{4}, scene.getColorSpectra().size(), L"silver's in copper's", LINE_INFO());
         }
 
+        TEST_METHOD(measuredAbsorptionAndScatteringTakeTheirSpectra)
+        {
+            // a dielectric whose light has a measured colour after 2 (from 0.25 at 400 nm to 0.81 at 700 nm), and a
+            // subsurface material of a measured tint (0.5 to 1) over 0.1: the lengths per wavelength from the spectra,
+            // for shade() and for shadow rays alike
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            const auto absorption = std::make_shared<const SpectrumTable>(SpectrumTable{
+                {}, static_cast<Float>(400), static_cast<Float>(300),
+                std::vector<Float>{static_cast<Float>(0.25), static_cast<Float>(0.81)}
+            });
+            const auto tint = std::make_shared<const SpectrumTable>(SpectrumTable{
+                {}, static_cast<Float>(400), static_cast<Float>(300), std::vector<Float>{Half<Float>(), One<Float>()}
+            });
+            SceneModel model;
+            ObjectModel glass;
+            glass.form.kind = FormKind::Sphere;
+            glass.material.type = MaterialType::Dielectric;
+            glass.material.absorptionColor = Color::ofSpectrum(absorption);
+            glass.material.absorptionDistance = Two<Float>();
+            model.objects.push_back(glass);
+            ObjectModel wax = glass;
+            wax.material.type = MaterialType::Subsurface;
+            wax.material.scatteringTint = Color::ofSpectrum(tint);
+            wax.material.scatteringDistance = static_cast<Float>(0.1);
+            model.objects.push_back(wax);
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{2}, scene.getColorSpectra().size(), L"the colour and the tint", LINE_INFO());
+
+            constexpr auto Bandwidth = static_cast<Float>(6.25);
+            const raytracer::SpectralContext context{
+                static_cast<Float>(437), raytracer::RGBS{}, scene.getLights(), Bandwidth, scene.getColorSpectra()
+            };
+            const auto transmitted = reflectanceSpectrum(*absorption)->meanAt(context.wavelengths, Bandwidth);
+            const auto tinted = reflectanceSpectrum(*tint)->meanAt(context.wavelengths, Bandwidth);
+            const auto& objects = scene.getSceneObjects();
+            auto hit = raytracer::SceneIntersection();
+            hit.object = objects[0].get();
+            const auto lengths = objects[0]->shade(hit, context).transmittance;
+            const auto shadowLengths = objects[0]->absorptionLengthsAt(hit, context);
+            hit.object = objects[1].get();
+            const auto meanFreePaths = objects[1]->shade(hit, context).subsurface;
+            for (auto lane = Zero<ASizeT>(); lane < 8; ++lane)
+            {
+                const auto expected = -Two<Float>() / std::log(transmitted[lane]);
+                Assert::AreEqual(expected, lengths.data[lane], static_cast<Float>(1e-5) * expected, L"absorption",
+                                 LINE_INFO());
+                Assert::AreEqual(lengths.data[lane], shadowLengths.data[lane], L"for shadow rays", LINE_INFO());
+                Assert::AreEqual(static_cast<Float>(0.1) * tinted[lane], meanFreePaths.data[lane],
+                                 static_cast<Float>(1e-6), L"scattering", LINE_INFO());
+            }
+            Assert::IsTrue(transmitted[0] != transmitted[1], L"lengths that differ by wavelength", LINE_INFO());
+
+            // back to RGB colours: the spectra go
+            model.objects[0].material.absorptionColor = Color::grey(Half<Float>());
+            model.objects[1].material.scatteringTint = Color::grey(One<Float>());
+            compiler.apply(model);
+            hit.object = objects[0].get();
+            Assert::AreEqual(
+                x1(context.absorptionLengthsFromRGB(objects[0]->sampleTransmittance(hit)).data),
+                x1(objects[0]->shade(hit, context).transmittance.data), L"RGB lengths", LINE_INFO()
+            );
+        }
+
+        TEST_METHOD(measuredAmbientBackgroundGroundAndReflectorTakeTheirSpectra)
+        {
+            // the ambient light, the background and a spot's reflector of a measured colour (0.25 at 400 nm to 0.81 at
+            // 700 nm), then a sky's ground: their spectra at the contexts' wavelengths, not their colours upsampled
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            const auto tableOf = [](const Float last)
+            {
+                return std::make_shared<const SpectrumTable>(SpectrumTable{
+                    {}, static_cast<Float>(400), static_cast<Float>(300),
+                    std::vector<Float>{static_cast<Float>(0.25), last}
+                });
+            };
+            const auto table = tableOf(static_cast<Float>(0.81));
+            SceneModel model;
+            model.ambient.color = Color::ofSpectrum(table);
+            model.ambient.brightness = Two<Float>();
+            model.background.color = Color::ofSpectrum(table);
+            auto spot = spotLight();
+            spot.spot.reflector = Color::ofSpectrum(table);
+            model.lights.push_back(spot);
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{1}, scene.getColorSpectra().size(), L"D65 through it, shared", LINE_INFO());
+
+            constexpr auto Bandwidth = static_cast<Float>(6.25);
+            const auto context = scene.createSpectralContext(static_cast<Float>(437), Bandwidth);
+            const auto light = lightThrough(*table)->meanAt(context.wavelengths, Bandwidth);
+            const auto reflectance = reflectanceSpectrum(*table)->meanAt(context.wavelengths, Bandwidth);
+            const auto luminance = y(spectrumXYZ(*table));
+            const auto background =
+                scene.getBackgroundShader()->sample(scene, raytracer::BackgroundQuery{OneY<Float4>(), context});
+            const auto hull = context.hullReflectanceOf(*scene.getLights().front()->spot);
+            for (auto lane = Zero<ASizeT>(); lane < 8; ++lane)
+            {
+                const auto ambient = light[lane] * Two<Float>() / luminance;
+                Assert::AreEqual(ambient, context.ambient.data[lane], static_cast<Float>(1e-5) * ambient,
+                                 L"the ambient light at its brightness", LINE_INFO());
+                Assert::AreEqual(light[lane], background.data[lane], static_cast<Float>(1e-6), L"the background",
+                                 LINE_INFO());
+                Assert::AreEqual(reflectance[lane], hull.data[lane], static_cast<Float>(1e-6), L"the reflector",
+                                 LINE_INFO());
+            }
+
+            // RGB colours again: the spectrum's index goes to the next table
+            model.ambient.color = Color::grey(One<Float>());
+            model.background.color = Color::grey(Half<Float>());
+            compiler.apply(model);
+            const auto upsampled = scene.createSpectralContext(static_cast<Float>(437), Bandwidth);
+            Assert::AreEqual(
+                x1(upsampled.fromRGB(scene.getAmbientLight().value).data), x1(upsampled.ambient.data), L"RGB",
+                LINE_INFO()
+            );
+            model.background.color = Color::ofSpectrum(tableOf(Half<Float>()));
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{1}, scene.getColorSpectra().size(), L"its index reused", LINE_INFO());
+
+            // a sky's ground by the table's means over the bands
+            model.background.kind = BackgroundKind::Sky;
+            model.background.ground = Color::ofSpectrum(table);
+            compiler.apply(model);
+            const auto* const sky = dynamic_cast<const raytracer::SkyShader*>(scene.environment());
+            Assert::IsNotNull(sky, L"a sky", LINE_INFO());
+            Assert::IsTrue(
+                sky->getModel().albedo() == raytracer::SkyShader::groundAlbedo(*reflectanceSpectrum(*table)),
+                L"the ground's albedo", LINE_INFO()
+            );
+        }
+
         TEST_METHOD(editedSpectraReuseTheIndicesTheyFree)
         {
             auto scene = makeScene();

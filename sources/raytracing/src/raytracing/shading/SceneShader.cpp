@@ -282,6 +282,14 @@ namespace raytracer
     void SceneShader::setAmbientLight(const RGBS& value) noexcept
     {
         ambientLight = value;
+        ambientSpectrum.reset();
+    }
+
+    void SceneShader::setAmbientLight(const RGBS& value, const UInt_32 spectrum, const Float scale) noexcept
+    {
+        ambientLight = value;
+        ambientSpectrum = spectrum;
+        ambientScale = scale;
     }
 
     const SceneShader::LightsCollection& SceneShader::getLights() const noexcept
@@ -324,7 +332,12 @@ namespace raytracer
 
     SpectralContext SceneShader::createSpectralContext(const Float heroLambda, const Float bandwidth) const
     {
-        return SpectralContext(heroLambda, ambientLight, lights, bandwidth, colorSpectra);
+        auto context = SpectralContext(heroLambda, ambientLight, lights, bandwidth, colorSpectra);
+        if (ambientSpectrum)
+        {
+            context.ambient = context.colorSpectrum(*ambientSpectrum) * ambientScale;
+        }
+        return context;
     }
 
     spectral::Spectrum SceneShader::sampleBackground(
@@ -666,8 +679,7 @@ namespace raytracer
                 return Zero<spectral::SpectralVector>();
             }
             const auto eta = shader->sampleRefractionEta(entry);
-            const auto absorptionLengths =
-                spectralContext.absorptionLengthsFromRGB(shader->sampleTransmittance(entry)).data;
+            const auto absorptionLengths = shader->absorptionLengthsAt(entry, spectralContext).data;
             fraction *= interfaceTransmission(*shader, entry, eta, spectralContext, entry.smoothedNdotI);
 
             // the exit through the same object, seen from inside
@@ -1566,7 +1578,7 @@ namespace raytracer
         // is the direct part's and its images' (each times the reflectance to its bounces); the other bounces (a curved
         // hull's, those beyond the images') bring light that traced ways gather.
         const auto mirrored = spot && spot->hasReflector();
-        const auto reflectance = mirrored ? spectralContext.reflectanceFromRGB(spot->hullReflectance).data
+        const auto reflectance = mirrored ? spectralContext.hullReflectanceOf(*spot).data
                                           : Zero<spectral::SpectralVector>();
         spectral::SpectralVector reflectancePowers[SpotLightGeometry::MaxTracedBounces + 1];
         reflectancePowers[0] = One<spectral::SpectralVector>();
@@ -2230,7 +2242,7 @@ namespace raytracer
             sampler.patch.emplace(light, intersection.vertex, intersection.smoothedNormal);
             sampler.radiance = emittance;
             sampler.reflectance = spot.hasReflector()
-                                      ? incidentRay.spectralContext->reflectanceFromRGB(spot.hullReflectance).data
+                                      ? incidentRay.spectralContext->hullReflectanceOf(spot).data
                                       : Zero<spectral::SpectralVector>();
             sampler.spectralContext = incidentRay.spectralContext;
             // samplePatchLight's tests whether to sample the light: its parts, a mirrored hull's traced bounces

@@ -2,6 +2,7 @@
 #include "../../../stdafx.h"
 
 #include "raytracing/shading/SpectralContext.h"
+#include "raytracing/shading/spectral/CumulativeSpectrum.h"
 #include "raytracing/shading/spectral/cmf.h"
 #include "raytracing/shading/spectral/smits.h"
 #include "raytracing/shading/spectral/wavelengths.h"
@@ -25,26 +26,26 @@ namespace raytracer
             );
         }
 
-        // The ground's albedo per band from its linear sRGB, a reflectance spectrum (Smits) at the bands' wavelengths
-        [[nodiscard]] std::array<double, sky::HosekWilkieBands> bandAlbedo(const Float4& rgb) noexcept
+        // The model's bands' wavelengths in two blocks of 8: 320 nm on, 40 nm apart (the lanes beyond the last band
+        // unused)
+        [[nodiscard]] Float8 bandWavelengths(const ASizeT block) noexcept
         {
-            const auto reflectance = clamp(rgb, Zero<Float4>(), One<Float4>());
-            // 320 nm on, 40 nm apart (the lanes beyond the last band unused)
-            alignas(YMM_ALIGNMENT) std::array<Float, 16> wavelengths;
+            alignas(YMM_ALIGNMENT) std::array<Float, 8> wavelengths;
             for (auto lane = Zero<ASizeT>(); lane < wavelengths.size(); ++lane)
             {
-                wavelengths[lane] = static_cast<Float>(320 + 40 * static_cast<int>(lane));
+                wavelengths[lane] = static_cast<Float>(320 + 40 * static_cast<int>(8 * block + lane));
             }
-            alignas(YMM_ALIGNMENT) std::array<Float, 16> bands;
-            for (auto block = Zero<ASizeT>(); block < 2; ++block)
-            {
-                const auto basis = spectral::smitsBasisAt(Float8(wavelengths.data() + 8 * block));
-                store(spectral::rgbToReflectance(reflectance, basis), bands.data() + 8 * block);
-            }
+            return Float8(wavelengths.data());
+        }
+
+        // The bands' values of two blocks as the model takes them
+        [[nodiscard]] std::array<double, sky::HosekWilkieBands> bandValues(const Float8& lower, const Float8& upper)
+            noexcept
+        {
             std::array<double, sky::HosekWilkieBands> albedo{};
             for (auto band = Zero<ASizeT>(); band < albedo.size(); ++band)
             {
-                albedo[band] = static_cast<double>(bands[band]);
+                albedo[band] = static_cast<double>(band < 8 ? lower[band] : upper[band - 8]);
             }
             return albedo;
         }
@@ -90,12 +91,34 @@ namespace raytracer
         }
     }
 
+    std::array<double, sky::HosekWilkieBands> SkyShader::groundAlbedo(const Float4& rgb) noexcept
+    {
+        const auto reflectance = clamp(rgb, Zero<Float4>(), One<Float4>());
+        const auto bandsOf = [&reflectance](const ASizeT block)
+        {
+            return spectral::rgbToReflectance(reflectance, spectral::smitsBasisAt(bandWavelengths(block)));
+        };
+        return bandValues(bandsOf(0), bandsOf(1));
+    }
+
+    std::array<double, sky::HosekWilkieBands>
+    SkyShader::groundAlbedo(const spectral::CumulativeSpectrum& reflectance) noexcept
+    {
+        const auto bandsOf = [&reflectance](const ASizeT block)
+        {
+            return clamp(
+                reflectance.meanAt(bandWavelengths(block), static_cast<Float>(40)), Zero<Float8>(), One<Float8>()
+            );
+        };
+        return bandValues(bandsOf(0), bandsOf(1));
+    }
+
     SkyShader::SkyShader(
         std::shared_ptr<const sky::HosekWilkieSky> modelIn, std::shared_ptr<const EnvironmentSampler> directions,
-        const Float4& groundColorIn, const Float elevation, const Float azimuth, const Float brightness
+        const Float elevation, const Float azimuth, const Float brightness
     )
         : EnvironmentLight(azimuthFrame(azimuth), brightness * exposure() * twilight(elevation)),
-          model(std::move(modelIn)), groundColor(groundColorIn),
+          model(std::move(modelIn)),
           elevationRadians(clamp(elevation, -Half<Float>() * Pi<Float>(), Half<Float>() * Pi<Float>())),
           azimuthRadians(azimuth), userBrightness(brightness)
     {
@@ -103,12 +126,19 @@ namespace raytracer
     }
 
     SkyShader::SkyShader(
-        const Float elevation, const Float azimuth, const Float turbidity, const Float4& groundAlbedo,
-        const Float brightness
+        const Float elevation, const Float azimuth, const Float turbidity, const Float4& ground, const Float brightness
+    )
+        : SkyShader(elevation, azimuth, turbidity, groundAlbedo(ground), brightness)
+    {
+    }
+
+    SkyShader::SkyShader(
+        const Float elevation, const Float azimuth, const Float turbidity,
+        const std::array<double, sky::HosekWilkieBands>& ground, const Float brightness
     )
         : SkyShader(
-              std::make_shared<const sky::HosekWilkieSky>(elevation, turbidity, bandAlbedo(groundAlbedo)), nullptr,
-              groundAlbedo, elevation, azimuth, brightness
+              std::make_shared<const sky::HosekWilkieSky>(elevation, turbidity, ground), nullptr, elevation, azimuth,
+              brightness
           )
     {
         // the luminance in the sky's frame, unbrightened: smooth without the sun, so the coarsest grid does
@@ -123,7 +153,7 @@ namespace raytracer
     }
 
     SkyShader::SkyShader(const SkyShader& shader, const Float elevation, const Float azimuth, const Float brightness)
-        : SkyShader(shader.model, shader.getDirections(), shader.groundColor, elevation, azimuth, brightness)
+        : SkyShader(shader.model, shader.getDirections(), elevation, azimuth, brightness)
     {
     }
 
@@ -137,12 +167,18 @@ namespace raytracer
         };
     }
 
-    bool SkyShader::shows(const Float elevation, const Float turbidity, const Float4& groundAlbedo) const noexcept
+    bool SkyShader::shows(const Float elevation, const Float turbidity, const Float4& ground) const noexcept
+    {
+        return shows(elevation, turbidity, groundAlbedo(ground));
+    }
+
+    bool SkyShader::shows(
+        const Float elevation, const Float turbidity, const std::array<double, sky::HosekWilkieBands>& ground
+    ) const noexcept
     {
         const auto& sky = *model;
         return sky.elevation() == clamp(elevation, Zero<Float>(), Half<Float>() * Pi<Float>())
-               && sky.turbidity() == clamp(turbidity, One<Float>(), static_cast<Float>(10))
-               && allTrue3(groundColor == groundAlbedo);
+               && sky.turbidity() == clamp(turbidity, One<Float>(), static_cast<Float>(10)) && sky.albedo() == ground;
     }
 
     LightInfo SkyShader::sun() const noexcept

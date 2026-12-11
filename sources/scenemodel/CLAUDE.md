@@ -34,22 +34,27 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   are the start camera the scenes were composed for. `camera_compilation.h` turns it into the raytracer camera's view
   matrix (`compileCamera`) and a view back into a model (`cameraOfView`, at a look-at distance). The UI applies it,
   the compiler doesn't
-- `Color` -- a color as picked: its `ColorSpace` (sRGB, linear sRGB, XYZ, xyY, HSV, blackbody, D65, A, a lamp, a
-  narrow band, a measured spectrum) and its values there (a narrow band's peak and full width at half maximum in nm, 0
-  for a line), a lamp's `raytracer::spectral::Lamp` in `lamp`, a measured spectrum's table in `spectrum`
-  (`SpectrumTable`: a reflectance or transmittance every step nm from its first, linear between, held beyond; a file of
-  `data/spectra` by its name, `spectrum_file.h`, or values written into the scene; shared by copies, compared by
-  content). `color_conversion.h` converts between them (the raytracer's sRGB/XYZ
-  matrices; the spectral spaces integrate their spectrum against the CIE 1931 color matching functions, at luminance
-  1; `correlatedColorTemperature` finds the nearest blackbody in CIE 1960 uv, `nearestLamp` the nearest lamp; a colour
-  becomes the narrow band of its hue as far from white as the colour, by bisections of the peak per width and of the
-  width, or the widest band of its hue where none is that pale: from 550 nm on the spectral locus is nearly straight,
-  so a band of an orange or red hue stays saturated). A measured spectrum's colour is the light of D65 it reflects
-  (`spectrumXYZ`, every nm: its own luminance, 1 for a reflectance of 1, not luminance 1 as the spectral spaces have);
-  a colour picked as a spectrum becomes the reflectance the raytracer would upsample it to (`reflectanceSpectrumOf`,
-  every 10 nm, one brighter than white its proportions scaled). A light of a lamp or a band emits its spectrum
-  (`compileLight`: `LightInfo::banded`), one of a measured spectrum D65 through it at luminance 1
-  (`spectrum_compilation.h`, `unitLightThrough`)
+- `Color` -- a color as picked: its `ColorSpace` (sRGB, linear sRGB, XYZ, xyY, HSV, blackbody, D65, A, a lamp, a narrow
+  band, a measured spectrum, a measured emission) and its values there (a narrow band's peak and full width at half
+  maximum in nm, 0 for a line), a lamp's `raytracer::spectral::Lamp` in `lamp`, a measured spectrum's or emission's
+  table in `spectrum` (`SpectrumTable`: a reflectance or transmittance every step nm from its first, linear between,
+  held beyond; an emission a light's spectral power, linear between, 0 beyond; a file of `data/spectra` or
+  `data/emissions` by its name, `spectrum_file.h`, or values written into the scene; shared by copies, compared by
+  content). `color_conversion.h` converts between them (the raytracer's sRGB/XYZ matrices; the spectral spaces integrate
+  their spectrum against the CIE 1931 color matching functions, at luminance 1; `correlatedColorTemperature` finds the
+  nearest blackbody in CIE 1960 uv, `nearestLamp` the nearest lamp; a colour becomes the narrow band of its hue as far
+  from white as the colour, by bisections of the peak per width and of the width, or the widest band of its hue where
+  none is that pale: from 550 nm on the spectral locus is nearly straight, so a band of an orange or red hue stays
+  saturated). A measured spectrum's colour is the light of D65 it reflects (`spectrumXYZ`, every nm: its own luminance,
+  1 for a reflectance of 1, not luminance 1 as the spectral spaces have); a colour picked as a spectrum becomes the
+  reflectance the raytracer would upsample it to (`reflectanceSpectrumOf`, every 10 nm, one brighter than white its
+  proportions scaled). A measured emission's colour is its own at luminance 1 (`emissionXYZ`); a colour picked as one
+  becomes its light every 5 nm, its highest value 1 (`emissionSpectrumOf`: a spectral space's own spectrum, a lamp's and
+  a band's means over each value's tent, a measured spectrum's D65 through it, another colour's D65 through its
+  reflectance spectrum). A light of a lamp or a band emits its spectrum (`compileLight`: `LightInfo::banded`), one of a
+  measured spectrum D65 through it at luminance 1 (`spectrum_compilation.h`, `unitLightThrough`), one of a measured
+  emission the table as it is at luminance 1 (`emissionSpectrum`, `CumulativeSpectrum::ofTable`; one value the same
+  power at every wavelength); what isn't a light takes an emission's colour, as it takes a lamp's
 - `LightModel` -- point, sphere, box, directional, spot, disc, tube, form or photometric light; color (only its
   chromaticity counts) and brightness: a point or sphere light of brightness 1 lights a white surface facing it at the
   distance 1 to white, a directional one everywhere, a box, disc, tube or form light emits a point light's light spread
@@ -121,20 +126,20 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   `absorptionDistance` inside (white, the default, is clear glass). `absorptionLengths()` are the lengths per linear
   sRGB channel, the distance over -ln of the channel (kept within `MinTransmission` = 1e-6 and 1 less it); the compiler
   gives them to the transmittance channel with the distance in w (`compileMaterial`: the raytracer upsamples the color
-  the light has after it), an override's lengths without (w 0). Subsurface is plastic that scatters:
-  `scatteringDistance` (scene units, 0: none) times `scatteringTint` are the mean free paths per linear sRGB channel,
-  `scatteringLengths()` (the subsurface channel, which the compiler gives the raytracer only where the type scatters,
-  `scatters()`, or for an override: the others don't scatter). A dielectric with a `cloudiness` above 0 is milk glass:
-  its diffusion is the color times the cloudiness (in linear sRGB), spread by the scattering lengths; at 0 it has
-  neither. Where a material scatters, `subsurfaceMethod` (`ScatteringMethod`: profile or random walk, the compiler maps
-  it to the raytracer's `SubsurfaceMethod`) and `anisotropy` (the walk's Henyey-Greenstein g, within `MaxAnisotropy` =
-  1, the function's own range) tell how. Translucent is matte with `translucency`, the share of the diffuse light that
-  passes to a thin surface's other side (the translucency channel, a grey; null in the raytracer for the other types
-  unless overridden). A metal may be a measured one (`metal`: copper, gold, aluminium, iron or silver) in place of its
-  colour: its specular channel is the metal's F0 as a measured spectrum (`metal_spectra.h`: `metalReflectance`, the
-  exact equations of its index every 5 nm, built once per metal), and the compiler gives its material the reflectance at
-  F82-tint's edge as another colour spectrum (`metalEdgeReflectance`, `ObjectShader::Material::edgeSpectrum`), unless
-  the specular channel is overridden (`measuredMetal`)
+  the light has after it, or takes a measured color's spectrum, `transmittanceSpectrum`), an override's lengths without
+  (w 0). Subsurface is plastic that scatters: `scatteringDistance` (scene units, 0: none) times `scatteringTint` are the
+  mean free paths per linear sRGB channel, `scatteringLengths()` (the subsurface channel, which the compiler gives the
+  raytracer only where the type scatters, `scatters()`, or for an override: the others don't scatter). A dielectric with
+  a `cloudiness` above 0 is milk glass: its diffusion is the color times the cloudiness (in linear sRGB), spread by the
+  scattering lengths; at 0 it has neither. Where a material scatters, `subsurfaceMethod` (`ScatteringMethod`: profile or
+  random walk, the compiler maps it to the raytracer's `SubsurfaceMethod`) and `anisotropy` (the walk's
+  Henyey-Greenstein g, within `MaxAnisotropy` = 1, the function's own range) tell how. Translucent is matte with
+  `translucency`, the share of the diffuse light that passes to a thin surface's other side (the translucency channel, a
+  grey; null in the raytracer for the other types unless overridden). A metal may be a measured one (`metal`: copper,
+  gold, aluminium, iron or silver) in place of its colour: its specular channel is the metal's F0 as a measured spectrum
+  (`metal_spectra.h`: `metalReflectance`, the exact equations of its index every 5 nm, built once per metal), and the
+  compiler gives its material the reflectance at F82-tint's edge as another colour spectrum (`metalEdgeReflectance`,
+  `ObjectShader::Material::edgeSpectrum`), unless the specular channel is overridden (`measuredMetal`)
 
 ## Scene files (`scene_json.h`, `scene_file.h`)
 
@@ -152,18 +157,19 @@ operand of either may have a `"material"` as an object has. A lathe is `{"type":
 `data/spectra/cie-tcs09.csv` from the working directory, read once per scene file: a wavelength in nm and a value per
 line, by commas, semicolons or white space, `#` comments, evenly spaced; the first comment line before the values its
 name in the explorer, `spectrumLabel`) or `{"spectrum": {"start": nm, "step": nm, "values": [...]}}` (the step needed
-for two values or more). A light's `"gel"` is a colour (any light's; a spot's was there before). A material's `"metal"`
-(metal: `"copper"`, `"gold"`, `"aluminium"`, `"iron"`, `"silver"`; written for a metal), `"translucency"` (translucent),
-`"cloudiness"` (dielectric; its `"color"` and `"scattering"` are written only above 0), `"method"` (`"profile"`,
-`"randomWalk"`) and `"anisotropy"` (written where it scatters and they aren't the defaults). Its `"absorption"` is
-`{"color": ..., "distance": above 0}` (a dielectric's, left out for clear glass, also read as that without the key), its
-`"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it scatters). Deprecated and still read:
-both as a number or `[r, g, b]` of lengths, whose largest becomes the distance, with the absorption color exp(-distance
-/ length) (0 for a length of 0; without a length above 0 black after 1) or the tint length / distance (white without
-one), in linear sRGB; the writer writes the new form. Boost.JSON's reader opts the library into exceptions (`/EHsc`);
-only its non-throwing overloads are used. vcpkg builds Boost.JSON with MSVC: under clang-cl, `scene_json.cpp` undefines
-`BOOST_JSON_NO_DESTROY` before the headers, so that they declare the default memory resource as the library defines it
-(else clang-cl doesn't link).
+for two values or more), or a measured emission, `{"emission": "cie-d50"}` (a file of `data/emissions`, the same format)
+or `{"emission": {"start": nm, "step": nm, "values": [...]}}`. A light's `"gel"` is a colour (any light's; a spot's was
+there before). A material's `"metal"` (metal: `"copper"`, `"gold"`, `"aluminium"`, `"iron"`, `"silver"`; written for a
+metal), `"translucency"` (translucent), `"cloudiness"` (dielectric; its `"color"` and `"scattering"` are written only
+above 0), `"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"` (written where it scatters and they aren't the
+defaults). Its `"absorption"` is `{"color": ..., "distance": above 0}` (a dielectric's, left out for clear glass, also
+read as that without the key), its `"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it
+scatters). Deprecated and still read: both as a number or `[r, g, b]` of lengths, whose largest becomes the distance,
+with the absorption color exp(-distance / length) (0 for a length of 0; without a length above 0 black after 1) or the
+tint length / distance (white without one), in linear sRGB; the writer writes the new form. Boost.JSON's reader opts the
+library into exceptions (`/EHsc`); only its non-throwing overloads are used. vcpkg builds Boost.JSON with MSVC: under
+clang-cl, `scene_json.cpp` undefines `BOOST_JSON_NO_DESTROY` before the headers, so that they declare the default memory
+resource as the library defines it (else clang-cl doesn't link).
 
 ## Compiler (`SceneCompiler`, `light_compilation.h`)
 
@@ -180,37 +186,43 @@ rectangle and for a tilted shutter or barn doors: its top tilted, the flaps as s
 its top cap (`TopCapShader`, the emitter's radiance: the raytracer makes it depend on the direction); a change of its
 placement or luminaire replaces its form. Otherwise, it updates lights (in place: the emitters keep pointing at them),
 placements, materials (the object's shaders recompiled, with its CSG form's operand materials:
-`ObjectShader::setOperandMaterials`), texture transforms, the ambient light and the background (an image only
-turned or brightened keeps its sampler, a sky only turned (north) or brightened, or with the sun below the horizon at
-another elevation, its model and sampler; a sky's sun, a
-directional light, is the scene's last light, after the model's, and changes in place: a background that becomes a sky
-or stops being one rebuilds), and updates the scene graph for the objects and glowing objects that moved
-(`Scene::updateSceneGraph`). Objects of one scattering medium
-share a group (`updateScatteringGroups`, `ObjectShader::setScatteringGroup`): the finite objects with a subsurface
-channel whose `MaterialModel`s are equal and whose world bounds touch or overlap (within `TouchingMargin` = 1e-3 of the
-larger one's longest side), and those they touch in turn; an object alone has none. They are grouped anew after a
-rebuild and whenever an object's placement, material or form changed (the objects' own materials: operands' materials
-don't group). The inner shaders of products live in
-the compiler per object (replaced after the shaders that sample them), the noise generators by kind and seed.
-`compileLight` and `emitterRadiance` turn a `LightModel` into a `LightInfo` (spectral colors keep their `EmitterKind`)
-and the radiance its emitter shows. A material channel's measured spectra go to the scene's colour spectra
-(`SceneShader::addColorSpectrum`) once per table and use (`colorSpectrumIndex`: as a reflectance, the table as it is,
-for the diffusion, reflectance, specular and translucency; as light, D65 through it at its colour's luminance, for the
-emittance alone, as the raytracer's RGB emittances are D65 through their reflectance); the channel's `ChannelSpectrum`
-names it: a constant alone (its shader the spectrum's colour, for what takes RGB), a product's constant spectra
-multiplied into one table every nm, times its other factors (their RGB upsampled, the spectra's colour in the
-albedo's RGB). Milk glass keeps a measured colour as one, times the cloudiness. A table that no channel of the objects'
-materials holds any more frees its index for the next new one (`holdSpectra`: an edit in place replaces a table, so a
-curve dragged in the explorer takes two indices in turn); a rebuild starts them anew. A rebuild gives each object its
-pass index (`pass_index.h`: 1 + the model object's index, `LightPassIndexFlag` with the light's index for a glowing
-object), which the render writes per pixel, so the UI picks the model's object or light a pixel shows. `objectInfos()`
-and `lightInfos()` publish what the scene knows of the objects and the lights' glowing objects (`CompiledObjectInfo`:
-faces, bounds, a mesh's KD-tree nodes and depth, a spot's loaded gobo), under a mutex for any thread.
+`ObjectShader::setOperandMaterials`), texture transforms, the ambient light and the background (an image only turned or
+brightened keeps its sampler, a sky only turned (north) or brightened, or with the sun below the horizon at another
+elevation, its model and sampler; a sky's sun, a directional light, is the scene's last light, after the model's, and
+changes in place: a background that becomes a sky or stops being one rebuilds), and updates the scene graph for the
+objects and glowing objects that moved (`Scene::updateSceneGraph`). Objects of one scattering medium share a group
+(`updateScatteringGroups`, `ObjectShader::setScatteringGroup`): the finite objects with a subsurface channel whose
+`MaterialModel`s are equal and whose world bounds touch or overlap (within `TouchingMargin` = 1e-3 of the larger one's
+longest side), and those they touch in turn; an object alone has none. They are grouped anew after a rebuild and
+whenever an object's placement, material or form changed (the objects' own materials: operands' materials don't group).
+The inner shaders of products live in the compiler per object (replaced after the shaders that sample them), the noise
+generators by kind and seed. `compileLight` and `emitterRadiance` turn a `LightModel` into a `LightInfo` (spectral
+colors keep their `EmitterKind`) and the radiance its emitter shows. A material channel's measured spectra go to the
+scene's colour spectra (`SceneShader::addColorSpectrum`) once per table and use (`colorSpectrumIndex`: as a reflectance,
+the table as it is, for the diffusion, reflectance, specular and translucency; as light, D65 through it at its colour's
+luminance, for the emittance alone, as the raytracer's RGB emittances are D65 through their reflectance); the channel's
+`ChannelSpectrum` names it: a constant alone (its shader the spectrum's colour, for what takes RGB), a product's
+constant spectra multiplied into one table every nm, times its other factors (their RGB upsampled, the spectra's colour
+in the albedo's RGB). Milk glass keeps a measured colour as one, times the cloudiness. A dielectric's measured
+absorption colour and a scattering material's measured tint (not overridden) go there too, as reflectances: the
+transmittance's and the subsurface channel's spectra, with the distance in the constant's w (`transmittanceSpectrum`,
+`subsurfaceSpectrum`: the raytracer takes the lengths per wavelength from them). The ambient light's and the
+background's measured colours go there as light, held by them (`ambientSpectra`, `backgroundSpectra`): the background a
+`ColorSpectrumBackgroundShader`, the ambient light scaled to its brightness per the colour's luminance
+(`setAmbientLight`). A sky's measured ground gives the model its means over the bands (`SkyShader::groundAlbedo`), a
+spot's measured reflector its `SpotLightGeometry::hullSpectrum` (`compileSpot`). A table that nothing holds any more (no
+channel of the objects' materials, nor the ambient light or the background) frees its index for the next new one
+(`holdSpectra`: an edit in place replaces a table, so a curve dragged in the explorer takes two indices in turn); a
+rebuild starts them anew. A rebuild gives each object its pass index (`pass_index.h`: 1 + the model object's index,
+`LightPassIndexFlag` with the light's index for a glowing object), which the render writes per pixel, so the UI picks
+the model's object or light a pixel shows. `objectInfos()` and `lightInfos()` publish what the scene knows of the
+objects and the lights' glowing objects (`CompiledObjectInfo`: faces, bounds, a mesh's KD-tree nodes and depth, a spot's
+loaded gobo), under a mutex for any thread.
 
 ## Tests
 
 `tests/scenemodel.native-test`: color conversions, measured spectra (tables, files, their compilation as reflectances
-and light), light compilation (units, power kept on resize), form compilation
+and light) and emissions, light compilation (units, power kept on resize), form compilation
 (sizes, parameters), the camera's view matrix (the start camera, round trips), material types, reading, writing and
 round trips (also of every file in `data/scenes`), the compiler's rebuilds and in-place updates (lights, placements,
 materials), its scattering groups, its pass indices and the glowing objects' bounds. `scene_schema_test` validates with

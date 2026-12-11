@@ -4,6 +4,7 @@
 #include <raytracing/shading/EmitterSPD.h>
 #include <raytracing/shading/LightInfo.h>
 #include <raytracing/shading/SpectralContext.h>
+#include <raytracing/shading/SpotLightGeometry.h>
 #include <raytracing/shading/spectral/CumulativeSpectrum.h>
 #include <raytracing/shading/spectral/conversion.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
@@ -138,6 +139,46 @@ namespace raytracer::test
             }
         }
 
+        // A transmittance spectrum after a reference distance gives -reference / ln per wavelength: 0 opaque, 1 and
+        // above clear (infinite), and the same lengths as the RGB path for a grey
+        TEST_METHOD(absorptionLengthsOfATransmittanceSpectrum)
+        {
+            const SpectralContext context{static_cast<Float>(512)};
+            const auto reference = Two<Float>();
+            const auto transmittance = spectral::Spectrum{Float8(
+                Half<Float>(), static_cast<Float>(0.25), static_cast<Float>(0.9), Zero<Float>(), One<Float>(),
+                static_cast<Float>(1.2), static_cast<Float>(1e-3), static_cast<Float>(0.75)
+            )};
+            const auto lengths = context.absorptionLengthsOf(transmittance, reference);
+            for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
+            {
+                const auto t = transmittance.data[lane];
+                if (t <= Zero<Float>())
+                {
+                    Assert::AreEqual(Zero<Float>(), lengths.data[lane], L"opaque", LINE_INFO());
+                }
+                else if (t >= One<Float>())
+                {
+                    Assert::AreEqual(std::numeric_limits<Float>::infinity(), lengths.data[lane], L"clear", LINE_INFO());
+                }
+                else
+                {
+                    const auto expected = -reference / std::log(t);
+                    Assert::AreEqual(expected, lengths.data[lane], static_cast<Float>(1e-5) * expected, L"the length",
+                                     LINE_INFO());
+                }
+            }
+            // a grey of 10 after 10 (lengths of 10) as the RGB path gives it
+            const auto grey = context.absorptionLengthsOf(
+                spectral::Spectrum::constant(std::exp(-One<Float>())), static_cast<Float>(10)
+            );
+            const auto rgb = context.absorptionLengthsFromRGB(zeroW(Float4(static_cast<Float>(10))));
+            for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
+            {
+                Assert::AreEqual(rgb.data[lane], grey.data[lane], static_cast<Float>(1e-3), L"as RGB", LINE_INFO());
+            }
+        }
+
         TEST_METHOD(meanFreePathsFromRGBMatchesSpectralRgbToSpectrum)
         {
             const SpectralContext context{static_cast<Float>(512)};
@@ -268,6 +309,27 @@ namespace raytracer::test
                 * measured->meanAt(context.wavelengths, Bandwidth);
             assertSpectraEqual(expected.data, context.lightEmittance[0].data, L"the transmittance's means");
             assertSpectraEqual(expected.data, context.emittanceOf(*lights[0]).data, L"its glowing object's");
+        }
+
+        // A spot's mirrored hull reflects by its RGB's reflectance spectrum, or by a measured reflector's means over the
+        // tents, within [0, 1]
+        TEST_METHOD(aMeasuredReflectorReflectsByItsSpectrum)
+        {
+            constexpr auto Bandwidth = static_cast<Float>(6.25);
+            const SpectralContext context{static_cast<Float>(437), Bandwidth};
+            SpotLightGeometry spot;
+            spot.hullReflectance =
+                Float4{static_cast<Float>(0.9), static_cast<Float>(0.2), static_cast<Float>(0.1), Zero<Float>()};
+            assertSpectraEqual(
+                context.reflectanceFromRGB(spot.hullReflectance).data, context.hullReflectanceOf(spot).data, L"RGB"
+            );
+            spot.hullSpectrum = std::make_shared<const spectral::CumulativeSpectrum>(spectral::CumulativeSpectrum::measured(
+                static_cast<Float>(400), static_cast<Float>(100), floatArray({0.2, 0.6, 1.4, 0.4})
+            ));
+            assertSpectraEqual(
+                clamp(spot.hullSpectrum->meanAt(context.wavelengths, Bandwidth), Zero<Float8>(), One<Float8>()),
+                context.hullReflectanceOf(spot).data, L"measured"
+            );
         }
 
         // Any light's gel (not only a spot's) filters its spectrum, a banded one's means too

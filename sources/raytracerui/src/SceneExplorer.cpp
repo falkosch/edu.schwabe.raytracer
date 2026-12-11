@@ -423,6 +423,13 @@ namespace raytracerui
                 return y(color.values) > Zero<Float>()
                     ? std::format("band {:g} nm, {:g} nm wide", x(color.values), y(color.values))
                     : std::format("line {:g} nm", x(color.values));
+            case ColorSpace::Spectrum:
+            case ColorSpace::Emission:
+            {
+                const auto* kind = color.space == ColorSpace::Emission ? "emission" : "spectrum";
+                return color.spectrum && !color.spectrum->file.empty() ? std::format("{} {}", kind, color.spectrum->file)
+                                                                       : std::format("measured {}", kind);
+            }
             }
             return {};
         }

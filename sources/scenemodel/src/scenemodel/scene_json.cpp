@@ -460,8 +460,9 @@ namespace scenemodel
                 );
             }
 
-            // The spectrum files read so far, by their names: the colours of one file share its table
+            // The spectrum and emission files read so far, by their names: the colours of one file share its table
             std::map<std::string, std::shared_ptr<const SpectrumTable>, std::less<>> spectrumFiles;
+            std::map<std::string, std::shared_ptr<const SpectrumTable>, std::less<>> emissionFiles;
 
         public:
             std::string error;
@@ -499,24 +500,31 @@ namespace scenemodel
                 return Color::narrowBand(peak, width);
             }
 
-            // A measured spectrum: a file of data/spectra by its name, or a table of values every step nm from start on
-            [[nodiscard]] Color spectrum(const json::value& value)
+            // A measured spectrum (or emission: data/emissions): a file of data/spectra by its name, or a table of
+            // values every step nm from start on
+            [[nodiscard]] Color spectrum(const json::value& value, const ColorSpace space = ColorSpace::Spectrum)
             {
+                const auto emission = space == ColorSpace::Emission;
+                const auto colorOf = [emission](std::shared_ptr<const SpectrumTable> table)
+                {
+                    return emission ? Color::ofEmission(std::move(table)) : Color::ofSpectrum(std::move(table));
+                };
                 if (value.is_string())
                 {
                     const auto name = string(value);
-                    if (const auto known = spectrumFiles.find(name); known != spectrumFiles.end())
+                    auto& files = emission ? emissionFiles : spectrumFiles;
+                    if (const auto known = files.find(name); known != files.end())
                     {
-                        return Color::ofSpectrum(known->second);
+                        return colorOf(known->second);
                     }
-                    auto loaded = loadSpectrumFile(name);
+                    auto loaded = loadSpectrumFile(name, emission ? EmissionsDirectory : SpectraDirectory);
                     if (!loaded)
                     {
                         fail(loaded.error());
                         return {};
                     }
-                    spectrumFiles.emplace(name, *loaded);
-                    return Color::ofSpectrum(std::move(*loaded));
+                    files.emplace(name, *loaded);
+                    return colorOf(std::move(*loaded));
                 }
                 const auto* found = object(value);
                 if (!found)
@@ -553,14 +561,15 @@ namespace scenemodel
                 {
                     fail("missing key 'step' (between the values)");
                 }
-                return Color::ofSpectrum(std::make_shared<const SpectrumTable>(std::move(table)));
+                return colorOf(std::make_shared<const SpectrumTable>(std::move(table)));
             }
 
             [[nodiscard]] Color color(const json::value& value)
             {
                 const auto* found = object(value);
                 const std::initializer_list<std::string_view> spaces{
-                    "srgb", "linear-srgb", "xyz", "xyY", "hsv", "blackbody", "illuminant", "lamp", "band", "spectrum"
+                    "srgb", "linear-srgb", "xyz", "xyY", "hsv", "blackbody", "illuminant", "lamp", "band", "spectrum",
+                    "emission"
                 };
                 if (!found || found->size() != 1)
                 {
@@ -617,6 +626,10 @@ namespace scenemodel
                 if (key == "spectrum")
                 {
                     return spectrum(values);
+                }
+                if (key == "emission")
+                {
+                    return spectrum(values, ColorSpace::Emission);
                 }
                 fail("unknown colour space (expected " + listed(spaces) + ")");
                 return {};
@@ -1702,13 +1715,16 @@ namespace scenemodel
                 break;
             }
             case ColorSpace::Spectrum:
+            case ColorSpace::Emission:
+            {
+                const auto* key = color.space == ColorSpace::Emission ? "emission" : "spectrum";
                 if (!color.spectrum)
                 {
                     break;
                 }
                 if (!color.spectrum->file.empty())
                 {
-                    object["spectrum"] = text(color.spectrum->file);
+                    object[key] = text(color.spectrum->file);
                     break;
                 }
                 {
@@ -1724,9 +1740,10 @@ namespace scenemodel
                         values.push_back(number(value));
                     }
                     table["values"] = std::move(values);
-                    object["spectrum"] = std::move(table);
+                    object[key] = std::move(table);
                 }
                 break;
+            }
             }
             return object;
         }

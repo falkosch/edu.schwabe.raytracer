@@ -319,6 +319,14 @@ namespace raytracer
         return channelReflectance(*at.diffusion, at.diffusionSpectrum, intersection, spectralContext);
     }
 
+    spectral::Spectrum ObjectShader::absorptionLengthsAt(
+        const FacetIntersection& intersection, const SpectralContext& spectralContext
+    ) const noexcept
+    {
+        const auto& at = materialAt(intersection);
+        return channelAbsorption(*at.transmittance, at.transmittanceSpectrum, intersection, spectralContext);
+    }
+
     spectral::Spectrum ObjectShader::channelReflectance(
         const MaterialShader& shader, const ChannelSpectrum& spectrum, const FacetIntersection& intersection,
         const SpectralContext& spectralContext
@@ -355,6 +363,24 @@ namespace raytracer
                * spectralContext.colorSpectrum(spectrum.index);
     }
 
+    spectral::Spectrum ObjectShader::channelAbsorption(
+        const MaterialShader& shader, const ChannelSpectrum& spectrum, const FacetIntersection& intersection,
+        const SpectralContext& spectralContext
+    ) const noexcept
+    {
+        const auto lengths = shader.sample(*this, intersection);
+        // a branch: most channels have no spectrum
+        if (spectrum.index == ChannelSpectrum::None)
+        {
+            return spectralContext.absorptionLengthsFromRGB(lengths);
+        }
+        // the colour white light has after the distance (above 0, else 1, as for RGB lengths)
+        const auto given = w(lengths);
+        const auto reference =
+            given > Zero<Float>() && given < std::numeric_limits<Float>::infinity() ? given : One<Float>();
+        return spectralContext.absorptionLengthsOf(spectralContext.colorSpectrum(spectrum.index), reference);
+    }
+
     SurfaceShading ObjectShader::shade(
         const SceneIntersection& intersection, const SpectralContext& spectralContext
     ) const noexcept
@@ -365,13 +391,25 @@ namespace raytracer
             channelReflectance(*at.reflectance, at.reflectanceSpectrum, intersection, spectralContext),
             channelReflectance(*at.specular, at.specularSpectrum, intersection, spectralContext),
             at.roughness->sample(*this, intersection),
-            spectralContext.absorptionLengthsFromRGB(at.transmittance->sample(*this, intersection)),
+            channelAbsorption(*at.transmittance, at.transmittanceSpectrum, intersection, spectralContext),
             at.refractionEta->sample(*this, intersection),
             channelEmittance(*at.emittance, at.emittanceSpectrum, intersection, spectralContext)
         };
         if (at.subsurface)
         {
-            surface.subsurface = spectralContext.meanFreePathsFromRGB(at.subsurface->sample(*this, intersection));
+            const auto lengths = at.subsurface->sample(*this, intersection);
+            if (at.subsurfaceSpectrum.index == ChannelSpectrum::None)
+            {
+                surface.subsurface = spectralContext.meanFreePathsFromRGB(lengths);
+            }
+            else
+            {
+                // a measured tint times the distance in w
+                surface.subsurface = spectral::Spectrum{
+                    max(spectralContext.colorSpectrum(at.subsurfaceSpectrum.index).data * Float8(w(lengths)),
+                        Zero<Float8>())
+                };
+            }
             surface.subsurfaceMethod = at.subsurfaceMethod;
             surface.subsurfaceAnisotropy = at.subsurfaceAnisotropy;
         }

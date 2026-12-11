@@ -18,6 +18,7 @@
 #include <raytracing/geometry/partitioning/treebalancer/ObjectSAHKDTreeBalancer.h>
 #include <raytracing/geometry/partitioning/treetraverser/WideKDTreeTraverser.h>
 #include <raytracing/common/noise/SimplexNoiseGenerator.h>
+#include <raytracing/shading/shaders/ColorSpectrumBackgroundShader.h>
 #include <raytracing/shading/shaders/ConcatenatingShader.h>
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
 #include <raytracing/shading/shaders/NoiseGeneratorMap.h>
@@ -536,7 +537,7 @@ namespace scenemodel
             }
             if (model.ambient != applied->ambient)
             {
-                scene->setAmbientLight(RGBS(ambientRadiance(model.ambient)));
+                setAmbientLight(model.ambient);
             }
             if (model.background != applied->background)
             {
@@ -596,10 +597,12 @@ namespace scenemodel
         spectra.clear();
         freeSpectra.clear();
         objectSpectra.clear();
+        ambientSpectra.clear();
+        backgroundSpectra.clear();
         scene->clearColorSpectra();
 
         setBackground(model.background);
-        scene->setAmbientLight(RGBS(ambientRadiance(model.ambient)));
+        setAmbientLight(model.ambient);
 
         for (auto index = Zero<ASizeT>(); index < model.lights.size(); ++index)
         {
@@ -728,7 +731,8 @@ namespace scenemodel
         {
             for (const auto* spectrum : {
                      &material.diffusionSpectrum, &material.reflectanceSpectrum, &material.specularSpectrum,
-                     &material.emittanceSpectrum, &material.translucencySpectrum
+                     &material.emittanceSpectrum, &material.translucencySpectrum, &material.transmittanceSpectrum,
+                     &material.subsurfaceSpectrum
                  })
             {
                 if (spectrum->index != ObjectShader::ChannelSpectrum::None)
@@ -752,10 +756,10 @@ namespace scenemodel
         }
         target.setOperandMaterials(std::move(operands));
         objectShaders[index] = std::move(inner);
-        holdSpectra(index, std::move(held));
+        holdSpectra(objectSpectra[index], std::move(held));
     }
 
-    void SceneCompiler::holdSpectra(const ASizeT object, std::vector<UInt_32> held)
+    void SceneCompiler::holdSpectra(std::vector<UInt_32>& holder, std::vector<UInt_32> held)
     {
         // the new ones first: a table that the former materials held too stays
         const auto entry = [this](const UInt_32 index)
@@ -766,7 +770,7 @@ namespace scenemodel
         {
             ++entry(index)->holders;
         }
-        for (const auto index : objectSpectra[object])
+        for (const auto index : holder)
         {
             if (const auto found = entry(index); --found->holders == Zero<ASizeT>())
             {
@@ -774,7 +778,7 @@ namespace scenemodel
                 spectra.erase(found);
             }
         }
-        objectSpectra[object] = std::move(held);
+        holder = std::move(held);
     }
 
     ObjectShader::Material SceneCompiler::compileMaterial(
@@ -801,13 +805,21 @@ namespace scenemodel
         }
         compiled.roughness = compileChannel(material.effectiveChannel(MaterialChannel::Roughness), inner);
         // a dielectric's own absorption comes with its distance in w: the raytracer upsamples the colour the light
-        // has after it; an override's lengths come without (w 0)
-        compiled.transmittance =
-            material.type == MaterialType::Dielectric && !material.channelOverride(MaterialChannel::Transmittance)
-                ? std::make_unique<Resources::ConstMaterialShader>(
-                    convert<Float4>(material.absorptionLengths(), material.absorptionDistance)
-                )
-                : compileChannel(material.effectiveChannel(MaterialChannel::Transmittance), inner);
+        // has after it, or takes a measured colour's spectrum; an override's lengths come without (w 0)
+        if (material.type == MaterialType::Dielectric && !material.channelOverride(MaterialChannel::Transmittance))
+        {
+            compiled.transmittance = std::make_unique<Resources::ConstMaterialShader>(
+                convert<Float4>(material.absorptionLengths(), material.absorptionDistance)
+            );
+            if (material.absorptionColor.space == ColorSpace::Spectrum && material.absorptionColor.spectrum)
+            {
+                compiled.transmittanceSpectrum = {colorSpectrumIndex(*material.absorptionColor.spectrum, false), true};
+            }
+        }
+        else
+        {
+            compiled.transmittance = compileChannel(material.effectiveChannel(MaterialChannel::Transmittance), inner);
+        }
         compiled.refractionEta = std::make_unique<Resources::ConstMaterialShader>(
             RefractionIndices::refractionEta(RefractionIndices::Vacuum, material.ior)
         );
@@ -816,7 +828,16 @@ namespace scenemodel
             &compiled.emittanceSpectrum
         );
         // the other types don't scatter below the surface: no channel to sample
-        if (material.scatters() || material.channelOverride(MaterialChannel::Subsurface))
+        if (material.scatters() && !material.channelOverride(MaterialChannel::Subsurface)
+            && material.scatteringTint.space == ColorSpace::Spectrum && material.scatteringTint.spectrum)
+        {
+            // a measured tint: its spectrum, scaled by the distance in w (the RGB lengths for what takes RGB)
+            compiled.subsurface = std::make_unique<Resources::ConstMaterialShader>(
+                convert<Float4>(material.scatteringLengths(), material.scatteringDistance)
+            );
+            compiled.subsurfaceSpectrum = {colorSpectrumIndex(*material.scatteringTint.spectrum, false), true};
+        }
+        else if (material.scatters() || material.channelOverride(MaterialChannel::Subsurface))
         {
             compiled.subsurface = compileChannel(material.effectiveChannel(MaterialChannel::Subsurface), inner);
         }
@@ -1150,6 +1171,7 @@ namespace scenemodel
     void SceneCompiler::setBackground(const BackgroundModel& background)
     {
         auto light = Zero<Float>();
+        std::vector<UInt_32> held;
         if (background.kind == BackgroundKind::Environment)
         {
             if (const auto* image = resources->getTexture(background.texture))
@@ -1182,7 +1204,10 @@ namespace scenemodel
                 sunPosition(background.latitude, background.day, background.time, background.axialTilt);
             const auto elevation = position.elevation * perDegree;
             const auto azimuth = (background.north + position.azimuth) * perDegree;
-            const auto ground = constantValue(background.ground);
+            // a measured ground by its tents over the bands, else its colour
+            const auto ground = background.ground.space == ColorSpace::Spectrum && background.ground.spectrum
+                                    ? SkyShader::groundAlbedo(*reflectanceSpectrum(*background.ground.spectrum))
+                                    : SkyShader::groundAlbedo(constantValue(background.ground));
             const auto* const current = dynamic_cast<const SkyShader*>(scene->environment());
             auto shader = current && current->shows(elevation, background.turbidity, ground)
                               ? std::make_unique<SkyShader>(*current, elevation, azimuth, background.brightness)
@@ -1197,12 +1222,43 @@ namespace scenemodel
             }
             scene->setBackgroundShader(std::move(shader));
         }
+        else if (background.color.space == ColorSpace::Spectrum && background.color.spectrum)
+        {
+            // the light of D65 through a measured colour, at its colour's luminance as the RGB background's
+            const auto index = colorSpectrumIndex(*background.color.spectrum, true);
+            scene->setBackgroundShader(std::make_unique<ColorSpectrumBackgroundShader>(index));
+            held.push_back(index);
+        }
         else
         {
             scene->setBackgroundShader(std::make_unique<RGBBackgroundShader>(RGBS(constantValue(background.color))));
         }
+        holdSpectra(backgroundSpectra, std::move(held));
         std::lock_guard lock(infosMutex);
         environmentBrightness = light;
+    }
+
+    void SceneCompiler::setAmbientLight(const AmbientLightModel& ambient)
+    {
+        const auto radiance = RGBS(ambientRadiance(ambient));
+        std::vector<UInt_32> held;
+        if (ambient.color.space == ColorSpace::Spectrum && ambient.color.spectrum)
+        {
+            // the light of D65 through a measured colour, at its colour's luminance: scaled to the brightness as the
+            // RGB radiance (a colour of luminance 1 times it)
+            const auto luminance = y(spectrumXYZ(*ambient.color.spectrum));
+            const auto index = colorSpectrumIndex(*ambient.color.spectrum, true);
+            scene->setAmbientLight(
+                radiance, index,
+                luminance > Zero<Float>() ? std::max(ambient.brightness, Zero<Float>()) / luminance : Zero<Float>()
+            );
+            held.push_back(index);
+        }
+        else
+        {
+            scene->setAmbientLight(radiance);
+        }
+        holdSpectra(ambientSpectra, std::move(held));
     }
 
     Float SceneCompiler::environmentLight() const

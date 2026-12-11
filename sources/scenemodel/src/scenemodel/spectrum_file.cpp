@@ -59,9 +59,9 @@ namespace scenemodel
             return text.str();
         }
 
-        [[nodiscard]] std::filesystem::path spectrumPath(const std::string& name)
+        [[nodiscard]] std::filesystem::path spectrumPath(const std::string& name, const std::string_view directory)
         {
-            return std::filesystem::path{SpectraDirectory} / (name + ".csv");
+            return std::filesystem::path{directory} / (name + ".csv");
         }
     }
 
@@ -119,9 +119,10 @@ namespace scenemodel
         };
     }
 
-    std::expected<std::shared_ptr<const SpectrumTable>, std::string> loadSpectrumFile(const std::string& name)
+    std::expected<std::shared_ptr<const SpectrumTable>, std::string>
+    loadSpectrumFile(const std::string& name, const std::string_view directory)
     {
-        const auto path = spectrumPath(name);
+        const auto path = spectrumPath(name, directory);
         const auto text = readFile(path);
         if (!text)
         {
@@ -135,11 +136,11 @@ namespace scenemodel
         return std::make_shared<const SpectrumTable>(std::move(*table));
     }
 
-    std::vector<std::string> spectrumFiles()
+    std::vector<std::string> spectrumFiles(const std::string_view directory)
     {
         std::vector<std::string> names;
         std::error_code error;
-        for (std::filesystem::directory_iterator entry{SpectraDirectory, error}, end; !error && entry != end;
+        for (std::filesystem::directory_iterator entry{std::filesystem::path{directory}, error}, end; !error && entry != end;
              entry.increment(error))
         {
             if (entry->path().extension() == ".csv")
@@ -182,9 +183,9 @@ namespace scenemodel
         return {};
     }
 
-    std::string spectrumFileLabel(const std::string& name)
+    std::string spectrumFileLabel(const std::string& name, const std::string_view directory)
     {
-        const auto text = readFile(spectrumPath(name));
+        const auto text = readFile(spectrumPath(name, directory));
         auto label = text ? spectrumLabel(*text) : std::string{};
         return label.empty() ? name : label;
     }

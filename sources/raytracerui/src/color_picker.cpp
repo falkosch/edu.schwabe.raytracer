@@ -12,7 +12,11 @@
 #include <cfloat>
 #include <cmath>
 #include <format>
+#include <map>
+#include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace raytracerui
@@ -23,7 +27,7 @@ namespace raytracerui
     {
         constexpr std::array SpaceNames{
             "sRGB", "Linear sRGB", "CIE XYZ", "CIE xyY", "HSV", "Blackbody", "Illuminant D65", "Illuminant A", "Lamp",
-            "Narrow band", "Spectrum"
+            "Narrow band", "Spectrum", "Emission"
         };
 
         // The spectrum's curve: as high as these many rows, its values set to the nearest thousandth
@@ -50,11 +54,10 @@ namespace raytracerui
         };
         static_assert(LampLabels.size() == raytracer::spectral::LampCount);
 
-        // A lamp's chromaticity, and its correlated colour temperature where it lies near the blackbodies' (within
+        // A light's chromaticity, and its correlated colour temperature where it lies near the blackbodies' (within
         // 0.01 in xy: whites)
-        [[nodiscard]] std::string readoutOf(const raytracer::spectral::Lamp lamp)
+        [[nodiscard]] std::string readoutOf(const Float3& xyz)
         {
-            const auto xyz = lampXYZ(lamp);
             const auto xyY = xyzToXyY(xyz);
             const auto kelvin = correlatedColorTemperature(xyz);
             const auto blackbody = xyzToXyY(toXYZ(Color::blackbody(kelvin)));
@@ -75,42 +78,71 @@ namespace raytracerui
                 auto all = std::array<std::string, raytracer::spectral::LampCount>();
                 for (auto index = Zero<ASizeT>(); index < all.size(); ++index)
                 {
-                    all[index] = readoutOf(static_cast<raytracer::spectral::Lamp>(index));
+                    all[index] = readoutOf(lampXYZ(static_cast<raytracer::spectral::Lamp>(index)));
                 }
                 return all;
             }();
             return readouts[static_cast<ASizeT>(lamp)];
         }
 
-        // The spectrum files of data/spectra, listed the first time a spectrum's rows show (as the explorer lists its
-        // meshes, textures and gobos once)
-        [[nodiscard]] const std::vector<std::string>& spectrumNames()
+        // A measured emission's readout, kept for its table (not for every frame either): the tables shown lately,
+        // forgotten once there are many (a dragged curve makes a table per frame)
+        [[nodiscard]] const std::string& emissionReadout(const std::shared_ptr<const SpectrumTable>& table)
         {
-            static const auto names = spectrumFiles();
-            return names;
+            constexpr ASizeT Kept = 64;
+            static std::map<std::shared_ptr<const SpectrumTable>, std::string> readouts;
+            if (const auto found = readouts.find(table); found != readouts.end())
+            {
+                return found->second;
+            }
+            if (readouts.size() >= Kept)
+            {
+                readouts.clear();
+            }
+            return readouts.emplace(table, readoutOf(emissionXYZ(*table))).first->second;
         }
 
-        // Their labels, in their order: each file's first comment line ("TCS09 strong red"), else its name
-        [[nodiscard]] const std::vector<std::string>& spectrumLabels()
+        // The spectrum files of data/spectra or, for emissions, of data/emissions, listed the first time their rows
+        // show (as the explorer lists its meshes, textures and gobos once)
+        [[nodiscard]] const std::vector<std::string>& spectrumNames(const bool emission)
         {
-            static const auto labels = []
+            static const auto spectra = spectrumFiles(SpectraDirectory);
+            static const auto emissions = spectrumFiles(EmissionsDirectory);
+            return emission ? emissions : spectra;
+        }
+
+        // The labels of a directory's files, in their order: each file's first comment line ("TCS09 strong red"),
+        // else its name
+        [[nodiscard]] std::vector<std::string>
+        labelsOf(const std::vector<std::string>& names, const std::string_view directory)
+        {
+            std::vector<std::string> labels;
+            for (const auto& name : names)
             {
-                std::vector<std::string> all;
-                for (const auto& name : spectrumNames())
-                {
-                    all.push_back(spectrumFileLabel(name));
-                }
-                return all;
-            }();
+                labels.push_back(spectrumFileLabel(name, directory));
+            }
             return labels;
         }
 
-        // The label of a file's table, or its name where it isn't listed
-        [[nodiscard]] std::string spectrumLabelOf(const std::string& file)
+        [[nodiscard]] const std::vector<std::string>& spectrumLabels(const bool emission)
         {
-            const auto& names = spectrumNames();
+            static const auto spectra = labelsOf(spectrumNames(false), SpectraDirectory);
+            static const auto emissions = labelsOf(spectrumNames(true), EmissionsDirectory);
+            return emission ? emissions : spectra;
+        }
+
+        // The label of a file's table, or its name where it isn't listed
+        [[nodiscard]] std::string spectrumLabelOf(const std::string& file, const bool emission)
+        {
+            const auto& names = spectrumNames(emission);
             const auto found = std::ranges::find(names, file);
-            return found == names.end() ? file : spectrumLabels()[static_cast<ASizeT>(found - names.begin())];
+            return found == names.end() ? file : spectrumLabels(emission)[static_cast<ASizeT>(found - names.begin())];
+        }
+
+        // A colour of the table in the space of the rows (Spectrum or Emission)
+        [[nodiscard]] Color colorOf(std::shared_ptr<const SpectrumTable> table, const bool emission) noexcept
+        {
+            return emission ? Color::ofEmission(std::move(table)) : Color::ofSpectrum(std::move(table));
         }
 
         // The table's curve as bars, editable with the mouse: a click sets the bar under the cursor to the height
@@ -351,14 +383,27 @@ namespace raytracerui
             edited |= ImGui::DragFloat("##width", &values[1], 0.2f, 0.f, FLT_MAX, "%.1f nm");
             break;
         case ColorSpace::Spectrum:
+        case ColorSpace::Emission:
         {
-            propertyRow("Spectrum", "A measured reflectance or transmittance by wavelength, its colour the one under "
-                                    "D65: a file of data/spectra (a wavelength in nm and a value per line), or values "
-                                    "written into the scene (another colour picked as a spectrum)");
-            const auto& names = spectrumNames();
-            const auto& labels = spectrumLabels();
-            const auto shown = color.spectrum && !color.spectrum->file.empty() ? spectrumLabelOf(color.spectrum->file)
-                                                                               : std::string{"(in the scene)"};
+            const auto emission = color.space == ColorSpace::Emission;
+            if (emission)
+            {
+                propertyRow("Emission", "A light's measured spectral power by wavelength, at luminance 1 (a light's "
+                                        "brightness sets the amount, what isn't a light takes its colour): a file of "
+                                        "data/emissions (a wavelength in nm and a value per line), or values written "
+                                        "into the scene (another colour picked as an emission)");
+            }
+            else
+            {
+                propertyRow("Spectrum", "A measured reflectance or transmittance by wavelength, its colour the one "
+                                        "under D65: a file of data/spectra (a wavelength in nm and a value per line), "
+                                        "or values written into the scene (another colour picked as a spectrum)");
+            }
+            const auto& names = spectrumNames(emission);
+            const auto& labels = spectrumLabels(emission);
+            const auto shown = color.spectrum && !color.spectrum->file.empty()
+                                   ? spectrumLabelOf(color.spectrum->file, emission)
+                                   : std::string{"(in the scene)"};
             ImGui::SetNextItemWidth(std::max(std::min(comboWidth(labels), ImGui::GetContentRegionAvail().x),
                                              ImGui::GetFrameHeight()));
             if (ImGui::BeginCombo("##file", shown.c_str()))
@@ -372,9 +417,9 @@ namespace raytracerui
                     {
                         continue;
                     }
-                    if (auto loaded = loadSpectrumFile(name))
+                    if (auto loaded = loadSpectrumFile(name, emission ? EmissionsDirectory : SpectraDirectory))
                     {
-                        color = Color::ofSpectrum(std::move(*loaded));
+                        color = colorOf(std::move(*loaded), emission);
                         changed = true;
                     }
                     else
@@ -392,15 +437,22 @@ namespace raytracerui
             if (auto curve = color.spectrum->values; curveRows(*color.spectrum, curve))
             {
                 auto own = SpectrumTable{{}, color.spectrum->first, color.spectrum->step, std::move(curve)};
-                color = Color::ofSpectrum(std::make_shared<const SpectrumTable>(std::move(own)));
+                color = colorOf(std::make_shared<const SpectrumTable>(std::move(own)), emission);
                 changed = true;
             }
             const auto& table = *color.spectrum;
-            const auto xyY = xyzToXyY(toXYZ(color));
             propertyRow("");
-            ImGui::TextDisabled(
-                "%s", std::format("x {:.4f}, y {:.4f}, Y {:.3f} under D65", x(xyY), y(xyY), z(xyY)).c_str()
-            );
+            if (emission)
+            {
+                ImGui::TextDisabled("%s", emissionReadout(color.spectrum).c_str());
+            }
+            else
+            {
+                const auto xyY = xyzToXyY(toXYZ(color));
+                ImGui::TextDisabled(
+                    "%s", std::format("x {:.4f}, y {:.4f}, Y {:.3f} under D65", x(xyY), y(xyY), z(xyY)).c_str()
+                );
+            }
             const auto extent = table.values.size() > 1
                                     ? std::format("{} values from {:g} nm every {:g} nm", table.values.size(),
                                                   table.first, table.step)

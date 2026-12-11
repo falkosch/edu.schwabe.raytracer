@@ -41,8 +41,12 @@ namespace raytracer
         [[nodiscard]] const BackgroundShader* getBackgroundShader() const noexcept;
         void setBackgroundShader(std::unique_ptr<const BackgroundShader> value) noexcept;
 
+        // The ambient light: its RGB, which every SpectralContext upsamples as a light (SpectralContext::fromRGB), or
+        // with a spectrum one of the scene's colour spectra (addColorSpectrum) times a scale, which the contexts take at
+        // their wavelengths instead (a colour picked as a measured spectrum; the RGB its colour, for what takes RGB)
         RGBS getAmbientLight() const noexcept;
         void setAmbientLight(const RGBS& value) noexcept;
+        void setAmbientLight(const RGBS& value, UInt_32 spectrum, Float scale) noexcept;
 
         [[nodiscard]] const LightsCollection& getLights() const noexcept;
         [[nodiscard]] LightsCollection& getLights() noexcept;
@@ -236,6 +240,8 @@ namespace raytracer
         const EnvironmentLight* backgroundEnvironment{};
 
         RGBS ambientLight;
+        std::optional<UInt_32> ambientSpectrum;
+        Float ambientScale{};
         LightsCollection lights;
         ColorSpectra colorSpectra;
 

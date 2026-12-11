@@ -28,8 +28,8 @@ namespace scenemodel
     Float3 xyzToXyY(const Float3& xyz) noexcept;
     Float3 xyYToXYZ(const Float3& xyY) noexcept;
 
-    // Blackbody, D65, IlluminantA, Lamp or NarrowBand: colours of a spectrum rather than of values, at luminance 1 (a
-    // measured Spectrum has the luminance of its colour)
+    // Blackbody, D65, IlluminantA, Lamp, NarrowBand or Emission: colours of a spectrum rather than of values, at
+    // luminance 1 (a measured Spectrum has the luminance of its colour)
     [[nodiscard]] bool isSpectral(ColorSpace space) noexcept;
 
     // The XYZ of a measured spectrum's colour: the light of D65 it reflects, Y per D65's (1 for a reflectance of 1),
@@ -40,6 +40,14 @@ namespace scenemodel
     // spectral::rgbToReflectance; a colour brighter than white as its proportions, scaled), every 10 nm from 380 to
     // 780 nm: a colour picked in another space as a spectrum
     [[nodiscard]] std::shared_ptr<const SpectrumTable> reflectanceSpectrumOf(const Color& color);
+
+    // The XYZ of a measured emission (ColorSpace::Emission) at luminance 1
+    Float3 emissionXYZ(const SpectrumTable& table) noexcept;
+
+    // The colour's light as a measured emission, every 5 nm from 380 to 780 nm, its highest value 1: a spectral space's
+    // own spectrum (a lamp's and a band's means over each value's tent, so that lines keep their light), a measured
+    // spectrum's D65 through it, any other colour D65 through the reflectance it upsamples to (reflectanceSpectrumOf)
+    [[nodiscard]] std::shared_ptr<const SpectrumTable> emissionSpectrumOf(const Color& color);
 
     // The XYZ of a lamp's spectrum at luminance 1
     Float3 lampXYZ(raytracer::spectral::Lamp lamp) noexcept;

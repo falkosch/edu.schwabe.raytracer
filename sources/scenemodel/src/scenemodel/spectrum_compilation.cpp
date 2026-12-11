@@ -74,4 +74,20 @@ namespace scenemodel
             raytracer::spectral::LAMBDA_MIN, One<Float>(), daylightThrough(&table, Zero<Float>())
         ));
     }
+
+    CumulativeSpectrum emissionOf(const SpectrumTable& table) noexcept
+    {
+        // one value: the same power at every visible wavelength (ofTable would hold it nowhere)
+        if (table.values.size() == 1)
+        {
+            const std::array flat{table.values.front(), table.values.front()};
+            return CumulativeSpectrum::ofTable(raytracer::spectral::LAMBDA_MIN, raytracer::spectral::LAMBDA_RANGE, flat);
+        }
+        return CumulativeSpectrum::ofTable(table.first, table.step, table.values);
+    }
+
+    std::shared_ptr<const CumulativeSpectrum> emissionSpectrum(const SpectrumTable& table)
+    {
+        return std::make_shared<const CumulativeSpectrum>(emissionOf(table));
+    }
 }

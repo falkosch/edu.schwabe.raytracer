@@ -1457,7 +1457,7 @@ namespace raytracer
             );
             brdf.surface.emittance = brdf.surface.emittance
                 * SceneShader::openingShare(
-                    spot, view, raytrace.spectralContext->reflectanceFromRGB(spot.hullReflectance).data,
+                    spot, view, raytrace.spectralContext->hullReflectanceOf(spot).data,
                     *raytrace.spectralContext
                 );
         }

@@ -29,5 +29,9 @@ namespace scenemodel
         // A measured spectrum (Color::spectrum): a reflectance or transmittance by wavelength, its colour the one under
         // D65. A surface reflects it, a gel lets it pass, a light of it emits D65 through it
         Spectrum,
+        // A measured emission (Color::spectrum): a light's spectral power by wavelength (a lamp's data sheet, the CIE's
+        // daylight illuminants), linear between its values and 0 beyond them, at luminance 1 as the other spectral
+        // spaces. A light of it emits it; what isn't a light takes its colour
+        Emission,
     };
 }

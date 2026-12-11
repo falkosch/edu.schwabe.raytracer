@@ -23,4 +23,12 @@ namespace scenemodel
     // The same at luminance 1: a light's colour, whose brightness sets the amount (LightInfo::banded)
     [[nodiscard]] std::shared_ptr<const raytracer::spectral::CumulativeSpectrum>
     unitLightThrough(const SpectrumTable& table);
+
+    // A measured emission (ColorSpace::Emission) as a light's spectrum: the table as it is, linear between its values
+    // and 0 beyond them (one value at every visible wavelength), at luminance 1 (CumulativeSpectrum::ofTable)
+    [[nodiscard]] raytracer::spectral::CumulativeSpectrum emissionOf(const SpectrumTable& table) noexcept;
+
+    // The same, shared: a light's (LightInfo::banded)
+    [[nodiscard]] std::shared_ptr<const raytracer::spectral::CumulativeSpectrum>
+    emissionSpectrum(const SpectrumTable& table);
 }

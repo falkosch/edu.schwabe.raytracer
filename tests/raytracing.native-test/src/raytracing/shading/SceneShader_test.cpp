@@ -20,6 +20,7 @@
 #include <raytracing/shading/SurfaceLightView.h>
 #include <raytracing/shading/brdf/apply_brdf.h>
 #include <raytracing/shading/brdf/SpecularFresnel.h>
+#include <raytracing/shading/spectral/CumulativeSpectrum.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
 #include <algorithm>
@@ -28,6 +29,31 @@
 
 namespace raytracer::test {
   TEST_CLASS(SceneShaderTest) {
+    TEST_METHOD(ambientLightOfAColourSpectrumIsItsMeansTimesTheScale) {
+      // the contexts take the scene's colour spectrum times the scale; without one, the RGB upsampled
+      Scene scene{};
+      const auto spectrum = std::make_shared<const spectral::CumulativeSpectrum>(spectral::CumulativeSpectrum::measured(
+          static_cast<Float>(400), static_cast<Float>(100), floatArray({0.2, 0.6, 1.0, 0.4})
+      ));
+      const auto index = scene.addColorSpectrum(spectrum);
+      const auto rgb = RGBS(Float4(static_cast<Float>(0.3), static_cast<Float>(0.5), static_cast<Float>(0.7), Zero<Float>()));
+      constexpr auto Bandwidth = static_cast<Float>(6.25);
+      scene.setAmbientLight(rgb, index, Two<Float>());
+      const auto context = scene.createSpectralContext(static_cast<Float>(437), Bandwidth);
+      const auto expected = spectrum->meanAt(context.wavelengths, Bandwidth) * Two<Float8>();
+      for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane) {
+        Assert::AreEqual(expected[lane], context.ambient.data[lane], static_cast<Float>(1e-6), L"the spectrum's",
+                         LINE_INFO());
+      }
+      Assert::AreEqual(x(rgb.value), x(scene.getAmbientLight().value), L"its RGB kept", LINE_INFO());
+      scene.setAmbientLight(rgb);
+      const auto upsampled = scene.createSpectralContext(static_cast<Float>(437), Bandwidth);
+      const auto fromRGB = upsampled.fromRGB(rgb.value);
+      for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane) {
+        Assert::AreEqual(fromRGB.data[lane], upsampled.ambient.data[lane], L"the RGB's", LINE_INFO());
+      }
+    }
+
     // The specular lobe of an opaque surface of the F0 and weight 1
     static brdf::SpecularFresnel opaqueLobe(const Float F0) {
       return brdf::SpecularFresnel::opaque(One<spectral::SpectralVector>(), spectral::SpectralVector(F0));

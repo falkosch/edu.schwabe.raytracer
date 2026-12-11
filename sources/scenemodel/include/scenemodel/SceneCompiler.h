@@ -101,6 +101,9 @@ namespace scenemodel
         std::vector<UInt_32> freeSpectra;
         // By the model's objects: the indices their materials' channels hold, one per channel
         std::vector<std::vector<UInt_32>> objectSpectra;
+        // The index the ambient light's and the background's measured colours hold, none for others
+        std::vector<UInt_32> ambientSpectra;
+        std::vector<UInt_32> backgroundSpectra;
 
         // How a channel takes a colour picked as a measured spectrum: not at all (as its colour under D65), as a
         // reflectance (the diffusion, reflectance, specular and translucency channels) or as light (the emittance: D65
@@ -179,6 +182,9 @@ namespace scenemodel
         // The background's shader; an environment of the same image in the same projection as the scene's keeps its
         // sampler (turning or brightening it builds no new grid)
         void setBackground(const BackgroundModel& background);
+        // The ambient light's radiance, and a measured colour's light (D65 through it) as one of the scene's colour
+        // spectra, which the raytracer takes in place of its colour (SceneShader::setAmbientLight)
+        void setAmbientLight(const AmbientLightModel& ambient);
 
         // The channel's shader; the shaders it samples without owning them go to inner. Where the use takes a measured
         // spectrum, the channel's (a constant's, or a product's constant factors' together) goes to spectrum: alone,
@@ -192,9 +198,10 @@ namespace scenemodel
         // (spectrum_compilation.h), compiled where it is new (in a free index where there is one)
         [[nodiscard]] UInt_32 colorSpectrumIndex(const SpectrumTable& table, bool light);
 
-        // The object's materials hold the indices of the spectra they took (setMaterial), and let go of those its
-        // former materials held: a spectrum that no channel holds any more frees its index
-        void holdSpectra(ASizeT object, std::vector<UInt_32> held);
+        // The object's materials (setMaterial), the ambient light or the background hold the indices of the spectra
+        // they took, and let go of those they held before (holder): a spectrum that nothing holds any more frees its
+        // index
+        void holdSpectra(std::vector<UInt_32>& holder, std::vector<UInt_32> held);
 
         [[nodiscard]] const raytracer::NoiseGenerator& noiseGenerator(NoiseKind kind, int seed);
 

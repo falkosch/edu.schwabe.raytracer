@@ -155,6 +155,7 @@ set(SOURCES
         src/raytracing/shading/shaders/environment_coordinates.cpp
         src/raytracing/shading/shaders/HDRImageShader.cpp
         src/raytracing/shading/shaders/IntersectionNormalShader.cpp
+        src/raytracing/shading/shaders/ColorSpectrumBackgroundShader.cpp
         src/raytracing/shading/shaders/RGBBackgroundShader.cpp
         src/raytracing/shading/spectral/CumulativeSpectrum.cpp
         src/raytracing/shading/spectral/TabulatedSpectrum.cpp
@@ -356,6 +357,7 @@ set(HEADERS
         include/raytracing/shading/shaders/HDRImageShader.h
         include/raytracing/shading/shaders/IntersectionNormalShader.h
         include/raytracing/shading/shaders/MultiplyByConstShader.h
+        include/raytracing/shading/shaders/ColorSpectrumBackgroundShader.h
         include/raytracing/shading/shaders/RGBBackgroundShader.h
         include/raytracing/shading/shaders/TopCapShader.h
         include/raytracing/shading/shaders/NoiseGeneratorMap.h

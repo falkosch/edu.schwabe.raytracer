@@ -3,6 +3,7 @@
 
 #include "raytracing/shading/EmitterSPD.h"
 #include "raytracing/shading/LightInfo.h"
+#include "raytracing/shading/SpotLightGeometry.h"
 #include "raytracing/shading/spectral/CumulativeSpectrum.h"
 #include "raytracing/shading/spectral/wavelengths.h"
 
@@ -74,6 +75,18 @@ namespace raytracer
         return index < colorSpectra.size() ? colorSpectra[index] : spectral::Spectrum{One<Float8>()};
     }
 
+    spectral::Spectrum SpectralContext::hullReflectanceOf(const SpotLightGeometry& spot) const noexcept
+    {
+        // a branch: most reflectors are RGB
+        if (spot.hullSpectrum)
+        {
+            return spectral::Spectrum{
+                clamp(spot.hullSpectrum->meanAt(wavelengths, bandwidth), Zero<Float8>(), One<Float8>())
+            };
+        }
+        return reflectanceFromRGB(spot.hullReflectance);
+    }
+
     spectral::Spectrum SpectralContext::discRadiance(const Float4& direction) const noexcept
     {
         auto radiance = spectral::Spectrum{Zero<spectral::SpectralVector>()};
@@ -113,11 +126,20 @@ namespace raytracer
         );
         // per white's spectrum (Smits' white isn't flat): white passes all the light at every wavelength, a grey its
         // share
-        const auto spectrum = clamp(
-            spectral::rgbToSpectrum(zeroW(transmittance), smitsBasis)
-                / spectral::rgbToSpectrum(zeroW(One<Float4>()), smitsBasis),
-            Zero<Float8>(), One<Float8>()
+        return absorptionLengthsOf(
+            spectral::Spectrum{
+                spectral::rgbToSpectrum(zeroW(transmittance), smitsBasis)
+                / spectral::rgbToSpectrum(zeroW(One<Float4>()), smitsBasis)
+            },
+            reference
         );
+    }
+
+    spectral::Spectrum SpectralContext::absorptionLengthsOf(
+        const spectral::Spectrum& transmittance, const Float reference
+    ) const noexcept
+    {
+        const auto spectrum = clamp(transmittance.data, Zero<Float8>(), One<Float8>());
         // a wavelength that nothing passes is opaque (0, as an opaque surface's channel is), one that all the light
         // passes has no logarithm to divide by
         const auto absorbed = spectrum < One<Float8>();

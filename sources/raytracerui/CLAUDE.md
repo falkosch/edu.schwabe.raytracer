@@ -77,16 +77,18 @@ MessageLoopBasedUI (abstract, Windows message loop)
 - `property_row.h` -- the table's rows (`propertyRow`: the label, then the value's column), combos as wide as their
   longest entry (`comboWidth`), buttons and checkboxes that wrap where the column ends (`sameLineIfFits`)
 - `colorRows` (`color_picker.h`) -- a color in the space it was picked in, as rows: the space's combo with the swatch
-  after it, then its values; picking another space converts it (`scenemodel::convertColor`). A light's color hides
-  the luminance values (its brightness sets them). A lamp is a combo of the lamps by their names (`lampLabel`: "F2
-  cool white fluorescent", the CIE's types) with its chromaticity and, for whites, its correlated colour temperature
-  as a readout; a narrow band its peak and width in nm (0 for a line); a measured spectrum a combo of the files of
+  after it, then its values; picking another space converts it (`scenemodel::convertColor`). A light's color hides the
+  luminance values (its brightness sets them). A lamp is a combo of the lamps by their names (`lampLabel`: "F2 cool
+  white fluorescent", the CIE's types) with its chromaticity and, for whites, its correlated colour temperature as a
+  readout; a narrow band its peak and width in nm (0 for a line); a measured spectrum a combo of the files of
   `data/spectra` (listed once, by their first comment lines: "TCS09 strong red"; "(in the scene)" for values written
-  into the scene file, such as a colour picked in another space and converted: its reflectance spectrum), its curve
-  from 380 to 780 nm as a bar per value (`SpectrumBars`: a step wide, the ends' bars to the range's ends; 0 at the
-  bottom, 1 or the highest value at the top, kept while the button is held), which a click sets to the height under
-  the cursor and a drag along its way since the frame before, to thousandths (an edited table is the scene's own,
-  written into the scene file), and its colour under D65 (xy, Y)
+  into the scene file, such as a colour picked in another space and converted: its reflectance spectrum), its curve from
+  380 to 780 nm as a bar per value (`SpectrumBars`: a step wide, the ends' bars to the range's ends; 0 at the bottom, 1
+  or the highest value at the top, kept while the button is held), which a click sets to the height under the cursor and
+  a drag along its way since the frame before, to thousandths (an edited table is the scene's own, written into the
+  scene file), and its colour under D65 (xy, Y); a measured emission the same rows over the files of `data/emissions`
+  ("D50 daylight, about 5000 K"; a colour picked in another space becomes its light, `scenemodel::emissionSpectrumOf`)
+  with its chromaticity and, for whites, its correlated colour temperature, kept per table.
 
 ## Configuration (main.cpp)
 

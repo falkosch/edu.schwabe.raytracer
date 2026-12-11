@@ -80,5 +80,29 @@ namespace scenemodel::test
                                  LINE_INFO());
             }
         }
+
+        // A measured emission is the table as it is, 0 beyond it, at luminance 1; one value the same power at every
+        // wavelength (the equal-energy white)
+        TEST_METHOD(emissionIsTheTableAtLuminanceOne)
+        {
+            const auto spectrum = emissionSpectrum(rising());
+            Assert::AreEqual(One<Float>(), y(spectrum->xyz()), static_cast<Float>(1e-4), L"luminance 1", LINE_INFO());
+            // lanes 380, 430, ..., 730 nm, over 10 nm (narrower tents lose digits of the integral's float differences)
+            const auto wavelengths = raytracer::spectral::wavelengthsAt(raytracer::spectral::LAMBDA_MIN);
+            const auto means = spectrum->meanAt(wavelengths, static_cast<Float>(5));
+            const auto tolerance = static_cast<Float>(1e-4) * means[5];
+            Assert::AreEqual(Zero<Float>(), means[0], tolerance, L"none before it", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), means[7], tolerance, L"none after it", LINE_INFO());
+            // 480 and 630 nm: 0.52 and 0.82 of the table, linear between its values
+            Assert::AreEqual(static_cast<Float>(0.82) / static_cast<Float>(0.52), means[5] / means[2],
+                             static_cast<Float>(1e-3), L"its proportions", LINE_INFO());
+
+            const auto white = emissionSpectrum(flat(static_cast<Float>(7)))->xyz();
+            Assert::AreEqual(One<Float>(), y(white), static_cast<Float>(1e-4), L"luminance 1", LINE_INFO());
+            Assert::AreEqual(One<Float>() / static_cast<Float>(3), chromaticityX(white), static_cast<Float>(2e-3),
+                             L"E's x", LINE_INFO());
+            Assert::AreEqual(One<Float>() / static_cast<Float>(3), chromaticityY(white), static_cast<Float>(2e-3),
+                             L"E's y", LINE_INFO());
+        }
     };
 }

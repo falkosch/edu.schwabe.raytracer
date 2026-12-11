@@ -435,6 +435,34 @@ namespace scenemodel::test
             Assert::AreEqual(y(rgb), y(filtered.gel), static_cast<Float>(1e-6), L"its colour", LINE_INFO());
         }
 
+        // A light of a measured emission emits the table as it is, banded at luminance 1, in its colour
+        TEST_METHOD(measuredEmissionsCompile)
+        {
+            const auto values = raytracer::floatArray({0.2, 0.6, 1.0, 0.4});
+            const auto table = std::make_shared<const SpectrumTable>(SpectrumTable{
+                {}, static_cast<Float>(400), static_cast<Float>(100), std::vector<Float>(values.begin(), values.end())
+            });
+            auto model = light(LightType::Sphere);
+            model.color = Color::ofEmission(table);
+            model.brightness = Two<Float>();
+            const auto compiled = compileLight(model);
+            Assert::IsTrue(compiled.kind == raytracer::EmitterKind::Banded && compiled.bands, L"banded", LINE_INFO());
+            const auto xyz = compiled.bands->xyz();
+            Assert::AreEqual(One<Float>(), y(xyz), static_cast<Float>(1e-4), L"luminance 1", LINE_INFO());
+            const auto colour = xyzToXyY(emissionXYZ(*table));
+            Assert::AreEqual(x(colour), x(xyz) / (x(xyz) + y(xyz) + z(xyz)), static_cast<Float>(1e-4), L"its x",
+                             LINE_INFO());
+            // the table's proportions: 480 and 630 nm, 0.52 and 0.82 of it
+            const auto means = compiled.bands->meanAt(raytracer::spectral::wavelengthsAt(static_cast<Float>(380)),
+                                                      static_cast<Float>(5));
+            Assert::AreEqual(static_cast<Float>(0.82) / static_cast<Float>(0.52), means[5] / means[2],
+                             static_cast<Float>(1e-3), L"as it is", LINE_INFO());
+            // as bright as a band of the brightness
+            auto band = model;
+            band.color = Color::narrowBand(static_cast<Float>(550), static_cast<Float>(20));
+            Assert::AreEqual(compileLight(band).intensity, compiled.intensity, L"its brightness", LINE_INFO());
+        }
+
         TEST_METHOD(spotGelAndGoboCompile)
         {
             auto model = light(LightType::Spot);

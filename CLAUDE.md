@@ -137,16 +137,17 @@ IES profile of type A, B or C), lamps of any light type (the CIE's fluorescent, 
 lines of sodium, mercury and neon, narrow bands and laser lines: spectra kept as their integral, each wavelength the
 mean over its tent, so that lines between the sampled wavelengths keep their light; the glowing objects in the lamp's
 spectrum), a colour gel on any light, measured spectra as colours (a table by wavelength: a surface's reflectance, a
-gel's transmittance, a light's D65 through it), an environment background as a light (an image or a physical sky, Hosek
-and Wilkie 2012, spectral, with its sun as a directional light whose disc shows, placed by the latitude, the date, the
-time and the planet's axial tilt; shadow rays to its directions by its brightness, weighed against the diffuse and
-glossy rays by multiple importance sampling), shadows through transmissive objects, one bounce of diffuse
-interreflection (cosine-weighted rays in place of the ambient light, or interpolated from an irradiance cache),
-subsurface scattering by a reflectance profile (Christensen and Burley 2015, entry points by probe rays, King et al.
-2013) or by a random walk through the object (light through thin parts; touching objects of one medium share their
-light), thin translucency (a diffuse transmission lobe: leaves, paper, lampshades), milk glass, many-light sampling at
-the hits of diffuse rays, adaptive sampling of noisy pixels, an edge-avoiding a-trous denoiser guided by normals, depths
-and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB encoding).
+gel's transmittance, a light's D65 through it; a light's measured emission as it is), an environment background as a
+light (an image or a physical sky, Hosek and Wilkie 2012, spectral, with its sun as a directional light whose disc
+shows, placed by the latitude, the date, the time and the planet's axial tilt; shadow rays to its directions by its
+brightness, weighed against the diffuse and glossy rays by multiple importance sampling), shadows through transmissive
+objects, one bounce of diffuse interreflection (cosine-weighted rays in place of the ambient light, or interpolated from
+an irradiance cache), subsurface scattering by a reflectance profile (Christensen and Burley 2015, entry points by probe
+rays, King et al. 2013) or by a random walk through the object (light through thin parts; touching objects of one medium
+share their light), thin translucency (a diffuse transmission lobe: leaves, paper, lampshades), milk glass, many-light
+sampling at the hits of diffuse rays, adaptive sampling of noisy pixels, an edge-avoiding a-trous denoiser guided by
+normals, depths and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB
+encoding).
 - **Scene**: Scene, SceneObject, Camera, Resources (OFF mesh loading, HDR/PPM textures)
 - **Forms**: Sphere, Box, Plane, Disc, CappedCone (cylinder, cone), RoundCone (capsule), RoundBox, RoundedCylinder,
   Torus, CappedTorus, Link, TruncatedPyramid, HexagonalPrism, TriangularPrism, Wedge, Octahedron, QuarticSphere, Goursat
@@ -173,8 +174,8 @@ and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-enco
 
 The UX-centric scene model, separate from the raytracer's technical model: named lights and objects, the camera
 (position, look-at point, field of view), colours as picked in a colour space (sRGB, linear sRGB, XYZ, xyY, HSV,
-blackbody, D65, A, a lamp, a narrow band, a measured spectrum), Euler angles, brightness in units a user tunes. Scene
-files are JSON (`data/scenes/*.json`, `data/scenes/scene.schema.json`, read and written with Boost.JSON);
+blackbody, D65, A, a lamp, a narrow band, a measured spectrum or emission), Euler angles, brightness in units a user
+tunes. Scene files are JSON (`data/scenes/*.json`, `data/scenes/scene.schema.json`, read and written with Boost.JSON);
 `SceneCompiler` turns the model into the raytracer's `Scene` and keeps it in step with edits. UX data never goes into
 `LightInfo`, `SceneObject` or the shaders. See `sources/scenemodel/CLAUDE.md`.
 
@@ -413,11 +414,13 @@ done, besides the three renders above:
 ## Data
 
 Mesh and texture data must be unpacked from `data/data.zip` into the `data/` folder before running. The spot lights'
-gobos (`data/gobos/*.ppm`, small generated images), the photometric lights' profiles (`data/ies/*.ies`, generated) and
-the measured spectra (`data/spectra/*.csv`: the CIE's 14 test colour samples of CIE 13.3:1995, from the CIE's dataset
-DOI 10.25039/CIE.DS.wuiuu9cz under CC BY-SA 4.0, named in each file's header) are in the repository. New meshes and
-textures go into `data.zip` (git ignores the two folders): all OFF and PPM files, deflated. The UI executable must be
-run from or with access to the `data/` directory.
+gobos (`data/gobos/*.ppm`, small generated images), the photometric lights' profiles (`data/ies/*.ies`, generated), the
+measured spectra (`data/spectra/*.csv`: the CIE's 14 test colour samples of CIE 13.3:1995, from the CIE's dataset DOI
+10.25039/CIE.DS.wuiuu9cz under CC BY-SA 4.0, named in each file's header) and the measured emissions
+(`data/emissions/*.csv`: the CIE's daylight illuminants D50 of ISO/CIE 11664-2:2022, DOI 10.25039/CIE.DS.etgmuqt5, and
+D55 and D75 of CIE 015:2018, DOIs 10.25039/CIE.DS.qewfb3kp and 10.25039/CIE.DS.9fvcmrk4, all under CC BY-SA 4.0, named
+in each file's header) are in the repository. New meshes and textures go into `data.zip` (git ignores the two folders):
+all OFF and PPM files, deflated. The UI executable must be run from or with access to the `data/` directory.
 
 ## Naming Conventions
 

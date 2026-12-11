@@ -374,6 +374,11 @@ namespace scenemodel
         if (light.spot.reflector)
         {
             spot.buildHull(clamp(convert<Float4>(toLinearSRGB(*light.spot.reflector)), Zero<Float4>(), One<Float4>()));
+            // a measured reflector's reflectance by wavelength, its colour for what takes RGB
+            if (light.spot.reflector->space == ColorSpace::Spectrum && light.spot.reflector->spectrum)
+            {
+                spot.hullSpectrum = reflectanceSpectrum(*light.spot.reflector->spectrum);
+            }
         }
         if (light.spot.gobo)
         {
@@ -524,6 +529,15 @@ namespace scenemodel
             {
                 // D65 through the measured spectrum, as an RGB colour's light is D65 through its reflectance
                 info = raytracer::LightInfo::banded(unitLightThrough(*light.color.spectrum), emitted);
+                break;
+            }
+            info.emittance = raytracer::RGBS(convert<Float4>(unitLuminanceColor(light.color)) * Float4(emitted));
+            break;
+        case ColorSpace::Emission:
+            if (light.color.spectrum)
+            {
+                // the measured emission as it is
+                info = raytracer::LightInfo::banded(emissionSpectrum(*light.color.spectrum), emitted);
                 break;
             }
             [[fallthrough]];
