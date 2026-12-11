@@ -59,7 +59,11 @@ MessageLoopBasedUI (abstract, Windows message loop)
   the bunny to start with), placements and own materials (ticked, one starts from the material around it), a CSG layer's
   positives and cutouts, each with its form, placement, material and grid (count and spacing per axis), added and
   removed, faces and bounds from `SceneCompiler::objectInfos`), placement, material (type, parameters: an emissive one's
-  brightness, a translucent one's translucency, a dielectric's absorption colour (`colorRows`) and distance, its
+  brightness, a translucent one's translucency, a dielectric's dispersion (none, by its Abbe number or a named glass:
+  the glass's index and Abbe number as readouts in place of the index's and the Abbe number's drags; with an Abbe
+  number, each of the two drags bounded by the other where Cauchy's law keeps every visible index above 0, typed
+  values clamped too), its absorption
+  colour (`colorRows`) and distance, its
   cloudiness with its colour above 0, the scattering distance and tint (`colorRows`), the scattering method where it
   scatters and the anisotropy with a random walk; sliders span a parameter's whole valid range, and a row that can't
   have an effect is hidden: the roughness without a specular lobe, the anisotropy with the profile, the absorption
@@ -213,6 +217,11 @@ any scene as one).
   blackbody, F2, F11, LED-B3: the patches change between them, metamerism), gas discharges (low and high pressure
   sodium, mercury, neon), a green LED, a green laser, red, green and blue LEDs mixed to white (LED-RGB1) and tungsten
   through a blue gel. Its ambient light is 0: the diffuse rays give the niches' interreflection
+- `dispersion` (`scenes/dispersion.json`) -- two equilateral prisms lying on their sides at their least deviation, of
+  crown glass (N-BK7) and dense flint (SF11), each before a white slit (an emissive bar behind the prisms and above
+  the camera's view, which the prism bends down into it): the slits seen through them as rainbows, red at the top,
+  violet at the bottom, the flint's much wider; the checkered floor through the flint prism with coloured fringes.
+  The white bars on the prisms' faces are the slits' reflections, their shadows are straight (no caustics)
 
 Opening a scene (the dropdown, `--scene`, the explorer's Open and Reload) moves the view to its camera
 (`scenemodel::CameraModel`; the field of view comes with it), R and the Config panel's Reset Camera move it back; scenes
@@ -269,6 +278,9 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
   with (one bounce of interreflection, in place of the ambient light; 0 for none; a Config slider)
 - `--subsurface-samples=<n>` -- replace `SUBSURFACE_SAMPLES`, the most points around a hit on a subsurface material at
   which it gathers the light that enters (in fours; 0 for none: Lambert's diffusion; a Config slider)
+- `--dispersion-rays=<n>` -- replace `DISPERSION_RAYS` (8), the most rays a refraction of a dispersive glass splits into
+  where its wavelengths spread apart by more than a pixel (up to one per wavelength of a context, 8; 1 for one ray by
+  their mean index: no rainbow; a Config slider)
 - `--many-light-samples=<n>` -- replace `MANY_LIGHT_SAMPLES`, the most point lights a diffuse ray's hit traces shadow
   rays to: with more, it picks that many by their light (the Procedural scene's 343; 0 for all; a Config slider)
 - `--irradiance-caching=<0|1>` -- replace `IRRADIANCE_CACHING`: diffuse hits interpolate records of the irradiance

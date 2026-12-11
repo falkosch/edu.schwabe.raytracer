@@ -9,6 +9,7 @@
 #include <raytracing/geometry/forms/Box.h>
 #include <raytracing/geometry/forms/Disc.h>
 #include <raytracing/geometry/forms/Plane.h>
+#include <raytracing/geometry/forms/TriangularPrism.h>
 #include <raytracing/geometry/forms/csg/CSGNode.h>
 #include <raytracing/scene/Camera.h>
 #include <raytracing/scene/Resources.h>
@@ -17,6 +18,7 @@
 #include <raytracing/shading/LightInfo.h>
 #include <raytracing/shading/color/primaries.h>
 #include <raytracing/shading/spectral/CumulativeSpectrum.h>
+#include <raytracing/shading/spectral/Dispersion.h>
 #include <raytracing/shading/spectral/cmf.h>
 #include <raytracing/shading/shaders/ColorSpectrumBackgroundShader.h>
 #include <raytracing/shading/shaders/RGBBackgroundShader.h>
@@ -26,6 +28,7 @@
 #include <cmath>
 #include <condition_variable>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -42,6 +45,7 @@ namespace raytracer::test {
       std::shared_ptr<PassIndexMap> passIndexMap;
       std::shared_ptr<SpectralImage> spectralImage;
       ASizeT primaryRays{};
+      ASizeT secondaryRays{};
 
       void notifyUpdate(const RaytraceConfiguration &configuration) override {
         std::lock_guard lock(mutex);
@@ -49,6 +53,7 @@ namespace raytracer::test {
         passIndexMap = configuration.passIndexMap;
         spectralImage = configuration.spectralImage;
         primaryRays = configuration.statistics.primaryRays;
+        secondaryRays = configuration.statistics.secondaryRays;
         rendered.notify_all();
       }
     };
@@ -741,6 +746,178 @@ namespace raytracer::test {
           sqr(One<Float>() - Half<Float>()), render(Half<Float>()) / clear, static_cast<Float>(0.005),
           L"half at each face", LINE_INFO()
       );
+    }
+
+    // A render of the prism (prismRender): the XYZ of its middle row and the secondary rays it traced
+    struct PrismRender {
+      std::vector<Float4> row;
+      ASizeT secondaryRays{};
+    };
+
+    // The middle row of a 64 x 64 view of 4 degrees from (0, 0, 3.2) towards -z, through a prism of crown glass
+    // (N-BK7's index at the d line) at its least deviation, of a white slit 38.6 degrees to the right behind it (the
+    // layout from a trace of the d line through the prism: the camera's axis passes the middle of the entry face), the
+    // prism dispersing as given, a refraction into up to dispersionRays rays; Whitted ray tracing (one context of 8
+    // wavelengths)
+    [[nodiscard]] static PrismRender prismRender(const spectral::Dispersion &dispersion, const ASizeT dispersionRays = 8) {
+      Scene scene{};
+      setUpEmpty(scene);
+      auto prism = std::make_unique<SceneObject>("prism");
+      prism->setForm(std::make_unique<TriangularPrism>());
+      prism->scale(Float3(static_cast<Float>(0.3), One<Float>(), static_cast<Float>(0.3)));
+      prism->rotate(Float3(Zero<Float>(), static_cast<Float>(70.68), Zero<Float>()));
+      prism->translate(Float3(static_cast<Float>(0.11375), Zero<Float>(), Zero<Float>()));
+      prism->setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+      prism->setReflectanceShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
+      prism->setSpecularShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+      prism->setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+      prism->setEmittanceShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+      prism->setTransmittanceShader(
+          std::make_unique<Resources::ConstMaterialShader>(zeroW(Float4(static_cast<Float>(1e6))))
+      );
+      prism->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(RefractionIndices::refractionEta(
+          RefractionIndices::Vacuum, spectral::Dispersion::indexOf(spectral::Glass::BK7)
+      )));
+      prism->setDispersion(dispersion);
+      scene.getSceneObjects().push_back(std::move(prism));
+      // 0.01 wide, upright, 2 behind the prism along the d line's way out
+      scene.getSceneObjects().push_back(panel(
+          Float3(static_cast<Float>(0.005), Two<Float>(), static_cast<Float>(0.005)),
+          Float3(static_cast<Float>(1.335), Zero<Float>(), static_cast<Float>(-1.70943)), Zero<Float4>(),
+          zeroW(One<Float4>())
+      ));
+      scene.buildSceneGraph();
+
+      constexpr auto FieldOfView = static_cast<Float>(4);
+      constexpr auto Resolution = ASizeT{64};
+      const auto zPlanes = Float2(static_cast<Float>(0.01), Two<Float>());
+      Camera camera{};
+      camera.setProjection(FieldOfView, Two<Float2>(), zPlanes);
+      camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
+
+      ImageObserver observer{};
+      RaytraceParameters parameters{};
+      parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
+      parameters.maxTraceDepth = 8;
+      parameters.glossySamples = 0;
+      parameters.dispersionRays = dispersionRays;
+      parameters.areaLightRays = 0;
+      parameters.sceneShader = &scene;
+      parameters.cullingOrientation = -1;
+      parameters.resolution = Size2(Resolution, Resolution);
+      parameters.perspectiveZPlanes = zPlanes;
+      parameters.perspectiveFOV = FieldOfView;
+      parameters.samplingFactor = One<Float>();
+      parameters.superSamplingFactor = 0;
+      parameters.observer = &observer;
+      parameters.camera = &camera;
+      Raytracer raytracer{};
+      std::unique_lock lock(observer.mutex);
+      raytracer.trigger(parameters);
+      observer.rendered.wait(lock, [&] { return observer.image != nullptr; });
+
+      PrismRender render{};
+      const auto* middle = observer.image->getData() + Resolution * Resolution / 2;
+      for (auto column = Zero<ASizeT>(); column < Resolution; ++column) {
+        render.row.push_back(xyzOf(Float4(middle + column)));
+      }
+      render.secondaryRays = observer.secondaryRays;
+      return render;
+    }
+
+    // The XYZ of the prism's middle row (prismRender)
+    [[nodiscard]] static std::vector<Float4> prismRow(const spectral::Dispersion &dispersion) {
+      return prismRender(dispersion).row;
+    }
+
+    // The chromaticity x and y of an XYZ colour
+    [[nodiscard]] static Float2 chromaticity(const Float4 &xyz) {
+      const auto sum = x(xyz) + y(xyz) + z(xyz);
+      return Float2(x(xyz) / sum, y(xyz) / sum);
+    }
+
+    // The pixels of a row brighter than a hundredth of its brightest: the first and the last
+    [[nodiscard]] static std::pair<ASizeT, ASizeT> litPixels(const std::vector<Float4> &row) {
+      auto brightest = Zero<Float>();
+      for (const auto &pixel : row) {
+        brightest = std::max(brightest, y(pixel));
+      }
+      auto first = row.size();
+      auto last = Zero<ASizeT>();
+      for (auto column = Zero<ASizeT>(); column < row.size(); ++column) {
+        if (y(row[column]) > brightest / static_cast<Float>(100)) {
+          first = std::min(first, column);
+          last = column;
+        }
+      }
+      return {first, last};
+    }
+
+    TEST_METHOD(aPrismSpreadsAWhiteSlitIntoARainbow) {
+      // without dispersion the slit stays one white line 2 pixels wide; the crown glass spreads it into a band of 9,
+      // from violet (x 0.15, y 0.02) to red (x 0.73, y 0.27): the lanes' images side by side, each refracted by its
+      // own index
+      const auto plain = prismRow(spectral::Dispersion());
+      const auto [plainFirst, plainLast] = litPixels(plain);
+      Assert::IsTrue(plainFirst <= plainLast, L"the slit through the prism", LINE_INFO());
+      Assert::IsTrue(plainLast - plainFirst <= 2, L"a narrow line", LINE_INFO());
+      for (auto column = plainFirst; column <= plainLast; ++column) {
+        const auto white = chromaticity(plain[column]);
+        Assert::AreEqual(x(chromaticity(plain[plainFirst])), x(white), static_cast<Float>(0.01), L"white", LINE_INFO());
+      }
+
+      const auto dispersed = prismRow(spectral::Dispersion::of(spectral::Glass::BK7));
+      const auto [first, last] = litPixels(dispersed);
+      Assert::IsTrue(last - first + 1 >= 3 * (plainLast - plainFirst + 1), L"a band", LINE_INFO());
+      const auto one = chromaticity(dispersed[first]);
+      const auto other = chromaticity(dispersed[last]);
+      // red (x above 0.6) at one end, blue or violet (x below 0.2) at the other
+      Assert::IsTrue(std::max(x(one), x(other)) > static_cast<Float>(0.6), L"red at an end", LINE_INFO());
+      Assert::IsTrue(std::min(x(one), x(other)) < static_cast<Float>(0.2), L"blue at the other", LINE_INFO());
+    }
+
+    TEST_METHOD(aRefractionSplitsIntoAtMostTheDispersionRays) {
+      // one ray: a narrow line, as many rays as without dispersion (28672: a ray per refraction); two rays at each of
+      // the two refractions: more, and a band; eight (one per lane): twice those of two (98304 against 49152)
+      const auto glass = spectral::Dispersion::of(spectral::Glass::BK7);
+      const auto plain = prismRender(spectral::Dispersion());
+      const auto one = prismRender(glass, 1);
+      const auto two = prismRender(glass, 2);
+      const auto all = prismRender(glass);
+      Assert::AreEqual(plain.secondaryRays, one.secondaryRays, L"one ray", LINE_INFO());
+      Assert::AreEqual(plain.secondaryRays, prismRender(glass, 0).secondaryRays, L"0 as 1", LINE_INFO());
+      Assert::IsTrue(two.secondaryRays > one.secondaryRays, L"two rays", LINE_INFO());
+      Assert::IsTrue(all.secondaryRays > two.secondaryRays, L"eight rays", LINE_INFO());
+      const auto [plainFirst, plainLast] = litPixels(plain.row);
+      const auto [oneFirst, oneLast] = litPixels(one.row);
+      const auto [twoFirst, twoLast] = litPixels(two.row);
+      Assert::IsTrue(oneLast - oneFirst <= plainLast - plainFirst, L"a line", LINE_INFO());
+      Assert::IsTrue(twoLast - twoFirst > plainLast - plainFirst, L"a band", LINE_INFO());
+    }
+
+    TEST_METHOD(aPrismOutsideItsDispersionsDomainDoesNotDisperse) {
+      // an Abbe number of 0.1 at the prism's index, below the least (the scene model rejects it): the red indices
+      // below 0 reflected more than all light, and the rays inside the prism gained light at every reflection, so the
+      // visibility cutoff never ended them (in the Dispersion scene with glossy rays, a render that never finished).
+      // Its hits refract by the one index: as the prism without dispersion, ray for ray
+      const auto plain = prismRender(spectral::Dispersion());
+      const auto outside = prismRender(spectral::Dispersion::abbe(static_cast<Float>(0.1)));
+      Assert::AreEqual(plain.secondaryRays, outside.secondaryRays, L"the rays", LINE_INFO());
+      for (auto column = Zero<ASizeT>(); column < plain.row.size(); ++column) {
+        Assert::IsTrue(allTrue(plain.row[column] == outside.row[column]), L"the pixels", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(aPrismAtTheLeastAbbeNumberRendersFinitely) {
+      // the strongest dispersion the prism's index allows: its red indices just above 0
+      const auto nd = spectral::Dispersion::indexOf(spectral::Glass::BK7);
+      const auto row = prismRow(spectral::Dispersion::abbe(
+          spectral::Dispersion::leastAbbeNumber(nd) * (One<Float>() + static_cast<Float>(0.01))
+      ));
+      for (const auto &pixel : row) {
+        Assert::IsTrue(allTrue(pixel == pixel) && x(pixel) < std::numeric_limits<Float>::infinity(), L"finite",
+                       LINE_INFO());
+      }
     }
 
     TEST_METHOD(aFloorDoesNotShadowADirectionalLightAtItsHorizon) {

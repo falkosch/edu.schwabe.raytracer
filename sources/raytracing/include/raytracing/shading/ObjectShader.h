@@ -6,6 +6,7 @@
 #include "SpectralContext.h"
 #include "SurfaceShading.h"
 #include "TextureTransformInfo.h"
+#include "spectral/Dispersion.h"
 
 #include <memory>
 #include <optional>
@@ -90,6 +91,9 @@ namespace raytracer
             // index, the specular channel its F0: its Fresnel reflectance meets the exact equations' there; None for
             // Schlick's curve of the specular channel
             UInt_32 edgeSpectrum{ChannelSpectrum::None};
+            // How a dielectric's refraction index varies with the wavelength around the refractionEta channel's (none:
+            // one index at every wavelength)
+            spectral::Dispersion dispersion;
             // what the ObjectShader prepares of the channels above as it takes the material (ignored where it is given)
             PreparedChannels prepared;
         };
@@ -134,6 +138,10 @@ namespace raytracer
 
         [[nodiscard]] const MaterialShader* getTranslucencyShader() const noexcept;
         void setTranslucencyShader(std::unique_ptr<const MaterialShader> value) noexcept;
+
+        // How its own material's refraction index varies with the wavelength
+        [[nodiscard]] const spectral::Dispersion& getDispersion() const noexcept;
+        void setDispersion(const spectral::Dispersion& value) noexcept;
 
         // The objects that share the scattering medium of one of its materials (0: its own, from 1: those its form's
         // operands name, FacetIntersection::material; its own beyond them), itself among them; nullptr where it

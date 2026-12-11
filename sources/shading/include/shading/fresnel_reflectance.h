@@ -24,4 +24,8 @@ namespace shading
 
     // The same for 8 cosines at once, one per SIMD lane
     Float8 fresnelReflectance(const Float8& negNdotI, const Float4& eta) noexcept;
+
+    // The same for 8 cosines and 8 pairs of indices, one per lane (a dispersive interface at 8 wavelengths): each lane's
+    // etaI / etaT and etaT / etaI
+    Float8 fresnelReflectance(const Float8& negNdotI, const Float8& etaItoT, const Float8& etaTtoI) noexcept;
 }

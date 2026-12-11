@@ -626,6 +626,41 @@ namespace raytracerui::test
                 ctx->ItemDragWithDelta(ctx->GetID("Form/Fitted to/##value", node), ImVec2(40.f, 0.f));
                 IM_CHECK(object().form.fit > fit);
 
+                // the glass disperses: a named glass's index in place of the ior's drag, an Abbe number's drag
+                const auto iorRow = ctx->GetID("Material/Index of refraction/##value", node);
+                const auto abbeRow = ctx->GetID("Material/Abbe number/##value", node);
+                IM_CHECK(ctx->ItemInfo(iorRow, ImGuiTestOpFlags_NoError).ID != 0);
+                ctx->ItemClick(ctx->GetID("Material/Dispersion/##value", node));
+                ctx->ItemClick("//$FOCUSED/Dense flint SF11");
+                IM_CHECK(object().material.glass == raytracer::spectral::Glass::SF11);
+                IM_CHECK(
+                    object().material.ior == raytracer::spectral::Dispersion::indexOf(raytracer::spectral::Glass::SF11)
+                );
+                (ctx->Yield)(3);
+                IM_CHECK(ctx->ItemInfo(iorRow, ImGuiTestOpFlags_NoError).ID == 0);
+                ctx->ItemClick(ctx->GetID("Material/Dispersion/##value", node));
+                ctx->ItemClick("//$FOCUSED/By its Abbe number");
+                IM_CHECK(!object().material.glass.has_value());
+                IM_CHECK(object().material.abbeNumber
+                         == raytracer::spectral::Dispersion::abbeNumberOf(raytracer::spectral::Glass::SF11));
+                ctx->ItemInputValue(abbeRow, 40.f);
+                IM_CHECK(object().material.abbeNumber == static_cast<Float>(40));
+                // the index and the Abbe number keep every visible index above 0: down to 0.05 and 0.22 here
+                ctx->ItemInputValue(iorRow, 0.001f);
+                IM_CHECK(object().material.ior > Zero<Float>() && object().material.dispersion().disperses());
+                ctx->ItemInputValue(iorRow, 1.5f);
+                ctx->ItemInputValue(abbeRow, 0.f);
+                IM_CHECK(object().material.abbeNumber > Zero<Float>() && object().material.dispersion().disperses());
+                IM_CHECK(object().material.abbeNumber < static_cast<Float>(0.23));
+                ctx->ItemInputValue(iorRow, 3.f);
+                IM_CHECK(object().material.ior < static_cast<Float>(3) && object().material.dispersion().disperses());
+                ctx->ItemInputValue(abbeRow, 40.f);
+                ctx->ItemClick(ctx->GetID("Material/Dispersion/##value", node));
+                ctx->ItemClick("//$FOCUSED/None");
+                IM_CHECK(object().material.abbeNumber == Zero<Float>());
+                (ctx->Yield)(3);
+                IM_CHECK(ctx->ItemInfo(abbeRow, ImGuiTestOpFlags_NoError).ID == 0);
+
                 ctx->ItemClick(ctx->GetID("Material/Type/##value", node));
                 ctx->ItemClick("//$FOCUSED/Metal");
                 IM_CHECK(object().material.type == MaterialType::Metal);

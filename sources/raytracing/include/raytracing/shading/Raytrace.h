@@ -63,6 +63,14 @@ namespace raytracer
         // the pass index map (RaytraceOutput::passIndexMap), for one of its sub-samples; nullptr for other rays
         UInt_32* passIndex;
 
+        // The wavelengths whose light the ray carries, as bits of the spectral context's lanes (lane k bit k, a run of
+        // neighbouring lanes): all, or a group of a dispersive refraction's (Raytracer::traceDispersedTransmission),
+        // which refracts on with its own indices; the ray's estimate of the other lanes is discarded
+        UInt_32 lanes;
+
+        // Every lane of a context
+        static constexpr UInt_32 AllLanes = 0xffu;
+
         Raytrace() noexcept;
 
         explicit Raytrace(

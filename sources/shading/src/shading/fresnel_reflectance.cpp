@@ -67,4 +67,9 @@ namespace shading
     {
         return exactFresnel(min(max(negNdotI, Zero<Float8>()), One<Float8>()), Float8(xxxx(eta)), Float8(yyyy(eta)));
     }
+
+    Float8 fresnelReflectance(const Float8& negNdotI, const Float8& etaItoT, const Float8& etaTtoI) noexcept
+    {
+        return exactFresnel(min(max(negNdotI, Zero<Float8>()), One<Float8>()), etaItoT, etaTtoI);
+    }
 }

@@ -3,6 +3,7 @@
 #include "changed_forms.h"
 
 #include <filesystem>
+#include <format>
 #include <string>
 
 namespace scenemodel::test
@@ -838,6 +839,60 @@ namespace scenemodel::test
             assertError(
                 R"({"objects": [{"form": "sphere", "material": {"type": "metal", "metal": "brass"}}]})",
                 "objects[0].material.metal: unknown value 'brass'"
+            );
+        }
+
+        TEST_METHOD(dielectricsKeepTheirGlassAndAbbeNumber)
+        {
+            // a glass without an ior has its own index there, written without it; an ior beside a glass is kept
+            const auto scene = readOk(
+                R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "glass": "sf11"}},
+                {"form": "sphere", "material": {"type": "dielectric", "ior": 1.6, "abbeNumber": 36}},
+                {"form": "sphere", "material": {"type": "dielectric", "ior": 1.6, "glass": "diamond"}}]})"
+            );
+            const auto& flint = scene.objects[0].material;
+            Assert::IsTrue(flint.glass == raytracer::spectral::Glass::SF11, L"SF11", LINE_INFO());
+            Assert::AreEqual(
+                raytracer::spectral::Dispersion::indexOf(raytracer::spectral::Glass::SF11), flint.ior, L"its index",
+                LINE_INFO()
+            );
+            Assert::AreEqual(static_cast<Float>(36), scene.objects[1].material.abbeNumber, L"Abbe", LINE_INFO());
+            Assert::IsFalse(scene.objects[1].material.glass.has_value(), L"no glass", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.6), scene.objects[2].material.ior, L"the ior kept", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(text.find("\"glass\": \"sf11\"") != std::string::npos, L"written", LINE_INFO());
+            Assert::IsTrue(text.find("\"abbeNumber\": 36") != std::string::npos, L"written", LINE_INFO());
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+            Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+            for (const auto* name : {"bk7", "f2", "water"})
+            {
+                const auto read = readOk(
+                    std::string(R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "glass": ")")
+                    + name + R"("}}]})"
+                );
+                Assert::IsTrue(read.objects[0].material.glass.has_value(), L"a named glass", LINE_INFO());
+            }
+            assertError(
+                R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "glass": "quartz"}}]})",
+                "objects[0].material.glass: unknown value 'quartz'"
+            );
+            assertError(
+                R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "abbeNumber": 0}}]})",
+                "objects[0].material.abbeNumber: expected a number above 0"
+            );
+            // below the least the ior allows, an index of the visible range would fall below 0
+            assertError(
+                R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "abbeNumber": 0.1}}]})",
+                std::format(
+                    "objects[0].material.abbeNumber: expected a number above {:g} for the ior {:g}",
+                    raytracer::spectral::Dispersion::leastAbbeNumber(OneHalf<Float>()), OneHalf<Float>()
+                )
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.3),
+                readOk(R"({"objects": [{"form": "sphere", "material": {"type": "dielectric", "abbeNumber": 0.3}}]})")
+                    .objects[0].material.abbeNumber,
+                L"above it", LINE_INFO()
             );
         }
 

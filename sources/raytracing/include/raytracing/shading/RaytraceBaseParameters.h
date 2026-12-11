@@ -45,6 +45,12 @@ namespace raytracer {
     // than one of the samples would and at the hits of diffuse rays.
     ASizeT subsurfaceSamples;
 
+    // Dispersion: the most rays a mirror refraction of a dispersive dielectric splits into where its wavelengths spread
+    // apart by more than a pixel (Raytracer::traceDispersedTransmission: groups of neighbouring wavelengths, each
+    // refracted by its mean index), at most one per wavelength of a context (8). 1 (or 0) refracts them all along one
+    // ray by their mean index, their Fresnel reflectances still their own: no rainbow, one ray per refraction.
+    ASizeT dispersionRays;
+
     // Many-light sampling at the hits of diffuse rays (and further along their paths): the most point lights (and
     // sphere lights without shadow rays) whose shadow rays such a hit traces. With more lights, it picks that many by
     // their unshadowed diffuse light, unbiased (SceneShader::sampleLighting). 0 takes every light.

@@ -52,6 +52,14 @@ namespace raytracer::brdf
         [[nodiscard]] static SpecularFresnel
         dielectricInterface(const spectral::SpectralVector& weight, const Float4& eta) noexcept;
 
+        // A dispersive dielectric interface: eta as dielectricInterface takes it for what is the same at every
+        // wavelength (the albedo tables, the samples' angular terms), and each wavelength's etaI / etaT and etaT / etaI
+        // for a facet's reflectance (reflectance), which reflects totally at some wavelengths and not at others
+        [[nodiscard]] static SpecularFresnel dispersiveInterface(
+            const spectral::SpectralVector& weight, const Float4& eta, const spectral::SpectralVector& etaItoT,
+            const spectral::SpectralVector& etaTtoI
+        ) noexcept;
+
         // The reflectance of a facet (or microfacet) towards the viewer per wavelength, from the cosine between its
         // normal on the viewer's side and the direction to the viewer (or to a light), in all lanes and clamped to
         // [0, 1]: the weight where a dielectric interface reflects totally
@@ -118,8 +126,12 @@ namespace raytracer::brdf
         // F82-tint's b per wavelength, where edged
         spectral::SpectralVector edge;
         Float4 eta;
+        // a dispersive interface's indices per wavelength (dispersiveInterface)
+        spectral::SpectralVector etaItoT;
+        spectral::SpectralVector etaTtoI;
         bool dielectric;
         bool edged;
+        bool dispersive;
 
         SpecularFresnel(
             const spectral::SpectralVector& weight, const spectral::SpectralVector& f0, const Float4& eta,

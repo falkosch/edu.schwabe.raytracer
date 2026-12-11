@@ -66,7 +66,8 @@ The tests check the lobes through the interface (`lobe_checks.h`): the samples' 
 - `fresnelReflectance()` (`fresnel_reflectance.h`) -- the reflectance at a dielectric interface by the exact Fresnel
   equations for unpolarized light (the mean of Rs and Rp; 0 for equal indices), from the eta layout of
   `RefractionIndices::refractionEta`; 1 for a total internal reflection. The overloads of an incident direction and a
-  (microfacet) normal, or of the cosine alone, decide on the total reflection themselves
+  (microfacet) normal, or of the cosine alone, decide on the total reflection themselves; one of 8 cosines takes a pair
+  of index ratios per lane (a dispersive interface at a context's 8 wavelengths: some lanes may reflect totally)
 - `conductorReflectance()` (`conductor_reflectance.h`) -- a conductor's reflectance from vacuum by the exact Fresnel
   equations of its complex index n + ik (unpolarized, Born and Wolf's real form as pbrt's FrConductor), a wavelength per
   lane: the measured metals' tables

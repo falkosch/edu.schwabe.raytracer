@@ -28,6 +28,7 @@
 #include "raytracing/shading/shaders/EnvironmentLight.h"
 
 #include <algorithm>
+#include <bit>
 #include <cassert>
 #include <chrono>
 #include <limits>
@@ -46,6 +47,8 @@ namespace raytracer
         constexpr UInt_32 TransmissionSeed = 0u;
         constexpr UInt_32 DiffuseSeeds = 0x4000u;
         constexpr UInt_32 RoughTransmissionSeeds = 0x8000u;
+        // a dispersive refraction's groups, by their first lane
+        constexpr UInt_32 DispersionSeeds = 0x7000u;
 
         // The sample sequences of a rough transmission and of the diffuse rays, derived from the strata seed (the area
         // lights take 0x1000 and the following values, one per light)
@@ -104,6 +107,14 @@ namespace raytracer
             );
         }
 
+        // Whether rays for a share of the pixel are below the visibility cutoff, or the share is no number: a NaN (from
+        // indices outside a dispersion law's domain) passed `share < cutoff`, and every hit below it then took the most
+        // rays its count allows (`clamp` gives NaN the upper bound), each of them again, down to the trace depth
+        [[nodiscard]] bool belowCutoff(const Float share, const Float cutoff) noexcept
+        {
+            return !(share >= cutoff);
+        }
+
         // The number of glossy reflection rays of a rough surface: up to glossySamples, fewer the less the reflection
         // adds to the pixel and the narrower its lobe
         [[nodiscard]] ASizeT glossyReflectionSamples(
@@ -126,6 +137,51 @@ namespace raytracer
             return static_cast<ASizeT>(
                 clamp(vectorization::ceil(maxSamples * diffuseVisibilityIndex), One<Float>(), maxSamples)
             );
+        }
+
+        // A dispersive interface's ratios of the indices per wavelength for a ray from the side it comes from: etaI /
+        // etaT, then etaT / etaI (leaving: from the material into the medium outside)
+        struct DispersedIndices
+        {
+            spectral::SpectralVector itoT;
+            spectral::SpectralVector ttoI;
+        };
+
+        [[nodiscard]] DispersedIndices dispersedIndices(
+            const spectral::SpectralVector& indices, const bool leaving
+        ) noexcept
+        {
+            const auto reciprocals = One<spectral::SpectralVector>() / indices;
+            const auto out = spectral::SpectralVector(static_cast<Float>(leaving)) > Zero<spectral::SpectralVector>();
+            return {select(out, indices, reciprocals), select(out, reciprocals, indices)};
+        }
+
+        // The lanes (bits) whose light refracts at the cosine between the incident direction and the normal on its
+        // side: those that don't reflect totally
+        [[nodiscard]] UInt_32 refractingLanes(const spectral::SpectralVector& etaItoT, const Float cosine) noexcept
+        {
+            const auto sinSquared = spectral::SpectralVector(One<Float>() - cosine * cosine);
+            const auto cosSquaredT = One<spectral::SpectralVector>() - etaItoT * etaItoT * sinSquared;
+            return ~static_cast<UInt_32>(isNegative(cosSquaredT)) & Raytrace::AllLanes;
+        }
+
+        // The lanes from first to last (bits)
+        [[nodiscard]] UInt_32 laneBits(const ASizeT first, const ASizeT last) noexcept
+        {
+            const auto upTo = (One<UInt_32>() << (last + One<ASizeT>())) - One<UInt_32>();
+            return upTo & ~((One<UInt_32>() << first) - One<UInt_32>());
+        }
+
+        // The lanes from first to last as a mask
+        [[nodiscard]] spectral::SpectralVector::VectorBoolType
+        laneRange(const ASizeT first, const ASizeT last) noexcept
+        {
+            const auto lane = spectral::SpectralVector(
+                Float4(Zero<Float>(), One<Float>(), Two<Float>(), static_cast<Float>(3)),
+                Float4(static_cast<Float>(4), static_cast<Float>(5), static_cast<Float>(6), static_cast<Float>(7))
+            );
+            return (lane >= spectral::SpectralVector(static_cast<Float>(first)))
+                & (lane <= spectral::SpectralVector(static_cast<Float>(last)));
         }
 
         // A microfacet tilted by an angle turns the refracted ray by about |1 - eta| times it (eta the ratio of the
@@ -155,7 +211,7 @@ namespace raytracer
             const auto reflectionWeight = reflectionWeightOf(brdf, *raytrace.spectralContext);
             if (raytrace.traceDepth >= configuration.maxTraceDepth || maxDistance <= Zero<Float>()
                 || configuration.glossySamples == Zero<ASizeT>() || !(roughness > brdf::MirrorRoughness)
-                || raytrace.importance * reflectionWeight < configuration.visibilityCutoff)
+                || belowCutoff(raytrace.importance * reflectionWeight, configuration.visibilityCutoff))
             {
                 return Zero<ASizeT>();
             }
@@ -176,8 +232,8 @@ namespace raytracer
             if (const auto diffuseWeight = raytrace.spectralContext->visibleMax(brdf.surface.diffusion.data);
                 configuration.diffuseSamples == Zero<ASizeT>() || raytrace.diffuseBounce
                 || raytrace.traceDepth >= configuration.maxTraceDepth || maxDistance <= Zero<Float>()
-                || !(diffuseWeight > Zero<Float>()) || raytrace.importance * diffuseWeight < configuration.
-                visibilityCutoff)
+                || !(diffuseWeight > Zero<Float>())
+                || belowCutoff(raytrace.importance * diffuseWeight, configuration.visibilityCutoff))
             {
                 return Zero<ASizeT>();
             }
@@ -1501,15 +1557,29 @@ namespace raytracer
         const auto leavingMaterial = frontfaceCulled(raytrace.rayCast)
             || (notCulled(raytrace.rayCast) && isNegative(-brdf.intersection.smoothedNdotI));
 
-        const auto totalInternalReflection = allTrue3(!transmittedDirection);
+        auto totalInternalReflection = allTrue3(!transmittedDirection);
         // One Fresnel reflectance for the whole specular lobe, its highlights and reflections alike: Schlick's of the
         // specular channel on an opaque surface (a measured metal's with its edge term), the indices' at a dielectric
         // interface (the side the ray comes from first), times the reflectance channel as the lobe's weight
         const auto interfaceEta =
             select(leavingMaterial, yxwz(brdf.surface.refractionEta), brdf.surface.refractionEta);
         const auto transmissive = spectral::spectralMax(brdf.surface.transmittance) > Zero<Float>();
+        // a dispersive dielectric: each wavelength's indices, a facet's Fresnel reflectance per wavelength (some
+        // reflect totally where others pass); the ray's light reflects totally where all of its lanes' does
+        const auto dispersive = transmissive && brdf.surface.dispersive;
+        const auto dispersed = dispersive ? dispersedIndices(brdf.surface.refractionIndices, leavingMaterial)
+                                          : DispersedIndices{};
+        if (dispersive)
+        {
+            totalInternalReflection =
+                (refractingLanes(dispersed.itoT, x(abs(brdf.intersection.smoothedNdotI))) & raytrace.lanes)
+                == Zero<UInt_32>();
+        }
         brdf.fresnel =
-            transmissive ? brdf::SpecularFresnel::dielectricInterface(brdf.surface.reflectance.data, interfaceEta)
+            dispersive ? brdf::SpecularFresnel::dispersiveInterface(
+                             brdf.surface.reflectance.data, interfaceEta, dispersed.itoT, dispersed.ttoI
+                         )
+            : transmissive ? brdf::SpecularFresnel::dielectricInterface(brdf.surface.reflectance.data, interfaceEta)
             : brdf.surface.edged
                 ? brdf::SpecularFresnel::opaque(
                       brdf.surface.reflectance.data, brdf.surface.specular.data, brdf.surface.specularEdge.data
@@ -1604,8 +1674,8 @@ namespace raytracer
         }
         traceReflection(raytrace, maxDistance, microfacetEta, reflectedFeatures, cache, brdf);
         traceTransmission(
-            raytrace, maxDistance, leavingMaterial, transmittedDirection, microfacetEta, transmittedFeatures, cache,
-            brdf
+            raytrace, maxDistance, leavingMaterial, transmittedDirection, totalInternalReflection, microfacetEta,
+            transmittedFeatures, cache, brdf
         );
 
         return {brdf.viewDistance, brdf::applyBRDF(brdf)};
@@ -1627,7 +1697,7 @@ namespace raytracer
         const auto reflectionWeight = reflectionWeightOf(brdf, *incidentRaytrace.spectralContext);
         const auto reflectionVisibilityIndex = incidentRaytrace.visibilityIndex * reflectionWeight;
         const auto reflectionImportance = incidentRaytrace.importance * reflectionWeight;
-        if (reflectionImportance < cache.configuration.visibilityCutoff)
+        if (belowCutoff(reflectionImportance, cache.configuration.visibilityCutoff))
         {
             brdf.lighting.reflected = spectral::Spectrum::zero();
             return;
@@ -1662,6 +1732,7 @@ namespace raytracer
         reflectedRaytrace.glossy = rough || (cache.configuration.regularizePaths && incidentRaytrace.glossy);
         reflectedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
         reflectedRaytrace.features = features;
+        reflectedRaytrace.lanes = incidentRaytrace.lanes;
         const auto reflectedHit = trace(reflectedRaytrace, cache);
 
         brdf.lighting.reflected = reflectedHit.color * brdf.reflectanceCoefficient;
@@ -1776,6 +1847,7 @@ namespace raytracer
             reflectedRaytrace.glossy = true;
             reflectedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
             reflectedRaytrace.weighsEmitters = weighsEmitters;
+            reflectedRaytrace.lanes = incidentRaytrace.lanes;
             const auto reflectedHit = trace(reflectedRaytrace, cache);
 
             cache.statistics.secondaryRays += One<ASizeT>();
@@ -1864,7 +1936,7 @@ namespace raytracer
         const auto maxSamples = static_cast<Float>(configuration.subsurfaceSamples);
         if (configuration.subsurfaceSamples == Zero<ASizeT>() || incidentRaytrace.diffuseBounce
             || !(maxSamples * diffuseVisibilityIndex >= One<Float>())
-            || diffuseImportance < configuration.visibilityCutoff
+            || belowCutoff(diffuseImportance, configuration.visibilityCutoff)
             || !(spectral::spectralMax(brdf.surface.subsurface) > Zero<Float>())
             || dot3(intersection.surfaceNormal, incidentRaytrace.rayCast.ray.direction) > Zero<Float>())
         {
@@ -2110,7 +2182,7 @@ namespace raytracer
         const auto maxSamples = static_cast<Float>(configuration.subsurfaceSamples);
         if (configuration.subsurfaceSamples == Zero<ASizeT>() || incidentRaytrace.diffuseBounce
             || !(maxSamples * diffuseVisibilityIndex >= One<Float>())
-            || diffuseImportance < configuration.visibilityCutoff
+            || belowCutoff(diffuseImportance, configuration.visibilityCutoff)
             || !(spectral::spectralMax(brdf.surface.subsurface) > Zero<Float>())
             || dot3(intersection.surfaceNormal, incidentRaytrace.rayCast.ray.direction) > Zero<Float>())
         {
@@ -2405,7 +2477,7 @@ namespace raytracer
         }
         const auto visibilityIndex = incidentRaytrace.visibilityIndex * weight;
         const auto importance = incidentRaytrace.importance * weight;
-        if (importance < configuration.visibilityCutoff)
+        if (belowCutoff(importance, configuration.visibilityCutoff))
         {
             return;
         }
@@ -2494,7 +2566,7 @@ namespace raytracer
         const auto diffuseImportance = incidentRaytrace.importance * diffuseWeight;
         if (configuration.diffuseSamples == Zero<ASizeT>() || incidentRaytrace.diffuseBounce
             || incidentRaytrace.traceDepth >= configuration.maxTraceDepth || maxDistance <= Zero<Float>()
-            || !(diffuseWeight > Zero<Float>()) || diffuseImportance < configuration.visibilityCutoff)
+            || !(diffuseWeight > Zero<Float>()) || belowCutoff(diffuseImportance, configuration.visibilityCutoff))
         {
             return;
         }
@@ -2701,14 +2773,14 @@ namespace raytracer
 
     void Raytracer::traceTransmission(
         const Raytrace& incidentRaytrace, const Float maxDistance, const bool leavingMaterial,
-        const Float4& transmittedDirection, const Float4* const microfacetEta, PixelFeatures* const features,
-        RaytracerCache& cache, BRDFParameters& brdf
+        const Float4& transmittedDirection, const bool totalInternalReflection, const Float4* const microfacetEta,
+        PixelFeatures* const features, RaytracerCache& cache, BRDFParameters& brdf
     )
     {
         // would still be visible, but tracing is not wanted any more, set transmitted to the background; a total
         // internal reflection transmits nothing (a lobe of a weight below 1 doesn't reflect all there either)
         if (incidentRaytrace.traceDepth >= cache.configuration.maxTraceDepth || maxDistance <= Zero<Float>()
-            || allTrue3(!transmittedDirection))
+            || totalInternalReflection)
         {
             brdf.lighting.transmitted = spectral::Spectrum::zero();
             return;
@@ -2739,7 +2811,7 @@ namespace raytracer
             * incidentRaytrace.spectralContext->visibleMax(smoothTransmission);
         const auto transmissionVisibilityIndex = incidentRaytrace.visibilityIndex * transmissionWeight;
         const auto transmissionImportance = incidentRaytrace.importance * transmissionWeight;
-        if (transmissionImportance < cache.configuration.visibilityCutoff)
+        if (belowCutoff(transmissionImportance, cache.configuration.visibilityCutoff))
         {
             brdf.lighting.transmitted = spectral::Spectrum::zero();
             return;
@@ -2751,6 +2823,17 @@ namespace raytracer
             traceRoughTransmission(
                 incidentRaytrace, maxDistance, leavingMaterial, *microfacetEta, transmissionVisibilityIndex,
                 transmissionImportance, cache, brdf
+            );
+            return;
+        }
+
+        // a dispersive dielectric refracts its wavelengths apart; a path that bounced off a diffuse surface refracts by
+        // the index of the d line
+        if (brdf.surface.dispersive && !incidentRaytrace.diffuseBounce)
+        {
+            traceDispersedTransmission(
+                incidentRaytrace, maxDistance, leavingMaterial, smoothTransmission, transmissionVisibilityIndex,
+                transmissionImportance, features, cache, brdf
             );
             return;
         }
@@ -2770,6 +2853,7 @@ namespace raytracer
         refractedRaytrace.glossy = cache.configuration.regularizePaths && incidentRaytrace.glossy;
         refractedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
         refractedRaytrace.features = features;
+        refractedRaytrace.lanes = incidentRaytrace.lanes;
 
         const auto refractedHit = trace(refractedRaytrace, cache);
         brdf.lighting.transmitted = refractedHit.color * smoothTransmission;
@@ -2783,6 +2867,140 @@ namespace raytracer
         cache.statistics.secondaryRays += One<ASizeT>();
         cache.statistics.missedSecondaryRays +=
             static_cast<ASizeT>(outOfReach(refractedRaytrace.rayCast, x(refractedHit.depth)));
+    }
+
+    // A dispersive dielectric refracts each wavelength by its own index. Where the directions of the ray's lanes spread
+    // apart by more than a pixel's angle (RaytracerCache::dispersionThreshold; the lanes' indices fall with the
+    // wavelength, so the first and the last lane spread the farthest), the ray splits into groups of neighbouring
+    // lanes, as many as the spread asks for (up to one per lane), each refracted by its lanes' mean index and carrying
+    // them on (Raytrace::lanes): a group splits again only where its own lanes spread apart. The groups share the
+    // transmission's visibility index and importance by their lanes' visibility (SpectralContext::visibility), so that
+    // the rays behind the glass take about the samples one ray would; the group that sees the most takes the
+    // denoiser's guides. Each group's light and absorption (over its own distance) go to its lanes; lanes that reflect
+    // totally refract nothing.
+    void Raytracer::traceDispersedTransmission(
+        const Raytrace& incidentRaytrace, const Float maxDistance, const bool leavingMaterial,
+        const spectral::SpectralVector& smoothTransmission, const Float transmissionVisibilityIndex,
+        const Float transmissionImportance, PixelFeatures* const features, RaytracerCache& cache, BRDFParameters& brdf
+    )
+    {
+        const auto& context = *incidentRaytrace.spectralContext;
+        const auto& intersection = brdf.intersection;
+        const auto& direction = incidentRaytrace.rayCast.ray.direction;
+        // the normal on the side the ray comes from, and the cosine to it (negative)
+        const auto leaving = convert<Float4::VectorBoolType>(leavingMaterial);
+        const auto normal = select(leaving, -intersection.smoothedNormal, intersection.smoothedNormal);
+        const auto NdotI = select(leaving, -intersection.smoothedNdotI, intersection.smoothedNdotI);
+        const auto dispersed = dispersedIndices(brdf.surface.refractionIndices, leavingMaterial);
+        const auto lanes = refractingLanes(dispersed.itoT, -x(NdotI)) & incidentRaytrace.lanes;
+        brdf.lighting.transmitted = spectral::Spectrum::zero();
+        if (lanes == Zero<UInt_32>())
+        {
+            return;
+        }
+
+        // how far the first and the last lane's directions spread apart (the chord between them, about their angle)
+        const auto first = static_cast<ASizeT>(std::countr_zero(lanes));
+        const auto last = static_cast<ASizeT>(std::bit_width(lanes)) - One<ASizeT>();
+        const auto laneCount = last - first + One<ASizeT>();
+        // at most one group per lane and dispersionRays groups
+        const auto mostGroups = min(laneCount, max(One<ASizeT>(), cache.configuration.dispersionRays));
+        auto groups = One<ASizeT>();
+        if (mostGroups > One<ASizeT>())
+        {
+            const auto directions = refractEta(
+                Float3x8(convert<Float3>(direction)), Float3x8(convert<Float3>(normal)),
+                spectral::SpectralVector(x(NdotI)), dispersed.itoT
+            );
+            const auto chord = convert<Float4>(aos(directions, last) - aos(directions, first));
+            const auto chordSquared = dot3(chord, chord);
+            const auto threshold = cache.dispersionThreshold;
+            // a branch: most refractions of ordinary glass at ordinary angles may still split, the spread's root is
+            // needed only then
+            if (chordSquared > threshold * threshold)
+            {
+                groups = min(
+                    mostGroups, static_cast<ASizeT>(vectorization::ceil(vectorization::sqrt(chordSquared) / threshold))
+                );
+            }
+        }
+
+        // the lanes' visibility, of which each group takes its share
+        const auto visibility = select(laneRange(first, last), context.visibility, Zero<spectral::SpectralVector>());
+        const auto totalVisibility = horizontalSum(visibility);
+        // the group whose lanes see the most takes the guides
+        auto guideGroup = Zero<ASizeT>();
+        auto guideVisibility = Zero<Float>();
+        for (auto group = Zero<ASizeT>(); group < groups; ++group)
+        {
+            const auto groupFirst = first + group * laneCount / groups;
+            const auto groupLast = first + (group + One<ASizeT>()) * laneCount / groups - One<ASizeT>();
+            const auto groupVisibility = horizontalSum(
+                select(laneRange(groupFirst, groupLast), visibility, Zero<spectral::SpectralVector>())
+            );
+            if (groupVisibility > guideVisibility)
+            {
+                guideGroup = group;
+                guideVisibility = groupVisibility;
+            }
+        }
+
+        const auto culling = cullingOrientationToMask(-cullingOrientation(incidentRaytrace.rayCast));
+        auto transmitted = Zero<spectral::SpectralVector>();
+        auto fractionTransmitted = brdf.fractionTransmitted;
+        for (auto group = Zero<ASizeT>(); group < groups; ++group)
+        {
+            const auto groupFirst = first + group * laneCount / groups;
+            const auto groupLast = first + (group + One<ASizeT>()) * laneCount / groups - One<ASizeT>();
+            const auto groupLanes = laneRange(groupFirst, groupLast);
+            const auto groupCount = static_cast<Float>(groupLast - groupFirst + One<ASizeT>());
+            const auto share =
+                totalVisibility > Zero<Float>()
+                    ? horizontalSum(select(groupLanes, visibility, Zero<spectral::SpectralVector>())) / totalVisibility
+                    : One<Float>() / static_cast<Float>(groups);
+            const auto groupImportance = transmissionImportance * share;
+            if (belowCutoff(groupImportance, cache.configuration.visibilityCutoff))
+            {
+                continue;
+            }
+            // the group's mean index of the side the ray goes to per that of its side
+            const auto groupEta =
+                horizontalSum(select(groupLanes, dispersed.itoT, Zero<spectral::SpectralVector>())) / groupCount;
+            const auto groupDirection = refractEta(direction, normal, NdotI, Float4(groupEta));
+
+            const auto refractedRayCast = RayCast(
+                Ray(intersection.vertex, groupDirection), culling,
+                Size2(reinterpret_cast<ASizeT>(intersection.object), reinterpret_cast<ASizeT>(intersection.node)),
+                maxDistance
+            );
+            auto refractedRaytrace = Raytrace(
+                refractedRayCast, &intersection, incidentRaytrace.traceDepth + One<ASizeT>(),
+                transmissionVisibilityIndex * share, incidentRaytrace.spectralContext,
+                deriveSeed(incidentRaytrace.seed, DispersionSeeds + static_cast<UInt_32>(groupFirst))
+            );
+            refractedRaytrace.importance = groupImportance;
+            refractedRaytrace.glossy = cache.configuration.regularizePaths && incidentRaytrace.glossy;
+            refractedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
+            refractedRaytrace.features = group == guideGroup ? features : nullptr;
+            refractedRaytrace.lanes = laneBits(groupFirst, groupLast);
+            const auto refractedHit = trace(refractedRaytrace, cache);
+
+            transmitted = select(groupLanes, refractedHit.color.data * smoothTransmission, transmitted);
+            if (!leavingMaterial)
+            {
+                fractionTransmitted = select(
+                    groupLanes,
+                    beerLambertTransmittance(Float8(refractedHit.depth), brdf.surface.transmittance.data),
+                    fractionTransmitted
+                );
+            }
+
+            cache.statistics.secondaryRays += One<ASizeT>();
+            cache.statistics.missedSecondaryRays +=
+                static_cast<ASizeT>(outOfReach(refractedRaytrace.rayCast, x(refractedHit.depth)));
+        }
+        brdf.lighting.transmitted = spectral::Spectrum{transmitted};
+        brdf.fractionTransmitted = fractionTransmitted;
     }
 
     // Averages refracted rays through microfacet normals drawn from the GGX distribution of visible normals (Walter et
@@ -2872,6 +3090,7 @@ namespace raytracer
             refractedRaytrace.importance = transmissionImportance;
             refractedRaytrace.glossy = cache.configuration.regularizePaths && incidentRaytrace.glossy;
             refractedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
+            refractedRaytrace.lanes = incidentRaytrace.lanes;
             const auto refractedHit = trace(refractedRaytrace, cache);
 
             const auto absorption = leavingMaterial

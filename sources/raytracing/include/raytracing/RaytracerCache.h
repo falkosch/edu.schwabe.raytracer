@@ -26,6 +26,10 @@ namespace raytracer {
     // irradiance at each context of its set
     spectral::Spectrum *recordingContexts;
 
+    // The angle of a pixel at the image's centre (radians, the field of view's tangent per row): a dispersive
+    // refraction whose wavelengths spread further apart splits them (Raytracer::traceDispersedTransmission)
+    Float dispersionThreshold;
+
     explicit RaytracerCache(const RaytraceConfiguration &configuration);
 
     // Forgets the lights' last occluders: at the start of each tile (or chunk of irradiance records), so that it

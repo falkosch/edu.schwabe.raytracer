@@ -895,7 +895,12 @@
         },
         "specular": {"type": "number", "minimum": 0, "default": 0.04},
         "roughness": {"type": "number", "minimum": 0, "default": 0.2},
-        "ior": {"type": "number", "exclusiveMinimum": 0, "description": "1.5 for dielectrics, 1 for the others by default"},
+        "ior": {"type": "number", "exclusiveMinimum": 0, "description": "1.5 for dielectrics, 1 for the others by default; a dielectric's at the d line (587.6 nm). With a glass and without an ior, the glass's own"},
+        "glass": {
+          "enum": ["bk7", "f2", "sf11", "water", "diamond"],
+          "description": "Dielectric: a named glass that disperses by its Sellmeier equation (crown N-BK7, flint F2, dense flint SF11, water, diamond); its index at the d line in place of the ior"
+        },
+        "abbeNumber": {"type": "number", "exclusiveMinimum": 0, "description": "Dielectric without a glass: the Abbe number (n_d - 1) / (n_F - n_C) of a Cauchy dispersion around the ior (crown glass 64, flint 36), above the least the ior allows, where an index from 380 to 780 nm would fall to 0 (0.22 for an ior of 1.5); no dispersion without it"},
         "absorption": {
           "description": "Dielectric: the colour white light has after the distance inside (white: clear glass, the default). Deprecated: a number or [r, g, b], the absorption lengths per linear sRGB channel (the largest becomes the distance)",
           "oneOf": [

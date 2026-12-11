@@ -21,6 +21,12 @@ namespace raytracer
 
         Float4 refractionEta;
 
+        // A dispersive dielectric's refraction index at each of the context's wavelengths (spectral::Dispersion),
+        // relative to the medium outside as refractionEta's y, where dispersive; refractionEta keeps its index at the
+        // d line for what doesn't depend on the wavelength
+        spectral::SpectralVector refractionIndices{One<spectral::SpectralVector>()};
+        bool dispersive{};
+
         spectral::Spectrum emittance;
 
         // Subsurface scattering: the mean free paths of the light inside (scene units, per wavelength), over which

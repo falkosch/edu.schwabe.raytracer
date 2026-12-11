@@ -381,5 +381,33 @@ namespace raytracer::test {
         }
       }
     }
+
+    TEST_METHOD(eightIndicesReflectAsEachAlone) {
+      // a dispersive interface: each lane its own indices, from glass into air beyond the critical angle of some
+      const auto cosine = static_cast<Float>(0.72);
+      const auto indices = floatArray({1.40, 1.42, 1.44, 1.46, 1.48, 1.50, 1.52, 1.54});
+      for (const auto leaving : {false, true}) {
+        alignas(YMM_ALIGNMENT) Float itoT[8];
+        alignas(YMM_ALIGNMENT) Float ttoI[8];
+        for (auto lane = 0; lane < 8; ++lane) {
+          const auto eta = leaving ? RefractionIndices::refractionEta(indices[lane], One<Float>())
+                                   : RefractionIndices::refractionEta(One<Float>(), indices[lane]);
+          itoT[lane] = x(eta);
+          ttoI[lane] = y(eta);
+        }
+        alignas(YMM_ALIGNMENT) Float reflectances[8];
+        store(brdf::fresnelReflectance(Float8(cosine), Float8(itoT), Float8(ttoI)), reflectances);
+        auto totallyReflecting = 0;
+        for (auto lane = 0; lane < 8; ++lane) {
+          const auto eta = leaving ? RefractionIndices::refractionEta(indices[lane], One<Float>())
+                                   : RefractionIndices::refractionEta(One<Float>(), indices[lane]);
+          const auto alone = x(brdf::fresnelReflectance(Float4(cosine), eta));
+          Assert::AreEqual(alone, reflectances[lane], static_cast<Float>(1e-7), L"lane", LINE_INFO());
+          totallyReflecting += reflectances[lane] == One<Float>() ? 1 : 0;
+        }
+        // sin^2 = 1 - 0.72^2 = 0.4816: n > 1.441 reflects totally into air
+        Assert::AreEqual(leaving ? 5 : 0, totallyReflecting, L"total reflection per lane", LINE_INFO());
+      }
+    }
   };
 }

@@ -446,6 +446,60 @@ namespace scenemodel::test
             Assert::IsTrue(changed != given(), L"changed.metal = Au;", LINE_INFO());
         }
 
+        TEST_METHOD(differsByGlass)
+        {
+            auto changed = given();
+            changed.glass = raytracer::spectral::Glass::F2;
+            Assert::IsFalse(changed == given(), L"changed.glass = F2;", LINE_INFO());
+            Assert::IsTrue(changed != given(), L"changed.glass = F2;", LINE_INFO());
+        }
+
+        TEST_METHOD(differsByAbbeNumber)
+        {
+            auto changed = given();
+            changed.abbeNumber += static_cast<Float>(30);
+            Assert::IsFalse(changed == given(), L"changed.abbeNumber += 30;", LINE_INFO());
+            Assert::IsTrue(changed != given(), L"changed.abbeNumber += 30;", LINE_INFO());
+        }
+
+        TEST_METHOD(dielectricsDisperseByTheirGlassOrAbbeNumber)
+        {
+            // a named glass's index replaces the ior; without a glass, an Abbe number disperses around the ior; only
+            // dielectrics disperse
+            MaterialModel material;
+            material.type = MaterialType::Dielectric;
+            material.ior = static_cast<Float>(1.7);
+            Assert::IsFalse(material.dispersion().disperses(), L"none by default", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.7), material.effectiveIor(), L"the ior", LINE_INFO());
+            material.abbeNumber = static_cast<Float>(40);
+            Assert::IsTrue(material.dispersion().disperses(), L"by the Abbe number", LINE_INFO());
+            material.glass = raytracer::spectral::Glass::SF11;
+            Assert::AreEqual(
+                raytracer::spectral::Dispersion::indexOf(raytracer::spectral::Glass::SF11), material.effectiveIor(),
+                L"the glass's index", LINE_INFO()
+            );
+            const auto f0 = sqr((material.effectiveIor() - One<Float>()) / (material.effectiveIor() + One<Float>()));
+            Assert::AreEqual(
+                f0, x(toLinearSRGB(material.effectiveChannel(MaterialChannel::Specular).color)),
+                static_cast<Float>(1e-6), L"F0 of the glass's index", LINE_INFO()
+            );
+            material.type = MaterialType::Plastic;
+            Assert::IsFalse(material.dispersion().disperses(), L"plastic", LINE_INFO());
+        }
+
+        TEST_METHOD(anAbbeNumberAtOrBelowTheLeastDoesNotDisperse)
+        {
+            // Cauchy's law would give an index of 0 or less within the visible range: the compiler gets none
+            MaterialModel material;
+            material.type = MaterialType::Dielectric;
+            material.ior = OneHalf<Float>();
+            const auto least = raytracer::spectral::Dispersion::leastAbbeNumber(material.ior);
+            material.abbeNumber = least * static_cast<Float>(0.99);
+            Assert::IsFalse(material.dispersion().disperses(), L"below", LINE_INFO());
+            material.abbeNumber = least * static_cast<Float>(1.01);
+            Assert::IsTrue(material.dispersion().disperses(), L"above", LINE_INFO());
+        }
+
         TEST_METHOD(measuredMetalsTakeTheirF0AsTheSpecularChannel)
         {
             // a metal's own colour gives way to the measured metal's F0 spectrum, whose edge the channel takes as long

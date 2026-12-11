@@ -466,6 +466,15 @@ namespace raytracerui
                     changed = true;
                 }
 
+                // dispersion: the most rays a refraction splits into by wavelength, up to one per wavelength (1: one
+                // ray by their mean index)
+                auto dispersionRays = static_cast<int>(std::clamp<ASizeT>(parameters.dispersionRays, 1, 8));
+                if (ImGui::SliderInt("Dispersion Rays", &dispersionRays, 1, 8, "%d", ImGuiSliderFlags_AlwaysClamp))
+                {
+                    parameters.dispersionRays = static_cast<ASizeT>(dispersionRays);
+                    changed = true;
+                }
+
                 // many-light sampling: the most point lights a diffuse ray's hit traces shadow rays to, 0 for all
                 auto manyLightSamples = static_cast<int>(parameters.manyLightSamples);
                 if (ImGui::SliderInt("Many-Light Picks", &manyLightSamples, 0, 64))

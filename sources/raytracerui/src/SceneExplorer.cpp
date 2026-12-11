@@ -97,6 +97,55 @@ namespace raytracerui
              {raytracer::spectral::Metal::Cu, "Copper"}, {raytracer::spectral::Metal::Au, "Gold"},
              {raytracer::spectral::Metal::Fe, "Iron"}, {raytracer::spectral::Metal::Ag, "Silver"}}
         };
+        // How a dielectric disperses: not at all, by an Abbe number around its index, or as a named glass
+        enum class DispersionChoice { None, AbbeNumber, BK7, F2, SF11, Water, Diamond };
+        constexpr std::array<Option<DispersionChoice>, 7> DispersionChoices{
+            {{DispersionChoice::None, "None"}, {DispersionChoice::AbbeNumber, "By its Abbe number"},
+             {DispersionChoice::BK7, "Crown glass N-BK7"}, {DispersionChoice::F2, "Flint glass F2"},
+             {DispersionChoice::SF11, "Dense flint SF11"}, {DispersionChoice::Water, "Water"},
+             {DispersionChoice::Diamond, "Diamond"}}
+        };
+
+        [[nodiscard]] DispersionChoice dispersionChoice(const MaterialModel& material) noexcept
+        {
+            if (material.glass)
+            {
+                return static_cast<DispersionChoice>(
+                    static_cast<int>(DispersionChoice::BK7) + static_cast<int>(*material.glass)
+                );
+            }
+            return material.abbeNumber > Zero<Float>() ? DispersionChoice::AbbeNumber : DispersionChoice::None;
+        }
+
+        // The float next to an open bound of a domain, stepped further in where rounding leaves it outside: a drag's
+        // bound
+        template <typename Inside>
+        [[nodiscard]] float insideBound(const float bound, const float towards, const Inside& inside)
+        {
+            auto value = std::nextafter(bound, towards);
+            for (auto step = 0; step < 64 && !inside(value); ++step)
+            {
+                value = std::nextafter(value, towards);
+            }
+            return value;
+        }
+
+        // Whether Cauchy's law of the Abbe number keeps every visible index of a dielectric of the ior above 0
+        [[nodiscard]] bool cauchyKeepsIndicesPositive(const Float abbeNumber, const Float ior) noexcept
+        {
+            return raytracer::spectral::Dispersion::abbe(abbeNumber).keepsIndicesPositive(ior);
+        }
+
+        // The least Abbe number the ior allows (Dispersion::leastAbbeNumber: below it an index of the visible range
+        // falls to 0 or less, and the rays in the glass multiply without end), as a drag's bound
+        [[nodiscard]] float leastAbbeNumber(const Float ior)
+        {
+            return insideBound(
+                std::max(static_cast<float>(raytracer::spectral::Dispersion::leastAbbeNumber(ior)), FLT_MIN), FLT_MAX,
+                [&](const float abbeNumber) { return cauchyKeepsIndicesPositive(static_cast<Float>(abbeNumber), ior); }
+            );
+        }
+
         constexpr std::array<Option<ScatteringMethod>, 2> ScatteringMethods{
             {{ScatteringMethod::Profile, "Profile"}, {ScatteringMethod::RandomWalk, "Random walk"}}
         };
@@ -224,13 +273,14 @@ namespace raytracerui
             });
         }
 
+        // flags: ImGuiSliderFlags_AlwaysClamp where the bounds are a domain's, so that a typed value stays within them
         bool dragRow(const char* label, Float& value, const float speed, const float minimum, const float maximum,
-                     const char* format, const std::string& help = {})
+                     const char* format, const std::string& help = {}, const ImGuiSliderFlags flags = 0)
         {
             return row(label, help, [&]
             {
                 auto shown = static_cast<float>(value);
-                if (!ImGui::DragFloat("##value", &shown, speed, minimum, maximum, format))
+                if (!ImGui::DragFloat("##value", &shown, speed, minimum, maximum, format, flags))
                 {
                     return false;
                 }
@@ -2225,7 +2275,7 @@ namespace raytracerui
         // refraction of 1), unless an override gives it one
         const auto hasSpecularLobe =
             material.channelOverride(MaterialChannel::Specular) || material.channelOverride(MaterialChannel::Roughness)
-            || (material.type == MaterialType::Dielectric ? material.ior != One<Float>()
+            || (material.type == MaterialType::Dielectric ? material.effectiveIor() != One<Float>()
                 : material.type == MaterialType::Metal || material.specular > Zero<Float>());
         if ((material.type == MaterialType::Plastic || material.type == MaterialType::Metal
              || material.type == MaterialType::Dielectric || material.type == MaterialType::Subsurface)
@@ -2235,8 +2285,84 @@ namespace raytracerui
         }
         if (material.type == MaterialType::Dielectric)
         {
-            changed |= dragRow("Index of refraction", material.ior, 0.005f, 0.001f, FLT_MAX, "%.3f",
-                               "Water 1.33, glass 1.5, diamond 2.42");
+            // a named glass has its own index
+            if (material.glass)
+            {
+                propertyRow("Index of refraction", "The glass's index at the d line (587.6 nm)");
+                ImGui::TextDisabled("%.4f", static_cast<double>(material.effectiveIor()));
+            }
+            else
+            {
+                // with an Abbe number, the indices at which Cauchy's law keeps every visible index above 0
+                auto least = 0.001f;
+                auto most = FLT_MAX;
+                if (material.abbeNumber > Zero<Float>())
+                {
+                    const auto range = raytracer::spectral::Dispersion::indexRangeOf(material.abbeNumber);
+                    const auto inside = [&](const float ior)
+                    {
+                        return cauchyKeepsIndicesPositive(material.abbeNumber, static_cast<Float>(ior));
+                    };
+                    least = std::max(least, insideBound(static_cast<float>(x(range)), FLT_MAX, inside));
+                    if (std::isfinite(y(range)))
+                    {
+                        most = insideBound(static_cast<float>(y(range)), 0.f, inside);
+                    }
+                }
+                changed |= dragRow("Index of refraction", material.ior, 0.005f, least, most, "%.3f",
+                                   "Water 1.33, glass 1.5, diamond 2.42 (at the d line, 587.6 nm, where it disperses)",
+                                   ImGuiSliderFlags_AlwaysClamp);
+            }
+            if (auto choice = dispersionChoice(material); choiceRow(
+                    "Dispersion", choice, DispersionChoices,
+                    "How the index varies with the wavelength: shorter waves refract more, and a white line seen "
+                    "through a prism splits into a rainbow (where the camera's, mirrors' and glossy rays pass the "
+                    "material: the shadows behind it stay straight, without caustics). By its Abbe number: Cauchy's "
+                    "law around the index; a named glass: its measured Sellmeier equation and its own index"
+                ))
+            {
+                if (choice == DispersionChoice::AbbeNumber)
+                {
+                    // from the glass picked before, or crown glass, as far as the index allows
+                    material.abbeNumber = std::max(
+                        raytracer::spectral::Dispersion::abbeNumberOf(
+                            material.glass.value_or(raytracer::spectral::Glass::BK7)
+                        ),
+                        static_cast<Float>(leastAbbeNumber(material.ior))
+                    );
+                    material.glass.reset();
+                }
+                else if (choice == DispersionChoice::None)
+                {
+                    material.abbeNumber = Zero<Float>();
+                    material.glass.reset();
+                }
+                else
+                {
+                    material.glass = static_cast<raytracer::spectral::Glass>(
+                        static_cast<int>(choice) - static_cast<int>(DispersionChoice::BK7)
+                    );
+                    material.ior = raytracer::spectral::Dispersion::indexOf(*material.glass);
+                    material.abbeNumber = Zero<Float>();
+                }
+                changed = true;
+            }
+            if (material.glass)
+            {
+                propertyRow("Abbe number", "(n_d - 1) / (n_F - n_C): smaller numbers disperse more");
+                ImGui::TextDisabled(
+                    "%.2f", static_cast<double>(raytracer::spectral::Dispersion::abbeNumberOf(*material.glass))
+                );
+            }
+            else if (material.abbeNumber > Zero<Float>())
+            {
+                changed |= dragRow(
+                    "Abbe number", material.abbeNumber, 0.1f, leastAbbeNumber(material.ior), FLT_MAX, "%.2f",
+                    "(n_d - 1) / (n_F - n_C): smaller numbers disperse more (crown glass 64, flint 36, diamond 55, "
+                    "water 56), down to where an index of the visible range would fall to 0 (0.22 for an index of 1.5)",
+                    ImGuiSliderFlags_AlwaysClamp
+                );
+            }
             changed |= colorRows(
                 "Absorption colour", material.absorptionColor, false,
                 "The colour white light has after the absorption distance inside (white: clear)"

@@ -144,7 +144,12 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   gold, aluminium, iron or silver) in place of its colour: its specular channel is the metal's F0 as a measured spectrum
   (`metal_spectra.h`: `metalReflectance`, the exact equations of its index every 5 nm, built once per metal), and the
   compiler gives its material the reflectance at F82-tint's edge as another colour spectrum (`metalEdgeReflectance`,
-  `ObjectShader::Material::edgeSpectrum`), unless the specular channel is overridden (`measuredMetal`)
+  `ObjectShader::Material::edgeSpectrum`), unless the specular channel is overridden (`measuredMetal`). A dielectric
+  may disperse (`dispersion()`, the compiler's `ObjectShader::Material::dispersion`): as a named glass (`glass`: N-BK7,
+  F2, SF11, water or diamond), whose index replaces `ior` (`effectiveIor()`: the refraction eta, the specular channel's
+  F0; picking a glass sets `ior` to it too), or by an `abbeNumber` around its `ior`, above the least that keeps every
+  index from 380 to 780 nm above 0 (`Dispersion::leastAbbeNumber`: 0.22 for an ior of 1.5; at or below it
+  `dispersion()` gives none); neither by default, and the other types don't disperse
 
 ## Scene files (`scene_json.h`, `scene_file.h`)
 
@@ -168,11 +173,14 @@ or `{"emission": {"start": nm, "step": nm, "values": [...]}}`; either may be par
 as here: left out; `{}` is 1 everywhere). A light's `"gel"` is a colour (any light's; a spot's was there before). A
 material's `"metal"` (metal: `"copper"`, `"gold"`, `"aluminium"`, `"iron"`, `"silver"`; written for a metal),
 `"translucency"` (translucent), `"cloudiness"` (dielectric; its `"color"` and `"scattering"` are written only above 0),
-`"brightness"` (emissive, written where it isn't 1), `"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"`
-(written where it scatters and they aren't the defaults). Its `"absorption"` is `{"color": ..., "distance": above 0}`
-(a dielectric's, left out for clear glass, also read as that without the key), its `"scattering"` `{"color": ...,
-"distance": 0 or more}` (the tint; written where it scatters). A colour background may have a `"brightness"` beside its
-`"color"` (written where it isn't 1; an image's and a sky's are inside theirs).
+`"brightness"` (emissive, written where it isn't 1), `"glass"` (dielectric: `"bk7"`, `"f2"`, `"sf11"`, `"water"`,
+`"diamond"`; its `"ior"` is the glass's index where the key is missing, and written only where it differs) and
+`"abbeNumber"` (dielectric, above 0 and, without a glass, above the least its ior allows; written where it is),
+`"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"` (written where it scatters and they aren't the defaults).
+Its `"absorption"` is `{"color": ..., "distance": above 0}` (a dielectric's, left out for clear glass, also read as that
+without the key), its `"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it scatters). A
+colour background may have a `"brightness"` beside its `"color"` (written where it isn't 1; an image's and a sky's are
+inside theirs).
 Deprecated and still read: both as a number or `[r, g, b]` of lengths, whose largest becomes the distance, with the
 absorption color exp(-distance / length) (0 for a length of 0; without a length above 0 black after 1) or the tint
 length / distance (white without one), in linear sRGB; the writer writes the new form. Boost.JSON's reader opts the

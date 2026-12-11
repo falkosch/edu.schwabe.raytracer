@@ -5,6 +5,8 @@
 #include "MaterialType.h"
 #include "ScatteringMethod.h"
 
+#include <raytracing/shading/spectral/Dispersion.h>
+#include <raytracing/shading/spectral/glass.h>
 #include <raytracing/shading/spectral/metal.h>
 
 #include <array>
@@ -26,7 +28,8 @@ namespace scenemodel
     //   Emissive:   emittance color, roughness 1; the compiler scales the emittance (an override's too) by
     //               `brightness`
     //   Translucent: diffusion color, roughness 1, translucency `translucency` (grey)
-    // and zero elsewhere. The refraction indices go from vacuum into the ior (1: vacuum, opaque materials ignore it).
+    // and zero elsewhere. The refraction indices go from vacuum into the ior (1: vacuum, opaque materials ignore it);
+    // a dielectric's at the d line (587.6 nm), around which a named `glass` or an `abbeNumber` disperses it.
     // Where the material scatters (a subsurface channel), `subsurfaceMethod` and `anisotropy` tell how.
     struct MaterialModel
     {
@@ -56,6 +59,12 @@ namespace scenemodel
         // Metal: a measured metal in place of the colour, its reflectance by the exact equations of its index at every
         // wavelength (metal_spectra.h: F0 and the edge of F82-tint)
         std::optional<raytracer::spectral::Metal> metal;
+        // Dielectric: a named glass (its Sellmeier equation, its index at the d line in place of the ior), or without
+        // one the Abbe number (n_d - 1) / (n_F - n_C) of a Cauchy dispersion around the ior: above the least that
+        // keeps every visible index above 0 (Dispersion::leastAbbeNumber of the ior: 0.22 for an ior of 1.5; smaller
+        // numbers disperse more: crown glass 64, flint 36), 0 for none
+        std::optional<raytracer::spectral::Glass> glass;
+        Float abbeNumber{Zero<Float>()};
 
         // The largest anisotropy either way
         static constexpr auto MaxAnisotropy = static_cast<Float>(1);
@@ -78,6 +87,14 @@ namespace scenemodel
 
         // The measured metal whose edge the specular channel takes: a Metal's own, unless the channel is overridden
         [[nodiscard]] std::optional<raytracer::spectral::Metal> measuredMetal() const;
+
+        // The refraction index at the d line: a named glass's, else the ior
+        [[nodiscard]] Float effectiveIor() const noexcept;
+
+        // How a dielectric's index varies with the wavelength (none for the other types and without a glass or an
+        // Abbe number, and where the Abbe number lies at or below the least the ior allows:
+        // Dispersion::leastAbbeNumber, which the explorer and the reader keep it above)
+        [[nodiscard]] raytracer::spectral::Dispersion dispersion() const noexcept;
 
         // The absorption lengths per linear sRGB channel (the light falls to 1/e over them): the absorption distance
         // over -ln of the absorption colour's channel, kept within MinTransmission and 1 - MinTransmission

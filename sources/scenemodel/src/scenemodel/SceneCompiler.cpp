@@ -859,8 +859,9 @@ namespace scenemodel
             compiled.transmittance = compileChannel(material.effectiveChannel(MaterialChannel::Transmittance), inner);
         }
         compiled.refractionEta = std::make_unique<Resources::ConstMaterialShader>(
-            RefractionIndices::refractionEta(RefractionIndices::Vacuum, material.ior)
+            RefractionIndices::refractionEta(RefractionIndices::Vacuum, material.effectiveIor())
         );
+        compiled.dispersion = material.dispersion();
         compiled.emittance = compileChannel(
             material.effectiveChannel(MaterialChannel::Emittance), inner, SpectrumUse::Light,
             &compiled.emittanceSpectrum

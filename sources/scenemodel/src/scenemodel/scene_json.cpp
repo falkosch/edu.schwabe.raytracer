@@ -103,6 +103,13 @@ namespace scenemodel
             Named{Metal::Fe, "iron"}, Named{Metal::Ag, "silver"},
         };
 
+        // The named glasses in their order (raytracer::spectral::Glass)
+        using raytracer::spectral::Glass;
+        constexpr std::array Glasses{
+            Named{Glass::BK7, "bk7"}, Named{Glass::F2, "f2"}, Named{Glass::SF11, "sf11"}, Named{Glass::Water, "water"},
+            Named{Glass::Diamond, "diamond"},
+        };
+
         constexpr std::array ScatteringMethods{
             Named{ScatteringMethod::Profile, "profile"}, Named{ScatteringMethod::RandomWalk, "randomWalk"},
         };
@@ -822,8 +829,8 @@ namespace scenemodel
                 }
                 keys(
                     *found,
-                    {"type", "color", "metal", "specular", "roughness", "ior", "absorption", "scattering",
-                     "translucency", "method", "anisotropy", "cloudiness", "brightness", "channels"}
+                    {"type", "color", "metal", "specular", "roughness", "ior", "glass", "abbeNumber", "absorption",
+                     "scattering", "translucency", "method", "anisotropy", "cloudiness", "brightness", "channels"}
                 );
                 field(*found, "type", [&](const auto& v) { material.type = enumeration(v, MaterialTypes); });
                 if (material.type == MaterialType::Dielectric)
@@ -835,6 +842,23 @@ namespace scenemodel
                 field(*found, "specular", [&](const auto& v) { material.specular = nonNegative(v); });
                 field(*found, "roughness", [&](const auto& v) { material.roughness = nonNegative(v); });
                 field(*found, "ior", [&](const auto& v) { material.ior = positive(v); });
+                field(*found, "glass", [&](const auto& v) { material.glass = enumeration(v, Glasses); });
+                // a glass without an ior keeps its own index there
+                if (material.glass && !found->contains("ior"))
+                {
+                    material.ior = raytracer::spectral::Dispersion::indexOf(*material.glass);
+                }
+                field(*found, "abbeNumber", [&](const auto& v)
+                {
+                    material.abbeNumber = positive(v);
+                    // Cauchy's law around the ior stays above an index of 0 from 380 to 780 nm
+                    const auto least = raytracer::spectral::Dispersion::leastAbbeNumber(material.ior);
+                    if (ok() && material.type == MaterialType::Dielectric && !material.glass
+                        && !(material.abbeNumber > least))
+                    {
+                        fail(std::format("expected a number above {:g} for the ior {:g}", least, material.ior));
+                    }
+                });
                 field(*found, "absorption", [&](const auto& v)
                 {
                     if (!v.is_object())
@@ -1958,9 +1982,20 @@ namespace scenemodel
             {
                 object["roughness"] = number(material.roughness);
             }
-            if (material.type == MaterialType::Dielectric || material.ior != One<Float>())
+            // a glass's own index goes without saying
+            const auto glass = material.type == MaterialType::Dielectric && material.glass;
+            if ((material.type == MaterialType::Dielectric || material.ior != One<Float>())
+                && !(glass && material.ior == raytracer::spectral::Dispersion::indexOf(*material.glass)))
             {
                 object["ior"] = number(material.ior);
+            }
+            if (glass)
+            {
+                object["glass"] = nameOf(Glasses, *material.glass);
+            }
+            if (material.type == MaterialType::Dielectric && material.abbeNumber > Zero<Float>())
+            {
+                object["abbeNumber"] = number(material.abbeNumber);
             }
             // clear glass (the default) has no absorption
             if (material.type == MaterialType::Dielectric

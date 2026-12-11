@@ -159,6 +159,7 @@ set(SOURCES
         src/raytracing/shading/shaders/ColorSpectrumBackgroundShader.cpp
         src/raytracing/shading/shaders/RGBBackgroundShader.cpp
         src/raytracing/shading/spectral/CumulativeSpectrum.cpp
+        src/raytracing/shading/spectral/Dispersion.cpp
         src/raytracing/shading/spectral/TabulatedSpectrum.cpp
         src/raytracing/shading/spectral/blackbody.cpp
         src/raytracing/shading/spectral/cmf.cpp
@@ -332,12 +333,14 @@ set(HEADERS
         include/raytracing/shading/color/primaries.h
         include/raytracing/shading/color/view_transform.h
         include/raytracing/shading/spectral/CumulativeSpectrum.h
+        include/raytracing/shading/spectral/Dispersion.h
         include/raytracing/shading/spectral/Lamp.h
         include/raytracing/shading/spectral/SpectralLine.h
         include/raytracing/shading/spectral/TabulatedSpectrum.h
         include/raytracing/shading/spectral/blackbody.h
         include/raytracing/shading/spectral/cmf.h
         include/raytracing/shading/spectral/complex_ior.h
+        include/raytracing/shading/spectral/glass.h
         include/raytracing/shading/spectral/conversion.h
         include/raytracing/shading/spectral/illuminants.h
         include/raytracing/shading/spectral/lamp_spectrum.h

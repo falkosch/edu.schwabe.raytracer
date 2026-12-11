@@ -126,6 +126,8 @@ Core engine. Rendering pipeline: hero-wavelength spectral sampling (Wilkie 2014)
 reflections by VNDF importance sampling (Heitz 2018), rough refraction (Walter et al. 2007), one spectral Fresnel
 reflectance for highlights and reflections (measured metals by their complex refraction indices, F82-tint), multiple
 scattering compensation (Turquin 2019), a diffuse base coupled to the specular lobe above it, Beer-Lambert absorption,
+dispersion (a dielectric's index per wavelength: named glasses by their Sellmeier equations, others by an Abbe number;
+a refraction whose wavelengths spread apart by more than a pixel splits into groups of them),
 point, sphere and box lights (soft shadows; box lights by their exact form factor; their highlights on rough surfaces by
 multiple importance sampling of shadow and glossy rays), spot lights (an emitter behind a shutter in a black hull, the
 beam's soft edge from their sizes, a honeycomb, a lens, barn doors, a tilted shutter, a colour gel, a (coloured) gobo, a
@@ -185,8 +187,9 @@ Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; 
 file): CornellBox (default), Procedural, and the test scenes Forms, Lighting, Shading, Materials & Noise, Meshes,
 Scattering, the Showcase, Spots, Spot Optics, Spot Projections, Spot Reflectors, Light Shapes, Form Lights, Neon,
 Photometric, the
-second showcase Halloween, Outdoors (an HDR sky with its sun), Clear Sky (a physical sky with its sun) and Lamps
-(lamps over measured colour patches: metamerism); all but
+second showcase Halloween, Outdoors (an HDR sky with its sun), Clear Sky (a physical sky with its sun), Lamps
+(lamps over measured colour patches: metamerism) and Dispersion (prisms of crown and flint glass: a white slit seen
+through them as rainbows); all but
 Procedural and Meshes (built in code) are scene files in `data/scenes`. Opening a scene moves the view to its camera,
 R resets it there.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;
@@ -380,7 +383,8 @@ done, besides the three renders above:
 
 - Profile the app with several scenes that run the changed code: the catalog scenes whose lights, objects or materials
   take it (`SceneCatalog.cpp`; e.g. Lamps for lamp spectra, Spot Reflectors for mirrored spot hulls, Scattering for
-  subsurface scattering, Form Lights for form lights), previews and full renders, besides the three check scenes. A
+  subsurface scattering, Form Lights for form lights, Dispersion for dispersive glass), previews and full renders,
+  besides the three check scenes. A
   sampling profile of a release build with debug information (`/Z7` and `/DEBUG` patched into a throwaway build
   directory's `build.ninja`): the sampler over `dbghelp` that `.backlog/DONE/rendering-performance.md` describes (no
   administrator rights; its source isn't in the repository), or `VSDiagnostics.exe` or `xperf` from an elevated shell.

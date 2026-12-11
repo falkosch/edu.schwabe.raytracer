@@ -102,7 +102,16 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
 7. `brdf::applyBRDF()` composites: Lambert's diffusion / pi, the highlights, the reflected and transmitted light
    (weighed by the specular lobe's Fresnel reflectance, `brdf::SpecularFresnel`, and what it leaves), Beer-Lambert
    absorption
-8. Reflection/transmission rays are traced recursively up to `maxTraceDepth`; the `SpectralContext` propagates. A
+8. Reflection/transmission rays are traced recursively up to `maxTraceDepth`; the `SpectralContext` propagates.
+   Every ray a hit traces on (mirror and glossy reflection, refraction, a dispersed refraction's groups, diffuse rays,
+   the entry points' and a far side's gathering) checks `maxTraceDepth` before it is spawned, and how many a hit
+   spawns is at most a setting: `glossySamples` (glossy reflection, rough refraction), `diffuseSamples` (diffuse rays,
+   a far side's gathering, the irradiance records' 16 times as many, at least 256), `subsurfaceSamples`,
+   `dispersionRays`; the shadow rays `areaLightRays`. Keep it so for new kinds of rays, with a setting of their own
+   where they sample another distribution. Depth and breadth alone still allow 16^31 rays: what ends a path is the
+   visibility cutoff, so its tests take a share that is no number as below it (`belowCutoff`: `!(share >= cutoff)`;
+   `share < cutoff` let NaN through, and `clamp` gives a NaN sample count its upper bound), and nothing may give a
+   path more light than it brings (a reflectance above 1: then paths aren't cut either). A
    surface rougher than `brdf::MirrorRoughness` reflects up to `glossySamples` VNDF-sampled rays
    (`traceGlossyReflection`, fewer the less the reflection adds to the pixel); `Raytrace::seed` (pixel and subsample,
    `<shading/sampling.h>`) makes the sampling deterministic. `RaytraceBaseParameters::glossySamples` and
@@ -256,7 +265,38 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    the point). `applyBRDF` takes the translucency's share of that irradiance (`LightShading::translucent`) in place
    of the near side's. No scattering distance: for leaves, paper and lampshades, not for thick objects.
    Milk glass is a transmissive surface with a diffusion and mean free paths: the diffusion takes its share of what
-   the specular lobe lets pass and spreads it (profile or walk), the refraction the rest
+   the specular lobe lets pass and spreads it (profile or walk), the refraction the rest.
+   Dispersion (`ObjectShader::Material::dispersion`, `spectral::Dispersion`): a dielectric's index per wavelength,
+   n(lambda) = n_d + (n_d - 1) curve(lambda), n_d the index of its refraction eta (at the d line, 587.56 nm, so that a
+   scene keeps its look). A named glass (`spectral::Glass`: SCHOTT's N-BK7, F2 and SF11, water by Daimon and Masumura,
+   diamond by Peter) by its Sellmeier equation, the curve relative to its own n_d, so that another index keeps the
+   glass's Abbe number; any other by Cauchy's two terms from an Abbe number (V = (n_d - 1) / (n_F - n_C)), which must
+   keep every index from 380 to 780 nm above 0 (`keepsIndicesPositive`, by `indexRange`: the bounds on n_d that each
+   law keeps from its curve at the ends of that range; `leastAbbeNumber(n_d)`, 0.22 for 1.5, and `indexRangeOf(V)`
+   give Cauchy's either way): at a negative index the Fresnel reflectance exceeds 1, a path gains light at every
+   reflection, and the visibility cutoff never ends it (an Abbe number of 0.1 at 1.5168 in the Dispersion scene never
+   finished: up to 16 glossy rays at each of 31 levels). A hit outside the domain doesn't disperse (`ObjectShader::
+   shade`), as the scene model's materials don't.
+   `ObjectShader::shade` gives the hit's indices at the context's wavelengths (`SurfaceShading::refractionIndices`,
+   `dispersive`). The Fresnel reflectance per wavelength (`SpecularFresnel::dispersiveInterface`: each lane by its own
+   indices, reflecting totally where its index asks for it; the albedo tables and the samples' angular terms take the
+   d line's). A mirror refraction (`traceDispersedTransmission`, option A of the backlog item): where the directions of
+   the first and the last refracting lane lie more than a pixel's angle apart (the chord between them against
+   `RaytracerCache::dispersionThreshold`, 2 tan(fov / 2) / height), the ray splits into as many groups of neighbouring
+   lanes as the chord holds that angle (up to one per lane and `dispersionRays`, 8 in the library; 1 is one ray by the
+   lanes' mean index: no rainbow), each refracted by its lanes' mean index and carrying its
+   lanes on (`Raytrace::lanes`: a later interface splits only what it spreads apart, and total reflection counts only
+   them); the groups share the transmission's visibility index and importance by their lanes' visibility, the one
+   that sees the most takes the denoiser's guides, each lane takes its group's light and absorption. Below the
+   threshold one ray by the lanes' mean index. The paths after a diffuse surface (`diffuseBounce`) refract by the d
+   line's index. Rough interfaces refract through each microfacet by the d line's index (where their rough path
+   begins they take 2 to 6 rays, fewer than the lanes, and their lobe blurs by about 2.3 degrees, more than one
+   interface spreads N-BK7, 0.4 to 0.8 degrees: `.backlog/illumination-dispersion-refraction.md` keeps the rest open);
+   Whitted renders refract them as mirrors and disperse. Shadow rays stay straight (no caustics: a prism's rainbow on
+   a wall doesn't show, a white line seen through it does). The Cornell box with its teapot of SF11 takes 8 % more
+   secondary rays and about 8 % more CPU time than with a plain one of the same n_d, of N-BK7 1.7 % more rays and no
+   measurable time; the Dispersion scene, whose flint prism spreads the lanes over 9.5 degrees (8 groups at its first
+   face), 29 % more CPU time in previews and 42 % in full renders (twice the secondary rays)
 9. Output: `spectrumToXYZ` (with the context's XYZ context) `→ xyzToDisplayRGB` per pixel → HDRImage (sRGB-linear) +
    depth map + timing map + pass index map (`PassIndexMap`: the `SceneObject::getPassIndex` of the
    object each pixel's middle subsample of the first round hits first, 0 for the background; `Raytrace::passIndex`
@@ -721,12 +761,15 @@ Traversers (template on intersection type):
 - `ObjectShader` -- per-object: 9 `MaterialShader` slots (diffusion, reflectance, specular, roughness,
   transmittance, refractionEta, emittance, subsurface, the mean free paths of subsurface scattering, and
   translucency, a thin surface's share of diffuse light to its other side; the last two may be null: none;
-  `ObjectShader::Material`, with the subsurface method and the walk's anisotropy) + texture transform, its scattering
-  group, and the materials that
-  operands of its CSG form name (`setOperandMaterials`): every channel is sampled from the hit's material
+  `ObjectShader::Material`, with the subsurface method, the walk's anisotropy and the dispersion) + texture transform,
+  its scattering group, and the materials that operands of its CSG form name (`setOperandMaterials`): every channel is
+  sampled from the hit's material
   (`FacetIntersection::material`). `mayTransmit()`: whether any of its materials' transmittance may let light through
   (anything but a constant without absorption lengths), kept as the materials are set: a shadow ray's opaque occluder
   blocks it without a sample of the transmittance
+- `spectral::Dispersion` (`spectral/Dispersion.h`, `spectral/glass.h`) -- how a dielectric's index varies with the
+  wavelength: none, Cauchy's law from an Abbe number (`abbe`) or a named glass's Sellmeier equation (`of`; `indexOf`
+  and `abbeNumberOf` its n_d and V_d); `indicesAt(nd, wavelengths)` 8 wavelengths at once
 - `SpectralContext` -- per hero wavelength: wavelengths, upsampling, XYZ context, ambient and per-light spectra;
   built once per subsample (and pixel context, with fewer than 8 subsamples) and frame
   (`SceneShader::createSpectralContext()`)
@@ -835,10 +878,11 @@ Traversers (template on intersection type):
   curve alone is up to 0.19 above them near grazing angles, aluminium and iron; its albedo by `SpecularAlbedo`'s E_6;
   `angularTerms` give both terms of a sample) or the indices' (transmissive surfaces, dielectric interfaces), times the
   reflectance channel as the lobe's weight (clamped to `[0, 1]`, as OpenPBR's `specular_weight`); a dielectric interface
-  transmits what the lobe leaves. `multipleScattering()` compensates what the single-scattering lobe loses between its
-  microfacets (Turquin 2019, a factor at the view direction: 1 + F0 (1 - E_1) / E_1, or 1 / (E_R + E_T) for both lobes
-  of a dielectric interface; a white furnace keeps all the light), `directionalAlbedo()` and `averageAlbedo()` include
-  it
+  transmits what the lobe leaves. A dispersive one (`dispersiveInterface`) takes each wavelength's indices for a
+  facet's reflectance (`reflectance`), the d line's for the rest. `multipleScattering()` compensates what the
+  single-scattering lobe loses between its microfacets (Turquin 2019, a factor at the view direction: 1 + F0 (1 - E_1)
+  / E_1, or 1 / (E_R + E_T) for both lobes of a dielectric interface; a white furnace keeps all the light),
+  `directionalAlbedo()` and `averageAlbedo()` include it
 - `applyBRDF()` (`apply_brdf.h`) -- the radiance of a hit from its `BRDFParameters`; the diffuse part is Lambert's
   BRDF, the diffusion / pi times the direct irradiance (a white surface under light from all directions reflects
   that light's radiance); the reflected and transmitted light come weighed by the specular lobe's Fresnel. Under a

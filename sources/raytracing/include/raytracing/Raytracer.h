@@ -161,10 +161,17 @@ namespace raytracer
             RaytracerCache& cache, BRDFParameters& brdf
         );
 
+        // totalInternalReflection: the ray's light doesn't refract (at a dispersive interface: none of its lanes')
         static void traceTransmission(
             const Raytrace& incidentRaytrace, Float maxDistance, bool leavingMaterial,
-            const Float4& transmittedDirection, const Float4* microfacetEta, PixelFeatures* features,
-            RaytracerCache& cache, BRDFParameters& brdf
+            const Float4& transmittedDirection, bool totalInternalReflection, const Float4* microfacetEta,
+            PixelFeatures* features, RaytracerCache& cache, BRDFParameters& brdf
+        );
+
+        static void traceDispersedTransmission(
+            const Raytrace& incidentRaytrace, Float maxDistance, bool leavingMaterial,
+            const spectral::SpectralVector& smoothTransmission, Float transmissionVisibilityIndex,
+            Float transmissionImportance, PixelFeatures* features, RaytracerCache& cache, BRDFParameters& brdf
         );
 
         static void traceRoughTransmission(

@@ -24,7 +24,8 @@ namespace raytracer::brdf
         const bool dielectric
     ) noexcept
         : weight(min(max(weight, Zero<spectral::SpectralVector>()), One<spectral::SpectralVector>())), f0(f0),
-          edge(Zero<spectral::SpectralVector>()), eta(eta), dielectric(dielectric), edged(false)
+          edge(Zero<spectral::SpectralVector>()), eta(eta), etaItoT(One<spectral::SpectralVector>()),
+          etaTtoI(One<spectral::SpectralVector>()), dielectric(dielectric), edged(false), dispersive(false)
     {
     }
 
@@ -58,9 +59,25 @@ namespace raytracer::brdf
         return {weight, Zero<spectral::SpectralVector>(), eta, true};
     }
 
+    SpecularFresnel SpecularFresnel::dispersiveInterface(
+        const spectral::SpectralVector& weight, const Float4& eta, const spectral::SpectralVector& etaItoT,
+        const spectral::SpectralVector& etaTtoI
+    ) noexcept
+    {
+        auto lobe = dielectricInterface(weight, eta);
+        lobe.etaItoT = etaItoT;
+        lobe.etaTtoI = etaTtoI;
+        lobe.dispersive = true;
+        return lobe;
+    }
+
     spectral::SpectralVector SpecularFresnel::reflectance(const Float4& cosine) const noexcept
     {
         const auto clamped = min(max(cosine, Zero<Float4>()), One<Float4>());
+        if (dispersive)
+        {
+            return weight * fresnelReflectance(spectral::SpectralVector(clamped), etaItoT, etaTtoI);
+        }
         if (dielectric)
         {
             return weight * spectral::SpectralVector(fresnelReflectance(clamped, eta));

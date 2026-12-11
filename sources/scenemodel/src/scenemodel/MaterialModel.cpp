@@ -18,18 +18,18 @@ namespace scenemodel
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [color, type, specular, roughness, ior, absorptionColor, absorptionDistance,
                          scatteringDistance, scatteringTint, translucency, subsurfaceMethod, anisotropy, cloudiness,
-                         brightness, metal, channels] = a;
+                         brightness, metal, glass, abbeNumber, channels] = a;
             const auto& [otherColor, otherType, otherSpecular, otherRoughness, otherIor, otherAbsorptionColor,
                          otherAbsorptionDistance, otherScatteringDistance, otherScatteringTint, otherTranslucency,
                          otherSubsurfaceMethod, otherAnisotropy, otherCloudiness, otherBrightness, otherMetal,
-                         otherChannels] = b;
+                         otherGlass, otherAbbeNumber, otherChannels] = b;
             return type == otherType && color == otherColor && specular == otherSpecular
                 && roughness == otherRoughness && ior == otherIor && absorptionColor == otherAbsorptionColor
                 && absorptionDistance == otherAbsorptionDistance && scatteringDistance == otherScatteringDistance
                 && scatteringTint == otherScatteringTint && translucency == otherTranslucency
                 && subsurfaceMethod == otherSubsurfaceMethod && anisotropy == otherAnisotropy
                 && cloudiness == otherCloudiness && brightness == otherBrightness && metal == otherMetal
-                && channels == otherChannels;
+                && glass == otherGlass && abbeNumber == otherAbbeNumber && channels == otherChannels;
         }
     }
 
@@ -82,7 +82,7 @@ namespace scenemodel
                 return metal ? ChannelModel::constant(Color::ofSpectrum(metalReflectance(*metal))) : colored;
             case MaterialType::Dielectric:
                 // the specular lobe takes its Fresnel reflectance from the indices; F0 for where the medium is opaque
-                return grey(sqr((ior - One<Float>()) / (ior + One<Float>())));
+                return grey(sqr((effectiveIor() - One<Float>()) / (effectiveIor() + One<Float>())));
             default: return grey(Zero<Float>());
             }
 
@@ -117,6 +117,25 @@ namespace scenemodel
             return std::nullopt;
         }
         return metal;
+    }
+
+    Float MaterialModel::effectiveIor() const noexcept
+    {
+        return glass ? raytracer::spectral::Dispersion::indexOf(*glass) : ior;
+    }
+
+    raytracer::spectral::Dispersion MaterialModel::dispersion() const noexcept
+    {
+        if (type != MaterialType::Dielectric)
+        {
+            return {};
+        }
+        if (glass)
+        {
+            return raytracer::spectral::Dispersion::of(*glass);
+        }
+        const auto cauchy = raytracer::spectral::Dispersion::abbe(abbeNumber);
+        return cauchy.keepsIndicesPositive(ior) ? cauchy : raytracer::spectral::Dispersion();
     }
 
     Float3 MaterialModel::absorptionLengths() const noexcept

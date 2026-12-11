@@ -10,7 +10,11 @@ namespace raytracer
     RaytracerCache::RaytracerCache(const RaytraceConfiguration& configurationIn)
         // a slot for each light and one for an environment light
         : configuration(configurationIn), shadowCache(configurationIn.sceneShader->getLights().size() + One<ASizeT>()),
-          irradianceCache(), recording(), recordingContexts()
+          irradianceCache(), recording(), recordingContexts(),
+          dispersionThreshold(
+              Two<Float>() * std::tan(configurationIn.perspectiveFOV * Pi<Float>() / static_cast<Float>(360))
+              / static_cast<Float>(max(y(configurationIn.resolution), One<ASizeT>()))
+          )
     {
     }
 

@@ -1,0 +1,65 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Dispersion",
+  "description": "Two glass prisms lying side by side, each at its least deviation for the camera's view of it, show a white slit above them that the camera doesn't see directly: crown glass N-BK7 (Abbe number 64) spreads its slit's light over 2 degrees into a narrow rainbow, dense flint SF11 (26) over 14 into a wide one, red at the top and violet at the bottom (the shorter waves refract more and show the slit lower, towards the refracting edge). The slits are emissive bars along the prisms' axes, curved as seen through the prisms from the side; the white bars are their reflections in the prisms' faces. A softbox lights the floor and gives the prisms their highlights; their shadows are straight (no caustics)",
+  "camera": {"position": [0, 0, 3.6], "lookAt": [0, 0, 0], "fieldOfView": 35},
+  "background": {"color": {"linear-srgb": [0, 0, 0]}},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0},
+  "lights": [
+    {
+      "name": "softbox",
+      "description": "In front, above on the left: the prisms' highlights",
+      "type": "sphere",
+      "position": [-1.5, 1.2, 3],
+      "radius": 0.2,
+      "color": {"illuminant": "D65"},
+      "brightness": 3
+    }
+  ],
+  "objects": [
+    {
+      "name": "floor",
+      "form": "plane",
+      "placement": {"rotation": [-90, 0, 0], "translation": [0, -0.9, 0]},
+      "material": {
+        "type": "matte",
+        "color": {"linear-srgb": [0.3, 0.3, 0.3]},
+        "channels": {"diffusion": {"texture": "checker"}}
+      }
+    },
+    {
+      "name": "back wall",
+      "form": "plane",
+      "placement": {"translation": [0, 0, -7]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
+    },
+    {
+      "name": "crown prism",
+      "description": "N-BK7: the slit 39 degrees above the camera's view of it",
+      "form": "triangular-prism",
+      "placement": {"scale": [0.45, 0.35, 0.45], "rotation": [0, 72.91, 90], "translation": [-0.55, 0, 0]},
+      "material": {"type": "dielectric", "roughness": 0, "glass": "bk7"}
+    },
+    {
+      "name": "flint prism",
+      "description": "SF11: the slit 67 degrees above the camera's view of it",
+      "form": "triangular-prism",
+      "placement": {"scale": [0.45, 0.35, 0.45], "rotation": [0, 179.05, 90], "translation": [0.55, 0, 0]},
+      "material": {"type": "dielectric", "roughness": 0, "glass": "sf11"}
+    },
+    {
+      "name": "crown slit",
+      "description": "Where the crown prism shows it, out of the camera's view",
+      "form": "box",
+      "placement": {"scale": [0.97, 0.025, 0.025], "translation": [-1.53, 3.5046, -4.9596]},
+      "material": {"type": "emissive", "color": {"illuminant": "D65"}, "brightness": 8}
+    },
+    {
+      "name": "flint slit",
+      "description": "Where the flint prism shows it, out of the camera's view",
+      "form": "box",
+      "placement": {"scale": [0.625, 0.03, 0.03], "translation": [0.975, 2.2431, -1.2661]},
+      "material": {"type": "emissive", "color": {"illuminant": "D65"}, "brightness": 12}
+    }
+  ]
+}

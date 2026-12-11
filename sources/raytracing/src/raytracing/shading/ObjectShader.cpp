@@ -174,6 +174,16 @@ namespace raytracer
         material.subsurfaceAnisotropy = value;
     }
 
+    const spectral::Dispersion& ObjectShader::getDispersion() const noexcept
+    {
+        return material.dispersion;
+    }
+
+    void ObjectShader::setDispersion(const spectral::Dispersion& value) noexcept
+    {
+        material.dispersion = value;
+    }
+
     const ObjectShader::MaterialShader* ObjectShader::getTranslucencyShader() const noexcept
     {
         return material.translucency.get();
@@ -484,6 +494,15 @@ namespace raytracer
         {
             surface.specularEdge = spectralContext.colorSpectrum(at.edgeSpectrum);
             surface.edged = true;
+        }
+        // a branch: most materials don't disperse. Nor does an index outside the law's domain (an index of 0 or less
+        // at a visible wavelength: a Fresnel reflectance above 1, paths that gain light at every reflection, which the
+        // visibility cutoff never ends; the scene model doesn't let them through either)
+        if (at.dispersion.disperses() && at.dispersion.keepsIndicesPositive(y(surface.refractionEta)))
+        {
+            surface.refractionIndices =
+                at.dispersion.indicesAt(y(surface.refractionEta), spectralContext.wavelengths);
+            surface.dispersive = true;
         }
         return surface;
     }

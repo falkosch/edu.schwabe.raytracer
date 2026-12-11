@@ -1001,6 +1001,62 @@ namespace scenemodel::test
             Assert::AreEqual(ASizeT{4}, scene.getColorSpectra().size(), L"silver's in copper's", LINE_INFO());
         }
 
+        TEST_METHOD(dispersiveDielectricsShadeWithAnIndexPerWavelength)
+        {
+            // a glass of crown glass, one of the same index without dispersion and one by its Abbe number: the hit's
+            // indices at the context's wavelengths, the d line's in the refraction eta
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel crown;
+            crown.form.kind = FormKind::Sphere;
+            crown.material.type = MaterialType::Dielectric;
+            crown.material.glass = raytracer::spectral::Glass::BK7;
+            model.objects.push_back(crown);
+            auto plain = crown;
+            plain.material.glass.reset();
+            plain.material.ior = raytracer::spectral::Dispersion::indexOf(raytracer::spectral::Glass::BK7);
+            model.objects.push_back(plain);
+            auto cauchy = plain;
+            cauchy.material.abbeNumber = static_cast<Float>(30);
+            model.objects.push_back(cauchy);
+            compiler.apply(model);
+
+            const raytracer::SpectralContext context{
+                static_cast<Float>(401), raytracer::RGBS{}, scene.getLights(), static_cast<Float>(6.25),
+                scene.getColorSpectra()
+            };
+            const auto nd = raytracer::spectral::Dispersion::indexOf(raytracer::spectral::Glass::BK7);
+            const auto& objects = scene.getSceneObjects();
+            auto hit = raytracer::SceneIntersection();
+            hit.object = objects[0].get();
+            const auto surface = objects[0]->shade(hit, context);
+            Assert::IsTrue(surface.dispersive, L"dispersive", LINE_INFO());
+            Assert::AreEqual(nd, y(surface.refractionEta), static_cast<Float>(1e-6), L"n_d", LINE_INFO());
+            const auto expected =
+                raytracer::spectral::Dispersion::of(raytracer::spectral::Glass::BK7).indicesAt(nd, context.wavelengths);
+            for (auto lane = Zero<ASizeT>(); lane < 8; ++lane)
+            {
+                Assert::AreEqual(expected[lane], surface.refractionIndices[lane], static_cast<Float>(1e-6), L"n",
+                                 LINE_INFO());
+            }
+            hit.object = objects[1].get();
+            Assert::IsFalse(objects[1]->shade(hit, context).dispersive, L"the same index, not dispersive", LINE_INFO());
+            hit.object = objects[2].get();
+            const auto byAbbe = objects[2]->shade(hit, context);
+            Assert::IsTrue(byAbbe.dispersive, L"by the Abbe number", LINE_INFO());
+            Assert::IsTrue(
+                byAbbe.refractionIndices[0] > byAbbe.refractionIndices[7], L"blue refracts more", LINE_INFO()
+            );
+
+            // the glass goes again in place
+            model.objects[0].material.glass.reset();
+            compiler.apply(model);
+            hit.object = objects[0].get();
+            Assert::IsFalse(objects[0]->shade(hit, context).dispersive, L"edited in place", LINE_INFO());
+        }
+
         TEST_METHOD(measuredAbsorptionAndScatteringTakeTheirSpectra)
         {
             // a dielectric whose light has a measured colour after 2 (from 0.25 at 400 nm to 0.81 at 700 nm), and a
