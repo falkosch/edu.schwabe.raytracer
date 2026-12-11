@@ -137,7 +137,10 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    glossy rays don't darken the image. Both read a reflectance (the reflection's, the diffusion, the transmission) by
    its largest value weighed by how visible its wavelengths are (`SpectralContext::visibleMax`: the largest of the
    colour matching functions, each per its own peak; a flat spectrum's value): by its plain largest value, which a
-   near grey's sigmoid spectrum reaches at the ends of the visible range, the Showcase took 6 % more CPU time. With
+   near grey's sigmoid spectrum reaches at the ends of the visible range, the Showcase took 6 % more CPU time. A ray
+   reads it over the lanes it carries, per white light's value over them (`visibleMaxOf`: a dispersed group's own
+   lanes): by all lanes' largest value, the groups inside a prism of Abbe number 1 reflected at full importance by a
+   violet lane's total reflection, up to the trace depth (4.6 times the rays, a full render 50 s instead of 13). With
    shadow rays, the highlights of area lights on rough surfaces combine
    both strategies by multiple importance sampling (power heuristic, `power_heuristic.h`): the shadow rays' part is
    weighed in `SceneShader::sampleLighting` (it gets the hit's number of glossy rays), a glossy ray that hits an

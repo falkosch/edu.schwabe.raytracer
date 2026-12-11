@@ -192,6 +192,27 @@ namespace raytracer
                 & (lane <= spectral::SpectralVector(static_cast<Float>(last)));
         }
 
+        // A spectrum's visible largest value (SpectralContext::visibleMax) as the ray sees it: over the lanes it
+        // carries (Raytrace::lanes), per that of white light over them. A group of a dispersive refraction carries the
+        // light of its own lanes only: by all lanes' largest value, a group inside a prism of Abbe number 1 reflected
+        // with the weight of a violet lane that reflected totally, at full importance up to the trace depth (8.5 times
+        // the rays of SF11). A ray of all lanes, every ray without dispersion, takes visibleMax itself
+        [[nodiscard]] Float visibleMaxOf(const Raytrace& raytrace, const spectral::SpectralVector& spectrum) noexcept
+        {
+            const auto& context = *raytrace.spectralContext;
+            if (raytrace.lanes == Raytrace::AllLanes)
+            {
+                return context.visibleMax(spectrum);
+            }
+            const auto lanes = laneRange(
+                static_cast<ASizeT>(std::countr_zero(raytrace.lanes)),
+                static_cast<ASizeT>(std::bit_width(raytrace.lanes)) - One<ASizeT>()
+            );
+            const auto visibility = select(lanes, context.visibility, Zero<spectral::SpectralVector>());
+            const auto white = spectral::spectralMax(visibility);
+            return white > Zero<Float>() ? spectral::spectralMax(spectrum * visibility) / white : Zero<Float>();
+        }
+
         // A microfacet tilted by an angle turns the refracted ray by about |1 - eta| times it (eta the ratio of the
         // refraction indices), the reflected one by twice it: the refracted lobe is as wide as a reflected lobe of this
         // roughness
@@ -203,9 +224,9 @@ namespace raytracer
         // The weight of the reflection (the specular lobe's reflectance towards the viewer, its weight included, by its
         // visible largest value: SpectralContext::visibleMax), on which the reflected rays' visibility index and
         // importance and the cutoff of the reflection depend
-        [[nodiscard]] Float reflectionWeightOf(const BRDFParameters& brdf, const SpectralContext& context) noexcept
+        [[nodiscard]] Float reflectionWeightOf(const BRDFParameters& brdf, const Raytrace& raytrace) noexcept
         {
-            return context.visibleMax(brdf.reflectanceCoefficient);
+            return visibleMaxOf(raytrace, brdf.reflectanceCoefficient);
         }
 
         // The number of glossy reflection rays traceReflection will trace at the hit, 0 for none: the light's
@@ -216,7 +237,7 @@ namespace raytracer
         ) noexcept
         {
             const auto roughness = x(brdf.surface.roughness);
-            const auto reflectionWeight = reflectionWeightOf(brdf, *raytrace.spectralContext);
+            const auto reflectionWeight = reflectionWeightOf(brdf, raytrace);
             if (raytrace.traceDepth >= configuration.maxTraceDepth || maxDistance <= Zero<Float>()
                 || configuration.glossySamples == Zero<ASizeT>() || !(roughness > brdf::MirrorRoughness)
                 || belowCutoff(raytrace.importance * reflectionWeight, configuration.visibilityCutoff))
@@ -237,7 +258,7 @@ namespace raytracer
             const BRDFParameters& brdf
         ) noexcept
         {
-            if (const auto diffuseWeight = raytrace.spectralContext->visibleMax(brdf.surface.diffusion.data);
+            if (const auto diffuseWeight = visibleMaxOf(raytrace, brdf.surface.diffusion.data);
                 configuration.diffuseSamples == Zero<ASizeT>() || raytrace.diffuseBounce
                 || raytrace.traceDepth >= configuration.maxTraceDepth || maxDistance <= Zero<Float>()
                 || !(diffuseWeight > Zero<Float>())
@@ -1702,7 +1723,7 @@ namespace raytracer
         }
 
         // check whether it would even make a difference in the image
-        const auto reflectionWeight = reflectionWeightOf(brdf, *incidentRaytrace.spectralContext);
+        const auto reflectionWeight = reflectionWeightOf(brdf, incidentRaytrace);
         const auto reflectionVisibilityIndex = incidentRaytrace.visibilityIndex * reflectionWeight;
         const auto reflectionImportance = incidentRaytrace.importance * reflectionWeight;
         if (belowCutoff(reflectionImportance, cache.configuration.visibilityCutoff))
@@ -1938,7 +1959,7 @@ namespace raytracer
     {
         const auto& configuration = cache.configuration;
         const auto& intersection = brdf.intersection;
-        const auto diffuseWeight = incidentRaytrace.spectralContext->visibleMax(brdf.surface.diffusion.data);
+        const auto diffuseWeight = visibleMaxOf(incidentRaytrace, brdf.surface.diffusion.data);
         const auto diffuseVisibilityIndex = incidentRaytrace.visibilityIndex * diffuseWeight;
         const auto diffuseImportance = incidentRaytrace.importance * diffuseWeight;
         const auto maxSamples = static_cast<Float>(configuration.subsurfaceSamples);
@@ -2184,7 +2205,7 @@ namespace raytracer
     {
         const auto& configuration = cache.configuration;
         const auto& intersection = brdf.intersection;
-        const auto diffuseWeight = incidentRaytrace.spectralContext->visibleMax(brdf.surface.diffusion.data);
+        const auto diffuseWeight = visibleMaxOf(incidentRaytrace, brdf.surface.diffusion.data);
         const auto diffuseVisibilityIndex = incidentRaytrace.visibilityIndex * diffuseWeight;
         const auto diffuseImportance = incidentRaytrace.importance * diffuseWeight;
         const auto maxSamples = static_cast<Float>(configuration.subsurfaceSamples);
@@ -2478,7 +2499,7 @@ namespace raytracer
         const auto& configuration = cache.configuration;
         const auto& intersection = brdf.intersection;
         const auto weight =
-            incidentRaytrace.spectralContext->visibleMax(brdf.surface.diffusion.data * brdf.surface.translucency.data);
+            visibleMaxOf(incidentRaytrace, brdf.surface.diffusion.data * brdf.surface.translucency.data);
         if (!(weight > Zero<Float>()))
         {
             return;
@@ -2570,7 +2591,7 @@ namespace raytracer
     )
     {
         const auto& configuration = cache.configuration;
-        const auto diffuseWeight = incidentRaytrace.spectralContext->visibleMax(brdf.surface.diffusion.data);
+        const auto diffuseWeight = visibleMaxOf(incidentRaytrace, brdf.surface.diffusion.data);
         const auto diffuseImportance = incidentRaytrace.importance * diffuseWeight;
         if (configuration.diffuseSamples == Zero<ASizeT>() || incidentRaytrace.diffuseBounce
             || incidentRaytrace.traceDepth >= configuration.maxTraceDepth || maxDistance <= Zero<Float>()
@@ -2815,8 +2836,7 @@ namespace raytracer
         const auto smoothTransmission =
             (One<spectral::SpectralVector>() - brdf.reflectanceCoefficient) * undiffusedShare(brdf);
         const auto transmissionWeight =
-            incidentRaytrace.spectralContext->visibleMax(fractionTransmitted)
-            * incidentRaytrace.spectralContext->visibleMax(smoothTransmission);
+            visibleMaxOf(incidentRaytrace, fractionTransmitted) * visibleMaxOf(incidentRaytrace, smoothTransmission);
         const auto transmissionVisibilityIndex = incidentRaytrace.visibilityIndex * transmissionWeight;
         const auto transmissionImportance = incidentRaytrace.importance * transmissionWeight;
         if (belowCutoff(transmissionImportance, cache.configuration.visibilityCutoff))

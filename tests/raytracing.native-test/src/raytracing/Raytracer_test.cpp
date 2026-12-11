@@ -908,6 +908,16 @@ namespace raytracer::test {
       }
     }
 
+    TEST_METHOD(aGroupInsideAPrismReflectsByItsOwnLanes) {
+      // an Abbe number of 1: inside the prism the violet lanes reflect totally where the others refract out. A group
+      // of the others reflects by its own lanes' reflectance, a few percent, and the cutoff ends it soon: 133864 rays
+      // against 98304 of N-BK7. By all lanes' largest reflectance, the violet's 1, the groups reflected at full
+      // importance up to the trace depth: 244488
+      const auto strong = prismRender(spectral::Dispersion::abbe(One<Float>()));
+      const auto crown = prismRender(spectral::Dispersion::of(spectral::Glass::BK7));
+      Assert::IsTrue(strong.secondaryRays < crown.secondaryRays * 3 / 2, L"groups end by their own light", LINE_INFO());
+    }
+
     TEST_METHOD(aPrismAtTheLeastAbbeNumberRendersFinitely) {
       // the strongest dispersion the prism's index allows: its red indices just above 0
       const auto nd = spectral::Dispersion::indexOf(spectral::Glass::BK7);
