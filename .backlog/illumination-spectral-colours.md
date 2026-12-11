@@ -25,7 +25,7 @@ wavelength from `data/spectra` (the CIE's test colour samples) or written into t
 emittances, lights and gels, their curves edited in the explorer; so are measured absorption colours and scattering
 tints, the background's colour, the ambient light, the sky's ground and a spot's reflector, and a light's measured
 emission (`data/emissions`). Option 2, parametric spectra, is done too, and option 3, Jakob and Hanika's sigmoid
-spectra in place of Smits' basis. The open points below stay.
+spectra in place of Smits' basis, with sample budgets by visibility. The open point below stays.
 
 ## What there is to build on
 
@@ -50,17 +50,6 @@ spectra in place of Smits' basis. The open points below stay.
 - **Lamps and narrow bands as colours of what isn't a light:** an emissive material's, the ambient light's and the
   background's colour picked as a lamp or a narrow band takes its RGB (measured spectra take theirs since option 1);
   only lights emit a lamp's or a band's spectrum (`LightInfo::banded`).
-
-## Open points of option 3
-
-- **Sample budgets that read a spectrum's largest value:** `spectralMax` over the context's 8 wavelengths decides the
-  glossy and diffuse rays, the subsurface samples and the cutoffs of dim rays and lights. A near grey's sigmoid
-  spectrum rises at the ends of the visible range, where the colour matching functions don't hold it down, so the
-  budgets spend rays on light the eye barely sees: the Showcase traces 3 to 13 % more rays than with Smits' spectra
-  and takes 6 % more CPU time, at the same image (`DONE/illumination-spectral-colours.md`, option 3's cost). A budget
-  that weighs the wavelengths by what they add to the pixel (the spectrum times the context's luminance weights, or
-  its colour's luminance) would spend them where they show; it changes every scene's samples, so it needs the noise
-  measured against the time.
 
 ## Design questions
 

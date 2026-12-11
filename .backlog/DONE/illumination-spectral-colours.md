@@ -1,7 +1,7 @@
 # Spectra where a colour is picked (done parts)
 
 Carved out of `.backlog/illumination-spectral-colours.md`. Lamps and narrow bands as colours of what isn't a light
-stay open there, and sample budgets that read the sigmoid spectra's largest values.
+stay open there.
 
 ## Options
 
@@ -305,7 +305,51 @@ stay open there, and sample budgets that read the sigmoid spectra's largest valu
   a near grey's sigmoid spectrum rises at the ends of the range, where the colour matching functions don't hold it
   down. The Showcase's marble, linear [0.75, 0.70, 0.69], reaches 0.86 at 779 nm (Smits' 0.75), the floor's [0.03,
   0.03, 0.035] 0.043 at 380 nm (0.035), the backdrop's [0.08, 0.085, 0.1] 0.118 (0.099): without the marble texture
-  its object shadow rays were 3 % more, not 13. Open in `illumination-spectral-colours.md`.
+  its object shadow rays were 3 % more, not 13. Since weighed by visibility (below).
+
+## Sample budgets by visibility (an open point of option 3)
+
+- **Sample budgets that read a spectrum's largest value:** `spectralMax` over the context's 8 wavelengths decides the
+  glossy and diffuse rays, the subsurface samples and the cutoffs of dim rays and lights. A near grey's sigmoid
+  spectrum rises at the ends of the visible range, where the colour matching functions don't hold it down, so the
+  budgets spend rays on light the eye barely sees: the Showcase traces 3 to 13 % more rays than with Smits' spectra
+  and takes 6 % more CPU time, at the same image (`DONE/illumination-spectral-colours.md`, option 3's cost). A budget
+  that weighs the wavelengths by what they add to the pixel (the spectrum times the context's luminance weights, or
+  its colour's luminance) would spend them where they show; it changes every scene's samples, so it needs the noise
+  measured against the time.
+
+### Resolution
+
+- **Three weightings compared** (a temporary switch, the Showcase and the Cornell box, against the largest value):
+  the largest value weighed by the colour matching functions' sum per its largest at the context's wavelengths (z-bar's
+  peak dominates the sum: the gold bunny's F0 [1, 0.78, 0.34] counted 0.71 of its peak, 8 % more noise there),
+  the spectrum's luminance (y-bar alone: the Cornell box's red wall 11.5 % noisier) and the largest value weighed by
+  the largest of the three functions, each per its own peak. Paired CPU times (8 rounds) and the noise between two
+  seeds, undenoised, against the largest value:
+
+  | Weighting                | Showcase CPU | noise  | gold bunny | Cornell box CPU | noise  | red wall |
+  |--------------------------|--------------|--------|------------|-----------------|--------|----------|
+  | the functions' sum       | -6.7 %       | +2.1 % | +8.1 %     | -2.3 %          | +0.7 % | +2.0 %   |
+  | luminance                | -7.1 %       | +1.3 % | +4.6 %     | -3.4 %          | +2.5 % | +11.5 %  |
+  | each function per peak   | -5.0 %       | +0.8 % | +2.4 %     | -0.8 %          | 0      | +0.5 %   |
+  | Smits' spectra, before   | -3.8 %       | +0.2 % | +0.6 %     | -1.7 %          | 0      | +0.5 %   |
+
+  The last, chosen: `spectral::visibilityAt` (the largest of x-bar, y-bar and z-bar, each per its table's peak: 1 at
+  the peaks, about 0.01 at 700 nm and 0.004 at 380), per the context's most visible wavelength
+  (`SpectralContext::visibility`, at most 1, 1 in a lane), and `SpectralContext::visibleMax`, a spectrum's largest
+  value weighed by it: a flat spectrum's value. The glossy rays (`reflectionWeightOf`), the diffuse rays
+  (`diffuseRaysOf`, `traceDiffuseReflection`), the subsurface samples (the profile's and the walks'), the translucent
+  rays and the transmission's weight read it in place of `spectralMax`; the tests for a reflectance at all (> 0) and
+  the lights' cutoffs keep the largest value.
+- **Tests.** `cmf_test`'s `visibilityIsEachFunctionPerItsPeak` (1 at the three peaks, within [0, 1], its values at 700
+  and 380 nm), `SpectralContext_test`'s `visibleMaxWeighsTheWavelengthsByVisibility` (1 in a lane, a flat spectrum's
+  value, a spectrum from 730 nm on below 0.01, the marble's sigmoid spectrum, whose peak reaches 0.84, within 0.68 to
+  0.78).
+- **Cost.** Paired CPU times against the largest value (8 rounds): the Showcase 0.949 (± 0.007), the Cornell box 0.991
+  (± 0.015), Scattering 0.962 (± 0.013), Materials 0.947 (± 0.011); Lighting, of greys, renders byte-identically. The
+  noise between two seeds: the Cornell box +0.1 %, the Showcase and Scattering +0.8 %, Materials +3.1 %; the mean
+  colours within 0.11 of 255. A profile of the Showcase's full render (3175 samples): `visibleMax` 0.31 % of the
+  busy samples with what it calls, none of its own (the product and the horizontal maximum inlined).
 
 ## Commits
 
@@ -313,3 +357,4 @@ stay open there, and sample budgets that read the sigmoid spectra's largest valu
 - `86a74636` feat: measured spectra wherever a colour goes: absorption and scattering by wavelength, backgrounds, the ambient light, a sky's ground and a spot's reflector, and a light's measured emission (the CIE's D50, D55 and D75 in data/emissions)
 - `5e821c48` feat: parametric spectra: Gaussian bands and logistic edges as a colour's spectrum or emission (an emitter's bands, a filter's cut-on and cut-off edges), in scene files and the explorer
 - `2a6440c4` feat: RGB colours upsampled to Jakob and Hanika's sigmoid spectra in place of Smits' basis (tables fitted to the renderer's own CMFs and D65 at first use, constant colours prepared once, a light displayed as its RGB, a coloured gobo's channels upsampled per its peak)
+- `f427dff7` feat: sample budgets weigh a reflectance's wavelengths by their visibility (each colour matching function per its own peak): the sigmoid spectra's rise at the ends of the visible range no longer buys rays the eye doesn't see
