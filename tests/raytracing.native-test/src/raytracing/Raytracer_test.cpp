@@ -920,6 +920,147 @@ namespace raytracer::test {
       }
     }
 
+    // The XYZ of a 64 x 64 view of 20 degrees from (0, 0, 3.2) towards -z through a prism of dense flint glass (SF11's
+    // index at the d line) of roughness 0.15 at its least deviation, of a white slit 66.3 degrees to the right behind
+    // it (the layout as prismRender's, the entry face filling the view's right four fifths), the prism dispersing as
+    // given; 3 x 3 sub-samples, 16 glossy samples, the sample pattern of the seed offset
+    [[nodiscard]] static std::vector<Float4>
+    roughPrismImage(const spectral::Dispersion &dispersion, const UInt_32 seed) {
+      Scene scene{};
+      setUpEmpty(scene);
+      auto prism = std::make_unique<SceneObject>("prism");
+      prism->setForm(std::make_unique<TriangularPrism>());
+      prism->scale(Float3(static_cast<Float>(1.2), One<Float>(), static_cast<Float>(1.2)));
+      prism->rotate(Float3(Zero<Float>(), static_cast<Float>(56.83), Zero<Float>()));
+      prism->translate(Float3(static_cast<Float>(0.53541), Zero<Float>(), Zero<Float>()));
+      prism->setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+      prism->setReflectanceShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
+      prism->setSpecularShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+      prism->setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(Float4(static_cast<Float>(0.15))));
+      prism->setEmittanceShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+      prism->setTransmittanceShader(
+          std::make_unique<Resources::ConstMaterialShader>(zeroW(Float4(static_cast<Float>(1e6))))
+      );
+      prism->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(RefractionIndices::refractionEta(
+          RefractionIndices::Vacuum, spectral::Dispersion::indexOf(spectral::Glass::SF11)
+      )));
+      prism->setDispersion(dispersion);
+      scene.getSceneObjects().push_back(std::move(prism));
+      // 0.02 wide, upright, 2 behind the prism along the d line's way out, 8 times white
+      scene.getSceneObjects().push_back(panel(
+          Float3(static_cast<Float>(0.01), Two<Float>(), static_cast<Float>(0.01)),
+          Float3(static_cast<Float>(3.31648), Zero<Float>(), static_cast<Float>(-1.80288)), Zero<Float4>(),
+          zeroW(Float4(static_cast<Float>(8)))
+      ));
+      scene.buildSceneGraph();
+
+      constexpr auto FieldOfView = static_cast<Float>(20);
+      constexpr auto Resolution = ASizeT{64};
+      const auto zPlanes = Float2(static_cast<Float>(0.01), Two<Float>());
+      Camera camera{};
+      camera.setProjection(FieldOfView, Two<Float2>(), zPlanes);
+      camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
+
+      ImageObserver observer{};
+      RaytraceParameters parameters{};
+      parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
+      parameters.maxTraceDepth = 8;
+      parameters.glossySamples = 16;
+      parameters.areaLightRays = 0;
+      parameters.seedOffset = seed;
+      parameters.sceneShader = &scene;
+      parameters.cullingOrientation = -1;
+      parameters.resolution = Size2(Resolution, Resolution);
+      parameters.perspectiveZPlanes = zPlanes;
+      parameters.perspectiveFOV = FieldOfView;
+      parameters.samplingFactor = One<Float>();
+      parameters.superSamplingFactor = 2;
+      parameters.observer = &observer;
+      parameters.camera = &camera;
+      Raytracer raytracer{};
+      std::unique_lock lock(observer.mutex);
+      raytracer.trigger(parameters);
+      observer.rendered.wait(lock, [&] { return observer.image != nullptr; });
+
+      std::vector<Float4> image;
+      for (auto pixel = Zero<ASizeT>(); pixel < Resolution * Resolution; ++pixel) {
+        image.push_back(xyzOf(Float4(observer.image->getData() + pixel)));
+      }
+      return image;
+    }
+
+    // The band through the rough prism (roughPrismImage): the rows 24 to 39, the columns 12 to 63 that see the slit
+    // through the prism's entry face
+    static constexpr auto BandRows = std::pair<ASizeT, ASizeT>{24, 40};
+    static constexpr auto BandColumns = std::pair<ASizeT, ASizeT>{12, 64};
+
+    // The chromaticity x of the band's four quarters, left to right (their summed XYZ)
+    [[nodiscard]] static std::array<Float, 4> bandProfile(const std::vector<Float4> &image) {
+      std::array<Float, 4> profile{};
+      const auto width = (BandColumns.second - BandColumns.first) / profile.size();
+      for (auto quarter = Zero<ASizeT>(); quarter < profile.size(); ++quarter) {
+        auto sum = Zero<Float4>();
+        for (auto row = BandRows.first; row < BandRows.second; ++row) {
+          for (auto column = BandColumns.first + quarter * width; column < BandColumns.first + (quarter + 1) * width;
+               ++column) {
+            sum += image[row * 64 + column];
+          }
+        }
+        profile[quarter] = x(chromaticity(sum));
+      }
+      return profile;
+    }
+
+    // The colour noise between two renders of the band (other sample patterns): the root mean square of the
+    // differences of their 4 x 4 blocks' opponent colours (X / Xn - Y and Z / Zn - Y, Xn and Zn D65's), per sqrt 2,
+    // relative to the band's mean luminance
+    [[nodiscard]] static Float colourNoise(const std::vector<Float4> &one, const std::vector<Float4> &other) {
+      const auto opponents = [](const Float4 &xyz) {
+        return Float2(x(xyz) / static_cast<Float>(0.9505) - y(xyz), z(xyz) / static_cast<Float>(1.089) - y(xyz));
+      };
+      auto squares = Zero<Float>();
+      auto luminance = Zero<Float>();
+      auto blocks = Zero<ASizeT>();
+      for (auto row = BandRows.first; row < BandRows.second; row += 4) {
+        for (auto column = BandColumns.first; column < BandColumns.second; column += 4) {
+          auto sumOne = Zero<Float4>();
+          auto sumOther = Zero<Float4>();
+          for (auto pixel = Zero<ASizeT>(); pixel < 16; ++pixel) {
+            sumOne += one[(row + pixel / 4) * 64 + column + pixel % 4];
+            sumOther += other[(row + pixel / 4) * 64 + column + pixel % 4];
+          }
+          const auto difference = opponents(sumOne) - opponents(sumOther);
+          squares += x(difference) * x(difference) + y(difference) * y(difference);
+          luminance += (y(sumOne) + y(sumOther)) / Two<Float>();
+          ++blocks;
+        }
+      }
+      return std::sqrt(squares / static_cast<Float>(blocks) / Two<Float>()) / (luminance / static_cast<Float>(blocks));
+    }
+
+    TEST_METHOD(aRoughDenseFlintPrismBlursTheRainbow) {
+      // the microfacets blur the slit over the prism's face by more than its wavelengths spread apart (both faces
+      // rough: each refraction samples a wavelength's index and weighs every wavelength by its own density): the
+      // band's colour runs from bluish to reddish, x 0.301, 0.311, 0.320 and 0.327 by quarters (as a render of 10 x
+      // 10 sub-samples at 512 x 512: 0.304 to 0.334 by eighths); without dispersion it stays white, x 0.313
+      const auto plain = bandProfile(roughPrismImage(spectral::Dispersion(), 0));
+      const auto dispersed = bandProfile(roughPrismImage(spectral::Dispersion::of(spectral::Glass::SF11), 0));
+      for (auto quarter = One<ASizeT>(); quarter < dispersed.size(); ++quarter) {
+        Assert::IsTrue(dispersed[quarter] > dispersed[quarter - 1], L"redder to the right", LINE_INFO());
+        Assert::AreEqual(plain[0], plain[quarter], static_cast<Float>(0.002), L"white", LINE_INFO());
+      }
+      Assert::IsTrue(dispersed[3] - dispersed[0] > static_cast<Float>(0.015), L"a gradient", LINE_INFO());
+    }
+
+    TEST_METHOD(aRoughDenseFlintPrismsColoursHaveLittleNoise) {
+      // between two sample patterns, the band's 4 x 4 blocks differ in colour by 0.07 of its luminance (0.03 without
+      // dispersion, the hero wavelengths' own noise); a lane per ray (option B of the backlog item) had twenty times
+      // the dispersed prism's colour noise at 512 x 512
+      const auto glass = spectral::Dispersion::of(spectral::Glass::SF11);
+      const auto noise = colourNoise(roughPrismImage(glass, 0), roughPrismImage(glass, 1));
+      Assert::IsTrue(noise < static_cast<Float>(0.12), L"colour noise", LINE_INFO());
+    }
+
     TEST_METHOD(aFloorDoesNotShadowADirectionalLightAtItsHorizon) {
       // A directional light along the view, at the horizon of an infinite floor below the wall: a plane rotated by -90
       // degrees. The wall's shadow ray runs parallel to the floor and reaches the light; when cos 90 degrees rounded

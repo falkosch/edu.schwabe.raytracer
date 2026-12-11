@@ -289,10 +289,20 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    them); the groups share the transmission's visibility index and importance by their lanes' visibility, the one
    that sees the most takes the denoiser's guides, each lane takes its group's light and absorption. Below the
    threshold one ray by the lanes' mean index. The paths after a diffuse surface (`diffuseBounce`) refract by the d
-   line's index. Rough interfaces refract through each microfacet by the d line's index (where their rough path
-   begins they take 2 to 6 rays, fewer than the lanes, and their lobe blurs by about 2.3 degrees, more than one
-   interface spreads N-BK7, 0.4 to 0.8 degrees: `.backlog/illumination-dispersion-refraction.md` keeps the rest open);
-   Whitted renders refract them as mirrors and disperse. Shadow rays stay straight (no caustics: a prism's rainbow on
+   line's index. A rough interface (`traceRoughTransmission`) refracts each of its samples by one lane's index (the
+   lanes the ray carries take the samples in turn, from one of the pixel's sample sequence on), and every lane takes
+   each sample by its own density of the direction per the lanes' mean (the balance heuristic over the lanes'
+   refractions, one strategy per sample: spectral multiple importance sampling, Wilkie et al. 2014;
+   `GGXRefractionLobe::densities`), with its own microfacet's Fresnel reflectance (`SpecularFresnel::reflectanceAt`):
+   the rays carry all their lanes on, as many as without dispersion. Behind a prism of SF11 of roughness 0.15 a white
+   slit blurs into a band from bluish to reddish (x 0.30 to 0.33 across it), with a twentieth of the colour noise of a
+   lane per ray (option B) and the spread that groups of lanes refracted by their mean index lost half to two thirds
+   of; it takes 6 % more CPU time in full renders and 3 % in previews (each sample's 8 densities and Fresnel
+   reflectances; 1.8 % more rays). The reflection and the highlights keep the d line's Fresnel per microfacet, and a
+   ray all of whose lanes reflect totally at the smooth normal reflects as a mirror, as rough glass without dispersion
+   does (near the lanes' critical angles, and the denoiser dimming rough glass in previews:
+   `.backlog/illumination-dispersion-refraction.md`). Whitted renders refract rough interfaces as mirrors and
+   disperse. Shadow rays stay straight (no caustics: a prism's rainbow on
    a wall doesn't show, a white line seen through it does). The Cornell box with its teapot of SF11 takes 8 % more
    secondary rays and about 8 % more CPU time than with a plain one of the same n_d, of N-BK7 1.7 % more rays and no
    measurable time; the Dispersion scene, whose flint prism spreads the lanes over 9.5 degrees (8 groups at its first
@@ -879,7 +889,8 @@ Traversers (template on intersection type):
   `angularTerms` give both terms of a sample) or the indices' (transmissive surfaces, dielectric interfaces), times the
   reflectance channel as the lobe's weight (clamped to `[0, 1]`, as OpenPBR's `specular_weight`); a dielectric interface
   transmits what the lobe leaves. A dispersive one (`dispersiveInterface`) takes each wavelength's indices for a
-  facet's reflectance (`reflectance`), the d line's for the rest. `multipleScattering()` compensates what the
+  facet's reflectance (`reflectance`; `reflectanceAt` at a cosine per wavelength, each refracting through a microfacet
+  of its own), the d line's for the rest. `multipleScattering()` compensates what the
   single-scattering lobe loses between its microfacets (Turquin 2019, a factor at the view direction: 1 + F0 (1 - E_1)
   / E_1, or 1 / (E_R + E_T) for both lobes of a dielectric interface; a white furnace keeps all the light),
   `directionalAlbedo()` and `averageAlbedo()` include it

@@ -54,6 +54,8 @@ namespace raytracer
         // lights take 0x1000 and the following values, one per light)
         constexpr UInt_32 TransmissionSequenceSeed = 0x2000u;
         constexpr UInt_32 DiffuseSequenceSeed = 0x3000u;
+        // the lane whose index refracts a dispersive rough transmission's first sample, derived from the strata seed
+        constexpr UInt_32 DispersionStrategySeed = 0xd000u;
 
         // Subsurface scattering: the seeds of the entry points' light sampling and of their picks from this value on,
         // the points' sample sequence and those of the entry points' area lights (derived from the strata seed)
@@ -172,14 +174,20 @@ namespace raytracer
             return upTo & ~((One<UInt_32>() << first) - One<UInt_32>());
         }
 
+        // Each lane's number, 0 to 7
+        [[nodiscard]] spectral::SpectralVector laneNumbers() noexcept
+        {
+            return spectral::SpectralVector(
+                Float4(Zero<Float>(), One<Float>(), Two<Float>(), static_cast<Float>(3)),
+                Float4(static_cast<Float>(4), static_cast<Float>(5), static_cast<Float>(6), static_cast<Float>(7))
+            );
+        }
+
         // The lanes from first to last as a mask
         [[nodiscard]] spectral::SpectralVector::VectorBoolType
         laneRange(const ASizeT first, const ASizeT last) noexcept
         {
-            const auto lane = spectral::SpectralVector(
-                Float4(Zero<Float>(), One<Float>(), Two<Float>(), static_cast<Float>(3)),
-                Float4(static_cast<Float>(4), static_cast<Float>(5), static_cast<Float>(6), static_cast<Float>(7))
-            );
+            const auto lane = laneNumbers();
             return (lane >= spectral::SpectralVector(static_cast<Float>(first)))
                 & (lane <= spectral::SpectralVector(static_cast<Float>(last)));
         }
@@ -3010,6 +3018,13 @@ namespace raytracer
     // totally transmits nothing (its light is in the reflection), and a direction that doesn't cross the surface is
     // masked: both count as black. The refracted lobe is narrower than the reflected one and takes fewer rays
     // (refractedLobeRoughness).
+    // A dispersive interface refracts each wavelength by its own index, through microfacets of its own: each sample
+    // is refracted by one lane's index (the lanes the ray carries take the samples in turn), and every lane takes it
+    // by the balance heuristic over the lanes, its density of the direction per their mean (spectral multiple
+    // importance sampling, Wilkie et al. 2014), with its own microfacet's Fresnel reflectance. The rays carry all
+    // their lanes on: no more rays than without dispersion, and colour noise only where the lanes' lobes lie apart
+    // (option B of the backlog item, a lane per ray, had twenty times the colour noise behind a rough prism of SF11;
+    // groups of lanes by their mean index lost half to two thirds of the colours' spread).
     void Raytracer::traceRoughTransmission(
         const Raytrace& incidentRaytrace, const Float maxDistance, const bool leavingMaterial,
         const Float4& interfaceEta, const Float transmissionVisibilityIndex, const Float transmissionImportance,
@@ -3041,6 +3056,24 @@ namespace raytracer
             sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, TransmissionSequenceSeed));
         const auto culling = cullingOrientationToMask(-cullingOrientation(incidentRaytrace.rayCast));
 
+        // a dispersive interface (not after a diffuse bounce, as the mirror refraction): the lanes the ray carries are
+        // the strategies, which the samples take in turn (from one of the pixel's sample sequence on, so that its
+        // sub-samples take them alike); each lane weighs each sample by its own density of the direction per the
+        // strategies' mean
+        const auto dispersive = brdf.surface.dispersive && !incidentRaytrace.diffuseBounce;
+        const auto etaItoT = dispersive ? dispersedIndices(brdf.surface.refractionIndices, leavingMaterial).itoT
+                                        : spectral::SpectralVector(x(eta));
+        const auto firstLane = static_cast<ASizeT>(std::countr_zero(incidentRaytrace.lanes));
+        const auto strategies = static_cast<ASizeT>(std::bit_width(incidentRaytrace.lanes)) - firstLane;
+        const auto rayLanes = laneRange(firstLane, firstLane + strategies - One<ASizeT>());
+        auto firstStrategy = Zero<ASizeT>();
+        if (dispersive)
+        {
+            firstStrategy = (static_cast<ASizeT>(incidentRaytrace.stratum) * samples
+                             + static_cast<ASizeT>(deriveSeed(incidentRaytrace.strataSeed, DispersionStrategySeed)))
+                % strategies;
+        }
+
         // the samples 8 at a time in SIMD lanes: their microfacet normals, refracted directions, cosines and masking,
         // and whether they transmit; the rays one by one
         Float3x8 directions;
@@ -3058,14 +3091,29 @@ namespace raytracer
                 sequencePoints2D(
                     sequenceOffset, stratifiedIndex(incidentRaytrace.stratum, samples, sample), xiX, xiY
                 );
-                const auto lobeSamples = lobe.sample(xiX, xiY);
+                LobeSamples lobeSamples;
+                if (dispersive)
+                {
+                    // each sample refracted by its strategy's index: the ray's lanes from the block's first sample's
+                    // on, around their count
+                    const auto count = Float8(static_cast<Float>(strategies));
+                    const auto places =
+                        laneNumbers() + Float8(static_cast<Float>((firstStrategy + sample) % strategies));
+                    const auto strategyLanes = convert<Int8>(places - count * floor(places / count))
+                        + Int8(static_cast<Int8::ValueType>(firstLane));
+                    lobeSamples = lobe.sample(xiX, xiY, gather(&etaItoT[Zero<ASizeT>()], strategyLanes));
+                }
+                else
+                {
+                    lobeSamples = lobe.sample(xiX, xiY);
+                    fresnelTerms = brdf.fresnel.angularTerms(lobeSamples.fresnelCosines);
+                }
                 const auto& refractedDirections = lobeSamples.directions;
                 // a microfacet that reflects totally refracts into the zero vector: its cosine isn't positive
                 const auto NoT = -dot(refractedDirections, convert<Float3>(N));
                 const auto crosses = dot(refractedDirections, convert<Float3>(geometricNormal)) < Zero<Float8>();
                 transmitting = static_cast<Int_32>(isNegative((NoT > Zero<Float8>()) & crosses));
                 directions = refractedDirections;
-                fresnelTerms = brdf.fresnel.angularTerms(lobeSamples.fresnelCosines);
                 maskings = lobeSamples.weights;
             }
             if ((transmitting & (One<Int_32>() << lane)) == Zero<Int_32>())
@@ -3073,8 +3121,27 @@ namespace raytracer
                 continue;
             }
             const auto refracted = convert<Float4>(aos(directions, lane));
-            const auto weight = spectral::SpectralVector(maskings[lane]) * undiffused * compensation
-                * (One<spectral::SpectralVector>() - brdf.fresnel.reflectanceOf(fresnelTerms[lane]));
+            auto weight = spectral::SpectralVector(maskings[lane]) * undiffused * compensation;
+            if (dispersive)
+            {
+                // the balance heuristic over the lanes' refractions, one strategy per sample (spectral multiple
+                // importance sampling, Wilkie et al. 2014): a lane's value of the direction per the strategies' mean
+                // density is its sample weight (the masking, the same for all) times its density per their mean; with
+                // what its own microfacet's Fresnel reflectance leaves
+                Float8 fresnelCosines;
+                const auto densities =
+                    select(rayLanes, lobe.densities(refracted, etaItoT, fresnelCosines), Zero<Float8>());
+                const auto total = horizontalSumv(densities);
+                const auto shares = select(
+                    total > Zero<Float8>(), densities * Float8(static_cast<Float>(strategies)) / total, Zero<Float8>()
+                );
+                weight = weight * shares
+                    * (One<spectral::SpectralVector>() - brdf.fresnel.reflectanceAt(fresnelCosines));
+            }
+            else
+            {
+                weight = weight * (One<spectral::SpectralVector>() - brdf.fresnel.reflectanceOf(fresnelTerms[lane]));
+            }
 
             const auto refractedRayCast = RayCast(
                 Ray(intersection.vertex, refracted), culling,
@@ -3086,7 +3153,7 @@ namespace raytracer
                 incidentRaytrace.spectralContext,
                 deriveSeed(incidentRaytrace.seed, RoughTransmissionSeeds + static_cast<UInt_32>(sample))
             );
-            // each ray estimates the whole transmission
+            // each ray estimates the whole transmission, at every lane the ray carries
             refractedRaytrace.importance = transmissionImportance;
             refractedRaytrace.glossy = cache.configuration.regularizePaths && incidentRaytrace.glossy;
             refractedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;

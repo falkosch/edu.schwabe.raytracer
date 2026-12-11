@@ -84,6 +84,10 @@ namespace raytracer::brdf
         [[nodiscard]] AngularTerms angularTerms(const Float8& cosines) const noexcept;
         [[nodiscard]] spectral::SpectralVector reflectanceOf(const AngularTerm& angularTerm) const noexcept;
 
+        // A dielectric interface's reflectance per wavelength, each at a cosine of its own (a dispersive interface's
+        // wavelengths, each refracting through a microfacet of its own), clamped as reflectance's
+        [[nodiscard]] spectral::SpectralVector reflectanceAt(const spectral::SpectralVector& cosines) const noexcept;
+
         // The lobe's directional albedo per wavelength (SpecularAlbedo), multiple scattering compensated: what it
         // reflects of light from the direction at the cosine to the normal (or towards it, by reciprocity), for the
         // roughness (the GGX alpha)

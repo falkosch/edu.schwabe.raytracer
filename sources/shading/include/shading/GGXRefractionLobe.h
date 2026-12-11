@@ -32,6 +32,17 @@ namespace shading
         // directions that don't cross the surface come as they are: the caller drops both
         LobeSamples sample(const Float8& xiX, const Float8& xiY) const noexcept override;
 
+        // The same with a ratio of the indices per sample in place of the lobe's (a dispersive interface: each sample
+        // refracted by the index of the wavelength that samples it); the densities of these ratios
+        [[nodiscard]] LobeSamples sample(const Float8& xiX, const Float8& xiY, const Float8& etas) const noexcept;
+
+        // The densities of one direction for 8 ratios of the indices, each as sample gives it for that ratio (a
+        // dispersive interface's wavelengths: each refracts into the direction through a microfacet of its own, or
+        // not at all: 0), and the cosines between V and these microfacets, which their Fresnel reflectances take
+        [[nodiscard]] Float8 densities(
+            const Float4& direction, const Float8& etas, Float8& fresnelCosines
+        ) const noexcept;
+
     private:
         VisibleNormalSampler sampler;
         Float4 N;
@@ -41,11 +52,14 @@ namespace shading
         Float NoV;
         Float masking;
 
-        // the microfacet normals that refract V into the directions, on the normal's side
-        [[nodiscard]] Float3x8 refractingNormals(const Float3x8& directions) const noexcept;
+        // the microfacet normals that refract V into the directions by the ratios, on the normal's side
+        [[nodiscard]] Float3x8 refractingNormals(const Float3x8& directions, const Float8& etas) const noexcept;
 
         // D G1(V) |V . m| |L . m| / (NoV (eta V . m + L . m)^2) for the microfacet normals that refract V into the
-        // directions, and the directions' cosines to the normal on the far side; 0 where no microfacet does
-        [[nodiscard]] Float8 visibleNormalDensity(const Float3x8& directions, Float8& NoT) const noexcept;
+        // directions by the ratios, the directions' cosines to the normal on the far side and V . m; 0 where no
+        // microfacet does
+        [[nodiscard]] Float8 visibleNormalDensity(
+            const Float3x8& directions, const Float8& etas, Float8& NoT, Float8& VoM
+        ) const noexcept;
     };
 }

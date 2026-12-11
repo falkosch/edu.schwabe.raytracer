@@ -2,6 +2,8 @@
 
 #include "raytracing/shading/spectral/spectrum.h"
 
+#include <cassert>
+
 namespace raytracer::brdf
 {
     using vectorization::max;
@@ -109,6 +111,17 @@ namespace raytracer::brdf
         const auto schlick = sqr(sqr(oneMinusCos)) * oneMinusCos;
         // the edge term for every lobe (two products): reflectanceOf takes it only where the lobe has an edge
         return {schlick, schlick * oneMinusCos * clamped};
+    }
+
+    spectral::SpectralVector SpecularFresnel::reflectanceAt(const spectral::SpectralVector& cosines) const noexcept
+    {
+        assert(dielectric);
+        const auto clamped = min(max(cosines, Zero<spectral::SpectralVector>()), One<spectral::SpectralVector>());
+        if (dispersive)
+        {
+            return weight * fresnelReflectance(clamped, etaItoT, etaTtoI);
+        }
+        return weight * fresnelReflectance(clamped, eta);
     }
 
     spectral::SpectralVector SpecularFresnel::reflectanceOf(const AngularTerm& angularTerm) const noexcept

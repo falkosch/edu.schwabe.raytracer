@@ -23,7 +23,10 @@ depending on `vectorization`; namespace `shading`. raytracing links it and keeps
   the densities `pdfGGX()`; 0 for a half vector below the surface
 - `GGXRefractionLobe` -- the refraction through the same microfacets (Walter et al. 2007) for a ratio of the indices:
   the weights G2 / G1(V) too, the zero vector for a microfacet that reflects totally, the density with the
-  refraction's Jacobian
+  refraction's Jacobian. `sample` and `densities` also take a ratio per lane, a dispersive interface's wavelengths:
+  samples each refracted by its own ratio, and one direction's density for each ratio through a microfacet of its own
+  (0 where the ratio doesn't refract into it) with the cosines their Fresnel reflectances take (raytracing's spectral
+  multiple importance sampling)
 - `HenyeyGreensteinLobe` -- the phase function of a medium around the direction the light travels in, its directions
   the ones it goes on in, sampled exactly; `sample(xi)` gives one direction (a random walk's steps follow from one
   another)

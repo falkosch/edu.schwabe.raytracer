@@ -149,5 +149,35 @@ namespace raytracer::test {
         }
       }
     }
+
+    TEST_METHOD(reflectanceAtGivesEachWavelengthItsOwnCosine) {
+      // a dielectric interface and a dispersive one out of dense flint glass (its shorter wavelengths reflect totally
+      // at cosines where the longer don't), each wavelength at a cosine of its own, cosines beyond [0, 1] among them:
+      // each lane is the reflectance at its cosine
+      const auto cosines = Float8(
+          static_cast<Float>(-0.2), Zero<Float>(), static_cast<Float>(0.1), static_cast<Float>(0.35),
+          static_cast<Float>(0.6), static_cast<Float>(0.8), One<Float>(), static_cast<Float>(1.3)
+      );
+      const auto leaving = RefractionIndices::refractionEta(RefractionIndices::Glass, RefractionIndices::Vacuum);
+      const auto indices = Float8(
+          Float4(static_cast<Float>(1.86), static_cast<Float>(1.83), static_cast<Float>(1.81), static_cast<Float>(1.8)),
+          Float4(
+              static_cast<Float>(1.79), static_cast<Float>(1.785), static_cast<Float>(1.78), static_cast<Float>(1.775)
+          )
+      );
+      const brdf::SpecularFresnel lobes[2] = {
+          brdf::SpecularFresnel::dielectricInterface(constant(static_cast<Float>(0.8)), leaving),
+          brdf::SpecularFresnel::dispersiveInterface(
+              constant(static_cast<Float>(0.8)), leaving, indices, One<Float8>() / indices
+          )
+      };
+      for (const auto &lobe : lobes) {
+        const auto actual = lobe.reflectanceAt(cosines);
+        for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane) {
+          Assert::AreEqual(lobe.reflectance(Float4(cosines[lane]))[lane], actual[lane], static_cast<Float>(1e-6),
+                           L"its cosine's", LINE_INFO());
+        }
+      }
+    }
   };
 }
