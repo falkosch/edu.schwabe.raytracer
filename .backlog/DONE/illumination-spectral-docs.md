@@ -40,7 +40,7 @@ it.
 
 - API or behavior changes — purely doc edits.
 - Per-wavelength environment images (would require multi-channel HDR formats; see
-  `illumination-spectral-output-formats.md` for the related output-side concern).
+  `DONE/illumination-spectral-output-formats.md` for the related output-side concern).
 
 ## Resolution
 

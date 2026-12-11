@@ -116,7 +116,7 @@ scanlines and tiles, the data window, a file of one channel into all three (tiny
 
 ## Related backlog items
 
-- `illumination-spectral-output-formats.md`: writes the 8 spectral channels as PFM and leaves multi-channel OpenEXR
+- `DONE/illumination-spectral-output-formats.md`: writes the 8 spectral channels as PFM and leaves multi-channel OpenEXR
   as a follow-up; an EXR writer from here could take more channels later.
 - `illumination-environment-light.md`: environment images in these formats.
 - `DONE/raytracing-testability.md` (3): the PFM I/O this item builds on.
