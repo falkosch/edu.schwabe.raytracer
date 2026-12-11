@@ -96,6 +96,13 @@ namespace scenemodel
             Named{MaterialType::Translucent, "translucent"},
         };
 
+        // The measured metals in their order (raytracer::spectral::Metal)
+        using raytracer::spectral::Metal;
+        constexpr std::array Metals{
+            Named{Metal::Cu, "copper"}, Named{Metal::Au, "gold"}, Named{Metal::Al, "aluminium"},
+            Named{Metal::Fe, "iron"}, Named{Metal::Ag, "silver"},
+        };
+
         constexpr std::array ScatteringMethods{
             Named{ScatteringMethod::Profile, "profile"}, Named{ScatteringMethod::RandomWalk, "randomWalk"},
         };
@@ -717,8 +724,8 @@ namespace scenemodel
                 }
                 keys(
                     *found,
-                    {"type", "color", "specular", "roughness", "ior", "absorption", "scattering", "translucency",
-                     "method", "anisotropy", "cloudiness", "channels"}
+                    {"type", "color", "metal", "specular", "roughness", "ior", "absorption", "scattering",
+                     "translucency", "method", "anisotropy", "cloudiness", "channels"}
                 );
                 field(*found, "type", [&](const auto& v) { material.type = enumeration(v, MaterialTypes); });
                 if (material.type == MaterialType::Dielectric)
@@ -726,6 +733,7 @@ namespace scenemodel
                     material.ior = OneHalf<Float>();
                 }
                 field(*found, "color", [&](const auto& v) { material.color = color(v); });
+                field(*found, "metal", [&](const auto& v) { material.metal = enumeration(v, Metals); });
                 field(*found, "specular", [&](const auto& v) { material.specular = nonNegative(v); });
                 field(*found, "roughness", [&](const auto& v) { material.roughness = nonNegative(v); });
                 field(*found, "ior", [&](const auto& v) { material.ior = positive(v); });
@@ -1782,6 +1790,10 @@ namespace scenemodel
             if (material.type != MaterialType::Dielectric || material.cloudiness != Zero<Float>())
             {
                 object["color"] = color(material.color);
+            }
+            if (material.type == MaterialType::Metal && material.metal)
+            {
+                object["metal"] = nameOf(Metals, *material.metal);
             }
             if (material.type == MaterialType::Plastic || material.type == MaterialType::Subsurface)
             {

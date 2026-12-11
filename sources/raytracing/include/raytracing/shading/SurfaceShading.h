@@ -37,6 +37,11 @@ namespace raytracer
         // paper, a lampshade), which the far side's lights and diffuse rays bring; 0 for none
         spectral::Spectrum translucency{spectral::Spectrum::zero()};
 
+        // A measured metal's reflectance at F82-tint's edge (brdf::SpecularFresnel::EdgeCosine), where edged: its
+        // Fresnel reflectance is F82-tint's between the specular channel (F0) and it, else Schlick's
+        spectral::Spectrum specularEdge{spectral::Spectrum::zero()};
+        bool edged{};
+
         SurfaceShading() noexcept;
 
         SurfaceShading(

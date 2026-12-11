@@ -57,6 +57,10 @@ namespace raytracer
             ChannelSpectrum specularSpectrum;
             ChannelSpectrum emittanceSpectrum;
             ChannelSpectrum translucencySpectrum;
+            // A measured metal's reflectance at F82-tint's edge (SpecularFresnel::EdgeCosine) as a colour spectrum's
+            // index, the specular channel its F0: its Fresnel reflectance meets the exact equations' there; None for
+            // Schlick's curve of the specular channel
+            UInt_32 edgeSpectrum{ChannelSpectrum::None};
         };
 
         // Objects of one scattering medium (pieces of jade that touch): the light that enters one of them leaves

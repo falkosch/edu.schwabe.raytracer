@@ -5,6 +5,8 @@
 #include "MaterialType.h"
 #include "ScatteringMethod.h"
 
+#include <raytracing/shading/spectral/metal.h>
+
 #include <array>
 #include <optional>
 
@@ -16,7 +18,7 @@ namespace scenemodel
     // e.g. the diffusion by a texture. The type's channels (the raytracer combines them per hit, brdf::applyBRDF):
     //   Matte:      diffusion color, roughness 1
     //   Plastic:    diffusion color, reflectance 1, specular F0 `specular` (grey), roughness
-    //   Metal:      reflectance 1, specular F0 color, roughness
+    //   Metal:      reflectance 1, specular F0 color (a measured `metal`'s F0 spectrum and its edge instead), roughness
     //   Dielectric: reflectance 1, specular F0 of the ior, roughness, transmittance `absorptionLengths()` (per
     //               channel); with a `cloudiness` above 0 (milk glass) also diffusion color times the cloudiness and
     //               subsurface `scatteringLengths()`
@@ -47,6 +49,9 @@ namespace scenemodel
         Float anisotropy{Zero<Float>()};
         // Dielectric: the share of the color's diffusion in what the surface lets pass, 0 (clear) to 1 (milk glass)
         Float cloudiness{Zero<Float>()};
+        // Metal: a measured metal in place of the colour, its reflectance by the exact equations of its index at every
+        // wavelength (metal_spectra.h: F0 and the edge of F82-tint)
+        std::optional<raytracer::spectral::Metal> metal;
 
         // The largest anisotropy either way
         static constexpr auto MaxAnisotropy = static_cast<Float>(1);
@@ -66,6 +71,9 @@ namespace scenemodel
 
         // The type's constant for the channel
         [[nodiscard]] ChannelModel typeChannel(MaterialChannel channel) const;
+
+        // The measured metal whose edge the specular channel takes: a Metal's own, unless the channel is overridden
+        [[nodiscard]] std::optional<raytracer::spectral::Metal> measuredMetal() const;
 
         // The absorption lengths per linear sRGB channel (the light falls to 1/e over them): the absorption distance
         // over -ln of the absorption colour's channel, kept within MinTransmission and 1 - MinTransmission

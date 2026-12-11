@@ -12,6 +12,7 @@
 #include "shading/RandomWalkMedium.h"
 #include "shading/SpecularAlbedo.h"
 #include "shading/VisibleNormalSampler.h"
+#include "shading/conductor_reflectance.h"
 #include "shading/fresnel_reflectance.h"
 #include "shading/ggx.h"
 #include "shading/power_heuristic.h"

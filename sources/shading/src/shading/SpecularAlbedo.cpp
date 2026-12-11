@@ -159,14 +159,15 @@ namespace shading
 
     SpecularAlbedo::SpecularAlbedo()
         : schlickTable(RoughnessSteps * CosineSteps), averageSchlickTable(RoughnessSteps),
-          dielectricTable(IndexSteps * RoughnessSteps * CosineSteps),
+          averageEdgeTable(RoughnessSteps), dielectricTable(IndexSteps * RoughnessSteps * CosineSteps),
           averageDielectricTable(IndexSteps * RoughnessSteps)
     {
         const auto normal = OneZ<Float4>();
         const auto offset = sequenceOffset2D(Zero<UInt_32>());
 
         // Schlick's lobe: each VNDF sample reflects G2 / G1(V) (the BRDF times the cosine per the samples' density),
-        // times 1 or (1 - cos)^5 of its microfacet
+        // times 1, (1 - cos)^5 or cos (1 - cos)^6 of its microfacet
+        std::vector<Float4, AlignedAllocator<Float4>> edgeTable(schlickTable.size());
 #pragma omp parallel for schedule(dynamic, 8)
         for (int entry = 0; entry < static_cast<int>(schlickTable.size()); ++entry)
         {
@@ -177,6 +178,7 @@ namespace shading
             const auto G1 = smithG1(cosine, roughness);
             auto fresnelOne = Zero<Float_64>();
             auto schlickTerm = Zero<Float_64>();
+            auto edgeTerm = Zero<Float_64>();
             for (auto sample = Zero<ASizeT>(); sample < SchlickSamples; ++sample)
             {
                 const auto microfacet = sampleGGXNormal(normal, V, sequencePoint2D(offset, sample), roughness);
@@ -187,18 +189,26 @@ namespace shading
                     continue;
                 }
                 const auto weight = ggxG_smith(cosine, NoL, roughness) / G1;
-                const auto oneMinusCos = One<Float>() - max(dot3(V, microfacet), Zero<Float>());
+                const auto VoH = max(dot3(V, microfacet), Zero<Float>());
+                const auto oneMinusCos = One<Float>() - VoH;
+                const auto schlickWeight = weight * sqr(sqr(oneMinusCos)) * oneMinusCos;
                 fresnelOne += static_cast<Float_64>(weight);
-                schlickTerm += static_cast<Float_64>(weight * sqr(sqr(oneMinusCos)) * oneMinusCos);
+                schlickTerm += static_cast<Float_64>(schlickWeight);
+                edgeTerm += static_cast<Float_64>(schlickWeight * oneMinusCos * VoH);
             }
             const auto perSample = One<Float_64>() / static_cast<Float_64>(SchlickSamples);
             const auto E1 = fresnelOne * perSample;
             const auto E5 = schlickTerm * perSample;
-            // the part of the compensated albedo that is quadratic in F0 and (1 - F0), for its mean
+            const auto E6 = edgeTerm * perSample;
+            // the parts of the compensated albedo that are quadratic in F0 and (1 - F0) or in F0 and the edge's
+            // coefficient, for their means
             const auto compensatedTerm = E1 > Zero<Float_64>() ? E5 * (One<Float_64>() - E1) / E1 : Zero<Float_64>();
+            const auto compensatedEdge = E1 > Zero<Float_64>() ? E6 * (One<Float_64>() - E1) / E1 : Zero<Float_64>();
             schlickTable[index] = Float4(
-                static_cast<Float>(E1), static_cast<Float>(E5), static_cast<Float>(compensatedTerm), Zero<Float>()
+                static_cast<Float>(E1), static_cast<Float>(E5), static_cast<Float>(compensatedTerm),
+                static_cast<Float>(E6)
             );
+            edgeTable[index] = Float4(static_cast<Float>(compensatedEdge), Zero<Float>(), Zero<Float>(), Zero<Float>());
         }
 
         // A dielectric interface: each VNDF sample reflects its microfacet's Fresnel reflectance and refracts the
@@ -249,6 +259,7 @@ namespace shading
         }
 
         averageRows(schlickTable, averageSchlickTable);
+        averageRows(edgeTable, averageEdgeTable);
         // the dielectric lobes' means with the multiple scattering compensated: each side's lobes over their sum
         auto compensated = dielectricTable;
         for (auto& entry : compensated)
@@ -285,10 +296,26 @@ namespace shading
         E5 = lane(1);
     }
 
+    Float8 SpecularAlbedo::schlickEdge(const Float8& cosines, const Float roughness) const noexcept
+    {
+        const auto c = cosineLanes(cosines);
+        const auto r = roughnessPosition(roughness);
+        return mix(
+            rowLanes(schlickTable, r.lower * CosineSteps, 3, c), rowLanes(schlickTable, r.upper * CosineSteps, 3, c),
+            Float8(r.weight)
+        );
+    }
+
     Float4 SpecularAlbedo::averageSchlick(const Float roughness) const noexcept
     {
         const auto r = roughnessPosition(roughness);
         return mix(averageSchlickTable[r.lower], averageSchlickTable[r.upper], r.weight);
+    }
+
+    Float SpecularAlbedo::averageEdge(const Float roughness) const noexcept
+    {
+        const auto r = roughnessPosition(roughness);
+        return x(mix(averageEdgeTable[r.lower], averageEdgeTable[r.upper], r.weight));
     }
 
     Float4 SpecularAlbedo::dielectric(const Float cosine, const Float roughness, const Float4& eta) const noexcept

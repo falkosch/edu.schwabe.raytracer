@@ -17,8 +17,9 @@ namespace raytracer::brdf
 
     // The Fresnel reflectance of a surface's specular lobe, one law for all it reflects (one microfacet BRDF): the
     // highlights of lights, the mirror and glossy reflections of other objects and the highlights that glossy rays find
-    // at emitters. An opaque surface takes Schlick's approximation of its specular channel (F0), a transmissive surface
-    // (a dielectric interface) the Fresnel reflectance of its refraction indices (fresnelReflectance). The reflectance
+    // at emitters. An opaque surface takes Schlick's approximation of its specular channel (F0), a measured metal's
+    // less an edge term (F82-tint), a transmissive surface (a dielectric interface) the Fresnel reflectance of its
+    // refraction indices (fresnelReflectance). The reflectance
     // channel weighs the whole lobe, clamped to [0, 1] (as OpenPBR's specular_weight); a dielectric interface transmits
     // what its lobe doesn't reflect, except where it reflects totally (no light passes there, and the weight's share is
     // lost).
@@ -33,6 +34,19 @@ namespace raytracer::brdf
             const spectral::SpectralVector& weight, const spectral::SpectralVector& f0
         ) noexcept;
 
+        // An opaque surface whose reflectance at the cosine EdgeCosine (about 82 degrees) is f82 (a conductor's by the
+        // exact equations): Schlick's curve less b cos (1 - cos)^6, b such that it meets f82 there (F82-tint: Kutz et
+        // al. 2021, OpenPBR's metals; Schlick's curve for an f82 that is Schlick's there). A measured metal's curve
+        // within 0.05 of the exact equations at every angle (Schlick's alone up to 0.19 above them near grazing
+        // angles: aluminium, iron), its mean over the hemisphere within 0.4 %
+        [[nodiscard]] static SpecularFresnel opaque(
+            const spectral::SpectralVector& weight, const spectral::SpectralVector& f0,
+            const spectral::SpectralVector& f82
+        ) noexcept;
+
+        // The cosine of F82-tint's edge, 1 / 7
+        static constexpr auto EdgeCosine = static_cast<Float>(1.0 / 7.0);
+
         // A dielectric interface: the weight times the Fresnel reflectance of the indices, eta laid out as
         // RefractionIndices::refractionEta(etaI, etaT) gives it, with I the medium on the viewer's side
         [[nodiscard]] static SpecularFresnel
@@ -44,10 +58,23 @@ namespace raytracer::brdf
         [[nodiscard]] spectral::SpectralVector reflectance(const Float4& cosine) const noexcept;
 
         // The reflectance's angular part for 8 cosines at once, one per SIMD lane (the samples of a hit), the same at
-        // every wavelength: Schlick's (1 - cos)^5 or the dielectric interface's Fresnel reflectance. reflectanceOf
-        // gives the reflectance per wavelength for one of them, as reflectance does for its cosine.
-        [[nodiscard]] Float8 angularTerms(const Float8& cosines) const noexcept;
-        [[nodiscard]] spectral::SpectralVector reflectanceOf(Float angularTerm) const noexcept;
+        // every wavelength: Schlick's (1 - cos)^5 or the dielectric interface's Fresnel reflectance, and the edge
+        // term cos (1 - cos)^6 (0 for a dielectric interface; only an edged lobe takes it). reflectanceOf gives the
+        // reflectance per wavelength for one of them, as reflectance does for its cosine.
+        struct AngularTerm
+        {
+            Float main;
+            Float edge;
+        };
+        struct AngularTerms
+        {
+            Float8 main;
+            Float8 edge;
+
+            [[nodiscard]] AngularTerm operator[](ASizeT lane) const noexcept;
+        };
+        [[nodiscard]] AngularTerms angularTerms(const Float8& cosines) const noexcept;
+        [[nodiscard]] spectral::SpectralVector reflectanceOf(const AngularTerm& angularTerm) const noexcept;
 
         // The lobe's directional albedo per wavelength (SpecularAlbedo), multiple scattering compensated: what it
         // reflects of light from the direction at the cosine to the normal (or towards it, by reciprocity), for the
@@ -63,6 +90,8 @@ namespace raytracer::brdf
             Float8 second;
             // what Schlick's lobe loses between its microfacets per what it reflects: (1 - E_1) / E_1, 0 without E_1
             Float8 lost;
+            // an edged lobe's E_6 (SpecularAlbedo), 0 for the others
+            Float8 edge;
         };
         [[nodiscard]] AlbedoTerms albedoTerms(const Float8& cosines, Float roughness) const noexcept;
         [[nodiscard]] spectral::SpectralVector
@@ -86,8 +115,11 @@ namespace raytracer::brdf
     private:
         spectral::SpectralVector weight;
         spectral::SpectralVector f0;
+        // F82-tint's b per wavelength, where edged
+        spectral::SpectralVector edge;
         Float4 eta;
         bool dielectric;
+        bool edged;
 
         SpecularFresnel(
             const spectral::SpectralVector& weight, const spectral::SpectralVector& f0, const Float4& eta,

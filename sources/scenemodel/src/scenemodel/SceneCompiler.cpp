@@ -4,6 +4,7 @@
 #include "scenemodel/color_conversion.h"
 #include "scenemodel/form_compilation.h"
 #include "scenemodel/light_compilation.h"
+#include "scenemodel/metal_spectra.h"
 #include "scenemodel/orientation_of.h"
 #include "scenemodel/pass_index.h"
 #include "scenemodel/spectrum_compilation.h"
@@ -735,6 +736,10 @@ namespace scenemodel
                     held.push_back(spectrum->index);
                 }
             }
+            if (material.edgeSpectrum != ObjectShader::ChannelSpectrum::None)
+            {
+                held.push_back(material.edgeSpectrum);
+            }
         };
         auto compiled = compileMaterial(object.material, inner);
         hold(compiled);
@@ -789,6 +794,11 @@ namespace scenemodel
             material.effectiveChannel(MaterialChannel::Specular), inner, SpectrumUse::Reflectance,
             &compiled.specularSpectrum
         );
+        // a measured metal's F0 is the specular channel's spectrum, its reflectance at F82-tint's edge another one
+        if (const auto metal = material.measuredMetal())
+        {
+            compiled.edgeSpectrum = colorSpectrumIndex(*metalEdgeReflectance(*metal), false);
+        }
         compiled.roughness = compileChannel(material.effectiveChannel(MaterialChannel::Roughness), inner);
         // a dielectric's own absorption comes with its distance in w: the raytracer upsamples the colour the light
         // has after it; an override's lengths come without (w 0)

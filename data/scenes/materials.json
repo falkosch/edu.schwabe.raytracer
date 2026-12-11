@@ -1,7 +1,7 @@
 {
   "$schema": "scene.schema.json",
   "name": "Materials & Noise",
-  "description": "Chart of metal roughness, every refraction index, plastics and metals, Perlin and Simplex noise by octaves",
+  "description": "Chart of metal roughness, every refraction index, plastics and metals, Perlin and Simplex noise by octaves, measured metals",
   "background": {"color": {"linear-srgb": [0.02, 0.02, 0.025]}},
   "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.065},
   "lights": [
@@ -312,6 +312,36 @@
         "roughness": 0.05,
         "scattering": [0.06, 0.05, 0.035]
       }
+    },
+    {
+      "name": "silver, measured",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [-0.8, -1.2, -0.6]},
+      "material": {"type": "metal", "metal": "silver", "roughness": 0.15}
+    },
+    {
+      "name": "aluminium, measured",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [-0.4, -1.2, -0.6]},
+      "material": {"type": "metal", "metal": "aluminium", "roughness": 0.15}
+    },
+    {
+      "name": "gold, measured",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [0, -1.2, -0.6]},
+      "material": {"type": "metal", "metal": "gold", "roughness": 0.15}
+    },
+    {
+      "name": "copper, measured",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [0.4, -1.2, -0.6]},
+      "material": {"type": "metal", "metal": "copper", "roughness": 0.15}
+    },
+    {
+      "name": "iron, measured",
+      "form": "sphere",
+      "placement": {"scale": 0.16, "translation": [0.8, -1.2, -0.6]},
+      "material": {"type": "metal", "metal": "iron", "roughness": 0.15}
     }
   ]
 }

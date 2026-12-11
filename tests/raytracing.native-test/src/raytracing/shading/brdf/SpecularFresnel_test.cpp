@@ -121,8 +121,8 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(angularTermsOfEightCosinesGiveTheirReflectances) {
-      // an opaque and a dielectric lobe (out of glass: some cosines beyond the critical angle), cosines beyond [0, 1]
-      // among them
+      // an opaque lobe, one with an edge term and a dielectric lobe (out of glass: some cosines beyond the critical
+      // angle), cosines beyond [0, 1] among them
       const auto cosines = Float8(
           static_cast<Float>(-0.2), Zero<Float>(), static_cast<Float>(0.1), static_cast<Float>(0.35),
           static_cast<Float>(0.6), static_cast<Float>(0.8), One<Float>(), static_cast<Float>(1.3)
@@ -130,20 +130,18 @@ namespace raytracer::test {
       alignas(YMM_ALIGNMENT) Float lanes[8];
       store(cosines, lanes);
       const auto leaving = RefractionIndices::refractionEta(RefractionIndices::Glass, RefractionIndices::Vacuum);
-      const brdf::SpecularFresnel lobes[2] = {
-          brdf::SpecularFresnel::opaque(
-              constant(Half<Float>()),
-              Float8(
-                  static_cast<Float>(0.04), static_cast<Float>(0.1), static_cast<Float>(0.2), static_cast<Float>(0.3),
-                  Half<Float>(), static_cast<Float>(0.7), static_cast<Float>(0.9), One<Float>()
-              )
-          ),
+      const auto f0 = Float8(
+          static_cast<Float>(0.04), static_cast<Float>(0.1), static_cast<Float>(0.2), static_cast<Float>(0.3),
+          Half<Float>(), static_cast<Float>(0.7), static_cast<Float>(0.9), One<Float>()
+      );
+      const brdf::SpecularFresnel lobes[3] = {
+          brdf::SpecularFresnel::opaque(constant(Half<Float>()), f0),
+          brdf::SpecularFresnel::opaque(constant(Half<Float>()), f0, f0 * constant(static_cast<Float>(0.9))),
           brdf::SpecularFresnel::dielectricInterface(constant(static_cast<Float>(0.8)), leaving)
       };
       for (const auto &lobe : lobes) {
-        alignas(YMM_ALIGNMENT) Float terms[8];
-        store(lobe.angularTerms(cosines), terms);
-        for (auto lane = 0; lane < 8; ++lane) {
+        const auto terms = lobe.angularTerms(cosines);
+        for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane) {
           const auto expected = lobe.reflectance(Float4(lanes[lane]));
           const auto actual = lobe.reflectanceOf(terms[lane]);
           Assert::AreEqual(x1(expected), x1(actual), static_cast<Float>(1e-6), L"first wavelength", LINE_INFO());

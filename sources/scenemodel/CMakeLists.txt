@@ -24,6 +24,7 @@ set(SOURCES
         src/scenemodel/pass_index.cpp
         src/scenemodel/scene_file.cpp
         src/scenemodel/scene_json.cpp
+        src/scenemodel/metal_spectra.cpp
         src/scenemodel/spectrum_compilation.cpp
         src/scenemodel/spectrum_file.cpp
         src/scenemodel/spot_angles.cpp
@@ -69,6 +70,7 @@ set(HEADERS
         include/scenemodel/pass_index.h
         include/scenemodel/scene_file.h
         include/scenemodel/scene_json.h
+        include/scenemodel/metal_spectra.h
         include/scenemodel/spectrum_compilation.h
         include/scenemodel/spectrum_file.h
         include/scenemodel/spot_angles.h

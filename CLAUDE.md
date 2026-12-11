@@ -124,27 +124,27 @@ all traversal. See
 
 Core engine. Rendering pipeline: hero-wavelength spectral sampling (Wilkie 2014), GGX microfacet highlights and glossy
 reflections by VNDF importance sampling (Heitz 2018), rough refraction (Walter et al. 2007), one spectral Fresnel
-reflectance for highlights and reflections, multiple scattering compensation (Turquin 2019), a diffuse base coupled to
-the specular lobe above it, Beer-Lambert absorption, point, sphere and box lights (soft shadows; box lights by their
-exact form factor; their highlights on rough surfaces by multiple importance sampling of shadow and glossy rays), spot
-lights (an emitter behind a shutter in a black hull, the beam's soft edge from their sizes, a honeycomb, a lens, barn
-doors, a tilted shutter, a colour gel, a (coloured) gobo, a mirrored hull; their opening glowing by the direction, their
-housing optional), disc and tube lights (by their outlines' exact form factor, soft shadows), form lights (any form but
-the plane glowing: convex ones by their outlines, rings by points of their tubes, flat-sided ones by their facets,
-Goursat's surface and lathes by facets that stand for them, CSG forms by their operands' facets cut to their surface),
-photometric lights (a point's intensity by the direction from an IES profile of type A, B or C), lamps of any light
-type (the CIE's fluorescent, high pressure and LED illuminants, the lines of sodium, mercury and neon, narrow bands and
-laser lines: spectra kept as their integral, each wavelength the mean over its tent, so that lines between the sampled
-wavelengths keep their light; the glowing objects in the lamp's spectrum), a colour gel on any light, measured spectra
-as colours (a table by wavelength: a surface's reflectance, a gel's transmittance, a light's D65 through it), an
-environment background as a light (an image or a physical sky, Hosek and Wilkie 2012, spectral, with its sun as a
-directional light whose disc shows, placed by the latitude, the date, the time and the planet's axial tilt; shadow rays
-to its directions by its brightness, weighed against the diffuse and glossy rays by multiple importance sampling),
-shadows through transmissive objects, one bounce of diffuse interreflection
-(cosine-weighted rays in place of the ambient light, or interpolated from an irradiance cache), subsurface scattering
-by a reflectance profile (Christensen and Burley 2015, entry points by probe rays, King et al. 2013) or by a random
-walk through the object (light through thin parts; touching objects of one medium share their light), thin
-translucency (a diffuse transmission lobe: leaves, paper, lampshades), milk glass, many-light sampling at
+reflectance for highlights and reflections (measured metals by their complex refraction indices, F82-tint), multiple
+scattering compensation (Turquin 2019), a diffuse base coupled to the specular lobe above it, Beer-Lambert absorption,
+point, sphere and box lights (soft shadows; box lights by their exact form factor; their highlights on rough surfaces by
+multiple importance sampling of shadow and glossy rays), spot lights (an emitter behind a shutter in a black hull, the
+beam's soft edge from their sizes, a honeycomb, a lens, barn doors, a tilted shutter, a colour gel, a (coloured) gobo, a
+mirrored hull; their opening glowing by the direction, their housing optional), disc and tube lights (by their outlines'
+exact form factor, soft shadows), form lights (any form but the plane glowing: convex ones by their outlines, rings by
+points of their tubes, flat-sided ones by their facets, Goursat's surface and lathes by facets that stand for them, CSG
+forms by their operands' facets cut to their surface), photometric lights (a point's intensity by the direction from an
+IES profile of type A, B or C), lamps of any light type (the CIE's fluorescent, high pressure and LED illuminants, the
+lines of sodium, mercury and neon, narrow bands and laser lines: spectra kept as their integral, each wavelength the
+mean over its tent, so that lines between the sampled wavelengths keep their light; the glowing objects in the lamp's
+spectrum), a colour gel on any light, measured spectra as colours (a table by wavelength: a surface's reflectance, a
+gel's transmittance, a light's D65 through it), an environment background as a light (an image or a physical sky, Hosek
+and Wilkie 2012, spectral, with its sun as a directional light whose disc shows, placed by the latitude, the date, the
+time and the planet's axial tilt; shadow rays to its directions by its brightness, weighed against the diffuse and
+glossy rays by multiple importance sampling), shadows through transmissive objects, one bounce of diffuse
+interreflection (cosine-weighted rays in place of the ambient light, or interpolated from an irradiance cache),
+subsurface scattering by a reflectance profile (Christensen and Burley 2015, entry points by probe rays, King et al.
+2013) or by a random walk through the object (light through thin parts; touching objects of one medium share their
+light), thin translucency (a diffuse transmission lobe: leaves, paper, lampshades), milk glass, many-light sampling at
 the hits of diffuse rays, adaptive sampling of noisy pixels, an edge-avoiding a-trous denoiser guided by normals, depths
 and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB encoding).
 - **Scene**: Scene, SceneObject, Camera, Resources (OFF mesh loading, HDR/PPM textures)

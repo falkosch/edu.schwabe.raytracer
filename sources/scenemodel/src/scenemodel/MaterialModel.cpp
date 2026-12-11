@@ -2,6 +2,7 @@
 #include "../stdafx.h"
 
 #include "scenemodel/color_conversion.h"
+#include "scenemodel/metal_spectra.h"
 
 namespace scenemodel
 {
@@ -17,16 +18,16 @@ namespace scenemodel
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [color, type, specular, roughness, ior, absorptionColor, absorptionDistance,
                          scatteringDistance, scatteringTint, translucency, subsurfaceMethod, anisotropy, cloudiness,
-                         channels] = a;
+                         metal, channels] = a;
             const auto& [otherColor, otherType, otherSpecular, otherRoughness, otherIor, otherAbsorptionColor,
                          otherAbsorptionDistance, otherScatteringDistance, otherScatteringTint, otherTranslucency,
-                         otherSubsurfaceMethod, otherAnisotropy, otherCloudiness, otherChannels] = b;
+                         otherSubsurfaceMethod, otherAnisotropy, otherCloudiness, otherMetal, otherChannels] = b;
             return type == otherType && color == otherColor && specular == otherSpecular
                 && roughness == otherRoughness && ior == otherIor && absorptionColor == otherAbsorptionColor
                 && absorptionDistance == otherAbsorptionDistance && scatteringDistance == otherScatteringDistance
                 && scatteringTint == otherScatteringTint && translucency == otherTranslucency
                 && subsurfaceMethod == otherSubsurfaceMethod && anisotropy == otherAnisotropy
-                && cloudiness == otherCloudiness && channels == otherChannels;
+                && cloudiness == otherCloudiness && metal == otherMetal && channels == otherChannels;
         }
     }
 
@@ -75,7 +76,8 @@ namespace scenemodel
             {
             case MaterialType::Plastic:
             case MaterialType::Subsurface: return grey(specular);
-            case MaterialType::Metal: return colored;
+            case MaterialType::Metal:
+                return metal ? ChannelModel::constant(Color::ofSpectrum(metalReflectance(*metal))) : colored;
             case MaterialType::Dielectric:
                 // the specular lobe takes its Fresnel reflectance from the indices; F0 for where the medium is opaque
                 return grey(sqr((ior - One<Float>()) / (ior + One<Float>())));
@@ -104,6 +106,15 @@ namespace scenemodel
             return type == MaterialType::Translucent ? grey(translucency) : grey(Zero<Float>());
         }
         return grey(Zero<Float>());
+    }
+
+    std::optional<raytracer::spectral::Metal> MaterialModel::measuredMetal() const
+    {
+        if (type != MaterialType::Metal || channelOverride(MaterialChannel::Specular))
+        {
+            return std::nullopt;
+        }
+        return metal;
     }
 
     Float3 MaterialModel::absorptionLengths() const noexcept

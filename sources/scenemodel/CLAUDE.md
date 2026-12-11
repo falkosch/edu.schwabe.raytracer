@@ -123,43 +123,45 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   gives them to the transmittance channel with the distance in w (`compileMaterial`: the raytracer upsamples the color
   the light has after it), an override's lengths without (w 0). Subsurface is plastic that scatters:
   `scatteringDistance` (scene units, 0: none) times `scatteringTint` are the mean free paths per linear sRGB channel,
-  `scatteringLengths()`
-  (the subsurface channel, which the compiler gives the raytracer only where the type scatters, `scatters()`, or for an
-  override: the others don't scatter). A dielectric with a `cloudiness` above 0 is milk glass: its diffusion is the
-  color times the cloudiness (in linear sRGB), spread by the scattering lengths; at 0 it has neither. Where a material
-  scatters,
-  `subsurfaceMethod` (`ScatteringMethod`: profile or random walk, the compiler maps it to the raytracer's
-  `SubsurfaceMethod`) and `anisotropy` (the walk's Henyey-Greenstein g, within `MaxAnisotropy` = 1, the function's own range) tell how.
-  Translucent is matte with `translucency`, the share of the diffuse light that passes to a thin surface's other side
-  (the translucency channel, a grey; null in the raytracer for the other types unless overridden)
+  `scatteringLengths()` (the subsurface channel, which the compiler gives the raytracer only where the type scatters,
+  `scatters()`, or for an override: the others don't scatter). A dielectric with a `cloudiness` above 0 is milk glass:
+  its diffusion is the color times the cloudiness (in linear sRGB), spread by the scattering lengths; at 0 it has
+  neither. Where a material scatters, `subsurfaceMethod` (`ScatteringMethod`: profile or random walk, the compiler maps
+  it to the raytracer's `SubsurfaceMethod`) and `anisotropy` (the walk's Henyey-Greenstein g, within `MaxAnisotropy` =
+  1, the function's own range) tell how. Translucent is matte with `translucency`, the share of the diffuse light that
+  passes to a thin surface's other side (the translucency channel, a grey; null in the raytracer for the other types
+  unless overridden). A metal may be a measured one (`metal`: copper, gold, aluminium, iron or silver) in place of its
+  colour: its specular channel is the metal's F0 as a measured spectrum (`metal_spectra.h`: `metalReflectance`, the
+  exact equations of its index every 5 nm, built once per metal), and the compiler gives its material the reflectance at
+  F82-tint's edge as another colour spectrum (`metalEdgeReflectance`, `ObjectShader::Material::edgeSpectrum`), unless
+  the specular channel is overridden (`measuredMetal`)
 
 ## Scene files (`scene_json.h`, `scene_file.h`)
 
 `data/scenes/*.json`, described by `data/scenes/scene.schema.json`. The reader allows comments and trailing commas,
-rejects unknown keys and reports the first error with its path (`lights[2].color: ...`). The writer leaves out
-defaults, puts what fits in 120 columns on one line, writes floats at their shortest (they read back the same) and
-8-bit sRGB colors as `#rrggbb`; reading what it wrote gives the same model, and writing that again the same text.
-A CSG form is `{"type": "csg", "operation": ..., "operands": [{"form": ..., "placement": ...}, ...]}`; the reader takes
-JSON 64 levels deep (Boost.JSON's default is 32), as deep as CSG forms nest. A CSG layer is `{"type": "csg-layer",
-"positives": [...], "cutouts": [...]}`, each operand `{"form": ..., "placement": ..., "count": [nx, ny, nz], "spacing":
-[dx, dy, dz]}`; an operand of either may have a `"material"` as an object has. A lathe is `{"type": "lathe", "profile":
-[[r, y], ...], "smoothing": degrees}`. A colour may be a lamp, `{"lamp": "F11"}` (`sodium`, `mercury`, `neon`, the
-CIE's names: `F1` ... `F12`, `FL3.1` ... `FL3.15`, `HP1` ... `HP5`, `LED-B1` ... `LED-V2`), or a narrow band,
-`{"band": {"peak": nm, "width": nm}}` (the width 0 by default: a line), or a measured spectrum, `{"spectrum":
-"cie-tcs09"}` (the file `data/spectra/cie-tcs09.csv` from the working directory, read once per scene file: a wavelength
-in nm and a value per line, by commas, semicolons or white space, `#` comments, evenly spaced; the first comment line
-before the values its name in the explorer, `spectrumLabel`) or `{"spectrum": {"start": nm, "step": nm, "values":
-[...]}}` (the step needed for two values or more). A light's `"gel"` is a colour (any light's; a spot's was there
-before). A material's `"translucency"` (translucent), `"cloudiness"` (dielectric; its `"color"` and `"scattering"` are
-written only above 0), `"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"`
-(written where it scatters and they aren't the defaults). Its `"absorption"` is `{"color": ..., "distance": above 0}`
-(a dielectric's, left out for clear glass, also read as that without the key), its `"scattering"` `{"color": ...,
-"distance": 0 or more}` (the tint; written where it scatters). Deprecated and still read: both as a number or `[r, g,
-b]` of lengths, whose largest becomes the distance, with the absorption color exp(-distance / length) (0 for a length
-of 0; without a length above 0 black after 1) or the tint length / distance (white without one), in linear sRGB; the
-writer writes the new form. Boost.JSON's reader opts the library into exceptions
-(`/EHsc`); only its
-non-throwing overloads are used. vcpkg builds Boost.JSON with MSVC: under clang-cl, `scene_json.cpp` undefines
+rejects unknown keys and reports the first error with its path (`lights[2].color: ...`). The writer leaves out defaults,
+puts what fits in 120 columns on one line, writes floats at their shortest (they read back the same) and 8-bit sRGB
+colors as `#rrggbb`; reading what it wrote gives the same model, and writing that again the same text. A CSG form is
+`{"type": "csg", "operation": ..., "operands": [{"form": ..., "placement": ...}, ...]}`; the reader takes JSON 64 levels
+deep (Boost.JSON's default is 32), as deep as CSG forms nest. A CSG layer is `{"type": "csg-layer", "positives": [...],
+"cutouts": [...]}`, each operand `{"form": ..., "placement": ..., "count": [nx, ny, nz], "spacing": [dx, dy, dz]}`; an
+operand of either may have a `"material"` as an object has. A lathe is `{"type": "lathe", "profile": [[r, y], ...],
+"smoothing": degrees}`. A colour may be a lamp, `{"lamp": "F11"}` (`sodium`, `mercury`, `neon`, the CIE's names: `F1`
+... `F12`, `FL3.1` ... `FL3.15`, `HP1` ... `HP5`, `LED-B1` ... `LED-V2`), or a narrow band, `{"band": {"peak": nm,
+"width": nm}}` (the width 0 by default: a line), or a measured spectrum, `{"spectrum": "cie-tcs09"}` (the file
+`data/spectra/cie-tcs09.csv` from the working directory, read once per scene file: a wavelength in nm and a value per
+line, by commas, semicolons or white space, `#` comments, evenly spaced; the first comment line before the values its
+name in the explorer, `spectrumLabel`) or `{"spectrum": {"start": nm, "step": nm, "values": [...]}}` (the step needed
+for two values or more). A light's `"gel"` is a colour (any light's; a spot's was there before). A material's `"metal"`
+(metal: `"copper"`, `"gold"`, `"aluminium"`, `"iron"`, `"silver"`; written for a metal), `"translucency"` (translucent),
+`"cloudiness"` (dielectric; its `"color"` and `"scattering"` are written only above 0), `"method"` (`"profile"`,
+`"randomWalk"`) and `"anisotropy"` (written where it scatters and they aren't the defaults). Its `"absorption"` is
+`{"color": ..., "distance": above 0}` (a dielectric's, left out for clear glass, also read as that without the key), its
+`"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it scatters). Deprecated and still read:
+both as a number or `[r, g, b]` of lengths, whose largest becomes the distance, with the absorption color exp(-distance
+/ length) (0 for a length of 0; without a length above 0 black after 1) or the tint length / distance (white without
+one), in linear sRGB; the writer writes the new form. Boost.JSON's reader opts the library into exceptions (`/EHsc`);
+only its non-throwing overloads are used. vcpkg builds Boost.JSON with MSVC: under clang-cl, `scene_json.cpp` undefines
 `BOOST_JSON_NO_DESTROY` before the headers, so that they declare the default memory resource as the library defines it
 (else clang-cl doesn't link).
 

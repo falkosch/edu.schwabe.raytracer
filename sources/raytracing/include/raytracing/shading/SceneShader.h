@@ -245,7 +245,7 @@ namespace raytracer
         struct PointLightHighlight
         {
             Float value;
-            Float fresnelTerm;
+            brdf::SpecularFresnel::AngularTerm fresnelTerm;
         };
 
         [[nodiscard]] static PointLightIncidence pointLightIncidence(

@@ -731,6 +731,33 @@ namespace scenemodel::test
             Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
         }
 
+        TEST_METHOD(metalsKeepTheirMeasuredMetal)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": "sphere", "material": {"type": "metal", "metal": "gold", "roughness": 0.1}},
+                {"form": "sphere", "material": {"type": "metal", "color": {"srgb": "#c0c0c0"}}}]})"
+            );
+            const auto& material = scene.objects[0].material;
+            Assert::IsTrue(material.metal == raytracer::spectral::Metal::Au, L"gold", LINE_INFO());
+            Assert::IsFalse(scene.objects[1].material.metal.has_value(), L"by its colour", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(text.find("\"metal\": \"gold\"") != std::string::npos, L"written", LINE_INFO());
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+            Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+            for (const auto* name : {"copper", "aluminium", "iron", "silver"})
+            {
+                const auto read = readOk(
+                    std::string(R"({"objects": [{"form": "sphere", "material": {"type": "metal", "metal": ")") + name
+                    + R"("}}]})"
+                );
+                Assert::IsTrue(read.objects[0].material.metal.has_value(), L"a measured metal", LINE_INFO());
+            }
+            assertError(
+                R"({"objects": [{"form": "sphere", "material": {"type": "metal", "metal": "brass"}}]})",
+                "objects[0].material.metal: unknown value 'brass'"
+            );
+        }
+
         TEST_METHOD(scatteringMaterialsKeepTheirMethodAndAnisotropy)
         {
             const auto scene = readOk(

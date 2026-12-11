@@ -529,7 +529,7 @@ namespace raytracer
         Float8 NoLs;
         brdf::SpecularFresnel::AlbedoTerms diffuseTerms;
         Float8 lightPdfs;
-        Float8 fresnelTerms;
+        brdf::SpecularFresnel::AngularTerms fresnelTerms;
         Float8 highlightWeights;
         // the lanes above the horizon that the cap's density covers, as bits
         auto sampled = Zero<Int_32>();
@@ -856,7 +856,7 @@ namespace raytracer
         Float3 laneDirections[PointLightLanes::BlockSize];
         PointLightLanes::Incidence incidences;
         Float8 laneValues;
-        Float8 laneFresnelTerms;
+        brdf::SpecularFresnel::AngularTerms laneFresnelTerms;
         // the compensation of the multiple scattering between the microfacets, the same for every light
         const auto compensation =
             reflects ? fresnel.multipleScattering(NoV, roughness) : One<spectral::SpectralVector>();
@@ -1055,7 +1055,7 @@ namespace raytracer
         Float8 NoLs;
         brdf::SpecularFresnel::AlbedoTerms diffuseTerms;
         Float8 diffuseWeights;
-        Float8 fresnelTerms;
+        brdf::SpecularFresnel::AngularTerms fresnelTerms;
         Float8 highlightWeights;
         // the lanes that light the surface, as bits
         auto litLanes = Zero<Int_32>();
@@ -1402,7 +1402,7 @@ namespace raytracer
         Float8 NoLs;
         brdf::SpecularFresnel::AlbedoTerms diffuseTerms;
         Float8 irradianceWeights;
-        Float8 fresnelTerms;
+        brdf::SpecularFresnel::AngularTerms fresnelTerms;
         Float8 highlightWeights;
         // the lanes whose points light the surface, as bits
         auto weighted = Zero<Int_32>();
@@ -1651,7 +1651,7 @@ namespace raytracer
                 Float3x8 points;
                 Float3x8 goboColors;
                 Float8 DGs;
-                Float8 fresnelTerms;
+                brdf::SpecularFresnel::AngularTerms fresnelTerms;
                 for (auto first = Zero<ASizeT>(); first < HullQuadraturePoints; first += Float3x8::SIZE_SOA)
                 {
                     Float8 xiX, xiY;
@@ -1747,7 +1747,7 @@ namespace raytracer
         brdf::SpecularFresnel::AlbedoTerms diffuseTerms;
         Float8 irradianceWeights;
         Float8 transmissions;
-        Float8 fresnelTerms;
+        brdf::SpecularFresnel::AngularTerms fresnelTerms;
         Float8 highlightWeights;
         Float8 sampleBounces;
         // the lanes whose points light the surface, as bits
@@ -2006,7 +2006,7 @@ namespace raytracer
         Float8 NoLs;
         brdf::SpecularFresnel::AlbedoTerms diffuseTerms;
         Float8 irradianceWeights;
-        Float8 fresnelTerms;
+        brdf::SpecularFresnel::AngularTerms fresnelTerms;
         Float8 highlightWeights;
         // the lanes whose points light the surface, as bits
         auto weighted = Zero<Int_32>();

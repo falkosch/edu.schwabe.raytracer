@@ -53,23 +53,24 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    its light (its first pass compares the pixels without that dither, see 10), not on narrow strips seen at grazing
    angles, which keep specks of the line's colour at the strata's wavelengths
 4. KD-tree traversal finds nearest geometry intersection
-5. `ObjectShader::shade()` evaluates 9 material channels, upsamples RGB to `Spectrum` via the context's Smits basis:
-   the reflectances (diffusion, reflectance, specular) within `[0, 1]` at every wavelength, white at 1
-   (`SpectralContext::reflectanceFromRGB`, `spectral::rgbToReflectance`: Smits' white is 1.06), the emittance as a
-   light (`fromRGB`, as the RGB lights, backgrounds and the ambient light: `spectral::rgbToIlluminant`, an sRGB color
-   under D65, so that white is D65 of luminance 1 and displays as sRGB white; Smits' flat white is illuminant E and
-   displays warm), the absorption lengths through a transmittance (`absorptionLengthsFromRGB`: lengths don't mix across wavelengths as
-   light does, so the colour that white light has after a reference distance, the sample's w or the largest length,
-   is upsampled per white's spectrum, within [0, 1], and gives the lengths back: white is clear and grey lengths
-   stay what they are at every wavelength, 0 is opaque), the mean free paths of subsurface scattering as Smits'
-   spectra (`meanFreePathsFromRGB`; the subsurface channel may be missing: none), the translucency as a reflectance (may be
-   missing too). The diffusion, reflectance, specular, emittance and translucency may take a measured spectrum
+5. `ObjectShader::shade()` evaluates 9 material channels, upsamples RGB to `Spectrum` via the context's Smits basis: the
+   reflectances (diffusion, reflectance, specular) within `[0, 1]` at every wavelength, white at 1
+   (`SpectralContext::reflectanceFromRGB`, `spectral::rgbToReflectance`: Smits' white is 1.06), the emittance as a light
+   (`fromRGB`, as the RGB lights, backgrounds and the ambient light: `spectral::rgbToIlluminant`, an sRGB color under
+   D65, so that white is D65 of luminance 1 and displays as sRGB white; Smits' flat white is illuminant E and displays
+   warm), the absorption lengths through a transmittance (`absorptionLengthsFromRGB`: lengths don't mix across
+   wavelengths as light does, so the colour that white light has after a reference distance, the sample's w or the
+   largest length, is upsampled per white's spectrum, within [0, 1], and gives the lengths back: white is clear and grey
+   lengths stay what they are at every wavelength, 0 is opaque), the mean free paths of subsurface scattering as Smits'
+   spectra (`meanFreePathsFromRGB`; the subsurface channel may be missing: none), the translucency as a reflectance (may
+   be missing too). The diffusion, reflectance, specular, emittance and translucency may take a measured spectrum
    (`ObjectShader::ChannelSpectrum`: an index into the scene's colour spectra, `SceneShader::addColorSpectrum`, or
    `setColorSpectrum` for an index no material takes any more, each a `spectral::CumulativeSpectrum::measured`, whose
    means over its tents the `SpectralContext` keeps, `colorSpectra`): alone it is the channel (an emittance's is light
    already: the scene model registers D65 through it), with other factors it multiplies their RGB upsampled (a branch
    per channel, which most channels skip); what takes RGB (the denoiser's albedo, `sampleDiffusion`) takes its colour
-   under D65
+   under D65. A measured metal's specular channel is its F0 table, and its material's `edgeSpectrum` its reflectance at
+   F82-tint's edge, a colour spectrum too (`SurfaceShading::specularEdge`, `edged`)
 6. `SceneShader::sampleLighting()` computes per-light contributions in spectral domain (the diffuse irradiance,
    the highlights of a `shading::Lobe`, the hit's GGX reflection unless another is given, with the specular lobe's
    Fresnel, inverse-square falloff, shadow rays with caching). At the hits
@@ -779,12 +780,16 @@ Traversers (template on intersection type):
   visible in `raytracer` and `raytracer::brdf`): see `sources/shading/CLAUDE.md`
 - `SpecularFresnel` -- the Fresnel reflectance of a hit's specular lobe, one law for its highlights, mirror and glossy
   reflections and the emitters its glossy rays find: Schlick's of the specular channel (opaque surfaces, conductors; an
-  F0 of 0 is no lobe) or the indices' (transmissive surfaces, dielectric interfaces), times the reflectance channel as
-  the lobe's weight (clamped to `[0, 1]`, as OpenPBR's `specular_weight`); a dielectric interface transmits what the
-  lobe
-  leaves. `multipleScattering()` compensates what the single-scattering lobe loses between its microfacets (Turquin
-  2019, a factor at the view direction: 1 + F0 (1 - E_1) / E_1, or 1 / (E_R + E_T) for both lobes of a dielectric
-  interface; a white furnace keeps all the light), `directionalAlbedo()` and `averageAlbedo()` include it
+  F0 of 0 is no lobe), a measured metal's less an edge term (F82-tint, Kutz et al. 2021, OpenPBR's metals:
+  `opaque(weight, f0, f82)`, Schlick's curve less b cos (1 - cos)^6, b such that it meets the metal's exact reflectance
+  at the cosine 1/7, about 82 degrees; within 0.05 of the exact equations at every angle and wavelength, where Schlick's
+  curve alone is up to 0.19 above them near grazing angles, aluminium and iron; its albedo by `SpecularAlbedo`'s E_6;
+  `angularTerms` give both terms of a sample) or the indices' (transmissive surfaces, dielectric interfaces), times the
+  reflectance channel as the lobe's weight (clamped to `[0, 1]`, as OpenPBR's `specular_weight`); a dielectric interface
+  transmits what the lobe leaves. `multipleScattering()` compensates what the single-scattering lobe loses between its
+  microfacets (Turquin 2019, a factor at the view direction: 1 + F0 (1 - E_1) / E_1, or 1 / (E_R + E_T) for both lobes
+  of a dielectric interface; a white furnace keeps all the light), `directionalAlbedo()` and `averageAlbedo()` include
+  it
 - `applyBRDF()` (`apply_brdf.h`) -- the radiance of a hit from its `BRDFParameters`; the diffuse part is Lambert's
   BRDF, the diffusion / pi times the direct irradiance (a white surface under light from all directions reflects
   that light's radiance); the reflected and transmitted light come weighed by the specular lobe's Fresnel. Under a

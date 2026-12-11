@@ -7,6 +7,13 @@ namespace raytracer::brdf
     using vectorization::max;
     using vectorization::min;
 
+    namespace
+    {
+        // Schlick's (1 - mu)^5 and the edge term's mu (1 - mu)^6 at F82-tint's edge, mu = 1 / 7
+        constexpr auto EdgeSchlickTerm = static_cast<Float>(7776.0 / 16807.0);
+        constexpr auto EdgeTerm = static_cast<Float>(46656.0 / 823543.0);
+    }
+
     SpecularFresnel::SpecularFresnel() noexcept
         : SpecularFresnel(Zero<spectral::SpectralVector>(), Zero<spectral::SpectralVector>(), One<Float4>(), false)
     {
@@ -17,7 +24,7 @@ namespace raytracer::brdf
         const bool dielectric
     ) noexcept
         : weight(min(max(weight, Zero<spectral::SpectralVector>()), One<spectral::SpectralVector>())), f0(f0),
-          eta(eta), dielectric(dielectric)
+          edge(Zero<spectral::SpectralVector>()), eta(eta), dielectric(dielectric), edged(false)
     {
     }
 
@@ -28,6 +35,20 @@ namespace raytracer::brdf
         // an F0 of 0 is no specular lobe: Schlick's (1 - cos)^5 would still reflect at grazing angles
         const auto reflecting = spectral::spectralMax(f0) > Zero<Float>();
         return {reflecting ? weight : Zero<spectral::SpectralVector>(), f0, One<Float4>(), false};
+    }
+
+    SpecularFresnel SpecularFresnel::opaque(
+        const spectral::SpectralVector& weight, const spectral::SpectralVector& f0, const spectral::SpectralVector& f82
+    ) noexcept
+    {
+        auto lobe = opaque(weight, f0);
+        // b = (Schlick's reflectance at the edge - f82) / (mu (1 - mu)^6)
+        const auto schlickAtEdge = multiplyAdd(
+            One<spectral::SpectralVector>() - f0, spectral::SpectralVector(EdgeSchlickTerm), f0
+        );
+        lobe.edge = (schlickAtEdge - f82) / spectral::SpectralVector(EdgeTerm);
+        lobe.edged = true;
+        return lobe;
     }
 
     SpecularFresnel SpecularFresnel::dielectricInterface(
@@ -44,28 +65,48 @@ namespace raytracer::brdf
         {
             return weight * spectral::SpectralVector(fresnelReflectance(clamped, eta));
         }
-        return weight * schlickFresnelSpectral(f0, spectral::SpectralVector(clamped));
+        const auto schlick = schlickFresnelSpectral(f0, spectral::SpectralVector(clamped));
+        if (edged)
+        {
+            // less b cos (1 - cos)^6 (the cosine in all lanes)
+            const auto oneMinusCos = One<Float4>() - clamped;
+            const auto edgeTerm = clamped * sqr(sqr(oneMinusCos) * oneMinusCos);
+            return weight * (schlick - edge * spectral::SpectralVector(edgeTerm));
+        }
+        return weight * schlick;
     }
 
-    Float8 SpecularFresnel::angularTerms(const Float8& cosines) const noexcept
+    SpecularFresnel::AngularTerm SpecularFresnel::AngularTerms::operator[](const ASizeT lane) const noexcept
+    {
+        return {main[lane], edge[lane]};
+    }
+
+    SpecularFresnel::AngularTerms SpecularFresnel::angularTerms(const Float8& cosines) const noexcept
     {
         const auto clamped = min(max(cosines, Zero<Float8>()), One<Float8>());
         if (dielectric)
         {
-            return fresnelReflectance(clamped, eta);
+            return {fresnelReflectance(clamped, eta), Zero<Float8>()};
         }
         const auto oneMinusCos = One<Float8>() - clamped;
-        return sqr(sqr(oneMinusCos)) * oneMinusCos;
+        const auto schlick = sqr(sqr(oneMinusCos)) * oneMinusCos;
+        // the edge term for every lobe (two products): reflectanceOf takes it only where the lobe has an edge
+        return {schlick, schlick * oneMinusCos * clamped};
     }
 
-    spectral::SpectralVector SpecularFresnel::reflectanceOf(const Float angularTerm) const noexcept
+    spectral::SpectralVector SpecularFresnel::reflectanceOf(const AngularTerm& angularTerm) const noexcept
     {
-        const auto term = spectral::SpectralVector(angularTerm);
+        const auto term = spectral::SpectralVector(angularTerm.main);
         if (dielectric)
         {
             return weight * term;
         }
-        return weight * multiplyAdd(One<spectral::SpectralVector>() - f0, term, f0);
+        const auto schlick = multiplyAdd(One<spectral::SpectralVector>() - f0, term, f0);
+        if (edged)
+        {
+            return weight * (schlick - edge * spectral::SpectralVector(angularTerm.edge));
+        }
+        return weight * schlick;
     }
 
     spectral::SpectralVector SpecularFresnel::directionalAlbedo(
@@ -83,8 +124,12 @@ namespace raytracer::brdf
         // (F0 E_1 + (1 - F0) E_5) (1 + F0 (1 - E_1) / E_1), from one lookup
         const auto schlick = tables.schlick(cosine, roughness);
         const auto schlickTerm = spectral::SpectralVector(yyyy(schlick));
-        const auto singleScattering =
-            multiplyAdd(f0, spectral::SpectralVector(xxxx(schlick)) - schlickTerm, schlickTerm);
+        auto singleScattering = multiplyAdd(f0, spectral::SpectralVector(xxxx(schlick)) - schlickTerm, schlickTerm);
+        if (edged)
+        {
+            // less b E_6
+            singleScattering = singleScattering - edge * spectral::SpectralVector(wwww(schlick));
+        }
         const auto E1 = xxxx(schlick);
         const auto lost = select(E1 > Zero<Float4>(), (One<Float4>() - E1) / E1, Zero<Float4>());
         return weight * singleScattering
@@ -107,6 +152,7 @@ namespace raytracer::brdf
         }
         tables.schlick(cosines, roughness, terms.first, terms.second);
         terms.lost = select(terms.first > Zero<Float8>(), (One<Float8>() - terms.first) / terms.first, Zero<Float8>());
+        terms.edge = edged ? tables.schlickEdge(cosines, roughness) : Zero<Float8>();
         return terms;
     }
 
@@ -121,7 +167,11 @@ namespace raytracer::brdf
         // as directionalAlbedo
         const auto E1 = terms.first[lane];
         const auto schlickTerm = spectral::SpectralVector(terms.second[lane]);
-        const auto singleScattering = multiplyAdd(f0, spectral::SpectralVector(E1) - schlickTerm, schlickTerm);
+        auto singleScattering = multiplyAdd(f0, spectral::SpectralVector(E1) - schlickTerm, schlickTerm);
+        if (edged)
+        {
+            singleScattering = singleScattering - edge * spectral::SpectralVector(terms.edge[lane]);
+        }
         return weight * singleScattering
             * multiplyAdd(f0, spectral::SpectralVector(terms.lost[lane]), One<spectral::SpectralVector>());
     }
@@ -159,6 +209,13 @@ namespace raytracer::brdf
         const auto oneMinusF0 = One<spectral::SpectralVector>() - f0;
         const auto linear = multiplyAdd(f0, E1, oneMinusF0 * E5);
         const auto quadratic = f0 * multiplyAdd(f0, One<spectral::SpectralVector>() - E1, oneMinusF0 * compensatedTerm);
+        if (edged)
+        {
+            // less b (E_6 + F0 E_6 (1 - E_1) / E_1)
+            const auto E6 = spectral::SpectralVector(wwww(averages));
+            const auto compensatedEdge = spectral::SpectralVector(tables.averageEdge(roughness));
+            return weight * (linear + quadratic - edge * multiplyAdd(f0, compensatedEdge, E6));
+        }
         return weight * (linear + quadratic);
     }
 

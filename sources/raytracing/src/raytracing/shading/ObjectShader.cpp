@@ -380,6 +380,11 @@ namespace raytracer
             surface.translucency =
                 channelReflectance(*at.translucency, at.translucencySpectrum, intersection, spectralContext);
         }
+        if (at.edgeSpectrum != ChannelSpectrum::None)
+        {
+            surface.specularEdge = spectralContext.colorSpectrum(at.edgeSpectrum);
+            surface.edged = true;
+        }
         return surface;
     }
 }

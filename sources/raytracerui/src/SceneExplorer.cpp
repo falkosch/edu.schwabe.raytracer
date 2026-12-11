@@ -92,6 +92,11 @@ namespace raytracerui
              {MaterialType::Dielectric, "Dielectric"}, {MaterialType::Subsurface, "Subsurface"},
              {MaterialType::Emissive, "Emissive"}, {MaterialType::Translucent, "Translucent"}}
         };
+        constexpr std::array<Option<std::optional<raytracer::spectral::Metal>>, 6> Metals{
+            {{std::nullopt, "By its colour"}, {raytracer::spectral::Metal::Al, "Aluminium"},
+             {raytracer::spectral::Metal::Cu, "Copper"}, {raytracer::spectral::Metal::Au, "Gold"},
+             {raytracer::spectral::Metal::Fe, "Iron"}, {raytracer::spectral::Metal::Ag, "Silver"}}
+        };
         constexpr std::array<Option<ScatteringMethod>, 2> ScatteringMethods{
             {{ScatteringMethod::Profile, "Profile"}, {ScatteringMethod::RandomWalk, "Random walk"}}
         };
@@ -2167,7 +2172,17 @@ namespace raytracerui
         case MaterialType::Subsurface:
         case MaterialType::Translucent: changed |= colorRows("Colour", material.color, false);
             break;
-        case MaterialType::Metal: changed |= colorRows("Reflectance (F0)", material.color, false);
+        case MaterialType::Metal:
+            changed |= choiceRow(
+                "Metal", material.metal, Metals,
+                "A measured metal: its reflectance at every wavelength and angle from its complex refraction index "
+                "(Johnson and Christy, Rakic), with the dip below Schlick's curve near grazing angles that aluminium "
+                "and iron show; or one by its colour, the reflectance along the normal (F0)"
+            );
+            if (!material.metal)
+            {
+                changed |= colorRows("Reflectance (F0)", material.color, false);
+            }
             break;
         case MaterialType::Emissive:
             changed |= colorRows(

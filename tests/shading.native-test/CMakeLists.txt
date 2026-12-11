@@ -9,6 +9,7 @@ set(SOURCES
         src/shading/LambertLobe_test.cpp
         src/shading/RandomWalkMedium_test.cpp
         src/shading/VisibleNormalSampler_test.cpp
+        src/shading/conductor_reflectance_test.cpp
         src/shading/ggx_test.cpp
         src/shading/lobe_checks.cpp
         src/shading/power_heuristic_test.cpp

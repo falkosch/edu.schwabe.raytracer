@@ -430,6 +430,38 @@ namespace scenemodel::test
             Assert::IsTrue(changed != given(), L"changed.cloudiness += Half<Float>();", LINE_INFO());
         }
 
+        TEST_METHOD(differsByMetal)
+        {
+            auto changed = given();
+            changed.metal = raytracer::spectral::Metal::Au;
+            Assert::IsFalse(changed == given(), L"changed.metal = Au;", LINE_INFO());
+            Assert::IsTrue(changed != given(), L"changed.metal = Au;", LINE_INFO());
+        }
+
+        TEST_METHOD(measuredMetalsTakeTheirF0AsTheSpecularChannel)
+        {
+            // a metal's own colour gives way to the measured metal's F0 spectrum, whose edge the channel takes as long
+            // as it isn't overridden; other types don't take it
+            MaterialModel material;
+            material.type = MaterialType::Metal;
+            material.metal = raytracer::spectral::Metal::Cu;
+            const auto specular = material.effectiveChannel(MaterialChannel::Specular);
+            Assert::IsTrue(specular.color.space == ColorSpace::Spectrum, L"a spectrum", LINE_INFO());
+            Assert::IsTrue(
+                specular.color.spectrum == metalReflectance(raytracer::spectral::Metal::Cu), L"F0", LINE_INFO()
+            );
+            Assert::IsTrue(material.measuredMetal() == raytracer::spectral::Metal::Cu, L"measured", LINE_INFO());
+            material.channelOverride(MaterialChannel::Specular) = ChannelModel::constant(Color::grey(Half<Float>()));
+            Assert::IsFalse(material.measuredMetal().has_value(), L"overridden", LINE_INFO());
+            material.channelOverride(MaterialChannel::Specular).reset();
+            material.type = MaterialType::Plastic;
+            Assert::IsFalse(material.measuredMetal().has_value(), L"plastic", LINE_INFO());
+            Assert::IsTrue(
+                material.effectiveChannel(MaterialChannel::Specular).color.space != ColorSpace::Spectrum,
+                L"plastic's own F0", LINE_INFO()
+            );
+        }
+
         TEST_METHOD(differsByChannels)
         {
             {

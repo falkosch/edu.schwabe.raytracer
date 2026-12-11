@@ -786,6 +786,10 @@
       "properties": {
         "type": {"enum": ["matte", "plastic", "metal", "dielectric", "subsurface", "emissive", "translucent"], "default": "matte"},
         "color": {"$ref": "#/$defs/color"},
+        "metal": {
+          "description": "Metal: a measured metal in place of the colour (its Fresnel reflectance from its complex refraction index at every wavelength)",
+          "enum": ["copper", "gold", "aluminium", "iron", "silver"]
+        },
         "specular": {"type": "number", "minimum": 0, "default": 0.04},
         "roughness": {"type": "number", "minimum": 0, "default": 0.2},
         "ior": {"type": "number", "exclusiveMinimum": 0, "description": "1.5 for dielectrics, 1 for the others by default"},

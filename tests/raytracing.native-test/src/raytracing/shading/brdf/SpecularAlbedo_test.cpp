@@ -41,6 +41,10 @@ namespace raytracer::test {
             std::pow(One<Float>() - cosine, static_cast<Float>(5)), y(schlick), static_cast<Float>(1e-3), L"E_5",
             LINE_INFO()
         );
+        Assert::AreEqual(
+            cosine * std::pow(One<Float>() - cosine, static_cast<Float>(6)), w(schlick), static_cast<Float>(1e-3),
+            L"E_6", LINE_INFO()
+        );
         const auto dielectric = tables.dielectric(cosine, Zero<Float>(), glass);
         const auto F = x(brdf::fresnelReflectance(Float4(cosine), glass));
         Assert::AreEqual(F, x(dielectric), static_cast<Float>(1e-3), L"E_R", LINE_INFO());
@@ -72,6 +76,15 @@ namespace raytracer::test {
           static_cast<Float>(1.0 / 21.0), y(tables.averageSchlick(Zero<Float>())), static_cast<Float>(2e-3), L"E_5 avg",
           LINE_INFO()
       );
+      // and its edge term's: 2 integral of mu (1 - mu)^6 mu dmu = 1 / 126, nothing lost between its microfacets
+      Assert::AreEqual(
+          static_cast<Float>(1.0 / 126.0), w(tables.averageSchlick(Zero<Float>())), static_cast<Float>(1e-3),
+          L"E_6 avg", LINE_INFO()
+      );
+      Assert::AreEqual(
+          Zero<Float>(), tables.averageEdge(Zero<Float>()), static_cast<Float>(1e-6), L"lost", LINE_INFO()
+      );
+      Assert::IsTrue(tables.averageEdge(One<Float>()) > Zero<Float>(), L"lost when rough", LINE_INFO());
       Assert::IsTrue(
           x(tables.averageSchlick(One<Float>())) < x(tables.averageSchlick(Half<Float>())), L"rougher, darker",
           LINE_INFO()
@@ -146,11 +159,13 @@ namespace raytracer::test {
       for (const auto roughness : floatArray({0, 0.3, 0.73, 1})) {
         Float8 E1, E5;
         tables.schlick(cosines, roughness, E1, E5);
+        const auto E6 = tables.schlickEdge(cosines, roughness);
         for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane) {
           const auto cosine = lane + One<ASizeT>() < Float8::SIZE ? cosines[lane] : Zero<Float>();
           const auto expected = tables.schlick(cosine, roughness);
           Assert::AreEqual(x(expected), E1[lane], L"E_1", LINE_INFO());
           Assert::AreEqual(y(expected), E5[lane], L"E_5", LINE_INFO());
+          Assert::AreEqual(w(expected), E6[lane], L"E_6", LINE_INFO());
         }
       }
     }

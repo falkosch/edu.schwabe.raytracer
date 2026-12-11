@@ -20,6 +20,7 @@
 #include <raytracing/shading/shaders/RGBBackgroundShader.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
+#include <array>
 #include <cmath>
 #include <condition_variable>
 #include <functional>
@@ -499,6 +500,77 @@ namespace raytracer::test {
           Assert::AreEqual(
               One<Float>(), render(tilt, roughness, true) / sky, static_cast<Float>(0.02), L"all of it", LINE_INFO()
           );
+        }
+      }
+    }
+
+    TEST_METHOD(roughMeasuredMetalReflectsItsAlbedoOfTheLightAroundIt) {
+      // A measured metal's lobe (F0 and F82 tables: Schlick's curve less the edge term) in a uniform white sky reflects
+      // its directional albedo at every angle and roughness: the glossy rays' Fresnel reflectance with its edge term
+      // (SpecularFresnel::angularTerms) and the compensation agree with the albedo tables' E_6. Flat tables, F0 0.9 and
+      // F82 0.75: an edge as strong as aluminium's
+      const auto f0 = static_cast<Float>(0.9);
+      const auto f82 = static_cast<Float>(0.75);
+      const auto render = [&](const Float tilt, const Float roughness, const bool withWall) {
+        Scene scene{};
+        setUpEmpty(scene, One<RGBS>());
+        if (withWall) {
+          const auto table = [](const Float value) {
+            const std::array values{value, value};
+            return std::make_shared<const spectral::CumulativeSpectrum>(
+                spectral::CumulativeSpectrum::measured(static_cast<Float>(380), static_cast<Float>(400), values)
+            );
+          };
+          const auto constant = [](const Float4 &value) {
+            return std::make_unique<Resources::ConstMaterialShader>(value);
+          };
+          ObjectShader::Material material{};
+          material.diffusion = constant(Zero<Float4>());
+          material.reflectance = constant(zeroW(One<Float4>()));
+          material.specular = constant(zeroW(Float4(f0)));
+          material.roughness = constant(Float4(roughness, roughness, roughness, Zero<Float>()));
+          material.transmittance = constant(Zero<Float4>());
+          material.refractionEta =
+              constant(RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Vacuum));
+          material.emittance = constant(Zero<Float4>());
+          material.specularSpectrum = {scene.addColorSpectrum(table(f0)), true, zeroW(Float4(f0))};
+          material.edgeSpectrum = scene.addColorSpectrum(table(f82));
+          auto object = wall();
+          object->setMaterial(std::move(material));
+          object->rotate(Float3(Zero<Float>(), tilt, Zero<Float>()));
+          scene.getSceneObjects().push_back(std::move(object));
+        } else {
+          scene.getSceneObjects().push_back(panel(
+              Float3(static_cast<Float>(0.1)), Float3(static_cast<Float>(50), Zero<Float>(), Zero<Float>()),
+              Zero<Float4>()
+          ));
+        }
+        RaytraceParameters parameters{};
+        parameters.glossySamples = 256;
+        return rgbSum(renderWallCenter(scene, parameters, 3));
+      };
+
+      const auto edged = brdf::SpecularFresnel::opaque(
+          One<spectral::SpectralVector>(), spectral::SpectralVector(f0), spectral::SpectralVector(f82)
+      );
+      const auto schlick = brdf::SpecularFresnel::opaque(One<spectral::SpectralVector>(), spectral::SpectralVector(f0));
+      const auto sky = render(Zero<Float>(), Zero<Float>(), false);
+      for (const auto roughness : floatArray({0.3, 0.7})) {
+        for (const auto tilt : floatArray({0, 60, 80})) {
+          const auto cosine = std::cos(tilt * Pi<Float>() / static_cast<Float>(180));
+          const auto albedo = x1(edged.directionalAlbedo(cosine, roughness));
+          Assert::AreEqual(
+              One<Float>(), render(tilt, roughness, true) / sky / albedo, static_cast<Float>(0.01), L"its albedo",
+              LINE_INFO()
+          );
+          if (tilt > static_cast<Float>(70)) {
+            // the edge term shows: Schlick's lobe of that F0 reflects more there (8 % at roughness 0.3, 3 % at 0.7;
+            // the render is within 0.3 % of the edged lobe's albedo)
+            Assert::IsTrue(
+                x1(schlick.directionalAlbedo(cosine, roughness)) > albedo * static_cast<Float>(1.025),
+                L"below Schlick's", LINE_INFO()
+            );
+          }
         }
       }
     }

@@ -1473,14 +1473,18 @@ namespace raytracer
 
         const auto totalInternalReflection = allTrue3(!transmittedDirection);
         // One Fresnel reflectance for the whole specular lobe, its highlights and reflections alike: Schlick's of the
-        // specular channel on an opaque surface, the indices' at a dielectric interface (the side the ray comes from
-        // first), times the reflectance channel as the lobe's weight
+        // specular channel on an opaque surface (a measured metal's with its edge term), the indices' at a dielectric
+        // interface (the side the ray comes from first), times the reflectance channel as the lobe's weight
         const auto interfaceEta =
             select(leavingMaterial, yxwz(brdf.surface.refractionEta), brdf.surface.refractionEta);
         const auto transmissive = spectral::spectralMax(brdf.surface.transmittance) > Zero<Float>();
-        brdf.fresnel = transmissive
-                           ? brdf::SpecularFresnel::dielectricInterface(brdf.surface.reflectance.data, interfaceEta)
-                           : brdf::SpecularFresnel::opaque(brdf.surface.reflectance.data, brdf.surface.specular.data);
+        brdf.fresnel =
+            transmissive ? brdf::SpecularFresnel::dielectricInterface(brdf.surface.reflectance.data, interfaceEta)
+            : brdf.surface.edged
+                ? brdf::SpecularFresnel::opaque(
+                      brdf.surface.reflectance.data, brdf.surface.specular.data, brdf.surface.specularEdge.data
+                  )
+                : brdf::SpecularFresnel::opaque(brdf.surface.reflectance.data, brdf.surface.specular.data);
         brdf.reflectanceCoefficient = brdf.fresnel.reflectance(abs(brdf.intersection.smoothedNdotI));
         const auto maxDistance = raytrace.rayCast.maxDistance - brdf.viewDistance;
 
@@ -1686,7 +1690,7 @@ namespace raytracer
         // normal), the angular part of their microfacets' Fresnel reflectance and their masking in SIMD lanes; the
         // rays one by one
         Float3x8 directions;
-        Float8 fresnelTerms;
+        brdf::SpecularFresnel::AngularTerms fresnelTerms;
         Float8 maskings;
         // the lanes whose directions go below the surface, as bits
         auto below = Zero<Int_32>();
@@ -2790,7 +2794,7 @@ namespace raytracer
         // the samples 8 at a time in SIMD lanes: their microfacet normals, refracted directions, cosines and masking,
         // and whether they transmit; the rays one by one
         Float3x8 directions;
-        Float8 fresnelTerms;
+        brdf::SpecularFresnel::AngularTerms fresnelTerms;
         Float8 maskings;
         auto transmitting = Zero<Int_32>();
 

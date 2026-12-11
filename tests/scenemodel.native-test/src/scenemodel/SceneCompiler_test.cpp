@@ -947,6 +947,59 @@ namespace scenemodel::test
         // A table edited in place (a curve dragged in the explorer) takes the index that its table before the last
         // freed (the new one compiles before the old one goes), so the scene's colour spectra don't pile up: two in
         // turn, beside a table another object still holds
+        // A measured metal's F0 and edge are two of the scene's colour spectra, shared by every material of the metal:
+        // its hits take them as the specular channel and the edge of F82-tint; a metal by its colour has no edge
+        TEST_METHOD(measuredMetalsTakeTheirF0AndEdgeSpectra)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel gold;
+            gold.form.kind = FormKind::Sphere;
+            gold.material.type = MaterialType::Metal;
+            gold.material.metal = raytracer::spectral::Metal::Au;
+            model.objects.push_back(gold);
+            model.objects.push_back(gold);
+            auto coloured = gold;
+            coloured.material.metal.reset();
+            model.objects.push_back(coloured);
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{2}, scene.getColorSpectra().size(), L"F0 and edge, shared", LINE_INFO());
+
+            constexpr auto Bandwidth = static_cast<Float>(6.25);
+            const raytracer::SpectralContext context{
+                static_cast<Float>(437), raytracer::RGBS{}, scene.getLights(), Bandwidth, scene.getColorSpectra()
+            };
+            const auto f0 = reflectanceSpectrum(*metalReflectance(raytracer::spectral::Metal::Au))
+                                ->meanAt(context.wavelengths, Bandwidth);
+            const auto edge = reflectanceSpectrum(*metalEdgeReflectance(raytracer::spectral::Metal::Au))
+                                  ->meanAt(context.wavelengths, Bandwidth);
+            const auto& objects = scene.getSceneObjects();
+            auto hit = raytracer::SceneIntersection();
+            hit.object = objects[1].get();
+            const auto surface = objects[1]->shade(hit, context);
+            Assert::IsTrue(surface.edged, L"edged", LINE_INFO());
+            for (auto lane = Zero<ASizeT>(); lane < 8; ++lane)
+            {
+                Assert::AreEqual(f0[lane], surface.specular.data[lane], static_cast<Float>(1e-6), L"F0", LINE_INFO());
+                Assert::AreEqual(edge[lane], surface.specularEdge.data[lane], static_cast<Float>(1e-6), L"edge",
+                                 LINE_INFO());
+            }
+            hit.object = objects[2].get();
+            Assert::IsFalse(objects[2]->shade(hit, context).edged, L"by its colour", LINE_INFO());
+
+            // another metal: two more, freed again when it goes
+            model.objects[0].material.metal = raytracer::spectral::Metal::Cu;
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{4}, scene.getColorSpectra().size(), L"copper's too", LINE_INFO());
+            model.objects[0].material.metal = raytracer::spectral::Metal::Au;
+            compiler.apply(model);
+            model.objects[1].material.metal = raytracer::spectral::Metal::Ag;
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{4}, scene.getColorSpectra().size(), L"silver's in copper's", LINE_INFO());
+        }
+
         TEST_METHOD(editedSpectraReuseTheIndicesTheyFree)
         {
             auto scene = makeScene();

@@ -37,6 +37,7 @@
 #include "scenemodel/color_conversion.h"
 #include "scenemodel/form_compilation.h"
 #include "scenemodel/light_compilation.h"
+#include "scenemodel/metal_spectra.h"
 #include "scenemodel/orientation_of.h"
 #include "scenemodel/pass_index.h"
 #include "scenemodel/scene_file.h"

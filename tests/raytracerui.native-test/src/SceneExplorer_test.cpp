@@ -603,6 +603,18 @@ namespace raytracerui::test
                 ctx->ItemClick(ctx->GetID("Material/Type/##value", node));
                 ctx->ItemClick("//$FOCUSED/Metal");
                 IM_CHECK(object().material.type == MaterialType::Metal);
+                // a measured metal in place of the colour, whose row goes
+                const auto colourRow = ctx->GetID("Material/Reflectance (F0)/##space", node);
+                IM_CHECK(ctx->ItemInfo(colourRow, ImGuiTestOpFlags_NoError).ID != 0);
+                ctx->ItemClick(ctx->GetID("Material/Metal/##value", node));
+                ctx->ItemClick("//$FOCUSED/Gold");
+                IM_CHECK(object().material.metal == raytracer::spectral::Metal::Au);
+                // (the engine keeps an item's info for two frames after it was drawn last; Yield is a Windows macro)
+                (ctx->Yield)(3);
+                IM_CHECK(ctx->ItemInfo(colourRow, ImGuiTestOpFlags_NoError).ID == 0);
+                ctx->ItemClick(ctx->GetID("Material/Metal/##value", node));
+                ctx->ItemClick("//$FOCUSED/By its colour");
+                IM_CHECK(!object().material.metal.has_value());
 
                 ctx->ItemClick(ctx->GetID("Form/Kind/##value", node));
                 ctx->ItemClick("//$FOCUSED/Link");

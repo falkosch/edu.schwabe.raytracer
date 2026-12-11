@@ -145,7 +145,8 @@ any scene as one).
   (hard shadows), a rectangular softbox opposite it (a box light: soft shadows), a sphere light on the floor and a
   fill light
 - `materials` (`scenes/materials.json`) -- chart of subsurface scattering (marble, jade, wax, skin, milk), metal
-  roughness, every refraction index, plastics and metals, Perlin and Simplex noise by octaves
+  roughness, every refraction index, plastics and metals, Perlin and Simplex noise by octaves, and the measured metals
+  (silver, aluminium, gold, copper, iron)
 - `meshes` (`meshesScene`, code) -- 33 meshes of `data/meshes` in a grid (not the box frame and
   Halloween's); loading takes about 10 s
 - `scattering` (`scenes/scattering.json`) -- light through objects, a lamp behind the row: jade by the reflectance
