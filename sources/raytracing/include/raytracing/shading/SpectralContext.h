@@ -68,6 +68,21 @@ namespace raytracer
         // irradiance records' contexts kept apart)
         Float lineConcentration;
 
+        // Per wavelength, at most 1: how visible it is (spectral::visibilityAt, the largest of the colour matching
+        // functions there, each per its own peak), per the most visible of the context's wavelengths
+        spectral::SpectralVector visibility;
+
+        // A spectrum's largest value weighed by the visibility of its wavelengths: a flat spectrum's value, less where
+        // a spectrum peaks where the eye sees little. The sample budgets and the cutoffs of dim rays read reflectances
+        // by it (the glossy, diffuse and translucent rays, the subsurface samples, the transmission). By their largest
+        // value, the sigmoid spectra of near greys, which rise at the ends of the visible range (the Showcase's marble,
+        // linear [0.75, 0.70, 0.69], to 0.86 at 779 nm), took the Showcase 3 to 13 % more rays than Smits' spectra had
+        // and 6 % more CPU time, at the same image; by it the Showcase takes 5 % less, about as much as with Smits'
+        // spectra, at 0.8 % more noise. Weighed by the functions' sum (z-bar's peak dominates: the gold bunny 8 %
+        // noisier) or by luminance (y-bar alone: the Cornell box's red wall 11.5 % noisier), colours lost rays they
+        // show
+        [[nodiscard]] Float visibleMax(const spectral::SpectralVector& spectrum) const noexcept;
+
         // Emitted spectrum of each light, in SceneShader::getLights() order; empty for a context without scene lighting
         SpectrumList lightEmittance;
 

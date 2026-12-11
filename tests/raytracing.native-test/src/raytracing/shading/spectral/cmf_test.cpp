@@ -39,6 +39,34 @@ namespace raytracer::test
             Assert::IsTrue(x1(cmf2.xBar) > One<Float>(), L"xBar second peak > 1.0 at 600nm", LINE_INFO());
         }
 
+        // Each function per its own peak, the largest of the three: 1 at the peaks, within [0, 1], small at the ends
+        TEST_METHOD(visibilityIsEachFunctionPerItsPeak)
+        {
+            for (const auto peak : {445, 555, 600})
+            {
+                Assert::AreEqual(
+                    One<Float>(), x1(visibilityAt(cmfAt(wavelengthsAt(static_cast<Float>(peak))))), L"at a peak",
+                    LINE_INFO()
+                );
+            }
+            for (auto step = 0; step < 50; ++step)
+            {
+                const auto visibility = visibilityAt(cmfAt(wavelengthsAt(static_cast<Float>(380 + step))));
+                Assert::IsTrue(
+                    allTrue(visibility >= Zero<Float8>()) && allTrue(visibility <= One<Float8>()), L"within [0, 1]",
+                    LINE_INFO()
+                );
+            }
+            Assert::AreEqual(
+                static_cast<Float>(0.0107), x1(visibilityAt(cmfAt(wavelengthsAt(static_cast<Float>(700))))),
+                static_cast<Float>(0.0005), L"700 nm: x-bar's", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.0036), x1(visibilityAt(cmfAt(wavelengthsAt(static_cast<Float>(380))))),
+                static_cast<Float>(0.0005), L"380 nm: z-bar's", LINE_INFO()
+            );
+        }
+
         TEST_METHOD(zBarPeakInBlueRegion)
         {
             const auto wavelengths = wavelengthsAt(static_cast<Float>(445));

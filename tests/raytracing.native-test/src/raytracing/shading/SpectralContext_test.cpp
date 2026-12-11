@@ -309,6 +309,37 @@ namespace raytracer::test
             Assert::IsTrue(preview.clampWeights.data[3] < One<Float>(), L"a line still peaks over 50 nm", LINE_INFO());
         }
 
+        // A spectrum's largest value weighed by visibility: a flat spectrum's value, a spectrum that peaks where the eye
+        // sees little (a near grey's sigmoid spectrum at the ends of the range) by what it shows
+        TEST_METHOD(visibleMaxWeighsTheWavelengthsByVisibility)
+        {
+            const auto marble = Float4(
+                static_cast<Float>(0.7529), static_cast<Float>(0.7011), static_cast<Float>(0.6867), Zero<Float>()
+            );
+            auto peaks = Zero<Float>();
+            for (auto step = 0; step < 50; ++step)
+            {
+                const SpectralContext context{static_cast<Float>(380 + step)};
+                Assert::AreEqual(One<Float>(), spectral::spectralMax(context.visibility), L"the most visible", LINE_INFO());
+                const auto flat = static_cast<Float>(0.6);
+                Assert::AreEqual(flat, context.visibleMax(Float8(flat)), L"a flat spectrum", LINE_INFO());
+                const auto deepRed = blend<false, false, false, false, false, false, false, true>(
+                    Zero<Float8>(), One<Float8>()
+                );
+                Assert::IsTrue(
+                    context.visibleMax(deepRed) < static_cast<Float>(0.01), L"only from 730 nm on", LINE_INFO()
+                );
+                const auto reflectance = spectral::rgbToReflectance(marble, context.upsampling);
+                peaks = std::max(peaks, spectral::spectralMax(reflectance));
+                const auto visible = context.visibleMax(reflectance);
+                Assert::IsTrue(
+                    visible > static_cast<Float>(0.68) && visible < static_cast<Float>(0.78), L"the marble",
+                    LINE_INFO()
+                );
+            }
+            Assert::IsTrue(peaks > static_cast<Float>(0.84), L"the marble's peak", LINE_INFO());
+        }
+
         // The colour spectra are their means over the context's tents; an index beyond them is 1
         TEST_METHOD(colourSpectraAreTheirMeansAtTheWavelengths)
         {

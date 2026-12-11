@@ -6,6 +6,7 @@
 
 #include <vectorization.h>
 
+#include <algorithm>
 #include <array>
 
 namespace raytracer::spectral
@@ -76,6 +77,11 @@ namespace raytracer::spectral
         0.000000 // 780
     });
 
+    // the functions' peaks: linear between the table's steps, so the largest entries
+    static constexpr auto PEAK_X_BAR = std::ranges::max(g_xBar);
+    static constexpr auto PEAK_Y_BAR = std::ranges::max(g_yBar);
+    static constexpr auto PEAK_Z_BAR = std::ranges::max(g_zBar);
+
     CmfSample cmfAt(const Float8& wavelengths) noexcept
     {
         const auto coordinates = tableCoordinates(wavelengths, LAMBDA_MIN, TABLE_STEP, TABLE_SIZE);
@@ -84,5 +90,10 @@ namespace raytracer::spectral
             lookupTable(g_yBar.data(), coordinates),
             lookupTable(g_zBar.data(), coordinates)
         };
+    }
+
+    Float8 visibilityAt(const CmfSample& cmf) noexcept
+    {
+        return max(max(cmf.xBar / Float8(PEAK_X_BAR), cmf.yBar / Float8(PEAK_Y_BAR)), cmf.zBar / Float8(PEAK_Z_BAR));
     }
 }

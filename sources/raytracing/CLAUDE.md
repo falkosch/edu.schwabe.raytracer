@@ -123,7 +123,11 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    `Raytrace::glossy` along mirror and refraction chains (both biased, off by default in the library). The sample
    budgets shrink with `Raytrace::visibilityIndex` (divided among a glossy reflection's rays), the cutoffs of dim rays
    and lights read `Raytrace::importance` (not divided: each glossy ray estimates the whole reflection), so that more
-   glossy rays don't darken the image. With shadow rays, the highlights of area lights on rough surfaces combine
+   glossy rays don't darken the image. Both read a reflectance (the reflection's, the diffusion, the transmission) by
+   its largest value weighed by how visible its wavelengths are (`SpectralContext::visibleMax`: the largest of the
+   colour matching functions, each per its own peak; a flat spectrum's value): by its plain largest value, which a
+   near grey's sigmoid spectrum reaches at the ends of the visible range, the Showcase took 6 % more CPU time. With
+   shadow rays, the highlights of area lights on rough surfaces combine
    both strategies by multiple importance sampling (power heuristic, `power_heuristic.h`): the shadow rays' part is
    weighed in `SceneShader::sampleLighting` (it gets the hit's number of glossy rays), a glossy ray that hits an
    emitter (`Raytrace::weighsEmitters`) returns its light (`IlluminatedIntersection::emitterLight`,

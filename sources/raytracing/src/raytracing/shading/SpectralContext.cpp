@@ -5,6 +5,7 @@
 #include "raytracing/shading/LightInfo.h"
 #include "raytracing/shading/SpotLightGeometry.h"
 #include "raytracing/shading/spectral/CumulativeSpectrum.h"
+#include "raytracing/shading/spectral/cmf.h"
 #include "raytracing/shading/spectral/wavelengths.h"
 
 namespace raytracer
@@ -12,8 +13,15 @@ namespace raytracer
     SpectralContext::SpectralContext(const Float heroLambdaIn, const Float bandwidthIn) noexcept
         : wavelengths(spectral::wavelengthsAt(heroLambdaIn)), upsampling(spectral::upsamplingAt(wavelengths)),
           xyz(spectral::makeXYZContext(heroLambdaIn)), ambient(spectral::Spectrum::zero()), heroLambda(heroLambdaIn),
-          bandwidth(bandwidthIn), clampWeights(spectral::Spectrum{One<Float8>()}), lineConcentration(One<Float>())
+          bandwidth(bandwidthIn), clampWeights(spectral::Spectrum{One<Float8>()}), lineConcentration(One<Float>()),
+          visibility(spectral::visibilityAt(xyz.cmf))
     {
+        visibility = visibility / Float8(spectral::spectralMax(visibility));
+    }
+
+    Float SpectralContext::visibleMax(const spectral::SpectralVector& spectrum) const noexcept
+    {
+        return spectral::spectralMax(spectrum * visibility);
     }
 
     SpectralContext::SpectralContext(
