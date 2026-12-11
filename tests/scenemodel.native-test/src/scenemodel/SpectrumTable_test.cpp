@@ -48,6 +48,35 @@ namespace scenemodel::test
             other = table;
             other.step = static_cast<Float>(5);
             Assert::IsFalse(other == table, L"the step", LINE_INFO());
+            other = table;
+            other.first = static_cast<Float>(390);
+            Assert::IsFalse(other == table, L"the first", LINE_INFO());
+            other = table;
+            other.shape = SpectrumShape{};
+            Assert::IsFalse(other == table, L"the shape", LINE_INFO());
+        }
+
+        // A shape's values every nm from 380 to 780 nm, the shape kept
+        TEST_METHOD(aShapeIsTabulatedEveryNanometre)
+        {
+            SpectrumShape shape;
+            shape.bands.push_back({static_cast<Float>(532.5), static_cast<Float>(20), One<Float>()});
+            shape.edges.push_back({static_cast<Float>(600), static_cast<Float>(30)});
+            const auto table = SpectrumTable::ofShape(shape);
+            Assert::IsTrue(table.file.empty(), L"in the scene", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(380), table.first, L"from 380 nm", LINE_INFO());
+            Assert::AreEqual(One<Float>(), table.step, L"every nm", LINE_INFO());
+            Assert::AreEqual(ASizeT{401}, table.values.size(), L"to 780 nm", LINE_INFO());
+            Assert::IsTrue(table.shape == shape, L"the shape kept", LINE_INFO());
+            for (const auto index : {ASizeT{0}, ASizeT{152}, ASizeT{220}, ASizeT{400}})
+            {
+                const auto wavelength = static_cast<Float>(380 + index);
+                Assert::AreEqual(shape.at(Float8(wavelength))[0], table.values[index], L"its values", LINE_INFO());
+            }
+            // linear between them
+            const auto between = table.at(Float8(static_cast<Float>(532.5)))[0];
+            Assert::AreEqual(Half<Float>() * (table.values[152] + table.values[153]), between, static_cast<Float>(1e-6),
+                             L"between the nm", LINE_INFO());
         }
     };
 }

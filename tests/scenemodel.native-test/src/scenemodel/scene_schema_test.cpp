@@ -115,10 +115,22 @@ namespace scenemodel::test
                 Color{ColorSpace::SRGB, Float3(One<Float>(), static_cast<Float>(128.0 / 255.0), Zero<Float>())};
             scene.lights[1].color = Color::illuminant(ColorSpace::D65);
             scene.lights[2].color = Color{ColorSpace::HSV, Float3(static_cast<Float>(30), Half<Float>(), One<Float>())};
-            // an emission written into the scene
+            // an emission written into the scene, a parametric one and a parametric gel
             scene.lights[3].color = Color::ofEmission(std::make_shared<const SpectrumTable>(
                 SpectrumTable{{}, static_cast<Float>(400), static_cast<Float>(10), {Half<Float>(), One<Float>()}}
             ));
+            auto bands = SpectrumShape{};
+            bands.bands.push_back({static_cast<Float>(450), static_cast<Float>(20), Half<Float>()});
+            bands.bands.emplace_back();
+            scene.lights[4].color =
+                Color::ofEmission(std::make_shared<const SpectrumTable>(SpectrumTable::ofShape(std::move(bands))));
+            auto edges = SpectrumShape{};
+            edges.edges.push_back({static_cast<Float>(500), Zero<Float>(), static_cast<Float>(0.1), Half<Float>()});
+            edges.edges.emplace_back();
+            scene.lights[4].gel =
+                Color::ofSpectrum(std::make_shared<const SpectrumTable>(SpectrumTable::ofShape(std::move(edges))));
+            scene.lights[5].gel =
+                Color::ofSpectrum(std::make_shared<const SpectrumTable>(SpectrumTable::ofShape(SpectrumShape{})));
 
             auto forms = plainAndChangedForms();
             FormModel teapot;
@@ -293,6 +305,15 @@ namespace scenemodel::test
                     R"({"lights": [{"type": "point", "color": {"spectrum": {"start": 400, "values": [1], "end": 1}}}]})",
                     R"({"lights": [{"type": "point", "color": {"emission": ""}}]})",
                     R"({"lights": [{"type": "point", "color": {"emission": {"start": 400, "values": [1, 2]}}}]})",
+                    R"({"lights": [{"type": "point", "color": {"spectrum": {"bands": [{"peak": 450, "width": 1}]}}}]})",
+                    R"({"lights": [{"type": "point", "color": {"spectrum": {"bands": [{"peak": 450}]}}}]})",
+                    R"({"lights": [{"type": "point", "color": {"emission": {"bands": [{"width": 20}]}}}]})",
+                    R"({"lights": [{"type": "point", "color": {"spectrum": {"bands": [{"peak": 450, "width": 20, "height": -1}]}}}]})",
+                    R"({"lights": [{"type": "point", "color": {"spectrum": {"edges": [{"width": 10}]}}}]})",
+                    R"({"lights": [{"type": "point", "color": {"spectrum": {"edges": [{"wavelength": 500, "width": 10, "below": -1}]}}}]})",
+                    R"({"lights": [{"type": "point", "color": {"spectrum": {"edges": [{"wavelength": 500, "width": -1}]}}}]})",
+                    R"({"lights": [{"type": "point", "color": {"spectrum": {"bands": [], "start": 400}}}]})",
+                    R"({"lights": [{"type": "point", "color": {"spectrum": {"edges": {}}}}]})",
                     R"({"lights": [{"type": "spot", "radius": 1}]})",
                     R"({"lights": [{"type": "spot", "emitter": {"shape": "disc", "size": 1}}]})",
                     R"({"lights": [{"type": "spot", "shutter": {"shape": "oval"}}]})",

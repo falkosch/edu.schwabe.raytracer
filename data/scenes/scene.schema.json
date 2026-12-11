@@ -127,6 +127,42 @@
                   "if": {"properties": {"values": {"minItems": 2}}},
                   "then": {"required": ["step"]},
                   "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "A parametric spectrum: its bands summed (1 without bands), times its edges; {} is 1 everywhere",
+                  "properties": {
+                    "bands": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "A Gaussian band",
+                        "required": ["peak", "width"],
+                        "properties": {
+                          "peak": {"type": "number", "exclusiveMinimum": 0, "description": "Its peak wavelength in nm"},
+                          "width": {"type": "number", "minimum": 2, "description": "Its full width at half maximum in nm (a line is a band colour's)"},
+                          "height": {"type": "number", "minimum": 0, "default": 1, "description": "Its value at the peak"}
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "edges": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "A logistic step: a cut-on filter's edge rises, a cut-off filter's falls",
+                        "required": ["wavelength", "width"],
+                        "properties": {
+                          "wavelength": {"type": "number", "exclusiveMinimum": 0, "description": "Where it is halfway, in nm"},
+                          "width": {"type": "number", "minimum": 0, "description": "The nm from a tenth of the step to nine tenths (0: a sharp step)"},
+                          "below": {"type": "number", "minimum": 0, "default": 0, "description": "The value below it"},
+                          "above": {"type": "number", "minimum": 0, "default": 1, "description": "The value above it"}
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
                 }
               ]
             }
@@ -151,6 +187,42 @@
                   },
                   "if": {"properties": {"values": {"minItems": 2}}},
                   "then": {"required": ["step"]},
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "A parametric spectrum: its bands summed (1 without bands), times its edges; {} is 1 everywhere",
+                  "properties": {
+                    "bands": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "A Gaussian band",
+                        "required": ["peak", "width"],
+                        "properties": {
+                          "peak": {"type": "number", "exclusiveMinimum": 0, "description": "Its peak wavelength in nm"},
+                          "width": {"type": "number", "minimum": 2, "description": "Its full width at half maximum in nm (a line is a band colour's)"},
+                          "height": {"type": "number", "minimum": 0, "default": 1, "description": "Its value at the peak"}
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "edges": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "A logistic step: a cut-on filter's edge rises, a cut-off filter's falls",
+                        "required": ["wavelength", "width"],
+                        "properties": {
+                          "wavelength": {"type": "number", "exclusiveMinimum": 0, "description": "Where it is halfway, in nm"},
+                          "width": {"type": "number", "minimum": 0, "description": "The nm from a tenth of the step to nine tenths (0: a sharp step)"},
+                          "below": {"type": "number", "minimum": 0, "default": 0, "description": "The value below it"},
+                          "above": {"type": "number", "minimum": 0, "default": 1, "description": "The value above it"}
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
                   "additionalProperties": false
                 }
               ]

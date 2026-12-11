@@ -455,6 +455,43 @@ namespace scenemodel::test
             Assert::IsTrue(again.has_value() && *again == *scene, L"round trip", LINE_INFO());
         }
 
+        // A parametric spectrum: bands and edges, tabulated every nm; {} is 1 everywhere; written back as its shape
+        TEST_METHOD(readsAndWritesParametricSpectra)
+        {
+            const auto scene = readSceneJson(R"({"lights": [
+                {"type": "point", "color": {"emission": {"bands": [{"peak": 450, "width": 20},
+                                                                   {"peak": 610, "width": 25, "height": 0.6}]}}},
+                {"type": "point", "gel": {"spectrum": {"edges": [{"wavelength": 500, "width": 15, "above": 0.9},
+                                                                 {"wavelength": 600, "width": 0, "below": 1, "above": 0}]}}},
+                {"type": "point", "color": {"spectrum": {}}}
+            ]})");
+            if (!scene)
+            {
+                Assert::Fail(wide(scene.error()).c_str(), LINE_INFO());
+            }
+            const auto& lights = scene->lights;
+            const auto& bands = lights[0].color;
+            Assert::IsTrue(bands.space == ColorSpace::Emission && bands.spectrum && bands.spectrum->shape, L"a shape",
+                           LINE_INFO());
+            Assert::AreEqual(ASizeT{2}, bands.spectrum->shape->bands.size(), L"two bands", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.6), bands.spectrum->shape->bands[1].height, L"a height", LINE_INFO());
+            Assert::AreEqual(One<Float>(), bands.spectrum->shape->bands[0].height, L"1 by default", LINE_INFO());
+            Assert::AreEqual(ASizeT{401}, bands.spectrum->values.size(), L"tabulated", LINE_INFO());
+            const auto& filter = lights[1].gel->spectrum->shape->edges;
+            Assert::AreEqual(ASizeT{2}, filter.size(), L"two edges", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), filter[0].below, L"0 below by default", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.9), filter[0].above, L"above", LINE_INFO());
+            Assert::IsTrue(lights[2].color.spectrum->shape == SpectrumShape{}, L"flat", LINE_INFO());
+
+            const auto written = writeSceneJson(*scene);
+            Assert::IsTrue(written.find(R"({"peak": 450, "width": 20})") != std::string::npos, wide(written).c_str(),
+                           LINE_INFO());
+            Assert::IsTrue(written.find(R"("spectrum": {})") != std::string::npos, wide(written).c_str(), LINE_INFO());
+            const auto again = readSceneJson(written);
+            Assert::IsTrue(again.has_value() && *again == *scene, L"round trip", LINE_INFO());
+            Assert::AreEqual(written, writeSceneJson(*again), L"written the same", LINE_INFO());
+        }
+
         TEST_METHOD(rejectsMeasuredSpectraThatArentOnes)
         {
             assertError(R"({"lights": [{"type": "point", "color": {"spectrum": {"start": 400, "values": [1, 2]}}}]})",

@@ -88,7 +88,10 @@ MessageLoopBasedUI (abstract, Windows message loop)
   a drag along its way since the frame before, to thousandths (an edited table is the scene's own, written into the
   scene file), and its colour under D65 (xy, Y); a measured emission the same rows over the files of `data/emissions`
   ("D50 daylight, about 5000 K"; a colour picked in another space becomes its light, `scenemodel::emissionSpectrumOf`)
-  with its chromaticity and, for whites, its correlated colour temperature, kept per table.
+  with its chromaticity and, for whites, its correlated colour temperature, kept per table. Both combos start with
+  *Bands and edges*, a parametric spectrum (a filter's cut-on edge, an emitter's band to start with): a row per band
+  (peak, width, height) and per edge (wavelength, width, the values below and above), each with *Remove*, and *Add
+  band*, *Add edge*; a curve edited by the mouse is the scene's own table, without the shape
 
 ## Configuration (main.cpp)
 

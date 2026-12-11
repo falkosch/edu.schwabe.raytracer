@@ -39,22 +39,25 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   maximum in nm, 0 for a line), a lamp's `raytracer::spectral::Lamp` in `lamp`, a measured spectrum's or emission's
   table in `spectrum` (`SpectrumTable`: a reflectance or transmittance every step nm from its first, linear between,
   held beyond; an emission a light's spectral power, linear between, 0 beyond; a file of `data/spectra` or
-  `data/emissions` by its name, `spectrum_file.h`, or values written into the scene; shared by copies, compared by
-  content). `color_conversion.h` converts between them (the raytracer's sRGB/XYZ matrices; the spectral spaces integrate
-  their spectrum against the CIE 1931 color matching functions, at luminance 1; `correlatedColorTemperature` finds the
-  nearest blackbody in CIE 1960 uv, `nearestLamp` the nearest lamp; a colour becomes the narrow band of its hue as far
-  from white as the colour, by bisections of the peak per width and of the width, or the widest band of its hue where
-  none is that pale: from 550 nm on the spectral locus is nearly straight, so a band of an orange or red hue stays
-  saturated). A measured spectrum's colour is the light of D65 it reflects (`spectrumXYZ`, every nm: its own luminance,
-  1 for a reflectance of 1, not luminance 1 as the spectral spaces have); a colour picked as a spectrum becomes the
-  reflectance the raytracer would upsample it to (`reflectanceSpectrumOf`, every 10 nm, one brighter than white its
-  proportions scaled). A measured emission's colour is its own at luminance 1 (`emissionXYZ`); a colour picked as one
-  becomes its light every 5 nm, its highest value 1 (`emissionSpectrumOf`: a spectral space's own spectrum, a lamp's and
-  a band's means over each value's tent, a measured spectrum's D65 through it, another colour's D65 through its
-  reflectance spectrum). A light of a lamp or a band emits its spectrum (`compileLight`: `LightInfo::banded`), one of a
-  measured spectrum D65 through it at luminance 1 (`spectrum_compilation.h`, `unitLightThrough`), one of a measured
-  emission the table as it is at luminance 1 (`emissionSpectrum`, `CumulativeSpectrum::ofTable`; one value the same
-  power at every wavelength); what isn't a light takes an emission's colour, as it takes a lamp's
+  `data/emissions` by its name, `spectrum_file.h`, values written into the scene, or a parametric spectrum's values
+  every nm from 380 to 780 nm, `SpectrumTable::ofShape`, its `SpectrumShape` kept: Gaussian `SpectralBand`s summed, 1
+  without bands, times logistic `SpectralEdge`s, a filter's cut-on and cut-off edges, an emitter's bands of at least 2
+  nm; shared by copies, compared by content). `color_conversion.h` converts between them (the raytracer's sRGB/XYZ
+  matrices; the spectral spaces integrate their spectrum against the CIE 1931 color matching functions, at luminance 1;
+  `correlatedColorTemperature` finds the nearest blackbody in CIE 1960 uv, `nearestLamp` the nearest lamp; a colour
+  becomes the narrow band of its hue as far from white as the colour, by bisections of the peak per width and of the
+  width, or the widest band of its hue where none is that pale: from 550 nm on the spectral locus is nearly straight, so
+  a band of an orange or red hue stays saturated). A measured spectrum's colour is the light of D65 it reflects
+  (`spectrumXYZ`, every nm: its own luminance, 1 for a reflectance of 1, not luminance 1 as the spectral spaces have); a
+  colour picked as a spectrum becomes the reflectance the raytracer would upsample it to (`reflectanceSpectrumOf`, every
+  10 nm, one brighter than white its proportions scaled). A measured emission's colour is its own at luminance 1
+  (`emissionXYZ`); a colour picked as one becomes its light every 5 nm, its highest value 1 (`emissionSpectrumOf`: a
+  spectral space's own spectrum, a lamp's and a band's means over each value's tent, a measured spectrum's D65 through
+  it, another colour's D65 through its reflectance spectrum). A light of a lamp or a band emits its spectrum
+  (`compileLight`: `LightInfo::banded`), one of a measured spectrum D65 through it at luminance 1
+  (`spectrum_compilation.h`, `unitLightThrough`), one of a measured emission the table as it is at luminance 1
+  (`emissionSpectrum`, `CumulativeSpectrum::ofTable`; one value the same power at every wavelength); what isn't a light
+  takes an emission's colour, as it takes a lamp's
 - `LightModel` -- point, sphere, box, directional, spot, disc, tube, form or photometric light; color (only its
   chromaticity counts) and brightness: a point or sphere light of brightness 1 lights a white surface facing it at the
   distance 1 to white, a directional one everywhere, a box, disc, tube or form light emits a point light's light spread
@@ -158,15 +161,17 @@ operand of either may have a `"material"` as an object has. A lathe is `{"type":
 line, by commas, semicolons or white space, `#` comments, evenly spaced; the first comment line before the values its
 name in the explorer, `spectrumLabel`) or `{"spectrum": {"start": nm, "step": nm, "values": [...]}}` (the step needed
 for two values or more), or a measured emission, `{"emission": "cie-d50"}` (a file of `data/emissions`, the same format)
-or `{"emission": {"start": nm, "step": nm, "values": [...]}}`. A light's `"gel"` is a colour (any light's; a spot's was
-there before). A material's `"metal"` (metal: `"copper"`, `"gold"`, `"aluminium"`, `"iron"`, `"silver"`; written for a
-metal), `"translucency"` (translucent), `"cloudiness"` (dielectric; its `"color"` and `"scattering"` are written only
-above 0), `"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"` (written where it scatters and they aren't the
-defaults). Its `"absorption"` is `{"color": ..., "distance": above 0}` (a dielectric's, left out for clear glass, also
-read as that without the key), its `"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it
-scatters). Deprecated and still read: both as a number or `[r, g, b]` of lengths, whose largest becomes the distance,
-with the absorption color exp(-distance / length) (0 for a length of 0; without a length above 0 black after 1) or the
-tint length / distance (white without one), in linear sRGB; the writer writes the new form. Boost.JSON's reader opts the
+or `{"emission": {"start": nm, "step": nm, "values": [...]}}`; either may be parametric, `{"bands": [{"peak": nm,
+"width": nm, "height": 1}], "edges": [{"wavelength": nm, "width": nm, "below": 0, "above": 1}]}` (the defaults written
+as here: left out; `{}` is 1 everywhere). A light's `"gel"` is a colour (any light's; a spot's was there before). A
+material's `"metal"` (metal: `"copper"`, `"gold"`, `"aluminium"`, `"iron"`, `"silver"`; written for a metal),
+`"translucency"` (translucent), `"cloudiness"` (dielectric; its `"color"` and `"scattering"` are written only above 0),
+`"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"` (written where it scatters and they aren't the defaults).
+Its `"absorption"` is `{"color": ..., "distance": above 0}` (a dielectric's, left out for clear glass, also read as that
+without the key), its `"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it scatters).
+Deprecated and still read: both as a number or `[r, g, b]` of lengths, whose largest becomes the distance, with the
+absorption color exp(-distance / length) (0 for a length of 0; without a length above 0 black after 1) or the tint
+length / distance (white without one), in linear sRGB; the writer writes the new form. Boost.JSON's reader opts the
 library into exceptions (`/EHsc`); only its non-throwing overloads are used. vcpkg builds Boost.JSON with MSVC: under
 clang-cl, `scene_json.cpp` undefines `BOOST_JSON_NO_DESTROY` before the headers, so that they declare the default memory
 resource as the library defines it (else clang-cl doesn't link).

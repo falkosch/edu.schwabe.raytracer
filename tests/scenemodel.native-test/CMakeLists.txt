@@ -11,6 +11,7 @@ set(SOURCES
         src/scenemodel/MaterialModel_test.cpp
         src/scenemodel/PlacementModel_test.cpp
         src/scenemodel/SceneCompiler_test.cpp
+        src/scenemodel/SpectrumShape_test.cpp
         src/scenemodel/SpectrumTable_test.cpp
         src/scenemodel/SpotBarnDoorsModel_test.cpp
         src/scenemodel/SpotModel_test.cpp

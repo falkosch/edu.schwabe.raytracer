@@ -13,6 +13,7 @@ set(SOURCES
         src/scenemodel/SceneCompiler.cpp
         src/scenemodel/SpotBarnDoorsModel.cpp
         src/scenemodel/SpotModel.cpp
+        src/scenemodel/SpectrumShape.cpp
         src/scenemodel/SpectrumTable.cpp
         src/scenemodel/SpotOutlineModel.cpp
         src/scenemodel/TextureTransformModel.cpp
@@ -58,6 +59,9 @@ set(HEADERS
         include/scenemodel/ScatteringMethod.h
         include/scenemodel/SceneCompiler.h
         include/scenemodel/SceneModel.h
+        include/scenemodel/SpectralBand.h
+        include/scenemodel/SpectralEdge.h
+        include/scenemodel/SpectrumShape.h
         include/scenemodel/SpectrumTable.h
         include/scenemodel/SpotAngles.h
         include/scenemodel/SunPosition.h

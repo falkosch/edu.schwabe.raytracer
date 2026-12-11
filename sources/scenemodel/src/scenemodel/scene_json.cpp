@@ -500,8 +500,89 @@ namespace scenemodel
                 return Color::narrowBand(peak, width);
             }
 
-            // A measured spectrum (or emission: data/emissions): a file of data/spectra by its name, or a table of
-            // values every step nm from start on
+            // A parametric spectrum: its Gaussian bands (a peak and a width in nm, a height) and its edges (a
+            // wavelength and a width in nm, the values below and above); none of either, {}, is 1 everywhere
+            [[nodiscard]] SpectrumShape shape(const json::object& found)
+            {
+                keys(found, {"bands", "edges"});
+                SpectrumShape shape;
+                const auto required = [this](const json::object& item, const std::initializer_list<const char*> names)
+                {
+                    for (const auto* name : names)
+                    {
+                        if (!item.contains(name))
+                        {
+                            fail("missing key '" + std::string{name} + "'");
+                            return false;
+                        }
+                    }
+                    return true;
+                };
+                field(found, "bands", [&](const auto& v)
+                {
+                    const auto* bands = array(v);
+                    if (!bands)
+                    {
+                        return;
+                    }
+                    elements(*bands, [&](const auto& element)
+                    {
+                        const auto* item = object(element);
+                        if (!item)
+                        {
+                            return;
+                        }
+                        keys(*item, {"peak", "width", "height"});
+                        if (!required(*item, {"peak", "width"}))
+                        {
+                            return;
+                        }
+                        SpectralBand band;
+                        field(*item, "peak", [&](const auto& n) { band.peak = positive(n); });
+                        field(*item, "width", [&](const auto& n)
+                        {
+                            band.width = number(n);
+                            if (!(band.width >= SpectralBand::MinWidth))
+                            {
+                                fail(std::format("expected a width of at least {:g} nm", SpectralBand::MinWidth));
+                            }
+                        });
+                        field(*item, "height", [&](const auto& n) { band.height = nonNegative(n); });
+                        shape.bands.push_back(band);
+                    });
+                });
+                field(found, "edges", [&](const auto& v)
+                {
+                    const auto* edges = array(v);
+                    if (!edges)
+                    {
+                        return;
+                    }
+                    elements(*edges, [&](const auto& element)
+                    {
+                        const auto* item = object(element);
+                        if (!item)
+                        {
+                            return;
+                        }
+                        keys(*item, {"wavelength", "width", "below", "above"});
+                        if (!required(*item, {"wavelength", "width"}))
+                        {
+                            return;
+                        }
+                        SpectralEdge edge;
+                        field(*item, "wavelength", [&](const auto& n) { edge.wavelength = positive(n); });
+                        field(*item, "width", [&](const auto& n) { edge.width = nonNegative(n); });
+                        field(*item, "below", [&](const auto& n) { edge.below = nonNegative(n); });
+                        field(*item, "above", [&](const auto& n) { edge.above = nonNegative(n); });
+                        shape.edges.push_back(edge);
+                    });
+                });
+                return shape;
+            }
+
+            // A measured spectrum (or emission: data/emissions): a file of data/spectra by its name, a table of values
+            // every step nm from start on, or a parametric spectrum
             [[nodiscard]] Color spectrum(const json::value& value, const ColorSpace space = ColorSpace::Spectrum)
             {
                 const auto emission = space == ColorSpace::Emission;
@@ -530,6 +611,10 @@ namespace scenemodel
                 if (!found)
                 {
                     return {};
+                }
+                if (found->empty() || found->contains("bands") || found->contains("edges"))
+                {
+                    return colorOf(std::make_shared<const SpectrumTable>(SpectrumTable::ofShape(shape(*found))));
                 }
                 keys(*found, {"start", "step", "values"});
                 for (const auto key : {"start", "values"})
@@ -1673,6 +1758,49 @@ namespace scenemodel
             return text;
         }
 
+        // A parametric spectrum: its bands and edges, the defaults left out (none of either: {})
+        [[nodiscard]] json::object shape(const SpectrumShape& shape)
+        {
+            json::object object;
+            if (!shape.bands.empty())
+            {
+                json::array bands;
+                for (const auto& band : shape.bands)
+                {
+                    json::object written;
+                    written["peak"] = number(band.peak);
+                    written["width"] = number(band.width);
+                    if (band.height != One<Float>())
+                    {
+                        written["height"] = number(band.height);
+                    }
+                    bands.push_back(std::move(written));
+                }
+                object["bands"] = std::move(bands);
+            }
+            if (!shape.edges.empty())
+            {
+                json::array edges;
+                for (const auto& edge : shape.edges)
+                {
+                    json::object written;
+                    written["wavelength"] = number(edge.wavelength);
+                    written["width"] = number(edge.width);
+                    if (edge.below != Zero<Float>())
+                    {
+                        written["below"] = number(edge.below);
+                    }
+                    if (edge.above != One<Float>())
+                    {
+                        written["above"] = number(edge.above);
+                    }
+                    edges.push_back(std::move(written));
+                }
+                object["edges"] = std::move(edges);
+            }
+            return object;
+        }
+
         [[nodiscard]] json::value color(const Color& color)
         {
             json::object object;
@@ -1725,6 +1853,11 @@ namespace scenemodel
                 if (!color.spectrum->file.empty())
                 {
                     object[key] = text(color.spectrum->file);
+                    break;
+                }
+                if (color.spectrum->shape)
+                {
+                    object[key] = shape(*color.spectrum->shape);
                     break;
                 }
                 {

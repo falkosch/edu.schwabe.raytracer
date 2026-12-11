@@ -174,10 +174,10 @@ encoding).
 
 The UX-centric scene model, separate from the raytracer's technical model: named lights and objects, the camera
 (position, look-at point, field of view), colours as picked in a colour space (sRGB, linear sRGB, XYZ, xyY, HSV,
-blackbody, D65, A, a lamp, a narrow band, a measured spectrum or emission), Euler angles, brightness in units a user
-tunes. Scene files are JSON (`data/scenes/*.json`, `data/scenes/scene.schema.json`, read and written with Boost.JSON);
-`SceneCompiler` turns the model into the raytracer's `Scene` and keeps it in step with edits. UX data never goes into
-`LightInfo`, `SceneObject` or the shaders. See `sources/scenemodel/CLAUDE.md`.
+blackbody, D65, A, a lamp, a narrow band, a measured or parametric spectrum or emission), Euler angles, brightness in
+units a user tunes. Scene files are JSON (`data/scenes/*.json`, `data/scenes/scene.schema.json`, read and written with
+Boost.JSON); `SceneCompiler` turns the model into the raytracer's `Scene` and keeps it in step with edits. UX data never
+goes into `LightInfo`, `SceneObject` or the shaders. See `sources/scenemodel/CLAUDE.md`.
 
 ### raytracerui (`sources/raytracerui/`)
 

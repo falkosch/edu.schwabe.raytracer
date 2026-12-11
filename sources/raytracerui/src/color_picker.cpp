@@ -139,6 +139,100 @@ namespace raytracerui
             return found == names.end() ? file : spectrumLabels(emission)[static_cast<ASizeT>(found - names.begin())];
         }
 
+        // The width left for a row's values before a button with the label after them
+        [[nodiscard]] float roomBefore(const char* button)
+        {
+            const auto room =
+                ImGui::GetContentRegionAvail().x - buttonWidth(button) - ImGui::GetStyle().ItemSpacing.x;
+            return std::max(room, 1.f);
+        }
+
+        // A parametric spectrum's rows: a band's peak, width and height, an edge's wavelength, width and its values
+        // below and above it, each with a button that removes it, and the buttons that add one. Whether it changed
+        [[nodiscard]] bool shapeRows(SpectrumShape& shape)
+        {
+            auto changed = false;
+            std::optional<ASizeT> removed;
+            for (auto index = Zero<ASizeT>(); index < shape.bands.size(); ++index)
+            {
+                auto& band = shape.bands[index];
+                ImGui::PushID(static_cast<int>(index));
+                propertyRow(std::format("Band {}", index + 1).c_str(),
+                            "A Gaussian band: its peak wavelength in nm, its full width at half maximum in nm (at "
+                            "least 2 nm; a line is a narrow band's) and its height at the peak");
+                ImGui::SetNextItemWidth(roomBefore("Remove"));
+                std::array shown{static_cast<float>(band.peak), static_cast<float>(band.width),
+                                 static_cast<float>(band.height)};
+                if (ImGui::DragFloat3("##band", shown.data(), 0.5f, 0.f, FLT_MAX, "%.1f"))
+                {
+                    band = SpectralBand{
+                        std::max(static_cast<Float>(shown[0]), One<Float>()),
+                        std::max(static_cast<Float>(shown[1]), SpectralBand::MinWidth),
+                        std::max(static_cast<Float>(shown[2]), Zero<Float>())
+                    };
+                    changed = true;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Remove"))
+                {
+                    removed = index;
+                }
+                ImGui::PopID();
+            }
+            if (removed)
+            {
+                shape.bands.erase(shape.bands.begin() + static_cast<std::ptrdiff_t>(*removed));
+                changed = true;
+                removed.reset();
+            }
+            for (auto index = Zero<ASizeT>(); index < shape.edges.size(); ++index)
+            {
+                auto& edge = shape.edges[index];
+                ImGui::PushID(static_cast<int>(shape.bands.size() + index));
+                propertyRow(std::format("Edge {}", index + 1).c_str(),
+                            "A logistic step: halfway at its wavelength in nm, its width in nm from a tenth of the "
+                            "step to nine tenths (0: a sharp step), the values below and above it (a cut-on filter's "
+                            "edge rises, a cut-off filter's falls)");
+                ImGui::SetNextItemWidth(roomBefore("Remove"));
+                std::array shown{static_cast<float>(edge.wavelength), static_cast<float>(edge.width),
+                                 static_cast<float>(edge.below), static_cast<float>(edge.above)};
+                if (ImGui::DragFloat4("##edge", shown.data(), 0.5f, 0.f, FLT_MAX, "%.2f"))
+                {
+                    edge = SpectralEdge{
+                        std::max(static_cast<Float>(shown[0]), One<Float>()),
+                        std::max(static_cast<Float>(shown[1]), Zero<Float>()),
+                        std::max(static_cast<Float>(shown[2]), Zero<Float>()),
+                        std::max(static_cast<Float>(shown[3]), Zero<Float>())
+                    };
+                    changed = true;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Remove"))
+                {
+                    removed = index;
+                }
+                ImGui::PopID();
+            }
+            if (removed)
+            {
+                shape.edges.erase(shape.edges.begin() + static_cast<std::ptrdiff_t>(*removed));
+                changed = true;
+            }
+            propertyRow("");
+            if (ImGui::Button("Add band"))
+            {
+                shape.bands.emplace_back();
+                changed = true;
+            }
+            sameLineIfFits(buttonWidth("Add edge"));
+            if (ImGui::Button("Add edge"))
+            {
+                shape.edges.emplace_back();
+                changed = true;
+            }
+            return changed;
+        }
+
         // A colour of the table in the space of the rows (Spectrum or Emission)
         [[nodiscard]] Color colorOf(std::shared_ptr<const SpectrumTable> table, const bool emission) noexcept
         {
@@ -401,13 +495,31 @@ namespace raytracerui
             }
             const auto& names = spectrumNames(emission);
             const auto& labels = spectrumLabels(emission);
+            constexpr auto Parametric = "Bands and edges";
+            const auto shaped = color.spectrum && color.spectrum->shape;
             const auto shown = color.spectrum && !color.spectrum->file.empty()
                                    ? spectrumLabelOf(color.spectrum->file, emission)
-                                   : std::string{"(in the scene)"};
+                                   : std::string{shaped ? Parametric : "(in the scene)"};
             ImGui::SetNextItemWidth(std::max(std::min(comboWidth(labels), ImGui::GetContentRegionAvail().x),
                                              ImGui::GetFrameHeight()));
             if (ImGui::BeginCombo("##file", shown.c_str()))
             {
+                // a parametric spectrum: an emitter's band, a filter's cut-on edge to start with
+                if (ImGui::Selectable(Parametric, shaped) && !shaped)
+                {
+                    auto shape = SpectrumShape{};
+                    if (emission)
+                    {
+                        shape.bands.emplace_back();
+                    }
+                    else
+                    {
+                        shape.edges.emplace_back();
+                    }
+                    color = colorOf(std::make_shared<const SpectrumTable>(SpectrumTable::ofShape(std::move(shape))),
+                                    emission);
+                    changed = true;
+                }
                 for (auto index = Zero<ASizeT>(); index < names.size(); ++index)
                 {
                     const auto& name = names[index];
@@ -432,6 +544,12 @@ namespace raytracerui
             if (!color.spectrum || color.spectrum->values.empty())
             {
                 break;
+            }
+            if (auto shape = color.spectrum->shape; shape && shapeRows(*shape))
+            {
+                color = colorOf(std::make_shared<const SpectrumTable>(SpectrumTable::ofShape(std::move(*shape))),
+                                emission);
+                changed = true;
             }
             // an edited table is the scene's own, no longer the file's
             if (auto curve = color.spectrum->values; curveRows(*color.spectrum, curve))

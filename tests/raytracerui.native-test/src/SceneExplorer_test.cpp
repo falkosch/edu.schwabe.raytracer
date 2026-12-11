@@ -462,6 +462,20 @@ namespace raytracerui::test
                 ctx->ItemClick("//$FOCUSED/###cie-d50");
                 IM_CHECK(light().color.spectrum && light().color.spectrum->file == "cie-d50");
 
+                // a parametric emission: a band to start with, its peak typed, an edge added, the band removed
+                ctx->ItemClick(ctx->GetID("Colour/##file", node));
+                ctx->ItemClick("//$FOCUSED/Bands and edges");
+                const auto shape = [&]() -> const SpectrumShape& { return *light().color.spectrum->shape; };
+                IM_CHECK(light().color.spectrum && light().color.spectrum->shape);
+                IM_CHECK(shape().bands.size() == 1 && shape().edges.empty());
+                ctx->ItemInputValue(ctx->GetID("Colour/$$0/##band/$$0", node), 610.f);
+                IM_CHECK(shape().bands[0].peak == static_cast<Float>(610));
+                IM_CHECK(light().color.spectrum->values[230] > light().color.spectrum->values[170]);
+                ctx->ItemClick(ctx->GetID("Colour/Add edge", node));
+                IM_CHECK(shape().edges.size() == 1);
+                ctx->ItemClick(ctx->GetID("Colour/$$0/Remove", node));
+                IM_CHECK(shape().bands.empty() && shape().edges.size() == 1);
+
                 ctx->ItemClick(ctx->GetID("Type/##value", node));
                 ctx->ItemClick("//$FOCUSED/Box");
                 IM_CHECK(light().type == LightType::Box);
