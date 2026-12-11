@@ -20,6 +20,11 @@ lights other surfaces only through diffuse rays and reflections (documented, not
 `DONE/rendering-test-scene-findings.md`). Small bright ones are noisy, and too dark where the irradiance records limit
 each ray to 16 times their mean.
 
+Measured with emissive panels (`DONE/illumination-spectral-colours.md`, Previews: the Lamps scene's twelve tube lights
+as emissive boxes of brightness 20, without the firefly clamp): against a reference of 7 x 7 samples without records,
+the previews' niche walls were 16 to 41 % dark in RGB, 0 to 43 % in the lamps' spectra (a laser's niche, whose records
+keep their contexts apart, 32 rays each), full renders 2 to 9 %.
+
 Goal: lights whose radiance varies over their area or by the direction, and lights of any shape, with the same soft
 shadows, highlights and noise-free previews as the others.
 

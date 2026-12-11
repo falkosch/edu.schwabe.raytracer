@@ -61,7 +61,7 @@ To be decided, by the difference each makes in a render:
   metal by name (`"metal": "gold"`): `MaterialModel`, `scene.schema.json`, `scene_json.cpp`, the explorer's material
   rows (a list beside the colour).
 - The material channels carry RGB (`MaterialShader` returns a `Float4`): a measured metal needs its spectrum (F0, or n
-  and k) at the context's wavelengths at the hit. That is the question of `illumination-spectral-colours.md` (a
+  and k) at the context's wavelengths at the hit. That is the question of `DONE/illumination-spectral-colours.md` (a
   spectral constant at the hit): answer both the same way.
 - The swatch, the denoiser's albedo guide and the object index pass need an RGB colour of it: its F0 spectrum under D65.
 

@@ -1,7 +1,39 @@
-# Spectra where a colour is picked (done parts)
+# Spectra where a colour is picked
 
-Carved out of `.backlog/illumination-spectral-colours.md`. Lamps and narrow bands as colours of what isn't a light
-stay open there.
+## Sequencing
+
+- **Type:** extension
+- **Level:** 2 (unpolarized spectral)
+- **Depends on:** nothing
+- **Blocks:** nothing; `DONE/illumination-metal-ior-data.md` and `DONE/illumination-non-thermal-emitters.md` bring
+  measured data of their own kinds and could share the tables' format and loader (the lamps' are compiled in)
+
+## Motivation
+
+The renderer is spectral (8 hero wavelengths per path), but every colour of a scene is authored in three numbers. The
+scene model's `Color` is picked in a colour space (sRGB, linear sRGB, XYZ, xyY, HSV, blackbody, D65, A) and compiled
+to linear sRGB; the raytracer's material channels and lights carry RGB and upsample it per hit by sigmoid spectra
+(`SpectralContext::reflectanceFromRGB`, `fromRGB`, `absorptionLengthsFromRGB`, `meanFreePathsFromRGB`). A spectrum
+that three numbers don't describe can't be entered: a measured reflectance (a pigment, a colour checker's patch), a
+dye's or water's absorption, a filter's transmittance, a narrow band. Two colours that look the same under D65 and
+differ under another light (metamers) are the same colour here.
+
+Where the user picks a colour, a spectral scheme should be one of the choices.
+
+Options 1 to 3 and their open points are done (below): measured spectra wherever a colour is picked, parametric
+spectra, Jakob and Hanika's sigmoid spectra in place of Smits' basis with sample budgets by visibility, and lamps,
+narrow bands and measured emissions as the colours of emissive materials, the ambient light and the background.
+
+## What there is to build on
+
+- `scenemodel::Color` with its `ColorSpace` and the scene files' colour syntax (`{"srgb": [...]}`,
+  `{"blackbody": 5500}`, ...); the scene explorer's `colorRows`
+- Lights already keep a spectrum apart from RGB where they are thermal (`EmitterKind`, `EmitterSPD`), a spot's gel a
+  reflectance spectrum
+- `SpectralContext`: built once per subsample and frame, it could hold the spectra of the scene's constants at its
+  wavelengths, as it holds the lights'
+- Absorption as "a colour after a distance" and scattering as "a distance times a tint"
+  (`DONE/rendering-subsurface-scattering.md`): with a spectral colour both are spectral without further work
 
 ## Options
 
@@ -179,7 +211,7 @@ stay open there.
   tables), at luminance 1 as the other spectral spaces. A light of it emits the table as it is
   (`emissionSpectrum`: `CumulativeSpectrum::ofTable`, `LightInfo::banded`; one value the same power at every
   wavelength), its glowing object in the spectrum as a lamp's. What isn't a light takes its colour, as it takes a
-  lamp's (the open point below).
+  lamp's (the open point below, done since).
 - **Files:** `data/emissions/*.csv` in the spectra's format (`spectrum_file.h`: `EmissionsDirectory`, the loader, the
   listing and the labels by a directory): the CIE's daylight illuminants D50 (ISO/CIE 11664-2:2022, 300 to 830 nm
   every nm), D55 and D75 (CIE 015:2018, 300 to 780 nm every 5 nm), from the CIE's datasets under CC BY-SA 4.0, their
@@ -351,6 +383,85 @@ stay open there.
   colours within 0.11 of 255. A profile of the Showcase's full render (3175 samples): `visibleMax` 0.31 % of the
   busy samples with what it calls, none of its own (the product and the horizontal maximum inlined).
 
+## Lamps and narrow bands as colours of what isn't a light (an open point of option 1)
+
+- **Lamps and narrow bands as colours of what isn't a light:** an emissive material's, the ambient light's and the
+  background's colour picked as a lamp or a narrow band takes its RGB (measured spectra take theirs since option 1);
+  only lights emit a lamp's or a band's spectrum (`LightInfo::banded`).
+
+### Resolution
+
+- **Their own spectra.** An emissive material's, the ambient light's and a colour background's colour picked as a lamp,
+  a narrow band or a measured emission (which took its RGB as well) emits that spectrum at luminance 1, as the colour
+  has it. The compiler adds it to the scene's colour spectra as light, once per colour it comes from
+  (`SceneCompiler::colorSpectrumIndex(const Color&, bool)`; `CompiledSpectrum::source`, a measured table as
+  `Color::ofSpectrum`, compared by content; `emittedSpectrum` gives the colour, `compiledSpectrum` the spectrum:
+  `lampSpectrum`, `CumulativeSpectrum::narrowBand`, `emissionSpectrum`). An emittance channel of such a constant is the
+  spectrum alone (`ChannelSpectrum`, its shader the colour, for what takes RGB), the ambient light the spectrum times
+  its brightness (`setAmbientLight`), the background a `ColorSpectrumBackgroundShader`. A reflectance takes the
+  colour's RGB as before, and so does a lamp among a product's factors (a texture times a lamp: the lamp's RGB).
+- **Brightness** (the user's choice of three: a brightness on emissive materials and the background's for a colour
+  background, luminance 1 alone, or scaled through products). `MaterialModel::brightness` (emissive; 1 by default, 0
+  or more; `"brightness"` in scene files, written where it isn't 1; the explorer's Brightness row under Glow) scales
+  the emittance, an overridden one too (`compileMaterial`: a constant's value, still prepared once; a spectrum alone by
+  `ChannelSpectrum::scale`; another shader by a factor). A colour background takes `BackgroundModel::brightness`
+  (`{"color": ..., "brightness": 2}`, its row under Colour; before, only images and skies had one): the RGB
+  background's colour times it, `ColorSpectrumBackgroundShader`'s `scale`. The scenes have neither: their images stay.
+- **As light in the contexts.** `SceneShader::addColorSpectrum` and `setColorSpectrum` take whether a spectrum is
+  light and keep its luminance (`getColorLightLuminances`, by `CumulativeSpectrum::xyz`); `SpectralContext` counts
+  these as it counts the banded lights: in the clamp's weights (a line clamped as white of its luminance) and in the
+  line concentration (the irradiance records' contexts kept apart in previews, the denoiser's contexts, adaptive
+  sampling's paired errors). D65 through a measured colour, light before, counts now too.
+- **Tests.** `SceneCompiler_test`'s `emitterColoursOfWhatIsntALightEmitTheirSpectra` (neon at brightness 3, a laser,
+  F11 as the ambient light at 0.5, a measured emission as the background at 2: their means at a full render's stratum,
+  light of luminance 1, the clamp's weights and the line concentration; an RGB glow's constant times its brightness;
+  a lamp as a reflectance by its colour; an RGB background times its brightness; freed indices reused),
+  `scene_json_test`'s `emissiveMaterialsAndColourBackgroundsKeepTheirBrightness` (read, written where not 1, read
+  back) and the rejected values (a negative brightness, a brightness beside an image or a sky or alone),
+  `MaterialModel_test`'s `differsByBrightness`, `SceneShader_test`'s `colourSpectraOfLightCountAsBandedLights`,
+  `ObjectShader_test`'s `aChannelsMeasuredSpectrumShadesIt` (an emittance alone times its scale),
+  `ColorSpectrumBackgroundShader_test`'s `everyDirectionShowsTheColourSpectrumTimesTheScale`.
+- **Checks.** The Cornell box, Lighting, the Showcase and Lamps render byte-identically, with the same counters. A
+  Lamps scene whose twelve tubes are emissive panels (brightness 20) against the same panels in their RGB (a product
+  of the colour and 20, which the build before renders byte-identically): the patches change under the lamps as under
+  the Lamps scene's lights (sodium makes them shades of orange, mercury sets them apart); without the firefly clamp
+  the full renders' walls agree within a display step where the colours are RGB in both, and differ in hue where a
+  lamp's RGB lies outside sRGB (sodium, mercury). With the clamp (4), which takes the panels' radiance down on every
+  diffuse ray, the lines lower its weights for all rays (as banded lights do): the niches of RGB colours were up to 17
+  % brighter in display values (the blackbody's 69 against 59).
+- **Previews.** Emissive objects light others only through diffuse rays, and the records limit each ray to 16 times
+  their mean (`illumination-emissive-surfaces.md`): against a reference (7 x 7 samples, no records, not adaptive, no
+  clamp) the previews' walls were 0 to 43 % dark with the spectra (the laser's niche 43 %: its records' contexts kept
+  apart, 32 rays each, limited against their own mean), 16 to 41 % with the RGB colours; full renders 2 to 9 % and 4
+  to 8 %.
+- **Cost.** Paired CPU times (8 rounds): the Showcase 0.994 (± 0.007), the Cornell box 0.998 (± 0.008) against the
+  build before; the panels in their spectra against their RGB 1.030 (± 0.020), the lines' contexts kept apart. A
+  profile of that scene's full render (325 busy samples): `channelEmittance` 1.8 % with what it calls, five of its six
+  samples the RGB niches' sigmoid spectra; the spectrum's lookup and scale one, the contexts' loop over the colour
+  spectra none.
+
+## Design questions
+
+- The channels carry RGB (`MaterialShader` returns a `Float4`, textures are RGB images). A spectral constant needs
+  another way to the hit: a shader kind that gives the spectrum at the context's wavelengths (`ConstSpectrumShader`,
+  sampled with the `SpectralContext`), or the constants' spectra precomputed in the context per material channel.
+  Textures stay RGB; a product of a texture and a spectral constant (the overrides' factors) multiplies the upsampled
+  texture by the spectrum
+- What a spectrum means per use: a reflectance or transmittance within [0, 1], a light's power per wavelength (its
+  brightness stays the light's own parameter: normalize the spectrum to luminance 1), absorption or scattering
+  coefficients by wavelength as they are measured (per length, without a reference distance)
+- The denoiser's albedo guide, the object index pass and the UI's swatches need the colour of a spectrum (its XYZ
+  under D65, to linear sRGB, out-of-gamut values clipped for display only)
+- The interpolation between a table's wavelengths and the 8 hero wavelengths a step of 50 nm apart: narrow bands
+  alias unless the tables are integrated over the strata of a pixel's subsamples
+
+## Related backlog items
+
+- `DONE/illumination-metal-ior-data.md`: n and k by wavelength for metals, tables of the same kind
+- `DONE/illumination-non-thermal-emitters.md`: emitters' spectra that aren't thermal (the CIE's lamp tables,
+  `spectral::CumulativeSpectrum`)
+- `illumination-dispersion-refraction.md`: an index of refraction by wavelength
+- `DONE/rendering-subsurface-scattering.md`: absorption and scattering as a distance and a colour
 ## Commits
 
 - `8733533b` feat: measured spectra as colours: tables by wavelength from data/spectra or the scene, for reflectances, emittances, lights and gels, their curves edited in the explorer
@@ -358,3 +469,4 @@ stay open there.
 - `5e821c48` feat: parametric spectra: Gaussian bands and logistic edges as a colour's spectrum or emission (an emitter's bands, a filter's cut-on and cut-off edges), in scene files and the explorer
 - `2a6440c4` feat: RGB colours upsampled to Jakob and Hanika's sigmoid spectra in place of Smits' basis (tables fitted to the renderer's own CMFs and D65 at first use, constant colours prepared once, a light displayed as its RGB, a coloured gobo's channels upsampled per its peak)
 - `f427dff7` feat: sample budgets weigh a reflectance's wavelengths by their visibility (each colour matching function per its own peak): the sigmoid spectra's rise at the ends of the visible range no longer buys rays the eye doesn't see
+- `e91e7d1d` feat: lamps, narrow bands and measured emissions as the colours of emissive materials, the ambient light and the background glow in their spectra (emissive materials and colour backgrounds get a brightness; such spectra count as banded lights for the clamp and the line contexts)

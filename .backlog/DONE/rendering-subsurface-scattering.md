@@ -191,7 +191,7 @@ Absorption and scattering were three lengths per RGB channel in the scene model,
 - Checks: the counters of the Cornell box, Lighting and the Showcase are unchanged, Lighting byte-identical; the
   Cornell box's and the Showcase's glass differ by the new spectra, not visibly; 0.61 to 0.64, 0.32 to 0.36 and 0.61
   to 0.76 s. Tests: shading 81, raytracing 964, scenemodel 177, raytracerui 40 in the three presets.
-- Spectra as a colour scheme wherever a colour is picked: `illumination-spectral-colours.md`.
+- Spectra as a colour scheme wherever a colour is picked: `DONE/illumination-spectral-colours.md`.
 
 ## The open points (2026-12-07)
 
