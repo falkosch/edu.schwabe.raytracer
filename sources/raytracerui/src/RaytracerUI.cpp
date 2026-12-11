@@ -1,6 +1,8 @@
 #include "RaytracerUI.h"
 #include "stdafx.h"
 
+#include "image_file_format.h"
+#include "preview_resolution.h"
 #include "save_image_file.h"
 
 #include <logging.h>
@@ -17,10 +19,12 @@ namespace raytracerui
     RaytracerUI::RaytracerUI(
         Raytracer& raytracer, const RaytraceParameters& parameters, const Size2& fastPreviewSize
     ) noexcept
-        : parameters(parameters), screenSize(One<Size2>()), fastPreviewSize(fastPreviewSize), showMapIndex(),
-          disableFastPreview(), frameCount(), raytracer(&raytracer)
+        : parameters(parameters), screenSize(One<Size2>()), fastPreviewSize(fastPreviewSize), disableFastPreview(),
+          frameCount(), raytracer(&raytracer)
     {
         this->parameters.observer = this;
+        // every render keeps its spectra, so that the spectral image display mode shows them without another render
+        this->parameters.spectralOutput = true;
     }
 
     RaytracerUI::~RaytracerUI() = default;
@@ -44,7 +48,7 @@ namespace raytracerui
         const auto clampedScreenSize = max(screenSize, One<Size2>());
         if (fastPreview && !disableFastPreview)
         {
-            parameters.resolution = min(fastPreviewSize, clampedScreenSize);
+            parameters.resolution = previewResolution(clampedScreenSize, fastPreviewSize);
         }
         else
         {
@@ -118,6 +122,11 @@ namespace raytracerui
         firstImageHDRFile = filename;
     }
 
+    void RaytracerUI::setFirstImageSpectralFile(const std::string& filename)
+    {
+        firstImageSpectralFile = filename;
+    }
+
     void RaytracerUI::notifyUpdate(const RaytraceConfiguration& configuration)
     {
         // fast previews requested before the full render of the first image
@@ -155,12 +164,58 @@ namespace raytracerui
             return "kdTree nodesVisited=" + std::to_string(kv) + " rootOverlapMisses=" + std::to_string(rom);
         });
 
-        outputHDR = selectOutputImage(configuration);
-        outputSceneLinear = outputHDR;
+        renderedImage = configuration.image;
+        renderedTimingMap = configuration.timingMap;
+        renderedDepthMap = configuration.depthMap;
+        renderedSpectra = configuration.spectralImage;
+        showRenderedOutput();
 
-        if (showMapIndex == 0 && outputHDR)
+        ++frameCount;
+        if (frameCount == One<ASizeT>() + cameraMoves)
         {
-            const auto resolution = outputHDR->getResolution();
+            Log.info([] { return "Saving ray-traced image ..."; });
+            const auto res = output && output->saveAsPNG("ray-traced.png");
+            Log.info([res] { return "ray-traced.png saved: " + std::to_string(res); });
+            if (!firstImageHDRFile.empty())
+            {
+                // scene-referred, for comparisons in float: no exposure, 32-bit floats also in OpenEXR
+                const auto saved = output && outputSceneLinear
+                    && saveImageFile(firstImageHDRFile, *outputSceneLinear, *output, EXRPixelType::Float);
+                Log.info([fn = firstImageHDRFile, saved] { return fn + " saved: " + std::to_string(saved); });
+            }
+            if (!firstImageSpectralFile.empty())
+            {
+                const auto saved = renderedSpectra && renderedImage
+                    && renderedSpectra->saveAsEXR(*renderedImage, firstImageSpectralFile);
+                Log.info([fn = firstImageSpectralFile, saved] { return fn + " saved: " + std::to_string(saved); });
+            }
+        }
+    }
+
+    void RaytracerUI::showRenderedOutput()
+    {
+        std::shared_ptr<const HDRImage> sceneLinear;
+        switch (displayMode)
+        {
+        case DisplayMode::Image: sceneLinear = renderedImage; break;
+        case DisplayMode::TimingMap: sceneLinear = renderedTimingMap; break;
+        case DisplayMode::DepthMap: sceneLinear = renderedDepthMap; break;
+        case DisplayMode::SpectralImage:
+            sceneLinear = renderedSpectra ? std::shared_ptr<const HDRImage>(renderedSpectra->colours()) : nullptr;
+            break;
+        }
+        outputSceneLinear = sceneLinear;
+        outputHDR = sceneLinear;
+        output.reset();
+        if (!sceneLinear)
+        {
+            return;
+        }
+
+        // the image and the spectra's colours exposed and view-transformed, the maps as they are
+        if (displayMode == DisplayMode::Image || displayMode == DisplayMode::SpectralImage)
+        {
+            const auto resolution = sceneLinear->getResolution();
             const auto count = static_cast<int>(x(resolution) * y(resolution));
             const auto displayImage = std::make_shared<HDRImage>(resolution);
             const auto exposureScale = Float4(std::exp2(exposure));
@@ -168,31 +223,42 @@ namespace raytracerui
 #pragma omp parallel for
             for (int i = 0; i < count; ++i)
             {
-                displayImage->getData()[i] = color::agx((*outputHDR)[static_cast<ASizeT>(i)] * exposureScale);
+                displayImage->getData()[i] = color::agx((*sceneLinear)[static_cast<ASizeT>(i)] * exposureScale);
             }
             outputHDR = displayImage;
         }
 
         output = std::make_unique<Bitmap>(*outputHDR);
-
-        ++frameCount;
-        if (frameCount == One<ASizeT>() + cameraMoves)
-        {
-            Log.info([] { return "Saving ray-traced image ..."; });
-            const auto res = output->saveAsPNG("ray-traced.png");
-            Log.info([res] { return "ray-traced.png saved: " + std::to_string(res); });
-            if (!firstImageHDRFile.empty())
-            {
-                // scene-referred, for comparisons in float: no exposure, 32-bit floats also in OpenEXR
-                const auto saved = saveImageFile(firstImageHDRFile, *outputSceneLinear, *output, EXRPixelType::Float);
-                Log.info([fn = firstImageHDRFile, saved] { return fn + " saved: " + std::to_string(saved); });
-            }
-        }
     }
 
-    std::shared_ptr<const HDRImage> RaytracerUI::selectOutputImage(const RaytraceConfiguration& configuration) const
+    void RaytracerUI::outputChanged()
     {
-        const std::array outputs{configuration.image, configuration.timingMap, configuration.depthMap};
-        return outputs.at(this->showMapIndex);
+    }
+
+    DisplayMode RaytracerUI::getDisplayMode() const noexcept
+    {
+        return displayMode;
+    }
+
+    void RaytracerUI::setDisplayMode(const DisplayMode mode)
+    {
+        displayMode = mode;
+        showRenderedOutput();
+        outputChanged();
+    }
+
+    bool RaytracerUI::saveShownOutput(const std::string& filename, const EXRPixelType exrPixelType) const
+    {
+        if (displayMode != DisplayMode::SpectralImage)
+        {
+            return output && outputSceneLinear && saveImageFile(filename, *outputSceneLinear, *output, exrPixelType);
+        }
+        // the bins need channels of their own: OpenEXR, 32-bit floats as the spectral layout's reader takes them
+        if (imageFileFormat(filename) != ImageFileFormat::OpenEXR)
+        {
+            Log.error([filename] { return "Not saving " + filename + ": the spectral image saves as .exr only"; });
+            return false;
+        }
+        return renderedSpectra && renderedImage && renderedSpectra->saveAsEXR(*renderedImage, filename);
     }
 }

@@ -244,9 +244,9 @@ namespace raytracerui
             break;
 
         case 'E':
-            showMapIndex = (showMapIndex + 1) % 3;
-            viewOnly = true;
-            break;
+            // the render keeps all its outputs: the next mode's shows without rendering again
+            setDisplayMode(static_cast<DisplayMode>((static_cast<ASizeT>(displayMode) + One<ASizeT>()) % DisplayModes));
+            return;
 
         case 'R':
             applySceneCamera();
@@ -576,6 +576,11 @@ namespace raytracerui
 
     void WindowsRaytracerUI::onRenderComplete()
     {
+    }
+
+    void WindowsRaytracerUI::outputChanged()
+    {
+        InvalidateRect(hWnd, nullptr, FALSE);
     }
 
     void WindowsRaytracerUI::onRenderProgress()

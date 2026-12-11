@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/HDRImage.h"
+#include "common/SpectralImage.h"
 
 #include <vector>
 
@@ -26,8 +27,13 @@ namespace raytracer
         // luminance around the pixel, among the pixels of the same surface (a single sub-sample), where a single
         // pixel far brighter than the pixels around it is limited first (estimateVariance). contexts: the pixel
         // contexts that dither a sub-sample's hero wavelengths over the pixels (pixelContext) where their tents hold a
-        // lamp's lines, whose dither the first pass takes out of the luminance it compares (contextGuide); 1 without
-        void denoise(HDRImage& image, const HDRImage* moments = nullptr, ASizeT contexts = One<ASizeT>()) const;
+        // lamp's lines, whose dither the first pass takes out of the luminance it compares (contextGuide); 1 without.
+        // spectra: the image's spectral bins, if any, filtered by the colours' weights (a limited pixel's scaled as
+        // its colour), so that they stay the image's spectra
+        void denoise(
+            HDRImage& image, const HDRImage* moments = nullptr, ASizeT contexts = One<ASizeT>(),
+            SpectralImage* spectra = nullptr
+        ) const;
 
         // The luminance the weights compare: compressed like a filmic view transform's shoulder (y / (1 + y)), so
         // that bright pixels don't dominate the differences
@@ -92,8 +98,11 @@ namespace raytracer
         // The variance of the compressed luminance around each pixel (w of colors), among its neighbours (7 x 7) of
         // the same surface by the guides' weights. Before that, a pixel that is brighter than its neighbours' mean by
         // more than OutlierSpreads times their spread is scaled down to that (colors and luminance): one sample's
-        // rare bright path, which the luminance weights would keep as a speck (they take it for an edge).
-        void estimateVariance(std::vector<Float>& luminance, Pixels& colors) const noexcept;
+        // rare bright path, which the luminance weights would keep as a speck (they take it for an edge). The spectra
+        // (empty without) are scaled alike.
+        void estimateVariance(
+            std::vector<Float>& luminance, Pixels& colors, SpectralImage::Pixels& spectra
+        ) const noexcept;
 
         // The variance of each pixel's mean (w of colors) from the moments of its sub-samples
         static void varianceOfMeans(const HDRImage& moments, Pixels& colors) noexcept;
@@ -107,7 +116,11 @@ namespace raytracer
         // image stays: around a line one pixel wide, its pixels' context is as bright as all.
         void contextGuide(const std::vector<Float>& luminance, ASizeT contexts, std::vector<Float>& guide) const;
 
-        // One pass of the filter at the step (the kernel's spread): colours (x, y, z) and their variance (w)
-        void filterPass(int step, const Pixels& in, const std::vector<Float>& luminance, Pixels& out) const noexcept;
+        // One pass of the filter at the step (the kernel's spread): colours (x, y, z) and their variance (w), and with
+        // the colours' weights the spectra (none where spectraIn is empty)
+        void filterPass(
+            int step, const Pixels& in, const std::vector<Float>& luminance, Pixels& out,
+            const SpectralImage::Pixels& spectraIn, SpectralImage::Pixels& spectraOut
+        ) const noexcept;
     };
 }

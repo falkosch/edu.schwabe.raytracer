@@ -245,12 +245,16 @@ namespace raytracer
         albedo = zeroW(albedo / hits);
     }
 
-    void ATrousDenoiser::denoise(HDRImage& image, const HDRImage* const moments, const ASizeT contexts) const
+    void ATrousDenoiser::denoise(
+        HDRImage& image, const HDRImage* const moments, const ASizeT contexts, SpectralImage* const spectra
+    ) const
     {
         const auto count = static_cast<ASizeT>(width) * static_cast<ASizeT>(height);
         auto colors = Pixels(image.getData(), image.getData() + count);
         auto filtered = Pixels(count);
         auto luminance = std::vector<Float>(count);
+        auto spectralColors = spectra ? spectra->pixels() : SpectralImage::Pixels();
+        auto spectralFiltered = SpectralImage::Pixels(spectralColors.size());
 
         computeLuminance(colors, luminance);
         if (moments)
@@ -259,7 +263,7 @@ namespace raytracer
         }
         else
         {
-            estimateVariance(luminance, colors);
+            estimateVariance(luminance, colors, spectralColors);
         }
         // the first pass compares the luminance without the pixel contexts' dither, the later ones what it left
         auto guide = std::vector<Float>();
@@ -270,8 +274,12 @@ namespace raytracer
         }
         for (auto pass = 0; pass < Passes; ++pass)
         {
-            filterPass(1 << pass, colors, pass == 0 && !guide.empty() ? guide : luminance, filtered);
+            filterPass(
+                1 << pass, colors, pass == 0 && !guide.empty() ? guide : luminance, filtered, spectralColors,
+                spectralFiltered
+            );
             std::swap(colors, filtered);
+            std::swap(spectralColors, spectralFiltered);
             computeLuminance(colors, luminance);
         }
 
@@ -280,6 +288,10 @@ namespace raytracer
         {
             const auto index = static_cast<ASizeT>(i);
             image[index] = blend<false, false, false, true>(colors[index], image[index]);
+        }
+        if (spectra)
+        {
+            spectra->pixels() = std::move(spectralColors);
         }
     }
 
@@ -408,7 +420,9 @@ namespace raytracer
         }
     }
 
-    void ATrousDenoiser::estimateVariance(std::vector<Float>& luminance, Pixels& colors) const noexcept
+    void ATrousDenoiser::estimateVariance(
+        std::vector<Float>& luminance, Pixels& colors, SpectralImage::Pixels& spectra
+    ) const noexcept
     {
         // the pixels' limited luminance: applied after all pixels have seen their neighbours as they came
         auto limited = std::vector<Float>(luminance.size(), NegativeOne<Float>());
@@ -485,6 +499,10 @@ namespace raytracer
             // the colour at the limit's luminance: l = y / (1 + y)
             const auto scale = limit * (One<Float>() - luminance[index]) / (luminance[index] * (One<Float>() - limit));
             colors[index] = blend<false, false, false, true>(colors[index] * scale, colors[index]);
+            if (!spectra.empty())
+            {
+                spectra[index] *= Float8(scale);
+            }
             luminance[index] = limit;
         }
     }
@@ -574,9 +592,11 @@ namespace raytracer
     }
 
     void ATrousDenoiser::filterPass(
-        const int step, const Pixels& in, const std::vector<Float>& luminance, Pixels& out
+        const int step, const Pixels& in, const std::vector<Float>& luminance, Pixels& out,
+        const SpectralImage::Pixels& spectraIn, SpectralImage::Pixels& spectraOut
     ) const noexcept
     {
+        const auto filtersSpectra = !spectraIn.empty();
         const auto window = Window(2, step, width, Kernel.data());
 #pragma omp parallel for schedule(dynamic, 4)
         for (int py = 0; py < height; ++py)
@@ -588,6 +608,10 @@ namespace raytracer
                 if (!seesSurface(p))
                 {
                     out[p] = in[p];
+                    if (filtersSpectra)
+                    {
+                        spectraOut[p] = spectraIn[p];
+                    }
                     continue;
                 }
                 // the variance at p smoothed by the 3 x 3 Gaussian, for the luminance weight
@@ -628,6 +652,23 @@ namespace raytracer
                 // p itself weighs 9/64: the weight sum isn't 0
                 const auto variance = y(weights) / sqr(x(weights));
                 out[p] = blend<false, false, false, true>(sum / xxxx(weights), Float4(variance));
+                if (filtersSpectra)
+                {
+                    // the same taps and weights: the spectra stay the colours'
+                    auto spectralSum = Zero<Float8>();
+                    for (auto block = Zero<ASizeT>(); block < window.blocks; ++block)
+                    {
+                        for (auto lanes = taps.valid[block]; lanes != Zero<UInt_32>(); lanes &= lanes - One<UInt_32>())
+                        {
+                            const auto lane = static_cast<ASizeT>(std::countr_zero(lanes));
+                            spectralSum = multiplyAdd(
+                                Float8(taps.weights[block][lane]),
+                                spectraIn[static_cast<ASizeT>(taps.indices[block][lane])], spectralSum
+                            );
+                        }
+                    }
+                    spectraOut[p] = spectralSum / Float8(x(weights));
+                }
             }
         }
     }

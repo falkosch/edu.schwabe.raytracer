@@ -14,7 +14,6 @@
 
 #include "create_balancer.h"
 #include "form_name.h"
-#include "save_image_file.h"
 #include "selection_overlay.h"
 #include "tests/SceneCatalog.h"
 
@@ -599,12 +598,12 @@ namespace raytracerui
                     changed = true;
                 }
 
-                const char* displayItems[] = {"Image", "Timing Map", "Depth Map"};
-                auto displayIndex = static_cast<int>(showMapIndex);
-                if (ImGui::Combo("Display Mode", &displayIndex, displayItems, 3))
+                // the render keeps all its outputs: another mode shows its own without rendering again
+                const char* displayItems[] = {"Image", "Timing Map", "Depth Map", "Spectral Image"};
+                auto displayIndex = static_cast<int>(displayMode);
+                if (ImGui::Combo("Display Mode", &displayIndex, displayItems, static_cast<int>(DisplayModes)))
                 {
-                    showMapIndex = static_cast<ASizeT>(displayIndex);
-                    viewChanged = true;
+                    setDisplayMode(static_cast<DisplayMode>(displayIndex));
                 }
 
                 auto fov = static_cast<float>(parameters.perspectiveFOV);
@@ -638,30 +637,35 @@ namespace raytracerui
 
                 if (output && outputSceneLinear && ImGui::Button("Save As..."))
                 {
-                    // PNG and BMP save the image as shown; the HDR formats the shown map before the exposure and the
-                    // view transform (the image scene-referred, sRGB-linear), by the extension; OpenEXR in the
-                    // channel type of the filter picked (the last one 32-bit floats, else half floats)
+                    // what the display mode shows (saveShownOutput): the image or a map, PNG and BMP as shown, the HDR
+                    // formats before the exposure and the view transform (the image scene-referred, sRGB-linear), by
+                    // the extension, OpenEXR in the channel type of the filter picked (the last one 32-bit floats,
+                    // else half floats); the spectral image as a spectral OpenEXR file only
+                    const auto spectral = displayMode == DisplayMode::SpectralImage;
                     constexpr DWORD EXRFloatFilter = 6;
-                    char filename[MAX_PATH] = "ray-traced.png";
+                    char filename[MAX_PATH]{};
+                    std::string{spectral ? "ray-traced.exr" : "ray-traced.png"}.copy(filename, MAX_PATH - 1);
                     OPENFILENAMEA ofn{};
                     ofn.lStructSize = sizeof(ofn);
                     ofn.hwndOwner = hWnd;
-                    ofn.lpstrFilter = "PNG Files (*.png)\0*.png\0BMP Files (*.bmp)\0*.bmp\0"
-                        "Portable Float Map (*.pfm)\0*.pfm\0Radiance HDR (*.hdr)\0*.hdr\0"
-                        "OpenEXR, half floats (*.exr)\0*.exr\0OpenEXR, 32-bit floats (*.exr)\0*.exr\0";
+                    ofn.lpstrFilter = spectral
+                        ? "Spectral OpenEXR, 32-bit floats (*.exr)\0*.exr\0"
+                        : "PNG Files (*.png)\0*.png\0BMP Files (*.bmp)\0*.bmp\0"
+                          "Portable Float Map (*.pfm)\0*.pfm\0Radiance HDR (*.hdr)\0*.hdr\0"
+                          "OpenEXR, half floats (*.exr)\0*.exr\0OpenEXR, 32-bit floats (*.exr)\0*.exr\0";
                     ofn.lpstrFile = filename;
                     ofn.nMaxFile = MAX_PATH;
                     ofn.lpstrInitialDir = "data";
                     // the working directory (data/) stays: scenes, meshes and textures load from it
                     ofn.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
-                    ofn.lpstrDefExt = "png";
+                    ofn.lpstrDefExt = spectral ? "exr" : "png";
 
                     if (GetSaveFileNameA(&ofn))
                     {
                         const std::string path(filename);
                         const auto pixelType =
                             ofn.nFilterIndex == EXRFloatFilter ? EXRPixelType::Float : EXRPixelType::Half;
-                        const auto res = saveImageFile(path, *outputSceneLinear, *output, pixelType);
+                        const auto res = saveShownOutput(path, pixelType);
                         Log.info([path, res] { return "Saved image to " + path + "; result: " + std::to_string(res); });
                     }
                 }
@@ -854,13 +858,33 @@ namespace raytracerui
         // Upload texture to OpenGL (must happen on the UI thread that owns the GL context)
         if (this->outputHDR)
         {
-            glTexImage2D(
-                GL_TEXTURE_2D, 0, GL_RGBA32F, static_cast<GLsizei>(x(config.resolution)),
-                static_cast<GLsizei>(y(config.resolution)), 0, GL_RGBA, GL_FLOAT, outputHDR->getData()
-            );
+            uploadTexture(*outputHDR);
         }
 
         InvalidateRect(hWnd, nullptr, FALSE);
+    }
+
+    void OpenGLWindowsRaytracerUI::outputChanged()
+    {
+        // a running render's tiles show over the image from anew, in the image view only (onRenderProgress)
+        progressImageRunId = Zero<ASizeT>();
+        // in the image view what the window showed of it, cancelled renders' tiles included
+        if (const auto* const shown =
+                displayMode == DisplayMode::Image && mergedImage ? mergedImage.get() : outputHDR.get())
+        {
+            uploadTexture(*shown);
+        }
+        InvalidateRect(hWnd, nullptr, FALSE);
+    }
+
+    void OpenGLWindowsRaytracerUI::uploadTexture(const HDRImage& image) const
+    {
+        const auto resolution = image.getResolution();
+        glBindTexture(GL_TEXTURE_2D, outputSurface);
+        glTexImage2D(
+            GL_TEXTURE_2D, 0, GL_RGBA32F, static_cast<GLsizei>(x(resolution)), static_cast<GLsizei>(y(resolution)), 0,
+            GL_RGBA, GL_FLOAT, image.getData()
+        );
     }
 
     void OpenGLWindowsRaytracerUI::onRenderProgress()
@@ -881,8 +905,8 @@ namespace raytracerui
         // The tiles of slow renders (the cancellable ones), in the image view (not the maps), also of a render that
         // a newer request waits behind (after a cancelled one it renders the middle of its image first); only while
         // it writes them: the denoiser rewrites the image, and the finished image comes whole (onRenderComplete)
-        if (progress->cancellable() && showMapIndex == 0 && pass >= RenderProgress::Pass::IrradianceRecords
-            && pass <= RenderProgress::Pass::FurtherRounds)
+        if (progress->cancellable() && displayMode == DisplayMode::Image
+            && pass >= RenderProgress::Pass::IrradianceRecords && pass <= RenderProgress::Pass::FurtherRounds)
         {
             changed = showRenderedTiles(*progress) || changed;
         }

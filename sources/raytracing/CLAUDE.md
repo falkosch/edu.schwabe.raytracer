@@ -180,7 +180,7 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    traced at that context and limited against their own mean), and a query takes its own context's, unshifted. The
    records are the scene's, not the view's: a render whose request says
    `RaytraceParameters::keepIrradianceRecords` (nothing but the view changed since the request before: the UI's
-   camera moves, field of view, window size, exposure, display mode and tile size in previews) adds to the records of the render before it (`Raytracer::irradianceRecords`) and traces
+   camera moves, field of view, window size, exposure and tile size in previews) adds to the records of the render before it (`Raytracer::irradianceRecords`) and traces
    new ones only where the levels' pixels aren't covered: 20 to 40 % less time per moved frame. Any request
    without it since (`recordsStale`: requests replace each other before they render), work on the scene
    (`enqueueWork`), other contexts (another number of sub-samples) or more than `MaxKeptRecords` start anew, so a
@@ -260,7 +260,16 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
 9. Output: `spectrumToXYZ` (with the context's XYZ context) `→ xyzToDisplayRGB` per pixel → HDRImage (sRGB-linear) +
    depth map + timing map + pass index map (`PassIndexMap`: the `SceneObject::getPassIndex` of the
    object each pixel's middle subsample of the first round hits first, 0 for the background; `Raytrace::passIndex`
-   points into it for that primary ray only), which the UI picks objects in
+   points into it for that primary ray only), which the UI picks objects in. Where the parameters ask for it
+   (`RaytraceParameters::spectralOutput`, off by default, on in the UI), the pixels' spectra too (`SpectralImage`,
+   `Float8` per pixel, `RaytraceOutput::spectralImage`): each lane the mean of the sub-samples' wavelength of that
+   lane, adaptive rounds included. A context's lane k lies in [380 + 50 k, 430 + 50 k) nm whatever its hero (the
+   strata divide the first step), so the lanes are 8 bins of 50 nm; the denoiser filters them with the colours'
+   weights. Converted as bins (each constant over its 50 nm), a flat spectrum gives the image's luminance exactly and
+   its chromaticity within 0.002; a saturated colour's luminance comes out higher where its reflectance rises across a
+   bin in which y-bar falls (a red of (0.9, 0.05, 0.05): +7 to +13 %, its chromaticity 0.02 off): the error of 50 nm
+   bins, not of the sums.
+   The Cornell box, Lighting and Showcase within 1.1 % and 0.005 on average, the Lamps scene's lines 5 % dark
 10. Denoising (`denoise`, off in the library and for Whitted ray tracing): the primary rays leave their guides
     (`PixelFeatures` via `Raytrace::features`: the normal, albedo and path length of the first hit that isn't a
     smooth mirror or glass; the albedo is the diffusion's RGB, `ObjectShader::sampleDiffusion`, the same at every hero
@@ -860,9 +869,8 @@ Traversers (template on intersection type):
   is written before it is read (zeroing all of the patch's work arrays took 2 to 4 % of the Light Shapes scene's
   render; debug builds fill such blocks with NaN)
 - `HDRImage` -- Float4-per-pixel image with bilinear sampling (texel `i`'s center at `(i + 0.5) / resolution`, row 0 at
-  v = 0). `TextureWrap::Repeat` tiles (default), `ClampV` keeps the rows of images that span a sphere once apart at
-  the poles, `Clamp` keeps both axes at the edges; `HDRImageShader` takes the mode. No mipmaps: minified textures
-  alias
+  v = 0). `TextureWrap::Repeat` tiles (default), `ClampV` keeps the rows of images that span a sphere once apart at the
+  poles, `Clamp` keeps both axes at the edges; `HDRImageShader` takes the mode. No mipmaps: minified textures alias
 - `HDRImage::saveAsPFM()`, `loadPFM()` -- Portable Float Map file I/O (PF/Pf, either byte order on load)
 - `HDRImage::saveAsHDR()`, `loadHDR()` -- Radiance RGBE files (`save_radiance_hdr.h`, `load_radiance_hdr.h`, no
   library): 8-bit mantissas sharing an exponent, Radiance's rounding (truncated on writing, the middle of the step on
@@ -871,6 +879,14 @@ Traversers (template on intersection type):
 - `HDRImage::saveAsEXR()`, `loadEXR()` -- OpenEXR files through tinyexr (`save_exr.h`, `load_exr.h`, the only files
   that include it): R, G and B as half or 32-bit floats (`EXRPixelType`), ZIP compressed, the top row first; reading
   scanlines or tiles, a file of one channel into all three
+- `SpectralImage::saveAsEXR()` -- a render's spectral bins as OpenEXR in the layout of Fichet, Pacanowski and Wilkie
+  2021 ("An OpenEXR Layout for Spectral Images", JCGT 10(3); `saveSpectralEXR`): channels `S0.405nm` to `S0.755nm`
+  (each bin named by its middle: the layout's default filter, a gate between the neighbours' middles, is the bin), the
+  attributes `spectralLayoutVersion` "1.0" and `emissiveUnits` "W.m^-2.sr^-1", the render's sRGB-linear image as R, G
+  and B, 32-bit floats. The bins per the integral of y-bar over 380 to 780 nm (106.86 nm): the layout's conversion
+  (the integrals of the spectrum and the CIE functions, XYZ to sRGB) gives a flat spectrum the renderer's luminance.
+  `SpectralImage::colours()` converts the bins the same way (`spectral::makeBinnedXYZContext`), sRGB-linear as the
+  render's image: the UI's spectral display mode
 - `Bitmap` -- LDR image (8-bit per channel), laid out as a Windows DIB: b,g,r per pixel, the bottom row first.
   `saveAsBMP`/`loadBMP` (uncompressed 24-bit), `saveAsPNG`/`loadPNG`, `loadPPM`; `HDRImage(Bitmap)` and
   `Bitmap(Image)` convert between the channel orders

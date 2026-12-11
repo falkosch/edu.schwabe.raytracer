@@ -1,0 +1,223 @@
+#include "raytracerui_tests.h"
+
+#include <RaytracerUI.h>
+
+#include <filesystem>
+#include <limits>
+#include <memory>
+#include <string>
+#include <system_error>
+
+namespace raytracerui::test
+{
+    namespace
+    {
+        // The UI without a window: counts the renders it asks for, shows what it would display
+        class OutputsUI final : public RaytracerUI
+        {
+        public:
+            using RaytracerUI::RaytracerUI;
+
+            int renders{};
+
+            void triggerRaytracing(bool) override
+            {
+                ++renders;
+            }
+
+            [[nodiscard]] const raytracer::HDRImage* sceneLinear() const
+            {
+                return outputSceneLinear.get();
+            }
+
+            [[nodiscard]] const raytracer::HDRImage* displayed() const
+            {
+                return outputHDR.get();
+            }
+
+            [[nodiscard]] bool hasBitmap() const
+            {
+                return output != nullptr;
+            }
+
+            [[nodiscard]] bool rendersSpectra() const
+            {
+                return parameters.spectralOutput;
+            }
+
+            // The window's client size (reshape, without its render)
+            void setWindowSize(const Size2& size)
+            {
+                screenSize = size;
+            }
+        };
+
+        // A render's outputs of 2 x 1 pixels, each with values of its own
+        [[nodiscard]] raytracer::RaytraceConfiguration renderOutputs()
+        {
+            raytracer::RaytraceConfiguration configuration{};
+            configuration.runId = 1;
+            configuration.resolution = Size2{2, 1};
+            configuration.image = std::make_shared<raytracer::HDRImage>(Size2{2, 1});
+            (*configuration.image)[0] = Float4(static_cast<Float>(4), Two<Float>(), Half<Float>(), Zero<Float>());
+            (*configuration.image)[1] = Float4(static_cast<Float>(0.25), One<Float>(), Two<Float>(), Zero<Float>());
+            configuration.timingMap = std::make_shared<raytracer::HDRImage>(Size2{2, 1});
+            (*configuration.timingMap)[0] = Float4(One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>());
+            configuration.depthMap = std::make_shared<raytracer::HDRImage>(Size2{2, 1});
+            (*configuration.depthMap)[1] = Float4(Half<Float>(), Half<Float>(), Half<Float>(), Zero<Float>());
+            configuration.spectralImage = std::make_shared<raytracer::SpectralImage>(Size2{2, 1});
+            (*configuration.spectralImage)[0] = One<Float8>();
+            (*configuration.spectralImage)[1] = Float8(Zero<Float4>(), Two<Float4>());
+            return configuration;
+        }
+
+        // A file in the temp directory, removed before the test and when it goes
+        struct TempFile
+        {
+            std::filesystem::path path;
+
+            explicit TempFile(const std::string& name)
+                : path(std::filesystem::temp_directory_path() / ("raytracerui_test_outputs_" + name))
+            {
+                std::error_code error;
+                std::filesystem::remove(path, error);
+            }
+
+            ~TempFile()
+            {
+                std::error_code error;
+                std::filesystem::remove(path, error);
+            }
+
+            TempFile(const TempFile&) = delete;
+            TempFile& operator=(const TempFile&) = delete;
+        };
+
+        // The two pixels' colours are the same (a loaded image: null where it didn't load)
+        void assertSamePixels(
+            const raytracer::HDRImage& expected, const raytracer::HDRImage* const actual, const wchar_t* message
+        )
+        {
+            Assert::IsNotNull(actual, message, LINE_INFO());
+            for (auto i = Zero<ASizeT>(); i < 2; ++i)
+            {
+                Assert::AreEqual(Zero<Float>(), max3(abs(expected[i] - (*actual)[i])), message, LINE_INFO());
+            }
+        }
+    }
+
+    TEST_CLASS(RaytracerUITest)
+    {
+    public:
+        // The render keeps its four outputs: each display mode shows its own, and switching renders nothing
+        TEST_METHOD(displayModesShowTheRendersOutputsWithoutRendering)
+        {
+            raytracer::Raytracer raytracer;
+            OutputsUI ui{raytracer, raytracer::RaytraceParameters{}, Size2{64, 64}};
+            // no ray-traced.png: the first image would be saved after so many more
+            ui.setCameraMoves(std::numeric_limits<ASizeT>::max() - One<ASizeT>());
+            Assert::IsTrue(ui.rendersSpectra(), L"every render keeps its spectra", LINE_INFO());
+            const auto configuration = renderOutputs();
+            ui.notifyUpdate(configuration);
+
+            Assert::IsTrue(ui.getDisplayMode() == DisplayMode::Image, L"the image first", LINE_INFO());
+            Assert::IsTrue(ui.sceneLinear() == configuration.image.get(), L"the image", LINE_INFO());
+            Assert::IsTrue(ui.displayed() != configuration.image.get(), L"displayed view-transformed", LINE_INFO());
+            Assert::IsTrue(ui.hasBitmap(), L"a bitmap", LINE_INFO());
+
+            ui.setDisplayMode(DisplayMode::TimingMap);
+            Assert::IsTrue(ui.sceneLinear() == configuration.timingMap.get(), L"the timing map", LINE_INFO());
+            Assert::IsTrue(ui.displayed() == configuration.timingMap.get(), L"as it is", LINE_INFO());
+
+            ui.setDisplayMode(DisplayMode::DepthMap);
+            Assert::IsTrue(ui.sceneLinear() == configuration.depthMap.get(), L"the depth map", LINE_INFO());
+            Assert::IsTrue(ui.displayed() == configuration.depthMap.get(), L"as it is", LINE_INFO());
+
+            ui.setDisplayMode(DisplayMode::SpectralImage);
+            assertSamePixels(*configuration.spectralImage->colours(), ui.sceneLinear(), L"the bins' colours");
+            Assert::IsTrue(ui.displayed() != ui.sceneLinear(), L"displayed view-transformed", LINE_INFO());
+            Assert::IsTrue(ui.hasBitmap(), L"a bitmap", LINE_INFO());
+
+            ui.setDisplayMode(DisplayMode::Image);
+            Assert::IsTrue(ui.sceneLinear() == configuration.image.get(), L"the image again", LINE_INFO());
+            Assert::AreEqual(0, ui.renders, L"no render", LINE_INFO());
+        }
+
+        // Save As saves what the display mode shows: the image or a map by the extension, the spectral image as a
+        // spectral OpenEXR file only
+        TEST_METHOD(savingSavesWhatTheDisplayModeShows)
+        {
+            raytracer::Raytracer raytracer;
+            OutputsUI ui{raytracer, raytracer::RaytraceParameters{}, Size2{64, 64}};
+            ui.setCameraMoves(std::numeric_limits<ASizeT>::max() - One<ASizeT>());
+            const auto configuration = renderOutputs();
+            ui.notifyUpdate(configuration);
+
+            const TempFile image{"image.pfm"};
+            Assert::IsTrue(ui.saveShownOutput(image.path.string(), raytracer::EXRPixelType::Float), L"saved",
+                           LINE_INFO());
+            const auto savedImage = raytracer::HDRImage::loadPFM(image.path.string());
+            assertSamePixels(*configuration.image, savedImage.get(), L"the image");
+
+            ui.setDisplayMode(DisplayMode::TimingMap);
+            const TempFile timing{"timing.pfm"};
+            Assert::IsTrue(ui.saveShownOutput(timing.path.string(), raytracer::EXRPixelType::Float), L"saved",
+                           LINE_INFO());
+            assertSamePixels(*configuration.timingMap, raytracer::HDRImage::loadPFM(timing.path.string()).get(),
+                             L"the timing map");
+
+            ui.setDisplayMode(DisplayMode::SpectralImage);
+            const TempFile png{"spectra.png"};
+            Assert::IsFalse(ui.saveShownOutput(png.path.string(), raytracer::EXRPixelType::Float), L"not as PNG",
+                            LINE_INFO());
+            Assert::IsFalse(std::filesystem::exists(png.path), L"no file", LINE_INFO());
+            const TempFile spectra{"spectra.exr"};
+            Assert::IsTrue(ui.saveShownOutput(spectra.path.string(), raytracer::EXRPixelType::Half), L"saved",
+                           LINE_INFO());
+            // its R, G and B are the render's image (the bins beside them: SpectralImage's tests)
+            assertSamePixels(*configuration.image, raytracer::HDRImage::loadEXR(spectra.path.string()).get(),
+                             L"beside the render's image");
+            const TempFile plain{"plain.exr"};
+            ui.setDisplayMode(DisplayMode::Image);
+            Assert::IsTrue(ui.saveShownOutput(plain.path.string(), raytracer::EXRPixelType::Float), L"saved",
+                           LINE_INFO());
+            Assert::IsTrue(std::filesystem::file_size(spectra.path) > std::filesystem::file_size(plain.path),
+                           L"the spectral file holds more channels", LINE_INFO());
+            Assert::AreEqual(0, ui.renders, L"no render", LINE_INFO());
+        }
+
+        // A fast preview is smaller than the window (stretched over it as it shows): Save As saves the output at its
+        // own resolution, whatever the window's size
+        TEST_METHOD(savingKeepsTheOutputsResolution)
+        {
+            raytracer::Raytracer raytracer;
+            OutputsUI ui{raytracer, raytracer::RaytraceParameters{}, Size2{64, 64}};
+            ui.setCameraMoves(std::numeric_limits<ASizeT>::max() - One<ASizeT>());
+            const auto configuration = renderOutputs();
+            ui.notifyUpdate(configuration);
+            ui.setWindowSize(Size2{1024, 768});
+
+            const TempFile image{"resolution.pfm"};
+            Assert::IsTrue(ui.saveShownOutput(image.path.string(), raytracer::EXRPixelType::Float), L"saved",
+                           LINE_INFO());
+            const auto saved = raytracer::HDRImage::loadPFM(image.path.string());
+            Assert::IsNotNull(saved.get(), L"loads", LINE_INFO());
+            Assert::AreEqual(static_cast<Size2::ValueType>(2), x(saved->getResolution()), L"the output's width",
+                             LINE_INFO());
+            Assert::AreEqual(static_cast<Size2::ValueType>(1), y(saved->getResolution()), L"the output's height",
+                             LINE_INFO());
+
+            ui.setDisplayMode(DisplayMode::SpectralImage);
+            const TempFile spectra{"resolution.exr"};
+            Assert::IsTrue(ui.saveShownOutput(spectra.path.string(), raytracer::EXRPixelType::Float), L"saved",
+                           LINE_INFO());
+            const auto rgb = raytracer::HDRImage::loadEXR(spectra.path.string());
+            Assert::IsNotNull(rgb.get(), L"loads", LINE_INFO());
+            Assert::AreEqual(static_cast<Size2::ValueType>(2), x(rgb->getResolution()), L"the output's width",
+                             LINE_INFO());
+            Assert::AreEqual(static_cast<Size2::ValueType>(1), y(rgb->getResolution()), L"the output's height",
+                             LINE_INFO());
+            Assert::AreEqual(0, ui.renders, L"no render", LINE_INFO());
+        }
+    };
+}

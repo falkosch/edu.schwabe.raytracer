@@ -46,8 +46,17 @@ namespace raytracerui::test
         public:
             using WindowsRaytracerUI::WindowsRaytracerUI;
 
+            // the renders asked for
+            int renders{};
+
             void notifyUpdate(const raytracer::RaytraceConfiguration&) override
             {
+            }
+
+            void triggerRaytracing(const bool fastPreview) override
+            {
+                ++renders;
+                WindowsRaytracerUI::triggerRaytracing(fastPreview);
             }
 
             void showImage(std::shared_ptr<const raytracer::PassIndexMap> map, const ASizeT layout)
@@ -182,6 +191,21 @@ namespace raytracerui::test
 
             fixture.send(WM_MOUSELEAVE, 0, 0);
             Assert::IsTrue(fixture.ui->hoveredItem() == SceneSelection{}, L"left the window", LINE_INFO());
+        }
+
+        // E cycles through the display modes and shows the last render's outputs without rendering again
+        TEST_METHOD(eCyclesTheDisplayModesWithoutRendering)
+        {
+            enterDataDirectory();
+            WindowFixture fixture;
+            const auto renders = fixture.ui->renders;
+            for (const auto mode : {DisplayMode::TimingMap, DisplayMode::DepthMap, DisplayMode::SpectralImage,
+                                    DisplayMode::Image})
+            {
+                SendMessage(fixture.ui->window(), WM_KEYUP, 'E', 0);
+                Assert::IsTrue(fixture.ui->getDisplayMode() == mode, L"the next mode", LINE_INFO());
+            }
+            Assert::AreEqual(renders, fixture.ui->renders, L"no render", LINE_INFO());
         }
 
         // Camera mode leaves the lights and objects alone: it hovers nothing, and a click keeps the selection

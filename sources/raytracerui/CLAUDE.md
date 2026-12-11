@@ -116,6 +116,10 @@ MessageLoopBasedUI (abstract, Windows message loop)
 | `FULL_RENDER_DENOISE`        | off           | off   |
 | `CULLING_ORIENTATION`        | -1 (backface) | -1    |
 
+A fast preview takes the window's aspect ratio within `FAST_PREVIEW_SIZE` (`previewResolution`: a 1024 x 768 window's
+preview is 512 x 384, a window that fits its own size), a full render the window's size; the window stretches the image
+over its client area.
+
 ## Scenes (`include/tests/`, `src/tests/`)
 
 `SceneCatalog.cpp` lists every scene with its command-line id, dropdown label and source: a scene file in `data/`
@@ -237,8 +241,8 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
   scene without interaction. Failed asserts then print to stderr instead of opening a dialog
 - `--camera-moves=<n>` -- with `--exit-after-render`: n more previews before the exit, each after a step of the
   camera to the side (the A key), the last one saved. They keep the irradiance records of the render before them, as
-  the window's changes of the view do (W, A, S, D, Space, C and the rotating drag, R, E, G and H, a resize, the Config
-  panel's field of view, exposure, display mode, tile size and Reset Camera, the explorer's camera:
+  the window's changes of the view do (W, A, S, D, Space, C and the rotating drag, R, G and H, a resize, the Config
+  panel's field of view, exposure, tile size and Reset Camera, the explorer's camera:
   `RaytracerUI::triggerCameraPreview`, `RaytraceParameters::keepIrradianceRecords`; every other request, an edit of
   the scene or of a setting of the rendering, a full render too, starts the records anew).
   `--keep-records=0` makes each start anew: the two logs' `Duration` lines after the first tell what the kept records
@@ -246,6 +250,10 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
 - `--save-hdr=<file>` -- save the first image also scene-referred, besides `ray-traced.png`: as a `.pfm`, `.hdr`
   (Radiance RGBE) or `.exr` file (32-bit floats) by the extension (`saveImageFile`), so that test renders compare in
   float. The shown map before the exposure and the view transform: for the image the render's sRGB-linear one
+- `--save-spectral=<file>.exr` -- save the first image's spectra besides `ray-traced.png`
+  (`SpectralImage::saveAsEXR`): 8 bins of 50 nm in the spectral OpenEXR layout of Fichet, Pacanowski and Wilkie 2021
+  (channels `S0.405nm` to `S0.755nm`, beside the render's sRGB-linear R, G and B), 32-bit floats
+  (`RaytracerUI::setFirstImageSpectralFile`; the UI's renders all keep their spectra, see Image pipeline)
 - `--full-render` -- the first image is a full render (like Enter) instead of a fast preview
 - `--exposure=<stops>` -- scale the displayed image by 2^stops (also a slider in the Config panel)
 - `--max-trace-depth=<n>` -- replace `MAX_TRACE_DEPTH`, e.g. to trace reflections in a debug build
@@ -296,7 +304,8 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
 ## Controls
 
 - **WASD/Space/C**: camera movement; **right-drag**: rotation
-- **Q**: cycle culling; **E**: cycle display (image/timing/depth); **R**: reset the camera to the scene's
+- **Q**: cycle culling; **E**: cycle the display mode (image/timing/depth/spectral, without rendering again); **R**:
+  reset the camera to the scene's
 - **G/H**: halve / double the tile size (1 to 128 pixels); **J/K**: super-sampling; **T**: toggle fast preview
 - **1/2/3**: interaction mode (Camera/Object/Light; Object mode's right-drag moves the explorer's selected object, else
   the last one, along z, its left-drag scales it; Light mode's right-drag moves the selected light, else the last one,
@@ -315,12 +324,23 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
 HDR output (sRGB-linear from the spectral pipeline, denoised by the raytracer where `DENOISE` asks) → exposure → AgX
 tone map (its output is already encoded for the display; colors brighter than white keep a tint up to 8 times its
 luminance, `color::agx`) → OpenGL texture.
-Display modes: tone-mapped image (0), timing heatmap (1), depth map (2).
+Display modes (`DisplayMode`, E or the Config panel's combo): the tone-mapped image, the timing heatmap, the depth
+map and the spectral image (its bins' colours, `SpectralImage::colours`: each bin constant over its 50 nm, as a spectral
+OpenEXR reader shows the file; exposed and tone-mapped as the image). Every render keeps all four outputs
+(`RaytracerUI::renderedImage`, `renderedTimingMap`, `renderedDepthMap`, `renderedSpectra`; the UI's parameters ask for
+the spectra, `RaytraceParameters::spectralOutput`: the denoising pass takes 8 to 13 % longer, about 5 ms of a 512 x
+512 preview, the trace no longer within 0.3 %): a change of the mode shows the last render's other output without
+rendering again (`setDisplayMode`, `showRenderedOutput`, `outputChanged`: the window repaints, the OpenGL window uploads
+the texture).
+A running render shows its tiles in the image view only.
 
-The Config panel's Save As saves by the extension (`saveImageFile`, `imageFileFormat`): PNG and BMP the image as
-shown (8 bits, exposed and tone-mapped), PFM, Radiance HDR and OpenEXR (half or 32-bit floats, by the filter picked)
-the shown map before the exposure and the view transform (`RaytracerUI::outputSceneLinear`: the image scene-referred,
-sRGB-linear; a viewer applies its own exposure and view transform).
+The Config panel's Save As saves what the display mode shows (`RaytracerUI::saveShownOutput`) at the render's own
+resolution, whatever the window's size: a fast preview's (the window's aspect ratio within `FAST_PREVIEW_SIZE`), a full
+render's. The image or a map by the extension (`saveImageFile`, `imageFileFormat`), PNG and BMP as shown (8 bits, the
+image exposed and tone-mapped), PFM, Radiance HDR and OpenEXR (half or 32-bit floats, by the filter picked) before the
+exposure and the view transform (`RaytracerUI::outputSceneLinear`: the image scene-referred, sRGB-linear; a viewer
+applies its own exposure and view transform); the spectral image as a spectral OpenEXR file only (its one filter; 32-bit
+floats, the bins beside the render's sRGB-linear R, G and B, `SpectralImage::saveAsEXR`), other extensions refused.
 
 ## Process
 

@@ -67,6 +67,9 @@ namespace raytracerui
 
         void onRenderComplete() override;
 
+        // Uploads the display mode's output (the image with what cancelled renders left over it) and repaints
+        void outputChanged() override;
+
         void onRenderProgress() override;
 
         void onTogglePanel(WPARAM key) override;
@@ -76,6 +79,9 @@ namespace raytracerui
     private:
         // What the unfinished tiles of a running render keep of the image shown before
         static constexpr auto UNFINISHED_DIM = static_cast<Float>(0.8);
+
+        // Uploads the image as the texture the window shows
+        void uploadTexture(const HDRImage& image) const;
 
         // Uploads the tiles the render finished or refined since the last look; whether any did
         [[nodiscard]] bool showRenderedTiles(const RenderProgress& progress);

@@ -190,10 +190,12 @@ second showcase Halloween, Outdoors (an HDR sky with its sun), Clear Sky (a phys
 Procedural and Meshes (built in code) are scene files in `data/scenes`. Opening a scene moves the view to its camera,
 R resets it there.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;
-`--save-hdr=<file>` saves that image also scene-referred (PFM, Radiance HDR or OpenEXR, by the extension);
+`--save-hdr=<file>` saves that image also scene-referred (PFM, Radiance HDR or OpenEXR, by the extension),
+`--save-spectral=<file>.exr` its spectra (8 bins of 50 nm, the spectral OpenEXR layout of Fichet et al. 2021);
 `--full-render`, `--exposure=<stops>` and `--max-trace-depth=<n>` are listed in `sources/raytracerui/CLAUDE.md`.
 Runtime-configurable: KD-tree balancer, trace depth, super-sampling, tile size, FOV, interaction mode
-(Camera/Object/Light), display mode (image/timing/depth). ImGui panels toggled via F1-F5; F5 is the scene explorer
+(Camera/Object/Light), display mode (image/timing/depth/spectral: each render keeps all four, a switch repaints
+without rendering, Save As saves the shown one). ImGui panels toggled via F1-F5; F5 is the scene explorer
 (camera, background, ambient light, lights and objects with their materials edited live, lights and objects added,
 duplicated and deleted, scene files opened, reloaded and saved; its selection is what Light and Object mode drag).
 Object and Light mode outline every object's or light's box over the image, the hovered one and the selection

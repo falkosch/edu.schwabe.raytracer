@@ -108,7 +108,8 @@ constexpr ASizeT TILE_SIZE = 8;
 // IRRADIANCE_CACHING, --pass-load logs the threads' load per pass, --tile-size=<n> replaces TILE_SIZE,
 // --exit-after-render renders without showing the window and exits once the first image is saved as ray-traced.png,
 // --save-hdr=<file> saves the first image also scene-referred (no exposure, before the view transform) as a .pfm, .hdr
-// or .exr file (32-bit floats).
+// or .exr file (32-bit floats), --save-spectral=<file>.exr its spectra (8 bins of 50 nm, the spectral layout of Fichet
+// et al. 2021) beside its scene-referred R, G and B.
 constexpr std::string_view SCENE_OPTION = "--scene=";
 constexpr std::string_view EXPOSURE_OPTION = "--exposure=";
 constexpr std::string_view MAX_TRACE_DEPTH_OPTION = "--max-trace-depth=";
@@ -133,6 +134,7 @@ constexpr std::string_view TILE_SIZE_OPTION = "--tile-size=";
 constexpr std::string_view FULL_RENDER_OPTION = "--full-render";
 constexpr std::string_view EXIT_AFTER_RENDER_OPTION = "--exit-after-render";
 constexpr std::string_view SAVE_HDR_OPTION = "--save-hdr=";
+constexpr std::string_view SAVE_SPECTRAL_OPTION = "--save-spectral=";
 // --camera-moves=<n> renders n more previews before --exit-after-render exits, each after a step of the camera to the
 // side (the A key), and saves the last one; --keep-records=<0|1> tells whether they keep the irradiance records of
 // the render before them (they do, as the window's camera moves).
@@ -192,7 +194,7 @@ namespace raytracerui
             const RaytraceBaseParameters& tracing, const ASizeT superSampling, const ASizeT tileSize,
             const bool fullRender,
             const bool fullRenderDenoise, const bool exitAfterRender, const std::string& hdrFile,
-            const ASizeT cameraMoves, const int cameraKey, const bool keepRecords
+            const std::string& spectralFile, const ASizeT cameraMoves, const int cameraKey, const bool keepRecords
         )
         {
             Resources resources{};
@@ -262,6 +264,7 @@ namespace raytracerui
             }
             ui->setExitAfterFirstImage(exitAfterRender);
             ui->setFirstImageHDRFile(hdrFile);
+            ui->setFirstImageSpectralFile(spectralFile);
             ui->setCameraMoves(cameraMoves);
             ui->setCameraMoveKey(cameraKey);
             ui->setKeepIrradianceRecords(keepRecords);
@@ -326,6 +329,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     auto keepRecords = true;
     auto cameraKey = int{'A'};
     std::string hdrFile;
+    std::string spectralFile;
     std::istringstream arguments{commandLine};
     for (std::string argument; arguments >> argument;)
     {
@@ -474,6 +478,18 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
                 Log.error([file] { return "Not saving '" + file + "': --save-hdr takes a .pfm, .hdr or .exr file"; });
             }
         }
+        else if (argument.starts_with(SAVE_SPECTRAL_OPTION))
+        {
+            const auto file = argument.substr(SAVE_SPECTRAL_OPTION.size());
+            if (raytracerui::imageFileFormat(file) == raytracerui::ImageFileFormat::OpenEXR)
+            {
+                spectralFile = file;
+            }
+            else
+            {
+                Log.error([file] { return "Not saving '" + file + "': --save-spectral takes an .exr file"; });
+            }
+        }
         else
         {
             Log.warn([argument] { return "Ignoring unknown argument '" + argument + "'"; });
@@ -491,7 +507,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     const auto result = static_cast<int>(
         raytracerui::runRaytracerUI(
             sceneIndex, sceneFile, exposure, tracing, superSampling, tileSize, fullRender, fullRenderDenoise,
-            exitAfterRender, hdrFile, cameraMoves, cameraKey, keepRecords
+            exitAfterRender, hdrFile, spectralFile, cameraMoves, cameraKey, keepRecords
         )
     );
     logging::Logger::instance().stop();

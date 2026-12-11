@@ -14,6 +14,21 @@ namespace raytracer::spectral
         return XYZContext{cmf, reciprocal(horizontalSum(cmf.yBar))};
     }
 
+    XYZContext makeBinnedXYZContext() noexcept
+    {
+        // the bins' integrals by 1 nm cells at their middles (exact for the table's linear pieces), the 8 bins' cells
+        // 50 nm apart at a time
+        auto bins = CmfSample{Zero<Float8>(), Zero<Float8>(), Zero<Float8>()};
+        for (auto step = Zero<ASizeT>(); step < static_cast<ASizeT>(DELTA_LAMBDA); ++step)
+        {
+            const auto cmf = cmfAt(wavelengthsAt(LAMBDA_MIN + static_cast<Float>(step) + Half<Float>()));
+            bins.xBar += cmf.xBar;
+            bins.yBar += cmf.yBar;
+            bins.zBar += cmf.zBar;
+        }
+        return XYZContext{bins, reciprocal(horizontalSum(bins.yBar))};
+    }
+
     Float4 spectrumToXYZ(const Spectrum& s, const XYZContext& ctx) noexcept
     {
         // the three sums in the lanes of one vector, in horizontalSum's order (the halves first, then (x + w) +

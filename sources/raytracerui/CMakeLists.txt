@@ -15,6 +15,7 @@ set(SOURCES
         src/form_name.cpp
         src/create_balancer.cpp
         src/image_file_format.cpp
+        src/preview_resolution.cpp
         src/property_row.cpp
         src/save_image_file.cpp
         src/selection_box.cpp
@@ -26,6 +27,7 @@ set(SOURCES
 
 set(HEADERS
         include/ButtonStates.h
+        include/DisplayMode.h
         include/DragTypes.h
         include/ImageFileFormat.h
         include/InteractionMode.h
@@ -48,6 +50,7 @@ set(HEADERS
         include/form_name.h
         include/create_balancer.h
         include/image_file_format.h
+        include/preview_resolution.h
         include/property_row.h
         include/save_image_file.h
         include/selection_box.h

@@ -9,6 +9,7 @@ set(SOURCES
         src/raytracing/common/save_exr_test.cpp
         src/raytracing/common/save_radiance_hdr_test.cpp
         src/raytracing/common/RGBS_test.cpp
+        src/raytracing/common/SpectralImage_test.cpp
         src/raytracing/common/LaneBlocks_test.cpp
         src/raytracing/common/float_array_test.cpp
         src/raytracing/common/noise/PerlinNoiseGenerator_test.cpp

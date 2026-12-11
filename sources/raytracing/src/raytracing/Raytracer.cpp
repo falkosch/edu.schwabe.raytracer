@@ -548,6 +548,8 @@ namespace raytracer
             running.depthMap = std::make_shared<HDRImage>(running.resolution);
             running.timingMap = std::make_shared<HDRImage>(running.resolution);
             running.passIndexMap = std::make_shared<PassIndexMap>(running.resolution);
+            running.spectralImage =
+                running.spectralOutput ? std::make_shared<SpectralImage>(running.resolution) : nullptr;
             {
                 auto runProgress = std::make_shared<RenderProgress>(
                     running.runId, running.image, ImageTiles(running.resolution, running.tileSize),
@@ -805,6 +807,8 @@ namespace raytracer
         HDRImage guides;
         HDRImage albedos;
         HDRImage moments;
+        // the pixels' spectra in their bins, where the parameters ask for them (RaytraceParameters::spectralOutput)
+        SpectralImage* spectralImage;
 
         Frame(
             const RaytraceConfiguration& configuration, RenderProgress& progressIn,
@@ -839,7 +843,8 @@ namespace raytracer
               adaptive(adaptiveRounds > Zero<ASizeT>() ? configuration.image->getResolution() : Zero<Size2>()),
               guides(denoising ? configuration.image->getResolution() : Zero<Size2>()),
               albedos(denoising ? configuration.image->getResolution() : Zero<Size2>()),
-              moments(subSampleMoments ? configuration.image->getResolution() : Zero<Size2>())
+              moments(subSampleMoments ? configuration.image->getResolution() : Zero<Size2>()),
+              spectralImage(configuration.spectralImage.get())
         {
         }
 
@@ -1154,6 +1159,8 @@ namespace raytracer
         const auto paired = frame.pairedErrors && columns >= Two<ASizeT>() * PairedColumns;
         const auto blocks = (static_cast<ASizeT>(subSamplesCount) + 7) / 8;
         auto rowLuminances = std::vector<Float8, AlignedAllocator<Float8>>(paired ? columns * blocks : Zero<ASizeT>());
+        // a sub-sample's share of its pixel's spectra, as of its colour (PixelRays::samplePixel)
+        const auto spectralShare = Float8(rays.ssAvg, rays.ssAvg);
 
         for (auto row = Zero<Size2::ValueType>(); row < y(tileExtent); ++row)
         {
@@ -1207,6 +1214,11 @@ namespace raytracer
                     const auto displayRGB = spectral::xyzToDisplayRGB(xyz);
                     // Sample colour into output
                     rays.samplePixel(outputPixel, displayRGB.value);
+                    if (frame.spectralImage)
+                    {
+                        auto& spectra = (*frame.spectralImage)[imageIndex];
+                        spectra = multiplyAdd(hit.color.data, spectralShare, spectra);
+                    }
 
                     // Fill depth information and store it in depthMap
                     const auto pixelDepthMask = x_yzw(Infinity<Float4>(), NegativeInfinity<Float4>());
@@ -1311,6 +1323,7 @@ namespace raytracer
         const auto context = pixelContext(pixel, perSubSample);
 
         auto sum = Zero<Float4>();
+        auto spectralSum = Zero<Float8>();
         for (auto round = One<ASizeT>(); round <= rounds; ++round)
         {
             const auto shift = sequencePoint2D(Zero<UInt4_32>(), round)
@@ -1340,6 +1353,10 @@ namespace raytracer
                 const auto xyz = spectral::spectrumToXYZ(hit.color, raytrace.spectralContext->xyz);
                 const auto displayRGB = spectral::xyzToDisplayRGB(xyz);
                 sum += displayRGB.value;
+                if (frame.spectralImage)
+                {
+                    spectralSum += hit.color.data;
+                }
                 if (frame.subSampleMoments)
                 {
                     frame.addMoments(imageIndex, displayRGB.value);
@@ -1349,6 +1366,12 @@ namespace raytracer
         // the pixel holds the mean of the first round
         const auto mean = (Float4(outputPixel) + sum * rays.ssAvg) / Float4(static_cast<Float>(rounds + One<ASizeT>()));
         store(mean, outputPixel);
+        if (frame.spectralImage)
+        {
+            auto& spectra = (*frame.spectralImage)[imageIndex];
+            spectra = (spectra + spectralSum * Float8(rays.ssAvg, rays.ssAvg))
+                / Float8(static_cast<Float>(rounds + One<ASizeT>()));
+        }
     }
 
     // Denoises the image by the guides the first round left (RaytraceBaseParameters::denoise)
@@ -1371,7 +1394,10 @@ namespace raytracer
             ATrousDenoiser::meanGuides(guides[index], albedos[index]);
         }
         ATrousDenoiser(guides, albedos)
-            .denoise(*running.image, frame.subSampleMoments ? &frame.moments : nullptr, frame.lineContexts);
+            .denoise(
+                *running.image, frame.subSampleMoments ? &frame.moments : nullptr, frame.lineContexts,
+                frame.spectralImage
+            );
         denoisingLoad.finish();
     }
 

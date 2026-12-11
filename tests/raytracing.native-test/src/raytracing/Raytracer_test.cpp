@@ -17,6 +17,8 @@
 #include <raytracing/shading/LightInfo.h>
 #include <raytracing/shading/color/primaries.h>
 #include <raytracing/shading/spectral/CumulativeSpectrum.h>
+#include <raytracing/shading/spectral/cmf.h>
+#include <raytracing/shading/shaders/ColorSpectrumBackgroundShader.h>
 #include <raytracing/shading/shaders/RGBBackgroundShader.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
@@ -26,6 +28,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -37,11 +40,15 @@ namespace raytracer::test {
       std::condition_variable rendered;
       std::shared_ptr<HDRImage> image;
       std::shared_ptr<PassIndexMap> passIndexMap;
+      std::shared_ptr<SpectralImage> spectralImage;
+      ASizeT primaryRays{};
 
       void notifyUpdate(const RaytraceConfiguration &configuration) override {
         std::lock_guard lock(mutex);
         image = configuration.image;
         passIndexMap = configuration.passIndexMap;
+        spectralImage = configuration.spectralImage;
+        primaryRays = configuration.statistics.primaryRays;
         rendered.notify_all();
       }
     };
@@ -224,6 +231,107 @@ namespace raytracer::test {
       }
       redSpread = highest - lowest;
       return sum / Float4(static_cast<Float>(resolution * resolution));
+    }
+
+    // Renders renderPanelMean's view at the resolution with the parameters, which ask for the pixels' spectra or not
+    // (spectralOutput); the observer keeps the image, its spectra and the primary rays
+    static void renderView(
+        Scene &scene, RaytraceParameters parameters, const ASizeT resolution, const ASizeT superSampling,
+        ImageObserver &observer
+    ) {
+      scene.buildSceneGraph();
+      constexpr auto FieldOfView = static_cast<Float>(0.4);
+      const auto zPlanes = Float2(static_cast<Float>(0.01), Two<Float>());
+      Camera camera{};
+      camera.setProjection(FieldOfView, Two<Float2>(), zPlanes);
+      camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
+
+      parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
+      parameters.maxTraceDepth = 4;
+      parameters.sceneShader = &scene;
+      parameters.cullingOrientation = -1;
+      parameters.resolution = Size2(resolution, resolution);
+      parameters.perspectiveZPlanes = zPlanes;
+      parameters.perspectiveFOV = FieldOfView;
+      parameters.samplingFactor = One<Float>();
+      parameters.superSamplingFactor = superSampling;
+      parameters.observer = &observer;
+      parameters.camera = &camera;
+
+      Raytracer raytracer{};
+      std::unique_lock lock(observer.mutex);
+      raytracer.trigger(parameters);
+      observer.rendered.wait(lock, [&] { return observer.image != nullptr; });
+    }
+
+    // The sums of the CIE 1931 functions over 1 nm cells of each bin of the spectral image (lane k from 380 + 50 k to
+    // 430 + 50 k nm), at the cells' middles: the bins' means times 50
+    static const spectral::CmfSample &binSums() {
+      static const auto sums = [] {
+        auto result = spectral::CmfSample{Zero<Float8>(), Zero<Float8>(), Zero<Float8>()};
+        for (auto step = 0; step < 50; ++step) {
+          const auto cmf = spectral::cmfAt(
+              spectral::wavelengthsAt(spectral::LAMBDA_MIN + static_cast<Float>(step) + Half<Float>())
+          );
+          result.xBar += cmf.xBar;
+          result.yBar += cmf.yBar;
+          result.zBar += cmf.zBar;
+        }
+        return result;
+      }();
+      return sums;
+    }
+
+    // The XYZ of a pixel's bins as the spectral layout converts them (the integrals of the bins, constant over each,
+    // and the CIE 1931 functions), per the integral of y-bar (the saved file's scale: the renderer's units)
+    [[nodiscard]] static Float4 binnedXYZ(const Float8 &bins) {
+      const auto &cmf = binSums();
+      return Float4(
+                 horizontalSum(bins * cmf.xBar), horizontalSum(bins * cmf.yBar), horizontalSum(bins * cmf.zBar),
+                 Zero<Float>()
+             )
+          / Float4(horizontalSum(cmf.yBar));
+    }
+
+    // How far the bins' colours are from the image's, over the pixels: the largest difference of the chromaticity
+    // (x or y) and of the luminance relative to it, and the same for the image's mean colour
+    struct BinningError {
+      Float pixelChromaticity{};
+      Float pixelLuminance{};
+      Float meanChromaticity{};
+      Float meanLuminance{};
+    };
+
+    [[nodiscard]] static BinningError binningError(const HDRImage &image, const SpectralImage &spectra) {
+      const auto chromaticity = [](const Float4 &a, const Float4 &b) {
+        const auto sumA = x(a) + y(a) + z(a);
+        const auto sumB = x(b) + y(b) + z(b);
+        return std::max(std::abs(x(a) / sumA - x(b) / sumB), std::abs(y(a) / sumA - y(b) / sumB));
+      };
+      auto error = BinningError{};
+      auto imageSum = Zero<Float4>();
+      auto binnedSum = Zero<Float4>();
+      const auto count = x(image.getResolution()) * y(image.getResolution());
+      for (auto i = Zero<ASizeT>(); i < count; ++i) {
+        const auto imageXYZ = xyzOf(image[i]);
+        const auto binned = binnedXYZ(spectra[i]);
+        error.pixelChromaticity = std::max(error.pixelChromaticity, chromaticity(imageXYZ, binned));
+        error.pixelLuminance = std::max(error.pixelLuminance, std::abs(y(binned) / y(imageXYZ) - One<Float>()));
+        imageSum += imageXYZ;
+        binnedSum += binned;
+      }
+      error.meanChromaticity = chromaticity(imageSum, binnedSum);
+      error.meanLuminance = std::abs(y(binnedSum) / y(imageSum) - One<Float>());
+      return error;
+    }
+
+    static void logBinningError(const wchar_t *const what, const BinningError &error) {
+      Logger::WriteMessage(
+          (std::wstring{what} + L": pixels xy " + std::to_wstring(error.pixelChromaticity) + L", Y "
+           + std::to_wstring(error.pixelLuminance) + L"; mean xy " + std::to_wstring(error.meanChromaticity) + L", Y "
+           + std::to_wstring(error.meanLuminance) + L"\n")
+              .c_str()
+      );
     }
 
     // Keeps the runs it gets, in their order
@@ -1052,6 +1160,170 @@ namespace raytracer::test {
       // for the spread
       (void)render(0, false, spread);
       Assert::AreEqual(Zero<Float>(), spread, L"undenoised: the same wavelengths", LINE_INFO());
+    }
+
+    TEST_METHOD(theSpectraOfAFlatBackgroundAreFlatAndKeepItsLuminance) {
+      // a background of a flat spectrum (a measured table of 0.5 as a light): every bin of every pixel 0.5, the
+      // image's luminance 0.5, and the layout's conversion of the bins gives that luminance; its chromaticity differs
+      // from the renderer's 8 wavelengths per sub-sample by the bins' error alone
+      Scene scene{};
+      setUpEmpty(scene);
+      constexpr auto table = floatArray({0.5, 0.5});
+      const auto flat = scene.addColorSpectrum(
+          std::make_shared<const spectral::CumulativeSpectrum>(
+              spectral::CumulativeSpectrum::measured(spectral::LAMBDA_MIN, spectral::LAMBDA_RANGE, table)
+          ),
+          true
+      );
+      scene.setBackgroundShader(std::make_unique<ColorSpectrumBackgroundShader>(flat, One<Float>()));
+      ImageObserver observer{};
+      RaytraceParameters parameters{};
+      parameters.spectralOutput = true;
+      renderView(scene, parameters, 4, 2, observer);
+      Assert::IsNotNull(observer.spectralImage.get(), L"the render keeps its spectra", LINE_INFO());
+      for (auto i = Zero<ASizeT>(); i < 16; ++i) {
+        const auto bins = (*observer.spectralImage)[i];
+        for (auto bin = Zero<ASizeT>(); bin < 8; ++bin) {
+          Assert::AreEqual(Half<Float>(), bins[bin], static_cast<Float>(1e-5), L"flat", LINE_INFO());
+        }
+        Assert::AreEqual(
+            Half<Float>(), y(xyzOf((*observer.image)[i])), static_cast<Float>(1e-5), L"the image's luminance",
+            LINE_INFO()
+        );
+      }
+      const auto error = binningError(*observer.image, *observer.spectralImage);
+      logBinningError(L"flat background, 3 x 3", error);
+      Assert::AreEqual(Zero<Float>(), error.pixelLuminance, static_cast<Float>(1e-5), L"the same luminance", LINE_INFO());
+      Assert::IsTrue(error.pixelChromaticity < static_cast<Float>(0.002), L"about the same chromaticity", LINE_INFO());
+    }
+
+    TEST_METHOD(theSpectraKeepAFlatLightsColourThroughTheAdaptiveRounds) {
+      // white surfaces under a light of a flat spectrum (a measured table of 1), diffuse rays and adaptive rounds:
+      // every pixel's bins are flat and give its luminance and chromaticity, whatever rounds it took
+      Scene scene{};
+      setUpEmpty(scene);
+      scene.getSceneObjects().push_back(wall());
+      scene.getSceneObjects().push_back(plate(zeroW(One<Float4>())));
+      constexpr auto table = floatArray({1.0, 1.0});
+      auto light = std::make_unique<LightInfo>(LightInfo::banded(
+          std::make_shared<const spectral::CumulativeSpectrum>(
+              spectral::CumulativeSpectrum::measured(spectral::LAMBDA_MIN, spectral::LAMBDA_RANGE, table)
+          ),
+          One<Float>()
+      ));
+      light->position = Float4(static_cast<Float>(-0.2), Zero<Float>(), Zero<Float>(), One<Float>());
+      scene.getLights().push_back(std::move(light));
+      ImageObserver observer{};
+      RaytraceParameters parameters{};
+      parameters.diffuseSamples = 2;
+      parameters.adaptiveRounds = 3;
+      parameters.adaptiveThreshold = static_cast<Float>(0.0001);
+      parameters.spectralOutput = true;
+      renderView(scene, parameters, 8, 1, observer);
+      Assert::IsTrue(observer.primaryRays > static_cast<ASizeT>(8 * 8 * 4), L"adaptive rounds", LINE_INFO());
+      for (auto i = Zero<ASizeT>(); i < 64; ++i) {
+        const auto bins = (*observer.spectralImage)[i];
+        Assert::IsTrue(y(xyzOf((*observer.image)[i])) > Zero<Float>(), L"lit", LINE_INFO());
+        // the bins' smallest and largest value (the same in every lane)
+        const auto lowest = minv(bins)[0];
+        const auto highest = maxv(bins)[0];
+        Assert::AreEqual(lowest, highest, static_cast<Float>(1e-5) * highest, L"flat", LINE_INFO());
+      }
+      const auto error = binningError(*observer.image, *observer.spectralImage);
+      logBinningError(L"flat light, 2 x 2 and rounds", error);
+      Assert::AreEqual(Zero<Float>(), error.pixelLuminance, static_cast<Float>(1e-5), L"the same luminance", LINE_INFO());
+      Assert::IsTrue(error.pixelChromaticity < static_cast<Float>(0.002), L"about the same chromaticity", LINE_INFO());
+    }
+
+    TEST_METHOD(theSpectraGiveSaturatedColoursWithinTheErrorOf50nmBins) {
+      // a saturated red and a blue wall half under white light and diffuse rays, 2 x 2 sub-samples and adaptive
+      // rounds: the bins' colours, converted as the spectral layout does (each bin constant), differ from the image's,
+      // which the renderer integrates at its exact wavelengths. Within a bin, the red's reflectance rises where y-bar
+      // falls (580 to 630 nm): the product of their means overestimates the integral of their product. Measured: the
+      // mean colour's luminance +13 %, its chromaticity 0.020 off; pixels up to 0.32 and 0.048 (the blue's, whose
+      // luminance is low)
+      Scene scene{};
+      setUpEmpty(scene, Zero<RGBS>(), One<RGBS>());
+      scene.getSceneObjects().push_back(panel(
+          Float3(Two<Float>(), Two<Float>(), static_cast<Float>(0.001)),
+          Float3(Two<Float>() - static_cast<Float>(0.005), Zero<Float>(), NegativeOne<Float>()),
+          Float4(static_cast<Float>(0.9), static_cast<Float>(0.05), static_cast<Float>(0.05), Zero<Float>())
+      ));
+      scene.getSceneObjects().push_back(panel(
+          Float3(Two<Float>(), Two<Float>(), static_cast<Float>(0.001)),
+          Float3(static_cast<Float>(-2.005), Zero<Float>(), NegativeOne<Float>()),
+          Float4(static_cast<Float>(0.05), static_cast<Float>(0.1), static_cast<Float>(0.9), Zero<Float>())
+      ));
+      scene.getSceneObjects().push_back(plate(OneX<Float4>()));
+      auto light = std::make_unique<LightInfo>();
+      light->position = Float4(static_cast<Float>(-0.2), Zero<Float>(), Zero<Float>(), One<Float>());
+      light->emittance = One<RGBS>();
+      scene.getLights().push_back(std::move(light));
+      ImageObserver observer{};
+      RaytraceParameters parameters{};
+      parameters.diffuseSamples = 2;
+      parameters.adaptiveRounds = 3;
+      parameters.adaptiveThreshold = static_cast<Float>(0.0001);
+      parameters.spectralOutput = true;
+      renderView(scene, parameters, 8, 1, observer);
+      Assert::IsTrue(observer.primaryRays > static_cast<ASizeT>(8 * 8 * 4), L"adaptive rounds", LINE_INFO());
+      const auto error = binningError(*observer.image, *observer.spectralImage);
+      logBinningError(L"red and blue, 2 x 2 and rounds", error);
+      Assert::IsTrue(error.meanLuminance < static_cast<Float>(0.15), L"luminance", LINE_INFO());
+      Assert::IsTrue(error.meanChromaticity < static_cast<Float>(0.025), L"chromaticity", LINE_INFO());
+    }
+
+    TEST_METHOD(aDenoisedPreviewsSpectraGiveItsColourWithinTheBinsError) {
+      // one sub-sample per pixel at the wavelengths of its pixel context, denoised: the bins, filtered with the
+      // colours' weights, give the denoised image's colour within the bins' error (the red's mean +7.1 % and 0.024)
+      Scene scene{};
+      setUpEmpty(scene, Zero<RGBS>(), One<RGBS>());
+      scene.getSceneObjects().push_back(panel(
+          Float3(Two<Float>(), Two<Float>(), static_cast<Float>(0.001)),
+          Float3(Zero<Float>(), Zero<Float>(), NegativeOne<Float>()),
+          Float4(static_cast<Float>(0.9), static_cast<Float>(0.05), static_cast<Float>(0.05), Zero<Float>())
+      ));
+      ImageObserver observer{};
+      RaytraceParameters parameters{};
+      parameters.areaLightRays = 1;
+      parameters.denoise = true;
+      parameters.spectralOutput = true;
+      renderView(scene, parameters, 16, 0, observer);
+      const auto error = binningError(*observer.image, *observer.spectralImage);
+      logBinningError(L"red, denoised preview", error);
+      Assert::IsTrue(error.meanLuminance < static_cast<Float>(0.1), L"luminance", LINE_INFO());
+      Assert::IsTrue(error.meanChromaticity < static_cast<Float>(0.03), L"chromaticity", LINE_INFO());
+    }
+
+    TEST_METHOD(theImageStaysTheSameWithItsSpectra) {
+      // the spectra are kept beside the image: its bytes don't change, in a denoised preview and with adaptive rounds
+      const auto render = [](const ASizeT superSampling, const bool spectra) {
+        Scene scene{};
+        setUpEmpty(scene, Zero<RGBS>(), One<RGBS>());
+        scene.getSceneObjects().push_back(wall());
+        scene.getSceneObjects().push_back(plate(OneX<Float4>()));
+        auto light = std::make_unique<LightInfo>();
+        light->position = Float4(static_cast<Float>(-0.2), Zero<Float>(), Zero<Float>(), One<Float>());
+        light->emittance = One<RGBS>();
+        scene.getLights().push_back(std::move(light));
+        ImageObserver observer{};
+        RaytraceParameters parameters{};
+        parameters.diffuseSamples = 2;
+        parameters.adaptiveRounds = 3;
+        parameters.adaptiveThreshold = static_cast<Float>(0.0001);
+        parameters.denoise = superSampling == 0;
+        parameters.spectralOutput = spectra;
+        renderView(scene, parameters, 8, superSampling, observer);
+        Assert::AreEqual(spectra, observer.spectralImage != nullptr, L"spectra only when asked", LINE_INFO());
+        return observer.image;
+      };
+      for (const auto superSampling : {ASizeT{0}, ASizeT{1}}) {
+        const auto plain = render(superSampling, false);
+        const auto withSpectra = render(superSampling, true);
+        for (auto i = Zero<ASizeT>(); i < 64; ++i) {
+          Assert::IsTrue(allTrue((*plain)[i] == (*withSpectra)[i]), L"the same pixels", LINE_INFO());
+        }
+      }
     }
 
     TEST_METHOD(colourBleedsFromARedPlateOntoTheWhiteWall) {

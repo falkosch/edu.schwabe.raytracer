@@ -131,6 +131,9 @@ namespace raytracerui
 
         virtual void onRenderComplete();
 
+        // The display mode showed another output: the window repaints
+        void outputChanged() override;
+
         // A tick of the progress timer, which runs from a render's request until stopProgressTimer()
         virtual void onRenderProgress();
 

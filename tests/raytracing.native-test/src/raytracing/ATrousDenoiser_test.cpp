@@ -169,6 +169,33 @@ namespace raytracer::test {
       );
     }
 
+    TEST_METHOD(spectraAreFilteredWithTheColoursWeights) {
+      // a render's spectral bins, here the colour in the lower and twice it in the upper half of the lanes: filtered
+      // with the colours' weights, and a limited speck scaled as its colour, they stay what they were of the colour
+      auto scene = TwoSurfaces(
+          plane(vectorization::Half<Float>()), plane(static_cast<Float>(0.8), static_cast<Float>(0.2)),
+          static_cast<Float>(0.2)
+      );
+      const auto speck = static_cast<ASizeT>(20 * Size + 20);
+      scene.image[speck] = zeroW(Float4(static_cast<Float>(20)));
+      SpectralImage spectra{Size2(Size, Size)};
+      for (auto i = Zero<ASizeT>(); i < static_cast<ASizeT>(Size * Size); ++i) {
+        spectra[i] = Float8(scene.image[i], scene.image[i] * Two<Float4>());
+      }
+      ATrousDenoiser(scene.guides, scene.albedos).denoise(scene.image, nullptr, One<ASizeT>(), &spectra);
+      Assert::IsTrue(x(scene.image[speck]) < static_cast<Float>(0.6), L"the speck limited", LINE_INFO());
+      for (auto i = Zero<ASizeT>(); i < static_cast<ASizeT>(Size * Size); ++i) {
+        const auto colour = zeroW(scene.image[i]);
+        const auto tolerance = static_cast<Float>(1e-6) * x(colour);
+        Assert::AreEqual(x(colour), x(lowerHalf(spectra[i])), tolerance, L"lower half: the colour", LINE_INFO());
+        Assert::AreEqual(z(colour), z(lowerHalf(spectra[i])), tolerance, L"lower half: the colour", LINE_INFO());
+        Assert::AreEqual(
+            Two<Float>() * y(colour), y(upperHalf(spectra[i])), Two<Float>() * tolerance, L"upper half: twice it",
+            LINE_INFO()
+        );
+      }
+    }
+
     TEST_METHOD(surfacesOfOtherNormalsDontBleed) {
       auto right = plane(static_cast<Float>(0.8));
       right.normal = Float4(NegativeOne<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>());

@@ -48,6 +48,11 @@ namespace raytracer {
     // (Raytracer::traceIrradianceRecords). Its image then isn't the one a render from scratch gives: for previews
     bool keepIrradianceRecords;
 
+    // The render also keeps the spectra of its pixels (RaytraceOutput::spectralImage): the mean of each of the 8
+    // wavelengths of its sub-samples, each in a bin of its own. Off by default: it costs a store per sub-sample and
+    // the denoiser's filtering of 8 more channels (the UI keeps it on, for its spectral display mode)
+    bool spectralOutput;
+
     RaytraceObserver *observer;
 
     Camera *camera;

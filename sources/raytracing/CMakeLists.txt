@@ -25,6 +25,7 @@ set(SOURCES
         src/raytracing/common/PassIndexMap.cpp
         src/raytracing/common/RGBS.cpp
         src/raytracing/common/RefractionIndices.cpp
+        src/raytracing/common/SpectralImage.cpp
         src/raytracing/common/StatisticsCookie.cpp
         src/raytracing/common/Tools.cpp
         src/raytracing/common/clamp_texels.cpp
@@ -202,6 +203,7 @@ set(HEADERS
         include/raytracing/common/PassIndexMap.h
         include/raytracing/common/RGBS.h
         include/raytracing/common/RefractionIndices.h
+        include/raytracing/common/SpectralImage.h
         include/raytracing/common/TextureWrap.h
         include/raytracing/common/StatisticsCookie.h
         include/raytracing/common/Tools.h
