@@ -9,68 +9,37 @@
 
 ## Motivation
 
-Smooth interfaces disperse (`DONE/illumination-dispersion-refraction.md`: option A, lane groups split where the
-wavelengths spread apart by more than a pixel). What follows stays open: rough interfaces.
+Smooth and rough interfaces disperse (`DONE/illumination-dispersion-refraction.md`: option A for smooth ones, lane
+groups split where the wavelengths spread apart by more than a pixel; spectral multiple importance sampling for rough
+ones, each sample refracted by one lane's index and every lane weighed by its own density). What follows stays open:
+what the checks of the rough interfaces found.
 
-A hit's indices of refraction are one `Float4` for all 8 wavelengths (`SurfaceShading::refractionEta`, from
-`RefractionIndices::refractionEta` of the material's ior), so `refract` in `Raytracer::trace` gives one direction,
-`traceTransmission` traces one ray and `traceRoughTransmission` refracts all lanes through each sampled microfacet
-alike; the dielectric Fresnel takes the same indices at every wavelength. Glass refracts but never disperses.
+## Open points
 
-The acceptance criterion from the original unpolarized-spectral implementation — *"A glass prism scene shows visible
-color separation (rainbow)"* — is unmet.
+### 1. The denoiser dims rough glass in previews
 
-## Why this isn't trivial
+Previews of a white slit seen through rough glass (the rough SF11 prism of the done item, roughness 0.15, four
+seeds) lose 77 % of its light to the denoiser, with dispersion and without alike (Y 0.0584 undenoised, 0.0131
+denoised; without dispersion 0.0587 and 0.0136), their colour kept. The smooth Dispersion scene keeps its light
+(0.1368 and 0.1343). At roughness 0.06 (the entry rough, the exit a mirror whose groups option A splits) the denoised
+preview is also purple: x 0.297, y 0.248 and Y 0.052, undenoised 0.327, 0.335 and 0.126, the full render 0.326,
+0.345 and 0.125. Few of a preview's rays through rough glass find a small source; the denoiser's outlier limit (a
+pixel brighter than its surface's mean around it by more than 2.5 deviations, `ATrousDenoiser`) takes them as rare
+bright paths, and with option A's groups behind a rough face the pixels of the green groups, the brightest, the
+most. A blurred rainbow of a slightly rough dense flint prism shows in previews, but dim and, behind a mirror exit,
+purple.
 
-The 8 wavelengths of a context lie 50 nm apart and share one path. Where they refract apart, either the path splits
-or all but one wavelength drop. The renderer has changed since this item was written:
+### 2. The reflection's Fresnel near the lanes' critical angles
 
-- Previews (one sub-sample) take 8 hero strata across neighbouring pixels (`pixelContext`) and are denoised; full
-  renders take 3 x 3 sub-samples and up to 3 adaptive rounds, each sub-sample its own hero (9 to 36 contexts per
-  pixel). Whitted renders keep one fixed context of 8 wavelengths: no noise to hide anything in.
-- The hero wavelength always lies in the first stratum (380 to 430 nm: the strata divide one step, `DELTA_LAMBDA`).
-  Keeping "the hero lane" at a dispersive event would keep violet only: a lane kept must be picked per sample.
-- Rough glass already traces several refracted rays per hit (`traceRoughTransmission`, VNDF samples).
-
-## Options
-
-### B. Keep one lane per ray (hero-wavelength sampling's own answer)
-
-At a dispersive refraction, keep one lane, weighed 8 times (the other wavelengths' paths have zero density), as
-hero-wavelength sampling does at dispersive events (Wilkie et al. 2014). The lane comes from the pixel's sample
-sequence, stratified over its sub-samples and the preview's pixel contexts.
-
-- **Pro:** no extra rays; natural for rough glass, whose sampled rays could each take another lane.
-- **Con:** colour noise behind all dispersive glass, also where the dispersion itself is too small to see; Whitted
-  renders can't use it.
-
-## Recommended approach
-
-**B** within rough transmission's samples, if its rays are many enough to stratify the lanes: or lane groups over the
-samples (each microfacet ray refracting a group of neighbouring lanes by their mean index, the groups taking the
-samples in turn: no extra rays, each lane estimated by fewer of them), only where the lanes spread apart by more than
-a pixel at the smooth normal (as option A's threshold). Measure the colour noise on a rough SF11 prism before deciding.
-
-## Measurements (rough interfaces)
-
-Rough interfaces refract through each microfacet by the d line's index, with the Fresnel per lane at the smooth
-surface's level; Whitted renders (no glossy samples) refract them as mirrors and disperse.
-
-- The rough path begins where the refracted lobe is wider than a mirror's, roughness |1 - eta| / 2 > 0.02
-  (`refractedLobeRoughness`): glass of n_d 1.5168 from roughness 0.117 entering, 0.077 leaving. Its lobe there blurs
-  by about 2.3 degrees.
-- Its rays at full visibility (16 glossy samples, fewer as the visibility falls along the path): roughness 0.12: 2
-  entering / 2 leaving; 0.2: 3 / 4; 0.3: 4 / 5; 0.5: 6 / 9; 0.75: 9 / 13. Fewer than the 8 lanes up to roughness 0.5
-  to 0.75.
-- The spread of one interface (405 to 755 nm): N-BK7 0.37 degrees entering at 45 degrees, 0.81 leaving at 30 degrees
-  inside; SF11 1.01 and 4.99. The lobe's blur exceeds N-BK7's spread, but not dense flint's at steep exits: a slightly
-  rough SF11 prism would show blurred colours that the previews and full renders don't.
-
-## Tests
-
-- A rough SF11 prism (roughness 0.15) against a white slit: the band's chromaticities differ from edge to edge in a
-  full render, as for the smooth prism, and its colour noise between two seeds stays within a stated bound.
-- The three check scenes byte-identical; rough glass without dispersion unchanged.
+A rough dispersive interface's reflection and highlights take the d line's Fresnel per microfacet (`angularTerms`,
+`reflectanceOf`: `traceGlossyReflection`, `SceneShader::sampleLighting`), and the smooth normal's total reflection
+test turns the interface into a mirror only where all of a ray's lanes reflect totally (`Raytracer::trace`). A lane
+past its critical angle at a microfacet transmits nothing there but reflects the d line's reflectance, less than all.
+Behind the rough SF11 prism (the exit at 30 degrees inside, violet's critical angle 33) the band is 0.005 bluer in x
+and y and 2 % brighter than with a lane per ray, whose violet rays met the smooth test alone and reflected as
+mirrors; on N-BK7, whose critical angle lies far away, both agree within 0.0024 and 0.4 %. Per lane: the
+reflectance of each wavelength's microfacet in the glossy rays and highlights (`reflectanceAt` of the samples'
+cosines), the total reflection per lane at the smooth normal.
 
 ## Acceptance criteria
 
@@ -85,5 +54,8 @@ surface's level; Whitted renders (no glossy samples) refract them as mirrors and
 
 ## Key files
 
-- `sources/raytracing/src/raytracing/Raytracer.cpp` — `traceRoughTransmission`
-- `sources/shading/src/shading/GGXRefractionLobe.cpp` — the samples refracted by an index ratio per lane
+- `sources/raytracing/src/raytracing/ATrousDenoiser.cpp` — the outlier limit of one sub-sample's pixels
+- `sources/raytracing/src/raytracing/Raytracer.cpp` — `trace` (the lanes' total reflection),
+  `traceGlossyReflection`, `traceRoughTransmission`
+- `sources/raytracing/src/raytracing/shading/SceneShader.cpp` — the highlights' Fresnel terms
+- `sources/raytracing/src/raytracing/shading/brdf/SpecularFresnel.cpp` — `angularTerms`, `reflectanceAt`

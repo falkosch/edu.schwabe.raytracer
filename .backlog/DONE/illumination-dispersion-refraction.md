@@ -1,7 +1,7 @@
 # Dispersion at refractive surfaces (done parts)
 
-Carved out of `.backlog/illumination-dispersion-refraction.md`. The dispersion of rough interfaces (option B within
-rough transmission's samples) stays open there.
+Carved out of `.backlog/illumination-dispersion-refraction.md`. What its checks found stays open there: the denoiser
+dimming rough glass in previews, the reflection's Fresnel near the lanes' critical angles.
 
 ## Sequencing
 
@@ -160,6 +160,144 @@ the d line's index (see the open item).
 - Option B for smooth interfaces wasn't built: it would put colour noise behind all dispersive glass and can't serve
   Whitted renders, where option A's cost stayed this low.
 
+## Rough interfaces
+
+### Why this isn't trivial
+
+The 8 wavelengths of a context lie 50 nm apart and share one path. Where they refract apart, either the path splits
+or all but one wavelength drop. The renderer has changed since this item was written:
+
+- Previews (one sub-sample) take 8 hero strata across neighbouring pixels (`pixelContext`) and are denoised; full
+  renders take 3 x 3 sub-samples and up to 3 adaptive rounds, each sub-sample its own hero (9 to 36 contexts per
+  pixel). Whitted renders keep one fixed context of 8 wavelengths: no noise to hide anything in.
+- The hero wavelength always lies in the first stratum (380 to 430 nm: the strata divide one step, `DELTA_LAMBDA`).
+  Keeping "the hero lane" at a dispersive event would keep violet only: a lane kept must be picked per sample.
+- Rough glass already traces several refracted rays per hit (`traceRoughTransmission`, VNDF samples).
+
+### Options
+
+#### B. Keep one lane per ray (hero-wavelength sampling's own answer)
+
+At a dispersive refraction, keep one lane, weighed 8 times (the other wavelengths' paths have zero density), as
+hero-wavelength sampling does at dispersive events (Wilkie et al. 2014). The lane comes from the pixel's sample
+sequence, stratified over its sub-samples and the preview's pixel contexts.
+
+- **Pro:** no extra rays; natural for rough glass, whose sampled rays could each take another lane.
+- **Con:** colour noise behind all dispersive glass, also where the dispersion itself is too small to see; Whitted
+  renders can't use it.
+
+### Recommended approach
+
+**B** within rough transmission's samples, if its rays are many enough to stratify the lanes: or lane groups over the
+samples (each microfacet ray refracting a group of neighbouring lanes by their mean index, the groups taking the
+samples in turn: no extra rays, each lane estimated by fewer of them), only where the lanes spread apart by more than
+a pixel at the smooth normal (as option A's threshold). Measure the colour noise on a rough SF11 prism before deciding.
+
+### Measurements (rough interfaces)
+
+Rough interfaces refract through each microfacet by the d line's index, with the Fresnel per lane at the smooth
+surface's level; Whitted renders (no glossy samples) refract them as mirrors and disperse.
+
+- The rough path begins where the refracted lobe is wider than a mirror's, roughness |1 - eta| / 2 > 0.02
+  (`refractedLobeRoughness`): glass of n_d 1.5168 from roughness 0.117 entering, 0.077 leaving. Its lobe there blurs
+  by about 2.3 degrees.
+- Its rays at full visibility (16 glossy samples, fewer as the visibility falls along the path): roughness 0.12: 2
+  entering / 2 leaving; 0.2: 3 / 4; 0.3: 4 / 5; 0.5: 6 / 9; 0.75: 9 / 13. Fewer than the 8 lanes up to roughness 0.5
+  to 0.75.
+- The spread of one interface (405 to 755 nm): N-BK7 0.37 degrees entering at 45 degrees, 0.81 leaving at 30 degrees
+  inside; SF11 1.01 and 4.99. The lobe's blur exceeds N-BK7's spread, but not dense flint's at steep exits: a slightly
+  rough SF11 prism would show blurred colours that the previews and full renders don't.
+
+### Tests
+
+- A rough SF11 prism (roughness 0.15) against a white slit: the band's chromaticities differ from edge to edge in a
+  full render, as for the smooth prism, and its colour noise between two seeds stays within a stated bound.
+- The three check scenes byte-identical; rough glass without dispersion unchanged.
+
+### Resolution
+
+Neither option of the recommendation: spectral multiple importance sampling (Wilkie et al. 2014), which needs no
+groups. A rough interface (`Raytracer::traceRoughTransmission`) refracts each sample through its VNDF microfacet by
+one lane's index (`GGXRefractionLobe::sample(xiX, xiY, etas)`: the lanes the ray carries are the strategies, which
+the samples take in turn from one of the pixel's sample sequence on, `DispersionStrategySeed`, so that its sub-samples
+take them alike), and every lane takes each sample by the balance heuristic over the lanes' refractions: its density
+of the direction per the lanes' mean (`GGXRefractionLobe::densities`: each lane's microfacet, 0 where its index
+doesn't refract into the direction) times the sample's masking weight G2 / G1(V) (the same for all), with what its
+own microfacet's Fresnel reflectance leaves (`SpecularFresnel::reflectanceAt`). The rays carry all their lanes on, as
+many rays as without dispersion; paths after a diffuse bounce refract by the d line's index, as the mirror refraction.
+
+Measured on a rough prism of SF11 (both faces rough, the layout of the smooth prism test scaled: a white slit 0.02
+wide 66.3 degrees to the right, a view of 20 degrees at 512 x 512), full renders of two seeds, the band's rows; noise
+as the root mean square of the 4 x 4 blocks' differences between the seeds per sqrt 2, relative to the mean
+luminance (colour: the opponents X / Xn - Y and Z / Zn - Y); the reference 10 x 10 sub-samples of a lane per ray, the
+band's chromaticity in eighths of its width, the render times single runs of the two seeds:
+
+| variant (roughness 0.15) | colour noise | luminance noise | band x, left to right | render time |
+|---|---|---|---|---|
+| reference (a lane per ray, 10 x 10) | | | 0.304 to 0.334 | |
+| d line's index (before) | 0.013 | 0.225 | 0.313 flat | 8.8 to 9.2 s |
+| a lane per ray (option B) | 0.566 | 0.337 | 0.305 to 0.333 | 7.6 to 8.1 s |
+| groups by spread, the threshold the refracted lobe's roughness | 0.282 | 0.298 | 0.308 to 0.322 | 7.7 to 8.3 s |
+| the same, at least a ray per group | 0.224 | 0.259 | 0.310 to 0.321 | 8.1 to 8.2 s |
+| spectral MIS | 0.029 | 0.239 | 0.300 to 0.329 | 8.2 to 8.3 s |
+
+At roughness 0.1 (reference 0.297 to 0.345): a lane per ray 0.552 colour noise, spectral MIS 0.054 (0.294 to 0.337).
+Groups by their mean index lose half to two thirds of the colours' spread (each group's lanes leave by one
+direction); groups by the pixel's threshold are a lane per ray at SF11's spread (8 groups). A lane per ray first had
+its rays' importance at its lane's share, not times the lanes: the cutoffs ended its paths early, 30 % fewer rays.
+
+Spectral MIS is 0.005 bluer in x and y than the reference and 2 % brighter at SF11, also without the visibility
+cutoff; on the same prism of N-BK7 it agrees within 0.0024 and 0.4 %. The difference is the smooth normal's total
+reflection: a ray of one violet lane, near its critical angle at the exit (30 degrees inside, violet's 33),
+reflects as a mirror, a ray of all lanes refracts through the microfacets that let violet through (see the open
+item).
+
+### Acceptance (rough interfaces)
+
+- A rough SF11 prism (roughness 0.15) against a white slit (`RaytracerTest::aRoughDenseFlintPrismBlursTheRainbow`, 64
+  x 64 pixels, 3 x 3 sub-samples): the band's x 0.301, 0.311, 0.320 and 0.327 by quarters, 0.313 without dispersion;
+  its colour noise between two seeds 0.071 of its luminance (`aRoughDenseFlintPrismsColoursHaveLittleNoise`, the
+  bound 0.12; 0.032 without dispersion).
+- Full renders show the blurred rainbow: at roughness 0.06 (the entry rough, the exit a mirror splitting by option A)
+  a rainbow from blue to red, at 0.1 and 0.15 a gradient from bluish to reddish (the blur wider than the spread).
+  Previews show it too, dimmed by the denoiser (the open item).
+- The lobe's samples and densities of 8 ratios are each ratio's own (`GGXRefractionLobeTest`), `reflectanceAt` each
+  wavelength's reflectance at its cosine (`SpecularFresnelTest`).
+- The three check scenes, the Dispersion scene and a rough prism without dispersion (preview and full render)
+  byte-identical to `42d8e435`, their counters unchanged. All test DLLs pass in release and high precision.
+
+### Checks and cost (rough interfaces)
+
+- Previews, paired runs against `42d8e435` (one thread each, pinned, swapped, 8 rounds), CPU time new / base: the
+  rough SF11 prism 1.030, the Dispersion scene with its flint prism at roughness 0.15 0.992, the Showcase 0.995.
+- Full renders, three runs each, CPU time of the full pass: the rough SF11 prism 217.7 s against 205.3 (+6.0 %, 1.8 %
+  more secondary rays), the Dispersion scene with the rough flint prism 117.2 against 116.3 (+0.8 %).
+- Profile (the rough SF11 prism, full render, about 1500 busy samples): `GGXRefractionLobe::densities` 1.4 %, about a
+  third of `fresnelReflectance`'s 2.6 %, `horizontalSumv` 0.2 %: the lanes' densities and Fresnel reflectances per
+  sample, what the change buys.
+
+## A group's importance by its own lanes
+
+A full render with a prism of Abbe number 1 (the Dispersion scene's flint prism at n_d 1.785) was slow to show its
+tiles. The rays' sample budgets and cutoffs read a reflectance by its visible largest value over all 8 lanes; inside
+such a prism the violet lanes (index 3.4) reflect totally where the others refract out, so a group of the others
+reflected with the violet's weight 1, at full importance up to the trace depth, its own light a few percent per
+reflection, and at every reflection its lanes' exits were traced at full importance too. `visibleMaxOf`
+(`Raytracer.cpp`) reads it over the lanes the ray carries, per white light's value over them; a ray of all lanes
+(every ray without dispersion) takes `visibleMax` as before.
+
+- The camera close to that prism (512 x 512, full render): 1.83 G secondary rays instead of 0.40 G, 50.5 s instead of
+  13.2; the preview 1.66 s instead of 0.51. The same view of SF11: 215 M rays, now 211 M, 7 s. The image the same but
+  3 % less green in the prism's upper half, what the cutoff now drops of the groups' many reflections (with a cutoff 16
+  times smaller, the fixed render is brighter than either: the cutoff dropped light before too, elsewhere).
+- `RaytracerTest::aGroupInsideAPrismReflectsByItsOwnLanes` (Whitted, the prism of `prismRender` at Abbe number 1):
+  133864 rays against 98304 of N-BK7, 244488 before.
+- The three check scenes byte-identical, their counters unchanged; the Dispersion scene 2.6 % fewer secondary rays,
+  its image within rounding (0.03 of 255 on average). Paired runs, CPU time new / base: Cornell box 0.987, Dispersion
+  0.992.
+- The record pass before the tiles took 0.1 to 0.6 s in every view and window size tried (up to 1600 x 900): the
+  wait before the first tiles wasn't reproduced as such; the renders themselves were 4 to 6 times as long.
+
 ## Key files
 
 - `sources/raytracing/include/raytracing/shading/spectral/Dispersion.h`, `glass.h`, `src/.../Dispersion.cpp` — the
@@ -175,6 +313,10 @@ the d line's index (see the open item).
 - `data/scenes/dispersion.json`, `sources/raytracerui/src/tests/SceneCatalog.cpp`
 - Tests: `Dispersion_test.cpp`, `fresnel_reflectance_test.cpp`, `Raytracer_test.cpp`, `MaterialModel_test.cpp`,
   `scene_json_test.cpp`, `SceneCompiler_test.cpp`, `SceneExplorer_test.cpp`
+- Rough interfaces: `sources/raytracing/src/raytracing/Raytracer.cpp` (`traceRoughTransmission`),
+  `sources/shading/src/shading/GGXRefractionLobe.cpp` (`sample` of 8 ratios, `densities`),
+  `sources/raytracing/src/raytracing/shading/brdf/SpecularFresnel.cpp` (`reflectanceAt`); tests
+  `GGXRefractionLobe_test.cpp`, `SpecularFresnel_test.cpp`, `Raytracer_test.cpp`
 
 ## Commits
 
@@ -185,3 +327,11 @@ the d line's index (see the open item).
   kept to indices above 0 (the scene model, the reader, the explorer's bounded drags, the shader's own guard) and
   the visibility cutoffs taking NaN as below them, so that a prism of too small an Abbe number no longer renders
   without end
+- `2d804c4b` feat: rough dispersion: a rough dispersive interface refracts each sample by one lane's index in turn, and
+  every lane weighs it by its own density of the direction per the lanes' mean (spectral multiple importance sampling,
+  Wilkie et al. 2014) with its own microfacet's Fresnel reflectance: a blurred rainbow behind slightly rough dense
+  flint, a twentieth of the colour noise of a lane per ray, no more rays (GGXRefractionLobe's samples and densities of 8
+  index ratios, SpecularFresnel::reflectanceAt)
+- `b1665457` fix: a dispersed group's sample budgets and cutoffs read reflectances over its own lanes (visibleMaxOf):
+  inside a prism of Abbe number 1 the groups reflected at full importance by a violet lane's total reflection, up to the
+  trace depth (4.6 times the rays; a close-up's full render 50 s, now 13)
