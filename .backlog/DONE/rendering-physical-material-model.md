@@ -86,7 +86,7 @@ The user agreed on 2026-11-24 that this item's fixes may change Whitted renders
   surface with vacuum-to-vacuum indices, a reflectance and specular 0 would reflect at grazing angles.
 - Fix: the exact unpolarized Fresnel equations for dielectrics, Rs = ((n1 cos_i - n2 cos_t) / (n1 cos_i + n2 cos_t))^2,
   Rp = ((n1 cos_t - n2 cos_i) / (n1 cos_t + n2 cos_i))^2, F = (Rs + Rp) / 2. `refractEta` already yields cos_t, and
-  total internal reflection stays 1. Schlick stays for conductors until `illumination-metal-ior-data.md`. Rs and Rp
+  total internal reflection stays 1. Schlick stays for conductors until `DONE/illumination-metal-ior-data.md`. Rs and Rp
   are also what `illumination-polarized-spectral-enabler.md` (polarized Fresnel) and
   `illumination-dispersion-refraction.md` (per-wavelength indices) build on.
 
@@ -400,7 +400,7 @@ Near-physical and documented, not part of this item:
 - The diffuse base's coupling to the specular lobe takes the indirect light (ambient light, diffuse rays, irradiance
   records) as coming from all directions alike (1 - E_avg), not by each ray's direction; a lobe weight below 1 loses
   the rest at a total internal reflection; Turquin's compensation (not Kulla and Conty's reciprocal lobe).
-- Schlick for conductors until `illumination-metal-ior-data.md`.
+- Schlick for conductors until `DONE/illumination-metal-ior-data.md`.
 - The near-mirror limits (`MirrorRoughness`), the smooth surface's total reflection for rough glass
   (`DONE/rendering-distribution-noise.md`).
 - Irradiance caching's interpolation and the denoising of previews, `raytracerui`'s defaults: estimators whose error
@@ -419,7 +419,7 @@ Near-physical and documented, not part of this item:
 
 - `DONE/rendering-cornell-box-area-light.md`: the sphere lights at the horizon, the box light emitters and dragging a
   light (all done) came from its open points
-- `illumination-metal-ior-data.md`: conductor Fresnel from n and k; builds on the one specular BRDF (done: the
+- `DONE/illumination-metal-ior-data.md`: conductor Fresnel from n and k; builds on the one specular BRDF (done: the
   specular channel gives metals F0, Schlick)
 - `DONE/rendering-diffuse-interreflection.md`: diffuse rays instead of the ambient light, in the units of section 1;
   the upsampled reflectances (section 10) came from it

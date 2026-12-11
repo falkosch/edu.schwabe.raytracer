@@ -5,7 +5,7 @@
 - **Type:** extension
 - **Level:** 2 (unpolarized spectral)
 - **Depends on:** nothing
-- **Blocks:** nothing; `illumination-metal-ior-data.md` and `DONE/illumination-non-thermal-emitters.md` bring
+- **Blocks:** nothing; `DONE/illumination-metal-ior-data.md` and `DONE/illumination-non-thermal-emitters.md` bring
   measured data of their own kinds and could share the tables' format and loader (the lamps' are compiled in)
 
 ## Motivation
@@ -73,7 +73,7 @@ below.
 
 ## Related backlog items
 
-- `illumination-metal-ior-data.md`: n and k by wavelength for metals, tables of the same kind
+- `DONE/illumination-metal-ior-data.md`: n and k by wavelength for metals, tables of the same kind
 - `DONE/illumination-non-thermal-emitters.md`: emitters' spectra that aren't thermal (the CIE's lamp tables,
   `spectral::CumulativeSpectrum`)
 - `illumination-dispersion-refraction.md`: an index of refraction by wavelength

@@ -46,7 +46,7 @@ camera changes. An infrared illuminator (850 or 940 nm) is dark in the normal im
   Blackbodies (Planck) are defined everywhere.
 - **Materials are RGB colours, upsampled:** nothing says how a leaf, skin, water or black paint reflects at 850 nm. A
   leaf reflects about 50 % there and 5 % of red light, many black dyes are bright in the near infrared, water absorbs
-  it. Metals' n and k are placeholders (`illumination-metal-ior-data.md` tabulates them from 380 to 780 nm).
+  it. Metals' n and k are tabulated from 380 to 780 nm only (`DONE/illumination-metal-ior-data.md`).
 
 ## Design
 
@@ -163,7 +163,7 @@ A thermal camera sees what objects emit by their temperature, not reflected ligh
 ## Related backlog items
 
 - `illumination-spectral-output-formats.md`: the 8-channel image could hold a sensor's bins too.
-- `illumination-metal-ior-data.md`: metals' n and k, tabulated from 380 to 780 nm; the sensors want them beyond.
+- `DONE/illumination-metal-ior-data.md`: metals' n and k, tabulated from 380 to 780 nm; the sensors want them beyond.
 - `illumination-environment-light.md`: the sky's spectrum beyond 720 nm.
 - `illumination-non-thermal-emitters.md`: the lamps' integrals, `CumulativeSpectrum`'s range.
 
