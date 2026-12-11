@@ -5,6 +5,7 @@
 #include <raytracing/common/float_array.h>
 
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
+#include <raytracing/shading/spectral/lamp_spectrum.h>
 
 namespace scenemodel::test
 {
@@ -1063,6 +1064,121 @@ namespace scenemodel::test
                 x1(context.absorptionLengthsFromRGB(objects[0]->sampleTransmittance(hit)).data),
                 x1(objects[0]->shade(hit, context).transmittance.data), L"RGB lengths", LINE_INFO()
             );
+        }
+
+        // Lamps, narrow bands and measured emissions glow in their own spectra where what takes them is light (an
+        // emissive material, the ambient light, a colour background), at luminance 1 times the brightness, and count
+        // as light in the contexts; an RGB glow and a colour background scale by their brightness too, a lamp as a
+        // reflectance takes its colour
+        TEST_METHOD(emitterColoursOfWhatIsntALightEmitTheirSpectra)
+        {
+            namespace spectral = raytracer::spectral;
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel neon;
+            neon.form.kind = FormKind::Box;
+            neon.material.type = MaterialType::Emissive;
+            neon.material.color = Color::ofLamp(spectral::Lamp::Neon);
+            neon.material.brightness = static_cast<Float>(3);
+            model.objects.push_back(neon);
+            auto laser = neon;
+            laser.material.color = Color::narrowBand(static_cast<Float>(532), Zero<Float>());
+            laser.material.brightness = One<Float>();
+            model.objects.push_back(laser);
+            auto glow = neon;
+            glow.material.color = Color::linearSRGB(Half<Float>(), static_cast<Float>(0.25), static_cast<Float>(0.125));
+            glow.material.brightness = Two<Float>();
+            model.objects.push_back(glow);
+            auto reflecting = neon;
+            reflecting.material.type = MaterialType::Matte;
+            model.objects.push_back(reflecting);
+            model.ambient.color = Color::ofLamp(spectral::Lamp::F11);
+            model.ambient.brightness = Half<Float>();
+            const auto emission = std::make_shared<const SpectrumTable>(SpectrumTable{
+                {}, static_cast<Float>(400), static_cast<Float>(100),
+                std::vector<Float>{
+                    static_cast<Float>(0.2), static_cast<Float>(0.6), One<Float>(), static_cast<Float>(0.4)
+                }
+            });
+            model.background.color = Color::ofEmission(emission);
+            model.background.brightness = Two<Float>();
+            compiler.apply(model);
+
+            Assert::AreEqual(ASizeT{4}, scene.getColorSpectra().size(), L"neon, the laser, F11, the emission",
+                             LINE_INFO());
+            for (const auto luminance : scene.getColorLightLuminances())
+            {
+                Assert::AreEqual(One<Float>(), luminance, static_cast<Float>(1e-4), L"light of luminance 1",
+                                 LINE_INFO());
+            }
+            // a full render's stratum around 532 nm (lane 3: 532.5)
+            const auto bandwidth = spectral::DELTA_LAMBDA / static_cast<Float>(9);
+            const auto context = scene.createSpectralContext(static_cast<Float>(382.5), bandwidth);
+            const auto& objects = scene.getSceneObjects();
+            const auto emittanceOf = [&](const ASizeT index)
+            {
+                auto hit = raytracer::SceneIntersection();
+                hit.object = objects[index].get();
+                return objects[index]->shade(hit, context).emittance.data;
+            };
+            const auto neonLight = spectral::lampSpectrum(spectral::Lamp::Neon)->meanAt(context.wavelengths, bandwidth);
+            const auto laserLight = spectral::CumulativeSpectrum::narrowBand(static_cast<Float>(532), Zero<Float>())
+                                        .meanAt(context.wavelengths, bandwidth);
+            const auto ambient = spectral::lampSpectrum(spectral::Lamp::F11)->meanAt(context.wavelengths, bandwidth);
+            const auto background = emissionSpectrum(*emission)->meanAt(context.wavelengths, bandwidth);
+            const auto shown =
+                scene.getBackgroundShader()->sample(scene, raytracer::BackgroundQuery{OneY<Float4>(), context});
+            const auto neonEmittance = emittanceOf(0);
+            const auto laserEmittance = emittanceOf(1);
+            for (auto lane = Zero<ASizeT>(); lane < 8; ++lane)
+            {
+                const auto tolerance = static_cast<Float>(1e-5);
+                Assert::AreEqual(static_cast<Float>(3) * neonLight[lane], neonEmittance[lane],
+                                 tolerance * neonLight[lane], L"neon's lines, times the brightness", LINE_INFO());
+                Assert::AreEqual(laserLight[lane], laserEmittance[lane], tolerance * laserLight[lane], L"the line",
+                                 LINE_INFO());
+                Assert::AreEqual(Half<Float>() * ambient[lane], context.ambient.data[lane], tolerance * ambient[lane],
+                                 L"F11 at the ambient light's brightness", LINE_INFO());
+                Assert::AreEqual(Two<Float>() * background[lane], shown.data[lane], tolerance * background[lane],
+                                 L"the emission at the background's brightness", LINE_INFO());
+            }
+            Assert::IsTrue(context.clampWeights.data[3] < static_cast<Float>(0.1), L"the line clamped as white",
+                           LINE_INFO());
+            Assert::IsTrue(context.lineConcentration > static_cast<Float>(8), L"in one sub-sample", LINE_INFO());
+
+            // the RGB glow's constant times its brightness; a lamp as a reflectance by its colour
+            const auto* glowing =
+                dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(objects[2]->getEmittanceShader());
+            Assert::IsNotNull(glowing, L"a constant", LINE_INFO());
+            Assert::AreEqual(One<Float>(), x(glowing->getConstant()), static_cast<Float>(1e-6), L"its red, doubled",
+                             LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.25), z(glowing->getConstant()), static_cast<Float>(1e-6),
+                             L"its blue, doubled", LINE_INFO());
+            const auto* diffusion =
+                dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(objects[3]->getDiffusionShader());
+            Assert::IsNotNull(diffusion, L"a constant", LINE_INFO());
+            Assert::AreEqual(y(toLinearSRGB(neon.material.color)), y(diffusion->getConstant()),
+                             static_cast<Float>(1e-6), L"neon's colour", LINE_INFO());
+
+            // an RGB background times its brightness; the spectra no one holds free their indices (the laser keeps its)
+            model.objects[0].material.color = Color::grey(One<Float>());
+            model.ambient.color = Color::grey(One<Float>());
+            model.background.color = Color::grey(Half<Float>());
+            compiler.apply(model);
+            const auto upsampled = scene.createSpectralContext(static_cast<Float>(382.5), bandwidth);
+            const auto rgb =
+                scene.getBackgroundShader()->sample(scene, raytracer::BackgroundQuery{OneY<Float4>(), upsampled});
+            const auto white = upsampled.fromRGB(zeroW(One<Float4>()));
+            for (auto lane = Zero<ASizeT>(); lane < 8; ++lane)
+            {
+                Assert::AreEqual(white.data[lane], rgb.data[lane], static_cast<Float>(1e-5), L"grey 0.5 times 2",
+                                 LINE_INFO());
+            }
+            model.objects[0].material.color = Color::narrowBand(static_cast<Float>(589), Zero<Float>());
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{4}, scene.getColorSpectra().size(), L"a freed index reused", LINE_INFO());
         }
 
         TEST_METHOD(measuredAmbientBackgroundGroundAndReflectorTakeTheirSpectra)

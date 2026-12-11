@@ -5,8 +5,8 @@
 
 namespace raytracer
 {
-    ColorSpectrumBackgroundShader::ColorSpectrumBackgroundShader(const UInt_32 spectrumIn) noexcept
-        : spectrum(spectrumIn)
+    ColorSpectrumBackgroundShader::ColorSpectrumBackgroundShader(const UInt_32 spectrumIn, const Float scaleIn) noexcept
+        : spectrum(spectrumIn), scale(scaleIn)
     {
     }
 
@@ -15,6 +15,6 @@ namespace raytracer
     spectral::Spectrum
     ColorSpectrumBackgroundShader::sample(const SceneShader&, const BackgroundQuery& query) const noexcept
     {
-        return query.spectralContext.colorSpectrum(spectrum);
+        return query.spectralContext.colorSpectrum(spectrum) * scale;
     }
 }

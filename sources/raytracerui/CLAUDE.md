@@ -43,37 +43,37 @@ MessageLoopBasedUI (abstract, Windows message loop)
   nothing in Camera mode
 - `SceneExplorer` -- the F5 panel: one tree in a table of two columns (the labels in a resizable column fitted to the
   longest label at a material's depth, the values filling the rest). The scene's notes, environment (camera: position,
-  look-at point, field of view, *Use current view*, *Back to it*; ambient light; background color, environment image
-  (its rotation and brightness) or sky (the latitude, the day of the year, the solar time, the axial tilt and north,
-  the sun's elevation and azimuth they give, the turbidity, the ground's colour, the brightness), with the light it
-  gives a white surface facing up (and a sky's illuminance in lux)), then the lights and objects, each a node
-  whose children are its properties: a light's name, notes, type, position or
-  direction (and a directional light's anchor), a spot's target, emitter, shutter, roll, length, beam and field angles
-  (editable where both outlines have one shape, also with a lens: they set the sizes at the length; where the shapes
-  differ, the shutter tilts or barn doors cut the beam, notes tell where it goes to each side,
-  `scenemodel::spotAngles`), lens and focus, barn doors (opening, distance), tilt, filter, gobo (an
-  image of `data/gobos`, its plane and rotation), reflector and its reflectance, housing and its on-axis brightness
-  (with the bounces and the gobo), a photometric light's target, roll and profile (the files of `data/ies`), color,
-  brightness, gel and its color (any light's), radius, length, two-sided, size, rotation, glowing faces; an object's name, notes, form (the mesh files of
-  `data/meshes`, a lathe's profile (its points dragged, added and removed) and smoothing, a CSG form's operation and its
-  operands' forms (closed meshes among them, the bunny to start with), placements and own materials (ticked, one starts
-  from the material around it), a CSG layer's positives and cutouts, each with its form, placement, material and grid
-  (count and spacing per axis), added and removed, faces and bounds from `SceneCompiler::objectInfos`), placement,
-  material (type, parameters: a translucent one's translucency, a dielectric's absorption colour (`colorRows`) and
-  distance, its cloudiness with its colour above 0, the scattering distance and tint (`colorRows`), the scattering
-  method where it scatters and the anisotropy with a random walk; sliders span a parameter's whole
-  valid range, and a row that can't have an effect is hidden: the roughness without a specular lobe, the anisotropy
-  with the profile, the absorption distance of a white absorption colour, the scattering tint without a scattering
-  distance; channel overrides down to the
-  factors of products, with the images of `data/textures`) and texture transform. A form light's form is any of them but the plane, a CSG form's operands without materials there, a
-  CSG layer starting as a plate with 2 x 2 holes (the facets that stand for a light's surface are too few for 16). A
-  click on a node's label selects and opens it, its arrow opens and closes it; a selection made by *Add light*, *Add
-  object* (in the middle of the view, at the camera's look-at distance), *Duplicate* or *Delete* opens its node and
-  scrolls there. The closed nodes of a list draw through `ImGuiListClipper` (the Procedural scene's 343 lights and 8000
-  objects stay fast), the open ones in full. Open, Reload (discards edits), Save, Save As. Each object keeps its own
-  open tree nodes; the channels open where the material overrides one. Notes are word-wrapped boxes as high as their
-  text (up to eight lines); typing marks the scene edited without rendering it. Drawing alone never edits the model (the
-  tests check it; Dear ImGui Test Engine drives its buttons, combos, drags, sliders, checkboxes and text fields there)
+  look-at point, field of view, *Use current view*, *Back to it*; ambient light; background color and brightness,
+  environment image (its rotation and brightness) or sky (the latitude, the day of the year, the solar time, the axial
+  tilt and north, the sun's elevation and azimuth they give, the turbidity, the ground's colour, the brightness), with
+  the light it gives a white surface facing up (and a sky's illuminance in lux)), then the lights and objects, each a
+  node whose children are its properties: a light's name, notes, type, position or direction (and a directional light's
+  anchor), a spot's target, emitter, shutter, roll, length, beam and field angles (editable where both outlines have one
+  shape, also with a lens: they set the sizes at the length; where the shapes differ, the shutter tilts or barn doors
+  cut the beam, notes tell where it goes to each side, `scenemodel::spotAngles`), lens and focus, barn doors (opening,
+  distance), tilt, filter, gobo (an image of `data/gobos`, its plane and rotation), reflector and its reflectance,
+  housing and its on-axis brightness (with the bounces and the gobo), a photometric light's target, roll and profile
+  (the files of `data/ies`), color, brightness, gel and its color (any light's), radius, length, two-sided, size,
+  rotation, glowing faces; an object's name, notes, form (the mesh files of `data/meshes`, a lathe's profile (its points
+  dragged, added and removed) and smoothing, a CSG form's operation and its operands' forms (closed meshes among them,
+  the bunny to start with), placements and own materials (ticked, one starts from the material around it), a CSG layer's
+  positives and cutouts, each with its form, placement, material and grid (count and spacing per axis), added and
+  removed, faces and bounds from `SceneCompiler::objectInfos`), placement, material (type, parameters: an emissive one's
+  brightness, a translucent one's translucency, a dielectric's absorption colour (`colorRows`) and distance, its
+  cloudiness with its colour above 0, the scattering distance and tint (`colorRows`), the scattering method where it
+  scatters and the anisotropy with a random walk; sliders span a parameter's whole valid range, and a row that can't
+  have an effect is hidden: the roughness without a specular lobe, the anisotropy with the profile, the absorption
+  distance of a white absorption colour, the scattering tint without a scattering distance; channel overrides down to
+  the factors of products, with the images of `data/textures`) and texture transform. A form light's form is any of them
+  but the plane, a CSG form's operands without materials there, a CSG layer starting as a plate with 2 x 2 holes (the
+  facets that stand for a light's surface are too few for 16). A click on a node's label selects and opens it, its arrow
+  opens and closes it; a selection made by *Add light*, *Add object* (in the middle of the view, at the camera's look-at
+  distance), *Duplicate* or *Delete* opens its node and scrolls there. The closed nodes of a list draw through
+  `ImGuiListClipper` (the Procedural scene's 343 lights and 8000 objects stay fast), the open ones in full. Open, Reload
+  (discards edits), Save, Save As. Each object keeps its own open tree nodes; the channels open where the material
+  overrides one. Notes are word-wrapped boxes as high as their text (up to eight lines); typing marks the scene edited
+  without rendering it. Drawing alone never edits the model (the tests check it; Dear ImGui Test Engine drives its
+  buttons, combos, drags, sliders, checkboxes and text fields there)
 - `property_row.h` -- the table's rows (`propertyRow`: the label, then the value's column), combos as wide as their
   longest entry (`comboWidth`), buttons and checkboxes that wrap where the column ends (`sameLineIfFits`)
 - `colorRows` (`color_picker.h`) -- a color in the space it was picked in, as rows: the space's combo with the swatch

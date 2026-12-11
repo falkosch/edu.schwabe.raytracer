@@ -823,7 +823,7 @@ namespace scenemodel
                 keys(
                     *found,
                     {"type", "color", "metal", "specular", "roughness", "ior", "absorption", "scattering",
-                     "translucency", "method", "anisotropy", "cloudiness", "channels"}
+                     "translucency", "method", "anisotropy", "cloudiness", "brightness", "channels"}
                 );
                 field(*found, "type", [&](const auto& v) { material.type = enumeration(v, MaterialTypes); });
                 if (material.type == MaterialType::Dielectric)
@@ -878,6 +878,7 @@ namespace scenemodel
                 {
                     material.cloudiness = within(v, Zero<Float>(), One<Float>());
                 });
+                field(*found, "brightness", [&](const auto& v) { material.brightness = nonNegative(v); });
                 field(*found, "channels", [&](const auto& v)
                 {
                     const auto* channels = object(v);
@@ -1532,13 +1533,16 @@ namespace scenemodel
                 {
                     return background;
                 }
-                keys(*found, {"color", "environment", "sky"});
-                if (found->size() != 1)
+                keys(*found, {"color", "brightness", "environment", "sky"});
+                // a colour's brightness beside it, an image's and a sky's inside theirs
+                const auto kinds = found->size() - (found->contains("brightness") ? 1 : 0);
+                if (kinds != 1 || (found->contains("brightness") && !found->contains("color")))
                 {
-                    fail("expected one of 'color', 'environment' or 'sky'");
+                    fail("expected one of 'color' (with a 'brightness'), 'environment' or 'sky'");
                     return background;
                 }
                 field(*found, "color", [&](const auto& v) { background.color = color(v); });
+                field(*found, "brightness", [&](const auto& v) { background.brightness = nonNegative(v); });
                 field(*found, "environment", [&](const auto& v)
                 {
                     background.kind = BackgroundKind::Environment;
@@ -1994,6 +1998,10 @@ namespace scenemodel
             {
                 object["translucency"] = number(material.translucency);
             }
+            if (material.type == MaterialType::Emissive && material.brightness != One<Float>())
+            {
+                object["brightness"] = number(material.brightness);
+            }
             json::object channels;
             for (const auto& [kind, name] : MaterialChannels)
             {
@@ -2430,12 +2438,16 @@ namespace scenemodel
         [[nodiscard]] json::value background(const BackgroundModel& background)
         {
             json::object object;
+            const BackgroundModel defaults;
             if (background.kind == BackgroundKind::Color)
             {
                 object["color"] = color(background.color);
+                if (background.brightness != defaults.brightness)
+                {
+                    object["brightness"] = number(background.brightness);
+                }
                 return object;
             }
-            const BackgroundModel defaults;
             if (background.kind == BackgroundKind::Sky)
             {
                 json::object sky;

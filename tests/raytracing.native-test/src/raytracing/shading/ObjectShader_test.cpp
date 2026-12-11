@@ -103,7 +103,7 @@ namespace raytracer::test {
       material.transmittance = std::make_unique<ConstMaterialShader>(Zero<Float4>());
       material.refractionEta = std::make_unique<ConstMaterialShader>(One<Float4>());
       material.emittance = std::make_unique<ConstMaterialShader>(grey);
-      material.emittanceSpectrum = {0, true};
+      material.emittanceSpectrum = {0, true, One<Float4>(), static_cast<Float>(3)};
       material.translucency = std::make_unique<ConstMaterialShader>(grey);
       material.translucencySpectrum = {0, false, colour};
       SceneObject object{"test"};
@@ -115,7 +115,7 @@ namespace raytracer::test {
       assertSpectraNear(context.reflectanceFromRGB(grey).data * means, surface.diffusion.data, L"a product");
       assertSpectraNear(means, surface.reflectance.data, L"alone");
       assertSpectraNear(context.reflectanceFromRGB(grey).data, surface.specular.data, L"none");
-      assertSpectraNear(means, surface.emittance.data, L"an emittance alone");
+      assertSpectraNear(means * Float8(static_cast<Float>(3)), surface.emittance.data, L"an emittance alone, scaled");
       assertSpectraNear(context.reflectanceFromRGB(grey).data * means, surface.translucency.data, L"translucency");
       assertSpectraNear(surface.diffusion.data, object.diffusionAt(hit, context).data, L"diffusionAt");
       assertSpectraNear(surface.reflectance.data, object.reflectanceAt(hit, context).data, L"reflectanceAt");

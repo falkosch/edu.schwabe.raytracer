@@ -16,8 +16,8 @@ namespace raytracer::test
     TEST_CLASS(ColorSpectrumBackgroundShaderTest)
     {
     public:
-        // Every direction shows the context's colour spectrum: its means over the tents
-        TEST_METHOD(everyDirectionShowsTheColourSpectrum)
+        // Every direction shows the context's colour spectrum times the scale: its means over the tents
+        TEST_METHOD(everyDirectionShowsTheColourSpectrumTimesTheScale)
         {
             const auto spectrum = std::make_shared<const spectral::CumulativeSpectrum>(
                 spectral::CumulativeSpectrum::measured(
@@ -27,15 +27,15 @@ namespace raytracer::test
             constexpr auto Bandwidth = static_cast<Float>(6.25);
             const std::vector<std::unique_ptr<LightInfo>> lights;
             const SpectralContext context{static_cast<Float>(437), RGBS{}, lights, Bandwidth, {spectrum, spectrum}};
-            const ColorSpectrumBackgroundShader shader{1};
+            const ColorSpectrumBackgroundShader shader{1, Two<Float>()};
             const StubSceneShader sceneShader;
-            const auto expected = spectrum->meanAt(context.wavelengths, Bandwidth);
+            const auto expected = spectrum->meanAt(context.wavelengths, Bandwidth) * Two<Float8>();
             for (const auto& direction : {OneY<Float4>(), -OneX<Float4>()})
             {
                 const auto radiance = shader.sample(sceneShader, BackgroundQuery{direction, context});
                 for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
                 {
-                    Assert::AreEqual(expected[lane], radiance.data[lane], L"the means", LINE_INFO());
+                    Assert::AreEqual(expected[lane], radiance.data[lane], L"the means, scaled", LINE_INFO());
                 }
             }
         }

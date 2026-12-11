@@ -23,11 +23,12 @@ namespace scenemodel
         Float horizonRadius{Half<Float>()};
         // Environment: the image turned by the angles in degrees about x, y and z (as an object's rotation), and the
         // factor of its radiance (1: the image as it is). Sky: its exposure (1: a white surface facing up under the
-        // sun and the sky of raytracer::SkyShader::WhiteIlluminance, 100000 lux, shows white)
+        // sun and the sky of raytracer::SkyShader::WhiteIlluminance, 100000 lux, shows white). Color: the factor of
+        // its radiance (a lamp's, a narrow band's or a measured emission's light has luminance 1, as their colours)
         Float3 rotation{};
         Float brightness{One<Float>()};
 
-        // Color: the radiance it shows, as picked (not normalized)
+        // Color: the radiance it shows, as picked (not normalized), times the brightness
         Color color{Color::grey(Zero<Float>())};
 
         // Sky: the place on the planet and the time, which put the sun where it is (sunPosition): the latitude

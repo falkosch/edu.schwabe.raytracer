@@ -23,7 +23,8 @@ namespace scenemodel
     //               channel); with a `cloudiness` above 0 (milk glass) also diffusion color times the cloudiness and
     //               subsurface `scatteringLengths()`
     //   Subsurface: plastic's channels, subsurface `scatteringLengths()` (mean free paths per channel, in scene units)
-    //   Emissive:   emittance color, roughness 1
+    //   Emissive:   emittance color, roughness 1; the compiler scales the emittance (an override's too) by
+    //               `brightness`
     //   Translucent: diffusion color, roughness 1, translucency `translucency` (grey)
     // and zero elsewhere. The refraction indices go from vacuum into the ior (1: vacuum, opaque materials ignore it).
     // Where the material scatters (a subsurface channel), `subsurfaceMethod` and `anisotropy` tell how.
@@ -49,6 +50,9 @@ namespace scenemodel
         Float anisotropy{Zero<Float>()};
         // Dielectric: the share of the color's diffusion in what the surface lets pass, 0 (clear) to 1 (milk glass)
         Float cloudiness{Zero<Float>()};
+        // Emissive: the factor of what it emits, 0 or more: of the colour's light (a lamp's, a narrow band's or a
+        // measured emission's has luminance 1, as their colours) or of an overridden emittance channel
+        Float brightness{One<Float>()};
         // Metal: a measured metal in place of the colour, its reflectance by the exact equations of its index at every
         // wavelength (metal_spectra.h: F0 and the edge of F82-tint)
         std::optional<raytracer::spectral::Metal> metal;

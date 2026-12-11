@@ -83,14 +83,15 @@ namespace scenemodel
         std::vector<std::vector<std::unique_ptr<const MaterialShader>>> objectShaders;
         std::map<std::pair<NoiseKind, int>, std::unique_ptr<const raytracer::NoiseGenerator>> noiseGenerators;
 
-        // The measured spectra the materials hold (a colour's table, as a reflectance or as light) with their index in
-        // the scene's colour spectra (SceneShader::addColorSpectrum) and how many of the objects' material channels
-        // hold it: a table compiles once, however many channels take it, and one that no channel holds any more frees
-        // its index for the next new table (an edit in place replaces a table: a curve dragged in the explorer doesn't
-        // pile them up). Cleared with the scene
+        // The spectra the materials, the ambient light and the background hold (a colour's table, as a reflectance or
+        // as light, a lamp, a narrow band, a measured emission: the colour they come from, Color::ofSpectrum for a
+        // table) with their index in the scene's colour spectra (SceneShader::addColorSpectrum) and how many hold it:
+        // a spectrum compiles once, however many channels take it, and one that nothing holds any more frees its index
+        // for the next new one (an edit in place replaces a table: a curve dragged in the explorer doesn't pile them
+        // up). Cleared with the scene
         struct CompiledSpectrum
         {
-            SpectrumTable table;
+            Color source;
             bool light{};
             UInt_32 index{};
             ASizeT holders{};
@@ -182,8 +183,9 @@ namespace scenemodel
         // The background's shader; an environment of the same image in the same projection as the scene's keeps its
         // sampler (turning or brightening it builds no new grid)
         void setBackground(const BackgroundModel& background);
-        // The ambient light's radiance, and a measured colour's light (D65 through it) as one of the scene's colour
-        // spectra, which the raytracer takes in place of its colour (SceneShader::setAmbientLight)
+        // The ambient light's radiance, and a measured colour's light (D65 through it) or a lamp's, a narrow band's or a
+        // measured emission's spectrum as one of the scene's colour spectra, which the raytracer takes in place of its
+        // colour (SceneShader::setAmbientLight)
         void setAmbientLight(const AmbientLightModel& ambient);
 
         // The channel's shader; the shaders it samples without owning them go to inner. Where the use takes a measured
@@ -197,6 +199,10 @@ namespace scenemodel
         // The index of the table's spectrum in the scene's colour spectra, as a reflectance or as light
         // (spectrum_compilation.h), compiled where it is new (in a free index where there is one)
         [[nodiscard]] UInt_32 colorSpectrumIndex(const SpectrumTable& table, bool light);
+
+        // The same for a colour's spectrum: a measured spectrum's table (as above), or as light a lamp's, a narrow
+        // band's or a measured emission's spectrum at luminance 1 (emittedSpectrum's colours)
+        [[nodiscard]] UInt_32 colorSpectrumIndex(const Color& source, bool light);
 
         // The object's materials (setMaterial), the ambient light or the background hold the indices of the spectra
         // they took, and let go of those they held before (holder): a spectrum that nothing holds any more frees its

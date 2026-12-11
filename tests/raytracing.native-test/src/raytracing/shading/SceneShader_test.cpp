@@ -54,6 +54,42 @@ namespace raytracer::test {
       }
     }
 
+    // A colour spectrum added as light (an emissive material's laser) counts in the contexts as a banded light of its
+    // luminance does: the clamp's weights lowered in the line's lane, its line concentrated in a full render's stratum;
+    // a reflectance doesn't count, nor a light's index once a reflectance replaces it
+    TEST_METHOD(colourSpectraOfLightCountAsBandedLights) {
+      Scene scene{};
+      const auto laser = std::make_shared<const spectral::CumulativeSpectrum>(
+          spectral::CumulativeSpectrum::narrowBand(static_cast<Float>(532), Zero<Float>()));
+      const auto reflectance = std::make_shared<const spectral::CumulativeSpectrum>(
+          spectral::CumulativeSpectrum::measured(
+              static_cast<Float>(400), static_cast<Float>(100), floatArray({0.2, 0.6, 1.0, 0.4})));
+      Assert::AreEqual(Zero<UInt_32>(), scene.addColorSpectrum(reflectance), L"a reflectance", LINE_INFO());
+      Assert::AreEqual(One<UInt_32>(), scene.addColorSpectrum(laser, true), L"light", LINE_INFO());
+      const auto& luminances = scene.getColorLightLuminances();
+      Assert::AreEqual(Zero<Float>(), luminances[0], L"none for a reflectance", LINE_INFO());
+      Assert::AreEqual(One<Float>(), luminances[1], static_cast<Float>(1e-4), L"the band's, 1", LINE_INFO());
+
+      // a full render's stratum around 532 nm (lane 3: 532.5)
+      const auto bandwidth = spectral::DELTA_LAMBDA / static_cast<Float>(9);
+      const auto lit = scene.createSpectralContext(static_cast<Float>(382.5), bandwidth);
+      const auto white = lit.fromRGB(One<RGBS>().value);
+      const auto expected = white.data[3] * luminances[1] / laser->meanAt(lit.wavelengths, bandwidth)[3];
+      Assert::AreEqual(expected, lit.clampWeights.data[3], expected * static_cast<Float>(1e-5), L"the line's lane",
+                       LINE_INFO());
+      Assert::IsTrue(expected < static_cast<Float>(0.1), L"far above white", LINE_INFO());
+      Assert::AreEqual(One<Float>(), lit.clampWeights.data[0], L"elsewhere", LINE_INFO());
+      Assert::IsTrue(lit.lineConcentration > static_cast<Float>(8), L"in one sub-sample", LINE_INFO());
+
+      scene.setColorSpectrum(1, reflectance);
+      Assert::AreEqual(Zero<Float>(), scene.getColorLightLuminances()[1], L"a reflectance in its place", LINE_INFO());
+      const auto unlit = scene.createSpectralContext(static_cast<Float>(382.5), bandwidth);
+      Assert::AreEqual(One<Float>(), unlit.clampWeights.data[3], L"no line", LINE_INFO());
+      Assert::AreEqual(One<Float>(), unlit.lineConcentration, L"none concentrated", LINE_INFO());
+      scene.clearColorSpectra();
+      Assert::IsTrue(scene.getColorLightLuminances().empty(), L"cleared with the spectra", LINE_INFO());
+    }
+
     // The specular lobe of an opaque surface of the F0 and weight 1
     static brdf::SpecularFresnel opaqueLobe(const Float F0) {
       return brdf::SpecularFresnel::opaque(One<spectral::SpectralVector>(), spectral::SpectralVector(F0));

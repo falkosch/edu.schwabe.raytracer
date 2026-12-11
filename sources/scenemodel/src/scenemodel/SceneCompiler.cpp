@@ -23,6 +23,7 @@
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
 #include <raytracing/shading/shaders/NoiseGeneratorMap.h>
 #include <raytracing/shading/shaders/SkyShader.h>
+#include <raytracing/shading/spectral/lamp_spectrum.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
 #include <logging.h>
@@ -62,6 +63,43 @@ namespace scenemodel
         Float4 constantValue(const Color& color) noexcept
         {
             return convert<Float4>(toLinearSRGB(color));
+        }
+
+        // A colour that is light of its own spectrum (a lamp, a narrow band, a measured emission), what its colour
+        // spectrum compiles from (those values alone: a lamp's colour holds values it doesn't need); none for others
+        [[nodiscard]] std::optional<Color> emittedSpectrum(const Color& color)
+        {
+            switch (color.space)
+            {
+            case ColorSpace::Lamp: return Color::ofLamp(color.lamp);
+            case ColorSpace::NarrowBand:
+                return Color::narrowBand(x(color.values), std::max(y(color.values), Zero<Float>()));
+            case ColorSpace::Emission:
+                if (color.spectrum)
+                {
+                    return Color::ofEmission(color.spectrum);
+                }
+                return std::nullopt;
+            default: return std::nullopt;
+            }
+        }
+
+        // The colour spectrum of a source (SceneCompiler::CompiledSpectrum): a lamp's, a narrow band's or a measured
+        // emission's at luminance 1, a measured spectrum's table as a reflectance or as light (D65 through it, at its
+        // colour's luminance)
+        [[nodiscard]] std::shared_ptr<const spectral::CumulativeSpectrum>
+        compiledSpectrum(const Color& source, const bool light)
+        {
+            switch (source.space)
+            {
+            case ColorSpace::Lamp: return spectral::lampSpectrum(source.lamp);
+            case ColorSpace::NarrowBand:
+                return std::make_shared<const spectral::CumulativeSpectrum>(
+                    spectral::CumulativeSpectrum::narrowBand(x(source.values), y(source.values))
+                );
+            case ColorSpace::Emission: return emissionSpectrum(*source.spectrum);
+            default: return light ? lightThrough(*source.spectrum) : reflectanceSpectrum(*source.spectrum);
+            }
         }
 
         // Two measured spectra multiplied, every nm over the visible range
@@ -827,6 +865,23 @@ namespace scenemodel
             material.effectiveChannel(MaterialChannel::Emittance), inner, SpectrumUse::Light,
             &compiled.emittanceSpectrum
         );
+        // an emissive material's brightness scales what it emits: a constant's value (prepared once as before), a
+        // spectrum alone, any other shader by a factor
+        if (const auto brightness = std::max(material.brightness, Zero<Float>());
+            material.type == MaterialType::Emissive && brightness != One<Float>())
+        {
+            const auto factor = Float4(brightness);
+            if (const auto* constant = dynamic_cast<const Resources::ConstMaterialShader*>(compiled.emittance.get()))
+            {
+                compiled.emittance = std::make_unique<Resources::ConstMaterialShader>(constant->getConstant() * factor);
+            }
+            else
+            {
+                inner.push_back(std::move(compiled.emittance));
+                compiled.emittance = std::make_unique<Resources::MultiplyByConstMaterialShader>(factor, *inner.back());
+            }
+            compiled.emittanceSpectrum.scale = brightness;
+        }
         // the other types don't scatter below the surface: no channel to sample
         if (material.scatters() && !material.channelOverride(MaterialChannel::Subsurface)
             && material.scatteringTint.space == ColorSpace::Spectrum && material.scatteringTint.spectrum)
@@ -1222,16 +1277,30 @@ namespace scenemodel
             }
             scene->setBackgroundShader(std::move(shader));
         }
+        else if (const auto source = emittedSpectrum(background.color))
+        {
+            // light of its own spectrum, at luminance 1 as its colour, times the brightness
+            const auto index = colorSpectrumIndex(*source, true);
+            scene->setBackgroundShader(
+                std::make_unique<ColorSpectrumBackgroundShader>(index, std::max(background.brightness, Zero<Float>()))
+            );
+            held.push_back(index);
+        }
         else if (background.color.space == ColorSpace::Spectrum && background.color.spectrum)
         {
-            // the light of D65 through a measured colour, at its colour's luminance as the RGB background's
+            // the light of D65 through a measured colour, at its colour's luminance as the RGB background's, times the
+            // brightness
             const auto index = colorSpectrumIndex(*background.color.spectrum, true);
-            scene->setBackgroundShader(std::make_unique<ColorSpectrumBackgroundShader>(index));
+            scene->setBackgroundShader(
+                std::make_unique<ColorSpectrumBackgroundShader>(index, std::max(background.brightness, Zero<Float>()))
+            );
             held.push_back(index);
         }
         else
         {
-            scene->setBackgroundShader(std::make_unique<RGBBackgroundShader>(RGBS(constantValue(background.color))));
+            scene->setBackgroundShader(std::make_unique<RGBBackgroundShader>(
+                RGBS(constantValue(background.color) * Float4(std::max(background.brightness, Zero<Float>())))
+            ));
         }
         holdSpectra(backgroundSpectra, std::move(held));
         std::lock_guard lock(infosMutex);
@@ -1242,7 +1311,14 @@ namespace scenemodel
     {
         const auto radiance = RGBS(ambientRadiance(ambient));
         std::vector<UInt_32> held;
-        if (ambient.color.space == ColorSpace::Spectrum && ambient.color.spectrum)
+        if (const auto source = emittedSpectrum(ambient.color))
+        {
+            // light of its own spectrum, at luminance 1: scaled to the brightness as the RGB radiance
+            const auto index = colorSpectrumIndex(*source, true);
+            scene->setAmbientLight(radiance, index, std::max(ambient.brightness, Zero<Float>()));
+            held.push_back(index);
+        }
+        else if (ambient.color.space == ColorSpace::Spectrum && ambient.color.spectrum)
         {
             // the light of D65 through a measured colour, at its colour's luminance: scaled to the brightness as the
             // RGB radiance (a colour of luminance 1 times it)
@@ -1269,28 +1345,34 @@ namespace scenemodel
 
     UInt_32 SceneCompiler::colorSpectrumIndex(const SpectrumTable& table, const bool light)
     {
-        // a linear search: a scene has few tables (one file's, shared by many objects, compiles once)
+        return colorSpectrumIndex(Color::ofSpectrum(std::make_shared<const SpectrumTable>(table)), light);
+    }
+
+    UInt_32 SceneCompiler::colorSpectrumIndex(const Color& source, const bool light)
+    {
+        // a linear search: a scene has few spectra (one file's, shared by many objects, compiles once); colours
+        // compare their tables by content
         for (const auto& compiled : spectra)
         {
-            if (compiled.light == light && compiled.table == table)
+            if (compiled.light == light && compiled.source == source)
             {
                 return compiled.index;
             }
         }
-        auto spectrum = light ? lightThrough(table) : reflectanceSpectrum(table);
+        auto spectrum = compiledSpectrum(source, light);
         auto index = Zero<UInt_32>();
         if (freeSpectra.empty())
         {
-            index = scene->addColorSpectrum(std::move(spectrum));
+            index = scene->addColorSpectrum(std::move(spectrum), light);
         }
         else
         {
             index = freeSpectra.back();
             freeSpectra.pop_back();
-            scene->setColorSpectrum(index, std::move(spectrum));
+            scene->setColorSpectrum(index, std::move(spectrum), light);
         }
         // held once the object's materials are compiled (holdSpectra)
-        spectra.push_back({table, light, index});
+        spectra.push_back({source, light, index});
         return index;
     }
 
@@ -1311,6 +1393,11 @@ namespace scenemodel
             {
                 // the spectrum alone (as light: D65 through it), its colour for what takes RGB
                 *spectrum = {colorSpectrumIndex(*channel.color.spectrum, use == SpectrumUse::Light), true};
+            }
+            else if (const auto source = use == SpectrumUse::Light ? emittedSpectrum(channel.color) : std::nullopt)
+            {
+                // light of its own spectrum alone, at luminance 1 as its colour
+                *spectrum = {colorSpectrumIndex(*source, true), true};
             }
             return std::make_unique<Resources::ConstMaterialShader>(constantValue(channel.color));
 

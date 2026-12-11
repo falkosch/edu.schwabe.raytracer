@@ -404,8 +404,9 @@ namespace raytracer
     {
         if (spectrum.alone)
         {
-            // the compiler registers the light of D65 through it, at the luminance its colour has
-            return spectralContext.colorSpectrum(spectrum.index);
+            // the compiler registers the light of D65 through it, at the luminance its colour has, or a lamp's, a
+            // band's or a measured emission's spectrum at luminance 1
+            return spectralContext.colorSpectrum(spectrum.index) * spectrum.scale;
         }
         const auto rgb = prepared ? spectralContext.lightFromColour(*prepared)
                                   : spectralContext.fromRGB(shader.sample(*this, intersection));

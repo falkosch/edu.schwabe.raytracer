@@ -61,11 +61,20 @@ namespace raytracer
 
         [[nodiscard]] const ColorSpectra& getColorSpectra() const noexcept;
 
-        // Adds a spectrum, or finds it where it was added before (the same pointer): its index
-        [[nodiscard]] UInt_32 addColorSpectrum(std::shared_ptr<const spectral::CumulativeSpectrum> spectrum);
+        // Adds a spectrum, or finds it where it was added before (the same pointer): its index. One added as light (an
+        // emittance's, the ambient light's, a background's: D65 through a measured colour, a lamp's, a narrow band's or
+        // a measured emission's spectrum) counts per its luminance as the banded lights do in the contexts
+        // (SpectralContext::clampWeights, lineConcentration)
+        [[nodiscard]] UInt_32
+        addColorSpectrum(std::shared_ptr<const spectral::CumulativeSpectrum> spectrum, bool light = false);
 
         // Replaces the spectrum of an index that no material takes any more (SceneCompiler reuses it for a new table)
-        void setColorSpectrum(UInt_32 index, std::shared_ptr<const spectral::CumulativeSpectrum> spectrum) noexcept;
+        void setColorSpectrum(
+            UInt_32 index, std::shared_ptr<const spectral::CumulativeSpectrum> spectrum, bool light = false
+        ) noexcept;
+
+        // Per colour spectrum, the luminance of one added as light (CumulativeSpectrum::xyz), 0 for the others
+        [[nodiscard]] const std::vector<Float>& getColorLightLuminances() const noexcept;
 
         // For a scene built anew: the materials that had indices are gone
         void clearColorSpectra() noexcept;
@@ -244,6 +253,7 @@ namespace raytracer
         Float ambientScale{};
         LightsCollection lights;
         ColorSpectra colorSpectra;
+        std::vector<Float> colorLightLuminances;
 
         // The terms of a light's highlight that come from the lanes of its block (PointLightLanes): the lobe's value
         // (Lobe::value) and the angular part of the Fresnel reflectance at the half vector

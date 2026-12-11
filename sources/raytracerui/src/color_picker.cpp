@@ -482,10 +482,11 @@ namespace raytracerui
             const auto emission = color.space == ColorSpace::Emission;
             if (emission)
             {
-                propertyRow("Emission", "A light's measured spectral power by wavelength, at luminance 1 (a light's "
-                                        "brightness sets the amount, what isn't a light takes its colour): a file of "
-                                        "data/emissions (a wavelength in nm and a value per line), or values written "
-                                        "into the scene (another colour picked as an emission)");
+                propertyRow("Emission", "A light's measured spectral power by wavelength, at luminance 1 (a light's, "
+                                        "an emissive material's, the ambient light's or the background's brightness "
+                                        "sets the amount; a reflectance takes its colour): a file of data/emissions (a "
+                                        "wavelength in nm and a value per line), or values written into the scene "
+                                        "(another colour picked as an emission)");
             }
             else
             {

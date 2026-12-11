@@ -26,20 +26,33 @@ namespace raytracer
 
     SpectralContext::SpectralContext(
         const Float heroLambdaIn, const RGBS& ambientLight, const std::vector<std::unique_ptr<LightInfo>>& lights,
-        const Float bandwidthIn, const std::vector<std::shared_ptr<const spectral::CumulativeSpectrum>>& colorSpectraIn
+        const Float bandwidthIn, const std::vector<std::shared_ptr<const spectral::CumulativeSpectrum>>& colorSpectraIn,
+        const std::vector<Float>& colorLightLuminances
     )
         : SpectralContext(heroLambdaIn, bandwidthIn)
     {
         ambient = fromRGB(ambientLight.value);
-        colorSpectra.reserve(colorSpectraIn.size());
-        for (const auto& spectrum : colorSpectraIn)
-        {
-            colorSpectra.push_back(spectral::Spectrum{spectrum->meanAt(wavelengths, bandwidth)});
-        }
-        lightEmittance.reserve(lights.size());
         // white light of luminance 1, and how far the banded lights exceed it per their luminance
         const auto white = fromRGB(One<RGBS>().value);
         auto excess = One<Float8>();
+        colorSpectra.reserve(colorSpectraIn.size());
+        for (auto index = Zero<ASizeT>(); index < colorSpectraIn.size(); ++index)
+        {
+            const auto& spectrum = *colorSpectraIn[index];
+            const auto mean = spectrum.meanAt(wavelengths, bandwidth);
+            colorSpectra.push_back(spectral::Spectrum{mean});
+            // light, as the banded lights below
+            if (index < colorLightLuminances.size() && colorLightLuminances[index] > Zero<Float>())
+            {
+                excess = max(excess, mean / (white.data * Float8(colorLightLuminances[index])));
+                const auto wide = spectral::spectralMax(spectrum.meanAt(wavelengths, spectral::DELTA_LAMBDA));
+                if (bandwidth < spectral::DELTA_LAMBDA && wide > Zero<Float>())
+                {
+                    lineConcentration = std::max(lineConcentration, spectral::spectralMax(mean) / wide);
+                }
+            }
+        }
+        lightEmittance.reserve(lights.size());
         for (const auto& light : lights)
         {
             const auto emittance = emittanceOf(*light);

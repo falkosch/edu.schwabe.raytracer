@@ -24,7 +24,9 @@ namespace raytracer
         // (SceneShader::addColorSpectrum, SpectralContext::colorSpectra), None for a channel of RGB alone. Alone, the
         // channel is that spectrum at the context's wavelengths (its shader gives the spectrum's colour under D65, for
         // what takes RGB); otherwise the spectrum multiplies the shader's value as the channel upsamples it (a texture
-        // times a spectrum), and rgb is the spectrum's colour, which multiplies the shader's RGB (sampleDiffusion)
+        // times a spectrum), and rgb is the spectrum's colour, which multiplies the shader's RGB (sampleDiffusion). An
+        // emittance alone takes its spectrum times scale (an emissive material's brightness, which its shader's colour
+        // has too)
         struct ChannelSpectrum
         {
             static constexpr UInt_32 None = ~UInt_32{};
@@ -32,6 +34,7 @@ namespace raytracer
             UInt_32 index{None};
             bool alone{};
             Float4 rgb{One<Float4>()};
+            Float scale{One<Float>()};
         };
 
         // The upsampling of a material's constant channels (a ConstShader's RGB), prepared as the material is set

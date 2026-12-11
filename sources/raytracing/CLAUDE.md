@@ -77,14 +77,16 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    (`ObjectShader::ChannelSpectrum`: an index into the scene's colour spectra, `SceneShader::addColorSpectrum`, or
    `setColorSpectrum` for an index no material takes any more, each a `spectral::CumulativeSpectrum::measured`, whose
    means over its tents the `SpectralContext` keeps, `colorSpectra`): alone it is the channel (an emittance's is light
-   already: the scene model registers D65 through it), with other factors it multiplies their RGB upsampled (a branch
-   per channel, which most channels skip); what takes RGB (the denoiser's albedo, `sampleDiffusion`) takes its colour
-   under D65. A measured metal's specular channel is its F0 table, and its material's `edgeSpectrum` its reflectance at
-   F82-tint's edge, a colour spectrum too (`SurfaceShading::specularEdge`, `edged`). A measured absorption colour
-   (`transmittanceSpectrum`) is what white light has left after the distance in the transmittance's w: its lengths per
-   wavelength by `SpectralContext::absorptionLengthsOf` (-distance / ln), for the camera's rays and the shadow rays
-   alike (`ObjectShader::absorptionLengthsAt`); a measured scattering tint (`subsurfaceSpectrum`) times the distance in
-   the subsurface channel's w is the mean free paths. Both keep the RGB lengths in the shaders, for what takes RGB
+   already: the scene model registers D65 through it, or a lamp's, a narrow band's or a measured emission's spectrum at
+   luminance 1, times `ChannelSpectrum::scale`, an emissive material's brightness), with other factors it multiplies
+   their RGB upsampled (a branch per channel, which most channels skip); what takes RGB (the denoiser's albedo,
+   `sampleDiffusion`) takes its colour under D65. A measured metal's specular channel is its F0 table, and its
+   material's `edgeSpectrum` its reflectance at F82-tint's edge, a colour spectrum too (`SurfaceShading::specularEdge`,
+   `edged`). A measured absorption colour (`transmittanceSpectrum`) is what white light has left after the distance in
+   the transmittance's w: its lengths per wavelength by `SpectralContext::absorptionLengthsOf` (-distance / ln), for the
+   camera's rays and the shadow rays alike (`ObjectShader::absorptionLengthsAt`); a measured scattering tint
+   (`subsurfaceSpectrum`) times the distance in the subsurface channel's w is the mean free paths. Both keep the RGB
+   lengths in the shaders, for what takes RGB
 6. `SceneShader::sampleLighting()` computes per-light contributions in spectral domain (the diffuse irradiance,
    the highlights of a `shading::Lobe`, the hit's GGX reflection unless another is given, with the specular lobe's
    Fresnel, inverse-square falloff, shadow rays with caching). At the hits
@@ -554,7 +556,8 @@ Traversers (template on intersection type):
 
 - `SceneShader` -- scene-level: background shader, ambient light (a radiance from all directions, which a diffuse
   surface reflects times its diffusion; a hit that traces diffuse rays takes what they gather instead; its RGB
-  upsampled, or one of the scene's colour spectra times a scale, `setAmbientLight`), light collection, shadow
+  upsampled, or one of the scene's colour spectra times a scale, `setAmbientLight`: D65 through a measured colour, a
+  lamp's, a band's or a measured emission's spectrum), light collection, shadow
   computation. Shadow rays pass transmissive objects (what their specular lobe and diffusion leave, and the absorption
   along the straight chord, no caustics). A surface seen from inside its object gets no light from outside
   (`sampleLighting`: a shadow ray starts where it leaves the object, so it wouldn't find it). Area lights get up to
@@ -732,14 +735,19 @@ Traversers (template on intersection type):
   `sampleEmitter` takes the context's bandwidth. The glowing objects of lights that aren't RGB, or have a measured
   gel, show the light's own spectrum (`Raytracer::trace`:
   `SpectralContext::emittanceOf`, a sphere light's per its cross-section), not their RGB colour upsampled. In
-  previews the irradiance records keep their pixel contexts apart (`IrradianceCache::separatesContexts`)
+  previews the irradiance records keep their pixel contexts apart (`IrradianceCache::separatesContexts`). An emissive
+  material, the ambient light and a colour background of a lamp, a band or a measured emission take its spectrum as a
+  colour spectrum added as light (`SceneShader::addColorSpectrum`'s `light`, with its luminance,
+  `getColorLightLuminances`): such spectra count in the contexts' clamp weights and line concentration as banded lights
+  do, so the firefly clamp, the irradiance records and the denoiser treat their lines alike
 - `Shader<C, I, O>` -- template base for all shaders (Containment, Intersection -> Output)
 - `beerLambertTransmittance()` (`beer_lambert_transmittance.h`) -- the absorption along a path through a
   transmissive material, for transmitted rays (`traceTransmission`) and shadow rays (`transmitShadowRay`)
 - Concrete shaders: `ConstShader`, `HDRImageShader`, `EnvironmentShader`, `SkyShader`, `IntersectionNormalShader`,
-  `ColorSpectrumBackgroundShader` (one of the scene's colour spectra from every direction: a background picked as a
-  measured spectrum), `MultiplyByConstShader`, `ConcatenatingShader`, `NoiseGeneratorMap<Octaves>`, `BoxFacesShader`
-  (one value on a box's faces of a mask, another elsewhere), `TopCapShader` (one value where the model-space normal
+  `ColorSpectrumBackgroundShader` (one of the scene's colour spectra times a scale from every direction: a background
+  picked as a measured spectrum, a lamp, a narrow band or a measured emission, times its brightness),
+  `MultiplyByConstShader`, `ConcatenatingShader`, `NoiseGeneratorMap<Octaves>`, `BoxFacesShader` (one value on a box's
+  faces of a mask, another elsewhere), `TopCapShader` (one value where the model-space normal
   points along +y, a form's top cap, another elsewhere)
 - `EnvironmentLight` -- the base of the backgrounds that light the scene as a light (`SceneShader::environment()`):
   the radiance towards a direction, an orientation that turns the background's frame into the world's, a brightness

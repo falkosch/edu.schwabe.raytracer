@@ -375,6 +375,12 @@ namespace scenemodel::test
                         "objects[0].material.cloudiness: expected a number from 0 to 1");
             assertError(R"({"objects": [{"form": "sphere", "material": {"channels": {"translucence": 1}}}]})",
                         "objects[0].material.channels: unknown key 'translucence'");
+            assertError(R"({"objects": [{"form": "sphere", "material": {"type": "emissive", "brightness": -1}}]})",
+                        "objects[0].material.brightness: expected a number of at least 0");
+            assertError(R"({"background": {"brightness": 2, "sky": {}}})",
+                        "background: expected one of 'color' (with a 'brightness'), 'environment' or 'sky'");
+            assertError(R"({"background": {"brightness": 2}})",
+                        "background: expected one of 'color' (with a 'brightness'), 'environment' or 'sky'");
         }
 
         // A measured spectrum by a file's name (read once, shared) or written into the scene; written back the same
@@ -892,6 +898,37 @@ namespace scenemodel::test
             {
                 Assert::IsTrue(clearMaterial.find(key) == std::string::npos, wide(key).c_str(), LINE_INFO());
             }
+        }
+
+        // An emissive material's and a colour background's brightness, written where they aren't 1 (a material's only
+        // where it is emissive)
+        TEST_METHOD(emissiveMaterialsAndColourBackgroundsKeepTheirBrightness)
+        {
+            const auto scene = readOk(
+                R"({"background": {"color": {"lamp": "F11"}, "brightness": 0.25},
+                "objects": [{"form": "sphere", "material": {"type": "emissive", "color": {"band": {"peak": 589}},
+                "brightness": 3}}, {"form": "sphere", "material": {"type": "emissive"}}]})"
+            );
+            Assert::AreEqual(static_cast<Float>(0.25), scene.background.brightness, L"the background's", LINE_INFO());
+            Assert::IsTrue(scene.background.color == Color::ofLamp(raytracer::spectral::Lamp::F11), L"its lamp",
+                           LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(3), scene.objects[0].material.brightness, L"the material's",
+                             LINE_INFO());
+            Assert::AreEqual(One<Float>(), scene.objects[1].material.brightness, L"1 by default", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(text.find("\"brightness\": 0.25") != std::string::npos, L"written", LINE_INFO());
+            Assert::IsTrue(text.find("\"brightness\": 3") != std::string::npos, L"written too", LINE_INFO());
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+
+            // left out at 1, and for a material that isn't emissive
+            auto matte = scene;
+            matte.background.brightness = One<Float>();
+            matte.objects[0].material.type = MaterialType::Matte;
+            const auto written = writeSceneJson(matte);
+            Assert::IsTrue(written.find(R"("background": {"color": {"lamp": "F11"}})") != std::string::npos,
+                           L"the background's left out", LINE_INFO());
+            Assert::IsTrue(written.substr(written.find("\"objects\"")).find("brightness") == std::string::npos,
+                           L"the materials' left out", LINE_INFO());
         }
 
         TEST_METHOD(writingAndReadingKeepsTheModel)

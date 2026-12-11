@@ -315,32 +315,47 @@ namespace raytracer
         return colorSpectra;
     }
 
-    UInt_32 SceneShader::addColorSpectrum(std::shared_ptr<const spectral::CumulativeSpectrum> spectrum)
+    UInt_32
+    SceneShader::addColorSpectrum(std::shared_ptr<const spectral::CumulativeSpectrum> spectrum, const bool light)
     {
         // a linear search, once per material channel compiled: the scenes have few spectra
         if (const auto found = std::ranges::find(colorSpectra, spectrum); found != colorSpectra.end())
         {
-            return static_cast<UInt_32>(found - colorSpectra.begin());
+            const auto index = static_cast<UInt_32>(found - colorSpectra.begin());
+            if (light)
+            {
+                colorLightLuminances[index] = y((*found)->xyz());
+            }
+            return index;
         }
+        colorLightLuminances.push_back(light ? y(spectrum->xyz()) : Zero<Float>());
         colorSpectra.push_back(std::move(spectrum));
         return static_cast<UInt_32>(colorSpectra.size() - 1);
     }
 
     void SceneShader::setColorSpectrum(
-        const UInt_32 index, std::shared_ptr<const spectral::CumulativeSpectrum> spectrum
+        const UInt_32 index, std::shared_ptr<const spectral::CumulativeSpectrum> spectrum, const bool light
     ) noexcept
     {
+        colorLightLuminances[index] = light ? y(spectrum->xyz()) : Zero<Float>();
         colorSpectra[index] = std::move(spectrum);
+    }
+
+    const std::vector<Float>& SceneShader::getColorLightLuminances() const noexcept
+    {
+        return colorLightLuminances;
     }
 
     void SceneShader::clearColorSpectra() noexcept
     {
         colorSpectra.clear();
+        colorLightLuminances.clear();
     }
 
     SpectralContext SceneShader::createSpectralContext(const Float heroLambda, const Float bandwidth) const
     {
-        auto context = SpectralContext(heroLambda, ambientLight, lights, bandwidth, colorSpectra);
+        auto context =
+            SpectralContext(heroLambda, ambientLight, lights, bandwidth, colorSpectra, colorLightLuminances);
         if (ambientSpectrum)
         {
             context.ambient = context.colorSpectrum(*ambientSpectrum) * ambientScale;

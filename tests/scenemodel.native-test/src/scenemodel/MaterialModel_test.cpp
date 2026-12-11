@@ -430,6 +430,14 @@ namespace scenemodel::test
             Assert::IsTrue(changed != given(), L"changed.cloudiness += Half<Float>();", LINE_INFO());
         }
 
+        TEST_METHOD(differsByBrightness)
+        {
+            auto changed = given();
+            changed.brightness += Half<Float>();
+            Assert::IsFalse(changed == given(), L"changed.brightness += Half<Float>();", LINE_INFO());
+            Assert::IsTrue(changed != given(), L"changed.brightness += Half<Float>();", LINE_INFO());
+        }
+
         TEST_METHOD(differsByMetal)
         {
             auto changed = given();

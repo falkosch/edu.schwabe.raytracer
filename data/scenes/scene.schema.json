@@ -238,7 +238,13 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["color"],
-          "properties": {"color": {"$ref": "#/$defs/color"}}
+          "properties": {
+            "color": {"$ref": "#/$defs/color"},
+            "brightness": {
+              "description": "The factor of the colour's radiance (a lamp's, a narrow band's or a measured emission's light has luminance 1, as their colours)",
+              "type": "number", "minimum": 0, "default": 1
+            }
+          }
         },
         {
           "type": "object",
@@ -935,6 +941,10 @@
         "cloudiness": {
           "description": "Dielectric (milk glass): the share of the colour's diffusion in what the surface lets pass, spread by the scattering lengths",
           "type": "number", "minimum": 0, "maximum": 1, "default": 0
+        },
+        "brightness": {
+          "description": "Emissive: the factor of what it emits (a lamp's, a narrow band's or a measured emission's light has luminance 1, as their colours; an overridden emittance too)",
+          "type": "number", "minimum": 0, "default": 1
         },
         "channels": {
           "type": "object",

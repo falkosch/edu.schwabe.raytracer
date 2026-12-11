@@ -60,12 +60,14 @@ namespace raytracer
         // a line's light as it limits white light of that luminance, not by its peak: in the Lamps scene it took 1.5 to
         // 3 times as much light from a line's niche as from a white one in previews, up to 3.5 times in full renders,
         // and now about as much (a white's rays may peak in a line's lane a little higher too). 1 at every wavelength
-        // without banded lights
+        // without banded lights. The colour spectra that are light (SceneShader::addColorSpectrum: an emissive
+        // material's lamp, the ambient light's, a background's) count as they do
         spectral::Spectrum clampWeights;
 
         // How much higher a banded light's peak is here than over DELTA_LAMBDA, 1 at least: the narrow tents of a full
         // render or a preview carry a line's light in a few of its strata (adaptive sampling's paired errors, the
-        // irradiance records' contexts kept apart)
+        // irradiance records' contexts kept apart, the denoiser's contexts compared apart). The colour spectra that
+        // are light count too
         Float lineConcentration;
 
         // Per wavelength, at most 1: how visible it is (spectral::visibilityAt, the largest of the colour matching
@@ -111,7 +113,8 @@ namespace raytracer
         SpectralContext(
             Float heroLambda, const RGBS& ambientLight, const std::vector<std::unique_ptr<LightInfo>>& lights,
             Float bandwidth = spectral::DELTA_LAMBDA,
-            const std::vector<std::shared_ptr<const spectral::CumulativeSpectrum>>& colorSpectraIn = {}
+            const std::vector<std::shared_ptr<const spectral::CumulativeSpectrum>>& colorSpectraIn = {},
+            const std::vector<Float>& colorLightLuminances = {}
         );
 
         // The light's emitted spectrum at the context's wavelengths (sampleEmitter, over the bandwidth), through its

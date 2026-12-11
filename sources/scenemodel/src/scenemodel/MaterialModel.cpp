@@ -18,16 +18,18 @@ namespace scenemodel
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [color, type, specular, roughness, ior, absorptionColor, absorptionDistance,
                          scatteringDistance, scatteringTint, translucency, subsurfaceMethod, anisotropy, cloudiness,
-                         metal, channels] = a;
+                         brightness, metal, channels] = a;
             const auto& [otherColor, otherType, otherSpecular, otherRoughness, otherIor, otherAbsorptionColor,
                          otherAbsorptionDistance, otherScatteringDistance, otherScatteringTint, otherTranslucency,
-                         otherSubsurfaceMethod, otherAnisotropy, otherCloudiness, otherMetal, otherChannels] = b;
+                         otherSubsurfaceMethod, otherAnisotropy, otherCloudiness, otherBrightness, otherMetal,
+                         otherChannels] = b;
             return type == otherType && color == otherColor && specular == otherSpecular
                 && roughness == otherRoughness && ior == otherIor && absorptionColor == otherAbsorptionColor
                 && absorptionDistance == otherAbsorptionDistance && scatteringDistance == otherScatteringDistance
                 && scatteringTint == otherScatteringTint && translucency == otherTranslucency
                 && subsurfaceMethod == otherSubsurfaceMethod && anisotropy == otherAnisotropy
-                && cloudiness == otherCloudiness && metal == otherMetal && channels == otherChannels;
+                && cloudiness == otherCloudiness && brightness == otherBrightness && metal == otherMetal
+                && channels == otherChannels;
         }
     }
 

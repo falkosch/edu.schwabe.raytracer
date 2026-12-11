@@ -1666,7 +1666,14 @@ namespace raytracerui
             }
             if (background.kind == BackgroundKind::Color)
             {
-                backgroundChanged |= colorRows("Colour", background.color, false);
+                backgroundChanged |= colorRows("Colour", background.color, false,
+                                               "The radiance rays that leave the scene see; a lamp, a narrow band or a "
+                                               "measured emission shows its spectrum");
+                backgroundChanged |= brightnessRow(
+                    "Brightness", background.brightness,
+                    "The factor of the colour's radiance (a lamp's, a narrow band's or a measured emission's light has "
+                    "luminance 1, as their colours)"
+                );
             }
             else if (background.kind == BackgroundKind::Sky)
             {
@@ -2194,7 +2201,13 @@ namespace raytracerui
         case MaterialType::Emissive:
             changed |= colorRows(
                 "Glow", material.color, false,
-                "The radiance it shows; it lights other surfaces only through their diffuse rays and reflections"
+                "The radiance it shows; it lights other surfaces only through their diffuse rays and reflections. A "
+                "lamp, a narrow band or a measured emission glows in its spectrum"
+            );
+            changed |= brightnessRow(
+                "Brightness", material.brightness,
+                "The factor of what it emits: of the glow's radiance (a lamp's, a narrow band's or a measured "
+                "emission's light has luminance 1, as their colours) or of an overridden emittance channel"
             );
             break;
         case MaterialType::Dielectric: break;

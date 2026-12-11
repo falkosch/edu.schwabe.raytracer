@@ -15,10 +15,10 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
 
 ## Model (`include/scenemodel/`)
 
-- `SceneModel` -- name, description, `CameraModel`, `BackgroundModel` (a color, an environment image or a sky, which
-  light the scene as a light too: the image's texture, projection, horizon radius, rotation in degrees as an object's
-  and brightness, a plain factor of the image's radiance; the sky's place and time on the planet, turbidity, ground
-  colour and brightness, an exposure: 1 shows a white surface facing up white under 100000 lux;
+- `SceneModel` -- name, description, `CameraModel`, `BackgroundModel` (a color times its brightness, an environment
+  image or a sky, which light the scene as a light too: the image's texture, projection, horizon radius, rotation in
+  degrees as an object's and brightness, a plain factor of the image's radiance; the sky's place and time on the planet,
+  turbidity, ground colour and brightness, an exposure: 1 shows a white surface facing up white under 100000 lux;
   `SceneCompiler::environmentLight` tells how bright either lights a white surface facing up, in the lights' units, a
   sky with its sun), `AmbientLightModel`, `LightModel`s, `ObjectModel`s
 - The sky's sun stands where the planet puts it, not where it is set: the latitude, the day of the year, the local
@@ -56,8 +56,9 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   it, another colour's D65 through its reflectance spectrum). A light of a lamp or a band emits its spectrum
   (`compileLight`: `LightInfo::banded`), one of a measured spectrum D65 through it at luminance 1
   (`spectrum_compilation.h`, `unitLightThrough`), one of a measured emission the table as it is at luminance 1
-  (`emissionSpectrum`, `CumulativeSpectrum::ofTable`; one value the same power at every wavelength); what isn't a light
-  takes an emission's colour, as it takes a lamp's
+  (`emissionSpectrum`, `CumulativeSpectrum::ofTable`; one value the same power at every wavelength). An emissive
+  material, the ambient light and a colour background of a lamp, a band or a measured emission emit its spectrum at
+  luminance 1 too, times their brightness (`SceneCompiler`); a reflectance takes such a colour's RGB
 - `LightModel` -- point, sphere, box, directional, spot, disc, tube, form or photometric light; color (only its
   chromaticity counts) and brightness: a point or sphere light of brightness 1 lights a white surface facing it at the
   distance 1 to white, a directional one everywhere, a box, disc, tube or form light emits a point light's light spread
@@ -138,7 +139,8 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   random walk, the compiler maps it to the raytracer's `SubsurfaceMethod`) and `anisotropy` (the walk's
   Henyey-Greenstein g, within `MaxAnisotropy` = 1, the function's own range) tell how. Translucent is matte with
   `translucency`, the share of the diffuse light that passes to a thin surface's other side (the translucency channel, a
-  grey; null in the raytracer for the other types unless overridden). A metal may be a measured one (`metal`: copper,
+  grey; null in the raytracer for the other types unless overridden). Emissive glows in its color times `brightness`
+  (0 or more; the compiler scales an overridden emittance channel too). A metal may be a measured one (`metal`: copper,
   gold, aluminium, iron or silver) in place of its colour: its specular channel is the metal's F0 as a measured spectrum
   (`metal_spectra.h`: `metalReflectance`, the exact equations of its index every 5 nm, built once per metal), and the
   compiler gives its material the reflectance at F82-tint's edge as another colour spectrum (`metalEdgeReflectance`,
@@ -166,9 +168,11 @@ or `{"emission": {"start": nm, "step": nm, "values": [...]}}`; either may be par
 as here: left out; `{}` is 1 everywhere). A light's `"gel"` is a colour (any light's; a spot's was there before). A
 material's `"metal"` (metal: `"copper"`, `"gold"`, `"aluminium"`, `"iron"`, `"silver"`; written for a metal),
 `"translucency"` (translucent), `"cloudiness"` (dielectric; its `"color"` and `"scattering"` are written only above 0),
-`"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"` (written where it scatters and they aren't the defaults).
-Its `"absorption"` is `{"color": ..., "distance": above 0}` (a dielectric's, left out for clear glass, also read as that
-without the key), its `"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it scatters).
+`"brightness"` (emissive, written where it isn't 1), `"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"`
+(written where it scatters and they aren't the defaults). Its `"absorption"` is `{"color": ..., "distance": above 0}`
+(a dielectric's, left out for clear glass, also read as that without the key), its `"scattering"` `{"color": ...,
+"distance": 0 or more}` (the tint; written where it scatters). A colour background may have a `"brightness"` beside its
+`"color"` (written where it isn't 1; an image's and a sky's are inside theirs).
 Deprecated and still read: both as a number or `[r, g, b]` of lengths, whose largest becomes the distance, with the
 absorption color exp(-distance / length) (0 for a length of 0; without a length above 0 black after 1) or the tint
 length / distance (white without one), in linear sRGB; the writer writes the new form. Boost.JSON's reader opts the
@@ -205,24 +209,29 @@ generators by kind and seed. `compileLight` and `emitterRadiance` turn a `LightM
 colors keep their `EmitterKind`) and the radiance its emitter shows. A material channel's measured spectra go to the
 scene's colour spectra (`SceneShader::addColorSpectrum`) once per table and use (`colorSpectrumIndex`: as a reflectance,
 the table as it is, for the diffusion, reflectance, specular and translucency; as light, D65 through it at its colour's
-luminance, for the emittance alone, as the raytracer's RGB emittances are D65 through their reflectance); the channel's
-`ChannelSpectrum` names it: a constant alone (its shader the spectrum's colour, for what takes RGB), a product's
-constant spectra multiplied into one table every nm, times its other factors (their RGB upsampled, the spectra's colour
-in the albedo's RGB). Milk glass keeps a measured colour as one, times the cloudiness. A dielectric's measured
-absorption colour and a scattering material's measured tint (not overridden) go there too, as reflectances: the
-transmittance's and the subsurface channel's spectra, with the distance in the constant's w (`transmittanceSpectrum`,
-`subsurfaceSpectrum`: the raytracer takes the lengths per wavelength from them). The ambient light's and the
-background's measured colours go there as light, held by them (`ambientSpectra`, `backgroundSpectra`): the background a
-`ColorSpectrumBackgroundShader`, the ambient light scaled to its brightness per the colour's luminance
-(`setAmbientLight`). A sky's measured ground gives the model its means over the bands (`SkyShader::groundAlbedo`), a
-spot's measured reflector its `SpotLightGeometry::hullSpectrum` (`compileSpot`). A table that nothing holds any more (no
-channel of the objects' materials, nor the ambient light or the background) frees its index for the next new one
-(`holdSpectra`: an edit in place replaces a table, so a curve dragged in the explorer takes two indices in turn); a
-rebuild starts them anew. A rebuild gives each object its pass index (`pass_index.h`: 1 + the model object's index,
-`LightPassIndexFlag` with the light's index for a glowing object), which the render writes per pixel, so the UI picks
-the model's object or light a pixel shows. `objectInfos()` and `lightInfos()` publish what the scene knows of the
-objects and the lights' glowing objects (`CompiledObjectInfo`: faces, bounds, a mesh's KD-tree nodes and depth, a spot's
-loaded gobo), under a mutex for any thread.
+luminance, for the emittance alone, as the raytracer's RGB emittances are D65 through their reflectance), and an
+emittance alone of a lamp, a narrow band or a measured emission its spectrum at luminance 1 (as light, by that colour:
+`emittedSpectrum`; a lamp in a product takes its RGB); the channel's `ChannelSpectrum` names it: a constant alone (its
+shader the spectrum's colour, for what takes RGB), a product's constant spectra multiplied into one table every nm,
+times its other factors (their RGB upsampled, the spectra's colour in the albedo's RGB). Milk glass keeps a measured
+colour as one, times the cloudiness. A dielectric's measured absorption colour and a scattering material's measured tint
+(not overridden) go there too, as reflectances: the transmittance's and the subsurface channel's spectra, with the
+distance in the constant's w (`transmittanceSpectrum`, `subsurfaceSpectrum`: the raytracer takes the lengths per
+wavelength from them). The ambient light's and the background's measured colours, lamps, narrow bands and measured
+emissions go there as light, held by them (`ambientSpectra`, `backgroundSpectra`): the background a
+`ColorSpectrumBackgroundShader` times its brightness (an RGB colour background too), the ambient light scaled to its
+brightness per the colour's luminance (`setAmbientLight`). Spectra added as light count in the raytracer as banded
+lights do (`SceneShader::addColorSpectrum`'s `light`: the clamp's weights, the line concentration). An emissive
+material's `brightness` scales its emittance: a constant's value (still prepared once), an alone spectrum by
+`ChannelSpectrum::scale`, another shader by a factor. A sky's measured ground gives the model its means over the bands
+(`SkyShader::groundAlbedo`), a spot's measured reflector its `SpotLightGeometry::hullSpectrum` (`compileSpot`). A table
+that nothing holds any more (no channel of the objects' materials, nor the ambient light or the background) frees its
+index for the next new one (`holdSpectra`: an edit in place replaces a table, so a curve dragged in the explorer takes
+two indices in turn); a rebuild starts them anew. A rebuild gives each object its pass index (`pass_index.h`: 1 + the
+model object's index, `LightPassIndexFlag` with the light's index for a glowing object), which the render writes per
+pixel, so the UI picks the model's object or light a pixel shows. `objectInfos()` and `lightInfos()` publish what the
+scene knows of the objects and the lights' glowing objects (`CompiledObjectInfo`: faces, bounds, a mesh's KD-tree nodes
+and depth, a spot's loaded gobo), under a mutex for any thread.
 
 ## Tests
 
