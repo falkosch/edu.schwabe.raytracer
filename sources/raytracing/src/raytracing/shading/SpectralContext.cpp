@@ -3,6 +3,7 @@
 
 #include "raytracing/shading/EmitterSPD.h"
 #include "raytracing/shading/LightInfo.h"
+#include "raytracing/shading/spectral/CumulativeSpectrum.h"
 #include "raytracing/shading/spectral/wavelengths.h"
 
 namespace raytracer
@@ -16,11 +17,16 @@ namespace raytracer
 
     SpectralContext::SpectralContext(
         const Float heroLambdaIn, const RGBS& ambientLight, const std::vector<std::unique_ptr<LightInfo>>& lights,
-        const Float bandwidthIn
+        const Float bandwidthIn, const std::vector<std::shared_ptr<const spectral::CumulativeSpectrum>>& colorSpectraIn
     )
         : SpectralContext(heroLambdaIn, bandwidthIn)
     {
         ambient = fromRGB(ambientLight.value);
+        colorSpectra.reserve(colorSpectraIn.size());
+        for (const auto& spectrum : colorSpectraIn)
+        {
+            colorSpectra.push_back(spectral::Spectrum{spectrum->meanAt(wavelengths, bandwidth)});
+        }
         lightEmittance.reserve(lights.size());
         // white light of luminance 1, and how far the banded lights exceed it per their luminance
         const auto white = fromRGB(One<RGBS>().value);
@@ -54,8 +60,18 @@ namespace raytracer
     spectral::Spectrum SpectralContext::emittanceOf(const LightInfo& light) const noexcept
     {
         const auto emittance = sampleEmitter(light, wavelengths, bandwidth);
+        if (light.gelSpectrum)
+        {
+            // a measured gel lets its transmittance pass, over the tents as the light's spectrum
+            return emittance * light.gelSpectrum->meanAt(wavelengths, bandwidth);
+        }
         // a gel lets its reflectance spectrum pass
         return light.hasGel() ? emittance * reflectanceFromRGB(light.gel).data : emittance;
+    }
+
+    spectral::Spectrum SpectralContext::colorSpectrum(const UInt_32 index) const noexcept
+    {
+        return index < colorSpectra.size() ? colorSpectra[index] : spectral::Spectrum{One<Float8>()};
     }
 
     spectral::Spectrum SpectralContext::discRadiance(const Float4& direction) const noexcept

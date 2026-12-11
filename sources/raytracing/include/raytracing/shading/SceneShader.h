@@ -51,8 +51,23 @@ namespace raytracer
         // for a light that isn't the scene's
         [[nodiscard]] ASizeT lightIndexOf(const LightInfo& light) const noexcept;
 
-        // Precomputes the spectral data of a hero wavelength, including this scene's ambient light and light spectra,
-        // the banded ones over the tents of the bandwidth (SpectralContext::bandwidth).
+        // The measured spectra of the scene's colours (material channels picked as spectra, ObjectShader's
+        // ChannelSpectrum), which every SpectralContext takes at its wavelengths (SpectralContext::colorSpectra)
+        using ColorSpectra = std::vector<std::shared_ptr<const spectral::CumulativeSpectrum>>;
+
+        [[nodiscard]] const ColorSpectra& getColorSpectra() const noexcept;
+
+        // Adds a spectrum, or finds it where it was added before (the same pointer): its index
+        [[nodiscard]] UInt_32 addColorSpectrum(std::shared_ptr<const spectral::CumulativeSpectrum> spectrum);
+
+        // Replaces the spectrum of an index that no material takes any more (SceneCompiler reuses it for a new table)
+        void setColorSpectrum(UInt_32 index, std::shared_ptr<const spectral::CumulativeSpectrum> spectrum) noexcept;
+
+        // For a scene built anew: the materials that had indices are gone
+        void clearColorSpectra() noexcept;
+
+        // Precomputes the spectral data of a hero wavelength, including this scene's ambient light, light spectra and
+        // colour spectra, the banded ones over the tents of the bandwidth (SpectralContext::bandwidth).
         [[nodiscard]] SpectralContext
         createSpectralContext(Float heroLambda, Float bandwidth = spectral::DELTA_LAMBDA) const;
 
@@ -222,6 +237,7 @@ namespace raytracer
 
         RGBS ambientLight;
         LightsCollection lights;
+        ColorSpectra colorSpectra;
 
         // The terms of a light's highlight that come from the lanes of its block (PointLightLanes): the lobe's value
         // (Lobe::value) and the angular part of the Fresnel reflectance at the half vector

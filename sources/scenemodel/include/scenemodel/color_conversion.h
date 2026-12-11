@@ -2,6 +2,8 @@
 
 #include "Color.h"
 
+#include <memory>
+
 namespace scenemodel
 {
     using namespace vectorization;
@@ -26,8 +28,18 @@ namespace scenemodel
     Float3 xyzToXyY(const Float3& xyz) noexcept;
     Float3 xyYToXYZ(const Float3& xyY) noexcept;
 
-    // Blackbody, D65, IlluminantA, Lamp or NarrowBand: colours of a spectrum rather than of values
+    // Blackbody, D65, IlluminantA, Lamp or NarrowBand: colours of a spectrum rather than of values, at luminance 1 (a
+    // measured Spectrum has the luminance of its colour)
     [[nodiscard]] bool isSpectral(ColorSpace space) noexcept;
+
+    // The XYZ of a measured spectrum's colour: the light of D65 it reflects, Y per D65's (1 for a reflectance of 1),
+    // integrated against the CIE 1931 colour matching functions in steps of 1 nm over the visible range
+    Float3 spectrumXYZ(const SpectrumTable& table) noexcept;
+
+    // The spectrum the raytracer upsamples the colour's linear sRGB to as a reflectance (Smits' spectra, within [0, 1],
+    // spectral::rgbToReflectance; a colour brighter than white as its proportions, scaled), every 10 nm from 380 to
+    // 780 nm: a colour picked in another space as a spectrum
+    [[nodiscard]] std::shared_ptr<const SpectrumTable> reflectanceSpectrumOf(const Color& color);
 
     // The XYZ of a lamp's spectrum at luminance 1
     Float3 lampXYZ(raytracer::spectral::Lamp lamp) noexcept;
@@ -52,7 +64,7 @@ namespace scenemodel
 
     // The colour picked in another space: the same colour where the space can show it (Blackbody: the correlated
     // temperature; D65 and IlluminantA: their own colour; Lamp: the lamp of the nearest chromaticity; NarrowBand: the
-    // band of the colour's hue as far from white as the colour, or as near as a band of the hue comes), at luminance 1
-    // when coming from a spectral space
-    [[nodiscard]] Color convertColor(const Color& color, ColorSpace space) noexcept;
+    // band of the colour's hue as far from white as the colour, or as near as a band of the hue comes; Spectrum: its
+    // reflectance spectrum, reflectanceSpectrumOf), at luminance 1 when coming from a spectral space
+    [[nodiscard]] Color convertColor(const Color& color, ColorSpace space);
 }

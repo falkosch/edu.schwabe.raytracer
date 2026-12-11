@@ -6,9 +6,11 @@
 #include <raytracing/shading/spectral/cmf.h>
 #include <raytracing/shading/spectral/illuminants.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
+#include <raytracing/shading/spectral/smits.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <numbers>
@@ -276,6 +278,65 @@ namespace scenemodel
             || space == ColorSpace::Lamp || space == ColorSpace::NarrowBand;
     }
 
+    Float3 spectrumXYZ(const SpectrumTable& table) noexcept
+    {
+        // illuminantXYZ's wavelengths; the products summed in lanes, reduced once
+        constexpr auto step = raytracer::spectral::DELTA_LAMBDA / static_cast<Float>(IntegrationSteps);
+        auto xs = Zero<Float8>();
+        auto ys = Zero<Float8>();
+        auto zs = Zero<Float8>();
+        auto whites = Zero<Float8>();
+        for (auto index = 0; index < IntegrationSteps; ++index)
+        {
+            const auto wavelengths = raytracer::spectral::wavelengthsAt(
+                raytracer::spectral::LAMBDA_MIN + (static_cast<Float>(index) + Half<Float>()) * step
+            );
+            const auto light = raytracer::spectral::illuminantAt(raytracer::spectral::Illuminant::D65, wavelengths);
+            const auto reflected = light * table.at(wavelengths);
+            const auto [xBar, yBar, zBar] = raytracer::spectral::cmfAt(wavelengths);
+            xs = multiplyAdd(reflected, xBar, xs);
+            ys = multiplyAdd(reflected, yBar, ys);
+            zs = multiplyAdd(reflected, zBar, zs);
+            whites = multiplyAdd(light, yBar, whites);
+        }
+        const auto halves = transpose(Float4x4(
+            lowerHalf(xs) + upperHalf(xs), lowerHalf(ys) + upperHalf(ys), lowerHalf(zs) + upperHalf(zs),
+            lowerHalf(whites) + upperHalf(whites)
+        ));
+        const auto sums = (halves.soaX + halves.soaW) + (halves.soaY + halves.soaZ);
+        if (!(w(sums) > Zero<Float>()))
+        {
+            return Zero<Float3>();
+        }
+        return convert<Float3>(sums / wwww(sums));
+    }
+
+    std::shared_ptr<const SpectrumTable> reflectanceSpectrumOf(const Color& color)
+    {
+        constexpr ASizeT Count = 41;
+        constexpr auto Step = static_cast<Float>(10);
+        // brighter than white (an emittance): white's spectrum's proportions, scaled
+        const auto linear = max(toLinearSRGB(color), Zero<Float3>());
+        const auto peak = std::max(max(linear), One<Float>());
+        const auto rgb = convert<Float4>(linear / Float3(peak));
+        const auto steps = Float8(
+            Zero<Float>(), One<Float>(), static_cast<Float>(2), static_cast<Float>(3), static_cast<Float>(4),
+            static_cast<Float>(5), static_cast<Float>(6), static_cast<Float>(7)
+        );
+        auto table = SpectrumTable{{}, raytracer::spectral::LAMBDA_MIN, Step, std::vector<Float>(Count)};
+        alignas(YMM_ALIGNMENT) std::array<Float, 8> block{};
+        for (auto first = Zero<ASizeT>(); first < Count; first += 8)
+        {
+            const auto wavelengths =
+                Float8(raytracer::spectral::LAMBDA_MIN + static_cast<Float>(first) * Step) + steps * Float8(Step);
+            const auto basis = raytracer::spectral::smitsBasisAt(wavelengths);
+            const auto values = max(raytracer::spectral::rgbToReflectance(rgb, basis), Zero<Float8>());
+            store(values * Float8(peak), block.data());
+            std::copy_n(block.begin(), std::min<ASizeT>(8, Count - first), table.values.begin() + first);
+        }
+        return std::make_shared<const SpectrumTable>(std::move(table));
+    }
+
     Float3 lampXYZ(const raytracer::spectral::Lamp lamp) noexcept
     {
         return bandedXYZ(*raytracer::spectral::lampSpectrum(lamp));
@@ -387,6 +448,7 @@ namespace scenemodel
         case ColorSpace::IlluminantA: return illuminantXYZ(color.space, x(color.values));
         case ColorSpace::Lamp: return lampXYZ(color.lamp);
         case ColorSpace::NarrowBand: return narrowBandXYZ(x(color.values), std::max(y(color.values), Zero<Float>()));
+        case ColorSpace::Spectrum: return color.spectrum ? spectrumXYZ(*color.spectrum) : Zero<Float3>();
         }
         return Zero<Float3>();
     }
@@ -402,7 +464,7 @@ namespace scenemodel
         }
     }
 
-    Color convertColor(const Color& color, const ColorSpace space) noexcept
+    Color convertColor(const Color& color, const ColorSpace space)
     {
         if (color.space == space)
         {
@@ -420,6 +482,7 @@ namespace scenemodel
         case ColorSpace::XYZ: return {space, toXYZ(color)};
         case ColorSpace::XyY: return {space, xyzToXyY(toXYZ(color))};
         case ColorSpace::HSV: return {space, rgbToHSV(toLinearSRGB(color))};
+        case ColorSpace::Spectrum: return Color::ofSpectrum(reflectanceSpectrumOf(color));
         }
         return color;
     }

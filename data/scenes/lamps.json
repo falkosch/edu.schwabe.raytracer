@@ -1,7 +1,7 @@
 {
   "$schema": "scene.schema.json",
   "name": "Lamps",
-  "description": "A cabinet of twelve niches, each lit by one lamp (a tube under its top, at the front) over the same eight colour patches. The top row are whites of about 4000 K whose spectra differ (a blackbody, a halophosphate and a three-band fluorescent, a white LED): the patches change between them (metamerism), which RGB lights can't show. The middle row are gas discharges (low and high pressure sodium, mercury, neon), the bottom row narrow bands (a green LED and a green laser, red, green and blue LEDs mixed to white) and a tungsten light through a blue gel. Each lamp's tube glows in its own spectrum",
+  "description": "A cabinet of twelve niches, each lit by one lamp (a tube under its top, at the front) over the same eight colour patches: seven of the CIE's test colour samples for the colour rendering index (measured reflectances, data/spectra) and a white. The top row are whites of about 4000 K whose spectra differ (a blackbody, a halophosphate and a three-band fluorescent, a white LED): the patches change between them (metamerism), which RGB lights can't show. The middle row are gas discharges (low and high pressure sodium, mercury, neon), the bottom row narrow bands (a green LED and a green laser, red, green and blue LEDs mixed to white) and a tungsten light through a blue gel. Each lamp's tube glows in its own spectrum",
   "camera": {"position": [0, 0, 7], "lookAt": [0, 0, 0], "fieldOfView": 30},
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
   "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0},
@@ -202,580 +202,580 @@
       "material": {"type": "matte", "color": {"linear-srgb": [0.75, 0.75, 0.75]}}
     },
     {
-      "name": "blackbody 4000 K: red",
+      "name": "blackbody 4000 K: TCS09 strong red",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, 0.78, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
-      "name": "blackbody 4000 K: orange",
+      "name": "blackbody 4000 K: TCS13 complexion",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, 0.78, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
-      "name": "blackbody 4000 K: yellow",
+      "name": "blackbody 4000 K: TCS10 strong yellow",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, 0.78, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
-      "name": "blackbody 4000 K: green",
+      "name": "blackbody 4000 K: TCS11 strong green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, 0.78, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
-      "name": "blackbody 4000 K: cyan",
+      "name": "blackbody 4000 K: TCS05 light bluish green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, 0.62, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
-      "name": "blackbody 4000 K: blue",
+      "name": "blackbody 4000 K: TCS12 strong blue",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, 0.62, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
-      "name": "blackbody 4000 K: magenta",
+      "name": "blackbody 4000 K: TCS08 light reddish purple",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, 0.62, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "blackbody 4000 K: white",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, 0.62, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+      "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
     },
     {
-      "name": "F2 cool white: red",
+      "name": "F2 cool white: TCS09 strong red",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, 0.78, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
-      "name": "F2 cool white: orange",
+      "name": "F2 cool white: TCS13 complexion",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, 0.78, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
-      "name": "F2 cool white: yellow",
+      "name": "F2 cool white: TCS10 strong yellow",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, 0.78, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
-      "name": "F2 cool white: green",
+      "name": "F2 cool white: TCS11 strong green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, 0.78, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
-      "name": "F2 cool white: cyan",
+      "name": "F2 cool white: TCS05 light bluish green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, 0.62, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
-      "name": "F2 cool white: blue",
+      "name": "F2 cool white: TCS12 strong blue",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, 0.62, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
-      "name": "F2 cool white: magenta",
+      "name": "F2 cool white: TCS08 light reddish purple",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, 0.62, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "F2 cool white: white",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, 0.62, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+      "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
     },
     {
-      "name": "F11 three-band: red",
+      "name": "F11 three-band: TCS09 strong red",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, 0.78, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
-      "name": "F11 three-band: orange",
+      "name": "F11 three-band: TCS13 complexion",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, 0.78, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
-      "name": "F11 three-band: yellow",
+      "name": "F11 three-band: TCS10 strong yellow",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, 0.78, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
-      "name": "F11 three-band: green",
+      "name": "F11 three-band: TCS11 strong green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, 0.78, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
-      "name": "F11 three-band: cyan",
+      "name": "F11 three-band: TCS05 light bluish green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, 0.62, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
-      "name": "F11 three-band: blue",
+      "name": "F11 three-band: TCS12 strong blue",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, 0.62, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
-      "name": "F11 three-band: magenta",
+      "name": "F11 three-band: TCS08 light reddish purple",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, 0.62, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "F11 three-band: white",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, 0.62, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+      "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
     },
     {
-      "name": "LED-B3 white: red",
+      "name": "LED-B3 white: TCS09 strong red",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, 0.78, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
-      "name": "LED-B3 white: orange",
+      "name": "LED-B3 white: TCS13 complexion",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, 0.78, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
-      "name": "LED-B3 white: yellow",
+      "name": "LED-B3 white: TCS10 strong yellow",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, 0.78, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
-      "name": "LED-B3 white: green",
+      "name": "LED-B3 white: TCS11 strong green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, 0.78, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
-      "name": "LED-B3 white: cyan",
+      "name": "LED-B3 white: TCS05 light bluish green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, 0.62, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
-      "name": "LED-B3 white: blue",
+      "name": "LED-B3 white: TCS12 strong blue",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, 0.62, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
-      "name": "LED-B3 white: magenta",
+      "name": "LED-B3 white: TCS08 light reddish purple",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, 0.62, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "LED-B3 white: white",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, 0.62, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+      "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
     },
     {
-      "name": "low pressure sodium: red",
+      "name": "low pressure sodium: TCS09 strong red",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, 0.04, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
-      "name": "low pressure sodium: orange",
+      "name": "low pressure sodium: TCS13 complexion",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, 0.04, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
-      "name": "low pressure sodium: yellow",
+      "name": "low pressure sodium: TCS10 strong yellow",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, 0.04, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
-      "name": "low pressure sodium: green",
+      "name": "low pressure sodium: TCS11 strong green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, 0.04, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
-      "name": "low pressure sodium: cyan",
+      "name": "low pressure sodium: TCS05 light bluish green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, -0.12, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
-      "name": "low pressure sodium: blue",
+      "name": "low pressure sodium: TCS12 strong blue",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, -0.12, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
-      "name": "low pressure sodium: magenta",
+      "name": "low pressure sodium: TCS08 light reddish purple",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, -0.12, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "low pressure sodium: white",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, -0.12, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+      "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
     },
     {
-      "name": "high pressure sodium: red",
+      "name": "high pressure sodium: TCS09 strong red",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, 0.04, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
-      "name": "high pressure sodium: orange",
+      "name": "high pressure sodium: TCS13 complexion",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, 0.04, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
-      "name": "high pressure sodium: yellow",
+      "name": "high pressure sodium: TCS10 strong yellow",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, 0.04, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
-      "name": "high pressure sodium: green",
+      "name": "high pressure sodium: TCS11 strong green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, 0.04, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
-      "name": "high pressure sodium: cyan",
+      "name": "high pressure sodium: TCS05 light bluish green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, -0.12, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
-      "name": "high pressure sodium: blue",
+      "name": "high pressure sodium: TCS12 strong blue",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, -0.12, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
-      "name": "high pressure sodium: magenta",
+      "name": "high pressure sodium: TCS08 light reddish purple",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, -0.12, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "high pressure sodium: white",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, -0.12, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+      "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
     },
     {
-      "name": "mercury: red",
+      "name": "mercury: TCS09 strong red",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, 0.04, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
-      "name": "mercury: orange",
+      "name": "mercury: TCS13 complexion",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, 0.04, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
-      "name": "mercury: yellow",
+      "name": "mercury: TCS10 strong yellow",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, 0.04, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
-      "name": "mercury: green",
+      "name": "mercury: TCS11 strong green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, 0.04, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
-      "name": "mercury: cyan",
+      "name": "mercury: TCS05 light bluish green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, -0.12, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
-      "name": "mercury: blue",
+      "name": "mercury: TCS12 strong blue",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, -0.12, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
-      "name": "mercury: magenta",
+      "name": "mercury: TCS08 light reddish purple",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, -0.12, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "mercury: white",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, -0.12, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+      "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
     },
     {
-      "name": "neon: red",
+      "name": "neon: TCS09 strong red",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, 0.04, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
-      "name": "neon: orange",
+      "name": "neon: TCS13 complexion",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, 0.04, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
-      "name": "neon: yellow",
+      "name": "neon: TCS10 strong yellow",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, 0.04, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
-      "name": "neon: green",
+      "name": "neon: TCS11 strong green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, 0.04, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
-      "name": "neon: cyan",
+      "name": "neon: TCS05 light bluish green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, -0.12, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
-      "name": "neon: blue",
+      "name": "neon: TCS12 strong blue",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, -0.12, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
-      "name": "neon: magenta",
+      "name": "neon: TCS08 light reddish purple",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, -0.12, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "neon: white",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, -0.12, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+      "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
     },
     {
-      "name": "green LED: red",
+      "name": "green LED: TCS09 strong red",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, -0.7, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
-      "name": "green LED: orange",
+      "name": "green LED: TCS13 complexion",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, -0.7, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
-      "name": "green LED: yellow",
+      "name": "green LED: TCS10 strong yellow",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, -0.7, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
-      "name": "green LED: green",
+      "name": "green LED: TCS11 strong green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, -0.7, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
-      "name": "green LED: cyan",
+      "name": "green LED: TCS05 light bluish green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.5, -0.86, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
-      "name": "green LED: blue",
+      "name": "green LED: TCS12 strong blue",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.34, -0.86, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
-      "name": "green LED: magenta",
+      "name": "green LED: TCS08 light reddish purple",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.18, -0.86, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "green LED: white",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-1.02, -0.86, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+      "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
     },
     {
-      "name": "green laser: red",
+      "name": "green laser: TCS09 strong red",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, -0.7, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
-      "name": "green laser: orange",
+      "name": "green laser: TCS13 complexion",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, -0.7, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
-      "name": "green laser: yellow",
+      "name": "green laser: TCS10 strong yellow",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, -0.7, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
-      "name": "green laser: green",
+      "name": "green laser: TCS11 strong green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, -0.7, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
-      "name": "green laser: cyan",
+      "name": "green laser: TCS05 light bluish green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.66, -0.86, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
-      "name": "green laser: blue",
+      "name": "green laser: TCS12 strong blue",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.5, -0.86, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
-      "name": "green laser: magenta",
+      "name": "green laser: TCS08 light reddish purple",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.34, -0.86, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "green laser: white",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [-0.18, -0.86, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+      "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
     },
     {
-      "name": "LED-RGB1: red",
+      "name": "LED-RGB1: TCS09 strong red",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, -0.7, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
-      "name": "LED-RGB1: orange",
+      "name": "LED-RGB1: TCS13 complexion",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, -0.7, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
-      "name": "LED-RGB1: yellow",
+      "name": "LED-RGB1: TCS10 strong yellow",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, -0.7, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
-      "name": "LED-RGB1: green",
+      "name": "LED-RGB1: TCS11 strong green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, -0.7, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
-      "name": "LED-RGB1: cyan",
+      "name": "LED-RGB1: TCS05 light bluish green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.18, -0.86, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
-      "name": "LED-RGB1: blue",
+      "name": "LED-RGB1: TCS12 strong blue",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.34, -0.86, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
-      "name": "LED-RGB1: magenta",
+      "name": "LED-RGB1: TCS08 light reddish purple",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.5, -0.86, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "LED-RGB1: white",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [0.66, -0.86, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+      "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
     },
     {
-      "name": "tungsten through a blue gel: red",
+      "name": "tungsten through a blue gel: TCS09 strong red",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, -0.7, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#af363c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs09"}}
     },
     {
-      "name": "tungsten through a blue gel: orange",
+      "name": "tungsten through a blue gel: TCS13 complexion",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, -0.7, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#d67e2c"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs13"}}
     },
     {
-      "name": "tungsten through a blue gel: yellow",
+      "name": "tungsten through a blue gel: TCS10 strong yellow",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, -0.7, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#e7c71f"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs10"}}
     },
     {
-      "name": "tungsten through a blue gel: green",
+      "name": "tungsten through a blue gel: TCS11 strong green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, -0.7, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#469449"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs11"}}
     },
     {
-      "name": "tungsten through a blue gel: cyan",
+      "name": "tungsten through a blue gel: TCS05 light bluish green",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.02, -0.86, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#0885a1"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs05"}}
     },
     {
-      "name": "tungsten through a blue gel: blue",
+      "name": "tungsten through a blue gel: TCS12 strong blue",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.18, -0.86, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#383d96"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs12"}}
     },
     {
-      "name": "tungsten through a blue gel: magenta",
+      "name": "tungsten through a blue gel: TCS08 light reddish purple",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.34, -0.86, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#bb5695"}}
+      "material": {"type": "matte", "color": {"spectrum": "cie-tcs08"}}
     },
     {
       "name": "tungsten through a blue gel: white",
       "form": "box",
       "placement": {"scale": [0.07, 0.07, 0.005], "translation": [1.5, -0.86, -0.245]},
-      "material": {"type": "matte", "color": {"srgb": "#f3f3f2"}}
+      "material": {"type": "matte", "color": {"spectrum": {"start": 380, "values": [0.9]}}}
     }
   ]
 }

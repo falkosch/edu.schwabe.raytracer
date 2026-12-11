@@ -6,6 +6,7 @@
 #include "scenemodel/light_compilation.h"
 #include "scenemodel/orientation_of.h"
 #include "scenemodel/pass_index.h"
+#include "scenemodel/spectrum_compilation.h"
 #include "scenemodel/sun_position.h"
 
 #include <raytracing/common/noise/PerlinNoiseGenerator.h>
@@ -20,6 +21,7 @@
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
 #include <raytracing/shading/shaders/NoiseGeneratorMap.h>
 #include <raytracing/shading/shaders/SkyShader.h>
+#include <raytracing/shading/spectral/wavelengths.h>
 
 #include <logging.h>
 
@@ -58,6 +60,27 @@ namespace scenemodel
         Float4 constantValue(const Color& color) noexcept
         {
             return convert<Float4>(toLinearSRGB(color));
+        }
+
+        // Two measured spectra multiplied, every nm over the visible range
+        [[nodiscard]] SpectrumTable productOf(const SpectrumTable& a, const SpectrumTable& b)
+        {
+            constexpr ASizeT Count = 401;
+            const auto steps = Float8(
+                Zero<Float>(), One<Float>(), static_cast<Float>(2), static_cast<Float>(3), static_cast<Float>(4),
+                static_cast<Float>(5), static_cast<Float>(6), static_cast<Float>(7)
+            );
+            auto product = SpectrumTable{{}, raytracer::spectral::LAMBDA_MIN, One<Float>(), {}};
+            product.values.resize((Count + 7) / 8 * 8);
+            alignas(YMM_ALIGNMENT) std::array<Float, 8> block{};
+            for (auto first = Zero<ASizeT>(); first < Count; first += 8)
+            {
+                const auto wavelengths = Float8(raytracer::spectral::LAMBDA_MIN + static_cast<Float>(first)) + steps;
+                store(a.at(wavelengths) * b.at(wavelengths), block.data());
+                std::ranges::copy(block, product.values.begin() + static_cast<std::ptrdiff_t>(first));
+            }
+            product.values.resize(Count);
+            return product;
         }
 
         [[nodiscard]] std::string objectId(const ObjectModel& model, const ASizeT index)
@@ -568,6 +591,11 @@ namespace scenemodel
         emitters.clear();
         glowForms.clear();
         sun = nullptr;
+        // the materials that had their indices are gone
+        spectra.clear();
+        freeSpectra.clear();
+        objectSpectra.clear();
+        scene->clearColorSpectra();
 
         setBackground(model.background);
         scene->setAmbientLight(RGBS(ambientRadiance(model.ambient)));
@@ -603,6 +631,7 @@ namespace scenemodel
             const auto& object = model.objects[index];
             auto created = createObject(object);
             objectShaders.emplace_back();
+            objectSpectra.emplace_back();
             if (!created)
             {
                 objects.push_back(nullptr);
@@ -692,14 +721,55 @@ namespace scenemodel
         auto& target = *objects[index];
         // the old products go as the new shaders replace them, the inner shaders they sample only after them
         std::vector<std::unique_ptr<const MaterialShader>> inner;
-        target.setMaterial(compileMaterial(object.material, inner));
+        // the measured spectra its channels take
+        std::vector<UInt_32> held;
+        const auto hold = [&held](const ObjectShader::Material& material)
+        {
+            for (const auto* spectrum : {
+                     &material.diffusionSpectrum, &material.reflectanceSpectrum, &material.specularSpectrum,
+                     &material.emittanceSpectrum, &material.translucencySpectrum
+                 })
+            {
+                if (spectrum->index != ObjectShader::ChannelSpectrum::None)
+                {
+                    held.push_back(spectrum->index);
+                }
+            }
+        };
+        auto compiled = compileMaterial(object.material, inner);
+        hold(compiled);
+        target.setMaterial(std::move(compiled));
         std::vector<ObjectShader::Material> operands;
         for (const auto& material : operandMaterials(object.form))
         {
             operands.push_back(compileMaterial(material, inner));
+            hold(operands.back());
         }
         target.setOperandMaterials(std::move(operands));
         objectShaders[index] = std::move(inner);
+        holdSpectra(index, std::move(held));
+    }
+
+    void SceneCompiler::holdSpectra(const ASizeT object, std::vector<UInt_32> held)
+    {
+        // the new ones first: a table that the former materials held too stays
+        const auto entry = [this](const UInt_32 index)
+        {
+            return std::ranges::find(spectra, index, &CompiledSpectrum::index);
+        };
+        for (const auto index : held)
+        {
+            ++entry(index)->holders;
+        }
+        for (const auto index : objectSpectra[object])
+        {
+            if (const auto found = entry(index); --found->holders == Zero<ASizeT>())
+            {
+                freeSpectra.push_back(index);
+                spectra.erase(found);
+            }
+        }
+        objectSpectra[object] = std::move(held);
     }
 
     ObjectShader::Material SceneCompiler::compileMaterial(
@@ -707,9 +777,18 @@ namespace scenemodel
     )
     {
         ObjectShader::Material compiled;
-        compiled.diffusion = compileChannel(material.effectiveChannel(MaterialChannel::Diffusion), inner);
-        compiled.reflectance = compileChannel(material.effectiveChannel(MaterialChannel::Reflectance), inner);
-        compiled.specular = compileChannel(material.effectiveChannel(MaterialChannel::Specular), inner);
+        compiled.diffusion = compileChannel(
+            material.effectiveChannel(MaterialChannel::Diffusion), inner, SpectrumUse::Reflectance,
+            &compiled.diffusionSpectrum
+        );
+        compiled.reflectance = compileChannel(
+            material.effectiveChannel(MaterialChannel::Reflectance), inner, SpectrumUse::Reflectance,
+            &compiled.reflectanceSpectrum
+        );
+        compiled.specular = compileChannel(
+            material.effectiveChannel(MaterialChannel::Specular), inner, SpectrumUse::Reflectance,
+            &compiled.specularSpectrum
+        );
         compiled.roughness = compileChannel(material.effectiveChannel(MaterialChannel::Roughness), inner);
         // a dielectric's own absorption comes with its distance in w: the raytracer upsamples the colour the light
         // has after it; an override's lengths come without (w 0)
@@ -722,7 +801,10 @@ namespace scenemodel
         compiled.refractionEta = std::make_unique<Resources::ConstMaterialShader>(
             RefractionIndices::refractionEta(RefractionIndices::Vacuum, material.ior)
         );
-        compiled.emittance = compileChannel(material.effectiveChannel(MaterialChannel::Emittance), inner);
+        compiled.emittance = compileChannel(
+            material.effectiveChannel(MaterialChannel::Emittance), inner, SpectrumUse::Light,
+            &compiled.emittanceSpectrum
+        );
         // the other types don't scatter below the surface: no channel to sample
         if (material.scatters() || material.channelOverride(MaterialChannel::Subsurface))
         {
@@ -736,7 +818,10 @@ namespace scenemodel
         // nor do they let diffuse light through to their other side
         if (material.type == MaterialType::Translucent || material.channelOverride(MaterialChannel::Translucency))
         {
-            compiled.translucency = compileChannel(material.effectiveChannel(MaterialChannel::Translucency), inner);
+            compiled.translucency = compileChannel(
+                material.effectiveChannel(MaterialChannel::Translucency), inner, SpectrumUse::Reflectance,
+                &compiled.translucencySpectrum
+            );
         }
         return compiled;
     }
@@ -1116,14 +1201,52 @@ namespace scenemodel
         return environmentBrightness;
     }
 
+    UInt_32 SceneCompiler::colorSpectrumIndex(const SpectrumTable& table, const bool light)
+    {
+        // a linear search: a scene has few tables (one file's, shared by many objects, compiles once)
+        for (const auto& compiled : spectra)
+        {
+            if (compiled.light == light && compiled.table == table)
+            {
+                return compiled.index;
+            }
+        }
+        auto spectrum = light ? lightThrough(table) : reflectanceSpectrum(table);
+        auto index = Zero<UInt_32>();
+        if (freeSpectra.empty())
+        {
+            index = scene->addColorSpectrum(std::move(spectrum));
+        }
+        else
+        {
+            index = freeSpectra.back();
+            freeSpectra.pop_back();
+            scene->setColorSpectrum(index, std::move(spectrum));
+        }
+        // held once the object's materials are compiled (holdSpectra)
+        spectra.push_back({table, light, index});
+        return index;
+    }
+
     std::unique_ptr<const SceneCompiler::MaterialShader> SceneCompiler::compileChannel(
-        const ChannelModel& channel, std::vector<std::unique_ptr<const MaterialShader>>& inner
+        const ChannelModel& channel, std::vector<std::unique_ptr<const MaterialShader>>& inner, const SpectrumUse use,
+        ObjectShader::ChannelSpectrum* const spectrum
     )
     {
+        // a measured spectrum where the use takes one (else its colour under D65)
+        const auto measured = [use](const ChannelModel& constant)
+        {
+            return use != SpectrumUse::None && constant.color.space == ColorSpace::Spectrum && constant.color.spectrum;
+        };
         switch (channel.kind)
         {
-        case ChannelKind::Constant: return std::make_unique<Resources::ConstMaterialShader>(
-                constantValue(channel.color));
+        case ChannelKind::Constant:
+            if (measured(channel))
+            {
+                // the spectrum alone (as light: D65 through it), its colour for what takes RGB
+                *spectrum = {colorSpectrumIndex(*channel.color.spectrum, use == SpectrumUse::Light), true};
+            }
+            return std::make_unique<Resources::ConstMaterialShader>(constantValue(channel.color));
 
         case ChannelKind::Texture:
             {
@@ -1161,12 +1284,20 @@ namespace scenemodel
 
         case ChannelKind::Product:
             {
-                // the constant factors multiply into one, the others multiply pairwise; the inner shaders live here
+                // the constant factors multiply into one, the measured spectra into one, the others multiply
+                // pairwise; the inner shaders live here
                 auto constant = zeroW(One<Float4>());
                 auto hasConstant = false;
+                std::optional<SpectrumTable> measuredFactors;
                 std::unique_ptr<const MaterialShader> product;
                 for (const auto& factor : channel.factors)
                 {
+                    if (factor.kind == ChannelKind::Constant && measured(factor))
+                    {
+                        measuredFactors = measuredFactors ? productOf(*measuredFactors, *factor.color.spectrum)
+                                                          : *factor.color.spectrum;
+                        continue;
+                    }
                     if (factor.kind == ChannelKind::Constant)
                     {
                         constant = constant * constantValue(factor.color);
@@ -1184,6 +1315,24 @@ namespace scenemodel
                     product = std::make_unique<MultiplyingMaterialShader>(
                         std::multiplies<Float4>{}, *inner[inner.size() - 2], *inner.back()
                     );
+                }
+                if (measuredFactors)
+                {
+                    const auto color = spectrumXYZ(*measuredFactors);
+                    if (!product && !hasConstant)
+                    {
+                        // the spectra alone, as a constant of them
+                        *spectrum = {colorSpectrumIndex(*measuredFactors, use == SpectrumUse::Light), true};
+                        return std::make_unique<Resources::ConstMaterialShader>(
+                            convert<Float4>(xyzToLinearSRGB(color))
+                        );
+                    }
+                    // they multiply the others as a reflectance (the others upsampled as the channel's use has them),
+                    // their colour the others' RGB
+                    *spectrum = {
+                        colorSpectrumIndex(*measuredFactors, false), false,
+                        convert<Float4>(xyzToLinearSRGB(color), One<Float>())
+                    };
                 }
                 if (!product)
                 {

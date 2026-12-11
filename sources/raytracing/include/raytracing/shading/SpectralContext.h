@@ -17,6 +17,11 @@ namespace raytracer
 
     struct LightInfo;
 
+    namespace spectral
+    {
+        struct CumulativeSpectrum;
+    }
+
     // Spectral data that depends only on a hero wavelength and the scene's lights. Every ray of a path keeps the hero
     // wavelength of its primary ray, and that depends only on the pixel sub-sample, so the raytracer builds one context
     // per sub-sample and frame. Rays refer to it instead of re-deriving wavelengths, RGB upsampling bases and light
@@ -79,17 +84,29 @@ namespace raytracer
         };
         std::vector<Disc, AlignedAllocator<Disc>> discs;
 
+        // The scene's colour spectra (measured reflectances and transmittances, SceneShader::addColorSpectrum) at the
+        // context's wavelengths, each the mean over its tent (CumulativeSpectrum::meanAt, as the lamps' spectra), in
+        // the scene's order; empty for a context without the scene
+        SpectrumList colorSpectra;
+
         // Wavelength-dependent data only, without scene lighting.
         explicit SpectralContext(Float heroLambda, Float bandwidth = spectral::DELTA_LAMBDA) noexcept;
 
         SpectralContext(
             Float heroLambda, const RGBS& ambientLight, const std::vector<std::unique_ptr<LightInfo>>& lights,
-            Float bandwidth = spectral::DELTA_LAMBDA
+            Float bandwidth = spectral::DELTA_LAMBDA,
+            const std::vector<std::shared_ptr<const spectral::CumulativeSpectrum>>& colorSpectraIn = {}
         );
 
         // The light's emitted spectrum at the context's wavelengths (sampleEmitter, over the bandwidth), through its
-        // gel: lightEmittance's, and what a glowing object of a light with a spectrum of its own shows
+        // gel (its transmittance's mean over the tents where it has one, LightInfo::gelSpectrum, else its RGB's
+        // reflectance spectrum): lightEmittance's, and what a glowing object of a light with a spectrum of its own
+        // shows
         [[nodiscard]] spectral::Spectrum emittanceOf(const LightInfo& light) const noexcept;
+
+        // A colour spectrum by its index in colorSpectra: 1 at every wavelength beyond them (a context without the
+        // scene's)
+        [[nodiscard]] spectral::Spectrum colorSpectrum(UInt_32 index) const noexcept;
 
         // Upsamples an RGB light to a Spectrum at the context's wavelengths: an emittance, a background's radiance, the
         // ambient light; white is D65 of luminance 1 (spectral::rgbToIlluminant).

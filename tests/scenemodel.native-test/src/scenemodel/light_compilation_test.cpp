@@ -403,6 +403,38 @@ namespace scenemodel::test
             Assert::AreEqual(Zero<Float>(), z(glow), L"no blue", LINE_INFO());
         }
 
+        // A light of a measured spectrum emits D65 through it, banded at luminance 1; a measured gel its transmittance,
+        // its colour the gel's RGB
+        TEST_METHOD(measuredColoursAndGelsCompile)
+        {
+            const auto values = raytracer::floatArray({0.2, 0.6, 1.0, 0.4});
+            const auto table = std::make_shared<const SpectrumTable>(SpectrumTable{
+                {}, static_cast<Float>(400), static_cast<Float>(100), std::vector<Float>(values.begin(), values.end())
+            });
+            auto model = light(LightType::Point);
+            model.color = Color::ofSpectrum(table);
+            const auto compiled = compileLight(model);
+            Assert::IsTrue(compiled.kind == raytracer::EmitterKind::Banded && compiled.bands, L"banded", LINE_INFO());
+            const auto xyz = compiled.bands->xyz();
+            Assert::AreEqual(One<Float>(), y(xyz), static_cast<Float>(1e-4), L"luminance 1", LINE_INFO());
+            const auto colour = xyzToXyY(spectrumXYZ(*table));
+            Assert::AreEqual(x(colour), x(xyz) / (x(xyz) + y(xyz) + z(xyz)), static_cast<Float>(1e-3), L"its x",
+                             LINE_INFO());
+            Assert::IsNull(compiled.gelSpectrum.get(), L"no gel", LINE_INFO());
+
+            auto gelled = light(LightType::Sphere);
+            gelled.gel = Color::ofSpectrum(table);
+            const auto filtered = compileLight(gelled);
+            Assert::IsNotNull(filtered.gelSpectrum.get(), L"a measured gel", LINE_INFO());
+            const auto wavelengths = raytracer::spectral::wavelengthsAt(static_cast<Float>(400));
+            Assert::AreEqual(
+                static_cast<Float>(0.8), filtered.gelSpectrum->meanAt(wavelengths, One<Float>())[3],
+                static_cast<Float>(1e-3), L"its transmittance at 550 nm", LINE_INFO()
+            );
+            const auto rgb = toLinearSRGB(*gelled.gel);
+            Assert::AreEqual(y(rgb), y(filtered.gel), static_cast<Float>(1e-6), L"its colour", LINE_INFO());
+        }
+
         TEST_METHOD(spotGelAndGoboCompile)
         {
             auto model = light(LightType::Spot);

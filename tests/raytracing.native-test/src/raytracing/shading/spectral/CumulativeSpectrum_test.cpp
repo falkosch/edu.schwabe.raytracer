@@ -1,5 +1,6 @@
 #include "raytracing_tests.h"
 
+#include <raytracing/common/float_array.h>
 #include <raytracing/shading/spectral/CumulativeSpectrum.h>
 #include <raytracing/shading/spectral/conversion.h>
 #include <raytracing/shading/spectral/spectrum.h>
@@ -191,6 +192,35 @@ namespace raytracer::test
                 x1(line.meanAt(at, static_cast<Float>(6))), x1(laser.meanAt(at, static_cast<Float>(6))),
                 static_cast<Float>(1e-4) * x1(line.meanAt(at, static_cast<Float>(6))), L"a line", LINE_INFO()
             );
+        }
+
+        // A measured table keeps its values: linear between them, held beyond them, not scaled to a luminance; a
+        // single value everywhere
+        TEST_METHOD(aMeasuredTableIsKeptAsItIs)
+        {
+            const auto values = floatArray({0.2, 0.6, 1.0, 0.4});
+            const auto table = CumulativeSpectrum::measured(static_cast<Float>(400), static_cast<Float>(100), values);
+            // 425, 475, ..., 775 nm: between the values (at a kink, the tent's mean is below it)
+            const auto means = table.meanAt(wavelengthsAt(static_cast<Float>(425)), One<Float>());
+            const auto expected = floatArray({0.3, 0.5, 0.7, 0.9, 0.85, 0.55, 0.4, 0.4});
+            for (auto lane = Zero<ASizeT>(); lane < 8; ++lane)
+            {
+                Assert::AreEqual(expected[lane], means[lane], static_cast<Float>(1e-3), L"the table", LINE_INFO());
+            }
+            const auto before = table.meanAt(wavelengthsAt(static_cast<Float>(382)), static_cast<Float>(6));
+            Assert::AreEqual(
+                static_cast<Float>(0.2), x1(before), static_cast<Float>(1e-3), L"held before its values", LINE_INFO()
+            );
+
+            const auto single =
+                CumulativeSpectrum::measured(static_cast<Float>(500), Zero<Float>(), floatArray({0.7}));
+            const auto everywhere = single.meanAt(wavelengthsAt(static_cast<Float>(437)), static_cast<Float>(6.25));
+            for (auto lane = Zero<ASizeT>(); lane < 8; ++lane)
+            {
+                Assert::AreEqual(
+                    static_cast<Float>(0.7), everywhere[lane], static_cast<Float>(1e-3), L"one value", LINE_INFO()
+                );
+            }
         }
 
         // A green LED is a saturated green, as bright as a blue one

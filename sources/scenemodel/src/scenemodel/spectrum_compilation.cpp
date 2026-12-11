@@ -1,0 +1,77 @@
+#include "scenemodel/spectrum_compilation.h"
+#include "../stdafx.h"
+
+#include <raytracing/shading/spectral/illuminants.h>
+#include <raytracing/shading/spectral/wavelengths.h>
+
+#include <array>
+#include <vector>
+
+namespace scenemodel
+{
+    namespace
+    {
+        using raytracer::spectral::CumulativeSpectrum;
+
+        // The light's table: every nm over the visible range
+        constexpr ASizeT LightCount = 401;
+        constexpr ASizeT LightBlocks = (LightCount + 7) / 8;
+
+        // D65 through the table every nm from LAMBDA_MIN on, 8 wavelengths at a time, divided by D65's luminance
+        // (per the integral of y-bar, as CumulativeSpectrum::xyz has it) where luminance is given: per that, else as
+        // the illuminant's table gives it
+        [[nodiscard]] std::vector<Float> daylightThrough(const SpectrumTable* table, const Float luminance)
+        {
+            const auto steps = Float8(
+                Zero<Float>(), One<Float>(), static_cast<Float>(2), static_cast<Float>(3), static_cast<Float>(4),
+                static_cast<Float>(5), static_cast<Float>(6), static_cast<Float>(7)
+            );
+            const auto scale = Float8(luminance > Zero<Float>() ? One<Float>() / luminance : One<Float>());
+            std::vector<Float> values(LightBlocks * 8);
+            alignas(YMM_ALIGNMENT) std::array<Float, 8> block{};
+            for (auto index = Zero<ASizeT>(); index < LightBlocks; ++index)
+            {
+                const auto wavelengths =
+                    Float8(raytracer::spectral::LAMBDA_MIN + static_cast<Float>(8 * index)) + steps;
+                const auto light = raytracer::spectral::illuminantAt(raytracer::spectral::Illuminant::D65, wavelengths);
+                const auto through = table ? light * table->at(wavelengths) : light;
+                store(through * scale, block.data());
+                std::ranges::copy(block, values.begin() + static_cast<std::ptrdiff_t>(8 * index));
+            }
+            values.resize(LightCount);
+            return values;
+        }
+
+        // D65's luminance as its table gives it
+        [[nodiscard]] Float daylightLuminance() noexcept
+        {
+            static const auto luminance = []
+            {
+                const auto values = daylightThrough(nullptr, Zero<Float>());
+                return y(CumulativeSpectrum::measured(raytracer::spectral::LAMBDA_MIN, One<Float>(), values).xyz());
+            }();
+            return luminance;
+        }
+    }
+
+    std::shared_ptr<const CumulativeSpectrum> reflectanceSpectrum(const SpectrumTable& table)
+    {
+        return std::make_shared<const CumulativeSpectrum>(
+            CumulativeSpectrum::measured(table.first, table.step, table.values)
+        );
+    }
+
+    std::shared_ptr<const CumulativeSpectrum> lightThrough(const SpectrumTable& table)
+    {
+        return std::make_shared<const CumulativeSpectrum>(CumulativeSpectrum::measured(
+            raytracer::spectral::LAMBDA_MIN, One<Float>(), daylightThrough(&table, daylightLuminance())
+        ));
+    }
+
+    std::shared_ptr<const CumulativeSpectrum> unitLightThrough(const SpectrumTable& table)
+    {
+        return std::make_shared<const CumulativeSpectrum>(CumulativeSpectrum::ofTable(
+            raytracer::spectral::LAMBDA_MIN, One<Float>(), daylightThrough(&table, Zero<Float>())
+        ));
+    }
+}

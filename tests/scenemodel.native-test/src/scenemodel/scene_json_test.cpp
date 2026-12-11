@@ -2,6 +2,7 @@
 
 #include "changed_forms.h"
 
+#include <filesystem>
 #include <string>
 
 namespace scenemodel::test
@@ -374,6 +375,67 @@ namespace scenemodel::test
                         "objects[0].material.cloudiness: expected a number from 0 to 1");
             assertError(R"({"objects": [{"form": "sphere", "material": {"channels": {"translucence": 1}}}]})",
                         "objects[0].material.channels: unknown key 'translucence'");
+        }
+
+        // A measured spectrum by a file's name (read once, shared) or written into the scene; written back the same
+        TEST_METHOD(readsAndWritesMeasuredSpectra)
+        {
+            const auto previous = std::filesystem::current_path();
+            std::filesystem::current_path(std::filesystem::path{SCENES_DIRECTORY}.parent_path());
+            const auto scene = readSceneJson(R"({"lights": [
+                {"type": "point", "color": {"spectrum": "cie-tcs09"}},
+                {"type": "point", "color": {"spectrum": {"start": 400, "step": 100, "values": [0.2, 0.6, 1, 0.4]}}},
+                {"type": "point", "gel": {"spectrum": "cie-tcs09"}},
+                {"type": "point", "color": {"spectrum": {"start": 500, "values": [0.5]}}}
+            ]})");
+            std::filesystem::current_path(previous);
+            if (!scene)
+            {
+                Assert::Fail(wide(scene.error()).c_str(), LINE_INFO());
+            }
+            const auto& lights = scene->lights;
+            Assert::IsTrue(lights[0].color.space == ColorSpace::Spectrum && lights[0].color.spectrum, L"a file",
+                           LINE_INFO());
+            Assert::AreEqual(std::string{"cie-tcs09"}, lights[0].color.spectrum->file, L"its name", LINE_INFO());
+            Assert::IsTrue(lights[2].gel && lights[2].gel->spectrum == lights[0].color.spectrum, L"read once",
+                           LINE_INFO());
+            const auto& embedded = *lights[1].color.spectrum;
+            Assert::IsTrue(embedded.file.empty(), L"in the scene", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(400), embedded.first, L"start", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(100), embedded.step, L"step", LINE_INFO());
+            Assert::AreEqual(ASizeT{4}, embedded.values.size(), L"values", LINE_INFO());
+            Assert::AreEqual(ASizeT{1}, lights[3].color.spectrum->values.size(), L"one value", LINE_INFO());
+
+            const auto written = writeSceneJson(*scene);
+            Assert::IsTrue(written.find(R"("spectrum": "cie-tcs09")") != std::string::npos, wide(written).c_str(),
+                           LINE_INFO());
+            std::filesystem::current_path(std::filesystem::path{SCENES_DIRECTORY}.parent_path());
+            const auto again = readSceneJson(written);
+            std::filesystem::current_path(previous);
+            Assert::IsTrue(again.has_value() && *again == *scene, L"round trip", LINE_INFO());
+        }
+
+        TEST_METHOD(rejectsMeasuredSpectraThatArentOnes)
+        {
+            assertError(R"({"lights": [{"type": "point", "color": {"spectrum": {"start": 400, "values": [1, 2]}}}]})",
+                        "lights[0].color.spectrum: missing key 'step'");
+            assertError(R"({"lights": [{"type": "point", "color": {"spectrum": {"step": 5, "values": [1]}}}]})",
+                        "lights[0].color.spectrum: missing key 'start'");
+            assertError(R"({"lights": [{"type": "point", "color": {"spectrum": {"start": 400, "values": []}}}]})",
+                        "lights[0].color.spectrum.values: expected a value at least");
+            assertError(
+                R"({"lights": [{"type": "point", "color": {"spectrum": {"start": 400, "step": 5, )"
+                R"("values": [1, -1]}}}]})",
+                "lights[0].color.spectrum.values[1]: expected a number of at least 0"
+            );
+            assertError(R"({"lights": [{"type": "point", "color": {"spectrum": {"start": 0, "values": [1]}}}]})",
+                        "lights[0].color.spectrum.start: expected a number above 0");
+            assertError(
+                R"({"lights": [{"type": "point", "color": {"spectrum": {"start": 400, "values": [1], "end": 1}}}]})",
+                "lights[0].color.spectrum: unknown key 'end'"
+            );
+            assertError(R"({"lights": [{"type": "point", "color": {"spectrum": "no-such-spectrum"}}]})",
+                        "lights[0].color.spectrum: spectra/no-such-spectrum.csv: not found");
         }
 
         TEST_METHOD(csgFormsNestAtMostAsDeepAsTheRaytracerTakesThem)

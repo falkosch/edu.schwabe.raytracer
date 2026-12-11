@@ -106,6 +106,31 @@
               "additionalProperties": false
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["spectrum"],
+          "properties": {
+            "spectrum": {
+              "description": "A measured reflectance or transmittance by wavelength, linear between its values and held beyond them; its colour the one under D65. A surface reflects it, a gel lets it pass, a light of it emits D65 through it",
+              "oneOf": [
+                {"type": "string", "minLength": 1, "description": "The name of a file of data/spectra without its extension .csv: lines of a wavelength in nm and a value, evenly spaced"},
+                {
+                  "type": "object",
+                  "required": ["start", "values"],
+                  "properties": {
+                    "start": {"type": "number", "exclusiveMinimum": 0, "description": "The first value's wavelength in nm"},
+                    "step": {"type": "number", "exclusiveMinimum": 0, "description": "The nm between the values (needed for two values or more)"},
+                    "values": {"type": "array", "minItems": 1, "items": {"type": "number", "minimum": 0}}
+                  },
+                  "if": {"properties": {"values": {"minItems": 2}}},
+                  "then": {"required": ["step"]},
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
         }
       ]
     },

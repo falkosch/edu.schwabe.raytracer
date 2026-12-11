@@ -1,5 +1,6 @@
 #include "raytracing_tests.h"
 
+#include <raytracing/common/float_array.h>
 #include <raytracing/shading/EmitterSPD.h>
 #include <raytracing/shading/LightInfo.h>
 #include <raytracing/shading/SpectralContext.h>
@@ -227,6 +228,46 @@ namespace raytracer::test
             const SpectralContext preview{static_cast<Float>(405), RGBS{}, lights};
             Assert::AreEqual(One<Float>(), preview.lineConcentration, L"over 50 nm", LINE_INFO());
             Assert::IsTrue(preview.clampWeights.data[3] < One<Float>(), L"a line still peaks over 50 nm", LINE_INFO());
+        }
+
+        // The colour spectra are their means over the context's tents; an index beyond them is 1
+        TEST_METHOD(colourSpectraAreTheirMeansAtTheWavelengths)
+        {
+            const auto measured = std::make_shared<const spectral::CumulativeSpectrum>(
+                spectral::CumulativeSpectrum::measured(
+                    static_cast<Float>(400), static_cast<Float>(100), floatArray({0.2, 0.6, 1.0, 0.4})
+                )
+            );
+            constexpr auto Bandwidth = static_cast<Float>(6.25);
+            const std::vector<std::unique_ptr<LightInfo>> lights;
+            const SpectralContext context{static_cast<Float>(437), RGBS{}, lights, Bandwidth, {measured}};
+            assertSpectraEqual(
+                measured->meanAt(context.wavelengths, Bandwidth), context.colorSpectrum(0).data, L"the means"
+            );
+            assertSpectraEqual(One<Float8>(), context.colorSpectrum(1).data, L"none beyond them");
+            const SpectralContext without{static_cast<Float>(437), RGBS{}, lights, Bandwidth};
+            assertSpectraEqual(One<Float8>(), without.colorSpectrum(0).data, L"none in the context");
+        }
+
+        // A measured gel lets its transmittance pass, over the tents as the light's spectrum, in place of its colour
+        TEST_METHOD(aMeasuredGelFiltersTheLightByItsTransmittance)
+        {
+            const auto measured = std::make_shared<const spectral::CumulativeSpectrum>(
+                spectral::CumulativeSpectrum::measured(
+                    static_cast<Float>(400), static_cast<Float>(100), floatArray({0.2, 0.6, 1.0, 0.4})
+                )
+            );
+            constexpr auto Bandwidth = static_cast<Float>(6.25);
+            std::vector<std::unique_ptr<LightInfo>> lights;
+            lights.push_back(std::make_unique<LightInfo>(LightInfo::d65(Two<Float>())));
+            lights.back()->gel =
+                Float4{static_cast<Float>(0.9), static_cast<Float>(0.2), static_cast<Float>(0.1), Zero<Float>()};
+            lights.back()->gelSpectrum = measured;
+            const SpectralContext context{static_cast<Float>(437), RGBS{}, lights, Bandwidth};
+            const auto expected = sampleEmitter(*lights[0], context.wavelengths, Bandwidth)
+                * measured->meanAt(context.wavelengths, Bandwidth);
+            assertSpectraEqual(expected.data, context.lightEmittance[0].data, L"the transmittance's means");
+            assertSpectraEqual(expected.data, context.emittanceOf(*lights[0]).data, L"its glowing object's");
         }
 
         // Any light's gel (not only a spot's) filters its spectrum, a banded one's means too

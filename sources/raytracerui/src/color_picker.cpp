@@ -1,15 +1,19 @@
 #include "color_picker.h"
 #include "stdafx.h"
 
+#include "SpectrumBars.h"
 #include "property_row.h"
 
 #include <imgui.h>
+#include <logging.h>
 
 #include <algorithm>
 #include <array>
 #include <cfloat>
 #include <cmath>
 #include <format>
+#include <string>
+#include <vector>
 
 namespace raytracerui
 {
@@ -19,8 +23,12 @@ namespace raytracerui
     {
         constexpr std::array SpaceNames{
             "sRGB", "Linear sRGB", "CIE XYZ", "CIE xyY", "HSV", "Blackbody", "Illuminant D65", "Illuminant A", "Lamp",
-            "Narrow band"
+            "Narrow band", "Spectrum"
         };
+
+        // The spectrum's curve: as high as these many rows, its values set to the nearest thousandth
+        constexpr auto CurveRows = 5.f;
+        constexpr auto CurveResolution = static_cast<Float>(1000);
 
         // The lamps in their order (raytracer::spectral::Lamp), the CIE's by the types CIE 015:2018 names
         constexpr std::array LampLabels{
@@ -72,6 +80,130 @@ namespace raytracerui
                 return all;
             }();
             return readouts[static_cast<ASizeT>(lamp)];
+        }
+
+        // The spectrum files of data/spectra, listed the first time a spectrum's rows show (as the explorer lists its
+        // meshes, textures and gobos once)
+        [[nodiscard]] const std::vector<std::string>& spectrumNames()
+        {
+            static const auto names = spectrumFiles();
+            return names;
+        }
+
+        // Their labels, in their order: each file's first comment line ("TCS09 strong red"), else its name
+        [[nodiscard]] const std::vector<std::string>& spectrumLabels()
+        {
+            static const auto labels = []
+            {
+                std::vector<std::string> all;
+                for (const auto& name : spectrumNames())
+                {
+                    all.push_back(spectrumFileLabel(name));
+                }
+                return all;
+            }();
+            return labels;
+        }
+
+        // The label of a file's table, or its name where it isn't listed
+        [[nodiscard]] std::string spectrumLabelOf(const std::string& file)
+        {
+            const auto& names = spectrumNames();
+            const auto found = std::ranges::find(names, file);
+            return found == names.end() ? file : spectrumLabels()[static_cast<ASizeT>(found - names.begin())];
+        }
+
+        // The table's curve as bars, editable with the mouse: a click sets the bar under the cursor to the height
+        // there, a drag each bar the cursor passes to the height of its way there since the frame before. 0 at the
+        // bottom, at the top 1 or the highest value, which stays while the button is held. Whether a value changed
+        [[nodiscard]] bool curveRows(const SpectrumTable& table, std::vector<Float>& values)
+        {
+            propertyRow("", "The values from 380 to 780 nm, 0 at the bottom, 1 at the top (or the highest value): a "
+                            "click sets the value under the cursor, a drag the values along its way");
+            const auto width = std::max(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight());
+            const auto height = CurveRows * ImGui::GetFrameHeight();
+            const auto origin = ImGui::GetCursorScreenPos();
+            ImGui::InvisibleButton("##curve", ImVec2(width, height));
+            const auto id = ImGui::GetItemID();
+            const auto active = ImGui::IsItemActive();
+            const auto bars = SpectrumBars(table, origin.x, width);
+            const auto [begin, end] = bars.range();
+            auto highest = 1.f;
+            for (auto index = begin; index < end; ++index)
+            {
+                highest = std::max(highest, static_cast<float>(values[index]));
+            }
+            auto* storage = ImGui::GetStateStorage();
+            if (ImGui::IsItemActivated())
+            {
+                storage->SetFloat(id, highest);
+            }
+            const auto scale = active ? storage->GetFloat(id, highest) : highest;
+
+            auto changed = false;
+            const auto& io = ImGui::GetIO();
+            if (active && begin < end)
+            {
+                // from where the cursor was the frame before (where it was pressed, at the click)
+                const auto to = io.MousePos;
+                const auto from =
+                    ImGui::IsItemActivated() ? to : ImVec2(to.x - io.MouseDelta.x, to.y - io.MouseDelta.y);
+                // by value: std::minmax of temporaries returns references to them
+                const auto start = bars.at(from.x);
+                const auto now = bars.at(to.x);
+                const auto low = std::min(start, now);
+                const auto high = std::max(start, now);
+                for (auto index = low; index <= high; ++index)
+                {
+                    // the way's height at the bar's middle, the cursor's own where it stays within one bar
+                    const auto [left, right] = bars.edges(index);
+                    const auto share = low == high || to.x == from.x
+                                           ? 1.f
+                                           : std::clamp((0.5f * (left + right) - from.x) / (to.x - from.x), 0.f,
+                                                        1.f);
+                    const auto y = from.y + share * (to.y - from.y);
+                    const auto level = std::clamp((origin.y + height - y) / height, 0.f, 1.f) * scale;
+                    const auto value = std::round(static_cast<Float>(level) * CurveResolution) / CurveResolution;
+                    if (values[index] != value)
+                    {
+                        values[index] = value;
+                        changed = true;
+                    }
+                }
+            }
+
+            const auto hovered = ImGui::IsItemHovered() || active;
+            const auto pointed = hovered && begin < end ? bars.at(io.MousePos.x) : end;
+            auto* draw = ImGui::GetWindowDrawList();
+            const auto bottom = origin.y + height;
+            draw->AddRectFilled(origin, ImVec2(origin.x + width, bottom), ImGui::GetColorU32(ImGuiCol_FrameBg),
+                                ImGui::GetStyle().FrameRounding);
+            for (auto index = begin; index < end; ++index)
+            {
+                auto [left, right] = bars.edges(index);
+                // a gap between bars where they are wide enough
+                right = right - left > 3.f ? right - 1.f : right;
+                const auto top = bottom - std::min(static_cast<float>(values[index]) / scale, 1.f) * height;
+                draw->AddRectFilled(
+                    ImVec2(left, top), ImVec2(right, bottom),
+                    ImGui::GetColorU32(index == pointed ? ImGuiCol_PlotHistogramHovered : ImGuiCol_PlotHistogram)
+                );
+            }
+            if (scale > 1.f)
+            {
+                // where 1 lies
+                const auto one = bottom - height / scale;
+                draw->AddLine(ImVec2(origin.x, one), ImVec2(origin.x + width, one),
+                              ImGui::GetColorU32(ImGuiCol_TextDisabled));
+            }
+            if (pointed < end)
+            {
+                ImGui::SetTooltip("%s", (values.size() > 1 ? std::format("{:g} nm: {:.3f}", bars.wavelengthOf(pointed),
+                                                                         values[pointed])
+                                                           : std::format("{:.3f} at every wavelength", values[pointed]))
+                                            .c_str());
+            }
+            return changed;
         }
 
         // The values as ImGui edits them
@@ -218,6 +350,65 @@ namespace raytracerui
                                  "laser)");
             edited |= ImGui::DragFloat("##width", &values[1], 0.2f, 0.f, FLT_MAX, "%.1f nm");
             break;
+        case ColorSpace::Spectrum:
+        {
+            propertyRow("Spectrum", "A measured reflectance or transmittance by wavelength, its colour the one under "
+                                    "D65: a file of data/spectra (a wavelength in nm and a value per line), or values "
+                                    "written into the scene (another colour picked as a spectrum)");
+            const auto& names = spectrumNames();
+            const auto& labels = spectrumLabels();
+            const auto shown = color.spectrum && !color.spectrum->file.empty() ? spectrumLabelOf(color.spectrum->file)
+                                                                               : std::string{"(in the scene)"};
+            ImGui::SetNextItemWidth(std::max(std::min(comboWidth(labels), ImGui::GetContentRegionAvail().x),
+                                             ImGui::GetFrameHeight()));
+            if (ImGui::BeginCombo("##file", shown.c_str()))
+            {
+                for (auto index = Zero<ASizeT>(); index < names.size(); ++index)
+                {
+                    const auto& name = names[index];
+                    const auto selected = color.spectrum && color.spectrum->file == name;
+                    // the label shown, the file's name the item's id
+                    if (!ImGui::Selectable((labels[index] + "###" + name).c_str(), selected) || selected)
+                    {
+                        continue;
+                    }
+                    if (auto loaded = loadSpectrumFile(name))
+                    {
+                        color = Color::ofSpectrum(std::move(*loaded));
+                        changed = true;
+                    }
+                    else
+                    {
+                        logging::scope("UI").error([message = loaded.error()] { return message; });
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            if (!color.spectrum || color.spectrum->values.empty())
+            {
+                break;
+            }
+            // an edited table is the scene's own, no longer the file's
+            if (auto curve = color.spectrum->values; curveRows(*color.spectrum, curve))
+            {
+                auto own = SpectrumTable{{}, color.spectrum->first, color.spectrum->step, std::move(curve)};
+                color = Color::ofSpectrum(std::make_shared<const SpectrumTable>(std::move(own)));
+                changed = true;
+            }
+            const auto& table = *color.spectrum;
+            const auto xyY = xyzToXyY(toXYZ(color));
+            propertyRow("");
+            ImGui::TextDisabled(
+                "%s", std::format("x {:.4f}, y {:.4f}, Y {:.3f} under D65", x(xyY), y(xyY), z(xyY)).c_str()
+            );
+            const auto extent = table.values.size() > 1
+                                    ? std::format("{} values from {:g} nm every {:g} nm", table.values.size(),
+                                                  table.first, table.step)
+                                    : std::format("{:g} at every wavelength", table.values.front());
+            propertyRow("");
+            ImGui::TextDisabled("%s", extent.c_str());
+            break;
+        }
         }
         ImGui::Unindent();
         if (edited)

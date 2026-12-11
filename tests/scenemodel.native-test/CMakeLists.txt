@@ -11,6 +11,7 @@ set(SOURCES
         src/scenemodel/MaterialModel_test.cpp
         src/scenemodel/PlacementModel_test.cpp
         src/scenemodel/SceneCompiler_test.cpp
+        src/scenemodel/SpectrumTable_test.cpp
         src/scenemodel/SpotBarnDoorsModel_test.cpp
         src/scenemodel/SpotModel_test.cpp
         src/scenemodel/SpotOutlineModel_test.cpp
@@ -22,6 +23,8 @@ set(SOURCES
         src/scenemodel/scene_file_test.cpp
         src/scenemodel/scene_json_test.cpp
         src/scenemodel/scene_schema_test.cpp
+        src/scenemodel/spectrum_compilation_test.cpp
+        src/scenemodel/spectrum_file_test.cpp
         src/scenemodel/spot_angles_test.cpp
         src/scenemodel/sun_position_test.cpp
         src/test_module.cpp

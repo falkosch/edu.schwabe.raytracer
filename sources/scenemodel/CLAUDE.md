@@ -35,14 +35,21 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   matrix (`compileCamera`) and a view back into a model (`cameraOfView`, at a look-at distance). The UI applies it,
   the compiler doesn't
 - `Color` -- a color as picked: its `ColorSpace` (sRGB, linear sRGB, XYZ, xyY, HSV, blackbody, D65, A, a lamp, a
-  narrow band) and its values there (a narrow band's peak and full width at half maximum in nm, 0 for a line), a
-  lamp's `raytracer::spectral::Lamp` in `lamp`. `color_conversion.h` converts between them (the raytracer's sRGB/XYZ
+  narrow band, a measured spectrum) and its values there (a narrow band's peak and full width at half maximum in nm, 0
+  for a line), a lamp's `raytracer::spectral::Lamp` in `lamp`, a measured spectrum's table in `spectrum`
+  (`SpectrumTable`: a reflectance or transmittance every step nm from its first, linear between, held beyond; a file of
+  `data/spectra` by its name, `spectrum_file.h`, or values written into the scene; shared by copies, compared by
+  content). `color_conversion.h` converts between them (the raytracer's sRGB/XYZ
   matrices; the spectral spaces integrate their spectrum against the CIE 1931 color matching functions, at luminance
   1; `correlatedColorTemperature` finds the nearest blackbody in CIE 1960 uv, `nearestLamp` the nearest lamp; a colour
   becomes the narrow band of its hue as far from white as the colour, by bisections of the peak per width and of the
   width, or the widest band of its hue where none is that pale: from 550 nm on the spectral locus is nearly straight,
-  so a band of an orange or red hue stays saturated). A light of a lamp or a band emits its spectrum (`compileLight`:
-  `LightInfo::banded`)
+  so a band of an orange or red hue stays saturated). A measured spectrum's colour is the light of D65 it reflects
+  (`spectrumXYZ`, every nm: its own luminance, 1 for a reflectance of 1, not luminance 1 as the spectral spaces have);
+  a colour picked as a spectrum becomes the reflectance the raytracer would upsample it to (`reflectanceSpectrumOf`,
+  every 10 nm, one brighter than white its proportions scaled). A light of a lamp or a band emits its spectrum
+  (`compileLight`: `LightInfo::banded`), one of a measured spectrum D65 through it at luminance 1
+  (`spectrum_compilation.h`, `unitLightThrough`)
 - `LightModel` -- point, sphere, box, directional, spot, disc, tube, form or photometric light; color (only its
   chromaticity counts) and brightness: a point or sphere light of brightness 1 lights a white surface facing it at the
   distance 1 to white, a directional one everywhere, a box, disc, tube or form light emits a point light's light spread
@@ -50,8 +57,8 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   shutter only take light away). Resizing keeps the light. A disc light has a radius, a rotation (its front the rotated
   +y) and may glow from both sides; a tube light a radius, a length along the rotated y and a rotation (`compileShape`).
   Any light may have a gel (a `Color`, optional: a transmission per linear sRGB channel, `gelTransmission`; the
-  raytracer filters the light's spectrum by its reflectance spectrum, `LightInfo::gel`), which its glowing object
-  shows too.
+  raytracer filters the light's spectrum by its reflectance spectrum, `LightInfo::gel`, a measured gel's by its
+  transmittance, `LightInfo::gelSpectrum`), which its glowing object shows too.
   A form light has an object's `FormModel` (any but the plane), a scale per axis and a rotation, as objects have them;
   `compileLight` builds its `FormLightGeometry`, whose form the glowing object shares. A mesh comes from the resources
   (`SceneCompiler::lightMesh`); one of more than 576 faces only glows, with a warning in the log. A CSG form's operands
@@ -138,9 +145,13 @@ JSON 64 levels deep (Boost.JSON's default is 32), as deep as CSG forms nest. A C
 [dx, dy, dz]}`; an operand of either may have a `"material"` as an object has. A lathe is `{"type": "lathe", "profile":
 [[r, y], ...], "smoothing": degrees}`. A colour may be a lamp, `{"lamp": "F11"}` (`sodium`, `mercury`, `neon`, the
 CIE's names: `F1` ... `F12`, `FL3.1` ... `FL3.15`, `HP1` ... `HP5`, `LED-B1` ... `LED-V2`), or a narrow band,
-`{"band": {"peak": nm, "width": nm}}` (the width 0 by default: a line). A light's `"gel"` is a colour (any light's; a
-spot's was there before). A material's `"translucency"` (translucent), `"cloudiness"` (dielectric; its
-`"color"` and `"scattering"` are written only above 0), `"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"`
+`{"band": {"peak": nm, "width": nm}}` (the width 0 by default: a line), or a measured spectrum, `{"spectrum":
+"cie-tcs09"}` (the file `data/spectra/cie-tcs09.csv` from the working directory, read once per scene file: a wavelength
+in nm and a value per line, by commas, semicolons or white space, `#` comments, evenly spaced; the first comment line
+before the values its name in the explorer, `spectrumLabel`) or `{"spectrum": {"start": nm, "step": nm, "values":
+[...]}}` (the step needed for two values or more). A light's `"gel"` is a colour (any light's; a spot's was there
+before). A material's `"translucency"` (translucent), `"cloudiness"` (dielectric; its `"color"` and `"scattering"` are
+written only above 0), `"method"` (`"profile"`, `"randomWalk"`) and `"anisotropy"`
 (written where it scatters and they aren't the defaults). Its `"absorption"` is `{"color": ..., "distance": above 0}`
 (a dielectric's, left out for clear glass, also read as that without the key), its `"scattering"` `{"color": ...,
 "distance": 0 or more}` (the tint; written where it scatters). Deprecated and still read: both as a number or `[r, g,
@@ -180,15 +191,24 @@ rebuild and whenever an object's placement, material or form changed (the object
 don't group). The inner shaders of products live in
 the compiler per object (replaced after the shaders that sample them), the noise generators by kind and seed.
 `compileLight` and `emitterRadiance` turn a `LightModel` into a `LightInfo` (spectral colors keep their `EmitterKind`)
-and the radiance its emitter shows. A rebuild gives each object its pass index (`pass_index.h`: 1 + the model object's
-index, `LightPassIndexFlag` with the light's index for a glowing object), which the render writes per pixel, so the UI
-picks the model's object or light a pixel shows. `objectInfos()` and `lightInfos()` publish what the scene knows of the
-objects and the lights' glowing objects (`CompiledObjectInfo`: faces, bounds, a mesh's KD-tree nodes and depth, a spot's
-loaded gobo), under a mutex for any thread.
+and the radiance its emitter shows. A material channel's measured spectra go to the scene's colour spectra
+(`SceneShader::addColorSpectrum`) once per table and use (`colorSpectrumIndex`: as a reflectance, the table as it is,
+for the diffusion, reflectance, specular and translucency; as light, D65 through it at its colour's luminance, for the
+emittance alone, as the raytracer's RGB emittances are D65 through their reflectance); the channel's `ChannelSpectrum`
+names it: a constant alone (its shader the spectrum's colour, for what takes RGB), a product's constant spectra
+multiplied into one table every nm, times its other factors (their RGB upsampled, the spectra's colour in the
+albedo's RGB). Milk glass keeps a measured colour as one, times the cloudiness. A table that no channel of the objects'
+materials holds any more frees its index for the next new one (`holdSpectra`: an edit in place replaces a table, so a
+curve dragged in the explorer takes two indices in turn); a rebuild starts them anew. A rebuild gives each object its
+pass index (`pass_index.h`: 1 + the model object's index, `LightPassIndexFlag` with the light's index for a glowing
+object), which the render writes per pixel, so the UI picks the model's object or light a pixel shows. `objectInfos()`
+and `lightInfos()` publish what the scene knows of the objects and the lights' glowing objects (`CompiledObjectInfo`:
+faces, bounds, a mesh's KD-tree nodes and depth, a spot's loaded gobo), under a mutex for any thread.
 
 ## Tests
 
-`tests/scenemodel.native-test`: color conversions, light compilation (units, power kept on resize), form compilation
+`tests/scenemodel.native-test`: color conversions, measured spectra (tables, files, their compilation as reflectances
+and light), light compilation (units, power kept on resize), form compilation
 (sizes, parameters), the camera's view matrix (the start camera, round trips), material types, reading, writing and
 round trips (also of every file in `data/scenes`), the compiler's rebuilds and in-place updates (lights, placements,
 materials), its scattering groups, its pass indices and the glowing objects' bounds. `scene_schema_test` validates with

@@ -111,6 +111,19 @@ namespace scenemodel::test
                 static_cast<Float>(0.25), value(material.effectiveChannel(MaterialChannel::Diffusion)),
                 static_cast<Float>(1e-6), L"white times the cloudiness", LINE_INFO()
             );
+            // a measured spectrum stays one, times the cloudiness
+            material.color = Color::ofSpectrum(std::make_shared<const SpectrumTable>(
+                SpectrumTable{{}, static_cast<Float>(400), Zero<Float>(), {Half<Float>()}}
+            ));
+            const auto milky = material.effectiveChannel(MaterialChannel::Diffusion);
+            Assert::IsTrue(
+                milky.kind == ChannelKind::Product && milky.factors.size() == 2
+                    && milky.factors[0].color == material.color,
+                L"the spectrum times the cloudiness", LINE_INFO()
+            );
+            Assert::AreEqual(
+                static_cast<Float>(0.25), milky.factors[1].color.values[1], L"the cloudiness", LINE_INFO()
+            );
             material.color = Color::grey(Half<Float>());
             material.cloudiness = Zero<Float>();
 

@@ -2,6 +2,7 @@
 #include "../stdafx.h"
 
 #include "scenemodel/form_compilation.h"
+#include "scenemodel/spectrum_file.h"
 
 #include <raytracing/geometry/forms/Lathe.h>
 #include <raytracing/geometry/forms/csg/CSGNode.h>
@@ -20,6 +21,7 @@
 #include <cmath>
 #include <format>
 #include <initializer_list>
+#include <map>
 
 namespace scenemodel
 {
@@ -451,6 +453,9 @@ namespace scenemodel
                 );
             }
 
+            // The spectrum files read so far, by their names: the colours of one file share its table
+            std::map<std::string, std::shared_ptr<const SpectrumTable>, std::less<>> spectrumFiles;
+
         public:
             std::string error;
 
@@ -487,11 +492,68 @@ namespace scenemodel
                 return Color::narrowBand(peak, width);
             }
 
+            // A measured spectrum: a file of data/spectra by its name, or a table of values every step nm from start on
+            [[nodiscard]] Color spectrum(const json::value& value)
+            {
+                if (value.is_string())
+                {
+                    const auto name = string(value);
+                    if (const auto known = spectrumFiles.find(name); known != spectrumFiles.end())
+                    {
+                        return Color::ofSpectrum(known->second);
+                    }
+                    auto loaded = loadSpectrumFile(name);
+                    if (!loaded)
+                    {
+                        fail(loaded.error());
+                        return {};
+                    }
+                    spectrumFiles.emplace(name, *loaded);
+                    return Color::ofSpectrum(std::move(*loaded));
+                }
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return {};
+                }
+                keys(*found, {"start", "step", "values"});
+                for (const auto key : {"start", "values"})
+                {
+                    if (!found->contains(key))
+                    {
+                        fail("missing key '" + std::string{key} + "'");
+                        return {};
+                    }
+                }
+                SpectrumTable table;
+                field(*found, "start", [&](const auto& v) { table.first = positive(v); });
+                field(*found, "step", [&](const auto& v) { table.step = positive(v); });
+                field(*found, "values", [&](const auto& v)
+                {
+                    const auto* values = array(v);
+                    if (!values)
+                    {
+                        return;
+                    }
+                    if (values->empty())
+                    {
+                        fail("expected a value at least");
+                        return;
+                    }
+                    elements(*values, [&](const auto& element) { table.values.push_back(nonNegative(element)); });
+                });
+                if (table.values.size() > 1 && !found->contains("step"))
+                {
+                    fail("missing key 'step' (between the values)");
+                }
+                return Color::ofSpectrum(std::make_shared<const SpectrumTable>(std::move(table)));
+            }
+
             [[nodiscard]] Color color(const json::value& value)
             {
                 const auto* found = object(value);
                 const std::initializer_list<std::string_view> spaces{
-                    "srgb", "linear-srgb", "xyz", "xyY", "hsv", "blackbody", "illuminant", "lamp", "band"
+                    "srgb", "linear-srgb", "xyz", "xyY", "hsv", "blackbody", "illuminant", "lamp", "band", "spectrum"
                 };
                 if (!found || found->size() != 1)
                 {
@@ -544,6 +606,10 @@ namespace scenemodel
                 if (key == "band")
                 {
                     return band(values);
+                }
+                if (key == "spectrum")
+                {
+                    return spectrum(values);
                 }
                 fail("unknown colour space (expected " + listed(spaces) + ")");
                 return {};
@@ -1627,6 +1693,32 @@ namespace scenemodel
                 object["band"] = std::move(band);
                 break;
             }
+            case ColorSpace::Spectrum:
+                if (!color.spectrum)
+                {
+                    break;
+                }
+                if (!color.spectrum->file.empty())
+                {
+                    object["spectrum"] = text(color.spectrum->file);
+                    break;
+                }
+                {
+                    json::object table;
+                    table["start"] = number(color.spectrum->first);
+                    if (color.spectrum->values.size() > 1)
+                    {
+                        table["step"] = number(color.spectrum->step);
+                    }
+                    json::array values;
+                    for (const auto value : color.spectrum->values)
+                    {
+                        values.push_back(number(value));
+                    }
+                    table["values"] = std::move(values);
+                    object["spectrum"] = std::move(table);
+                }
+                break;
             }
             return object;
         }

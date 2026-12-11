@@ -62,6 +62,22 @@ namespace scenemodel::test
             }
         }
 
+        // Measured spectra compare by their tables, not by the pointers
+        TEST_METHOD(differsBySpectrum)
+        {
+            const auto table =
+                SpectrumTable{{}, static_cast<Float>(400), static_cast<Float>(10), {Half<Float>(), One<Float>()}};
+            const auto measured = Color::ofSpectrum(std::make_shared<const SpectrumTable>(table));
+            Assert::IsTrue(measured == Color::ofSpectrum(std::make_shared<const SpectrumTable>(table)),
+                           L"the same table", LINE_INFO());
+            auto other = table;
+            other.values[0] = One<Float>();
+            Assert::IsFalse(measured == Color::ofSpectrum(std::make_shared<const SpectrumTable>(other)),
+                            L"another table", LINE_INFO());
+            Assert::IsFalse(measured == Color::ofSpectrum(nullptr), L"none", LINE_INFO());
+            Assert::IsTrue(Color::ofSpectrum(nullptr) == Color::ofSpectrum(nullptr), L"neither", LINE_INFO());
+        }
+
         TEST_METHOD(factoriesSetSpaceAndValues)
         {
             Assert::IsTrue(

@@ -135,11 +135,12 @@ Goursat's surface and lathes by facets that stand for them, CSG forms by their o
 photometric lights (a point's intensity by the direction from an IES profile of type A, B or C), lamps of any light
 type (the CIE's fluorescent, high pressure and LED illuminants, the lines of sodium, mercury and neon, narrow bands and
 laser lines: spectra kept as their integral, each wavelength the mean over its tent, so that lines between the sampled
-wavelengths keep their light; the glowing objects in the lamp's spectrum), a colour gel on any light, an environment
-background as a light (an image or a physical sky, Hosek and Wilkie 2012, spectral, with its sun as a directional light
-whose disc shows, placed by the latitude, the date, the time and the planet's axial tilt; shadow rays to its directions
-by its brightness, weighed against the diffuse and glossy rays by multiple importance sampling), shadows through
-transmissive objects, one bounce of diffuse interreflection
+wavelengths keep their light; the glowing objects in the lamp's spectrum), a colour gel on any light, measured spectra
+as colours (a table by wavelength: a surface's reflectance, a gel's transmittance, a light's D65 through it), an
+environment background as a light (an image or a physical sky, Hosek and Wilkie 2012, spectral, with its sun as a
+directional light whose disc shows, placed by the latitude, the date, the time and the planet's axial tilt; shadow rays
+to its directions by its brightness, weighed against the diffuse and glossy rays by multiple importance sampling),
+shadows through transmissive objects, one bounce of diffuse interreflection
 (cosine-weighted rays in place of the ambient light, or interpolated from an irradiance cache), subsurface scattering
 by a reflectance profile (Christensen and Burley 2015, entry points by probe rays, King et al. 2013) or by a random
 walk through the object (light through thin parts; touching objects of one medium share their light), thin
@@ -172,10 +173,10 @@ and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-enco
 
 The UX-centric scene model, separate from the raytracer's technical model: named lights and objects, the camera
 (position, look-at point, field of view), colours as picked in a colour space (sRGB, linear sRGB, XYZ, xyY, HSV,
-blackbody, D65, A), Euler angles, brightness in units a user tunes. Scene files are JSON (`data/scenes/*.json`,
-`data/scenes/scene.schema.json`, read and written with Boost.JSON); `SceneCompiler` turns the model into the
-raytracer's `Scene` and keeps it in step with edits. UX data never goes into `LightInfo`, `SceneObject` or the shaders.
-See `sources/scenemodel/CLAUDE.md`.
+blackbody, D65, A, a lamp, a narrow band, a measured spectrum), Euler angles, brightness in units a user tunes. Scene
+files are JSON (`data/scenes/*.json`, `data/scenes/scene.schema.json`, read and written with Boost.JSON);
+`SceneCompiler` turns the model into the raytracer's `Scene` and keeps it in step with edits. UX data never goes into
+`LightInfo`, `SceneObject` or the shaders. See `sources/scenemodel/CLAUDE.md`.
 
 ### raytracerui (`sources/raytracerui/`)
 
@@ -184,7 +185,7 @@ file): CornellBox (default), Procedural, and the test scenes Forms, Lighting, Sh
 Scattering, the Showcase, Spots, Spot Optics, Spot Projections, Spot Reflectors, Light Shapes, Form Lights, Neon,
 Photometric, the
 second showcase Halloween, Outdoors (an HDR sky with its sun), Clear Sky (a physical sky with its sun) and Lamps
-(lamps over colour patches: metamerism); all but
+(lamps over measured colour patches: metamerism); all but
 Procedural and Meshes (built in code) are scene files in `data/scenes`. Opening a scene moves the view to its camera,
 R resets it there.
 `--exit-after-render` renders without showing a window and exits once the image is saved as `ray-traced.png`;
@@ -412,9 +413,11 @@ done, besides the three renders above:
 ## Data
 
 Mesh and texture data must be unpacked from `data/data.zip` into the `data/` folder before running. The spot lights'
-gobos (`data/gobos/*.ppm`, small generated images) and the photometric lights' profiles (`data/ies/*.ies`, generated)
-are in the repository. New meshes and textures go into `data.zip` (git ignores the two folders): all OFF and PPM files,
-deflated. The UI executable must be run from or with access to the `data/` directory.
+gobos (`data/gobos/*.ppm`, small generated images), the photometric lights' profiles (`data/ies/*.ies`, generated) and
+the measured spectra (`data/spectra/*.csv`: the CIE's 14 test colour samples of CIE 13.3:1995, from the CIE's dataset
+DOI 10.25039/CIE.DS.wuiuu9cz under CC BY-SA 4.0, named in each file's header) are in the repository. New meshes and
+textures go into `data.zip` (git ignores the two folders): all OFF and PPM files, deflated. The UI executable must be
+run from or with access to the `data/` directory.
 
 ## Naming Conventions
 

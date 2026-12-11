@@ -13,6 +13,7 @@
 #include "raytracing/shading/half_angle_sum.h"
 #include "raytracing/shading/spectral/spectrum.h"
 
+#include <algorithm>
 #include <bit>
 #include <cassert>
 
@@ -46,11 +47,10 @@ namespace raytracer
             const SpectralContext& spectralContext, const Float4& cosine
         ) noexcept
         {
-            const auto lobe = brdf::SpecularFresnel::dielectricInterface(
-                spectralContext.reflectanceFromRGB(shader.sampleReflectance(at)).data, eta
-            );
+            const auto lobe =
+                brdf::SpecularFresnel::dielectricInterface(shader.reflectanceAt(at, spectralContext).data, eta);
             const auto undiffused = max(
-                One<spectral::SpectralVector>() - spectralContext.reflectanceFromRGB(shader.sampleDiffusion(at)).data,
+                One<spectral::SpectralVector>() - shader.diffusionAt(at, spectralContext).data,
                 Zero<spectral::SpectralVector>()
             );
             const auto cosTheta = min(abs(cosine), One<Float4>());
@@ -294,9 +294,37 @@ namespace raytracer
         return lights;
     }
 
+    const SceneShader::ColorSpectra& SceneShader::getColorSpectra() const noexcept
+    {
+        return colorSpectra;
+    }
+
+    UInt_32 SceneShader::addColorSpectrum(std::shared_ptr<const spectral::CumulativeSpectrum> spectrum)
+    {
+        // a linear search, once per material channel compiled: the scenes have few spectra
+        if (const auto found = std::ranges::find(colorSpectra, spectrum); found != colorSpectra.end())
+        {
+            return static_cast<UInt_32>(found - colorSpectra.begin());
+        }
+        colorSpectra.push_back(std::move(spectrum));
+        return static_cast<UInt_32>(colorSpectra.size() - 1);
+    }
+
+    void SceneShader::setColorSpectrum(
+        const UInt_32 index, std::shared_ptr<const spectral::CumulativeSpectrum> spectrum
+    ) noexcept
+    {
+        colorSpectra[index] = std::move(spectrum);
+    }
+
+    void SceneShader::clearColorSpectra() noexcept
+    {
+        colorSpectra.clear();
+    }
+
     SpectralContext SceneShader::createSpectralContext(const Float heroLambda, const Float bandwidth) const
     {
-        return SpectralContext(heroLambda, ambientLight, lights, bandwidth);
+        return SpectralContext(heroLambda, ambientLight, lights, bandwidth, colorSpectra);
     }
 
     spectral::Spectrum SceneShader::sampleBackground(

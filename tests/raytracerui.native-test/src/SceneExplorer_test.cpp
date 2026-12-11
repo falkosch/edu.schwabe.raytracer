@@ -411,6 +411,45 @@ namespace raytracerui::test
                 ctx->ItemInputValue(ctx->GetID("Colour/##temperature", node), 3200.f);
                 IM_CHECK(std::abs(light().color.values[0] - static_cast<Float>(3200)) < One<Float>());
 
+                // a measured spectrum: a file picked by its label, then its curve edited with the mouse (pressed at
+                // 420 nm a quarter up, dragged to 620 nm three quarters up): the values along the way, the scene's own
+                ctx->ItemClick(ctx->GetID("Colour/##space", node));
+                // the combo's list draws the items it shows (a clipper): the last ones after a scroll
+                ctx->ScrollToBottom("//$FOCUSED");
+                ctx->ItemClick("//$FOCUSED/$$10/Spectrum");
+                IM_CHECK(light().color.space == ColorSpace::Spectrum);
+                ctx->ItemClick(ctx->GetID("Colour/##file", node));
+                IM_CHECK(ctx->ItemInfo("//$FOCUSED/TCS09 strong red###cie-tcs09").ID != 0);
+                ctx->ItemClick("//$FOCUSED/###cie-tcs09");
+                IM_CHECK(light().color.spectrum && light().color.spectrum->file == "cie-tcs09");
+                const auto measured = light().color.spectrum->values;
+                // in view first, as the clicks above scroll to their items
+                const auto curveId = ctx->GetID("Colour/##curve", node);
+                ctx->ScrollToItemY(curveId);
+                const auto curve = ctx->ItemInfo(curveId).RectFull;
+                const auto at = [&curve](const float share, const float level)
+                {
+                    return ImVec2(curve.Min.x + share * curve.GetWidth(), curve.Max.y - level * curve.GetHeight());
+                };
+                ctx->MouseMoveToPos(at(0.1f, 0.25f));
+                IM_CHECK(ctx->UiContext->HoveredId == curveId);
+                ctx->MouseDown();
+                IM_CHECK(ctx->UiContext->ActiveId == curveId);
+                ctx->MouseMoveToPos(at(0.6f, 0.75f));
+                ctx->MouseUp();
+                const auto& edited = *light().color.spectrum;
+                IM_CHECK(edited.file.empty());
+                const auto about = [&edited](const ASizeT index, const Float value)
+                {
+                    return std::abs(edited.values[index] - value) < static_cast<Float>(0.02);
+                };
+                // the values from 360 nm every 5 nm
+                IM_CHECK(about(12, static_cast<Float>(0.25)));
+                IM_CHECK(about(32, Half<Float>()));
+                IM_CHECK(about(52, static_cast<Float>(0.75)));
+                IM_CHECK(edited.values[80] == measured[80]);
+                IM_CHECK(edited.values[11] == measured[11]);
+
                 ctx->ItemClick(ctx->GetID("Type/##value", node));
                 ctx->ItemClick("//$FOCUSED/Box");
                 IM_CHECK(light().type == LightType::Box);

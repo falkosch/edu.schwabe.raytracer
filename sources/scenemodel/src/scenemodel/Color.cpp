@@ -8,9 +8,11 @@ namespace scenemodel
         [[nodiscard]] bool sameMembers(const Color& a, const Color& b) noexcept
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
-            const auto& [space, values, lamp] = a;
-            const auto& [otherSpace, otherValues, otherLamp] = b;
-            return space == otherSpace && allTrue(values == otherValues) && lamp == otherLamp;
+            const auto& [space, values, lamp, spectrum] = a;
+            const auto& [otherSpace, otherValues, otherLamp, otherSpectrum] = b;
+            const auto sameSpectrum =
+                spectrum == otherSpectrum || (spectrum && otherSpectrum && *spectrum == *otherSpectrum);
+            return space == otherSpace && allTrue(values == otherValues) && lamp == otherLamp && sameSpectrum;
         }
     }
 
@@ -47,5 +49,10 @@ namespace scenemodel
     Color Color::narrowBand(const Float peak, const Float width) noexcept
     {
         return {ColorSpace::NarrowBand, Float3(peak, width, Zero<Float>())};
+    }
+
+    Color Color::ofSpectrum(std::shared_ptr<const SpectrumTable> table) noexcept
+    {
+        return {ColorSpace::Spectrum, Zero<Float3>(), {}, std::move(table)};
     }
 }

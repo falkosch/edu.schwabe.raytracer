@@ -91,6 +91,10 @@ namespace raytracer
         // light's spectrum takes its reflectance spectrum (SpectralContext), the glowing object's radiance its colour
         Float4 gel;
 
+        // A measured gel's transmittance by wavelength (a colour picked as a spectrum), which the light's spectrum
+        // takes instead of gel's reflectance spectrum; gel is its colour under D65. Null for none
+        std::shared_ptr<const spectral::CumulativeSpectrum> gelSpectrum;
+
         static constexpr UInt_32 AllFaces = 0x3fu;
 
         // The bit of a box light's face in emittingFaces: axis 0, 1, 2 of the box, the positive or negative side

@@ -163,6 +163,12 @@ namespace scenemodel::test
             material.channelOverride(MaterialChannel::Specular) = earth;
             material.channelOverride(MaterialChannel::Emittance) = ChannelModel::normals();
             material.channelOverride(MaterialChannel::Reflectance) = ChannelModel::constant(Color::grey(Half<Float>()));
+            // a measured spectrum written into the scene (one of a file needs the file)
+            material.channelOverride(MaterialChannel::Translucency) = ChannelModel::constant(
+                Color::ofSpectrum(std::make_shared<const SpectrumTable>(
+                    SpectrumTable{{}, static_cast<Float>(400), static_cast<Float>(10), {Half<Float>(), One<Float>()}}
+                ))
+            );
             scene.objects[1].material.type = MaterialType::Dielectric;
             scene.objects[1].material.ior = static_cast<Float>(2.42);
             scene.objects[1].material.absorptionColor =
@@ -274,6 +280,13 @@ namespace scenemodel::test
                     R"({"lights": [{"type": "point", "color": {"rgb": [1, 1, 1]}}]})",
                     R"({"lights": [{"type": "point", "color": {"srgb": "#ff80"}}]})",
                     R"({"lights": [{"type": "point", "color": {"illuminant": "F2"}}]})",
+                    R"({"lights": [{"type": "point", "color": {"spectrum": ""}}]})",
+                    R"({"lights": [{"type": "point", "color": {"spectrum": {"start": 400, "values": [1, 2]}}}]})",
+                    R"({"lights": [{"type": "point", "color": {"spectrum": {"step": 5, "values": [1]}}}]})",
+                    R"({"lights": [{"type": "point", "color": {"spectrum": {"start": 400, "values": []}}}]})",
+                    R"({"lights": [{"type": "point", "color": {"spectrum": {"start": 400, "values": [-1]}}}]})",
+                    R"({"lights": [{"type": "point", "color": {"spectrum": {"start": 0, "values": [1]}}}]})",
+                    R"({"lights": [{"type": "point", "color": {"spectrum": {"start": 400, "values": [1], "end": 1}}}]})",
                     R"({"lights": [{"type": "spot", "radius": 1}]})",
                     R"({"lights": [{"type": "spot", "emitter": {"shape": "disc", "size": 1}}]})",
                     R"({"lights": [{"type": "spot", "shutter": {"shape": "oval"}}]})",

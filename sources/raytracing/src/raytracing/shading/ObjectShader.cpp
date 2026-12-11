@@ -291,11 +291,6 @@ namespace raytracer
         return materialAt(intersection).refractionEta->sample(*this, intersection);
     }
 
-    Float4 ObjectShader::sampleReflectance(const FacetIntersection& intersection) const noexcept
-    {
-        return materialAt(intersection).reflectance->sample(*this, intersection);
-    }
-
     bool ObjectShader::emitsAt(const FacetIntersection& intersection) const noexcept
     {
         return anyTrue3(materialAt(intersection).emittance->sample(*this, intersection) > Zero<Float4>());
@@ -303,7 +298,61 @@ namespace raytracer
 
     Float4 ObjectShader::sampleDiffusion(const FacetIntersection& intersection) const noexcept
     {
-        return materialAt(intersection).diffusion->sample(*this, intersection);
+        const auto& at = materialAt(intersection);
+        // a spectrum's colour multiplies a product's RGB (1 elsewhere: the same value)
+        return at.diffusion->sample(*this, intersection) * at.diffusionSpectrum.rgb;
+    }
+
+    spectral::Spectrum ObjectShader::reflectanceAt(
+        const FacetIntersection& intersection, const SpectralContext& spectralContext
+    ) const noexcept
+    {
+        const auto& at = materialAt(intersection);
+        return channelReflectance(*at.reflectance, at.reflectanceSpectrum, intersection, spectralContext);
+    }
+
+    spectral::Spectrum ObjectShader::diffusionAt(
+        const FacetIntersection& intersection, const SpectralContext& spectralContext
+    ) const noexcept
+    {
+        const auto& at = materialAt(intersection);
+        return channelReflectance(*at.diffusion, at.diffusionSpectrum, intersection, spectralContext);
+    }
+
+    spectral::Spectrum ObjectShader::channelReflectance(
+        const MaterialShader& shader, const ChannelSpectrum& spectrum, const FacetIntersection& intersection,
+        const SpectralContext& spectralContext
+    ) const noexcept
+    {
+        // a branch: most channels have no spectrum, and a measured one alone samples no shader
+        if (spectrum.index == ChannelSpectrum::None)
+        {
+            return spectralContext.reflectanceFromRGB(shader.sample(*this, intersection));
+        }
+        if (spectrum.alone)
+        {
+            return spectralContext.colorSpectrum(spectrum.index);
+        }
+        return spectralContext.reflectanceFromRGB(shader.sample(*this, intersection))
+               * spectralContext.colorSpectrum(spectrum.index);
+    }
+
+    spectral::Spectrum ObjectShader::channelEmittance(
+        const MaterialShader& shader, const ChannelSpectrum& spectrum, const FacetIntersection& intersection,
+        const SpectralContext& spectralContext
+    ) const noexcept
+    {
+        if (spectrum.index == ChannelSpectrum::None)
+        {
+            return spectralContext.fromRGB(shader.sample(*this, intersection));
+        }
+        if (spectrum.alone)
+        {
+            // the compiler registers the light of D65 through it, at the luminance its colour has
+            return spectralContext.colorSpectrum(spectrum.index);
+        }
+        return spectralContext.fromRGB(shader.sample(*this, intersection))
+               * spectralContext.colorSpectrum(spectrum.index);
     }
 
     SurfaceShading ObjectShader::shade(
@@ -312,13 +361,13 @@ namespace raytracer
     {
         const auto& at = materialAt(intersection);
         auto surface = SurfaceShading{
-            spectralContext.reflectanceFromRGB(at.diffusion->sample(*this, intersection)),
-            spectralContext.reflectanceFromRGB(at.reflectance->sample(*this, intersection)),
-            spectralContext.reflectanceFromRGB(at.specular->sample(*this, intersection)),
+            channelReflectance(*at.diffusion, at.diffusionSpectrum, intersection, spectralContext),
+            channelReflectance(*at.reflectance, at.reflectanceSpectrum, intersection, spectralContext),
+            channelReflectance(*at.specular, at.specularSpectrum, intersection, spectralContext),
             at.roughness->sample(*this, intersection),
             spectralContext.absorptionLengthsFromRGB(at.transmittance->sample(*this, intersection)),
             at.refractionEta->sample(*this, intersection),
-            spectralContext.fromRGB(at.emittance->sample(*this, intersection))
+            channelEmittance(*at.emittance, at.emittanceSpectrum, intersection, spectralContext)
         };
         if (at.subsurface)
         {
@@ -328,7 +377,8 @@ namespace raytracer
         }
         if (at.translucency)
         {
-            surface.translucency = spectralContext.reflectanceFromRGB(at.translucency->sample(*this, intersection));
+            surface.translucency =
+                channelReflectance(*at.translucency, at.translucencySpectrum, intersection, spectralContext);
         }
         return surface;
     }

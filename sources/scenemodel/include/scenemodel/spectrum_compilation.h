@@ -1,0 +1,26 @@
+#pragma once
+
+#include "SpectrumTable.h"
+
+#include <raytracing/shading/spectral/CumulativeSpectrum.h>
+
+#include <memory>
+
+namespace scenemodel
+{
+    // The raytracer's spectra of a measured spectrum (a colour picked as a Spectrum), each by its integral, so that a
+    // context's wavelength takes its mean over the tent it stands for (CumulativeSpectrum::meanAt):
+
+    // As a reflectance or transmittance: the table as it is (a material's reflectances, a gel)
+    [[nodiscard]] std::shared_ptr<const raytracer::spectral::CumulativeSpectrum>
+    reflectanceSpectrum(const SpectrumTable& table);
+
+    // As light: D65 through it, at the luminance of its colour (spectrumXYZ): an emittance, as RGB emittances are the
+    // light an sRGB surface of their colour reflects under D65 (spectral::rgbToIlluminant)
+    [[nodiscard]] std::shared_ptr<const raytracer::spectral::CumulativeSpectrum>
+    lightThrough(const SpectrumTable& table);
+
+    // The same at luminance 1: a light's colour, whose brightness sets the amount (LightInfo::banded)
+    [[nodiscard]] std::shared_ptr<const raytracer::spectral::CumulativeSpectrum>
+    unitLightThrough(const SpectrumTable& table);
+}

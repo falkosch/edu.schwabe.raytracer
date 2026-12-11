@@ -26,5 +26,8 @@ namespace scenemodel
         // A Gaussian band: its peak wavelength in nm in values[0], its full width at half maximum in nm in values[1] (0
         // for a line: a laser)
         NarrowBand,
+        // A measured spectrum (Color::spectrum): a reflectance or transmittance by wavelength, its colour the one under
+        // D65. A surface reflects it, a gel lets it pass, a light of it emits D65 through it
+        Spectrum,
     };
 }

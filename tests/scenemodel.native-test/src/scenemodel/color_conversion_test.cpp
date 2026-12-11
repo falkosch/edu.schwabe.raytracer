@@ -22,6 +22,49 @@ namespace scenemodel::test
     {
         public
         :
+        // A measured spectrum's colour is the light of D65 it reflects: a flat one D65's chromaticity at its value
+        TEST_METHOD(measuredSpectraHaveTheirColourUnderD65)
+        {
+            const auto flat = [](const Float value)
+            {
+                return Color::ofSpectrum(std::make_shared<const SpectrumTable>(
+                    SpectrumTable{{}, static_cast<Float>(380), Zero<Float>(), {value}}
+                ));
+            };
+            const auto white = xyzToXyY(toXYZ(flat(One<Float>())));
+            Assert::AreEqual(static_cast<Float>(0.3127), x(white), static_cast<Float>(5e-4), L"D65's x", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.3290), y(white), static_cast<Float>(5e-4), L"D65's y", LINE_INFO());
+            Assert::AreEqual(One<Float>(), z(white), static_cast<Float>(1e-4), L"luminance 1", LINE_INFO());
+            assertNear(Float3(Half<Float>()), toLinearSRGB(flat(Half<Float>())), static_cast<Float>(2e-3), L"grey");
+            assertNear(Zero<Float3>(), toXYZ(Color::ofSpectrum(nullptr)), Zero<Float>(), L"no table");
+            Assert::IsFalse(isSpectral(ColorSpace::Spectrum), L"of its own luminance", LINE_INFO());
+        }
+
+        // A colour picked as a spectrum is its reflectance spectrum every 10 nm, of about its colour; one brighter
+        // than white keeps its proportions, scaled
+        TEST_METHOD(coloursConvertToTheirReflectanceSpectrum)
+        {
+            const auto picked =
+                Color::linearSRGB(static_cast<Float>(0.6), static_cast<Float>(0.3), static_cast<Float>(0.1));
+            const auto measured = convertColor(picked, ColorSpace::Spectrum);
+            Assert::IsTrue(measured.space == ColorSpace::Spectrum && measured.spectrum, L"a spectrum", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(380), measured.spectrum->first, L"from 380 nm", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(10), measured.spectrum->step, L"every 10 nm", LINE_INFO());
+            Assert::AreEqual(ASizeT{41}, measured.spectrum->values.size(), L"to 780 nm", LINE_INFO());
+            Assert::IsTrue(measured.spectrum->file.empty(), L"in the scene", LINE_INFO());
+            for (const auto value : measured.spectrum->values)
+            {
+                Assert::IsTrue(value >= Zero<Float>() && value <= One<Float>(), L"a reflectance", LINE_INFO());
+            }
+            assertNear(picked.values, toLinearSRGB(measured), static_cast<Float>(0.02), L"about its colour");
+
+            const auto bright = Color::linearSRGB(static_cast<Float>(4), Two<Float>(), One<Float>());
+            const auto scaled = convertColor(bright, ColorSpace::Spectrum);
+            const auto quarter = Float3(static_cast<Float>(0.25));
+            assertNear(bright.values * quarter, toLinearSRGB(scaled) * quarter, static_cast<Float>(0.02), L"scaled");
+            Assert::IsTrue(convertColor(measured, ColorSpace::Spectrum) == measured, L"the same space", LINE_INFO());
+        }
+
         TEST_METHOD(srgbTransferRoundTrips)
         {
             const Float3 encoded{Zero<Float>(), Half<Float>(), One<Float>()};

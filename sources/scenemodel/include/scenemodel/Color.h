@@ -1,10 +1,13 @@
 #pragma once
 
 #include "ColorSpace.h"
+#include "SpectrumTable.h"
 
 #include <raytracing/shading/spectral/Lamp.h>
 
 #include <vectorization.h>
+
+#include <memory>
 
 namespace scenemodel
 {
@@ -13,13 +16,16 @@ namespace scenemodel
     // A colour as the user picked it: the space and the values there, kept as picked and converted where the scene is
     // compiled (color_conversion.h). The spectral spaces (Blackbody, D65, IlluminantA, Lamp, NarrowBand) have no
     // luminance of their own: they stand for luminance 1. A light takes only the colour's chromaticity, its brightness
-    // sets the amount; a light of a spectral colour emits its spectrum.
+    // sets the amount; a light of a spectral colour emits its spectrum. A measured spectrum (Spectrum) has the
+    // luminance of its colour under D65, as a surface of it has.
     struct Color
     {
         ColorSpace space{ColorSpace::LinearSRGB};
         Float3 values{One<Float3>()};
         // The lamp of the Lamp space
         raytracer::spectral::Lamp lamp{};
+        // The table of the Spectrum space, shared by the colours that copy it (compared by its contents)
+        std::shared_ptr<const SpectrumTable> spectrum;
 
         // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
         [[nodiscard]] bool operator==(const Color& other) const noexcept;
@@ -38,5 +44,7 @@ namespace scenemodel
 
         // Peak and full width at half maximum in nm (0 for a line)
         [[nodiscard]] static Color narrowBand(Float peak, Float width) noexcept;
+
+        [[nodiscard]] static Color ofSpectrum(std::shared_ptr<const SpectrumTable> table) noexcept;
     };
 }

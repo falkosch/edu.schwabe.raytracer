@@ -83,6 +83,35 @@ namespace scenemodel
         std::vector<std::vector<std::unique_ptr<const MaterialShader>>> objectShaders;
         std::map<std::pair<NoiseKind, int>, std::unique_ptr<const raytracer::NoiseGenerator>> noiseGenerators;
 
+        // The measured spectra the materials hold (a colour's table, as a reflectance or as light) with their index in
+        // the scene's colour spectra (SceneShader::addColorSpectrum) and how many of the objects' material channels
+        // hold it: a table compiles once, however many channels take it, and one that no channel holds any more frees
+        // its index for the next new table (an edit in place replaces a table: a curve dragged in the explorer doesn't
+        // pile them up). Cleared with the scene
+        struct CompiledSpectrum
+        {
+            SpectrumTable table;
+            bool light{};
+            UInt_32 index{};
+            ASizeT holders{};
+        };
+
+        std::vector<CompiledSpectrum> spectra;
+        // The indices of the scene's colour spectra that no table holds, taken before new ones are added
+        std::vector<UInt_32> freeSpectra;
+        // By the model's objects: the indices their materials' channels hold, one per channel
+        std::vector<std::vector<UInt_32>> objectSpectra;
+
+        // How a channel takes a colour picked as a measured spectrum: not at all (as its colour under D65), as a
+        // reflectance (the diffusion, reflectance, specular and translucency channels) or as light (the emittance: D65
+        // through it)
+        enum class SpectrumUse
+        {
+            None,
+            Reflectance,
+            Light,
+        };
+
         std::optional<SceneModel> applied;
 
         mutable std::mutex infosMutex;
@@ -151,10 +180,21 @@ namespace scenemodel
         // sampler (turning or brightening it builds no new grid)
         void setBackground(const BackgroundModel& background);
 
-        // The channel's shader; the shaders it samples without owning them go to inner
+        // The channel's shader; the shaders it samples without owning them go to inner. Where the use takes a measured
+        // spectrum, the channel's (a constant's, or a product's constant factors' together) goes to spectrum: alone,
+        // the shader gives its colour; with other factors, they multiply it (ObjectShader::ChannelSpectrum)
         [[nodiscard]] std::unique_ptr<const MaterialShader> compileChannel(
-            const ChannelModel& channel, std::vector<std::unique_ptr<const MaterialShader>>& inner
+            const ChannelModel& channel, std::vector<std::unique_ptr<const MaterialShader>>& inner,
+            SpectrumUse use = SpectrumUse::None, raytracer::ObjectShader::ChannelSpectrum* spectrum = nullptr
         );
+
+        // The index of the table's spectrum in the scene's colour spectra, as a reflectance or as light
+        // (spectrum_compilation.h), compiled where it is new (in a free index where there is one)
+        [[nodiscard]] UInt_32 colorSpectrumIndex(const SpectrumTable& table, bool light);
+
+        // The object's materials hold the indices of the spectra they took (setMaterial), and let go of those its
+        // former materials held: a spectrum that no channel holds any more frees its index
+        void holdSpectra(ASizeT object, std::vector<UInt_32> held);
 
         [[nodiscard]] const raytracer::NoiseGenerator& noiseGenerator(NoiseKind kind, int seed);
 

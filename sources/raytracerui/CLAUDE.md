@@ -80,7 +80,13 @@ MessageLoopBasedUI (abstract, Windows message loop)
   after it, then its values; picking another space converts it (`scenemodel::convertColor`). A light's color hides
   the luminance values (its brightness sets them). A lamp is a combo of the lamps by their names (`lampLabel`: "F2
   cool white fluorescent", the CIE's types) with its chromaticity and, for whites, its correlated colour temperature
-  as a readout; a narrow band its peak and width in nm (0 for a line)
+  as a readout; a narrow band its peak and width in nm (0 for a line); a measured spectrum a combo of the files of
+  `data/spectra` (listed once, by their first comment lines: "TCS09 strong red"; "(in the scene)" for values written
+  into the scene file, such as a colour picked in another space and converted: its reflectance spectrum), its curve
+  from 380 to 780 nm as a bar per value (`SpectrumBars`: a step wide, the ends' bars to the range's ends; 0 at the
+  bottom, 1 or the highest value at the top, kept while the button is held), which a click sets to the height under
+  the cursor and a drag along its way since the frame before, to thousandths (an edited table is the scene's own,
+  written into the scene file), and its colour under D65 (xy, Y)
 
 ## Configuration (main.cpp)
 
@@ -190,7 +196,9 @@ any scene as one).
   sun, a directional light of the sun's size and spectrum: a spring morning at 48 degrees north (April 6, 9:45), the
   camera looking north, the sun at 39 degrees behind it on the right; brightness 1.6 (the sky gives 0.62 of 100000
   lux); the image's sky as the model gives it, the sun's light without the image's noise
-- `lamps` (`scenes/lamps.json`) -- a cabinet of twelve niches over the same eight colour patches, each lit by one lamp
+- `lamps` (`scenes/lamps.json`) -- a cabinet of twelve niches over the same eight colour patches (seven of the CIE's
+  test colour samples, measured reflectances of `data/spectra`: TCS09, 13, 10, 11, 05, 12 and 08, and a flat white of
+  0.9), each lit by one lamp
   (a tube light under its top, glowing in the lamp's spectrum): whites of about 4000 K whose spectra differ (a
   blackbody, F2, F11, LED-B3: the patches change between them, metamerism), gas discharges (low and high pressure
   sodium, mercury, neon), a green LED, a green laser, red, green and blue LEDs mixed to white (LED-RGB1) and tungsten

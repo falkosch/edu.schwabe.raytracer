@@ -100,12 +100,35 @@ namespace raytracer::spectral
     CumulativeSpectrum
     CumulativeSpectrum::ofTable(const Float first, const Float step, const std::span<const Float> values) noexcept
     {
+        auto spectrum = integrated(first, step, values, false);
+        spectrum.normalize();
+        return spectrum;
+    }
+
+    CumulativeSpectrum
+    CumulativeSpectrum::measured(const Float first, const Float step, const std::span<const Float> values) noexcept
+    {
+        auto spectrum = integrated(first, step, values, true);
+        spectrum.integrateAgain();
+        return spectrum;
+    }
+
+    CumulativeSpectrum CumulativeSpectrum::integrated(
+        const Float first, const Float step, const std::span<const Float> values, const bool held
+    ) noexcept
+    {
         auto spectrum = CumulativeSpectrum();
-        if (values.size() < 2 || !(step > Zero<Float>()))
+        if (values.empty() || (values.size() > 1 && !(step > Zero<Float>())))
         {
             return spectrum;
         }
         const auto last = first + step * static_cast<Float>(values.size() - 1);
+        // a single value is held everywhere: the lookup takes a table of two
+        const std::array single{values.front(), values.front()};
+        const auto table = values.size() > 1 ? values : std::span<const Float>(single);
+        const auto tableStep = values.size() > 1 ? step : One<Float>();
+        // beyond the table its ends' values (the lookup clamps to them) where it is held, else 0
+        const auto everywhere = Float8(held ? One<Float>() : Zero<Float>()) > Zero<Float8>();
         // the area of each interval between two grid points, from the table's value just after its start and just
         // before its end (0 beyond the table, which may begin or end with a jump): exact where the table's points lie
         // on the grid, as the CIE's do
@@ -114,10 +137,14 @@ namespace raytracer::spectral
         {
             const auto from = gridPoints(block);
             const auto to = from + Float8(Step);
-            const auto atFrom = lookupTable(values.data(), tableCoordinates(from, first, step, values.size()));
-            const auto atTo = lookupTable(values.data(), tableCoordinates(to, first, step, values.size()));
-            const auto after = select(from >= Float8(first) & from < Float8(last), atFrom, Zero<Float8>());
-            const auto before = select(to > Float8(first) & to <= Float8(last), atTo, Zero<Float8>());
+            const auto atFrom = lookupTable(table.data(), tableCoordinates(from, first, tableStep, table.size()));
+            const auto atTo = lookupTable(table.data(), tableCoordinates(to, first, tableStep, table.size()));
+            const auto after = select(
+                (from >= Float8(first) & from < Float8(last)) | everywhere, atFrom, Zero<Float8>()
+            );
+            const auto before = select(
+                (to > Float8(first) & to <= Float8(last)) | everywhere, atTo, Zero<Float8>()
+            );
             store((after + before) * Float8(Half<Float>() * Step), areas.data() + 8 * block);
         }
         // a running sum: each point's integral is the one before it and the interval between them
@@ -125,7 +152,6 @@ namespace raytracer::spectral
         {
             spectrum.integral[index] = spectrum.integral[index - 1] + areas[index - 1];
         }
-        spectrum.normalize();
         return spectrum;
     }
 
@@ -181,6 +207,11 @@ namespace raytracer::spectral
                 store(Float8(integral.data() + 8 * block) * scale, integral.data() + 8 * block);
             }
         }
+        integrateAgain();
+    }
+
+    void CumulativeSpectrum::integrateAgain() noexcept
+    {
         // a running sum of the trapezoids of the integral less its value at LAMBDA_MIN (exact: the integral is linear
         // between the grid points), in double precision, less the mean level's quadratic
         const auto base = static_cast<Float_64>(integral[MinIndex]);

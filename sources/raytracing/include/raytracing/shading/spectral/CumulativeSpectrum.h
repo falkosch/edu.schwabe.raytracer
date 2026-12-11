@@ -57,6 +57,12 @@ namespace raytracer::spectral
         [[nodiscard]] static CumulativeSpectrum
         ofTable(Float first, Float step, std::span<const Float> values) noexcept;
 
+        // A measured table every step nm from first on (a reflectance, a transmittance) as it is: linear between the
+        // values, held beyond them, not scaled. Its mean over a tent is what a surface of it reflects at a context's
+        // wavelength (SpectralContext::colorSpectra)
+        [[nodiscard]] static CumulativeSpectrum
+        measured(Float first, Float step, std::span<const Float> values) noexcept;
+
         // Lines, each a step of the integral at its wavelength (within Step)
         [[nodiscard]] static CumulativeSpectrum ofLines(std::span<const SpectralLine> lines) noexcept;
 
@@ -65,8 +71,15 @@ namespace raytracer::spectral
         [[nodiscard]] static CumulativeSpectrum narrowBand(Float peak, Float width) noexcept;
 
     private:
+        // The integral of a table every step nm from first on, linear between its values, beyond them 0 or held
+        [[nodiscard]] static CumulativeSpectrum
+        integrated(Float first, Float step, std::span<const Float> values, bool held) noexcept;
+
         // Scales the integral to a luminance of 1, where it has any, and integrates it again (doubleIntegral)
         void normalize() noexcept;
+
+        // Integrates the integral again (doubleIntegral, meanLevel)
+        void integrateAgain() noexcept;
 
         // The mean over the band from each of the wavelengths less half the width to them plus half of it
         [[nodiscard]] Float8 boxMeanAt(const Float8& wavelengths, Float width) const noexcept;

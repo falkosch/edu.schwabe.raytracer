@@ -63,7 +63,13 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    is upsampled per white's spectrum, within [0, 1], and gives the lengths back: white is clear and grey lengths
    stay what they are at every wavelength, 0 is opaque), the mean free paths of subsurface scattering as Smits'
    spectra (`meanFreePathsFromRGB`; the subsurface channel may be missing: none), the translucency as a reflectance (may be
-   missing too)
+   missing too). The diffusion, reflectance, specular, emittance and translucency may take a measured spectrum
+   (`ObjectShader::ChannelSpectrum`: an index into the scene's colour spectra, `SceneShader::addColorSpectrum`, or
+   `setColorSpectrum` for an index no material takes any more, each a `spectral::CumulativeSpectrum::measured`, whose
+   means over its tents the `SpectralContext` keeps, `colorSpectra`): alone it is the channel (an emittance's is light
+   already: the scene model registers D65 through it), with other factors it multiplies their RGB upsampled (a branch
+   per channel, which most channels skip); what takes RGB (the denoiser's albedo, `sampleDiffusion`) takes its colour
+   under D65
 6. `SceneShader::sampleLighting()` computes per-light contributions in spectral domain (the diffuse irradiance,
    the highlights of a `shading::Lobe`, the hit's GGX reflection unless another is given, with the specular lobe's
    Fresnel, inverse-square falloff, shadow rays with caching). At the hits
@@ -555,9 +561,10 @@ Traversers (template on intersection type):
       honeycomb in the shutter, `honeycombSlope`, averaged over its cells, a thin lens filling it (`lensPower`: the
       emitter's outline projects sharp at its focus), barn doors in front of it (a rectangular opening, the flaps from
       the shutter's bounding rectangle), a colour gel (any light's, `LightInfo::gel`: the `SpectralContext`'s light
-      spectrum times its reflectance spectrum, `SpectralContext::emittanceOf`) and a gobo (`gobo`, a `SpotGobo` of `Resources::getGobo`: a transmission per channel in the
-      gate over the emitter or in the shutter's plane, `goboPlane`, the samples carrying it like the honeycomb's,
-      `goboAlong` in lanes: its peak channel weighs the sample, a coloured gobo's colour apart from it
+      spectrum times its reflectance spectrum, or a measured gel's transmittance, `gelSpectrum`,
+      `SpectralContext::emittanceOf`) and a gobo (`gobo`, a `SpotGobo` of `Resources::getGobo`: a transmission per
+      channel in the gate over the emitter or in the shutter's plane, `goboPlane`, the samples carrying it like the
+      honeycomb's, `goboAlong` in lanes: its peak channel weighs the sample, a coloured gobo's colour apart from it
       (`GoboTransmission`) goes through the context's reflectance spectra as the gel does, a grey one, `isColored`,
       skips that) and a mirror lining the hull (`hullReflectance`, `SpotHull`: its walls in the spot's frame as a cone
       between discs or the planes of the outlines' loft, 8 rays at a time traced through up to `MaxTracedBounces` = 16
@@ -689,8 +696,10 @@ Traversers (template on intersection type):
   sign's orange-red: all its lines give a pink) and the CIE's fluorescent (F1 to F12, FL3.1 to FL3.15), high pressure
   (HP1 to HP5) and LED illuminants (LED-B1 to B5, BH1, RGB1, V1, V2) of CIE 015:2018 (its data tables, CC BY-SA 4.0:
   linear between their 5 nm steps, 0 beyond 380 to 780 nm); `CumulativeSpectrum::narrowBand` a Gaussian of a peak and
-  a full width at half maximum (an LED's; width 0 a line, a laser's). `sampleEmitter` takes the context's bandwidth.
-  The glowing objects of lights that aren't RGB show the light's own spectrum (`Raytracer::trace`:
+  a full width at half maximum (an LED's; width 0 a line, a laser's); `CumulativeSpectrum::measured` a table as it is (a
+  reflectance or transmittance: linear between its values, held beyond them, not scaled to a luminance).
+  `sampleEmitter` takes the context's bandwidth. The glowing objects of lights that aren't RGB, or have a measured
+  gel, show the light's own spectrum (`Raytracer::trace`:
   `SpectralContext::emittanceOf`, a sphere light's per its cross-section), not their RGB colour upsampled. In
   previews the irradiance records keep their pixel contexts apart (`IrradianceCache::separatesContexts`)
 - `Shader<C, I, O>` -- template base for all shaders (Containment, Intersection -> Output)

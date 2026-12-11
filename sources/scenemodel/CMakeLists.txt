@@ -13,6 +13,7 @@ set(SOURCES
         src/scenemodel/SceneCompiler.cpp
         src/scenemodel/SpotBarnDoorsModel.cpp
         src/scenemodel/SpotModel.cpp
+        src/scenemodel/SpectrumTable.cpp
         src/scenemodel/SpotOutlineModel.cpp
         src/scenemodel/TextureTransformModel.cpp
         src/scenemodel/camera_compilation.cpp
@@ -23,6 +24,8 @@ set(SOURCES
         src/scenemodel/pass_index.cpp
         src/scenemodel/scene_file.cpp
         src/scenemodel/scene_json.cpp
+        src/scenemodel/spectrum_compilation.cpp
+        src/scenemodel/spectrum_file.cpp
         src/scenemodel/spot_angles.cpp
         src/scenemodel/sun_position.cpp
 )
@@ -54,6 +57,7 @@ set(HEADERS
         include/scenemodel/ScatteringMethod.h
         include/scenemodel/SceneCompiler.h
         include/scenemodel/SceneModel.h
+        include/scenemodel/SpectrumTable.h
         include/scenemodel/SpotAngles.h
         include/scenemodel/SunPosition.h
         include/scenemodel/TextureTransformModel.h
@@ -65,6 +69,8 @@ set(HEADERS
         include/scenemodel/pass_index.h
         include/scenemodel/scene_file.h
         include/scenemodel/scene_json.h
+        include/scenemodel/spectrum_compilation.h
+        include/scenemodel/spectrum_file.h
         include/scenemodel/spot_angles.h
         include/scenemodel/sun_position.h
         src/stdafx.h

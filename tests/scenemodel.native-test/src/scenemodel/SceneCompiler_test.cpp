@@ -2,6 +2,8 @@
 
 #include <filesystem>
 
+#include <raytracing/common/float_array.h>
+
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
 
 namespace scenemodel::test
@@ -873,6 +875,132 @@ namespace scenemodel::test
                 static_cast<Float>(0.04), x(specular->getConstant()), static_cast<Float>(1e-6), L"plastic F0",
                 LINE_INFO()
             );
+        }
+
+        // Materials of measured spectra register each table once (as a reflectance, as light), alone or in a product;
+        // the scene's spectra start anew with a rebuild
+        TEST_METHOD(measuredSpectraCompileOncePerTable)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            const auto values = raytracer::floatArray({0.2, 0.6, 1.0, 0.4});
+            const auto table = std::make_shared<const SpectrumTable>(SpectrumTable{
+                {}, static_cast<Float>(400), static_cast<Float>(100), std::vector<Float>(values.begin(), values.end())
+            });
+            const auto measured = Color::ofSpectrum(table);
+            SceneModel model;
+            ObjectModel matte;
+            matte.form.kind = FormKind::Box;
+            matte.material.color = measured;
+            model.objects.push_back(matte);
+            model.objects.push_back(matte);
+            auto tinted = matte;
+            tinted.material.channelOverride(MaterialChannel::Diffusion) = ChannelModel::product({
+                ChannelModel::constant(measured), ChannelModel::constant(Color::grey(Half<Float>()))
+            });
+            model.objects.push_back(tinted);
+            auto glowing = matte;
+            glowing.material.type = MaterialType::Emissive;
+            model.objects.push_back(glowing);
+            compiler.apply(model);
+
+            Assert::AreEqual(ASizeT{2}, scene.getColorSpectra().size(), L"a reflectance and a light", LINE_INFO());
+            constexpr auto Bandwidth = static_cast<Float>(6.25);
+            const raytracer::SpectralContext context{
+                static_cast<Float>(437), raytracer::RGBS{}, scene.getLights(), Bandwidth, scene.getColorSpectra()
+            };
+            const auto means = reflectanceSpectrum(*table)->meanAt(context.wavelengths, Bandwidth);
+            const auto grey = context.reflectanceFromRGB(zeroW(Half<Float4>())).data;
+            const auto light = lightThrough(*table)->meanAt(context.wavelengths, Bandwidth);
+            const auto& objects = scene.getSceneObjects();
+            const auto hit = raytracer::FacetIntersection();
+            auto glowingHit = raytracer::SceneIntersection();
+            glowingHit.object = objects[3].get();
+            const auto emittance = objects[3]->shade(glowingHit, context).emittance.data;
+            for (auto lane = Zero<ASizeT>(); lane < 8; ++lane)
+            {
+                const auto tolerance = static_cast<Float>(1e-6);
+                Assert::AreEqual(means[lane], objects[0]->diffusionAt(hit, context).data[lane], tolerance, L"alone",
+                                 LINE_INFO());
+                Assert::AreEqual(means[lane], objects[1]->diffusionAt(hit, context).data[lane], tolerance,
+                                 L"the same table", LINE_INFO());
+                Assert::AreEqual(grey[lane] * means[lane], objects[2]->diffusionAt(hit, context).data[lane],
+                                 tolerance, L"times grey", LINE_INFO());
+                Assert::AreEqual(light[lane], emittance[lane], tolerance * light[lane], L"D65 through it",
+                                 LINE_INFO());
+            }
+            const auto colour = toLinearSRGB(measured);
+            const auto* constant =
+                dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(objects[0]->getDiffusionShader());
+            Assert::IsNotNull(constant, L"a constant", LINE_INFO());
+            Assert::AreEqual(x(colour), x(constant->getConstant()), static_cast<Float>(1e-5), L"of its colour",
+                             LINE_INFO());
+            Assert::AreEqual(Half<Float>() * y(colour), y(objects[2]->sampleDiffusion(hit)), static_cast<Float>(1e-5),
+                             L"the product's albedo", LINE_INFO());
+
+            model.objects.resize(1);
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{1}, scene.getColorSpectra().size(), L"anew", LINE_INFO());
+        }
+
+        // A table edited in place (a curve dragged in the explorer) takes the index that its table before the last
+        // freed (the new one compiles before the old one goes), so the scene's colour spectra don't pile up: two in
+        // turn, beside a table another object still holds
+        TEST_METHOD(editedSpectraReuseTheIndicesTheyFree)
+        {
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            const auto tableOf = [](const Float value)
+            {
+                return std::make_shared<const SpectrumTable>(SpectrumTable{
+                    {}, static_cast<Float>(400), static_cast<Float>(100), std::vector<Float>{value, Half<Float>()}
+                });
+            };
+            SceneModel model;
+            ObjectModel matte;
+            matte.form.kind = FormKind::Box;
+            matte.material.color = Color::ofSpectrum(tableOf(static_cast<Float>(0.1)));
+            model.objects.push_back(matte);
+            model.objects.push_back(matte);
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{1}, scene.getColorSpectra().size(), L"one table", LINE_INFO());
+
+            constexpr auto Bandwidth = static_cast<Float>(6.25);
+            const auto hit = raytracer::FacetIntersection();
+            for (auto edit = 1; edit <= 8; ++edit)
+            {
+                const auto table = tableOf(static_cast<Float>(0.1) * static_cast<Float>(edit + 1));
+                model.objects[0].material.color = Color::ofSpectrum(table);
+                compiler.apply(model);
+                // the first object's new table beside the one the second holds, and the one it held before
+                Assert::AreEqual(edit == 1 ? ASizeT{2} : ASizeT{3}, scene.getColorSpectra().size(), L"reused",
+                                 LINE_INFO());
+                const raytracer::SpectralContext context{
+                    static_cast<Float>(437), raytracer::RGBS{}, scene.getLights(), Bandwidth, scene.getColorSpectra()
+                };
+                const auto means = reflectanceSpectrum(*table)->meanAt(context.wavelengths, Bandwidth);
+                const auto held = reflectanceSpectrum(*tableOf(static_cast<Float>(0.1)))->meanAt(
+                    context.wavelengths, Bandwidth
+                );
+                const auto& objects = scene.getSceneObjects();
+                for (auto lane = Zero<ASizeT>(); lane < 8; ++lane)
+                {
+                    Assert::AreEqual(means[lane], objects[0]->diffusionAt(hit, context).data[lane],
+                                     static_cast<Float>(1e-6), L"the edited table", LINE_INFO());
+                    Assert::AreEqual(held[lane], objects[1]->diffusionAt(hit, context).data[lane],
+                                     static_cast<Float>(1e-6), L"the other's", LINE_INFO());
+                }
+            }
+
+            // both on one table: the other one frees its index for the next new one
+            model.objects[1].material.color = model.objects[0].material.color;
+            compiler.apply(model);
+            model.objects[0].material.color = Color::ofSpectrum(tableOf(static_cast<Float>(0.05)));
+            model.objects[1].material.color = model.objects[0].material.color;
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{3}, scene.getColorSpectra().size(), L"still three", LINE_INFO());
         }
 
         TEST_METHOD(spotLightsGlowFromTheirOpening)

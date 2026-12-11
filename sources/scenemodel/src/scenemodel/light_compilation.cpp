@@ -4,6 +4,7 @@
 #include "scenemodel/color_conversion.h"
 #include "scenemodel/form_compilation.h"
 #include "scenemodel/orientation_of.h"
+#include "scenemodel/spectrum_compilation.h"
 
 #include <raytracing/geometry/forms/form_facets.h>
 #include <raytracing/shading/FormLightGeometry.h>
@@ -518,11 +519,23 @@ namespace scenemodel
                 emitted
             );
             break;
+        case ColorSpace::Spectrum:
+            if (light.color.spectrum)
+            {
+                // D65 through the measured spectrum, as an RGB colour's light is D65 through its reflectance
+                info = raytracer::LightInfo::banded(unitLightThrough(*light.color.spectrum), emitted);
+                break;
+            }
+            [[fallthrough]];
         default:
             info.emittance = raytracer::RGBS(convert<Float4>(unitLuminanceColor(light.color)) * Float4(emitted));
             break;
         }
         info.gel = gelTransmission(light);
+        if (light.gel && light.gel->space == ColorSpace::Spectrum && light.gel->spectrum)
+        {
+            info.gelSpectrum = reflectanceSpectrum(*light.gel->spectrum);
+        }
 
         switch (light.type)
         {

@@ -1424,11 +1424,13 @@ namespace raytracer
             return {brdf.viewDistance, spectral::Spectrum::zero()};
         }
         brdf.surface = objectShader.shade(brdf.intersection, *raytrace.spectralContext);
-        // the glowing object of a light with a spectrum of its own (not RGB) shows that spectrum, not its colour's
-        // upsampling: its emittance channel is the light's colour times its radiance, the light's emittance its
-        // radiance already (box, spot, disc, tube and form lights) or a sphere's intensity over its cross section
+        // the glowing object of a light with a spectrum of its own (not RGB) or a measured gel shows that spectrum, not
+        // its colour's upsampling: its emittance channel is the light's colour times its radiance, the light's
+        // emittance its radiance already (box, spot, disc, tube and form lights) or a sphere's intensity over its cross
+        // section
         if (const auto* const emittedLight = objectShader.getEmittedLight(); emittedLight
-            && emittedLight->kind != EmitterKind::RGB && spectral::spectralMax(brdf.surface.emittance) > Zero<Float>())
+            && (emittedLight->kind != EmitterKind::RGB || emittedLight->gelSpectrum)
+            && spectral::spectralMax(brdf.surface.emittance) > Zero<Float>())
         {
             const auto& context = *raytrace.spectralContext;
             const auto lightIndex = cache.configuration.sceneShader->lightIndexOf(*emittedLight);

@@ -20,6 +20,9 @@ namespace scenemodel::test
         // Every scene file of data/scenes reads, and writes back as the same model
         TEST_METHOD(scenesOfTheDataDirectoryRead)
         {
+            // in data/, where the scenes' spectrum files are read from
+            const auto previous = std::filesystem::current_path();
+            std::filesystem::current_path(std::filesystem::path{SCENES_DIRECTORY}.parent_path());
             auto count = Zero<ASizeT>();
             for (const auto& entry : std::filesystem::directory_iterator{SCENES_DIRECTORY})
             {
@@ -37,6 +40,7 @@ namespace scenemodel::test
                 Assert::IsTrue(again.has_value() && *again == *scene, wide(entry.path().string()).c_str(), LINE_INFO());
                 ++count;
             }
+            std::filesystem::current_path(previous);
             Assert::IsTrue(count >= ASizeT{6}, L"the scene files", LINE_INFO());
         }
 

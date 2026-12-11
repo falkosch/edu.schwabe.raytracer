@@ -18,6 +18,20 @@ namespace raytracer
     public:
         using MaterialShader = Shader<ObjectShader, FacetIntersection, Float4>;
 
+        // A channel's measured spectrum (a colour picked as a spectrum): its index in the scene's colour spectra
+        // (SceneShader::addColorSpectrum, SpectralContext::colorSpectra), None for a channel of RGB alone. Alone, the
+        // channel is that spectrum at the context's wavelengths (its shader gives the spectrum's colour under D65, for
+        // what takes RGB); otherwise the spectrum multiplies the shader's value as the channel upsamples it (a texture
+        // times a spectrum), and rgb is the spectrum's colour, which multiplies the shader's RGB (sampleDiffusion)
+        struct ChannelSpectrum
+        {
+            static constexpr UInt_32 None = ~UInt_32{};
+
+            UInt_32 index{None};
+            bool alone{};
+            Float4 rgb{One<Float4>()};
+        };
+
         // A material's channels, each set: the object's own, or one that operands of its CSG form name
         // (FacetIntersection::material)
         struct Material
@@ -36,6 +50,13 @@ namespace raytracer
             Float subsurfaceAnisotropy{};
             // the share of the diffuse light that a thin surface sends to its other side (RGB); may be null: none
             std::unique_ptr<const MaterialShader> translucency;
+            // the measured spectra of the channels that take one: the reflectances (as they are) and the emittance (as
+            // the light of D65 through them, as RGB lights are)
+            ChannelSpectrum diffusionSpectrum;
+            ChannelSpectrum reflectanceSpectrum;
+            ChannelSpectrum specularSpectrum;
+            ChannelSpectrum emittanceSpectrum;
+            ChannelSpectrum translucencySpectrum;
         };
 
         // Objects of one scattering medium (pieces of jade that touch): the light that enters one of them leaves
@@ -117,12 +138,18 @@ namespace raytracer
         [[nodiscard]] SurfaceShading
         shade(const SceneIntersection& intersection, const SpectralContext& spectralContext) const noexcept;
 
-        // The transmittance (RGB absorption lengths, zero for opaque surfaces), the refraction indices and the
-        // reflectance (the specular lobe's weight) at the intersection alone, without the other channels of shade():
-        // what a shadow ray needs to pass the object, with the diffusion below
+        // The transmittance (RGB absorption lengths, zero for opaque surfaces) and the refraction indices at the
+        // intersection alone, without the other channels of shade(): what a shadow ray needs to pass the object, with
+        // the reflectance and the diffusion below
         [[nodiscard]] Float4 sampleTransmittance(const FacetIntersection& intersection) const noexcept;
         [[nodiscard]] Float4 sampleRefractionEta(const FacetIntersection& intersection) const noexcept;
-        [[nodiscard]] Float4 sampleReflectance(const FacetIntersection& intersection) const noexcept;
+
+        // The reflectance (the specular lobe's weight) and the diffusion at the intersection at the context's
+        // wavelengths, as shade() takes them (with their measured spectra): what a shadow ray needs to pass the object
+        [[nodiscard]] spectral::Spectrum
+        reflectanceAt(const FacetIntersection& intersection, const SpectralContext& spectralContext) const noexcept;
+        [[nodiscard]] spectral::Spectrum
+        diffusionAt(const FacetIntersection& intersection, const SpectralContext& spectralContext) const noexcept;
 
         // Whether any of its materials may let light through: a transmittance channel other than a constant without
         // absorption lengths (none in x, y, z). A shadow ray's occluder that can't blocks it without a sample.
@@ -131,8 +158,8 @@ namespace raytracer
         // Whether the intersection emits light (an emittance above 0): a light's emitter is the light only there
         [[nodiscard]] bool emitsAt(const FacetIntersection& intersection) const noexcept;
 
-        // The diffusion's RGB at the intersection, before shade() takes it to a context's wavelengths: the denoiser's
-        // albedo guide, the same for every hero wavelength
+        // The diffusion's RGB at the intersection (a measured spectrum's colour under D65), before shade() takes it to
+        // a context's wavelengths: the denoiser's albedo guide, the same for every hero wavelength
         [[nodiscard]] Float4 sampleDiffusion(const FacetIntersection& intersection) const noexcept;
 
     protected:
@@ -156,5 +183,16 @@ namespace raytracer
 
         // The material of the hit
         [[nodiscard]] const Material& materialAt(const FacetIntersection& intersection) const noexcept;
+
+        // A reflectance channel (diffusion, reflectance, specular, translucency) or the emittance at the context's
+        // wavelengths: the shader's RGB upsampled, its measured spectrum alone or times that
+        [[nodiscard]] spectral::Spectrum channelReflectance(
+            const MaterialShader& shader, const ChannelSpectrum& spectrum, const FacetIntersection& intersection,
+            const SpectralContext& spectralContext
+        ) const noexcept;
+        [[nodiscard]] spectral::Spectrum channelEmittance(
+            const MaterialShader& shader, const ChannelSpectrum& spectrum, const FacetIntersection& intersection,
+            const SpectralContext& spectralContext
+        ) const noexcept;
     };
 }

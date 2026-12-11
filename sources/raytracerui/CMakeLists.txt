@@ -9,6 +9,7 @@ set(SOURCES
         src/ScenePicker.cpp
         src/SceneSession.cpp
         src/ScreenProjection.cpp
+        src/SpectrumBars.cpp
         src/WindowsRaytracerUI.cpp
         src/color_picker.cpp
         src/form_name.cpp
@@ -40,6 +41,7 @@ set(HEADERS
         include/SceneStatistics.h
         include/ScreenProjection.h
         include/SelectionKind.h
+        include/SpectrumBars.h
         include/TreeBalancerChoice.h
         include/WindowsRaytracerUI.h
         include/color_picker.h

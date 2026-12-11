@@ -52,7 +52,12 @@ namespace scenemodel
         case MaterialChannel::Diffusion:
             if (type == MaterialType::Dielectric && cloudiness > Zero<Float>())
             {
-                // milk glass: the share of what the surface lets pass that the color diffuses
+                // milk glass: the share of what the surface lets pass that the color diffuses (a measured spectrum
+                // kept as one, times the cloudiness)
+                if (color.space == ColorSpace::Spectrum)
+                {
+                    return ChannelModel::product({colored, grey(cloudiness)});
+                }
                 return ChannelModel::constant(Color{ColorSpace::LinearSRGB, toLinearSRGB(color) * Float3(cloudiness)});
             }
             return type == MaterialType::Matte || type == MaterialType::Plastic || type == MaterialType::Subsurface
