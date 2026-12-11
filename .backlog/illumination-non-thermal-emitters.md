@@ -43,7 +43,9 @@ dither). What stays open is below.
    the pixel contexts without the denoiser, the default clamp off: the Lamps scene's laser niche Y +1 % and xy 0.1737,
    0.7914 against a full render's 0.1731, 0.7924, sodium +2 %). The denoiser (`ATrousDenoiser`) shifts their colour
    (the laser's x +0.0035 and y -0.005 against the undenoised preview), and narrow strips seen at grazing angles keep
-   specks of the line's colours at the strata's wavelengths (the laser niche's right wall).
+   specks of the line's colours at the strata's wavelengths (the laser niche's right wall). The Lamps scene's numbers
+   here were measured with its former patches, the ColorChecker's sRGB values; they are the CIE's test colour samples
+   now (`DONE/illumination-spectral-colours.md`), so niches measured anew differ by the patches too.
 
    Since the denoiser keeps the dither's light (`DONE/illumination-non-thermal-emitters.md`), the laser niche is
    0.1769, 0.7872 against the undenoised 0.1737, 0.7914 (0.1772, 0.7866 before), and without luminance weights at all

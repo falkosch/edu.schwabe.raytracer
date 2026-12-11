@@ -20,6 +20,11 @@ differ under another light (metamers) are the same colour here.
 
 Where the user picks a colour, a spectral scheme should be one of the choices.
 
+Option 1, a tabulated spectrum as a colour kind, is done (`DONE/illumination-spectral-colours.md`): tables by
+wavelength from `data/spectra` (the CIE's test colour samples) or written into the scene, for materials' reflectances,
+emittances, lights and gels, their curves edited in the explorer. Options 2 and 3 stay open, and the open points
+below.
+
 ## What there is to build on
 
 - `scenemodel::Color` with its `ColorSpace` and the scene files' colour syntax (`{"srgb": [...]}`,
@@ -33,15 +38,23 @@ Where the user picks a colour, a spectral scheme should be one of the choices.
 
 ## Options
 
-1. **A tabulated spectrum as a colour kind:** `ColorSpace::Spectrum`, values by wavelength (`{"spectrum": {"380":
-   0.05, "400": 0.07, ...}}` or a start, a step and values), linear between them, constant beyond the ends; and named
-   files (`{"spectrum": "data/spectra/macbeth-13.csv"}`). The explorer shows the curve and a swatch of its colour
-   under D65.
+1. Done: a tabulated spectrum as a colour kind (`DONE/illumination-spectral-colours.md`).
 2. **Parametric spectra:** a Gaussian band (centre, width), a sum of them, a cut-on or cut-off edge, for filters and
    narrow emitters without a table.
 3. **A better upsampling for RGB colours** (Jakob and Hanika 2019, sigmoid spectra; smooth and bounded for every
    sRGB colour) in place of Smits' seven basis spectra: no new input, but saturated colours get plausible spectra.
    Independent of 1 and 2.
+
+## Open points of option 1
+
+- **Absorption and scattering.** A measured colour as a dielectric's absorption colour or a scattering tint is taken
+  as its colour under D65: `absorptionLengths()` and `scatteringLengths()` are lengths per linear sRGB channel, which
+  the raytracer upsamples (`absorptionLengthsFromRGB`, `meanFreePathsFromRGB`). "Spectral without further work" (What
+  there is to build on) needs lengths by wavelength in the context, as the colour spectra are.
+- **Colours that take only a measured spectrum's colour:** the background's colour, the ambient light, the sky's
+  ground, a spot's reflector (the hull's reflectance per bounce).
+- **A light's own spectrum from a file:** a measured emission (W per nm, a lamp's data sheet) rather than D65 through
+  a reflectance; the lamps' spectra are compiled in (`DONE/illumination-non-thermal-emitters.md`).
 
 ## Design questions
 
