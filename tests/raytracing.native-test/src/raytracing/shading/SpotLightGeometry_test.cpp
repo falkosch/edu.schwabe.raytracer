@@ -513,14 +513,15 @@ namespace raytracer::test {
       Assert::AreEqual(
           Zero<Float>(),
           length3(red.color - Float4(One<Float>(), static_cast<Float>(0.25), Zero<Float>(), Zero<Float>())),
-          static_cast<Float>(1e-6), L"red", LINE_INFO()
+          static_cast<Float>(1e-6), L"red, its green clamped", LINE_INFO()
       );
       const auto blue =
           spot.goboTransmission(Float4(static_cast<Float>(0.3), static_cast<Float>(0.1), Zero<Float>(), Zero<Float>()));
       Assert::AreEqual(static_cast<Float>(0.4), blue.peak, static_cast<Float>(1e-6), L"its blue", LINE_INFO());
       Assert::AreEqual(
-          Zero<Float>(), length3(blue.color - Float4(Zero<Float>(), Half<Float>(), One<Float>(), Zero<Float>())),
-          static_cast<Float>(1e-6), L"per its blue", LINE_INFO()
+          Zero<Float>(),
+          length3(blue.color - Float4(Zero<Float>(), static_cast<Float>(0.2), static_cast<Float>(0.4), Zero<Float>())),
+          static_cast<Float>(1e-6), L"its colour", LINE_INFO()
       );
       const auto beyond =
           spot.goboTransmission(Float4(static_cast<Float>(0.6), Zero<Float>(), Zero<Float>(), Zero<Float>()));
@@ -532,7 +533,8 @@ namespace raytracer::test {
       );
       Assert::AreEqual(
           Zero<Float>(),
-          length3(incidence.goboColor - Float4(Zero<Float>(), Half<Float>(), One<Float>(), Zero<Float>())),
+          length3(incidence.goboColor -
+                  Float4(Zero<Float>(), static_cast<Float>(0.2), static_cast<Float>(0.4), Zero<Float>())),
           static_cast<Float>(1e-6), L"on the point", LINE_INFO()
       );
       Assert::IsTrue(incidence.factor > Zero<Float>(), L"lit", LINE_INFO());

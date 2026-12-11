@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <limits>
 
 namespace scenemodel
 {
@@ -207,6 +208,13 @@ namespace scenemodel
             return max(select(outline.shape == SpotOutlineShape::Disc, radii, sizes), Zero<Float4>());
         }
 
+        // A gobo's colour (SpotLightGeometry::GoboTransmission: each channel's transmission) per its peak channel's,
+        // which the weights carry: the share of the light's colour it lets pass; black where it lets nothing pass
+        [[nodiscard]] Float4 goboColorPerPeak(const Float4& goboColor) noexcept
+        {
+            return goboColor / max(max3v(goboColor), Float4(std::numeric_limits<Float>::min()));
+        }
+
         // The irradiance per the emitter's radiance (linear RGB) that a mirrored hull's bounces bring to a surface
         // facing the spot on its axis at the distance 1 from the shutter: from points spread evenly over the opening,
         // traced back to the emitter, the reflectance to their bounces; 0 for a black hull
@@ -240,7 +248,8 @@ namespace scenemodel
                     const auto lane = static_cast<ASizeT>(std::countr_zero(hits));
                     const auto bounced = reflectancePowers[static_cast<ASizeT>(ways.bounces[lane])];
                     irradiance = multiplyAdd(
-                        bounced * convert<Float4>(aos(goboColors, lane)), Float4(weights[lane]), irradiance
+                        bounced * goboColorPerPeak(convert<Float4>(aos(goboColors, lane))), Float4(weights[lane]),
+                        irradiance
                     );
                 }
             }
@@ -438,7 +447,7 @@ namespace scenemodel
         if (spot.pointEmitter())
         {
             const auto incidence = spot.pointEmitterIncidence(spot.axis);
-            return brightness(incidence.goboColor) * incidence.factor
+            return brightness(goboColorPerPeak(incidence.goboColor)) * incidence.factor
                 * max(-dot3(incidence.direction, spot.axis), Zero<Float>());
         }
 
@@ -473,8 +482,9 @@ namespace scenemodel
                 const auto pointWeights =
                     -dot(directions, convert<Float3>(patch.normal)) * dot(directions, convert<Float3>(-spot.axis))
                     / distancesSquared;
-                const auto [peaks, colors] = spot.goboAlong(toPoints + fromShutter, directions);
-                const auto passed = pointWeights * spot.transmission(-directions) * peaks;
+                // each channel's transmission, the peak in it
+                const auto colors = spot.goboAlong(toPoints + fromShutter, directions).colors;
+                const auto passed = pointWeights * spot.transmission(-directions);
                 weighed += Float4(
                     horizontalSum(passed * colors.soaX), horizontalSum(passed * colors.soaY),
                     horizontalSum(passed * colors.soaZ), Zero<Float>()

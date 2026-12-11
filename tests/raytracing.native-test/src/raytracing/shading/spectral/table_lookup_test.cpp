@@ -67,8 +67,8 @@ namespace raytracer::test
 
         TEST_METHOD(startsAtTheFirstEntryOfAGridWithAnInexactStep)
         {
-            // the Smits basis spectra's grid: a compiler that turns the division by the step into products with its
-            // reciprocal may place the first wavelength a rounding error before the first entry
+            // a grid of 31 steps from 380 to 720 nm: a compiler that turns the division by the step into products with
+            // its reciprocal may place the first wavelength a rounding error before the first entry
             const volatile auto first = static_cast<Float>(380);
             const auto coordinates = tableCoordinates(
                 Float8{first}, static_cast<Float>(380),

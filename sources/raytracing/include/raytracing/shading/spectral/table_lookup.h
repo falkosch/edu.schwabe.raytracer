@@ -7,7 +7,7 @@ namespace raytracer::spectral
     using namespace vectorization;
 
     // Position of each wavelength lane on a uniform wavelength grid. Computing it once lets several tables that share
-    // the grid (the three CMFs, the seven Smits basis spectra) be interpolated at the same wavelengths.
+    // the grid (the three CMFs) be interpolated at the same wavelengths.
     struct TableCoordinates
     {
         // Lower grid index per lane, as a float

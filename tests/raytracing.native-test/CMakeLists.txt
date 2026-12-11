@@ -99,7 +99,8 @@ set(SOURCES
         src/raytracing/shading/spectral/illuminants_test.cpp
         src/raytracing/shading/spectral/lamp_spectrum_test.cpp
         src/raytracing/shading/spectral/metal_ior_test.cpp
-        src/raytracing/shading/spectral/smits_test.cpp
+        src/raytracing/shading/spectral/RGBUpsampling_test.cpp
+        src/raytracing/shading/spectral/SigmoidTable_test.cpp
         src/raytracing/shading/spectral/spectrum_test.cpp
         src/raytracing/shading/spectral/table_lookup_test.cpp
         src/raytracing/shading/spectral/wavelengths_test.cpp

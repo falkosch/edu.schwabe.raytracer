@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <bit>
 #include <cassert>
+#include <limits>
 
 // #define DISABLE_SHADOWING
 
@@ -176,13 +177,20 @@ namespace raytracer
             return light.isForm() && !light.form->convex();
         }
 
-        // What a coloured gobo's colour (GoboTransmission: its transmission per its peak channel's) leaves of the
-        // light, per wavelength, as a gel of that colour; 1 for white
+        // What a coloured gobo's colour (GoboTransmission: each channel's transmission) leaves of the light per
+        // wavelength, per what its peak channel leaves, which the samples carry: a gel of that colour per the peak (the
+        // upsampling isn't linear: the colour per the peak, upsampled, is another spectrum of that colour); 1 for white
         spectral::SpectralVector goboShare(
             const bool colored, const Float4& color, const SpectralContext& spectralContext
         ) noexcept
         {
-            return colored ? spectralContext.reflectanceFromRGB(color).data : One<spectral::SpectralVector>();
+            if (!colored)
+            {
+                return One<spectral::SpectralVector>();
+            }
+            // an opaque point's colour is black: 0 per the smallest peak
+            const auto peak = max(max3v(color), Float4(std::numeric_limits<Float>::min()));
+            return spectralContext.reflectanceFromRGB(color).data / spectral::SpectralVector(peak);
         }
 
         // The most irradiance per radiance a patch light brings: that of its patch's parts (the images of a mirrored

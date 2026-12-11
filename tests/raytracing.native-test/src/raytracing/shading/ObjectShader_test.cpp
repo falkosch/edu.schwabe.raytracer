@@ -14,6 +14,34 @@ namespace raytracer::test {
   TEST_CLASS(ObjectShaderTest) {
     using ConstMaterialShader = ConstShader<ObjectShader, FacetIntersection, Float4>;
 
+    // A shader of one value that isn't a ConstShader: the object doesn't prepare its channel
+    class UniformShader final : public ObjectShader::MaterialShader {
+      Float4 value;
+
+    public:
+      explicit UniformShader(const Float4 &valueIn) noexcept : value(valueIn) {}
+
+      [[nodiscard]] Float4 sample(const ObjectShader &, const FacetIntersection &) const noexcept override {
+        return value;
+      }
+    };
+
+    // A material of these channel values, each a constant or a uniform shader
+    template <typename ChannelShader>
+    static ObjectShader::Material materialOf(const std::vector<Float4> &values) {
+      ObjectShader::Material material;
+      material.diffusion = std::make_unique<ChannelShader>(values[0]);
+      material.reflectance = std::make_unique<ChannelShader>(values[1]);
+      material.specular = std::make_unique<ChannelShader>(values[2]);
+      material.roughness = std::make_unique<ChannelShader>(Half<Float4>());
+      material.transmittance = std::make_unique<ChannelShader>(values[3]);
+      material.refractionEta = std::make_unique<ChannelShader>(One<Float4>());
+      material.emittance = std::make_unique<ChannelShader>(values[4]);
+      material.subsurface = std::make_unique<ChannelShader>(values[5]);
+      material.translucency = std::make_unique<ChannelShader>(values[6]);
+      return material;
+    }
+
     static ObjectShader::Material materialOf(const Float4 &transmittance) {
       ObjectShader::Material material;
       material.transmittance = std::make_unique<ConstMaterialShader>(transmittance);
@@ -94,6 +122,58 @@ namespace raytracer::test {
       const auto albedo = object.sampleDiffusion(hit);
       Assert::AreEqual(static_cast<Float>(0.4), x(albedo), static_cast<Float>(1e-6), L"the albedo's red", LINE_INFO());
       Assert::AreEqual(static_cast<Float>(0.2), z(albedo), static_cast<Float>(1e-6), L"its blue", LINE_INFO());
+    }
+
+    // Constant channels, whose upsampling the object prepares as it takes them, shade as shaders of the same value
+    // that it doesn't prepare, bit for bit: its own material, an operand's, and channels set one by one
+    TEST_METHOD(constantChannelsShadeAsTheirValues) {
+      const std::vector<Float4> values{
+          Float4(static_cast<Float>(0.8), static_cast<Float>(0.2), static_cast<Float>(0.1), Zero<Float>()),
+          zeroW(Float4(static_cast<Float>(0.04))),
+          Float4(static_cast<Float>(0.95), static_cast<Float>(0.64), static_cast<Float>(0.54), Zero<Float>()),
+          Float4(static_cast<Float>(0.9), static_cast<Float>(0.35), static_cast<Float>(0.1), Two<Float>()),
+          Float4(static_cast<Float>(1.406), static_cast<Float>(0.927), static_cast<Float>(0.532), Zero<Float>()),
+          Float4(static_cast<Float>(0.09), static_cast<Float>(0.045), static_cast<Float>(0.02), Zero<Float>()),
+          Float4(static_cast<Float>(0.3), static_cast<Float>(0.6), static_cast<Float>(0.1), Zero<Float>())};
+      const SpectralContext context{static_cast<Float>(437)};
+      SceneObject prepared{"constant"};
+      // its own material another: the hit takes the operand's
+      prepared.setMaterial(materialOf<ConstMaterialShader>(std::vector<Float4>(values.size(), Zero<Float4>())));
+      SceneObject uniform{"uniform"};
+      uniform.setMaterial(materialOf<UniformShader>(values));
+      std::vector<ObjectShader::Material> operands;
+      operands.push_back(materialOf<ConstMaterialShader>(values));
+      prepared.setOperandMaterials(std::move(operands));
+
+      const auto assertSame = [&](const SceneObject &object, const UInt_32 material, const wchar_t *message) {
+        auto hit = SceneIntersection();
+        hit.object = &object;
+        hit.material = material;
+        auto reference = SceneIntersection();
+        reference.object = &uniform;
+        const auto surface = object.shade(hit, context);
+        const auto expected = uniform.shade(reference, context);
+        Assert::IsTrue(allTrue(surface.diffusion.data == expected.diffusion.data), message, LINE_INFO());
+        Assert::IsTrue(allTrue(surface.reflectance.data == expected.reflectance.data), message, LINE_INFO());
+        Assert::IsTrue(allTrue(surface.specular.data == expected.specular.data), message, LINE_INFO());
+        Assert::IsTrue(allTrue(surface.transmittance.data == expected.transmittance.data), message, LINE_INFO());
+        Assert::IsTrue(allTrue(surface.emittance.data == expected.emittance.data), message, LINE_INFO());
+        Assert::IsTrue(allTrue(surface.subsurface.data == expected.subsurface.data), message, LINE_INFO());
+        Assert::IsTrue(allTrue(surface.translucency.data == expected.translucency.data), message, LINE_INFO());
+        Assert::IsTrue(allTrue(object.absorptionLengthsAt(hit, context).data == expected.transmittance.data), message,
+                       LINE_INFO());
+      };
+      assertSame(prepared, 1, L"an operand's material");
+
+      SceneObject oneByOne{"one by one"};
+      oneByOne.setMaterial(materialOf<ConstMaterialShader>(values));
+      oneByOne.setDiffusionShader(std::make_unique<ConstMaterialShader>(values[0]));
+      assertSame(oneByOne, 0, L"its own material");
+      oneByOne.setTransmittanceShader(std::make_unique<ConstMaterialShader>(Zero<Float4>()));
+      auto hit = SceneIntersection();
+      hit.object = &oneByOne;
+      Assert::IsTrue(allTrue(oneByOne.absorptionLengthsAt(hit, context).data == Zero<Float8>()), L"opaque now",
+                     LINE_INFO());
     }
 
     TEST_METHOD(anOperandsMaterialMayTransmit) {

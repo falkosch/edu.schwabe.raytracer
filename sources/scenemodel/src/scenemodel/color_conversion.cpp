@@ -6,7 +6,7 @@
 #include <raytracing/shading/spectral/cmf.h>
 #include <raytracing/shading/spectral/illuminants.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
-#include <raytracing/shading/spectral/smits.h>
+#include <raytracing/shading/spectral/RGBUpsampling.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
 #include "scenemodel/spectrum_compilation.h"
@@ -331,8 +331,8 @@ namespace scenemodel
         {
             const auto wavelengths =
                 Float8(raytracer::spectral::LAMBDA_MIN + static_cast<Float>(first) * Step) + steps * Float8(Step);
-            const auto basis = raytracer::spectral::smitsBasisAt(wavelengths);
-            const auto values = max(raytracer::spectral::rgbToReflectance(rgb, basis), Zero<Float8>());
+            const auto upsampling = raytracer::spectral::upsamplingAt(wavelengths);
+            const auto values = max(raytracer::spectral::rgbToReflectance(rgb, upsampling), Zero<Float8>());
             store(values * Float8(peak), block.data());
             std::copy_n(block.begin(), std::min<ASizeT>(8, Count - first), table.values.begin() + first);
         }

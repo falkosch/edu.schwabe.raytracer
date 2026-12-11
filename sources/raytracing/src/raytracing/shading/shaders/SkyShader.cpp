@@ -4,7 +4,7 @@
 #include "raytracing/shading/SpectralContext.h"
 #include "raytracing/shading/spectral/CumulativeSpectrum.h"
 #include "raytracing/shading/spectral/cmf.h"
-#include "raytracing/shading/spectral/smits.h"
+#include "raytracing/shading/spectral/RGBUpsampling.h"
 #include "raytracing/shading/spectral/wavelengths.h"
 
 #include <cmath>
@@ -96,7 +96,7 @@ namespace raytracer
         const auto reflectance = clamp(rgb, Zero<Float4>(), One<Float4>());
         const auto bandsOf = [&reflectance](const ASizeT block)
         {
-            return spectral::rgbToReflectance(reflectance, spectral::smitsBasisAt(bandWavelengths(block)));
+            return spectral::rgbToReflectance(reflectance, spectral::upsamplingAt(bandWavelengths(block)));
         };
         return bandValues(bandsOf(0), bandsOf(1));
     }

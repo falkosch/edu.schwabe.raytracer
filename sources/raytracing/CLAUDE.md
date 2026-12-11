@@ -29,7 +29,7 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    every 5 x 5 pixels take all), since the same 8 wavelengths in every pixel are a fixed quadrature that shifts
    saturated colors (the Cornell box's red wall was +6 % in previews). Undenoised images (Whitted ray tracing,
    `denoise` off) keep that quadrature: their pixels' dither would show on saturated colors. Per frame, the
-   raytracer builds one `SpectralContext` per subsample and pixel context (wavelengths, Smits basis, CMF/XYZ context,
+   raytracer builds one `SpectralContext` per subsample and pixel context (wavelengths, upsampling, CMF/XYZ context,
    ambient and light spectra), and every `Raytrace` points to the context of its subsample and pixel. Each wavelength
    stands for a tent two of the frame's strata (its subsamples' and pixel contexts') wide to either side, at most
    `DELTA_LAMBDA` (`SpectralContext::bandwidth`, its half-width: a full render's 11.1 nm, a preview's 12.5): a lamp's
@@ -53,16 +53,26 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    its light and colour (its first pass compares the pixels without that dither, and its taps don't reach over what
    lies in front of a surface, see 10)
 4. KD-tree traversal finds nearest geometry intersection
-5. `ObjectShader::shade()` evaluates 9 material channels, upsamples RGB to `Spectrum` via the context's Smits basis: the
-   reflectances (diffusion, reflectance, specular) within `[0, 1]` at every wavelength, white at 1
-   (`SpectralContext::reflectanceFromRGB`, `spectral::rgbToReflectance`: Smits' white is 1.06), the emittance as a light
-   (`fromRGB`, as the RGB lights, backgrounds and the ambient light: `spectral::rgbToIlluminant`, an sRGB color under
-   D65, so that white is D65 of luminance 1 and displays as sRGB white; Smits' flat white is illuminant E and displays
-   warm), the absorption lengths through a transmittance (`absorptionLengthsFromRGB`: lengths don't mix across
-   wavelengths as light does, so the colour that white light has after a reference distance, the sample's w or the
-   largest length, is upsampled per white's spectrum, within [0, 1], and gives the lengths back: white is clear and grey
-   lengths stay what they are at every wavelength, 0 is opaque), the mean free paths of subsurface scattering as Smits'
-   spectra (`meanFreePathsFromRGB`; the subsurface channel may be missing: none), the translucency as a reflectance (may
+5. `ObjectShader::shade()` evaluates 9 material channels, upsamples RGB to `Spectrum` by Jakob and Hanika's sigmoid
+   spectra (2019: S(c0 t^2 + c1 t + c2), t the wavelength over the visible range; `spectral::SigmoidTable`, three tables
+   of 64^3 nodes by the largest channel, fitted to the renderer's own CMFs and D65 in 0.07 s on their first use, as the
+   scene's materials are set or at the first render; `RGBUpsampling.h` with the context's `upsampling`): smooth, within
+   [0, 1], every colour of sRGB its own under D65 (through the renderer's sampling a CIE76 difference of 0.06 on
+   average, 0.33 for 99 % of colours, at most 1.15 for saturated ones between nodes), greys flat without the tables. A
+   colour that stays the same is prepared once, its coefficients and in w its spectrum's scale
+   (`spectral::reflectanceColour`, `unboundedColour`, `colourSpectrum`; a grey the coefficients 0 times twice its
+   value): a material's constant channels (`ObjectShader::PreparedChannels`, as the material is set) and the RGB
+   background's colour, whose hits evaluate the sigmoid alone, bit for bit what their RGB gives (2 ns, the lookup 10).
+   The reflectances (diffusion, reflectance, specular) within `[0, 1]` at every wavelength, white 1
+   (`SpectralContext::reflectanceFromRGB`, `spectral::rgbToReflectance`, channels clamped to [0, 1]), the emittance as a
+   light (`fromRGB`, as the RGB lights, backgrounds and the ambient light: `spectral::rgbToIlluminant`, the colour's
+   spectrum under D65, so that white is D65 of luminance 1 and a light displays as its RGB), the absorption lengths
+   through a transmittance (`absorptionLengthsFromRGB`: lengths don't mix across wavelengths as light does, so the
+   colour that white light has after a reference distance, the sample's w or the largest length, is upsampled as a
+   reflectance and gives the lengths back: white is clear and grey lengths stay what they are at every wavelength, 0 is
+   opaque), the mean free paths of subsurface scattering without a bound (`meanFreePathsFromRGB`,
+   `spectral::rgbToUnbounded`: as pbrt-v4, the colour per twice its largest channel upsampled and scaled back; lights
+   above 1 alike; the subsurface channel may be missing: none), the translucency as a reflectance (may
    be missing too). The diffusion, reflectance, specular, emittance and translucency may take a measured spectrum
    (`ObjectShader::ChannelSpectrum`: an index into the scene's colour spectra, `SceneShader::addColorSpectrum`, or
    `setColorSpectrum` for an index no material takes any more, each a `spectral::CumulativeSpectrum::measured`, whose
@@ -579,8 +589,9 @@ Traversers (template on intersection type):
       spectrum times its reflectance spectrum, or a measured gel's transmittance, `gelSpectrum`,
       `SpectralContext::emittanceOf`) and a gobo (`gobo`, a `SpotGobo` of `Resources::getGobo`: a transmission per
       channel in the gate over the emitter or in the shutter's plane, `goboPlane`, the samples carrying it like the
-      honeycomb's, `goboAlong` in lanes: its peak channel weighs the sample, a coloured gobo's colour apart from it
-      (`GoboTransmission`) goes through the context's reflectance spectra as the gel does, a grey one, `isColored`,
+      honeycomb's, `goboAlong` in lanes: its peak channel weighs the sample, a coloured gobo's colour
+      (`GoboTransmission`: each channel's transmission) goes through the context's reflectance spectra as the gel does,
+      per its peak's (`goboShare`), a grey one, `isColored`,
       skips that) and a mirror lining the hull (`hullReflectance`, a measured reflector's spectrum in `hullSpectrum`,
       `SpectralContext::hullReflectanceOf`; `SpotHull`: its walls in the spot's frame as a cone between discs or the
       planes of the outlines' loft, 8 rays at a time traced through up to `MaxTracedBounces` = 16 mirror bounces, which
@@ -700,7 +711,7 @@ Traversers (template on intersection type):
   (`FacetIntersection::material`). `mayTransmit()`: whether any of its materials' transmittance may let light through
   (anything but a constant without absorption lengths), kept as the materials are set: a shadow ray's opaque occluder
   blocks it without a sample of the transmittance
-- `SpectralContext` -- per hero wavelength: wavelengths, Smits basis, XYZ context, ambient and per-light spectra;
+- `SpectralContext` -- per hero wavelength: wavelengths, upsampling, XYZ context, ambient and per-light spectra;
   built once per subsample (and pixel context, with fewer than 8 subsamples) and frame
   (`SceneShader::createSpectralContext()`)
 - Lamps (`LightInfo::banded`, `EmitterKind::Banded`): a spectrum by its integral (`spectral::CumulativeSpectrum`,
@@ -764,7 +775,7 @@ Traversers (template on intersection type):
   to 720 nm) in two `Float8` blocks (one `acos` per direction, its parameters cooked once per sky in double as the
   reference), at the context's wavelengths linear between the bands and held beyond 720 nm (the reference falls to 0 at
   760). The sun's elevation (0 to 90 degrees), the turbidity (1 to 10) and the ground's albedo per band (its linear sRGB
-  as a Smits reflectance, or a measured reflectance's means over the bands' tents, 80 nm wide:
+  as a sigmoid reflectance, or a measured reflectance's means over the bands' tents, 80 nm wide:
   `SkyShader::groundAlbedo`) make the model; below the horizon the ground, Lambertian, lit by the sky and the sun
   without shadows. The sun's azimuth is the orientation about the vertical (0 towards -z, 90 degrees towards +x), so a
   sky turned or brightened shares the model and the sampler (the coarsest grid: the sky without the sun is smooth). The

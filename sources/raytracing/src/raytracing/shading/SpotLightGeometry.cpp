@@ -97,20 +97,11 @@ namespace raytracer
             const auto red = transmission(channels.soaX);
             if (!spot.gobo->isColored())
             {
-                return {red, noGobo().colors};
+                return {red, Float3x8(red, red, red)};
             }
             const auto green = transmission(channels.soaY);
             const auto blue = transmission(channels.soaZ);
-            const auto peaks = max(red, max(green, blue));
-            const auto passes = peaks > Zero<Float8>();
-            const auto divisors = select(passes, peaks, One<Float8>());
-            return {
-                peaks,
-                Float3x8(
-                    select(passes, red / divisors, One<Float8>()), select(passes, green / divisors, One<Float8>()),
-                    select(passes, blue / divisors, One<Float8>())
-                )
-            };
+            return {max(red, max(green, blue)), Float3x8(red, green, blue)};
         }
 
         // The colour of a gobo's transmission without one

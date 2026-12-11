@@ -1,6 +1,6 @@
 #include "raytracing/shading/spectral/spectrum.h"
 
-#include "raytracing/shading/spectral/smits.h"
+#include "raytracing/shading/spectral/RGBUpsampling.h"
 
 #include "raytracing/shading/spectral/wavelengths.h"
 #include "raytracing/common/RGBS.h"
@@ -35,7 +35,7 @@ namespace raytracer::spectral
 
     Spectrum fromRGB(const Float8& wavelengths, const Float4& rgb) noexcept
     {
-        return Spectrum{rgbToIlluminant(rgb, smitsBasisAt(wavelengths))};
+        return Spectrum{rgbToIlluminant(rgb, upsamplingAt(wavelengths))};
     }
 
     Spectrum fromRGBS(const Float heroLambda, const RGBS& rgb) noexcept

@@ -3,10 +3,12 @@
 #include "../geometry/SceneGeometry.h"
 
 #include "SceneShader.h"
+#include "SpectralContext.h"
 #include "SurfaceShading.h"
 #include "TextureTransformInfo.h"
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace raytracer
@@ -30,6 +32,24 @@ namespace raytracer
             UInt_32 index{None};
             bool alone{};
             Float4 rgb{One<Float4>()};
+        };
+
+        // The upsampling of a material's constant channels (a ConstShader's RGB), prepared as the material is set
+        // (spectral::reflectanceColour, unboundedColour, SpectralContext::absorptionColourOf): a hit evaluates their
+        // spectra without the tables' lookup (10 of the upsampling's 12 ns; the Scattering scene took 3.6 % less CPU
+        // time). None for a channel that varies (a texture); a measured spectrum multiplies it as it does the RGB's
+        // spectrum.
+        struct PreparedChannels
+        {
+            // reflectance colours
+            std::optional<Float4> diffusion;
+            std::optional<Float4> reflectance;
+            std::optional<Float4> specular;
+            std::optional<Float4> translucency;
+            // unbounded colours: the emittance as a light, the mean free paths
+            std::optional<Float4> emittance;
+            std::optional<Float4> subsurface;
+            std::optional<SpectralContext::AbsorptionColour> transmittance;
         };
 
         // A material's channels, each set: the object's own, or one that operands of its CSG form name
@@ -67,6 +87,8 @@ namespace raytracer
             // index, the specular channel its F0: its Fresnel reflectance meets the exact equations' there; None for
             // Schlick's curve of the specular channel
             UInt_32 edgeSpectrum{ChannelSpectrum::None};
+            // what the ObjectShader prepares of the channels above as it takes the material (ignored where it is given)
+            PreparedChannels prepared;
         };
 
         // Objects of one scattering medium (pieces of jade that touch): the light that enters one of them leaves
@@ -201,19 +223,21 @@ namespace raytracer
         [[nodiscard]] const Material& materialAt(const FacetIntersection& intersection) const noexcept;
 
         // A reflectance channel (diffusion, reflectance, specular, translucency) or the emittance at the context's
-        // wavelengths: the shader's RGB upsampled, its measured spectrum alone or times that
+        // wavelengths: the shader's RGB upsampled (its prepared colour where it is constant), its measured spectrum
+        // alone or times that
         [[nodiscard]] spectral::Spectrum channelReflectance(
-            const MaterialShader& shader, const ChannelSpectrum& spectrum, const FacetIntersection& intersection,
-            const SpectralContext& spectralContext
+            const MaterialShader& shader, const ChannelSpectrum& spectrum, const std::optional<Float4>& prepared,
+            const FacetIntersection& intersection, const SpectralContext& spectralContext
         ) const noexcept;
         [[nodiscard]] spectral::Spectrum channelEmittance(
-            const MaterialShader& shader, const ChannelSpectrum& spectrum, const FacetIntersection& intersection,
-            const SpectralContext& spectralContext
+            const MaterialShader& shader, const ChannelSpectrum& spectrum, const std::optional<Float4>& prepared,
+            const FacetIntersection& intersection, const SpectralContext& spectralContext
         ) const noexcept;
-        // The absorption lengths of a transmittance channel at the context's wavelengths: its RGB lengths upsampled,
-        // or those of its measured absorption colour after the distance in its w
+        // The absorption lengths of a transmittance channel at the context's wavelengths: its RGB lengths upsampled
+        // (prepared where they are constant), or those of its measured absorption colour after the distance in its w
         [[nodiscard]] spectral::Spectrum channelAbsorption(
-            const MaterialShader& shader, const ChannelSpectrum& spectrum, const FacetIntersection& intersection,
+            const MaterialShader& shader, const ChannelSpectrum& spectrum,
+            const std::optional<SpectralContext::AbsorptionColour>& prepared, const FacetIntersection& intersection,
             const SpectralContext& spectralContext
         ) const noexcept;
     };

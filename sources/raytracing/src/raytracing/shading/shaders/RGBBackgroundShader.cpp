@@ -5,7 +5,8 @@
 
 namespace raytracer
 {
-    RGBBackgroundShader::RGBBackgroundShader(const RGBS& c) noexcept : color(c)
+    RGBBackgroundShader::RGBBackgroundShader(const RGBS& c) noexcept
+        : prepared(spectral::unboundedColour(c.value))
     {
     }
 
@@ -13,6 +14,6 @@ namespace raytracer
 
     spectral::Spectrum RGBBackgroundShader::sample(const SceneShader&, const BackgroundQuery& query) const noexcept
     {
-        return query.spectralContext.fromRGB(color.value);
+        return query.spectralContext.lightFromColour(prepared);
     }
 }

@@ -36,9 +36,9 @@ namespace scenemodel
     // integrated against the CIE 1931 colour matching functions in steps of 1 nm over the visible range
     Float3 spectrumXYZ(const SpectrumTable& table) noexcept;
 
-    // The spectrum the raytracer upsamples the colour's linear sRGB to as a reflectance (Smits' spectra, within [0, 1],
-    // spectral::rgbToReflectance; a colour brighter than white as its proportions, scaled), every 10 nm from 380 to
-    // 780 nm: a colour picked in another space as a spectrum
+    // The spectrum the raytracer upsamples the colour's linear sRGB to as a reflectance (Jakob and Hanika's sigmoid
+    // spectra, within [0, 1], spectral::rgbToReflectance; a colour brighter than white as its proportions, scaled),
+    // every 10 nm from 380 to 780 nm: a colour picked in another space as a spectrum
     [[nodiscard]] std::shared_ptr<const SpectrumTable> reflectanceSpectrumOf(const Color& color);
 
     // The XYZ of a measured emission (ColorSpace::Emission) at luminance 1

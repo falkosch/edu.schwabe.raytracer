@@ -54,9 +54,9 @@ namespace raytracer
         );
 
         // The ground's albedo per band of the model (320 nm on, 40 nm apart): from its linear sRGB, a reflectance
-        // spectrum (Smits) at the bands' wavelengths; from a measured reflectance, its mean over each band's tent, as
-        // wide as the bands lie apart (the tents that the model's linear interpolation between the bands has), within
-        // [0, 1]
+        // spectrum (spectral::rgbToReflectance) at the bands' wavelengths; from a measured reflectance, its mean over
+        // each band's tent, as wide as the bands lie apart (the tents that the model's linear interpolation between the
+        // bands has), within [0, 1]
         [[nodiscard]] static std::array<double, sky::HosekWilkieBands> groundAlbedo(const Float4& rgb) noexcept;
         [[nodiscard]] static std::array<double, sky::HosekWilkieBands>
         groundAlbedo(const spectral::CumulativeSpectrum& reflectance) noexcept;

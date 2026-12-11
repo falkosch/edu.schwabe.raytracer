@@ -39,8 +39,9 @@ are noisy).
 
 ### Light transport
 
-* **Spectral rendering** with hero wavelengths (Wilkie et al. 2014): RGB materials are upsampled with Smits' basis,
-  lights can be blackbodies or CIE illuminants; the spectrum is converted to XYZ, sRGB and tone-mapped by AgX
+* **Spectral rendering** with hero wavelengths (Wilkie et al. 2014): RGB colours are upsampled to Jakob and Hanika's
+  sigmoid spectra (2019), lights can be blackbodies or CIE illuminants; the spectrum is converted to XYZ, sRGB and
+  tone-mapped by AgX
 * **Microfacet materials**: GGX highlights and glossy reflections, importance-sampled by the visible normals (Heitz
   2018); rough refraction (Walter et al. 2007); exact Fresnel equations for dielectrics, Schlick's for conductors;
   compensation of the multiple scattering between microfacets (Turquin 2019); a diffuse base coupled to the specular

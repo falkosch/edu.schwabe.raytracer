@@ -53,7 +53,7 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(weightIsClampedToOne) {
-      // a weight above 1 (Smits' white before spectral::rgbToReflectance: 1.06) reflects no more than all
+      // a weight above 1 (an unclamped spectrum's) reflects no more than all
       const auto lobe = brdf::SpecularFresnel::opaque(constant(static_cast<Float>(1.06)), constant(One<Float>()));
       Assert::AreEqual(
           One<Float>(), x1(lobe.reflectance(Half<Float4>())), static_cast<Float>(1e-6), L"at most 1", LINE_INFO()

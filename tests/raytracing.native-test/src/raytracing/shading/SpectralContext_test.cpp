@@ -6,6 +6,7 @@
 #include <raytracing/shading/SpectralContext.h>
 #include <raytracing/shading/SpotLightGeometry.h>
 #include <raytracing/shading/spectral/CumulativeSpectrum.h>
+#include <raytracing/shading/spectral/RGBUpsampling.h>
 #include <raytracing/shading/spectral/conversion.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
 #include <raytracing/shading/spectral/spectrum.h>
@@ -72,7 +73,7 @@ namespace raytracer::test
             const SpectralContext context{static_cast<Float>(512)};
             const auto rgb =
                 Float4{static_cast<Float>(0.8), static_cast<Float>(0.3), static_cast<Float>(0.1), Zero<Float>()};
-            assertSpectraEqual(spectral::rgbToReflectance(rgb, spectral::smitsBasisAt(context.wavelengths)),
+            assertSpectraEqual(spectral::rgbToReflectance(rgb, spectral::upsamplingAt(context.wavelengths)),
                                context.reflectanceFromRGB(rgb).data, L"same upsampling as rgbToReflectance");
         }
 
@@ -87,10 +88,7 @@ namespace raytracer::test
             const auto lengths = blend<false, false, false, true>(Float4(-distance) / log(colour), Float4(distance));
             const auto transmittance =
                 exp(Float8(-distance) / context.absorptionLengthsFromRGB(lengths).data);
-            const auto basis = spectral::smitsBasisAt(context.wavelengths);
-            const auto expected = min(
-                One<Float8>(), spectral::rgbToSpectrum(colour, basis) / spectral::rgbToSpectrum(zeroW(One<Float4>()), basis)
-            );
+            const auto expected = spectral::rgbToReflectance(colour, spectral::upsamplingAt(context.wavelengths));
             alignas(YMM_ALIGNMENT) Float e[Float8::SIZE];
             alignas(YMM_ALIGNMENT) Float a[Float8::SIZE];
             store(expected, e);
@@ -179,13 +177,53 @@ namespace raytracer::test
             }
         }
 
-        TEST_METHOD(meanFreePathsFromRGBMatchesSpectralRgbToSpectrum)
+        TEST_METHOD(meanFreePathsFromRGBMatchesSpectralRgbToUnbounded)
         {
             const SpectralContext context{static_cast<Float>(512)};
             const auto rgb =
                 Float4{static_cast<Float>(0.09), static_cast<Float>(0.045), static_cast<Float>(0.02), Zero<Float>()};
-            assertSpectraEqual(spectral::rgbToSpectrum(rgb, spectral::smitsBasisAt(context.wavelengths)),
-                               context.meanFreePathsFromRGB(rgb).data, L"Smits' spectra as they are");
+            assertSpectraEqual(spectral::rgbToUnbounded(rgb, spectral::upsamplingAt(context.wavelengths)),
+                               context.meanFreePathsFromRGB(rgb).data, L"unbounded");
+        }
+
+        // Absorption lengths prepared once give what the RGB lengths give, bit for bit: opaque, clear, grey, coloured,
+        // with a reference distance and without; prepared colours as the RGB's reflectance, mean free paths and light
+        TEST_METHOD(preparedColoursGiveTheSameSpectra)
+        {
+            const SpectralContext context{static_cast<Float>(437)};
+            const auto infinity = std::numeric_limits<Float>::infinity();
+            for (const auto& lengths : {
+                     Zero<Float4>(), zeroW(Float4(infinity)), zeroW(Float4(static_cast<Float>(10))),
+                     Float4(static_cast<Float>(0.9), static_cast<Float>(0.35), static_cast<Float>(0.1), Zero<Float>()),
+                     Float4(static_cast<Float>(0.9), static_cast<Float>(0.35), static_cast<Float>(0.1), Two<Float>()),
+                     Float4(Zero<Float>(), infinity, One<Float>(), Zero<Float>()), OneW<Float4>()
+                 })
+            {
+                const auto prepared = SpectralContext::absorptionColourOf(lengths);
+                Assert::IsTrue(
+                    allTrue(context.absorptionLengthsOfColour(prepared).data ==
+                            context.absorptionLengthsFromRGB(lengths).data),
+                    L"absorption lengths", LINE_INFO()
+                );
+            }
+            const auto rgb =
+                Float4{static_cast<Float>(0.09), static_cast<Float>(0.045), static_cast<Float>(0.02), Zero<Float>()};
+            Assert::IsTrue(
+                allTrue(
+                    context.fromColour(spectral::reflectanceColour(rgb)).data == context.reflectanceFromRGB(rgb).data
+                ),
+                L"a reflectance", LINE_INFO()
+            );
+            Assert::IsTrue(
+                allTrue(
+                    context.fromColour(spectral::unboundedColour(rgb)).data == context.meanFreePathsFromRGB(rgb).data
+                ),
+                L"mean free paths", LINE_INFO()
+            );
+            Assert::IsTrue(
+                allTrue(context.lightFromColour(spectral::unboundedColour(rgb)).data == context.fromRGB(rgb).data),
+                L"a light", LINE_INFO()
+            );
         }
 
         TEST_METHOD(precomputesAmbientAndLightSpectra)

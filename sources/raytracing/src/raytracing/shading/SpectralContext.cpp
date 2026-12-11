@@ -10,7 +10,7 @@
 namespace raytracer
 {
     SpectralContext::SpectralContext(const Float heroLambdaIn, const Float bandwidthIn) noexcept
-        : wavelengths(spectral::wavelengthsAt(heroLambdaIn)), smitsBasis(spectral::smitsBasisAt(wavelengths)),
+        : wavelengths(spectral::wavelengthsAt(heroLambdaIn)), upsampling(spectral::upsamplingAt(wavelengths)),
           xyz(spectral::makeXYZContext(heroLambdaIn)), ambient(spectral::Spectrum::zero()), heroLambda(heroLambdaIn),
           bandwidth(bandwidthIn), clampWeights(spectral::Spectrum{One<Float8>()}), lineConcentration(One<Float>())
     {
@@ -102,36 +102,67 @@ namespace raytracer
 
     spectral::Spectrum SpectralContext::fromRGB(const Float4& rgb) const noexcept
     {
-        return spectral::Spectrum{spectral::rgbToIlluminant(rgb, smitsBasis)};
+        return spectral::Spectrum{spectral::rgbToIlluminant(rgb, upsampling)};
+    }
+
+    namespace
+    {
+        // The colour that white light has after the reference distance of RGB absorption lengths (as RGB), and that
+        // distance
+        [[nodiscard]] SpectralContext::AbsorptionColour transmittanceAfter(const Float4& rgb) noexcept
+        {
+            const auto lengths = max(zeroW(rgb), Zero<Float4>());
+            if (allTrue(lengths == Zero<Float4>()))
+            {
+                return SpectralContext::AbsorptionColour{Zero<Float4>(), One<Float>(), true};
+            }
+            const auto finite = lengths < Float4(std::numeric_limits<Float>::infinity());
+            const auto largest = x(maxv(select(finite, lengths, Zero<Float4>())));
+            // (nothing but opaque and clear channels: any distance tells them apart)
+            const auto given = w(rgb) > Zero<Float>() ? w(rgb) : largest;
+            const auto reference =
+                given > Zero<Float>() && given < std::numeric_limits<Float>::infinity() ? given : One<Float>();
+            // exp(-reference / length): 0 for a length of 0, 1 for an infinite one
+            const auto passing = lengths > Zero<Float4>();
+            const auto transmittance = select(
+                passing, exp(-Float4(reference) / select(passing, lengths, One<Float4>())), Zero<Float4>()
+            );
+            return SpectralContext::AbsorptionColour{zeroW(transmittance), reference, false};
+        }
     }
 
     spectral::Spectrum SpectralContext::absorptionLengthsFromRGB(const Float4& rgb) const noexcept
     {
-        const auto lengths = max(zeroW(rgb), Zero<Float4>());
+        const auto after = transmittanceAfter(rgb);
         // most surfaces are opaque: nothing to upsample
-        if (allTrue(lengths == Zero<Float4>()))
+        if (after.opaque)
         {
             return spectral::Spectrum::zero();
         }
-        const auto finite = lengths < Float4(std::numeric_limits<Float>::infinity());
-        const auto largest = x(maxv(select(finite, lengths, Zero<Float4>())));
-        // (nothing but opaque and clear channels: any distance tells them apart)
-        const auto given = w(rgb) > Zero<Float>() ? w(rgb) : largest;
-        const auto reference =
-            given > Zero<Float>() && given < std::numeric_limits<Float>::infinity() ? given : One<Float>();
-        // exp(-reference / length): 0 for a length of 0, 1 for an infinite one
-        const auto passing = lengths > Zero<Float4>();
-        const auto transmittance = select(
-            passing, exp(-Float4(reference) / select(passing, lengths, One<Float4>())), Zero<Float4>()
-        );
-        // per white's spectrum (Smits' white isn't flat): white passes all the light at every wavelength, a grey its
-        // share
+        // as a reflectance: white passes all the light at every wavelength, a grey its share
         return absorptionLengthsOf(
-            spectral::Spectrum{
-                spectral::rgbToSpectrum(zeroW(transmittance), smitsBasis)
-                / spectral::rgbToSpectrum(zeroW(One<Float4>()), smitsBasis)
-            },
-            reference
+            spectral::Spectrum{spectral::rgbToReflectance(after.colour, upsampling)}, after.reference
+        );
+    }
+
+    SpectralContext::AbsorptionColour SpectralContext::absorptionColourOf(const Float4& rgb) noexcept
+    {
+        auto after = transmittanceAfter(rgb);
+        if (!after.opaque)
+        {
+            after.colour = spectral::reflectanceColour(after.colour);
+        }
+        return after;
+    }
+
+    spectral::Spectrum SpectralContext::absorptionLengthsOfColour(const AbsorptionColour& absorption) const noexcept
+    {
+        if (absorption.opaque)
+        {
+            return spectral::Spectrum::zero();
+        }
+        return absorptionLengthsOf(
+            spectral::Spectrum{spectral::colourSpectrum(absorption.colour, upsampling)}, absorption.reference
         );
     }
 
@@ -153,11 +184,21 @@ namespace raytracer
 
     spectral::Spectrum SpectralContext::meanFreePathsFromRGB(const Float4& rgb) const noexcept
     {
-        return spectral::Spectrum{spectral::rgbToSpectrum(rgb, smitsBasis)};
+        return spectral::Spectrum{spectral::rgbToUnbounded(rgb, upsampling)};
     }
 
     spectral::Spectrum SpectralContext::reflectanceFromRGB(const Float4& rgb) const noexcept
     {
-        return spectral::Spectrum{spectral::rgbToReflectance(rgb, smitsBasis)};
+        return spectral::Spectrum{spectral::rgbToReflectance(rgb, upsampling)};
+    }
+
+    spectral::Spectrum SpectralContext::fromColour(const Float4& colour) const noexcept
+    {
+        return spectral::Spectrum{spectral::colourSpectrum(colour, upsampling)};
+    }
+
+    spectral::Spectrum SpectralContext::lightFromColour(const Float4& colour) const noexcept
+    {
+        return spectral::Spectrum{spectral::colourSpectrum(colour, upsampling) * upsampling.illuminant};
     }
 }

@@ -73,8 +73,8 @@ namespace raytracer
 
     spectral::Spectrum EnvironmentShader::sample(const SceneShader&, const BackgroundQuery& query) const noexcept
     {
-        // The image keeps RGB only: its radiance is upsampled here as the lights' is (fromRGB, Smits' basis under
-        // D65), a plausible spectrum of about the image's colour, not the spectrum of the light it captured. Spectral
+        // The image keeps RGB only: its radiance is upsampled here as the lights' is (fromRGB, a sigmoid spectrum
+        // under D65), a plausible spectrum of the image's colour, not the spectrum of the light it captured. Spectral
         // effects under it (metamerism, dispersion) are the upsampling's, not the scene's
         return query.spectralContext.fromRGB(rgb(query.direction));
     }

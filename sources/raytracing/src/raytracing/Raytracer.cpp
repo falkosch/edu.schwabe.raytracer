@@ -19,6 +19,7 @@
 #include "raytracing/shading/beer_lambert_transmittance.h"
 #include "raytracing/shading/brdf/apply_brdf.h"
 #include "raytracing/shading/brdf/SpecularFresnel.h"
+#include "raytracing/shading/spectral/SigmoidTable.h"
 #include "raytracing/shading/spectral/conversion.h"
 #include "raytracing/shading/spectral/spectrum.h"
 #include "raytracing/shading/spectral/wavelengths.h"
@@ -867,8 +868,10 @@ namespace raytracer
      */
     bool Raytracer::trace()
     {
-        // the specular lobes' albedo tables, computed in parallel on their first use: not inside the parallel regions
+        // the specular lobes' albedo tables and the RGB colours' spectra, computed in parallel on their first use: not
+        // inside the parallel regions
         (void)brdf::SpecularAlbedo::tables();
+        (void)spectral::SigmoidTable::tables();
         const auto traceLoad = PassLoad("trace", running.logPassLoad);
 
         auto frame = Frame(running, *progress, runId, previousCancelled);

@@ -178,8 +178,9 @@ namespace raytracer
         [[nodiscard]] Float4 intoHull(const Float4& onShutter, const Float4& direction) const noexcept;
         [[nodiscard]] Float3x8 intoHull(const Float3x8& onShutter, const Float3x8& directions) const noexcept;
 
-        // A gobo's transmission: of the channel it lets pass most, and each channel's per that one (1, 1, 1 for a
-        // greyscale gobo; linear RGB, w 0), of one ray and of 8, one per lane
+        // A gobo's transmission: of the channel it lets pass most, and each channel's (a coloured gobo's colour, whose
+        // spectrum per the peak's the samples that carry the peak take: SceneShader's goboShare; the peak in each for
+        // a greyscale gobo, 1 without a gobo; linear RGB, w 0), of one ray and of 8, one per lane
         struct GoboTransmission
         {
             Float peak{};
@@ -207,8 +208,8 @@ namespace raytracer
         [[nodiscard]] GoboTransmissions goboAt(const Float8& u, const Float8& v) const noexcept;
 
         // What a ray sees of the emitter at a point of the opening: the share of its radiance, the honeycomb's and the
-        // gobo's transmission along the ray (of the gobo's peak channel: a coloured gobo's colour apart, 1, 1, 1
-        // otherwise), and the bounces off a mirrored hull's walls on the way to the emitter (0 straight to it), whose
+        // gobo's transmission along the ray (of the gobo's peak channel; its colour apart, as GoboTransmission's),
+        // and the bounces off a mirrored hull's walls on the way to the emitter (0 straight to it), whose
         // reflectance the caller takes to them
         struct OpeningView
         {
@@ -232,7 +233,7 @@ namespace raytracer
         // the intensity along the axis and per the cosine to the surface's normal (for a cone through a plain shutter
         // the cosine to the axis times the transmission per the squared distance; through a lens the light's flux per
         // area along the lens's plane, per the cosine of its direction to the lens's normal; of a coloured gobo's peak
-        // channel, its colour per that apart); 0 outside the light.
+        // channel, its colour apart, as GoboTransmission's); 0 outside the light.
         struct PointEmitterIncidence
         {
             Float4 direction;

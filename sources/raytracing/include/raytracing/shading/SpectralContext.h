@@ -4,7 +4,7 @@
 
 #include "PointLightLanes.h"
 #include "spectral/conversion.h"
-#include "spectral/smits.h"
+#include "spectral/RGBUpsampling.h"
 #include "spectral/spectrum.h"
 #include "spectral/wavelengths.h"
 
@@ -34,8 +34,8 @@ namespace raytracer
         // The 8 hero-sampled wavelengths
         Float8 wavelengths;
 
-        // Smits basis spectra at the wavelengths, for RGB-to-spectrum upsampling
-        spectral::SmitsBasis smitsBasis;
+        // The wavelengths and D65 for RGB-to-spectrum upsampling (Jakob and Hanika's sigmoid spectra)
+        spectral::RGBUpsampling upsampling;
 
         // Colour-matching functions at the wavelengths, for projecting path radiance to XYZ
         spectral::XYZContext xyz;
@@ -119,7 +119,7 @@ namespace raytracer
 
         // Upsamples RGB absorption lengths (the transmittance channel) to a Spectrum at the context's wavelengths.
         // Lengths don't mix across wavelengths as light does, transmittances do: the colour that white light has after
-        // a reference distance (exp(-distance / length) per channel) is upsampled per white's spectrum, within [0, 1]
+        // a reference distance (exp(-distance / length) per channel) is upsampled as a reflectance, within [0, 1]
         // (white is clear at every wavelength, grey lengths stay what they are), and gives the lengths back
         // (-distance / ln). The reference is rgb's w where it is above 0 (the distance a
         // colour was picked for), else the largest length. A length of 0 is opaque, an infinite one clear.
@@ -131,12 +131,32 @@ namespace raytracer
         spectral::Spectrum absorptionLengthsOf(const spectral::Spectrum& transmittance, Float reference) const noexcept;
 
         // Upsamples the RGB mean free paths of subsurface scattering (a distance times a tint) to a Spectrum at the
-        // context's wavelengths, by Smits' spectra as they are (spectral::rgbToSpectrum).
+        // context's wavelengths, without an upper bound (spectral::rgbToUnbounded: grey lengths stay what they are).
         spectral::Spectrum meanFreePathsFromRGB(const Float4& rgb) const noexcept;
 
         // Upsamples an RGB reflectance (the diffusion, reflectance and specular channels) to a Spectrum within [0, 1]
-        // at the context's wavelengths, white at about 1 (spectral::rgbToReflectance).
+        // at the context's wavelengths, white 1 (spectral::rgbToReflectance).
         spectral::Spectrum reflectanceFromRGB(const Float4& rgb) const noexcept;
+
+        // A prepared colour's spectrum at the context's wavelengths (spectral::reflectanceColour, unboundedColour):
+        // what reflectanceFromRGB and meanFreePathsFromRGB give for its RGB, bit for bit; as a light, fromRGB's
+        spectral::Spectrum fromColour(const Float4& colour) const noexcept;
+        spectral::Spectrum lightFromColour(const Float4& colour) const noexcept;
+
+        // RGB absorption lengths prepared where they stay the same (a material's constant transmittance): the colour
+        // that white light has after the reference distance as a prepared reflectance colour, and that distance;
+        // opaque where every length is 0
+        struct AbsorptionColour
+        {
+            Float4 colour;
+            Float reference{};
+            bool opaque{};
+        };
+
+        [[nodiscard]] static AbsorptionColour absorptionColourOf(const Float4& rgb) noexcept;
+
+        // What absorptionLengthsFromRGB gives for the lengths, bit for bit
+        spectral::Spectrum absorptionLengthsOfColour(const AbsorptionColour& absorption) const noexcept;
 
         // The radiance of the discs that a unit direction points into (none: black)
         [[nodiscard]] spectral::Spectrum discRadiance(const Float4& direction) const noexcept;

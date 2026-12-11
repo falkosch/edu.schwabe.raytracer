@@ -21,6 +21,43 @@ namespace raytracer
                 dynamic_cast<const ConstShader<ObjectShader, FacetIntersection, Float4>*>(transmittance);
             return !constant || anyTrue3(constant->getConstant() > Zero<Float4>());
         }
+
+        // A channel's RGB where its shader is a constant (nullptr elsewhere)
+        [[nodiscard]] const Float4* constantOf(const ObjectShader::MaterialShader* const shader) noexcept
+        {
+            const auto* const constant =
+                dynamic_cast<const ConstShader<ObjectShader, FacetIntersection, Float4>*>(shader);
+            return constant ? &constant->getConstant() : nullptr;
+        }
+
+        // A constant channel's colour prepared as a reflectance or without a bound
+        [[nodiscard]] std::optional<Float4>
+        preparedColour(const ObjectShader::MaterialShader* const shader, const bool unbounded) noexcept
+        {
+            const auto* const constant = constantOf(shader);
+            if (!constant)
+            {
+                return std::nullopt;
+            }
+            return unbounded ? spectral::unboundedColour(*constant) : spectral::reflectanceColour(*constant);
+        }
+
+        // What can be prepared of a material's channels (ObjectShader::PreparedChannels): the tables are computed
+        // on their first use here, as the scene is built
+        void prepareChannels(ObjectShader::Material& material) noexcept
+        {
+            auto& prepared = material.prepared;
+            prepared.diffusion = preparedColour(material.diffusion.get(), false);
+            prepared.reflectance = preparedColour(material.reflectance.get(), false);
+            prepared.specular = preparedColour(material.specular.get(), false);
+            prepared.translucency = preparedColour(material.translucency.get(), false);
+            prepared.emittance = preparedColour(material.emittance.get(), true);
+            prepared.subsurface = preparedColour(material.subsurface.get(), true);
+            const auto* const transmittance = constantOf(material.transmittance.get());
+            prepared.transmittance = transmittance
+                                         ? std::optional{SpectralContext::absorptionColourOf(*transmittance)}
+                                         : std::nullopt;
+        }
     }
 
     ObjectShader::ObjectShader() noexcept
@@ -38,6 +75,7 @@ namespace raytracer
     void ObjectShader::setDiffusionShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
         material.diffusion = std::move(value);
+        prepareChannels(material);
     }
 
     const ObjectShader::MaterialShader* ObjectShader::getReflectanceShader() const noexcept
@@ -48,6 +86,7 @@ namespace raytracer
     void ObjectShader::setReflectanceShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
         material.reflectance = std::move(value);
+        prepareChannels(material);
     }
 
     const ObjectShader::MaterialShader* ObjectShader::getSpecularShader() const noexcept
@@ -58,6 +97,7 @@ namespace raytracer
     void ObjectShader::setSpecularShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
         material.specular = std::move(value);
+        prepareChannels(material);
     }
 
     const ObjectShader::MaterialShader* ObjectShader::getRoughnessShader() const noexcept
@@ -78,6 +118,7 @@ namespace raytracer
     void ObjectShader::setTransmittanceShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
         material.transmittance = std::move(value);
+        prepareChannels(material);
         updateTransmits();
     }
 
@@ -99,6 +140,7 @@ namespace raytracer
     void ObjectShader::setEmittanceShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
         material.emittance = std::move(value);
+        prepareChannels(material);
     }
 
     const ObjectShader::MaterialShader* ObjectShader::getSubsurfaceShader() const noexcept
@@ -109,6 +151,7 @@ namespace raytracer
     void ObjectShader::setSubsurfaceShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
         material.subsurface = std::move(value);
+        prepareChannels(material);
     }
 
     SubsurfaceMethod ObjectShader::getSubsurfaceMethod() const noexcept
@@ -139,6 +182,7 @@ namespace raytracer
     void ObjectShader::setTranslucencyShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
         material.translucency = std::move(value);
+        prepareChannels(material);
     }
 
     const ObjectShader::ScatteringGroup* ObjectShader::getScatteringGroup(const ASizeT index) const noexcept
@@ -184,6 +228,7 @@ namespace raytracer
     void ObjectShader::setMaterial(Material value) noexcept
     {
         material = std::move(value);
+        prepareChannels(material);
         updateTransmits();
     }
 
@@ -195,6 +240,10 @@ namespace raytracer
     void ObjectShader::setOperandMaterials(std::vector<Material> value) noexcept
     {
         operandMaterials = std::move(value);
+        for (auto& operand : operandMaterials)
+        {
+            prepareChannels(operand);
+        }
         updateTransmits();
         if (operandScatteringGroups.size() > operandMaterials.size())
         {
@@ -308,7 +357,9 @@ namespace raytracer
     ) const noexcept
     {
         const auto& at = materialAt(intersection);
-        return channelReflectance(*at.reflectance, at.reflectanceSpectrum, intersection, spectralContext);
+        return channelReflectance(
+            *at.reflectance, at.reflectanceSpectrum, at.prepared.reflectance, intersection, spectralContext
+        );
     }
 
     spectral::Spectrum ObjectShader::diffusionAt(
@@ -316,7 +367,9 @@ namespace raytracer
     ) const noexcept
     {
         const auto& at = materialAt(intersection);
-        return channelReflectance(*at.diffusion, at.diffusionSpectrum, intersection, spectralContext);
+        return channelReflectance(
+            *at.diffusion, at.diffusionSpectrum, at.prepared.diffusion, intersection, spectralContext
+        );
     }
 
     spectral::Spectrum ObjectShader::absorptionLengthsAt(
@@ -324,56 +377,54 @@ namespace raytracer
     ) const noexcept
     {
         const auto& at = materialAt(intersection);
-        return channelAbsorption(*at.transmittance, at.transmittanceSpectrum, intersection, spectralContext);
+        return channelAbsorption(
+            *at.transmittance, at.transmittanceSpectrum, at.prepared.transmittance, intersection, spectralContext
+        );
     }
 
     spectral::Spectrum ObjectShader::channelReflectance(
-        const MaterialShader& shader, const ChannelSpectrum& spectrum, const FacetIntersection& intersection,
-        const SpectralContext& spectralContext
+        const MaterialShader& shader, const ChannelSpectrum& spectrum, const std::optional<Float4>& prepared,
+        const FacetIntersection& intersection, const SpectralContext& spectralContext
     ) const noexcept
     {
         // a branch: most channels have no spectrum, and a measured one alone samples no shader
-        if (spectrum.index == ChannelSpectrum::None)
-        {
-            return spectralContext.reflectanceFromRGB(shader.sample(*this, intersection));
-        }
         if (spectrum.alone)
         {
             return spectralContext.colorSpectrum(spectrum.index);
         }
-        return spectralContext.reflectanceFromRGB(shader.sample(*this, intersection))
-               * spectralContext.colorSpectrum(spectrum.index);
+        const auto rgb = prepared ? spectralContext.fromColour(*prepared)
+                                  : spectralContext.reflectanceFromRGB(shader.sample(*this, intersection));
+        return spectrum.index == ChannelSpectrum::None ? rgb : rgb * spectralContext.colorSpectrum(spectrum.index);
     }
 
     spectral::Spectrum ObjectShader::channelEmittance(
-        const MaterialShader& shader, const ChannelSpectrum& spectrum, const FacetIntersection& intersection,
-        const SpectralContext& spectralContext
+        const MaterialShader& shader, const ChannelSpectrum& spectrum, const std::optional<Float4>& prepared,
+        const FacetIntersection& intersection, const SpectralContext& spectralContext
     ) const noexcept
     {
-        if (spectrum.index == ChannelSpectrum::None)
-        {
-            return spectralContext.fromRGB(shader.sample(*this, intersection));
-        }
         if (spectrum.alone)
         {
             // the compiler registers the light of D65 through it, at the luminance its colour has
             return spectralContext.colorSpectrum(spectrum.index);
         }
-        return spectralContext.fromRGB(shader.sample(*this, intersection))
-               * spectralContext.colorSpectrum(spectrum.index);
+        const auto rgb = prepared ? spectralContext.lightFromColour(*prepared)
+                                  : spectralContext.fromRGB(shader.sample(*this, intersection));
+        return spectrum.index == ChannelSpectrum::None ? rgb : rgb * spectralContext.colorSpectrum(spectrum.index);
     }
 
     spectral::Spectrum ObjectShader::channelAbsorption(
-        const MaterialShader& shader, const ChannelSpectrum& spectrum, const FacetIntersection& intersection,
+        const MaterialShader& shader, const ChannelSpectrum& spectrum,
+        const std::optional<SpectralContext::AbsorptionColour>& prepared, const FacetIntersection& intersection,
         const SpectralContext& spectralContext
     ) const noexcept
     {
-        const auto lengths = shader.sample(*this, intersection);
         // a branch: most channels have no spectrum
         if (spectrum.index == ChannelSpectrum::None)
         {
-            return spectralContext.absorptionLengthsFromRGB(lengths);
+            return prepared ? spectralContext.absorptionLengthsOfColour(*prepared)
+                            : spectralContext.absorptionLengthsFromRGB(shader.sample(*this, intersection));
         }
+        const auto lengths = shader.sample(*this, intersection);
         // the colour white light has after the distance (above 0, else 1, as for RGB lengths)
         const auto given = w(lengths);
         const auto reference =
@@ -387,36 +438,46 @@ namespace raytracer
     {
         const auto& at = materialAt(intersection);
         auto surface = SurfaceShading{
-            channelReflectance(*at.diffusion, at.diffusionSpectrum, intersection, spectralContext),
-            channelReflectance(*at.reflectance, at.reflectanceSpectrum, intersection, spectralContext),
-            channelReflectance(*at.specular, at.specularSpectrum, intersection, spectralContext),
+            channelReflectance(
+                *at.diffusion, at.diffusionSpectrum, at.prepared.diffusion, intersection, spectralContext
+            ),
+            channelReflectance(
+                *at.reflectance, at.reflectanceSpectrum, at.prepared.reflectance, intersection, spectralContext
+            ),
+            channelReflectance(*at.specular, at.specularSpectrum, at.prepared.specular, intersection, spectralContext),
             at.roughness->sample(*this, intersection),
-            channelAbsorption(*at.transmittance, at.transmittanceSpectrum, intersection, spectralContext),
+            channelAbsorption(
+                *at.transmittance, at.transmittanceSpectrum, at.prepared.transmittance, intersection, spectralContext
+            ),
             at.refractionEta->sample(*this, intersection),
-            channelEmittance(*at.emittance, at.emittanceSpectrum, intersection, spectralContext)
+            channelEmittance(*at.emittance, at.emittanceSpectrum, at.prepared.emittance, intersection, spectralContext)
         };
         if (at.subsurface)
         {
-            const auto lengths = at.subsurface->sample(*this, intersection);
-            if (at.subsurfaceSpectrum.index == ChannelSpectrum::None)
-            {
-                surface.subsurface = spectralContext.meanFreePathsFromRGB(lengths);
-            }
-            else
+            if (at.subsurfaceSpectrum.index != ChannelSpectrum::None)
             {
                 // a measured tint times the distance in w
                 surface.subsurface = spectral::Spectrum{
-                    max(spectralContext.colorSpectrum(at.subsurfaceSpectrum.index).data * Float8(w(lengths)),
+                    max(spectralContext.colorSpectrum(at.subsurfaceSpectrum.index).data *
+                            Float8(w(at.subsurface->sample(*this, intersection))),
                         Zero<Float8>())
                 };
+            }
+            else
+            {
+                surface.subsurface =
+                    at.prepared.subsurface
+                        ? spectralContext.fromColour(*at.prepared.subsurface)
+                        : spectralContext.meanFreePathsFromRGB(at.subsurface->sample(*this, intersection));
             }
             surface.subsurfaceMethod = at.subsurfaceMethod;
             surface.subsurfaceAnisotropy = at.subsurfaceAnisotropy;
         }
         if (at.translucency)
         {
-            surface.translucency =
-                channelReflectance(*at.translucency, at.translucencySpectrum, intersection, spectralContext);
+            surface.translucency = channelReflectance(
+                *at.translucency, at.translucencySpectrum, at.prepared.translucency, intersection, spectralContext
+            );
         }
         if (at.edgeSpectrum != ChannelSpectrum::None)
         {

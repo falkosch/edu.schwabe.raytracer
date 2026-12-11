@@ -165,7 +165,8 @@ set(SOURCES
         src/raytracing/shading/spectral/illuminants.cpp
         src/raytracing/shading/spectral/lamp_spectrum.cpp
         src/raytracing/shading/spectral/metal_ior.cpp
-        src/raytracing/shading/spectral/smits.cpp
+        src/raytracing/shading/spectral/RGBUpsampling.cpp
+        src/raytracing/shading/spectral/SigmoidTable.cpp
         src/raytracing/shading/spectral/spectrum.cpp
         src/raytracing/shading/spectral/table_lookup.cpp
         src/raytracing/shading/spectral/wavelengths.cpp
@@ -338,9 +339,10 @@ set(HEADERS
         include/raytracing/shading/spectral/conversion.h
         include/raytracing/shading/spectral/illuminants.h
         include/raytracing/shading/spectral/lamp_spectrum.h
-        include/raytracing/shading/spectral/smits.h
         include/raytracing/shading/spectral/metal.h
         include/raytracing/shading/spectral/metal_ior.h
+        include/raytracing/shading/spectral/RGBUpsampling.h
+        include/raytracing/shading/spectral/SigmoidTable.h
         include/raytracing/shading/spectral/spectrum.h
         include/raytracing/shading/spectral/table_lookup.h
         include/raytracing/shading/spectral/wavelengths.h

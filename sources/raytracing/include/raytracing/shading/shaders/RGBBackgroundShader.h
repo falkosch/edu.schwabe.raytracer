@@ -6,7 +6,8 @@ namespace raytracer
 {
     class RGBBackgroundShader final : public SceneShader::BackgroundShader
     {
-        RGBS color;
+        // its colour's upsampling, prepared (spectral::unboundedColour): every ray that leaves the scene takes it
+        Float4 prepared;
 
     public:
         explicit RGBBackgroundShader(const RGBS& c) noexcept;

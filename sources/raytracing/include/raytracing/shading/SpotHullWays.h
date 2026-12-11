@@ -21,7 +21,7 @@ namespace raytracer
         Float8 NoLs;
 
         // the bounces to the emitter; the transmission along the way (honeycomb, barn doors, the gobo's peak channel)
-        // and the gobo's colour per that (SpotLightGeometry::GoboTransmissions)
+        // and the gobo's colour (SpotLightGeometry::GoboTransmissions)
         Float8 bounces;
         Float8 transmissions;
         Float3x8 goboColors;
