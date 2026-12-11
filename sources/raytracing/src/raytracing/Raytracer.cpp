@@ -653,13 +653,22 @@ namespace raytracer
             });
 
             QueryPerformanceCounter(&start);
-            const auto completed = trace();
+            const auto completed = trace(stopToken);
             QueryPerformanceCounter(&stop);
             previousCancelled = !completed;
 
             const auto timeDuration = stop.QuadPart - start.QuadPart;
             const auto timeFrequency = frequency.QuadPart;
             running.durationSeconds = convert<Float_64>(timeDuration) / convert<Float_64>(timeFrequency);
+            if (!completed && stopToken.stop_requested())
+            {
+                // stop() ended it (the app closes): nobody gets its image
+                Log.info([id = running.runId, d = running.durationSeconds]
+                {
+                    return "Raytrace " + std::to_string(id) + " stopped after " + std::to_string(d) + "s";
+                });
+                break;
+            }
             if (!completed)
             {
                 // a newer request stopped it: its image is unfinished, nobody gets it; the newer one is next
@@ -857,6 +866,9 @@ namespace raytracer
         RenderProgress& progress;
         // the run of the newest request, where a newer one stops this run (RaytraceParameters::cancellable)
         const std::atomic<ASizeT>* newestRunId;
+        // the worker's: stop() ends any run at its next tile or record (the app closing doesn't wait for a full
+        // render: it took up to its end, minutes)
+        std::stop_token stopToken;
         ASizeT runId;
         // the tiles the run renders before a newer request can stop it: none, or after a cancelled run and where
         // the parameters ask for it (RaytraceParameters::centerFirst) the first quarter of the spiral (the middle of
@@ -897,10 +909,10 @@ namespace raytracer
 
         Frame(
             const RaytraceConfiguration& configuration, RenderProgress& progressIn,
-            const std::atomic<ASizeT>& requestedRunId, const bool afterCancelledRun
+            const std::atomic<ASizeT>& requestedRunId, const bool afterCancelledRun, std::stop_token stopTokenIn
         )
             : progress(progressIn), newestRunId(configuration.cancellable ? &requestedRunId : nullptr),
-              runId(configuration.runId),
+              stopToken(std::move(stopTokenIn)), runId(configuration.runId),
               protectedTiles(
                   afterCancelledRun && configuration.centerFirst
                       ? (static_cast<ASizeT>(progressIn.tiles().count()) + ProtectedTilesShare - One<ASizeT>())
@@ -933,11 +945,12 @@ namespace raytracer
         {
         }
 
-        // Whether a newer request stopped the render: its threads then leave the remaining records and tiles
+        // Whether a newer request or stop() stopped the render: its threads then leave the remaining records and tiles
         [[nodiscard]] bool cancelled() const noexcept
         {
-            return newestRunId && newestRunId->load(std::memory_order_relaxed) != runId
-                && progress.tilesRendered() >= protectedTiles;
+            return stopToken.stop_requested()
+                || (newestRunId && newestRunId->load(std::memory_order_relaxed) != runId
+                    && progress.tilesRendered() >= protectedTiles);
         }
 
         void addMoments(const ASizeT imageIndex, const Float4& rgb) noexcept
@@ -955,9 +968,9 @@ namespace raytracer
      * The frame's passes, each done before the next begins: the irradiance records (level by level: a level sees only
      * the coarser ones), every pixel's first round, the further rounds where the pixels' neighbours spread (they need
      * the neighbours' first round), the denoising. A newer request stops a cancellable render between two tiles or
-     * records: the rest of its passes is left, and it returns false (its image is unfinished).
+     * records, stop() any render: the rest of its passes is left, and it returns false (its image is unfinished).
      */
-    bool Raytracer::trace()
+    bool Raytracer::trace(const std::stop_token& stopToken)
     {
         // the specular lobes' albedo tables and the RGB colours' spectra, computed in parallel on their first use: not
         // inside the parallel regions
@@ -965,7 +978,7 @@ namespace raytracer
         (void)spectral::SigmoidTable::tables();
         const auto traceLoad = PassLoad("trace", running.logPassLoad);
 
-        auto frame = Frame(running, *progress, runId, previousCancelled);
+        auto frame = Frame(running, *progress, runId, previousCancelled, stopToken);
         traceIrradianceRecords(frame);
         if (!frame.cancelled())
         {

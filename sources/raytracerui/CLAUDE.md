@@ -382,7 +382,8 @@ starts over it, dimmed, until a finished image replaces it. A fast preview that 
 the middle of its image (a quarter of its tiles, `RaytraceParameters::centerFirst`) before a newer request can stop
 it, and the window shows those tiles: while a camera key is held and the previews are slow, the middle of the view
 follows, the rest when the movement stops. Full renders stop at once. Quick previews always finish, so the whole
-view follows a held camera key.
+view follows a held camera key. Closing the window stops any render at its next tile (`Raytracer::stop` in the UI's
+destructor): the app exits at once, also during a full render.
 
 ## Thread safety
 

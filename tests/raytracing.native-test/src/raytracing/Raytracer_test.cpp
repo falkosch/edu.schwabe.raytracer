@@ -25,6 +25,7 @@
 #include <raytracing/shading/spectral/wavelengths.h>
 
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <condition_variable>
 #include <functional>
@@ -380,15 +381,11 @@ namespace raytracer::test {
       }
     }
 
-    // Requests a render of the wall under the square light at the resolution (many shadow rays per pixel: slow at
-    // 512 pixels), waits until its tiles are being traced or done, requests a small second render and waits for it.
-    // Returns the runs the observer got. With aThirdBetween, a second slow cancellable render comes between the two
-    // (it follows a cancelled one); tilesBetween then gets how many tiles it rendered and how many it has.
-    static std::vector<ASizeT> renderTwice(
-        const ASizeT resolution, const bool cancellable, const bool aThirdBetween = false,
-        Size2 *const tilesBetween = nullptr
+    // The parameters of a render of the wall under the square light at the resolution, 16 sub-samples per pixel with
+    // 64 shadow rays each (slow: seconds at 512 pixels), into the scene, the camera and the observer
+    [[nodiscard]] static RaytraceParameters slowRender(
+        Scene &scene, Camera &camera, RunObserver &observer, const ASizeT resolution, const bool cancellable
     ) {
-      Scene scene{};
       setUpEmpty(scene);
       scene.getSceneObjects().push_back(wall());
       scene.getLights().push_back(squareLight());
@@ -396,11 +393,9 @@ namespace raytracer::test {
 
       constexpr auto FieldOfView = static_cast<Float>(10);
       const auto zPlanes = Float2(static_cast<Float>(0.01), static_cast<Float>(10));
-      Camera camera{};
       camera.setProjection(FieldOfView, Float2(static_cast<Float>(8)), zPlanes);
       camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
 
-      RunObserver observer{};
       RaytraceParameters parameters{};
       parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
       parameters.sceneShader = &scene;
@@ -416,6 +411,21 @@ namespace raytracer::test {
       parameters.centerFirst = true;
       parameters.observer = &observer;
       parameters.camera = &camera;
+      return parameters;
+    }
+
+    // Requests a slow render (slowRender) at the resolution, waits until its tiles are being traced or done, requests a
+    // small second render and waits for it. Returns the runs the observer got. With aThirdBetween, a second slow
+    // cancellable render comes between the two (it follows a cancelled one); tilesBetween then gets how many tiles it
+    // rendered and how many it has.
+    static std::vector<ASizeT> renderTwice(
+        const ASizeT resolution, const bool cancellable, const bool aThirdBetween = false,
+        Size2 *const tilesBetween = nullptr
+    ) {
+      Scene scene{};
+      Camera camera{};
+      RunObserver observer{};
+      auto parameters = slowRender(scene, camera, observer, resolution, cancellable);
 
       Raytracer raytracer{};
       waitForTiles(raytracer, raytracer.trigger(parameters));
@@ -2074,6 +2084,23 @@ namespace raytracer::test {
       Assert::AreEqual(ASizeT{3}, runs[0], L"the third run", LINE_INFO());
       Assert::IsTrue(x(tiles) >= (y(tiles) + 3) / 4, L"at least a quarter of the second run's tiles", LINE_INFO());
       Assert::IsTrue(x(tiles) < y(tiles), L"not all of them", LINE_INFO());
+    }
+
+    TEST_METHOD(stopEndsARunningRenderAtItsNextTile) {
+      // a render that isn't cancellable, 2048 x 2048 pixels (a minute): stop(), the app closing, ends it at its next
+      // tile, without delivering it, where it waited for the render's end
+      Scene scene{};
+      Camera camera{};
+      RunObserver observer{};
+      const auto parameters = slowRender(scene, camera, observer, 2048, false);
+      Raytracer raytracer{};
+      waitForTiles(raytracer, raytracer.trigger(parameters));
+      const auto start = std::chrono::steady_clock::now();
+      raytracer.stop();
+      const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+      Assert::IsTrue(seconds < 1.0, L"stopped at once", LINE_INFO());
+      std::lock_guard lock(observer.mutex);
+      Assert::IsTrue(observer.runs.empty(), L"nothing delivered", LINE_INFO());
     }
 
     TEST_METHOD(aRenderThatIsNotCancellableFinishesBeforeTheNewerOne) {

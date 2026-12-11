@@ -20,7 +20,9 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    stops a render whose parameters say `cancellable` at its next tile or record: its observer doesn't get the
    unfinished image (other renders finish and are delivered, `RaytraceOutput::state` telling that a newer request
    waits). A render after a canceled one whose parameters say `centerFirst` renders a quarter of its tiles first
-   (`ProtectedTilesShare`), so that requests in a row don't keep every render from showing anything
+   (`ProtectedTilesShare`), so that requests in a row don't keep every render from showing anything. `stop()` (the
+   worker's stop token, `Frame::cancelled`) stops any render at its next tile or record, its protected tiles too,
+   and nobody gets its image: the app closing doesn't wait for a full render
 3. Primary rays are generated from `Camera` frustum parameters; each subsample gets a stratified
    `heroLambda` for hero-wavelength spectral sampling (Wilkie 2014), the strata dividing one wavelength step
    (`DELTA_LAMBDA`: a context's 8 wavelengths lie a step apart, so strata of the whole range would repeat the same 8

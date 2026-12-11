@@ -12,6 +12,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <stop_token>
 #include <thread>
 
 namespace raytracer
@@ -85,8 +86,8 @@ namespace raytracer
         struct Frame;
 
         // Renders the running configuration's image: its passes one after the other. Whether it finished: a newer
-        // request stops a cancellable render (RaytraceParameters::cancellable)
-        [[nodiscard]] bool trace();
+        // request stops a cancellable render (RaytraceParameters::cancellable), stop() any render
+        [[nodiscard]] bool trace(const std::stop_token& stopToken);
 
         void traceIrradianceRecords(Frame& frame);
 
