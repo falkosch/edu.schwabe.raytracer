@@ -3,6 +3,7 @@
 #include "raytracing/common/float_array.h"
 #include "raytracing/pixel_context.h"
 
+#include <algorithm>
 #include <bit>
 #include <cassert>
 #include <limits>
@@ -29,6 +30,19 @@ namespace raytracer
         // the least expected depth difference, relative to the depth
         constexpr auto DepthTolerance = static_cast<Float>(1e-3);
 
+        // Two pixels next to each other lie on one surface (ATrousDenoiser::reaches) where their depths differ by at
+        // most this many of the smaller of their depth gradients along the step between them, plus DepthTolerance (a
+        // pixel between two jumps has a large one, its neighbours beyond them don't): on a wall facing the camera, a
+        // jump of about 2 % of its depth. The Lamps scene's partitions stand 7 % in front of its back wall: they
+        // separate the niches up to 256, at 1024 mercury's and neon's niches took their neighbours' light again. With
+        // 4, the Cornell box's noise between two seeds was 10 % higher (2.48 % of its mean luminance against 2.74),
+        // the Showcase's too (11.1 % against 12.2): inside glass and mirrors, whose guides are the surfaces seen
+        // through them, the depths jump between their parts; 64 left +1.6 and +3.4 %
+        constexpr auto ConnectionSpreads = static_cast<Float>(64);
+
+        // the farthest tap of the last pass: 2 taps of 2^(Passes - 1) pixels
+        constexpr int MaxReach = 2 << (Passes - 1);
+
         // A pixel of a single sub-sample is limited to its neighbours' mean compressed luminance plus this many of
         // their standard deviations and OutlierTolerance, where the neighbours of its surface weigh at least
         // OutlierNeighbours pixels. 2.5 spreads: 3 leave specks on a noisy surface (the far side's light of a
@@ -43,6 +57,18 @@ namespace raytracer
 
         // keeps the luminance weight finite where the variance is 0
         constexpr auto LuminanceEpsilon = static_cast<Float>(1e-4);
+
+        // Whether the pixels next to each other in the lanes lie on one surface: by their depths (0: no surface) and
+        // their depth gradients along the step between them
+        [[nodiscard]] Float8::VectorBoolType connected(
+            const Float8& depth, const Float8& nextDepth, const Float8& gradient, const Float8& nextGradient
+        ) noexcept
+        {
+            const auto expected = Float8(ConnectionSpreads) * min(gradient, nextGradient)
+                                  + Float8(DepthTolerance) * max(depth, nextDepth);
+            return (depth > Zero<Float8>()) & (nextDepth > Zero<Float8>())
+                   & (vectorization::abs(nextDepth - depth) <= expected);
+        }
 
         template <typename Values>
         void computeLuminance(const Values& colors, std::vector<Float>& luminance) noexcept
@@ -68,6 +94,10 @@ namespace raytracer
         Float8 kernels[MaxBlocks];
         Float8::VectorBoolType taps[MaxBlocks];
         Int8 offsets[MaxBlocks];
+        // the components of a tap's reaches back towards the pixel: before it in its row where it lies after the
+        // pixel (0), else after it (1), and so in its column (2, 3)
+        Int8 backX[MaxBlocks];
+        Int8 backY[MaxBlocks];
         ASizeT blocks = Zero<ASizeT>();
 
         // The window of the radius (in taps), its taps the step apart, in an image of the width; kernel: the weights
@@ -91,6 +121,8 @@ namespace raytracer
                 dy[block][lane] = static_cast<Float>(tapY);
                 kernels[block][lane] = !used ? Zero<Float>() : kernel ? kernel[kx] * kernel[ky] : One<Float>();
                 offsets[block][lane] = static_cast<Int8::ValueType>(tapY * width + tapX);
+                backX[block][lane] = tapX < 0 ? 1 : 0;
+                backY[block][lane] = tapY < 0 ? 3 : 2;
             }
             for (auto block = Zero<ASizeT>(); block < blocks; ++block)
             {
@@ -118,7 +150,8 @@ namespace raytracer
     ATrousDenoiser::ATrousDenoiser(const HDRImage& guides, const HDRImage& albedos)
         : normalDepth(guides.getData()), albedo(albedos.getData()),
           width(static_cast<int>(x(guides.getResolution()))), height(static_cast<int>(y(guides.getResolution()))),
-          gradientX(static_cast<ASizeT>(width) * static_cast<ASizeT>(height)), gradientY(gradientX.size())
+          gradientX(static_cast<ASizeT>(width) * static_cast<ASizeT>(height)), gradientY(gradientX.size()),
+          reaches(gradientX.size(), Zero<Float4>())
     {
 #pragma omp parallel for
         for (int py = 0; py < height; ++py)
@@ -129,6 +162,58 @@ namespace raytracer
                 gradientX[index] = oneSidedDifference(px, py, 1, 0);
                 gradientY[index] = oneSidedDifference(px, py, 0, 1);
             }
+        }
+
+        // the reaches along 8 rows at a time, then along 8 columns (the last line again in lanes beyond the image)
+        constexpr auto Lanes = static_cast<int>(Float8::SIZE);
+        const auto lanes = Int8(0, 1, 2, 3, 4, 5, 6, 7);
+#pragma omp parallel for
+        for (int first = 0; first < height; first += Lanes)
+        {
+            const auto count = static_cast<ASizeT>(std::min(Lanes, height - first));
+            const auto rows = min(lanes + Int8(first), Int8(height - 1)) * Int8(width);
+            scanReaches(rows, 1, width, gradientX, 0, count);
+            scanReaches(rows + Int8(width - 1), -1, width, gradientX, 1, count);
+        }
+#pragma omp parallel for
+        for (int first = 0; first < width; first += Lanes)
+        {
+            const auto count = static_cast<ASizeT>(std::min(Lanes, width - first));
+            const auto columns = min(lanes + Int8(first), Int8(width - 1));
+            scanReaches(columns, width, height, gradientY, 2, count);
+            scanReaches(columns + Int8((height - 1) * width), -width, height, gradientY, 3, count);
+        }
+    }
+
+    void ATrousDenoiser::scanReaches(
+        const Int8& starts, const Int8::ValueType step, const int length, const std::vector<Float>& gradient,
+        const ASizeT component, const ASizeT lanes
+    ) noexcept
+    {
+        constexpr auto Components = static_cast<Int8::ValueType>(2);
+        const auto* const depths = reinterpret_cast<const Float*>(normalDepth) + 3;
+        auto* const values = reinterpret_cast<Float*>(reaches.data()) + component;
+        const auto limit = Float8(static_cast<Float>(MaxReach));
+        auto pixels = starts;
+        auto depth = gather(depths, pixels << Components);
+        auto slope = gather(gradient.data(), pixels);
+        // the first pixel of each line reaches nothing before it
+        auto reach = Zero<Float8>();
+        for (auto i = 1; i < length; ++i)
+        {
+            const auto next = pixels + Int8(step);
+            const auto nextDepth = gather(depths, next << Components);
+            const auto nextSlope = gather(gradient.data(), next);
+            reach = select(
+                connected(depth, nextDepth, slope, nextSlope), min(reach + One<Float8>(), limit), Zero<Float8>()
+            );
+            for (auto lane = Zero<ASizeT>(); lane < lanes; ++lane)
+            {
+                values[static_cast<ASizeT>(next[lane]) * Float4::SIZE] = reach[lane];
+            }
+            pixels = next;
+            depth = nextDepth;
+            slope = nextSlope;
         }
     }
 
@@ -265,6 +350,12 @@ namespace raytracer
         const auto ownLuminance = luminance ? Float8(luminance[p]) : Zero<Float8>();
         const auto perLuminanceScale = Float8(luminanceScale);
         const auto perAlbedoSigma = Float8(One<Float>() / AlbedoSigma);
+        const auto* const reachValues = reinterpret_cast<const Float*>(reaches.data());
+        const auto& reach = reaches[p];
+        const auto beforeX = Float8(x(reach));
+        const auto afterX = Float8(y(reach));
+        const auto beforeY = Float8(z(reach));
+        const auto afterY = Float8(w(reach));
         for (auto block = Zero<ASizeT>(); block < window.blocks; ++block)
         {
             const auto& dx = window.dx[block];
@@ -274,7 +365,17 @@ namespace raytracer
             const auto pixels = own + (window.offsets[block] & inside);
             const auto components = pixels << Components;
             const auto depths = gather(guides + 3, components);
-            const auto valid = inside & (depths > Zero<Float8>());
+            const auto distanceX = vectorization::abs(dx);
+            const auto distanceY = vectorization::abs(dy);
+            // the way first along the pixel's row, then along the tap's column, or first along the pixel's column,
+            // then along the tap's row: the pixel's reach towards the tap and the tap's back towards the pixel
+            const auto ownAlongX = select(dx > Zero<Float8>(), afterX, beforeX);
+            const auto ownAlongY = select(dy > Zero<Float8>(), afterY, beforeY);
+            const auto tapAlongX = gather(reachValues, components + window.backX[block]);
+            const auto tapAlongY = gather(reachValues, components + window.backY[block]);
+            const auto reached = ((ownAlongX >= distanceX) & (tapAlongY >= distanceY))
+                                 | ((ownAlongY >= distanceY) & (tapAlongX >= distanceX));
+            const auto valid = inside & (depths > Zero<Float8>()) & reached;
             taps.indices[block] = pixels;
             taps.valid[block] = static_cast<UInt_32>(isNegative(valid));
             if (taps.valid[block] == Zero<UInt_32>())
@@ -290,7 +391,7 @@ namespace raytracer
                 normalFactor *= normalFactor;
             }
             const auto expectedDepthDifferences = Float8(DepthSigma)
-                * (gradientAlongX * vectorization::abs(dx) + gradientAlongY * vectorization::abs(dy))
+                * (gradientAlongX * distanceX + gradientAlongY * distanceY)
                 + depthTolerance;
             const auto depthTerm = vectorization::abs(depths - depth) / expectedDepthDifferences;
             const auto albedoDifferences = max(

@@ -216,6 +216,44 @@ namespace raytracer::test {
       );
     }
 
+    TEST_METHOD(surfacesBehindSomethingInFrontDontBleed) {
+      // one plane (a back wall) in two colours as bright as each other, and a black strip in front of it between them
+      // (a partition's front, as between the Lamps scene's niches): the passes' taps, up to 32 pixels apart, reached
+      // over the strip and took the other side's colour, where the surface doesn't lead there (the red beside the
+      // wider strip 0.70 of 0.9)
+      const auto left =
+          Float4(static_cast<Float>(0.9), static_cast<Float>(0.4), static_cast<Float>(0.4), Zero<Float>());
+      const auto right =
+          Float4(static_cast<Float>(0.2), static_cast<Float>(0.6), static_cast<Float>(0.6), Zero<Float>());
+      for (const auto width : {7, 1}) {
+        auto scene = TwoSurfaces(
+            plane(vectorization::Half<Float>()), plane(vectorization::Half<Float>()), static_cast<Float>(0.1)
+        );
+        const auto first = Size / 2 - width / 2;
+        for (auto py = 0; py < Size; ++py) {
+          for (auto px = 0; px < Size; ++px) {
+            const auto index = static_cast<ASizeT>(py * Size + px);
+            if (px >= first && px < first + width) {
+              scene.image[index] = Zero<Float4>();
+              scene.guides[index] =
+                  blend<false, false, false, true>(scene.guides[index], Float4(static_cast<Float>(1.8)));
+            } else {
+              // the grey of 0.5 +- 0.1 times 2: a factor of 1 +- 0.2
+              scene.image[index] = (px < first ? left : right) * (scene.image[index] * Two<Float4>());
+            }
+          }
+        }
+        denoise(scene);
+        Assert::AreEqual(
+            x(left), columns(scene.image, first - 3, first).first, static_cast<Float>(0.02), L"left", LINE_INFO()
+        );
+        Assert::AreEqual(
+            x(right), columns(scene.image, first + width, first + width + 3).first, static_cast<Float>(0.02),
+            L"right", LINE_INFO()
+        );
+      }
+    }
+
     TEST_METHOD(pixelsWithoutSurfaceStayAndDontBleed) {
       auto background = plane(static_cast<Float>(0.9));
       background.depth = Zero<Float>();

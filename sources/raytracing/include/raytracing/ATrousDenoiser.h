@@ -13,7 +13,8 @@ namespace raytracer
     // (Schied et al. 2017). The guides of each pixel (PixelFeatures, averaged over its sub-samples): the normal
     // (x, y, z) and depth (w, 0 where the pixel sees no surface) in guides, the diffuse albedo (x, y, z) in albedos.
     // A neighbour weighs less the more its normal, depth or albedo differ, and the more its luminance differs against
-    // the noise's spread there, filtered along with the colour. Pixels that see no surface stay as they are.
+    // the noise's spread there, filtered along with the colour, and not at all where the surface doesn't lead to it
+    // (reaches). Pixels that see no surface stay as they are.
     class ATrousDenoiser
     {
     public:
@@ -53,19 +54,35 @@ namespace raytracer
         std::vector<Float> gradientX;
         std::vector<Float> gradientY;
 
+        // How many pixels each pixel's surface leads on without a jump in depth (up to MaxReach), towards the pixels
+        // before it in its row (x) and after it (y), and before it in its column (z) and after it (w). A tap counts
+        // only where one of the two ways along a row and a column between it and the pixel stays on the surface: the
+        // passes' taps lie up to 32 pixels apart, and without this, they reached over what lies in front of the
+        // surface (the Lamps scene's niches have one back wall behind the cabinet's partitions: each niche took the
+        // light of the niches beside it where it was about as bright, the laser's x +0.007 and y -0.010, and the
+        // strips beside the partitions kept specks of the other niche's colour)
+        Pixels reaches;
+
         [[nodiscard]] ASizeT indexOf(int px, int py) const noexcept;
         [[nodiscard]] bool inside(int px, int py) const noexcept;
         [[nodiscard]] bool seesSurface(ASizeT index) const noexcept;
         [[nodiscard]] Float oneSidedDifference(int px, int py, int dx, int dy) const noexcept;
+
+        // The reaches of 8 lines at once (lanes): from their first pixels (starts) the step on, over length pixels,
+        // into the component of reaches, with the depth gradient along the step; lanes: how many lines there are
+        void scanReaches(
+            const Int8& starts, Int8::ValueType step, int length, const std::vector<Float>& gradient, ASizeT component,
+            ASizeT lanes
+        ) noexcept;
 
         // A window's taps around any pixel, and the taps of one pixel's window with their weights, in blocks of 8
         // lanes
         struct Window;
         struct Taps;
 
-        // The taps of the pixel's window: those inside the image that see a surface, each with its kernel weight
-        // times the weights of its guides (max(0, cosine)^128 of the normals, the exponential of the depth
-        // difference per the expected one and of the albedo difference per AlbedoSigma) and of its luminance
+        // The taps of the pixel's window: those inside the image that see a surface its own leads to, each with its
+        // kernel weight times the weights of its guides (max(0, cosine)^128 of the normals, the exponential of the
+        // depth difference per the expected one and of the albedo difference per AlbedoSigma) and of its luminance
         // difference to the pixel per luminanceScale (luminance: the pixels' compressed luminance, or null without
         // that weight), 8 taps at a time
         void gatherTaps(

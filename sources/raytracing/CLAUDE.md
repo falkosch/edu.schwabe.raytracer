@@ -50,8 +50,8 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    noise (sodium 6.7 % of its luminance against 3.9, mercury 6.8 against 2.7, the laser 6.6 against 4.4; two
    seeds). In a preview it lies in about four of the eight pixel contexts: the denoiser evens that out on surfaces
    (the Lamps scene's niches 1.3 to 2.3 % noise, as with the 50 nm boxes; the laser's 2.1 against 1.5) and keeps
-   its light (its first pass compares the pixels without that dither, see 10), not on narrow strips seen at grazing
-   angles, which keep specks of the line's colour at the strata's wavelengths
+   its light and colour (its first pass compares the pixels without that dither, and its taps don't reach over what
+   lies in front of a surface, see 10)
 4. KD-tree traversal finds nearest geometry intersection
 5. `ObjectShader::shade()` evaluates 9 material channels, upsamples RGB to `Spectrum` via the context's Smits basis: the
    reflectances (diffusion, reflectance, specular) within `[0, 1]` at every wavelength, white at 1
@@ -252,7 +252,16 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
     wavelets, Dammertz et al. 2010, with SVGF's edge-stopping weights, Schied et al. 2017; a pixel's taps are gathered
     and their weights computed 8 at a time, one `exp` per 8 taps; its passes over the rows scheduled dynamically, 4 rows
     at a time: the threads aren't alike, the efficiency cores and other processes', and with equal shares the pass took
-    1.7 times as long). The luminance weight
+    1.7 times as long). A tap counts only where the pixel's surface leads to it (`reaches`: how many pixels each
+    pixel's surface goes on along its row and its column without a jump in depth of more than 64 times the smaller
+    depth gradient of the two pixels, about 2 % of the depth on a wall facing the camera; one of the two ways, first
+    along the row or first along the column, the pixel's reach and the tap's back): the passes' taps, up to 32 pixels
+    apart, reached over what lies in front of a surface, and the Lamps scene's niches, behind one back wall, took the
+    light of the niches beside them where these were about as bright (the laser's x +0.007 and y -0.010, and specks
+    of the other niche's colour beside the partitions). Inside glass and mirrors, whose guides are the surfaces seen
+    through them, fewer taps count: the Cornell box's noise between two seeds +1.6 %, the Showcase's +3.4 %; the
+    denoiser takes about a tenth more time.
+    The luminance weight
     compares against the variance of each pixel's mean from its subsamples, or with one subsample against the
     surrounding variance among pixels of the same surface. With one subsample, a pixel brighter than the mean of
     its surface around it (7 x 7) by more than 2.5 of its deviations is limited to that first, unless a pixel next to
