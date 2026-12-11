@@ -1,7 +1,7 @@
 # Spectra where a colour is picked (done parts)
 
-Carved out of `.backlog/illumination-spectral-colours.md`. Option 3 stays open there, and lamps and narrow bands as
-colours of what isn't a light.
+Carved out of `.backlog/illumination-spectral-colours.md`. Lamps and narrow bands as colours of what isn't a light
+stay open there, and sample budgets that read the sigmoid spectra's largest values.
 
 ## Options
 
@@ -234,8 +234,82 @@ colours of what isn't a light.
   emission: its peak typed, an edge added, the band removed).
 - **Cost.** Nothing in the raytracing library changed: a shape compiles as a table does.
 
+## Option 3
+
+3. **A better upsampling for RGB colours** (Jakob and Hanika 2019, sigmoid spectra; smooth and bounded for every
+   sRGB colour) in place of Smits' seven basis spectra: no new input, but saturated colours get plausible spectra.
+   Independent of 1 and 2.
+
+### Resolution
+
+- **The model.** A reflectance is S(c0 t^2 + c1 t + c2), S(x) = 1/2 + x / (2 sqrt(1 + x^2)), t the wavelength over the
+  renderer's visible range (380 to 780 nm, not the paper's 360 to 830). `spectral::sigmoidSpectrum` evaluates it 8
+  wavelengths at a time in a form that keeps its digits where it is dark (the tail 1/2 / (r (r + |x|)), r = sqrt(1 +
+  x^2), on the side of the sign of x): the subtraction 1/2 - |x| / (2r) lost them for saturated colours.
+- **The tables.** `spectral::SigmoidTable`: three tables, one per channel that is the largest (the paper's Algorithm
+  2), 64^3 nodes each of `Float4` coefficients (12.6 MB): that channel's value on the nodes smoothstep(smoothstep(k /
+  63)), the two others per it in even steps. Computed on their first use (as a scene's materials are set, or at the
+  first render, beside the specular albedo tables), not shipped: fitted to the renderer's own colour matching functions
+  and D65, in double precision. Each node by Levenberg-Marquardt on the CIE76 difference with analytic derivatives (as
+  Mitsuba's `rgb2spec_opt`), until it is below 0.01 (`rgb2spec_opt` goes to 1e-6, which took 2.5 times as long for no
+  difference that shows), the colours by Simpson's rule at 2.5 nm (the tables' 5 nm kinks on its nodes), each node
+  started from the three before it along the brightness, extrapolated, from the node 64 / 5 up and then down. 0.07 s
+  on 32 threads (1 s of CPU), the same on every compiler and for any number of threads (columns of nodes, dynamically
+  scheduled, each a sweep of its own). Resolution 64 by measurement: a colour's spectrum through the renderer's
+  sampling (4000 random colours, a third of them saturated) has a CIE76 difference of 0.06 on average, 0.33 for 99 %
+  of them, at most 1.15 (a saturated red between nodes); 32 nodes gave 0.15, 1.0 and 3.6. A node's own spectrum
+  through the renderer's sampling differs by 0.025 on average, at most 0.25 (the renderer's quadrature against the
+  fit's).
+- **The lookup.** `SigmoidTable::coefficients`: the table of the largest channel (`argmax3`, ties to the highest
+  index), the channels rotated to it by selects, the brightness's interval by two comparisons (with the last nodes of
+  the 8 blocks of 8, then with the nodes of the block after those below it) and their bits counted, the cell's indices
+  in integer lanes, trilinear between the nodes (`mix`): 10 ns (14.6 with a comparison per block and the indices
+  converted one by one: the table's addresses waited for the count).
+- **The uses** (`RGBUpsampling.h`, per set of wavelengths `upsamplingAt`, the context's `upsampling`):
+  `rgbToReflectance` (diffusion, reflectance, specular, translucency, the absorption's transmittance, a gel, a sky's
+  ground, a gobo's colour: the channels clamped to [0, 1]), `rgbToUnbounded` (mean free paths: as pbrt-v4, the colour
+  per twice its largest channel, upsampled and scaled back) and `rgbToIlluminant` (lights, emittances, backgrounds,
+  the ambient light: the unbounded spectrum times D65, scaled so that white has luminance 1). Greys are flat without
+  the tables, white exactly 1. Smits' basis is gone (`smits.h`, `smits.cpp` and their tests).
+- **Prepared colours.** A colour that stays the same is upsampled once, as it is set: its coefficients and in w its
+  spectrum's scale (`spectral::reflectanceColour`, `unboundedColour`; a grey the coefficients 0, whose sigmoid is 1/2
+  at every wavelength, and twice its value), whose spectrum `colourSpectrum` evaluates in 2 ns, bit for bit what
+  `rgbToReflectance` or `rgbToUnbounded` give for the RGB (`SpectralContext::fromColour`, `lightFromColour`). A
+  material's constant channels are prepared (`ObjectShader::PreparedChannels`, by the channels' setters, `setMaterial`
+  and `setOperandMaterials`: the reflectances, the emittance as a light, the mean free paths, the absorption's
+  transmittance by `SpectralContext::absorptionColourOf`), and the RGB background's colour (`RGBBackgroundShader`).
+  Textures and the gobos' colours, which differ per hit or sample, take the lookup.
+- **What changed besides.** A light's colour displays as its RGB (Smits' spectra under D65 only about: the Cornell
+  box's warm white light was a little less red and more blue than its RGB). A coloured gobo's colour is now each
+  channel's transmission, upsampled per its peak channel (`GoboTransmission`, `goboShare`; the scene model's
+  `goboColorPerPeak`): its peak and its colour apart had been upsampled as a product, which a nonlinear upsampling
+  doesn't keep (3 % off in `SceneShader_test`). Grey paths through the scattering group in `Raytracer_test` are as
+  long as their RGB says (Smits' greys were 6 % longer): the test's ratio threshold went from 1.3 to 1.2.
+- **Tests.** `SigmoidTable_test` (every node within 0.02 of its colour, the brightness nodes, lookups at nodes, the
+  spectra within [0, 1]) and `RGBUpsampling_test` (the normalized wavelengths, flat greys, primaries and secondaries,
+  reflectances within [0, 1] over a grid, colours under D65: white within 0.005, 200 random colours within 0.002, the
+  unbounded scaling, white light and coloured lights displaying as their RGB, prepared colours giving the same spectra
+  bit for bit); `SpectralContext_test`'s prepared absorption colours, reflectances, mean free paths and lights, and
+  `ObjectShader_test`'s `constantChannelsShadeAsTheirValues` (each channel set alone, an operand's material, an opaque
+  transmittance). `SpectralContext_test` and `SpotLightGeometry_test` ported; `SceneShader_test` passes as it was (its
+  coloured gobo by the channels' transmissions). MSVC and clang-cl render the check scenes byte-identically.
+- **Cost.** An upsampling takes 12 ns (the lookup 10, the spectrum 2) where Smits' took 2.5, a prepared colour 2 ns;
+  the tables 0.07 s once. The CPU time of the trace against the state before (both builds at once, one thread each
+  pinned to a P-core of its own, swapped every round, 10 rounds): the Cornell box 0.98 (± 0.011: its constant colours
+  prepared, faster than Smits'), Scattering 1.024 (± 0.011), Spot Projections 1.045 (± 0.012), the Showcase 1.060 (±
+  0.009); the first version, without prepared colours and with the slower lookup, took 0.98, 1.047, 1.039 and 1.051.
+  Spot Projections traces the same rays: its time is the gobos' colours, a lookup per sample. Scattering traces 1 %
+  more rays, the Showcase 3 to 13 % more (secondary rays +4 %, shadow rays +3 %, object shadow rays +13 %, nodes
+  visited +3 %), at the same image (mean colours within 0.1 of 255): the sample budgets and cutoffs read a spectrum's
+  largest value at the context's wavelengths (`spectralMax`: the glossy and diffuse rays, the subsurface samples), and
+  a near grey's sigmoid spectrum rises at the ends of the range, where the colour matching functions don't hold it
+  down. The Showcase's marble, linear [0.75, 0.70, 0.69], reaches 0.86 at 779 nm (Smits' 0.75), the floor's [0.03,
+  0.03, 0.035] 0.043 at 380 nm (0.035), the backdrop's [0.08, 0.085, 0.1] 0.118 (0.099): without the marble texture
+  its object shadow rays were 3 % more, not 13. Open in `illumination-spectral-colours.md`.
+
 ## Commits
 
 - `8733533b` feat: measured spectra as colours: tables by wavelength from data/spectra or the scene, for reflectances, emittances, lights and gels, their curves edited in the explorer
 - `86a74636` feat: measured spectra wherever a colour goes: absorption and scattering by wavelength, backgrounds, the ambient light, a sky's ground and a spot's reflector, and a light's measured emission (the CIE's D50, D55 and D75 in data/emissions)
 - `5e821c48` feat: parametric spectra: Gaussian bands and logistic edges as a colour's spectrum or emission (an emitter's bands, a filter's cut-on and cut-off edges), in scene files and the explorer
+- `2a6440c4` feat: RGB colours upsampled to Jakob and Hanika's sigmoid spectra in place of Smits' basis (tables fitted to the renderer's own CMFs and D65 at first use, constant colours prepared once, a light displayed as its RGB, a coloured gobo's channels upsampled per its peak)

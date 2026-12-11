@@ -31,14 +31,16 @@ camera changes. An infrared illuminator (850 or 940 nm) is dark in the normal im
 - **The range:** `wavelengths.h`'s constants, read by about 20 sources: hero sampling (`wavelengthsAt`,
   `wrapToVisible`), the strata of `pixelContext`, `SpectralContext::bandwidth`, the irradiance cache's
   `shiftWavelengths` (linear between lanes 50 nm apart), `CumulativeSpectrum::meanAt`'s band ends, the luminance
-  normalizations of the lamps and of Smits' white, the sky's bands, the colour conversions.
+  normalizations of the lamps and of the RGB lights' D65 (`upsamplingAt`), the sigmoid spectra's normalized
+  wavelength, the sky's bands, the colour conversions.
 - **The observer:** `spectrumToXYZ` with the context's CMF weights, then `xyzToDisplayRGB` and AgX. Adaptive sampling
   measures the display luminance (`SubSampleSpread`), the denoiser's albedo is the diffusion's RGB, the firefly clamp's
   weights are per D65 (`SpectralContext::clampWeights`).
 - **The tables hold their end values beyond their range** (`tableCoordinates` clamps):
     - the CMF and D65 are tabulated from 380 to 780 nm; the CIE defines the CMF from 360 to 830 nm, D65 from 300 to
       830;
-    - Smits' basis from 380 to 720 nm: a material's reflectance at 720 nm continues to any wavelength;
+    - the sigmoid spectra (`SigmoidTable`) are fitted over 380 to 780 nm: beyond it a material's reflectance is its
+      sigmoid's polynomial extrapolated, which nothing constrains;
     - the sky model's 11 bands from 320 to 720 nm, held beyond 720 nm.
 
   The CIE's lamp tables are 0 beyond 380 to 780 nm, the atomic lines reach from 360 to 830 nm (sodium's near infrared
@@ -172,8 +174,8 @@ A thermal camera sees what objects emit by their temperature, not reflected ligh
 - `sources/raytracing/include/raytracing/shading/spectral/wavelengths.h`: the range's constants
 - `sources/raytracing/include/raytracing/shading/SpectralContext.h`, `src/raytracing/shading/SpectralContext.cpp`: the
   range per frame, the sensor's weights in place of the XYZ context
-- `sources/raytracing/src/raytracing/shading/spectral/cmf.cpp`, `illuminants.cpp`, `smits.cpp`, `table_lookup.cpp`:
-  the tables and their ends
+- `sources/raytracing/src/raytracing/shading/spectral/cmf.cpp`, `illuminants.cpp`, `RGBUpsampling.cpp`,
+  `SigmoidTable.cpp`, `table_lookup.cpp`: the tables and their ends
 - `sources/raytracing/include/raytracing/shading/spectral/CumulativeSpectrum.h`: its range
 - `sources/raytracing/src/raytracing/Raytracer.cpp`: `spectrumToXYZ` and `xyzToDisplayRGB` per sub-sample, adaptive
   sampling's luminance, the albedo guide
