@@ -15,7 +15,9 @@ namespace raytracer
     // (x, y, z) and depth (w, 0 where the pixel sees no surface) in guides, the diffuse albedo (x, y, z) in albedos.
     // A neighbour weighs less the more its normal, depth or albedo differ, and the more its luminance differs against
     // the noise's spread there, filtered along with the colour, and not at all where the surface doesn't lead to it
-    // (reaches). Pixels that see no surface stay as they are.
+    // (reaches). Pixels that see no surface stay as they are. A pixel whose colour or spectrum is no number (a sample's
+    // NaN or infinity) counts as black and is logged: compared as it is, it made the weights of all the pixels whose
+    // taps reach it no numbers either, pass by pass, a block of 125 x 125.
     class ATrousDenoiser
     {
     public:

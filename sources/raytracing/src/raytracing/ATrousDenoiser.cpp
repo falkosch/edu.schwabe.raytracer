@@ -7,6 +7,11 @@
 #include <bit>
 #include <cassert>
 #include <limits>
+#include <logging.h>
+#include <string>
+#include <utility>
+
+static const auto Log = logging::scope("Denoiser");
 
 namespace raytracer
 {
@@ -79,6 +84,39 @@ namespace raytracer
                 luminance[static_cast<ASizeT>(i)] =
                     ATrousDenoiser::compressedLuminance(colors[static_cast<ASizeT>(i)]);
             }
+        }
+
+        // Whether every lane is a number: one less itself is 0, infinity and NaN less themselves are NaN
+        template <typename Vector>
+        [[nodiscard]] bool isFinite(const Vector& values) noexcept
+        {
+            return allTrue(values - values == Zero<Vector>());
+        }
+
+        // Sets the pixels whose colour (x, y, z) or spectrum (none where empty) is no number to black, w stays; how
+        // many there were
+        template <typename Colors, typename Spectra>
+        [[nodiscard]] ASizeT blackenUnusablePixels(Colors& colors, Spectra& spectra) noexcept
+        {
+            const auto count = static_cast<int>(colors.size());
+            const auto withSpectra = !spectra.empty();
+            auto unusable = 0;
+#pragma omp parallel for reduction(+ : unusable)
+            for (int i = 0; i < count; ++i)
+            {
+                const auto index = static_cast<ASizeT>(i);
+                if (isFinite(zeroW(colors[index])) && (!withSpectra || isFinite(spectra[index])))
+                {
+                    continue;
+                }
+                colors[index] = blend<false, false, false, true>(Zero<Float4>(), colors[index]);
+                if (withSpectra)
+                {
+                    spectra[index] = Zero<Float8>();
+                }
+                ++unusable;
+            }
+            return static_cast<ASizeT>(unusable);
         }
     }
 
@@ -165,6 +203,8 @@ namespace raytracer
           gradientX(static_cast<ASizeT>(width) * static_cast<ASizeT>(height)), gradientY(gradientX.size()),
           reaches(gradientX.size(), Zero<Float4>())
     {
+        assert(x(albedos.getResolution()) == x(guides.getResolution()));
+        assert(y(albedos.getResolution()) == y(guides.getResolution()));
 #pragma omp parallel for
         for (int py = 0; py < height; ++py)
         {
@@ -262,11 +302,25 @@ namespace raytracer
     ) const
     {
         const auto count = static_cast<ASizeT>(width) * static_cast<ASizeT>(height);
+        assert(x(image.getResolution()) * y(image.getResolution()) == count);
+        assert(!moments || x(moments->getResolution()) * y(moments->getResolution()) == count);
+        assert(!spectra || spectra->pixels().size() == count);
         auto layers = Layers{};
         layers.colors = Pixels(image.getData(), image.getData() + count);
         if (spectra)
         {
-            layers.spectra = spectra->pixels();
+            // taken, not copied (8 MB of a 512 x 512 preview): the filtered spectra take their place below
+            layers.spectra = std::move(spectra->pixels());
+        }
+        // A pixel that is no number (a sample's NaN or infinity) makes every weight that compares another pixel
+        // with it none either: each pass spread it to all the pixels whose taps reach it, one pixel to a block of
+        // 125 x 125 of the image and its spectra. It counts as black, and the log tells of it
+        if (const auto unusable = blackenUnusablePixels(layers.colors, layers.spectra); unusable > Zero<ASizeT>())
+        {
+            Log.warn([unusable]
+            {
+                return std::to_string(unusable) + " pixels are no numbers (NaN or infinite): black for the denoiser";
+            });
         }
         auto luminance = std::vector<Float>(count);
 
@@ -457,6 +511,17 @@ namespace raytracer
         const auto window = Window(VarianceRadius, 1, width, nullptr);
         // the window's middle tap is the pixel itself
         constexpr auto Own = static_cast<ASizeT>((2 * VarianceRadius + 1) * (2 * VarianceRadius + 1) / 2);
+        // the taps next to the pixel (the 3 x 3 around it), as bits per block: by the window's own offsets (by the
+        // offsets in the pixel array, a tap at the other end of the row before or after counted in images up to 4
+        // pixels wide)
+        UInt_32 beside[Window::MaxBlocks];
+        for (auto block = Zero<ASizeT>(); block < window.blocks; ++block)
+        {
+            beside[block] = static_cast<UInt_32>(isNegative(
+                (vectorization::abs(window.dx[block]) <= One<Float8>())
+                & (vectorization::abs(window.dy[block]) <= One<Float8>())
+            ));
+        }
 #pragma omp parallel for schedule(dynamic, 4)
         for (int py = 0; py < height; ++py)
         {
@@ -488,9 +553,7 @@ namespace raytracer
                         const auto q = static_cast<ASizeT>(taps.indices[block][lane]);
                         const auto weight = taps.weights[block][lane];
                         const auto l = luminance[q];
-                        const auto offset = static_cast<int>(q) - static_cast<int>(p);
-                        const auto rowOffset = offset + 1 + (offset < -1 ? width : offset > 1 ? -width : 0);
-                        if (rowOffset >= 0 && rowOffset <= 2 && weight > SameSurfaceWeight)
+                        if ((beside[block] >> lane & One<UInt_32>()) != Zero<UInt_32>() && weight > SameSurfaceWeight)
                         {
                             secondBeside = max(secondBeside, min(brightestBeside, l));
                             brightestBeside = max(brightestBeside, l);
@@ -568,7 +631,10 @@ namespace raytracer
                                       ? max(Zero<Float>(), (z(m) - sqr(y(m)) / count) / (count - One<Float>()))
                                           / count
                                       : Zero<Float>();
-            colors[index] = blend<false, false, false, true>(colors[index], Float4(variance));
+            // the moments of a pixel that was no number (blackenUnusablePixels) aren't either: no variance, or the
+            // luminance weights of the pixels around it would be no numbers
+            const auto usable = variance - variance == Zero<Float>();
+            colors[index] = blend<false, false, false, true>(colors[index], Float4(usable ? variance : Zero<Float>()));
         }
     }
 

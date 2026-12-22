@@ -5,6 +5,7 @@
 #include <raytracing/pixel_context.h>
 
 #include <cmath>
+#include <limits>
 
 namespace raytracer::test {
   TEST_CLASS(ATrousDenoiserTest) {
@@ -238,6 +239,105 @@ namespace raytracer::test {
             LINE_INFO()
         );
       }
+    }
+
+    // Whether every pixel's colour and spectrum is a number
+    static bool allNumbers(const HDRImage &image, const SpectralImage *const spectra) {
+      for (auto i = Zero<ASizeT>(); i < static_cast<ASizeT>(Size * Size); ++i) {
+        const auto &colour = image[i];
+        auto numbers = std::isfinite(x(colour)) && std::isfinite(y(colour)) && std::isfinite(z(colour));
+        for (auto lane = Zero<ASizeT>(); spectra && lane < Float8::SIZE; ++lane) {
+          numbers = numbers && std::isfinite((*spectra)[i][lane]);
+        }
+        if (!numbers) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    TEST_METHOD(aPixelThatIsNoNumberDoesntSpread) {
+      // one sample's NaN or infinity made every weight that compared a pixel with it no number either: each pass
+      // spread it to the pixels whose taps reach it, in the end a block of 125 x 125 of the image and the spectra
+      for (const auto bad : {std::numeric_limits<Float>::quiet_NaN(), std::numeric_limits<Float>::infinity(),
+                             -std::numeric_limits<Float>::infinity()}) {
+        auto scene = TwoSurfaces(
+            plane(vectorization::Half<Float>()), plane(vectorization::Half<Float>()), static_cast<Float>(0.2)
+        );
+        const auto [mean, spread] = columns(scene.image, 0, Size);
+        SpectralImage spectra{Size2(Size, Size)};
+        for (auto i = Zero<ASizeT>(); i < static_cast<ASizeT>(Size * Size); ++i) {
+          spectra[i] = Float8(scene.image[i], scene.image[i]);
+        }
+        const auto pixel = static_cast<ASizeT>(30 * Size + 30);
+        scene.image[pixel] = zeroW(Float4(bad));
+        spectra[pixel] = Float8(bad);
+        ATrousDenoiser(scene.guides, scene.albedos).denoise(scene.image, nullptr, One<ASizeT>(), &spectra);
+        Assert::IsTrue(allNumbers(scene.image, &spectra), L"every pixel a number", LINE_INFO());
+        const auto [denoisedMean, denoisedSpread] = columns(scene.image, 0, Size);
+        Assert::AreEqual(mean, denoisedMean, static_cast<Float>(0.01) * mean, L"the surface's light", LINE_INFO());
+        Assert::IsTrue(denoisedSpread < static_cast<Float>(0.2) * spread, L"less noise", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(aSpectrumThatIsNoNumberDoesntSpread) {
+      // the colour a number, a bin of the spectrum not: the pixel counts as black in both
+      auto scene = TwoSurfaces(
+          plane(vectorization::Half<Float>()), plane(vectorization::Half<Float>()), static_cast<Float>(0.2)
+      );
+      SpectralImage spectra{Size2(Size, Size)};
+      for (auto i = Zero<ASizeT>(); i < static_cast<ASizeT>(Size * Size); ++i) {
+        spectra[i] = Float8(scene.image[i], scene.image[i]);
+      }
+      spectra[static_cast<ASizeT>(30 * Size + 30)][5] = std::numeric_limits<Float>::quiet_NaN();
+      ATrousDenoiser(scene.guides, scene.albedos).denoise(scene.image, nullptr, One<ASizeT>(), &spectra);
+      Assert::IsTrue(allNumbers(scene.image, &spectra), L"every pixel a number", LINE_INFO());
+    }
+
+    TEST_METHOD(aPixelThatIsNoNumberDoesntSpreadWithSubSampleMoments) {
+      // a full render's pixels come with the moments of their sub-samples, which are no numbers there either
+      auto scene = TwoSurfaces(
+          plane(vectorization::Half<Float>()), plane(vectorization::Half<Float>()), static_cast<Float>(0.2)
+      );
+      const auto [mean, spread] = columns(scene.image, 0, Size);
+      HDRImage moments{Size2(Size, Size)};
+      constexpr auto SubSamples = static_cast<Float>(4);
+      for (auto i = Zero<ASizeT>(); i < static_cast<ASizeT>(Size * Size); ++i) {
+        // four sub-samples around the pixel's luminance
+        const auto l = ATrousDenoiser::compressedLuminance(scene.image[i]);
+        moments[i] = Float4(SubSamples, SubSamples * l, SubSamples * l * l + static_cast<Float>(0.01), Zero<Float>());
+      }
+      const auto pixel = static_cast<ASizeT>(30 * Size + 30);
+      const auto bad = std::numeric_limits<Float>::quiet_NaN();
+      scene.image[pixel] = zeroW(Float4(bad));
+      moments[pixel] = Float4(SubSamples, bad, bad, Zero<Float>());
+      ATrousDenoiser(scene.guides, scene.albedos).denoise(scene.image, &moments);
+      Assert::IsTrue(allNumbers(scene.image, nullptr), L"every pixel a number", LINE_INFO());
+      const auto [denoisedMean, denoisedSpread] = columns(scene.image, 0, Size);
+      Assert::AreEqual(mean, denoisedMean, static_cast<Float>(0.01) * mean, L"the surface's light", LINE_INFO());
+    }
+
+    TEST_METHOD(aBrightPixelOfANarrowImageIsLimitedWhateverLiesAtTheOtherEndOfTheRowBefore) {
+      // 4 pixels wide: the pixel before a row's first one in the pixel array is the last of the row before, three
+      // columns away. It counted as next to it, so that with one real bright neighbour the pixel had two and stayed
+      constexpr auto Width = 4;
+      constexpr auto Height = 16;
+      HDRImage image{Size2(Width, Height)};
+      HDRImage guides{Size2(Width, Height)};
+      HDRImage albedos{Size2(Width, Height)};
+      for (auto i = Zero<ASizeT>(); i < static_cast<ASizeT>(Width * Height); ++i) {
+        image[i] = zeroW(Float4(vectorization::Half<Float>()));
+        guides[i] = Float4(Zero<Float>(), Zero<Float>(), NegativeOne<Float>(), Two<Float>());
+        albedos[i] = zeroW(Float4(vectorization::Half<Float>()));
+      }
+      const auto first = static_cast<ASizeT>(8 * Width);
+      const auto bright = zeroW(Float4(static_cast<Float>(20)));
+      image[first] = bright;
+      // its neighbour a row on and a column on, and the last pixel of the row before
+      image[first + Width + 1] = bright;
+      image[first - 1] = bright;
+      ATrousDenoiser(guides, albedos).denoise(image, nullptr);
+      Assert::IsTrue(x(image[first]) < static_cast<Float>(6), L"limited", LINE_INFO());
     }
 
     TEST_METHOD(surfacesOfOtherNormalsDontBleed) {
