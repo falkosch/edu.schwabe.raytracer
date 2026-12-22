@@ -43,10 +43,10 @@ namespace raytracer
         // the farthest tap of the last pass: 2 taps of 2^(Passes - 1) pixels
         constexpr int MaxReach = 2 << (Passes - 1);
 
-        // A pixel of a single sub-sample is limited to its neighbours' mean compressed luminance plus this many of
-        // their standard deviations and OutlierTolerance, where the neighbours of its surface weigh at least
-        // OutlierNeighbours pixels. 2.5 spreads: 3 leave specks on a noisy surface (the far side's light of a
-        // subsurface material), 2 take a third of a line one pixel wide.
+        // A pixel of a single sub-sample is limited where it is brighter than its neighbours' mean compressed
+        // luminance plus this many of their standard deviations and OutlierTolerance, and the neighbours of its
+        // surface weigh at least OutlierNeighbours pixels. 2.5 spreads: 3 leave specks on a noisy surface (the far
+        // side's light of a subsurface material), 2 take a third of a line one pixel wide.
         constexpr auto OutlierSpreads = static_cast<Float>(2.5);
         constexpr auto OutlierTolerance = static_cast<Float>(0.02);
         constexpr auto OutlierNeighbours = static_cast<Float>(8);
@@ -145,6 +145,18 @@ namespace raytracer
         Int8 indices[Window::MaxBlocks];
         Float8 weights[Window::MaxBlocks];
         UInt_32 valid[Window::MaxBlocks];
+    };
+
+    // What a pass filters: the colours (x, y, z) with their variance (w) and the spectra (none where empty), and
+    // the light above the pixels' limits (estimateVariance; none where excess is empty) with its spectra and where
+    // there is any (present: 1 or 0 per pixel, to gather)
+    struct ATrousDenoiser::Layers
+    {
+        Pixels colors;
+        SpectralImage::Pixels spectra;
+        Pixels excess;
+        SpectralImage::Pixels spectralExcess;
+        std::vector<Float> present;
     };
 
     ATrousDenoiser::ATrousDenoiser(const HDRImage& guides, const HDRImage& albedos)
@@ -250,21 +262,29 @@ namespace raytracer
     ) const
     {
         const auto count = static_cast<ASizeT>(width) * static_cast<ASizeT>(height);
-        auto colors = Pixels(image.getData(), image.getData() + count);
-        auto filtered = Pixels(count);
+        auto layers = Layers{};
+        layers.colors = Pixels(image.getData(), image.getData() + count);
+        if (spectra)
+        {
+            layers.spectra = spectra->pixels();
+        }
         auto luminance = std::vector<Float>(count);
-        auto spectralColors = spectra ? spectra->pixels() : SpectralImage::Pixels();
-        auto spectralFiltered = SpectralImage::Pixels(spectralColors.size());
 
-        computeLuminance(colors, luminance);
+        computeLuminance(layers.colors, luminance);
         if (moments)
         {
-            varianceOfMeans(*moments, colors);
+            varianceOfMeans(*moments, layers.colors);
         }
         else
         {
-            estimateVariance(luminance, colors, spectralColors);
+            estimateVariance(luminance, layers);
         }
+        auto filtered = Layers{};
+        filtered.colors.resize(count);
+        filtered.spectra.resize(layers.spectra.size());
+        filtered.excess.resize(layers.excess.size());
+        filtered.spectralExcess.resize(layers.spectralExcess.size());
+        filtered.present.resize(layers.present.size());
         // the first pass compares the luminance without the pixel contexts' dither, the later ones what it left
         auto guide = std::vector<Float>();
         if (contexts > One<ASizeT>())
@@ -274,24 +294,32 @@ namespace raytracer
         }
         for (auto pass = 0; pass < Passes; ++pass)
         {
-            filterPass(
-                1 << pass, colors, pass == 0 && !guide.empty() ? guide : luminance, filtered, spectralColors,
-                spectralFiltered
-            );
-            std::swap(colors, filtered);
-            std::swap(spectralColors, spectralFiltered);
-            computeLuminance(colors, luminance);
+            filterPass(1 << pass, layers, pass == 0 && !guide.empty() ? guide : luminance, filtered);
+            std::swap(layers, filtered);
+            computeLuminance(layers.colors, luminance);
         }
 
+        // the light above the limits, spread over its surfaces, goes back onto the image
+        const auto spreadsExcess = !layers.excess.empty();
 #pragma omp parallel for
         for (int i = 0; i < static_cast<int>(count); ++i)
         {
             const auto index = static_cast<ASizeT>(i);
-            image[index] = blend<false, false, false, true>(colors[index], image[index]);
+            const auto color = spreadsExcess ? layers.colors[index] + layers.excess[index] : layers.colors[index];
+            image[index] = blend<false, false, false, true>(color, image[index]);
         }
         if (spectra)
         {
-            spectra->pixels() = std::move(spectralColors);
+            if (!layers.spectralExcess.empty())
+            {
+#pragma omp parallel for
+                for (int i = 0; i < static_cast<int>(count); ++i)
+                {
+                    const auto index = static_cast<ASizeT>(i);
+                    layers.spectra[index] += layers.spectralExcess[index];
+                }
+            }
+            spectra->pixels() = std::move(layers.spectra);
         }
     }
 
@@ -420,11 +448,11 @@ namespace raytracer
         }
     }
 
-    void ATrousDenoiser::estimateVariance(
-        std::vector<Float>& luminance, Pixels& colors, SpectralImage::Pixels& spectra
-    ) const noexcept
+    void ATrousDenoiser::estimateVariance(std::vector<Float>& luminance, Layers& layers) const
     {
-        // the pixels' limited luminance: applied after all pixels have seen their neighbours as they came
+        auto& colors = layers.colors;
+        auto& spectra = layers.spectra;
+        // the luminance the limited pixels keep: applied after all pixels have seen their neighbours as they came
         auto limited = std::vector<Float>(luminance.size(), NegativeOne<Float>());
         const auto window = Window(VarianceRadius, 1, width, nullptr);
         // the window's middle tap is the pixel itself
@@ -443,8 +471,11 @@ namespace raytracer
                 gatherTaps(taps, window, px, py, nullptr, One<Float>());
                 // weight, weight * l, weight * l^2 of the neighbours
                 auto moments = Zero<Float4>();
-                // the brightest of the pixels next to it on its surface: a highlight's peak has neighbours near it
+                // the two brightest of the pixels next to it on its surface: a highlight's peak and a line one pixel
+                // wide have two neighbours near them. (By the brightest alone, two bright pixels that happen to lie
+                // next to each other stayed as they were: specks all over a slit's band behind rough glass.)
                 auto brightestBeside = Zero<Float>();
+                auto secondBeside = Zero<Float>();
                 for (auto block = Zero<ASizeT>(); block < window.blocks; ++block)
                 {
                     for (auto lanes = taps.valid[block]; lanes != Zero<UInt_32>(); lanes &= lanes - One<UInt_32>())
@@ -461,6 +492,7 @@ namespace raytracer
                         const auto rowOffset = offset + 1 + (offset < -1 ? width : offset > 1 ? -width : 0);
                         if (rowOffset >= 0 && rowOffset <= 2 && weight > SameSurfaceWeight)
                         {
+                            secondBeside = max(secondBeside, min(brightestBeside, l));
                             brightestBeside = max(brightestBeside, l);
                         }
                         moments = multiplyAdd(Float4(weight), Float4(One<Float>(), l, l * l, Zero<Float>()), moments);
@@ -472,11 +504,14 @@ namespace raytracer
                     const auto around = moments / xxxx(moments);
                     const auto spread = vectorization::sqrt(max(Zero<Float>(), z(around) - sqr(y(around))));
                     if (const auto limit =
-                            max(brightestBeside, y(around) + OutlierSpreads * spread + OutlierTolerance);
+                            max(secondBeside, y(around) + OutlierSpreads * spread + OutlierTolerance);
                         l > limit)
                     {
-                        l = limit;
-                        limited[p] = limit;
+                        // it keeps its neighbours' mean, not the limit: the light above it isn't lost (below), and
+                        // pixels left at the limit, the few bright ones among the others, lost light to the
+                        // luminance weights (a slit behind rough glass a tenth of its light)
+                        l = max(secondBeside, y(around));
+                        limited[p] = l;
                     }
                 }
                 // with the pixel itself (its weight is 1)
@@ -487,6 +522,15 @@ namespace raytracer
             }
         }
 
+        // the light above what the limited pixels keep stays beside the image (zero elsewhere), if there is any:
+        // the passes spread it over its surface (filterPass)
+        if (std::none_of(limited.begin(), limited.end(), [](const Float limit) { return !(limit < Zero<Float>()); }))
+        {
+            return;
+        }
+        layers.excess.assign(colors.size(), Zero<Float4>());
+        layers.spectralExcess.assign(spectra.size(), Zero<Float8>());
+        layers.present.assign(colors.size(), Zero<Float>());
 #pragma omp parallel for
         for (int i = 0; i < static_cast<int>(colors.size()); ++i)
         {
@@ -496,12 +540,17 @@ namespace raytracer
             {
                 continue;
             }
-            // the colour at the limit's luminance: l = y / (1 + y)
+            // the colour at the kept luminance: l = y / (1 + y)
             const auto scale = limit * (One<Float>() - luminance[index]) / (luminance[index] * (One<Float>() - limit));
-            colors[index] = blend<false, false, false, true>(colors[index] * scale, colors[index]);
+            const auto scaled = colors[index] * scale;
+            layers.excess[index] = zeroW(colors[index] - scaled);
+            layers.present[index] = One<Float>();
+            colors[index] = blend<false, false, false, true>(scaled, colors[index]);
             if (!spectra.empty())
             {
-                spectra[index] *= Float8(scale);
+                const auto scaledSpectrum = spectra[index] * Float8(scale);
+                layers.spectralExcess[index] = spectra[index] - scaledSpectrum;
+                spectra[index] = scaledSpectrum;
             }
             luminance[index] = limit;
         }
@@ -592,11 +641,16 @@ namespace raytracer
     }
 
     void ATrousDenoiser::filterPass(
-        const int step, const Pixels& in, const std::vector<Float>& luminance, Pixels& out,
-        const SpectralImage::Pixels& spectraIn, SpectralImage::Pixels& spectraOut
+        const int step, const Layers& layersIn, const std::vector<Float>& luminance, Layers& layersOut
     ) const noexcept
     {
+        const auto& in = layersIn.colors;
+        const auto& spectraIn = layersIn.spectra;
+        auto& out = layersOut.colors;
+        auto& spectraOut = layersOut.spectra;
         const auto filtersSpectra = !spectraIn.empty();
+        const auto spreadsExcess = !layersIn.excess.empty();
+        const auto spreadsSpectra = !layersIn.spectralExcess.empty();
         const auto window = Window(2, step, width, Kernel.data());
 #pragma omp parallel for schedule(dynamic, 4)
         for (int py = 0; py < height; ++py)
@@ -611,6 +665,15 @@ namespace raytracer
                     if (filtersSpectra)
                     {
                         spectraOut[p] = spectraIn[p];
+                    }
+                    if (spreadsExcess)
+                    {
+                        layersOut.excess[p] = Zero<Float4>();
+                        layersOut.present[p] = Zero<Float>();
+                    }
+                    if (spreadsSpectra)
+                    {
+                        layersOut.spectralExcess[p] = Zero<Float8>();
                     }
                     continue;
                 }
@@ -668,6 +731,57 @@ namespace raytracer
                         }
                     }
                     spectraOut[p] = spectralSum / Float8(x(weights));
+                }
+                if (!spreadsExcess)
+                {
+                    continue;
+                }
+                // The light above the limits by the same weights: the image's, whose luminance is without that light,
+                // so the pixels' own brightness doesn't keep it where it is, and it spreads over its surface as the
+                // image's noise does, up to the image's edges. Most pixels have none of it among their taps in the
+                // first passes
+                auto present = Zero<Float8>();
+                for (auto block = Zero<ASizeT>(); block < window.blocks; ++block)
+                {
+                    present += taps.weights[block] * gather(layersIn.present.data(), taps.indices[block]);
+                }
+                if (!anyTrue(present > Zero<Float8>()))
+                {
+                    layersOut.excess[p] = Zero<Float4>();
+                    layersOut.present[p] = Zero<Float>();
+                    if (spreadsSpectra)
+                    {
+                        layersOut.spectralExcess[p] = Zero<Float8>();
+                    }
+                    continue;
+                }
+                const auto perWeights = One<Float>() / x(weights);
+                auto excessSum = Zero<Float4>();
+                auto spectralExcessSum = Zero<Float8>();
+                for (auto block = Zero<ASizeT>(); block < window.blocks; ++block)
+                {
+                    for (auto lanes = taps.valid[block]; lanes != Zero<UInt_32>(); lanes &= lanes - One<UInt_32>())
+                    {
+                        const auto lane = static_cast<ASizeT>(std::countr_zero(lanes));
+                        const auto q = static_cast<ASizeT>(taps.indices[block][lane]);
+                        if (!(layersIn.present[q] > Zero<Float>()))
+                        {
+                            continue;
+                        }
+                        const auto weight = taps.weights[block][lane];
+                        excessSum = multiplyAdd(Float4(weight), layersIn.excess[q], excessSum);
+                        if (spreadsSpectra)
+                        {
+                            spectralExcessSum =
+                                multiplyAdd(Float8(weight), layersIn.spectralExcess[q], spectralExcessSum);
+                        }
+                    }
+                }
+                layersOut.excess[p] = excessSum * perWeights;
+                layersOut.present[p] = One<Float>();
+                if (spreadsSpectra)
+                {
+                    layersOut.spectralExcess[p] = spectralExcessSum * Float8(perWeights);
                 }
             }
         }

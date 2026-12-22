@@ -99,16 +99,60 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(aSinglePixelFarBrighterThanItsSurfaceIsLimited) {
-      // one sample's rare bright path: the luminance weights would keep it as a speck
+      // one sample's rare bright path: the luminance weights would keep it as a speck. Its light above its
+      // neighbours' mean spreads over the surface and stays in the image (19.5 of its 20: 0.0048 of the mean;
+      // dropped, the mean was 0.5000)
       auto scene = TwoSurfaces(
           plane(vectorization::Half<Float>()), plane(vectorization::Half<Float>()), static_cast<Float>(0.05)
       );
       const auto speck = static_cast<ASizeT>(20 * Size + 20);
       scene.image[speck] = zeroW(Float4(static_cast<Float>(20)));
+      const auto [mean, spread] = columns(scene.image, 0, Size);
       denoise(scene);
       Assert::IsTrue(x(scene.image[speck]) < static_cast<Float>(0.6), L"no speck", LINE_INFO());
-      const auto [mean, spread] = columns(scene.image, 0, Size);
-      Assert::AreEqual(vectorization::Half<Float>(), mean, static_cast<Float>(0.01), L"mean", LINE_INFO());
+      const auto [denoisedMean, denoisedSpread] = columns(scene.image, 0, Size);
+      Assert::AreEqual(mean, denoisedMean, static_cast<Float>(0.001), L"its light stays", LINE_INFO());
+      Assert::IsTrue(denoisedSpread < static_cast<Float>(0.02), L"spread wide", LINE_INFO());
+    }
+
+    // The sums of the image's channels
+    static Float4 channelSums(const HDRImage &image) {
+      auto sums = Zero<Float4>();
+      for (auto i = Zero<ASizeT>(); i < static_cast<ASizeT>(Size * Size); ++i) {
+        sums += zeroW(image[i]);
+      }
+      return sums;
+    }
+
+    TEST_METHOD(sparseBrightPixelsKeepTheirLightAndColour) {
+      // a small source seen through rough glass in a preview: a dark surface on which one pixel in 30 found the
+      // light, the brighter ones green, the others purple. The limit took 85 % of the light of a slit behind a rough
+      // prism and turned the band behind a dispersing one purple (the green pixels, the brightest, lost the most);
+      // their light above their neighbours' mean now spreads over the surface: 89 % of the red and blue and 93 % of
+      // the green stay, the brightest pixel at 0.10
+      auto scene = TwoSurfaces(
+          plane(static_cast<Float>(0.01)), plane(static_cast<Float>(0.01)), static_cast<Float>(0.002)
+      );
+      auto brightest = Zero<Float>();
+      for (auto i = Zero<ASizeT>(); i < static_cast<ASizeT>(Size * Size); ++i) {
+        const auto chance = sequencePoint2D(deriveSeed(41u, static_cast<UInt_32>(i)), 0);
+        if (x(chance) < static_cast<Float>(1.0 / 30.0)) {
+          const auto green = y(chance) > vectorization::Half<Float>();
+          scene.image[i] = green ? Float4(One<Float>(), static_cast<Float>(4), One<Float>(), Zero<Float>())
+                                 : Float4(One<Float>(), static_cast<Float>(0.25), One<Float>(), Zero<Float>());
+        }
+      }
+      const auto before = channelSums(scene.image);
+      denoise(scene);
+      const auto after = channelSums(scene.image);
+      for (auto i = Zero<ASizeT>(); i < static_cast<ASizeT>(Size * Size); ++i) {
+        brightest = std::max(brightest, y(scene.image[i]));
+      }
+      Assert::IsTrue(x(after) > static_cast<Float>(0.85) * x(before), L"red and blue stay", LINE_INFO());
+      Assert::IsTrue(y(after) > static_cast<Float>(0.9) * y(before), L"green stays", LINE_INFO());
+      Assert::IsTrue(x(after) < static_cast<Float>(1.02) * x(before), L"no more red and blue", LINE_INFO());
+      Assert::IsTrue(y(after) < static_cast<Float>(1.02) * y(before), L"no more green", LINE_INFO());
+      Assert::IsTrue(brightest < static_cast<Float>(0.5), L"no specks", LINE_INFO());
     }
 
     TEST_METHOD(aBrightLineStays) {

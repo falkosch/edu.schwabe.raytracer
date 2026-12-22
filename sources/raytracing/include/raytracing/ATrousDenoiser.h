@@ -25,11 +25,12 @@ namespace raytracer
         // variance of each pixel's mean from its sub-samples where moments has them (the count, sum and sum of
         // squares of their compressed luminance in x, y and z; at least 2), and otherwise the variance of the
         // luminance around the pixel, among the pixels of the same surface (a single sub-sample), where a single
-        // pixel far brighter than the pixels around it is limited first (estimateVariance). contexts: the pixel
+        // pixel far brighter than the pixels around it is limited first and its light above that spread over its
+        // surface (estimateVariance, filterPass). contexts: the pixel
         // contexts that dither a sub-sample's hero wavelengths over the pixels (pixelContext) where their tents hold a
         // lamp's lines, whose dither the first pass takes out of the luminance it compares (contextGuide); 1 without.
-        // spectra: the image's spectral bins, if any, filtered by the colours' weights (a limited pixel's scaled as
-        // its colour), so that they stay the image's spectra
+        // spectra: the image's spectral bins, if any, filtered by the colours' weights (a limited pixel's scaled and
+        // spread as its colour), so that they stay the image's spectra
         void denoise(
             HDRImage& image, const HDRImage* moments = nullptr, ASizeT contexts = One<ASizeT>(),
             SpectralImage* spectra = nullptr
@@ -86,6 +87,9 @@ namespace raytracer
         struct Window;
         struct Taps;
 
+        // The image's layers as the passes filter them
+        struct Layers;
+
         // The taps of the pixel's window: those inside the image that see a surface its own leads to, each with its
         // kernel weight times the weights of its guides (max(0, cosine)^128 of the normals, the exponential of the
         // depth difference per the expected one and of the albedo difference per AlbedoSigma) and of its luminance
@@ -97,12 +101,15 @@ namespace raytracer
 
         // The variance of the compressed luminance around each pixel (w of colors), among its neighbours (7 x 7) of
         // the same surface by the guides' weights. Before that, a pixel that is brighter than its neighbours' mean by
-        // more than OutlierSpreads times their spread is scaled down to that (colors and luminance): one sample's
-        // rare bright path, which the luminance weights would keep as a speck (they take it for an edge). The spectra
-        // (empty without) are scaled alike.
-        void estimateVariance(
-            std::vector<Float>& luminance, Pixels& colors, SpectralImage::Pixels& spectra
-        ) const noexcept;
+        // more than OutlierSpreads times their spread is scaled down to that mean (colors and luminance): one
+        // sample's rare bright path, which the luminance weights would keep as a speck (they take it for an edge).
+        // The spectra (empty without) are scaled alike. What the scaling takes off stays in the layers' excess, which
+        // the passes filter by the image's weights (filterPass) and denoise adds to the image again: the light
+        // stays, spread over its surface as the image's noise is. Dropped, a preview lost the light of whatever
+        // few of its pixels find: a slit seen through a rough prism 85 % (its few rays find it in one pixel of 30),
+        // and behind a dispersing prism the green pixels, the brightest, the most: a purple band. Spread before the
+        // passes instead (over the 7 x 7 neighbours), it stood as squares, which the luminance weights kept.
+        void estimateVariance(std::vector<Float>& luminance, Layers& layers) const;
 
         // The variance of each pixel's mean (w of colors) from the moments of its sub-samples
         static void varianceOfMeans(const HDRImage& moments, Pixels& colors) noexcept;
@@ -117,10 +124,13 @@ namespace raytracer
         void contextGuide(const std::vector<Float>& luminance, ASizeT contexts, std::vector<Float>& guide) const;
 
         // One pass of the filter at the step (the kernel's spread): colours (x, y, z) and their variance (w), and with
-        // the colours' weights the spectra (none where spectraIn is empty)
+        // the colours' weights the spectra (none where empty), and the light above the limits (excess, with its
+        // spectra), at the pixels that have any of it among their taps: the weights compare the image's luminance,
+        // which is without that light, so a bright pixel's light isn't kept where it is. (By weights without the
+        // luminance's, a second exponential per 8 taps, 3 % more of a rough prism's light stayed, for twice the
+        // denoiser's added time: 15 to 26 % instead of 8 to 15.)
         void filterPass(
-            int step, const Pixels& in, const std::vector<Float>& luminance, Pixels& out,
-            const SpectralImage::Pixels& spectraIn, SpectralImage::Pixels& spectraOut
+            int step, const Layers& layersIn, const std::vector<Float>& luminance, Layers& layersOut
         ) const noexcept;
     };
 }

@@ -943,9 +943,13 @@ namespace raytracer::test {
     // The XYZ of a 64 x 64 view of 20 degrees from (0, 0, 3.2) towards -z through a prism of dense flint glass (SF11's
     // index at the d line) of roughness 0.15 at its least deviation, of a white slit 66.3 degrees to the right behind
     // it (the layout as prismRender's, the entry face filling the view's right four fifths), the prism dispersing as
-    // given; 3 x 3 sub-samples, 16 glossy samples, the sample pattern of the seed offset
-    [[nodiscard]] static std::vector<Float4>
-    roughPrismImage(const spectral::Dispersion &dispersion, const UInt_32 seed) {
+    // given; 3 x 3 sub-samples, 16 glossy samples, the sample pattern of the seed offset; or a preview: one sub-sample
+    // per pixel, denoised or not
+    enum class PrismSampling { Full, Preview, DenoisedPreview };
+
+    [[nodiscard]] static std::vector<Float4> roughPrismImage(
+        const spectral::Dispersion &dispersion, const UInt_32 seed, const PrismSampling sampling = PrismSampling::Full
+    ) {
       Scene scene{};
       setUpEmpty(scene);
       auto prism = std::make_unique<SceneObject>("prism");
@@ -987,6 +991,7 @@ namespace raytracer::test {
       parameters.maxTraceDepth = 8;
       parameters.glossySamples = 16;
       parameters.areaLightRays = 0;
+      parameters.denoise = sampling == PrismSampling::DenoisedPreview;
       parameters.seedOffset = seed;
       parameters.sceneShader = &scene;
       parameters.cullingOrientation = -1;
@@ -994,7 +999,7 @@ namespace raytracer::test {
       parameters.perspectiveZPlanes = zPlanes;
       parameters.perspectiveFOV = FieldOfView;
       parameters.samplingFactor = One<Float>();
-      parameters.superSamplingFactor = 2;
+      parameters.superSamplingFactor = sampling == PrismSampling::Full ? 2 : 0;
       parameters.observer = &observer;
       parameters.camera = &camera;
       Raytracer raytracer{};
@@ -1070,6 +1075,39 @@ namespace raytracer::test {
         Assert::AreEqual(plain[0], plain[quarter], static_cast<Float>(0.002), L"white", LINE_INFO());
       }
       Assert::IsTrue(dispersed[3] - dispersed[0] > static_cast<Float>(0.015), L"a gradient", LINE_INFO());
+    }
+
+    // The band's summed XYZ (roughPrismImage) over the sample patterns of four seed offsets
+    [[nodiscard]] static Float4 bandLight(const spectral::Dispersion &dispersion, const PrismSampling sampling) {
+      auto sum = Zero<Float4>();
+      for (auto seed = Zero<UInt_32>(); seed < 4; ++seed) {
+        const auto image = roughPrismImage(dispersion, seed, sampling);
+        for (auto row = BandRows.first; row < BandRows.second; ++row) {
+          for (auto column = BandColumns.first; column < BandColumns.second; ++column) {
+            sum += image[row * 64 + column];
+          }
+        }
+      }
+      return sum;
+    }
+
+    TEST_METHOD(aPreviewOfARoughPrismKeepsTheSlitsLight) {
+      // a preview's few rays through rough glass find the slit in a few pixels, far brighter than the others: the
+      // denoiser's limit of single bright pixels took 85 % of the band's light (and left a band behind a prism of
+      // roughness 0.06, whose exit splits the wavelengths, purple). Their light above their neighbours' mean now
+      // spreads over the prism's face: the band keeps its light (here 1.05 of four other previews', which scatter;
+      // 0.95 at 512 x 512) and its colour (x +0.001, y +0.008)
+      const auto glass = spectral::Dispersion::of(spectral::Glass::SF11);
+      const auto raw = bandLight(glass, PrismSampling::Preview);
+      const auto denoised = bandLight(glass, PrismSampling::DenoisedPreview);
+      Assert::IsTrue(y(denoised) > static_cast<Float>(0.8) * y(raw), L"the light stays", LINE_INFO());
+      Assert::IsTrue(y(denoised) < static_cast<Float>(1.25) * y(raw), L"no more light", LINE_INFO());
+      Assert::AreEqual(
+          x(chromaticity(raw)), x(chromaticity(denoised)), static_cast<Float>(0.015), L"the colour's x", LINE_INFO()
+      );
+      Assert::AreEqual(
+          y(chromaticity(raw)), y(chromaticity(denoised)), static_cast<Float>(0.015), L"the colour's y", LINE_INFO()
+      );
     }
 
     TEST_METHOD(aRoughDenseFlintPrismsColoursHaveLittleNoise) {
