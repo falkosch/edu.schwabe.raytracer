@@ -303,11 +303,15 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    slit blurs into a band from bluish to reddish (x 0.30 to 0.33 across it), with a twentieth of the colour noise of a
    lane per ray (option B) and the spread that groups of lanes refracted by their mean index lost half to two thirds
    of; it takes 6 % more CPU time in full renders and 3 % in previews (each sample's 8 densities and Fresnel
-   reflectances; 1.8 % more rays). The reflection and the highlights keep the d line's Fresnel per microfacet, and a
-   ray all of whose lanes reflect totally at the smooth normal reflects as a mirror, as rough glass without dispersion
-   does (near the lanes' critical angles, and the denoiser dimming rough glass in previews:
-   `.backlog/illumination-dispersion-refraction.md`). Whitted renders refract rough interfaces as mirrors and
-   disperse. Shadow rays stay straight (no caustics: a prism's rainbow on
+   reflectances; 1.8 % more rays). The glossy reflection and the highlights take each wavelength's Fresnel
+   reflectance at their microfacets too (`SpecularFresnel::angularTerms` keep a dispersive interface's cosines,
+   `reflectanceOf` takes the indices per wavelength): a wavelength past its critical angle at a microfacet reflects
+   all there. A ray all of whose lanes reflect totally at the smooth normal reflects as a mirror, as rough glass
+   without dispersion does; while one of them refracts there, all pass the microfacets that let them through. (Each
+   lane by the smooth normal's test instead, as a ray of that lane alone: the band behind the prism of SF11 as a
+   render of a lane per ray, x 0.304 to 0.334, 2 % darker, but twice the colour noise, 0.084 of the luminance for
+   0.040: a hard edge per wavelength where the microfacets give a soft one. Not built in.) Whitted renders refract
+   rough interfaces as mirrors and disperse. Shadow rays stay straight (no caustics: a prism's rainbow on
    a wall doesn't show, a white line seen through it does). The Cornell box with its teapot of SF11 takes 8 % more
    secondary rays and about 8 % more CPU time than with a plain one of the same n_d, of N-BK7 1.7 % more rays and no
    measurable time; the Dispersion scene, whose flint prism spreads the lanes over 9.5 degrees (8 groups at its first
@@ -344,9 +348,24 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
     The luminance weight
     compares against the variance of each pixel's mean from its subsamples, or with one subsample against the
     surrounding variance among pixels of the same surface. With one subsample, a pixel brighter than the mean of
-    its surface around it (7 x 7) by more than 2.5 of its deviations is limited to that first, unless a pixel next to
-    it is as bright: a sample's rare bright path (a walk that found the lamp behind the object, a caustic path),
-    which the luminance weight would keep as a speck. A highlight one pixel small is dimmed too. Where the pixel
+    its surface around it (7 x 7) by more than 2.5 of its deviations is limited to that mean first, unless two
+    pixels next to it are as bright (a line one pixel wide, a highlight's peak): a sample's rare bright path (a walk
+    that found the lamp behind the object, a caustic path, a ray through rough glass that found a small source),
+    which the luminance weight would keep as a speck. Its light above the mean stays: a layer of its own
+    (`ATrousDenoiser::Layers::excess`), which the passes filter by the image's weights (their luminance is the
+    image's, without that light, so a pixel's own brightness doesn't keep it where it is) and which is added to the
+    image again: it spreads over its surface as the image's noise does, up to 62 pixels, so a highlight one pixel
+    small becomes a faint glow. Dropped, as it was, a preview lost the light of
+    what few of its pixels find: a white slit seen through a rough prism (roughness 0.15: its rays find the slit in
+    about one pixel of 30) 85 % of it, and behind a prism of roughness 0.06, whose mirror exit splits the wavelengths
+    into groups, the green groups' pixels, the brightest, the most: a purple band (y 0.225 for 0.339). Now 95 % and
+    88 % stay, the band from blue over white to orange as the full render's (its y +0.008). The other scenes'
+    previews look the same (their light up to +0.2 %, their noise between two seeds -3 % to 0 %: the limited
+    pixels at their surface's mean, not at the limit); the denoiser takes 8 to 15 % more time, behind the rough
+    prism, where every pixel has such light among its taps, a third. Variants that lost: the light above the limit
+    spread over the 7 x 7 neighbours before the passes stood as squares, which the luminance weights kept (76 % of
+    the light); the limit applied only to the luminance that the first pass compares left 59 % and specks; the
+    layer filtered by weights without the luminance's kept 3 % more for twice the added time. Where the pixel
     contexts dither a lamp's lines (`Raytracer::Frame::lineContexts`: pixel contexts whose tents hold lines, as
     `IrradianceCache::separatesContexts`), the contexts that hold a line are brighter than the others on every
     surface it lights, and the fewer: compared as they are, the luminance weights keep their pixels apart, each
@@ -894,8 +913,9 @@ Traversers (template on intersection type):
   `angularTerms` give both terms of a sample) or the indices' (transmissive surfaces, dielectric interfaces), times the
   reflectance channel as the lobe's weight (clamped to `[0, 1]`, as OpenPBR's `specular_weight`); a dielectric interface
   transmits what the lobe leaves. A dispersive one (`dispersiveInterface`) takes each wavelength's indices for a
-  facet's reflectance (`reflectance`; `reflectanceAt` at a cosine per wavelength, each refracting through a microfacet
-  of its own), the d line's for the rest. `multipleScattering()` compensates what the
+  facet's reflectance (`reflectance`; `reflectanceOf` of a sample's terms, which keep its cosine; `reflectanceAt` at
+  a cosine per wavelength, each refracting through a microfacet of its own), the d line's for the rest (the albedo
+  tables). `multipleScattering()` compensates what the
   single-scattering lobe loses between its microfacets (Turquin 2019, a factor at the view direction: 1 + F0 (1 - E_1)
   / E_1, or 1 / (E_R + E_T) for both lobes of a dielectric interface; a white furnace keeps all the light),
   `directionalAlbedo()` and `averageAlbedo()` include it
