@@ -215,8 +215,6 @@ namespace raytracerui
 
     void WindowsRaytracerUI::display()
     {
-        raytracer->requestUpdate();
-
         if (output)
         {
             const auto bitmapInfo = output->getBITMAPINFO();

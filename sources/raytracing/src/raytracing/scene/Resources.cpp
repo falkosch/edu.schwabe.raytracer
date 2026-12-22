@@ -135,27 +135,21 @@ namespace raytracer
 
     HDRImage* Resources::loadPPM(const std::string& file, const std::string& cacheKey, const bool srgbColorConversion)
     {
-        auto found = textures.find(cacheKey);
-        if (found == textures.end())
+        if (const auto found = textures.find(cacheKey); found != textures.end())
         {
-            found = textures.find(file);
-
-            if (found == textures.end())
-            {
-                const auto loadedBitmap = Bitmap::loadPPM(file);
-                if (!loadedBitmap)
-                {
-                    // a texture named in a scene file that doesn't exist: the caller decides
-                    return nullptr;
-                }
-
-                auto image = std::make_unique<HDRImage>(*loadedBitmap, srgbColorConversion);
-                auto* ptr = image.get();
-                textures[file != cacheKey ? cacheKey : file] = std::move(image);
-                return ptr;
-            }
+            return found->second.get();
         }
-        return found->second.get();
+        const auto loadedBitmap = Bitmap::loadPPM(file);
+        if (!loadedBitmap)
+        {
+            // a texture named in a scene file that doesn't exist: the caller decides
+            return nullptr;
+        }
+
+        auto image = std::make_unique<HDRImage>(*loadedBitmap, srgbColorConversion);
+        auto* ptr = image.get();
+        textures[cacheKey] = std::move(image);
+        return ptr;
     }
 
     HDRImage* Resources::loadLinear(

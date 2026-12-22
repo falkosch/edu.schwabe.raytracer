@@ -11,7 +11,7 @@ namespace raytracer
 {
     using namespace vectorization;
 
-    class HDRImage : public Image<Float4>
+    class HDRImage final : public Image<Float4>
     {
     public:
         using VectorType = Float4;

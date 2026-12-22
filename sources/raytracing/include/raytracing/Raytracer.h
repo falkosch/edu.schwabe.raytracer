@@ -28,10 +28,6 @@ namespace raytracer
 
         ~Raytracer();
 
-        [[nodiscard]] RaytraceConfiguration getRunning() const noexcept;
-
-        static void requestUpdate() noexcept;
-
         // Requests a render with the parameters, replacing any requested before; returns the id of its run
         // (RaytraceConfiguration::runId)
         ASizeT trigger(const RaytraceParameters& parameters);

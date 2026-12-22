@@ -590,17 +590,6 @@ namespace raytracer
         return progress;
     }
 
-    RaytraceConfiguration Raytracer::getRunning() const noexcept
-    {
-        return running;
-    }
-
-    void Raytracer::requestUpdate() noexcept
-    {
-        // No-op: rendering is now driven by the background worker thread.
-        // Kept for interface compatibility.
-    }
-
     void Raytracer::workerLoop(const std::stop_token& stopToken)
     {
         while (!stopToken.stop_requested())
