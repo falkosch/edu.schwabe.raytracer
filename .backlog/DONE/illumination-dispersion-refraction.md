@@ -1,7 +1,4 @@
-# Dispersion at refractive surfaces (done parts)
-
-Carved out of `.backlog/illumination-dispersion-refraction.md`. What its checks found stays open there: the denoiser
-dimming rough glass in previews, the reflection's Fresnel near the lanes' critical angles.
+# Dispersion at refractive surfaces
 
 ## Sequencing
 
@@ -298,6 +295,110 @@ reflection, and at every reflection its lanes' exits were traced at full importa
 - The record pass before the tiles took 0.1 to 0.6 s in every view and window size tried (up to 1600 x 900): the
   wait before the first tiles wasn't reproduced as such; the renders themselves were 4 to 6 times as long.
 
+## Open points of the rough interfaces' checks
+
+### The denoiser dims rough glass in previews
+
+Previews of a white slit seen through rough glass (the rough SF11 prism of the done item, roughness 0.15, four
+seeds) lose 77 % of its light to the denoiser, with dispersion and without alike (Y 0.0584 undenoised, 0.0131
+denoised; without dispersion 0.0587 and 0.0136), their colour kept. The smooth Dispersion scene keeps its light
+(0.1368 and 0.1343). At roughness 0.06 (the entry rough, the exit a mirror whose groups option A splits) the denoised
+preview is also purple: x 0.297, y 0.248 and Y 0.052, undenoised 0.327, 0.335 and 0.126, the full render 0.326,
+0.345 and 0.125. Few of a preview's rays through rough glass find a small source; the denoiser's outlier limit (a
+pixel brighter than its surface's mean around it by more than 2.5 deviations, `ATrousDenoiser`) takes them as rare
+bright paths, and with option A's groups behind a rough face the pixels of the green groups, the brightest, the
+most. A blurred rainbow of a slightly rough dense flint prism shows in previews, but dim and, behind a mirror exit,
+purple.
+
+#### Resolution
+
+The light above the limit stays in the image. A limited pixel keeps its neighbours' mean (not the limit: the few
+pixels left at the limit lost a tenth of a slit's light to the luminance weights), and what that takes off is a layer
+of its own (`ATrousDenoiser::Layers::excess`, with its spectra), which the passes filter by the image's weights, at
+the pixels that have any of it among their taps, and which `denoise` adds to the image again: the weights compare the
+image's luminance, which is without that light, so it spreads over its surface as the image's noise does. The
+exception for peaks takes the second brightest pixel beside (a line one pixel wide, a highlight's peak): by the
+brightest alone, two bright pixels that happened to lie next to each other stayed, as specks all over the band.
+
+Previews at 512 x 512, four seeds, the band's box (the limit dropped 85 % of the light there):
+
+| Prism                         | Undenoised Y (x, y)     | Before Y (x, y)         | Now Y (x, y)            |
+|-------------------------------|-------------------------|-------------------------|-------------------------|
+| SF11, roughness 0.15          | 0.0381 (0.3191, 0.3282) | 0.0059                  | 0.0364 (0.3190, 0.3360) |
+| SF11, roughness 0.06          | 0.0751 (0.3290, 0.3393) | 0.0225 (0.290, 0.225)   | 0.0659 (0.3295, 0.3573) |
+| n 1.78472, no dispersion, 0.15 | 0.0374                  | 0.0058                  | 0.0355 (0.3128, 0.3288) |
+
+95, 88 and 95 % of the light stay. The band at 0.06 runs from blue over white to orange as the full render's (x
+0.3288, y 0.3490 there: the preview's y +0.008); single pixels of saturated colour remain in it. Other scenes'
+previews look the same, base against now (two seeds; noise of the compressed luminance between them, mean Y):
+
+| Scene       | Noise before | Noise now | Mean Y before | Mean Y now |
+|-------------|--------------|-----------|---------------|------------|
+| Cornell box | 0.0236       | 0.0234    | 0.15645       | 0.15656    |
+| Lighting    | 0.0060       | 0.0060    | 0.15488       | 0.15488    |
+| Showcase    | 0.0924       | 0.0924    | 0.07748       | 0.07761    |
+| Scattering  | 0.0204       | 0.0198    | 5.26861       | 5.26905    |
+| Dispersion  | 0.0257       | 0.0258    | 0.13426       | 0.13454    |
+
+A highlight one pixel small is no longer dimmed: it becomes a faint glow over its surface.
+
+Costs, by paired runs against the state before (both builds at once, one thread each on a P-core of its own,
+swapped every round, 6 rounds, CPU times): the denoising pass +11 % (Cornell box), +15 % (Showcase), +8 %
+(Scattering), +33 % behind the rough prism, where every pixel has such light among its taps; the whole render +0.2
+to +2 % in the means, within the rounds' scatter (0.88 to 1.10). Ray counters and irradiance records unchanged. No
+sampling profile was taken: the pass's own CPU time is the changed part.
+
+Variants that lost:
+
+- The light above the limit spread over the 7 x 7 neighbours by the guides' weights before the passes: 76 % kept,
+  but as squares, which the luminance weights kept.
+- The limit applied only to the luminance that the first pass compares, the colours as they came: 59 % and specks.
+- The layer filtered by weights without the luminance's (a second exponential per 8 taps): 98 and 93 % kept, 3 to
+  5 % more, for about twice the added time (the pass +15 to +26 %, the prism's +33 %).
+
+### The reflection's Fresnel near the lanes' critical angles
+
+A rough dispersive interface's reflection and highlights take the d line's Fresnel per microfacet (`angularTerms`,
+`reflectanceOf`: `traceGlossyReflection`, `SceneShader::sampleLighting`), and the smooth normal's total reflection
+test turns the interface into a mirror only where all of a ray's lanes reflect totally (`Raytracer::trace`). A lane
+past its critical angle at a microfacet transmits nothing there but reflects the d line's reflectance, less than all.
+Behind the rough SF11 prism (the exit at 30 degrees inside, violet's critical angle 33) the band is 0.005 bluer in x
+and y and 2 % brighter than with a lane per ray, whose violet rays met the smooth test alone and reflected as
+mirrors; on N-BK7, whose critical angle lies far away, both agree within 0.0024 and 0.4 %. Per lane: the
+reflectance of each wavelength's microfacet in the glossy rays and highlights (`reflectanceAt` of the samples'
+cosines), the total reflection per lane at the smooth normal.
+
+#### Resolution
+
+The glossy reflection and the highlights take each wavelength's reflectance at their microfacets:
+`SpecularFresnel::angularTerms` keep a dispersive interface's cosines (`AngularTerms::cosines`, `AngularTerm::cosine`),
+and `reflectanceOf` takes the indices per wavelength there, so a wavelength past its critical angle at a microfacet
+reflects all. Without dispersion nothing changes: the previews of the Cornell box, Lighting, Showcase, Dispersion and
+the plain rough prism are byte-identical to the build with the denoiser's change alone. Behind the rough SF11 prism
+the band barely moves (full render: x 0.3190, y 0.3359, Y 0.03783; before 0.3190, 0.3360, 0.03782; colour noise 0.0397
+of the luminance for 0.0396; 0.02 % more secondary rays): what the band differs by from a lane per ray is the
+smooth normal's test, not the microfacets' reflectance.
+
+The total reflection per lane at the smooth normal was built, measured and not kept. With it the band matched a
+lane per ray (x 0.304 to 0.334 across it by eighths, Y -1.9 %, x +0.0044, y +0.0048), but its colour noise doubled
+(0.084 of the luminance for 0.040, full renders at 512 x 512), and `aRoughDenseFlintPrismBlursTheRainbow` and
+`aRoughDenseFlintPrismsColoursHaveLittleNoise` failed: a hard edge per wavelength where the microfacets give a soft
+one. A ray all of whose lanes reflect totally at the smooth normal reflects as a mirror, as before; while one
+refracts there, all pass the microfacets that let them through. The band stays 0.005 bluer and 2 % brighter than
+with a lane per ray.
+
+### Checks
+
+- A slightly rough dense flint prism shows a blurred rainbow in previews and full renders. Done: see the table
+  (previews) and the done rough interfaces (full renders).
+- No regression for rough glass without dispersion. Done: the plain prism keeps 95 % of its light in previews
+  (16 % before), its full renders and the check scenes' counters are unchanged.
+- Tests: `ATrousDenoiser_test.cpp` (`sparseBrightPixelsKeepTheirLightAndColour`, a single bright pixel's light
+  stays), `Raytracer_test.cpp` (`aPreviewOfARoughPrismKeepsTheSlitsLight`), `SpecularFresnel_test.cpp`
+  (`angularTermsOfADispersiveInterfaceGiveEachWavelengthsReflectance`); all six test DLLs pass in `release`,
+  `high-precision` and `clang-release` (5392 tests each), and clang-cl renders the three check scenes byte-identical
+  to MSVC.
+
 ## Key files
 
 - `sources/raytracing/include/raytracing/shading/spectral/Dispersion.h`, `glass.h`, `src/.../Dispersion.cpp` — the
@@ -318,6 +419,10 @@ reflection, and at every reflection its lanes' exits were traced at full importa
   `sources/raytracing/src/raytracing/shading/brdf/SpecularFresnel.cpp` (`reflectanceAt`); tests
   `GGXRefractionLobe_test.cpp`, `SpecularFresnel_test.cpp`, `Raytracer_test.cpp`
 
+- The denoiser's excess layer: `sources/raytracing/src/raytracing/ATrousDenoiser.cpp`, `include/raytracing/
+  ATrousDenoiser.h` (`estimateVariance`, `filterPass`, `Layers`); the samples' Fresnel per wavelength:
+  `SpecularFresnel.cpp` (`angularTerms`, `reflectanceOf`)
+
 ## Commits
 
 - `c910bbad` feat: dispersion: a dielectric's index per wavelength (named glasses by their Sellmeier equations:
@@ -335,3 +440,14 @@ reflection, and at every reflection its lanes' exits were traced at full importa
 - `b1665457` fix: a dispersed group's sample budgets and cutoffs read reflectances over its own lanes (visibleMaxOf):
   inside a prism of Abbe number 1 the groups reflected at full importance by a violet lane's total reflection, up to the
   trace depth (4.6 times the rays; a close-up's full render 50 s, now 13)
+- `9292c0da` fix: the denoiser keeps the light of the pixels it limits: a limited pixel keeps its neighbours' mean, and
+  its light above that is a layer of its own (ATrousDenoiser::Layers::excess, with its spectra), filtered by the image's
+  weights and added to the image again; the peaks' exception takes the second brightest pixel beside. A preview of a
+  white slit through rough glass lost 85 % of its light and turned purple behind a dispersing prism; now 88 to 95 % stay
+  (the denoising pass 8 to 15 % more time)
+- `6da6b919` feat: a rough dispersive interface's glossy reflection and highlights take each wavelength's Fresnel
+  reflectance at their microfacets (SpecularFresnel::angularTerms keep the cosines, reflectanceOf takes the indices per
+  wavelength): a wavelength past its critical angle at a microfacet reflects all there; scenes without dispersion render
+  byte-identical
+- `ba978284` docs: the denoiser's excess layer and the samples' Fresnel per wavelength in the raytracing library's
+  CLAUDE.md (measurements, the variants that lost, the smooth normal's total reflection per lane not built in)
