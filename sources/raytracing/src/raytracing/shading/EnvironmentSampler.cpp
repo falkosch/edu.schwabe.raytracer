@@ -27,41 +27,125 @@ namespace raytracer
             return (value + step - One<ASizeT>()) / step * step;
         }
 
-        // The cell of the grid of the azimuth (columnCount) and the height (rowCount) towards 8 unit directions, as
-        // floats
-        void cellsOf(
-            const Float3x8& directions, const ASizeT columnCount, const ASizeT rowCount, Float8& columns, Float8& rows
+        // The grid: each hemisphere in rings around the y axis, the k-th from the pole between the heights
+        // 1 - (k / n)^2 and 1 - ((k + 1) / n)^2 (n rings per hemisphere), cut into 8 k + 4 cells of equal azimuth: 4 at
+        // the pole, every cell of the same solid angle, pi / (2 n^2), about as wide as high near the poles and 2.5
+        // times as high as wide at the horizon, none across it. The rings count from +y down to -y, their cells one
+        // ring after the other. A ring by the one coordinate of a sample and a cell of it by the other spread a hit's
+        // samples evenly over the heights and the azimuths, as a grid of the azimuth and the height does. (That grid,
+        // with as many cells in every row, had wedges 5 degrees long at the poles, whose directions lay 2.5 degrees
+        // and more from the pole: a small sun straight above got no weight and no light. On the squares of an
+        // equal-area map of each hemisphere, where a row of cells crosses all heights, the Clear Sky scene's ground
+        // had 0.67 of noise for 0.47.)
+
+        // How many cells a ring has that is the given number of rings from its pole
+        [[nodiscard]] ASizeT cellsAround(const ASizeT fromPole) noexcept
+        {
+            return 8 * fromPole + 4;
+        }
+
+        // How many rings a ring lies from its pole
+        [[nodiscard]] ASizeT fromPoleOf(const ASizeT ring, const ASizeT perHemisphere) noexcept
+        {
+            return ring < perHemisphere ? ring : 2 * perHemisphere - 1 - ring;
+        }
+
+        // How many cells the rings before a ring have: 4 k^2 from the upper pole on; below the horizon all but those
+        // from the ring to the lower pole
+        [[nodiscard]] ASizeT cellsBefore(const ASizeT ring, const ASizeT perHemisphere) noexcept
+        {
+            if (ring <= perHemisphere)
+            {
+                return 4 * ring * ring;
+            }
+            const auto left = 2 * perHemisphere - ring;
+            return 8 * perHemisphere * perHemisphere - 4 * left * left;
+        }
+
+        // The ring of a cell
+        [[nodiscard]] ASizeT ringOf(const ASizeT cell, const ASizeT perHemisphere) noexcept
+        {
+            auto low = Zero<ASizeT>();
+            auto high = 2 * perHemisphere;
+            while (high - low > 1)
+            {
+                const auto middle = (low + high) / 2;
+                (cellsBefore(middle, perHemisphere) <= cell ? low : high) = middle;
+            }
+            return low;
+        }
+
+        // 8 rings: how far from their poles they lie, their cells' counts, how many cells the rings before them have
+        // (whole numbers below 2^24, which the lanes hold exactly), and whether they lie below the horizon
+        struct RingLanes
+        {
+            Float8 fromPole;
+            Float8 counts;
+            Float8 offsets;
+            Float8::VectorBoolType below;
+        };
+
+        [[nodiscard]] RingLanes ringsAt(const Float8& rings, const ASizeT perHemisphere) noexcept
+        {
+            const auto count = Float8(static_cast<Float>(perHemisphere));
+            const auto four = Float8(static_cast<Float>(4));
+            const auto below = rings >= count;
+            const auto fromPole = select(below, (count + count - One<Float8>()) - rings, rings);
+            const auto left = fromPole + One<Float8>();
+            return {
+                fromPole, four * (fromPole + fromPole + One<Float8>()),
+                select(below, (count + count) * four * count - four * left * left, four * fromPole * fromPole), below
+            };
+        }
+
+        // The directions in cells of the rings: around, the cell and how far through it along the azimuth (in [0,
+        // the ring's count)); across, how far through the ring from its upper edge (in [0, 1), even in the height)
+        [[nodiscard]] Float3x8 directionsIn(
+            const RingLanes& rings, const Float8& around, const Float8& across, const ASizeT perHemisphere
         ) noexcept
         {
-            const auto turns = atan2(-directions.soaZ, directions.soaX) * Float8(One<Float>() / (Two<Float>() * Pi<Float>()));
-            const auto azimuths = select(turns < Zero<Float8>(), turns + One<Float8>(), turns);
-            const auto heights = clamp(directions.soaY, NegativeOne<Float8>(), One<Float8>());
-            columns = min(floor(azimuths * Float8(static_cast<Float>(columnCount))),
-                          Float8(static_cast<Float>(columnCount - One<ASizeT>())));
-            rows = min(floor((heights + One<Float8>()) * Float8(Half<Float>() * static_cast<Float>(rowCount))),
-                       Float8(static_cast<Float>(rowCount - One<ASizeT>())));
-        }
-
-        // The directions at the azimuths (turns of [0, 1)) and heights ([-1, 1])
-        Float3x8 directionsAt(const Float8& azimuths, const Float8& heights) noexcept
-        {
+            // 1 - |height|, from the ring's edge nearer to its pole
+            const auto fromEdge = select(rings.below, One<Float8>() - across, across);
+            const auto depths =
+                (rings.fromPole * rings.fromPole + fromEdge * (rings.fromPole + rings.fromPole + One<Float8>()))
+                / Float8(static_cast<Float>(perHemisphere * perHemisphere));
+            const auto heights = One<Float8>() - depths;
+            const auto radii = vectorization::sqrt(max(depths * (Two<Float8>() - depths), Zero<Float8>()));
             Float8 sines, cosines;
-            sincos(azimuths * Float8(Two<Float>() * Pi<Float>()), sines, cosines);
-            const auto radii = vectorization::sqrt(max(One<Float8>() - heights * heights, Zero<Float8>()));
-            return Float3x8(radii * sines, heights, -radii * cosines);
+            sincos(around / rings.counts * Float8(Two<Float>() * Pi<Float>()), sines, cosines);
+            return Float3x8(cosines * radii, select(rings.below, -heights, heights), sines * radii);
         }
 
-        // Where 8 values of [0, 1) fall among the ascending starts of count intervals (count + 1 of them, the last
-        // start 1, of each lane's table one after the other): the interval's index, by bisection, the starts gathered
-        // by their indices (whole numbers below 2^24, which the lanes hold exactly)
-        Float8 intervalOf(
-            const std::vector<Float>& starts, const ASizeT count, const Float8& values, const Float8& tables
+        // The cells (their indices, whole numbers) towards 8 unit directions
+        [[nodiscard]] Float8 cellsOf(const Float3x8& directions, const ASizeT perHemisphere) noexcept
+        {
+            const auto count = Float8(static_cast<Float>(perHemisphere));
+            // 1 - |height| by the other two components: near a pole the height has no digits left for it
+            const auto depths = (directions.soaX * directions.soaX + directions.soaZ * directions.soaZ)
+                / (One<Float8>() + abs(directions.soaY));
+            const auto fromPole =
+                clamp(floor(vectorization::sqrt(depths) * count), Zero<Float8>(), count - One<Float8>());
+            const auto rings = ringsAt(
+                select(directions.soaY < Zero<Float8>(), (count + count - One<Float8>()) - fromPole, fromPole),
+                perHemisphere
+            );
+            // the azimuth as a share of the turn, from +x on towards +z
+            const auto turns = atan2(directions.soaX, directions.soaZ) * Float8(Half<Float>() / Pi<Float>());
+            const auto shares = select(turns < Zero<Float8>(), turns + One<Float8>(), turns);
+            return rings.offsets + clamp(floor(shares * rings.counts), Zero<Float8>(), rings.counts - One<Float8>());
+        }
+
+        // Where 8 values of [0, 1) fall among the ascending starts of each lane's intervals (the lane's count of them,
+        // at most maxCount, and one start more, the last 1; they begin at the lane's offset): the interval's index, by
+        // bisection, the starts gathered by their indices (whole numbers below 2^24, which the lanes hold exactly)
+        [[nodiscard]] Float8 intervalOf(
+            const std::vector<Float>& starts, const Float8& offsets, const Float8& counts, const ASizeT maxCount,
+            const Float8& values
         ) noexcept
         {
             auto low = Zero<Float8>();
-            auto high = Float8(static_cast<Float>(count));
-            const auto offsets = tables * Float8(static_cast<Float>(count + One<ASizeT>()));
-            for (auto step = count; step > One<ASizeT>(); step = (step + One<ASizeT>()) / Two<ASizeT>())
+            auto high = counts;
+            for (auto step = maxCount; step > One<ASizeT>(); step = (step + One<ASizeT>()) / Two<ASizeT>())
             {
                 const auto middle = floor((low + high) * Half<Float8>());
                 const auto above = values >= gather(starts.data(), convert<Int8>(offsets + middle));
@@ -75,85 +159,90 @@ namespace raytracer
     EnvironmentSampler::EnvironmentSampler(
         const std::function<Float(const Float4&)>& luminance, const ASizeT texelsPerTurn
     )
-        : columns(columnsFor(texelsPerTurn)), rows(columns / Two<ASizeT>()), rowStarts(rows + 1),
-          cellStarts(rows * (columns + 1)), densities(rows * columns), total(Zero<Float>()), empty(true),
-          share(Zero<Float>())
+        : columns(columnsFor(texelsPerTurn)), hemisphereRings(roundUp(columns, 4) / 4),
+          ringStarts(2 * hemisphereRings + 1), cellStarts(8 * hemisphereRings * hemisphereRings + 2 * hemisphereRings),
+          densities(8 * hemisphereRings * hemisphereRings), total(Zero<Float>()), empty(true), share(Zero<Float>())
     {
-        // each cell's mean luminance over subColumns x subRows directions in it, at least one per texel, 8 at a time;
+        // each cell's mean luminance over subAround x subAcross directions in it, at least one per texel, 8 at a time;
         // every cell has the same solid angle. The densities hold the weights until the total is known.
         alignas(YMM_ALIGNMENT) static constexpr Float Indices[Lanes] = {0, 1, 2, 3, 4, 5, 6, 7};
         const auto texelsPerCell = (texelsPerTurn + columns - One<ASizeT>()) / columns;
-        const auto subColumns = roundUp(texelsPerCell, 4);
-        const auto subRows = roundUp(texelsPerCell, 2);
-        const auto subCount = subColumns * subRows;
-        static_assert(Lanes == 4 * 2);
-        const auto perSubColumn = Float8(One<Float>() / static_cast<Float>(subColumns));
-        const auto perSubRow = Float8(One<Float>() / static_cast<Float>(subRows));
-        const auto perColumn = Float8(One<Float>() / static_cast<Float>(columns));
-        const auto perRow = Float8(Two<Float>() / static_cast<Float>(rows));
-        // the directions first to first + 7 of a cell's
-        const auto cellDirections = [&](const ASizeT row, const ASizeT column, const ASizeT first)
+        const auto subAround = roundUp(texelsPerCell, 2);
+        const auto subAcross = roundUp(texelsPerCell, 4);
+        const auto subCount = subAround * subAcross;
+        static_assert(Lanes == 2 * 4);
+        const auto ringCount = 2 * hemisphereRings;
+        const auto cellCount = densities.size();
+        const auto ringsBefore = [this](const ASizeT ring) { return cellsBefore(ring, hemisphereRings); };
+        const auto cellsOfRing = [this](const ASizeT ring) { return cellsAround(fromPoleOf(ring, hemisphereRings)); };
+        // the directions first to first + 7 of around x across in a ring's cell
+        const auto cellDirections =
+            [&](const RingLanes& ring, const ASizeT cell, const ASizeT first, const ASizeT around, const ASizeT across)
         {
+            const auto perAround = Float8(One<Float>() / static_cast<Float>(around));
             const auto indices = Float8(Indices) + Float8(static_cast<Float>(first));
-            const auto inSubRows = floor((indices + Half<Float8>()) * perSubColumn);
-            const auto inSubColumns = indices - inSubRows * Float8(static_cast<Float>(subColumns));
-            const auto atColumns =
-                multiplyAdd(inSubColumns + Half<Float8>(), perSubColumn, Float8(static_cast<Float>(column)));
-            const auto atRows = multiplyAdd(inSubRows + Half<Float8>(), perSubRow, Float8(static_cast<Float>(row)));
-            const auto azimuths = atColumns * perColumn;
-            const auto heights = atRows * perRow - One<Float8>();
-            return directionsAt(azimuths, heights);
+            const auto inAcross = floor((indices + Half<Float8>()) * perAround);
+            const auto inAround = indices - inAcross * Float8(static_cast<Float>(around));
+            return directionsIn(
+                ring, multiplyAdd(inAround + Half<Float8>(), perAround, Float8(static_cast<Float>(cell))),
+                (inAcross + Half<Float8>()) / Float8(static_cast<Float>(across)), hemisphereRings
+            );
         };
-        std::vector<Float> rowTotals(rows);
-#pragma omp parallel for
-        for (auto rowIndex = 0; rowIndex < static_cast<int>(rows); ++rowIndex)
+        // (the rings near the horizon have the most cells: a few rings at a time to the next free thread)
+        std::vector<Float> ringTotals(ringCount);
+#pragma omp parallel for schedule(dynamic, 4)
+        for (auto ringIndex = 0; ringIndex < static_cast<int>(ringCount); ++ringIndex)
         {
-            const auto row = static_cast<ASizeT>(rowIndex);
-            auto rowTotal = Zero<Float>();
-            for (auto column = Zero<ASizeT>(); column < columns; ++column)
+            const auto ring = static_cast<ASizeT>(ringIndex);
+            const auto lanes = ringsAt(Float8(static_cast<Float>(ring)), hemisphereRings);
+            const auto begin = ringsBefore(ring);
+            const auto count = cellsOfRing(ring);
+            auto ringTotal = Zero<Float>();
+            for (auto cell = Zero<ASizeT>(); cell < count; ++cell)
             {
                 auto sum = Zero<Float>();
                 for (auto first = Zero<ASizeT>(); first < subCount; first += Lanes)
                 {
-                    const auto directions = cellDirections(row, column, first);
+                    const auto directions = cellDirections(lanes, cell, first, subAround, subAcross);
                     for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
                     {
                         sum += std::max(luminance(convert<Float4>(aos(directions, lane))), Zero<Float>());
                     }
                 }
                 const auto weight = sum / static_cast<Float>(subCount);
-                densities[row * columns + column] = weight;
-                rowTotal += weight;
+                densities[begin + cell] = weight;
+                ringTotal += weight;
             }
-            rowTotals[row] = rowTotal;
+            ringTotals[ring] = ringTotal;
         }
-        for (auto row = Zero<ASizeT>(); row < rows; ++row)
+        for (auto ring = Zero<ASizeT>(); ring < ringCount; ++ring)
         {
-            total += rowTotals[row];
+            total += ringTotals[ring];
         }
         empty = !(total > Zero<Float>());
         if (empty)
         {
-            // rows and cells by their size
-            for (auto row = Zero<ASizeT>(); row <= rows; ++row)
+            // rings and cells by their size
+            for (auto ring = Zero<ASizeT>(); ring <= ringCount; ++ring)
             {
-                rowStarts[row] = static_cast<Float>(row) / static_cast<Float>(rows);
+                ringStarts[ring] = static_cast<Float>(ringsBefore(ring)) / static_cast<Float>(cellCount);
             }
-            for (auto row = Zero<ASizeT>(); row < rows; ++row)
+            for (auto ring = Zero<ASizeT>(); ring < ringCount; ++ring)
             {
-                for (auto column = Zero<ASizeT>(); column <= columns; ++column)
+                const auto count = cellsOfRing(ring);
+                for (auto cell = Zero<ASizeT>(); cell <= count; ++cell)
                 {
-                    cellStarts[row * (columns + 1) + column] = static_cast<Float>(column) / static_cast<Float>(columns);
+                    cellStarts[ringsBefore(ring) + ring + cell] = static_cast<Float>(cell) / static_cast<Float>(count);
                 }
             }
             return;
         }
 
         // The peaks: the cells far brighter than the mean cell, the brightest first, if they hold enough of the light
-        const auto solidAngle = static_cast<Float>(4) * Pi<Float>() / static_cast<Float>(rows * columns);
-        const auto peakWeight = static_cast<Float>(PeakRatio) * total / static_cast<Float>(rows * columns);
+        const auto solidAngle = static_cast<Float>(4) * Pi<Float>() / static_cast<Float>(cellCount);
+        const auto peakWeight = static_cast<Float>(PeakRatio) * total / static_cast<Float>(cellCount);
         std::vector<ASizeT> peaks;
-        for (auto cell = Zero<ASizeT>(); cell < densities.size(); ++cell)
+        for (auto cell = Zero<ASizeT>(); cell < cellCount; ++cell)
         {
             if (densities[cell] > peakWeight)
             {
@@ -165,25 +254,74 @@ namespace raytracer
             return densities[a] > densities[b] || (densities[a] == densities[b] && a < b);
         });
         peaks.resize(std::min(peaks.size(), MaxPeakCells));
-        // and the cells around them that hold their edges: a cell brighter than HaloRatio times the mean cell beside
-        // a peak has a part of its light in a corner, which a sample by the cell's mean finds rarely and takes far
-        // too bright (specks)
-        const auto haloWeight = static_cast<Float>(HaloRatio) * total / static_cast<Float>(rows * columns);
+        // A cell's mean luminance and the middle of its light (its directions weighed by their luminance) over
+        // PeakDirections squared directions. The peaks light by these: a cell's few directions, one per texel, are
+        // enough for a weight, but miss the corner of a sun that reaches into the cell.
+        constexpr ASizeT PeakDirections = 16;
+        static_assert(PeakDirections % Lanes == 0);
+        const auto lightOf = [&](const ASizeT cell, Float4& middle)
+        {
+            const auto ring = ringOf(cell, hemisphereRings);
+            const auto lanes = ringsAt(Float8(static_cast<Float>(ring)), hemisphereRings);
+            middle = Zero<Float4>();
+            auto light = Zero<Float>();
+            for (auto first = Zero<ASizeT>(); first < PeakDirections * PeakDirections; first += Lanes)
+            {
+                const auto directions =
+                    cellDirections(lanes, cell - ringsBefore(ring), first, PeakDirections, PeakDirections);
+                for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
+                {
+                    const auto direction = convert<Float4>(aos(directions, lane));
+                    const auto towards = std::max(luminance(direction), Zero<Float>());
+                    middle += direction * Float4(towards);
+                    light += towards;
+                }
+            }
+            middle = light > Zero<Float>() ? normalize3(middle) : OneY<Float4>();
+            return light / static_cast<Float>(PeakDirections * PeakDirections);
+        };
+        // The peaks' cells take those means as their weights, and so do the cells around them that hold their edges,
+        // peaks too: a cell brighter than HaloRatio times the mean cell beside a peak has a part of its light in a
+        // corner, which a sample by the cell's mean finds rarely and takes far too bright (specks), and which the
+        // cell's own directions may miss altogether.
+        const auto haloWeight = static_cast<Float>(HaloRatio) * total / static_cast<Float>(cellCount);
         const auto cores = peaks.size();
+        std::vector<Float4> middles(cores);
+        const auto takeMean = [&](const ASizeT cell, const Float mean)
+        {
+            total += mean - densities[cell];
+            densities[cell] = mean;
+        };
         for (auto core = Zero<ASizeT>(); core < cores; ++core)
         {
-            const auto row = peaks[core] / columns;
-            const auto column = peaks[core] % columns;
-            for (auto besideRow = row == Zero<ASizeT>() ? row : row - 1; besideRow <= std::min(row + 1, rows - 1);
-                 ++besideRow)
+            takeMean(peaks[core], lightOf(peaks[core], middles[core]));
+        }
+        for (auto core = Zero<ASizeT>(); core < cores; ++core)
+        {
+            const auto ring = ringOf(peaks[core], hemisphereRings);
+            const auto count = cellsOfRing(ring);
+            const auto inRing = peaks[core] - ringsBefore(ring);
+            for (auto beside = ring == Zero<ASizeT>() ? ring : ring - 1; beside <= std::min(ring + 1, ringCount - 1);
+                 ++beside)
             {
-                for (const auto besideColumn : {(column + columns - 1) % columns, column, (column + 1) % columns})
+                // the ring's cells that touch the peak's, around the turn: from the one before the first that begins
+                // within the peak's azimuths to the one that holds their end
+                const auto besideCount = cellsOfRing(beside);
+                const auto first = (inRing * besideCount + count - 1) / count + besideCount - 1;
+                const auto last = (inRing + 1) * besideCount / count + besideCount;
+                for (auto at = first; at <= last; ++at)
                 {
-                    const auto cell = besideRow * columns + besideColumn;
-                    if (densities[cell] > haloWeight && peaks.size() < MaxPeakCells
-                        && std::ranges::find(peaks, cell) == peaks.end())
+                    const auto cell = ringsBefore(beside) + at % besideCount;
+                    if (peaks.size() == MaxPeakCells || std::ranges::find(peaks, cell) != peaks.end())
                     {
+                        continue;
+                    }
+                    Float4 middle;
+                    if (const auto mean = lightOf(cell, middle); mean > haloWeight)
+                    {
+                        takeMean(cell, mean);
                         peaks.push_back(cell);
+                        middles.push_back(middle);
                     }
                 }
             }
@@ -200,97 +338,80 @@ namespace raytracer
             peakTotal = Zero<Float>();
         }
         share = peakTotal / total;
-        std::vector<bool> isPeak(peaks.empty() ? Zero<ASizeT>() : densities.size());
+        std::vector<bool> isPeak(peaks.empty() ? Zero<ASizeT>() : cellCount);
         if (!peaks.empty())
         {
             const auto blocks = (peaks.size() + Lanes - One<ASizeT>()) / Lanes;
             peakStarts.resize(peaks.size() + 1);
-            peakColumns.resize(peaks.size());
-            peakRows.resize(peaks.size());
-            // the middles and lights lane by lane, then as blocks (the lanes beyond the last: up, no light)
-            std::vector<Float> middlesX(blocks * Lanes, Zero<Float>());
-            std::vector<Float> middlesY(blocks * Lanes, One<Float>());
-            std::vector<Float> middlesZ(blocks * Lanes, Zero<Float>());
-            std::vector<Float> lights(blocks * Lanes, Zero<Float>());
+            peakRings.resize(peaks.size());
+            peakCells.resize(peaks.size());
             auto start = Zero<Float>();
             for (auto peak = Zero<ASizeT>(); peak < peaks.size(); ++peak)
             {
                 const auto cell = peaks[peak];
-                const auto row = cell / columns;
-                const auto column = cell % columns;
+                const auto ring = ringOf(cell, hemisphereRings);
                 isPeak[cell] = true;
                 peakStarts[peak] = start / peakTotal;
                 start += densities[cell];
-                peakColumns[peak] = static_cast<Float>(column);
-                peakRows[peak] = static_cast<Float>(row);
-                // the middle of its light: its directions weighed by their luminance
-                auto middle = Zero<Float4>();
-                for (auto first = Zero<ASizeT>(); first < subCount; first += Lanes)
-                {
-                    const auto directions = cellDirections(row, column, first);
-                    for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
-                    {
-                        const auto direction = convert<Float4>(aos(directions, lane));
-                        middle += direction * Float4(std::max(luminance(direction), Zero<Float>()));
-                    }
-                }
-                middle = normalize3(middle);
-                middlesX[peak] = x(middle);
-                middlesY[peak] = y(middle);
-                middlesZ[peak] = z(middle);
-                lights[peak] = densities[cell] * solidAngle;
+                peakRings[peak] = static_cast<Float>(ring);
+                peakCells[peak] = static_cast<Float>(cell - ringsBefore(ring));
             }
             peakStarts[peaks.size()] = One<Float>();
+            // the middles and lights as blocks (the lanes beyond the last: up, no light)
             for (auto block = Zero<ASizeT>(); block < blocks; ++block)
             {
                 alignas(YMM_ALIGNMENT) Float lanes[4][Lanes];
                 for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
                 {
-                    lanes[0][lane] = middlesX[block * Lanes + lane];
-                    lanes[1][lane] = middlesY[block * Lanes + lane];
-                    lanes[2][lane] = middlesZ[block * Lanes + lane];
-                    lanes[3][lane] = lights[block * Lanes + lane];
+                    const auto peak = block * Lanes + lane;
+                    const auto listed = peak < peaks.size();
+                    const auto middle = listed ? middles[peak] : OneY<Float4>();
+                    lanes[0][lane] = x(middle);
+                    lanes[1][lane] = y(middle);
+                    lanes[2][lane] = z(middle);
+                    lanes[3][lane] = listed ? densities[peaks[peak]] * solidAngle : Zero<Float>();
                 }
                 peakDirections.emplace_back(Float8(lanes[0]), Float8(lanes[1]), Float8(lanes[2]));
                 peakLights.emplace_back(lanes[3]);
             }
         }
 
-        // The rest: the rows' running sums of the cells that are no peaks, normalized, and the cells' in their rows
-#pragma omp parallel for
-        for (auto rowIndex = 0; rowIndex < static_cast<int>(rows); ++rowIndex)
+        // The rest: the rings' running sums of the cells that are no peaks, normalized, and the cells' in their rings
+#pragma omp parallel for schedule(dynamic, 4)
+        for (auto ringIndex = 0; ringIndex < static_cast<int>(ringCount); ++ringIndex)
         {
-            const auto row = static_cast<ASizeT>(rowIndex);
-            const auto starts = row * (columns + 1);
-            auto rowTotal = Zero<Float>();
-            for (auto column = Zero<ASizeT>(); column < columns; ++column)
+            const auto ring = static_cast<ASizeT>(ringIndex);
+            const auto begin = ringsBefore(ring);
+            const auto count = cellsOfRing(ring);
+            const auto starts = begin + ring;
+            auto ringTotal = Zero<Float>();
+            for (auto cell = Zero<ASizeT>(); cell < count; ++cell)
             {
-                const auto cell = row * columns + column;
-                cellStarts[starts + column] = rowTotal;
-                rowTotal += !isPeak.empty() && isPeak[cell] ? Zero<Float>() : densities[cell];
+                cellStarts[starts + cell] = ringTotal;
+                ringTotal += !isPeak.empty() && isPeak[begin + cell] ? Zero<Float>() : densities[begin + cell];
             }
-            for (auto column = Zero<ASizeT>(); column < columns; ++column)
+            for (auto cell = Zero<ASizeT>(); cell < count; ++cell)
             {
-                auto& start = cellStarts[starts + column];
-                start = rowTotal > Zero<Float>() ? start / rowTotal
-                                                 : static_cast<Float>(column) / static_cast<Float>(columns);
+                auto& start = cellStarts[starts + cell];
+                start = ringTotal > Zero<Float>() ? start / ringTotal
+                                                  : static_cast<Float>(cell) / static_cast<Float>(count);
             }
-            cellStarts[starts + columns] = One<Float>();
-            rowTotals[row] = rowTotal;
+            cellStarts[starts + count] = One<Float>();
+            ringTotals[ring] = ringTotal;
         }
         auto restTotal = Zero<Float>();
-        for (auto row = Zero<ASizeT>(); row < rows; ++row)
+        for (auto ring = Zero<ASizeT>(); ring < ringCount; ++ring)
         {
-            rowStarts[row] = restTotal;
-            restTotal += rowTotals[row];
+            ringStarts[ring] = restTotal;
+            restTotal += ringTotals[ring];
         }
-        rowStarts[rows] = restTotal;
-        for (auto& start : rowStarts)
+        ringStarts[ringCount] = restTotal;
+        for (auto& start : ringStarts)
         {
             start /= restTotal;
         }
-        // the cells' probabilities per their solid angle, 4 pi / (rows columns)
-        const auto perWeight = static_cast<Float>(rows * columns) / (static_cast<Float>(4) * Pi<Float>()) / total;
+        // the cells' probabilities per their solid angle
+        const auto perWeight = One<Float>() / solidAngle / total;
         for (auto& density : densities)
         {
             density *= perWeight;
@@ -309,7 +430,7 @@ namespace raytracer
 
     bool EnvironmentSampler::hasPeaks() const noexcept
     {
-        return !peakColumns.empty();
+        return !peakRings.empty();
     }
 
     Float EnvironmentSampler::peakShare() const noexcept
@@ -342,21 +463,19 @@ namespace raytracer
         const Float8& xiX, const Float8& xiY, Float8& sampleDensities, Float8& sampled
     ) const noexcept
     {
-        // a peak by its share of the peaks' light; within its cell, evenly in azimuth and height
-        sampled = intervalOf(peakStarts, peakColumns.size(), xiY, Zero<Float8>());
+        // a peak by its share of the peaks' light; within its cell, evenly
+        const auto peakCount = peakRings.size();
+        sampled = intervalOf(peakStarts, Zero<Float8>(), Float8(static_cast<Float>(peakCount)), peakCount, xiY);
         const auto atPeaks = convert<Int8>(sampled);
         const auto low = gather(peakStarts.data(), atPeaks);
         const auto widths = gather(peakStarts.data() + 1, atPeaks) - low;
-        const auto inRow = clamp(
+        const auto inRing = clamp(
             (xiY - low) / select(widths > Zero<Float8>(), widths, One<Float8>()), Zero<Float8>(), Float8(BelowOne)
         );
-        const auto sampledColumns = gather(peakColumns.data(), atPeaks);
-        const auto sampledRows = gather(peakRows.data(), atPeaks);
-        sampleDensities =
-            gather(densities.data(), convert<Int8>(sampledRows * Float8(static_cast<Float>(columns)) + sampledColumns));
-        const auto azimuths = (sampledColumns + xiX) / Float8(static_cast<Float>(columns));
-        const auto heights = (sampledRows + inRow) * Float8(Two<Float>() / static_cast<Float>(rows)) - One<Float8>();
-        return directionsAt(azimuths, heights);
+        const auto rings = ringsAt(gather(peakRings.data(), atPeaks), hemisphereRings);
+        const auto cells = gather(peakCells.data(), atPeaks);
+        sampleDensities = gather(densities.data(), convert<Int8>(rings.offsets + cells));
+        return directionsIn(rings, cells + xiX, inRing, hemisphereRings);
     }
 
     Float EnvironmentSampler::peakIrradiance(
@@ -381,37 +500,36 @@ namespace raytracer
     Float3x8
     EnvironmentSampler::sampleRest(const Float8& xiX, const Float8& xiY, Float8& sampleDensities) const noexcept
     {
-        // a row by its share of the total, a cell by its share of the row; within it, evenly in azimuth and height
-        const auto sampledRows = intervalOf(rowStarts, rows, xiY, Zero<Float8>());
-        const auto atRows = convert<Int8>(sampledRows);
-        const auto rowLow = gather(rowStarts.data(), atRows);
-        const auto rowWidths = gather(rowStarts.data() + 1, atRows) - rowLow;
-        const auto inRow = clamp((xiY - rowLow) / select(rowWidths > Zero<Float8>(), rowWidths, One<Float8>()),
-                                 Zero<Float8>(), Float8(BelowOne));
-        const auto sampledColumns = intervalOf(cellStarts, columns, xiX, sampledRows);
-        // the cells' indices in lanes: whole numbers below 2^24, which the lanes hold exactly
-        const auto atStarts =
-            convert<Int8>(sampledRows * Float8(static_cast<Float>(columns + One<ASizeT>())) + sampledColumns);
+        // a ring by its share of the total, a cell by its share of the ring; within it, evenly
+        const auto ringCount = 2 * hemisphereRings;
+        const auto sampledRings =
+            intervalOf(ringStarts, Zero<Float8>(), Float8(static_cast<Float>(ringCount)), ringCount, xiY);
+        const auto atRings = convert<Int8>(sampledRings);
+        const auto ringLow = gather(ringStarts.data(), atRings);
+        const auto ringWidths = gather(ringStarts.data() + 1, atRings) - ringLow;
+        const auto inRing = clamp((xiY - ringLow) / select(ringWidths > Zero<Float8>(), ringWidths, One<Float8>()),
+                                  Zero<Float8>(), Float8(BelowOne));
+        // a ring's starts begin after those of the rings before it, each of which has one more than cells
+        const auto rings = ringsAt(sampledRings, hemisphereRings);
+        const auto starts = rings.offsets + sampledRings;
+        const auto sampledCells =
+            intervalOf(cellStarts, starts, rings.counts, cellsAround(hemisphereRings - One<ASizeT>()), xiX);
+        const auto atStarts = convert<Int8>(starts + sampledCells);
         const auto cellLow = gather(cellStarts.data(), atStarts);
         const auto cellWidths = gather(cellStarts.data() + 1, atStarts) - cellLow;
         const auto inCell = clamp((xiX - cellLow) / select(cellWidths > Zero<Float8>(), cellWidths, One<Float8>()),
                                   Zero<Float8>(), Float8(BelowOne));
-        sampleDensities =
-            gather(densities.data(), convert<Int8>(sampledRows * Float8(static_cast<Float>(columns)) + sampledColumns));
-        const auto azimuths = (sampledColumns + inCell) / Float8(static_cast<Float>(columns));
-        const auto heights = (sampledRows + inRow) * Float8(Two<Float>() / static_cast<Float>(rows)) - One<Float8>();
-        return directionsAt(azimuths, heights);
+        sampleDensities = gather(densities.data(), convert<Int8>(rings.offsets + sampledCells));
+        return directionsIn(rings, sampledCells + inCell, inRing, hemisphereRings);
     }
 
     Float8 EnvironmentSampler::density(const Float3x8& directions) const noexcept
     {
-        Float8 atColumns, atRows;
-        cellsOf(directions, columns, rows, atColumns, atRows);
         if (empty)
         {
             return Zero<Float8>();
         }
-        return gather(densities.data(), convert<Int8>(atRows * Float8(static_cast<Float>(columns)) + atColumns));
+        return gather(densities.data(), convert<Int8>(cellsOf(directions, hemisphereRings)));
     }
 
     Float EnvironmentSampler::density(const Float4& direction) const noexcept
@@ -425,45 +543,33 @@ namespace raytracer
         {
             return Zero<Float>();
         }
-        // the cosine to a cell's center (r sin a, h, -r cos a) is r (n_x sin a - n_z cos a) + n_y h: the azimuths' terms
-        // once per column, 8 at a time
+        // the cells' densities (their mean luminances per the total and their solid angle) by the cosines at their
+        // middles, 8 cells of a ring at a time; the lanes beyond its last cell read that one and count nothing
         alignas(YMM_ALIGNMENT) static constexpr Float Indices[Lanes] = {0, 1, 2, 3, 4, 5, 6, 7};
-        const auto blocks = (columns + Lanes - One<ASizeT>()) / Lanes;
-        std::array<Float8, MaxColumns / Lanes> azimuthTerms;
-        const auto perColumn = Float8(Two<Float>() * Pi<Float>() / static_cast<Float>(columns));
-        const auto normalX = Float8(x(normal));
-        const auto normalZ = Float8(z(normal));
-        for (auto block = Zero<ASizeT>(); block < blocks; ++block)
-        {
-            const auto atColumns = Float8(Indices) + Float8(static_cast<Float>(block * Lanes));
-            Float8 sines, cosines;
-            sincos((atColumns + Half<Float8>()) * perColumn, sines, cosines);
-            azimuthTerms[block] = normalX * sines - normalZ * cosines;
-        }
-        // the cells' densities (their mean luminances per the total and their solid angle) by the cosines, row by row;
-        // the lanes beyond the last column read its cell and count nothing. The height and radius once per row.
-        const auto lastColumn = Float8(static_cast<Float>(columns - One<ASizeT>()));
-        const auto columnCount = Float8(static_cast<Float>(columns));
+        const auto towards = convert<Float3>(normal);
         auto sum = Zero<Float>();
-        for (auto row = Zero<ASizeT>(); row < rows; ++row)
+        for (auto ring = Zero<ASizeT>(); ring < 2 * hemisphereRings; ++ring)
         {
-            const auto height =
-                (static_cast<Float>(row) + Half<Float>()) * Two<Float>() / static_cast<Float>(rows) - One<Float>();
-            const auto radii = Float8(std::sqrt(std::max(One<Float>() - height * height, Zero<Float>())));
-            const auto heightTerms = Float8(y(normal) * height);
-            const auto rowStart = Float8(static_cast<Float>(row * columns));
-            auto rowSum = Zero<Float8>();
-            for (auto block = Zero<ASizeT>(); block < blocks; ++block)
+            const auto lanes = ringsAt(Float8(static_cast<Float>(ring)), hemisphereRings);
+            const auto count = cellsAround(fromPoleOf(ring, hemisphereRings));
+            const auto counts = Float8(static_cast<Float>(count));
+            const auto begin = Float8(static_cast<Float>(cellsBefore(ring, hemisphereRings)));
+            auto ringSum = Zero<Float8>();
+            for (auto first = Zero<ASizeT>(); first < count; first += Lanes)
             {
-                const auto atColumns = Float8(Indices) + Float8(static_cast<Float>(block * Lanes));
-                const auto cellDensities = gather(densities.data(), convert<Int8>(rowStart + min(atColumns, lastColumn)));
-                const auto cosines = max(multiplyAdd(radii, azimuthTerms[block], heightTerms), Zero<Float8>());
-                rowSum += select(atColumns < columnCount, cellDensities * cosines, Zero<Float8>());
+                const auto cells = Float8(Indices) + Float8(static_cast<Float>(first));
+                const auto cellDensities =
+                    gather(densities.data(), convert<Int8>(begin + min(cells, counts - One<Float8>())));
+                const auto cosines = max(
+                    dot(directionsIn(lanes, cells + Half<Float8>(), Half<Float8>(), hemisphereRings), towards),
+                    Zero<Float8>()
+                );
+                ringSum += select(cells < counts, cellDensities * cosines, Zero<Float8>());
             }
-            sum += horizontalSum(rowSum);
+            sum += horizontalSum(ringSum);
         }
-        // a cell's mean luminance is its density times the total and its solid angle, 4 pi / (rows columns)
-        const auto solidAngle = static_cast<Float>(4) * Pi<Float>() / static_cast<Float>(rows * columns);
+        // a cell's mean luminance is its density times the total and its solid angle
+        const auto solidAngle = static_cast<Float>(4) * Pi<Float>() / static_cast<Float>(densities.size());
         return sum * total * solidAngle * solidAngle;
     }
 }

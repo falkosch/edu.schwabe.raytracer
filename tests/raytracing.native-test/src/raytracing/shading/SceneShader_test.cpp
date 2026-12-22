@@ -825,6 +825,31 @@ namespace raytracer::test {
       }
     }
 
+    TEST_METHOD(aSmallSunStraightAboveLightsToo) {
+      // the top row of a latitude-longitude map bright: a sun at the zenith, the radiance falling to the sky's from
+      // half a row to a row and a half from it (0.53 degrees). Its light on the floor: 2 pi times the radiance times
+      // 13 / 6 of that half row's angle squared, 1. The sampler has four small cells around the pole; as wedges of
+      // the azimuth and the height their directions lay 2.5 degrees and more from it, and the floor took the sky's
+      // light alone.
+      constexpr ASizeT Width = 1024;
+      const auto dim = static_cast<Float>(0.001);
+      HDRImage sky(Size2(Width, Width / 2));
+      for (ASizeT texel = 0; texel < Width * Width / 2; ++texel) {
+        sky[texel] = zeroW(Float4(texel / Width == Width / 2 - 1 ? static_cast<Float>(7804) : dim));
+      }
+      const auto lit = [&sky](const ASizeT samples) {
+        return environmentFloorLighting(samples, 0, Half<Float>(), Zero<Float>(), nothing(), &sky).diffuse;
+      };
+      const auto expected = One<Float>() + std::numbers::pi_v<Float> * dim;
+      Assert::AreEqual(
+          expected, EnvironmentShader(sky, EnvironmentProjection::LatitudeLongitude).irradiance(OneY<Float4>()),
+          static_cast<Float>(0.05), L"the irradiance the explorer shows", LINE_INFO()
+      );
+      for (const ASizeT samples : {2, 16, 4096}) {
+        Assert::AreEqual(expected, lit(samples), static_cast<Float>(0.05), L"its light", LINE_INFO());
+      }
+    }
+
     TEST_METHOD(photometricLightsLightAsPointLightsByTheirProfile) {
       // a profile whose intensity falls from 1 at the nadir to 0.5 at 90 degrees, rotationally symmetric; the light 2
       // above the floor point, aimed down, then turned 45 degrees

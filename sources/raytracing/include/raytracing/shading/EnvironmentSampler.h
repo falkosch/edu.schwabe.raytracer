@@ -11,12 +11,12 @@ namespace raytracer
 {
     using namespace vectorization;
 
-    // Directions towards an environment by its brightness, for an environment light's shadow rays: a grid of cells over
-    // the azimuth and the height (the sine of the elevation: equal heights, equal solid angles), whatever the image's
-    // projection, about as fine as the image (half as many rows as columns), each cell weighed by the environment's
-    // mean luminance over directions spread in it times its solid angle. A cell by the weights, a direction evenly in
-    // it: the density per solid angle is the cell's probability per its solid angle. The azimuth runs from -z towards
-    // +x, the height from -y to +y.
+    // Directions towards an environment by its brightness, for an environment light's shadow rays: cells of equal
+    // solid angles all over the sphere, whatever the image's projection, about as many as the image has texels: rings
+    // of equal height around the y axis, 4 cells in those at the poles and 8 more in each towards the horizon. Each
+    // cell is weighed by the environment's mean luminance over directions spread in it. A cell by the weights (a ring
+    // by the one coordinate of a sample, a cell of it by the other), a direction evenly in it: the density per solid
+    // angle is the cell's probability per its solid angle.
     //
     // Peaks: a few cells far brighter than the others that hold a good share of the light (a sun in an image) are kept
     // apart from the rest. By one distribution over all cells, how many of a hit's few samples reach the sun depends
@@ -27,8 +27,8 @@ namespace raytracer
     class EnvironmentSampler
     {
     public:
-        // The fewest and the most columns of the grid: coarser images get no coarser grid, finer ones more directions
-        // per cell instead
+        // The fewest and the most columns of the grid (how fine it is: a quarter as many rings per hemisphere, half
+        // their square cells): coarser images get no coarser grid, finer ones more directions per cell instead
         static constexpr ASizeT MinColumns = 256;
         static constexpr ASizeT MaxColumns = 2048;
 
@@ -44,12 +44,12 @@ namespace raytracer
         using PeakValues = LaneBlocks<MaxPeakCells>;
 
         // The environment's luminance towards a unit direction (called by several threads at once), and how many of its
-        // image's texels a full turn takes where it is finest: a cell's directions, at least 4 x 2, leave none out
+        // image's texels a full turn takes where it is finest: a cell's directions, at least 2 x 4, leave none out
         explicit EnvironmentSampler(
             const std::function<Float(const Float4&)>& luminance, ASizeT texelsPerTurn = MinColumns
         );
 
-        // The cells along the azimuth
+        // The grid's columns: the texels per turn it stands for, an even number within MinColumns and MaxColumns
         [[nodiscard]] ASizeT columnCount() const noexcept;
 
         // Whether the environment is black (nothing to sample)
@@ -83,23 +83,26 @@ namespace raytracer
 
     private:
         ASizeT columns;
-        ASizeT rows;
+        // the rings from a pole to the horizon
+        ASizeT hemisphereRings;
 
-        // where each row begins in the total weight (rows + 1: the last 1), where each cell begins in its row's
-        // (columns + 1 per row), each cell's density per solid angle
-        std::vector<Float> rowStarts;
+        // where each ring begins in the total weight (from +y down; one more, the last 1), where each cell begins in
+        // its ring's (a ring's cells and one more, ring after ring), each cell's density per solid angle (ring after
+        // ring)
+        std::vector<Float> ringStarts;
         std::vector<Float> cellStarts;
         std::vector<Float> densities;
         // the cells' mean luminances summed
         Float total;
         bool empty;
 
-        // The peaks: where each begins in their summed weight (their count + 1, the last 1), their columns and rows
-        // (whole numbers, as floats for the gathers), their share of the total; in blocks of 8 the middles of their
-        // light (unit directions) and their mean luminances times their solid angle (0 in the lanes beyond the last)
+        // The peaks: where each begins in their summed weight (their count + 1, the last 1), their rings and their
+        // cells in them (whole numbers, as floats for the gathers), their share of the total; in blocks of 8 the
+        // middles of their light (unit directions) and their mean luminances times their solid angle (0 in the lanes
+        // beyond the last)
         std::vector<Float> peakStarts;
-        std::vector<Float> peakColumns;
-        std::vector<Float> peakRows;
+        std::vector<Float> peakRings;
+        std::vector<Float> peakCells;
         Float share;
         std::vector<Float3x8> peakDirections;
         std::vector<Float8> peakLights;

@@ -44,7 +44,8 @@ namespace raytracer::test {
     }
 
     TEST_METHOD(itSamplesWhereTheEnvironmentIsBright) {
-      // bright above 30 degrees of elevation only: every sample there, its density the sampler's own
+      // bright above 30 degrees of elevation only: every sample there (or in the ring of cells across its edge, a
+      // degree and a half high), its density the sampler's own
       const EnvironmentSampler sampler([](const Float4 &direction) {
         return y(direction) > Half<Float>() ? One<Float>() : Zero<Float>();
       });
@@ -59,7 +60,7 @@ namespace raytracer::test {
         store(densities, sampled);
         store(sampler.density(directions), looked);
         for (ASizeT lane = 0; lane < Float8::SIZE; ++lane) {
-          Assert::IsTrue(y(convert<Float4>(lanes[lane])) > static_cast<Float>(0.49), L"in the bright cap", LINE_INFO());
+          Assert::IsTrue(y(convert<Float4>(lanes[lane])) > static_cast<Float>(0.47), L"in the bright cap", LINE_INFO());
           Assert::AreEqual(sampled[lane], looked[lane], static_cast<Float>(1e-6), L"the same density", LINE_INFO());
         }
       }
@@ -121,19 +122,23 @@ namespace raytracer::test {
       );
     }
 
-    // A sun a texel of an image of 8192 x 4096 wide in a sky of radiance 1, with as much light as the sky
+    // A sun in a sky of radiance 1 with as much light as the sky, 4 pi: brightest in its middle and falling evenly to
+    // the sky's radiance two texels of an image of 8192 x 4096 from it (a cone's volume: a third of its cylinder's)
     static Float4 sunDirection() {
       return normalize3(
           Float4(static_cast<Float>(0.6), static_cast<Float>(0.3), static_cast<Float>(-0.74), Zero<Float>())
       );
     }
 
-    static EnvironmentSampler sunnySky() {
+    static EnvironmentSampler sunnySky(const Float4 &sun = sunDirection()) {
       const auto Texel = Two<Float>() * Pi<Float>() / static_cast<Float>(8192);
-      const auto sun = sunDirection();
-      const auto bright = static_cast<Float>(4) / (Texel * Texel);
+      const auto bright = static_cast<Float>(3) / (Texel * Texel);
       return EnvironmentSampler(
-          [=](const Float4 &direction) { return length3(direction - sun) < Texel ? bright : One<Float>(); }, 8192
+          [=](const Float4 &direction) {
+            return One<Float>()
+                + bright * std::max(One<Float>() - length3(direction - sun) / (Two<Float>() * Texel), Zero<Float>());
+          },
+          8192
       );
     }
 
@@ -185,6 +190,36 @@ namespace raytracer::test {
           }).hasPeaks(),
           L"a sun alone", LINE_INFO()
       );
+    }
+
+    TEST_METHOD(aSunAtAPoleIsKeptApartToo) {
+      // straight above and straight below, where the grid's rings have four cells: half the light in its peaks, whose
+      // samples go to it, their densities those of their directions, and its light on a surface facing it
+      const auto light = static_cast<Float>(4) * std::numbers::pi_v<Float>;
+      for (const auto &sun : {OneY<Float4>(), -OneY<Float4>()}) {
+        const auto sampler = sunnySky(sun);
+        Assert::IsTrue(sampler.hasPeaks(), L"peaks", LINE_INFO());
+        Assert::AreEqual(Half<Float>(), sampler.peakShare(), static_cast<Float>(0.05), L"half the light", LINE_INFO());
+        EnvironmentSampler::PeakValues cosines;
+        Assert::AreEqual(
+            light, sampler.peakIrradiance(sun, sun, cosines), static_cast<Float>(0.05) * light, L"its light",
+            LINE_INFO()
+        );
+        for (ASizeT block = 0; block < 16; ++block) {
+          Float8 xiX, xiY, densities, peaks;
+          sequencePoints2D(sequenceOffset2D(13u), block * Float8::SIZE, xiX, xiY);
+          const auto toPeaks = sampler.samplePeaks(xiX, xiY, densities, peaks);
+          Assert::IsTrue(
+              allTrue(abs(densities - sampler.density(toPeaks)) <= static_cast<Float>(1e-4) * densities),
+              L"the peaks' densities", LINE_INFO()
+          );
+          Float3 lanes[Float8::SIZE];
+          store(toPeaks, lanes);
+          for (const auto &lane : lanes) {
+            Assert::IsTrue(length3(convert<Float4>(lane) - sun) < static_cast<Float>(0.01), L"at the sun", LINE_INFO());
+          }
+        }
+      }
     }
 
     TEST_METHOD(thePeaksIrradianceIsTheirLightByTheCosine) {

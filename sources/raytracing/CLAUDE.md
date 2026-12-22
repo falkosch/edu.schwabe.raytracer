@@ -850,10 +850,13 @@ Traversers (template on intersection type):
 - `EnvironmentShader` maps the ray direction into its image by an `EnvironmentProjection`
   (`environment_coordinates.h`; the image center faces the start camera's view direction -z; latitude-longitude maps
   sample with `TextureWrap::ClampV`, the disc projections with `Clamp`). It lights the scene as a light too: its
-  `EnvironmentSampler` (a grid of cells over the azimuth and the height, whatever the projection, as many columns as a
-  full turn takes texels where the projection is finest, 256 to 2048, and half as many rows, each weighed by its mean
-  luminance over at least 4 x 2 directions, one per texel; built in parallel, 30 ms at the finest; a direction evenly
-  in a cell picked by the weights) gives
+  `EnvironmentSampler` (cells of equal solid angles, whatever the projection: each hemisphere in rings around the
+  vertical, the k-th from the pole between the heights 1 - (k / n)^2 and 1 - ((k + 1) / n)^2 and cut into 8 k + 4
+  cells of equal azimuth, 4 at the pole; n a quarter of the texels a full turn takes where the projection is finest,
+  64 to 512, so about as many cells as texels; each weighed by its mean luminance over at least 2 x 4 directions, one
+  per texel; built in parallel, 12 ms at the finest for a luminance in closed form; a ring picked by the weights with
+  a sample's one coordinate, a cell of it with the other, a direction evenly in the cell, so a hit's samples spread
+  evenly over the heights and the azimuths) gives
   `SceneShader::sampleEnvironmentLight` up to `areaLightRays` shadow rays (to infinity, the shadow cache's slot
   after the lights'), its diffuse light weighed against the hit's diffuse rays (`diffuseSamples` where it gathers,
   `diffuseRaysOf`) and its highlight against the glossy rays by the power heuristic (`environmentWeight`: the
@@ -865,7 +868,9 @@ Traversers (template on intersection type):
   facing up). Scenes with an environment: Shading (an 8-bit image, besides lights; the same image, 8.5 to 11.8 s CPU)
   and Outdoors (`sunny_sky.hdr`, a generated sky whose sun, 0.53 degrees across, lights the scene alone). A sun in an
   image is kept apart (the sampler's peaks: the cells brighter than 256 times the mean cell and the cells beside them
-  brighter than 4 times it, which hold the sun's edges, up to 64, where they hold a sixteenth of the light or more):
+  brighter than 4 times it, which hold the sun's edges, up to 64, where they hold a sixteenth of the light or more;
+  these cells' weights and lights are their means over 16 x 16 directions, since a cell's few directions miss the
+  corner of the sun that reaches into it):
   by one distribution over all cells, how many of a hit's 16 shadow rays reach the sun depends on the sample
   sequence, and its light with it, and a sample in a cell finds the sun's texels or not. The peaks take their share
   of the hit's samples (`samplePeakDirections`, at least one; the hit at least two), the other cells the rest
@@ -875,13 +880,20 @@ Traversers (template on intersection type):
   estimator, as the area lights'; a sample's luminance is its spectrum's Y in its context): an open surface takes the
   sun's light without noise, as a directional light's. The highlight alike. The density of a direction stays that of
   all cells, so the rays that find the background weigh it as before (`Raytracer` unchanged), and environments
-  without peaks (a sky, the Shading scene's image) render byte-identical. The Outdoors scene's noise between four
-  seeds (8-bit values, undenoised previews): the whole image 6.35 to 1.76, the sunlit ground 7.07 to 0.79 (a
-  directional light of the sun's size 0.46), the chalk sphere 5.37 to 0.56; denoised 0.94 to 0.56 and 0.69 to 0.33;
-  full renders 1.76 to 1.31 and 2.00 to 1.38; the means within 0.2 %. It takes 9 % more shadow rays (the second
-  sample at the hits of diffuse rays), 6 % more CPU time in previews and 9 % in full renders. By the samples' own
-  cosines in place of their cells', the few dim samples above the horizon stood for all of the irradiance at the
-  sun's terminator. The projections of `data/textures`:
+  without peaks (a sky, the Shading scene's image) take the same samples as by one distribution. The Outdoors scene's
+  noise between four seeds (8-bit values, undenoised previews): the whole image 6.35 to 1.63, the sunlit ground 7.07
+  to 0.48 (a directional light of the sun's size 0.46), the chalk sphere 5.37 to 0.42; denoised 0.94 to 0.42 and 0.69
+  to 0.32; full renders 1.76 to 0.47 and 2.00 to 0.29; the sunlit ground of a render of 49 samples per pixel within
+  0.1 % of one by the one distribution. It takes 9 % more shadow rays (the second sample at the hits of diffuse
+  rays), 6 % more CPU time in previews and 9 % in full renders. By the samples' own cosines in place of their cells',
+  the few dim samples above the horizon stood for all of the irradiance at the sun's terminator. With the edge
+  cells' weights from their own few directions, a sample of the rest that found a corner of the sun in a cell took it
+  far too bright: 12 to 30 specks per undenoised preview (pixels above 3 times white, up to 90 times), now none in 12
+  seeds. A grid of the azimuth and the height with as many cells in every row (as it was) has wedges at the poles, 5
+  degrees long at 128 rows, whose directions lie 2.5 degrees and more from the pole: a small sun straight above got
+  no weight and no light. On the squares of an equal-area map of each hemisphere (Clarberg 2008), which has no such
+  wedges either, a row of cells crosses all heights, and the Clear Sky scene's ground had 0.67 of noise for the
+  rings' 0.48. The projections of `data/textures`:
     - `FisheyeDome` (default): `distorted_environment`
     - `AllSkyFisheye` (equidistant, the horizon at a radius the shader takes): `env_eso_bright_night_at_paranal`
       (all-sky photo, horizon at 0.43; the walkway around the camera fills the ring beyond)
