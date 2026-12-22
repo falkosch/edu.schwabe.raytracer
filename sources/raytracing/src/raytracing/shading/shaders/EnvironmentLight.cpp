@@ -61,6 +61,38 @@ namespace raytracer
         return turned ? sampled * transpose(orientation) : sampled;
     }
 
+    bool EnvironmentLight::hasPeaks() const noexcept
+    {
+        return directions && directions->hasPeaks();
+    }
+
+    Float EnvironmentLight::peakShare() const noexcept
+    {
+        return directions->peakShare();
+    }
+
+    Float3x8 EnvironmentLight::samplePeakDirections(
+        const Float8& xiX, const Float8& xiY, Float8& densities, Float8& peaks
+    ) const noexcept
+    {
+        const auto sampled = directions->samplePeaks(xiX, xiY, densities, peaks);
+        return turned ? sampled * transpose(orientation) : sampled;
+    }
+
+    Float3x8
+    EnvironmentLight::sampleRestDirections(const Float8& xiX, const Float8& xiY, Float8& densities) const noexcept
+    {
+        const auto sampled = directions->sampleRest(xiX, xiY, densities);
+        return turned ? sampled * transpose(orientation) : sampled;
+    }
+
+    Float EnvironmentLight::peakIrradiance(
+        const Float4& normal, const Float4& surfaceNormal, EnvironmentSampler::PeakValues& cosines
+    ) const noexcept
+    {
+        return brightness * directions->peakIrradiance(toFrame(normal), toFrame(surfaceNormal), cosines);
+    }
+
     Float8 EnvironmentLight::density(const Float3x8& directionsIn) const noexcept
     {
         return black() ? Zero<Float8>() : directions->density(toFrame(directionsIn));

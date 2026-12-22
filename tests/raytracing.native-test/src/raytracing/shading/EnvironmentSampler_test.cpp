@@ -121,6 +121,95 @@ namespace raytracer::test {
       );
     }
 
+    // A sun a texel of an image of 8192 x 4096 wide in a sky of radiance 1, with as much light as the sky
+    static Float4 sunDirection() {
+      return normalize3(
+          Float4(static_cast<Float>(0.6), static_cast<Float>(0.3), static_cast<Float>(-0.74), Zero<Float>())
+      );
+    }
+
+    static EnvironmentSampler sunnySky() {
+      const auto Texel = Two<Float>() * Pi<Float>() / static_cast<Float>(8192);
+      const auto sun = sunDirection();
+      const auto bright = static_cast<Float>(4) / (Texel * Texel);
+      return EnvironmentSampler(
+          [=](const Float4 &direction) { return length3(direction - sun) < Texel ? bright : One<Float>(); }, 8192
+      );
+    }
+
+    TEST_METHOD(aSunIsKeptApartAsPeaks) {
+      // half the light in a cell or two: peaks, whose samples all go to the sun, the rest's all elsewhere, both with
+      // the densities of all cells
+      const auto sampler = sunnySky();
+      const auto sun = sunDirection();
+      Assert::IsTrue(sampler.hasPeaks(), L"peaks", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), sampler.peakShare(), static_cast<Float>(0.05), L"half the light", LINE_INFO());
+      for (ASizeT block = 0; block < 64; ++block) {
+        Float8 xiX, xiY, peakDensities, restDensities, peaks;
+        sequencePoints2D(sequenceOffset2D(11u), block * Float8::SIZE, xiX, xiY);
+        const auto toPeaks = sampler.samplePeaks(xiX, xiY, peakDensities, peaks);
+        const auto toRest = sampler.sampleRest(xiX, xiY, restDensities);
+        Assert::IsTrue(
+            allTrue(abs(peakDensities - sampler.density(toPeaks)) <= static_cast<Float>(1e-4) * peakDensities),
+            L"the peaks' densities", LINE_INFO()
+        );
+        Assert::IsTrue(
+            allTrue(abs(restDensities - sampler.density(toRest)) <= static_cast<Float>(1e-4) * restDensities),
+            L"the rest's densities", LINE_INFO()
+        );
+        Assert::IsTrue(
+            allTrue((peaks >= Zero<Float8>()) & (peaks < Float8(static_cast<Float>(EnvironmentSampler::MaxPeakCells)))),
+            L"a peak each", LINE_INFO()
+        );
+        Assert::IsTrue(allTrue(peakDensities > static_cast<Float>(100) * restDensities), L"far brighter", LINE_INFO());
+        Float3 lanes[Float8::SIZE];
+        store(toPeaks, lanes);
+        for (const auto &lane : lanes) {
+          Assert::IsTrue(length3(convert<Float4>(lane) - sun) < static_cast<Float>(0.01), L"at the sun", LINE_INFO());
+        }
+        store(toRest, lanes);
+        for (const auto &lane : lanes) {
+          Assert::IsTrue(length3(convert<Float4>(lane) - sun) > static_cast<Float>(0.001), L"elsewhere", LINE_INFO());
+        }
+      }
+      // smooth and evenly bright environments have none
+      Assert::IsFalse(EnvironmentSampler([](const Float4 &) { return One<Float>(); }).hasPeaks(), L"even", LINE_INFO());
+      Assert::IsFalse(
+          EnvironmentSampler([](const Float4 &direction) { return One<Float>() + y(direction); }).hasPeaks(),
+          L"a gradient", LINE_INFO()
+      );
+      // nor one whose only light is its peak: nothing else to sample
+      Assert::IsFalse(
+          EnvironmentSampler([&](const Float4 &direction) {
+            return length3(direction - sun) < static_cast<Float>(0.01) ? One<Float>() : Zero<Float>();
+          }).hasPeaks(),
+          L"a sun alone", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(thePeaksIrradianceIsTheirLightByTheCosine) {
+      // the sun's light is the sky's, 4 pi facing it; by the cosine on a tilted surface, none on one turned away or
+      // seen from behind
+      const auto sampler = sunnySky();
+      const auto sun = sunDirection();
+      const auto light = static_cast<Float>(4) * std::numbers::pi_v<Float>;
+      EnvironmentSampler::PeakValues cosines;
+      Assert::AreEqual(
+          light, sampler.peakIrradiance(sun, sun, cosines), static_cast<Float>(0.05) * light, L"facing it", LINE_INFO()
+      );
+      Assert::AreEqual(One<Float>(), cosines[0], static_cast<Float>(1e-3), L"its cosine", LINE_INFO());
+      const auto tilted =
+          normalize3(sun + normalize3(cross3(sun, OneY<Float4>())) * Float4(std::sqrt(static_cast<Float>(3))));
+      Assert::AreEqual(
+          Half<Float>() * light, sampler.peakIrradiance(tilted, tilted, cosines), static_cast<Float>(0.05) * light,
+          L"at 60 degrees", LINE_INFO()
+      );
+      Assert::AreEqual(Half<Float>(), cosines[0], static_cast<Float>(0.01), L"that cosine", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), sampler.peakIrradiance(-sun, -sun, cosines), L"turned away", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), cosines[0], L"no cosine", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), sampler.peakIrradiance(sun, -sun, cosines), L"from behind", LINE_INFO());
+    }
+
     TEST_METHOD(itsIrradianceIsTheCosineWeighedIntegral) {
       // radiance 1 from all directions: pi on every surface; from the upper hemisphere only: pi facing up, none facing
       // down, half of it on an upright surface

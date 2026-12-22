@@ -76,11 +76,11 @@ namespace raytracer
         const std::function<Float(const Float4&)>& luminance, const ASizeT texelsPerTurn
     )
         : columns(columnsFor(texelsPerTurn)), rows(columns / Two<ASizeT>()), rowStarts(rows + 1),
-          cellStarts(rows * (columns + 1)), densities(rows * columns), total(Zero<Float>()), empty(true)
+          cellStarts(rows * (columns + 1)), densities(rows * columns), total(Zero<Float>()), empty(true),
+          share(Zero<Float>())
     {
         // each cell's mean luminance over subColumns x subRows directions in it, at least one per texel, 8 at a time;
-        // every cell has the same solid angle. The rows' running sums, normalized, with them; the densities hold the
-        // weights until the total is known.
+        // every cell has the same solid angle. The densities hold the weights until the total is known.
         alignas(YMM_ALIGNMENT) static constexpr Float Indices[Lanes] = {0, 1, 2, 3, 4, 5, 6, 7};
         const auto texelsPerCell = (texelsPerTurn + columns - One<ASizeT>()) / columns;
         const auto subColumns = roundUp(texelsPerCell, 4);
@@ -91,7 +91,172 @@ namespace raytracer
         const auto perSubRow = Float8(One<Float>() / static_cast<Float>(subRows));
         const auto perColumn = Float8(One<Float>() / static_cast<Float>(columns));
         const auto perRow = Float8(Two<Float>() / static_cast<Float>(rows));
+        // the directions first to first + 7 of a cell's
+        const auto cellDirections = [&](const ASizeT row, const ASizeT column, const ASizeT first)
+        {
+            const auto indices = Float8(Indices) + Float8(static_cast<Float>(first));
+            const auto inSubRows = floor((indices + Half<Float8>()) * perSubColumn);
+            const auto inSubColumns = indices - inSubRows * Float8(static_cast<Float>(subColumns));
+            const auto atColumns =
+                multiplyAdd(inSubColumns + Half<Float8>(), perSubColumn, Float8(static_cast<Float>(column)));
+            const auto atRows = multiplyAdd(inSubRows + Half<Float8>(), perSubRow, Float8(static_cast<Float>(row)));
+            const auto azimuths = atColumns * perColumn;
+            const auto heights = atRows * perRow - One<Float8>();
+            return directionsAt(azimuths, heights);
+        };
         std::vector<Float> rowTotals(rows);
+#pragma omp parallel for
+        for (auto rowIndex = 0; rowIndex < static_cast<int>(rows); ++rowIndex)
+        {
+            const auto row = static_cast<ASizeT>(rowIndex);
+            auto rowTotal = Zero<Float>();
+            for (auto column = Zero<ASizeT>(); column < columns; ++column)
+            {
+                auto sum = Zero<Float>();
+                for (auto first = Zero<ASizeT>(); first < subCount; first += Lanes)
+                {
+                    const auto directions = cellDirections(row, column, first);
+                    for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
+                    {
+                        sum += std::max(luminance(convert<Float4>(aos(directions, lane))), Zero<Float>());
+                    }
+                }
+                const auto weight = sum / static_cast<Float>(subCount);
+                densities[row * columns + column] = weight;
+                rowTotal += weight;
+            }
+            rowTotals[row] = rowTotal;
+        }
+        for (auto row = Zero<ASizeT>(); row < rows; ++row)
+        {
+            total += rowTotals[row];
+        }
+        empty = !(total > Zero<Float>());
+        if (empty)
+        {
+            // rows and cells by their size
+            for (auto row = Zero<ASizeT>(); row <= rows; ++row)
+            {
+                rowStarts[row] = static_cast<Float>(row) / static_cast<Float>(rows);
+            }
+            for (auto row = Zero<ASizeT>(); row < rows; ++row)
+            {
+                for (auto column = Zero<ASizeT>(); column <= columns; ++column)
+                {
+                    cellStarts[row * (columns + 1) + column] = static_cast<Float>(column) / static_cast<Float>(columns);
+                }
+            }
+            return;
+        }
+
+        // The peaks: the cells far brighter than the mean cell, the brightest first, if they hold enough of the light
+        const auto solidAngle = static_cast<Float>(4) * Pi<Float>() / static_cast<Float>(rows * columns);
+        const auto peakWeight = static_cast<Float>(PeakRatio) * total / static_cast<Float>(rows * columns);
+        std::vector<ASizeT> peaks;
+        for (auto cell = Zero<ASizeT>(); cell < densities.size(); ++cell)
+        {
+            if (densities[cell] > peakWeight)
+            {
+                peaks.push_back(cell);
+            }
+        }
+        std::ranges::sort(peaks, [this](const ASizeT a, const ASizeT b)
+        {
+            return densities[a] > densities[b] || (densities[a] == densities[b] && a < b);
+        });
+        peaks.resize(std::min(peaks.size(), MaxPeakCells));
+        // and the cells around them that hold their edges: a cell brighter than HaloRatio times the mean cell beside
+        // a peak has a part of its light in a corner, which a sample by the cell's mean finds rarely and takes far
+        // too bright (specks)
+        const auto haloWeight = static_cast<Float>(HaloRatio) * total / static_cast<Float>(rows * columns);
+        const auto cores = peaks.size();
+        for (auto core = Zero<ASizeT>(); core < cores; ++core)
+        {
+            const auto row = peaks[core] / columns;
+            const auto column = peaks[core] % columns;
+            for (auto besideRow = row == Zero<ASizeT>() ? row : row - 1; besideRow <= std::min(row + 1, rows - 1);
+                 ++besideRow)
+            {
+                for (const auto besideColumn : {(column + columns - 1) % columns, column, (column + 1) % columns})
+                {
+                    const auto cell = besideRow * columns + besideColumn;
+                    if (densities[cell] > haloWeight && peaks.size() < MaxPeakCells
+                        && std::ranges::find(peaks, cell) == peaks.end())
+                    {
+                        peaks.push_back(cell);
+                    }
+                }
+            }
+        }
+        auto peakTotal = Zero<Float>();
+        for (const auto cell : peaks)
+        {
+            peakTotal += densities[cell];
+        }
+        // not all of the light: the rest keeps cells to sample
+        if (peakTotal * static_cast<Float>(MinPeakShare) < total || !(peakTotal < total))
+        {
+            peaks.clear();
+            peakTotal = Zero<Float>();
+        }
+        share = peakTotal / total;
+        std::vector<bool> isPeak(peaks.empty() ? Zero<ASizeT>() : densities.size());
+        if (!peaks.empty())
+        {
+            const auto blocks = (peaks.size() + Lanes - One<ASizeT>()) / Lanes;
+            peakStarts.resize(peaks.size() + 1);
+            peakColumns.resize(peaks.size());
+            peakRows.resize(peaks.size());
+            // the middles and lights lane by lane, then as blocks (the lanes beyond the last: up, no light)
+            std::vector<Float> middlesX(blocks * Lanes, Zero<Float>());
+            std::vector<Float> middlesY(blocks * Lanes, One<Float>());
+            std::vector<Float> middlesZ(blocks * Lanes, Zero<Float>());
+            std::vector<Float> lights(blocks * Lanes, Zero<Float>());
+            auto start = Zero<Float>();
+            for (auto peak = Zero<ASizeT>(); peak < peaks.size(); ++peak)
+            {
+                const auto cell = peaks[peak];
+                const auto row = cell / columns;
+                const auto column = cell % columns;
+                isPeak[cell] = true;
+                peakStarts[peak] = start / peakTotal;
+                start += densities[cell];
+                peakColumns[peak] = static_cast<Float>(column);
+                peakRows[peak] = static_cast<Float>(row);
+                // the middle of its light: its directions weighed by their luminance
+                auto middle = Zero<Float4>();
+                for (auto first = Zero<ASizeT>(); first < subCount; first += Lanes)
+                {
+                    const auto directions = cellDirections(row, column, first);
+                    for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
+                    {
+                        const auto direction = convert<Float4>(aos(directions, lane));
+                        middle += direction * Float4(std::max(luminance(direction), Zero<Float>()));
+                    }
+                }
+                middle = normalize3(middle);
+                middlesX[peak] = x(middle);
+                middlesY[peak] = y(middle);
+                middlesZ[peak] = z(middle);
+                lights[peak] = densities[cell] * solidAngle;
+            }
+            peakStarts[peaks.size()] = One<Float>();
+            for (auto block = Zero<ASizeT>(); block < blocks; ++block)
+            {
+                alignas(YMM_ALIGNMENT) Float lanes[4][Lanes];
+                for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
+                {
+                    lanes[0][lane] = middlesX[block * Lanes + lane];
+                    lanes[1][lane] = middlesY[block * Lanes + lane];
+                    lanes[2][lane] = middlesZ[block * Lanes + lane];
+                    lanes[3][lane] = lights[block * Lanes + lane];
+                }
+                peakDirections.emplace_back(Float8(lanes[0]), Float8(lanes[1]), Float8(lanes[2]));
+                peakLights.emplace_back(lanes[3]);
+            }
+        }
+
+        // The rest: the rows' running sums of the cells that are no peaks, normalized, and the cells' in their rows
 #pragma omp parallel for
         for (auto rowIndex = 0; rowIndex < static_cast<int>(rows); ++rowIndex)
         {
@@ -100,29 +265,9 @@ namespace raytracer
             auto rowTotal = Zero<Float>();
             for (auto column = Zero<ASizeT>(); column < columns; ++column)
             {
-                auto sum = Zero<Float>();
-                for (auto first = Zero<ASizeT>(); first < subCount; first += Lanes)
-                {
-                    const auto indices = Float8(Indices) + Float8(static_cast<Float>(first));
-                    const auto inSubRows = floor((indices + Half<Float8>()) * perSubColumn);
-                    const auto inSubColumns = indices - inSubRows * Float8(static_cast<Float>(subColumns));
-                    const auto atColumns = multiplyAdd(
-                        inSubColumns + Half<Float8>(), perSubColumn, Float8(static_cast<Float>(column))
-                    );
-                    const auto atRows =
-                        multiplyAdd(inSubRows + Half<Float8>(), perSubRow, Float8(static_cast<Float>(row)));
-                    const auto azimuths = atColumns * perColumn;
-                    const auto heights = atRows * perRow - One<Float8>();
-                    const auto directions = directionsAt(azimuths, heights);
-                    for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
-                    {
-                        sum += std::max(luminance(convert<Float4>(aos(directions, lane))), Zero<Float>());
-                    }
-                }
-                const auto weight = sum / static_cast<Float>(subCount);
-                densities[row * columns + column] = weight;
+                const auto cell = row * columns + column;
                 cellStarts[starts + column] = rowTotal;
-                rowTotal += weight;
+                rowTotal += !isPeak.empty() && isPeak[cell] ? Zero<Float>() : densities[cell];
             }
             for (auto column = Zero<ASizeT>(); column < columns; ++column)
             {
@@ -133,21 +278,16 @@ namespace raytracer
             cellStarts[starts + columns] = One<Float>();
             rowTotals[row] = rowTotal;
         }
-
+        auto restTotal = Zero<Float>();
         for (auto row = Zero<ASizeT>(); row < rows; ++row)
         {
-            rowStarts[row] = total;
-            total += rowTotals[row];
+            rowStarts[row] = restTotal;
+            restTotal += rowTotals[row];
         }
-        rowStarts[rows] = total;
-        empty = !(total > Zero<Float>());
-        if (empty)
-        {
-            return;
-        }
+        rowStarts[rows] = restTotal;
         for (auto& start : rowStarts)
         {
-            start /= total;
+            start /= restTotal;
         }
         // the cells' probabilities per their solid angle, 4 pi / (rows columns)
         const auto perWeight = static_cast<Float>(rows * columns) / (static_cast<Float>(4) * Pi<Float>()) / total;
@@ -167,7 +307,79 @@ namespace raytracer
         return empty;
     }
 
+    bool EnvironmentSampler::hasPeaks() const noexcept
+    {
+        return !peakColumns.empty();
+    }
+
+    Float EnvironmentSampler::peakShare() const noexcept
+    {
+        return share;
+    }
+
     Float3x8 EnvironmentSampler::sample(const Float8& xiX, const Float8& xiY, Float8& sampleDensities) const noexcept
+    {
+        if (!hasPeaks())
+        {
+            return sampleRest(xiX, xiY, sampleDensities);
+        }
+        // the peaks by their share of the light, the rest by the rest
+        const auto shares = Float8(share);
+        const auto inPeaks = xiY < shares;
+        Float8 peakDensities, restDensities, sampledPeaks;
+        const auto peaks = samplePeaks(xiX, min(xiY / shares, Float8(BelowOne)), peakDensities, sampledPeaks);
+        const auto rest = sampleRest(
+            xiX, clamp((xiY - shares) / (One<Float8>() - shares), Zero<Float8>(), Float8(BelowOne)), restDensities
+        );
+        sampleDensities = select(inPeaks, peakDensities, restDensities);
+        return Float3x8(
+            select(inPeaks, peaks.soaX, rest.soaX), select(inPeaks, peaks.soaY, rest.soaY),
+            select(inPeaks, peaks.soaZ, rest.soaZ)
+        );
+    }
+
+    Float3x8 EnvironmentSampler::samplePeaks(
+        const Float8& xiX, const Float8& xiY, Float8& sampleDensities, Float8& sampled
+    ) const noexcept
+    {
+        // a peak by its share of the peaks' light; within its cell, evenly in azimuth and height
+        sampled = intervalOf(peakStarts, peakColumns.size(), xiY, Zero<Float8>());
+        const auto atPeaks = convert<Int8>(sampled);
+        const auto low = gather(peakStarts.data(), atPeaks);
+        const auto widths = gather(peakStarts.data() + 1, atPeaks) - low;
+        const auto inRow = clamp(
+            (xiY - low) / select(widths > Zero<Float8>(), widths, One<Float8>()), Zero<Float8>(), Float8(BelowOne)
+        );
+        const auto sampledColumns = gather(peakColumns.data(), atPeaks);
+        const auto sampledRows = gather(peakRows.data(), atPeaks);
+        sampleDensities =
+            gather(densities.data(), convert<Int8>(sampledRows * Float8(static_cast<Float>(columns)) + sampledColumns));
+        const auto azimuths = (sampledColumns + xiX) / Float8(static_cast<Float>(columns));
+        const auto heights = (sampledRows + inRow) * Float8(Two<Float>() / static_cast<Float>(rows)) - One<Float8>();
+        return directionsAt(azimuths, heights);
+    }
+
+    Float EnvironmentSampler::peakIrradiance(
+        const Float4& normal, const Float4& surfaceNormal, PeakValues& peakCosines
+    ) const noexcept
+    {
+        auto sum = Zero<Float8>();
+        const auto shadingNormal = convert<Float3>(normal);
+        const auto geometricNormal = convert<Float3>(surfaceNormal);
+        for (auto block = Zero<ASizeT>(); block < peakLights.size(); ++block)
+        {
+            const auto cosines = dot(peakDirections[block], shadingNormal);
+            const auto seen =
+                (cosines > Zero<Float8>()) & (dot(peakDirections[block], geometricNormal) > Zero<Float8>());
+            const auto seenCosines = select(seen, cosines, Zero<Float8>());
+            peakCosines.block(block * Lanes) = seenCosines;
+            sum += peakLights[block] * seenCosines;
+        }
+        return horizontalSum(sum);
+    }
+
+    Float3x8
+    EnvironmentSampler::sampleRest(const Float8& xiX, const Float8& xiY, Float8& sampleDensities) const noexcept
     {
         // a row by its share of the total, a cell by its share of the row; within it, evenly in azimuth and height
         const auto sampledRows = intervalOf(rowStarts, rows, xiY, Zero<Float8>());

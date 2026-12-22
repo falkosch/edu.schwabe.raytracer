@@ -803,6 +803,28 @@ namespace raytracer::test {
       Assert::AreEqual(directionalPenumbra, penumbra, static_cast<Float>(0.05), L"the same penumbra", LINE_INFO());
     }
 
+    TEST_METHOD(aSmallSunInTheEnvironmentLightsWithoutNoise) {
+      // a sun of one texel at 45 degrees of elevation in a dim sky: an open floor point takes its light, about 1, and
+      // the sky's whatever the samples (the sun's cells apart, lit by their irradiance times the lit fraction). By
+      // one distribution over all cells, 16 samples gave what those of them that met the sun's texel found there.
+      constexpr ASizeT Width = 1024;
+      const auto dim = static_cast<Float>(0.001);
+      HDRImage sky(Size2(Width, Width / 2));
+      for (ASizeT texel = 0; texel < Width * Width / 2; ++texel) {
+        sky[texel] = zeroW(Float4(dim));
+      }
+      sky[384 * Width + 100] = zeroW(Float4(static_cast<Float>(53000)));
+      const auto lit = [&sky](const ASizeT samples) {
+        return environmentFloorLighting(samples, 0, Half<Float>(), Zero<Float>(), nothing(), &sky).diffuse;
+      };
+      const auto expected = EnvironmentShader(sky, EnvironmentProjection::LatitudeLongitude).irradiance(OneY<Float4>());
+      Assert::AreEqual(One<Float>(), expected, static_cast<Float>(0.1), L"about 1", LINE_INFO());
+      Assert::AreEqual(expected, lit(4096), static_cast<Float>(0.02) * expected, L"with many samples", LINE_INFO());
+      for (const ASizeT samples : {2, 4, 16}) {
+        Assert::AreEqual(expected, lit(samples), static_cast<Float>(0.02) * expected, L"with few", LINE_INFO());
+      }
+    }
+
     TEST_METHOD(photometricLightsLightAsPointLightsByTheirProfile) {
       // a profile whose intensity falls from 1 at the nadir to 0.5 at 90 degrees, rotationally symmetric; the light 2
       // above the floor point, aimed down, then turned 45 degrees

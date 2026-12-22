@@ -555,10 +555,14 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
   across, bounded 2 high): tighter ones from the facets wouldn't be conservative (facets lie inside curved surfaces,
   a part between a facet's points may be missed), and a bound that cuts into the form shows, a loose one only costs
   ray tests. The scene model's bottom anchor, where it showed, goes by the facets.
-- `Mesh` loads `.off` files, builds per-mesh KD-tree, stores vertices/facets/normals/texcoords. Its leaf loops read
-  the plane normals in `leafGeometry` order, component-wise in blocks of 8 (primitives' `FacetLanes`,
-  `FacetNormalsBlock`), and test a block at once with `intersectionsHavel` (`nearestIntersectionHavel`'s steps
-  lane-wise). Its dot products are explicit FMA chains, so results can differ from the single-facet test in the last
+- `Mesh` loads `.off` files, builds per-mesh KD-tree, stores vertices/facets/normals/texcoords. `parseOFF`
+  (`parse_off.h`) reads the file's text, vertices and triangles, by `std::from_chars` (a stream per line took 9.5 times
+  as long); a file that doesn't read (truncated, a facet naming a vertex that isn't there, a vertex that is no finite
+  number) gives a mesh without facets and its reason in the log. The facets' geometry nodes are one array
+  (`facetNodes`, which `nodes` points into). Its leaf loops read the plane normals in `leafGeometry` order,
+  component-wise in blocks of 8 (primitives' `FacetLanes`, `FacetNormalsBlock`), and test a block at once with
+  `intersectionsHavel` (`nearestIntersectionHavel`'s steps lane-wise). Its dot products are explicit FMA chains, so
+  results can differ from the single-facet test in the last
   bits. `deform(positions)` moves the vertices and brings the bounds, the normals and the KD-tree along: it refits the
   tree (`KDTreeRoot::refit()`; all in all about 5 % of a large mesh's build) where each facet lies in one leaf
   (`ObjectSAHKDTreeBalancer`), and builds it anew where its SAH cost per the root box's area exceeds `RebuildCostRatio`
@@ -856,10 +860,24 @@ Traversers (template on intersection type):
   cells times the cosine without shadows (the explorer's readout of how bright the environment lights a white surface
   facing up). Scenes with an environment: Shading (an 8-bit image, besides lights; the same image, 8.5 to 11.8 s CPU)
   and Outdoors (`sunny_sky.hdr`, a generated sky whose sun, 0.53 degrees across, lights the scene alone). A sun in an
-  image is noisier than a directional light of its size and irradiance: undenoised, the Outdoors scene's noise is 4 to
-  10 times the directional light's (whole image 6.3 at 512 x 256, 4.9 at 4096 x 2048, against 1.5; its sunlit ground
-  7.2 and 5.4 against 0.5), denoised twice (0.83 against 0.40 of 255): its share of the 16 shadow rays varies with
-  the sample sequence, where the directional light's ratio estimator is exact. The projections of `data/textures`:
+  image is kept apart (the sampler's peaks: the cells brighter than 256 times the mean cell and the cells beside them
+  brighter than 4 times it, which hold the sun's edges, up to 64, where they hold a sixteenth of the light or more):
+  by one distribution over all cells, how many of a hit's 16 shadow rays reach the sun depends on the sample
+  sequence, and its light with it, and a sample in a cell finds the sun's texels or not. The peaks take their share
+  of the hit's samples (`samplePeakDirections`, at least one; the hit at least two), the other cells the rest
+  (`sampleRestDirections`, each by the density of all cells per the rest's share), and the peaks light by their
+  irradiance (`peakIrradiance`: each cell's mean luminance by the cosine at the middle of its light) times the share
+  of their samples' light that arrives, each sample weighed by its light per density at its cell's cosine (a ratio
+  estimator, as the area lights'; a sample's luminance is its spectrum's Y in its context): an open surface takes the
+  sun's light without noise, as a directional light's. The highlight alike. The density of a direction stays that of
+  all cells, so the rays that find the background weigh it as before (`Raytracer` unchanged), and environments
+  without peaks (a sky, the Shading scene's image) render byte-identical. The Outdoors scene's noise between four
+  seeds (8-bit values, undenoised previews): the whole image 6.35 to 1.76, the sunlit ground 7.07 to 0.79 (a
+  directional light of the sun's size 0.46), the chalk sphere 5.37 to 0.56; denoised 0.94 to 0.56 and 0.69 to 0.33;
+  full renders 1.76 to 1.31 and 2.00 to 1.38; the means within 0.2 %. It takes 9 % more shadow rays (the second
+  sample at the hits of diffuse rays), 6 % more CPU time in previews and 9 % in full renders. By the samples' own
+  cosines in place of their cells', the few dim samples above the horizon stood for all of the irradiance at the
+  sun's terminator. The projections of `data/textures`:
     - `FisheyeDome` (default): `distorted_environment`
     - `AllSkyFisheye` (equidistant, the horizon at a radius the shader takes): `env_eso_bright_night_at_paranal`
       (all-sky photo, horizon at 0.43; the walkway around the camera fills the ring beyond)

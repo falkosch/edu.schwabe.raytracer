@@ -1075,92 +1075,177 @@ namespace raytracer
         const auto NoV = max(dot3(N, V), Zero<Float>());
         const auto compensation =
             glossy ? fresnel.multipleScattering(NoV, roughness) : One<spectral::SpectralVector>();
-        const auto samples = areaLightSamples(maxSamples, incidentRay.visibilityIndex);
+        // Where a few directions hold a good share of the light (a sun in the image: the sampler's peaks), they take
+        // that share of the samples, at least one, and the other directions the rest: by one distribution over all,
+        // how many of the samples reach the sun depends on the sample sequence, and its light with it (the Outdoors
+        // scene's sunlit ground: 15 times the noise of a directional light's)
+        const auto peaked = environmentShader.hasPeaks();
+        const auto samples =
+            max(areaLightSamples(maxSamples, incidentRay.visibilityIndex), peaked ? Two<ASizeT>() : One<ASizeT>());
+        const auto peakShare = peaked ? environmentShader.peakShare() : Zero<Float>();
+        const auto peakSamples =
+            peaked ? std::clamp(
+                         static_cast<ASizeT>(std::lround(static_cast<Float>(samples) * peakShare)), One<ASizeT>(),
+                         samples - One<ASizeT>()
+                     )
+                   : Zero<ASizeT>();
         const auto sequenceOffset = sequenceOffset2D(deriveSeed(incidentRay.strataSeed, EnvironmentSeed));
+        // the peaks' irradiance (its luminance) and their cosines, each at the middle of its light
+        // (every peak's lane is written before the samples read it)
+        EnvironmentSampler::PeakValues peakCosines{Uninitialized{}};
+        const auto peakIrradiance =
+            peaked ? environmentShader.peakIrradiance(N, intersection.surfaceNormal, peakCosines) : Zero<Float>();
 
         auto shadowRay = RayCast(
             Ray(intersection.vertex), incidentRay.rayCast.cullingMask,
             Size2(reinterpret_cast<ASizeT>(intersection.object), reinterpret_cast<ASizeT>(intersection.node)),
             std::numeric_limits<Float>::max()
         );
-        // the samples 8 at a time: their directions, densities, cosines, MIS weights (the strategies' counts the most
-        // samples, so that the rays that find the background weigh it alike) and the highlight's BRDF terms in SIMD
-        // lanes; the background's radiance and the shadow rays one by one
-        Float3x8 directions;
-        Float8 NoLs;
-        brdf::SpecularFresnel::AlbedoTerms diffuseTerms;
-        Float8 diffuseWeights;
-        brdf::SpecularFresnel::AngularTerms fresnelTerms;
-        Float8 highlightWeights;
-        // the lanes that light the surface, as bits
-        auto litLanes = Zero<Int_32>();
-        auto diffuse = Zero<spectral::SpectralVector>();
-        auto highlight = Zero<spectral::SpectralVector>();
-        for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
+        // The samples first to first + count - 1 of the hit's sequence, among the peaks or the rest, 8 at a time:
+        // their directions, densities, cosines, MIS weights (the strategies' counts the most samples, so that the rays
+        // that find the background weigh it alike; the densities those of all directions, as theirs) and the
+        // highlight's BRDF terms in SIMD lanes; the background's radiance and the shadow rays one by one. A peak's
+        // sample counts by its peak's cosine, not its own, also where it lies below the horizon itself (as a sample
+        // that doesn't arrive), and adds its light's luminance by that cosine per density to unshadowed: what the
+        // peaks' irradiance is the sum of, so that their ratio is a share of it (by the samples' own cosines, at the
+        // sun's terminator the few dim samples above the horizon stood for all of the irradiance: specks)
+        const auto samplePart = [&](const bool peaks, const ASizeT first, const ASizeT count,
+                                    spectral::SpectralVector& diffuse, spectral::SpectralVector& highlight,
+                                    Float& unshadowed)
         {
-            const auto lane = sample % Float3x8::SIZE_SOA;
-            if (lane == Zero<ASizeT>())
+            Float3x8 directions;
+            Float8 NoLs;
+            brdf::SpecularFresnel::AlbedoTerms diffuseTerms;
+            Float8 diffuseWeights;
+            Float8 irradianceWeights;
+            brdf::SpecularFresnel::AngularTerms fresnelTerms;
+            Float8 highlightWeights;
+            // the lanes that light the surface, and those that count, as bits
+            auto litLanes = Zero<Int_32>();
+            auto countedLanes = Zero<Int_32>();
+            for (auto sample = Zero<ASizeT>(); sample < count; ++sample)
             {
-                Float8 xiX, xiY, densities;
-                sequencePoints2D(sequenceOffset, stratifiedIndex(incidentRay.stratum, samples, sample), xiX, xiY);
-                const auto sampled = environmentShader.sampleDirections(xiX, xiY, densities);
-                const auto NoL = dot(sampled, convert<Float3>(N));
-                const auto above = (NoL > Zero<Float8>()) & (densities > Zero<Float8>())
-                    & (dot(sampled, convert<Float3>(intersection.surfaceNormal)) > Zero<Float8>());
-                const auto perDensity = select(above, One<Float8>() / densities, Zero<Float8>());
-                directions = sampled;
-                NoLs = select(above, NoL, Zero<Float8>());
-                diffuseTerms = diffuseShareTerms(fresnel, roughness, NoLs);
-                litLanes = static_cast<Int_32>(isNegative(NoLs > Zero<Float8>()));
-                const auto diffuseMis = diffuseRays > Zero<ASizeT>()
-                                            ? powerHeuristic(
-                                                  static_cast<Float>(maxSamples), densities, static_cast<Float>(diffuseRays),
-                                                  max(NoL, Zero<Float8>()) * Float8(ReciprocalPi<Float>())
-                                              )
-                                            : One<Float8>();
-                diffuseWeights = NoL * perDensity * diffuseMis;
-                if (glossy)
+                const auto lane = sample % Float3x8::SIZE_SOA;
+                if (lane == Zero<ASizeT>())
                 {
-                    const auto DG = lobe.value(sampled, Zero<Float>());
-                    const auto glossyMis =
-                        glossyRays > Zero<ASizeT>()
+                    Float8 xiX, xiY, densities;
+                    auto sampledPeaks = Zero<Float8>();
+                    sequencePoints2D(
+                        sequenceOffset, stratifiedIndex(incidentRay.stratum, samples, first + sample), xiX, xiY
+                    );
+                    const auto sampled =
+                        peaks ? environmentShader.samplePeakDirections(xiX, xiY, densities, sampledPeaks)
+                              : environmentShader.sampleRestDirections(xiX, xiY, densities);
+                    const auto ownNoL = dot(sampled, convert<Float3>(N));
+                    const auto NoL = peaks ? gather(peakCosines.data(), convert<Int8>(sampledPeaks)) : ownNoL;
+                    const auto counted = (NoL > Zero<Float8>()) & (densities > Zero<Float8>());
+                    const auto above = counted & (ownNoL > Zero<Float8>())
+                        & (dot(sampled, convert<Float3>(intersection.surfaceNormal)) > Zero<Float8>());
+                    const auto perDensity = select(counted, One<Float8>() / densities, Zero<Float8>());
+                    directions = sampled;
+                    NoLs = select(above, NoL, Zero<Float8>());
+                    diffuseTerms = diffuseShareTerms(fresnel, roughness, NoLs);
+                    litLanes = static_cast<Int_32>(isNegative(NoLs > Zero<Float8>()));
+                    countedLanes = static_cast<Int_32>(isNegative(counted));
+                    const auto diffuseMis =
+                        diffuseRays > Zero<ASizeT>()
                             ? powerHeuristic(
-                                  static_cast<Float>(maxSamples), densities, static_cast<Float>(glossyRays),
-                                  glossyRayPdf(
-                                      intersection, lobe, sampled, NoL,
-                                      dot(sampled, convert<Float3>(intersection.surfaceNormal))
-                                  )
+                                  static_cast<Float>(maxSamples), densities, static_cast<Float>(diffuseRays),
+                                  max(NoL, Zero<Float8>()) * Float8(ReciprocalPi<Float>())
                               )
                             : One<Float8>();
-                    fresnelTerms = fresnel.angularTerms(lobe.fresnelCosines(sampled));
-                    highlightWeights = DG * NoL * perDensity * glossyMis;
+                    irradianceWeights = NoL * perDensity;
+                    diffuseWeights = irradianceWeights * diffuseMis;
+                    if (glossy)
+                    {
+                        const auto DG = lobe.value(sampled, Zero<Float>());
+                        const auto glossyMis =
+                            glossyRays > Zero<ASizeT>()
+                                ? powerHeuristic(
+                                      static_cast<Float>(maxSamples), densities, static_cast<Float>(glossyRays),
+                                      glossyRayPdf(
+                                          intersection, lobe, sampled, NoL,
+                                          dot(sampled, convert<Float3>(intersection.surfaceNormal))
+                                      )
+                                  )
+                                : One<Float8>();
+                        fresnelTerms = fresnel.angularTerms(lobe.fresnelCosines(sampled));
+                        highlightWeights = DG * NoL * perDensity * glossyMis;
+                    }
+                }
+                if (((peaks ? countedLanes : litLanes) & (One<Int_32>() << lane)) == Zero<Int_32>())
+                {
+                    continue;
+                }
+                const auto direction = convert<Float4>(aos(directions, lane));
+                shadowRay.ray.setDirection(direction);
+                auto radiance = Zero<spectral::SpectralVector>();
+                if (peaks)
+                {
+                    // a peak's sample counts by its light whether it arrives or not
+                    radiance = sampleBackground(direction, spectralContext).data;
+                    const auto luminance =
+                        y(spectral::spectrumToXYZ(spectral::Spectrum{radiance}, spectralContext.xyz));
+                    if (!(luminance > Zero<Float>()))
+                    {
+                        continue;
+                    }
+                    unshadowed += luminance * irradianceWeights[lane];
+                    if ((litLanes & (One<Int_32>() << lane)) == Zero<Int_32>())
+                    {
+                        continue;
+                    }
+                }
+                const auto lit =
+                    computeLitAreaFraction(shadowRay, intersection, slot, spectralContext, shadowCache, statistics);
+                if (!(spectral::spectralMax(lit) > Zero<Float>()))
+                {
+                    continue;
+                }
+                radiance = (peaks ? radiance : sampleBackground(direction, spectralContext).data) * lit;
+                diffuse += radiance * spectral::SpectralVector(diffuseWeights[lane])
+                    * diffuseShareOf(fresnel, diffuseTerms, lane);
+                if (glossy)
+                {
+                    highlight += radiance * fresnel.reflectanceOf(fresnelTerms[lane]) * compensation
+                        * spectral::SpectralVector(highlightWeights[lane]);
                 }
             }
-            if ((litLanes & (One<Int_32>() << lane)) == Zero<Int_32>())
-            {
-                continue;
-            }
-            const auto direction = convert<Float4>(aos(directions, lane));
-            shadowRay.ray.setDirection(direction);
-            const auto lit = computeLitAreaFraction(shadowRay, intersection, slot, spectralContext, shadowCache, statistics);
-            if (!(spectral::spectralMax(lit) > Zero<Float>()))
-            {
-                continue;
-            }
-            const auto radiance = sampleBackground(direction, spectralContext).data * lit;
-            diffuse += radiance * spectral::SpectralVector(diffuseWeights[lane])
-                * diffuseShareOf(fresnel, diffuseTerms, lane);
-            if (glossy)
-            {
-                highlight += radiance * fresnel.reflectanceOf(fresnelTerms[lane]) * compensation
-                    * spectral::SpectralVector(highlightWeights[lane]);
-            }
-        }
-        const auto perSample = spectral::SpectralVector(One<Float>() / static_cast<Float>(samples));
+        };
+
+        // The rest: each sample by its density among the rest, the density of all per the rest's share
+        auto diffuse = Zero<spectral::SpectralVector>();
+        auto highlight = Zero<spectral::SpectralVector>();
+        auto unshadowed = Zero<Float>();
+        const auto restSamples = samples - peakSamples;
+        samplePart(false, peakSamples, restSamples, diffuse, highlight, unshadowed);
+        const auto perSample =
+            spectral::SpectralVector((One<Float>() - peakShare) / static_cast<Float>(restSamples));
         lighting.diffuse += spectral::Spectrum{diffuse * perSample};
         if (glossy)
         {
             lighting.specular += spectral::Spectrum{highlight * perSample};
+        }
+        if (!peaked)
+        {
+            return;
+        }
+        // The peaks: their irradiance (its luminance: the sampler's cells) times the share of their samples' light
+        // that arrives, each sample weighed by its unshadowed light (a ratio estimator, as the area lights'): without
+        // shadows the peaks' light itself, whatever the samples, as a directional light's. The highlight alike, its
+        // samples' lobe values weighed by their light.
+        auto peakDiffuse = Zero<spectral::SpectralVector>();
+        auto peakHighlight = Zero<spectral::SpectralVector>();
+        samplePart(true, Zero<ASizeT>(), peakSamples, peakDiffuse, peakHighlight, unshadowed);
+        if (!(unshadowed > Zero<Float>()))
+        {
+            return;
+        }
+        const auto perLight = spectral::SpectralVector(peakIrradiance / unshadowed);
+        lighting.diffuse += spectral::Spectrum{peakDiffuse * perLight};
+        if (glossy)
+        {
+            lighting.specular += spectral::Spectrum{peakHighlight * perLight};
         }
     }
 

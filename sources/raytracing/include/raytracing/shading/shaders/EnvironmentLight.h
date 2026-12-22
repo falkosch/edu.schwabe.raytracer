@@ -47,6 +47,23 @@ namespace raytracer
         // solid angle
         [[nodiscard]] Float3x8 sampleDirections(const Float8& xiX, const Float8& xiY, Float8& densities) const noexcept;
 
+        // Whether a few of its directions hold a good share of its light (a sun in an image: the sampler's peaks),
+        // and that share. A light then takes that share of its samples from them and the others from the rest, each
+        // with the densities of all (density), and may light by the peaks' irradiance times the lit fraction.
+        // peaks: the samples' peaks (whole numbers).
+        [[nodiscard]] bool hasPeaks() const noexcept;
+        [[nodiscard]] Float peakShare() const noexcept;
+        [[nodiscard]] Float3x8
+        samplePeakDirections(const Float8& xiX, const Float8& xiY, Float8& densities, Float8& peaks) const noexcept;
+        [[nodiscard]] Float3x8
+        sampleRestDirections(const Float8& xiX, const Float8& xiY, Float8& densities) const noexcept;
+
+        // The luminance of the peaks' irradiance on a surface with the unit shading normal, seen from the side of the
+        // unit surface normal, without shadows, and each peak's cosine there (0 for those it doesn't see)
+        Float peakIrradiance(
+            const Float4& normal, const Float4& surfaceNormal, EnvironmentSampler::PeakValues& cosines
+        ) const noexcept;
+
         // The densities per solid angle of 8 unit directions, and of one
         [[nodiscard]] Float8 density(const Float3x8& directionsIn) const noexcept;
         [[nodiscard]] Float density(const Float4& direction) const noexcept;
