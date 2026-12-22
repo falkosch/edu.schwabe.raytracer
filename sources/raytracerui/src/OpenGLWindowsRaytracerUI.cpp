@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "create_balancer.h"
+#include "float_pixels.h"
 #include "form_name.h"
 #include "selection_overlay.h"
 #include "tests/SceneCatalog.h"
@@ -858,10 +859,12 @@ namespace raytracerui
     void OpenGLWindowsRaytracerUI::uploadTexture(const HDRImage& image) const
     {
         const auto resolution = image.getResolution();
+        // floats also where the image's channels are doubles (high precision), which OpenGL read as floats: garbage
+        std::vector<Float4_32> narrowed;
         glBindTexture(GL_TEXTURE_2D, outputSurface);
         glTexImage2D(
             GL_TEXTURE_2D, 0, GL_RGBA32F, static_cast<GLsizei>(x(resolution)), static_cast<GLsizei>(y(resolution)), 0,
-            GL_RGBA, GL_FLOAT, image.getData()
+            GL_RGBA, GL_FLOAT, floatPixels(image, Zero<ASizeT>(), x(resolution) * y(resolution), narrowed)
         );
     }
 
@@ -932,9 +935,10 @@ namespace raytracerui
             mergedImage = std::move(merged);
             progressTileRenders.assign(static_cast<size_t>(tiles.count()), Zero<UInt_32>());
             progressImageRunId = progress.runId();
+            std::vector<Float4_32> narrowed;
             glTexImage2D(
                 GL_TEXTURE_2D, 0, GL_RGBA32F, static_cast<GLsizei>(width), static_cast<GLsizei>(height), 0, GL_RGBA,
-                GL_FLOAT, progressImage->getData()
+                GL_FLOAT, floatPixels(*progressImage, Zero<ASizeT>(), width * height, narrowed)
             );
             changed = true;
         }
@@ -969,11 +973,15 @@ namespace raytracerui
         }
         if (x(upper) > x(lower) && y(upper) > y(lower))
         {
+            // the pixels from the first of the first row to the last of the last row, whole rows between them
+            const auto first = y(lower) * width + x(lower);
+            const auto count = (y(upper) - y(lower) - 1) * width + (x(upper) - x(lower));
+            std::vector<Float4_32> narrowed;
             glPixelStorei(GL_UNPACK_ROW_LENGTH, static_cast<GLint>(width));
             glTexSubImage2D(
                 GL_TEXTURE_2D, 0, static_cast<GLint>(x(lower)), static_cast<GLint>(y(lower)),
                 static_cast<GLsizei>(x(upper) - x(lower)), static_cast<GLsizei>(y(upper) - y(lower)), GL_RGBA,
-                GL_FLOAT, progressImage->getData() + (y(lower) * width + x(lower))
+                GL_FLOAT, floatPixels(*progressImage, first, count, narrowed)
             );
             glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
             changed = true;

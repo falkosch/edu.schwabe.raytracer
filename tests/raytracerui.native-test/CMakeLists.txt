@@ -10,6 +10,7 @@ set(SOURCES
         src/ScreenProjection_test.cpp
         src/SpectrumBars_test.cpp
         src/WindowsRaytracerUI_test.cpp
+        src/float_pixels_test.cpp
         src/image_file_format_test.cpp
         src/preview_resolution_test.cpp
         src/save_image_file_test.cpp
