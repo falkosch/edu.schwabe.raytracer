@@ -211,7 +211,8 @@ average of the last ones) show their tiles while they run, over the dimmed previ
 ### logging (`sources/logging/`)
 
 Thread-safe logging with dedicated worker thread. LogScope produces lazy-evaluated LogEntries; Logger singleton
-routes to stdout/stderr/file/DisplayBuffer. DisplayBuffer is a 10k-line circular buffer for UI display.
+routes to stdout/stderr/file/DisplayBuffer. DisplayBuffer is a 10k-line circular buffer for UI display; its revision
+counts its changes, so the Log panel takes a new snapshot only when there is one.
 
 ### benchmarks (`sources/benchmarks/`)
 

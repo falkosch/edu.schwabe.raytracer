@@ -96,6 +96,10 @@ MessageLoopBasedUI (abstract, Windows message loop)
   *Bands and edges*, a parametric spectrum (a filter's cut-on edge, an emitter's band to start with): a row per band
   (peak, width, height) and per edge (wavelength, width, the values below and above), each with *Remove*, and *Add
   band*, *Add edge*; a curve edited by the mouse is the scene's own table, without the shape
+- `LogPanel` -- the F4 panel's content: *Clear* and the log's display buffer, a row per line of a message, coloured by
+  its level, drawn through `ImGuiListClipper` (only the rows in view), scrolling along while the view is at the end. It
+  keeps its rows and takes a new snapshot only when the buffer's `revision()` changed (a copy of up to 10000 lines per
+  frame before)
 
 ## Configuration (main.cpp)
 
@@ -335,7 +339,8 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
 
 HDR output (sRGB-linear from the spectral pipeline, denoised by the raytracer where `DENOISE` asks) → exposure → AgX
 tone map (its output is already encoded for the display; colors brighter than white keep a tint up to 8 times its
-luminance, `color::agx`) → OpenGL texture.
+luminance, `color::agx`) → OpenGL texture (`GL_FLOAT`: `floatPixels` hands over the image's own pixels, or with
+`VECTORIZATION_HIGH_PRECISION`, whose pixels are doubles, a copy narrowed to floats).
 Display modes (`DisplayMode`, E or the Config panel's combo): the tone-mapped image, the timing heatmap, the depth
 map and the spectral image (its bins' colours, `SpectralImage::colours`: each bin constant over its 50 nm, as a spectral
 OpenEXR reader shows the file; exposed and tone-mapped as the image). Every render keeps all four outputs

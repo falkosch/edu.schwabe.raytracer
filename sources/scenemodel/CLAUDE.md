@@ -213,7 +213,9 @@ objects and glowing objects that moved (`Scene::updateSceneGraph`). Objects of o
 longest side), and those they touch in turn; an object alone has none. They are grouped anew after a rebuild and
 whenever an object's placement, material or form changed (the objects' own materials: operands' materials don't group).
 The inner shaders of products live in the compiler per object (replaced after the shaders that sample them), the noise
-generators by kind and seed. `compileLight` and `emitterRadiance` turn a `LightModel` into a `LightInfo` (spectral
+generators by kind and seed with the shaders that sample them (shared: the compiler looks them up by weak pointers, so
+a seed that no shader has any more frees its generator). `compileLight` and `emitterRadiance` turn a `LightModel` into
+a `LightInfo` (spectral
 colors keep their `EmitterKind`) and the radiance its emitter shows. A material channel's measured spectra go to the
 scene's colour spectra (`SceneShader::addColorSpectrum`) once per table and use (`colorSpectrumIndex`: as a reflectance,
 the table as it is, for the diffusion, reflectance, specular and translucency; as light, D65 through it at its colour's

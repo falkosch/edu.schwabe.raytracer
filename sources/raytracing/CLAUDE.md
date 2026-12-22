@@ -378,7 +378,11 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
     weights instead (each pair of pixels weighing each other alike, or the pixel itself taking the weight that the
     luminance takes from its neighbours) kept single bright pixels as specks, which these weights take into the
     surface (Cornell box 33 % more noise).
-    9 to 20 % more time for the denoiser in those frames; others stay as they were
+    9 to 20 % more time for the denoiser in those frames; others stay as they were.
+    A pixel whose colour or spectrum is no number (a sample's NaN or infinity) counts as black, and the log warns of
+    it (`Denoiser : n pixels are no numbers`): compared as it is, every weight against it was no number either, and
+    the five passes spread one such pixel to a block of 125 x 125 of the image and its spectra. The denoiser takes
+    the render's spectra and gives the filtered ones back (moved, not copied)
 
 ## Subsystems
 
