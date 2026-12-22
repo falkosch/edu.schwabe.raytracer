@@ -1,6 +1,6 @@
 # Environment light: controls, HDR images, a physical sky, portals (done parts)
 
-Carved out of `.backlog/illumination-environment-light.md`. The noise of a sun in an image and the portals stay open
+Carved out of `.backlog/illumination-environment-light.md`. The portals and what the sun in an image left stay open
 there.
 
 ## 1. Rotation and brightness
@@ -164,6 +164,69 @@ there.
 The user's decision (2026-12-09): a plain factor with a readout. The explorer shows how bright the environment lights a
 white surface facing up, without shadows, in the lights' units (part 1's resolution).
 
+## 4. A sun in an image
+
+- The noise check of the HDR images (`DONE/illumination-environment-light.md`, part 2): in the Outdoors scene, the
+  sun of its image is 4 to 10 times as noisy as a directional light of its size and light (undenoised previews; twice
+  as noisy denoised), the means the same. Cause: the sampler picks the sun's cells by their share of the whole sphere's
+  luminance (about half there), so how many of the 16 shadow rays reach the sun depends on the sample sequence, and
+  its light with it; the directional light's ratio estimator is exact (the lit fraction times its irradiance). About
+  half of the rays also go below a floor's horizon (the image's ground), where they light nothing.
+- Candidates:
+    - The sun found in the image (compact cells far brighter than the rest) and sampled apart: a fixed share of the
+      rays to it, the others to the remaining cells (stratified by the two parts: each direction's density stays one
+      function, so `environmentWeight` and the rays that find the background keep working), its part lit by the lit
+      fraction times its irradiance, as a directional light is.
+    - Or the sun taken out of the image into a directional light that shows its disc, as the physical sky's sun is
+      (done part 3), its cells left as the sky around it.
+- Measure against the Outdoors scene with the sky without its disc and a directional light (the table in the done
+  file).
+
+### Resolution
+
+The first candidate, in the sampler and the light alone (no scene model, no change to the image):
+
+- `EnvironmentSampler` keeps peaks apart: the cells brighter than 256 times the mean cell and the cells beside them
+  brighter than 4 times it (the sun's edges: left in the rest, a sample found a corner of the sun in a dim cell and
+  took it far too bright; the sunlit ground's noise 1.50 with them there, 0.79 without), up to 64, where they hold a
+  sixteenth of the light or more and not all of it. `samplePeaks` and `sampleRest` sample each part by its own
+  brightness; `density` and `sample` stay the distribution over all cells, so `environmentWeight` and the rays that
+  find the background (`Raytracer`) are unchanged.
+- `SceneShader::sampleEnvironmentLight` gives the peaks their share of the hit's samples (at least one, the hit at
+  least two) and the rest the others, each by the density of all cells per the rest's share. The peaks light by
+  their irradiance (`peakIrradiance`: each cell's mean luminance by the cosine at the middle of its light) times the
+  share of their samples' light that arrives, each sample weighed by its light per density at its cell's cosine: a
+  ratio estimator, as the area lights', so an open surface takes the sun's light whatever the samples, as a
+  directional light's. The highlight alike, the multiple importance weights against the diffuse and glossy rays in
+  the numerators.
+- By the samples' own cosines in place of their cells', the estimate broke at the sun's terminator: the few dim
+  samples above the horizon stood for all of the cells' irradiance.
+
+The noise check of part 2 again (previews of the Outdoors scene at 512 x 512, seeds 0 to 3, the root of the per-pixel
+variance in 8-bit values; the crops are this check's own, the directional light's numbers part 2's):
+
+| Crop          | Raw before | Raw now | Directional raw | Denoised before | Denoised now | Full before | Full now |
+|---------------|------------|---------|-----------------|-----------------|--------------|-------------|----------|
+| whole image   | 6.35       | 1.76    | 1.49            | 0.94            | 0.56         | 1.76        | 1.31     |
+| chalk sphere  | 5.37       | 0.56    | 1.76            | 1.01            | 0.39         | 1.33        | 0.78     |
+| gold sphere   | 6.25       | 3.69    | 4.41            | 1.40            | 1.56         | 1.78        | 1.48     |
+| shadows       | 5.33       | 4.04    | 4.03            | 1.40            | 1.03         | 1.41        | 1.21     |
+| sunlit ground | 7.07       | 0.79    | 0.46            | 0.69            | 0.33         | 2.00        | 1.38     |
+
+The means agree within 0.2 % (the whole image 174.61 and 175.00 undenoised, 173.99 and 174.02 in full renders). The
+gold sphere's denoised noise is a single bright pixel of one seed (the open file, part 2). Not measured: the map of
+4096 x 2048 (its generator isn't in the repository).
+
+Costs in the Outdoors scene: 9 % more shadow rays (3175843 to 3448610: the second sample at the hits of diffuse
+rays), 6 % more CPU time in previews and 9 % in full renders (paired runs against the state before, one pinned
+thread each, 6 and 4 rounds). Environments without peaks render byte-identical with the same counters (Shading,
+Clear Sky, and the Cornell box, Lighting and Showcase); their paired CPU times within 1 %. No sampling profile was
+taken.
+
+Tests: `EnvironmentSampler_test` (`aSunIsKeptApartAsPeaks`, `thePeaksIrradianceIsTheirLightByTheCosine`),
+`SceneShader_test` (`aSmallSunInTheEnvironmentLightsWithoutNoise`: a sun of one texel lights a floor to the cells'
+irradiance within 2 % with 2, 4, 16 and 4096 samples); all six test DLLs pass in `release` and `high-precision`.
+
 ## Tests (done parts)
 
 - Rotation: the rotated environment gives what the unrotated one gives in a scene turned the other way (radiance,
@@ -185,3 +248,8 @@ white surface facing up, without shadows, in the lights' units (part 1's resolut
 
 - `30d2cf4` feat: the environment turns, brightens, takes HDR images, and a physical sky with its sun lights the scene
   (all three parts: they share the background's model, compiler and explorer rows)
+- `af7ff86c` feat: a sun in an environment image is sampled apart: the sampler keeps the few cells that hold it (and
+  their edges) as peaks, a hit gives them their share of its shadow rays and lights by their irradiance times the lit
+  fraction of their samples, as a directional light (EnvironmentSampler::samplePeaks, sampleRest, peakIrradiance;
+  SceneShader::sampleEnvironmentLight); the density of a direction stays that of all cells. The Outdoors scene's sunlit
+  ground 7.07 to 0.79 of noise in previews, 9 % more shadow rays; environments without peaks render byte-identical

@@ -4,36 +4,16 @@
 
 An environment image lights the scene as a light (`DONE/illumination-light-types.md`): `EnvironmentSampler` picks the
 shadow rays' directions by the image's brightness, weighed against the diffuse and glossy rays. Its rotation,
-brightness, HDR images and the physical sky are done (`DONE/illumination-environment-light.md`). What the environment
-can be is still limited:
+brightness, HDR images, the physical sky and the sun in an image (its cells sampled apart) are done
+(`DONE/illumination-environment-light.md`). What the environment can be is still limited:
 
-- A sun in an HDR image is far noisier than a directional light of its size.
 - In an interior lit through a window, most of the shadow rays to the environment end at the walls.
 
-Goal: skies that light a scene as outdoors or through a window, set up by a few values. The parts build on each other in
-this order, and each is useful alone.
+Goal: skies that light a scene as outdoors or through a window, set up by a few values.
 
 ## Scope
 
-### 1. A sun in an image
-
-- The noise check of the HDR images (`DONE/illumination-environment-light.md`, part 2): in the Outdoors scene, the
-  sun of its image is 4 to 10 times as noisy as a directional light of its size and light (undenoised previews; twice
-  as noisy denoised), the means the same. Cause: the sampler picks the sun's cells by their share of the whole sphere's
-  luminance (about half there), so how many of the 16 shadow rays reach the sun depends on the sample sequence, and
-  its light with it; the directional light's ratio estimator is exact (the lit fraction times its irradiance). About
-  half of the rays also go below a floor's horizon (the image's ground), where they light nothing.
-- Candidates:
-    - The sun found in the image (compact cells far brighter than the rest) and sampled apart: a fixed share of the
-      rays to it, the others to the remaining cells (stratified by the two parts: each direction's density stays one
-      function, so `environmentWeight` and the rays that find the background keep working), its part lit by the lit
-      fraction times its irradiance, as a directional light is.
-    - Or the sun taken out of the image into a directional light that shows its disc, as the physical sky's sun is
-      (done part 3), its cells left as the sky around it.
-- Measure against the Outdoors scene with the sky without its disc and a directional light (the table in the done
-  file).
-
-### 2. Portals
+### 1. Portals
 
 - Rectangles in windows and doors (position, rotation, size) that tell the shadow rays where the environment comes in.
   They are invisible and change only the noise, never the mean.
@@ -47,9 +27,23 @@ this order, and each is useful alone.
 - Needs a test scene first: none of the scenes is an interior lit by an environment. Measure the noise without portals
   there (`DONE/rendering-distribution-noise.md` has the method) before deciding on this part.
 
+### 2. What the sun in an image left
+
+Found while the sun's cells were taken apart (`DONE/illumination-environment-light.md`, part 4):
+
+- A sun at a pole of the sampler's grid isn't found. The grid's rows have equal heights, so the top row reaches 5
+  degrees from the zenith at 256 columns (2.5 at 1024), and a cell's directions (at least 4 x 2, one per texel of its
+  width) lie 2.5 and 4.4 degrees from it: a sun of 0.1 degrees straight above in a 1024 x 512 map gets no weight, no
+  samples and no light (a floor took 0.0031 of 1.0031; a sun of 5.7 degrees there lights as it should). Directions
+  per texel of the cell's height too, or the pole's cells by their texels.
+- The sunlit ground keeps 1.7 times the noise of a directional light's (0.79 against 0.46 of 255, undenoised
+  previews): the samples of the rest go below a floor's horizon by half, as before.
+- Single bright pixels on the brushed gold sphere's rim, from the sky's samples in its highlight at grazing angles
+  (as before; one of 4.5 beside 0.4), which the denoiser now spreads into a glow instead of dropping
+  (`DONE/illumination-dispersion-refraction.md`, the excess layer).
+
 ## Tests
 
-- A sun in an image: the means of many seeds the same as before, the noise lower.
 - Portals: the mean of many seeds with and without them is the same, inside and outside the room, the variance lower.
 
 ## Open questions
