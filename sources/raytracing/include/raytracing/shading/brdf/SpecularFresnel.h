@@ -68,16 +68,21 @@ namespace raytracer::brdf
         // The reflectance's angular part for 8 cosines at once, one per SIMD lane (the samples of a hit), the same at
         // every wavelength: Schlick's (1 - cos)^5 or the dielectric interface's Fresnel reflectance, and the edge
         // term cos (1 - cos)^6 (0 for a dielectric interface; only an edged lobe takes it). reflectanceOf gives the
-        // reflectance per wavelength for one of them, as reflectance does for its cosine.
+        // reflectance per wavelength for one of them, as reflectance does for its cosine. A dispersive interface has
+        // no part that is the same at every wavelength: its terms keep the cosines (clamped), and reflectanceOf
+        // takes each wavelength's indices at them (a wavelength past its critical angle at a microfacet reflects
+        // all there, where the d line's reflectance was less: at a rough exit near the critical angles)
         struct AngularTerm
         {
             Float main;
             Float edge;
+            Float cosine;
         };
         struct AngularTerms
         {
             Float8 main;
             Float8 edge;
+            Float8 cosines;
 
             [[nodiscard]] AngularTerm operator[](ASizeT lane) const noexcept;
         };

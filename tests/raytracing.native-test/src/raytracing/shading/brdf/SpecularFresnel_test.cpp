@@ -150,6 +150,37 @@ namespace raytracer::test {
       }
     }
 
+    TEST_METHOD(angularTermsOfADispersiveInterfaceGiveEachWavelengthsReflectance) {
+      // out of dense flint glass, whose shorter wavelengths reflect totally at cosines where the longer don't (0.835:
+      // between the critical angles of the indices 1.86 and 1.775): each sample's reflectance is each wavelength's at
+      // its cosine, not the d line's at every wavelength
+      const auto cosines = Float8(
+          static_cast<Float>(-0.2), Zero<Float>(), static_cast<Float>(0.1), static_cast<Float>(0.35),
+          static_cast<Float>(0.835), static_cast<Float>(0.9), One<Float>(), static_cast<Float>(1.3)
+      );
+      const auto leaving = RefractionIndices::refractionEta(RefractionIndices::Glass, RefractionIndices::Vacuum);
+      const auto indices = Float8(
+          Float4(static_cast<Float>(1.86), static_cast<Float>(1.83), static_cast<Float>(1.81), static_cast<Float>(1.8)),
+          Float4(
+              static_cast<Float>(1.79), static_cast<Float>(1.785), static_cast<Float>(1.78), static_cast<Float>(1.775)
+          )
+      );
+      const auto weight = static_cast<Float>(0.8);
+      const auto lobe =
+          brdf::SpecularFresnel::dispersiveInterface(constant(weight), leaving, indices, One<Float8>() / indices);
+      const auto terms = lobe.angularTerms(cosines);
+      for (auto sample = Zero<ASizeT>(); sample < Float8::SIZE; ++sample) {
+        const auto expected = lobe.reflectance(Float4(cosines[sample]));
+        const auto actual = lobe.reflectanceOf(terms[sample]);
+        for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane) {
+          Assert::AreEqual(expected[lane], actual[lane], static_cast<Float>(1e-6), L"its wavelength's", LINE_INFO());
+        }
+      }
+      const auto between = lobe.reflectanceOf(terms[4]);
+      Assert::AreEqual(weight, x1(between), static_cast<Float>(1e-6), L"the shortest reflects totally", LINE_INFO());
+      Assert::IsTrue(x8(between) < Half<Float>() * weight, L"the longest refracts", LINE_INFO());
+    }
+
     TEST_METHOD(reflectanceAtGivesEachWavelengthItsOwnCosine) {
       // a dielectric interface and a dispersive one out of dense flint glass (its shorter wavelengths reflect totally
       // at cosines where the longer don't), each wavelength at a cosine of its own, cosines beyond [0, 1] among them:

@@ -97,20 +97,25 @@ namespace raytracer::brdf
 
     SpecularFresnel::AngularTerm SpecularFresnel::AngularTerms::operator[](const ASizeT lane) const noexcept
     {
-        return {main[lane], edge[lane]};
+        return {main[lane], edge[lane], cosines[lane]};
     }
 
     SpecularFresnel::AngularTerms SpecularFresnel::angularTerms(const Float8& cosines) const noexcept
     {
         const auto clamped = min(max(cosines, Zero<Float8>()), One<Float8>());
+        if (dispersive)
+        {
+            // each wavelength's reflectance at the cosine: reflectanceOf
+            return {Zero<Float8>(), Zero<Float8>(), clamped};
+        }
         if (dielectric)
         {
-            return {fresnelReflectance(clamped, eta), Zero<Float8>()};
+            return {fresnelReflectance(clamped, eta), Zero<Float8>(), clamped};
         }
         const auto oneMinusCos = One<Float8>() - clamped;
         const auto schlick = sqr(sqr(oneMinusCos)) * oneMinusCos;
         // the edge term for every lobe (two products): reflectanceOf takes it only where the lobe has an edge
-        return {schlick, schlick * oneMinusCos * clamped};
+        return {schlick, schlick * oneMinusCos * clamped, clamped};
     }
 
     spectral::SpectralVector SpecularFresnel::reflectanceAt(const spectral::SpectralVector& cosines) const noexcept
@@ -126,6 +131,10 @@ namespace raytracer::brdf
 
     spectral::SpectralVector SpecularFresnel::reflectanceOf(const AngularTerm& angularTerm) const noexcept
     {
+        if (dispersive)
+        {
+            return weight * fresnelReflectance(spectral::SpectralVector(angularTerm.cosine), etaItoT, etaTtoI);
+        }
         const auto term = spectral::SpectralVector(angularTerm.main);
         if (dielectric)
         {
