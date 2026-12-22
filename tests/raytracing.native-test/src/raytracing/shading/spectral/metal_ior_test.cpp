@@ -175,6 +175,39 @@ namespace raytracer::test
             Assert::IsTrue(schlickWorst > static_cast<Float>(0.15), L"Schlick's curve alone", LINE_INFO());
         }
 
+        TEST_METHOD(edgedLobeReflectsNoMoreThanArrives)
+        {
+            // Schlick's curve less the edge term isn't bounded by itself: an edge reflectance above Schlick's (a
+            // conductor of little extinction, n 0.2 and k 0.5) gives 1.017 between grazing and the edge, and a path
+            // that gains light at a reflection isn't cut. The metals' tables stay within 0 and 1 at every angle
+            const auto weight = One<SpectralVector>();
+            constexpr auto Steps = 400;
+            for (const auto metal : Metals)
+            {
+                const auto f0 = metalReflectances(metal, One<Float>());
+                const auto f82 = metalReflectances(metal, brdf::SpecularFresnel::EdgeCosine);
+                for (auto first = Zero<ASizeT>(); first < MetalTableSize; first += 8)
+                {
+                    // the last block ends with the table
+                    const auto from = std::min(first, MetalTableSize - 8);
+                    const auto edged = brdf::SpecularFresnel::opaque(weight, block(f0, from), block(f82, from));
+                    for (auto step = 0; step <= Steps; ++step)
+                    {
+                        const auto cosine = static_cast<Float>(step) / static_cast<Float>(Steps);
+                        const auto reflectance = edged.reflectance(Float4(cosine));
+                        Assert::IsTrue(
+                            spectralMax(reflectance) <= One<Float>() + static_cast<Float>(1e-6), L"at most 1",
+                            LINE_INFO()
+                        );
+                        Assert::IsTrue(
+                            spectralMax(Zero<SpectralVector>() - reflectance) <= Zero<Float>(), L"at least 0",
+                            LINE_INFO()
+                        );
+                    }
+                }
+            }
+        }
+
         TEST_METHOD(edgedLobesMeanAlbedoIsTheMeanOfItsDirectionalAlbedo)
         {
             // the cosine-weighted mean of the compensated directional albedo at the tables' cosines (their cells'
