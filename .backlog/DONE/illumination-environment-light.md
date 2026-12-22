@@ -214,7 +214,7 @@ variance in 8-bit values; the crops are this check's own, the directional light'
 | sunlit ground | 7.07       | 0.79    | 0.46            | 0.69            | 0.33         | 2.00        | 1.38     |
 
 The means agree within 0.2 % (the whole image 174.61 and 175.00 undenoised, 173.99 and 174.02 in full renders). The
-gold sphere's denoised noise is a single bright pixel of one seed (the open file, part 2). Not measured: the map of
+gold sphere's denoised noise is a single bright pixel of one seed (part 5). Not measured: the map of
 4096 x 2048 (its generator isn't in the repository).
 
 Costs in the Outdoors scene: 9 % more shadow rays (3175843 to 3448610: the second sample at the hits of diffuse
@@ -226,6 +226,75 @@ taken.
 Tests: `EnvironmentSampler_test` (`aSunIsKeptApartAsPeaks`, `thePeaksIrradianceIsTheirLightByTheCosine`),
 `SceneShader_test` (`aSmallSunInTheEnvironmentLightsWithoutNoise`: a sun of one texel lights a floor to the cells'
 irradiance within 2 % with 2, 4, 16 and 4096 samples); all six test DLLs pass in `release` and `high-precision`.
+
+## 5. What the sun in an image left
+
+Found while the sun's cells were taken apart (`DONE/illumination-environment-light.md`, part 4):
+
+- A sun at a pole of the sampler's grid isn't found. The grid's rows have equal heights, so the top row reaches 5
+  degrees from the zenith at 256 columns (2.5 at 1024), and a cell's directions (at least 4 x 2, one per texel of its
+  width) lie 2.5 and 4.4 degrees from it: a sun of 0.1 degrees straight above in a 1024 x 512 map gets no weight, no
+  samples and no light (a floor took 0.0031 of 1.0031; a sun of 5.7 degrees there lights as it should). Directions
+  per texel of the cell's height too, or the pole's cells by their texels.
+- The sunlit ground keeps 1.7 times the noise of a directional light's (0.79 against 0.46 of 255, undenoised
+  previews): the samples of the rest go below a floor's horizon by half, as before.
+- Single bright pixels on the brushed gold sphere's rim, from the sky's samples in its highlight at grazing angles
+  (as before; one of 4.5 beside 0.4), which the denoiser now spreads into a glow instead of dropping
+  (`DONE/illumination-dispersion-refraction.md`, the excess layer).
+
+### Resolution
+
+The sampler's grid and the weights of the cells at the sun's edge, in `EnvironmentSampler` alone:
+
+- The grid is rings of equal height in place of rows of as many cells each: a hemisphere's k-th ring from its pole
+  lies between the heights 1 - (k / n)^2 and 1 - ((k + 1) / n)^2 and has 8 k + 4 cells of equal azimuth, 4 at the
+  pole (n rings per hemisphere, a quarter of the columns before: as many cells, 8 n^2, of the same solid angle). No
+  wedges at the poles: a sun straight above or below lies in a few small cells, which are its peaks. A ring by a
+  sample's one coordinate and a cell of it by the other, as the rows and columns before, so a hit's samples spread
+  evenly over the heights and the azimuths. A direction's cell by its azimuth and by 1 - |y| from its other two
+  components (near a pole y has no digits left for it).
+- First tried: the squares of an equal-area map of each hemisphere (the octahedral map's halves, Clarberg 2008).
+  Its cells are compact too, but a row of them crosses all heights: the Clear Sky scene's ground had 0.67 of noise
+  for 0.47, its chalk sphere 0.76 for 0.54 (the Shading scene's 2.57 for 2.29). With the rings 0.48, 0.56 and 2.30.
+- The peaks and the cells beside them take their weights and lights from 16 x 16 directions in place of the cell's
+  own few (one per texel), and a cell beside a peak is a peak by that mean. A corner of the sun in a cell whose own
+  directions missed it stayed in the rest, where a sample found it rarely and took it far too bright: 12 to 30
+  specks per undenoised preview of the Outdoors scene (pixels above 3 times white outside the gold sphere's
+  highlight, up to 90 times; seeds 0 to 11), now none. These were the bright pixels on the gold sphere's rim too
+  (not its highlight's sky samples, as the point above has it), and most of the sunlit ground's noise.
+
+The Outdoors scene again (as part 4's table; before: part 4's state):
+
+| Crop          | Raw before | Raw now | Denoised before | Denoised now | Full before | Full now |
+|---------------|------------|---------|-----------------|--------------|-------------|----------|
+| whole image   | 1.76       | 1.63    | 0.56            | 0.42         | 1.31        | 0.47     |
+| chalk sphere  | 0.56       | 0.42    | 0.39            | 0.29         | 0.78        | 0.23     |
+| gold sphere   | 3.69       | 3.49    | 1.56            | 0.77         | 1.48        | 0.98     |
+| shadows       | 4.04       | 3.80    | 1.03            | 1.01         | 1.21        | 1.08     |
+| sunlit ground | 0.79       | 0.48    | 0.33            | 0.32         | 1.38        | 0.29     |
+
+The sunlit ground is at the directional light's 0.46. The means against renders of 49 samples per pixel by the one
+distribution over all cells (part 4's state before the peaks, two seeds; scene-linear luminance): the sunlit ground
+0.4716, with part 4's peaks 0.4706 (-0.2 %: the corners the peaks' lights left out), now 0.4713; the chalk sphere
+0.5986, 0.5976 and 0.5985. The Shading and Clear Sky scenes' noise is what it was (whole images 3.28 and 1.76 both
+ways, their grounds 5.02 and 5.03, 0.47 and 0.48); their images aren't byte-identical any more (other cells, the same
+distribution), the Cornell box, Lighting and Showcase are.
+
+Costs: the same rays (Outdoors' shadow rays 3448610 to 3449940, Shading's 4615675 to 4608470, Clear Sky's 6228826 to
+6228986). The sampler's calls take what they took (a test of its own, the best of 7 rounds, twice: 8 samples of the
+rest 184 to 206 ns for 192 to 230 at 256 columns, 397 to 426 for 413 to 470 at 2048; the densities of 8 directions
+15 to 16 ns for 13 to 14, and 28 to 34 for 25 to 31: a square root and a division more). Paired runs (one pinned
+thread each, 16 rounds, against a build of the same tree with the sampler as it was; the machine a third busy with
+other work, so each beside 16 rounds of that build against itself): the Outdoors scene's previews +0.9 % (the build
+against itself +0.1 %), the Shading scene's +2.6 % (+1.4 %); shorter runs before scattered more (Outdoors' previews
++1.0 and +3.8 %, its full renders -0.3 and +6.5 %, Clear Sky +1.4 to +3.9 %, the Cornell box, without an
+environment, +0.4 %). About 1 % then, within what these runs resolve. No sampling profile was taken.
+
+Tests: `EnvironmentSampler_test` (`aSunAtAPoleIsKeptApartToo`: a sun straight above and straight below is half the
+light in its peaks, sampled there, with its light on a surface facing it; part 4's tests now with a sun whose
+radiance falls off evenly towards its edge), `SceneShader_test` (`aSmallSunStraightAboveLightsToo`: the top row of a
+latitude-longitude map lights a floor to 1 within 5 % with 2, 16 and 4096 samples, and the explorer's irradiance
+shows it); all six test DLLs pass in `release` and `high-precision` (5430 tests each).
 
 ## Tests (done parts)
 
@@ -253,3 +322,7 @@ irradiance within 2 % with 2, 4, 16 and 4096 samples); all six test DLLs pass in
   fraction of their samples, as a directional light (EnvironmentSampler::samplePeaks, sampleRest, peakIrradiance;
   SceneShader::sampleEnvironmentLight); the density of a direction stays that of all cells. The Outdoors scene's sunlit
   ground 7.07 to 0.79 of noise in previews, 9 % more shadow rays; environments without peaks render byte-identical
+- `96da0f23` fix: a sun at the environment sampler's pole lights, and its edge cells leave no specks: the sampler's
+  cells are rings of equal height around the vertical (equal solid angles, 4 at the pole) in place of rows of as many
+  cells; the peaks and the cells beside them take their weights and lights from 16 x 16 directions. The Outdoors
+  scene's sunlit ground 0.79 to 0.48 of noise in previews, 1.38 to 0.29 in full renders
