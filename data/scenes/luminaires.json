@@ -1,0 +1,98 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Luminaires",
+  "description": "Photometric lights with a size: each luminaire's light comes from its luminous opening, every point of it sending the IES profile's light, so the shadows are soft, the luminaires show in mirrors and glossy surfaces, and far away the light is the profile's. A ceiling panel of 1.2 m by 0.3 m and a pendant disc with direct and indirect light take the openings of their files (data/ies/panel.ies, pendant.ies); a square in the ceiling gives the batwing profile, whose file has none, an opening of the scene's",
+  "camera": {"position": [0, -0.5, 3.1], "lookAt": [0, 0.15, -0.4], "fieldOfView": 64},
+  "background": {"color": {"linear-srgb": [0, 0, 0]}},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
+  "lights": [
+    {
+      "name": "panel",
+      "description": "Ceiling panel, its length towards the camera (rolled by 90 degrees): the opening of its file, 1.2 m by 0.3 m. The sphere's shadow below it is blurred more along the panel than across it",
+      "type": "photometric",
+      "position": [-1.2, 1.295, 0.1],
+      "target": [-1.2, -1, 0.1],
+      "roll": 90,
+      "profile": "panel",
+      "opening": {"shape": "profile"},
+      "color": {"blackbody": 4000},
+      "brightness": 2
+    },
+    {
+      "name": "pendant",
+      "description": "Pendant disc, 0.4 m across, by its file: light down to the floor and, less, up to the ceiling, so it glows from both sides",
+      "type": "photometric",
+      "position": [0, 0.55, -0.3],
+      "target": [0, -1, -0.3],
+      "profile": "pendant",
+      "opening": {"shape": "profile"},
+      "color": {"blackbody": 2700},
+      "brightness": 1.2
+    },
+    {
+      "name": "square",
+      "description": "The batwing profile, whose file gives no opening, from a square of the scene's, 0.4 m a side. Beyond 65 degrees from straight down the profile sends no light: from there the square is black",
+      "type": "photometric",
+      "position": [1.2, 1.295, 0.1],
+      "target": [1.2, -1, 0.1],
+      "profile": "batwing",
+      "opening": {"shape": "rectangle", "size": [0.4, 0.4]},
+      "color": {"blackbody": 6500},
+      "brightness": 1.5
+    }
+  ],
+  "objects": [
+    {
+      "name": "floor",
+      "form": "plane",
+      "placement": {"rotation": [-90, 0, 0], "translation": [0, -1, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "ceiling",
+      "form": "plane",
+      "placement": {"rotation": [90, 0, 0], "translation": [0, 1.3, 0]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "back wall",
+      "form": "plane",
+      "placement": {"translation": [0, 0, -1.5]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "pendant stem",
+      "form": "cylinder",
+      "placement": {"scale": [0.01, 0.37, 0.01], "translation": [0, 0.93, -0.3]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
+    },
+    {
+      "name": "white sphere",
+      "description": "Under the panel: its soft shadow, wider along the panel's length",
+      "form": "sphere",
+      "placement": {"scale": 0.28, "translation": [-1.2, -0.72, 0.1]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome sphere",
+      "description": "Shows the three openings as the mirror sees them, each by its profile towards it",
+      "form": "sphere",
+      "placement": {"scale": 0.25, "translation": [0, -0.75, 0.4]},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.95, 0.95, 0.95]}, "roughness": 0.02}
+    },
+    {
+      "name": "red box",
+      "description": "Under the square: soft shadows on all sides",
+      "form": "box",
+      "placement": {"scale": [0.22, 0.22, 0.22], "rotation": [0, 30, 0], "translation": [1.2, -0.78, 0.1]},
+      "material": {"type": "plastic", "color": {"linear-srgb": [0.7, 0.12, 0.08]}, "roughness": 0.3}
+    },
+    {
+      "name": "brushed ball",
+      "description": "Rough metal: the openings' highlights, each as bright as its profile sends light towards the ball",
+      "form": "sphere",
+      "placement": {"scale": 0.2, "translation": [0.62, -0.8, 0.85]},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.6, 0.6, 0.62]}, "roughness": 0.15}
+    }
+  ]
+}

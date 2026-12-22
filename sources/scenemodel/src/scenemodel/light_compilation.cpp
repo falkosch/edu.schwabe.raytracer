@@ -138,6 +138,20 @@ namespace scenemodel
             tangentV = v * cosines - u * sines;
         }
 
+        // The least a photometric light's opening measures along a side, and the least scale of a profile's: an opening
+        // has an area
+        constexpr auto MinOpeningSize = static_cast<Float>(1e-4);
+        constexpr auto MinOpeningScale = static_cast<Float>(1e-6);
+
+        // The radiance of a photometric light's opening per its profile's factor: the intensity in the brightest
+        // direction over the area of one side
+        [[nodiscard]] Float
+        openingLuminance(const LightModel& light, const raytracer::ShapeLightGeometry& opening) noexcept
+        {
+            const auto area = opening.emittingArea() * (opening.twoSided ? Half<Float>() : One<Float>());
+            return Pi<Float>() * std::max(light.brightness, Zero<Float>()) / area;
+        }
+
         // The nearest a lens may focus
         constexpr auto MinFocus = static_cast<Float>(1e-3);
 
@@ -401,14 +415,59 @@ namespace scenemodel
         return spot;
     }
 
+    std::optional<raytracer::ShapeLightGeometry>
+    compileOpening(const LightModel& light, const raytracer::PhotometricProfile* const profile) noexcept
+    {
+        if (light.type != LightType::Photometric || light.opening.kind == PhotometricOpeningKind::Point)
+        {
+            return std::nullopt;
+        }
+        auto kind = light.opening.kind == PhotometricOpeningKind::Rectangle ? raytracer::ShapeLightKind::Rectangle
+                                                                           : raytracer::ShapeLightKind::Ellipse;
+        auto size = light.opening.size;
+        if (light.opening.kind == PhotometricOpeningKind::Profile)
+        {
+            if (!profile)
+            {
+                return std::nullopt;
+            }
+            const auto& opening = profile->opening();
+            if (opening.outline == raytracer::PhotometricOutline::None || !(opening.length > Zero<Float>())
+                || !(opening.width > Zero<Float>()))
+            {
+                return std::nullopt;
+            }
+            kind = opening.outline == raytracer::PhotometricOutline::Rectangle ? raytracer::ShapeLightKind::Rectangle
+                                                                               : raytracer::ShapeLightKind::Ellipse;
+            size = Float2(opening.length, opening.width) * Float2(std::max(light.opening.scale, MinOpeningScale));
+        }
+        const auto halves = max(size, Float2(MinOpeningSize)) * Float2(Half<Float>());
+        raytracer::ShapeLightGeometry shape;
+        aimedFrame(light, shape.axis, shape.tangentU, shape.tangentV);
+        shape.kind = kind;
+        shape.radius = x(halves);
+        shape.halfLength = y(halves);
+        shape.twoSided = profile && profile->lightsBehind();
+        return shape;
+    }
+
+    Float4 openingEmitterRadiance(const LightModel& light, const raytracer::ShapeLightGeometry& opening) noexcept
+    {
+        return convert<Float4>(unitLuminanceColor(light.color)) * gelTransmission(light)
+            * Float4(openingLuminance(light, opening));
+    }
+
     Float3 spotRotation(const raytracer::SpotLightGeometry& spot) noexcept
+    {
+        return frameRotation(spot.axis, spot.tangentU);
+    }
+
+    Float3 frameRotation(const Float4& axis, const Float4& u) noexcept
     {
         // R = Rz(gamma) Ry(beta) Rx(alpha) has the columns u, axis and u x axis: its first column is
         // (cos beta cos gamma, cos beta sin gamma, -sin beta), its last row (-sin beta, sin alpha cos beta,
         // cos alpha cos beta). The three angles at once, as the angles of the points (x, y) lane-wise:
         // alpha of (third z, axis z), beta of (|u's x and y|, -u z), gamma of (u x, u y).
-        const auto& u = spot.tangentU;
-        const auto& axis = spot.axis;
         const auto third = cross3(u, axis);
         const auto level = u * Float4(One<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
         const auto levelLength = sqrt(dot3v(level, level));
@@ -496,8 +555,10 @@ namespace scenemodel
         return brightness(multiplyAdd(transmission, Float4(patch.projectedSolidAngle), fromOpening)) / emitterArea;
     }
 
-    raytracer::LightInfo
-    compileLight(const LightModel& light, const raytracer::Mesh* const mesh, const MeshLookup& meshes)
+    raytracer::LightInfo compileLight(
+        const LightModel& light, const raytracer::Mesh* const mesh, const MeshLookup& meshes,
+        const std::shared_ptr<const raytracer::PhotometricProfile>& profile
+    )
     {
         raytracer::LightInfo info;
         auto geometry = light.type == LightType::Form ? formGeometry(light, mesh, meshes)
@@ -508,8 +569,11 @@ namespace scenemodel
             info.emittance = Zero<raytracer::RGBS>();
             return info;
         }
-        const auto emitted =
-            light.type == LightType::Form ? formLuminance(light, geometry, mesh) : emittedLuminance(light);
+        // a photometric light's opening: its radiance in place of the point's intensity
+        const auto opening = compileOpening(light, profile.get());
+        const auto emitted = light.type == LightType::Form ? formLuminance(light, geometry, mesh)
+                             : opening                     ? openingLuminance(light, *opening)
+                                                           : emittedLuminance(light);
         switch (light.color.space)
         {
         case ColorSpace::Blackbody:
@@ -602,7 +666,9 @@ namespace scenemodel
                 info.position = position(light.position);
                 raytracer::PhotometricLightGeometry photometric;
                 aimedFrame(light, photometric.axis, photometric.tangentU, photometric.tangentV);
-                info.photometric = photometric;
+                photometric.setProfile(profile);
+                info.photometric = std::move(photometric);
+                info.shape = opening;
                 break;
             }
         case LightType::Directional:

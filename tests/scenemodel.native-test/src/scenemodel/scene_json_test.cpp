@@ -149,6 +149,17 @@ namespace scenemodel::test
             photometric.roll = static_cast<Float>(30);
             photometric.profile = "batwing";
             scene.lights.push_back(photometric);
+            photometric.name = "panel";
+            // the file's opening in centimetres (its size is the scene's own opening's, which a file doesn't keep)
+            photometric.opening.kind = PhotometricOpeningKind::Profile;
+            photometric.opening.scale = static_cast<Float>(100);
+            scene.lights.push_back(photometric);
+            photometric.name = "oval";
+            photometric.opening = {
+                PhotometricOpeningKind::Ellipse, One<Float>(),
+                Float2(static_cast<Float>(0.4), static_cast<Float>(0.25))
+            };
+            scene.lights.push_back(photometric);
             scene.lights.push_back(profile);
             LightModel honeycomb;
             honeycomb.type = LightType::Spot;
@@ -1013,6 +1024,54 @@ namespace scenemodel::test
             Assert::IsTrue(text.find(R"("form": "capped-torus")") != std::string::npos, L"its name alone", LINE_INFO());
             const auto cube = readOk(R"({"objects": [{"form": {"type": "round-box", "size": 1}}]})");
             Assert::AreEqual(One<Float>(), cube.objects[0].form.size[2], L"one size for all sides", LINE_INFO());
+        }
+
+        TEST_METHOD(photometricLightsKeepTheirOpening)
+        {
+            const auto scene = readOk(R"({"lights": [
+                {"type": "photometric", "profile": "panel"},
+                {"type": "photometric", "profile": "panel", "opening": {"shape": "profile"}},
+                {"type": "photometric", "profile": "panel", "opening": {"shape": "profile", "scale": 100}},
+                {"type": "photometric", "profile": "panel", "opening": {"shape": "rectangle", "size": [1.2, 0.3]}},
+                {"type": "photometric", "profile": "panel", "opening": {"shape": "ellipse", "size": 0.4}},
+                {"type": "photometric", "profile": "panel", "opening": {"shape": "ellipse"}}]})");
+            Assert::IsTrue(scene.lights[0].opening == PhotometricOpeningModel{}, L"a point without one", LINE_INFO());
+            Assert::IsTrue(scene.lights[1].opening.kind == PhotometricOpeningKind::Profile, L"the file's", LINE_INFO());
+            Assert::AreEqual(One<Float>(), scene.lights[1].opening.scale, L"in metres", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(100), scene.lights[2].opening.scale, L"in centimetres", LINE_INFO());
+            Assert::IsTrue(scene.lights[3].opening.kind == PhotometricOpeningKind::Rectangle, L"a rectangle",
+                           LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.2), scene.lights[3].opening.size[0], L"along u", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.3), scene.lights[3].opening.size[1], L"along v", LINE_INFO());
+            Assert::IsTrue(scene.lights[4].opening.kind == PhotometricOpeningKind::Ellipse, L"an ellipse", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.4), scene.lights[4].opening.size[1], L"one size for both",
+                             LINE_INFO());
+            Assert::AreEqual(PhotometricOpeningModel{}.size[0], scene.lights[5].opening.size[0], L"the default size",
+                             LINE_INFO());
+
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
+            Assert::IsTrue(text.find(R"("opening": {"shape": "profile"})") != std::string::npos,
+                           L"no scale of 1", LINE_INFO());
+            Assert::IsTrue(text.find(R"("scale": 100)") != std::string::npos, L"another scale", LINE_INFO());
+            Assert::IsTrue(text.find(R"("size": [1.2, 0.3])") != std::string::npos, L"its size", LINE_INFO());
+            const auto point = writeSceneJson(readOk(R"({"lights": [{"type": "photometric", "profile": "panel"}]})"));
+            Assert::IsTrue(point.find("opening") == std::string::npos, L"none for a point", LINE_INFO());
+
+            assertError(R"({"lights": [{"type": "photometric", "opening": {"size": 1}}]})",
+                        "lights[0].opening: missing key 'shape'");
+            assertError(R"({"lights": [{"type": "photometric", "opening": {"shape": "disc"}}]})",
+                        "lights[0].opening.shape: unknown value 'disc'");
+            assertError(R"({"lights": [{"type": "photometric", "opening": {"shape": "rectangle", "size": [1, 0]}}]})",
+                        "lights[0].opening.size: expected sizes above 0");
+            assertError(R"({"lights": [{"type": "photometric", "opening": {"shape": "profile", "scale": 0}}]})",
+                        "lights[0].opening.scale: expected");
+            assertError(R"({"lights": [{"type": "photometric", "opening": {"shape": "profile", "size": 1}}]})",
+                        "lights[0].opening: unknown key 'size'");
+            assertError(R"({"lights": [{"type": "photometric", "opening": {"shape": "ellipse", "scale": 2}}]})",
+                        "lights[0].opening: unknown key 'scale'");
+            assertError(R"({"lights": [{"type": "point", "opening": {"shape": "profile"}}]})",
+                        "unknown key 'opening'");
         }
 
         TEST_METHOD(formLightsNameTheirFormAndScale)

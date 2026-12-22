@@ -30,4 +30,28 @@ namespace raytracer
         const auto inFrame = MFloat4x4(axis, tangentU, tangentV, Zero<Float4>()) * zeroW(direction);
         return x1(profile->intensities(Float8(x(inFrame)), Float8(y(inFrame)), Float8(z(inFrame)))) * tiltFactor;
     }
+
+    Float8 PhotometricLightGeometry::radianceFactors(const Float3x8& directions) const noexcept
+    {
+        if (!profile)
+        {
+            return Zero<Float8>();
+        }
+        const auto along = dot(directions, convert<Float3>(axis));
+        const auto shares = profile->intensities(
+            along, dot(directions, convert<Float3>(tangentU)), dot(directions, convert<Float3>(tangentV))
+        );
+        return shares * Float8(tiltFactor)
+            / max(vectorization::abs(along), Float8(PhotometricProfile::MinOpeningCosine));
+    }
+
+    Float PhotometricLightGeometry::radianceFactor(const Float4& direction) const noexcept
+    {
+        return x1(radianceFactors(Float3x8(convert<Float3>(direction))));
+    }
+
+    Float PhotometricLightGeometry::radianceBound() const noexcept
+    {
+        return profile ? profile->openingRadianceBound() * tiltFactor : Zero<Float>();
+    }
 }

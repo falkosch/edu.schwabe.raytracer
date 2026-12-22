@@ -556,6 +556,17 @@ namespace raytracer
             );
             return radiance.data * reflectance * spectral::SpectralVector(masking * weight);
         }
+
+        // The emittance of a photometric light's opening towards where the ray comes from: its profile's radiance
+        // there (PhotometricLightGeometry::radianceFactor). Not inlined into Raytracer::trace, which every hit runs
+        // and few take this in: inlined, the Lighting scene, none of whose hits do, took 1 to 2 % more CPU time (paired
+        // runs), with it out of line none
+        ARCH_NOINLINE spectral::Spectrum openingEmittance(
+            const spectral::Spectrum& emittance, const LightInfo& light, const Float4& rayDirection
+        ) noexcept
+        {
+            return emittance * spectral::SpectralVector(light.photometric->radianceFactor(-rayDirection));
+        }
     }
 
     Raytracer::Raytracer()
@@ -1577,6 +1588,12 @@ namespace raytracer
                     spot, view, raytrace.spectralContext->hullReflectanceOf(spot).data,
                     *raytrace.spectralContext
                 );
+        }
+        // a photometric light's opening too: its profile's radiance towards where the ray comes from
+        else if (emittedLight && emittedLight->isPhotometric())
+        {
+            brdf.surface.emittance =
+                openingEmittance(brdf.surface.emittance, *emittedLight, raytrace.rayCast.ray.direction);
         }
 
         // Whitted raytracing part, reflection and transmission

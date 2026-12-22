@@ -118,6 +118,18 @@ namespace raytracer
             polygon.vertexCount = DiscEdges;
         }
 
+        // The ellipse of the half axes along u and v around the origin as a polygon of its area, 8 corners at a time
+        void ellipsePolygon(const Float halfU, const Float halfV, LightPolygon& polygon) noexcept
+        {
+            const auto& corners = discCorners();
+            for (auto first = Zero<ASizeT>(); first < DiscEdges; first += Lanes)
+            {
+                polygon.u.block(first) = Float8(halfU) * corners.u.block(first);
+                polygon.v.block(first) = Float8(halfV) * corners.v.block(first);
+            }
+            polygon.vertexCount = DiscEdges;
+        }
+
         // The rectangle from (u0, v0) to (u1, v1), its corners counterclockwise
         void rectanglePolygon(
             const Float u0, const Float v0, const Float u1, const Float v1, LightPolygon& polygon
@@ -1415,13 +1427,14 @@ namespace raytracer
         const auto& shape = *light.shape;
         const auto fromCenter = zeroW(point - light.position);
         const auto along = dot3v(fromCenter, shape.axis);
-        // a disc, or the cap of a tube that a point beyond it sees (within the reach of the caps' corners from its axis):
+        // a disc (or a rectangle or an ellipse, flat as the disc), or the cap of a tube that a point beyond it sees
+        // (within the reach of the caps' corners from its axis):
         // its polygon in its plane, the side facing the point. The corners lie beyond the tube's radius (the polygon has
         // the disc's area): a point nearer to the axis has corners behind it, which wouldn't project onto the plane
         // through the axis. Beyond a cap it sees the side edge-on; beside the tube it lies within the caps' prism, as on
         // the tube itself, and gets no light
         const auto acrossLength = length3(fromCenter - shape.axis * along);
-        const auto disc = shape.kind == ShapeLightKind::Disc;
+        const auto disc = shape.kind != ShapeLightKind::Tube;
         const auto& corners = discCorners();
         if (const auto beyondCap =
                 !disc && acrossLength <= shape.radius * corners.cornerRadius * static_cast<Float>(1.0001);
@@ -1439,7 +1452,19 @@ namespace raytracer
             tangentU = shape.tangentU;
             tangentV = shape.tangentV * facing;
             origin = multiplyAdd(normal, capOffset, -fromCenter);
-            discPolygon(Zero<Float>(), Zero<Float>(), shape.radius, *this);
+            // (v runs the other way seen from behind: a rectangle and an ellipse are the same)
+            if (shape.kind == ShapeLightKind::Rectangle)
+            {
+                rectanglePolygon(-shape.radius, -shape.halfLength, shape.radius, shape.halfLength, *this);
+            }
+            else if (shape.kind == ShapeLightKind::Ellipse)
+            {
+                ellipsePolygon(shape.radius, shape.halfLength, *this);
+            }
+            else
+            {
+                discPolygon(Zero<Float>(), Zero<Float>(), shape.radius, *this);
+            }
             measure(pointNormal);
             return;
         }

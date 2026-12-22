@@ -32,6 +32,8 @@
 #include "scenemodel/SpotAngles.h"
 #include "scenemodel/SpotFilter.h"
 #include "scenemodel/SpotModel.h"
+#include "scenemodel/PhotometricOpeningKind.h"
+#include "scenemodel/PhotometricOpeningModel.h"
 #include "scenemodel/SpotOutlineModel.h"
 #include "scenemodel/SpotOutlineShape.h"
 #include "scenemodel/SunPosition.h"

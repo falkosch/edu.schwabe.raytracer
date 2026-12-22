@@ -3,6 +3,7 @@
 #include "Color.h"
 #include "FormModel.h"
 #include "LightType.h"
+#include "PhotometricOpeningModel.h"
 #include "SpotModel.h"
 
 #include <vectorization.h>
@@ -23,7 +24,8 @@ namespace scenemodel
     // over its glowing area; what a ring shines at itself doesn't count). So resizing a sphere or box
     // light keeps the light it gives: only its shadows soften and its glow dims or brightens. A spot light's bare emitter
     // (without hull) lights a white surface facing it on its axis at the distance 1 to white, like a point light of its
-    // brightness; hull and shutter only take light away, and resizing the emitter keeps its light.
+    // brightness; hull and shutter only take light away, and resizing the emitter keeps its light. A photometric
+    // light's opening keeps the light it sends far away whatever its size.
     struct LightModel
     {
         std::string name;
@@ -82,8 +84,10 @@ namespace scenemodel
 
         // Photometric lights: the profile data/ies/<profile>.ies; its brightest direction lights a white surface facing
         // it at the distance 1 to the brightness, as a point light does, times the lamp's share at the light's tilt
-        // from straight down where the file has tilt data
+        // from straight down where the file has tilt data. With an opening it has a size (soft shadows, a luminaire
+        // that shows); without one it is a point
         std::string profile{};
+        PhotometricOpeningModel opening{};
 
         static constexpr UInt_32 AllFaces = 0x3fu;
 

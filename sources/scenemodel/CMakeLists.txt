@@ -15,6 +15,7 @@ set(SOURCES
         src/scenemodel/SpotModel.cpp
         src/scenemodel/SpectrumShape.cpp
         src/scenemodel/SpectrumTable.cpp
+        src/scenemodel/PhotometricOpeningModel.cpp
         src/scenemodel/SpotOutlineModel.cpp
         src/scenemodel/TextureTransformModel.cpp
         src/scenemodel/camera_compilation.cpp
@@ -49,6 +50,8 @@ set(HEADERS
         include/scenemodel/FormOperandModel.h
         include/scenemodel/GlowingForm.h
         include/scenemodel/LightModel.h
+        include/scenemodel/PhotometricOpeningKind.h
+        include/scenemodel/PhotometricOpeningModel.h
         include/scenemodel/LightType.h
         include/scenemodel/MaterialChannel.h
         include/scenemodel/MaterialModel.h

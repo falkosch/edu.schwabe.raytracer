@@ -7,6 +7,7 @@
 
 #include <raytracing/geometry/forms/meshes/Mesh.h>
 #include <raytracing/shading/LightInfo.h>
+#include <raytracing/shading/PhotometricProfile.h>
 #include <raytracing/shading/SpotGobo.h>
 
 #include <memory>
@@ -56,6 +57,22 @@ namespace scenemodel
     // so that a form around the y axis lines up with the spot's emitter and shutter
     Float3 spotRotation(const raytracer::SpotLightGeometry& spot) noexcept;
 
+    // That of any such frame: x along tangentU, y along the axis, z along x cross y
+    Float3 frameRotation(const Float4& axis, const Float4& tangentU) noexcept;
+
+    // A photometric light's opening as the raytracer's shape, flat across the light's axis, its side u along the
+    // profile's plane C = 0: a rectangle or an ellipse of the model's size, or the luminous opening of the profile's
+    // file (its length along u, its width along v) at the model's scale; glowing from its back too where the profile
+    // sends light there. None for a point: a light without an opening, a profile whose file gives none (or that
+    // isn't there), another type of light.
+    [[nodiscard]] std::optional<raytracer::ShapeLightGeometry>
+    compileOpening(const LightModel& light, const raytracer::PhotometricProfile* profile) noexcept;
+
+    // The radiance (linear sRGB, w 0) a photometric light's opening shows through its gel, per what its profile makes
+    // of it by the direction (PhotometricLightGeometry::radianceFactors): the intensity in the brightest direction
+    // (pi times the brightness) over the area of one of its sides
+    Float4 openingEmitterRadiance(const LightModel& light, const raytracer::ShapeLightGeometry& opening) noexcept;
+
     // How bright a spot light lights a white surface facing it on its axis at the distance 1 from the shutter, in the
     // units of its brightness: the part of the emitter seen through the shutter there, the light of a mirrored hull's
     // bounces, the honeycomb's transmission, the gel's share of the luminance and the gobo's (where the gobo of its
@@ -68,9 +85,12 @@ namespace scenemodel
     // narrow band's as a banded spectrum), the others emit linear sRGB; a gel its transmission (LightInfo::gel). A
     // form light whose form can't be a light's (a mesh of too many faces, a plane, a CSG form that isn't finite or
     // whose surface takes too many facets, none) emits nothing: there are no shadow rays to it (a mesh and a CSG form
-    // with a glowingForm still glow).
+    // with a glowingForm still glow). A photometric light takes its profile, which the resources hold (without it, it
+    // lights nothing), and with an opening (compileOpening) the opening's shape: its emittance is then the radiance
+    // openingEmitterRadiance tells.
     [[nodiscard]] raytracer::LightInfo compileLight(
-        const LightModel& light, const raytracer::Mesh* mesh = nullptr, const MeshLookup& meshes = nullptr
+        const LightModel& light, const raytracer::Mesh* mesh = nullptr, const MeshLookup& meshes = nullptr,
+        const std::shared_ptr<const raytracer::PhotometricProfile>& profile = nullptr
     );
 
     // The radiance (linear sRGB, w 0) the glowing object of a light shows, through its gel (a spot's opening: its

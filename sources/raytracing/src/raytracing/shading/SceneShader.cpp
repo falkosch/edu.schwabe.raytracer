@@ -1672,11 +1672,15 @@ namespace raytracer
         const auto& spectralContext = *incidentRay.spectralContext;
         // a spot's luminaire (its filters, its hull), none for a disc, tube or form light
         const auto* const spot = light.isSpot() ? &*light.spot : nullptr;
+        // a photometric light's profile, by which its opening's radiance follows the direction; none for the others
+        const auto* const photometric = light.isPhotometric() ? &*light.photometric : nullptr;
         const auto N = intersection.smoothedNormal;
         const SpotLightPatch patch(light, intersection.vertex, N);
         const auto fromShutter = zeroW(intersection.vertex - light.position);
         const auto& radiance = spectralContext.lightEmittance[lightIndex];
         const auto radianceMax = spectral::spectralMax(radiance.data);
+        // the most the light's radiance gets: its emittance, a photometric opening's by its brightest direction
+        const auto radianceBound = photometric ? radianceMax * photometric->radianceBound() : radianceMax;
         if (!(patch.height > Zero<Float>()))
         {
             return;
@@ -1707,7 +1711,7 @@ namespace raytracer
             mirrored ? tracedIrradianceBound(*spot, fromShutter, patch.height, N, reflectanceMax) : Zero<Float>();
         const auto visible = [&](const Float bound)
         {
-            return !(bound * ReciprocalPi<Float>() * radianceMax < x(adaptedVisibilityCutoff));
+            return !(bound * ReciprocalPi<Float>() * radianceBound < x(adaptedVisibilityCutoff));
         };
         const auto tracedBounces = mirrored ? spot->untracedBounces() + One<ASizeT>() : Zero<ASizeT>();
         const auto traced = tracedBound > Zero<Float>() && visible(tracedBound);
@@ -1823,7 +1827,7 @@ namespace raytracer
             }
 
             // one ray to the centroid of the direct part (or of the first image), the honeycomb's and the gobo's
-            // transmission along it
+            // transmission along it, a photometric opening's radiance towards the hit from there
             if (!(patch.totalArea > Zero<Float>()))
             {
                 return;
@@ -1838,6 +1842,10 @@ namespace raytracer
                 const auto [peak, color] = spot->goboAlong(part.centroid + fromShutter, toCentroid);
                 transmission = goboShare(coloredGobo, color, spectralContext)
                     * spectral::SpectralVector(spot->transmission(-toCentroid) * peak);
+            }
+            else if (photometric)
+            {
+                transmission = spectral::SpectralVector(photometric->radianceFactor(-toCentroid));
             }
             const auto litFraction = traceTo(toCentroid, shadow) * transmission;
             const auto share = diffuseShare(fresnel, roughness, dot3(N, toCentroid));
@@ -1907,8 +1915,9 @@ namespace raytracer
             auto highlight = Zero<spectral::SpectralVector>();
             // the rays taken: all, or the first ones where they agree (firstSamples), where every point lights by its
             // irradiance alone: no highlight (its BRDF), gobo, honeycomb or mirror images (their transmissions and
-            // bounces), which differ by the point
-            const auto uniform = !spot || (!spot->hasGobo() && !(spot->honeycombSlope > Zero<Float>()) && !mirrored);
+            // bounces), nor a photometric opening's radiance, which differ by the point
+            const auto uniform = !photometric
+                && (!spot || (!spot->hasGobo() && !(spot->honeycombSlope > Zero<Float>()) && !mirrored));
             const auto firstTaken = uniform ? firstSamples : Zero<ASizeT>();
             auto agreement = ShadowAgreement();
             auto taken = samples;
@@ -1943,6 +1952,11 @@ namespace raytracer
                             spot->goboAlong(toPoints + Float3x8(convert<Float3>(fromShutter)), pointDirections);
                         passed = spot->transmission(-pointDirections) * peaks;
                         goboColors = colors;
+                    }
+                    else if (photometric)
+                    {
+                        // each point sends the profile's distribution: the radiance towards the hit per the emittance
+                        passed = photometric->radianceFactors(-pointDirections);
                     }
                     transmissions = passed;
                     sampleBounces = pointBounces;
@@ -2337,10 +2351,13 @@ namespace raytracer
         {
             sampler.patch.emplace(light, intersection.vertex, intersection.smoothedNormal);
             sampler.radiance = emittance;
-            // samplePatchLight's test whether to sample the light
+            // samplePatchLight's test whether to sample the light (a photometric opening by its brightest direction)
             const auto& patch = *sampler.patch;
+            const auto radianceMax = spectral::spectralMax(emittance.data);
+            const auto radianceBound =
+                light.isPhotometric() ? radianceMax * light.photometric->radianceBound() : radianceMax;
             sampler.sampled = seenFromOutside && patch.totalArea > Zero<Float>()
-                && !(patch.projectedSolidAngle * ReciprocalPi<Float>() * spectral::spectralMax(emittance.data)
+                && !(patch.projectedSolidAngle * ReciprocalPi<Float>() * radianceBound
                      < x(adaptedVisibilityCutoff));
             return sampler;
         }
@@ -2469,19 +2486,24 @@ namespace raytracer
             return {true, sampler.sampled ? sampler.view->density(toPoint) : Zero<Float>(), sampler.radiance};
         }
         const auto& patch = *sampler.patch;
+        // a photometric opening's radiance towards the hit, as the shadow rays take it
+        const auto radiance =
+            light.isPhotometric()
+                ? sampler.radiance * spectral::SpectralVector(light.photometric->radianceFactor(-direction))
+                : sampler.radiance;
         // the density of the shadow rays' outline there: where the direction meets the outline's plane
         const auto cosine = -dot3(direction, patch.normal);
         if (!sampler.sampled || !(cosine > Zero<Float>()))
         {
-            return {true, Zero<Float>(), sampler.radiance};
+            return {true, Zero<Float>(), radiance};
         }
         const auto toPlane = patch.height / cosine;
         if (const auto onPlane = direction * toPlane - patch.origin;
             !patch.contains(dot3(onPlane, patch.tangentU), dot3(onPlane, patch.tangentV)))
         {
-            return {true, Zero<Float>(), sampler.radiance};
+            return {true, Zero<Float>(), radiance};
         }
-        return {true, sqr(toPlane) / (cosine * patch.totalArea), sampler.radiance};
+        return {true, sqr(toPlane) / (cosine * patch.totalArea), radiance};
     }
 
     SceneShader::LightPointDensity SceneShader::spotPointDensity(

@@ -16,6 +16,7 @@
 #include <raytracing/scene/Scene.h>
 #include <raytracing/shading/BoxLightFaces.h>
 #include <raytracing/shading/LightInfo.h>
+#include <raytracing/shading/PhotometricProfile.h>
 #include <raytracing/shading/color/primaries.h>
 #include <raytracing/shading/spectral/CumulativeSpectrum.h>
 #include <raytracing/shading/spectral/Dispersion.h>
@@ -1226,6 +1227,50 @@ namespace raytracer::test {
       const auto green = xyzOf(render(LightInfo::banded(band, One<Float>())));
       Assert::IsTrue(sameChromaticity(band->xyz(), green, static_cast<Float>(0.01)), L"the band's", LINE_INFO());
       Assert::AreEqual(One<Float>(), y(green), static_cast<Float>(0.02), L"its luminance", LINE_INFO());
+    }
+
+    TEST_METHOD(aPhotometricOpeningGlowsByItsProfile) {
+      // the wall glows as the opening of a photometric light whose profile falls evenly from 1 along its axis to 0.5
+      // at 90 degrees: seen along the axis its radiance, seen 45 degrees off it 0.75 of that over the cosine (the
+      // pixel's rays lie up to half a degree beside -z, where that is up to 0.5 % more or less)
+      const auto profile = std::make_shared<const PhotometricProfile>(
+          *PhotometricProfile::parse("TILT=NONE\n1 1000 1 3 1 1 2 0 0 0\n1 1 100\n0 45 90\n0\n10 7.5 5\n")
+      );
+      const auto render = [&profile](const Float4 &axis) {
+        Scene scene{};
+        setUpEmpty(scene);
+        auto emitter = wall();
+        emitter->setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+        emitter->setEmittanceShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(Half<Float4>())));
+        auto light = std::make_unique<LightInfo>();
+        light->position = Float4(Zero<Float>(), Zero<Float>(), WallZ, One<Float>());
+        light->emittance = Half<RGBS>();
+        PhotometricLightGeometry photometric{};
+        photometric.profile = profile;
+        photometric.axis = axis;
+        photometric.tangentU = normalize3(cross3(OneY<Float4>(), axis));
+        photometric.tangentV = cross3(axis, photometric.tangentU);
+        light->photometric = photometric;
+        ShapeLightGeometry shape{};
+        shape.kind = ShapeLightKind::Rectangle;
+        shape.axis = axis;
+        shape.tangentU = photometric.tangentU;
+        shape.tangentV = photometric.tangentV;
+        shape.radius = Two<Float>();
+        shape.halfLength = Two<Float>();
+        light->shape = shape;
+        emitter->setLightEmitter(light.get());
+        scene.getSceneObjects().push_back(std::move(emitter));
+        scene.getLights().push_back(std::move(light));
+        return rgbSum(renderWallCenter(scene, 0));
+      };
+      const auto along = render(OneZ<Float4>());
+      Assert::AreEqual(static_cast<Float>(1.5), along, static_cast<Float>(0.02), L"its radiance", LINE_INFO());
+      const auto off = render(normalize3(Float4(One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>())));
+      Assert::AreEqual(
+          static_cast<Float>(0.75) * std::sqrt(Two<Float>()) * along, off, static_cast<Float>(6e-3) * along,
+          L"45 degrees off its axis", LINE_INFO()
+      );
     }
 
     TEST_METHOD(whiteSurfaceUnderAUniformSkyShowsTheSkysRadiance) {

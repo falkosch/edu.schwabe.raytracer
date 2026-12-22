@@ -99,6 +99,25 @@ namespace scenemodel::test
                 light.brightness = Half<Float>();
                 scene.lights.push_back(light);
             }
+            for (const auto& opening :
+                 {PhotometricOpeningModel{},
+                  PhotometricOpeningModel{PhotometricOpeningKind::Profile},
+                  PhotometricOpeningModel{PhotometricOpeningKind::Profile, static_cast<Float>(100)},
+                  PhotometricOpeningModel{
+                      PhotometricOpeningKind::Rectangle, One<Float>(),
+                      Float2(static_cast<Float>(1.2), static_cast<Float>(0.3))
+                  },
+                  PhotometricOpeningModel{PhotometricOpeningKind::Ellipse, One<Float>(), Float2(Half<Float>())}})
+            {
+                LightModel light;
+                light.name = "luminaire";
+                light.type = LightType::Photometric;
+                light.target = OneZ<Float3>();
+                light.roll = static_cast<Float>(10);
+                light.profile = "panel";
+                light.opening = opening;
+                scene.lights.push_back(light);
+            }
             for (const auto& form : plainAndChangedForms())
             {
                 if (form.kind != FormKind::Plane && form.kind != FormKind::CSG && form.kind != FormKind::CSGLayer)
@@ -366,6 +385,16 @@ namespace scenemodel::test
                     R"({"lights": [{"type": "point", "form": "torus"}]})",
                     R"({"lights": [{"type": "photometric", "profile": 3}]})",
                     R"({"lights": [{"type": "photometric", "radius": 1}]})",
+                    R"({"lights": [{"type": "photometric", "opening": "profile"}]})",
+                    R"({"lights": [{"type": "photometric", "opening": {"size": 1}}]})",
+                    R"({"lights": [{"type": "photometric", "opening": {"shape": "disc"}}]})",
+                    R"({"lights": [{"type": "photometric", "opening": {"shape": "rectangle", "size": [1, 0]}}]})",
+                    R"({"lights": [{"type": "photometric", "opening": {"shape": "ellipse", "size": -1}}]})",
+                    R"({"lights": [{"type": "photometric", "opening": {"shape": "ellipse", "size": [1, 1, 1]}}]})",
+                    R"({"lights": [{"type": "photometric", "opening": {"shape": "profile", "scale": 0}}]})",
+                    R"({"lights": [{"type": "photometric", "opening": {"shape": "profile", "size": 1}}]})",
+                    R"({"lights": [{"type": "photometric", "opening": {"shape": "rectangle", "scale": 2}}]})",
+                    R"({"lights": [{"type": "point", "opening": {"shape": "profile"}}]})",
                     R"({"lights": [{"type": "point", "anchor": [0, 1, 0]}]})",
                     R"({"lights": [{"type": "directional", "anchor": [0, 1]}]})",
                     R"({"objects": [{"name": "x"}]})",

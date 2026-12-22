@@ -137,6 +137,26 @@ namespace raytracer
         {
             return vectorization::sqrt(max(One<Float8>() - component * component, Zero<Float8>()));
         }
+
+        // The lengths an LM-63 file gives in feet (its units type 1; 2 are metres)
+        constexpr auto MetresPerFoot = static_cast<Float>(0.3048);
+
+        // Whether the file's first lines name LM-63-2002 or a later version (IESNA:LM-63-2002, IES:LM-63-2019), whose
+        // luminous openings read differently than those of LM-63-1995 (IESNA:LM-63-1995), 1991 (IESNA91) and 1986 (no
+        // such line)
+        [[nodiscard]] bool isSince2002(const std::string_view keywords) noexcept
+        {
+            constexpr std::string_view Standard = "LM-63-";
+            const auto found = keywords.find(Standard);
+            if (found == std::string_view::npos)
+            {
+                return false;
+            }
+            const auto digits = keywords.substr(found + Standard.size());
+            auto year = 0;
+            const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), year);
+            return error == std::errc{} && year >= 2002;
+        }
     }
 
     std::optional<PhotometricProfile> PhotometricProfile::parse(const std::string_view text, const TiltFile& tiltFile)
@@ -194,6 +214,10 @@ namespace raytracer
         {
             return std::nullopt;
         }
+        profile.luminousOpening = PhotometricOpening::of(
+            numbers[2], numbers[3], numbers[4], numbers[1] == One<Float>() ? MetresPerFoot : One<Float>(),
+            isSince2002(text.substr(0, tilt))
+        );
         if (!reader.read(*verticalCount, profile.verticalAngles)
             || !reader.read(*horizontalCount, profile.horizontalAngles)
             || !reader.read(*verticalCount * *horizontalCount, profile.values))
@@ -219,7 +243,71 @@ namespace raytracer
         {
             value = std::max(value * multiplier / peak, Zero<Float>());
         }
+        profile.boundOpeningRadiance();
         return profile;
+    }
+
+    void PhotometricProfile::boundOpeningRadiance() noexcept
+    {
+        // A direction's cosine to the axis: of type C's vertical angle; types B's and A's angles are a latitude and a
+        // longitude about a line across the axis, their cosines' product. Once per file.
+        const auto beam = photometry != PhotometryType::C;
+        const auto radians = Pi<Float>() / Degrees;
+        // how far behind the axis's plane a direction counts as behind it: beyond a vertical angle of 90 degrees'
+        // rounding
+        constexpr auto BehindCosine = static_cast<Float>(-1e-3);
+        // The table's cells at points a quarter of a degree apart (half a degree along both of a beam's angles), the
+        // values mixed as the lookup mixes them: between the table's angles the cosine falls where the values may
+        // not, and the largest ratio lies inside (a value that falls to 0 at 90 degrees, as the cosine does, has it
+        // before). Type C's cosine doesn't change along the horizontal angle, where its values are linear: the
+        // largest lie at the table's angles. Where the cosine reaches its limit between two points, the ratio is up
+        // to 2 % more than at them.
+        const auto verticalStep = beam ? Half<Float>() : static_cast<Float>(0.25);
+        const auto horizontalStep = Half<Float>();
+        const auto stepsOf = [](const Float span, const Float step) noexcept
+        {
+            return std::max(static_cast<ASizeT>(std::ceil(span / step)), One<ASizeT>());
+        };
+        const auto verticalCount = verticalAngles.size();
+        const auto horizontalCount = horizontalAngles.size();
+        radianceBound = Zero<Float>();
+        behind = false;
+        for (auto horizontal = Zero<ASizeT>(); horizontal < horizontalCount; ++horizontal)
+        {
+            const auto nextHorizontal = std::min(horizontal + One<ASizeT>(), horizontalCount - One<ASizeT>());
+            const auto horizontalSpan = horizontalAngles[nextHorizontal] - horizontalAngles[horizontal];
+            const auto horizontalSteps = beam ? stepsOf(horizontalSpan, horizontalStep) : One<ASizeT>();
+            for (auto vertical = Zero<ASizeT>(); vertical < verticalCount; ++vertical)
+            {
+                const auto nextVertical = std::min(vertical + One<ASizeT>(), verticalCount - One<ASizeT>());
+                const auto verticalSpan = verticalAngles[nextVertical] - verticalAngles[vertical];
+                const auto verticalSteps = stepsOf(verticalSpan, verticalStep);
+                // the cell's corners: this and the next vertical angle, of this and of the next horizontal one
+                const auto value = values[horizontal * verticalCount + vertical];
+                const auto nextValue = values[horizontal * verticalCount + nextVertical];
+                const auto besideValue = values[nextHorizontal * verticalCount + vertical];
+                const auto besideNextValue = values[nextHorizontal * verticalCount + nextVertical];
+                for (auto across = Zero<ASizeT>(); across <= horizontalSteps; ++across)
+                {
+                    const auto acrossShare = static_cast<Float>(across) / static_cast<Float>(horizontalSteps);
+                    const auto horizontalAngle = multiplyAdd(horizontalSpan, acrossShare, horizontalAngles[horizontal]);
+                    const auto horizontalCosine = beam ? std::cos(horizontalAngle * radians) : One<Float>();
+                    const auto start = multiplyAdd(besideValue - value, acrossShare, value);
+                    const auto finish = multiplyAdd(besideNextValue - nextValue, acrossShare, nextValue);
+                    for (auto along = Zero<ASizeT>(); along <= verticalSteps; ++along)
+                    {
+                        const auto alongShare = static_cast<Float>(along) / static_cast<Float>(verticalSteps);
+                        const auto verticalAngle = multiplyAdd(verticalSpan, alongShare, verticalAngles[vertical]);
+                        const auto cosine = horizontalCosine * std::cos(verticalAngle * radians);
+                        const auto mixed = multiplyAdd(finish - start, alongShare, start);
+                        radianceBound = std::max(
+                            radianceBound, mixed / std::max(vectorization::abs(cosine), MinOpeningCosine)
+                        );
+                        behind = behind || (mixed > Zero<Float>() && cosine < BehindCosine);
+                    }
+                }
+            }
+        }
     }
 
     Float8 PhotometricProfile::intensities(const Float8& alongAxis, const Float8& acrossU, const Float8& acrossV) const
@@ -333,6 +421,21 @@ namespace raytracer
     PhotometryType PhotometricProfile::type() const noexcept
     {
         return photometry;
+    }
+
+    const PhotometricOpening& PhotometricProfile::opening() const noexcept
+    {
+        return luminousOpening;
+    }
+
+    Float PhotometricProfile::openingRadianceBound() const noexcept
+    {
+        return radianceBound;
+    }
+
+    bool PhotometricProfile::lightsBehind() const noexcept
+    {
+        return behind;
     }
 
     const std::vector<Float>& PhotometricProfile::vertical() const noexcept

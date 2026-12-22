@@ -322,6 +322,33 @@
         "brightness": {"type": "number", "minimum": 0, "default": 0}
       }
     },
+    "photometricOpening": {
+      "description": "A photometric light's luminous opening, flat across its axis: the one its profile's file gives (a point where the file gives none), or a rectangle or an ellipse of a size along the light's sides u (the profile's plane C = 0) and v (one number for both)",
+      "type": "object",
+      "required": ["shape"],
+      "oneOf": [
+        {
+          "properties": {
+            "shape": {"const": "profile"},
+            "scale": {"type": "number", "exclusiveMinimum": 0, "default": 1, "description": "The scene's units per metre"}
+          },
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "shape": {"enum": ["rectangle", "ellipse"]},
+            "size": {
+              "default": 0.2,
+              "oneOf": [
+                {"type": "number", "exclusiveMinimum": 0},
+                {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 2, "maxItems": 2}
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "spotOutline": {
       "description": "A spot light's emitter or shutter: a disc of a radius, or a rectangle of a size along the spot's sides u and v (one number for both)",
       "type": "object",
@@ -414,14 +441,15 @@
           "additionalProperties": false
         },
         {
-          "description": "A point at its position aimed at its target, its intensity by the direction from a measured profile (an IES LM-63 file of type C: its nadir towards the target, its plane C = 0 along the side the roll turns); its brightest direction lights a white surface facing it at the distance 1 to its brightness",
+          "description": "A point at its position aimed at its target, its intensity by the direction from a measured profile (an IES LM-63 file of type C: its nadir towards the target, its plane C = 0 along the side the roll turns); its brightest direction lights a white surface facing it at the distance 1 to its brightness. With an opening it has a size: soft shadows and a luminaire that shows, the same light far away",
           "properties": {
             "name": true, "description": true, "color": true, "brightness": true, "gel": true,
             "type": {"const": "photometric"},
             "position": {"$ref": "#/$defs/vector3", "default": [0, 0, 0]},
             "target": {"$ref": "#/$defs/vector3", "description": "The point it aims at", "default": [0, 0, 0]},
             "roll": {"type": "number", "description": "Degrees about its axis", "default": 0},
-            "profile": {"type": "string", "description": "The file in data/ies, without .ies (types A, B and C; its tilt data dims the lamp by the light's angle from straight down)"}
+            "profile": {"type": "string", "description": "The file in data/ies, without .ies (types A, B and C; its tilt data dims the lamp by the light's angle from straight down)"},
+            "opening": {"$ref": "#/$defs/photometricOpening", "description": "Its luminous opening, flat across its axis; a point without one"}
           },
           "additionalProperties": false
         },

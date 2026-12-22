@@ -1756,6 +1756,147 @@ namespace scenemodel::test
             Assert::IsTrue(lights.at(1)->photometric->profile == nullptr, L"none where it doesn't read", LINE_INFO());
         }
 
+        TEST_METHOD(photometricLightsWithAnOpeningGlowFromIt)
+        {
+            const auto previous = std::filesystem::current_path();
+            std::filesystem::current_path(std::filesystem::path{SCENES_DIRECTORY}.parent_path());
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            // aimed straight down: u along -x, v along -z
+            const auto luminaire = [](const char* const name, const char* const profile, const Float px)
+            {
+                LightModel light;
+                light.name = name;
+                light.type = LightType::Photometric;
+                light.position = Float3(px, Two<Float>(), Zero<Float>());
+                light.target = Float3(px, Zero<Float>(), Zero<Float>());
+                light.profile = profile;
+                return light;
+            };
+            // the file's panel, 1.2 long (along u) and 0.3 wide
+            auto panel = luminaire("panel", "panel", Zero<Float>());
+            panel.opening.kind = PhotometricOpeningKind::Profile;
+            model.lights.push_back(panel);
+            // the file's disc, 0.4 across, with light up and down
+            auto pendant = luminaire("pendant", "pendant", static_cast<Float>(3));
+            pendant.opening.kind = PhotometricOpeningKind::Profile;
+            model.lights.push_back(pendant);
+            // an ellipse of the scene's on a profile without an opening, 0.2 along u and 0.1 along v
+            auto oval = luminaire("oval", "downlight", static_cast<Float>(6));
+            oval.opening.kind = PhotometricOpeningKind::Ellipse;
+            oval.opening.size = Float2(static_cast<Float>(0.2), static_cast<Float>(0.1));
+            model.lights.push_back(oval);
+            // points: without an opening, and with the opening of a file that has none
+            model.lights.push_back(luminaire("point", "panel", static_cast<Float>(9)));
+            auto none = luminaire("none", "downlight", static_cast<Float>(12));
+            none.opening.kind = PhotometricOpeningKind::Profile;
+            model.lights.push_back(none);
+            compiler.apply(model);
+
+            const auto& lights = scene.getLights();
+            Assert::AreEqual(ASizeT{3}, scene.getSceneObjects().size(), L"three glowing objects", LINE_INFO());
+            const auto* panelObject = scene.getSceneObjects().at(0).get();
+            const auto& pendantObject = *scene.getSceneObjects().at(1);
+            const auto& ovalObject = *scene.getSceneObjects().at(2);
+            Assert::IsTrue(dynamic_cast<const raytracer::Box*>(panelObject->getForm()) != nullptr, L"a flat box",
+                           LINE_INFO());
+            Assert::IsTrue(dynamic_cast<const raytracer::Disc*>(pendantObject.getForm()) != nullptr, L"a disc",
+                           LINE_INFO());
+            Assert::IsTrue(lights.at(0)->isPhotometric() && lights.at(0)->isShape(), L"the panel's light", LINE_INFO());
+            Assert::IsTrue(lights.at(0)->shape->kind == raytracer::ShapeLightKind::Rectangle, L"a rectangle",
+                           LINE_INFO());
+            Assert::IsFalse(lights.at(0)->shape->twoSided, L"one side", LINE_INFO());
+            Assert::IsTrue(lights.at(1)->shape->kind == raytracer::ShapeLightKind::Ellipse, L"an ellipse", LINE_INFO());
+            Assert::IsTrue(lights.at(1)->shape->twoSided, L"both sides", LINE_INFO());
+            Assert::IsFalse(lights.at(3)->isShape(), L"a point", LINE_INFO());
+            Assert::IsFalse(lights.at(4)->isShape(), L"a point where the file gives no opening", LINE_INFO());
+            Assert::IsTrue(compiler.lightInfo(0).profile != nullptr, L"the panel's profile for the explorer",
+                           LINE_INFO());
+            Assert::IsTrue(compiler.lightInfo(0).compiled, L"its glowing object", LINE_INFO());
+            Assert::IsFalse(compiler.lightInfo(3).compiled, L"none for a point", LINE_INFO());
+
+            // the panel: lit from below, in the light's plane, black above, 1.2 along x and 0.3 along z
+            raytracer::FacetIntersection hit{};
+            const auto from = [](const Float px, const Float py, const Float pz)
+            {
+                return Float4(px, py, pz, One<Float>());
+            };
+            Assert::AreEqual(
+                Two<Float>(), hitDistance(*panelObject, from(Half<Float>(), Zero<Float>(), static_cast<Float>(0.1)),
+                                          OneY<Float4>(), hit),
+                static_cast<Float>(1e-4), L"from below", LINE_INFO()
+            );
+            Assert::IsTrue(panelObject->emitsAt(hit), L"its front glows", LINE_INFO());
+            Assert::IsTrue(
+                hitDistance(*panelObject, from(Half<Float>(), static_cast<Float>(3), static_cast<Float>(0.1)),
+                            -OneY<Float4>(), hit)
+                    < static_cast<Float>(1.01),
+                L"from above", LINE_INFO()
+            );
+            Assert::IsFalse(panelObject->emitsAt(hit), L"its back doesn't", LINE_INFO());
+            const auto panelInfo = compiler.lightInfo(0);
+            Assert::AreEqual(static_cast<Float>(-0.6), panelInfo.boundsMin[0], static_cast<Float>(1e-3),
+                             L"its length", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.6), panelInfo.boundsMax[0], static_cast<Float>(1e-3),
+                             L"its length's other end", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.15), panelInfo.boundsMax[2], static_cast<Float>(1e-3),
+                             L"its width", LINE_INFO());
+            Assert::AreEqual(Two<Float>(), panelInfo.boundsMin[1], static_cast<Float>(1e-3), L"in its plane",
+                             LINE_INFO());
+
+            // the pendant glows from both sides
+            Assert::AreEqual(
+                Two<Float>(), hitDistance(pendantObject, from(static_cast<Float>(3.1), Zero<Float>(), Zero<Float>()),
+                                          OneY<Float4>(), hit),
+                static_cast<Float>(1e-4), L"the pendant from below", LINE_INFO()
+            );
+            Assert::IsTrue(pendantObject.emitsAt(hit), L"its front glows", LINE_INFO());
+            Assert::AreEqual(
+                One<Float>(),
+                hitDistance(pendantObject, from(static_cast<Float>(3.1), static_cast<Float>(3), Zero<Float>()),
+                            -OneY<Float4>(), hit),
+                static_cast<Float>(1e-4), L"the pendant from above", LINE_INFO()
+            );
+            Assert::IsTrue(pendantObject.emitsAt(hit), L"its back too", LINE_INFO());
+
+            // the oval: 0.1 along x, 0.05 along z
+            Assert::IsTrue(
+                hitDistance(
+                    ovalObject, from(static_cast<Float>(6.09), Zero<Float>(), Zero<Float>()), OneY<Float4>(), hit
+                ) < static_cast<Float>(100),
+                L"within its long axis", LINE_INFO()
+            );
+            Assert::IsFalse(
+                hitDistance(ovalObject, from(static_cast<Float>(6), Zero<Float>(), static_cast<Float>(0.09)),
+                            OneY<Float4>(), hit)
+                    < static_cast<Float>(100),
+                L"beyond its short one", LINE_INFO()
+            );
+
+            // another scale or brightness keeps the glowing object and moves it; another kind or profile builds anew
+            model.lights[0].opening.scale = Two<Float>();
+            model.lights[0].brightness = static_cast<Float>(3);
+            compiler.apply(model);
+            Assert::IsTrue(scene.getSceneObjects().at(0).get() == panelObject, L"the same object", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.2), compiler.lightInfo(0).boundsMax[0], static_cast<Float>(1e-3),
+                             L"twice as long", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.2), scene.getLights().at(0)->shape->radius,
+                             static_cast<Float>(1e-5), L"its light too", LINE_INFO());
+            model.lights[0].profile = "pendant";
+            compiler.apply(model);
+            Assert::IsTrue(
+                dynamic_cast<const raytracer::Disc*>(scene.getSceneObjects().at(0)->getForm()) != nullptr,
+                L"the other file's opening", LINE_INFO()
+            );
+            model.lights[0].opening.kind = PhotometricOpeningKind::Point;
+            compiler.apply(model);
+            Assert::AreEqual(ASizeT{2}, scene.getSceneObjects().size(), L"a point again", LINE_INFO());
+            Assert::IsFalse(scene.getLights().at(0)->isShape(), L"its light a point", LINE_INFO());
+            std::filesystem::current_path(previous);
+        }
+
         TEST_METHOD(discAndTubeLightsGlowFromTheirShapes)
         {
             auto scene = makeScene();

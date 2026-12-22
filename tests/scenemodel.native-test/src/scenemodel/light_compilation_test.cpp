@@ -2,6 +2,7 @@
 
 #include <raytracing/common/float_array.h>
 #include <raytracing/shading/EmitterSPD.h>
+#include <raytracing/shading/PhotometricProfile.h>
 #include <raytracing/shading/spectral/conversion.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
 #include <raytracing/shading/spectral/wavelengths.h>
@@ -9,6 +10,8 @@
 #include "changed_forms.h"
 
 #include <cmath>
+#include <memory>
+#include <string>
 #include <vector>
 
 namespace scenemodel::test
@@ -34,6 +37,20 @@ namespace scenemodel::test
         {
             return degrees * Pi<Float>() / static_cast<Float>(180);
         }
+
+        // A profile of LM-63-2002 with the luminous opening (width, length and height in metres) and the candela
+        // table (its vertical angles, one horizontal angle, its values)
+        std::shared_ptr<const raytracer::PhotometricProfile>
+        profileOf(const std::string& opening, const std::string& table)
+        {
+            return std::make_shared<const raytracer::PhotometricProfile>(*raytracer::PhotometricProfile::parse(
+                "IESNA:LM-63-2002\nTILT=NONE\n1 1000 1 3 1 1 2 " + opening + "\n1 1 100\n" + table
+            ));
+        }
+
+        // A panel 0.3 wide and 1.2 long that lights one side, a disc 0.4 across that lights both, a point
+        constexpr auto Downwards = "0 45 90\n0\n10 5 0\n";
+        constexpr auto Around = "0 90 180\n0\n10 5 2\n";
     }
 
     TEST_CLASS (LightCompilationTest)
@@ -840,6 +857,140 @@ namespace scenemodel::test
                 Pi<Float>() * Two<Float>(), emittedLuminance(model), static_cast<Float>(1e-5), L"as a point light",
                 LINE_INFO()
             );
+        }
+
+        TEST_METHOD(photometricOpeningsAreShapesAcrossTheAxis)
+        {
+            const auto panel = profileOf("0.3 1.2 0", Downwards);
+            const auto pendant = profileOf("-0.4 -0.4 0", Around);
+            const auto point = profileOf("0 0 0", Downwards);
+            auto model = light(LightType::Photometric);
+            model.position = Float3(Zero<Float>(), Two<Float>(), Zero<Float>());
+            model.target = Float3(Zero<Float>(), Two<Float>(), static_cast<Float>(-3));
+            model.roll = static_cast<Float>(20);
+            const auto tolerance = static_cast<Float>(1e-6);
+            Assert::IsFalse(compileOpening(model, panel.get()).has_value(), L"a point by default", LINE_INFO());
+
+            // a size of the model's: its halves along u and v, in the light's frame
+            model.opening.kind = PhotometricOpeningKind::Rectangle;
+            model.opening.size = Float2(static_cast<Float>(0.6), static_cast<Float>(0.3));
+            const auto frame = *compileLight(model).photometric;
+            const auto rectangle = compileOpening(model, panel.get());
+            Assert::IsTrue(rectangle.has_value(), L"a rectangle", LINE_INFO());
+            Assert::IsTrue(rectangle->kind == raytracer::ShapeLightKind::Rectangle, L"its kind", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.3), rectangle->radius, tolerance, L"half along u", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.15), rectangle->halfLength, tolerance, L"half along v", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), length3(rectangle->axis - frame.axis), tolerance, L"its axis", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), length3(rectangle->axis + OneZ<Float4>()), tolerance, L"at the target",
+                             LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), length3(rectangle->tangentU - frame.tangentU), tolerance, L"its side u",
+                             LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), length3(rectangle->tangentV - frame.tangentV), tolerance, L"its side v",
+                             LINE_INFO());
+            Assert::IsFalse(rectangle->twoSided, L"no light behind it", LINE_INFO());
+            Assert::IsTrue(compileOpening(model, pendant.get())->twoSided, L"light behind it", LINE_INFO());
+            Assert::IsTrue(compileOpening(model, nullptr).has_value(), L"also without a profile", LINE_INFO());
+            model.opening.kind = PhotometricOpeningKind::Ellipse;
+            Assert::IsTrue(compileOpening(model, panel.get())->kind == raytracer::ShapeLightKind::Ellipse,
+                           L"an ellipse", LINE_INFO());
+
+            // the file's: its length along u, its width along v, times the scene's units per metre
+            model.opening.kind = PhotometricOpeningKind::Profile;
+            const auto filed = compileOpening(model, panel.get());
+            Assert::IsTrue(filed.has_value() && filed->kind == raytracer::ShapeLightKind::Rectangle,
+                           L"the file's rectangle", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.6), filed->radius, tolerance, L"half its length", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.15), filed->halfLength, tolerance, L"half its width", LINE_INFO());
+            model.opening.scale = static_cast<Float>(100);
+            const auto scaled = compileOpening(model, pendant.get());
+            Assert::IsTrue(scaled.has_value() && scaled->kind == raytracer::ShapeLightKind::Ellipse,
+                           L"the file's disc", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(20), scaled->radius, static_cast<Float>(1e-4), L"in centimetres",
+                             LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(20), scaled->halfLength, static_cast<Float>(1e-4), L"both ways",
+                             LINE_INFO());
+            Assert::IsTrue(scaled->twoSided, L"glowing from both sides", LINE_INFO());
+            Assert::IsFalse(compileOpening(model, point.get()).has_value(), L"a file without an opening", LINE_INFO());
+            Assert::IsFalse(compileOpening(model, nullptr).has_value(), L"no file", LINE_INFO());
+
+            auto other = light(LightType::Point);
+            other.opening.kind = PhotometricOpeningKind::Rectangle;
+            Assert::IsFalse(compileOpening(other, panel.get()).has_value(), L"another type of light", LINE_INFO());
+        }
+
+        TEST_METHOD(aPhotometricOpeningsRadianceIsItsPeakIntensityOverItsArea)
+        {
+            const auto panel = profileOf("0.3 1.2 0", Downwards);
+            const auto pendant = profileOf("-0.4 -0.4 0", Around);
+            auto model = light(LightType::Photometric);
+            model.target = Float3(One<Float>(), Zero<Float>(), static_cast<Float>(3));
+            // as a point: the intensity pi times the brightness, its profile from the resources
+            const auto asPoint = compileLight(model, nullptr, nullptr, panel);
+            Assert::IsTrue(asPoint.isPhotometric() && !asPoint.isShape(), L"a point", LINE_INFO());
+            Assert::IsTrue(asPoint.photometric->profile == panel, L"its profile", LINE_INFO());
+            Assert::AreEqual(Pi<Float>() * Two<Float>(), rgbLuminance(asPoint.emittance.rgb()),
+                             static_cast<Float>(1e-4), L"its intensity", LINE_INFO());
+
+            // with the file's opening: that intensity over its area
+            model.opening.kind = PhotometricOpeningKind::Profile;
+            const auto sized = compileLight(model, nullptr, nullptr, panel);
+            Assert::IsTrue(sized.isPhotometric() && sized.isShape(), L"photometric, with a shape", LINE_INFO());
+            const auto radiance = Pi<Float>() * Two<Float>() / static_cast<Float>(0.36);
+            Assert::AreEqual(radiance, rgbLuminance(sized.emittance.rgb()), static_cast<Float>(1e-3),
+                             L"over its area", LINE_INFO());
+            Assert::AreEqual(
+                Zero<Float>(), length3(openingEmitterRadiance(model, *sized.shape) - sized.emittance.rgb()),
+                static_cast<Float>(1e-4), L"what its glowing object shows", LINE_INFO()
+            );
+            // a gel dims both alike
+            auto gelled = model;
+            gelled.gel = Color::linearSRGB(One<Float>(), Half<Float>(), Zero<Float>());
+            const auto gelledInfo = compileLight(gelled, nullptr, nullptr, panel);
+            Assert::AreEqual(
+                Zero<Float>(),
+                length3(openingEmitterRadiance(gelled, *gelledInfo.shape)
+                        - gelledInfo.emittance.rgb() * gelledInfo.gel),
+                static_cast<Float>(1e-4), L"through its gel", LINE_INFO()
+            );
+            // one that glows from both sides: over one side's area
+            const auto both = compileLight(model, nullptr, nullptr, pendant);
+            Assert::IsTrue(both.shape->twoSided, L"both sides", LINE_INFO());
+            Assert::AreEqual(
+                Pi<Float>() * Two<Float>() / (Pi<Float>() * static_cast<Float>(0.04)),
+                rgbLuminance(both.emittance.rgb()), static_cast<Float>(1e-2), L"one side's area", LINE_INFO()
+            );
+            // without its file: the point, which lights nothing
+            const auto missing = compileLight(model);
+            Assert::IsFalse(missing.isShape(), L"no opening without the file", LINE_INFO());
+        }
+
+        TEST_METHOD(frameRotationTurnsTheModelAxesIntoAnOpeningsFrame)
+        {
+            for (const auto& target :
+                 {Float3(Zero<Float>(), NegativeOne<Float>(), Zero<Float>()),
+                  Float3(One<Float>(), NegativeOne<Float>(), Half<Float>()),
+                  Float3(Zero<Float>(), static_cast<Float>(3), Zero<Float>())})
+            {
+                auto model = light(LightType::Photometric);
+                model.position = Zero<Float3>();
+                model.target = target;
+                model.roll = static_cast<Float>(30);
+                model.opening.kind = PhotometricOpeningKind::Rectangle;
+                const auto opening = *compileOpening(model, nullptr);
+                const auto rotation = frameRotation(opening.axis, opening.tangentU);
+                const auto matrix = rotate(
+                    rotate(rotate(Identity<MFloat4x4>(), z(rotation), OneZ<Float4>()), y(rotation), OneY<Float4>()),
+                    x(rotation), OneX<Float4>()
+                );
+                Assert::AreEqual(
+                    Zero<Float>(), length3(matrix * OneX<Float4>() - opening.tangentU), static_cast<Float>(1e-5),
+                    L"x along u", LINE_INFO()
+                );
+                Assert::AreEqual(
+                    Zero<Float>(), length3(matrix * OneY<Float4>() - opening.axis), static_cast<Float>(1e-5),
+                    L"y along the axis", LINE_INFO()
+                );
+            }
         }
 
         TEST_METHOD(honeycombSlopeIsTheCotangentOfItsCutoff)

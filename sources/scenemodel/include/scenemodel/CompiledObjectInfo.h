@@ -1,5 +1,6 @@
 #pragma once
 
+#include <raytracing/shading/PhotometricProfile.h>
 #include <raytracing/shading/SpotGobo.h>
 #include <vectorization.h>
 
@@ -12,8 +13,9 @@ namespace scenemodel
     // What the raytracer's scene knows of an object of the model (or of a light's glowing object), for the explorer,
     // the Metrics panel and picking: whether it was compiled (a mesh file may be missing; point and directional lights
     // have no glowing object), the faces of its form, its bounds in the world (infinite for planes), a mesh's KD-tree
-    // (its nodes and depth, 0 for other forms) and a spot light's gobo (nullptr without one or where its image is
-    // missing)
+    // (its nodes and depth, 0 for other forms), a spot light's gobo (nullptr without one or where its image is
+    // missing) and a photometric light's profile (nullptr where its file is missing; a light without a glowing object
+    // has it too)
     struct CompiledObjectInfo
     {
         bool compiled{};
@@ -24,5 +26,6 @@ namespace scenemodel
         ASizeT treeNodes{};
         ASizeT treeDepth{};
         std::shared_ptr<const raytracer::SpotGobo> gobo{};
+        std::shared_ptr<const raytracer::PhotometricProfile> profile{};
     };
 }

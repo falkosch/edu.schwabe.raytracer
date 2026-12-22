@@ -25,7 +25,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <numbers>
+#include <string>
 
 namespace raytracer::test {
   TEST_CLASS(SceneShaderTest) {
@@ -413,6 +415,86 @@ namespace raytracer::test {
         );
       }
       return sum / static_cast<double>(Samples);
+    }
+
+    // A profile whose intensity falls evenly from 1 along its axis to 0.5 at 90 degrees from it, the same all around
+    static std::shared_ptr<const PhotometricProfile> fallingProfile() {
+      return std::make_shared<const PhotometricProfile>(
+          *PhotometricProfile::parse("TILT=NONE\n1 1000 1 3 1 1 2 0 0 0\n1 1 100\n0 45 90\n0\n10 7.5 5\n")
+      );
+    }
+
+    // The radiance of fallingProfile's opening of peak radiance 1 towards a direction at the cosine to its axis: the
+    // intensity over the cosine, which is at least PhotometricProfile::MinOpeningCosine; none behind it
+    static double fallingRadiance(const double cosine) {
+      if (!(cosine > 0.0)) {
+        return 0.0;
+      }
+      const auto share = 1.0 - std::acos(std::min(cosine, 1.0)) / std::numbers::pi;
+      return share / std::max(cosine, 0.1);
+    }
+
+    // A photometric light with a size: the profile's light from a rectangle or an ellipse across the axis, halfU each
+    // way along its first tangent (z x axis) and halfV along the second, of radiance 1 along the profile's peak
+    static std::unique_ptr<LightInfo> sizedPhotometricLight(
+        const std::shared_ptr<const PhotometricProfile> &profile, const Float4 &position, const Float4 &axis,
+        const ShapeLightKind kind, const Float halfU, const Float halfV
+    ) {
+      auto light = std::make_unique<LightInfo>();
+      light->position = position;
+      light->emittance = One<RGBS>();
+      PhotometricLightGeometry geometry{};
+      geometry.profile = profile;
+      geometry.axis = axis;
+      geometry.tangentU = normalize3(cross3(OneZ<Float4>(), axis));
+      geometry.tangentV = cross3(axis, geometry.tangentU);
+      light->photometric = geometry;
+      ShapeLightGeometry shape{};
+      shape.kind = kind;
+      shape.axis = axis;
+      shape.tangentU = geometry.tangentU;
+      shape.tangentV = geometry.tangentV;
+      shape.radius = halfU;
+      shape.halfLength = halfV;
+      shape.twoSided = profile->lightsBehind();
+      light->shape = shape;
+      return light;
+    }
+
+    // The irradiance of fallingProfile's rectangle at floorLighting's point, without shadows: the integral of its
+    // radiance towards the point over its area, in cells
+    static double fallingRectangleIrradiance(const LightInfo &light) {
+      const auto &shape = *light.shape;
+      const auto toCenter = light.position - floorPoint().vertex;
+      constexpr int Cells = 400;
+      auto sum = 0.0;
+      for (auto i = 0; i < Cells; ++i) {
+        for (auto j = 0; j < Cells; ++j) {
+          const auto u = shape.radius * (Two<Float>() * (static_cast<Float>(i) + Half<Float>()) / Cells - One<Float>());
+          const auto v =
+              shape.halfLength * (Two<Float>() * (static_cast<Float>(j) + Half<Float>()) / Cells - One<Float>());
+          const auto toPoint = toCenter + shape.tangentU * u + shape.tangentV * v;
+          const auto distanceSquared = static_cast<double>(dot3(toPoint, toPoint));
+          const auto distance = std::sqrt(distanceSquared);
+          const auto cosine = -static_cast<double>(dot3(toPoint, shape.axis)) / distance;
+          const auto floorCosine = static_cast<double>(y(toPoint)) / distance;
+          if (floorCosine > 0.0) {
+            sum += fallingRadiance(cosine) * cosine * floorCosine / distanceSquared;
+          }
+        }
+      }
+      return sum * 4.0 * static_cast<double>(shape.radius * shape.halfLength) / (static_cast<double>(Cells) * Cells);
+    }
+
+    // Where a ray from floorLighting's point in the unit direction meets the light's flat shape, -1 where it misses
+    static Float distanceToShape(const LightInfo &light, const Float4 &L) {
+      const auto &shape = *light.shape;
+      const auto toCenter = light.position - floorPoint().vertex;
+      const auto distance = dot3(toCenter, shape.axis) / dot3(L, shape.axis);
+      if (!(distance > Zero<Float>())) {
+        return NegativeOne<Float>();
+      }
+      return shape.glowsAt(L * distance - toCenter, L, static_cast<Float>(1e-4)) ? distance : NegativeOne<Float>();
     }
 
     // A sphere light of radiance 1 (the intensity pi r^2 with quadratic falloff) and the radius, the distance along the
@@ -883,6 +965,216 @@ namespace raytracer::test {
           )
               .diffuse,
           static_cast<Float>(1e-4) * pointLit, L"45 degrees off its nadir", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(aSmallPhotometricOpeningLightsAsItsPointLight) {
+      // an opening a five-hundredth of its distance across, of radiance 1: the point light of its area's intensity,
+      // by the profile (photometricLightsLightAsPointLightsByTheirProfile), with and without samples (one a hundredth
+      // across is 0.2 % darker under its peak, which its points see from 0.3 degrees beside it)
+      const auto profile = fallingProfile();
+      const auto position = Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>());
+      const auto pointLit = floorLighting(nothing(), pointLightAt(position)).diffuse;
+      const auto tilted = normalize3(Float4(One<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>()));
+      const auto halfU = static_cast<Float>(0.004);
+      const auto halfV = static_cast<Float>(0.002);
+      for (const auto kind : {ShapeLightKind::Rectangle, ShapeLightKind::Ellipse}) {
+        const auto area = (kind == ShapeLightKind::Rectangle ? static_cast<Float>(4) : Pi<Float>()) * halfU * halfV;
+        for (const ASizeT samples : {ASizeT{16}, ASizeT{0}}) {
+          const auto lit = [&](const Float4 &axis) {
+            return floorLighting(
+                       nothing(), sizedPhotometricLight(profile, position, axis, kind, halfU, halfV), samples
+            )
+                .diffuse;
+          };
+          Assert::AreEqual(
+              area * pointLit, lit(-OneY<Float4>()), static_cast<Float>(1e-3) * area * pointLit,
+              L"its peak at the floor point", LINE_INFO()
+          );
+          Assert::AreEqual(
+              static_cast<Float>(0.75) * area * pointLit, lit(tilted), static_cast<Float>(1e-3) * area * pointLit,
+              L"45 degrees off its axis", LINE_INFO()
+          );
+        }
+      }
+    }
+
+    TEST_METHOD(aLambertianProfilesOpeningLightsAsADiscLight) {
+      // the cosine as the profile (every degree): the same radiance towards every direction, a disc light's
+      std::string angles;
+      std::string cosines;
+      for (auto degrees = 0; degrees <= 90; ++degrees) {
+        angles += std::to_string(degrees) + " ";
+        cosines += std::to_string(1000.0 * std::cos(degrees * std::numbers::pi / 180.0)) + " ";
+      }
+      const auto profile = std::make_shared<const PhotometricProfile>(*PhotometricProfile::parse(
+          "TILT=NONE\n1 1000 1 91 1 1 2 0 0 0\n1 1 100\n" + angles + "\n0\n" + cosines + "\n"
+      ));
+      const auto position = Float4(static_cast<Float>(0.3), One<Float>(), Zero<Float>(), One<Float>());
+      const auto radius = static_cast<Float>(0.4);
+      const auto opening = [&] {
+        return sizedPhotometricLight(profile, position, -OneY<Float4>(), ShapeLightKind::Ellipse, radius, radius);
+      };
+      const auto disc = [&] {
+        auto light = opening();
+        light->photometric.reset();
+        light->shape->kind = ShapeLightKind::Disc;
+        return light;
+      };
+      for (const ASizeT samples : {ASizeT{16}, ASizeT{0}}) {
+        const auto expected = floorLighting(nothing(), disc(), samples).diffuse;
+        Assert::AreEqual(
+            expected, floorLighting(nothing(), opening(), samples).diffuse, static_cast<Float>(1e-3) * expected,
+            L"unshadowed", LINE_INFO()
+        );
+      }
+      const auto shadowed = floorLighting(sphereOccluder(static_cast<Float>(0.25)), disc()).diffuse;
+      Assert::AreEqual(
+          shadowed, floorLighting(sphereOccluder(static_cast<Float>(0.25)), opening()).diffuse,
+          static_cast<Float>(2e-3) * shadowed, L"shadowed", LINE_INFO()
+      );
+      // the highlight on a rough floor too
+      const auto highlight = floorLighting(nothing(), disc(), 64, static_cast<Float>(0.3), One<Float>()).specular;
+      Assert::AreEqual(
+          highlight, floorLighting(nothing(), opening(), 64, static_cast<Float>(0.3), One<Float>()).specular,
+          static_cast<Float>(2e-3) * highlight, L"its highlight", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(aPhotometricOpeningNearbyLightsAsTheIntegralOverIt) {
+      // a rectangle 1 by 0.6, 1.1 from the floor point and turned from it: each of its points sends the profile's
+      // radiance towards the point, which sees them under other angles than a point light's
+      const auto light = [] {
+        return sizedPhotometricLight(
+            fallingProfile(), Float4(static_cast<Float>(0.3), Zero<Float>(), static_cast<Float>(0.2), One<Float>()),
+            normalize3(Float4(static_cast<Float>(0.5), NegativeOne<Float>(), Zero<Float>(), Zero<Float>())),
+            ShapeLightKind::Rectangle, Half<Float>(), static_cast<Float>(0.3)
+        );
+      };
+      const auto reference = fallingRectangleIrradiance(*light());
+      Assert::IsTrue(reference > 0.1, L"the reference sees it", LINE_INFO());
+      const auto sampled = static_cast<double>(floorLighting(nothing(), light(), 1024).diffuse);
+      Assert::AreEqual(reference, sampled, 0.01 * reference, L"with shadow rays", LINE_INFO());
+      const auto few = static_cast<double>(floorLighting(nothing(), light(), 16).diffuse);
+      Assert::AreEqual(reference, few, 0.05 * reference, L"with 16", LINE_INFO());
+      // without samples by the direction of its middle: rough for a light this near
+      const auto single = static_cast<double>(floorLighting(nothing(), light(), 0).diffuse);
+      Assert::AreEqual(reference, single, 0.1 * reference, L"with one", LINE_INFO());
+      // a point light of its intensity instead is far off
+      const auto asPoint =
+          static_cast<double>(floorLighting(nothing(), pointLightAt(light()->position)).diffuse) * 0.6;
+      Assert::IsTrue(std::abs(asPoint - reference) > 0.1 * reference, L"not its point light's", LINE_INFO());
+      const auto shadowed =
+          static_cast<double>(floorLighting(sphereOccluder(static_cast<Float>(0.25)), light()).diffuse);
+      Assert::IsTrue(shadowed < 0.99 * few, L"shadowed", LINE_INFO());
+    }
+
+    TEST_METHOD(aPhotometricOpeningLightsBehindWhereItsProfileDoes) {
+      // a profile up to 180 degrees from its axis: the opening glows from both sides, a floor point behind it gets
+      // the light of that side; one that ends at 90 degrees lights nothing there
+      const auto around = std::make_shared<const PhotometricProfile>(
+          *PhotometricProfile::parse("TILT=NONE\n1 1000 1 3 1 1 2 0 0 0\n1 1 100\n0 90 180\n0\n10 5 2\n")
+      );
+      const auto position = Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>());
+      const auto lit = [&](const std::shared_ptr<const PhotometricProfile> &profile, const ASizeT samples) {
+        return floorLighting(
+                   nothing(),
+                   sizedPhotometricLight(
+                       profile, position, OneY<Float4>(), ShapeLightKind::Ellipse, static_cast<Float>(0.02),
+                       static_cast<Float>(0.02)
+                   ),
+                   samples
+        )
+            .diffuse;
+      };
+      const auto area = Pi<Float>() * static_cast<Float>(0.0004);
+      const auto pointLit = floorLighting(nothing(), pointLightAt(position)).diffuse;
+      for (const ASizeT samples : {ASizeT{16}, ASizeT{0}}) {
+        Assert::AreEqual(
+            static_cast<Float>(0.2) * area * pointLit, lit(around, samples),
+            static_cast<Float>(2e-3) * area * pointLit, L"a fifth of the peak straight behind", LINE_INFO()
+        );
+        Assert::AreEqual(Zero<Float>(), lit(fallingProfile(), samples), L"nothing behind", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(aPhotometricOpeningsHighlightIsTheIntegratedBRDF) {
+      // a rectangle 3 along the floor point's reflection, turned from it: the shadow rays' highlight alone, and
+      // weighed against 16 glossy rays plus their part, against the GGX BRDF times the profile's radiance integrated
+      // over the directions that meet it
+      const auto reflection = normalize3(Float4(Zero<Float>(), One<Float>(), Two<Float>(), Zero<Float>()));
+      const auto V = Float4(Zero<Float>(), y(reflection), -z(reflection), Zero<Float>());
+      const auto axis =
+          normalize3(Float4(static_cast<Float>(0.4), NegativeOne<Float>(), NegativeTwo<Float>(), Zero<Float>()));
+      const auto light = [&] {
+        return sizedPhotometricLight(
+            fallingProfile(), oneW(floorPoint().vertex + reflection * Float4(static_cast<Float>(3))), axis,
+            ShapeLightKind::Rectangle, Half<Float>(), static_cast<Float>(0.3)
+        );
+      };
+      const auto lightInfo = light();
+      const auto distanceTo = [&lightInfo](const Float4 &L) { return distanceToShape(*lightInfo, L); };
+      constexpr ASizeT GlossyRays = 16;
+      constexpr ASizeT ShadowRays = 1024;
+      for (const auto roughness : floatArray({0.1, 0.3})) {
+        constexpr int Steps = 500;
+        const auto versine =
+            One<Float>() - std::sqrt(One<Float>() - sqr(lightInfo->shape->boundingRadius() / static_cast<Float>(3)));
+        const auto frame = tangentFrame(reflection);
+        auto reference = 0.0;
+        for (auto i = 0; i < Steps; ++i) {
+          const auto cosine = One<Float>() - versine * (static_cast<Float>(i) + Half<Float>()) / Steps;
+          const auto across = std::sqrt(One<Float>() - cosine * cosine);
+          for (auto j = 0; j < Steps; ++j) {
+            const auto turn = Two<Float>() * Pi<Float>() * (static_cast<Float>(j) + Half<Float>()) / Steps;
+            const auto L = Float4(across * std::cos(turn), across * std::sin(turn), cosine, Zero<Float>()) * frame;
+            if (y(L) > Zero<Float>() && distanceTo(L) > Zero<Float>()) {
+              reference += static_cast<double>(brdf::evaluateGGX_DG(y(V), y(L), y(normalize3(V + L)), roughness) * y(L))
+                           * fallingRadiance(-static_cast<double>(dot3(L, axis)));
+            }
+          }
+        }
+        const auto compensation = multipleScattering(y(V), roughness);
+        reference *= 2.0 * std::numbers::pi * versine / (static_cast<double>(Steps) * Steps) * compensation;
+
+        const auto alone = floorLighting(nothing(), light(), ShadowRays, roughness, One<Float>()).specular;
+        const auto shadowPart =
+            floorLighting(nothing(), light(), ShadowRays, roughness, One<Float>(), GlossyRays).specular;
+        const auto glossy = glossyPart(*lightInfo, roughness, GlossyRays, ShadowRays, distanceTo);
+        Assert::AreEqual(reference, static_cast<double>(alone), 0.03 * reference, L"shadow rays alone", LINE_INFO());
+        Assert::IsTrue(shadowPart < alone, L"the glossy rays take a part", LINE_INFO());
+        Assert::AreEqual(reference, shadowPart + glossy * compensation, 0.03 * reference, L"both parts", LINE_INFO());
+        // a rough approximation without samples
+        const auto representative = floorLighting(nothing(), light(), 0, roughness, One<Float>()).specular;
+        Assert::IsTrue(
+            representative > 0.25 * reference && representative < 2.5 * reference, L"without samples", LINE_INFO()
+        );
+      }
+    }
+
+    TEST_METHOD(lightPointDensityOfAPhotometricOpeningTakesItsRadianceTowardsTheHit) {
+      // the glossy rays' side of the highlight: the opening's points by the profile's radiance towards the hit
+      const auto reflection = normalize3(Float4(Zero<Float>(), One<Float>(), Two<Float>(), Zero<Float>()));
+      const auto axis =
+          normalize3(Float4(static_cast<Float>(0.4), NegativeOne<Float>(), NegativeTwo<Float>(), Zero<Float>()));
+      const auto floor = floorPoint();
+      const auto light = sizedPhotometricLight(
+          fallingProfile(), oneW(floor.vertex + reflection * Float4(static_cast<Float>(3))), axis,
+          ShapeLightKind::Rectangle, Half<Float>(), static_cast<Float>(0.3)
+      );
+      const auto &shape = *light->shape;
+      const auto toCenter = light->position - floor.vertex;
+      for (const auto &toPoint : {toCenter, toCenter + shape.tangentU * static_cast<Float>(0.4),
+                                  toCenter - shape.tangentV * static_cast<Float>(0.25)}) {
+        const auto [density, radiance] = densityAt(*light, floor, toPoint);
+        const auto expected = fallingRadiance(-static_cast<double>(dot3(normalize3(toPoint), axis)));
+        Assert::IsTrue(density.emits, L"the opening emits", LINE_INFO());
+        Assert::IsTrue(density.pdf > Zero<Float>(), L"sampled", LINE_INFO());
+        Assert::AreEqual(expected, static_cast<double>(radiance), 1e-3 * expected, L"its radiance", LINE_INFO());
+      }
+      Assert::IsFalse(
+          densityAt(*light, floor, toCenter + shape.tangentU * static_cast<Float>(0.6)).density.emits,
+          L"beside the opening", LINE_INFO()
       );
     }
 

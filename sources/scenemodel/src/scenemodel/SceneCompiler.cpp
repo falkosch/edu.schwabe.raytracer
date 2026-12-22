@@ -168,7 +168,12 @@ namespace scenemodel
                 const auto& other = b.lights[index];
                 // whether a form light has a glowing object depends on its mesh, or on all of its CSG form
                 const auto csg = light.form.kind == FormKind::CSG || light.form.kind == FormKind::CSGLayer;
-                if (light.type != other.type || light.name != other.name
+                // whether a photometric light has a glowing object, and of which form, depends on its opening's kind,
+                // a profile's opening on the profile
+                const auto otherOpening = light.type == LightType::Photometric
+                    && (light.opening.kind != other.opening.kind
+                        || (light.opening.kind == PhotometricOpeningKind::Profile && light.profile != other.profile));
+                if (light.type != other.type || light.name != other.name || otherOpening
                     || (light.type == LightType::Form
                         && (light.form.kind != other.form.kind || light.form.mesh != other.form.mesh
                             || (csg && light.form != other.form))))
@@ -191,6 +196,14 @@ namespace scenemodel
         // The thinnest a glowing object gets (half its size): a rectangle light (a zero size) glows from a thin box, as
         // an object of no thickness has no inverse model matrix
         constexpr auto MinEmitterExtent = static_cast<Float>(1e-4);
+
+        // The placement of a photometric light's opening: where, how it is aimed, its size, and its profile, which
+        // tells whether its back glows too
+        [[nodiscard]] bool sameOpeningEmitter(const LightModel& a, const LightModel& b) noexcept
+        {
+            return allTrue(a.position == b.position) && allTrue(a.target == b.target) && a.roll == b.roll
+                && a.opening == b.opening && a.profile == b.profile;
+        }
 
         // The form of a spot's emitter object and its placement depend on its whole luminaire: where, how large, the
         // shapes, the housing
@@ -450,6 +463,20 @@ namespace scenemodel
             emitter.translate(light.position - convert<Float3>(frame.axis * Float4(behind)));
         }
 
+        // Places a photometric light's opening in the light's frame: a disc of radius 1 in the plane y = 0 or a box
+        // from -1 to 1, its x along the opening's side u, its y along the axis. An ellipse is the disc scaled; a
+        // rectangle a thin box: its top face in the opening's plane where only the front glows, around the plane
+        // where both sides do.
+        void placeOpeningEmitter(SceneObject& emitter, const LightModel& light, const ShapeLightGeometry& opening)
+        {
+            const auto ellipse = opening.kind == ShapeLightKind::Ellipse;
+            const auto behind = ellipse || opening.twoSided ? Zero<Float>() : MinEmitterExtent;
+            emitter.resetModelMatrix();
+            emitter.scale(Float3(opening.radius, MinEmitterExtent, opening.halfLength));
+            emitter.rotate(frameRotation(opening.axis, opening.tangentU));
+            emitter.translate(light.position - convert<Float3>(opening.axis * Float4(behind)));
+        }
+
         void placeEmitter(SceneObject& emitter, const LightModel& light)
         {
             if (light.type == LightType::Spot)
@@ -657,7 +684,10 @@ namespace scenemodel
             auto info = std::make_unique<LightInfo>(compiledLight(light));
             const auto glowing = glowingFormOf(light, *info);
             SceneObject* emitter = nullptr;
-            if (hasEmitter(light) && (light.type != LightType::Form || info->form || glowing || lightMesh(light)))
+            // a photometric light's opening glows; without one it is a point
+            const auto opening = light.type == LightType::Photometric && info->isShape();
+            if (opening
+                || (hasEmitter(light) && (light.type != LightType::Form || info->form || glowing || lightMesh(light))))
             {
                 auto created = createEmitter(light, *info, glowing);
                 created->setPassIndex(lightPassIndex(index));
@@ -725,6 +755,16 @@ namespace scenemodel
             }
             emitter->setForm(spotEmitterForm(light));
             placeEmitter(*emitter, light);
+            return true;
+        }
+        if (light.type == LightType::Photometric)
+        {
+            const auto& opening = lights[index]->shape;
+            if (!opening || sameOpeningEmitter(previous, light))
+            {
+                return false;
+            }
+            placeOpeningEmitter(*emitter, light, *opening);
             return true;
         }
         if (sameEmitterPlacement(previous, light))
@@ -1063,6 +1103,18 @@ namespace scenemodel
         {
             emitter->setForm(std::make_unique<Box>());
         }
+        else if (light.type == LightType::Photometric)
+        {
+            // its opening: an ellipse a scaled disc, a rectangle a thin box
+            if (info.shape->kind == ShapeLightKind::Ellipse)
+            {
+                emitter->setForm(std::make_unique<Disc>());
+            }
+            else
+            {
+                emitter->setForm(std::make_unique<Box>());
+            }
+        }
         emitter->setReflectanceShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
         emitter->setSpecularShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
         emitter->setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
@@ -1076,7 +1128,14 @@ namespace scenemodel
         {
             setEmitterForm(*emitter, light, info, glowing);
         }
-        placeEmitter(*emitter, light);
+        if (light.type == LightType::Photometric)
+        {
+            placeOpeningEmitter(*emitter, light, *info.shape);
+        }
+        else
+        {
+            placeEmitter(*emitter, light);
+        }
         return emitter;
     }
 
@@ -1093,9 +1152,29 @@ namespace scenemodel
     ) const
     {
         // a form light's geometry is built already: its area, not another one's (5 to 100 ms for a CSG form)
+        const auto opening = light.type == LightType::Photometric && info.isShape();
         const auto radiance = info.form  ? areaEmitterRadiance(light, info.form->emittingArea)
                               : glowing ? areaEmitterRadiance(light, glowing->area)
+                              : opening ? openingEmitterRadiance(light, *info.shape)
                                         : emitterRadiance(light, lightMesh(light), meshLookup());
+        if (opening && info.shape->twoSided)
+        {
+            // a photometric light's opening whose profile sends light behind it glows from both sides
+            // (Raytracer::trace: by the direction, PhotometricLightGeometry::radianceFactors): a disc as it is, a
+            // thin box from its two large faces
+            if (info.shape->kind == ShapeLightKind::Ellipse)
+            {
+                emitter.setEmittanceShader(std::make_unique<Resources::ConstMaterialShader>(radiance));
+                emitter.setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+                return;
+            }
+            const auto faces = LightModel::faceBit(1, true) | LightModel::faceBit(1, false);
+            emitter.setEmittanceShader(
+                std::make_unique<Resources::BoxFacesMaterialShader>(faces, radiance, Zero<Float4>())
+            );
+            emitter.setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+            return;
+        }
         if (light.type == LightType::Box)
         {
             // the box glows from the light's emitting faces only; the others are the housing
@@ -1130,9 +1209,10 @@ namespace scenemodel
             return;
         }
         if ((light.type == LightType::Disc && !light.twoSided)
-            || (light.type == LightType::Form && light.form.kind == FormKind::Disc))
+            || (light.type == LightType::Form && light.form.kind == FormKind::Disc) || opening)
         {
-            // a disc glowing from its front (+y): its back is black paint
+            // a disc glowing from its front (+y): its back is black paint (a photometric light's opening alike, the
+            // disc and the thin box)
             emitter.setEmittanceShader(std::make_unique<Resources::TopCapMaterialShader>(radiance, Zero<Float4>()));
             emitter.setDiffusionShader(
                 std::make_unique<Resources::TopCapMaterialShader>(Zero<Float4>(), SpotHousingDiffusion)
@@ -1146,7 +1226,9 @@ namespace scenemodel
     LightInfo SceneCompiler::compiledLight(const LightModel& light) const
     {
         const auto* const mesh = lightMesh(light);
-        auto info = compileLight(light, mesh, meshLookup());
+        // a photometric light's profile, which tells its opening too
+        const auto profile = light.type == LightType::Photometric ? resources->getProfile(light.profile) : nullptr;
+        auto info = compileLight(light, mesh, meshLookup(), profile);
         if (light.type == LightType::Form && light.form.kind == FormKind::Mesh)
         {
             if (!mesh)
@@ -1165,16 +1247,12 @@ namespace scenemodel
                 });
             }
         }
-        if (info.photometric)
+        if (info.photometric && !info.photometric->profile)
         {
-            info.photometric->setProfile(resources->getProfile(light.profile));
-            if (!info.photometric->profile)
+            Log.error([name = light.profile]
             {
-                Log.error([profile = light.profile]
-                {
-                    return "Photometric light: profile '" + profile + "' not found in data/ies";
-                });
-            }
+                return "Photometric light: profile '" + name + "' not found in data/ies";
+            });
         }
         if (info.spot && light.spot.gobo)
         {
@@ -1580,6 +1658,10 @@ namespace scenemodel
             if (const auto& spot = lights[index]->spot)
             {
                 compiledEmitters[index].gobo = spot->gobo;
+            }
+            if (const auto& photometric = lights[index]->photometric)
+            {
+                compiledEmitters[index].profile = photometric->profile;
             }
         }
         std::lock_guard lock(infosMutex);

@@ -12,7 +12,10 @@ namespace raytracer
     // across the axis (its normal: its front, which it glows from, or both sides), or a tube, a closed cylinder of the
     // radius halfLength each way along the axis, glowing from its side and its caps. Its sides run along tangentU and
     // tangentV (u x v = axis). The light's emittance is its radiance. A uniformly glowing convex shape lights a point as
-    // its outline seen from there does (SpotLightPatch: the disc, the tube's silhouette).
+    // its outline seen from there does (SpotLightPatch: the disc, the tube's silhouette). A rectangle or an ellipse
+    // across the axis, the radius each way along tangentU and halfLength each way along tangentV, glows as the disc
+    // does: the opening of a photometric light with a size (LightInfo::photometric with a shape), whose radiance
+    // follows its profile by the direction.
     struct ShapeLightGeometry
     {
         Float4 axis;
@@ -26,10 +29,12 @@ namespace raytracer
         // A disc of radius 0.1 facing down, glowing from its front
         ShapeLightGeometry() noexcept;
 
-        // The area that glows: the disc's (both of its sides for a two-sided one), the tube's side and caps
+        // The area that glows: the disc's, the rectangle's or the ellipse's (both of its sides for a two-sided one),
+        // the tube's side and caps
         [[nodiscard]] Float emittingArea() const noexcept;
 
-        // Half the shape's longest extent, along it: the tube's half length along its axis or a radius across it
+        // Half the shape's longest extent, along it: the tube's half length along its axis, a radius across it, half
+        // the rectangle's longer side, the ellipse's longer half axis
         [[nodiscard]] Float4 longestHalfExtent() const noexcept;
 
         // The radius of a sphere around the light's position that holds the shape

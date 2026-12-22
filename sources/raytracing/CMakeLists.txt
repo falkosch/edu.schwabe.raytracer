@@ -128,6 +128,7 @@ set(SOURCES
         src/raytracing/shading/SphereLightCap.cpp
         src/raytracing/shading/EnvironmentSampler.cpp
         src/raytracing/shading/PhotometricLightGeometry.cpp
+        src/raytracing/shading/PhotometricOpening.cpp
         src/raytracing/shading/PhotometricProfile.cpp
         src/raytracing/shading/ShapeLightGeometry.cpp
         src/raytracing/shading/ConvexEmitter.cpp

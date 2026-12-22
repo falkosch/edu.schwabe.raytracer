@@ -780,7 +780,31 @@ Traversers (template on intersection type):
       vertical planes turn about the axis, its nadir, type B's about the line across the beam, type A's about the
       upright line, right and up as the beam goes), dimmed by the file's tilt data (included or in a file of its own in
       `data/ies`; `tiltFactor`, once per light by its axis's angle from straight down, whatever the lamp's geometry);
-      one by one through `pointLightIncidence` (not in the point lights' lanes)
+      one by one through `pointLightIncidence` (not in the point lights' lanes). With a size (`LightInfo::shape` too: a
+      `ShapeLightKind::Rectangle` or `Ellipse` across the profile's axis, `radius` each way along `tangentU`, the
+      profile's plane C = 0, and `halfLength` along `tangentV`) it is an area light: each point of the opening sends
+      the profile's light, so the radiance towards a direction is the intensity there per the opening's area as seen
+      from there: the light's emittance (the peak's intensity per the area of one side) times
+      `PhotometricLightGeometry::radianceFactors` (the profile's share times the tilt's factor over the cosine to the
+      axis, which counts as at least `PhotometricProfile::MinOpeningCosine` = 0.1: edge-on the area seen goes to 0, so
+      beyond 84 degrees from the axis the far field gets less than the file's). Far away it lights as the point light,
+      close to it softer and dimmer. It lights as a disc light does (`samplePatchLight`: the outline's exact form
+      factor times the samples' mean factor towards the hit, as a spot's samples carry its honeycomb's transmission;
+      without samples the factor of the direction from the outline's centroid), its highlight from the same rays
+      weighed against the glossy rays (`shapePointDensity` gives them the radiance towards the hit). The cutoffs take
+      the most the factor gets (`PhotometricProfile::openingRadianceBound`: at points of the table a quarter of a
+      degree apart, once per file). Where the profile sends light against the axis (`lightsBehind`), the opening glows
+      from both sides (`ShapeLightGeometry::twoSided`). Its emitter object (a `Disc`, a flat `Box`) glows by the
+      direction too (`Raytracer::trace`, by a function that isn't inlined, `openingEmittance`: inlined into what every
+      hit runs, the Lighting scene, which has no such light, took 1 to 2 % more CPU time): black from where the
+      profile sends nothing. The Luminaires scene's three openings cost what disc lights of their areas do without the
+      previews' early stop, 4 % more for the profile along each sample. The file's luminous opening
+      (`PhotometricProfile::opening`, `PhotometricOpening::of`, `PhotometricOutline`: LM-63's width across the plane
+      C = 0, length along it and height, in feet or metres, the signs telling the shape) is read by the file's
+      version: since LM-63-2002 round shapes have two negative extents (and a third for the shapes with a height), the
+      versions before one, and three sets of signs mean other shapes then (1995's sphere is 2002's circle standing
+      along the axis, its ellipsoids are 2002's lying cylinders). It gives the outline across the axis; openings with
+      a height (luminous sides, spheres, cylinders) light as that flat outline
 
   With `RaytraceBaseParameters::areaLightFirstRays` (0 in the library, 4 in the app's previews, 0 in its full
   renders), an area light whose first so many shadow rays at a hit all reach it or all don't takes no more there
@@ -789,7 +813,8 @@ Traversers (template on intersection type):
   hull, and only where the hit takes no highlight from the light: a gobo's, a honeycomb's and the mirror images'
   transmissions and bounces differ by the point, as the highlight's BRDF does (taken from 4 rays, the Showcase's
   undenoised noise was 1.4 % higher, the Cornell box's 5 %). Not the environment, whose samples differ by its
-  brightness. Previews 4 to 11 % less CPU time (Neon 8 %, Light Shapes and Form Lights 10 to 11 %), 0 to 14 % more
+  brightness, nor a photometric light's opening, whose points light the hit by their directions.
+  Previews 4 to 11 % less CPU time (Neon 8 %, Light Shapes and Form Lights 10 to 11 %), 0 to 14 % more
   noise before denoising (Light Shapes, whose large lights cast wide penumbrae that the first rays miss).
 
   Point and sphere lights fall off as the inverse square of the distance (their emittance is an intensity). The light's

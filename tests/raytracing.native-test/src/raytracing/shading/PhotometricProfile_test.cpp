@@ -27,7 +27,190 @@ namespace raytracer::test {
       return lanes[0];
     }
 
+    // The luminous opening of a file with the version line (none for LM-63-1986) and the units type, width, length and
+    // height
+    static PhotometricOpening openingOf(const std::string &version, const std::string &dimensions) {
+      const auto text = version + "[TEST] opening\r\nTILT=NONE\r\n1 1000 1 3 1 1 " + dimensions
+                        + "\r\n1 1 100\r\n0 45 90\r\n0\r\n10 5 0\r\n";
+      const auto profile = PhotometricProfile::parse(text);
+      Assert::IsTrue(profile.has_value(), L"reads", LINE_INFO());
+      return profile->opening();
+    }
+
+    static void assertOpening(
+        const PhotometricOpening &opening, const PhotometricOutline outline, const Float length, const Float width,
+        const Float height, const wchar_t *const message
+    ) {
+      constexpr auto Tolerance = static_cast<Float>(1e-6);
+      Assert::IsTrue(outline == opening.outline, message, LINE_INFO());
+      Assert::AreEqual(length, opening.length, Tolerance, message, LINE_INFO());
+      Assert::AreEqual(width, opening.width, Tolerance, message, LINE_INFO());
+      Assert::AreEqual(height, opening.height, Tolerance, message, LINE_INFO());
+    }
+
   public:
+    TEST_METHOD(theLuminousOpeningIsTheFilesInMetres) {
+      // width 0.3 across the plane C = 0, length 0.6 along it; in feet (units type 1) times 0.3048
+      static constexpr auto Since2002 = "IESNA:LM-63-2002\r\n";
+      assertOpening(
+          openingOf(Since2002, "2 0.3 0.6 0"), PhotometricOutline::Rectangle, static_cast<Float>(0.6),
+          static_cast<Float>(0.3), Zero<Float>(), L"a rectangle in metres"
+      );
+      assertOpening(
+          openingOf(Since2002, "1 1 2 0.5"), PhotometricOutline::Rectangle, static_cast<Float>(0.6096),
+          static_cast<Float>(0.3048), static_cast<Float>(0.1524), L"with luminous sides, in feet"
+      );
+      assertOpening(
+          openingOf(Since2002, "2 0 0 0"), PhotometricOutline::None, Zero<Float>(), Zero<Float>(), Zero<Float>(),
+          L"a point"
+      );
+      // the example of LM-63-2002's annex C writes a space into its version line
+      assertOpening(
+          openingOf("IESNA: LM-63-2002\r\n", "2 -0.1 1.2 -0.1"), PhotometricOutline::Rectangle,
+          static_cast<Float>(1.2), static_cast<Float>(0.1), static_cast<Float>(0.1), L"the annex's version line"
+      );
+    }
+
+    TEST_METHOD(roundOpeningsSince2002HaveTwoNegativeExtents) {
+      // LM-63-2002, table 1, by the outline across the axis; LM-63-2019 reads the same
+      for (const auto *const version : {"IESNA:LM-63-2002\r\n", "IES:LM-63-2019\r\n"}) {
+        const auto two = static_cast<Float>(0.2);
+        const auto three = static_cast<Float>(0.3);
+        const auto four = static_cast<Float>(0.4);
+        const auto five = Half<Float>();
+        assertOpening(openingOf(version, "2 -0.4 -0.4 0"), PhotometricOutline::Ellipse, four, four, Zero<Float>(),
+                      L"circular");
+        assertOpening(openingOf(version, "2 -0.3 -0.5 0"), PhotometricOutline::Ellipse, five, three, Zero<Float>(),
+                      L"an ellipse");
+        assertOpening(openingOf(version, "2 -0.4 -0.4 0.2"), PhotometricOutline::Ellipse, four, four, two,
+                      L"a vertical cylinder");
+        assertOpening(openingOf(version, "2 -0.4 -0.4 -0.4"), PhotometricOutline::Ellipse, four, four, four,
+                      L"a sphere");
+        assertOpening(openingOf(version, "2 -0.3 -0.5 -0.2"), PhotometricOutline::Ellipse, five, three, two,
+                      L"a spheroid");
+        assertOpening(openingOf(version, "2 -0.2 0.5 -0.2"), PhotometricOutline::Rectangle, five, two, two,
+                      L"a lying cylinder along the photometric horizontal");
+        assertOpening(openingOf(version, "2 0.5 -0.2 -0.2"), PhotometricOutline::Rectangle, two, five, two,
+                      L"a lying cylinder across it");
+        assertOpening(openingOf(version, "2 -0.4 0 -0.4"), PhotometricOutline::None, Zero<Float>(), Zero<Float>(),
+                      four, L"a circle standing along the axis");
+      }
+    }
+
+    TEST_METHOD(roundOpeningsBefore2002HaveOneNegativeExtent) {
+      // LM-63-1995's forms (1991's and 1986's files, which have another version line or none, read the same): three
+      // of them mean other shapes since 2002
+      for (const auto *const version : {"IESNA:LM-63-1995\r\n", "IESNA91\r\n", ""}) {
+        const auto one = static_cast<Float>(0.1);
+        const auto two = static_cast<Float>(0.2);
+        const auto three = static_cast<Float>(0.3);
+        const auto four = static_cast<Float>(0.4);
+        const auto five = Half<Float>();
+        assertOpening(openingOf(version, "2 -0.4 0 0"), PhotometricOutline::Ellipse, four, four, Zero<Float>(),
+                      L"circular");
+        assertOpening(openingOf(version, "2 -0.4 0 0.2"), PhotometricOutline::Ellipse, four, four, two,
+                      L"a vertical cylinder");
+        assertOpening(openingOf(version, "2 -0.4 0 -0.4"), PhotometricOutline::Ellipse, four, four, four,
+                      L"a sphere (since 2002 a standing circle)");
+        assertOpening(openingOf(version, "2 0 0.5 -0.1"), PhotometricOutline::Rectangle, five, one, one,
+                      L"a lying cylinder along the length");
+        assertOpening(openingOf(version, "2 0.5 0 -0.1"), PhotometricOutline::Rectangle, one, five, one,
+                      L"a lying cylinder along the width");
+        assertOpening(openingOf(version, "2 -0.3 0.5 0"), PhotometricOutline::Ellipse, five, three, Zero<Float>(),
+                      L"an ellipse along the length");
+        assertOpening(openingOf(version, "2 0.3 -0.5 0"), PhotometricOutline::Ellipse, five, three, Zero<Float>(),
+                      L"an ellipse along the width");
+        assertOpening(openingOf(version, "2 -0.3 0.5 -0.2"), PhotometricOutline::Ellipse, five, three, two,
+                      L"an ellipsoid (since 2002 a lying cylinder)");
+        assertOpening(openingOf(version, "2 0.3 0.5 0"), PhotometricOutline::Rectangle, five, three, Zero<Float>(),
+                      L"a rectangle");
+      }
+      // the same numbers since 2002
+      assertOpening(
+          openingOf("IESNA:LM-63-2002\r\n", "2 -0.3 0.5 -0.2"), PhotometricOutline::Rectangle, Half<Float>(),
+          static_cast<Float>(0.3), static_cast<Float>(0.2), L"a lying cylinder"
+      );
+      // a circle by its diameter alone is still read as one
+      assertOpening(
+          openingOf("IESNA:LM-63-2002\r\n", "2 -0.4 0 0"), PhotometricOutline::Ellipse, static_cast<Float>(0.4),
+          static_cast<Float>(0.4), Zero<Float>(), L"the older circle in a later file"
+      );
+    }
+
+    TEST_METHOD(boundsAFlatOpeningsRadiance) {
+      // The most the intensity over the cosine to the axis gets, the cosine at least 0.1, within 2 %. Lambertian (the
+      // cosine every 5 degrees): 1. The quadrant's C = 90 falls from 1 at 45 degrees to 0 at 90: 1 over cos(45
+      // degrees) there, less beyond. Neither sends light behind the opening.
+      std::string cosines;
+      std::string angles;
+      for (auto degrees = 0; degrees <= 90; degrees += 5) {
+        angles += std::to_string(degrees) + " ";
+        cosines += std::to_string(1000.0 * std::cos(degrees * std::numbers::pi / 180.0)) + " ";
+      }
+      const auto lambertian = PhotometricProfile::parse(
+          "TILT=NONE\n1 1000 1 19 1 1 2 0 0 0\n1 1 100\n" + angles + "\n0\n" + cosines + "\n"
+      );
+      Assert::IsTrue(lambertian.has_value(), L"reads", LINE_INFO());
+      const auto within = [](const Float bound, const Float largest) {
+        return bound >= largest * static_cast<Float>(0.98) && bound <= largest * static_cast<Float>(1.001);
+      };
+      Assert::IsTrue(within(lambertian->openingRadianceBound(), One<Float>()), L"a Lambertian opening", LINE_INFO());
+      Assert::IsFalse(lambertian->lightsBehind(), L"nothing behind it", LINE_INFO());
+
+      const auto quadrant = *PhotometricProfile::parse(Quadrant);
+      Assert::IsTrue(
+          within(quadrant.openingRadianceBound(), std::sqrt(Two<Float>())), L"the peak at 45 degrees", LINE_INFO()
+      );
+      Assert::IsFalse(quadrant.lightsBehind(), L"nothing behind it", LINE_INFO());
+
+      // light up to 180 degrees from the axis: behind the opening; the most where the cosine reaches its limit, at
+      // 84.26 degrees: 10 times (1 - 0.5 * 84.26 / 90)
+      const auto around =
+          *PhotometricProfile::parse("TILT=NONE\n1 1000 1 3 1 1 2 0 0 0\n1 1 100\n0 90 180\n0\n10 5 2\n");
+      Assert::IsTrue(around.lightsBehind(), L"light behind it", LINE_INFO());
+      Assert::IsTrue(
+          within(around.openingRadianceBound(), static_cast<Float>(5.319)), L"at the grazing limit", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(anOpeningsRadianceIsTheIntensityOverTheCosineToItsAxis) {
+      // a light aimed along +x, its profile from 1 along the axis over 0.5 at 90 degrees to 0.2 behind: the radiance
+      // of a flat opening across the axis per its peak's, the cosine at least 0.1; times the tilt's factor
+      PhotometricLightGeometry light{};
+      light.profile = std::make_shared<const PhotometricProfile>(
+          *PhotometricProfile::parse("TILT=NONE\n1 1000 1 3 1 1 2 0 0 0\n1 1 100\n0 90 180\n0\n10 5 2\n")
+      );
+      light.axis = OneX<Float4>();
+      light.tangentU = OneY<Float4>();
+      light.tangentV = OneZ<Float4>();
+      const auto towards = [](const Float degrees) {
+        const auto angle = degrees * std::numbers::pi_v<Float> / static_cast<Float>(180);
+        const auto across = std::sin(angle);
+        return Float4(
+            std::cos(angle), across * static_cast<Float>(0.6), across * static_cast<Float>(0.8), Zero<Float>()
+        );
+      };
+      const auto tolerance = static_cast<Float>(1e-4);
+      Assert::AreEqual(One<Float>(), light.radianceFactor(towards(Zero<Float>())), tolerance, L"along the axis",
+                       LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.75) * std::sqrt(Two<Float>()), light.radianceFactor(towards(45)), tolerance,
+                       L"45 degrees off it", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(5), light.radianceFactor(towards(90)), static_cast<Float>(1e-3),
+                       L"edge-on by the least cosine", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.2), light.radianceFactor(towards(180)), tolerance, L"behind it",
+                       LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(5.319), light.radianceBound(), static_cast<Float>(0.1), L"its most",
+                       LINE_INFO());
+      light.tiltFactor = Half<Float>();
+      Assert::AreEqual(Half<Float>(), light.radianceFactor(towards(Zero<Float>())), tolerance, L"tilted",
+                       LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(2.66), light.radianceBound(), static_cast<Float>(0.05), L"tilted, its most",
+                       LINE_INFO());
+      PhotometricLightGeometry none{};
+      Assert::AreEqual(Zero<Float>(), none.radianceFactor(OneX<Float4>()), L"without a profile", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), none.radianceBound(), L"without a profile, its most", LINE_INFO());
+    }
+
     TEST_METHOD(readsTheCandelaTablePerItsPeak) {
       const auto profile = PhotometricProfile::parse(Quadrant);
       Assert::IsTrue(profile.has_value(), L"reads", LINE_INFO());

@@ -39,6 +39,11 @@ namespace scenemodel::test
             light.spot.housing = true;
             light.form = FormModel::of(FormKind::RoundCone);
             light.scale = Float3(Half<Float>(), One<Float>(), Two<Float>());
+            light.profile = "panel";
+            light.opening = {
+                PhotometricOpeningKind::Rectangle, Two<Float>(),
+                Float2(static_cast<Float>(1.2), static_cast<Float>(0.3))
+            };
             return light;
         }
 
@@ -305,6 +310,34 @@ namespace scenemodel::test
                 changed.scale[component] += One<Float>();
                 Assert::IsFalse(changed == given(), L"changed.scale[component] += One<Float>();", LINE_INFO());
                 Assert::IsTrue(changed != given(), L"changed.scale[component] += One<Float>();", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(differsByProfileAndOpening)
+        {
+            {
+                auto changed = given();
+                changed.profile = "pendant";
+                Assert::IsFalse(changed == given(), L"changed.profile = 'pendant';", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.profile = 'pendant';", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.opening.kind = PhotometricOpeningKind::Ellipse;
+                Assert::IsFalse(changed == given(), L"changed.opening.kind = Ellipse;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.opening.kind = Ellipse;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.opening.scale += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.opening.scale += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.opening.scale += One<Float>();", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.opening.size[1] += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.opening.size[1] += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.opening.size[1] += One<Float>();", LINE_INFO());
             }
         }
 

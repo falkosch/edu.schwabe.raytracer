@@ -134,8 +134,10 @@ beam's soft edge from their sizes, a honeycomb, a lens, barn doors, a tilted shu
 mirrored hull; their opening glowing by the direction, their housing optional), disc and tube lights (by their outlines'
 exact form factor, soft shadows), form lights (any form but the plane glowing: convex ones by their outlines, rings by
 points of their tubes, flat-sided ones by their facets, Goursat's surface and lathes by facets that stand for them, CSG
-forms by their operands' facets cut to their surface), photometric lights (a point's intensity by the direction from an
-IES profile of type A, B or C), lamps of any light type (the CIE's fluorescent, high pressure and LED illuminants, the
+forms by their operands' facets cut to their surface), photometric lights (the intensity by the direction from an IES
+profile of type A, B or C: a point's, or with a size that of every point of the file's luminous opening or of a
+rectangle or an ellipse of the scene's: soft shadows, the opening glowing by the direction),
+lamps of any light type (the CIE's fluorescent, high pressure and LED illuminants, the
 lines of sodium, mercury and neon, narrow bands and laser lines: spectra kept as their integral, each wavelength the
 mean over its tent, so that lines between the sampled wavelengths keep their light; the glowing objects in the lamp's
 spectrum; emissive materials, the ambient light and the background in a lamp's spectrum too), a colour gel on any light,
@@ -186,7 +188,7 @@ goes into `LightInfo`, `SceneObject` or the shaders. See `sources/scenemodel/CLA
 Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; `--scene=<file>.json` opens a scene
 file): CornellBox (default), Procedural, and the test scenes Forms, Lighting, Shading, Materials & Noise, Meshes,
 Scattering, the Showcase, Spots, Spot Optics, Spot Projections, Spot Reflectors, Light Shapes, Form Lights, Neon,
-Photometric, the
+Photometric, Luminaires (photometric lights with a size), the
 second showcase Halloween, Outdoors (an HDR sky with its sun), Clear Sky (a physical sky with its sun), Lamps
 (lamps over measured colour patches: metamerism) and Dispersion (prisms of crown and flint glass: a white slit seen
 through them as rainbows); all but

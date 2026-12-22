@@ -78,7 +78,15 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   and has no glowing object. Both with a warning in the log. The compiler takes a form light's radiance from the area
   its compiled light already has (`areaEmitterRadiance`), not from another geometry. A photometric light aims and rolls
   as a spot does and names its profile (`data/ies/<profile>.ies`, which `SceneCompiler` loads); its brightest direction
-  lights as a point light of its brightness, less where the file's lamp dims with the tilt. A spotlight has a target (it
+  lights as a point light of its brightness, less where the file's lamp dims with the tilt. It may have an opening
+  (`PhotometricOpeningModel`, `PhotometricOpeningKind`: none, a point, the default; its file's luminous opening at a
+  scale, the scene's units per metre; a rectangle or an ellipse of a size along its sides u, the profile's plane C = 0,
+  and v): `compileOpening` gives the raytracer's shape in the light's frame (two-sided where the profile lights behind
+  it; none where the file gives no opening or isn't there), and `compileLight`, which takes the profile, then emits
+  the radiance of the brightest direction's intensity over one side's area (`openingEmitterRadiance`, the glowing
+  object's too): far away the light is the point light's. In a scene file `"opening": {"shape": "profile", "scale":
+  100}` or `{"shape": "rectangle", "size": [1.2, 0.3]}` (`"ellipse"`; one number for both sizes), no key for a point.
+  A spotlight has a target (it
   stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter (`SpotOutlineModel`: a disc's
   radius or a rectangle's size, `SpotOutlineShape`), the length between them, a lens's focus (optional), barn doors
   (`SpotBarnDoorsModel`, optional: the opening's size and distance), the shutter's tilt (degrees about u and v, a lens
@@ -193,9 +201,13 @@ resource as the library defines it (else clang-cl doesn't link).
 `SceneCompiler::apply(model)` brings the raytracer's `Scene` to the model on the worker thread (`Raytracer::
 enqueueWork`) or before rendering starts. A model whose structure differs from the last one (objects, names, forms but
 for what their operands' materials are, light types) rebuilds the scene: the glowing objects of sphere, box, spot, disc,
-tube and form lights first (a disc light's a `Disc`, glowing from its front only unless two-sided; a tube light's a
-`CappedCone` of equal radii; a form light's its form, another kind or mesh of which rebuilds too, as any change of its
-CSG form), in the lights' order, then the objects (as the former code scenes did, so their KD-trees and ray counts
+tube and form lights and of photometric lights with an opening first (a disc light's a `Disc`, glowing from its front
+only unless two-sided; a tube light's a `CappedCone` of equal radii; a form light's its form, another kind or mesh of
+which rebuilds too, as any change of its CSG form; an opening's a `Disc` scaled to an ellipse's half axes or a flat
+`Box` whose top face lies in a rectangle's plane, both of its faces glowing where it is two-sided: another kind of
+opening, or another profile under a file's opening, rebuilds, and `CompiledObjectInfo::profile` tells the explorer
+what the file gives),
+in the lights' order, then the objects (as the former code scenes did, so their KD-trees and ray counts
 stayed the same). A spot's is its opening (a `Disc`, or a flat `Box` whose top face lies in the shutter's plane, turned
 with its tilt) or with its housing the loft from the emitter's outline (a point emitter's center) to the shutter's (a
 `CappedCone` between discs, a `TruncatedPyramid` between rectangles, `Mesh::buildLoftMesh` between a disc and a

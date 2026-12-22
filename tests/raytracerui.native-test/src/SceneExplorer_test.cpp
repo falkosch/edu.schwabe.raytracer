@@ -535,6 +535,60 @@ namespace raytracerui::test
             Assert::IsTrue(session.lightInfo(index).compiled, L"its glowing form", LINE_INFO());
         }
 
+        // A photometric light's opening: none, the file's at a scale, a rectangle of a size; only the rows that count
+        TEST_METHOD(editsAPhotometricLightsOpeningThroughItsWidgets)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            const auto index = session.model().lights.size();
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("photometric opening", [&](ImGuiTestContext* ctx)
+            {
+                const auto light = [&]() -> const LightModel& { return session.model().lights[index]; };
+                ctx->SetRef("Scene (F5)");
+                ctx->ItemClick("Add light");
+                ctx->ItemClick("//$FOCUSED/Photometric");
+                IM_CHECK(session.model().lights.size() == index + 1);
+                IM_CHECK(light().type == LightType::Photometric);
+                const auto node = ctx->ItemInfo("**/photometric light").ID;
+                IM_CHECK(node != 0);
+                // a point: no size and no scale
+                IM_CHECK(light().opening.kind == PhotometricOpeningKind::Point);
+                IM_CHECK(!ctx->ItemExists(ctx->GetID("Opening size/##value/$$0", node)));
+                IM_CHECK(!ctx->ItemExists(ctx->GetID("Units per metre/##value", node)));
+
+                // its file's: the scene's units per metre
+                ctx->ItemClick(ctx->GetID("Opening/##value", node));
+                ctx->ItemClick("//$FOCUSED/The profile's");
+                IM_CHECK(light().opening.kind == PhotometricOpeningKind::Profile);
+                IM_CHECK(!ctx->ItemExists(ctx->GetID("Opening size/##value/$$0", node)));
+                ctx->ItemInputValue(ctx->GetID("Units per metre/##value", node), 100.f);
+                IM_CHECK(light().opening.scale == static_cast<Float>(100));
+                ctx->ItemInputValue(ctx->GetID("Units per metre/##value", node), -1.f);
+                IM_CHECK(light().opening.scale > Zero<Float>());
+
+                // a rectangle of the scene's: its size along u and v, above 0
+                ctx->ItemClick(ctx->GetID("Opening/##value", node));
+                ctx->ItemClick("//$FOCUSED/Rectangle");
+                IM_CHECK(light().opening.kind == PhotometricOpeningKind::Rectangle);
+                IM_CHECK(!ctx->ItemExists(ctx->GetID("Units per metre/##value", node)));
+                ctx->ItemInputValue(ctx->GetID("Opening size/##value/$$0", node), 0.5f);
+                ctx->ItemInputValue(ctx->GetID("Opening size/##value/$$1", node), 0.25f);
+                IM_CHECK(light().opening.size[0] == Half<Float>());
+                IM_CHECK(light().opening.size[1] == static_cast<Float>(0.25));
+                ctx->ItemInputValue(ctx->GetID("Opening size/##value/$$1", node), -1.f);
+                IM_CHECK(light().opening.size[1] > Zero<Float>());
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+            Assert::IsTrue(session.lightInfo(index).compiled, L"its glowing opening", LINE_INFO());
+            Assert::IsTrue(session.lightInfo(index).profile != nullptr, L"its profile for the notes", LINE_INFO());
+        }
+
         // A spot's beam and field angles typed in, without and with a lens: the sizes follow them
         TEST_METHOD(editsASpotsAnglesThroughItsWidgets)
         {

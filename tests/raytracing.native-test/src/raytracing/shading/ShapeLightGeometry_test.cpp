@@ -39,6 +39,22 @@ namespace raytracer::test {
       return light;
     }
 
+    // A rectangle or an ellipse around (0, 2, 0) facing down, 0.4 each way along x and 0.15 along z
+    static LightInfo flatLight(const ShapeLightKind kind, const bool twoSided = false) {
+      LightInfo light{};
+      light.position = Float4(Zero<Float>(), Two<Float>(), Zero<Float>(), One<Float>());
+      ShapeLightGeometry shape{};
+      shape.kind = kind;
+      shape.axis = -OneY<Float4>();
+      shape.tangentU = OneX<Float4>();
+      shape.tangentV = cross3(shape.axis, shape.tangentU);
+      shape.radius = static_cast<Float>(0.4);
+      shape.halfLength = static_cast<Float>(0.15);
+      shape.twoSided = twoSided;
+      light.shape = shape;
+      return light;
+    }
+
     static void components(const Float4 &value, double (&out)[3]) {
       out[0] = static_cast<double>(x(value));
       out[1] = static_cast<double>(y(value));
@@ -98,6 +114,27 @@ namespace raytracer::test {
         disc(0.0, 1.0, shape.twoSided);
         return sum;
       }
+      if (shape.kind == ShapeLightKind::Rectangle || shape.kind == ShapeLightKind::Ellipse) {
+        // cells of the unit square or the unit disc, stretched to the half extents along the tangents
+        const auto ellipse = shape.kind == ShapeLightKind::Ellipse;
+        constexpr int Cells = 500;
+        for (int i = 0; i < Cells; ++i) {
+          for (int j = 0; j < Cells; ++j) {
+            const auto a = (i + 0.5) / Cells;
+            const auto b = (j + 0.5) / Cells;
+            const auto angle = 2.0 * std::numbers::pi * b;
+            const auto across = ellipse ? a * std::cos(angle) : 2.0 * a - 1.0;
+            const auto along = ellipse ? a * std::sin(angle) : 2.0 * b - 1.0;
+            const auto area = (ellipse ? 2.0 * std::numbers::pi * a : 4.0) * r * h / (Cells * Cells);
+            double at[3];
+            for (int k = 0; k < 3; ++k) {
+              at[k] = center[k] + across * r * tu[k] + along * h * tv[k];
+            }
+            add(at, axis, area, shape.twoSided);
+          }
+        }
+        return sum;
+      }
       disc(h, 1.0, false);
       disc(-h, -1.0, false);
       constexpr int Lengths = 600;
@@ -147,6 +184,86 @@ namespace raytracer::test {
           Float4(static_cast<Float>(0.2), static_cast<Float>(3), static_cast<Float>(0.1), One<Float>()), -up,
           L"its back"
       );
+    }
+
+    TEST_METHOD(aRectangleAndAnEllipseLightAsTheirOutlines) {
+      const auto up = OneY<Float4>();
+      for (const auto kind : {ShapeLightKind::Rectangle, ShapeLightKind::Ellipse}) {
+        for (const auto &point :
+             {OneW<Float4>(), Float4(static_cast<Float>(1.2), Half<Float>(), static_cast<Float>(-0.4), One<Float>()),
+              Float4(static_cast<Float>(0.1), static_cast<Float>(1.8), static_cast<Float>(0.05), One<Float>())}) {
+          assertMatches(flatLight(kind), point, up, L"below it");
+        }
+        assertMatches(
+            flatLight(kind), Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>()),
+            normalize3(Float4(One<Float>(), static_cast<Float>(0.2), Zero<Float>(), Zero<Float>())),
+            L"the horizon cutting"
+        );
+        Assert::AreEqual(
+            Zero<Float>(),
+            SpotLightPatch(flatLight(kind), Float4(Zero<Float>(), static_cast<Float>(3), Zero<Float>(), One<Float>()),
+                           -up)
+                .totalArea,
+            Zero<Float>(), L"behind it", LINE_INFO()
+        );
+        assertMatches(
+            flatLight(kind, true),
+            Float4(static_cast<Float>(0.2), static_cast<Float>(3), static_cast<Float>(0.1), One<Float>()), -up,
+            L"its back"
+        );
+      }
+    }
+
+    TEST_METHOD(aRectangleAndAnEllipseGlowWithinTheirExtents) {
+      const auto tolerance = static_cast<Float>(1e-4);
+      const auto at = [](const Float u, const Float v) { return Float4(u, Zero<Float>(), v, Zero<Float>()); };
+      const auto rectangle = *flatLight(ShapeLightKind::Rectangle).shape;
+      const auto ellipse = *flatLight(ShapeLightKind::Ellipse).shape;
+      const auto fromBelow = OneY<Float4>();
+      // (0.35, 0.12): within the rectangle, beyond the ellipse (0.35^2 / 0.16 + 0.12^2 / 0.0225 = 1.4)
+      Assert::IsTrue(rectangle.glowsAt(at(static_cast<Float>(0.35), static_cast<Float>(0.12)), fromBelow, tolerance),
+                     L"the rectangle's corner", LINE_INFO());
+      Assert::IsFalse(ellipse.glowsAt(at(static_cast<Float>(0.35), static_cast<Float>(0.12)), fromBelow, tolerance),
+                      L"beyond the ellipse", LINE_INFO());
+      Assert::IsTrue(ellipse.glowsAt(at(static_cast<Float>(0.39), Zero<Float>()), fromBelow, tolerance),
+                     L"along the ellipse's long axis", LINE_INFO());
+      Assert::IsTrue(ellipse.glowsAt(at(static_cast<Float>(0.2), static_cast<Float>(0.1)), fromBelow, tolerance),
+                     L"within the ellipse", LINE_INFO());
+      for (const auto &shape : {rectangle, ellipse}) {
+        Assert::IsFalse(shape.glowsAt(at(static_cast<Float>(0.41), Zero<Float>()), fromBelow, tolerance),
+                        L"beyond its length", LINE_INFO());
+        Assert::IsFalse(shape.glowsAt(at(Zero<Float>(), static_cast<Float>(0.16)), fromBelow, tolerance),
+                        L"beyond its width", LINE_INFO());
+        Assert::IsFalse(shape.glowsAt(at(static_cast<Float>(0.1), Zero<Float>()), -fromBelow, tolerance),
+                        L"from behind", LINE_INFO());
+        Assert::IsFalse(
+            shape.glowsAt(
+                Float4(static_cast<Float>(0.1), static_cast<Float>(0.01), Zero<Float>(), Zero<Float>()), fromBelow,
+                tolerance
+            ),
+            L"off its plane", LINE_INFO()
+        );
+      }
+      auto twoSided = *flatLight(ShapeLightKind::Rectangle, true).shape;
+      Assert::IsTrue(twoSided.glowsAt(at(static_cast<Float>(0.1), Zero<Float>()), -fromBelow, tolerance),
+                     L"a two-sided one's back", LINE_INFO());
+
+      Assert::AreEqual(static_cast<Float>(0.24), rectangle.emittingArea(), static_cast<Float>(1e-6),
+                       L"the rectangle's area", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.48), twoSided.emittingArea(), static_cast<Float>(1e-6),
+                       L"both sides", LINE_INFO());
+      Assert::AreEqual(std::numbers::pi_v<Float> * static_cast<Float>(0.06), ellipse.emittingArea(),
+                       static_cast<Float>(1e-6), L"the ellipse's area", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.4), ellipse.boundingRadius(), static_cast<Float>(1e-6),
+                       L"the ellipse's longer half axis", LINE_INFO());
+      Assert::AreEqual(std::sqrt(static_cast<Float>(0.1825)), rectangle.boundingRadius(), static_cast<Float>(1e-6),
+                       L"the rectangle's half diagonal", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.4), x(rectangle.longestHalfExtent()), static_cast<Float>(1e-6),
+                       L"its longer side, along the first tangent", LINE_INFO());
+      auto upright = rectangle;
+      upright.halfLength = static_cast<Float>(0.7);
+      Assert::AreEqual(static_cast<Float>(0.7), length3(upright.longestHalfExtent()), static_cast<Float>(1e-6),
+                       L"along the second tangent where that is longer", LINE_INFO());
     }
 
     TEST_METHOD(aTubeLightsAsItsSilhouette) {

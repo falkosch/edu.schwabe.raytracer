@@ -28,7 +28,8 @@ MessageLoopBasedUI (abstract, Windows message loop)
   render.
 - Picking: `ScenePicker` maps the cursor to what the image shows there (the frame's `PassIndexMap`, decoded by
   `scenemodel/pass_index.h`, used only while the model keeps the frame's layout; sphere, box, spot, disc, tube and form
-  lights by their glowing objects) or to the box of a point or photometric light or of a directional light's anchor (the
+  lights and photometric lights with an opening by their glowing objects) or to the box of a point light, of a
+  photometric light without an opening or of a directional light's anchor (the
   nearest first, before the image), by the mode: Object mode objects, Light mode lights, Camera mode none.
   `ScreenProjection` projects the world onto the window with the camera's frustum, as the raytracer casts its rays (the
   image stretched over the window, row 0 at the bottom), cuts edges off at the near plane and finds the image pixel
@@ -52,8 +53,10 @@ MessageLoopBasedUI (abstract, Windows message loop)
   shape, also with a lens: they set the sizes at the length; where the shapes differ, the shutter tilts or barn doors
   cut the beam, notes tell where it goes to each side, `scenemodel::spotAngles`), lens and focus, barn doors (opening,
   distance), tilt, filter, gobo (an image of `data/gobos`, its plane and rotation), reflector and its reflectance,
-  housing and its on-axis brightness (with the bounces and the gobo), a photometric light's target, roll and profile
-  (the files of `data/ies`), color, brightness, gel and its color (any light's), radius, length, two-sided, size,
+  housing and its on-axis brightness (with the bounces and the gobo), a photometric light's target, roll, profile
+  (the files of `data/ies`) and opening (none, the profile's with the scene's units per metre and a note of what the
+  file gives, or a rectangle's or an ellipse's size),
+  color, brightness, gel and its color (any light's), radius, length, two-sided, size,
   rotation, glowing faces; an object's name, notes, form (the mesh files of `data/meshes`, a lathe's profile (its points
   dragged, added and removed) and smoothing, a CSG form's operation and its operands' forms (closed meshes among them,
   the bunny to start with), placements and own materials (ticked, one starts from the material around it), a CSG layer's
@@ -200,6 +203,10 @@ any scene as one).
   downlight's pool on the floor (accent, a sphere's shadow in it), a batwing's even light over the floor (general
   light: 1 / cos^3 up to 40 degrees), a wall washer in the ceiling lighting the back wall from the top down, and a
   floodlight of type B on the floor throwing its light up the wall (facade), its lamp dimmed by its tilt
+- `luminaires` (`scenes/luminaires.json`) -- photometric lights with a size in a room: a ceiling panel of 1.2 m by
+  0.3 m and a pendant disc with direct and indirect light (the openings of their files, `panel.ies` and
+  `pendant.ies`) and a square of the scene's with the batwing profile, over a white sphere and a box (soft shadows),
+  a chrome sphere (the openings as a mirror sees them) and a ball of rough metal (their highlights)
 - `halloween` (`scenes/halloween.json`) -- the second showcase, a Cornell box on Halloween night: a china bunny on a
   thin pedestal, bound by two taut loops of links around its body with a padlock, chained to the walls and to an iron
   ball, picked out by narrow spots; a neon sign (one mesh light), candles and a lantern (round cones as flames), a

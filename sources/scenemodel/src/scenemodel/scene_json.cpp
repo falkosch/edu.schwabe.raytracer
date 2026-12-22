@@ -56,6 +56,11 @@ namespace scenemodel
         };
 
         constexpr std::array SpotShapes{Named{SpotOutlineShape::Disc, "disc"}, Named{SpotOutlineShape::Rectangle, "rectangle"}};
+        // a photometric light's opening where it has one (a point without the key)
+        constexpr std::array OpeningShapes{
+            Named{PhotometricOpeningKind::Profile, "profile"}, Named{PhotometricOpeningKind::Rectangle, "rectangle"},
+            Named{PhotometricOpeningKind::Ellipse, "ellipse"},
+        };
 
         constexpr std::array GoboPlanes{Named{GoboPlane::Gate, "gate"}, Named{GoboPlane::Shutter, "shutter"}};
         constexpr std::array SpotFilters{
@@ -1314,6 +1319,41 @@ namespace scenemodel
                 return mask;
             }
 
+            // A photometric light's opening: its profile's at a scale, or a rectangle or an ellipse of a size
+            [[nodiscard]] PhotometricOpeningModel photometricOpening(const json::value& value)
+            {
+                PhotometricOpeningModel opening;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return opening;
+                }
+                if (!found->contains("shape"))
+                {
+                    fail("missing key 'shape'");
+                    return opening;
+                }
+                field(*found, "shape", [&](const auto& v) { opening.kind = enumeration(v, OpeningShapes); });
+                if (opening.kind == PhotometricOpeningKind::Profile)
+                {
+                    keys(*found, {"shape", "scale"});
+                    field(*found, "scale", [&](const auto& v) { opening.scale = positive(v); });
+                }
+                else
+                {
+                    keys(*found, {"shape", "size"});
+                    field(*found, "size", [&](const auto& v)
+                    {
+                        opening.size = vector2(v, true);
+                        if (!allTrue(opening.size > Zero<Float2>()))
+                        {
+                            fail("expected sizes above 0");
+                        }
+                    });
+                }
+                return opening;
+            }
+
             // A spot light's emitter or shutter, from the outline's defaults: a disc's radius or a rectangle's size
             [[nodiscard]] SpotOutlineModel spotOutline(const json::value& value, SpotOutlineModel outline)
             {
@@ -1480,8 +1520,8 @@ namespace scenemodel
                 case LightType::Photometric:
                     keys(
                         *found,
-                        {"name", "description", "type", "position", "target", "roll", "profile", "color", "brightness",
-                         "gel"}
+                        {"name", "description", "type", "position", "target", "roll", "profile", "opening", "color",
+                         "brightness", "gel"}
                     );
                     break;
                 case LightType::Spot:
@@ -1532,6 +1572,7 @@ namespace scenemodel
                     }
                 });
                 field(*found, "profile", [&](const auto& v) { light.profile = string(v); });
+                field(*found, "opening", [&](const auto& v) { light.opening = photometricOpening(v); });
                 field(*found, "focus", [&](const auto& v) { light.spot.focus = positive(v); });
                 field(*found, "barnDoors", [&](const auto& v) { light.spot.barnDoors = barnDoors(v); });
                 field(*found, "tilt", [&](const auto& v)
@@ -2289,6 +2330,24 @@ namespace scenemodel
             return array;
         }
 
+        [[nodiscard]] json::value photometricOpening(const PhotometricOpeningModel& opening)
+        {
+            json::object object;
+            object["shape"] = nameOf(OpeningShapes, opening.kind);
+            if (opening.kind == PhotometricOpeningKind::Profile)
+            {
+                if (opening.scale != One<Float>())
+                {
+                    object["scale"] = number(opening.scale);
+                }
+            }
+            else
+            {
+                object["size"] = numbers(opening.size);
+            }
+            return object;
+        }
+
         [[nodiscard]] json::value spotOutline(const SpotOutlineModel& outline)
         {
             json::object object;
@@ -2396,6 +2455,10 @@ namespace scenemodel
                     object["roll"] = number(light.roll);
                 }
                 object["profile"] = text(light.profile);
+                if (light.opening.kind != PhotometricOpeningKind::Point)
+                {
+                    object["opening"] = photometricOpening(light.opening);
+                }
             }
             if (light.type == LightType::Spot)
             {

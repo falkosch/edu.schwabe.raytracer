@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PhotometricOpening.h"
 #include "PhotometryType.h"
 
 #include <vectorization.h>
@@ -19,7 +20,7 @@ namespace raytracer
     // photometry. The listed ones tell the symmetry: type C's horizontal angles one (about the axis), up to 90 degrees
     // (both vertical planes), up to 180 (the plane C 0-180), from 90 to 270 (the plane C 90-270), up to 360 (none);
     // types B's and A's angles from 0 on both sides alike, from negative ones none. Bilinear in both angles, 0 beyond
-    // the angles it lists.
+    // the angles it lists. It keeps the file's luminous opening (PhotometricOpening).
     class PhotometricProfile
     {
     public:
@@ -44,6 +45,20 @@ namespace raytracer
 
         [[nodiscard]] PhotometryType type() const noexcept;
 
+        // The luminaire's luminous opening as the file tells it: none for a point
+        [[nodiscard]] const PhotometricOpening& opening() const noexcept;
+
+        // The least cosine between a direction and the luminaire's axis that the radiance of a flat opening across the
+        // axis counts with: the intensity per the opening's area projected onto the direction, which goes to 0 at
+        // grazing directions. Beyond it (84 degrees from the axis) the opening sends less than the profile.
+        static constexpr auto MinOpeningCosine = static_cast<Float>(0.1);
+
+        // The most the intensity per the peak over that cosine gets in any direction (at points of the table's cells a
+        // quarter to half a degree apart: up to 2 % less than between them), and whether a direction against the
+        // axis, behind such an opening, gets light
+        [[nodiscard]] Float openingRadianceBound() const noexcept;
+        [[nodiscard]] bool lightsBehind() const noexcept;
+
         // The candela table's angles (degrees, ascending) and values per the peak, all vertical angles of each
         // horizontal one in turn
         [[nodiscard]] const std::vector<Float>& vertical() const noexcept;
@@ -54,6 +69,12 @@ namespace raytracer
         std::vector<Float> verticalAngles;
         std::vector<Float> horizontalAngles;
         std::vector<Float> values;
+        PhotometricOpening luminousOpening;
+        Float radianceBound{};
+        bool behind{false};
+
+        // Sets radianceBound and behind from the table
+        void boundOpeningRadiance() noexcept;
 
         // the tilt data: angles in degrees (ascending) and the lamp's factors there
         std::vector<Float> tiltAngles;

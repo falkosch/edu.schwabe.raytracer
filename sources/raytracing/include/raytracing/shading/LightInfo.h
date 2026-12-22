@@ -68,7 +68,8 @@ namespace raytracer
 
         // Empty for the other lights. Otherwise a disc or tube light (no radius, box, direction or spot): its position is
         // the shape's center, its emittance the shape's radiance. Its light is the shape's outline seen from the point
-        // (SpotLightPatch, soft shadows by up to areaLightRays shadow rays); its emitter object is the shape.
+        // (SpotLightPatch, soft shadows by up to areaLightRays shadow rays); its emitter object is the shape. With
+        // photometric set too, the shape (a rectangle or an ellipse) is a photometric light's opening.
         std::optional<ShapeLightGeometry> shape;
 
         // Empty for the other lights. Otherwise a form light (no radius, box, direction, spot or shape): its position
@@ -78,7 +79,9 @@ namespace raytracer
         std::optional<FormLightGeometry> form;
 
         // Empty for the other lights. Otherwise a photometric light: a point light at the position whose emittance is
-        // its intensity in its brightest direction, sent by its measured profile in the others
+        // its intensity in its brightest direction, sent by its measured profile in the others; or, with a shape, one
+        // with a size: the shape its opening, the emittance the intensity in its brightest direction per the opening's
+        // area, the opening's radiance by the direction (PhotometricLightGeometry::radianceFactors)
         std::optional<PhotometricLightGeometry> photometric;
 
         EmitterKind kind;

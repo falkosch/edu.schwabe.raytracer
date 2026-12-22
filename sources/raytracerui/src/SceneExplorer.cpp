@@ -38,6 +38,10 @@ namespace raytracerui
              {LightType::Directional, "Directional"}, {LightType::Spot, "Spot"}, {LightType::Disc, "Disc"},
              {LightType::Tube, "Tube"}, {LightType::Form, "Form"}, {LightType::Photometric, "Photometric"}}
         };
+        constexpr std::array<Option<PhotometricOpeningKind>, 4> OpeningKinds{
+            {{PhotometricOpeningKind::Point, "None (a point)"}, {PhotometricOpeningKind::Profile, "The profile's"},
+             {PhotometricOpeningKind::Rectangle, "Rectangle"}, {PhotometricOpeningKind::Ellipse, "Ellipse"}}
+        };
         constexpr std::array<Option<SpotOutlineShape>, 2> SpotShapes{
             {{SpotOutlineShape::Disc, "Disc"}, {SpotOutlineShape::Rectangle, "Rectangle"}}
         };
@@ -290,12 +294,12 @@ namespace raytracerui
         }
 
         bool dragRow(const char* label, Float2& values, const float speed, const float minimum, const float maximum,
-                     const char* format, const std::string& help = {})
+                     const char* format, const std::string& help = {}, const ImGuiSliderFlags flags = 0)
         {
             return row(label, help, [&]
             {
                 std::array shown{static_cast<float>(x(values)), static_cast<float>(y(values))};
-                if (!ImGui::DragFloat2("##value", shown.data(), speed, minimum, maximum, format))
+                if (!ImGui::DragFloat2("##value", shown.data(), speed, minimum, maximum, format, flags))
                 {
                     return false;
                 }
@@ -704,6 +708,59 @@ namespace raytracerui
         [[nodiscard]] Float radians(const Float angle) noexcept
         {
             return angle * Pi<Float>() / static_cast<Float>(180);
+        }
+
+        // What a profile's file tells of its luminous opening
+        [[nodiscard]] std::string openingNote(const raytracer::PhotometricOpening& opening)
+        {
+            using raytracer::PhotometricOutline;
+            if (opening.outline == PhotometricOutline::None || !(opening.length > Zero<Float>())
+                || !(opening.width > Zero<Float>()))
+            {
+                return "Its file gives no opening across its axis: a point";
+            }
+            const auto sides = opening.height > Zero<Float>()
+                                   ? std::format(", {:.3g} m along the axis (left out: it is flat)", opening.height)
+                                   : std::string{};
+            if (opening.outline == PhotometricOutline::Rectangle)
+            {
+                return std::format("Its file's: a rectangle of {:.3g} x {:.3g} m{}", opening.length, opening.width,
+                                   sides);
+            }
+            return opening.length == opening.width
+                       ? std::format("Its file's: a circle {:.3g} m across{}", opening.length, sides)
+                       : std::format("Its file's: an ellipse of {:.3g} x {:.3g} m{}", opening.length, opening.width,
+                                     sides);
+        }
+
+        // A photometric light's opening: none, its profile's at a scale, or a rectangle or an ellipse of a size
+        bool openingRows(LightModel& light, const std::shared_ptr<const raytracer::PhotometricProfile>& profile)
+        {
+            auto& opening = light.opening;
+            auto changed = choiceRow(
+                "Opening", opening.kind, OpeningKinds,
+                "Its luminous opening, flat across its axis. Each point of it sends the profile's light: far away the "
+                "light is the same, close to it softer and dimmer, and the opening shows. Without one it is a point"
+            );
+            if (opening.kind == PhotometricOpeningKind::Profile)
+            {
+                // any scale and size above 0 (the least the compiler takes), typed ones too: a scene file takes no
+                // others
+                changed |= dragRow("Units per metre", opening.scale, 0.005f, 1e-6f, FLT_MAX, "%.4g",
+                                   "The scene's units per metre: the file gives its opening in metres",
+                                   ImGuiSliderFlags_AlwaysClamp);
+                if (profile)
+                {
+                    noteRow(openingNote(profile->opening()));
+                }
+            }
+            else if (opening.kind != PhotometricOpeningKind::Point)
+            {
+                changed |= dragRow("Opening size", opening.size, 0.002f, 1e-4f, FLT_MAX, "%.4f",
+                                   "Along its side u (its profile's plane C = 0) and across it",
+                                   ImGuiSliderFlags_AlwaysClamp);
+            }
+            return changed;
         }
 
         // A spot's emitter or shutter: its shape, then its radius or size
@@ -1996,6 +2053,7 @@ namespace raytracerui
             changed |= fileRow("Profile", light.profile, profiles,
                                "An IES file of data/ies: the intensity by the direction, its brightest direction at the "
                                "brightness (less where the file's lamp dims with the light's tilt from straight down)");
+            changed |= openingRows(light, session.lightInfo(index).profile);
         }
 
         changed |= colorRows("Colour", light.color, true);

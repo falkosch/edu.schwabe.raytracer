@@ -22,7 +22,8 @@ namespace raytracerui::test
 
         // Seen from the start camera ([0, 0, 3.2] towards the origin): a point light at the upper right, a sphere
         // light at the upper left, a ball below the middle, a directional light anchored at the lower left, a spot's
-        // opening above the middle facing the camera; nothing behind them
+        // opening above the middle facing the camera, a photometric light's opening (0.3 across) at the lower right
+        // facing the camera, a photometric light without an opening at the bottom; nothing behind them
         SceneModel pickingScene()
         {
             SceneModel scene;
@@ -48,6 +49,22 @@ namespace raytracerui::test
             spot.position = Float3(Zero<Float>(), static_cast<Float>(0.6), Zero<Float>());
             spot.target = Float3(Zero<Float>(), static_cast<Float>(0.6), static_cast<Float>(3.2));
             scene.lights.push_back(spot);
+            LightModel luminaire;
+            luminaire.name = "luminaire";
+            luminaire.type = LightType::Photometric;
+            luminaire.position = Float3(static_cast<Float>(0.6), -Half<Float>(), Zero<Float>());
+            luminaire.target = Float3(static_cast<Float>(0.6), -Half<Float>(), static_cast<Float>(3.2));
+            luminaire.profile = "downlight";
+            luminaire.opening.kind = PhotometricOpeningKind::Ellipse;
+            luminaire.opening.size = Float2(static_cast<Float>(0.3));
+            scene.lights.push_back(luminaire);
+            LightModel profilePoint;
+            profilePoint.name = "profile point";
+            profilePoint.type = LightType::Photometric;
+            profilePoint.position = Float3(Zero<Float>(), static_cast<Float>(-0.95), Zero<Float>());
+            profilePoint.target = Float3(Zero<Float>(), NegativeTwo<Float>(), Zero<Float>());
+            profilePoint.profile = "downlight";
+            scene.lights.push_back(profilePoint);
             ObjectModel ball;
             ball.name = "ball";
             ball.placement.scale = Float3(static_cast<Float>(0.3));
@@ -138,6 +155,8 @@ namespace raytracerui::test
         const SceneSelection SphereLight{SelectionKind::Light, 1};
         const SceneSelection Sun{SelectionKind::Light, 2};
         const SceneSelection Spot{SelectionKind::Light, 3};
+        const SceneSelection Luminaire{SelectionKind::Light, 4};
+        const SceneSelection ProfilePoint{SelectionKind::Light, 5};
         const SceneSelection Ball{SelectionKind::Object, 0};
     }
 
@@ -220,6 +239,44 @@ namespace raytracerui::test
             Assert::IsTrue(fixture.pick(ball, InteractionMode::Object) == Nothing, L"the old image", LINE_INFO());
             Assert::IsTrue(fixture.pick(pointLight, InteractionMode::Light) == PointLight, L"the point light's box",
                            LINE_INFO());
+        }
+
+        // A photometric light with an opening picks by its glowing object (radius 0.15: about 11 pixels), one without
+        // by a point light's box; neither in Object mode
+        TEST_METHOD(photometricLightsPickByTheirOpeningsOrTheirBoxes)
+        {
+            enterDataDirectory();
+            const PickingFixture fixture;
+            const auto opening = fixture.windowOf(Float3(static_cast<Float>(0.6), -Half<Float>(), Zero<Float>()));
+            const auto point = fixture.windowOf(Float3(Zero<Float>(), static_cast<Float>(-0.95), Zero<Float>()));
+            const auto beside = [](const Float2& window, const Float offset)
+            {
+                return window + Float2(offset, Zero<Float>());
+            };
+            Assert::IsTrue(fixture.session.lightInfo(4).compiled, L"a glowing object for the opening", LINE_INFO());
+            Assert::IsFalse(fixture.session.lightInfo(5).compiled, L"none for the point", LINE_INFO());
+            Assert::IsTrue(fixture.pick(opening, InteractionMode::Light) == Luminaire, L"the opening", LINE_INFO());
+            Assert::IsTrue(
+                fixture.pick(beside(opening, static_cast<Float>(8)), InteractionMode::Light) == Luminaire,
+                L"within the opening", LINE_INFO()
+            );
+            Assert::IsTrue(
+                fixture.pick(beside(opening, static_cast<Float>(16)), InteractionMode::Light) == Nothing,
+                L"beside the opening", LINE_INFO()
+            );
+            Assert::IsTrue(
+                fixture.pick(beside(point, static_cast<Float>(9)), InteractionMode::Light) == ProfilePoint,
+                L"within the point's box", LINE_INFO()
+            );
+            Assert::IsTrue(
+                fixture.pick(beside(point, static_cast<Float>(14)), InteractionMode::Light) == Nothing,
+                L"beside the box", LINE_INFO()
+            );
+            for (const auto& window : {opening, point})
+            {
+                Assert::IsTrue(fixture.pick(window, InteractionMode::Object) == Nothing, L"Object mode: no light",
+                               LINE_INFO());
+            }
         }
 
         // A spot light picks by its glowing opening (radius 0.1: about 7.5 pixels), a directional light by the box at its

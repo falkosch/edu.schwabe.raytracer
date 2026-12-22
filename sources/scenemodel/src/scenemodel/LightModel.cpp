@@ -10,11 +10,11 @@ namespace scenemodel
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [name, description, type, angularRadius, emittingFaces, roll, position, direction, anchor,
                          color, brightness, gel, radius, length, twoSided, size, rotation, target, spot, form, scale,
-                         profile] = a;
+                         profile, opening] = a;
             const auto& [otherName, otherDescription, otherType, otherAngularRadius, otherEmittingFaces, otherRoll,
                          otherPosition, otherDirection, otherAnchor, otherColor, otherBrightness, otherGel, otherRadius,
                          otherLength, otherTwoSided, otherSize, otherRotation, otherTarget, otherSpot, otherForm,
-                         otherScale, otherProfile] = b;
+                         otherScale, otherProfile, otherOpening] = b;
             const auto sameAnchor = anchor.has_value() == otherAnchor.has_value()
                 && (!anchor || allTrue(*anchor == *otherAnchor));
             return name == otherName && description == otherDescription && type == otherType
@@ -24,7 +24,8 @@ namespace scenemodel
                 && radius == otherRadius && length == otherLength && twoSided == otherTwoSided
                 && allTrue(size == otherSize) && allTrue(rotation == otherRotation)
                 && emittingFaces == otherEmittingFaces && allTrue(target == otherTarget) && roll == otherRoll
-                && spot == otherSpot && form == otherForm && allTrue(scale == otherScale) && profile == otherProfile;
+                && spot == otherSpot && form == otherForm && allTrue(scale == otherScale) && profile == otherProfile
+                && opening == otherOpening;
         }
     }
 

@@ -11,8 +11,14 @@ namespace raytracer
 
     Float ShapeLightGeometry::emittingArea() const noexcept
     {
-        // (disc, tube) at once: pi r^2 per side, 2 pi r (2 h + r)
+        // (disc, tube) at once: pi r^2 per side, 2 pi r (2 h + r); a rectangle's sides 2 r by 2 h, an ellipse's half
+        // axes r and h
         const auto sides = select(twoSided, Two<Float4>(), One<Float4>());
+        if (kind == ShapeLightKind::Rectangle || kind == ShapeLightKind::Ellipse)
+        {
+            const auto perHalves = kind == ShapeLightKind::Rectangle ? static_cast<Float>(4) : Pi<Float>();
+            return x(sides) * perHalves * radius * halfLength;
+        }
         const auto discs = Float4(Pi<Float>() * radius * radius) * sides;
         const auto tube = Float4(Two<Float>() * Pi<Float>() * radius * (Two<Float>() * halfLength + radius));
         return x(select(kind == ShapeLightKind::Disc, discs, tube));
@@ -20,12 +26,20 @@ namespace raytracer
 
     Float4 ShapeLightGeometry::longestHalfExtent() const noexcept
     {
+        if (kind == ShapeLightKind::Rectangle || kind == ShapeLightKind::Ellipse)
+        {
+            return halfLength > radius ? tangentV * Float4(halfLength) : tangentU * Float4(radius);
+        }
         return kind == ShapeLightKind::Tube ? axis * Float4(halfLength) : tangentU * Float4(radius);
     }
 
     Float ShapeLightGeometry::boundingRadius() const noexcept
     {
-        return kind == ShapeLightKind::Tube ? vectorization::sqrt(sqr(radius) + sqr(halfLength)) : radius;
+        if (kind == ShapeLightKind::Disc || kind == ShapeLightKind::Ellipse)
+        {
+            return kind == ShapeLightKind::Disc ? radius : max(radius, halfLength);
+        }
+        return vectorization::sqrt(sqr(radius) + sqr(halfLength));
     }
 
     Float8 ShapeLightGeometry::tubeEntries(const Float4& fromCenter, const Float3x8& directions) const noexcept
@@ -58,6 +72,19 @@ namespace raytracer
         noexcept
     {
         const auto along = dot3(fromCenter, axis);
+        if (kind == ShapeLightKind::Rectangle || kind == ShapeLightKind::Ellipse)
+        {
+            // in its plane, within its sides or its outline: the offsets along the axis, u and v at once, per their
+            // reaches
+            const auto offsets = MFloat4x4(axis, tangentU, tangentV, Zero<Float4>()) * zeroW(fromCenter);
+            const auto reaches = Float4(tolerance, radius + tolerance, halfLength + tolerance, One<Float>());
+            const auto relative = abs(offsets / reaches);
+            const auto across = blend<true, false, false, false>(relative, Zero<Float4>());
+            const auto within = kind == ShapeLightKind::Rectangle ? !anyTrue3(relative > One<Float4>())
+                                                                   : x(relative) <= One<Float>()
+                                                                         && dot3(across, across) <= One<Float>();
+            return within && (twoSided || dot3(direction, axis) < Zero<Float>());
+        }
         const auto across = length3(fromCenter - axis * Float4(along));
         if (kind == ShapeLightKind::Disc)
         {
