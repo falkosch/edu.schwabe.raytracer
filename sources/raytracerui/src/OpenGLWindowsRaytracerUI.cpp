@@ -705,38 +705,7 @@ namespace raytracerui
             ImGui::SetNextWindowSize(ImVec2(600, 300), ImGuiCond_FirstUseEver);
             if (ImGui::Begin("Log (F4)", &showLog))
             {
-                if (ImGui::Button("Clear"))
-                {
-                    logging::Logger::instance().displayBuffer().clear();
-                }
-                ImGui::Separator();
-
-                ImGui::BeginChild("LogScroll", ImVec2(0, 0), false, ImGuiWindowFlags_HorizontalScrollbar);
-
-                for (const auto lines = logging::Logger::instance().displayBuffer().snapshot();
-                     const auto& [level, text] : lines)
-                {
-                    ImVec4 color;
-                    switch (level)
-                    {
-                    case logging::LogLevel::Error: color = ImVec4(1.0f, 0.3f, 0.3f, 1.0f);
-                        break;
-                    case logging::LogLevel::Warn: color = ImVec4(1.0f, 0.8f, 0.2f, 1.0f);
-                        break;
-                    default: color = ImVec4(0.8f, 0.8f, 0.8f, 1.0f);
-                        break;
-                    }
-                    ImGui::PushStyleColor(ImGuiCol_Text, color);
-                    ImGui::TextUnformatted(text.c_str());
-                    ImGui::PopStyleColor();
-                }
-
-                if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY())
-                {
-                    ImGui::SetScrollHereY(1.0f);
-                }
-
-                ImGui::EndChild();
+                logPanel.draw(logging::Logger::instance().displayBuffer());
             }
             ImGui::End();
         }

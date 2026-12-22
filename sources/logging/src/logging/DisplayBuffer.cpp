@@ -10,6 +10,7 @@ namespace logging
       lines_.erase(lines_.begin(), lines_.begin() + MAX_LINES / 4);
     }
     lines_.push_back(std::move(line));
+    ++revision_;
   }
 
   std::vector<DisplayLine> DisplayBuffer::snapshot() const
@@ -22,5 +23,11 @@ namespace logging
   {
     std::lock_guard lock(mutex_);
     lines_.clear();
+    ++revision_;
+  }
+
+  std::uint64_t DisplayBuffer::revision() const noexcept
+  {
+    return revision_.load();
   }
 }

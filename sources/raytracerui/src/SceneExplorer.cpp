@@ -2172,17 +2172,20 @@ namespace raytracerui
     bool SceneExplorer::drawObject(SceneSession& session, const ASizeT index) const
     {
         auto& [name, description, form, placement, material, transform] = session.edit().objects[index];
-        const auto infos = session.objectInfos();
-        const auto* info = index < infos.size() ? &infos[index] : nullptr;
+        // one object's, not a copy of all (8000 in the Procedural scene, for each open node and frame). An object
+        // added since the model was compiled last has none yet (not compiled, as one whose mesh is missing): only the
+        // compiled layout's infos tell that an object is missing
+        const auto info = session.objectInfo(index);
+        const auto layoutCompiled = session.compiledLayout() == session.layout();
 
         auto changed = nameRow(name, "Enter renames the object");
         notesRow(session, description, "Saved with the scene, shown as the object's tooltip");
-        if (info && !info->compiled)
+        if (layoutCompiled && !info.compiled)
         {
             noteRow("Not in the scene: its mesh wasn't found (see the log)", &ErrorColor);
         }
 
-        changed |= drawForm(form, false, info ? *info : CompiledObjectInfo{}, material);
+        changed |= drawForm(form, false, info, material);
 
         if (groupNode("Placement", "", ImGuiTreeNodeFlags_DefaultOpen))
         {

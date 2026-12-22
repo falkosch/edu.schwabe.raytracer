@@ -1,6 +1,7 @@
 project(raytracerui LANGUAGES CXX VERSION 1.0.0)
 
 set(SOURCES
+        src/LogPanel.cpp
         src/MessageLoopBasedUI.cpp
         src/OpenGLWindowsRaytracerUI.cpp
         src/RaytracerUI.cpp
@@ -31,6 +32,7 @@ set(HEADERS
         include/DragTypes.h
         include/ImageFileFormat.h
         include/InteractionMode.h
+        include/LogPanel.h
         include/MessageLoopBasedUI.h
         include/MouseButtons.h
         include/OpenGLWindowsRaytracerUI.h

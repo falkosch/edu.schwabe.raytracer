@@ -1,5 +1,6 @@
 #pragma once
 
+#include "LogPanel.h"
 #include "SceneExplorer.h"
 #include "WindowsRaytracerUI.h"
 
@@ -57,6 +58,9 @@ namespace raytracerui
         bool showExplorer{false};
 
         SceneExplorer explorer;
+
+        // The Log panel's lines, kept between frames
+        LogPanel logPanel;
 
     protected:
         void reshape(const Size2& newSize) override;
