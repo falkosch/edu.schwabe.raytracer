@@ -2,6 +2,7 @@
 
 #include "../../partitioning/GeometryNode.h"
 #include "../../partitioning/KDTreeTraverser.h"
+#include "MeshGeometryNode.h"
 
 #include <primitives.h>
 #include <vectorization.h>
@@ -25,21 +26,23 @@ namespace raytracer {
   void computeFacets(
       const std::vector<vectorization::Float4> &vertices, const std::vector<vectorization::UInt3> &facetIndices,
       std::vector<primitives::Facet> &facets
-  ) noexcept;
+  );
 
-  // The facets' and vertices' normals and the planes and edges of the intersection tests. Facets without area
+  // The facets' and vertices' normals and the planes of the intersection test. Facets without area
   // (deformed ones; removeDegenerateFacets takes out a new mesh's) get zeros: they can't be hit and don't count in the
   // vertices' normals. weightedNormals holds each facet's weighted normals at its vertices, what those are summed of.
   void computeNormals(
       const std::vector<vectorization::Float4> &vertices, const std::vector<vectorization::UInt3> &facetIndices,
       const std::vector<primitives::Facet> &facets, std::vector<vectorization::Float4> &vertexNormals,
       std::vector<vectorization::Float4> &flatNormals, std::vector<primitives::FacetNormals> &smoothNormals,
-      std::vector<primitives::FacetNormals> &planeNormals, std::vector<primitives::FacetEdges> &facetEdges,
-      std::vector<primitives::FacetNormals> &weightedNormals
-  ) noexcept;
+      std::vector<primitives::FacetNormals> &planeNormals, std::vector<primitives::FacetNormals> &weightedNormals
+  );
 
-  // A geometry node per facet, owned by the caller
-  void computeNodes(const std::vector<primitives::Facet> &facets, PGeometryNodeList &nodes) noexcept;
+  // A geometry node per facet in facetNodes, one after the other, and the list of them that the tree's balancers and
+  // the hits take: it points into facetNodes, which mustn't be resized while it is used
+  void computeNodes(
+      const std::vector<primitives::Facet> &facets, std::vector<MeshGeometryNode> &facetNodes, PGeometryNodeList &nodes
+  );
 
   // The intersection on a facet at { u, v, distance, distance } along the ray, wherever that is
   void facetIntersectionAt(

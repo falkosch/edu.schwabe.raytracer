@@ -3,6 +3,7 @@
 
 #include "raytracing/geometry/forms/meshes/MeshGeometryNode.h"
 #include "raytracing/geometry/forms/meshes/facets.h"
+#include "raytracing/geometry/forms/meshes/parse_off.h"
 #include "raytracing/geometry/forms/meshes/textureCoordinates.h"
 #include "raytracing/geometry/forms/meshes/vertices.h"
 
@@ -15,7 +16,6 @@
 #include <ios>
 #include <limits>
 #include <logging.h>
-#include <sstream>
 #include <string>
 
 static const auto Log = logging::scope("Mesh");
@@ -267,9 +267,6 @@ namespace raytracer
                     continue;
                 }
 
-                // auto facetTexCoordsAndDistance =
-                //     nearestIntersectionMoeller(facets[index].v0, facetEdges[index], rayCast.ray,
-                //     nearestTexCoordsAndDistance);
                 const auto facetTexCoordsAndDistance =
                     nearestIntersectionHavel(planeNormals[index], rayCast, zzzz(nearestTexCoordsAndDistance));
                 if (z(facetTexCoordsAndDistance < nearestTexCoordsAndDistance))
@@ -306,8 +303,6 @@ namespace raytracer
                     continue;
                 }
 
-                // auto facetTexCoordsAndDistance =
-                //     nearestIntersectionMoeller(facets[index].v0, facetEdges[index], rayCast.ray, maxDistance);
                 const auto facetTexCoordsAndDistance =
                     nearestIntersectionHavel(planeNormals[index], rayCast, zzzz(maxDistance));
 
@@ -983,36 +978,26 @@ namespace raytracer
 
     namespace
     {
-        [[nodiscard]] bool readMeshFileContent(std::ifstream file, std::string& stringOut)
+        // The file's text as text mode gives it (its line ends as \n), in one read
+        [[nodiscard]] bool readMeshFileContent(const std::string& filename, std::string& stringOut)
         {
-            if (file.is_open())
+            std::ifstream file{filename};
+            if (!file.is_open())
             {
-                stringOut = std::string{std::istreambuf_iterator(file), std::istreambuf_iterator<char>()};
-                file.close();
-                return true;
+                return false;
             }
-            return false;
-        }
-
-        void readNextNonEmptyLineInOFF(std::istringstream& fileStream, std::string& line)
-        {
-            line = "";
-            while (line.empty())
+            file.seekg(0, std::ios::end);
+            const auto size = file.tellg();
+            file.seekg(0, std::ios::beg);
+            if (size < 0)
             {
-                std::getline(fileStream, line);
+                return false;
             }
-        }
-
-        [[nodiscard]] bool readAndCheckHeaderInOFF(std::istringstream& fileStream, std::string& line)
-        {
-            while (std::getline(fileStream, line))
-            {
-                if (line == "OFF" || line == "OFF\r")
-                {
-                    return true;
-                }
-            }
-            return false;
+            stringOut.resize(static_cast<std::size_t>(size));
+            // fewer characters than the file's bytes where its lines end with \r\n
+            file.read(stringOut.data(), static_cast<std::streamsize>(stringOut.size()));
+            stringOut.resize(static_cast<std::size_t>(file.gcount()));
+            return true;
         }
     }
 
@@ -1253,7 +1238,7 @@ namespace raytracer
         }
 
         std::string fileContent;
-        if (!readMeshFileContent(std::ifstream{filename}, fileContent))
+        if (!readMeshFileContent(filename, fileContent))
         {
             Log.error([fn = filename] { return "Failed to open " + fn; });
             return mesh;
@@ -1263,58 +1248,19 @@ namespace raytracer
             return "Loaded " + std::to_string(sz) + " bytes from file " + fn;
         });
 
-        std::istringstream fileStream{fileContent};
-        std::string line;
-        if (!readAndCheckHeaderInOFF(fileStream, line))
+        std::string error;
+        if (!parseOFF(fileContent, mesh->vertices, mesh->facetIndices, error))
         {
-            Log.error([fn = filename] { return "File " + fn + " is not an OFF-file"; });
+            Log.error([fn = filename, error] { return "File " + fn + " is not a mesh's OFF-file: " + error; });
             return mesh;
         }
-
-        readNextNonEmptyLineInOFF(fileStream, line);
-
-        // read the number of vertices and faces
-        ASizeT verticesCount, facetsCount;
-        std::istringstream{line} >> verticesCount >> facetsCount;
-        assert(verticesCount > 0);
-        assert(facetsCount > 0);
-
-        // read vertices
-        mesh->vertices.resize(verticesCount);
-        for (ASizeT i{0}; i < verticesCount; i++)
+        const auto verticesCount = mesh->vertices.size();
+        const auto facetsCount = mesh->facetIndices.size();
+        if (flipNormals)
         {
-            readNextNonEmptyLineInOFF(fileStream, line);
-
-            Float x, y, z;
-            std::istringstream{line} >> x >> y >> z;
-            mesh->vertices[i] = Float4{x, y, z, One<Float>()};
-        }
-
-        // read faces
-        mesh->facetIndices.resize(facetsCount);
-        for (ASizeT i{0}; i < facetsCount; i++)
-        {
-            readNextNonEmptyLineInOFF(fileStream, line);
-
-            std::istringstream lineStream{line};
-
-            ASizeT faceVerticesCount;
-            lineStream >> faceVerticesCount;
-            if (faceVerticesCount != 3)
+            for (auto& indices : mesh->facetIndices)
             {
-                Log.error([fn = filename] { return fn + " is corrupted!"; });
-                return mesh;
-            }
-
-            UInt v1, v2, v3;
-            lineStream >> v1 >> v2 >> v3;
-            if (flipNormals)
-            {
-                mesh->facetIndices[i] = UInt3{v1, v3, v2};
-            }
-            else
-            {
-                mesh->facetIndices[i] = UInt3{v1, v2, v3};
+                indices = xzy(indices);
             }
         }
 
@@ -1333,16 +1279,11 @@ namespace raytracer
     {
         this->balancer = std::move(newBalancer);
         graph.reset();
-        for (const auto* node : nodes)
-        {
-            delete node;
-        }
-        nodes.clear();
         Log.info([n = facets.size()]
         {
             return "Building culling tree for mesh (" + std::to_string(n) + " faces) ...";
         });
-        computeNodes(facets, nodes);
+        computeNodes(facets, facetNodes, nodes);
         buildGraph();
         Log.info([] { return "done"; });
     }
@@ -1370,8 +1311,7 @@ namespace raytracer
         bounding = computeBounding(vertices);
         computeFacets(vertices, facetIndices, facets);
         computeNormals(
-            vertices, facetIndices, facets, vertexNormals, flatNormals, smoothNormals, planeNormals, facetEdges,
-            weightedNormals
+            vertices, facetIndices, facets, vertexNormals, flatNormals, smoothNormals, planeNormals, weightedNormals
         );
 
         if (!graph)
@@ -1459,11 +1399,8 @@ namespace raytracer
     {
         graph.reset();
 
-        for (const auto* node : nodes)
-        {
-            delete node;
-        }
         nodes.clear();
+        facetNodes.clear();
 
         vertices.clear();
         vertexNormals.clear();
@@ -1474,7 +1411,6 @@ namespace raytracer
         flatNormals.clear();
         smoothNormals.clear();
         planeNormals.clear();
-        facetEdges.clear();
         leafPlaneNormalBlocks.clear();
         leafFacetIndices.clear();
         weightedNormals.clear();
@@ -1490,13 +1426,12 @@ namespace raytracer
         }
         computeFacets(vertices, facetIndices, facets);
         computeNormals(
-            vertices, facetIndices, facets, vertexNormals, flatNormals, smoothNormals, planeNormals, facetEdges,
-            weightedNormals
+            vertices, facetIndices, facets, vertexNormals, flatNormals, smoothNormals, planeNormals, weightedNormals
         );
         // most meshes don't deform
         weightedNormals = std::vector<FacetNormals>();
         closed = isClosedSurface(vertices, facetIndices);
-        computeNodes(facets, nodes);
+        computeNodes(facets, facetNodes, nodes);
         buildGraph();
     }
 }

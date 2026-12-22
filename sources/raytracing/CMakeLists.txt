@@ -82,6 +82,7 @@ set(SOURCES
         src/raytracing/geometry/forms/meshes/Mesh.cpp
         src/raytracing/geometry/forms/meshes/MeshGeometryNode.cpp
         src/raytracing/geometry/forms/meshes/facets.cpp
+        src/raytracing/geometry/forms/meshes/parse_off.cpp
         src/raytracing/geometry/forms/meshes/textureCoordinates.cpp
         src/raytracing/geometry/forms/meshes/vertices.cpp
         src/raytracing/geometry/partitioning/DynamicKDTree.cpp
@@ -265,6 +266,7 @@ set(HEADERS
         include/raytracing/geometry/forms/meshes/Mesh.h
         include/raytracing/geometry/forms/meshes/MeshGeometryNode.h
         include/raytracing/geometry/forms/meshes/facets.h
+        include/raytracing/geometry/forms/meshes/parse_off.h
         include/raytracing/geometry/forms/meshes/textureCoordinates.h
         include/raytracing/geometry/forms/meshes/vertices.h
         include/raytracing/geometry/partitioning/DynamicKDTree.h

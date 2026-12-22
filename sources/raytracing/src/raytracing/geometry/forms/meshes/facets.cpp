@@ -75,7 +75,7 @@ namespace raytracer
 
     void computeFacets(
         const std::vector<Float4>& vertices, const std::vector<UInt3>& facetIndices, std::vector<Facet>& facets
-    ) noexcept
+    )
     {
         facets.resize(facetIndices.size());
 
@@ -91,9 +91,8 @@ namespace raytracer
     void computeNormals(
         const std::vector<Float4>& vertices, const std::vector<UInt3>& facetIndices, const std::vector<Facet>& facets,
         std::vector<Float4>& vertexNormals, std::vector<Float4>& flatNormals, std::vector<FacetNormals>& smoothNormals,
-        std::vector<FacetNormals>& planeNormals, std::vector<FacetEdges>& facetEdges,
-        std::vector<FacetNormals>& weightedNormals
-    ) noexcept
+        std::vector<FacetNormals>& planeNormals, std::vector<FacetNormals>& weightedNormals
+    )
     {
         auto vertexCount = vertices.size();
         vertexNormals.resize(vertexCount);
@@ -102,7 +101,6 @@ namespace raytracer
         flatNormals.resize(facetsCount);
         smoothNormals.resize(facetsCount);
         planeNormals.resize(facetsCount);
-        facetEdges.resize(facetsCount);
         weightedNormals.resize(facetsCount);
 
 #pragma omp parallel for
@@ -114,7 +112,6 @@ namespace raytracer
             auto& facet = facets[index];
             auto edge1 = facet.v1 - facet.v0;
             auto edge2 = facet.v2 - facet.v0;
-            facetEdges[index] = FacetEdges{edge1, edge2};
 
             auto planeNormal0 = cross3(edge1, edge2);
             if (hasNoArea(edge1, edge2, planeNormal0))
@@ -187,15 +184,21 @@ namespace raytracer
         }
     }
 
-    void computeNodes(const std::vector<Facet>& facets, PGeometryNodeList& nodes) noexcept
+    void computeNodes(
+        const std::vector<Facet>& facets, std::vector<MeshGeometryNode>& facetNodes, PGeometryNodeList& nodes
+    )
     {
+        // one allocation for all of them: a node per facet from the heap took 48 bytes each instead of 24, and the
+        // threads' allocations waited for each other
+        facetNodes.resize(facets.size());
         nodes.resize(facets.size());
 
 #pragma omp parallel for
         for (auto i = int{0}; i < static_cast<int>(facets.size()); i++)
         {
             const auto index = static_cast<ASizeT>(i);
-            nodes[index] = new MeshGeometryNode{index, facets[index]};
+            facetNodes[index] = MeshGeometryNode{index, facets[index]};
+            nodes[index] = &facetNodes[index];
         }
     }
 

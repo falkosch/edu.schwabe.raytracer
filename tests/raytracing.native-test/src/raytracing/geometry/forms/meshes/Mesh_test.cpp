@@ -790,6 +790,47 @@ namespace raytracer::test {
       );
     }
 
+    TEST_METHOD(loadingAFileThatDoesntReadGivesAMeshWithoutFaces) {
+      // a file that ends among its vertices (the loader waited for its next line forever), and a facet of a vertex
+      // that isn't there (its corners were read beyond the vertices)
+      for (const auto *const text :
+           {"OFF\n5 4 0\n-1 -1 0\n1 -1 0\n1 1 0\n", "OFF\n3 1 0\n-1 -1 0\n1 -1 0\n1 1 0\n3 0 1 3\n"}) {
+        TempFile file{".off"};
+        {
+          std::ofstream off{file.path};
+          off << text;
+        }
+        const auto mesh = Mesh::loadFromOffFile(file.str(), false, nullptr, nullptr);
+        Assert::AreEqual(ASizeT{0}, mesh->getFaceCount(), L"no faces", LINE_INFO());
+        Assert::IsTrue(mesh->getVertices().empty(), L"no vertices", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(loadingFlipsTheFacetsWhereAsked) {
+      // a square facing +z, written with Windows line ends
+      TempFile file{".off"};
+      {
+        std::ofstream off{file.path, std::ios::binary};
+        off << "OFF\r\n4 2 0\r\n-1 -1 0\r\n1 -1 0\r\n1 1 0\r\n-1 1 0\r\n3 0 1 2\r\n3 0 2 3\r\n";
+      }
+      const Ray ray{
+          Float4{static_cast<Float>(0.2), static_cast<Float>(-0.3), static_cast<Float>(-5), One<Float>()},
+          OneZ<Float4>()
+      };
+      const RayCast rayCast{ray, Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)};
+      for (const auto flipped : {false, true}) {
+        const auto mesh = Mesh::loadFromOffFile(file.str(), flipped, nullptr, nullptr);
+        Assert::AreEqual(ASizeT{2}, mesh->getFaceCount(), L"both facets", LINE_INFO());
+        FacetIntersection intersection{};
+        const auto distance = mesh->findNearestIntersection(rayCast, nullptr, intersection);
+        Assert::AreEqual(static_cast<Float>(5), distance, static_cast<Float>(0.001), L"hits the square", LINE_INFO());
+        Assert::AreEqual(
+            flipped ? NegativeOne<Float>() : One<Float>(), z(intersection.surfaceNormal), static_cast<Float>(0.001),
+            L"the normal's side", LINE_INFO()
+        );
+      }
+    }
+
     TEST_METHOD(deformedMeshMatchesBruteForce) {
       TempFile file{".off"};
       writeSphere(file);

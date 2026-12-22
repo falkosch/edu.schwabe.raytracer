@@ -4,6 +4,7 @@
 
 #include "../../partitioning/KDTreeBalancer.h"
 #include "../../partitioning/KDTreeTraverser.h"
+#include "MeshGeometryNode.h"
 
 #include <array>
 #include <cstdint>
@@ -171,8 +172,6 @@ namespace raytracer {
     std::vector<FacetNormals> smoothNormals;
     // intermediate for Havel intersection test
     std::vector<FacetNormals> planeNormals;
-    // intermediate for Möller intersection test
-    std::vector<FacetEdges> facetEdges;
 
     // The elements of graph->leafGeometry in the same order, so a leaf is a range of entries: plane normals in blocks of
     // FacetLanes::SIZE for the batch Havel test (lane i of block b is entry FacetLanes::SIZE * b + i), and the facet
@@ -180,6 +179,8 @@ namespace raytracer {
     std::vector<FacetNormalsBlock> leafPlaneNormalBlocks;
     std::vector<std::uint32_t> leafFacetIndices;
 
+    // a geometry node per facet, and the list of them (pointers into facetNodes) that the balancers and the hits take
+    std::vector<MeshGeometryNode> facetNodes;
     PGeometryNodeList nodes;
     std::unique_ptr<KDTreeRoot> graph;
 
