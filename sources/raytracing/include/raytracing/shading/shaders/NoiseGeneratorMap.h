@@ -3,6 +3,9 @@
 #include "../../common/noise/NoiseGenerator.h"
 #include "../ObjectShader.h"
 
+#include <memory>
+#include <utility>
+
 namespace raytracer
 {
     using namespace vectorization;
@@ -11,6 +14,8 @@ namespace raytracer
     class NoiseGeneratorMap : public Shader<ObjectShader, FacetIntersection, Float4>
     {
         const NoiseGenerator* generator;
+        // the generator where the map keeps it alive (the constructor that takes it shared), else nullptr
+        std::shared_ptr<const NoiseGenerator> kept;
         // Contrast per the generator's deviation and the octaves' summed deviation
         Float scale;
 
@@ -31,6 +36,13 @@ namespace raytracer
                 weight *= Gain;
             }
             scale = Contrast * rsqrt(squaredWeights) / generator->deviation();
+        }
+
+        // Keeps the generator for as long as the map samples it
+        explicit NoiseGeneratorMap(std::shared_ptr<const NoiseGenerator> generatorIn) noexcept
+            : NoiseGeneratorMap(*generatorIn)
+        {
+            kept = std::move(generatorIn);
         }
 
         ~NoiseGeneratorMap() override = default;

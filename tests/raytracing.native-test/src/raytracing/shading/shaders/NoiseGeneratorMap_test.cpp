@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
+#include <utility>
 
 namespace raytracer::test {
   TEST_CLASS(NoiseGeneratorMapTest) {
@@ -85,6 +87,27 @@ namespace raytracer::test {
       Assert::AreEqual(x(sample), y(sample), static_cast<Float>(1e-6), L"y", LINE_INFO());
       Assert::AreEqual(x(sample), z(sample), static_cast<Float>(1e-6), L"z", LINE_INFO());
       Assert::AreEqual(One<Float>(), w(sample), static_cast<Float>(1e-6), L"w", LINE_INFO());
+    }
+
+    TEST_METHOD(keepsASharedGeneratorForAsLongAsItSamplesIt) {
+      // the scene compiler's generators go with the last shader that samples them
+      auto generator = std::make_shared<const BandNoiseGenerator>(
+          static_cast<Float>(-1000), static_cast<Float>(1000), static_cast<Float>(0.4)
+      );
+      const std::weak_ptr<const NoiseGenerator> watched = generator;
+      {
+        const NoiseGeneratorMap<1> map{std::move(generator)};
+        Assert::IsFalse(watched.expired(), L"kept by the map", LINE_INFO());
+
+        const SceneObject object{"test"};
+        FacetIntersection intersection{};
+        intersection.texCoords = Float4{static_cast<Float>(0.3), Zero<Float>(), Zero<Float>(), One<Float>()};
+        Assert::AreEqual(
+            Half<Float>() + NoiseGeneratorMap<1>::Contrast * static_cast<Float>(0.4),
+            x(map.sample(object, intersection)), static_cast<Float>(1e-5), L"samples it", LINE_INFO()
+        );
+      }
+      Assert::IsTrue(watched.expired(), L"gone with the map", LINE_INFO());
     }
 
     TEST_METHOD(theGeneratorsDeviationSetsTheContrast) {

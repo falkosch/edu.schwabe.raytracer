@@ -44,6 +44,9 @@ namespace scenemodel
         // out, missing textures sample grey; both are logged.
         void apply(const SceneModel& model);
 
+        // The same without a copy of the model: the compiler keeps the shared one to compare the next with
+        void apply(std::shared_ptr<const SceneModel> shared);
+
         // What the scene knows of the model's objects as applied last, by index; safe to call from any thread
         [[nodiscard]] std::vector<CompiledObjectInfo> objectInfos() const;
 
@@ -78,10 +81,12 @@ namespace scenemodel
         // A sky's sun, the scene's last light (nullptr without a sky)
         raytracer::LightInfo* sun{};
 
-        // By the model's objects: the shaders that their shaders sample without owning them (products); and the noise
-        // generators of noise shaders. They live as long as the shaders that use them.
+        // By the model's objects: the shaders that their shaders sample without owning them (products). They live as
+        // long as the shaders that use them.
         std::vector<std::vector<std::unique_ptr<const MaterialShader>>> objectShaders;
-        std::map<std::pair<NoiseKind, int>, std::unique_ptr<const raytracer::NoiseGenerator>> noiseGenerators;
+        // The noise generators by kind and seed, which the noise shaders share and keep: one goes with the last
+        // shader that samples it (a seed dragged in the explorer doesn't pile them up, 35 KB each for Perlin's)
+        std::map<std::pair<NoiseKind, int>, std::weak_ptr<const raytracer::NoiseGenerator>> noiseGenerators;
 
         // The spectra the materials, the ambient light and the background hold (a colour's table, as a reflectance or
         // as light, a lamp, a narrow band, a measured emission: the colour they come from, Color::ofSpectrum for a
@@ -116,7 +121,7 @@ namespace scenemodel
             Light,
         };
 
-        std::optional<SceneModel> applied;
+        std::shared_ptr<const SceneModel> applied;
 
         mutable std::mutex infosMutex;
         std::vector<CompiledObjectInfo> infos;
@@ -209,7 +214,7 @@ namespace scenemodel
         // index
         void holdSpectra(std::vector<UInt_32>& holder, std::vector<UInt_32> held);
 
-        [[nodiscard]] const raytracer::NoiseGenerator& noiseGenerator(NoiseKind kind, int seed);
+        [[nodiscard]] std::shared_ptr<const raytracer::NoiseGenerator> noiseGenerator(NoiseKind kind, int seed);
 
         void publishInfos();
     };

@@ -33,8 +33,8 @@ namespace raytracerui
         }
 
         // On the render thread, or before rendering starts
-        void run(const scenemodel::SceneModel& model, const ASizeT modelLayout, const TreeBalancerChoice& sceneChoice,
-                 const TreeBalancerChoice& meshChoice)
+        void run(std::shared_ptr<const scenemodel::SceneModel> model, const ASizeT modelLayout,
+                 const TreeBalancerChoice& sceneChoice, const TreeBalancerChoice& meshChoice)
         {
             // before the model: the meshes it loads get the balancer right away
             if (meshChoice != meshBalancer)
@@ -42,7 +42,8 @@ namespace raytracerui
                 resources->setMeshTreeBalancer([meshChoice] { return createBalancer(meshChoice); });
                 meshBalancer = meshChoice;
             }
-            compiler.apply(model);
+            // the compiler keeps this model: no further copy
+            compiler.apply(std::move(model));
             if (sceneChoice != sceneBalancer)
             {
                 scene->setTreeBalancer(createBalancer(sceneChoice));
@@ -381,7 +382,9 @@ namespace raytracerui
         ++layouts;
         if (immediately)
         {
-            worker->run(current, layouts, sceneTreeBalancer, meshTreeBalancer);
+            worker->run(
+                std::make_shared<const scenemodel::SceneModel>(current), layouts, sceneTreeBalancer, meshTreeBalancer
+            );
             return;
         }
         submit();
@@ -392,7 +395,7 @@ namespace raytracerui
         enqueue([workerShared = worker, model = std::make_shared<const scenemodel::SceneModel>(current),
                     modelLayout = layouts, scene = sceneTreeBalancer, mesh = meshTreeBalancer]
         {
-            workerShared->run(*model, modelLayout, scene, mesh);
+            workerShared->run(model, modelLayout, scene, mesh);
         });
     }
 

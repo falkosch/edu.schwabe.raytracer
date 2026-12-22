@@ -308,6 +308,48 @@ namespace scenemodel::test
             );
         }
 
+        TEST_METHOD(noiseShadersKeepTheirGeneratorsWhileSeedsChange)
+        {
+            // a generator goes with the last shader that samples it: another object's seed, changed again and again,
+            // leaves an object's noise as it was, and a seed that comes back gives its noise again
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            auto model = litScene();
+            for (auto& object : model.objects)
+            {
+                object.material.channelOverride(MaterialChannel::Diffusion) =
+                    ChannelModel::noiseOf(NoiseKind::Perlin, 1);
+            }
+            compiler.apply(model);
+            const auto* floor = scene.getSceneObjects()[2].get();
+            const auto* ball = scene.getSceneObjects()[3].get();
+            raytracer::FacetIntersection hit{};
+            hit.texCoords =
+                Float4{static_cast<Float>(0.3), static_cast<Float>(0.7), static_cast<Float>(0.2), One<Float>()};
+            const auto noiseOn = [&hit](const raytracer::SceneObject* object)
+            {
+                return x(object->getDiffusionShader()->sample(*object, hit));
+            };
+            const auto shared = noiseOn(floor);
+            Assert::AreEqual(shared, noiseOn(ball), Zero<Float>(), L"one seed, one noise", LINE_INFO());
+
+            const auto startSeed = model.objects[1].material.channelOverride(MaterialChannel::Diffusion)->seed;
+            auto differed = false;
+            for (auto step = 1; step <= 8; ++step)
+            {
+                model.objects[1].material.channelOverride(MaterialChannel::Diffusion)->seed = startSeed + step;
+                compiler.apply(model);
+                Assert::AreEqual(shared, noiseOn(floor), Zero<Float>(), L"the floor's noise stays", LINE_INFO());
+                differed = differed || noiseOn(ball) != shared;
+            }
+            Assert::IsTrue(differed, L"other seeds, other noise", LINE_INFO());
+
+            model.objects[1].material.channelOverride(MaterialChannel::Diffusion)->seed = startSeed;
+            compiler.apply(model);
+            Assert::AreEqual(shared, noiseOn(ball), Zero<Float>(), L"the first seed's noise again", LINE_INFO());
+        }
+
         TEST_METHOD(changesMaterialsAndTextureTransformsInPlace)
         {
             auto scene = makeScene();

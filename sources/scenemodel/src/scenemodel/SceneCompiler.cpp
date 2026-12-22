@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <functional>
 #include <numeric>
 #include <optional>
@@ -531,6 +532,14 @@ namespace scenemodel
 
     void SceneCompiler::apply(const SceneModel& model)
     {
+        apply(std::make_shared<const SceneModel>(model));
+    }
+
+    void SceneCompiler::apply(std::shared_ptr<const SceneModel> shared)
+    {
+        assert(shared);
+        // kept below: the model before it is compared with it first
+        const auto& model = *shared;
         if (!applied || !sameStructure(*applied, model))
         {
             rebuild(model);
@@ -590,7 +599,7 @@ namespace scenemodel
                 updateScatteringGroups(model);
             }
         }
-        applied = model;
+        applied = std::move(shared);
         publishInfos();
     }
 
@@ -1420,17 +1429,17 @@ namespace scenemodel
 
         case ChannelKind::Noise:
             {
-                const auto& generator = noiseGenerator(channel.noise, channel.seed);
+                auto generator = noiseGenerator(channel.noise, channel.seed);
                 switch (std::clamp(channel.octaves, 1, 8))
                 {
-                case 1: return std::make_unique<NoiseGeneratorMap<1>>(generator);
-                case 2: return std::make_unique<NoiseGeneratorMap<2>>(generator);
-                case 3: return std::make_unique<NoiseGeneratorMap<3>>(generator);
-                case 4: return std::make_unique<NoiseGeneratorMap<4>>(generator);
-                case 5: return std::make_unique<NoiseGeneratorMap<5>>(generator);
-                case 6: return std::make_unique<NoiseGeneratorMap<6>>(generator);
-                case 7: return std::make_unique<NoiseGeneratorMap<7>>(generator);
-                default: return std::make_unique<NoiseGeneratorMap<8>>(generator);
+                case 1: return std::make_unique<NoiseGeneratorMap<1>>(std::move(generator));
+                case 2: return std::make_unique<NoiseGeneratorMap<2>>(std::move(generator));
+                case 3: return std::make_unique<NoiseGeneratorMap<3>>(std::move(generator));
+                case 4: return std::make_unique<NoiseGeneratorMap<4>>(std::move(generator));
+                case 5: return std::make_unique<NoiseGeneratorMap<5>>(std::move(generator));
+                case 6: return std::make_unique<NoiseGeneratorMap<6>>(std::move(generator));
+                case 7: return std::make_unique<NoiseGeneratorMap<7>>(std::move(generator));
+                default: return std::make_unique<NoiseGeneratorMap<8>>(std::move(generator));
                 }
             }
 
@@ -1503,21 +1512,30 @@ namespace scenemodel
         return std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>());
     }
 
-    const NoiseGenerator& SceneCompiler::noiseGenerator(const NoiseKind kind, const int seed)
+    std::shared_ptr<const NoiseGenerator> SceneCompiler::noiseGenerator(const NoiseKind kind, const int seed)
     {
-        auto& generator = noiseGenerators[{kind, seed}];
-        if (!generator)
+        const auto key = std::pair{kind, seed};
+        if (const auto found = noiseGenerators.find(key); found != noiseGenerators.end())
         {
-            if (kind == NoiseKind::Perlin)
+            if (auto generator = found->second.lock())
             {
-                generator = std::make_unique<PerlinNoiseGenerator>(static_cast<UInt_64>(seed));
-            }
-            else
-            {
-                generator = std::make_unique<SimplexNoiseGenerator>(static_cast<unsigned>(seed));
+                return generator;
             }
         }
-        return *generator;
+        // the entries of the generators that went with their shaders, before the map grows
+        std::erase_if(noiseGenerators, [](const auto& entry) { return entry.second.expired(); });
+        // allocated as before (not with the shared pointer's block)
+        std::shared_ptr<const NoiseGenerator> generator;
+        if (kind == NoiseKind::Perlin)
+        {
+            generator = std::make_unique<PerlinNoiseGenerator>(static_cast<UInt_64>(seed));
+        }
+        else
+        {
+            generator = std::make_unique<SimplexNoiseGenerator>(static_cast<unsigned>(seed));
+        }
+        noiseGenerators[key] = generator;
+        return generator;
     }
 
     void SceneCompiler::publishInfos()
