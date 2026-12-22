@@ -5,6 +5,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
@@ -22,6 +23,35 @@ namespace raytracer::test {
       out << "P6\n" << width << " " << height << "\n255\n";
       out.write(reinterpret_cast<const char*>(rgbRows.data()),
                 static_cast<std::streamsize>(rgbRows.size()));
+    }
+
+    // A binary PPM whose header after the magic line is the text as given (comments, the size, the maximum value)
+    void writePPMWithHeader(const std::filesystem::path& path, const std::string& header,
+                            const std::vector<unsigned char>& bytes) {
+      std::ofstream out(path, std::ios::binary | std::ios::trunc);
+      out << "P6\n" << header;
+      out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    }
+
+    // Whether loadPPM refuses the file of that header and those bytes
+    bool refusesPPM(const std::string& header, const std::vector<unsigned char>& bytes) {
+      TempFile temp{".ppm"};
+      writePPMWithHeader(temp.path, header, bytes);
+      return Bitmap::loadPPM(temp.str()) == nullptr;
+    }
+
+    std::vector<char> fileBytes(const std::filesystem::path& path) {
+      std::ifstream in(path, std::ios::binary);
+      return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    }
+
+    // Frees a block of a 5 x 3 bitmap's size that isn't zero, for the next bitmap of that size to take: a bitmap that
+    // left its bytes as they are would show them
+    void dirtyHeap() {
+      Bitmap dirty{Size2{5, 3}};
+      for (ASizeT byte = 0; byte < dirty.getStride() * 3; ++byte) {
+        dirty[byte] = 0xff;
+      }
     }
 
     bool fileStartsWith(const std::filesystem::path& path, const std::string& magic) {
@@ -186,6 +216,123 @@ namespace raytracer::test {
       Assert::IsNull(loaded.get(), L"P3 (ascii) PPM is rejected", LINE_INFO());
     }
 
+    TEST_METHOD(loadPPMReadsEveryPixelBehindComments) {
+      TempFile temp{".ppm"};
+      // 5 x 3 pixels with a different value in every byte, the top row first
+      std::vector<unsigned char> rgb(45);
+      for (ASizeT byte = 0; byte < rgb.size(); ++byte) {
+        rgb[byte] = static_cast<unsigned char>(10 + 5 * byte);
+      }
+      writePPMWithHeader(temp.path, "# a comment\n# another one\n5 3\n255\n", rgb);
+
+      const auto loaded = Bitmap::loadPPM(temp.str());
+      Assert::IsNotNull(loaded.get(), L"loadPPM succeeds", LINE_INFO());
+      Assert::AreEqual(static_cast<Size2::ValueType>(5), x(loaded->getResolution()), L"width", LINE_INFO());
+      Assert::AreEqual(static_cast<Size2::ValueType>(3), y(loaded->getResolution()), L"height", LINE_INFO());
+      for (ASizeT row = 0; row < 3; ++row) {
+        for (ASizeT column = 0; column < 5; ++column) {
+          // the bitmap's first row is the file's last, its pixels b, g, r
+          const auto* const pixel = &rgb[((2 - row) * 5 + column) * 3];
+          const auto index = row * loaded->getStride() + column * 3;
+          Assert::AreEqual(static_cast<int>(pixel[2]), static_cast<int>((*loaded)[index]), L"blue", LINE_INFO());
+          Assert::AreEqual(static_cast<int>(pixel[1]), static_cast<int>((*loaded)[index + 1]), L"green", LINE_INFO());
+          Assert::AreEqual(static_cast<int>(pixel[0]), static_cast<int>((*loaded)[index + 2]), L"red", LINE_INFO());
+        }
+      }
+    }
+
+    TEST_METHOD(loadPPMScalesSmallerMaximumValues) {
+      TempFile temp{".ppm"};
+      // 255 / 100 is 2 in whole numbers: the values times 2
+      writePPMWithHeader(temp.path, "1 1\n100\n", {100, 50, 0});
+      const auto loaded = Bitmap::loadPPM(temp.str());
+      Assert::IsNotNull(loaded.get(), L"a maximum of 100 loads", LINE_INFO());
+      Assert::AreEqual(0, static_cast<int>((*loaded)[0]), L"blue", LINE_INFO());
+      Assert::AreEqual(100, static_cast<int>((*loaded)[1]), L"green", LINE_INFO());
+      Assert::AreEqual(200, static_cast<int>((*loaded)[2]), L"red", LINE_INFO());
+
+      TempFile bits{".ppm"};
+      writePPMWithHeader(bits.path, "1 1\n1\n", {1, 0, 1});
+      const auto loadedBits = Bitmap::loadPPM(bits.str());
+      Assert::IsNotNull(loadedBits.get(), L"a maximum of 1 loads", LINE_INFO());
+      Assert::AreEqual(255, static_cast<int>((*loadedBits)[0]), L"blue of 1", LINE_INFO());
+      Assert::AreEqual(0, static_cast<int>((*loadedBits)[1]), L"green of 0", LINE_INFO());
+      Assert::AreEqual(255, static_cast<int>((*loadedBits)[2]), L"red of 1", LINE_INFO());
+    }
+
+    TEST_METHOD(loadPPMRejectsHeadersWithoutASize) {
+      const std::vector<unsigned char> pixel{255, 0, 0};
+      Assert::IsTrue(refusesPPM("width height\n255\n", pixel), L"no numbers", LINE_INFO());
+      Assert::IsTrue(refusesPPM("1\n255\n", pixel), L"no height", LINE_INFO());
+      Assert::IsTrue(refusesPPM("", {}), L"the file ends after the magic line", LINE_INFO());
+      // the loader must not wait for a line after the comment
+      Assert::IsTrue(refusesPPM("# the file ends in a comment", {}), L"only a comment", LINE_INFO());
+    }
+
+    TEST_METHOD(loadPPMRejectsEmptyImages) {
+      Assert::IsTrue(refusesPPM("0 1\n255\n", {}), L"no width", LINE_INFO());
+      Assert::IsTrue(refusesPPM("1 0\n255\n", {}), L"no height", LINE_INFO());
+      Assert::IsTrue(refusesPPM("0 0\n255\n", {}), L"neither", LINE_INFO());
+    }
+
+    TEST_METHOD(loadPPMRejectsMaximumValuesBeyondAByte) {
+      const std::vector<unsigned char> pixel{255, 0, 0};
+      // two bytes per value, as files with a maximum above 255 have them
+      const std::vector<unsigned char> widePixel{255, 255, 0, 0, 0, 0};
+      Assert::IsTrue(refusesPPM("1 1\n0\n", pixel), L"a maximum of 0", LINE_INFO());
+      Assert::IsTrue(refusesPPM("1 1\n256\n", widePixel), L"a maximum of 256", LINE_INFO());
+      Assert::IsTrue(refusesPPM("1 1\n65535\n", widePixel), L"16 bits per channel", LINE_INFO());
+      Assert::IsTrue(refusesPPM("1 1\nmax\n", pixel), L"no number", LINE_INFO());
+      Assert::IsTrue(refusesPPM("1 1\n", {}), L"no maximum", LINE_INFO());
+    }
+
+    TEST_METHOD(loadPPMRejectsTruncatedFiles) {
+      // 2 x 2 pixels are 12 bytes
+      Assert::IsTrue(refusesPPM("2 2\n255\n", std::vector<unsigned char>(11, 128)), L"a byte short", LINE_INFO());
+      Assert::IsTrue(refusesPPM("2 2\n255\n", {}), L"no pixels", LINE_INFO());
+      // a size whose bytes don't fit in 64 bits
+      Assert::IsTrue(
+        refusesPPM("4294967296 4294967296\n255\n", std::vector<unsigned char>(12, 128)), L"far beyond the file",
+        LINE_INFO());
+
+      TempFile temp{".ppm"};
+      writePPMWithHeader(temp.path, "2 2\n255\n", std::vector<unsigned char>(13, 128));
+      Assert::IsNotNull(Bitmap::loadPPM(temp.str()).get(), L"bytes after the pixels don't matter", LINE_INFO());
+    }
+
+    TEST_METHOD(newBitmapsAreZero) {
+      dirtyHeap();
+      const Bitmap bitmap{Size2{5, 3}};
+      for (ASizeT byte = 0; byte < bitmap.getStride() * 3; ++byte) {
+        Assert::AreEqual(0, static_cast<int>(bitmap[byte]), L"byte", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(scanlinePaddingIsZero) {
+      // 5 pixels are 15 bytes, padded to 16: the last byte of each scanline belongs to no pixel
+      dirtyHeap();
+      HDRImage image{Size2{5, 3}};
+      for (ASizeT pixel = 0; pixel < 15; ++pixel) {
+        image[pixel] = One<Float4>();
+      }
+      const Bitmap converted{image};
+
+      dirtyHeap();
+      TempFile temp{".ppm"};
+      writePPM(temp.path, 5, 3, std::vector<unsigned char>(45, 255));
+      const auto loaded = Bitmap::loadPPM(temp.str());
+      Assert::IsNotNull(loaded.get(), L"loadPPM succeeds", LINE_INFO());
+
+      Assert::AreEqual(static_cast<ASizeT>(16), converted.getStride(), L"stride", LINE_INFO());
+      for (ASizeT row = 0; row < 3; ++row) {
+        const auto padding = row * 16 + 15;
+        Assert::AreEqual(255, static_cast<int>(converted[padding - 1]), L"an image's last pixel byte", LINE_INFO());
+        Assert::AreEqual(0, static_cast<int>(converted[padding]), L"an image's padding", LINE_INFO());
+        Assert::AreEqual(255, static_cast<int>((*loaded)[padding - 1]), L"a file's last pixel byte", LINE_INFO());
+        Assert::AreEqual(0, static_cast<int>((*loaded)[padding]), L"a file's padding", LINE_INFO());
+      }
+    }
+
     TEST_METHOD(saveAsBMPCreatesFileWithBMMagic) {
       TempFile temp{".bmp"};
       Bitmap bitmap{Size2{4, 4}};
@@ -243,6 +390,58 @@ namespace raytracer::test {
       const std::string badPath = "Z:/__nonexistent_directory__/file.bmp";
       Assert::IsFalse(bitmap.saveAsBMP(badPath), L"saveAsBMP should fail on bad path",
                       LINE_INFO());
+    }
+
+    TEST_METHOD(saveAsBMPWritesTheHeadersThenThePixelBuffer) {
+      TempFile temp{".bmp"};
+      // 5 x 3 pixels in scanlines of 16 bytes, every byte set
+      const auto bitmap = patternBitmap();
+      Assert::IsTrue(bitmap->saveAsBMP(temp.str()), L"saveAsBMP succeeds", LINE_INFO());
+
+      BITMAPINFOHEADER info{};
+      info.biSize = sizeof(BITMAPINFOHEADER);
+      info.biWidth = 5;
+      info.biHeight = 3;
+      info.biPlanes = 1;
+      info.biBitCount = 24;
+      info.biCompression = BI_RGB;
+      info.biSizeImage = 48;
+      info.biXPelsPerMeter = 0x0ec4;
+      info.biYPelsPerMeter = 0x0ec4;
+      BITMAPFILEHEADER header{};
+      header.bfType = 0x4d42;
+      header.bfOffBits = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER);
+      header.bfSize = header.bfOffBits + info.biSizeImage;
+      std::vector<char> expected(header.bfSize);
+      std::memcpy(expected.data(), &header, sizeof(header));
+      std::memcpy(expected.data() + sizeof(header), &info, sizeof(info));
+      std::memcpy(expected.data() + header.bfOffBits, &(*bitmap)[0], info.biSizeImage);
+
+      const auto written = fileBytes(temp.path);
+      Assert::AreEqual(expected.size(), written.size(), L"file size", LINE_INFO());
+      Assert::IsTrue(expected == written, L"file bytes", LINE_INFO());
+    }
+
+    TEST_METHOD(saveAsBMPPadsScanlinesWithZeros) {
+      dirtyHeap();
+      TempFile temp{".bmp"};
+      Bitmap bitmap{Size2{5, 3}};
+      for (ASizeT row = 0; row < 3; ++row) {
+        for (ASizeT byte = 0; byte < 15; ++byte) {
+          bitmap[row * bitmap.getStride() + byte] = 0xff;
+        }
+      }
+      Assert::IsTrue(bitmap.saveAsBMP(temp.str()), L"saveAsBMP succeeds", LINE_INFO());
+
+      const auto written = fileBytes(temp.path);
+      const auto pixels = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER);
+      Assert::AreEqual(pixels + 48, written.size(), L"file size", LINE_INFO());
+      for (ASizeT row = 0; row < 3; ++row) {
+        const auto padding = pixels + row * 16 + 15;
+        Assert::AreEqual(0xff, static_cast<int>(static_cast<unsigned char>(written[padding - 1])),
+                         L"last pixel byte", LINE_INFO());
+        Assert::AreEqual(0, static_cast<int>(written[padding]), L"padding", LINE_INFO());
+      }
     }
 
     TEST_METHOD(saveAsBMPLoadBMPRoundTrip) {

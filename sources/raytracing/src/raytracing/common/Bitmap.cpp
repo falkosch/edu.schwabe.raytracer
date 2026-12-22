@@ -3,7 +3,6 @@
 #include "raytracing/common/save_png.h"
 #include "../../stdafx.h"
 
-#include <array>
 #include <cassert>
 #include <cstring>
 #include <fstream>
@@ -91,7 +90,8 @@ namespace raytracer
     void Bitmap::init()
     {
         this->stride = bitPad(x(resolution) * VectorType::SIZE, VectorType::SIZE);
-        this->data.reset(new VectorType::ValueType[this->stride * y(resolution)]);
+        // zeros: the padding at the end of each scanline, which nothing writes, goes into the files as it is
+        this->data = std::make_unique<VectorType::ValueType[]>(this->stride * y(resolution));
     }
 
     std::unique_ptr<Bitmap> Bitmap::loadPPM(const std::string& filename)
@@ -114,33 +114,64 @@ namespace raytracer
         }
 
         // grab the three elements in the header (width, height, maxval).
+        // where the file ends in a comment, the line stays that comment: the stream ends the loop
         std::string dimensions;
         do
         {
             getline(file, dimensions);
         }
-        while (dimensions[Zero<ASizeT>()] == '#');
+        while (file && dimensions[Zero<ASizeT>()] == '#');
 
         Size2 resolution;
-        std::stringstream(dimensions) >> resolution[VectorIndices::X] >> resolution[VectorIndices::Y];
-
-        auto loaded = std::make_unique<Bitmap>(resolution);
-
-        std::string max;
-        getline(file, max);
-        ASizeT rawMaxValue;
-        std::stringstream(max) >> rawMaxValue;
-
-        // grab all the image data in one fell swoop.
-        const auto rawStride = VectorType::SIZE * x(resolution);
-        auto raw = std::vector<char, AlignedAllocator<char>>(rawStride * y(resolution));
-        file.read(&raw[Zero<ASizeT>()], static_cast<std::streamsize>(raw.size()));
-        file.close();
+        std::stringstream dimensionsStream(dimensions);
+        dimensionsStream >> resolution[VectorIndices::X] >> resolution[VectorIndices::Y];
+        if (!file || !dimensionsStream || x(resolution) == Zero<ASizeT>() || y(resolution) == Zero<ASizeT>())
+        {
+            Log.error([fn = filename] { return "File " + fn + " has no image size in its PPM header"; });
+            return nullptr;
+        }
 
         using BitmapValueType = VectorType::ValueType;
         using BitmapValueLimits = std::numeric_limits<BitmapValueType>;
         constexpr BitmapValueType scaleMin = BitmapValueLimits::lowest();
         constexpr BitmapValueType scaleMax = BitmapValueLimits::max();
+
+        // a byte per value: files with a maximum above 255 hold two
+        std::string max;
+        getline(file, max);
+        auto rawMaxValue = Zero<ASizeT>();
+        std::stringstream maxStream(max);
+        maxStream >> rawMaxValue;
+        if (!file || !maxStream || rawMaxValue == Zero<ASizeT>() || rawMaxValue > ASizeT{scaleMax})
+        {
+            Log.error([fn = filename] { return "File " + fn + " is not a PPM file of 8 bits per channel"; });
+            return nullptr;
+        }
+
+        // the pixels the rest of the file holds, before anything of the header's size is allocated
+        const auto dataStart = file.tellg();
+        file.seekg(0, std::ios::end);
+        const auto filePixels = static_cast<ASizeT>(file.tellg() - dataStart) / VectorType::SIZE;
+        file.seekg(dataStart);
+        if (!file || x(resolution) > filePixels / y(resolution))
+        {
+            Log.error([fn = filename] { return "File " + fn + " is truncated"; });
+            return nullptr;
+        }
+
+        // grab all the image data in one fell swoop.
+        const auto rawStride = VectorType::SIZE * x(resolution);
+        auto raw = std::vector<char, AlignedAllocator<char>>(rawStride * y(resolution));
+        file.read(&raw[Zero<ASizeT>()], static_cast<std::streamsize>(raw.size()));
+        if (!file)
+        {
+            Log.error([fn = filename] { return "File " + fn + " is truncated"; });
+            return nullptr;
+        }
+        file.close();
+
+        auto loaded = std::make_unique<Bitmap>(resolution);
+
         const auto scale = Int4((scaleMax - scaleMin) / convert<Int4::ValueType>(rawMaxValue));
         const auto scaleOffset = Int4(-convert<Int4::ValueType>(scaleMin));
         const auto heighti = convert<int>(y(resolution));
@@ -252,36 +283,6 @@ namespace raytracer
         return loaded;
     }
 
-    namespace
-    {
-        template <typename T, ASizeT ByteSize>
-        void writeObject(std::ostream& file, const T& object)
-        {
-            constexpr auto CharCount = ByteSize / sizeof(std::ofstream::char_type);
-            std::array<std::ofstream::char_type, CharCount> buffer{};
-            std::memcpy(buffer.data(), &object, ByteSize);
-            file.write(buffer.data(), CharCount);
-        }
-
-        template <typename T>
-        void writeVariadicObject(std::ostream& file, const T& object, const ASizeT byteSize)
-        {
-            const auto charCount = byteSize / sizeof(std::ofstream::char_type);
-            std::vector<std::ofstream::char_type> buffer(charCount);
-            std::memcpy(buffer.data(), &object, byteSize);
-            file.write(buffer.data(), static_cast<streamsize>(charCount));
-        }
-
-        template <typename T>
-        void writeVariadicData(std::ostream& file, const T* const data, const ASizeT byteSize)
-        {
-            const auto charCount = byteSize / sizeof(std::ofstream::char_type);
-            std::vector<std::ofstream::char_type> buffer(charCount);
-            std::memcpy(buffer.data(), data, byteSize);
-            file.write(buffer.data(), static_cast<streamsize>(charCount));
-        }
-    }
-
     bool Bitmap::saveAsPNG(const std::string& filename) const
     {
         return savePNG(
@@ -306,9 +307,11 @@ namespace raytracer
         bmfh.bfOffBits = static_cast<DWORD>(sizeof(BITMAPFILEHEADER)) + bmiHeader.biSize;
         bmfh.bfSize = bmfh.bfOffBits + bmiHeader.biSizeImage;
 
-        writeObject<BITMAPFILEHEADER, sizeof(BITMAPFILEHEADER)>(file, bmfh);
-        writeVariadicObject<BITMAPINFOHEADER>(file, bmiHeader, bmiHeader.biSize);
-        writeVariadicData<UInt_8>(file, this->data.get(), bmiHeader.biSizeImage);
+        file.write(reinterpret_cast<const char*>(&bmfh), sizeof(BITMAPFILEHEADER));
+        file.write(reinterpret_cast<const char*>(&bmiHeader), static_cast<std::streamsize>(bmiHeader.biSize));
+        file.write(
+            reinterpret_cast<const char*>(this->data.get()), static_cast<std::streamsize>(bmiHeader.biSizeImage)
+        );
 
         file.flush();
         file.close();
