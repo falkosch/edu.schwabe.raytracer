@@ -7,9 +7,9 @@ form factor of that shape times the lit fraction of the shadow rays. Four kinds 
 
 - **Textured lights:** a screen, a light box, a softbox with a hot spot. Box, disc and tube lights have one radiance all
   over.
-- **Photometric lights with a size:** an IES profile gives the intensity by the direction, but the light is a point:
-  hard shadows, no luminaire to see, and too bright close to it. The IES file holds the size of the luminous opening;
-  `PhotometricProfile::parse` reads past it.
+- **Photometric lights with a size** (done, part 2): an IES profile gives the intensity by the direction, but the
+  light was a point: hard shadows, no luminaire to see, and too bright close to it. The IES file holds the size of the
+  luminous opening; `PhotometricProfile::parse` read past it.
 - **Lights of the other forms** (done, part 3): ring lamps (torus), fluorescent tubes and bulbs (capsule, round cone),
   panels and softboxes with round edges (round box), lampshades (cone). The objects have these forms
   (`DONE/geometry-analytic-forms.md`), the lights had only sphere, box, disc and cylinder (the tube).
@@ -48,8 +48,8 @@ the lights of other forms:
 
 ## Scope
 
-In this order: the first two reuse what the spots, disc and tube lights have, the fourth needs new sampling. The third
-is done.
+In this order: the first reuses what the spots, disc and tube lights have, the fourth needs new sampling. The second
+and the third are done.
 
 ### 1. Textured box, disc and tube lights
 
@@ -63,18 +63,24 @@ is done.
 
 ### 2. Photometric lights with a size
 
-- Read the luminous opening from the IES file: width, length, height and the units (1 feet, 2 metres). The signs tell
-  the shape: positive values a rectangle (with a height a box with luminous sides), negative ones diameters of round
-  shapes (disc, sphere, cylinders). Check the table in LM-63-2002's Annex D and the older versions' conventions before
-  writing the parser.
-- `LightModel`: the size from the file, with a scale from metres to scene units, or given in the scene, or none (a
-  point, as today: the default, so that the existing scenes stay as they are).
-- Each point of the opening sends the profile's distribution: the radiance towards a direction is the intensity there
-  per the opening's area projected onto it. The far field is then the file's. At grazing directions the projected area
-  goes to 0: limit the radiance.
-- A disc or a rectangle lights through `SpotLightPatch`, a box through `BoxLightFaces`, a sphere through
-  `SphereLightCap`, a cylinder as a tube does.
-- The opening glows by the direction (the emitter object), so the luminaire shows in the image and in mirrors.
+Done for flat openings (`DONE/illumination-emissive-surfaces.md`). Left open:
+
+- Openings with a height light as their flat outline across the axis: a rectangle's luminous sides (a box through
+  `BoxLightFaces`), a sphere or a spheroid (`SphereLightCap`), a standing or lying cylinder (as a tube does) would
+  each need the radiance by the direction at their own faces, and what share of the profile's light each face sends.
+  A circle that stands along the axis (nothing across it) is a point.
+- The radiance's limit: the cosine to the axis counts as at least 0.1 (`PhotometricProfile::MinOpeningCosine`), so
+  beyond 84 degrees from the axis the far field gets less than the file's. Of the profiles of `data/ies` the wall
+  washer would lose 0.42 % of its light, the panel and the pendant 0.03 to 0.04 %, the downlight and the batwing
+  none. A profile that sends most of its light sideways (a bollard, a wall pack) loses more: its light comes from
+  luminous sides, the point above.
+- An opening is black from where its profile sends no light (the Luminaires scene's square with the batwing profile
+  from beyond 65 degrees): right for the opening alone, but a luminaire's diffuser and housing still show there.
+- Every point of the opening sends the same distribution, the far field's. A real luminaire's near field differs (a
+  lamp's image in a reflector, louvres): that takes near-field photometry, which LM-63 doesn't hold.
+- Previews take all of such a light's shadow rays at every hit (no early stop where the first agree,
+  `areaLightFirstRays`: the samples' factors differ). It could stop where the factor's spread over the opening as the
+  hit sees it is small: plain disc lights in the Luminaires scene's places save 8 % of the preview's CPU time by it.
 
 ### 3. Lights of every form
 
@@ -106,12 +112,10 @@ Done (`DONE/illumination-emissive-surfaces.md`). Left open:
 
 - A textured light with a constant image lights as the plain light; with a half black image as a light of half its size;
   irradiance and highlight against a numeric integral for a gradient.
-- A photometric light with a size: far away as the point light, near against a numeric integral over the opening; a
-  Lambertian profile on a disc as the disc light.
 - A box as a mesh light as the box light, a fine sphere mesh as the sphere light: irradiance, highlight, shadows.
 - Both strategies of the multiple importance sampling give the same mean (as the area lights' tests).
-- Renders: the three check scenes unchanged; a new test scene with a screen and a photometric panel; the time and noise
-  of the mesh light against its glowing object lit by diffuse rays alone.
+- Renders: the three check scenes unchanged; a new test scene with a screen (the photometric panel is the Luminaires
+  scene's); the time and noise of the mesh light against its glowing object lit by diffuse rays alone.
 
 ## Open questions
 
