@@ -118,13 +118,13 @@ set(SOURCES
         src/raytracing/scene/Resources.cpp
         src/raytracing/scene/Scene.cpp
         src/raytracing/scene/SceneObject.cpp
-        src/raytracing/shading/BackgroundShare.cpp
         src/raytracing/shading/BoxLightFaces.cpp
         src/raytracing/shading/EmitterSPD.cpp
         src/raytracing/shading/EnvironmentPortal.cpp
         src/raytracing/shading/EnvironmentPortals.cpp
         src/raytracing/shading/LightInfo.cpp
         src/raytracing/shading/LightShading.cpp
+        src/raytracing/shading/LightShare.cpp
         src/raytracing/shading/ObjectShader.cpp
         src/raytracing/shading/PerLightShadowCache.cpp
         src/raytracing/shading/PortalView.cpp
@@ -337,7 +337,7 @@ set(HEADERS
         include/raytracing/shading/PerLightShadowCache.h
         include/raytracing/shading/BackgroundQuery.h
         include/raytracing/shading/Raytrace.h
-        include/raytracing/shading/BackgroundShare.h
+        include/raytracing/shading/LightShare.h
         include/raytracing/shading/EnvironmentPortal.h
         include/raytracing/shading/EnvironmentPortals.h
         include/raytracing/shading/PortalView.h

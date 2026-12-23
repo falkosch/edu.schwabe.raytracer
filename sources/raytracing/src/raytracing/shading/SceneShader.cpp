@@ -1189,7 +1189,7 @@ namespace raytracer
                               : part == Part::Rest ? environmentShader.sampleRestDirections(xiX, xiY, densities)
                                                    : portalView.sample(xiX, xiY, portalDensities);
                     // The densities the heuristics weigh by: those of all directions, with portals the mixture's,
-                    // as the rays that find the background take them (BackgroundShare). The rest's own are those per
+                    // as the rays that find the background take them (LightShare). The rest's own are those per
                     // its share of the light, which the samples' sum is scaled by: the portals' part times that
                     // share, so that the sum is the mixture's. A portal's direction among the peaks is none of the
                     // rest's.

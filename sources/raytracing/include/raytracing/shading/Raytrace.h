@@ -9,7 +9,7 @@ namespace raytracer
     using namespace vectorization;
     using namespace primitives;
 
-    struct BackgroundShare;
+    struct LightShare;
     struct PixelFeatures;
     struct SpectralContext;
 
@@ -69,10 +69,11 @@ namespace raytracer
         // which refracts on with its own indices; the ray's estimate of the other lanes is discarded
         UInt_32 lanes;
 
-        // What the ray keeps of the background it finds: a diffuse or glossy ray's hit takes that light by shadow rays
-        // too, and so do the rays that carry such a ray on through transmissive surfaces (its refractions, not its
-        // reflections: the shadow rays pass those surfaces straight). nullptr for other rays: all of it.
-        const BackgroundShare* backgroundShare;
+        // What the ray keeps of the background and of the area lights' emitters it finds: a diffuse or glossy ray's
+        // hit takes that light by shadow rays too, and so do the rays that carry such a ray on through transmissive
+        // surfaces (its refractions, not its reflections: the shadow rays pass those surfaces straight). nullptr for
+        // other rays: all of it.
+        const LightShare* lightShare;
 
         // Every lane of a context
         static constexpr UInt_32 AllLanes = 0xffu;

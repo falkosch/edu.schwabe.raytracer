@@ -326,8 +326,9 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
 - `--pass-load` -- log how busy the threads were in each pass of a render (`PassLoad`'s `Pass ...` lines: the
   threads' busy times, imbalance, tail, cores busy by CPU time), for the CPU load check of a change; also a Config
   checkbox (Log Pass Load)
-- `--regularize-paths` -- after a glossy reflection or a diffuse ray, mirrors and glass don't show area lights' emissive
-  objects either (less glitter and fewer caustic speckles, but that light goes missing; a Config checkbox)
+- `--regularize-paths` -- after a glossy reflection or a diffuse ray, mirrors don't show area lights' emissive
+  objects either, also behind glass (less glitter and fewer caustic speckles, but that light goes missing; a Config
+  checkbox)
 - `--super-sampling=<n>` -- replace `SUPER_SAMPLING_FACTOR`, (n+1)x(n+1) samples per pixel (a full render takes at
   least `FULL_RENDER_SUPER_SAMPLING`), e.g. `--full-render --super-sampling=7 --irradiance-caching=0` for a reference
   image

@@ -133,7 +133,8 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    fireflies, `glossyClamp` limits the radiance of one glossy ray (`spectral::limitPeak`, its spectrum weighed by the
    context's `clampWeights`: where a banded light peaks above white light of its luminance, so that a line is limited
    as that white is), and `regularizePaths` keeps
-   `Raytrace::glossy` along mirror and refraction chains (both biased, off by default in the library). The sample
+   `Raytrace::glossy` along mirror and refraction chains, so that the mirrors after a glossy or diffuse ray show no
+   emitters (both biased, off by default in the library). The sample
    budgets shrink with `Raytrace::visibilityIndex` (divided among a glossy reflection's rays), the cutoffs of dim rays
    and lights read `Raytrace::importance` (not divided: each glossy ray estimates the whole reflection), so that more
    glossy rays don't darken the image. Both read a reflectance (the reflection's, the diffusion, the transmission) by
@@ -151,7 +152,16 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    light: `SceneShader::lightPointDensity` gives the glossy side the shadow rays' density, 0 where they don't sample
    the highlight (horizon, cutoff, seen from inside), and the light's radiance as they take it; a point off the
    light (an emitter moved away from it) is no light, and a lobe that doesn't reflect (F0 = 0, equal indices) has no
-   highlight on either side. Highlights, mirror and glossy reflections take one Fresnel reflectance
+   highlight on either side. The shadow rays pass transmissive surfaces, so an emitter behind glass is theirs too:
+   the rays that carry a glossy or diffuse ray on through such surfaces (its refractions, `Raytrace::lightShare`)
+   take of an emitter what the ray's weight at the hit it left gives it (`LightShare::emitterWeight`: the density of
+   the emitter's point as that hit sees it; the emittance times the weight comes back through the surfaces, as part
+   of the reflection, which `glossyClamp` limits), nothing for a diffuse ray. Counted whole, as it was, a wall behind
+   a clear pane was lit twice (`Raytracer_test`), the Cornell box around its glass teapot up to 4 % too bright and
+   the Showcase's floor at its glass 6 %. Glass that bends the rays loses the light it focuses that way: the shadow
+   rays spread it as without the glass (under a ball lens below a lamp 37 % less light than a reference by diffuse
+   rays alone, 45 % more with both counted; `.backlog/rendering-emitters-behind-glass.md`). Highlights, mirror and
+   glossy reflections take one Fresnel reflectance
    (`brdf::SpecularFresnel`, built per hit in `Raytracer::trace`): Schlick's of the specular channel on an opaque
    surface, the indices' at a transmissive one, times the reflectance channel as the lobe's weight (at most 1); each
    glossy ray takes its microfacet's, and the VNDF samples' exact weight G2 / G1(V) (height-correlated, as the
@@ -893,9 +903,10 @@ Traversers (template on intersection type):
   and an `EnvironmentSampler` in the background's frame (shared by shaders that differ in these two alone); an image
   (`EnvironmentShader`) or a sky (`SkyShader`). A diffuse or glossy ray that finds the background shares its light
   with the shadow rays of the hit it left (`environmentWeight`), and so do the rays that carry it on through
-  transmissive surfaces, its refractions, since the shadow rays pass those straight: `Raytrace::backgroundShare`, a
-  `BackgroundShare` of that hit (the strategies' counts, the ray's direction and density there), whose `weight()`
-  `Raytracer::trace` takes where a ray misses everything; a reflection drops it, and such rays leave a directional
+  transmissive surfaces, its refractions, since the shadow rays pass those straight: `Raytrace::lightShare`, a
+  `LightShare` of that hit (the strategies' counts, the ray's direction and density there), whose
+  `backgroundWeight()` `Raytracer::trace` takes where a ray misses everything (and its `emitterWeight` at an area
+  light's emitter, see 8); a reflection drops it, and such rays leave a directional
   light's disc to its shadow rays too. Counted whole, as it was, a sky through a clear pane lit the floor under it
   17 % too bright (4 % with the sun up); the Outdoors and Clear Sky scenes, with their glass, are 0.1 % darker
 - Portals (`EnvironmentPortal`, `EnvironmentPortals`, `SceneShader::setEnvironmentPortals`, at most `MaxPortals` =
@@ -912,8 +923,8 @@ Traversers (template on intersection type):
   passes, per the areas' sum). Not by the brightness seen through them: the authors' table of the environment per
   portal isn't built. Every sample of both parts is weighed by the density of their mixture (the share times the
   portals' plus the rest times the environment's: `EnvironmentSampler::restDensity`, `PortalView::density`), and
-  the weights against the diffuse and glossy rays take it too (`BackgroundShare::weight`): the light stays what it
-  is with a portal missing, misplaced or in the open, only the noise changes; scenes without portals render
+  the weights against the diffuse and glossy rays take it too (`LightShare::backgroundWeight`): the light stays what
+  it is with a portal missing, misplaced or in the open, only the noise changes; scenes without portals render
   byte-identical. A wall behind a window that is a sixteenth of all directions (`Raytracer_test`, the deviation of a
   pixel between 32 seeds per its mean): 74 % to 7.8 % with 16 shadow rays, 5.4 % to 0.9 % with 4 x 4 sub-samples of
   them (1.8 % with both parts as halves of one sequence). In the open a portal costs noise: a floor under a white

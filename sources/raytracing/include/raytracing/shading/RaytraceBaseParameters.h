@@ -67,10 +67,11 @@ namespace raytracer {
     // unclamped). 0 is off.
     Float glossyClamp;
 
-    // After a glossy reflection or a diffuse ray, the mirror reflections and refractions further along the path don't
-    // show the emissive objects of area lights either (Raytrace::glossy carries on). It removes the glitter of glossy
-    // -> glass or mirror -> light paths and the speckles of diffuse -> glass or mirror -> light paths (caustics), but
-    // biases: the light along them goes missing.
+    // After a glossy reflection or a diffuse ray, the mirror reflections further along the path, also behind glass,
+    // don't show the emissive objects of area lights either (Raytrace::glossy carries on). It removes the glitter of
+    // glossy -> mirror -> light paths and the speckles of diffuse -> mirror -> light paths (caustics), but biases:
+    // the light along them goes missing. (Through glass alone the emitters are the shadow rays' without it:
+    // Raytrace::lightShare.)
     bool regularizePaths;
 
     // Logs how busy the threads were in each pass of a render (PassLoad: a "Pass ..." line per pass), for checking

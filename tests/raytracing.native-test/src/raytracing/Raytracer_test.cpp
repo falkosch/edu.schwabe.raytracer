@@ -1498,6 +1498,150 @@ namespace raytracer::test {
       Assert::AreEqual(open, render(true), static_cast<Float>(0.01) * open, L"behind the pane", LINE_INFO());
     }
 
+    // A light of radiance 1 beside the camera's view, facing the wall from the plane z = 0, with its emitter: a box
+    // light, a square of 1 x 1 around x = 1, or a sphere light of the radius 0.3 there
+    // The area lights of the tests behind a pane: a rectangle and a disc facing the wall, a sphere
+    enum class PaneLight { Box, Sphere, Disc };
+
+    static constexpr std::array PaneLights{PaneLight::Box, PaneLight::Sphere, PaneLight::Disc};
+
+    [[nodiscard]] static const wchar_t *nameOf(const PaneLight kind) noexcept {
+      return kind == PaneLight::Box ? L"a box light" : kind == PaneLight::Sphere ? L"a sphere light" : L"a disc light";
+    }
+
+    static void addLightBesideTheView(Scene &scene, const PaneLight kind) {
+      const auto center = Float3(One<Float>(), Zero<Float>(), Zero<Float>());
+      const auto radiance = zeroW(One<Float4>());
+      auto light = std::make_unique<LightInfo>();
+      light->position = convert<Float4>(center, One<Float>());
+      std::unique_ptr<SceneObject> emitter;
+      if (kind == PaneLight::Disc) {
+        light->emittance = One<RGBS>();
+        ShapeLightGeometry shape{};
+        shape.kind = ShapeLightKind::Disc;
+        shape.radius = Half<Float>();
+        shape.axis = -OneZ<Float4>();
+        shape.tangentU = OneX<Float4>();
+        shape.tangentV = cross3(shape.axis, shape.tangentU);
+        light->shape = shape;
+        // the disc form lies in y = 0
+        emitter = panel(Float3(One<Float>()), Float3(Zero<Float>()), Zero<Float4>(), radiance);
+        emitter->setForm(std::make_unique<Disc>());
+        emitter->scale(Float3(shape.radius));
+        emitter->rotate(Float3(Half<Float>() * Pi<Float>(), Zero<Float>(), Zero<Float>()));
+        emitter->translate(center);
+      } else if (kind == PaneLight::Sphere) {
+        // its intensity is its radiance times its cross-section
+        const auto radius = static_cast<Float>(0.3);
+        light->radius = radius;
+        light->emittance = (Pi<Float>() * radius * radius) * One<RGBS>();
+        emitter = panel(Float3(radius), center, Zero<Float4>(), radiance);
+        emitter->setForm(std::make_unique<Sphere>());
+      } else {
+        light->emittance = One<RGBS>();
+        light->halfExtents = Float4(Half<Float>(), Half<Float>(), Zero<Float>(), Zero<Float>());
+        light->emittingFaces = LightInfo::faceBit(2, false);
+        emitter = panel(
+            Float3(Half<Float>(), Half<Float>(), static_cast<Float>(0.0001)), center, Zero<Float4>(), radiance
+        );
+      }
+      emitter->setLightEmitter(light.get());
+      scene.getSceneObjects().push_back(std::move(emitter));
+      scene.getLights().push_back(std::move(light));
+    }
+
+    TEST_METHOD(aClearPaneKeepsAnAreaLightsEmitterFromTheDiffuseRays) {
+      // An area light lights the wall by its shadow rays, which pass a pane. The wall's diffuse rays that find the
+      // light's emitter add nothing, and neither do those that refract on through the pane (counted whole, as they
+      // were, the wall was about half brighter behind it).
+      for (const auto kind : PaneLights) {
+        const auto render = [kind](const bool pane, const ASizeT diffuseSamples, const bool regularize = false) {
+          Scene scene{};
+          setUpEmpty(scene);
+          scene.getSceneObjects().push_back(wall());
+          if (pane) {
+            scene.getSceneObjects().push_back(clearPane());
+          }
+          addLightBesideTheView(scene, kind);
+          RaytraceParameters parameters{};
+          parameters.diffuseSamples = diffuseSamples;
+          parameters.areaLightRays = 16;
+          parameters.regularizePaths = regularize;
+          // the diffuse rays cross both faces of the pane
+          parameters.maxTraceDepth = 8;
+          return y(renderWallCenter(scene, parameters, 3));
+        };
+        const auto name = nameOf(kind);
+        const auto open = render(false, 0);
+        Assert::IsTrue(open > static_cast<Float>(0.01), name, LINE_INFO());
+        Assert::AreEqual(open, render(false, 64), static_cast<Float>(1e-4) * open, name, LINE_INFO());
+        const auto behind = render(true, 0);
+        Assert::AreEqual(open, behind, static_cast<Float>(0.02) * open, name, LINE_INFO());
+        Assert::AreEqual(behind, render(true, 64), static_cast<Float>(1e-4) * behind, name, LINE_INFO());
+        // and with the paths regularized, whose refractions stay glossy
+        Assert::AreEqual(behind, render(true, 64, true), static_cast<Float>(1e-4) * behind, name, LINE_INFO());
+      }
+    }
+
+    // A pane of glass in front of the wall, 0.1 thick: it reflects by its indices and absorbs nothing
+    static std::unique_ptr<SceneObject> glassPane() {
+      auto pane = panel(
+          Float3(static_cast<Float>(50), static_cast<Float>(50), static_cast<Float>(0.05)),
+          Float3(Zero<Float>(), Zero<Float>(), -Half<Float>()), Zero<Float4>()
+      );
+      pane->setReflectanceShader(std::make_unique<Resources::ConstMaterialShader>(zeroW(One<Float4>())));
+      pane->setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+      pane->setTransmittanceShader(
+          std::make_unique<Resources::ConstMaterialShader>(zeroW(Float4(static_cast<Float>(1e6))))
+      );
+      pane->setRefractionEtaShader(std::make_unique<Resources::ConstMaterialShader>(
+          RefractionIndices::refractionEta(RefractionIndices::Vacuum, RefractionIndices::Glass)
+      ));
+      return pane;
+    }
+
+    TEST_METHOD(aClearPaneKeepsAnAreaLightsHighlight) {
+      // A rough wall takes an area light's highlight by shadow rays and glossy rays, weighed against each other: a
+      // glossy ray that finds the light's emitter adds its part. Through a pane, which the shadow rays pass, the
+      // glossy rays that refract on weigh the emitter the same way (they took it whole).
+      for (const auto kind : PaneLights) {
+        const auto render = [kind](const int pane, const ASizeT glossySamples, const bool regularize = false) {
+          Scene scene{};
+          setUpEmpty(scene);
+          scene.getSceneObjects().push_back(glossyWall(Half<Float>(), Half<Float>(), Half<Float>()));
+          if (pane == 1) {
+            scene.getSceneObjects().push_back(clearPane());
+          } else if (pane == 2) {
+            scene.getSceneObjects().push_back(glassPane());
+          }
+          addLightBesideTheView(scene, kind);
+          RaytraceParameters parameters{};
+          parameters.areaLightRays = 16;
+          parameters.glossySamples = glossySamples;
+          parameters.maxTraceDepth = 8;
+          parameters.regularizePaths = regularize;
+          return y(renderWallCenter(scene, parameters, 15));
+        };
+        const auto name = nameOf(kind);
+        const auto shadowRays = render(0, 0);
+        Assert::IsTrue(shadowRays > static_cast<Float>(0.005), name, LINE_INFO());
+        const auto open = render(0, 16);
+        Assert::AreEqual(shadowRays, open, static_cast<Float>(0.03) * shadowRays, name, LINE_INFO());
+        Assert::AreEqual(open, render(1, 16), static_cast<Float>(0.03) * open, name, LINE_INFO());
+        // the paths regularized, whose refractions stay glossy: the same rays, the same weights
+        Assert::AreEqual(render(1, 16), render(1, 16, true), static_cast<Float>(1e-4) * open, name, LINE_INFO());
+        // Through glass, which bends the rays and sets them back side by side: the shadow rays pass it straight
+        // with what its faces let through, and both strategies still agree (the light that the pane reflects
+        // between its faces, a few thousandths, is the glossy rays' alone)
+        const auto glassShadowRays = render(2, 0);
+        Assert::IsTrue(glassShadowRays < static_cast<Float>(0.97) * shadowRays, name, LINE_INFO());
+        Assert::IsTrue(glassShadowRays > static_cast<Float>(0.7) * shadowRays, name, LINE_INFO());
+        Assert::AreEqual(
+            glassShadowRays, render(2, 16), static_cast<Float>(0.03) * glassShadowRays, name, LINE_INFO()
+        );
+      }
+    }
+
     TEST_METHOD(hitsOfDiffuseRaysKeepTheAmbientLight) {
       // One bounce: the plate's hits trace no diffuse rays and show the ambient light, so the wall's center reflects
       // the ambient light times the plate's form factor (the projected solid angle of its face over pi): the plate's

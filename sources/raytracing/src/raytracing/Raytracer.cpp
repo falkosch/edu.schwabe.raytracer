@@ -13,8 +13,8 @@
 #include "raytracing/pixel_context.h"
 
 #include "raytracing/scene/SceneObject.h"
-#include "raytracing/shading/BackgroundShare.h"
 #include "raytracing/shading/LightInfo.h"
+#include "raytracing/shading/LightShare.h"
 #include "raytracing/shading/ObjectShader.h"
 #include "raytracing/shading/SpectralContext.h"
 #include "raytracing/shading/beer_lambert_transmittance.h"
@@ -1519,14 +1519,14 @@ namespace raytracer
             );
             // the discs of directional lights (a sky's sun), whose light glossy and diffuse rays take as the lights',
             // as do the rays that carry them on through transmissive surfaces: the lights' shadow rays pass those too
-            if (!raytrace.glossy && !raytrace.backgroundShare && !raytrace.spectralContext->discs.empty())
+            if (!raytrace.glossy && !raytrace.lightShare && !raytrace.spectralContext->discs.empty())
             {
                 background += raytrace.spectralContext->discRadiance(raytrace.rayCast.ray.direction);
             }
             // and an environment light's shadow rays at the hit such a ray left take their share of the background
-            if (raytrace.backgroundShare)
+            if (raytrace.lightShare)
             {
-                background = background * raytrace.backgroundShare->weight();
+                background = background * raytrace.lightShare->backgroundWeight();
             }
             return {raytrace.rayCast.maxDistance, background};
         }
@@ -1549,14 +1549,28 @@ namespace raytracer
 
         // a glossy reflection gets an area light by its highlight: the light's emissive object would add it twice,
         // unless the reflection weighs it against the highlight's shadow rays. Where the emitter doesn't emit (a box
-        // light's faces that don't, a spot's housing around its opening), it is a surface like any other.
-        if (raytrace.glossy && objectShader.isLightEmitter() && objectShader.emitsAt(brdf.intersection))
+        // light's faces that don't, a spot's housing around its opening), it is a surface like any other. The rays
+        // that carry a diffuse or glossy ray on through transmissive surfaces (Raytrace::lightShare) find the
+        // emitter for it: the hit's shadow rays pass those surfaces too, so the emitter adds nothing, or what the
+        // glossy ray's weight against them leaves of its emittance (the weight at the hit it left, taken here: the
+        // surfaces on the way back take their share of it).
+        auto emitterWeight = One<Float>();
+        const auto sharesEmitter = (raytrace.glossy || raytrace.lightShare) && objectShader.isLightEmitter()
+            && objectShader.emitsAt(brdf.intersection);
+        if (sharesEmitter)
         {
             if (raytrace.weighsEmitters)
             {
                 return {brdf.viewDistance, spectral::Spectrum::zero(), objectShader.getEmittedLight()};
             }
-            return {brdf.viewDistance, spectral::Spectrum::zero()};
+            emitterWeight = raytrace.lightShare ? raytrace.lightShare->emitterWeight(
+                                                      *objectShader.getEmittedLight(), brdf.intersection.vertex
+                                                  )
+                                                : Zero<Float>();
+            if (!(emitterWeight > Zero<Float>()))
+            {
+                return {brdf.viewDistance, spectral::Spectrum::zero()};
+            }
         }
         brdf.surface = objectShader.shade(brdf.intersection, *raytrace.spectralContext);
         // the glowing object of a light with a spectrum of its own (not RGB) or a measured gel shows that spectrum, not
@@ -1601,6 +1615,11 @@ namespace raytracer
         {
             brdf.surface.emittance =
                 openingEmittance(brdf.surface.emittance, *emittedLight, raytrace.rayCast.ray.direction);
+        }
+        // an emitter found for a glossy ray behind transmissive surfaces: its share of the emittance, nothing else
+        if (sharesEmitter)
+        {
+            return {brdf.viewDistance, brdf.surface.emittance * spectral::SpectralVector(emitterWeight)};
         }
 
         // Whitted raytracing part, reflection and transmission
@@ -1856,13 +1875,18 @@ namespace raytracer
         // light's shadow rays at this hit, which take its highlight where the lobe reflects and the hit is seen from
         // outside (sampleEnvironmentLight)
         const auto seenFromOutside = x(intersection.smoothedNdotI) < Zero<Float>();
-        auto backgroundShare = BackgroundShare(
+        auto lightShare = LightShare(
             *cache.configuration.sceneShader, intersection.vertex, N,
             reflectsEmitters && seenFromOutside ? cache.configuration.areaLightRays : Zero<ASizeT>(), samples
         );
 
         // the light whose emitter the rays found last, as this hit sees it: most rays of a hit find the same one
         std::optional<SceneShader::LightPointSampler> emitterSampler;
+        // and an emitter found through transmissive surfaces with the area lights' shadow rays, as one found straight
+        if (reflectsEmitters)
+        {
+            lightShare.weighEmitters(incidentRaytrace, intersection, lightCutoff, lightSamples, emitterSampler);
+        }
 
         auto reflected = spectral::Spectrum::zero();
         auto highlight = Zero<spectral::SpectralVector>();
@@ -1909,9 +1933,9 @@ namespace raytracer
             reflectedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
             reflectedRaytrace.weighsEmitters = weighsEmitters;
             reflectedRaytrace.lanes = incidentRaytrace.lanes;
-            backgroundShare.direction = direction;
-            backgroundShare.rayDensity = densities[lane];
-            reflectedRaytrace.backgroundShare = &backgroundShare;
+            lightShare.direction = direction;
+            lightShare.rayDensity = densities[lane];
+            reflectedRaytrace.lightShare = &lightShare;
             const auto reflectedHit = trace(reflectedRaytrace, cache);
 
             cache.statistics.secondaryRays += One<ASizeT>();
@@ -2451,7 +2475,7 @@ namespace raytracer
         // the lanes whose directions go below the surface, as bits
         auto below = Zero<Int_32>();
         // the background a ray finds is shared with an environment light's shadow rays at the origin
-        auto backgroundShare = BackgroundShare(
+        auto lightShare = LightShare(
             *configuration.sceneShader, origin.vertex, origin.smoothedNormal, configuration.areaLightRays,
             configuration.diffuseSamples
         );
@@ -2491,9 +2515,9 @@ namespace raytracer
             raytrace.importance = importance;
             raytrace.glossy = true;
             raytrace.diffuseBounce = true;
-            backgroundShare.direction = direction;
-            backgroundShare.rayDensity = densities[lane];
-            raytrace.backgroundShare = &backgroundShare;
+            lightShare.direction = direction;
+            lightShare.rayDensity = densities[lane];
+            raytrace.lightShare = &lightShare;
             const auto hit = trace(raytrace, cache);
 
             cache.statistics.secondaryRays += One<ASizeT>();
@@ -2633,7 +2657,7 @@ namespace raytracer
         // The background a ray finds, straight or through transmissive surfaces, is shared with an environment
         // light's shadow rays at this hit: none where it is seen from inside its object (sampleEnvironmentLight)
         const auto seenFromOutside = x(intersection.smoothedNdotI) < Zero<Float>();
-        auto backgroundShare = BackgroundShare(
+        auto lightShare = LightShare(
             *configuration.sceneShader, intersection.vertex, N,
             seenFromOutside ? configuration.areaLightRays : Zero<ASizeT>(), configuration.diffuseSamples
         );
@@ -2750,9 +2774,9 @@ namespace raytracer
             diffuseRaytrace.importance = diffuseImportance;
             diffuseRaytrace.glossy = true;
             diffuseRaytrace.diffuseBounce = true;
-            backgroundShare.direction = direction;
-            backgroundShare.rayDensity = max(dot3(direction, N), Zero<Float>()) * ReciprocalPi<Float>();
-            diffuseRaytrace.backgroundShare = &backgroundShare;
+            lightShare.direction = direction;
+            lightShare.rayDensity = max(dot3(direction, N), Zero<Float>()) * ReciprocalPi<Float>();
+            diffuseRaytrace.lightShare = &lightShare;
             const auto diffuseHit = trace(diffuseRaytrace, cache);
 
             cache.statistics.secondaryRays += One<ASizeT>();
@@ -2908,7 +2932,7 @@ namespace raytracer
         refractedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
         refractedRaytrace.features = features;
         refractedRaytrace.lanes = incidentRaytrace.lanes;
-        refractedRaytrace.backgroundShare = incidentRaytrace.backgroundShare;
+        refractedRaytrace.lightShare = incidentRaytrace.lightShare;
 
         const auto refractedHit = trace(refractedRaytrace, cache);
         brdf.lighting.transmitted = refractedHit.color * smoothTransmission;
@@ -3038,7 +3062,7 @@ namespace raytracer
             refractedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
             refractedRaytrace.features = group == guideGroup ? features : nullptr;
             refractedRaytrace.lanes = laneBits(groupFirst, groupLast);
-            refractedRaytrace.backgroundShare = incidentRaytrace.backgroundShare;
+            refractedRaytrace.lightShare = incidentRaytrace.lightShare;
             const auto refractedHit = trace(refractedRaytrace, cache);
 
             transmitted = select(groupLanes, refractedHit.color.data * smoothTransmission, transmitted);
@@ -3206,7 +3230,7 @@ namespace raytracer
             refractedRaytrace.glossy = cache.configuration.regularizePaths && incidentRaytrace.glossy;
             refractedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
             refractedRaytrace.lanes = incidentRaytrace.lanes;
-            refractedRaytrace.backgroundShare = incidentRaytrace.backgroundShare;
+            refractedRaytrace.lightShare = incidentRaytrace.lightShare;
             const auto refractedHit = trace(refractedRaytrace, cache);
 
             const auto absorption = leavingMaterial
