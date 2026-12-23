@@ -1,7 +1,7 @@
 # Environment light: controls, HDR images, a physical sky, portals (done parts)
 
-Carved out of `.backlog/illumination-environment-light.md`. The portals and what the sun in an image left stay open
-there.
+Carved out of `.backlog/illumination-environment-light.md`. The portals' samples by the brightness seen through them
+stay open there.
 
 ## 1. Rotation and brightness
 
@@ -296,6 +296,135 @@ radiance falls off evenly towards its edge), `SceneShader_test` (`aSmallSunStrai
 latitude-longitude map lights a floor to 1 within 5 % with 2, 16 and 4096 samples, and the explorer's irradiance
 shows it); all six test DLLs pass in `release` and `high-precision` (5430 tests each).
 
+## 6. The background's light through glass
+
+Found while the Interior scene's glass front was measured for the portals:
+
+- A sky seen through a clear pane lights what lies behind it too bright. A diffuse or glossy ray that finds the
+  background shares its light with the shadow rays of the hit it left (`environmentWeight`), but a ray that a
+  transmissive surface sent on found it whole, and the hit's shadow rays, which pass such surfaces straight, took
+  the same light. A ground with a chalk sphere under a sky, with and without a pane of a dielectric with the index 1
+  above them (previews, the image's mean luminance): 0.07724 and 0.09034 under a twilight sky, 17 % more; 0.45898
+  and 0.47829 with the sun up, 4 % more (the sun's disc, a directional light's, was found again too).
+
+### Resolution
+
+- `Raytrace::backgroundShare` points to a `BackgroundShare` of the hit that a diffuse or glossy ray left: the
+  environment, the number of its shadow rays there (none where the hit takes none: seen from inside its object, a
+  lobe that doesn't reflect), the number of the rays, the ray's direction and its density among them. Refractions
+  carry it on (the mirror, the rough and the dispersed ones), reflections don't.
+- `Raytracer::trace` weighs the background of a ray that misses everything by `BackgroundShare::weight()`, 1 less
+  the shadow rays' weight by the power heuristic, in place of the weights that `traceGlossyReflection` and the
+  diffuse rays applied to their own misses, and leaves the discs of directional lights to the shadow rays for such
+  rays too.
+- The panes then: 0.07724 and 0.07726, 0.45898 and 0.45895. The Cornell box, Lighting and Showcase render
+  byte-identical with the same counters; Outdoors and Clear Sky, with their glass objects, 0.07 % and 0.12 % darker.
+- The emitters of area lights behind glass have the same fault and keep it: `rendering-emitters-behind-glass.md`.
+
+Tests: `Raytracer_test` (`aClearPaneKeepsAnEnvironmentsLight`: a wall under a white environment with and without
+the pane, with 16 diffuse rays and by the shadow rays alone, within 2 % of each other;
+`aClearPaneKeepsADirectionalLightsDiscFromTheDiffuseRays`).
+
+## 7. Portals
+
+- Rectangles in windows and doors (position, rotation, size) that tell the shadow rays where the environment comes in.
+  They are invisible and change only the noise, never the mean.
+- First version: sample the portal's visible polygon (`BoxLightFaces` clips a rectangle at the horizon) and combine it
+  with the sampler's directions by multiple importance sampling, so that a missing or misplaced portal stays correct.
+- `environmentWeight` and the rays that find the background (`Raytracer`) need the combined density.
+
+### Resolution
+
+- `EnvironmentPortal` (a rectangle by its middle, its edges' directions and half sizes, one-sided: it counts for the
+  points its normal points to), `EnvironmentPortals` (the scene's, component-wise in lanes, at most 32,
+  `SceneShader::setEnvironmentPortals`) and `PortalView`, the portals as a hit sees them. Not the visible polygon by
+  `BoxLightFaces`: the rectified coordinates of Bitterli, Novak and Jarosz, in which a portal is a rectangle from any
+  point (in its frame at the hit, a direction (x, y, 1) / d has alpha = atan x and beta = atan y), so that the
+  authors' table per portal can follow on the same samples. The view keeps the rectangle around each portal's part
+  above the hit's horizon, picks a portal by its rectangle's area and a direction evenly in it (close to even in
+  solid angle: a density of d^3 / ((1 + x^2) (1 + y^2)) per solid angle, 1 straight ahead), 8 portals and 8 samples
+  at a time.
+- `SceneShader::sampleEnvironmentLight`: a hit in front of a portal sends half of the samples that aren't the
+  peaks' through the portals (`EnvironmentPortals::sampleShare`; the number rounded up or down by a hash of the
+  hit's seed), the others by the environment's brightness. One strategy: every sample of both parts is weighed by
+  the density of the mixture (half the portals' plus half the environment's, `EnvironmentSampler::restDensity`),
+  and so are the diffuse and glossy rays that find the background (`BackgroundShare::weight`, part 6). A portal
+  missing, misplaced or in the open leaves the light as it is; scenes without portals take the samples and the
+  arithmetic they took (the Cornell box, Lighting, Showcase, Shading, Outdoors and Clear Sky byte-identical to
+  part 6's, with the same counters).
+- The portals' samples have a sample sequence of their own, and each part's indices run in a row over the pixel's
+  sub-samples. As halves of one sequence, each half's points weren't stratified: a wall behind a window, 4 x 4
+  sub-samples of 16 samples, had 1.8 % of noise between seeds for 0.9 % (5.4 % without the portal).
+- The share is half. Three quarters measured in the Interior scene (the sky's light alone, undenoised, two seeds):
+  the room's regions little better, its forest, whose hits lie in front of the portals too, 23.4 % of noise for
+  19.8 % and the whole image 47 % for 38 %.
+- Scene model: `PortalModel` (name, position, rotation in degrees as an object's, width and height; unturned in the
+  xy plane, facing +z, the room's side), `BackgroundModel::portals` for an image or a sky, `"portals"` in scene
+  files beside `"environment"` or `"sky"` (an error beside `"color"`; the position and a size above 0 required), the
+  schema, `SceneCompiler::setBackground` (a warning beyond 32), the explorer's *Portals* rows (name, position,
+  rotation, size, *Remove*, *Add portal* at the camera's look-at point). The Interior scene has two: the glass of
+  its left wall and of the back wall's left part (`tools/make_interior_scene.py`).
+
+Measured (`Raytracer_test`'s scenes, 32 seeds, a pixel's mean and its deviation between the seeds):
+
+| Scene                                             | Without       | With the portal |
+|---------------------------------------------------|---------------|-----------------|
+| A wall behind a window (0.2398), 16 shadow rays   | 0.2365, 0.177 | 0.2355, 0.0186  |
+| the same, 2 x 2 sub-samples                       | 0.2477, 0.042 | 0.2393, 0.0084  |
+| the same, 4 x 4 sub-samples                       | 0.2394, 0.013 | 0.2399, 0.0022  |
+| the same, 4 x 4 sub-samples of 64 shadow rays     | -, 0.0053     | -, 0.0004       |
+| A floor under a white sky (1), a portal above it  | 0.9984, 0.006 | 0.9983, 0.045   |
+| the same with 16 diffuse rays                     | 1.0003, 0.003 | 1.0022, 0.008   |
+
+The Interior scene, previews of 512 x 512, two seeds, the noise of a region (the root mean square of the pixels'
+differences per the root of 2, per the region's mean):
+
+| Region        | The sky's light alone, undenoised | The whole scene, denoised |
+|---------------|-----------------------------------|---------------------------|
+| right wall    | 299 % to 130 %                    | unchanged                 |
+| floor right   | 190 % to 80 %                     | 21.2 % to 16.5 %          |
+| wood volume   | 165 % to 93 %                     | 13.7 % to 10.2 %          |
+| sofa left     | 162 % to 132 %                    | 16.9 % to 16.4 %          |
+| table top     | 168 % to 158 %                    | unchanged                 |
+| floor front   | 102 % to 100 %                    | unchanged                 |
+| ceiling       | 303 % to 297 % (no direct sky)    | unchanged                 |
+| forest left   | 17.8 % to 19.8 %                  | 10.5 %, unchanged         |
+
+- The sky's light alone (`--denoise=0 --diffuse-samples=0`, the scene's lights removed): the regions' means the same
+  with and without the portals (the whole image 0.2303 and 0.2302). Unclamped and without the irradiance cache
+  (`--glossy-clamp=0 --irradiance-caching=0`) the whole scene's regions too.
+- In the default preview, the regions lit through the glass get brighter with the portals (floor right 0.0294 to
+  0.0335, wood volume 0.0261 to 0.0295): the firefly clamp takes less of the sky's light where more rays share it
+  (the sky's light alone on the floor right: 0.0075 without, 0.0115 with the portals, 0.0134 unclamped). The forest
+  0.9109 to 0.9019, the whole image 0.4817 to 0.4806.
+- The gain indoors is bounded by what lies outside: a ray through the glass ends at a fir or the ground as often as
+  not, which the brightness seen through a portal wouldn't know either.
+- The whole image's noise between two seeds (the luminance compressed as l / (1 + l)): 39.4 % to 38.4 % undenoised,
+  16.2 % to 16.0 % denoised: the forest, the lamps and the fire make most of it.
+- Costs, the Interior's preview: 51.87 M to 53.36 M shadow rays, 62.4 M to 64.5 M object tests of them, 553 M to
+  665 M node visits (the rays through the glass traverse the forest), the secondary rays and the 10064 irradiance
+  records the same; 3.3 s to 3.7 s (76 s to 83 s CPU), the full render 57 s to 68 s.
+
+Performance review, paired runs (both builds at once, one thread each on a P-core of its own, swapped every round,
+the ratios of the traces' CPU times), the state before part 6 against this one:
+
+| Scene                        | Rounds | Mean ratio |
+|------------------------------|--------|------------|
+| Cornell box                  | 6      | 1.005      |
+| Lighting                     | 6      | 0.995      |
+| Showcase                     | 6      | 0.984      |
+| Outdoors                     | 6      | 0.991      |
+| Clear Sky                    | 18     | 1.013      |
+| Shading                      | 12     | 0.997      |
+| Interior without its portals | 4      | 0.999      |
+
+Single rounds scatter by 5 to 10 % (Clear Sky's short preview by more): no cost that these runs resolve for scenes
+without portals. The Interior with its portals against without them, in this state: 1.127 in previews (4 rounds),
+1.139 in full renders (2 rounds). That is what the portals' rays cost there: they pass the glass and are tested
+against the forest. No sampling profile was taken.
+
+All six test DLLs pass in `release`, `high-precision` and `clang-release`.
+
 ## Tests (done parts)
 
 - Rotation: the rotated environment gives what the unrotated one gives in a scene turned the other way (radiance,
@@ -312,6 +441,16 @@ shows it); all six test DLLs pass in `release` and `high-precision` (5430 tests 
   seasons and the polar night, a planet turning against its orbit (`sun_position_test`); the compiler's sun after the
   lights where the place and the time put it, in place when north turns, off at midnight, gone with the sky
   (`SceneCompiler_test`).
+- Portals: the mean of many seeds with and without them is the same, inside and outside the room, the variance lower
+  (inside; outside it is higher). `PortalView_test` (the density of all directions is 1, the samples pass the portal
+  with their densities and give its form factor against `BoxLightFaces`, tilted and for two portals, a point behind
+  a portal or facing away sees none, portals beyond the first block count), `EnvironmentSampler_test`
+  (`theRestsDensityLeavesThePeaksOut`), `Raytracer_test`
+  (`aPortalKeepsAnEnvironmentsLight`: a floor under a white environment with a portal in the open, 16 seeds, within
+  4 % by shadow rays alone and 1.5 % with diffuse rays; `aPortalLowersTheNoiseBehindAWindow`: the window's form
+  factor within 1.5 % and a third of the deviation or less), `PortalModel_test`, `BackgroundModel_test`,
+  `scene_json_test` (`readsAndWritesASkysPortals`, the errors), `scene_schema_test`, `SceneCompiler_test`
+  (`aBackgroundsPortalsBecomeTheScenes`), `SceneExplorer_test` (`editsABackgroundsPortalsThroughItsWidgets`).
 
 ## Commits
 
@@ -326,3 +465,18 @@ shows it); all six test DLLs pass in `release` and `high-precision` (5430 tests 
   cells are rings of equal height around the vertical (equal solid angles, 4 at the pole) in place of rows of as many
   cells; the peaks and the cells beside them take their weights and lights from 16 x 16 directions. The Outdoors
   scene's sunlit ground 0.79 to 0.48 of noise in previews, 1.38 to 0.29 in full renders
+- `a65d885d` feat: portals for the environment light: rectangles in a room's windows and doors (EnvironmentPortal,
+  EnvironmentPortals, SceneShader::setEnvironmentPortals, at most 32, one-sided) through which a hit in front of them
+  sends half of the environment's shadow rays that aren't its peaks', evenly in Bitterli, Novak and Jarosz's rectified
+  coordinates (PortalView: the rectangle around each portal's part above the hit's horizon, 8 portals and 8 samples at a
+  time), on a sample sequence of their own. Every sample and the diffuse and glossy rays that find the background are
+  weighed by the density of the mixture, so the light stays what it is with a portal missing, misplaced or in the open.
+  The sky's light through glass is counted once: a diffuse or glossy ray's share of the background stays with the rays
+  that carry it on through transmissive surfaces (Raytrace::backgroundShare, BackgroundShare; a sky through a clear pane
+  lit the floor under it 17 % too bright, Outdoors and Clear Sky are 0.1 % darker). Scene model: PortalModel,
+  BackgroundModel::portals, "portals" beside an image or a sky in scene files and the schema,
+  SceneCompiler::setBackground, the explorer's Portals rows. The Interior scene has two, its screenshot rendered anew:
+  the floor by its glass 21 % to 16.5 % of noise in the denoised preview for 13 % more CPU time (the portals' rays pass
+  the glass into the forest); a wall behind a window 74 % to 7.8 % with 16 shadow rays. Scenes without portals
+  byte-identical (the Cornell box, Lighting, Showcase, with the same counters) and within 0.98 to 1.03 of the CPU time
+  in paired runs
