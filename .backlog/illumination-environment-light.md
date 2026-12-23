@@ -24,8 +24,13 @@ Goal: skies that light a scene as outdoors or through a window, set up by a few 
   that the part seen through it is an axis-aligned rectangle of one summed-area table; samples follow the brightness
   within the window.
 - `environmentWeight` and the rays that find the background (`Raytracer`) need the combined density.
-- Needs a test scene first: none of the scenes is an interior lit by an environment. Measure the noise without portals
-  there (`DONE/rendering-distribution-noise.md` has the method) before deciding on this part.
+- The test scene is there: Interior (`interior`, a living room with a glass front to a forest under the physical sky,
+  with a fire, a floor lamp and downlights inside). Its noise without portals, between two seeds (the luminance's
+  deviation per its mean, compressed as l / (1 + l)): 40 % in undenoised previews and 16 % denoised, the Clear Sky
+  scene's 1.75 % and 0.4 %; the full render (57 s) is grainy. Of the preview's 52 M shadow rays 40 M are blocked. Not
+  all of that noise is the sky's: the flames are emissive objects, which only diffuse rays find, and the firs'
+  needles are finer than a pixel (with lathes as trees and round boxes as sofas, before `DONE/scene-textured-models.md`:
+  45 % and 12 %, 38 s). Portals for it: the glass of the left wall and of the back wall's left part.
 
 ## Tests
 

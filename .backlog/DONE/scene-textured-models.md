@@ -1,0 +1,120 @@
+# Textured 3D models: OBJ files with their materials (done parts)
+
+Carved out of `.backlog/scene-textured-models.md`. Open there: cutouts (opacity maps), normal maps, roughness and
+metalness images, glTF files, the textures' and the facets' memory, a file's material in the explorer.
+
+## Motivation
+
+A mesh is an OFF file: positions and triangles, one material for the whole object, texture coordinates the mesh
+computes for itself (a sphere's around its center). Models as they come from modelling tools and asset libraries
+(furniture, plants, props) have several materials, texture coordinates of their own, vertex normals with hard and
+soft edges and image textures in PNG or JPEG. The Interior scene (`interior`) shows the gap: its sofas are round
+boxes, its trees stacked cones.
+
+Goal: an object's mesh may be a Wavefront OBJ file with its material library (MTL), rendered with the file's texture
+coordinates, normals and materials.
+
+## Scope
+
+### 1. Image textures in PNG and JPEG
+
+- `Resources::getTexture` and `getLinearTexture` take `.png`, `.jpg` and `.jpeg` names (WIC decodes them already:
+  `loadPNG`), display-encoded as a `.ppm` is. The alpha channel is dropped.
+
+### 2. OBJ and MTL files
+
+- `parseOBJ`: `v`, `vt`, `vn`, `f` (polygons as fans, negative indices, `v`, `v/vt`, `v//vn`, `v/vt/vn`), `usemtl`,
+  `mtllib`, `s`; `o` and `g` are skipped. Errors as `parseOFF` reports them.
+- `parseMTL`: `newmtl`, `Kd`, `Ks`, `Ke`, `Ns`, `Ni`, `d` / `Tr`, `illum`, `map_Kd`, `map_Ke`, and the PBR
+  extension's `Pr`, `Pm`, `map_Pr` (what Blender writes). Other statements are skipped.
+
+### 3. The mesh
+
+- Texture coordinates per facet from `vt` (the mesh's own spherical ones where a facet has none), normals from `vn`
+  (computed ones where a facet has none: flat without a smoothing group, smoothed within one), a material number per
+  facet from `usemtl`, which the hit carries (`FacetIntersection::material`, as CSG operands' materials do).
+- A facet whose `vn` point to the other side than its corners' order is turned around.
+- `Resources::getMesh` loads `meshes/<name>` as an OBJ file where the name ends in `.obj`.
+
+### 4. The scene model
+
+- A mesh form names an OBJ file with its extension (`"name": "sofa.obj"`). Its file's materials become the object's
+  materials by the hit's material number, the object's own material the one of the facets without `usemtl`.
+- The materials as `MaterialModel`s (plastic, metal, dielectric, emissive, by the MTL's values), an override per
+  material name in the scene file and the explorer.
+- The explorer lists `.obj` files among the meshes.
+
+### 5. The Interior scene
+
+- Furniture and trees as models (CC0 assets, credited in the README) in place of round boxes and lathes.
+
+### 6. Measure
+
+- The three check renders byte-identical (no mesh of theirs has materials), the mesh hits' cost in paired runs
+  (Showcase, Meshes), the Interior scene before and after.
+
+## Result
+
+Scope 1 to 6 are implemented.
+
+- **Files:** `parseOBJ` and `parseMTL` beside `parseOFF` (sharing `nextLine`, `takeNumber`, `takeWord`),
+  `Mesh::loadFromObjFile`, `MeshMaterial`; `Bitmap::loadJPEG` beside `loadPNG` (`loadCodedImage`: WIC, a file only of
+  the format its name tells); `Resources::getMesh` and `getTexture` by the names' extensions.
+- **Scene model:** `ObjectModel::meshMaterials` (scene files: an object's `"materials": {name: material}`),
+  `materialOfMesh` (an MTL material as a `MaterialModel`), `SceneCompiler::numberedMaterials`, the explorer's "File's
+  materials" with a "Replaced" tick per material.
+- **Assets:** nine models of Poly Haven (CC0: a sofa, an armchair, an ottoman, pillows, a side table, two vases, a
+  money tree, a fir sapling of 157402 facets) converted in Blender by `tools/make_interior_models.py` (glTF at 1k to
+  OBJ, MTL and the colour images; a material's roughness and metalness the means of its glTF texture), 29 MB of
+  files. Meshes and textures are files of the repository since (80 MB, 28 MB deflated), in place of `data.zip`, of
+  which every change kept a whole new archive in the history. The Interior scene (`tools/make_interior_scene.py`):
+  604 objects, the forest 260 firs of the one mesh.
+- **Tests:** the parsers, the mesh (file coordinates, normals, turned facets, smoothing groups, materials in nearest
+  and any hits and through the KD-tree, facets without area, files that don't read), the resources (PNG, JPEG, OBJ by
+  name), `materialOfMesh`, the compiler (file materials, a replacement in place), scene files and schema, the
+  explorer's widgets. 5533 tests pass in `release`, `high-precision` and `clang-release`.
+
+### Measured
+
+- The Cornell box, Lighting, Showcase and Meshes: byte-identical, the same counters. A mesh's hit checks once per
+  ray whether its facets name materials. Paired runs against the state before (10 rounds, CPU time of the trace):
+  Showcase 0.997 (median; mean 0.995), Cornell box 0.996 (0.992), Meshes 1.009 (1.011, rounds from 0.87 to 1.18:
+  a render of 0.2 s). No cost that shows.
+- Loading: the fir's OBJ file (18 MB, 157402 facets) in 0.3 s, the other eight models with their ten 1k JPEG images
+  in 0.4 s together.
+- The Interior scene, with the models against round boxes and lathes: the preview 3.2 s for 2.5 s (75 s CPU for 58),
+  the full render 57 s for 38 s; 52 M shadow rays for 51 M, 553 M node visits. Its noise between two seeds 40 %
+  undenoised (45 %) and 16 % denoised (12 %: the firs' needles are finer than a pixel). Peak memory 542 MB for
+  246 MB: twelve 1k images as four floats per texel are 200 MB, the meshes' 232000 facets the rest.
+
+## Commits
+
+- `3cf10972` cleanup: the meshes and textures are files of the repository, data.zip is gone: every change of the archive
+  kept a whole new copy of it in the history (14 MB, 28 MB with the models to come), and a clone had to be unpacked
+  before the app and the tests ran. The archive's 70 files as they were, byte for byte (data/.gitattributes: no line
+  ending conversion, teapot_honey.off has CRLF line ends), and teapot_honey.blend, that mesh's source; data/.gitignore
+  ignores the images and logs the app writes into data/, not the two folders' files
+- `50cc2c63` feat: textured 3D models: a mesh may be a Wavefront OBJ file with its material library. parseOBJ (v, vt,
+  vn, f with polygons as fans and negative indices, usemtl, mtllib, s) and parseMTL (newmtl, Kd, Ks, Ke, Ns, Ni, d / Tr,
+  illum, map_Kd, map_Ke and the PBR extension's Pr, Pm, map_Pr) beside parseOFF, sharing nextLine, takeNumber and
+  takeWord. Mesh::loadFromObjFile keeps the file's texture coordinates (the mesh's own spherical ones for the facets
+  without), its normals (computed for the facets without: flat, or smoothed within their smoothing group; a facet whose
+  normals point to the other side than its corners' order is turned around) and a material number per facet, which the
+  hits carry (FacetIntersection::material, as a CSG form's operands do; meshes without materials leave it alone, one
+  check per ray). Resources::getMesh loads a name that ends in .obj so, getTexture PNG and JPEG images (Bitmap::loadJPEG
+  beside loadPNG, loadCodedImage: WIC, a file only of the format its name tells). Scene model: an MTL material as a
+  MaterialModel (materialOfMesh), an object's "materials" in scene files replace its file's by their names
+  (ObjectModel::meshMaterials, SceneCompiler::numberedMaterials), the explorer lists OBJ files and a file's materials,
+  each with a "Replaced" tick. Nine CC0 models of Poly Haven for the Interior scene (a sofa, an armchair, an ottoman,
+  pillows, a side table, two vases, a money tree, a fir sapling of 157402 facets) with their colour images, converted in
+  Blender by tools/make_interior_models.py, credited in the README. The Cornell box, Lighting, Showcase and Meshes
+  byte-identical with the same counters, their CPU times within 1 % in paired runs
+- `c44c63cc` feat: the Interior scene: a dark living room in the woods, its glass front to a forest of 260 firs (one
+  mesh they share, the far ones in plain paler colours in place of fog) under a hazy physical sky; weathered boards over
+  an open fire, a long black bench with a television, a wall of boards and dark tiles under a grazing strip, a table of
+  polished black marble, leather sofas, armchairs, an ottoman, pillows, a side table, vases and a potted plant as
+  textured models on a rug, a floor lamp with a brass-lined housing and five photometric downlights in a ceiling slot.
+  604 objects, 8 lights, written by tools/make_interior_scene.py, its wood, marble and rug textures by
+  tools/make_interior_textures.py. The test scene for portals: the sky comes in through the glass alone, 40 M of a
+  preview's 52 M shadow rays are blocked (3.2 s as a preview, 57 s as a full render). Its screenshot among the README's
+  showcases
