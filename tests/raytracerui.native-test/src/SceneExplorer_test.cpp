@@ -1040,6 +1040,73 @@ namespace raytracerui::test
             Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
         }
 
+        // A sky's portals: added at the camera's look-at point, named, turned and sized (a size stays above 0),
+        // compiled into the scene's, removed; a colour background shows none
+        TEST_METHOD(editsABackgroundsPortalsThroughItsWidgets)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            const auto clearSky = findScene("clear-sky");
+            Assert::IsTrue(clearSky.has_value(), L"the Clear Sky scene", LINE_INFO());
+            session.open(sceneCatalog()[*clearSky], static_cast<int>(*clearSky), true);
+            Assert::IsTrue(session.model().background.kind == BackgroundKind::Sky, L"a sky", LINE_INFO());
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("a background's portals", [&](ImGuiTestContext* ctx)
+            {
+                const auto portals = [&]() -> const std::vector<PortalModel>&
+                {
+                    return session.model().background.portals;
+                };
+                ctx->SetRef("Scene (F5)");
+                const auto background = ctx->ItemInfo("**/Background").ID;
+                IM_CHECK(background != 0);
+                IM_CHECK(portals().empty());
+                ctx->ItemOpen(ctx->GetID("Portals/###list", background));
+                ctx->ItemClick(ctx->GetID("Portals/###list/Add portal", background));
+                IM_CHECK(portals().size() == 1);
+                IM_CHECK(allTrue(portals()[0].position == session.model().camera.lookAt));
+                IM_CHECK(allTrue(portals()[0].size == One<Float2>()));
+                IM_CHECK(counted.scene.getEnvironmentPortals().size() == 1);
+
+                const auto portal = [&](const char* path)
+                {
+                    return ctx->GetID((std::string{"Portals/###list/$$0/###portal/"} + path).c_str(), background);
+                };
+                ctx->ItemInputValue(portal("Name/##value"), "window");
+                IM_CHECK(portals()[0].name == "window");
+                ctx->ItemInputValue(portal("Position/##value/$$0"), -4.f);
+                IM_CHECK(x(portals()[0].position) == static_cast<Float>(-4));
+                ctx->ItemInputValue(portal("Rotation/##value/$$1"), 90.f);
+                IM_CHECK(y(portals()[0].rotation) == static_cast<Float>(90));
+                ctx->ItemInputValue(portal("Size/##value/$$0"), 2.5f);
+                IM_CHECK(x(portals()[0].size) == static_cast<Float>(2.5));
+                ctx->ItemInputValue(portal("Size/##value/$$1"), -1.f);
+                IM_CHECK(y(portals()[0].size) > Zero<Float>());
+                // turned about y, it faces +x
+                IM_CHECK(counted.scene.getEnvironmentPortals().normalX[0] > static_cast<Float>(0.999));
+
+                ctx->ItemClick(ctx->GetID("Portals/###list/Add portal", background));
+                IM_CHECK(portals().size() == 2);
+                ctx->ItemClick(portal("Remove"));
+                IM_CHECK(portals().size() == 1);
+                IM_CHECK(portals()[0].name.empty());
+                IM_CHECK(counted.scene.getEnvironmentPortals().size() == 1);
+
+                // a colour has none: the rows go, the scene's portals too
+                ctx->ItemClick(ctx->GetID("Kind/##value", background));
+                ctx->ItemClick("//$FOCUSED/Colour");
+                IM_CHECK(session.model().background.kind == BackgroundKind::Color);
+                IM_CHECK(!ctx->ItemExists(ctx->GetID("Portals/###list", background)));
+                IM_CHECK(counted.scene.getEnvironmentPortals().empty());
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+            Assert::IsTrue(session.isDirty(), L"edited", LINE_INFO());
+        }
+
         // Notes typed into the panel (the scene's, a light's) edit the model and mark it edited, but the image doesn't
         // show them: nothing is handed over to render
         TEST_METHOD(typesNotesWithoutRendering)

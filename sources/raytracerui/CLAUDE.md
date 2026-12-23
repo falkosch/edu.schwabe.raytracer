@@ -47,7 +47,9 @@ MessageLoopBasedUI (abstract, Windows message loop)
   look-at point, field of view, *Use current view*, *Back to it*; ambient light; background color and brightness,
   environment image (its rotation and brightness) or sky (the latitude, the day of the year, the solar time, the axial
   tilt and north, the sun's elevation and azimuth they give, the turbidity, the ground's colour, the brightness), with
-  the light it gives a white surface facing up (and a sky's illuminance in lux)), then the lights and objects, each a
+  the light it gives a white surface facing up (and a sky's illuminance in lux), and an image's or a sky's portals
+  (*Portals*: each with its name, position, rotation and size and *Remove*; *Add portal* puts one at the camera's
+  look-at point)), then the lights and objects, each a
   node whose children are its properties: a light's name, notes, type, position or direction (and a directional light's
   anchor), a spot's target, emitter, shutter, roll, length, beam and field angles (editable where both outlines have one
   shape, also with a lens: they set the sizes at the length; where the shapes differ, the shutter tilts or barn doors
@@ -233,11 +235,12 @@ any scene as one).
   with a brass-lined housing on a tripod) and five downlights (photometric, with openings) in a ceiling slot. 604
   objects, 8 lights, written by `tools/make_interior_scene.py`; its textures (`wood_planks`, `wood_floor_dark`,
   `marble_black`, `rug_grey`: `tools/make_interior_textures.py`) and models (`tools/make_interior_models.py`, in
-  Blender) are in `data/`. The test scene for portals: the sky comes in through the glass alone, and of the
-  preview's 52 M shadow rays 40 M are blocked. 3.2 s as a preview (75 s CPU), 57 s as a full render (2.5 s and 38 s
-  with round boxes as sofas and lathes as trees); its noise between two seeds is 40 % in undenoised previews and 16 %
-  denoised (Clear Sky: 1.75 % and 0.4 %), the sky's light and the flames', which only diffuse rays find, and the
-  firs' needles, finer than a pixel
+  Blender) are in `data/`. The test scene for portals: the sky comes in through the glass alone, and the background
+  has two, the left wall's glass and the back wall's left part. They lower the noise of the sky's light on the floor
+  and the walls by the glass (the floor's 21 % to 16.5 % in the denoised preview) for 13 % more CPU time (their
+  shadow rays pass the glass into the forest). 3.7 s as a preview (83 s CPU), 68 s as a full render; its noise
+  between two seeds is 38 % in undenoised previews and 16 % denoised (Clear Sky: 1.75 % and 0.4 %), the sky's light
+  and the flames', which only diffuse rays find, and the firs' needles, finer than a pixel
 - `lamps` (`scenes/lamps.json`) -- a cabinet of twelve niches over the same eight colour patches (seven of the CIE's
   test colour samples, measured reflectances of `data/spectra`: TCS09, 13, 10, 11, 05, 12 and 08, and a flat white of
   0.9), each lit by one lamp

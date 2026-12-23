@@ -73,6 +73,7 @@ set(SOURCES
         src/raytracing/shading/PointLightLanes_test.cpp
         src/raytracing/shading/SceneShader_test.cpp
         src/raytracing/shading/SpectralContext_test.cpp
+        src/raytracing/shading/PortalView_test.cpp
         src/raytracing/shading/SphereLightCap_test.cpp
         src/raytracing/shading/EnvironmentSampler_test.cpp
         src/raytracing/shading/PhotometricProfile_test.cpp

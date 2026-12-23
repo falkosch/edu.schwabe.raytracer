@@ -71,6 +71,12 @@ namespace scenemodel::test
             scene.background.horizonRadius = static_cast<Float>(0.43);
             scene.background.rotation = Float3(static_cast<Float>(-5), static_cast<Float>(120), Zero<Float>());
             scene.background.brightness = static_cast<Float>(2.5);
+            PortalModel window;
+            window.name = "window";
+            window.position = Float3(static_cast<Float>(-4), static_cast<Float>(1.7), Half<Float>());
+            window.rotation = Float3(Zero<Float>(), static_cast<Float>(90), Zero<Float>());
+            window.size = Float2(static_cast<Float>(8.2), static_cast<Float>(3.4));
+            scene.background.portals = {window, PortalModel{}};
             scene.ambient = {Color::blackbody(static_cast<Float>(4000)), static_cast<Float>(0.05)};
 
             for (const auto type :
@@ -311,6 +317,12 @@ namespace scenemodel::test
                     R"({"camera": {"target": [0, 0, 0]}})",
                     R"({"background": {"color": {"srgb": "#ff8000"}, "environment": {"texture": "sky"}}})",
                     R"({"background": {"environment": {"projection": "mirror-ball"}}})",
+                    R"({"background": {"color": {"srgb": "#ffffff"}, "portals": []}})",
+                    R"({"background": {"sky": {}, "portals": [{"size": [1, 2]}]}})",
+                    R"({"background": {"sky": {}, "portals": [{"position": [0, 0, 0]}]}})",
+                    R"({"background": {"sky": {}, "portals": [{"position": [0, 0, 0], "size": [1, 0]}]}})",
+                    R"({"background": {"sky": {}, "portals": [{"position": [0, 0, 0], "size": [1, 2, 3]}]}})",
+                    R"({"background": {"sky": {}, "portals": [{"position": [0, 0, 0], "size": [1, 2], "normal": 1}]}})",
                     R"({"ambient": {"brightness": -1}})",
                     R"({"lights": [{"type": "lamp"}]})",
                     R"({"lights": [{"position": [0, 0, 0]}]})",

@@ -13,6 +13,7 @@
 #include "raytracing/pixel_context.h"
 
 #include "raytracing/scene/SceneObject.h"
+#include "raytracing/shading/BackgroundShare.h"
 #include "raytracing/shading/LightInfo.h"
 #include "raytracing/shading/ObjectShader.h"
 #include "raytracing/shading/SpectralContext.h"
@@ -1516,10 +1517,16 @@ namespace raytracer
             auto background = cache.configuration.sceneShader->sampleBackground(
                 raytrace.rayCast.ray.direction, *raytrace.spectralContext
             );
-            // the discs of directional lights (a sky's sun), whose light glossy and diffuse rays take as the lights'
-            if (!raytrace.glossy && !raytrace.spectralContext->discs.empty())
+            // the discs of directional lights (a sky's sun), whose light glossy and diffuse rays take as the lights',
+            // as do the rays that carry them on through transmissive surfaces: the lights' shadow rays pass those too
+            if (!raytrace.glossy && !raytrace.backgroundShare && !raytrace.spectralContext->discs.empty())
             {
                 background += raytrace.spectralContext->discRadiance(raytrace.rayCast.ray.direction);
+            }
+            // and an environment light's shadow rays at the hit such a ray left take their share of the background
+            if (raytrace.backgroundShare)
+            {
+                background = background * raytrace.backgroundShare->weight();
             }
             return {raytrace.rayCast.maxDistance, background};
         }
@@ -1806,8 +1813,6 @@ namespace raytracer
     )
     {
         const auto& intersection = brdf.intersection;
-        // an environment background that lights as a light
-        const auto* const environment = cache.configuration.sceneShader->environment();
         // the normals on the side the ray comes from, which isn't the outside for a ray inside a transmissive object
         // (smoothedNdotI is the same in every lane)
         const auto facesViewer = intersection.smoothedNdotI < Zero<Float4>();
@@ -1847,6 +1852,14 @@ namespace raytracer
         // reflects no light of them, as sampleLighting has it.
         Float8 densities;
         const auto reflectsEmitters = weighsEmitters && brdf.fresnel.reflects();
+        // The background a ray finds, straight or through transmissive surfaces, is shared with an environment
+        // light's shadow rays at this hit, which take its highlight where the lobe reflects and the hit is seen from
+        // outside (sampleEnvironmentLight)
+        const auto seenFromOutside = x(intersection.smoothedNdotI) < Zero<Float>();
+        auto backgroundShare = BackgroundShare(
+            *cache.configuration.sceneShader, intersection.vertex, N,
+            reflectsEmitters && seenFromOutside ? cache.configuration.areaLightRays : Zero<ASizeT>(), samples
+        );
 
         // the light whose emitter the rays found last, as this hit sees it: most rays of a hit find the same one
         std::optional<SceneShader::LightPointSampler> emitterSampler;
@@ -1896,6 +1909,9 @@ namespace raytracer
             reflectedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
             reflectedRaytrace.weighsEmitters = weighsEmitters;
             reflectedRaytrace.lanes = incidentRaytrace.lanes;
+            backgroundShare.direction = direction;
+            backgroundShare.rayDensity = densities[lane];
+            reflectedRaytrace.backgroundShare = &backgroundShare;
             const auto reflectedHit = trace(reflectedRaytrace, cache);
 
             cache.statistics.secondaryRays += One<ASizeT>();
@@ -1921,25 +1937,15 @@ namespace raytracer
                 }
                 continue;
             }
-            // the clamp against fireflies scales the whole spectrum, so that the colour stays; a ray that finds an
-            // environment light's background shares its light with the light's shadow rays
+            // the clamp against fireflies scales the whole spectrum, so that the colour stays
             const auto fresnel = perMicrofacet
                                      ? brdf.fresnel.reflectanceOf(fresnelTerms[lane])
                                      : brdf.reflectanceCoefficient;
-            auto weight = maskings[lane];
-            if (reflectsEmitters && environment
-                && outOfReach(reflectedRaytrace.rayCast, x(reflectedHit.depth)))
-            {
-                weight *= One<Float>() - SceneShader::environmentWeight(
-                    cache.configuration.areaLightRays, environment->density(direction), samples,
-                    densities[lane]
-                );
-            }
             reflected += spectral::limitPeak(
                              reflectedHit.color, incidentRaytrace.spectralContext->clampWeights,
                              cache.configuration.glossyClamp
                          )
-                * (fresnel * compensation * spectral::SpectralVector(weight));
+                * (fresnel * compensation * spectral::SpectralVector(maskings[lane]));
         }
         const auto perSample = One<Float>() / static_cast<Float>(samples);
         brdf.lighting.reflected = reflected * perSample;
@@ -2436,7 +2442,6 @@ namespace raytracer
     )
     {
         const auto& configuration = cache.configuration;
-        const auto* const environment = configuration.sceneShader->environment();
         const auto sampleVisibilityIndex = visibilityIndex / static_cast<Float>(samples);
         const auto sequenceOffset = sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, sequenceSeed));
         UInt8_32 seeds;
@@ -2445,6 +2450,11 @@ namespace raytracer
         Float8 densities;
         // the lanes whose directions go below the surface, as bits
         auto below = Zero<Int_32>();
+        // the background a ray finds is shared with an environment light's shadow rays at the origin
+        auto backgroundShare = BackgroundShare(
+            *configuration.sceneShader, origin.vertex, origin.smoothedNormal, configuration.areaLightRays,
+            configuration.diffuseSamples
+        );
 
         auto gathered = spectral::Spectrum::zero();
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
@@ -2481,20 +2491,16 @@ namespace raytracer
             raytrace.importance = importance;
             raytrace.glossy = true;
             raytrace.diffuseBounce = true;
+            backgroundShare.direction = direction;
+            backgroundShare.rayDensity = densities[lane];
+            raytrace.backgroundShare = &backgroundShare;
             const auto hit = trace(raytrace, cache);
 
             cache.statistics.secondaryRays += One<ASizeT>();
             const auto missed = outOfReach(raytrace.rayCast, x(hit.depth));
             cache.statistics.missedSecondaryRays += static_cast<ASizeT>(missed);
 
-            auto weight = rayWeights[lane];
-            if (missed && environment)
-            {
-                weight *= One<Float>() - SceneShader::environmentWeight(
-                    configuration.areaLightRays, environment->density(direction),
-                    configuration.diffuseSamples, densities[lane]
-                );
-            }
+            const auto weight = rayWeights[lane];
             gathered += spectral::limitPeak(
                             hit.color, incidentRaytrace.spectralContext->clampWeights, configuration.glossyClamp
                         )
@@ -2620,12 +2626,17 @@ namespace raytracer
         }
 
         const auto& intersection = brdf.intersection;
-        // an environment background that lights as a light
-        const auto* const environment = configuration.sceneShader->environment();
         // the normals on the side the ray comes from (smoothedNdotI is the same in every lane)
         const auto facesViewer = intersection.smoothedNdotI < Zero<Float4>();
         const auto N = select(facesViewer, intersection.smoothedNormal, -intersection.smoothedNormal);
         const auto geometricNormal = select(facesViewer, intersection.surfaceNormal, -intersection.surfaceNormal);
+        // The background a ray finds, straight or through transmissive surfaces, is shared with an environment
+        // light's shadow rays at this hit: none where it is seen from inside its object (sampleEnvironmentLight)
+        const auto seenFromOutside = x(intersection.smoothedNdotI) < Zero<Float>();
+        auto backgroundShare = BackgroundShare(
+            *configuration.sceneShader, intersection.vertex, N,
+            seenFromOutside ? configuration.areaLightRays : Zero<ASizeT>(), configuration.diffuseSamples
+        );
 
         // a scattering medium whose entry points all have their indirect light needs none of the hit's own
         if (brdf.entriesCovered && allTrue(brdf.entryCoverage >= spectral::SpectralVector(EntriesCovered)))
@@ -2739,6 +2750,9 @@ namespace raytracer
             diffuseRaytrace.importance = diffuseImportance;
             diffuseRaytrace.glossy = true;
             diffuseRaytrace.diffuseBounce = true;
+            backgroundShare.direction = direction;
+            backgroundShare.rayDensity = max(dot3(direction, N), Zero<Float>()) * ReciprocalPi<Float>();
+            diffuseRaytrace.backgroundShare = &backgroundShare;
             const auto diffuseHit = trace(diffuseRaytrace, cache);
 
             cache.statistics.secondaryRays += One<ASizeT>();
@@ -2750,16 +2764,9 @@ namespace raytracer
                 hits += One<Float>();
             }
 
-            // the firefly clamp of the glossy rays: a ray that finds a light through a mirror or glass stays bounded; a
-            // ray that finds an environment light's background shares its light with the light's shadow rays
-            auto ray = spectral::limitPeak(diffuseHit.color, rayContext->clampWeights, configuration.glossyClamp);
-            if (missed && environment)
-            {
-                ray = ray * (One<Float>() - SceneShader::environmentWeight(
-                    configuration.areaLightRays, environment->density(direction),
-                    configuration.diffuseSamples, max(dot3(direction, N), Zero<Float>()) * ReciprocalPi<Float>()
-                ));
-            }
+            // the firefly clamp of the glossy rays: a ray that finds a light through a mirror or glass stays bounded
+            const auto ray =
+                spectral::limitPeak(diffuseHit.color, rayContext->clampWeights, configuration.glossyClamp);
             gathered += ray;
             if (recording)
             {
@@ -2901,6 +2908,7 @@ namespace raytracer
         refractedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
         refractedRaytrace.features = features;
         refractedRaytrace.lanes = incidentRaytrace.lanes;
+        refractedRaytrace.backgroundShare = incidentRaytrace.backgroundShare;
 
         const auto refractedHit = trace(refractedRaytrace, cache);
         brdf.lighting.transmitted = refractedHit.color * smoothTransmission;
@@ -3030,6 +3038,7 @@ namespace raytracer
             refractedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
             refractedRaytrace.features = group == guideGroup ? features : nullptr;
             refractedRaytrace.lanes = laneBits(groupFirst, groupLast);
+            refractedRaytrace.backgroundShare = incidentRaytrace.backgroundShare;
             const auto refractedHit = trace(refractedRaytrace, cache);
 
             transmitted = select(groupLanes, refractedHit.color.data * smoothTransmission, transmitted);
@@ -3197,6 +3206,7 @@ namespace raytracer
             refractedRaytrace.glossy = cache.configuration.regularizePaths && incidentRaytrace.glossy;
             refractedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
             refractedRaytrace.lanes = incidentRaytrace.lanes;
+            refractedRaytrace.backgroundShare = incidentRaytrace.backgroundShare;
             const auto refractedHit = trace(refractedRaytrace, cache);
 
             const auto absorption = leavingMaterial

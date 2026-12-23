@@ -10,6 +10,7 @@ set(SOURCES
         src/scenemodel/LightModel_test.cpp
         src/scenemodel/MaterialModel_test.cpp
         src/scenemodel/PhotometricOpeningModel_test.cpp
+        src/scenemodel/PortalModel_test.cpp
         src/scenemodel/PlacementModel_test.cpp
         src/scenemodel/SceneCompiler_test.cpp
         src/scenemodel/SpectrumShape_test.cpp

@@ -572,7 +572,8 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
   coordinates of its `vt` (the mesh's own spherical ones where a facet has none; v up, as `HDRImage` has its rows),
   the normals of its `vn` (computed where a facet has none: flat without a smoothing group, smoothed within one as an
   OFF file's are, where a vertex's normal lies within 45 degrees of the facet's, so a position is one vertex per
-  group; a facet whose `vn` point to the other side than its corners' order is turned around) and the number of its material (`facetMaterials`: 0 without `usemtl`, else 1 + the index in
+  group; a facet whose `vn` point to the other side than its corners' order is turned around) and the number of its
+  material (`facetMaterials`: 0 without `usemtl`, else 1 + the index in
   `getMaterials()`, in the order of their first use), which the mesh's hits carry (`FacetIntersection::material`, as
   a CSG form's operands do; a mesh without materials leaves it alone, one check per ray; the spans of a closed mesh
   as a CSG operand carry none). `removeDegenerateFacets` tells which facets it kept, so what the file tells per facet
@@ -890,7 +891,41 @@ Traversers (template on intersection type):
 - `EnvironmentLight` -- the base of the backgrounds that light the scene as a light (`SceneShader::environment()`):
   the radiance towards a direction, an orientation that turns the background's frame into the world's, a brightness
   and an `EnvironmentSampler` in the background's frame (shared by shaders that differ in these two alone); an image
-  (`EnvironmentShader`) or a sky (`SkyShader`)
+  (`EnvironmentShader`) or a sky (`SkyShader`). A diffuse or glossy ray that finds the background shares its light
+  with the shadow rays of the hit it left (`environmentWeight`), and so do the rays that carry it on through
+  transmissive surfaces, its refractions, since the shadow rays pass those straight: `Raytrace::backgroundShare`, a
+  `BackgroundShare` of that hit (the strategies' counts, the ray's direction and density there), whose `weight()`
+  `Raytracer::trace` takes where a ray misses everything; a reflection drops it, and such rays leave a directional
+  light's disc to its shadow rays too. Counted whole, as it was, a sky through a clear pane lit the floor under it
+  17 % too bright (4 % with the sun up); the Outdoors and Clear Sky scenes, with their glass, are 0.1 % darker
+- Portals (`EnvironmentPortal`, `EnvironmentPortals`, `SceneShader::setEnvironmentPortals`, at most `MaxPortals` =
+  32): rectangles in a room's openings that show nothing and block nothing, one-sided (each counts for the points
+  its normal points to, the room's). A hit in front of any sends a share of the environment's samples that aren't
+  its peaks' through them (`EnvironmentPortals::sampleShare`, half; `sampleEnvironmentLight`: the number rounded up
+  or down by a hash of the hit's seed, on a sample sequence of their own, each part's indices in a row over the
+  pixel's sub-samples), the others by the environment's brightness as before. `PortalView` is the portals as the
+  hit sees them, in Bitterli, Novak and Jarosz's rectified coordinates (2015, "Portal-Masked Environment Map
+  Sampling": in a portal's frame at the hit, a direction (x, y, 1) / d has alpha = atan x and beta = atan y, and the
+  portal is a rectangle in them from any point): the rectangle around each portal's part above the hit's horizon, 8
+  portals at a time, a portal picked by its rectangle's area, a direction evenly in it, which is close to even in
+  solid angle (the density per solid angle the sum of d^3 / ((1 + x^2) (1 + y^2)) over the portals a direction
+  passes, per the areas' sum). Not by the brightness seen through them: the authors' table of the environment per
+  portal isn't built. Every sample of both parts is weighed by the density of their mixture (the share times the
+  portals' plus the rest times the environment's: `EnvironmentSampler::restDensity`, `PortalView::density`), and
+  the weights against the diffuse and glossy rays take it too (`BackgroundShare::weight`): the light stays what it
+  is with a portal missing, misplaced or in the open, only the noise changes; scenes without portals render
+  byte-identical. A wall behind a window that is a sixteenth of all directions (`Raytracer_test`, the deviation of a
+  pixel between 32 seeds per its mean): 74 % to 7.8 % with 16 shadow rays, 5.4 % to 0.9 % with 4 x 4 sub-samples of
+  them (1.8 % with both parts as halves of one sequence). In the open a portal costs noise: a floor under a white
+  sky 0.6 % to 4.5 %, half its samples for a part of the sky. The share stays half: with three quarters, the
+  Interior scene's forest, in front of its portals, had 23.4 % of noise for 19.8 %, and its room little less.
+  That scene with its two portals (the sky's light alone, undenoised previews, two seeds): the floor and the walls
+  by the glass 190 to 300 % of noise to 80 to 130 %, the forest 17.8 % to 19.8 %; in the whole scene's denoised
+  preview the floor by the glass 21 % to 16.5 %, the image 16 % as before (the forest's, the lamps' and the fire's
+  noise). What lies outside bounds the gain: a ray through the glass ends at a fir or the ground as often as not.
+  3 % more shadow rays, which pass the glass into the forest: 20 % more node visits, 13 % more CPU time in previews
+  and 14 % in full renders (paired runs). Scenes without portals as before: the check scenes, Shading, Outdoors,
+  Clear Sky and the Interior without its portals 0.98 to 1.03 of the CPU time before
 - `EnvironmentShader` maps the ray direction into its image by an `EnvironmentProjection`
   (`environment_coordinates.h`; the image center faces the start camera's view direction -z; latitude-longitude maps
   sample with `TextureWrap::ClampV`, the disc projections with `Clamp`). It lights the scene as a light too: its

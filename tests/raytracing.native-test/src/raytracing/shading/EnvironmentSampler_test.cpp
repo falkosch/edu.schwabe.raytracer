@@ -142,6 +142,29 @@ namespace raytracer::test {
       );
     }
 
+    TEST_METHOD(theRestsDensityLeavesThePeaksOut) {
+      // what the rest's samples are taken by, for any direction (a portal's): the density of all cells, but none in
+      // the peaks' cells; without peaks the density itself
+      const auto sampler = sunnySky();
+      for (ASizeT block = 0; block < 64; ++block) {
+        Float8 xiX, xiY, peakDensities, restDensities, peaks;
+        sequencePoints2D(sequenceOffset2D(11u), block * Float8::SIZE, xiX, xiY);
+        const auto toPeaks = sampler.samplePeaks(xiX, xiY, peakDensities, peaks);
+        const auto toRest = sampler.sampleRest(xiX, xiY, restDensities);
+        Assert::IsTrue(allTrue(sampler.restDensity(toPeaks) == Zero<Float8>()), L"none at the sun", LINE_INFO());
+        Assert::IsTrue(
+            allTrue(abs(sampler.restDensity(toRest) - restDensities) <= static_cast<Float>(1e-4) * restDensities),
+            L"the rest's densities", LINE_INFO()
+        );
+      }
+      const EnvironmentSampler gradient([](const Float4 &direction) { return One<Float>() + y(direction); });
+      Float8 xiX, xiY, densities;
+      sequencePoints2D(sequenceOffset2D(11u), 0, xiX, xiY);
+      const auto directions = gradient.sampleRest(xiX, xiY, densities);
+      Assert::IsTrue(allTrue(gradient.restDensity(directions) == gradient.density(directions)), L"all", LINE_INFO());
+      Assert::IsTrue(allTrue(gradient.restDensity(directions) > Zero<Float8>()), L"some light", LINE_INFO());
+    }
+
     TEST_METHOD(aSunIsKeptApartAsPeaks) {
       // half the light in a cell or two: peaks, whose samples all go to the sun, the rest's all elsewhere, both with
       // the densities of all cells

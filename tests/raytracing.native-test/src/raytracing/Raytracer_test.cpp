@@ -15,6 +15,7 @@
 #include <raytracing/scene/Resources.h>
 #include <raytracing/scene/Scene.h>
 #include <raytracing/shading/BoxLightFaces.h>
+#include <raytracing/shading/EnvironmentPortal.h>
 #include <raytracing/shading/LightInfo.h>
 #include <raytracing/shading/PhotometricProfile.h>
 #include <raytracing/shading/color/primaries.h>
@@ -22,6 +23,7 @@
 #include <raytracing/shading/spectral/Dispersion.h>
 #include <raytracing/shading/spectral/cmf.h>
 #include <raytracing/shading/shaders/ColorSpectrumBackgroundShader.h>
+#include <raytracing/shading/shaders/EnvironmentShader.h>
 #include <raytracing/shading/shaders/RGBBackgroundShader.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
@@ -1286,6 +1288,214 @@ namespace raytracer::test {
           static_cast<Float>(2.5), rgbSum(sky) / rgbSum(ambient), static_cast<Float>(1e-3),
           L"the sky instead of the ambient light", LINE_INFO()
       );
+    }
+
+    // A pane as clear as nothing (no reflection, no absorption, the indices of a vacuum) in front of the wall, wide
+    // enough for every direction the wall sees but the grazing ones
+    static std::unique_ptr<SceneObject> clearPane() {
+      auto pane = panel(
+          Float3(static_cast<Float>(50), static_cast<Float>(50), static_cast<Float>(0.001)),
+          Float3(Zero<Float>(), Zero<Float>(), -Half<Float>()), Zero<Float4>()
+      );
+      pane->setRoughnessShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+      pane->setTransmittanceShader(
+          std::make_unique<Resources::ConstMaterialShader>(zeroW(Float4(static_cast<Float>(1e6))))
+      );
+      return pane;
+    }
+
+    TEST_METHOD(aClearPaneKeepsAnEnvironmentsLight) {
+      // The wall under an environment light: its shadow rays and the wall's diffuse rays share the background's
+      // light. The shadow rays pass a pane, and the diffuse rays that refract on through it find the background too:
+      // they keep the share of their own direction, as the rays that find it straight (taken whole, the wall was
+      // up to half brighter behind the pane).
+      // (a white latitude-longitude image of radiance 1: the shader points to it)
+      HDRImage image(Size2(8, 4));
+      for (ASizeT index = 0; index < 32; ++index) {
+        image[index] = zeroW(One<Float4>());
+      }
+      const auto render = [&image](const bool pane, const ASizeT diffuseSamples) {
+        Scene scene{};
+        scene.setBackgroundShader(
+            std::make_unique<EnvironmentShader>(image, EnvironmentProjection::LatitudeLongitude)
+        );
+        scene.setAmbientLight(Zero<RGBS>());
+        scene.getSceneObjects().push_back(wall());
+        if (pane) {
+          scene.getSceneObjects().push_back(clearPane());
+        }
+        RaytraceParameters parameters{};
+        parameters.diffuseSamples = diffuseSamples;
+        parameters.areaLightRays = 16;
+        // the camera's ray and the diffuse rays cross both faces of the pane
+        parameters.maxTraceDepth = 8;
+        return y(renderWallCenter(scene, parameters, 3));
+      };
+      const auto open = render(false, 16);
+      Assert::AreEqual(One<Float>(), open, static_cast<Float>(0.03), L"the environment's radiance", LINE_INFO());
+      Assert::AreEqual(open, render(true, 16), static_cast<Float>(0.02) * open, L"behind the pane", LINE_INFO());
+      // and by the shadow rays alone
+      const auto shadowRays = render(false, 0);
+      Assert::AreEqual(One<Float>(), shadowRays, static_cast<Float>(0.03), L"without diffuse rays", LINE_INFO());
+      Assert::AreEqual(
+          shadowRays, render(true, 0), static_cast<Float>(0.02) * shadowRays, L"without them behind the pane",
+          LINE_INFO()
+      );
+    }
+
+    // A portal of 1 x 1 in the plane z = 0 before the wall's center, facing the wall
+    static EnvironmentPortal windowPortal() {
+      return EnvironmentPortal(OneW<Float4>(), OneX<Float4>(), -OneY<Float4>(), Half<Float>(), Half<Float>());
+    }
+
+    // Black panels in the plane z = 0 around that square: the wall's center sees the background through it alone
+    static void addWindowFrame(Scene &scene) {
+      const auto extent = static_cast<Float>(50);
+      const auto thin = static_cast<Float>(0.001);
+      const auto side = (extent - Half<Float>()) * Half<Float>();
+      const auto middle = (extent + Half<Float>()) * Half<Float>();
+      const auto black = Zero<Float4>();
+      const auto upright = Float3(side, extent, thin);
+      const auto level = Float3(Half<Float>(), side, thin);
+      auto& objects = scene.getSceneObjects();
+      objects.push_back(panel(upright, Float3(-middle, Zero<Float>(), Zero<Float>()), black));
+      objects.push_back(panel(upright, Float3(middle, Zero<Float>(), Zero<Float>()), black));
+      objects.push_back(panel(level, Float3(Zero<Float>(), middle, Zero<Float>()), black));
+      objects.push_back(panel(level, Float3(Zero<Float>(), -middle, Zero<Float>()), black));
+    }
+
+    TEST_METHOD(aPortalKeepsAnEnvironmentsLight) {
+      // The wall under a white environment, with a portal before it in the open: half of the environment's shadow
+      // rays go through the portal, each counts by the density of the mixture, and the wall's diffuse rays weigh the
+      // background they find by that density too: the light is what it was, by the shadow rays alone and by both.
+      // The mean of 16 sample patterns: in the open a portal costs noise (the shadow rays alone 4.5 % per pattern
+      // for 0.6 % without it, with the diffuse rays 0.75 % for 0.25 %), since half of the samples go where a
+      // fraction of the light comes from
+      HDRImage image(Size2(8, 4));
+      for (ASizeT index = 0; index < 32; ++index) {
+        image[index] = zeroW(One<Float4>());
+      }
+      constexpr auto Seeds = 16;
+      const auto render = [&image](const bool portal, const ASizeT diffuseSamples) {
+        auto sum = Zero<Float>();
+        for (auto seed = 0; seed < Seeds; ++seed) {
+          Scene scene{};
+          scene.setBackgroundShader(
+              std::make_unique<EnvironmentShader>(image, EnvironmentProjection::LatitudeLongitude)
+          );
+          scene.setAmbientLight(Zero<RGBS>());
+          scene.getSceneObjects().push_back(wall());
+          if (portal) {
+            const auto window = windowPortal();
+            scene.setEnvironmentPortals(std::span(&window, 1));
+          }
+          RaytraceParameters parameters{};
+          parameters.diffuseSamples = diffuseSamples;
+          parameters.areaLightRays = 16;
+          parameters.seedOffset = static_cast<UInt_32>(seed);
+          sum += y(renderWallCenter(scene, parameters, 3));
+        }
+        return sum / static_cast<Float>(Seeds);
+      };
+      const auto open = render(false, 0);
+      Assert::AreEqual(One<Float>(), open, static_cast<Float>(0.01), L"the environment's radiance", LINE_INFO());
+      Assert::AreEqual(open, render(true, 0), static_cast<Float>(0.04) * open, L"with a portal", LINE_INFO());
+      const auto gathered = render(false, 16);
+      Assert::AreEqual(One<Float>(), gathered, static_cast<Float>(0.01), L"with diffuse rays", LINE_INFO());
+      Assert::AreEqual(
+          gathered, render(true, 16), static_cast<Float>(0.015) * gathered, L"with a portal and diffuse rays",
+          LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(aPortalLowersTheNoiseBehindAWindow) {
+      // The wall behind a window of 1 x 1 in a black screen, under a white environment: its center reflects the
+      // window's form factor per pi (Lambert's formula). By the environment's brightness one shadow ray in 16 finds
+      // the window; with a portal in it more than half of them do: the same light with a sixth of the noise between
+      // the sample patterns (0.9 % per pattern for 5.4 %)
+      HDRImage image(Size2(8, 4));
+      for (ASizeT index = 0; index < 32; ++index) {
+        image[index] = zeroW(One<Float4>());
+      }
+      constexpr auto Seeds = 8;
+      const auto render = [&image](const bool portal, const ASizeT diffuseSamples, Float &deviation) {
+        auto sum = Zero<Float>();
+        auto squares = Zero<Float>();
+        for (auto seed = 0; seed < Seeds; ++seed) {
+          Scene scene{};
+          scene.setBackgroundShader(
+              std::make_unique<EnvironmentShader>(image, EnvironmentProjection::LatitudeLongitude)
+          );
+          scene.setAmbientLight(Zero<RGBS>());
+          scene.getSceneObjects().push_back(wall());
+          addWindowFrame(scene);
+          if (portal) {
+            const auto window = windowPortal();
+            scene.setEnvironmentPortals(std::span(&window, 1));
+          }
+          RaytraceParameters parameters{};
+          parameters.diffuseSamples = diffuseSamples;
+          parameters.areaLightRays = 16;
+          parameters.seedOffset = static_cast<UInt_32>(seed);
+          const auto value = y(renderWallCenter(scene, parameters, 3));
+          sum += value;
+          squares += value * value;
+        }
+        const auto mean = sum / static_cast<Float>(Seeds);
+        deviation = std::sqrt(std::max(squares / static_cast<Float>(Seeds) - mean * mean, Zero<Float>()));
+        return mean;
+      };
+      LightInfo window{};
+      window.position = OneW<Float4>();
+      window.halfExtents = Float4(Half<Float>(), Half<Float>(), Zero<Float>(), Zero<Float>());
+      window.emittingFaces = LightInfo::faceBit(2, false);
+      const auto expected =
+          BoxLightFaces(window, Float4(Zero<Float>(), Zero<Float>(), WallZ, One<Float>()), OneZ<Float4>())
+              .projectedSolidAngle
+          / Pi<Float>();
+      Assert::IsTrue(expected > static_cast<Float>(0.1), L"the window lights the wall", LINE_INFO());
+
+      Float plainDeviation{};
+      Float portalDeviation{};
+      const auto plain = render(false, 0, plainDeviation);
+      const auto through = render(true, 0, portalDeviation);
+      Assert::AreEqual(expected, plain, static_cast<Float>(0.08) * expected, L"without a portal", LINE_INFO());
+      Assert::AreEqual(expected, through, static_cast<Float>(0.015) * expected, L"through the portal", LINE_INFO());
+      Assert::IsTrue(
+          portalDeviation * static_cast<Float>(3) < plainDeviation, L"a third of the noise at most", LINE_INFO()
+      );
+      // and with the wall's diffuse rays, which share the window's light with the shadow rays
+      Float bothDeviation{};
+      const auto both = render(true, 16, bothDeviation);
+      Assert::AreEqual(expected, both, static_cast<Float>(0.015) * expected, L"with diffuse rays", LINE_INFO());
+    }
+
+    TEST_METHOD(aClearPaneKeepsADirectionalLightsDiscFromTheDiffuseRays) {
+      // A directional light that shows its disc lights the wall by its shadow rays, which pass a pane: the wall's
+      // diffuse rays skip the disc, and so do those that refract on through the pane (a disc of 30 degrees, which
+      // they find)
+      const auto render = [](const bool pane) {
+        Scene scene{};
+        setUpEmpty(scene);
+        scene.getSceneObjects().push_back(wall());
+        if (pane) {
+          scene.getSceneObjects().push_back(clearPane());
+        }
+        auto light = std::make_unique<LightInfo>();
+        light->direction = OneZ<Float4>();
+        light->emittance = One<RGBS>();
+        light->setAngularRadius(Pi<Float>() / static_cast<Float>(6));
+        light->showsDisc = true;
+        scene.getLights().push_back(std::move(light));
+        RaytraceParameters parameters{};
+        parameters.diffuseSamples = 64;
+        parameters.areaLightRays = 16;
+        parameters.maxTraceDepth = 8;
+        return y(renderWallCenter(scene, parameters, 3));
+      };
+      const auto open = render(false);
+      Assert::IsTrue(open > static_cast<Float>(0.1), L"lit by the light", LINE_INFO());
+      Assert::AreEqual(open, render(true), static_cast<Float>(0.01) * open, L"behind the pane", LINE_INFO());
     }
 
     TEST_METHOD(hitsOfDiffuseRaysKeepTheAmbientLight) {

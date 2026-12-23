@@ -75,7 +75,9 @@ are noisy).
 * Seven material channels per object (diffusion, reflectance, specular, roughness, transmittance, refraction index,
   emittance), each driven by a shader: constants, PPM, PNG, JPEG and HDR textures, Perlin and Simplex fractal noise,
   surface normals, and combinations of them
-* Environment maps in five projections: fisheye dome, all-sky fisheye, mirror ball, angular map, latitude-longitude
+* Environment maps in five projections: fisheye dome, all-sky fisheye, mirror ball, angular map, latitude-longitude;
+  an image or a physical sky (Hosek and Wilkie 2012) with its sun lights the scene, indoors through portals in the
+  windows (Bitterli et al. 2015's rectified coordinates)
 
 ## Getting started
 

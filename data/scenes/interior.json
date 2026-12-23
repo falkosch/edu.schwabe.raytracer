@@ -29,7 +29,38 @@
           0.16
         ]
       }
-    }
+    },
+    "portals": [
+      {
+        "name": "left glass",
+        "position": [
+          -4.02,
+          1.7,
+          1.1
+        ],
+        "rotation": [
+          0,
+          90,
+          0
+        ],
+        "size": [
+          8.2,
+          3.4
+        ]
+      },
+      {
+        "name": "back glass",
+        "position": [
+          -1.35,
+          1.7,
+          -3.02
+        ],
+        "size": [
+          5.3,
+          3.4
+        ]
+      }
+    ]
   },
   "ambient": {
     "color": {

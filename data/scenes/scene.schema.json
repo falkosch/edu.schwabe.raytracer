@@ -270,7 +270,8 @@
                 "rotation": {"$ref": "#/$defs/vector3", "description": "The image turned: degrees about x, y and z, as objects rotate", "default": [0, 0, 0]},
                 "brightness": {"type": "number", "minimum": 0, "default": 1, "description": "The factor of the image's radiance: 1 shows it as it is"}
               }
-            }
+            },
+            "portals": {"$ref": "#/$defs/portals"}
           }
         },
         {
@@ -292,10 +293,29 @@
                 "ground": {"$ref": "#/$defs/color", "description": "The ground's colour, its albedo: it brightens the sky and fills the lower hemisphere (default linear grey 0.2)"},
                 "brightness": {"type": "number", "minimum": 0, "default": 1, "description": "The exposure: 1 shows a white surface facing up white under 100000 lux of the sun and the sky (a clear noon with the sun overhead)"}
               }
-            }
+            },
+            "portals": {"$ref": "#/$defs/portals"}
           }
         }
       ]
+    },
+    "portals": {
+      "description": "The portals of an environment's or a sky's light: rectangles in the openings of a room (its windows and doors). They show nothing and block nothing. The points in front of a portal send more of the background's shadow rays through it, which lowers the noise in a room lit through its openings; the light stays what it is, also with a portal missing or misplaced. At most 32 count.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["position", "size"],
+        "properties": {
+          "name": {"type": "string"},
+          "position": {"$ref": "#/$defs/vector3", "description": "The rectangle's middle"},
+          "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z, as objects rotate. Unturned the rectangle lies in the xy plane and faces +z: the side of the room, whose points it counts for", "default": [0, 0, 0]},
+          "size": {
+            "description": "Its width (along x, unturned) and height (along y)",
+            "type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 2, "maxItems": 2
+          }
+        }
+      }
     },
     "camera": {
       "description": "Where the scene is seen from: opening the scene and resetting the camera (R) move the view there. The camera looks from its position at the look-at point, level with the horizon. Left out, the start camera: from [0, 0, 3.2] at the origin, 45 degrees.",

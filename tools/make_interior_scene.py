@@ -44,6 +44,10 @@ for i, (x, y, s, d) in enumerate(tiles):
 # glazing: the left wall, the back wall's left part, the slit and behind the fire
 box("glass left", (-W - 0.02, 0, ZB), (-W, H, ZF), glass)
 box("glass back", (-W, 0, ZB - 0.02), (1.3, H, ZB), glass)
+# the sky's light comes in through the glass alone: a portal in each pane's outer face, facing the room
+portals = [{"name": "left glass", "position": [-W - 0.02, H / 2, (ZB + ZF) / 2], "rotation": [0, 90, 0],
+            "size": [ZF - ZB, H]},
+           {"name": "back glass", "position": [(1.3 - W) / 2, H / 2, ZB - 0.02], "size": [1.3 + W, H]}]
 for x, z in ((-W, ZB), (-W, 1.2)):
     box("mullion", (x - 0.03, 0, z - 0.03), (x + 0.03, H, z + 0.03), blackMatte)
 
@@ -174,7 +178,8 @@ for _ in range(40):
 scene = {"$schema": "scene.schema.json", "name": "Interior",
          "description": "A dark living room in the woods: a glass front to a conifer forest under a hazy sky, weathered boards over an open fire, a long black bench, polished black marble, grey sofas on a rug. Lit by the sky through the glass (most of the environment's directions end at the walls and the ceiling), the fire, a floor lamp and five downlights in a ceiling slot",
          "camera": {"position": [0.55, 1.55, 5.1], "lookAt": [-0.4, 1.05, -2.5], "fieldOfView": 68},
-         "background": {"sky": {"latitude": 50, "day": 200, "time": 12.5, "turbidity": 8, "brightness": 22, "ground": lin(0.2, 0.25, 0.16)}},
+         "background": {"sky": {"latitude": 50, "day": 200, "time": 12.5, "turbidity": 8, "brightness": 22, "ground": lin(0.2, 0.25, 0.16)},
+                        "portals": portals},
          "ambient": {"color": lin(1, 1, 1), "brightness": 0.05},
          "lights": lights, "objects": objects}
 json.dump(scene, open(sys.argv[1], "w", encoding="utf-8", newline="\n"), indent=2)

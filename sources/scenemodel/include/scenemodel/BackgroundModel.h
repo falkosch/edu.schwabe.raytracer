@@ -2,10 +2,12 @@
 
 #include "BackgroundKind.h"
 #include "Color.h"
+#include "PortalModel.h"
 
 #include <raytracing/shading/shaders/EnvironmentProjection.h>
 
 #include <string>
+#include <vector>
 
 namespace scenemodel
 {
@@ -44,6 +46,10 @@ namespace scenemodel
         Float north{};
         Float turbidity{static_cast<Float>(3)};
         Color ground{Color::grey(static_cast<Float>(0.2))};
+
+        // Environment and sky: the portals their light comes into rooms through (PortalModel). A colour has none: it
+        // lights by the diffuse rays alone.
+        std::vector<PortalModel> portals;
 
         // Compares every member (Float3's == yields a mask per component, so it can't be defaulted)
         [[nodiscard]] bool operator==(const BackgroundModel& other) const noexcept;

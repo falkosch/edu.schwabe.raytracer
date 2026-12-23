@@ -8,7 +8,8 @@ Keep the two models apart: names, colors as picked, Euler angles, brightness uni
 models. Its vectors are `Float3` (positions, scales, angles, color values) and `Float2` (a pyramid's sides, a spot's
 outline sizes, barn doors and tilt, a texture's scale and translation), whose `==` yields a mask per component: the
 structs that hold one (`BackgroundModel`, `CameraModel`, `Color`, `FormModel`, `LightModel`, `PlacementModel`,
-`MaterialModel`, `SpotModel`, `SpotOutlineModel`, `SpotBarnDoorsModel`, `TextureTransformModel`) compare every member by hand in their
+`MaterialModel`, `PortalModel`, `SpotModel`, `SpotOutlineModel`, `SpotBarnDoorsModel`, `TextureTransformModel`)
+compare every member by hand in their
 `.cpp` (`allTrue(a == b)` for the vectors), through structured bindings that stop compiling when a member is added,
 and each has a test that changes every member. The other structs default it. The scene files' arrays of numbers become
 the vectors at the reader's and writer's boundary (`scene_json.cpp`).
@@ -20,7 +21,10 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   degrees as an object's and brightness, a plain factor of the image's radiance; the sky's place and time on the planet,
   turbidity, ground colour and brightness, an exposure: 1 shows a white surface facing up white under 100000 lux;
   `SceneCompiler::environmentLight` tells how bright either lights a white surface facing up, in the lights' units, a
-  sky with its sun), `AmbientLightModel`, `LightModel`s, `ObjectModel`s
+  sky with its sun; an image's or a sky's `portals`, `PortalModel`s: rectangles in a room's windows and doors by
+  their middle, rotation in degrees as an object's and width and height, unturned in the xy plane and facing +z, the
+  side of the room; they show and block nothing, and more of the background's shadow rays go through them),
+  `AmbientLightModel`, `LightModel`s, `ObjectModel`s
 - The sky's sun stands where the planet puts it, not where it is set: the latitude, the day of the year, the local
   mean solar time (the planet's turn, 12 when the mean sun culminates), the planet's axial tilt (0 to 180 degrees,
   the Earth's 23.44) and where north lies in the scene (0 towards -z, 90 towards +x). `sun_position.h`
@@ -198,7 +202,9 @@ material's `"metal"` (metal: `"copper"`, `"gold"`, `"aluminium"`, `"iron"`, `"si
 Its `"absorption"` is `{"color": ..., "distance": above 0}` (a dielectric's, left out for clear glass, also read as that
 without the key), its `"scattering"` `{"color": ..., "distance": 0 or more}` (the tint; written where it scatters). A
 colour background may have a `"brightness"` beside its `"color"` (written where it isn't 1; an image's and a sky's are
-inside theirs).
+inside theirs). An image's or a sky's background may have `"portals"` beside it, a list of
+`{"name", "position", "rotation", "size": [width, height]}` (the position and a size above 0 required, the rotation
+written where it isn't 0); with a `"color"` they are an error, and a model's portals aren't written for one.
 Deprecated and still read: both as a number or `[r, g, b]` of lengths, whose largest becomes the distance, with the
 absorption color exp(-distance / length) (0 for a length of 0; without a length above 0 black after 1) or the tint
 length / distance (white without one), in linear sRGB; the writer writes the new form. Boost.JSON's reader opts the
@@ -229,7 +235,9 @@ with their replacements, `numberedMaterials`: the materials a hit's number names
 `ObjectShader::setOperandMaterials`), texture transforms, the ambient light and the background (an image only turned or
 brightened keeps its sampler, a sky only turned (north) or brightened, or with the sun below the horizon at another
 elevation, its model and sampler; a sky's sun, a directional light, is the scene's last light, after the model's, and
-changes in place: a background that becomes a sky or stops being one rebuilds), and updates the scene graph for the
+changes in place: a background that becomes a sky or stops being one rebuilds; its portals become the scene's,
+`SceneShader::setEnvironmentPortals`: each rectangle's middle and its edges along the turned x and y axes, the first
+`EnvironmentPortals::MaxPortals` = 32, with a warning beyond, none for a colour), and updates the scene graph for the
 objects and glowing objects that moved (`Scene::updateSceneGraph`). Objects of one scattering medium share a group
 (`updateScatteringGroups`, `ObjectShader::setScatteringGroup`): the finite objects with a subsurface channel whose
 `MaterialModel`s are equal and whose world bounds touch or overlap (within `TouchingMargin` = 1e-3 of the larger one's

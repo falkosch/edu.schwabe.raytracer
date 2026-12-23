@@ -4,6 +4,7 @@
 
 #include "BackgroundQuery.h"
 #include "BoxLightFaces.h"
+#include "EnvironmentPortals.h"
 #include "LightInfo.h"
 #include "LightShading.h"
 #include "PerLightShadowCache.h"
@@ -91,6 +92,12 @@ namespace raytracer
         // The environment (an image or a sky) the background shows, which lights the scene as a light too; none for a
         // colour
         [[nodiscard]] const EnvironmentLight* environment() const noexcept;
+
+        // The environment's portals: rectangles in the openings of a room, through which the environment's shadow rays
+        // from the hits in front of them go more often (EnvironmentPortal; the first EnvironmentPortals::MaxPortals).
+        // They change the light's noise, not its light.
+        void setEnvironmentPortals(std::span<const EnvironmentPortal> portals) noexcept;
+        [[nodiscard]] const EnvironmentPortals& getEnvironmentPortals() const noexcept;
 
         // Samples the lighting of a facet in the scene.
         [[nodiscard]] LightShading sample(
@@ -247,6 +254,7 @@ namespace raytracer
         // the background shader as an environment (environment()), cast where it is set: a checked cast per hit took
         // 0.5 to 2 % of a render
         const EnvironmentLight* backgroundEnvironment{};
+        EnvironmentPortals environmentPortals;
 
         RGBS ambientLight;
         std::optional<UInt_32> ambientSpectrum;

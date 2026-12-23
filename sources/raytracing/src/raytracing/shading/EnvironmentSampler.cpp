@@ -416,6 +416,14 @@ namespace raytracer
         {
             density *= perWeight;
         }
+        if (!peaks.empty())
+        {
+            densitiesOfRest = densities;
+            for (const auto cell : peaks)
+            {
+                densitiesOfRest[cell] = Zero<Float>();
+            }
+        }
     }
 
     ASizeT EnvironmentSampler::columnCount() const noexcept
@@ -535,6 +543,16 @@ namespace raytracer
     Float EnvironmentSampler::density(const Float4& direction) const noexcept
     {
         return x1(density(Float3x8(convert<Float3>(direction))));
+    }
+
+    Float8 EnvironmentSampler::restDensity(const Float3x8& directions) const noexcept
+    {
+        if (empty)
+        {
+            return Zero<Float8>();
+        }
+        const auto& rest = densitiesOfRest.empty() ? densities : densitiesOfRest;
+        return gather(rest.data(), convert<Int8>(cellsOf(directions, hemisphereRings)));
     }
 
     Float EnvironmentSampler::irradiance(const Float4& normal) const noexcept

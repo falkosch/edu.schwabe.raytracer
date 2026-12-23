@@ -1,0 +1,60 @@
+#pragma once
+
+#include "../common/LaneBlocks.h"
+#include "EnvironmentPortals.h"
+
+#include <vectorization.h>
+
+namespace raytracer
+{
+    using namespace vectorization;
+
+    // An environment light's portals as a point of a surface sees them: directions through them for the light's
+    // shadow rays, and the density of any direction among them.
+    //
+    // In the frame of a portal at the point (x and y along its edges, z towards its plane), a direction (x, y, 1) / d
+    // has the rectified coordinates alpha = atan x and beta = atan y (Bitterli, Novak and Jarosz 2015, "Portal-Masked
+    // Environment Map Sampling"): the portal is a rectangle in them from any point. The directions are even in these
+    // coordinates, which is close to even in solid angle (a solid angle per alpha and beta of
+    // (1 + x^2) (1 + y^2) / d^3: 1 straight ahead, the cosine to the portal's normal along an axis), a portal by its
+    // share of the rectangles' areas. So the density per solid angle of a direction is the sum, over the portals it
+    // passes, of d^3 / ((1 + x^2) (1 + y^2)), per the sum of the areas.
+    //
+    // A portal counts where the point lies in front of it (the side its normal points to), by the part of it above
+    // the point's horizon: the rectangle around that part.
+    class PortalView
+    {
+    public:
+        // No portals
+        PortalView() noexcept;
+
+        // The portals from the point of a surface with the unit shading normal
+        PortalView(const EnvironmentPortals& portals, const Float4& point, const Float4& normal) noexcept;
+
+        // The share of the light's samples that go through the portals: EnvironmentPortals::sampleShare where the
+        // point sees any, else 0
+        [[nodiscard]] Float share() const noexcept;
+
+        // The unit directions of 8 samples for xi in [0, 1)^2, one per lane, and their densities per solid angle
+        // (density's). Only where the point sees a portal (share() > 0).
+        Float3x8 sample(const Float8& xiX, const Float8& xiY, Float8& densities) const noexcept;
+
+        // The densities per solid angle of 8 unit directions among the portals' (0 for those that pass none), and of
+        // one
+        [[nodiscard]] Float8 density(const Float3x8& directions) const noexcept;
+        [[nodiscard]] Float density(const Float4& direction) const noexcept;
+
+    private:
+        using PortalValues = LaneBlocks<EnvironmentPortals::MaxPortals>;
+
+        const EnvironmentPortals* portals;
+        // 1 per the sum of the portals' areas in rectified coordinates (0: the point sees none)
+        Float perArea;
+        // Per portal, in the blocks that hold portals: its rectangle in its plane at distance 1 (the tangents of its
+        // rectified bounds; low above high for a portal that doesn't count), its low rectified bounds and its extents
+        // there, its area and where it begins in the areas' sum (per that sum)
+        PortalValues lowX, highX, lowY, highY;
+        PortalValues lowAlpha, extentAlpha, lowBeta, extentBeta;
+        PortalValues areas, starts;
+    };
+}

@@ -1603,6 +1603,50 @@ namespace scenemodel
                 return light;
             }
 
+            [[nodiscard]] PortalModel portal(const json::value& value)
+            {
+                PortalModel portal;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return portal;
+                }
+                keys(*found, {"name", "position", "rotation", "size"});
+                // where it is and how large: a portal has no place of its own to start from
+                for (const auto* name : {"position", "size"})
+                {
+                    if (!found->contains(name))
+                    {
+                        fail("missing key '" + std::string{name} + "'");
+                        return portal;
+                    }
+                }
+                field(*found, "name", [&](const auto& v) { portal.name = string(v); });
+                field(*found, "position", [&](const auto& v) { portal.position = vector3(v, false); });
+                field(*found, "rotation", [&](const auto& v) { portal.rotation = vector3(v, false); });
+                field(*found, "size", [&](const auto& v)
+                {
+                    const auto* sizes = array(v);
+                    if (!sizes || sizes->size() != 2)
+                    {
+                        fail("expected an array of 2 numbers");
+                        return;
+                    }
+                    Float width{};
+                    Float height{};
+                    {
+                        Scope scope{*this, "[0]"};
+                        width = positive((*sizes)[0]);
+                    }
+                    {
+                        Scope scope{*this, "[1]"};
+                        height = positive((*sizes)[1]);
+                    }
+                    portal.size = Float2(width, height);
+                });
+                return portal;
+            }
+
             [[nodiscard]] BackgroundModel background(const json::value& value)
             {
                 BackgroundModel background;
@@ -1611,14 +1655,27 @@ namespace scenemodel
                 {
                     return background;
                 }
-                keys(*found, {"color", "brightness", "environment", "sky"});
-                // a colour's brightness beside it, an image's and a sky's inside theirs
-                const auto kinds = found->size() - (found->contains("brightness") ? 1 : 0);
+                keys(*found, {"color", "brightness", "environment", "sky", "portals"});
+                // a colour's brightness beside it, an image's and a sky's inside theirs; portals for these two
+                const auto kinds =
+                    found->size() - (found->contains("brightness") ? 1 : 0) - (found->contains("portals") ? 1 : 0);
                 if (kinds != 1 || (found->contains("brightness") && !found->contains("color")))
                 {
                     fail("expected one of 'color' (with a 'brightness'), 'environment' or 'sky'");
                     return background;
                 }
+                if (found->contains("portals") && found->contains("color"))
+                {
+                    fail("'portals' need an 'environment' or a 'sky'");
+                    return background;
+                }
+                field(*found, "portals", [&](const auto& v)
+                {
+                    if (const auto* portals = array(v))
+                    {
+                        elements(*portals, [&](const auto& p) { background.portals.push_back(portal(p)); });
+                    }
+                });
                 field(*found, "color", [&](const auto& v) { background.color = color(v); });
                 field(*found, "brightness", [&](const auto& v) { background.brightness = nonNegative(v); });
                 field(*found, "environment", [&](const auto& v)
@@ -2555,18 +2612,45 @@ namespace scenemodel
             return object;
         }
 
+        [[nodiscard]] json::value portal(const PortalModel& portal)
+        {
+            json::object object;
+            const PortalModel defaults;
+            if (!portal.name.empty())
+            {
+                object["name"] = text(portal.name);
+            }
+            object["position"] = numbers(portal.position);
+            if (!allTrue(portal.rotation == defaults.rotation))
+            {
+                object["rotation"] = numbers(portal.rotation);
+            }
+            object["size"] = numbers(portal.size);
+            return object;
+        }
+
         [[nodiscard]] json::value background(const BackgroundModel& background)
         {
             json::object object;
             const BackgroundModel defaults;
             if (background.kind == BackgroundKind::Color)
             {
+                // (a colour has no portals: those of another kind picked before stay with the model alone)
                 object["color"] = color(background.color);
                 if (background.brightness != defaults.brightness)
                 {
                     object["brightness"] = number(background.brightness);
                 }
                 return object;
+            }
+            if (!background.portals.empty())
+            {
+                json::array portals;
+                for (const auto& item : background.portals)
+                {
+                    portals.emplace_back(portal(item));
+                }
+                object["portals"] = std::move(portals);
             }
             if (background.kind == BackgroundKind::Sky)
             {

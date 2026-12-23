@@ -5,6 +5,7 @@
 
 #include <raytracing/common/float_array.h>
 
+#include <raytracing/shading/PortalView.h>
 #include <raytracing/shading/shaders/IntersectionNormalShader.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
 
@@ -1748,6 +1749,84 @@ namespace scenemodel::test
             Assert::IsTrue(upsideDown < static_cast<Float>(0.3) * light, L"the ground's light", LINE_INFO());
             Assert::IsNull(scene.environment(), L"black where the image doesn't load", LINE_INFO());
             Assert::AreEqual(Zero<Float>(), missing, L"no light", LINE_INFO());
+        }
+
+        TEST_METHOD(aBackgroundsPortalsBecomeTheScenes)
+        {
+            // each rectangle's middle, its edges along the turned x and y axes and half its sizes: unturned it faces
+            // +z, turned 90 degrees about y +x. A colour has none, and at most 32 count
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            model.background.kind = BackgroundKind::Sky;
+            PortalModel back;
+            back.position = Float3(One<Float>(), Two<Float>(), static_cast<Float>(-3));
+            back.size = Float2(static_cast<Float>(4), Two<Float>());
+            PortalModel left;
+            left.position = Float3(static_cast<Float>(-4), Two<Float>(), Zero<Float>());
+            left.rotation = Float3(Zero<Float>(), static_cast<Float>(90), Zero<Float>());
+            left.size = Float2(static_cast<Float>(6), static_cast<Float>(3));
+            model.background.portals = {back, left};
+            compiler.apply(model);
+            const auto& portals = scene.getEnvironmentPortals();
+            Assert::AreEqual(Two<ASizeT>(), portals.size(), L"both", LINE_INFO());
+            const auto tolerance = static_cast<Float>(1e-6);
+            const auto assertPortal = [&](const ASizeT index, const Float3& center, const Float3& normal,
+                                          const Float3& axisU, const Float2& halfSize, const wchar_t* const name)
+            {
+                const auto matches = [&](const Float3& expected, const Float3& actual)
+                {
+                    return allTrue(abs(expected - actual) <= Float3(tolerance));
+                };
+                Assert::IsTrue(
+                    matches(center, Float3(portals.centerX[index], portals.centerY[index], portals.centerZ[index])),
+                    name, LINE_INFO()
+                );
+                Assert::IsTrue(
+                    matches(normal, Float3(portals.normalX[index], portals.normalY[index], portals.normalZ[index])),
+                    name, LINE_INFO()
+                );
+                Assert::IsTrue(
+                    matches(axisU, Float3(portals.axisUX[index], portals.axisUY[index], portals.axisUZ[index])), name,
+                    LINE_INFO()
+                );
+                Assert::AreEqual(x(halfSize), portals.halfWidths[index], tolerance, name, LINE_INFO());
+                Assert::AreEqual(y(halfSize), portals.halfHeights[index], tolerance, name, LINE_INFO());
+            };
+            assertPortal(
+                0, back.position, OneZ<Float3>(), OneX<Float3>(), Float2(Two<Float>(), One<Float>()),
+                L"unturned: facing +z"
+            );
+            assertPortal(
+                1, left.position, OneX<Float3>(), -OneZ<Float3>(),
+                Float2(static_cast<Float>(3), static_cast<Float>(1.5)), L"turned about y: facing +x"
+            );
+
+            // a point of the room sees them, one behind the back wall only the side wall's
+            const auto inside = raytracer::PortalView(portals, OneW<Float4>(), OneY<Float4>());
+            Assert::IsTrue(inside.share() > Zero<Float>(), L"seen from the room", LINE_INFO());
+            Assert::IsTrue(
+                inside.density(normalize3(Float4(One<Float>(), Two<Float>(), static_cast<Float>(-3), Zero<Float>())))
+                    > Zero<Float>(),
+                L"towards the back portal", LINE_INFO()
+            );
+            const auto behindTheHouse =
+                Float4(static_cast<Float>(-9), Zero<Float>(), static_cast<Float>(-5), One<Float>());
+            Assert::AreEqual(
+                Zero<Float>(), raytracer::PortalView(portals, behindTheHouse, OneY<Float4>()).share(),
+                L"behind both", LINE_INFO()
+            );
+
+            model.background.portals.assign(40, back);
+            compiler.apply(model);
+            Assert::AreEqual(
+                raytracer::EnvironmentPortals::MaxPortals, scene.getEnvironmentPortals().size(), L"at most 32",
+                LINE_INFO()
+            );
+            model.background.kind = BackgroundKind::Color;
+            compiler.apply(model);
+            Assert::IsTrue(scene.getEnvironmentPortals().empty(), L"a colour has none", LINE_INFO());
         }
 
         TEST_METHOD(aSkyLightsTheSceneWithItsSun)

@@ -9,15 +9,15 @@ namespace scenemodel
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [kind, texture, projection, horizonRadius, rotation, brightness, color, latitude, day, time,
-                axialTilt, north, turbidity, ground] = a;
+                axialTilt, north, turbidity, ground, portals] = a;
             const auto& [otherKind, otherTexture, otherProjection, otherHorizonRadius, otherRotation, otherBrightness,
                 otherColor, otherLatitude, otherDay, otherTime, otherAxialTilt, otherNorth, otherTurbidity,
-                otherGround] = b;
+                otherGround, otherPortals] = b;
             return kind == otherKind && texture == otherTexture && projection == otherProjection
                 && horizonRadius == otherHorizonRadius && allTrue(rotation == otherRotation)
                 && brightness == otherBrightness && color == otherColor && latitude == otherLatitude
                 && day == otherDay && time == otherTime && axialTilt == otherAxialTilt && north == otherNorth
-                && turbidity == otherTurbidity && ground == otherGround;
+                && turbidity == otherTurbidity && ground == otherGround && portals == otherPortals;
         }
     }
 

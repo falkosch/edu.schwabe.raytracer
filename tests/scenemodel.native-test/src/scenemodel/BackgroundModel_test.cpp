@@ -45,6 +45,7 @@ namespace scenemodel::test
                 {L"north", [](BackgroundModel& background) { background.north += One<Float>(); }},
                 {L"turbidity", [](BackgroundModel& background) { background.turbidity += One<Float>(); }},
                 {L"ground", [](BackgroundModel& background) { background.ground = Color::grey(One<Float>()); }},
+                {L"portals", [](BackgroundModel& background) { background.portals.emplace_back(); }},
             };
             for (const auto& [name, change] : changes)
             {

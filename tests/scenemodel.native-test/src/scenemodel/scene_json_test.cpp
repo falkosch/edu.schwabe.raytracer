@@ -48,6 +48,16 @@ namespace scenemodel::test
             scene.background.horizonRadius = static_cast<Float>(0.43);
             scene.background.rotation = Float3(static_cast<Float>(-5), static_cast<Float>(120), Zero<Float>());
             scene.background.brightness = static_cast<Float>(2.5);
+            PortalModel window;
+            window.name = "window";
+            window.position = Float3(static_cast<Float>(-4), static_cast<Float>(1.7), Half<Float>());
+            window.rotation = Float3(Zero<Float>(), static_cast<Float>(90), Zero<Float>());
+            window.size = Float2(static_cast<Float>(8.2), static_cast<Float>(3.4));
+            scene.background.portals.push_back(window);
+            PortalModel door;
+            door.position = Float3(One<Float>(), One<Float>(), static_cast<Float>(-3));
+            door.size = Float2(static_cast<Float>(0.9), Two<Float>());
+            scene.background.portals.push_back(door);
             scene.ambient = {Color::blackbody(static_cast<Float>(4000)), static_cast<Float>(0.05)};
 
             LightModel box;
@@ -399,6 +409,58 @@ namespace scenemodel::test
                         "background: expected one of 'color' (with a 'brightness'), 'environment' or 'sky'");
             assertError(R"({"background": {"brightness": 2}})",
                         "background: expected one of 'color' (with a 'brightness'), 'environment' or 'sky'");
+            assertError(R"({"background": {"color": {"srgb": "#ffffff"}, "portals": []}})",
+                        "background: 'portals' need an 'environment' or a 'sky'");
+            assertError(R"({"background": {"sky": {}, "portals": [{"size": [1, 2]}]}})",
+                        "background.portals[0]: missing key 'position'");
+            assertError(R"({"background": {"sky": {}, "portals": [{"position": [0, 0, 0]}]}})",
+                        "background.portals[0]: missing key 'size'");
+            assertError(R"({"background": {"sky": {}, "portals": [{"position": [0, 0, 0], "size": [1, 0]}]}})",
+                        "background.portals[0].size[1]: expected a number above 0");
+            assertError(R"({"background": {"sky": {}, "portals": [{"position": [0, 0, 0], "size": [1, 2, 3]}]}})",
+                        "background.portals[0].size: expected an array of 2 numbers");
+            assertError(R"({"background": {"sky": {}, "portals": [)"
+                        R"({"position": [0, 0, 0], "size": [1, 2], "normal": 1}]}})",
+                        "background.portals[0]: unknown key 'normal'");
+        }
+
+        // A sky's portals: their place, rotation and size, a rotation left out unturned; written back the same
+        TEST_METHOD(readsAndWritesASkysPortals)
+        {
+            const auto scene = readOk(
+                R"({"background": {"sky": {"time": 12}, "portals": [)"
+                R"({"name": "window", "position": [-4, 1.7, 0.5], "rotation": [0, 90, 0], "size": [8.2, 3.4]},)"
+                R"({"position": [1, 1, -3], "size": [0.9, 2]}]}})"
+            );
+            Assert::IsTrue(scene.background.kind == BackgroundKind::Sky, L"a sky", LINE_INFO());
+            Assert::AreEqual(Two<ASizeT>(), scene.background.portals.size(), L"two portals", LINE_INFO());
+            const auto& window = scene.background.portals[0];
+            Assert::AreEqual(std::string{"window"}, window.name, L"its name", LINE_INFO());
+            Assert::IsTrue(
+                allTrue(window.position == Float3(static_cast<Float>(-4), static_cast<Float>(1.7), Half<Float>())),
+                L"its middle", LINE_INFO()
+            );
+            Assert::IsTrue(
+                allTrue(window.rotation == Float3(Zero<Float>(), static_cast<Float>(90), Zero<Float>())),
+                L"its rotation", LINE_INFO()
+            );
+            Assert::IsTrue(
+                allTrue(window.size == Float2(static_cast<Float>(8.2), static_cast<Float>(3.4))), L"its size",
+                LINE_INFO()
+            );
+            const auto& door = scene.background.portals[1];
+            Assert::IsTrue(door.name.empty() && allTrue(door.rotation == Zero<Float3>()), L"unturned", LINE_INFO());
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
+            const auto firstRotation = text.find("\"rotation\"");
+            Assert::IsTrue(
+                firstRotation != std::string::npos && text.find("\"rotation\"", firstRotation + 1) == std::string::npos,
+                L"the window's rotation alone", LINE_INFO()
+            );
+            // a colour has none: those of the model stay with it
+            auto plain = scene;
+            plain.background.kind = BackgroundKind::Color;
+            Assert::IsTrue(writeSceneJson(plain).find("portals") == std::string::npos, L"not written", LINE_INFO());
         }
 
         // A measured spectrum by a file's name (read once, shared) or written into the scene; written back the same

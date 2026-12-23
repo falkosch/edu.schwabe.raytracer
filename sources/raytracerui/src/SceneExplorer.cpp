@@ -1494,6 +1494,70 @@ namespace raytracerui
             return changed;
         }
 
+        // The rows of a background's portals: each one's name, middle, rotation and size, a button that removes it,
+        // and one that adds another (the added one given)
+        bool portalListRows(std::vector<PortalModel>& portals, const PortalModel& added)
+        {
+            auto changed = false;
+            ImGui::PushID("Portals");
+            if (groupNode(std::format("Portals ({})###list", portals.size()).c_str(), "", ImGuiTreeNodeFlags_None))
+            {
+                std::optional<ASizeT> removed;
+                for (auto index = Zero<ASizeT>(); index < portals.size(); ++index)
+                {
+                    auto& portal = portals[index];
+                    ImGui::PushID(static_cast<int>(index));
+                    const auto title = portal.name.empty() ? std::format("Portal {}", index + 1) : portal.name;
+                    if (groupNode((title + "###portal").c_str(),
+                                  std::format("{:g} x {:g}", x(portal.size), y(portal.size)),
+                                  ImGuiTreeNodeFlags_DefaultOpen))
+                    {
+                        changed |= nameRow(portal.name, "");
+                        changed |= dragRow(
+                            "Position", portal.position, 0.01f, -FLT_MAX, FLT_MAX, "%.3f",
+                            "The rectangle's middle: in an opening of a room (a window, a door), through which the "
+                            "background's light comes in"
+                        );
+                        changed |= dragRow(
+                            "Rotation", portal.rotation, 0.5f, -360.f, 360.f, "%.1f deg",
+                            "Degrees about x, y and z, as objects rotate. Unturned the rectangle lies in the xy plane "
+                            "and faces +z: the side of the room, whose points it counts for"
+                        );
+                        if (dragRow("Size", portal.size, 0.005f, FLT_MIN, FLT_MAX, "%.3f",
+                                    "Its width (along x, unturned) and height (along y): the opening's"))
+                        {
+                            portal.size = max(portal.size, Float2(static_cast<Float>(FLT_MIN)));
+                            changed = true;
+                        }
+                        propertyRow("");
+                        if (ImGui::Button("Remove"))
+                        {
+                            removed = index;
+                        }
+                        ImGui::TreePop();
+                    }
+                    ImGui::PopID();
+                }
+                if (removed)
+                {
+                    portals.erase(portals.begin() + static_cast<std::ptrdiff_t>(*removed));
+                    changed = true;
+                }
+                propertyRow("", "A portal shows nothing and blocks nothing: the points in front of it send more of "
+                                "the background's shadow rays through it, which lowers the noise in a room lit "
+                                "through its openings. The light stays what it is, also with a portal missing or "
+                                "misplaced");
+                if (ImGui::Button("Add portal"))
+                {
+                    portals.push_back(added);
+                    changed = true;
+                }
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
+            return changed;
+        }
+
         // The names of the files with the extension in the directory, without it, sorted
         [[nodiscard]] std::vector<std::string> listDirectory(const char* directory, const char* extension)
         {
@@ -1876,6 +1940,13 @@ namespace raytracerui
                 ImGui::TextUnformatted(
                     std::format("a white surface facing up to {:.3g}", session.environmentLight()).c_str()
                 );
+            }
+            if (background.kind != BackgroundKind::Color)
+            {
+                // a new portal at the camera's look-at point, facing +z
+                PortalModel added;
+                added.position = model.camera.lookAt;
+                backgroundChanged |= portalListRows(background.portals, added);
             }
             ImGui::TreePop();
         }

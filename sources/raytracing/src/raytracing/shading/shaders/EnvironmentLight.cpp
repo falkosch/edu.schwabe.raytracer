@@ -103,6 +103,11 @@ namespace raytracer
         return black() ? Zero<Float>() : directions->density(toFrame(direction));
     }
 
+    Float8 EnvironmentLight::restDensity(const Float3x8& directionsIn) const noexcept
+    {
+        return black() ? Zero<Float8>() : directions->restDensity(toFrame(directionsIn));
+    }
+
     Float EnvironmentLight::irradiance(const Float4& normal) const noexcept
     {
         return black() ? Zero<Float>() : brightness * directions->irradiance(toFrame(normal));

@@ -1409,6 +1409,31 @@ namespace scenemodel
                 RGBS(constantValue(background.color) * Float4(std::max(background.brightness, Zero<Float>())))
             ));
         }
+        // the portals of an image or a sky: each rectangle's middle, its edges along the turned x and y axes
+        std::vector<EnvironmentPortal> portals;
+        if (background.kind != BackgroundKind::Color)
+        {
+            portals.reserve(background.portals.size());
+            if (background.portals.size() > EnvironmentPortals::MaxPortals)
+            {
+                Log.warn([count = background.portals.size()]
+                {
+                    return "Background: " + std::to_string(count) + " portals, the first "
+                        + std::to_string(EnvironmentPortals::MaxPortals) + " count";
+                });
+            }
+            for (const auto& portal : background.portals)
+            {
+                const auto orientation = orientationOf(portal.rotation);
+                const auto halfSize = Half<Float2>() * portal.size;
+                portals.emplace_back(
+                    convert<Float4>(portal.position, One<Float>()),
+                    normalize3(zeroW(orientation * OneX<Float4>())), normalize3(zeroW(orientation * OneY<Float4>())),
+                    x(halfSize), y(halfSize)
+                );
+            }
+        }
+        scene->setEnvironmentPortals(portals);
         holdSpectra(backgroundSpectra, std::move(held));
         std::lock_guard lock(infosMutex);
         environmentBrightness = light;

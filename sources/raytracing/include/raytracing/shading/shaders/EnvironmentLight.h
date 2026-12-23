@@ -68,6 +68,10 @@ namespace raytracer
         [[nodiscard]] Float8 density(const Float3x8& directionsIn) const noexcept;
         [[nodiscard]] Float density(const Float4& direction) const noexcept;
 
+        // The densities of 8 unit directions, 0 where they lie among the peaks: those of sampleRestDirections, for
+        // directions that weren't sampled by it
+        [[nodiscard]] Float8 restDensity(const Float3x8& directionsIn) const noexcept;
+
         // The luminance of the irradiance on a surface facing the unit direction, without shadows (pi times what a
         // white surface there reflects)
         [[nodiscard]] Float irradiance(const Float4& normal) const noexcept;
