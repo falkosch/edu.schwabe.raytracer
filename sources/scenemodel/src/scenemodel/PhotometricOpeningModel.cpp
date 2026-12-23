@@ -8,9 +8,10 @@ namespace scenemodel
         [[nodiscard]] bool sameMembers(const PhotometricOpeningModel& a, const PhotometricOpeningModel& b) noexcept
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
-            const auto& [kind, scale, size, height] = a;
-            const auto& [otherKind, otherScale, otherSize, otherHeight] = b;
-            return kind == otherKind && scale == otherScale && allTrue(size == otherSize) && height == otherHeight;
+            const auto& [kind, scale, size, height, glow] = a;
+            const auto& [otherKind, otherScale, otherSize, otherHeight, otherGlow] = b;
+            return kind == otherKind && scale == otherScale && allTrue(size == otherSize) && height == otherHeight
+                && glow == otherGlow;
         }
     }
 

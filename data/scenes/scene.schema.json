@@ -350,7 +350,8 @@
         {
           "properties": {
             "shape": {"const": "profile"},
-            "scale": {"type": "number", "exclusiveMinimum": 0, "default": 1, "description": "The scene's units per metre"}
+            "scale": {"type": "number", "exclusiveMinimum": 0, "default": 1, "description": "The scene's units per metre"},
+            "glow": {"$ref": "#/$defs/photometricGlow"}
           },
           "additionalProperties": false
         },
@@ -364,7 +365,8 @@
                 {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 2, "maxItems": 2}
               ]
             },
-            "height": {"type": "number", "minimum": 0, "default": 0, "description": "Along the axis, around the light's position: a rectangle's box with luminous sides, an ellipse's cylinder; 0 for a flat opening"}
+            "height": {"type": "number", "minimum": 0, "default": 0, "description": "Along the axis, around the light's position: a rectangle's box with luminous sides, an ellipse's cylinder; 0 for a flat opening"},
+            "glow": {"$ref": "#/$defs/photometricGlow"}
           },
           "additionalProperties": false
         },
@@ -379,11 +381,18 @@
                 {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 2, "maxItems": 2}
               ]
             },
-            "height": {"type": "number", "exclusiveMinimum": 0, "default": 0.2, "description": "Its size along the axis"}
+            "height": {"type": "number", "exclusiveMinimum": 0, "default": 0.2, "description": "Its size along the axis"},
+            "glow": {"$ref": "#/$defs/photometricGlow"}
           },
           "additionalProperties": false
         }
       ]
+    },
+    "photometricGlow": {
+      "description": "The least the opening shows of its brightest direction's radiance, where its profile sends less: a luminaire's diffuser, which still glows from the side. Seen by the camera and in reflections; the light it sends stays the profile's",
+      "type": "number",
+      "minimum": 0,
+      "default": 0
     },
     "spotOutline": {
       "description": "A spot light's emitter or shutter: a disc of a radius, or a rectangle of a size along the spot's sides u and v (one number for both)",
@@ -470,7 +479,8 @@
                   "propertyNames": {"enum": ["-x", "+x", "-y", "+y", "-z", "+z"]},
                   "additionalProperties": {"type": "string"}
                 },
-                "mode": {"$ref": "#/$defs/lightTextureMode"}
+                "mode": {"$ref": "#/$defs/lightTextureMode"},
+                "rotation": {"$ref": "#/$defs/lightTextureRotation"}
               },
               "additionalProperties": false
             },
@@ -527,7 +537,8 @@
             "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z, as objects rotate", "default": [0, 0, 0]},
             "radius": {"type": "number", "exclusiveMinimum": 0, "default": 0.1},
             "length": {"type": "number", "minimum": 0, "description": "Along its axis", "default": 1},
-            "texture": {"$ref": "#/$defs/lightTexture", "description": "An image around the tube's side (u around the axis, v along it; the caps glow plainly), whose colours colour the light"}
+            "texture": {"$ref": "#/$defs/lightTexture", "description": "An image around the tube's side (u around the axis, v along it; the caps glow plainly), whose colours colour the light"},
+            "honeycomb": {"$ref": "#/$defs/lightHoneycomb"}
           },
           "additionalProperties": false
         },
@@ -556,7 +567,8 @@
               ],
               "default": 1
             },
-            "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z, as objects rotate", "default": [0, 0, 0]}
+            "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z, as objects rotate", "default": [0, 0, 0]},
+            "texture": {"$ref": "#/$defs/lightTexture", "description": "An image on the form by its texture coordinates (a sphere's around its axis, a mesh file's own), repeated, whose colours colour the light; its rotation shifts it around"}
           },
           "additionalProperties": false
         },
@@ -650,9 +662,15 @@
       "required": ["image"],
       "properties": {
         "image": {"type": "string", "description": "The image in data/textures (.pfm, .hdr and .exr as they are, .png, .jpg and .ppm decoded from sRGB)"},
-        "mode": {"$ref": "#/$defs/lightTextureMode"}
+        "mode": {"$ref": "#/$defs/lightTextureMode"},
+        "rotation": {"$ref": "#/$defs/lightTextureRotation"}
       },
       "additionalProperties": false
+    },
+    "lightTextureRotation": {
+      "description": "Degrees by which the images are turned on the surface: counterclockwise as seen from outside about each face's middle (in the face's coordinates: a quarter turn fits a rectangle's image to it again; what a turned image doesn't cover is black), a tube's about its axis",
+      "type": "number",
+      "default": 0
     },
     "lightTextureMode": {
       "description": "distribute: the image spreads the light's power, its mean counts as 1 (a screen); filter: the image is a transmission of at most 1, which takes light away (a slide)",
@@ -660,7 +678,7 @@
       "default": "distribute"
     },
     "lightHoneycomb": {
-      "description": "A honeycomb grid in front of the glowing surface (a softbox's): the angle in degrees from a face's normal, along the face's sides, beyond which no light passes; it only takes light away",
+      "description": "A honeycomb grid in front of the glowing surface (a softbox's): the angle in degrees from a face's normal, along the face's sides (on a tube's side along and around its axis), beyond which no light passes; it only takes light away",
       "type": "number",
       "exclusiveMinimum": 0,
       "exclusiveMaximum": 90

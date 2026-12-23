@@ -283,6 +283,18 @@ namespace raytracer
             / length;
     }
 
+    bool FormLightGeometry::coordinatesAt(
+        const Float4& fromCenter, const Float4& direction, Float4& coordinates
+    ) const noexcept
+    {
+        FacetIntersection hit{};
+        const auto found = form->findNearestIntersection(
+            formRay(inverseModel * zeroW(fromCenter), normalize3(zeroW(inverseModel * zeroW(direction)))), nullptr, hit
+        );
+        coordinates = hit.texCoords;
+        return found < Infinity<Float>();
+    }
+
     bool FormLightGeometry::glowsAt(
         const Float4& fromCenter, const Float4& direction, const Float distanceThere, const Float tolerance
     ) const noexcept

@@ -88,6 +88,8 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   (`PhotometricOpeningModel`, `PhotometricOpeningKind`: none, a point, the default; its file's luminous opening at a
   scale, the scene's units per metre; a rectangle or an ellipse of a size along its sides u, the profile's plane C = 0,
   and v, with a `height` along the axis a box with luminous sides or a cylinder; an ellipsoid of the three sizes; a
+  `glow`, the least share of its brightest direction's radiance that it shows where the profile sends less, 0 by
+  default, `"glow"` in the file; a
   file's opening has the file's height and solid, a lying cylinder among them: `compileOpeningSolid`, an
   `OpeningSolid`, whose form `openingSolidForm` the light takes as a convex form light's and the glowing object
   shares, its radiance the peak intensity per the area along the axis, `openingSolidRadiance`): `compileOpening`
@@ -97,14 +99,17 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   object's too): far away the light is the point light's. In a scene file `"opening": {"shape": "profile", "scale":
   100}` or `{"shape": "rectangle", "size": [1.2, 0.3]}` (`"ellipse"`; one number for both sizes; `"height"` for a
   box or a cylinder, 0 by default), `{"shape": "ellipsoid", "size": ..., "height": above 0}`, no key for a point.
-  A box, disc or tube light may have a `LightTextureModel` (`texture`: a disc's or a tube's `image`, a box's
-  `faces`, an image of `data/textures` per glowing face, and its `LightTextureMode`: `Distribute`, the default,
-  keeps the light's brightness, the image's mean 1, a screen; `Filter` takes the image as a transmission, a slide
-  that dims the light), a box or a disc light a `honeycomb` (the cut-off angle in degrees, 0 for none: a softbox's
-  grid); `compileLightSurface` gives the raytracer's `LightSurface` with the images the compiler loads
-  (`SceneCompiler::compiledLight`; an image that isn't there is an error in the log, its face plain). In a scene
-  file `"texture": {"faces": {"-y": "name"}, "mode": "filter"}` (box), `"texture": {"image": "name"}` (disc, tube),
-  `"honeycomb": degrees`.
+  A box, disc, tube or form light may have a `LightTextureModel` (`texture`: a disc's, a tube's or a form's
+  `image`, the form's by its texture coordinates, a box's `faces`, an image of `data/textures` per glowing face, its
+  `LightTextureMode`: `Distribute`, the default, keeps the light's brightness, the image's mean 1 (a box face's as
+  the turned image covers it, a form's over the image), a screen; `Filter` takes the image as a transmission, a slide
+  that dims the light; and its `rotation` in degrees, counterclockwise seen from outside about each face's middle,
+  a tube's and a form's about the axis), a box, a disc or a tube light a `honeycomb` (the cut-off angle in degrees, 0
+  for none: a softbox's grid); `compileLightSurface` gives the raytracer's `LightSurface` with the images the
+  compiler loads (`SceneCompiler::compiledLight`, which also lets it build its table of an image's brightness,
+  `spreadByImages`; an image that isn't there is an error in the log, its face plain). In a scene
+  file `"texture": {"faces": {"-y": "name"}, "mode": "filter", "rotation": 90}` (box), `"texture": {"image":
+  "name"}` (disc, tube, form), `"honeycomb": degrees`.
   A spotlight has a target (it
   stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter (`SpotOutlineModel`: a disc's
   radius or a rectangle's size, `SpotOutlineShape`), the length between them, a lens's focus (optional), barn doors

@@ -29,6 +29,7 @@ set(SOURCES
         src/raytracing/common/StatisticsCookie.cpp
         src/raytracing/common/Tools.cpp
         src/raytracing/common/clamp_texels.cpp
+        src/raytracing/common/interval_of.cpp
         src/raytracing/common/load_coded_image.cpp
         src/raytracing/common/load_exr.cpp
         src/raytracing/common/load_jpeg.cpp
@@ -214,6 +215,7 @@ set(HEADERS
         include/raytracing/common/Bitmap.h
         include/raytracing/common/EXRPixelType.h
         include/raytracing/common/float_array.h
+        include/raytracing/common/interval_of.h
         include/raytracing/common/LaneBlocks.h
         include/raytracing/common/HDRImage.h
         include/raytracing/common/Image.h

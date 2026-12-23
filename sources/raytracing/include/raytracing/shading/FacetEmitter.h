@@ -15,7 +15,8 @@ namespace raytracer
     // A flat-sided form as the shape of a light (FormLightGeometry): its facets in world space, relative to the light's
     // position, each lighting by its exact form factor (Lambert's, clipped at the horizon). Shadow rays go to the
     // facets by the light they bring, to points spread evenly over them. Facets that hide others do so as any object,
-    // by the shadow rays. Goursat's surface, a lathe and a CSG form of curved operands light as facets between points
+    // by the shadow rays. An open mesh's facets light from both sides (each twice, once turned around). Goursat's
+    // surface, a lathe and a CSG form of curved operands light as facets between points
     // of them, and as much as the surfaces themselves; their shadow rays go through them to the surfaces
     // (SurfaceLightView).
     struct FacetEmitter

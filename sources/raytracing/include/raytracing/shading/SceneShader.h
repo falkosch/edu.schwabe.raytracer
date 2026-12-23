@@ -299,6 +299,17 @@ namespace raytracer
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
         ) const noexcept;
 
+        // A flat photometric opening's light beyond its radiance's limit (PhotometricLightGeometry::restFactor): what
+        // the limit leaves out of the profile's intensity towards a hit near the opening's plane, from the opening's
+        // middle as a point light's. Not inlined into sampleLighting, which every hit runs and few take this in.
+        void addOpeningRest(
+            const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
+            const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
+            ASizeT lightIndex, const LightInfo& light, const spectral::SpectralVector& compensation, Float weight,
+            RayCast& shadowRay, PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics,
+            LightShading& lighting
+        ) const noexcept;
+
         // The fraction of the light that reaches the intersection along the shadow ray, per wavelength
         spectral::SpectralVector computeLitAreaFraction(
             const RayCast& shadowRay, const SceneIntersection& intersection, ASizeT lightIndex,

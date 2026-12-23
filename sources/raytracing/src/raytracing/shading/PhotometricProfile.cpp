@@ -272,6 +272,7 @@ namespace raytracer
         const auto horizontalCount = horizontalAngles.size();
         radianceBound = Zero<Float>();
         behind = false;
+        edgeOn = false;
         for (auto horizontal = Zero<ASizeT>(); horizontal < horizontalCount; ++horizontal)
         {
             const auto nextHorizontal = std::min(horizontal + One<ASizeT>(), horizontalCount - One<ASizeT>());
@@ -304,6 +305,7 @@ namespace raytracer
                             radianceBound, mixed / std::max(vectorization::abs(cosine), MinOpeningCosine)
                         );
                         behind = behind || (mixed > Zero<Float>() && cosine < BehindCosine);
+                        edgeOn = edgeOn || (mixed > Zero<Float>() && vectorization::abs(cosine) < MinOpeningCosine);
                     }
                 }
             }
@@ -436,6 +438,11 @@ namespace raytracer
     bool PhotometricProfile::lightsBehind() const noexcept
     {
         return behind;
+    }
+
+    bool PhotometricProfile::lightsEdgeOn() const noexcept
+    {
+        return edgeOn;
     }
 
     const std::vector<Float>& PhotometricProfile::vertical() const noexcept

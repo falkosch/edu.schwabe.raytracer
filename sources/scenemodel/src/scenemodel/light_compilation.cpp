@@ -762,6 +762,7 @@ namespace scenemodel
                 raytracer::PhotometricLightGeometry photometric;
                 aimedFrame(light, photometric.axis, photometric.tangentU, photometric.tangentV);
                 photometric.setProfile(profile);
+                photometric.glow = std::max(light.opening.glow, Zero<Float>());
                 if (solid)
                 {
                     // the solid lights as a convex form light does, each point by the profile
@@ -840,18 +841,19 @@ namespace scenemodel
         return GlowingForm{std::move(form), area};
     }
 
-    std::shared_ptr<const raytracer::LightSurface>
+    std::shared_ptr<raytracer::LightSurface>
     compileLightSurface(const LightModel& light, const LightImageLookup& images)
     {
         const auto box = light.type == LightType::Box;
         const auto disc = light.type == LightType::Disc;
-        if (!box && !disc && light.type != LightType::Tube)
+        const auto form = light.type == LightType::Form;
+        if (!box && !disc && !form && light.type != LightType::Tube)
         {
             return nullptr;
         }
-        // 1 / tan of the cut-off angle, as a spot's honeycomb
+        // 1 / tan of the cut-off angle, as a spot's honeycomb (a form light has none)
         auto slope = Zero<Float>();
-        if ((box || disc) && light.honeycomb > Zero<Float>())
+        if (!form && light.honeycomb > Zero<Float>())
         {
             Float4 cutoffSines, cutoffCosines;
             sincos(Float4(radians(std::clamp(light.honeycomb, MinCutoffAngle, MaxCutoffAngle))), cutoffSines,
@@ -860,6 +862,7 @@ namespace scenemodel
         }
         const auto filter = light.texture.mode == LightTextureMode::Filter;
         auto surface = std::make_shared<raytracer::LightSurface>(filter ? One<Float>() : Infinity<Float>(), slope);
+        surface->setRotation(radians(light.texture.rotation));
         auto textured = false;
         const auto set = [&](const ASizeT index, const std::string& name)
         {
@@ -869,7 +872,10 @@ namespace scenemodel
                 return;
             }
             // an image without light spreads none
-            const auto mean = raytracer::LightSurface::meanOf(*image, disc, surface->most);
+            // (turned about its middle, a disc's image keeps its mean, and a tube's about its axis; a form's by its
+            // mean over the image, whatever share of the form each texel covers)
+            const auto mean = box ? surface->meanOnFace(*image)
+                                  : raytracer::LightSurface::meanOf(*image, disc, surface->most);
             const auto scale = filter ? One<Float>() : mean > Zero<Float>() ? One<Float>() / mean : Zero<Float>();
             surface->setImage(index, image, scale);
             textured = true;

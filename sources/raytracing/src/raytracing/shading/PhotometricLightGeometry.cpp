@@ -6,7 +6,8 @@
 namespace raytracer
 {
     PhotometricLightGeometry::PhotometricLightGeometry() noexcept
-        : axis(-OneY<Float4>()), tangentU(OneX<Float4>()), tangentV(OneZ<Float4>()), tiltFactor(One<Float>())
+        : axis(-OneY<Float4>()), tangentU(OneX<Float4>()), tangentV(OneZ<Float4>()), tiltFactor(One<Float>()),
+          glow(Zero<Float>())
     {
     }
 
@@ -52,6 +53,28 @@ namespace raytracer
     Float PhotometricLightGeometry::radianceFactor(const Float4& direction) const noexcept
     {
         return x1(radianceFactors(Float3x8(convert<Float3>(direction))));
+    }
+
+    Float PhotometricLightGeometry::shownFactor(const Float4& direction) const noexcept
+    {
+        return std::max(radianceFactor(direction), glow);
+    }
+
+    Float PhotometricLightGeometry::restFactor(const Float4& direction) const noexcept
+    {
+        // a branch: few directions lie that close to the opening's plane, and the others skip the profile's lookup
+        const auto cosine = std::abs(dot3(direction, axis));
+        if (!profile || solid || !(cosine < PhotometricProfile::MinOpeningCosine))
+        {
+            return Zero<Float>();
+        }
+        return factor(direction) * (One<Float>() - cosine / PhotometricProfile::MinOpeningCosine);
+    }
+
+    bool PhotometricLightGeometry::mayHaveRest(const Float4& vector) const noexcept
+    {
+        return !solid && profile && profile->lightsEdgeOn()
+            && sqr(dot3(vector, axis)) < sqr(PhotometricProfile::MinOpeningCosine) * dot3(vector, vector);
     }
 
     Float PhotometricLightGeometry::radianceBound() const noexcept

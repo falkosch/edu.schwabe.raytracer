@@ -129,6 +129,237 @@ namespace raytracer::test {
       expectFactor(texture, tube, point(-2, 0.2, 0.1), 1, L"the other cap too");
     }
 
+    // The means over a grid of sample values of 1 per the points' density (the glowing area) and of the image's
+    // factor per it (the factor's integral), with every point's density and normal checked against densitiesAt
+    static void expectSpread(const LightSurface &texture, const LightInfo &light, const double area,
+                             const double light_, const wchar_t *const message) {
+      constexpr ASizeT Side = 128;
+      alignas(YMM_ALIGNMENT) static constexpr Float Lanes[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+      auto areaSum = 0.0;
+      auto lightSum = 0.0;
+      for (ASizeT row = 0; row < Side; ++row) {
+        for (ASizeT first = 0; first < Side; first += 8) {
+          const auto xiX = (Float8(Lanes) + Float8(static_cast<Float>(first) + Half<Float>()))
+                           / Float8(static_cast<Float>(Side));
+          const auto xiY = Float8((static_cast<Float>(row) + Half<Float>()) / static_cast<Float>(Side));
+          const auto points = texture.samplePoints(light, xiX, xiY);
+          Float3x8 normals;
+          const auto densities = texture.densitiesAt(light, points.fromCenter, normals);
+          const auto factors = texture.factorsAt(light, points.fromCenter, points.normals);
+          for (ASizeT lane = 0; lane < 8; ++lane) {
+            const auto density = points.densities[lane];
+            if (!(density > Zero<Float>())) {
+              continue;
+            }
+            Assert::AreEqual(density, densities[lane], static_cast<Float>(1e-4) * density, message, LINE_INFO());
+            Assert::IsTrue(
+                dot3(convert<Float4>(aos(normals, lane)), convert<Float4>(aos(points.normals, lane)))
+                    > static_cast<Float>(0.999),
+                message, LINE_INFO()
+            );
+            areaSum += 1.0 / density;
+            lightSum += factors.peaks[lane] / density;
+          }
+        }
+      }
+      const auto perSample = 1.0 / static_cast<double>(Side * Side);
+      Assert::AreEqual(area, areaSum * perSample, 0.02 * area, message, LINE_INFO());
+      Assert::AreEqual(light_, lightSum * perSample, 0.02 * light_, message, LINE_INFO());
+    }
+
+    TEST_METHOD(pointsByTheImagesBrightnessCoverTheGlowingSurface) {
+      // The quarters' mean is 0.25. A box of 2 x 4 x 6 glowing from its top (an image), its front (plain) and its
+      // left side (an image twice as bright): the areas 12, 8 and 24
+      const auto held = quarters();
+      const auto &image = *held;
+      {
+        LightInfo light;
+        light.halfExtents = Float4(One<Float>(), Two<Float>(), static_cast<Float>(3), Zero<Float>());
+        light.emittingFaces =
+            LightInfo::faceBit(1, true) | LightInfo::faceBit(2, true) | LightInfo::faceBit(0, false);
+        LightSurface texture;
+        texture.setImage(LightInfo::faceIndex(1, true), &image, One<Float>());
+        texture.setImage(LightInfo::faceIndex(0, false), &image, Two<Float>());
+        Assert::IsFalse(texture.spreadsByImages(), L"no table yet", LINE_INFO());
+        texture.spreadByImages(light, Zero<Float>());
+        Assert::IsTrue(texture.spreadsByImages(), L"a table", LINE_INFO());
+        Assert::IsFalse(texture.glowsFromBothSides(), L"a box", LINE_INFO());
+        expectSpread(texture, light, 44, 12 * 0.25 + 8 + 24 * 0.5, L"a box");
+      }
+      {
+        // a rectangle glowing from both sides
+        LightInfo light;
+        light.halfExtents = Float4(One<Float>(), Zero<Float>(), Two<Float>(), Zero<Float>());
+        LightSurface texture;
+        texture.setImage(LightInfo::faceIndex(1, true), &image, One<Float>());
+        texture.spreadByImages(light, Zero<Float>());
+        Assert::IsTrue(texture.glowsFromBothSides(), L"both faces emit", LINE_INFO());
+        expectSpread(texture, light, 8, 8 * 0.25, L"a rectangle");
+      }
+      ShapeLightGeometry shape{};
+      shape.axis = -OneY<Float4>();
+      shape.tangentU = OneZ<Float4>();
+      shape.tangentV = cross3(shape.axis, shape.tangentU);
+      {
+        LightInfo light;
+        shape.kind = ShapeLightKind::Disc;
+        shape.radius = Two<Float>();
+        light.shape = shape;
+        // an even image: the circle's share of the square's light
+        HDRImage grey(Size2(16, 16));
+        for (ASizeT texel = 0; texel < 256; ++texel) {
+          grey[texel] = zeroW(Float4(Half<Float>()));
+        }
+        LightSurface texture;
+        texture.setImage(0, &grey, One<Float>());
+        texture.spreadByImages(light, Zero<Float>());
+        const auto circle = 4.0 * 3.14159265358979;
+        expectSpread(texture, light, circle, 0.5 * circle, L"a disc");
+      }
+      {
+        LightInfo light;
+        shape.kind = ShapeLightKind::Tube;
+        shape.radius = Half<Float>();
+        shape.halfLength = Two<Float>();
+        light.shape = shape;
+        LightSurface texture;
+        texture.setImage(0, &image, One<Float>());
+        texture.spreadByImages(light, Zero<Float>());
+        const auto side = 2.0 * 3.14159265358979 * 0.5 * 4.0;
+        const auto caps = 2.0 * 3.14159265358979 * 0.25;
+        expectSpread(texture, light, side + caps, 0.25 * side + caps, L"a tube");
+      }
+    }
+
+    TEST_METHOD(onlyAnImageOfContrastTakesTheTable) {
+      // a quarter of the image glows: the mean of the squares is 4 times the mean's square; a third: 3 times
+      LightInfo light;
+      light.halfExtents = Float4(One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>());
+      light.emittingFaces = LightInfo::faceBit(1, false);
+      for (const ASizeT bright : {ASizeT{3}, ASizeT{4}}) {
+        HDRImage image(Size2(12, 2));
+        for (ASizeT texel = 0; texel < 24; ++texel) {
+          image[texel] = texel % 12 < bright ? zeroW(One<Float4>()) : Zero<Float4>();
+        }
+        LightSurface texture;
+        texture.setImage(LightInfo::faceIndex(1, false), &image, One<Float>());
+        texture.spreadByImages(light, static_cast<Float>(3.5));
+        Assert::AreEqual(bright == 3, texture.spreadsByImages(), L"by its contrast", LINE_INFO());
+      }
+      // a honeycomb alone has no image to spread by
+      LightSurface grid(Infinity<Float>(), Two<Float>());
+      grid.spreadByImages(light, Zero<Float>());
+      Assert::IsFalse(grid.spreadsByImages(), L"no image", LINE_INFO());
+    }
+
+    TEST_METHOD(pointsByTheImagesBrightnessGoToItsBrightPart) {
+      // one bright texel of 16 x 16 on a rectangle: the table's points lie in it and its fringe
+      HDRImage image(Size2(16, 16));
+      for (ASizeT texel = 0; texel < 256; ++texel) {
+        image[texel] = Zero<Float4>();
+      }
+      image[5 * 16 + 3] = zeroW(One<Float4>());
+      LightInfo light;
+      light.halfExtents = Float4(One<Float>(), Zero<Float>(), One<Float>(), Zero<Float>());
+      light.emittingFaces = LightInfo::faceBit(1, false);
+      LightSurface texture;
+      texture.setImage(LightInfo::faceIndex(1, false), &image, One<Float>());
+      texture.spreadByImages(light, Zero<Float>());
+      alignas(YMM_ALIGNMENT) static constexpr Float Lanes[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+      const auto points = texture.samplePoints(
+          light, (Float8(Lanes) + Half<Float8>()) / Float8(static_cast<Float>(8)),
+          Float8(static_cast<Float>(0.3))
+      );
+      for (ASizeT lane = 0; lane < 8; ++lane) {
+        const auto at = convert<Float4>(aos(points.fromCenter, lane));
+        // u along x, v along z on the lower face: the texel's column 3 and row 5, and a texel around it
+        Assert::IsTrue(x(at) >= static_cast<Float>(-0.75) && x(at) <= static_cast<Float>(-0.375), L"column", LINE_INFO());
+        Assert::IsTrue(z(at) >= static_cast<Float>(-0.5) && z(at) <= static_cast<Float>(-0.125), L"row", LINE_INFO());
+        Assert::IsTrue(points.densities[lane] > Zero<Float>(), L"density", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(aTurnedImageTurnsCounterclockwiseAboutItsFacesMiddle) {
+      // the quarters on the face at +z of a cube: a quarter turn brings the bottom left texel to the bottom right
+      const auto held = quarters();
+      const auto &image = *held;
+      LightInfo light;
+      light.halfExtents = zeroW(One<Float4>());
+      LightSurface texture;
+      texture.setImage(LightInfo::faceIndex(2, true), &image, One<Float>());
+      texture.setRotation(Half<Float>() * Pi<Float>());
+      expectFactor(texture, light, point(0.5, -0.5, 1), 0.1, L"the bottom left, now bottom right");
+      expectFactor(texture, light, point(0.5, 0.5, 1), 0.2, L"the bottom right, now top right");
+      expectFactor(texture, light, point(-0.5, -0.5, 1), 0.3, L"the top left, now bottom left");
+      Assert::AreEqual(
+          static_cast<Float>(0.25), texture.meanOnFace(image), static_cast<Float>(1e-5), L"its mean", LINE_INFO()
+      );
+      // an eighth of a turn: the face's corners lie beyond the image
+      texture.setRotation(static_cast<Float>(0.25) * Pi<Float>());
+      Assert::AreEqual(
+          Zero<Float>(), w(texture.factorAt(light, point(0.95, 0.95, 1), OneZ<Float4>())), L"a corner", LINE_INFO()
+      );
+      Assert::IsTrue(texture.meanOnFace(image) < static_cast<Float>(0.25), L"less of the image", LINE_INFO());
+      // the table follows the turned image
+      texture.spreadByImages(light, Zero<Float>());
+      light.emittingFaces = LightInfo::faceBit(2, true);
+      texture.spreadByImages(light, Zero<Float>());
+      const auto area = 4.0;
+      auto lit = 0.0;
+      constexpr int Steps = 256;
+      for (auto i = 0; i < Steps; ++i) {
+        for (auto j = 0; j < Steps; ++j) {
+          lit += w(texture.factorAt(
+              light, point(-1 + (2.0 * i + 1) / Steps, -1 + (2.0 * j + 1) / Steps, 1), OneZ<Float4>()
+          ));
+        }
+      }
+      expectSpread(texture, light, area, lit * area / (Steps * Steps), L"a turned image");
+
+      // a tube's image turns about its axis: a quarter turn on from -tangentU
+      LightSurface around;
+      around.setImage(0, &image, One<Float>());
+      around.setRotation(Half<Float>() * Pi<Float>());
+      LightInfo tube;
+      ShapeLightGeometry shape{};
+      shape.kind = ShapeLightKind::Tube;
+      shape.radius = Half<Float>();
+      shape.halfLength = Two<Float>();
+      shape.axis = OneX<Float4>();
+      shape.tangentU = OneZ<Float4>();
+      shape.tangentV = cross3(shape.axis, shape.tangentU);
+      tube.shape = shape;
+      // unturned, a quarter of the way around (at -tangentV, +y) lies in the first half; turned, the image's start
+      expectFactor(around, tube, point(-1, 0, 0.5), 0.1, L"the first half a quarter turn on");
+    }
+
+    TEST_METHOD(aTubesHoneycombNarrowsItsLightAlongAndAroundItsAxis) {
+      const LightSurface grid(Infinity<Float>(), Two<Float>());
+      LightInfo tube;
+      ShapeLightGeometry shape{};
+      shape.kind = ShapeLightKind::Tube;
+      shape.radius = Half<Float>();
+      shape.halfLength = Two<Float>();
+      shape.axis = OneX<Float4>();
+      shape.tangentU = OneZ<Float4>();
+      shape.tangentV = cross3(shape.axis, shape.tangentU);
+      tube.shape = shape;
+      const auto passed = [&](const Float4 &at, const Float4 &toward) {
+        return w(grid.factorAt(tube, at, normalize3(toward)));
+      };
+      const auto tolerance = static_cast<Float>(1e-5);
+      // on the side at +y: all along its normal, half at a slope of a quarter along the axis or around it
+      Assert::AreEqual(One<Float>(), passed(point(0, 0.5, 0), point(0, 1, 0)), tolerance, L"along", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), passed(point(0, 0.5, 0), point(0.25, 1, 0)), tolerance, L"axis", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), passed(point(0, 0.5, 0), point(0, 1, 0.25)), tolerance, L"around", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), passed(point(0, 0.5, 0), point(0.5, 1, 0)), tolerance, L"cut off", LINE_INFO());
+      // on the side at +z the normal is z
+      Assert::AreEqual(Half<Float>(), passed(point(1, 0, 0.5), point(0, 0.25, 1)), tolerance, L"turned", LINE_INFO());
+      // a cap as a disc
+      Assert::AreEqual(One<Float>(), passed(point(2, 0.1, 0.1), point(1, 0, 0)), tolerance, L"a cap", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), passed(point(2, 0.1, 0.1), point(1, 0.25, 0)), tolerance, L"a cap", LINE_INFO());
+    }
+
     TEST_METHOD(aHoneycombNarrowsTheLightByItsDirection) {
       // a slope of 2: nothing beyond atan(1 / 2) from a face's normal along a side
       const LightSurface grid(Infinity<Float>(), Two<Float>());
@@ -171,12 +402,6 @@ namespace raytracer::test {
       Assert::AreEqual(
           static_cast<Float>(0.4), passed(disc, point(0.5, 0, 0.5), point(0.25, 1, 0.1)), tolerance,
           L"a two-sided one's back alike", LINE_INFO()
-      );
-      shape.kind = ShapeLightKind::Tube;
-      LightInfo tube;
-      tube.shape = shape;
-      Assert::AreEqual(
-          One<Float>(), passed(tube, point(2, 0, 0), point(1, 0.2, 5)), tolerance, L"a tube has none", LINE_INFO()
       );
     }
 

@@ -197,11 +197,23 @@ namespace raytracer
         }
         else if (const auto* const mesh = dynamic_cast<const Mesh*>(&form))
         {
-            if (mesh->getFaceCount() > maxFacets)
+            // an open mesh (a sheet, a bowl) glows from both of its sides: each facet again, turned around
+            const auto open = !mesh->isClosed();
+            if (mesh->getFaceCount() * (open ? 2 : 1) > maxFacets)
             {
                 return std::nullopt;
             }
             formFacets = mesh->getFacets();
+            if (open)
+            {
+                const auto fronts = formFacets.size();
+                formFacets.reserve(2 * fronts);
+                for (auto index = Zero<ASizeT>(); index < fronts; ++index)
+                {
+                    const auto front = formFacets[index];
+                    formFacets.emplace_back(front.v0, front.v2, front.v1);
+                }
+            }
         }
 
         FacetEmitter emitter;

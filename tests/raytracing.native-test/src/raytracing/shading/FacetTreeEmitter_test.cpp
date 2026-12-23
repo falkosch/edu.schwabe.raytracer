@@ -136,20 +136,47 @@ namespace raytracer::test {
       }
     }
 
-    // A point behind all facets gets no samples, and no estimate
+    // A point behind all facets (inside a closed mesh) gets no samples (its estimate is a bound by the nodes' boxes)
     TEST_METHOD(aPointThatSeesNoFacetGetsNoSamples) {
+      const auto facets = FacetEmitter::of(*Mesh::buildCubeMesh(), Identity<MFloat4x4>());
+      Assert::IsTrue(facets.has_value(), L"the cube mesh has facets", LINE_INFO());
+      const auto tree = FacetTreeEmitter::of(*facets);
+      const View inside{Zero<Float4>(), OneY<Float4>()};
+      Assert::AreEqual(0.0, brought(tree, inside).points, L"inside it", LINE_INFO());
+    }
+
+    // An open mesh has each facet twice, once turned around: a point on either side gets samples
+    TEST_METHOD(anOpenMeshLightsFromBothSides) {
       const auto facets = FacetEmitter::of(*Mesh::buildPlaneMesh(), Identity<MFloat4x4>());
       Assert::IsTrue(facets.has_value(), L"the plane mesh has facets", LINE_INFO());
+      Assert::AreEqual(ASizeT{4}, facets->facets.size(), L"its two facets twice", LINE_INFO());
+      Assert::AreEqual(
+          Two<Float>() * (facets->facets[0].area + facets->facets[1].area), facets->area(), static_cast<Float>(1e-5),
+          L"both sides", LINE_INFO()
+      );
+      Assert::AreEqual(
+          NegativeOne<Float>(), dot3(facets->facets[0].normal, facets->facets[2].normal), static_cast<Float>(1e-5),
+          L"turned around", LINE_INFO()
+      );
+      const auto closed = FacetEmitter::of(*Mesh::buildCubeMesh(), Identity<MFloat4x4>());
+      Assert::AreEqual(ASizeT{12}, closed->facets.size(), L"a closed mesh's once", LINE_INFO());
       const auto tree = FacetTreeEmitter::of(*facets);
       const auto normal = normalize3(convert<Float4>(aos(tree.blocks.front().normals, Zero<ASizeT>())));
       const View behind{-normal, normal};
-      Assert::AreEqual(0.0, brought(tree, behind).points, L"behind it", LINE_INFO());
-      Assert::AreEqual(
-          0.0, static_cast<double>(tree.irradianceEstimate(tree.viewFrom(behind.point, behind.normal))), L"no estimate",
-          LINE_INFO()
-      );
       const View before{normal, -normal};
+      Assert::IsTrue(brought(tree, behind).points > 0.99, L"behind it", LINE_INFO());
       Assert::IsTrue(brought(tree, before).points > 0.99, L"before it", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<double>(tree.irradianceEstimate(tree.viewFrom(before.point, before.normal))),
+          static_cast<double>(tree.irradianceEstimate(tree.viewFrom(behind.point, behind.normal))), 1e-5,
+          L"as much on either side", LINE_INFO()
+      );
+      const auto view = facets->viewFrom(behind.point, behind.normal);
+      Assert::AreEqual(
+          static_cast<double>(facets->viewFrom(before.point, before.normal).projectedSolidAngle),
+          static_cast<double>(view.projectedSolidAngle), 1e-5, L"the facets' exact light too", LINE_INFO()
+      );
+      Assert::IsTrue(view.projectedSolidAngle > static_cast<Float>(0.1), L"which is light", LINE_INFO());
     }
 
     // A mesh of more facets than a light weighs one by one lights by a tree over them: as the cylinder it is

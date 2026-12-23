@@ -1123,7 +1123,30 @@ namespace scenemodel::test
                            wide(text).c_str(), LINE_INFO());
             Assert::IsTrue(text.find(R"("honeycomb": 25.5)") != std::string::npos, wide(text).c_str(), LINE_INFO());
 
-            // a model's images of another light type, or a tube's honeycomb, aren't written
+            // a turned image and a tube's honeycomb
+            auto turned = scene;
+            turned.lights[3].texture.rotation = static_cast<Float>(45);
+            turned.lights[3].honeycomb = static_cast<Float>(20);
+            turned.lights[0].texture.rotation = static_cast<Float>(90);
+            const auto turnedText = writeSceneJson(turned);
+            Assert::IsTrue(readOk(turnedText) == turned, wide(turnedText).c_str(), LINE_INFO());
+            Assert::IsTrue(turnedText.find(R"("mode": "filter", "rotation": 45})") != std::string::npos,
+                           wide(turnedText).c_str(), LINE_INFO());
+            Assert::IsTrue(turnedText.find(R"("honeycomb": 20)") != std::string::npos, wide(turnedText).c_str(),
+                           LINE_INFO());
+
+            // a form light's image
+            const auto onForm = readOk(R"({"lights": [
+                {"type": "form", "form": "torus", "texture": {"image": "marble", "rotation": 90}}]})");
+            Assert::AreEqual(std::string{"marble"}, onForm.lights[0].texture.image, L"a form's image", LINE_INFO());
+            const auto onFormText = writeSceneJson(onForm);
+            Assert::IsTrue(readOk(onFormText) == onForm, wide(onFormText).c_str(), LINE_INFO());
+            Assert::IsTrue(onFormText.find(R"("texture": {"image": "marble", "rotation": 90})") != std::string::npos,
+                           wide(onFormText).c_str(), LINE_INFO());
+            assertError(R"({"lights": [{"type": "form", "form": "torus", "honeycomb": 30}]})",
+                        "lights[0]: unknown key 'honeycomb'");
+
+            // a model's images or honeycomb of another light type aren't written
             auto point = SceneModel{};
             point.lights.emplace_back();
             point.lights[0].texture.image = "nemo";
@@ -1165,6 +1188,20 @@ namespace scenemodel::test
             );
             assertError(R"({"lights": [{"type": "photometric", "opening": {"shape": "profile", "height": 1}}]})",
                         "lights[0].opening: unknown key 'height'");
+            // a glow, of any opening
+            const auto glowing = readOk(R"({"lights": [
+                {"type": "photometric", "profile": "panel", "opening": {"shape": "profile", "glow": 0.05}},
+                {"type": "photometric", "profile": "panel", "opening": {"shape": "ellipsoid", "glow": 2}}]})");
+            Assert::AreEqual(static_cast<Float>(0.05), glowing.lights[0].opening.glow, L"its glow", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), scene.lights[3].opening.glow, L"none by default", LINE_INFO());
+            const auto glowingText = writeSceneJson(glowing);
+            Assert::IsTrue(readOk(glowingText) == glowing, wide(glowingText).c_str(), LINE_INFO());
+            Assert::IsTrue(glowingText.find(R"("glow": 0.05)") != std::string::npos, wide(glowingText).c_str(),
+                           LINE_INFO());
+            assertError(
+                R"({"lights": [{"type": "photometric", "opening": {"shape": "rectangle", "glow": -1}}]})",
+                "lights[0].opening.glow: expected"
+            );
             Assert::IsTrue(scene.lights[0].opening == PhotometricOpeningModel{}, L"a point without one", LINE_INFO());
             Assert::IsTrue(scene.lights[1].opening.kind == PhotometricOpeningKind::Profile, L"the file's", LINE_INFO());
             Assert::AreEqual(One<Float>(), scene.lights[1].opening.scale, L"in metres", LINE_INFO());

@@ -1307,7 +1307,7 @@ namespace scenemodel
                 return "Photometric light: profile '" + name + "' not found in data/ies";
             });
         }
-        info.surface = compileLightSurface(light, [this](const std::string& name) -> const raytracer::HDRImage*
+        auto surface = compileLightSurface(light, [this](const std::string& name) -> const raytracer::HDRImage*
         {
             const auto* const image = resources->getTexture(name);
             if (!image)
@@ -1319,6 +1319,12 @@ namespace scenemodel
             }
             return image;
         });
+        if (surface)
+        {
+            // the light is placed and sized: its points by its images' brightness
+            surface->spreadByImages(info);
+        }
+        info.surface = std::move(surface);
         if (info.spot && light.spot.gobo)
         {
             info.spot->gobo = resources->getGobo(light.spot.gobo->texture);

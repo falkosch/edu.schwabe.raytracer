@@ -1,7 +1,7 @@
 {
   "$schema": "scene.schema.json",
   "name": "Light Textures",
-  "description": "Images and honeycombs on box, disc and tube lights: a screen showing a test card (its light as bright whatever it shows, in the picture's colours across the wall and the floor), a stained panel as a slide, a disc showing a map of the Earth, a striped tube, and two softboxes over the floor, the right one behind a honeycomb grid; their glowing surfaces in a chrome ball",
+  "description": "Images and honeycombs on box, disc, tube and form lights: a screen showing a test card (its light as bright whatever it shows, in the picture's colours across the wall and the floor), a stained panel as a slide, a disc showing a map of the Earth, turned, a striped tube behind a honeycomb, a panel of a few stars (its shadow rays go to the stars), a globe with a map of the Earth at night, and two softboxes over the floor, the right one behind a honeycomb grid; their glowing surfaces in a chrome ball",
   "background": {"color": {"linear-srgb": [0, 0, 0]}},
   "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.01},
   "lights": [
@@ -35,7 +35,7 @@
       "position": [0.95, 0.75, -1.44],
       "rotation": [90, 0, 0],
       "radius": 0.33,
-      "texture": {"image": "earth_ice_free"},
+      "texture": {"image": "earth_ice_free", "rotation": 23.4},
       "color": {"illuminant": "D65"},
       "brightness": 0.25
     },
@@ -48,8 +48,31 @@
       "radius": 0.06,
       "length": 0.9,
       "texture": {"image": "checker"},
+      "honeycomb": 60,
       "color": {"blackbody": 3200},
       "brightness": 0.25
+    },
+    {
+      "name": "star panel",
+      "description": "A dark panel with a few stars: all of its light comes from them, and so do its shadow rays",
+      "type": "box",
+      "position": [-0.6, 0.95, -1.45],
+      "size": [0.8, 0.45, 0],
+      "faces": ["+z"],
+      "texture": {"faces": {"+z": "star_field"}},
+      "color": {"illuminant": "D65"},
+      "brightness": 0.2
+    },
+    {
+      "name": "night globe",
+      "description": "A sphere glowing with a map of the Earth at night, by its texture coordinates: a filter",
+      "type": "form",
+      "form": "sphere",
+      "position": [0.3, 0.72, -0.9],
+      "scale": 0.17,
+      "texture": {"image": "earth_night", "mode": "filter"},
+      "color": {"illuminant": "D65"},
+      "brightness": 4
     },
     {
       "name": "softbox",

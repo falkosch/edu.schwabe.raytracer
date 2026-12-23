@@ -799,6 +799,14 @@ namespace raytracerui
                                                "too (a box, a cylinder); 0 for a flat opening",
                                    ImGuiSliderFlags_AlwaysClamp);
             }
+            if (opening.kind != PhotometricOpeningKind::Point)
+            {
+                changed |= dragRow("Opening glow", opening.glow, 0.001f, 0.f, FLT_MAX, "%.4f",
+                                   "The least the opening shows of its brightest direction's radiance, where its "
+                                   "profile sends less: a diffuser that still glows from the side. What is seen of "
+                                   "it, not the light it sends",
+                                   ImGuiSliderFlags_AlwaysClamp);
+            }
             return changed;
         }
 
@@ -1038,7 +1046,17 @@ namespace raytracerui
                              "(a slide)");
         }
 
-        // A box or disc light's honeycomb grid
+        // By how much a light's images are turned on its surface
+        bool lightTextureRotationRow(Float& rotation, const bool tube)
+        {
+            return dragRow("Image rotation", rotation, 0.5f, -360.f, 360.f, "%.1f deg",
+                           tube ? "The image turned about the axis (shifted along its first coordinate)"
+                                : "The images turned counterclockwise as seen from outside, about each face's "
+                                  "middle (a quarter turn fits a rectangle's image to it again); what a turned "
+                                  "image doesn't cover is black");
+        }
+
+        // A box, disc or tube light's honeycomb grid
         bool lightHoneycombRows(Float& honeycomb)
         {
             auto changed = false;
@@ -1053,7 +1071,8 @@ namespace raytracerui
             if (honeycomb > Zero<Float>())
             {
                 changed |= dragRow("Cut-off angle", honeycomb, 0.1f, 0.1f, 89.9f, "%.1f deg",
-                                   "From a face's normal, along the face's sides: no light passes beyond it");
+                                   "From a face's normal, along the face's sides (on a tube's side along and "
+                                   "around its axis): no light passes beyond it");
             }
             return changed;
         }
@@ -2329,11 +2348,9 @@ namespace raytracerui
             if (!light.texture.image.empty())
             {
                 changed |= lightTextureModeRow(light.texture.mode);
+                changed |= lightTextureRotationRow(light.texture.rotation, light.type == LightType::Tube);
             }
-            if (light.type == LightType::Disc)
-            {
-                changed |= lightHoneycombRows(light.honeycomb);
-            }
+            changed |= lightHoneycombRows(light.honeycomb);
         }
         if (light.type == LightType::Form)
         {
@@ -2351,6 +2368,15 @@ namespace raytracerui
             }
             changed |=
                 dragRow("Rotation (deg)", light.rotation, 0.5f, -360.f, 360.f, "%.1f", "About x, then y, then z");
+            changed |= fileRow("Image", light.texture.image, textures,
+                               "An image of data/textures on the form by its texture coordinates (a sphere's around "
+                               "its axis, a mesh file's own), repeated, whose colours colour the light",
+                               true);
+            if (!light.texture.image.empty())
+            {
+                changed |= lightTextureModeRow(light.texture.mode);
+                changed |= lightTextureRotationRow(light.texture.rotation, true);
+            }
         }
         if (light.type == LightType::Box)
         {
@@ -2398,6 +2424,7 @@ namespace raytracerui
             if (textured)
             {
                 changed |= lightTextureModeRow(light.texture.mode);
+                changed |= lightTextureRotationRow(light.texture.rotation, false);
             }
             changed |= lightHoneycombRows(light.honeycomb);
         }

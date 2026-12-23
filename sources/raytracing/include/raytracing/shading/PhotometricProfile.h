@@ -59,6 +59,10 @@ namespace raytracer
         [[nodiscard]] Float openingRadianceBound() const noexcept;
         [[nodiscard]] bool lightsBehind() const noexcept;
 
+        // Whether a direction within that cosine of the opening's plane gets light (at those points): what a flat
+        // opening's radiance leaves out there (PhotometricLightGeometry::restFactor)
+        [[nodiscard]] bool lightsEdgeOn() const noexcept;
+
         // The candela table's angles (degrees, ascending) and values per the peak, all vertical angles of each
         // horizontal one in turn
         [[nodiscard]] const std::vector<Float>& vertical() const noexcept;
@@ -72,8 +76,9 @@ namespace raytracer
         PhotometricOpening luminousOpening;
         Float radianceBound{};
         bool behind{false};
+        bool edgeOn{false};
 
-        // Sets radianceBound and behind from the table
+        // Sets radianceBound, behind and edgeOn from the table
         void boundOpeningRadiance() noexcept;
 
         // the tilt data: angles in degrees (ascending) and the lamp's factors there

@@ -48,8 +48,8 @@ are noisy).
   lobe above it (Kelemen and Szirmay-Kalos 2001); Beer-Lambert absorption in transparent media
 * **Lights**: point, sphere and box lights (soft shadows; exact form factors), directional lights, and any other form as
   a light: rings, capsules, cones, round boxes, meshes (fine ones by a light tree over their facets, Conty Estevez and
-  Kulla 2018), tubes along a path (neon signs); images and honeycomb grids on box, disc and tube lights (screens,
-  slides, softboxes); the highlights of area lights on rough surfaces combine shadow rays and glossy rays by multiple
+  Kulla 2018), tubes along a path (neon signs); images on box, disc, tube and form lights and honeycomb grids on box, disc and
+  tube lights (screens, slides, softboxes); the highlights of area lights on rough surfaces combine shadow rays and glossy rays by multiple
   importance sampling; shadows through glass
 * **Global illumination**: one bounce of diffuse interreflection by cosine-weighted rays, interpolated from an
   irradiance cache (Ward et al. 1988, with Křivánek's neighbour clamping), and many-light sampling at the bounce

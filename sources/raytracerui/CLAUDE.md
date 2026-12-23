@@ -77,9 +77,10 @@ MessageLoopBasedUI (abstract, Windows message loop)
   distance of a white absorption colour, the scattering tint without a scattering distance; channel overrides down to
   the factors of products, with the images of `data/textures`) and texture transform. A form light's form is any of them
   but the plane, a CSG form's operands without materials there, a tube path's points dragged, added and removed
-  with its radius; a box, disc or tube light's images (the files of `data/textures` or none: a box's per glowing
-  face, with the mode, distribute or filter) and a box or disc light's honeycomb with its cut-off angle; a
-  photometric opening's height (an ellipsoid's size along the axis). A click on a node's label selects and opens it,
+  with its radius; a box, disc, tube or form light's images (the files of `data/textures` or none: a box's per glowing
+  face, with the mode, distribute or filter, and the image rotation) and a box, disc or tube light's honeycomb with
+  its cut-off angle; a photometric opening's height (an ellipsoid's size along the axis) and glow. A click on a
+  node's label selects and opens it,
   its arrow opens and closes it; a selection made by *Add light*, *Add object* (in the middle of the view, at the
   camera's look-at
   distance), *Duplicate* or *Delete* opens its node and scrolls there. The closed nodes of a list draw through
@@ -198,9 +199,11 @@ any scene as one).
   pyramid (mirror images), a gold-lined loft from a disc to a square; a chrome ball mirrors the openings
 - `light-shapes` (`scenes/light-shapes.json`) -- disc and tube lights: a ceiling disc glowing down, a two-sided disc on
   edge, a lying and an upright tube; soft shadows under a sphere and a box, the shapes in a chrome ball
-- `light-textures` (`scenes/light-textures.json`) -- box, disc and tube lights with images: a screen showing a
-  test card (the image distributes the light), a stained panel (a slide that filters it), a globe on a disc, a
-  striped tube, and two ceiling softboxes, the right one with a honeycomb of 20 degrees (black from the camera,
+- `light-textures` (`scenes/light-textures.json`) -- box, disc, tube and form lights with images: a screen showing a
+  test card (the image distributes the light), a stained panel (a slide that filters it), a globe on a disc, its
+  image turned, a striped tube behind a honeycomb, a panel of a few stars (`star_field`: its shadow rays go to the
+  stars), a sphere glowing with a map of the Earth at night, and two ceiling softboxes, the right one with a
+  honeycomb of 20 degrees (black from the camera,
   beyond its cut-off; its pool on the floor is narrower); a sphere, a box and a chrome ball in their coloured light
 - `mesh-lights` (`scenes/mesh-lights.json`) -- fine meshes as lights in a dark room: a dragon of 100400 facets, a
   skull of 15372 and a ghost of 8256, each lighting the floor, the wall and the balls beside it by a tree over its

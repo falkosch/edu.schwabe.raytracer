@@ -100,7 +100,7 @@ namespace scenemodel
     // the surface it covers, a disc's over its disc, so that the light keeps its power; as a filter up to 1), and a box
     // or disc light's honeycomb (the slope 1 / tan of its cut-off angle). Null where it has neither, also for images
     // that the lookup doesn't find
-    [[nodiscard]] std::shared_ptr<const raytracer::LightSurface>
+    [[nodiscard]] std::shared_ptr<raytracer::LightSurface>
     compileLightSurface(const LightModel& light, const LightImageLookup& images);
 
     // How bright a spot light lights a white surface facing it on its axis at the distance 1 from the shutter, in the

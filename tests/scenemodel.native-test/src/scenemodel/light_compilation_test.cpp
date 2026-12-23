@@ -1149,12 +1149,34 @@ namespace scenemodel::test
             Assert::IsTrue(compileLightSurface(disc, images)->getImage(0) == &bright, L"a disc's image", LINE_INFO());
 
             auto tube = light(LightType::Tube);
+            Assert::IsTrue(compileLightSurface(tube, images) == nullptr, L"neither", LINE_INFO());
             tube.honeycomb = static_cast<Float>(30);
-            Assert::IsTrue(compileLightSurface(tube, images) == nullptr, L"a tube has no honeycomb", LINE_INFO());
+            surface = compileLightSurface(tube, images);
+            Assert::IsTrue(surface != nullptr && surface->getImage(0) == nullptr, L"a tube's honeycomb", LINE_INFO());
             tube.texture.image = "halves";
+            tube.texture.rotation = static_cast<Float>(90);
             surface = compileLightSurface(tube, images);
             Assert::IsTrue(surface != nullptr && surface->getImage(0) == &halves, L"a tube's image", LINE_INFO());
+            Assert::AreEqual(
+                std::sqrt(static_cast<Float>(3)), surface->honeycombSlope, static_cast<Float>(1e-5), L"1 / tan 30",
+                LINE_INFO()
+            );
+            Assert::AreEqual(
+                Half<Float>() * Pi<Float>(), surface->getRotation(), static_cast<Float>(1e-6), L"its image turned",
+                LINE_INFO()
+            );
+
+            // a form light's image on its form; no honeycomb
+            auto form = light(LightType::Form);
+            form.honeycomb = static_cast<Float>(30);
+            Assert::IsTrue(compileLightSurface(form, images) == nullptr, L"a form has no honeycomb", LINE_INFO());
+            form.texture.image = "bright";
+            surface = compileLightSurface(form, images);
+            Assert::IsTrue(surface != nullptr && surface->getImage(0) == &bright, L"a form's image", LINE_INFO());
             Assert::AreEqual(Zero<Float>(), surface->honeycombSlope, L"still none", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.25), surface->getScale(0), static_cast<Float>(1e-6), L"per its mean", LINE_INFO()
+            );
 
             auto point = light(LightType::Point);
             point.texture.image = "halves";

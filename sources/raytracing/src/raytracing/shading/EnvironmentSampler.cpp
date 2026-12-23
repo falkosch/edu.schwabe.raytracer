@@ -1,6 +1,8 @@
 #include "raytracing/shading/EnvironmentSampler.h"
 #include "../../stdafx.h"
 
+#include "raytracing/common/interval_of.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -133,26 +135,6 @@ namespace raytracer
             const auto turns = atan2(directions.soaX, directions.soaZ) * Float8(Half<Float>() / Pi<Float>());
             const auto shares = select(turns < Zero<Float8>(), turns + One<Float8>(), turns);
             return rings.offsets + clamp(floor(shares * rings.counts), Zero<Float8>(), rings.counts - One<Float8>());
-        }
-
-        // Where 8 values of [0, 1) fall among the ascending starts of each lane's intervals (the lane's count of them,
-        // at most maxCount, and one start more, the last 1; they begin at the lane's offset): the interval's index, by
-        // bisection, the starts gathered by their indices (whole numbers below 2^24, which the lanes hold exactly)
-        [[nodiscard]] Float8 intervalOf(
-            const std::vector<Float>& starts, const Float8& offsets, const Float8& counts, const ASizeT maxCount,
-            const Float8& values
-        ) noexcept
-        {
-            auto low = Zero<Float8>();
-            auto high = counts;
-            for (auto step = maxCount; step > One<ASizeT>(); step = (step + One<ASizeT>()) / Two<ASizeT>())
-            {
-                const auto middle = floor((low + high) * Half<Float8>());
-                const auto above = values >= gather(starts.data(), convert<Int8>(offsets + middle));
-                low = select(above, middle, low);
-                high = select(above, high, middle);
-            }
-            return low;
         }
     }
 
@@ -473,7 +455,7 @@ namespace raytracer
     {
         // a peak by its share of the peaks' light; within its cell, evenly
         const auto peakCount = peakRings.size();
-        sampled = intervalOf(peakStarts, Zero<Float8>(), Float8(static_cast<Float>(peakCount)), peakCount, xiY);
+        sampled = intervalOf(peakStarts.data(), Zero<Float8>(), Float8(static_cast<Float>(peakCount)), peakCount, xiY);
         const auto atPeaks = convert<Int8>(sampled);
         const auto low = gather(peakStarts.data(), atPeaks);
         const auto widths = gather(peakStarts.data() + 1, atPeaks) - low;
@@ -511,7 +493,7 @@ namespace raytracer
         // a ring by its share of the total, a cell by its share of the ring; within it, evenly
         const auto ringCount = 2 * hemisphereRings;
         const auto sampledRings =
-            intervalOf(ringStarts, Zero<Float8>(), Float8(static_cast<Float>(ringCount)), ringCount, xiY);
+            intervalOf(ringStarts.data(), Zero<Float8>(), Float8(static_cast<Float>(ringCount)), ringCount, xiY);
         const auto atRings = convert<Int8>(sampledRings);
         const auto ringLow = gather(ringStarts.data(), atRings);
         const auto ringWidths = gather(ringStarts.data() + 1, atRings) - ringLow;
@@ -521,7 +503,7 @@ namespace raytracer
         const auto rings = ringsAt(sampledRings, hemisphereRings);
         const auto starts = rings.offsets + sampledRings;
         const auto sampledCells =
-            intervalOf(cellStarts, starts, rings.counts, cellsAround(hemisphereRings - One<ASizeT>()), xiX);
+            intervalOf(cellStarts.data(), starts, rings.counts, cellsAround(hemisphereRings - One<ASizeT>()), xiX);
         const auto atStarts = convert<Int8>(starts + sampledCells);
         const auto cellLow = gather(cellStarts.data(), atStarts);
         const auto cellWidths = gather(cellStarts.data() + 1, atStarts) - cellLow;

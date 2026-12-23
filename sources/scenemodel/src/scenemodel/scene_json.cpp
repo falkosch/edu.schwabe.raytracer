@@ -1377,12 +1377,12 @@ namespace scenemodel
                 field(*found, "shape", [&](const auto& v) { opening.kind = enumeration(v, OpeningShapes); });
                 if (opening.kind == PhotometricOpeningKind::Profile)
                 {
-                    keys(*found, {"shape", "scale"});
+                    keys(*found, {"shape", "scale", "glow"});
                     field(*found, "scale", [&](const auto& v) { opening.scale = positive(v); });
                 }
                 else
                 {
-                    keys(*found, {"shape", "size", "height"});
+                    keys(*found, {"shape", "size", "height", "glow"});
                     field(*found, "size", [&](const auto& v)
                     {
                         opening.size = vector2(v, true);
@@ -1402,6 +1402,7 @@ namespace scenemodel
                         field(*found, "height", [&](const auto& v) { opening.height = nonNegative(v); });
                     }
                 }
+                field(*found, "glow", [&](const auto& v) { opening.glow = nonNegative(v); });
                 return opening;
             }
 
@@ -1445,7 +1446,7 @@ namespace scenemodel
                 }
                 if (box)
                 {
-                    keys(*found, {"faces", "mode"});
+                    keys(*found, {"faces", "mode", "rotation"});
                     if (!found->contains("faces"))
                     {
                         fail("missing key 'faces'");
@@ -1473,7 +1474,7 @@ namespace scenemodel
                 }
                 else
                 {
-                    keys(*found, {"image", "mode"});
+                    keys(*found, {"image", "mode", "rotation"});
                     if (!found->contains("image"))
                     {
                         fail("missing key 'image'");
@@ -1482,6 +1483,7 @@ namespace scenemodel
                     field(*found, "image", [&](const auto& v) { texture.image = string(v); });
                 }
                 field(*found, "mode", [&](const auto& v) { texture.mode = enumeration(v, LightTextureModes); });
+                field(*found, "rotation", [&](const auto& v) { texture.rotation = number(v); });
                 return texture;
             }
 
@@ -1605,14 +1607,14 @@ namespace scenemodel
                     keys(
                         *found,
                         {"name", "description", "type", "position", "rotation", "radius", "length", "color",
-                         "brightness", "gel", "texture"}
+                         "brightness", "gel", "texture", "honeycomb"}
                     );
                     break;
                 case LightType::Form:
                     keys(
                         *found,
                         {"name", "description", "type", "position", "form", "scale", "rotation", "color", "brightness",
-                         "gel"}
+                         "gel", "texture"}
                     );
                     if (!found->contains("form"))
                     {
@@ -2542,6 +2544,10 @@ namespace scenemodel
                     object["height"] = number(opening.height);
                 }
             }
+            if (opening.glow != Zero<Float>())
+            {
+                object["glow"] = number(opening.glow);
+            }
             return object;
         }
 
@@ -2647,10 +2653,15 @@ namespace scenemodel
                     {
                         texture["mode"] = nameOf(LightTextureModes, light.texture.mode);
                     }
+                    if (light.texture.rotation != Zero<Float>())
+                    {
+                        texture["rotation"] = number(light.texture.rotation);
+                    }
                     object["texture"] = std::move(texture);
                 }
             }
-            if ((light.type == LightType::Disc || light.type == LightType::Tube) && !light.texture.image.empty())
+            if ((light.type == LightType::Disc || light.type == LightType::Tube || light.type == LightType::Form)
+                && !light.texture.image.empty())
             {
                 json::object texture;
                 texture["image"] = text(light.texture.image);
@@ -2658,9 +2669,14 @@ namespace scenemodel
                 {
                     texture["mode"] = nameOf(LightTextureModes, light.texture.mode);
                 }
+                if (light.texture.rotation != Zero<Float>())
+                {
+                    texture["rotation"] = number(light.texture.rotation);
+                }
                 object["texture"] = std::move(texture);
             }
-            if ((light.type == LightType::Box || light.type == LightType::Disc) && light.honeycomb > Zero<Float>())
+            if ((light.type == LightType::Box || light.type == LightType::Disc || light.type == LightType::Tube)
+                && light.honeycomb > Zero<Float>())
             {
                 object["honeycomb"] = number(light.honeycomb);
             }

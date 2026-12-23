@@ -2,6 +2,8 @@
 
 #include "../common/HDRImage.h"
 
+#include <vector>
+
 namespace raytracer
 {
     using namespace vectorization;
@@ -20,9 +22,24 @@ namespace raytracer
     // -tangentU on and v along it, and its caps glow plainly. A surface without an image glows plainly (the factor 1).
     // The image's values count up to `most` (1 for a transmission, which only takes light away), times the image's
     // scale: 1 over its mean (meanOf) keeps the light's power, as a screen's image spreads it.
-    // The honeycomb (a softbox's grid; a box's faces and a disc, not a tube) lets light of a direction pass as a spot's
+    // A form light's image (index 0) lies on its form by the form's own texture coordinates (a sphere's around its
+    // axis, a mesh file's, a CSG form's operands'), repeated; its rotation shifts it along u. Its samples take the
+    // factor where their rays meet the form; no honeycomb, and no points by the image's brightness.
+    // The images may be turned on the surface (setRotation): counterclockwise as seen from outside about each face's
+    // middle, in the face's coordinates (a quarter turn fits a rectangle's image to it again); what a turned image
+    // doesn't cover of its face is black; a tube's image turns about its axis.
+    // The honeycomb (a softbox's grid; a box's faces, a disc, and a tube's side and caps) lets light of a direction
+    // pass as a spot's
     // does (SpotLightGeometry::honeycombSlope): by max(0, 1 - slope |tan_u|) * max(0, 1 - slope |tan_v|), the
-    // direction's slopes along the face's sides against its normal; it only takes light away.
+    // direction's slopes along the face's sides against its normal (on a tube's side along and around its axis
+    // against the normal there); it only takes light away.
+    // Points by the images' brightness (spreadByImages): a table of cells over the light's glowing parts (a box's
+    // emitting faces, a disc's square, a tube's side and its two caps' squares), an image's texels (pooled to at most
+    // MaxCells along a side) each weighed by its largest channel times its area, a plain part as one cell. samplePoints
+    // picks a part and a column by one coordinate of a sample and a row by the other, and a point evenly in the cell:
+    // its density per area is the cell's share per its area (densitiesAt). A light samples half of its points this
+    // way and half by its form factor, each weighed by the density of the mixture, so a small bright part of a dark
+    // image gets half the rays.
     struct LightSurface
     {
         static constexpr ASizeT MaxImages = 6;
@@ -34,6 +51,19 @@ namespace raytracer
             Float8 peaks;
             Float3x8 colors;
         };
+
+        // Points of the glowing surface relative to the light's position, the surface's outward unit normals there
+        // and the points' densities per area; 0 for a point that isn't one of the surface (in a disc's square beyond
+        // its circle)
+        struct Points
+        {
+            Float3x8 fromCenter;
+            Float3x8 normals;
+            Float8 densities;
+        };
+
+        // The most cells along a side of an image's table: finer images pool their texels
+        static constexpr ASizeT MaxCells = 256;
 
         // The most an image's value counts as
         Float most;
@@ -48,6 +78,10 @@ namespace raytracer
         // null for none
         void setImage(ASizeT index, const HDRImage* image, Float scale) noexcept;
         [[nodiscard]] const HDRImage* getImage(ASizeT index) const noexcept;
+
+        // The angle in radians by which the images are turned on the surface (0: upright); set before spreadByImages
+        void setRotation(Float radians) noexcept;
+        [[nodiscard]] Float getRotation() const noexcept;
         [[nodiscard]] Float getScale(ASizeT index) const noexcept;
 
         // Whether any image's channels differ: the light's spectrum takes the factor's colour then
@@ -65,13 +99,89 @@ namespace raytracer
         [[nodiscard]] Float4
         factorAt(const LightInfo& light, const Float4& fromCenter, const Float4& toward) const noexcept;
 
+        // An image whose light lies in a small part of it takes the table: where the mean of its factor's square over
+        // the glowing surface is at least so many times its mean's square (a surface a quarter of which glows evenly:
+        // 4). Below that the points by the area alone have about the same noise, and the table costs a quarter more
+        // (the Light Textures scene: 14.3 s of CPU time for 11.2 s, its noise between two seeds 5.6 % for 5.2 %)
+        static constexpr ASizeT MinContrast = 4;
+
+        // Builds the table of the light's glowing parts by their images' brightness, for the light as it is placed and
+        // sized now (after its images are set), if its images' contrast reaches the least (MinContrast); without it
+        // the light's points spread by its form factor alone
+        void spreadByImages(const LightInfo& light, Float minContrast = static_cast<Float>(MinContrast));
+
+        // Whether the table is built: the light samples half of its points by it
+        [[nodiscard]] bool spreadsByImages() const noexcept;
+
+        // Whether the glowing surface is flat and glows from both of its sides (a rectangle both of whose faces
+        // emit, a two-sided disc): its normals count either way
+        [[nodiscard]] bool glowsFromBothSides() const noexcept;
+
+        // The points for 8 values of two sample variables in [0, 1) by the table
+        [[nodiscard]] Points samplePoints(const LightInfo& light, const Float8& xiX, const Float8& xiY) const noexcept;
+
+        // The densities per area with which samplePoints gives points of the surface (relative to the light's
+        // position), and the surface's outward unit normals there
+        [[nodiscard]] Float8
+        densitiesAt(const LightInfo& light, const Float3x8& fromCenter, Float3x8& normals) const noexcept;
+
         // The mean luminance of an image's values, each up to most: over the image, or over the disc in its square
         [[nodiscard]] static Float meanOf(const HDRImage& image, bool disc, Float most) noexcept;
 
+        // The mean luminance over a box's face of its image as this surface shows it (turned by its rotation, black
+        // where it doesn't cover the face), each value up to most
+        [[nodiscard]] Float meanOnFace(const HDRImage& image) const noexcept;
+
     private:
+        // Where points of the surface lie on it: their parts (a box's faces by LightInfo::faceIndex; a disc 0; a
+        // tube's side 0, its caps at the axis's start 1 and end 2), which are their images' indices, their texture
+        // coordinates within [0, 1], the outward normals and what the honeycomb lets pass towards the directions
+        struct Places
+        {
+            Float8 parts;
+            Float8 u;
+            Float8 v;
+            Float8 passed;
+            Float3x8 normals;
+            // the lanes that glow plainly whatever their part's image (a tube's caps), as bits
+            UInt_32 plain;
+            TextureWrap wrap;
+            // whether the light has a surface to lie on (a box, a disc or a tube)
+            bool known;
+        };
+
+        [[nodiscard]] Places
+        placesOf(const LightInfo& light, const Float3x8& fromCenter, const Float3x8& towards, bool grid) const noexcept;
+
+        // An image's value (not scaled) at a part's texture coordinates, through the rotation
+        [[nodiscard]] Float4 valueAt(const HDRImage& image, Float u, Float v, TextureWrap wrap) const noexcept;
+
         const HDRImage* images[MaxImages];
         Float scales[MaxImages];
         Float bound;
         bool colored;
+
+        // the rotation, its cosine and sine, and its share of a full turn
+        Float rotation;
+        Float rotationCosine;
+        Float rotationSine;
+        Float rotationTurns;
+
+        // The table: per part where it begins in the parts' summed weight (one more, the last 1), its rows and
+        // columns of cells and where its rows' starts (rows + 1 per part, the last 1), its cells' starts (columns + 1
+        // per row) and its cells' densities per area (columns per row) begin; as floats, for the gathers
+        static constexpr ASizeT TableParts = 8;
+        Float partStarts[TableParts + 1];
+        Float partRows[TableParts];
+        Float partColumns[TableParts];
+        Float rowOffsets[TableParts];
+        Float cellOffsets[TableParts];
+        Float densityOffsets[TableParts];
+        std::vector<Float> rowStarts;
+        std::vector<Float> cellStarts;
+        std::vector<Float> cellDensities;
+        ASizeT mostRows;
+        ASizeT mostColumns;
+        bool bothSides;
     };
 }

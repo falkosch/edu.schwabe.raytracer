@@ -90,12 +90,12 @@ namespace scenemodel
         std::string profile{};
         PhotometricOpeningModel opening{};
 
-        // Box, disc and tube lights: images on the glowing surface (none by default)
+        // Box, disc, tube and form lights: images on the glowing surface (none by default)
         LightTextureModel texture{};
 
-        // Box and disc lights: a honeycomb grid in front of the glowing surface (a softbox's), which narrows the
-        // light by the direction: its cut-off angle from a face's normal along the face's sides, in degrees; 0 for
-        // none. It only takes light away
+        // Box, disc and tube lights: a honeycomb grid in front of the glowing surface (a softbox's), which narrows the
+        // light by the direction: its cut-off angle from a face's normal along the face's sides (on a tube's side
+        // along and around its axis), in degrees; 0 for none. It only takes light away
         Float honeycomb{};
 
         static constexpr UInt_32 AllFaces = 0x3fu;

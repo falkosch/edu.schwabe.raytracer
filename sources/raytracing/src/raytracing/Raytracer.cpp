@@ -566,7 +566,7 @@ namespace raytracer
             const spectral::Spectrum& emittance, const LightInfo& light, const Float4& rayDirection
         ) noexcept
         {
-            return emittance * spectral::SpectralVector(light.photometric->radianceFactor(-rayDirection));
+            return emittance * spectral::SpectralVector(light.photometric->shownFactor(-rayDirection));
         }
 
         // The emittance of the glowing object of a light with a LightSurface at a point of it, towards a ray's

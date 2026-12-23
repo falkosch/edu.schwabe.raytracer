@@ -40,6 +40,9 @@ namespace raytracer
 
         // an opening with a height
         std::optional<PhotometricSolid> solid;
+        // The least an opening shows of its emittance, where the profile sends less (a luminaire's diffuser, which
+        // still glows from the side): what is seen of it (shownFactor), not the light it sends; 0 for none
+        Float glow;
 
         // Aimed down (-y), C = 0 along x, without a profile
         PhotometricLightGeometry() noexcept;
@@ -58,6 +61,19 @@ namespace raytracer
 
         // That towards one direction
         [[nodiscard]] Float radianceFactor(const Float4& direction) const noexcept;
+        // What the opening's glowing object shows towards a direction: that, or its glow where that is more
+        [[nodiscard]] Float shownFactor(const Float4& direction) const noexcept;
+
+        // The share of the peak intensity that a flat opening's radiance leaves out towards the unit direction: the
+        // profile's share times 1 - |cosine| / MinOpeningCosine within that cosine to the axis, 0 elsewhere and for a
+        // solid. The opening's middle sends it as a point (SceneShader::sampleLighting), so that the light far away
+        // is the profile's at grazing directions too
+        [[nodiscard]] Float restFactor(const Float4& direction) const noexcept;
+
+        // Whether restFactor may be above 0 for a vector of any length (its w ignored): a flat opening whose profile
+        // sends light near its plane (PhotometricProfile::lightsEdgeOn), and the vector within MinOpeningCosine of
+        // that plane, by the squared cosine, without a root or a division
+        [[nodiscard]] bool mayHaveRest(const Float4& vector) const noexcept;
 
         // The most it gets in any direction: 0 without a profile
         [[nodiscard]] Float radianceBound() const noexcept;

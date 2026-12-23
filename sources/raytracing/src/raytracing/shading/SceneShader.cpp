@@ -4,6 +4,7 @@
 #include "raytracing/common/StatisticsCookie.h"
 #include "raytracing/shading/BoxLightFaces.h"
 #include "raytracing/shading/ObjectShader.h"
+#include "raytracing/shading/PhotometricProfile.h"
 #include "raytracing/shading/PortalView.h"
 #include "raytracing/shading/ShadowAgreement.h"
 #include "raytracing/shading/SphereLightCap.h"
@@ -152,6 +153,81 @@ namespace raytracer
         [[nodiscard]] bool isAreaSpot(const LightInfo& light) noexcept
         {
             return light.isSpot() && !light.spot->pointEmitter();
+        }
+
+        // the largest sample value below 1
+        constexpr auto BelowOne = static_cast<Float>(0.99999994);
+
+        // The density per area with which a light's table of its images' brightness gives a point of its surface
+        // (The table's code isn't inlined into the samplers and densities that every area light's hit runs: inlined,
+        // the Luminaires scene, which has no image, took 1.4 % more CPU time in paired runs)
+        [[nodiscard]] ARCH_NOINLINE Float tableDensity(const LightInfo& light, const Float4& point) noexcept
+        {
+            Float3x8 normals;
+            return x1(light.surface->densitiesAt(light, Float3x8(convert<Float3>(point - light.position)), normals));
+        }
+
+        // That density per solid angle, for a point of the surface (from the light's position) in a direction at a
+        // distance: per area there, by the surface's cosine
+        [[nodiscard]] ARCH_NOINLINE Float tableDirectionDensity(
+            const LightInfo& light, const Float4& fromCenter, const Float4& direction, const Float distance
+        ) noexcept
+        {
+            Float3x8 normals;
+            const auto perArea = x1(light.surface->densitiesAt(light, Float3x8(convert<Float3>(fromCenter)), normals));
+            const auto surfaceCosine = -dot3(convert<Float4>(aos(normals, Zero<ASizeT>())), direction);
+            const auto seenCosine =
+                light.surface->glowsFromBothSides() ? vectorization::abs(surfaceCosine) : surfaceCosine;
+            return seenCosine > Zero<Float>() ? perArea * sqr(distance) / seenCosine : Zero<Float>();
+        }
+
+        // 8 points of a disc or tube light with a table, seen from a hit: their directions, cosines at the hit,
+        // densities per solid angle, the irradiance's weights and their distances
+        struct TablePatchPoints
+        {
+            Float3x8 toPoints;
+            Float3x8 directions;
+            Float8 NoLs;
+            Float8 densities;
+            Float8 weights;
+            Float8 distances;
+        };
+
+        // Half of the points by the outline (where their rays meet the surface), half by the table, each weighed by
+        // the density of the two together
+        ARCH_NOINLINE void tablePatchPoints(
+            const LightInfo& light, const SpotLightPatch& patch, const Float4& fromShutter, const Float4& N,
+            const bool bothSides, const Float8& xiX, const Float8& xiY, Float8& pointBounces, TablePatchPoints& points
+        ) noexcept
+        {
+            const auto* const lightSurface = light.surface.get();
+            const auto fromTable = xiX >= Half<Float8>();
+            const auto xi = min(select(fromTable, xiX + xiX - One<Float8>(), xiX + xiX), Float8(BelowOne));
+            const auto toOutline = patch.samplePoints(xi, xiY, pointBounces);
+            const auto outlineDirections = toOutline / vectorization::sqrt(dot(toOutline, toOutline));
+            const auto byTable = lightSurface->samplePoints(light, xi, xiY);
+            const auto center = Float3x8(convert<Float3>(fromShutter));
+            points.toPoints = select(
+                fromTable, byTable.fromCenter - center, outlineDirections * patch.shutterDistances(outlineDirections)
+            );
+            const auto distancesSquared = dot(points.toPoints, points.toPoints);
+            points.distances = vectorization::sqrt(distancesSquared);
+            points.directions = points.toPoints / points.distances;
+            points.NoLs = dot(points.directions, convert<Float3>(N));
+            Float3x8 surfaceNormals;
+            const auto tableDensities = lightSurface->densitiesAt(light, points.toPoints + center, surfaceNormals);
+            const auto cosines = -dot(surfaceNormals, points.directions);
+            const auto surfaceCosines = bothSides ? abs(cosines) : cosines;
+            // the outline's density there: its plane's point per its area
+            const auto outlineCosines = -dot(points.directions, convert<Float3>(patch.normal));
+            const auto lightsHit = (!fromTable | (byTable.densities > Zero<Float8>())) & (points.NoLs > Zero<Float8>())
+                & (surfaceCosines > Zero<Float8>()) & (outlineCosines > Zero<Float8>())
+                & (points.distances < Float8(Infinity<Float>()));
+            const auto toPlane = Float8(patch.height) / outlineCosines;
+            points.densities = (toPlane * toPlane / (outlineCosines * Float8(patch.totalArea))
+                                + tableDensities * distancesSquared / surfaceCosines)
+                * Half<Float8>();
+            points.weights = select(lightsHit, points.NoLs / points.densities, Zero<Float8>());
         }
 
         // A light of a shape that lights as its outline: a disc or tube light, a convex form light
@@ -948,6 +1024,17 @@ namespace raytracer
                     );
                     lighting.diffuse += shapeLighting.diffuse * spectral::SpectralVector(weight);
                     lighting.specular += shapeLighting.specular * spectral::SpectralVector(weight);
+                    // a flat photometric opening seen nearly edge-on: what its radiance leaves out. Only where its
+                    // profile sends light there and the hit lies that close to its plane (a ceiling around its
+                    // luminaires does); the rest isn't inlined
+                    if (light.isPhotometric() && light.isShape()
+                        && light.photometric->mayHaveRest(light.position - intersection.vertex))
+                    {
+                        addOpeningRest(
+                            incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection, lightIndex,
+                            light, compensation, weight, shadowRay, shadowCache, statistics, lighting
+                        );
+                    }
                 }
                 continue;
             }
@@ -1425,6 +1512,45 @@ namespace raytracer
         return incidence;
     }
 
+    ARCH_NOINLINE void SceneShader::addOpeningRest(
+        const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
+        const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
+        const ASizeT lightIndex, const LightInfo& light, const spectral::SpectralVector& compensation,
+        const Float weight, RayCast& shadowRay, PerLightShadowCache::ShadowCacheType& shadowCache,
+        StatisticsCookie& statistics, LightShading& lighting
+    ) const noexcept
+    {
+        const auto toLight = zeroW(light.position - intersection.vertex);
+        PointLightIncidence rest;
+        rest.distance = lengthv(toLight);
+        rest.direction = toLight / rest.distance;
+        if (isNegative(dotv(rest.direction, intersection.surfaceNormal)))
+        {
+            return;
+        }
+        // the emittance is the peak's intensity per one side's area. The cutoff first, with the whole peak (the
+        // rest's share is at most 1): most hits skip the profile's lookup
+        const auto sides = light.shape->twoSided ? Two<Float>() : One<Float>();
+        rest.shadowDistance = rest.distance - rest.distance * Float4(static_cast<Float>(1e-3));
+        rest.diffuseIntensity = lambertDiffuseIntensity(rest.direction, intersection.smoothedNormal);
+        const auto peakIntensity = inverseSquareIntensity(rest.distance, rest.diffuseIntensity)
+            * Float4(light.shape->emittingArea() / sides);
+        if (allTrue(peakIntensity < adaptedVisibilityCutoff))
+        {
+            return;
+        }
+        const auto share = light.photometric->restFactor(-rest.direction);
+        rest.attenuatedDiffuseIntensity = peakIntensity * Float4(share);
+        if (!(share > Zero<Float>()) || allTrue(rest.attenuatedDiffuseIntensity < adaptedVisibilityCutoff))
+        {
+            return;
+        }
+        addPointLight(
+            incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection, lightIndex, light, rest,
+            nullptr, compensation, weight, Zero<ASizeT>(), shadowRay, shadowCache, statistics, lighting
+        );
+    }
+
     void SceneShader::addPointLight(
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
         const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
@@ -1631,6 +1757,10 @@ namespace raytracer
         auto weighted = Zero<Int_32>();
         Float8 surfacePeaks;
         Float3x8 surfaceColors;
+        // an image's light may lie in a small part of it: half of the points by the images' brightness then (the
+        // surface's table), half by the area, each weighed by the density of the two together (per solid angle)
+        const auto byImages = lightSurface && lightSurface->spreadsByImages();
+        const auto bothSides = byImages && lightSurface->glowsFromBothSides();
         // the rays taken: all, or the first ones where they agree (firstSamples) and give no highlight, whose BRDF
         // varies over the light's points, nor an image, whose factor does
         auto agreement = ShadowAgreement();
@@ -1648,17 +1778,51 @@ namespace raytracer
                 Float8 xiX, xiY;
                 sequencePoints2D(sequenceOffset, stratifiedIndex(incidentRay.stratum, samples, sample), xiX, xiY);
                 Float3x8 faceNormals;
-                const auto toPoints = faces.samplePoints(xiX, xiY, faceNormals);
+                Float3x8 toPoints;
+                // the lanes whose points are the light's: all but the table's beyond a part's outline
+                auto onLight = Zero<Float8>() == Zero<Float8>();
+                if (byImages)
+                {
+                    const auto fromTable = xiX >= Half<Float8>();
+                    const auto xi = min(select(fromTable, xiX + xiX - One<Float8>(), xiX + xiX), Float8(BelowOne));
+                    const auto byArea = faces.samplePoints(xi, xiY, faceNormals);
+                    const auto byTable = lightSurface->samplePoints(light, xi, xiY);
+                    toPoints = select(fromTable, byTable.fromCenter - Float3x8(convert<Float3>(fromCenter)), byArea);
+                    onLight = !fromTable | (byTable.densities > Zero<Float8>());
+                }
+                else
+                {
+                    toPoints = faces.samplePoints(xiX, xiY, faceNormals);
+                }
                 const auto distancesSquared = dot(toPoints, toPoints);
                 const auto pointDistances = vectorization::sqrt(distancesSquared);
                 const auto pointDirections = toPoints / pointDistances;
-                const auto faceCosines = -dot(faceNormals, pointDirections);
                 const auto pointNoL = dot(pointDirections, convert<Float3>(N));
+                Float8 faceCosines;
+                // the density of the points' directions for the weights against the glossy rays
+                Float8 pointDensities;
+                if (byImages)
+                {
+                    const auto tableDensities = lightSurface->densitiesAt(
+                        light, toPoints + Float3x8(convert<Float3>(fromCenter)), faceNormals
+                    );
+                    const auto cosines = -dot(faceNormals, pointDirections);
+                    faceCosines = bothSides ? abs(cosines) : cosines;
+                    const auto lightsHit = onLight & (pointNoL > Zero<Float8>()) & (faceCosines > Zero<Float8>());
+                    pointDensities = (Float8(One<Float>() / faces.area) + tableDensities) * Half<Float8>()
+                        * distancesSquared / faceCosines;
+                    irradianceWeights = select(lightsHit, pointNoL / pointDensities, Zero<Float8>());
+                }
+                else
+                {
+                    faceCosines = -dot(faceNormals, pointDirections);
+                    pointDensities = distancesSquared / (faceCosines * Float8(faces.area));
+                    irradianceWeights = pointNoL * faceCosines / distancesSquared;
+                }
                 directions = pointDirections;
                 distances = pointDistances;
                 NoLs = pointNoL;
                 diffuseTerms = diffuseShareTerms(fresnel, roughness, NoLs);
-                irradianceWeights = pointNoL * faceCosines / distancesSquared;
                 weighted = static_cast<Int_32>(isNegative(irradianceWeights > Zero<Float8>()));
                 if (lightSurface)
                 {
@@ -1676,7 +1840,7 @@ namespace raytracer
                     const auto misWeights =
                         glossyRays > Zero<ASizeT>()
                             ? powerHeuristic(
-                                static_cast<Float>(samples), distancesSquared / (faceCosines * Float8(faces.area)),
+                                static_cast<Float>(samples), pointDensities,
                                 static_cast<Float>(glossyRays),
                                 glossyRayPdf(
                                     intersection, lobe, pointDirections, pointNoL,
@@ -1723,7 +1887,9 @@ namespace raytracer
         // to it (lightPointDensity)
         if (glossy)
         {
-            const auto perSample = spectral::SpectralVector(faces.area / static_cast<Float>(taken));
+            // the weights are per the points' density: per area the faces' area, per solid angle with a table
+            const auto perSample =
+                spectral::SpectralVector((byImages ? One<Float>() : faces.area) / static_cast<Float>(taken));
             lighting.specular += radiance * (highlight * perSample);
         }
         if (const auto litFraction = lit * spectral::SpectralVector(One<Float>() / weights);
@@ -2048,6 +2214,10 @@ namespace raytracer
             // where the first block's points send about the same towards the hit (EvenRadianceSpread)
             const auto uniform = !photometric && !lightSurface
                 && (!spot || (!spot->hasGobo() && !(spot->honeycombSlope > Zero<Float>()) && !mirrored));
+            // an image's light may lie in a small part of it: half of the points by the images' brightness then (the
+            // surface's table), half by the outline's area, each weighed by the density of the two together
+            const auto byImages = lightSurface && lightSurface->spreadsByImages();
+            const auto bothSides = byImages && lightSurface->glowsFromBothSides();
             auto firstTaken = uniform ? firstSamples : Zero<ASizeT>();
             auto agreement = ShadowAgreement();
             auto taken = samples;
@@ -2080,17 +2250,41 @@ namespace raytracer
                 {
                     Float8 xiX, xiY, pointBounces;
                     sequencePoints2D(sequenceOffset, stratifiedIndex(incidentRay.stratum, samples, sample), xiX, xiY);
-                    const auto toPoints = patch.samplePoints(xiX, xiY, pointBounces);
-                    const auto distancesSquared = dot(toPoints, toPoints);
-                    const auto pointDistances = vectorization::sqrt(distancesSquared);
-                    const auto pointDirections = toPoints / pointDistances;
-                    const auto openingCosines = -dot(pointDirections, convert<Float3>(patch.normal));
-                    const auto pointNoL = dot(pointDirections, convert<Float3>(N));
+                    Float3x8 toPoints;
+                    Float3x8 pointDirections;
+                    Float8 pointNoL;
+                    // the density of the points' directions for the weights against the glossy rays
+                    Float8 pointDensities;
+                    if (byImages)
+                    {
+                        TablePatchPoints points;
+                        tablePatchPoints(light, patch, fromShutter, N, bothSides, xiX, xiY, pointBounces, points);
+                        toPoints = points.toPoints;
+                        pointDirections = points.directions;
+                        pointNoL = points.NoLs;
+                        pointDensities = points.densities;
+                        irradianceWeights = points.weights;
+                        shutterDistances = points.distances;
+                    }
+                    else
+                    {
+                        toPoints = patch.samplePoints(xiX, xiY, pointBounces);
+                        const auto distancesSquared = dot(toPoints, toPoints);
+                        const auto pointDistances = vectorization::sqrt(distancesSquared);
+                        pointDirections = toPoints / pointDistances;
+                        const auto openingCosines = -dot(pointDirections, convert<Float3>(patch.normal));
+                        pointNoL = dot(pointDirections, convert<Float3>(N));
+                        shutterDistances = patch.shutterDistances(pointDirections);
+                        irradianceWeights = pointNoL * openingCosines / distancesSquared;
+                        // (only the highlight's weights take it)
+                        if (glossy)
+                        {
+                            pointDensities = distancesSquared / (openingCosines * Float8(patch.totalArea));
+                        }
+                    }
                     directions = pointDirections;
-                    shutterDistances = patch.shutterDistances(pointDirections);
                     NoLs = pointNoL;
                     diffuseTerms = diffuseShareTerms(fresnel, roughness, NoLs);
-                    irradianceWeights = pointNoL * openingCosines / distancesSquared;
                     weighted = static_cast<Int_32>(isNegative(irradianceWeights > Zero<Float8>()));
                     auto passed = One<Float8>();
                     if (spot)
@@ -2135,9 +2329,7 @@ namespace raytracer
                     sampleBounces = pointBounces;
                     if (glossy)
                     {
-                        highlightTerms(
-                            pointDirections, pointNoL, distancesSquared / (openingCosines * Float8(patch.totalArea))
-                        );
+                        highlightTerms(pointDirections, pointNoL, pointDensities);
                     }
                 }
                 const auto weight = irradianceWeights[lane];
@@ -2170,7 +2362,10 @@ namespace raytracer
                 // share to it (lightPointDensity)
                 if (glossy)
                 {
-                    const auto perSample = spectral::SpectralVector(patch.totalArea / static_cast<Float>(taken));
+                    // the weights are per the points' density: per area the parts' area, per solid angle with a table
+                    const auto perSample = spectral::SpectralVector(
+                        (byImages ? One<Float>() : patch.totalArea) / static_cast<Float>(taken)
+                    );
                     lighting.specular += radiance * (highlight * perSample);
                 }
                 const auto safeWeights = max(weights, Epsilon<spectral::SpectralVector>());
@@ -2270,7 +2465,11 @@ namespace raytracer
         const auto N = intersection.smoothedNormal;
         const SurfaceLightView view(light, intersection.vertex, N);
         const auto& radiance = spectralContext.lightEmittance[lightIndex];
-        const auto radianceMax = spectral::spectralMax(radiance.data);
+        // an image on the form, whose factor the samples carry at the points where their rays meet it
+        const auto* const lightSurface = light.surface.get();
+        const auto coloredSurface = lightSurface && lightSurface->isColored();
+        const auto plainRadianceMax = spectral::spectralMax(radiance.data);
+        const auto radianceMax = lightSurface ? plainRadianceMax * lightSurface->radianceBound() : plainRadianceMax;
         // the diffuse reflection without shadows (Lambert: the irradiance / pi) bounds what the light adds
         const auto visible = [&](const Float litFraction)
         {
@@ -2349,8 +2548,26 @@ namespace raytracer
             const auto toCenter = zeroW(light.position - intersection.vertex);
             const auto centerDistance = length3(toCenter);
             const auto L = toCenter / centerDistance;
-            const auto litFraction = traceTo(L, min(light.form->distance(-toCenter, L), centerDistance))
-                * spectral::SpectralVector(projectedSolidAngle);
+            const auto entry = min(light.form->distance(-toCenter, L), centerDistance);
+            // an image's factor where that ray meets the form for the whole light, or through a ring's hole at the
+            // fixed point that lights the most
+            auto imageShare = One<spectral::SpectralVector>();
+            if (lightSurface && entry < centerDistance)
+            {
+                imageShare = surfaceShare(light, L * Float4(entry) - toCenter, -L, spectralContext);
+            }
+            else if (lightSurface)
+            {
+                const auto points = fixedPoints(Zero<ASizeT>());
+                const auto lane = argmax(points.solidAngles);
+                const auto toPoint = convert<Float4>(aos(points.directions, lane));
+                imageShare = surfaceShare(
+                    light, toPoint * Float4(points.distances[lane]) - toCenter, -toPoint, spectralContext
+                );
+            }
+            const auto litFraction = lightSurface
+                ? traceTo(L, entry) * imageShare * spectral::SpectralVector(projectedSolidAngle)
+                : traceTo(L, entry) * spectral::SpectralVector(projectedSolidAngle);
             lighting.diffuse += radiance * (litFraction * diffuseShare(fresnel, roughness, dot3(N, L)));
             if (!glossy)
             {
@@ -2409,9 +2626,13 @@ namespace raytracer
         auto agreement = ShadowAgreement();
         auto taken = samples;
         auto agreed = false;
+        auto surfacePeaks = One<Float8>();
+        auto surfaceColors = Float3x8(One<Float3>());
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
         {
-            if (sample == firstSamples && sample > Zero<ASizeT>() && !glossy && agreement.unanimous())
+            // (an image's factors differ by the point: no early stop)
+            if (sample == firstSamples && sample > Zero<ASizeT>() && !glossy && !lightSurface
+                && agreement.unanimous())
             {
                 if (!view.estimated)
                 {
@@ -2436,6 +2657,19 @@ namespace raytracer
                 diffuseTerms = diffuseShareTerms(fresnel, roughness, NoLs);
                 irradianceWeights = pointNoL * pointSolidAngles;
                 weighted = static_cast<Int_32>(isNegative(irradianceWeights > Zero<Float8>()));
+                if (lightSurface)
+                {
+                    const auto factors = lightSurface->factorsAt(
+                        light,
+                        multiplyAdd(
+                            pointDirections, pointDistances,
+                            Float3x8(convert<Float3>(intersection.vertex - light.position))
+                        ),
+                        -pointDirections
+                    );
+                    surfacePeaks = factors.peaks;
+                    surfaceColors = factors.colors;
+                }
                 if (glossy)
                 {
                     const auto DG = lobe.value(pointDirections, Zero<Float>());
@@ -2460,14 +2694,23 @@ namespace raytracer
             {
                 continue;
             }
+            weights += weight;
+            // a black texel takes no ray
+            if (lightSurface && !(surfacePeaks[lane] > Zero<Float>()))
+            {
+                continue;
+            }
             const auto rayFraction =
                 agreed ? (agreement.lit ? One<spectral::SpectralVector>() : Zero<spectral::SpectralVector>())
                        : traceTo(convert<Float4>(aos(directions, lane)), distances[lane]);
             agreement.add(rayFraction);
-            const auto litWeight = rayFraction * spectral::SpectralVector(weight);
+            const auto litWeight = lightSurface
+                ? rayFraction
+                    * goboShare(coloredSurface, convert<Float4>(aos(surfaceColors, lane)), spectralContext)
+                    * spectral::SpectralVector(weight * surfacePeaks[lane])
+                : rayFraction * spectral::SpectralVector(weight);
             lit += litWeight;
             coupledLit += litWeight * diffuseShareOf(fresnel, diffuseTerms, lane);
-            weights += weight;
             if (glossy)
             {
                 highlight += litWeight * fresnel.reflectanceOf(fresnelTerms[lane]) * compensation
@@ -2694,6 +2937,13 @@ namespace raytracer
             {
                 return {true, Zero<Float>(), radiance};
             }
+            // with a table of its images' brightness, half of the points are its own
+            if (light.surface && light.surface->spreadsByImages())
+            {
+                const auto perArea =
+                    Half<Float>() * (One<Float>() / faces.area + tableDensity(light, sampler.vertex + toPoint));
+                return {true, distanceSquared / cosine * perArea, radiance};
+            }
             return {true, distanceSquared / (cosine * faces.area), radiance};
         }
         return noLight;
@@ -2737,12 +2987,18 @@ namespace raytracer
             return {true, Zero<Float>(), radiance};
         }
         const auto toPlane = patch.height / cosine;
-        if (const auto onPlane = direction * toPlane - patch.origin;
-            !patch.contains(dot3(onPlane, patch.tangentU), dot3(onPlane, patch.tangentV)))
+        const auto onPlane = direction * toPlane - patch.origin;
+        const auto outlineDensity = patch.contains(dot3(onPlane, patch.tangentU), dot3(onPlane, patch.tangentV))
+            ? sqr(toPlane) / (cosine * patch.totalArea)
+            : Zero<Float>();
+        if (light.surface && light.surface->spreadsByImages())
         {
-            return {true, Zero<Float>(), radiance};
+            // half of the points by the table of its images' brightness
+            const auto tableDensity =
+                tableDirectionDensity(light, sampler.vertex + toPoint - light.position, direction, distance);
+            return {true, Half<Float>() * (outlineDensity + tableDensity), radiance};
         }
-        return {true, sqr(toPlane) / (cosine * patch.totalArea), radiance};
+        return {true, outlineDensity, radiance};
     }
 
     SceneShader::LightPointDensity SceneShader::spotPointDensity(

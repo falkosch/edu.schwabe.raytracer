@@ -198,6 +198,13 @@ namespace raytracer::test {
       Assert::IsTrue(
           within(around.openingRadianceBound(), static_cast<Float>(5.319)), L"at the grazing limit", LINE_INFO()
       );
+
+      // light within the limit's cosine of the opening's plane, which a flat opening's radiance leaves out
+      Assert::IsTrue(around.lightsEdgeOn(), L"light near the plane", LINE_INFO());
+      Assert::IsTrue(lambertian->lightsEdgeOn(), L"a Lambertian opening's up to the plane", LINE_INFO());
+      const auto narrow =
+          *PhotometricProfile::parse("TILT=NONE\n1 1000 1 3 1 1 2 0 0 0\n1 1 100\n0 80 90\n0\n10 0 0\n");
+      Assert::IsFalse(narrow.lightsEdgeOn(), L"none beyond 80 degrees", LINE_INFO());
     }
 
     TEST_METHOD(anOpeningsRadianceIsTheIntensityOverTheCosineToItsAxis) {
@@ -233,6 +240,11 @@ namespace raytracer::test {
                        LINE_INFO());
       Assert::AreEqual(static_cast<Float>(2.66), light.radianceBound(), static_cast<Float>(0.05), L"tilted, its most",
                        LINE_INFO());
+      // a glow shows where the profile sends less, and lights nothing
+      light.glow = static_cast<Float>(0.3);
+      Assert::AreEqual(static_cast<Float>(0.3), light.shownFactor(towards(180)), tolerance, L"its glow", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), light.shownFactor(towards(Zero<Float>())), tolerance, L"its light", LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(0.1), light.radianceFactor(towards(180)), tolerance, L"sent", LINE_INFO());
       PhotometricLightGeometry none{};
       Assert::AreEqual(Zero<Float>(), none.radianceFactor(OneX<Float4>()), L"without a profile", LINE_INFO());
       Assert::AreEqual(Zero<Float>(), none.radianceBound(), L"without a profile, its most", LINE_INFO());
