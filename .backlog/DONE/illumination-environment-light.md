@@ -319,7 +319,8 @@ Found while the Interior scene's glass front was measured for the portals:
   rays too.
 - The panes then: 0.07724 and 0.07726, 0.45898 and 0.45895. The Cornell box, Lighting and Showcase render
   byte-identical with the same counters; Outdoors and Clear Sky, with their glass objects, 0.07 % and 0.12 % darker.
-- The emitters of area lights behind glass have the same fault and keep it: `rendering-emitters-behind-glass.md`.
+- The emitters of area lights behind glass had the same fault: `DONE/rendering-emitters-behind-glass.md`, where
+  the share became `Raytrace::lightShare`, a `LightShare`, its weight `backgroundWeight()`.
 
 Tests: `Raytracer_test` (`aClearPaneKeepsAnEnvironmentsLight`: a wall under a white environment with and without
 the pane, with 16 diffuse rays and by the shadow rays alone, within 2 % of each other;

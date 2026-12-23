@@ -63,14 +63,15 @@ Goal: skies that light a scene as outdoors or through a window, set up by a few 
 - `illumination-polarized-spectral.md`: the polarized sky, an extension of the physical sky (done part 3)
 - `DONE/illumination-environment-light.md`: the rotation, the brightness, HDR images, the noise check, the
   background's share along refractions, the portals' even samples
-- `rendering-emitters-behind-glass.md`: area lights seen through glass by diffuse rays, counted twice
+- `DONE/rendering-emitters-behind-glass.md`: area lights seen through glass by diffuse rays, counted once too;
+  `rendering-emitters-behind-glass.md`: the light a lens focuses
 - `DONE/illumination-spectral-docs.md`: the note on upsampled environment images, which the sky doesn't need
 
 ## Key files
 
 - `sources/raytracing/include/raytracing/shading/shaders/EnvironmentShader.h`, `environment_coordinates.h`
 - `sources/raytracing/include/raytracing/shading/EnvironmentSampler.h`, `EnvironmentPortals.h`, `PortalView.h`,
-  `BackgroundShare.h`
+  `LightShare.h`
 - `sources/raytracing/src/raytracing/shading/SceneShader.cpp` (`sampleEnvironmentLight`, `environmentWeight`),
   `sources/raytracing/src/raytracing/Raytracer.cpp` (the rays that find the background)
 - `sources/scenemodel/include/scenemodel/BackgroundModel.h`, `BackgroundKind.h`,
