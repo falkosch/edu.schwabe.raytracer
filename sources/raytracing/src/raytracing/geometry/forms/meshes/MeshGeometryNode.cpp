@@ -97,24 +97,36 @@ namespace raytracer
     }
   }
 
-  MeshGeometryNode::MeshGeometryNode() noexcept : index(), facet(nullptr)
+  MeshGeometryNode::MeshGeometryNode() noexcept : source(nullptr)
   {
   }
 
-  MeshGeometryNode::MeshGeometryNode(const ASizeT index, const Facet& facet) noexcept : index(index), facet(&facet)
+  MeshGeometryNode::MeshGeometryNode(const MeshFacetSource& source) noexcept : source(&source)
   {
+  }
+
+  ASizeT MeshGeometryNode::index() const noexcept
+  {
+    return static_cast<ASizeT>(this - source->nodes);
+  }
+
+  Facet MeshGeometryNode::corners() const noexcept
+  {
+    const auto& indices = source->indices[index()];
+    return Facet{source->vertices[x(indices)], source->vertices[y(indices)], source->vertices[z(indices)]};
   }
 
   // GeometryNode interface
 
   AxisAlignedBoundingBox MeshGeometryNode::includeInBounding(const AxisAlignedBoundingBox& aabb) const noexcept
   {
-    return extendBy(extendBy(extendBy(aabb, facet->v0), facet->v1), facet->v2);
+    const auto facet = corners();
+    return extendBy(extendBy(extendBy(aabb, facet.v0), facet.v1), facet.v2);
   }
 
   bool MeshGeometryNode::overlaps(const AxisAlignedBoundingBox& aabb) const noexcept
   {
-    return triBoxOverlap(aabb, *facet);
+    return triBoxOverlap(aabb, corners());
   }
 
   // Intersectable<RayCast, FacetIntersection> interface

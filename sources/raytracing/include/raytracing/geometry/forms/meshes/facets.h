@@ -27,6 +27,12 @@ namespace raytracer {
       const std::vector<vectorization::Float4> &vertices, const std::vector<vectorization::UInt3> &facetIndices
   );
 
+  // A facet's corners, from the vertices by its indices
+  primitives::Facet facetCorners(
+      const std::vector<vectorization::Float4> &vertices, const vectorization::UInt3 &indices
+  ) noexcept;
+
+  // The corners of all facets
   void computeFacets(
       const std::vector<vectorization::Float4> &vertices, const std::vector<vectorization::UInt3> &facetIndices,
       std::vector<primitives::Facet> &facets
@@ -39,17 +45,21 @@ namespace raytracer {
   // and smoothNormals stays as it is: a deformation's normals, without a pass of their own.
   void computeNormals(
       const std::vector<vectorization::Float4> &vertices, const std::vector<vectorization::UInt3> &facetIndices,
-      const std::vector<primitives::Facet> &facets, std::vector<vectorization::Float4> &vertexNormals,
+      std::vector<vectorization::Float4> &vertexNormals,
       std::vector<vectorization::Float4> &flatNormals, std::vector<primitives::FacetNormals> &smoothNormals,
       std::vector<primitives::FacetNormals> &planeNormals, std::vector<primitives::FacetNormals> &weightedNormals,
       std::vector<FacetSurface> *surfaces = nullptr
   );
 
-  // A geometry node per facet in facetNodes, one after the other, and the list of them that the tree's balancers and
-  // the hits take: it points into facetNodes, which mustn't be resized while it is used
+  // A geometry node per facet in facetNodes, one after the other, which find their facets by the source (set here
+  // to the vertices, the indices and the nodes: none of the three may be resized while the nodes are used)
   void computeNodes(
-      const std::vector<primitives::Facet> &facets, std::vector<MeshGeometryNode> &facetNodes, PGeometryNodeList &nodes
+      const std::vector<vectorization::Float4> &vertices, const std::vector<vectorization::UInt3> &facetIndices,
+      MeshFacetSource &source, std::vector<MeshGeometryNode> &facetNodes
   );
+
+  // The list of the nodes that the tree's balancers take: it points into facetNodes
+  void listNodes(std::vector<MeshGeometryNode> &facetNodes, PGeometryNodeList &nodes);
 
   // The planes of the facet's intersection test (nearestIntersectionHavel): zeros for a facet without area, which no
   // ray hits. The first plane's normal is the facet's flat normal, unnormalized.
@@ -57,7 +67,8 @@ namespace raytracer {
 
   // The planes of all facets (facetPlanes), as computeNormals gives them
   void computePlanes(
-      const std::vector<primitives::Facet> &facets, std::vector<primitives::FacetNormals> &planeNormals
+      const std::vector<vectorization::Float4> &vertices, const std::vector<vectorization::UInt3> &facetIndices,
+      std::vector<primitives::FacetNormals> &planeNormals
   );
 
   // The intersection on a facet at { u, v, distance, distance } along the ray, wherever that is. planeNormal is the

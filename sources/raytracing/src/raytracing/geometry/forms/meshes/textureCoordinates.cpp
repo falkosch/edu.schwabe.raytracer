@@ -4,7 +4,7 @@
 
 namespace raytracer {
   void computeTexCoordsOrtho(
-      const std::vector<UInt3> &facetIndices, const std::vector<Facet> &facets, const Float4 &sPlane,
+      const std::vector<Float4> &vertices, const std::vector<UInt3> &facetIndices, const Float4 &sPlane,
       const Float4 &tPlane, std::vector<FacetTexCoords4> &texCoords
   ) noexcept {
     texCoords.resize(facetIndices.size());
@@ -12,7 +12,7 @@ namespace raytracer {
 #pragma omp parallel for
     for (auto i = int{0}; i < static_cast<int>(facetIndices.size()); i++) {
       const auto index = static_cast<ASizeT>(i);
-      auto &facet = facets[index];
+      const auto facet = facetCorners(vertices, facetIndices[index]);
       texCoords[index] = FacetTexCoords4{
           Float4{dot(facet.v0, sPlane), dot(facet.v0, tPlane)}, Float4{dot(facet.v1, sPlane), dot(facet.v1, tPlane)},
           Float4{dot(facet.v2, sPlane), dot(facet.v2, tPlane)}
@@ -21,7 +21,8 @@ namespace raytracer {
   }
 
   void computeTexCoordsSpherical(
-      const std::vector<UInt3> &facetIndices, const std::vector<Facet> &facets, std::vector<FacetTexCoords4> &texCoords
+      const std::vector<Float4> &vertices, const std::vector<UInt3> &facetIndices,
+      std::vector<FacetTexCoords4> &texCoords
   ) noexcept {
     texCoords.resize(facetIndices.size());
 
@@ -32,7 +33,7 @@ namespace raytracer {
 
       // normalize vertices, they are used as normals for determining the tex-coords
       // "- Common::ONE_W" eliminates w-coord, which is always 1.0f for vertices
-      auto &facet = facets[index];
+      const auto facet = facetCorners(vertices, facetIndices[index]);
       const Facet normalized{normalize3(facet.v0), normalize3(facet.v1), normalize3(facet.v2)};
 
       // calculate latitude coords

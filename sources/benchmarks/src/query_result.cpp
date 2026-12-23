@@ -26,7 +26,7 @@ namespace benchmarks
                 {
                     if (const auto* facetNode = dynamic_cast<const MeshGeometryNode*>(intersection.node))
                     {
-                        result.facetIndexSum += facetNode->index;
+                        result.facetIndexSum += facetNode->index();
                     }
                     else
                     {

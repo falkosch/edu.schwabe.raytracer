@@ -63,7 +63,7 @@ namespace raytracer::test {
     ASizeT facetIndexOf(const FacetIntersection &intersection) {
       const auto *node = dynamic_cast<const MeshGeometryNode *>(intersection.node);
       Assert::IsNotNull(node, L"hit a mesh facet", LINE_INFO());
-      return node->index;
+      return node->index();
     }
 
     // Rays from outside towards points in the cube and from inside the cube in any direction
@@ -865,6 +865,14 @@ namespace raytracer::test {
       Assert::AreEqual(Zero<ASizeT>(), memory.deformation, L"nothing of the set-up", LINE_INFO());
       Assert::AreEqual(SphereFaces * sizeof(FacetSurface), memory.hits, L"a surface per facet", LINE_INFO());
       Assert::IsTrue(memory.leaves >= SphereFaces * sizeof(FacetNormals), L"the leaves' blocks", LINE_INFO());
+      // the facets as indices, a node each, the list of the nodes only where the facets are tested one by one
+      Assert::AreEqual(SphereFaces * sizeof(UInt3), memory.facets, L"indices", LINE_INFO());
+      Assert::AreEqual(SphereFaces * sizeof(MeshGeometryNode), memory.nodes, L"nodes", LINE_INFO());
+      Assert::AreEqual(
+          SphereFaces * (sizeof(MeshGeometryNode) + sizeof(GeometryNode *)), bruteForce->getMemory().nodes,
+          L"nodes and their list", LINE_INFO()
+      );
+      Assert::AreEqual(SphereFaces, mesh->getFacets().size(), L"the corners when asked", LINE_INFO());
       Assert::IsTrue(assertSameIntersections(*bruteForce, *mesh) > 100, L"enough hits to compare", LINE_INFO());
 
       // another tree takes the planes anew, and releases them again

@@ -592,8 +592,12 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
   extension's `Pr`, `Pm`, `map_Pr`, an image's name after its options; a material no library describes has the
   defaults); what they mean as a surface is the scene model's (`scenemodel::materialOfMesh`). The parsers share
   `nextLine`, `takeNumber`, `takeWord` and `restOfLine`. The fir of the Interior scene (157402 facets, 18 MB) loads
-  in 0.3 s. The facets' geometry nodes are one array
-  (`facetNodes`, which `nodes` points into). Its leaf loops read the plane normals in `leafGeometry` order,
+  in 0.3 s. The facets are the vertices and their indices alone (`facetCorners`; `getFacets()` builds the corners
+  when asked, for the form lights and the scene model's areas). The facets' geometry nodes are one array
+  (`facetNodes`): a `MeshGeometryNode` is 16 bytes, the pointer to the mesh's `MeshFacetSource` (its vertices,
+  indices and nodes), its index its place in the array, its corners the vertices'; a leaf entry's facet is its
+  node's place too (`facetOfEntry`). The list of pointers to the nodes (`nodes`) is built for a tree's build and
+  kept only by a mesh that tests facet by facet. Its leaf loops read the plane normals in `leafGeometry` order,
   component-wise in blocks of 8 (primitives' `FacetLanes`, `FacetNormalsBlock`), and test a block at once with
   `intersectionsHavel` (`nearestIntersectionHavel`'s steps lane-wise). Its dot products are explicit FMA chains, so
   results can differ from the single-facet test in the last
@@ -606,11 +610,15 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
   normals) are released after the set-up (`setSurfaces`, which every builder ends with): a mesh with a tree and a
   traverser has its planes in the blocks alone and computes a facet's anew where it needs them (`facetPlanes`: a
   bound of its spans, another tree's blocks in `setTreeBalancer`); one that tests facet by facet keeps them, and a
-  deformed one keeps all but the smooth normals, which `computeNormals` then writes into the surfaces. 243 bytes per
-  facet with the object SAH (the dragon: 64 for the facets' corners and indices, 64 the surface, 52 the blocks and
-  their facets' indices, 32 the nodes, 23 the tree, 8 the vertices; 347 before, when a hit read four arrays: its incoherent
-  rays take 5 to 7 % fewer cycles), 427 where planes split the facets (3.5 leaves per facet; 531 before):
-  `Mesh::getMemory()`, the benchmarks' `--only=memory`. `deform(positions)` moves the vertices and brings the bounds, the normals and the KD-tree along: it refits the
+  deformed one keeps all but the smooth normals, which `computeNormals` then writes into the surfaces (released
+  after every frame, the dragon's frames took 3.5 times as long). 175 bytes per facet with the object SAH (the
+  dragon: 64 the surface, 48 the blocks, 23 the tree, 16 the indices, 16 the nodes, 8 the vertices; 347 before, when
+  a hit read four arrays, the corners were kept beside the vertices and the nodes were 24 bytes with a list of them:
+  its incoherent rays take 5 to 7 % fewer cycles, a deformation's frame a tenth less), 349 where planes split the
+  facets (3.5 leaves per facet; 531 before): `Mesh::getMemory()`, the benchmarks' `--only=memory`. The surfaces stay
+  per facet: per vertex they would be three lines per hit again, and the normals and texture coordinates are per
+  corner (the 45 degrees, the spherical coordinates' seam, an OBJ file's own).
+  `deform(positions)` moves the vertices and brings the bounds, the normals and the KD-tree along: it refits the
   tree (`KDTreeRoot::refit()`; all in all about 5 % of a large mesh's build) where each facet lies in one leaf
   (`ObjectSAHKDTreeBalancer`), and builds it anew where its SAH cost per the root box's area exceeds `RebuildCostRatio`
   (1.25) times that of the last build, after `MaxRefits` (32) refits, or where planes split the facets. The cost alone

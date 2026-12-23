@@ -108,6 +108,11 @@ namespace raytracer
         return !edges.empty() && edges == reversed;
     }
 
+    Facet facetCorners(const std::vector<Float4>& vertices, const UInt3& indices) noexcept
+    {
+        return Facet{vertices[x(indices)], vertices[y(indices)], vertices[z(indices)]};
+    }
+
     void computeFacets(
         const std::vector<Float4>& vertices, const std::vector<UInt3>& facetIndices, std::vector<Facet>& facets
     )
@@ -118,13 +123,12 @@ namespace raytracer
         for (auto i = int{0}; i < static_cast<int>(facetIndices.size()); i++)
         {
             const auto index = static_cast<ASizeT>(i);
-            auto& indices = facetIndices[index];
-            facets[index] = Facet{vertices[x(indices)], vertices[y(indices)], vertices[z(indices)]};
+            facets[index] = facetCorners(vertices, facetIndices[index]);
         }
     }
 
     void computeNormals(
-        const std::vector<Float4>& vertices, const std::vector<UInt3>& facetIndices, const std::vector<Facet>& facets,
+        const std::vector<Float4>& vertices, const std::vector<UInt3>& facetIndices,
         std::vector<Float4>& vertexNormals, std::vector<Float4>& flatNormals, std::vector<FacetNormals>& smoothNormals,
         std::vector<FacetNormals>& planeNormals, std::vector<FacetNormals>& weightedNormals,
         std::vector<FacetSurface>* const surfaces
@@ -133,7 +137,7 @@ namespace raytracer
         auto vertexCount = vertices.size();
         vertexNormals.resize(vertexCount);
 
-        auto facetsCount = facets.size();
+        auto facetsCount = facetIndices.size();
         flatNormals.resize(facetsCount);
         if (!surfaces)
         {
@@ -143,12 +147,12 @@ namespace raytracer
         weightedNormals.resize(facetsCount);
 
 #pragma omp parallel for
-        for (auto i = int{0}; i < static_cast<int>(facets.size()); i++)
+        for (auto i = int{0}; i < static_cast<int>(facetsCount); i++)
         {
             auto index = static_cast<ASizeT>(i);
 
             // edges in counter-clockwise order
-            auto& facet = facets[index];
+            const auto facet = facetCorners(vertices, facetIndices[index]);
             auto edge1 = facet.v1 - facet.v0;
             auto edge2 = facet.v2 - facet.v0;
 
@@ -198,7 +202,7 @@ namespace raytracer
 
         // build smooth normals
 #pragma omp parallel for
-        for (auto i = int{0}; i < static_cast<int>(facets.size()); i++)
+        for (auto i = int{0}; i < static_cast<int>(facetsCount); i++)
         {
             auto index = static_cast<ASizeT>(i);
             auto& indices = facetIndices[index];
@@ -224,19 +228,30 @@ namespace raytracer
     }
 
     void computeNodes(
-        const std::vector<Facet>& facets, std::vector<MeshGeometryNode>& facetNodes, PGeometryNodeList& nodes
+        const std::vector<Float4>& vertices, const std::vector<UInt3>& facetIndices, MeshFacetSource& source,
+        std::vector<MeshGeometryNode>& facetNodes
     )
     {
         // one allocation for all of them: a node per facet from the heap took 48 bytes each instead of 24, and the
         // threads' allocations waited for each other
-        facetNodes.resize(facets.size());
-        nodes.resize(facets.size());
+        facetNodes.resize(facetIndices.size());
+        source = MeshFacetSource{vertices.data(), facetIndices.data(), facetNodes.data()};
 
 #pragma omp parallel for
-        for (auto i = int{0}; i < static_cast<int>(facets.size()); i++)
+        for (auto i = int{0}; i < static_cast<int>(facetNodes.size()); i++)
+        {
+            facetNodes[static_cast<ASizeT>(i)] = MeshGeometryNode{source};
+        }
+    }
+
+    void listNodes(std::vector<MeshGeometryNode>& facetNodes, PGeometryNodeList& nodes)
+    {
+        nodes.resize(facetNodes.size());
+
+#pragma omp parallel for
+        for (auto i = int{0}; i < static_cast<int>(facetNodes.size()); i++)
         {
             const auto index = static_cast<ASizeT>(i);
-            facetNodes[index] = MeshGeometryNode{index, facets[index]};
             nodes[index] = &facetNodes[index];
         }
     }
@@ -251,15 +266,18 @@ namespace raytracer
                    : planesOf(facet, edge1, edge2, planeNormal0);
     }
 
-    void computePlanes(const std::vector<Facet>& facets, std::vector<FacetNormals>& planeNormals)
+    void computePlanes(
+        const std::vector<Float4>& vertices, const std::vector<UInt3>& facetIndices,
+        std::vector<FacetNormals>& planeNormals
+    )
     {
-        planeNormals.resize(facets.size());
+        planeNormals.resize(facetIndices.size());
 
 #pragma omp parallel for
-        for (auto i = int{0}; i < static_cast<int>(facets.size()); i++)
+        for (auto i = int{0}; i < static_cast<int>(facetIndices.size()); i++)
         {
             const auto index = static_cast<ASizeT>(i);
-            planeNormals[index] = facetPlanes(facets[index]);
+            planeNormals[index] = facetPlanes(facetCorners(vertices, facetIndices[index]));
         }
     }
 

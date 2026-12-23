@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../partitioning/GeometryNode.h"
+#include "MeshFacetSource.h"
 
 #include <primitives.h>
 
@@ -8,15 +9,21 @@ namespace raytracer {
   using namespace vectorization;
   using namespace primitives;
 
+  // A facet of a mesh as the KD-tree's balancers and traversers take it. It is one of the mesh's nodes, in the
+  // facets' order, and holds nothing but where they are: 16 bytes per facet.
   struct MeshGeometryNode : GeometryNode {
-    ASizeT index;
-
-    // the facet in Mesh::facets, which the mesh doesn't resize while its nodes exist
-    const Facet *facet;
+    // the mesh's vertices, indices and nodes
+    const MeshFacetSource *source;
 
     MeshGeometryNode() noexcept;
 
-    explicit MeshGeometryNode(ASizeT index, const Facet &facet) noexcept;
+    explicit MeshGeometryNode(const MeshFacetSource &source) noexcept;
+
+    // the facet's index: the node's place among the mesh's nodes
+    [[nodiscard]] ASizeT index() const noexcept;
+
+    // the facet's corners, from the mesh's vertices
+    Facet corners() const noexcept;
 
     // GeometryNode interface
 

@@ -47,7 +47,7 @@ namespace raytracer
 
     ASizeT Mesh::getFaceCount() const noexcept
     {
-        return facets.size();
+        return facetIndices.size();
     }
 
     bool Mesh::isSolid() const noexcept
@@ -69,6 +69,7 @@ namespace raytracer
         {
             return traverser->findNearestIntersection(*this, *graph, rayCast, originIntersection, intersectionOut);
         }
+        assert(nodes.size() == facetNodes.size());
         return findNearestIntersection(nodes, rayCast, originIntersection, intersectionOut);
     }
 
@@ -81,6 +82,7 @@ namespace raytracer
         {
             return traverser->findAnyIntersection(*this, *graph, rayCast, originIntersection, intersectionOut);
         }
+        assert(nodes.size() == facetNodes.size());
         return findAnyIntersection(nodes, rayCast, originIntersection, intersectionOut);
     }
 
@@ -248,7 +250,7 @@ namespace raytracer
         Float4 nearestHitInNodes(
             const GeometryNodeSpan geometryNodes, const RayCast& rayCast,
             const FacetIntersection* const originIntersection,
-            const std::vector<FacetNormals>& planeNormals, const std::vector<Facet>& facets, ASizeT& nearestIndex
+            const std::vector<FacetNormals>& planeNormals, ASizeT& nearestIndex
         ) noexcept
         {
             // a mesh that keeps its planes in its leaves' blocks alone computes them anew here
@@ -266,8 +268,9 @@ namespace raytracer
                 // the mesh's own nodes: a checked cast here took as long as the facet's test (38 against 20 cycles)
                 assert(dynamic_cast<const MeshGeometryNode*>(node));
                 // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
-                const auto index = static_cast<const MeshGeometryNode*>(node)->index;
-                const auto& planes = stored ? planeNormals[index] : (computed = facetPlanes(facets[index]));
+                const auto* const facetNode = static_cast<const MeshGeometryNode*>(node);
+                const auto index = facetNode->index();
+                const auto& planes = stored ? planeNormals[index] : (computed = facetPlanes(facetNode->corners()));
                 if (culled(planes, rayCast))
                 {
                     continue;
@@ -288,7 +291,7 @@ namespace raytracer
         Float4 anyHitInNodes(
             const GeometryNodeSpan geometryNodes, const RayCast& rayCast,
             const FacetIntersection* const originIntersection,
-            const std::vector<FacetNormals>& planeNormals, const std::vector<Facet>& facets, ASizeT& hitIndex
+            const std::vector<FacetNormals>& planeNormals, ASizeT& hitIndex
         ) noexcept
         {
             // a mesh that keeps its planes in its leaves' blocks alone computes them anew here
@@ -306,8 +309,9 @@ namespace raytracer
                 // the mesh's own nodes: a checked cast here took as long as the facet's test (38 against 20 cycles)
                 assert(dynamic_cast<const MeshGeometryNode*>(node));
                 // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
-                const auto index = static_cast<const MeshGeometryNode*>(node)->index;
-                const auto& planes = stored ? planeNormals[index] : (computed = facetPlanes(facets[index]));
+                const auto* const facetNode = static_cast<const MeshGeometryNode*>(node);
+                const auto index = facetNode->index();
+                const auto& planes = stored ? planeNormals[index] : (computed = facetPlanes(facetNode->corners()));
                 if (culled(planes, rayCast))
                 {
                     continue;
@@ -350,7 +354,7 @@ namespace raytracer
         }
         auto nearestIndex = NoEntry;
         const auto nearestTexCoordsAndDistance =
-            nearestHitInNodes(geometryNodes, rayCast, originIntersection, planeNormals, facets, nearestIndex);
+            nearestHitInNodes(geometryNodes, rayCast, originIntersection, planeNormals, nearestIndex);
         return nearestIndex != NoEntry
                    ? hitOnFacet(nearestIndex, nearestTexCoordsAndDistance, rayCast, intersectionOut)
                    : rayCast.maxDistance;
@@ -380,7 +384,7 @@ namespace raytracer
         }
         auto hitIndex = NoEntry;
         const auto hitTexCoordsAndDistance =
-            anyHitInNodes(geometryNodes, rayCast, originIntersection, planeNormals, facets, hitIndex);
+            anyHitInNodes(geometryNodes, rayCast, originIntersection, planeNormals, hitIndex);
         return hitIndex != NoEntry
                    ? hitOnFacet(hitIndex, hitTexCoordsAndDistance, rayCast, intersectionOut)
                    : rayCast.maxDistance;
@@ -399,7 +403,7 @@ namespace raytracer
         const auto& plane = leafPlaneNormalBlocks[entry / BlockWidth].v0;
         const auto lane = entry % BlockWidth;
         intersectionAt(
-            leafFacetIndices[entry], Float4(plane[0][lane], plane[1][lane], plane[2][lane], Zero<Float>()),
+            facetOfEntry(entry), Float4(plane[0][lane], plane[1][lane], plane[2][lane], Zero<Float>()),
             uvAndDistance, rayCast, intersectionOut
         );
         return z(uvAndDistance);
@@ -414,7 +418,7 @@ namespace raytracer
             return rayCast.maxDistance;
         }
         intersectionAt(
-            facet, zeroW(planeNormals.empty() ? facetPlanes(facets[facet]).v0 : planeNormals[facet].v0),
+            facet, zeroW(planeNormals.empty() ? facetPlanes(corners(facet)).v0 : planeNormals[facet].v0),
             uvAndDistance, rayCast, intersectionOut
         );
         return z(uvAndDistance);
@@ -698,7 +702,7 @@ namespace raytracer
         {
             auto distance = Zero<Float>();
             auto entry = false;
-            if (watertightCrossing(exactRay, facets[facet], distance, entry) && distance > lowest)
+            if (watertightCrossing(exactRay, corners(facet), distance, entry) && distance > lowest)
             {
                 found.add(Crossing{distance, facet, entry});
             }
@@ -756,7 +760,7 @@ namespace raytracer
                     for (auto remaining = lanes; remaining != 0; remaining &= remaining - 1)
                     {
                         const auto lane = std::countr_zero(remaining);
-                        const auto facet = leafFacetIndices[first + static_cast<ASizeT>(lane)];
+                        const auto facet = static_cast<UInt_32>(facetOfEntry(first + static_cast<ASizeT>(lane)));
                         if ((sure >> lane & 1u) != 0)
                         {
                             found.add(Crossing{distance[lane], facet, (entries >> lane & 1u) != 0});
@@ -773,7 +777,7 @@ namespace raytracer
         {
             for (auto facet = Zero<ASizeT>(); facet < planeNormals.size(); ++facet)
             {
-                if (reinterpret_cast<Size2::ValueType>(nodes[facet]) == originId)
+                if (reinterpret_cast<Size2::ValueType>(static_cast<const GeometryNode*>(&facetNodes[facet])) == originId)
                 {
                     startsOnFacet = true;
                     continue;
@@ -915,7 +919,7 @@ namespace raytracer
     ) const noexcept
     {
         const auto facet = static_cast<ASizeT>(bound.surface);
-        const auto normals = planeNormals.empty() ? facetPlanes(facets[facet]) : planeNormals[facet];
+        const auto normals = planeNormals.empty() ? facetPlanes(corners(facet)) : planeNormals[facet];
         // the facet's barycentric coordinates at the point (Havel's planes give them by a dot product with it)
         const auto distance = Float4(bound.distance);
         const auto point = replaceW(rayCast.ray.origin + distance * rayCast.ray.direction, One<Float>());
@@ -966,7 +970,7 @@ namespace raytracer
         mesh->setupMesh();
         std::vector<FacetTexCoords4> texCoords;
         computeTexCoordsOrtho(
-            mesh->facetIndices, mesh->facets, Float4{
+            mesh->vertices, mesh->facetIndices, Float4{
                 One<Float>(), One<Float>(), Zero<Float>(), static_cast<Float>(0.25)
             },
             Float4{Zero<Float>(), One<Float>(), One<Float>(), static_cast<Float>(0.25)}, texCoords
@@ -996,7 +1000,7 @@ namespace raytracer
         mesh->setupMesh();
         std::vector<FacetTexCoords4> texCoords;
         computeTexCoordsOrtho(
-            mesh->facetIndices, mesh->facets, Float4{One<Float>(), Zero<Float>(), Zero<Float>(), Half<Float>()},
+            mesh->vertices, mesh->facetIndices, Float4{One<Float>(), Zero<Float>(), Zero<Float>(), Half<Float>()},
             Float4{Zero<Float>(), One<Float>(), Zero<Float>(), Half<Float>()}, texCoords
         );
         mesh->setSurfaces(texCoords);
@@ -1021,7 +1025,7 @@ namespace raytracer
         mesh->setupMesh();
         std::vector<FacetTexCoords4> texCoords;
         computeTexCoordsOrtho(
-            mesh->facetIndices, mesh->facets, Float4{One<Float>(), Zero<Float>(), Zero<Float>(), Half<Float>()},
+            mesh->vertices, mesh->facetIndices, Float4{One<Float>(), Zero<Float>(), Zero<Float>(), Half<Float>()},
             Float4{Zero<Float>(), One<Float>(), Zero<Float>(), Half<Float>()}, texCoords
         );
         mesh->setSurfaces(texCoords);
@@ -1272,7 +1276,7 @@ namespace raytracer
         mesh->setupMesh(false);
         std::vector<FacetTexCoords4> texCoords;
         computeTexCoordsOrtho(
-            mesh->facetIndices, mesh->facets, Float4{Half<Float>(), Zero<Float>(), Zero<Float>(), Half<Float>()},
+            mesh->vertices, mesh->facetIndices, Float4{Half<Float>(), Zero<Float>(), Zero<Float>(), Half<Float>()},
             Float4{Zero<Float>(), Zero<Float>(), -Half<Float>(), Half<Float>()}, texCoords
         );
         mesh->setSurfaces(texCoords);
@@ -1321,7 +1325,7 @@ namespace raytracer
 
         mesh->setupMesh();
         std::vector<FacetTexCoords4> texCoords;
-        computeTexCoordsSpherical(mesh->facetIndices, mesh->facets, texCoords);
+        computeTexCoordsSpherical(mesh->vertices, mesh->facetIndices, texCoords);
         mesh->setSurfaces(texCoords);
 
         Log.info([fn = filename, vc = verticesCount, fc = facetsCount]
@@ -1491,7 +1495,7 @@ namespace raytracer
         std::vector<std::uint32_t> kept;
         mesh->setupMesh(true, &kept);
         std::vector<FacetTexCoords4> texCoords;
-        computeTexCoordsSpherical(mesh->facetIndices, mesh->facets, texCoords);
+        computeTexCoordsSpherical(mesh->vertices, mesh->facetIndices, texCoords);
         std::vector<UInt_32> facetMaterials(kept.size());
         auto anyMaterial = false;
         for (auto index = Zero<ASizeT>(); index < kept.size(); ++index)
@@ -1528,14 +1532,14 @@ namespace raytracer
     {
         this->balancer = std::move(newBalancer);
         graph.reset();
-        Log.info([n = facets.size()]
+        Log.info([n = facetIndices.size()]
         {
             return "Building culling tree for mesh (" + std::to_string(n) + " faces) ...";
         });
-        computeNodes(facets, facetNodes, nodes);
+        computeNodes(vertices, facetIndices, facetSource, facetNodes);
         if (planeNormals.empty())
         {
-            computePlanes(facets, planeNormals);
+            computePlanes(vertices, facetIndices, planeNormals);
         }
         buildGraph();
         releasePlanes();
@@ -1547,9 +1551,24 @@ namespace raytracer
         return vertices;
     }
 
-    const std::vector<Facet>& Mesh::getFacets() const noexcept
+    std::vector<Facet> Mesh::getFacets() const
     {
+        std::vector<Facet> facets;
+        computeFacets(vertices, facetIndices, facets);
         return facets;
+    }
+
+    Facet Mesh::corners(const ASizeT facet) const noexcept
+    {
+        return facetCorners(vertices, facetIndices[facet]);
+    }
+
+    ASizeT Mesh::facetOfEntry(const ASizeT entry) const noexcept
+    {
+        // the mesh's own nodes, one after the other
+        assert(dynamic_cast<const MeshGeometryNode*>(graph->leafGeometry[entry]));
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+        return static_cast<ASizeT>(static_cast<const MeshGeometryNode*>(graph->leafGeometry[entry]) - facetNodes.data());
     }
 
     const std::vector<MeshMaterial>& Mesh::getMaterials() const noexcept
@@ -1568,9 +1587,8 @@ namespace raytracer
             vertices[index] = replaceW(positions[index], One<Float>());
         }
         bounding = computeBounding(vertices);
-        computeFacets(vertices, facetIndices, facets);
         computeNormals(
-            vertices, facetIndices, facets, vertexNormals, flatNormals, smoothNormals, planeNormals, weightedNormals,
+            vertices, facetIndices, vertexNormals, flatNormals, smoothNormals, planeNormals, weightedNormals,
             &surfaces
         );
 
@@ -1579,7 +1597,7 @@ namespace raytracer
             return true;
         }
         // each facet in one leaf
-        if (graph->leafGeometry.size() == nodes.size() && refits < MaxRefits)
+        if (graph->leafGeometry.size() == facetNodes.size() && refits < MaxRefits)
         {
             graph->refit();
             ++refits;
@@ -1600,19 +1618,14 @@ namespace raytracer
 
     void Mesh::buildGraph()
     {
+        // the list of the nodes for the build, and for a mesh that tests facet by facet; the tree has its own
+        listNodes(facetNodes, nodes);
         graph = balancer ? balancer->build(nodes) : nullptr;
         builtCost = graph ? graphCost() : Zero<Float>();
         refits = Zero<ASizeT>();
-
-        const auto entries = graph ? graph->leafGeometry.size() : Zero<ASizeT>();
-        leafFacetIndices.resize(entries);
-        for (auto entry = ASizeT{0}; entry < entries; ++entry)
+        if (graph && traverser)
         {
-            const auto* node = graph->leafGeometry[entry];
-            // the mesh's own nodes
-            assert(dynamic_cast<const MeshGeometryNode*>(node));
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
-            leafFacetIndices[entry] = static_cast<std::uint32_t>(static_cast<const MeshGeometryNode*>(node)->index);
+            nodes = PGeometryNodeList();
         }
         packLeafFacets();
     }
@@ -1620,13 +1633,13 @@ namespace raytracer
     Float Mesh::graphCost() const
     {
         // without an extent, a tree costs nothing
-        return graph->cost(KDTreeBalancer::buildParameters(nodes.size()))
+        return graph->cost(KDTreeBalancer::buildParameters(facetNodes.size()))
             / std::max(surfaceArea(graph->rootBounding), std::numeric_limits<Float>::min());
     }
 
     void Mesh::packLeafFacets()
     {
-        const auto entries = leafFacetIndices.size();
+        const auto entries = graph ? graph->leafGeometry.size() : Zero<ASizeT>();
         const auto blockCount = static_cast<int>((entries + BlockWidth - 1) / BlockWidth);
         leafPlaneNormalBlocks.resize(static_cast<ASizeT>(blockCount));
 
@@ -1641,7 +1654,7 @@ namespace raytracer
             v2.fill(Zero<Float4>());
             for (auto lane = ASizeT{0}; lane < std::min(BlockWidth, entries - first); ++lane)
             {
-                const auto& normals = planeNormals[leafFacetIndices[first + lane]];
+                const auto& normals = planeNormals[facetOfEntry(first + lane)];
                 v0[lane] = normals.v0;
                 v1[lane] = normals.v1;
                 v2[lane] = normals.v2;
@@ -1668,10 +1681,10 @@ namespace raytracer
     {
         MeshMemory memory;
         memory.vertices = bytesOf(vertices);
-        memory.facets = bytesOf(facetIndices) + bytesOf(facets);
+        memory.facets = bytesOf(facetIndices);
         memory.hits = bytesOf(surfaces) + bytesOf(facetMaterials);
         memory.planes = bytesOf(planeNormals);
-        memory.leaves = bytesOf(leafPlaneNormalBlocks) + bytesOf(leafFacetIndices);
+        memory.leaves = bytesOf(leafPlaneNormalBlocks);
         memory.nodes = bytesOf(facetNodes) + bytesOf(nodes);
         memory.tree = graph
                           ? bytesOf(graph->childBoundings) + bytesOf(graph->childLinks) + bytesOf(graph->leaves)
@@ -1693,7 +1706,6 @@ namespace raytracer
         vertexNormals.clear();
 
         facetIndices.clear();
-        facets.clear();
         surfaces.clear();
         flatNormals.clear();
         smoothNormals.clear();
@@ -1701,7 +1713,6 @@ namespace raytracer
         materials.clear();
         planeNormals.clear();
         leafPlaneNormalBlocks.clear();
-        leafFacetIndices.clear();
         weightedNormals.clear();
         closed = false;
     }
@@ -1713,19 +1724,18 @@ namespace raytracer
         {
             Log.warn([removed] { return "Removed " + std::to_string(removed) + " facets without area"; });
         }
-        computeFacets(vertices, facetIndices, facets);
         computeNormals(
-            vertices, facetIndices, facets, vertexNormals, flatNormals, smoothNormals, planeNormals, weightedNormals
+            vertices, facetIndices, vertexNormals, flatNormals, smoothNormals, planeNormals, weightedNormals
         );
         closed = isClosedSurface(vertices, facetIndices);
-        computeNodes(facets, facetNodes, nodes);
+        computeNodes(vertices, facetIndices, facetSource, facetNodes);
         buildGraph();
     }
 
     void Mesh::setSurfaces(const std::vector<FacetTexCoords4>& texCoords)
     {
-        assert(texCoords.size() == facets.size());
-        surfaces.resize(facets.size());
+        assert(texCoords.size() == facetIndices.size());
+        surfaces.resize(facetIndices.size());
 
 #pragma omp parallel for
         for (auto i = int{0}; i < static_cast<int>(surfaces.size()); i++)

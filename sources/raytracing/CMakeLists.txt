@@ -279,6 +279,7 @@ set(HEADERS
         include/raytracing/geometry/forms/csg/merge_spans.h
         include/raytracing/geometry/forms/meshes/FacetSurface.h
         include/raytracing/geometry/forms/meshes/Mesh.h
+        include/raytracing/geometry/forms/meshes/MeshFacetSource.h
         include/raytracing/geometry/forms/meshes/MeshGeometryNode.h
         include/raytracing/geometry/forms/meshes/MeshMaterial.h
         include/raytracing/geometry/forms/meshes/MeshMemory.h

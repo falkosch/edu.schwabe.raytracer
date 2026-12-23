@@ -10,15 +10,15 @@ namespace raytracer {
   struct [[nodiscard]] MeshMemory {
     // the vertices
     ASizeT vertices{};
-    // the facets' indices and corners
+    // the facets' indices into the vertices
     ASizeT facets{};
     // what a hit reads of its facet: normals, texture coordinates, the material's number
     ASizeT hits{};
     // the planes of the single-facet test, where the mesh keeps them
     ASizeT planes{};
-    // the planes in the leaves' order, in blocks, and the facet of each entry
+    // the planes in the leaves' order, in blocks
     ASizeT leaves{};
-    // the facets' geometry nodes and the list of them
+    // the facets' geometry nodes, and the list of them where the mesh keeps it
     ASizeT nodes{};
     // the KD-tree
     ASizeT tree{};

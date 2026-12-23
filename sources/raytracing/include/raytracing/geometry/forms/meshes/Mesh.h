@@ -100,8 +100,9 @@ namespace raytracer {
     // the vertices in the mesh's space, as the facets index them
     [[nodiscard]] const std::vector<Float4> &getVertices() const noexcept;
 
-    // the facets' corners in the mesh's space, counterclockwise seen from outside
-    [[nodiscard]] const std::vector<Facet> &getFacets() const noexcept;
+    // The facets' corners in the mesh's space, counterclockwise seen from outside: built from the vertices when
+    // asked (the mesh keeps the facets as indices)
+    [[nodiscard]] std::vector<Facet> getFacets() const;
 
     // The materials of its file (an OBJ file's material library), which its facets name from 1 in the hits
     // (FacetIntersection::material; 0 for a facet without one: the object's own). None for the other meshes. A hit at
@@ -188,7 +189,6 @@ namespace raytracer {
 
     // each has size equal to the count of facetsIndices
     std::vector<UInt3> facetIndices; // per facet indices to vertices
-    std::vector<Facet> facets;
     // what a hit reads of its facet: the corners' normals and texture coordinates
     std::vector<FacetSurface> surfaces;
     // the material each facet names (0: none), empty where none of them names one
@@ -200,12 +200,14 @@ namespace raytracer {
     std::vector<FacetNormals> planeNormals;
 
     // The elements of graph->leafGeometry in the same order, so a leaf is a range of entries: plane normals in blocks of
-    // FacetLanes::SIZE for the batch Havel test (lane i of block b is entry FacetLanes::SIZE * b + i), and the facet
-    // index of every entry
+    // FacetLanes::SIZE for the batch Havel test (lane i of block b is entry FacetLanes::SIZE * b + i). An entry's
+    // facet is its node's (facetOfEntry).
     std::vector<FacetNormalsBlock> leafPlaneNormalBlocks;
-    std::vector<std::uint32_t> leafFacetIndices;
 
-    // a geometry node per facet, and the list of them (pointers into facetNodes) that the balancers and the hits take
+    // A geometry node per facet, which find their corners by facetSource, and the list of them (pointers into
+    // facetNodes) that the balancers take: kept only by a mesh that tests its facets one by one, the others list
+    // their nodes for a tree's build
+    MeshFacetSource facetSource;
     std::vector<MeshGeometryNode> facetNodes;
     PGeometryNodeList nodes;
     std::unique_ptr<KDTreeRoot> graph;
@@ -240,6 +242,12 @@ namespace raytracer {
 
     // Releases the planes where the mesh has them in its leaves' blocks and wasn't deformed
     void releasePlanes() noexcept;
+
+    // the corners of a facet
+    Facet corners(ASizeT facet) const noexcept;
+
+    // the facet of an entry of the tree's leafGeometry
+    [[nodiscard]] ASizeT facetOfEntry(ASizeT entry) const noexcept;
 
     // The hit at { u, v, distance, distance } on the facet of an entry of the leaves' blocks, if within the ray's
     // reach: fills the intersection and returns the distance, else the ray's reach
