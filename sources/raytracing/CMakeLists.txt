@@ -81,6 +81,7 @@ set(SOURCES
         src/raytracing/geometry/forms/csg/CSGOperand.cpp
         src/raytracing/geometry/forms/csg/csg_facets.cpp
         src/raytracing/geometry/forms/csg/merge_spans.cpp
+        src/raytracing/geometry/forms/meshes/FacetSurface.cpp
         src/raytracing/geometry/forms/meshes/Mesh.cpp
         src/raytracing/geometry/forms/meshes/MeshGeometryNode.cpp
         src/raytracing/geometry/forms/meshes/facets.cpp
@@ -276,9 +277,11 @@ set(HEADERS
         include/raytracing/geometry/forms/csg/CSGOperation.h
         include/raytracing/geometry/forms/csg/csg_facets.h
         include/raytracing/geometry/forms/csg/merge_spans.h
+        include/raytracing/geometry/forms/meshes/FacetSurface.h
         include/raytracing/geometry/forms/meshes/Mesh.h
         include/raytracing/geometry/forms/meshes/MeshGeometryNode.h
         include/raytracing/geometry/forms/meshes/MeshMaterial.h
+        include/raytracing/geometry/forms/meshes/MeshMemory.h
         include/raytracing/geometry/forms/meshes/ObjFacet.h
         include/raytracing/geometry/forms/meshes/ObjModel.h
         include/raytracing/geometry/forms/meshes/facets.h

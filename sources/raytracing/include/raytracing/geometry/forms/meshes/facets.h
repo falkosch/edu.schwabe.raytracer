@@ -2,6 +2,7 @@
 
 #include "../../partitioning/GeometryNode.h"
 #include "../../partitioning/KDTreeTraverser.h"
+#include "FacetSurface.h"
 #include "MeshGeometryNode.h"
 
 #include <primitives.h>
@@ -34,11 +35,14 @@ namespace raytracer {
   // The facets' and vertices' normals and the planes of the intersection test. Facets without area
   // (deformed ones; removeDegenerateFacets takes out a new mesh's) get zeros: they can't be hit and don't count in the
   // vertices' normals. weightedNormals holds each facet's weighted normals at its vertices, what those are summed of.
+  // With surfaces (one per facet), the smooth normals and the planes' lengths go into them (FacetSurface::setNormals)
+  // and smoothNormals stays as it is: a deformation's normals, without a pass of their own.
   void computeNormals(
       const std::vector<vectorization::Float4> &vertices, const std::vector<vectorization::UInt3> &facetIndices,
       const std::vector<primitives::Facet> &facets, std::vector<vectorization::Float4> &vertexNormals,
       std::vector<vectorization::Float4> &flatNormals, std::vector<primitives::FacetNormals> &smoothNormals,
-      std::vector<primitives::FacetNormals> &planeNormals, std::vector<primitives::FacetNormals> &weightedNormals
+      std::vector<primitives::FacetNormals> &planeNormals, std::vector<primitives::FacetNormals> &weightedNormals,
+      std::vector<FacetSurface> *surfaces = nullptr
   );
 
   // A geometry node per facet in facetNodes, one after the other, and the list of them that the tree's balancers and
@@ -47,18 +51,20 @@ namespace raytracer {
       const std::vector<primitives::Facet> &facets, std::vector<MeshGeometryNode> &facetNodes, PGeometryNodeList &nodes
   );
 
-  // The intersection on a facet at { u, v, distance, distance } along the ray, wherever that is
-  void facetIntersectionAt(
-      vectorization::ASizeT intersected, const vectorization::Float4 &uvAndDistance,
-      const primitives::RayCast &rayCast, const std::vector<primitives::FacetTexCoords4> &texCoords,
-      const std::vector<vectorization::Float4> &flatNormals, const std::vector<primitives::FacetNormals> &smoothNormals,
-      const PGeometryNodeList &nodes, FacetIntersection &intersectionOut
-  ) noexcept;
+  // The planes of the facet's intersection test (nearestIntersectionHavel): zeros for a facet without area, which no
+  // ray hits. The first plane's normal is the facet's flat normal, unnormalized.
+  primitives::FacetNormals facetPlanes(const primitives::Facet &facet) noexcept;
 
-  [[nodiscard]] vectorization::Float computeFacetIntersection(
-      vectorization::ASizeT intersected, const vectorization::Float4 &uvAndDistance,
-      const primitives::RayCast &rayCast, const std::vector<primitives::FacetTexCoords4> &texCoords,
-      const std::vector<vectorization::Float4> &flatNormals, const std::vector<primitives::FacetNormals> &smoothNormals,
-      const PGeometryNodeList &nodes, FacetIntersection &intersectionOut
+  // The planes of all facets (facetPlanes), as computeNormals gives them
+  void computePlanes(
+      const std::vector<primitives::Facet> &facets, std::vector<primitives::FacetNormals> &planeNormals
+  );
+
+  // The intersection on a facet at { u, v, distance, distance } along the ray, wherever that is. planeNormal is the
+  // facet's unnormalized flat normal (its first plane's x, y and z, w zero); node the facet's geometry node.
+  void facetIntersectionAt(
+      const FacetSurface &surface, const vectorization::Float4 &planeNormal,
+      const vectorization::Float4 &uvAndDistance, const primitives::RayCast &rayCast, const GeometryNode *node,
+      FacetIntersection &intersectionOut
   ) noexcept;
 }

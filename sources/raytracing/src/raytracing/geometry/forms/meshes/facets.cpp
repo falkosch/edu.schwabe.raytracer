@@ -18,6 +18,23 @@ namespace raytracer
             constexpr auto MaxSineSquared = static_cast<Float>(1e-12);
             return dot3(planeNormal, planeNormal) <= MaxSineSquared * dot3(edge1, edge1) * dot3(edge2, edge2);
         }
+
+        // Havel's planes of a facet with area, from its edges at v0 and their cross product
+        [[nodiscard]] FacetNormals planesOf(
+            const Facet& facet, const Float4& edge1, const Float4& edge2, const Float4& planeNormal0
+        ) noexcept
+        {
+            const auto planeNormal1 = cross3(edge2, planeNormal0);
+            const auto planeNormal2 = cross3(planeNormal0, edge1);
+            auto planes = FacetNormals{
+                replaceW(planeNormal0, -dot3(facet.v0, planeNormal0)),
+                replaceW(planeNormal1, -dot3(facet.v0, planeNormal1)),
+                replaceW(planeNormal2, -dot3(facet.v0, planeNormal2))
+            };
+            planes.v1 /= dotv(planes.v1, facet.v1);
+            planes.v2 /= dotv(planes.v2, facet.v2);
+            return planes;
+        }
     }
 
     ASizeT removeDegenerateFacets(
@@ -109,7 +126,8 @@ namespace raytracer
     void computeNormals(
         const std::vector<Float4>& vertices, const std::vector<UInt3>& facetIndices, const std::vector<Facet>& facets,
         std::vector<Float4>& vertexNormals, std::vector<Float4>& flatNormals, std::vector<FacetNormals>& smoothNormals,
-        std::vector<FacetNormals>& planeNormals, std::vector<FacetNormals>& weightedNormals
+        std::vector<FacetNormals>& planeNormals, std::vector<FacetNormals>& weightedNormals,
+        std::vector<FacetSurface>* const surfaces
     )
     {
         auto vertexCount = vertices.size();
@@ -117,7 +135,10 @@ namespace raytracer
 
         auto facetsCount = facets.size();
         flatNormals.resize(facetsCount);
-        smoothNormals.resize(facetsCount);
+        if (!surfaces)
+        {
+            smoothNormals.resize(facetsCount);
+        }
         planeNormals.resize(facetsCount);
         weightedNormals.resize(facetsCount);
 
@@ -139,15 +160,7 @@ namespace raytracer
                 weightedNormals[index] = FacetNormals{Zero<Float4>()};
                 continue;
             }
-            auto planeNormal1 = cross3(edge2, planeNormal0);
-            auto planeNormal2 = cross3(planeNormal0, edge1);
-            planeNormals[index] = FacetNormals{
-                replaceW(planeNormal0, -dot3(facet.v0, planeNormal0)),
-                replaceW(planeNormal1, -dot3(facet.v0, planeNormal1)),
-                replaceW(planeNormal2, -dot3(facet.v0, planeNormal2))
-            };
-            planeNormals[index].v1 /= dotv(planeNormals[index].v1, facet.v1);
-            planeNormals[index].v2 /= dotv(planeNormals[index].v2, facet.v2);
+            planeNormals[index] = planesOf(facet, edge1, edge2, planeNormal0);
 
             auto flatNormal = normalize3(planeNormal0);
             flatNormals[index] = flatNormal;
@@ -194,11 +207,19 @@ namespace raytracer
             auto& normalV2 = vertexNormals[z(indices)];
             auto& flatNormal = flatNormals[index];
 
-            smoothNormals[index] = FacetNormals{
+            const FacetNormals smooth{
                 select(dot3(flatNormal, normalV0) < Sin45<Float>(), flatNormal, normalV0),
                 select(dot3(flatNormal, normalV1) < Sin45<Float>(), flatNormal, normalV1),
                 select(dot3(flatNormal, normalV2) < Sin45<Float>(), flatNormal, normalV2)
             };
+            if (surfaces)
+            {
+                (*surfaces)[index].setNormals(smooth, planeNormals[index].v0);
+            }
+            else
+            {
+                smoothNormals[index] = smooth;
+            }
         }
     }
 
@@ -220,11 +241,31 @@ namespace raytracer
         }
     }
 
+    FacetNormals facetPlanes(const Facet& facet) noexcept
+    {
+        const auto edge1 = facet.v1 - facet.v0;
+        const auto edge2 = facet.v2 - facet.v0;
+        const auto planeNormal0 = cross3(edge1, edge2);
+        return hasNoArea(edge1, edge2, planeNormal0)
+                   ? FacetNormals{Zero<Float4>()}
+                   : planesOf(facet, edge1, edge2, planeNormal0);
+    }
+
+    void computePlanes(const std::vector<Facet>& facets, std::vector<FacetNormals>& planeNormals)
+    {
+        planeNormals.resize(facets.size());
+
+#pragma omp parallel for
+        for (auto i = int{0}; i < static_cast<int>(facets.size()); i++)
+        {
+            const auto index = static_cast<ASizeT>(i);
+            planeNormals[index] = facetPlanes(facets[index]);
+        }
+    }
+
     void facetIntersectionAt(
-        const ASizeT intersected, const Float4& uvAndDistance, const RayCast& rayCast,
-        const std::vector<FacetTexCoords4>& texCoords, const std::vector<Float4>& flatNormals,
-        const std::vector<FacetNormals>& smoothNormals, const PGeometryNodeList& nodes,
-        FacetIntersection& intersectionOut
+        const FacetSurface& surface, const Float4& planeNormal, const Float4& uvAndDistance, const RayCast& rayCast,
+        const GeometryNode* const node, FacetIntersection& intersectionOut
     ) noexcept
     {
         const auto distance = zzzz(uvAndDistance);
@@ -232,30 +273,21 @@ namespace raytracer
         intersectionOut.msVertex = vertex;
         intersectionOut.vertex = vertex;
 
-        auto& surfaceNormal = flatNormals[intersected];
+        // normalize3 of the plane's normal: its length is the surface's
+        const auto surfaceNormal = planeNormal / wwww(surface.vAndNormalLength);
         intersectionOut.msSurfaceNormal = surfaceNormal;
         intersectionOut.surfaceNormal = surfaceNormal;
 
-        intersectionOut.smoothedNormal = normalize3(baryCenter(uvAndDistance, smoothNormals[intersected]));
-        intersectionOut.texCoords = xy_zw(baryCenter(uvAndDistance, texCoords[intersected]), OneW<Float4>());
-        intersectionOut.node = nodes[intersected];
-    }
-
-    Float computeFacetIntersection(
-        const ASizeT intersected, const Float4& uvAndDistance, const RayCast& rayCast,
-        const std::vector<FacetTexCoords4>& texCoords, const std::vector<Float4>& flatNormals,
-        const std::vector<FacetNormals>& smoothNormals, const PGeometryNodeList& nodes,
-        FacetIntersection& intersectionOut
-    ) noexcept
-    {
-        // missed intersections do not require any computations
-        if (anyTrue(outOfReach(rayCast, zzzz(uvAndDistance))))
-        {
-            return rayCast.maxDistance;
-        }
-        facetIntersectionAt(
-            intersected, uvAndDistance, rayCast, texCoords, flatNormals, smoothNormals, nodes, intersectionOut
-        );
-        return z(uvAndDistance);
+        // baryCenter of the corners' normals and, in w, their u, and of their v (in every lane): the surface keeps
+        // the corners' differences
+        const auto u = xxxx(uvAndDistance);
+        const auto v = yyyy(uvAndDistance);
+        const auto normalAndU = multiplyAdd(v, surface.toThird, multiplyAdd(u, surface.toSecond, surface.first));
+        const auto& vs = surface.vAndNormalLength;
+        const auto vAt = multiplyAdd(v, zzzz(vs), multiplyAdd(u, yyyy(vs), xxxx(vs)));
+        intersectionOut.smoothedNormal = normalize3(normalAndU);
+        intersectionOut.texCoords =
+            xy_zw(blend<true, false, false, false>(vAt, wwww(normalAndU)), OneW<Float4>());
+        intersectionOut.node = node;
     }
 }

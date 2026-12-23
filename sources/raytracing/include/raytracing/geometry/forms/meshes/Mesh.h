@@ -4,8 +4,10 @@
 
 #include "../../partitioning/KDTreeBalancer.h"
 #include "../../partitioning/KDTreeTraverser.h"
+#include "FacetSurface.h"
 #include "MeshGeometryNode.h"
 #include "MeshMaterial.h"
+#include "MeshMemory.h"
 
 #include <array>
 #include <cstdint>
@@ -124,6 +126,9 @@ namespace raytracer {
     // don't count; a deformation keeps it as it was.
     [[nodiscard]] bool isClosed() const noexcept;
 
+    // The bytes it holds, by what they are for
+    MeshMemory getMemory() const noexcept;
+
     // Builders and test methods. With a traverser and a balancer, the mesh intersects through a KD-tree over its facets
     // as a loaded one does; without them, it tests every facet.
 
@@ -178,20 +183,20 @@ namespace raytracer {
   protected:
     AxisAlignedBoundingBox bounding;
 
-    // each has a size equal to the count of vertices
+    // has a size equal to the count of vertices
     std::vector<Float4> vertices; // raw
-    std::vector<Float4> vertexNormals;
 
     // each has size equal to the count of facetsIndices
     std::vector<UInt3> facetIndices; // per facet indices to vertices
     std::vector<Facet> facets;
-    std::vector<Facet> texCoords;
-    std::vector<Float4> flatNormals; // per facet
-    std::vector<FacetNormals> smoothNormals;
+    // what a hit reads of its facet: the corners' normals and texture coordinates
+    std::vector<FacetSurface> surfaces;
     // the material each facet names (0: none), empty where none of them names one
     std::vector<UInt_32> facetMaterials;
     std::vector<MeshMaterial> materials;
-    // intermediate for Havel intersection test
+    // The planes of the Havel intersection test per facet: the leaves' blocks are made of them. Kept only by a mesh
+    // that tests its facets one by one (without a KD-tree or a traverser) and by one that was deformed; the others
+    // have the planes in the blocks alone (and compute a facet's anew where they need it: facetPlanes).
     std::vector<FacetNormals> planeNormals;
 
     // The elements of graph->leafGeometry in the same order, so a leaf is a range of entries: plane normals in blocks of
@@ -211,7 +216,12 @@ namespace raytracer {
 
     bool closed{};
 
-    // each facet's part in its vertices' normals, kept from deform() to deform(): the memory costs more than the sums
+    // What the set-up computes the surfaces from, released after it: the vertices' normals, the facets' flat and
+    // smooth normals and each facet's part in its vertices' normals. deform() computes them anew, the smooth normals
+    // into the surfaces, and keeps the others from call to call (the memory costs more than the sums).
+    std::vector<Float4> vertexNormals;
+    std::vector<Float4> flatNormals;
+    std::vector<FacetNormals> smoothNormals;
     std::vector<FacetNormals> weightedNormals;
 
     std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser;
@@ -221,8 +231,32 @@ namespace raytracer {
 
     // The facets, normals and KD-tree of the vertices and facet indices; standardize centers and scales the vertices
     // first (a loaded mesh's bounds), else they stay as they are. keptFacets, where given, gets the places the facets
-    // had before those without area were removed.
+    // had before those without area were removed. Then comes setSurfaces.
     void setupMesh(bool standardize = true, std::vector<std::uint32_t> *keptFacets = nullptr);
+
+    // Ends the set-up: the surfaces from the facets' texture coordinates and the smooth normals (setupMesh's, or
+    // a file's written over them), and releases what only the set-up took
+    void setSurfaces(const std::vector<FacetTexCoords4> &texCoords);
+
+    // Releases the planes where the mesh has them in its leaves' blocks and wasn't deformed
+    void releasePlanes() noexcept;
+
+    // The hit at { u, v, distance, distance } on the facet of an entry of the leaves' blocks, if within the ray's
+    // reach: fills the intersection and returns the distance, else the ray's reach
+    [[nodiscard]] Float hitInLeaf(
+        ASizeT entry, const Float4 &uvAndDistance, const RayCast &rayCast, FacetIntersection &intersectionOut
+    ) const noexcept;
+
+    // The same on a facet by its index, with its own planes
+    [[nodiscard]] Float hitOnFacet(
+        ASizeT facet, const Float4 &uvAndDistance, const RayCast &rayCast, FacetIntersection &intersectionOut
+    ) const noexcept;
+
+    // The intersection on a facet, wherever on it; planeNormal is its unnormalized flat normal
+    void intersectionAt(
+        ASizeT facet, const Float4 &planeNormal, const Float4 &uvAndDistance, const RayCast &rayCast,
+        FacetIntersection &intersectionOut
+    ) const noexcept;
 
     // The KD-tree of the nodes, if there is a balancer
     void buildGraph();

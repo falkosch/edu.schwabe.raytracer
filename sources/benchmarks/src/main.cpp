@@ -2,6 +2,7 @@
 #include "deformation_benchmarks.h"
 #include "intersection_benchmarks.h"
 #include "mesh_benchmarks.h"
+#include "mesh_memory_benchmarks.h"
 #include "scene_benchmarks.h"
 
 #include <intrin.h>
@@ -73,12 +74,14 @@ namespace
         bool runScenes = true;
         bool runDeformations = true;
         bool runCSG = true;
+        bool runMemory = true;
         ASizeT meshRepetitions = 15;
         int core = -1;
         std::vector<std::string> meshFiles;
     };
 
-    constexpr auto Usage = "usage: benchmarks [--data=<dir>] [--only=intersections|meshes|scenes|deformations|csg] "
+    constexpr auto Usage = "usage: benchmarks [--data=<dir>] "
+        "[--only=intersections|meshes|scenes|deformations|csg|memory] "
         "[--repetitions=<n>] [--core=<n>] [--mesh=<file>]...";
 
     template <typename T>
@@ -118,6 +121,7 @@ namespace
             }
             else if (argument == "--only=intersections")
             {
+                options.runMemory = false;
                 options.runMeshes = false;
                 options.runScenes = false;
                 options.runDeformations = false;
@@ -125,6 +129,7 @@ namespace
             }
             else if (argument == "--only=meshes")
             {
+                options.runMemory = false;
                 options.runIntersections = false;
                 options.runScenes = false;
                 options.runDeformations = false;
@@ -132,6 +137,7 @@ namespace
             }
             else if (argument == "--only=scenes")
             {
+                options.runMemory = false;
                 options.runIntersections = false;
                 options.runMeshes = false;
                 options.runDeformations = false;
@@ -139,6 +145,7 @@ namespace
             }
             else if (argument == "--only=deformations")
             {
+                options.runMemory = false;
                 options.runIntersections = false;
                 options.runMeshes = false;
                 options.runScenes = false;
@@ -146,10 +153,19 @@ namespace
             }
             else if (argument == "--only=csg")
             {
+                options.runMemory = false;
                 options.runIntersections = false;
                 options.runMeshes = false;
                 options.runScenes = false;
                 options.runDeformations = false;
+            }
+            else if (argument == "--only=memory")
+            {
+                options.runIntersections = false;
+                options.runMeshes = false;
+                options.runScenes = false;
+                options.runDeformations = false;
+                options.runCSG = false;
             }
             else if (argument.starts_with(repetitionsPrefix))
             {
@@ -214,6 +230,10 @@ int main(const int argc, char* argv[])
     if (options.runCSG)
     {
         benchmarks::runCSGBenchmarks();
+    }
+    if (options.runMemory)
+    {
+        benchmarks::runMeshMemoryBenchmarks(options.meshFiles);
     }
     if (!options.runIntersections && !options.runMeshes)
     {

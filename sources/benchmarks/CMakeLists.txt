@@ -9,6 +9,7 @@ set(SOURCES
         src/leaf_statistics.cpp
         src/main.cpp
         src/mesh_benchmarks.cpp
+        src/mesh_memory_benchmarks.cpp
         src/query.cpp
         src/query_result.cpp
         src/ray_set.cpp
@@ -24,6 +25,7 @@ set(HEADERS
         include/intersection_benchmarks.h
         include/leaf_statistics.h
         include/mesh_benchmarks.h
+        include/mesh_memory_benchmarks.h
         include/query.h
         include/query_result.h
         include/ray_set.h

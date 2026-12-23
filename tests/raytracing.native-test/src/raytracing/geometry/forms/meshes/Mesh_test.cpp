@@ -91,8 +91,25 @@ namespace raytracer::test {
       return rays;
     }
 
+    // Two hits on the same facet have its flat normal bit for bit, wherever the mesh keeps its planes (per facet, in
+    // its leaves' blocks, or computed anew), and the same smooth normal and texture coordinates up to the rounding of
+    // the tests' barycentric coordinates
+    void assertSameSurface(const FacetIntersection &expected, const FacetIntersection &actual) {
+      constexpr auto Tolerance = static_cast<Float>(1e-4);
+      Assert::IsTrue(allTrue(expected.surfaceNormal == actual.surfaceNormal), L"flat normal", LINE_INFO());
+      Assert::IsTrue(allTrue(expected.msSurfaceNormal == actual.msSurfaceNormal), L"flat normal", LINE_INFO());
+      Assert::IsTrue(
+          allTrue(vectorization::abs(expected.smoothedNormal - actual.smoothedNormal) <= Float4(Tolerance)), L"smooth normal",
+          LINE_INFO()
+      );
+      Assert::IsTrue(
+          allTrue(vectorization::abs(expected.texCoords - actual.texCoords) <= Float4(Tolerance)), L"texture coordinates",
+          LINE_INFO()
+      );
+    }
+
     // Every ray in every culling mode, also continued from its hit facet as a secondary ray, must hit the same facet
-    // of both meshes at the same distance. Returns the count of nearest hits.
+    // of both meshes at the same distance, with the same surface. Returns the count of nearest hits.
     int assertSameIntersections(const Mesh &expected, const Mesh &actual) {
       // relative to distances of up to about 6; the KD-tree's leaves take the block test, whose FMA chains differ in
       // the last bits
@@ -118,6 +135,7 @@ namespace raytracer::test {
           }
           ++hits;
           Assert::AreEqual(facetIndexOf(expectedHit), facetIndexOf(actualHit), L"nearest facet", LINE_INFO());
+          assertSameSurface(expectedHit, actualHit);
 
           // the secondary ray from the hit facet must skip it
           const RayCast continued{
@@ -633,6 +651,7 @@ namespace raytracer::test {
                 );
                 if (nodeDistance < rayCast.maxDistance) {
                   Assert::IsTrue(nodeHit.node == blockHit.node, L"nearest facet", LINE_INFO());
+                  assertSameSurface(nodeHit, blockHit);
                   ++hits;
                 }
 
@@ -829,6 +848,45 @@ namespace raytracer::test {
             L"the normal's side", LINE_INFO()
         );
       }
+    }
+
+    TEST_METHOD(meshWithATreeKeepsItsPlanesInItsLeavesAlone) {
+      TempFile file{".off"};
+      writeSphere(file);
+      using Wide = WideKDTreeTraverser<FacetIntersection>;
+      const auto bruteForce = Mesh::loadFromOffFile(file.str(), false, nullptr, nullptr);
+      const auto mesh = loadSphere<Wide, ObjectSAHKDTreeBalancer>(file);
+
+      // tested facet by facet, a mesh keeps the planes per facet
+      Assert::AreEqual(SphereFaces * sizeof(FacetNormals), bruteForce->getMemory().planes, L"planes", LINE_INFO());
+      Assert::AreEqual(Zero<ASizeT>(), bruteForce->getMemory().leaves, L"no leaves", LINE_INFO());
+      const auto memory = mesh->getMemory();
+      Assert::AreEqual(Zero<ASizeT>(), memory.planes, L"no planes per facet", LINE_INFO());
+      Assert::AreEqual(Zero<ASizeT>(), memory.deformation, L"nothing of the set-up", LINE_INFO());
+      Assert::AreEqual(SphereFaces * sizeof(FacetSurface), memory.hits, L"a surface per facet", LINE_INFO());
+      Assert::IsTrue(memory.leaves >= SphereFaces * sizeof(FacetNormals), L"the leaves' blocks", LINE_INFO());
+      Assert::IsTrue(assertSameIntersections(*bruteForce, *mesh) > 100, L"enough hits to compare", LINE_INFO());
+
+      // another tree takes the planes anew, and releases them again
+      mesh->setTreeBalancer(std::make_unique<BruteForceSAHKDTreeBalancer>());
+      Assert::AreEqual(Zero<ASizeT>(), mesh->getMemory().planes, L"no planes with the new tree", LINE_INFO());
+      Assert::IsTrue(mesh->getMemory().leaves > memory.leaves, L"planes split the facets", LINE_INFO());
+      Assert::IsTrue(assertSameIntersections(*bruteForce, *mesh) > 100, L"enough hits to compare", LINE_INFO());
+
+      // without a tree it tests facet by facet again
+      mesh->setTreeBalancer(nullptr);
+      Assert::AreEqual(SphereFaces * sizeof(FacetNormals), mesh->getMemory().planes, L"planes again", LINE_INFO());
+      Assert::IsTrue(assertSameIntersections(*bruteForce, *mesh) > 100, L"enough hits to compare", LINE_INFO());
+
+      // a deformed mesh keeps what its normals are computed from
+      const auto deformed = loadSphere<Wide, ObjectSAHKDTreeBalancer>(file);
+      const auto positions = twisted(bruteForce->getVertices(), static_cast<Float>(0.3));
+      deformed->deform(positions);
+      bruteForce->deform(positions);
+      Assert::IsTrue(deformed->getMemory().deformation > Zero<ASizeT>(), L"kept for the next frame", LINE_INFO());
+      Assert::IsTrue(assertSameIntersections(*bruteForce, *deformed) > 100, L"enough hits to compare", LINE_INFO());
+      deformed->setTreeBalancer(std::make_unique<BruteForceSAHKDTreeBalancer>());
+      Assert::IsTrue(assertSameIntersections(*bruteForce, *deformed) > 100, L"enough hits to compare", LINE_INFO());
     }
 
     TEST_METHOD(deformedMeshMatchesBruteForce) {

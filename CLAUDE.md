@@ -228,7 +228,7 @@ bounds in all directions (what the forms' `getIndividualIntersectionCosts()` com
 Mesh benchmarks (`mesh_benchmarks.cpp`) time KD-tree traversal plus the leaf loop on `meshes/teapot.off` and
 `meshes/dragon2.off` (coherent and incoherent ray sets, nearest and any hit, the spans of a closed mesh) and log leaf
 statistics, per-ray counters and hit checksums (and how many rays' first span bound isn't their nearest hit). Options:
-`--data=<dir>` (working directory for the mesh files), `--only=intersections|meshes|scenes|deformations|csg`,
+`--data=<dir>` (working directory for the mesh files), `--only=intersections|meshes|scenes|deformations|csg|memory`,
 `--repetitions=<n>`, `--core=<n>`, `--mesh=<file>` (repeatable). Compare variants by the median "best" core cycles/ray
 over 5 alternating runs each; see `.backlog/DONE/mesh-traversal-benchmark.md` for the baseline and its noise.
 
@@ -246,6 +246,11 @@ Revisited" (spheres on a plate, cut out of it, a box minus overlapping spheres; 
 layer whose operands keep matrices and a balanced tree of CSG nodes (up to 2^15 operands), and log their cycles per ray
 (and the estimate the scene's SAH takes), build times and bytes per operand (`allocation_counter.cpp` counts what
 operator new hands out), with a warning where the layer and the nodes hit something else.
+
+Mesh memory (`mesh_memory_benchmarks.cpp`, `--only=memory`, also before that) loads the meshes (`--mesh`, OBJ files
+too) with the object SAH and with planes that split the facets (the brute force SAH) and logs their bytes per facet:
+as operator new handed them out, and by what they are for (`Mesh::getMemory()`: vertices, facets, hits, planes,
+leaves, nodes, tree, deformation; the node lists' aligned allocations aren't the operator's).
 
 ## Threading Model
 

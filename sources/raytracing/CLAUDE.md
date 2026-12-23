@@ -597,7 +597,20 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
   component-wise in blocks of 8 (primitives' `FacetLanes`, `FacetNormalsBlock`), and test a block at once with
   `intersectionsHavel` (`nearestIntersectionHavel`'s steps lane-wise). Its dot products are explicit FMA chains, so
   results can differ from the single-facet test in the last
-  bits. `deform(positions)` moves the vertices and brings the bounds, the normals and the KD-tree along: it refits the
+  bits. What a hit reads of its facet is one `FacetSurface`, a cache line (two in double precision): the first
+  corner's smooth normal with its texture coordinate u in w and the other two corners' differences from it (the
+  barycentric interpolation's own subtractions, done once), the three v the same way and the length of the facet's
+  plane normal; the flat normal is the first plane of the hit's lane in the block, which the leaf's loop has just
+  read, per that length (the value `normalize3` gives), the node `&facetNodes[facet]`. The planes per facet
+  (`planeNormals`) and what the surfaces are computed from (the vertices' normals, the flat, smooth and weighted
+  normals) are released after the set-up (`setSurfaces`, which every builder ends with): a mesh with a tree and a
+  traverser has its planes in the blocks alone and computes a facet's anew where it needs them (`facetPlanes`: a
+  bound of its spans, another tree's blocks in `setTreeBalancer`); one that tests facet by facet keeps them, and a
+  deformed one keeps all but the smooth normals, which `computeNormals` then writes into the surfaces. 243 bytes per
+  facet with the object SAH (the dragon: 64 for the facets' corners and indices, 64 the surface, 52 the blocks and
+  their facets' indices, 32 the nodes, 23 the tree, 8 the vertices; 347 before, when a hit read four arrays: its incoherent
+  rays take 5 to 7 % fewer cycles), 427 where planes split the facets (3.5 leaves per facet; 531 before):
+  `Mesh::getMemory()`, the benchmarks' `--only=memory`. `deform(positions)` moves the vertices and brings the bounds, the normals and the KD-tree along: it refits the
   tree (`KDTreeRoot::refit()`; all in all about 5 % of a large mesh's build) where each facet lies in one leaf
   (`ObjectSAHKDTreeBalancer`), and builds it anew where its SAH cost per the root box's area exceeds `RebuildCostRatio`
   (1.25) times that of the last build, after `MaxRefits` (32) refits, or where planes split the facets. The cost alone
