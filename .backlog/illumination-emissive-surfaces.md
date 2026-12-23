@@ -36,15 +36,6 @@ are done (`DONE/illumination-emissive-surfaces.md`). The points below are left.
 
 - Caustics of small bright lights (neon in chrome or glass) are specks, as for all lights: only diffuse rays find them.
 
-### Lights of every form: 1 to 1.5 % more CPU time in the Form Lights scene
-
-The Form Lights scene renders byte-identical with the light tree, the textured lights and the photometric solids in,
-but takes 1.013 of the CPU time before in paired runs (16 rounds: 1.002 to 1.029); Neon (convex forms and rings)
-1.004, Light Shapes 1.000. So the flat-sided and faceted lights (`FacetEmitter` through `SurfaceLightView`,
-`sampleSurfaceLight`) are the suspects. Ruled out: the pick seed's hash and the per-block conversion of the hit's
-point in `FacetEmitter::viewFrom`. Not profiled yet: `SurfaceLightView`'s variant with the tree's view, the third
-sample variable's arguments in `SurfaceLightView::sample`.
-
 ### Mesh lights
 
 - The tree could pick among many separate lights, where `manyLightSamples` weighs every light one by one now (the

@@ -316,9 +316,15 @@ of its light sideways lost it to the cosine's limit; previews took all of an ope
 - CPU times against the state before in paired runs (one thread each on a P-core of its own, swapped every round;
   medians of 6 rounds, Spots and Spot Optics of 10, Neon of 4): Cornell box 1.008, Lighting 0.990, Showcase 0.997,
   Light Shapes 1.000, Spots 1.000, Spot Optics 1.016 (0.955 to 1.062), Photometric 1.009, Neon 1.004, Form Lights
-  1.013 (16 rounds in three runs: 1.002 to 1.029, every round above 1). The Form Lights scene's 1 to 1.5 % isn't
-  located: not the pick seed's hash for lights without a tree (now skipped: 1.014 after it), nor the facets' block
-  loop converting the hit's point per block (now once per hit: 1.013). Open in the item.
+  0.998 (0.994 to 1.009).
+- The Form Lights scene first took 1.013 of the CPU time (16 rounds in three runs, 1.002 to 1.029, every round above
+  1), though it renders byte-identical. A sampling profile of both builds (18000 busy samples each) found it:
+  `FacetEmitter::viewFrom` at 32.6 % of the samples for 30.3 %. Its loop over the blocks called the block's
+  computation as a function of its own, split out for the tree's leaves (`FacetEmitter::lightOf`). As a template
+  that hands the light to the loop's body it took 34.5 %; with the loop's own copy of the computation, as before,
+  29.8 % for 30.5 %, and the scene 0.998. The computation is there twice now, with the measurement in a comment. Not
+  the cause: the pick seed's hash for lights without a tree (skipped since, 1.014 after it), the hit's point
+  converted per block (1.013).
 - Tests in release and high precision: vectorization 3789, primitives 129, shading 99, raytracing 1202, scenemodel
   264, raytracerui 61.
 
@@ -329,5 +335,7 @@ of its light sideways lost it to the cosine's limit; previews took all of an ope
   rectangle or an ellipse of the scene's) whose every point sends the profile's light; it lights as a disc light does,
   glows by the direction, and lights far away as the point light of its brightness. The profiles `panel.ies` and
   `pendant.ies` and the Luminaires scene
-- `fd76e2e0` feat: images and honeycombs on box, disc and tube lights, fine meshes as lights by a light tree, a tube along a
-  path, photometric openings with a height
+- `fd76e2e0` feat: images and honeycombs on box, disc and tube lights, fine meshes as lights by a light tree, a tube
+  along a path, photometric openings with a height
+- `def10980` fix: the facet lights' view computes its blocks' light in its own loop again (the Form Lights scene's 1.3 %
+  more CPU time)
