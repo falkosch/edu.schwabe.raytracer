@@ -1,0 +1,85 @@
+{
+  "$schema": "scene.schema.json",
+  "name": "Mesh Lights",
+  "description": "Three fine meshes as lights in a dark room: a dragon of 100400 facets, a skull of 15372 and a ghost of 8256, each lighting the floor, the wall and the balls beside it by a tree over its facets, and over them a neon tube along a path, one light of seven strokes; the matte balls show their soft shadows, the chrome ball their shapes",
+  "camera": {"position": [0, 0.9, 5.2], "lookAt": [0, 0.35, 0], "fieldOfView": 35},
+  "background": {"color": {"linear-srgb": [0.01, 0.01, 0.012]}},
+  "ambient": {"color": {"linear-srgb": [1, 1, 1]}, "brightness": 0.02},
+  "lights": [
+    {
+      "name": "dragon",
+      "type": "form",
+      "position": [-1.05, 0.45, -0.2],
+      "form": {"type": "mesh", "name": "dragon2", "fit": 2},
+      "scale": 0.55,
+      "rotation": [0, 25, 0],
+      "color": {"hsv": [28, 0.7, 1]},
+      "brightness": 0.25
+    },
+    {
+      "name": "skull",
+      "type": "form",
+      "position": [0.1, 0.42, -0.1],
+      "form": {"type": "mesh", "name": "skull", "fit": 2},
+      "scale": 0.4,
+      "rotation": [0, -15, 0],
+      "color": {"hsv": [150, 0.55, 1]},
+      "brightness": 0.2
+    },
+    {
+      "name": "ghost",
+      "type": "form",
+      "position": [1.2, 0.5, -0.3],
+      "form": {"type": "mesh", "name": "ghost", "fit": 2},
+      "scale": 0.45,
+      "rotation": [0, -20, 0],
+      "color": {"hsv": [215, 0.6, 1]},
+      "brightness": 0.25
+    },
+    {
+      "name": "pulse",
+      "description": "A neon tube along a path on the wall: one light of seven strokes",
+      "type": "form",
+      "position": [0, 1.5, -1.1],
+      "form": {
+        "type": "tube-path",
+        "points": [[-1.5, 0, 0], [-0.6, 0, 0], [-0.4, 0.25, 0], [-0.2, -0.25, 0], [0, 0.45, 0], [0.2, -0.3, 0], [0.4, 0, 0], [1.5, 0, 0]],
+        "tubeRadius": 0.025
+      },
+      "color": {"lamp": "neon"},
+      "brightness": 0.12
+    }
+  ],
+  "objects": [
+    {
+      "name": "floor",
+      "form": "plane",
+      "placement": {"rotation": [-90, 0, 0]},
+      "material": {"type": "plastic", "color": {"linear-srgb": [0.5, 0.5, 0.5]}, "specular": 0.04, "roughness": 0.25}
+    },
+    {
+      "name": "back wall",
+      "form": "plane",
+      "placement": {"translation": [0, 0, -1.2]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.6, 0.6, 0.6]}}
+    },
+    {
+      "name": "matte ball, left",
+      "form": "sphere",
+      "placement": {"scale": 0.18, "translation": [-0.6, 0.18, 0.75]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    },
+    {
+      "name": "chrome ball",
+      "form": "sphere",
+      "placement": {"scale": 0.22, "translation": [0.75, 0.22, 0.8]},
+      "material": {"type": "metal", "color": {"linear-srgb": [0.9, 0.9, 0.9]}, "roughness": 0.02}
+    },
+    {
+      "name": "matte ball, right",
+      "form": "sphere",
+      "placement": {"scale": 0.14, "translation": [1.1, 0.14, 1.2]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.8, 0.8, 0.8]}}
+    }
+  ]
+}

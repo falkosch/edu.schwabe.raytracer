@@ -60,9 +60,13 @@ namespace scenemodel
         constexpr std::array OpeningShapes{
             Named{PhotometricOpeningKind::Profile, "profile"}, Named{PhotometricOpeningKind::Rectangle, "rectangle"},
             Named{PhotometricOpeningKind::Ellipse, "ellipse"},
+            Named{PhotometricOpeningKind::Ellipsoid, "ellipsoid"},
         };
 
         constexpr std::array GoboPlanes{Named{GoboPlane::Gate, "gate"}, Named{GoboPlane::Shutter, "shutter"}};
+        constexpr std::array LightTextureModes{
+            Named{LightTextureMode::Distribute, "distribute"}, Named{LightTextureMode::Filter, "filter"}
+        };
         constexpr std::array SpotFilters{
             Named{SpotFilter::Passthrough, "passthrough"}, Named{SpotFilter::Honeycomb, "honeycomb"},
         };
@@ -79,6 +83,7 @@ namespace scenemodel
             Named{FormKind::Goursat, "goursat"}, Named{FormKind::Lathe, "lathe"}, Named{FormKind::Mesh, "mesh"},
             Named{FormKind::CSG, "csg"},
             Named{FormKind::CSGLayer, "csg-layer"},
+            Named{FormKind::TubePath, "tube-path"},
         };
 
         constexpr std::array CSGOperations{
@@ -965,6 +970,24 @@ namespace scenemodel
                 return points;
             }
 
+            // A tube path's points: from 2 to FormModel::MaxPathPoints
+            std::vector<Float3> pathPoints(const json::value& value)
+            {
+                std::vector<Float3> points;
+                const auto* found = array(value);
+                if (!found)
+                {
+                    return points;
+                }
+                if (found->size() < Two<ASizeT>() || found->size() > FormModel::MaxPathPoints)
+                {
+                    fail(std::format("expected from 2 to {} points (x, y, z)", FormModel::MaxPathPoints));
+                    return points;
+                }
+                elements(*found, [&](const auto& element) { points.push_back(vector3(element, false)); });
+                return points;
+            }
+
             // The parameters of an analytic form, each left out at its kind's default
             void formParameters(const json::object& found, FormModel& form)
             {
@@ -1027,6 +1050,11 @@ namespace scenemodel
                     keys(found, {"type", "bottomSize", "topSize"});
                     field(found, "bottomSize", [&](const auto& v) { form.bottomSize = sides(v); });
                     field(found, "topSize", [&](const auto& v) { form.topSize = sides(v); });
+                    break;
+                case FormKind::TubePath:
+                    keys(found, {"type", "points", "tubeRadius"});
+                    field(found, "points", [&](const auto& v) { form.path = pathPoints(v); });
+                    field(found, "tubeRadius", [&](const auto& v) { form.tubeRadius = positive(v); });
                     break;
                 case FormKind::Lathe:
                     keys(found, {"type", "profile", "smoothing"});
@@ -1354,7 +1382,7 @@ namespace scenemodel
                 }
                 else
                 {
-                    keys(*found, {"shape", "size"});
+                    keys(*found, {"shape", "size", "height"});
                     field(*found, "size", [&](const auto& v)
                     {
                         opening.size = vector2(v, true);
@@ -1363,6 +1391,16 @@ namespace scenemodel
                             fail("expected sizes above 0");
                         }
                     });
+                    // an ellipsoid has a height: the default opening's size
+                    if (opening.kind == PhotometricOpeningKind::Ellipsoid)
+                    {
+                        opening.height = x(PhotometricOpeningModel{}.size);
+                        field(*found, "height", [&](const auto& v) { opening.height = positive(v); });
+                    }
+                    else
+                    {
+                        field(*found, "height", [&](const auto& v) { opening.height = nonNegative(v); });
+                    }
                 }
                 return opening;
             }
@@ -1394,6 +1432,57 @@ namespace scenemodel
                     });
                 }
                 return outline;
+            }
+
+            // A light's images: a box light's per face, a disc or tube light's one, and what they do to the light
+            [[nodiscard]] LightTextureModel lightTexture(const json::value& value, const bool box)
+            {
+                LightTextureModel texture;
+                const auto* found = object(value);
+                if (!found)
+                {
+                    return texture;
+                }
+                if (box)
+                {
+                    keys(*found, {"faces", "mode"});
+                    if (!found->contains("faces"))
+                    {
+                        fail("missing key 'faces'");
+                        return texture;
+                    }
+                    field(*found, "faces", [&](const auto& v)
+                    {
+                        const auto* named = object(v);
+                        if (!named)
+                        {
+                            return;
+                        }
+                        for (const auto& member : *named)
+                        {
+                            Scope scope{*this, std::string{view(member.key())}};
+                            const auto known = std::ranges::find(FaceNames, view(member.key()));
+                            if (known == FaceNames.end())
+                            {
+                                fail("unknown face (expected '-x', '+x', '-y', '+y', '-z' or '+z')");
+                                continue;
+                            }
+                            texture.faces[static_cast<ASizeT>(known - FaceNames.begin())] = string(member.value());
+                        }
+                    });
+                }
+                else
+                {
+                    keys(*found, {"image", "mode"});
+                    if (!found->contains("image"))
+                    {
+                        fail("missing key 'image'");
+                        return texture;
+                    }
+                    field(*found, "image", [&](const auto& v) { texture.image = string(v); });
+                }
+                field(*found, "mode", [&](const auto& v) { texture.mode = enumeration(v, LightTextureModes); });
+                return texture;
             }
 
             // A spot light's gobo: its image (required), its plane and its rotation
@@ -1495,7 +1584,7 @@ namespace scenemodel
                     keys(
                         *found,
                         {"name", "description", "type", "position", "color", "brightness", "gel", "size", "rotation",
-                         "faces"}
+                         "faces", "texture", "honeycomb"}
                     );
                     break;
                 case LightType::Directional:
@@ -1509,14 +1598,14 @@ namespace scenemodel
                     keys(
                         *found,
                         {"name", "description", "type", "position", "rotation", "radius", "twoSided", "color",
-                         "brightness", "gel"}
+                         "brightness", "gel", "texture", "honeycomb"}
                     );
                     break;
                 case LightType::Tube:
                     keys(
                         *found,
                         {"name", "description", "type", "position", "rotation", "radius", "length", "color",
-                         "brightness", "gel"}
+                         "brightness", "gel", "texture"}
                     );
                     break;
                 case LightType::Form:
@@ -1559,6 +1648,18 @@ namespace scenemodel
                 field(*found, "size", [&](const auto& v) { light.size = vector3(v, true); });
                 field(*found, "rotation", [&](const auto& v) { light.rotation = vector3(v, false); });
                 field(*found, "faces", [&](const auto& v) { light.emittingFaces = faces(v); });
+                field(*found, "texture", [&](const auto& v)
+                {
+                    light.texture = lightTexture(v, light.type == LightType::Box);
+                });
+                field(*found, "honeycomb", [&](const auto& v)
+                {
+                    light.honeycomb = positive(v);
+                    if (!(light.honeycomb < static_cast<Float>(90)))
+                    {
+                        fail("expected an angle below 90 degrees");
+                    }
+                });
                 field(*found, "target", [&](const auto& v) { light.target = vector3(v, false); });
                 field(*found, "roll", [&](const auto& v) { light.roll = number(v); });
                 field(*found, "emitter", [&](const auto& v) { light.spot.emitter = spotOutline(v, light.spot.emitter); });
@@ -2275,6 +2376,18 @@ namespace scenemodel
             case FormKind::Goursat:
                 numberField("hollowness", &FormModel::hollowness);
                 break;
+            case FormKind::TubePath:
+                if (!samePath(form.path, defaults.path))
+                {
+                    json::array points;
+                    for (const auto& point : form.path)
+                    {
+                        points.push_back(numbers(point));
+                    }
+                    object["points"] = std::move(points);
+                }
+                numberField("tubeRadius", &FormModel::tubeRadius);
+                break;
             case FormKind::Lathe:
                 if (!sameProfile(form.profile, defaults.profile))
                 {
@@ -2423,6 +2536,11 @@ namespace scenemodel
             else
             {
                 object["size"] = numbers(opening.size);
+                const auto ellipsoid = opening.kind == PhotometricOpeningKind::Ellipsoid;
+                if (opening.height != (ellipsoid ? x(PhotometricOpeningModel{}.size) : Zero<Float>()))
+                {
+                    object["height"] = number(opening.height);
+                }
             }
             return object;
         }
@@ -2513,6 +2631,38 @@ namespace scenemodel
                 {
                     object["faces"] = faces(light.emittingFaces);
                 }
+                json::object images;
+                for (auto face = Zero<ASizeT>(); face < FaceNames.size(); ++face)
+                {
+                    if (!light.texture.faces[face].empty())
+                    {
+                        images[FaceNames[face]] = text(light.texture.faces[face]);
+                    }
+                }
+                if (!images.empty())
+                {
+                    json::object texture;
+                    texture["faces"] = std::move(images);
+                    if (light.texture.mode != LightTextureMode::Distribute)
+                    {
+                        texture["mode"] = nameOf(LightTextureModes, light.texture.mode);
+                    }
+                    object["texture"] = std::move(texture);
+                }
+            }
+            if ((light.type == LightType::Disc || light.type == LightType::Tube) && !light.texture.image.empty())
+            {
+                json::object texture;
+                texture["image"] = text(light.texture.image);
+                if (light.texture.mode != LightTextureMode::Distribute)
+                {
+                    texture["mode"] = nameOf(LightTextureModes, light.texture.mode);
+                }
+                object["texture"] = std::move(texture);
+            }
+            if ((light.type == LightType::Box || light.type == LightType::Disc) && light.honeycomb > Zero<Float>())
+            {
+                object["honeycomb"] = number(light.honeycomb);
             }
             if (light.type == LightType::Form)
             {

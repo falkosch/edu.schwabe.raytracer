@@ -13,5 +13,7 @@ namespace scenemodel
         Rectangle,
         // an ellipse of a size, a circle where its two sizes are the same
         Ellipse,
+        // a spheroid of a size across the axis and a height along it, a sphere where the three are the same
+        Ellipsoid,
     };
 }

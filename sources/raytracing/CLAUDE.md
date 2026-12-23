@@ -721,6 +721,22 @@ Traversers (template on intersection type):
       by the exact form factor (Lambert's polygon formula) times the lit fraction of the rays, each weighed by its
       irradiance (ratio estimator, Heitz et al. 2018); rough surfaces get the highlight from the same rays (light
       sampling), or from a representative point per face without samples (Karis 2013)
+    - a box, disc or tube light with a surface (`LightInfo::surface`, a `LightSurface`: an image per glowing face
+      of a box, `LightInfo::faceIndex`, upright as seen from outside, u to the right; a disc's in its square, a
+      tube's around its side, its caps plain; and a honeycomb on a box's faces and a disc, `honeycombSlope`, the
+      cut-off angle's cotangent, each face's along its normal): each shadow ray carries the image's factor at the
+      point it ends at and the honeycomb's towards the hit (`factorsAt`, 8 points at a time: the peak channel
+      weighs the sample, a coloured image's colour goes through the context's reflectance spectra per the peak,
+      `goboShare`, as a spot's gobo), in the estimators above: the form factor times the samples' mean factor. The
+      image times its scale (`scales`: 1 per its mean over the face, a disc's over its circle, for an image that
+      distributes the light, a screen; 1 for one that filters it, a slide, whose values count up to 1, `most`).
+      Black texels take no ray; no early stop in previews (the factors differ by the point); without samples the
+      factor at the nearest point or the outline's centroid. The glowing object shows the image by the direction
+      (`Raytracer::trace`, `surfaceEmittance`, not inlined), and `lightPointDensity` gives the glossy rays the
+      radiance of the point they hit (`SceneShader::surfaceShare`). The cutoffs take `radianceBound()`. Not sampled
+      by the image's brightness: a light that is black but for a small bright part is noisy (a gradient's noise is
+      that of the plain light). Lights without a surface test one pointer (the check scenes, Light Shapes and Spots
+      byte-identical)
     - a directional light (`LightInfo::direction`, a distant light like the sun: its emittance is its irradiance,
       without falloff) into its cone (`setAngularRadius`, which keeps the sine and cosine the hits take; uniform in
       solid angle), lighting from its direction; its
@@ -805,6 +821,18 @@ Traversers (template on intersection type):
           parts. Within 0.5 % from a tube's thickness on, 1 to 3 % of a full sky at the surface. 7000 to 20000 cycles
         - flat-sided (`FacetEmitter`, also `SurfaceLightView`): a box, a truncated pyramid, a slab solid, a mesh of up
           to `MaxFacets` = 576 facets, whose exact form factors (8 facets at a time) pick the rays' facets
+        - a mesh of more facets (`FacetTreeEmitter`, Conty Estevez and Kulla 2018, "Importance Sampling of Many
+          Lights with Adaptive Tree Splitting", without the splitting): a tree 8 wide over the facets, each node
+          its box, its power (the area) and the cone of its facets' normals; a sample descends by the children's
+          weights as the hit sees them (the power times the cosines' bounds per the squared distance, the box a
+          sphere; computed once per hit and node, kept in the view), picked by one variable of its own
+          (`sequencePoints1D`) and stretched again at every level, then takes a point of the leaf's facet: evenly
+          on the facet, or on a near one in its solid angle (Arvo's spherical triangles), with the density of the
+          whole descent. An estimate by importance sampling, not the ratio estimator (the irradiance without
+          shadows isn't known): the fixed points' mean is its bound for the cutoffs. A dragon of 100400 facets
+          within 1 % of a reference by diffuse rays; about 250 ns per sample for the descent; a preview of the
+          Mesh Lights scene 0.75 s for 0.15 s glowing only, its noise 13 % for 33 % (lights a quarter the size:
+          20 % for 144 %). An open mesh's back faces glow but don't light
         - Goursat's surface, also a `FacetEmitter`: 288 facets between points of it (576 where it is open), their light
           scaled by the surface's area per theirs (`areaScale`), the rays through their points ending at the surface
           itself (`SurfaceLightView::onSurface`). Mostly within 3 %, 7 % at worst, 4000 to 9000 cycles
@@ -813,9 +841,11 @@ Traversers (template on intersection type):
         - a finite CSG node or layer, the same way: the parts of its operands' facets on its surface (`csgFacets`), of
           as many steps around a full turn as fit 576 facets (48 to 4), scaled by the area of 96 steps per theirs, the
           depth twice what the spans along the facets' normals tell; flat operands leave flat facets (no depth, no
-          scale: a flat-sided form). No light where the areas differ by more than 10 % (the facets too coarse for its
-          holes: a plate with 2 x 2 holes fits, one with 3 x 3 doesn't), nor for an infinite one. The Forms scene's
-          lens, death star, box with a hole and cut sphere within 2 % of a traced reference, 14000 to 20000 cycles per
+          scale: a flat-sided form). Where the areas differ by more than 10 % (the facets too coarse for its holes: a
+          plate with 3 x 3 holes), the facets of 48 steps light by the tree (`FacetTreeEmitter`); no light for an
+          infinite one. A tube along a path (the scene model's, a layer of capsules) is one light this way. The Forms
+          scene's lens, death star, box with a hole and cut sphere within 2 % of a traced reference, 14000 to 20000
+          cycles per
           hit with 16 samples (Goursat's surface 22000 to 47000 measured the same way, a notched box of 24 facets 1000)
 
       `emittingArea` is the area of a convex solid that sends as much light: integrated once when the light is built
@@ -848,14 +878,23 @@ Traversers (template on intersection type):
       from both sides (`ShapeLightGeometry::twoSided`). Its emitter object (a `Disc`, a flat `Box`) glows by the
       direction too (`Raytracer::trace`, by a function that isn't inlined, `openingEmittance`: inlined into what every
       hit runs, the Lighting scene, which has no such light, took 1 to 2 % more CPU time): black from where the
-      profile sends nothing. The Luminaires scene's three openings cost what disc lights of their areas do without the
-      previews' early stop, 4 % more for the profile along each sample. The file's luminous opening
+      profile sends nothing. The Luminaires scene's three flat openings cost what disc lights of their areas do,
+      4 % more for the profile along each sample. The file's luminous opening
       (`PhotometricProfile::opening`, `PhotometricOpening::of`, `PhotometricOutline`: LM-63's width across the plane
       C = 0, length along it and height, in feet or metres, the signs telling the shape) is read by the file's
       version: since LM-63-2002 round shapes have two negative extents (and a third for the shapes with a height), the
       versions before one, and three sets of signs mean other shapes then (1995's sphere is 2002's circle standing
-      along the axis, its ellipsoids are 2002's lying cylinders). It gives the outline across the axis; openings with
-      a height (luminous sides, spheres, cylinders) light as that flat outline
+      along the axis, its ellipsoids are 2002's lying cylinders). It gives the outline across the axis and, with a
+      height, the solid (`PhotometricSolidKind`: a rectangle's box, an ellipse's cylinder along the axis, a sphere
+      or spheroid, a cylinder lying along the length or the width). An opening with a height
+      (`PhotometricLightGeometry::solid`, a `PhotometricSolid`; the light has a `LightInfo::form` too, the solid as
+      a convex form light: a round box of a hundredth's rounding, a capped cone, a sphere, scaled) sends from
+      every point a direction sees the profile's intensity per the area the solid shows there
+      (`projectedAreas`: the flat faces' areas times the cosines to them plus the root of a quadratic for the
+      round part), per the area along the axis, which the emittance is the peak intensity per: far away the
+      profile's light, whatever side faces the point; its sides glow by the direction. It lights by its outline as
+      the convex form lights do (5000 to 10000 cycles per hit: the Luminaires scene with a bollard and a globe
+      takes 27 s CPU for 12), with the factor along each sample; the cutoffs take the peak per the least area
 
   With `RaytraceBaseParameters::areaLightFirstRays` (0 in the library, 4 in the app's previews, 0 in its full
   renders), an area light whose first so many shadow rays at a hit all reach it or all don't takes no more there
@@ -864,7 +903,11 @@ Traversers (template on intersection type):
   hull, and only where the hit takes no highlight from the light: a gobo's, a honeycomb's and the mirror images'
   transmissions and bounces differ by the point, as the highlight's BRDF does (taken from 4 rays, the Showcase's
   undenoised noise was 1.4 % higher, the Cornell box's 5 %). Not the environment, whose samples differ by its
-  brightness, nor a photometric light's opening, whose points light the hit by their directions.
+  brightness, nor a light with an image or a honeycomb. A photometric light's opening, whose points light the hit
+  by their directions, stops early where the first block's 8 points send about the same towards the hit (the
+  least within a quarter of the most, `EvenRadianceSpread`): seen whole, the light is those 8 points' mean
+  radiance times the form factor (the Luminaires scene: 31 % fewer shadow rays, 5 % less CPU time, the light
+  +0.2 %, the noise between two seeds 4.54 % for 4.50 %).
   Previews 4 to 11 % less CPU time (Neon 8 %, Light Shapes and Form Lights 10 to 11 %), 0 to 14 % more
   noise before denoising (Light Shapes, whose large lights cast wide penumbrae that the first rays miss).
 

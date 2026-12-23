@@ -47,8 +47,10 @@ are noisy).
   compensation of the multiple scattering between microfacets (Turquin 2019); a diffuse base coupled to the specular
   lobe above it (Kelemen and Szirmay-Kalos 2001); Beer-Lambert absorption in transparent media
 * **Lights**: point, sphere and box lights (soft shadows; exact form factors), directional lights, and any other form as
-  a light: rings, capsules, cones, round boxes, small meshes; the highlights of area lights on rough surfaces combine
-  shadow rays and glossy rays by multiple importance sampling; shadows through glass
+  a light: rings, capsules, cones, round boxes, meshes (fine ones by a light tree over their facets, Conty Estevez and
+  Kulla 2018), tubes along a path (neon signs); images and honeycomb grids on box, disc and tube lights (screens,
+  slides, softboxes); the highlights of area lights on rough surfaces combine shadow rays and glossy rays by multiple
+  importance sampling; shadows through glass
 * **Global illumination**: one bounce of diffuse interreflection by cosine-weighted rays, interpolated from an
   irradiance cache (Ward et al. 1988, with Křivánek's neighbour clamping), and many-light sampling at the bounce
 * **Clean images fast**: adaptive sampling of noisy pixels, and an edge-avoiding à-trous denoiser (Dammertz et al.

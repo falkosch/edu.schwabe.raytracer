@@ -22,6 +22,11 @@ namespace scenemodel
         );
     }
 
+    bool samePath(const std::vector<Float3>& a, const std::vector<Float3>& b) noexcept
+    {
+        return std::ranges::equal(a, b, [](const Float3& one, const Float3& other) { return allTrue(one == other); });
+    }
+
     namespace
     {
         // The form with its operands' materials, where they have one, at the defaults
@@ -57,18 +62,19 @@ namespace scenemodel
         {
             // the bindings name every member: a new one doesn't compile until it is compared here
             const auto& [kind, boxMapping, mesh, fit, bottomRadius, topRadius, radius, rounding, size, tubeRadius,
-                         angle, width, hollowness, bottomSize, topSize, profile, smoothing, operation, operands,
-                         cutouts] = a;
+                         angle, width, hollowness, bottomSize, topSize, profile, smoothing, path, operation,
+                         operands, cutouts] = a;
             const auto& [otherKind, otherBoxMapping, otherMesh, otherFit, otherBottomRadius, otherTopRadius,
                          otherRadius, otherRounding, otherSize, otherTubeRadius, otherAngle, otherWidth,
-                         otherHollowness, otherBottomSize, otherTopSize, otherProfile, otherSmoothing, otherOperation,
-                         otherOperands, otherCutouts] = b;
+                         otherHollowness, otherBottomSize, otherTopSize, otherProfile, otherSmoothing, otherPath,
+                         otherOperation, otherOperands, otherCutouts] = b;
             return kind == otherKind && boxMapping == otherBoxMapping && mesh == otherMesh && fit == otherFit
                 && bottomRadius == otherBottomRadius && topRadius == otherTopRadius && radius == otherRadius
                 && rounding == otherRounding && allTrue(size == otherSize) && tubeRadius == otherTubeRadius
                 && angle == otherAngle && width == otherWidth && allTrue(bottomSize == otherBottomSize)
                 && allTrue(topSize == otherTopSize) && hollowness == otherHollowness
-                && sameProfile(profile, otherProfile) && smoothing == otherSmoothing && operation == otherOperation
+                && sameProfile(profile, otherProfile) && smoothing == otherSmoothing && samePath(path, otherPath)
+                && operation == otherOperation
                 && operands == otherOperands && cutouts == otherCutouts;
         }
     }
@@ -95,6 +101,14 @@ namespace scenemodel
                 form.profile.emplace_back(static_cast<Float>(radius), static_cast<Float>(height));
             }
             form.smoothing = static_cast<Float>(40);
+            break;
+        case FormKind::TubePath:
+            // an N in the xy plane, 2 high with its tube
+            for (const auto& [px, py] : {std::pair{-0.6, -0.85}, {-0.6, 0.85}, {0.6, -0.85}, {0.6, 0.85}})
+            {
+                form.path.emplace_back(static_cast<Float>(px), static_cast<Float>(py), Zero<Float>());
+            }
+            form.tubeRadius = static_cast<Float>(0.15);
             break;
         case FormKind::CSG:
             {

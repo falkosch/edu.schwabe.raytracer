@@ -103,4 +103,7 @@ The tests check the lobes through the interface (`lobe_checks.h`): the samples' 
   heuristic, for multiple importance sampling; a `Float8` overload for 8 densities in lanes
 - `sampling.h` -- seeds by integer hashes (`deriveSeed`, `deriveSeeds` in lanes) and the points of a low-discrepancy
   sequence shifted by a seed (`sequencePoint2D`, `sequenceOffset2D`, `sequencePoints2D` 8 at a time,
-  `stratifiedIndex`): the same on every compiler
+  `stratifiedIndex`): the same on every compiler. `sequencePoints1D` is a third variable beside a 2D sequence's
+  points of the same indices (the golden ratio's sequence, shifted by a seed): two 2D sequences of different seeds
+  are each other's shifted, so a coordinate of a second one follows the first (a light tree's pick did: its
+  samples lay along lines of the facets)

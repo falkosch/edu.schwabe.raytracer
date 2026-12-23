@@ -568,6 +568,17 @@ namespace raytracer
         {
             return emittance * spectral::SpectralVector(light.photometric->radianceFactor(-rayDirection));
         }
+
+        // The emittance of the glowing object of a light with a LightSurface at a point of it, towards a ray's
+        // origin: its image's factor there, what its honeycomb lets pass. Not inlined either
+        ARCH_NOINLINE spectral::Spectrum surfaceEmittance(
+            const spectral::Spectrum& emittance, const LightInfo& light, const Float4& vertex,
+            const Float4& rayDirection, const SpectralContext& spectralContext
+        ) noexcept
+        {
+            return emittance
+                * SceneShader::surfaceShare(light, vertex - light.position, -rayDirection, spectralContext);
+        }
     }
 
     Raytracer::Raytracer()
@@ -1615,6 +1626,14 @@ namespace raytracer
         {
             brdf.surface.emittance =
                 openingEmittance(brdf.surface.emittance, *emittedLight, raytrace.rayCast.ray.direction);
+        }
+        // an image on a box, disc or tube light: its factor at the hit; a honeycomb's by the direction
+        else if (emittedLight && emittedLight->surface)
+        {
+            brdf.surface.emittance = surfaceEmittance(
+                brdf.surface.emittance, *emittedLight, brdf.intersection.vertex, raytrace.rayCast.ray.direction,
+                *raytrace.spectralContext
+            );
         }
         // an emitter found for a glossy ray behind transmissive surfaces: its share of the emittance, nothing else
         if (sharesEmitter)

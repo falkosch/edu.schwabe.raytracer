@@ -2,6 +2,7 @@
 
 #include "EmitterKind.h"
 #include "FormLightGeometry.h"
+#include "LightSurface.h"
 #include "PhotometricLightGeometry.h"
 #include "ShapeLightGeometry.h"
 #include "SpotLightGeometry.h"
@@ -98,12 +99,22 @@ namespace raytracer
         // takes instead of gel's reflectance spectrum; gel is its colour under D65. Null for none
         std::shared_ptr<const spectral::CumulativeSpectrum> gelSpectrum;
 
+        // An image on a box, disc or tube light's glowing surface (not a photometric opening's): a factor of its
+        // radiance by the point, which the shadow rays' samples carry and its emitter object shows. Null for none
+        std::shared_ptr<const LightSurface> surface;
+
         static constexpr UInt_32 AllFaces = 0x3fu;
 
         // The bit of a box light's face in emittingFaces: axis 0, 1, 2 of the box, the positive or negative side
         [[nodiscard]] static constexpr UInt_32 faceBit(const ASizeT axis, const bool positive) noexcept
         {
             return 1u << (2u * static_cast<UInt_32>(axis) + (positive ? 1u : 0u));
+        }
+
+        // The index of a box light's face among its texture's images (LightSurface): its bit's
+        [[nodiscard]] static constexpr ASizeT faceIndex(const ASizeT axis, const bool positive) noexcept
+        {
+            return 2 * axis + (positive ? 1 : 0);
         }
 
         LightInfo() noexcept;

@@ -38,18 +38,22 @@ namespace raytracerui
              {LightType::Directional, "Directional"}, {LightType::Spot, "Spot"}, {LightType::Disc, "Disc"},
              {LightType::Tube, "Tube"}, {LightType::Form, "Form"}, {LightType::Photometric, "Photometric"}}
         };
-        constexpr std::array<Option<PhotometricOpeningKind>, 4> OpeningKinds{
+        constexpr std::array<Option<PhotometricOpeningKind>, 5> OpeningKinds{
             {{PhotometricOpeningKind::Point, "None (a point)"}, {PhotometricOpeningKind::Profile, "The profile's"},
-             {PhotometricOpeningKind::Rectangle, "Rectangle"}, {PhotometricOpeningKind::Ellipse, "Ellipse"}}
+             {PhotometricOpeningKind::Rectangle, "Rectangle"}, {PhotometricOpeningKind::Ellipse, "Ellipse"},
+             {PhotometricOpeningKind::Ellipsoid, "Ellipsoid"}}
         };
         constexpr std::array<Option<SpotOutlineShape>, 2> SpotShapes{
             {{SpotOutlineShape::Disc, "Disc"}, {SpotOutlineShape::Rectangle, "Rectangle"}}
         };
         constexpr std::array<Option<GoboPlane>, 2> GoboPlanes{{{GoboPlane::Gate, "Gate"}, {GoboPlane::Shutter, "Shutter"}}};
+        constexpr std::array<Option<LightTextureMode>, 2> LightTextureModes{
+            {{LightTextureMode::Distribute, "Distribute"}, {LightTextureMode::Filter, "Filter"}}
+        };
         constexpr std::array<Option<SpotFilter>, 2> SpotFilters{
             {{SpotFilter::Passthrough, "Passthrough"}, {SpotFilter::Honeycomb, "Honeycomb"}}
         };
-        constexpr std::array<Option<FormKind>, 24> FormKinds{
+        constexpr std::array<Option<FormKind>, 25> FormKinds{
             {{FormKind::Sphere, "Sphere"}, {FormKind::Box, "Box"}, {FormKind::Plane, "Plane"}, {FormKind::Disc, "Disc"},
              {FormKind::Cylinder, "Cylinder"}, {FormKind::Cone, "Cone"}, {FormKind::Capsule, "Capsule"},
              {FormKind::RoundCone, "Round cone"}, {FormKind::RoundBox, "Round box"},
@@ -58,7 +62,8 @@ namespace raytracerui
              {FormKind::Wedge, "Wedge"}, {FormKind::TriangularPrism, "Triangular prism"},
              {FormKind::HexagonalPrism, "Hexagonal prism"}, {FormKind::Octahedron, "Octahedron"},
              {FormKind::QuarticSphere, "Quartic sphere"}, {FormKind::Goursat, "Goursat"}, {FormKind::Lathe, "Lathe"},
-             {FormKind::CSG, "CSG"}, {FormKind::CSGLayer, "CSG layer"}, {FormKind::Mesh, "Mesh"}}
+             {FormKind::TubePath, "Tube path"}, {FormKind::CSG, "CSG"}, {FormKind::CSGLayer, "CSG layer"},
+             {FormKind::Mesh, "Mesh"}}
         };
         // The form kinds but those left out
         template <ASizeT Count>
@@ -254,8 +259,9 @@ namespace raytracerui
         }
 
         // A combo of file names (of data/meshes, data/textures); a name that isn't among them shows as it is
+        // With optional, the list starts with "(none)", which clears the name
         bool fileRow(const char* label, std::string& value, const std::vector<std::string>& names,
-                     const std::string& help = {})
+                     const std::string& help = {}, const bool optional = false)
         {
             return row(label, help, [&]
             {
@@ -263,6 +269,11 @@ namespace raytracerui
                 auto changed = false;
                 if (ImGui::BeginCombo("##value", value.empty() ? "(none)" : value.c_str()))
                 {
+                    if (optional && ImGui::Selectable("(none)", value.empty()) && !value.empty())
+                    {
+                        value.clear();
+                        changed = true;
+                    }
                     for (const auto& name : names)
                     {
                         if (const auto selected = name == value; ImGui::Selectable(name.c_str(), selected) && !selected)
@@ -719,8 +730,24 @@ namespace raytracerui
             {
                 return "Its file gives no opening across its axis: a point";
             }
+            using raytracer::PhotometricSolidKind;
+            if (opening.solid == PhotometricSolidKind::Ellipsoid)
+            {
+                return opening.length == opening.width && opening.length == opening.height
+                           ? std::format("Its file's: a sphere {:.3g} m across", opening.length)
+                           : std::format("Its file's: a spheroid of {:.3g} x {:.3g} m, {:.3g} m along the axis",
+                                         opening.length, opening.width, opening.height);
+            }
+            if (opening.solid == PhotometricSolidKind::CylinderAlongLength
+                || opening.solid == PhotometricSolidKind::CylinderAlongWidth)
+            {
+                const auto alongLength = opening.solid == PhotometricSolidKind::CylinderAlongLength;
+                return std::format("Its file's: a lying cylinder {:.3g} m long, {:.3g} x {:.3g} m across",
+                                   alongLength ? opening.length : opening.width,
+                                   alongLength ? opening.width : opening.length, opening.height);
+            }
             const auto sides = opening.height > Zero<Float>()
-                                   ? std::format(", {:.3g} m along the axis (left out: it is flat)", opening.height)
+                                   ? std::format(", {:.3g} m along the axis (its sides glow too)", opening.height)
                                    : std::string{};
             if (opening.outline == PhotometricOutline::Rectangle)
             {
@@ -739,9 +766,15 @@ namespace raytracerui
             auto& opening = light.opening;
             auto changed = choiceRow(
                 "Opening", opening.kind, OpeningKinds,
-                "Its luminous opening, flat across its axis. Each point of it sends the profile's light: far away the "
-                "light is the same, close to it softer and dimmer, and the opening shows. Without one it is a point"
+                "Its luminous opening: flat across its axis, or with a height a box, a cylinder or an ellipsoid "
+                "around its position. Each point of it sends the profile's light: far away the light is the same, "
+                "close to it softer and dimmer, and the opening shows. Without one it is a point"
             );
+            if (changed && opening.kind == PhotometricOpeningKind::Ellipsoid && !(opening.height > Zero<Float>()))
+            {
+                // a sphere to start with
+                opening.height = x(opening.size);
+            }
             if (opening.kind == PhotometricOpeningKind::Profile)
             {
                 // any scale and size above 0 (the least the compiler takes), typed ones too: a scene file takes no
@@ -758,6 +791,12 @@ namespace raytracerui
             {
                 changed |= dragRow("Opening size", opening.size, 0.002f, 1e-4f, FLT_MAX, "%.4f",
                                    "Along its side u (its profile's plane C = 0) and across it",
+                                   ImGuiSliderFlags_AlwaysClamp);
+                const auto ellipsoid = opening.kind == PhotometricOpeningKind::Ellipsoid;
+                changed |= dragRow("Opening height", opening.height, 0.002f, ellipsoid ? 1e-4f : 0.f, FLT_MAX, "%.4f",
+                                   ellipsoid ? "Its size along the axis"
+                                             : "Along the axis, around the light's position: with one the sides glow "
+                                               "too (a box, a cylinder); 0 for a flat opening",
                                    ImGuiSliderFlags_AlwaysClamp);
             }
             return changed;
@@ -990,6 +1029,35 @@ namespace raytracerui
             return changed;
         }
 
+        // What an image does to a light's power
+        bool lightTextureModeRow(LightTextureMode& mode)
+        {
+            return choiceRow("Image mode", mode, LightTextureModes,
+                             "Distribute: the image spreads the light's power, its mean counts as 1 (a screen: as "
+                             "bright whatever it shows). Filter: the image is a transmission, which takes light away "
+                             "(a slide)");
+        }
+
+        // A box or disc light's honeycomb grid
+        bool lightHoneycombRows(Float& honeycomb)
+        {
+            auto changed = false;
+            auto grid = honeycomb > Zero<Float>();
+            if (row("Honeycomb", "A grid in front of the glowing surface (a softbox's), which narrows the light by "
+                                 "the direction; it only takes light away",
+                    [&] { return ImGui::Checkbox("##value", &grid); }))
+            {
+                honeycomb = grid ? static_cast<Float>(30) : Zero<Float>();
+                changed = true;
+            }
+            if (honeycomb > Zero<Float>())
+            {
+                changed |= dragRow("Cut-off angle", honeycomb, 0.1f, 0.1f, 89.9f, "%.1f deg",
+                                   "From a face's normal, along the face's sides: no light passes beyond it");
+            }
+            return changed;
+        }
+
         // A spot's gobo
         bool spotFilterRows(SpotModel& spot, const std::vector<std::string>& gobos)
         {
@@ -1136,6 +1204,76 @@ namespace raytracerui
                        "size (meshes load with their smallest extent as 1)"
                    )
                 || changed;
+        }
+
+        // The rows of a tube path's points, each one removable while more than two are left, and a point added beyond
+        // the last one, as far as that lies from the one before
+        bool pathRows(std::vector<Float3>& path)
+        {
+            auto changed = false;
+            ImGui::PushID("Path");
+            if (groupNode(std::format("Path ({} points)###list", path.size()).c_str(), "",
+                          ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                std::optional<ASizeT> removed;
+                const auto removable = path.size() > Two<ASizeT>();
+                for (auto index = Zero<ASizeT>(); index < path.size(); ++index)
+                {
+                    auto& point = path[index];
+                    const auto label = std::format("Point {}", index + 1);
+                    changed |= row(label.c_str(), "A point the tube runs through, in the form's space", [&]
+                    {
+                        if (removable)
+                        {
+                            const auto room = ImGui::GetContentRegionAvail().x - buttonWidth("Remove")
+                                - ImGui::GetStyle().ItemSpacing.x;
+                            ImGui::SetNextItemWidth(std::max(room, 1.f));
+                        }
+                        std::array shown{static_cast<float>(x(point)), static_cast<float>(y(point)),
+                                         static_cast<float>(z(point))};
+                        const auto dragged =
+                            ImGui::DragFloat3("##value", shown.data(), 0.005f, -FLT_MAX, FLT_MAX, "%.3f");
+                        if (dragged)
+                        {
+                            point = Float3(static_cast<Float>(shown[0]), static_cast<Float>(shown[1]),
+                                           static_cast<Float>(shown[2]));
+                        }
+                        if (removable)
+                        {
+                            ImGui::SameLine();
+                            if (ImGui::Button("Remove"))
+                            {
+                                removed = index;
+                            }
+                        }
+                        return dragged;
+                    });
+                }
+                if (removed)
+                {
+                    path.erase(path.begin() + static_cast<std::ptrdiff_t>(*removed));
+                    changed = true;
+                }
+                if (path.size() < FormModel::MaxPathPoints)
+                {
+                    propertyRow("");
+                    if (ImGui::Button("Add point"))
+                    {
+                        if (path.size() < Two<ASizeT>())
+                        {
+                            path.push_back(path.empty() ? Zero<Float3>() : path.back() + OneX<Float3>());
+                        }
+                        else
+                        {
+                            path.push_back(path.back() + (path.back() - path[path.size() - 2]));
+                        }
+                        changed = true;
+                    }
+                }
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
+            return changed;
         }
 
         // The rows of a lathe's profile: its points (radius, height), each one removable while more than two are left,
@@ -1291,6 +1429,12 @@ namespace raytracerui
                                      raytracer::Goursat::MinHollowness, raytracer::Goursat::MaxHollowness,
                                      "0 is the quartic sphere; hollow inside from 0.37, with a hole in each face from "
                                      "0.41, eight parts from 0.5");
+            case FormKind::TubePath:
+                {
+                    const auto changed = pathRows(form.path);
+                    return dragRow("Tube radius", form.tubeRadius, 0.002f, static_cast<float>(MinProportion), FLT_MAX,
+                                   "%.3f", "The tube's radius around its path, round at its ends and bends") || changed;
+                }
             case FormKind::Lathe:
                 {
                     const auto changed = profileRows(form.profile);
@@ -2176,6 +2320,20 @@ namespace raytracerui
                                [&] { return ImGui::Checkbox("##value", &light.twoSided); });
             }
             changed |= dragRow("Rotation (deg)", light.rotation, 0.5f, -360.f, 360.f, "%.1f", "About x, then y, then z");
+            changed |= fileRow("Image", light.texture.image, textures,
+                               light.type == LightType::Tube
+                                   ? "An image of data/textures around the tube's side (around the axis, then along "
+                                     "it; the caps glow plainly), whose colours colour the light"
+                                   : "An image of data/textures in the disc's square, whose colours colour the light",
+                               true);
+            if (!light.texture.image.empty())
+            {
+                changed |= lightTextureModeRow(light.texture.mode);
+            }
+            if (light.type == LightType::Disc)
+            {
+                changed |= lightHoneycombRows(light.honeycomb);
+            }
         }
         if (light.type == LightType::Form)
         {
@@ -2183,11 +2341,6 @@ namespace raytracerui
             if (light.form.kind == FormKind::Mesh && !info.compiled)
             {
                 noteRow("Without light: its mesh wasn't found (see the log)", &ErrorColor);
-            }
-            else if (info.faces > raytracer::FacetEmitter::MaxFacets)
-            {
-                noteRow(std::format("Its mesh has more than {} faces: it glows, but gets no shadow rays",
-                                    raytracer::FacetEmitter::MaxFacets), &ErrorColor);
             }
             changed |= drawForm(light.form, true, info, MaterialModel{});
             if (dragRow("Scale", light.scale, 0.002f, static_cast<float>(MinScale), FLT_MAX, "%.3f",
@@ -2223,6 +2376,30 @@ namespace raytracerui
                 }
                 return toggled;
             });
+            // an image per glowing face; a rectangle (no extent along the axis) has one, its positive face's where
+            // that glows
+            auto textured = false;
+            for (auto face = Zero<ASizeT>(); face < FaceLabels.size(); ++face)
+            {
+                const auto glows = [&](const ASizeT each) { return (light.emittingFaces >> each & 1u) != 0u; };
+                const auto flat = !(light.size[face / 2] > Zero<Float>());
+                if (!glows(face) || (flat && face % 2 == 0 && glows(face + 1)))
+                {
+                    continue;
+                }
+                const auto label = std::string("Image ") + FaceLabels[face];
+                changed |= fileRow(label.c_str(), light.texture.faces[face], textures,
+                                   "An image of data/textures on this face, whose colours colour the light: upright "
+                                   "as seen from outside (the top's as seen from above with -z up, the bottom's from "
+                                   "below with +z up); a rectangle's is seen mirrored from its other side",
+                                   true);
+                textured |= !light.texture.faces[face].empty();
+            }
+            if (textured)
+            {
+                changed |= lightTextureModeRow(light.texture.mode);
+            }
+            changed |= lightHoneycombRows(light.honeycomb);
         }
 
         noteRow(light.type == LightType::Directional
@@ -2266,14 +2443,6 @@ namespace raytracerui
                 changedForm.cutouts = form.cutouts;
             }
             form = changedForm;
-            if (ofLight && form.kind == FormKind::CSGLayer && !keptLayer)
-            {
-                // a plate with 2 x 2 holes: up to 576 facets stand for a light's surface, too few for the 16
-                auto& holes = form.cutouts.front();
-                holes.count = {2, 1, 2};
-                holes.spacing = Float3(One<Float>(), Zero<Float>(), One<Float>());
-                holes.placement.scale = Float3(static_cast<Float>(0.3));
-            }
             if (form.kind == FormKind::Mesh && form.mesh.empty())
             {
                 form.mesh = listedName(meshes, ofLight ? "box_frame" : "teapot");

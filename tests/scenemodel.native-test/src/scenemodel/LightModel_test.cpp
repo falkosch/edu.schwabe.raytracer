@@ -341,6 +341,35 @@ namespace scenemodel::test
             }
         }
 
+        TEST_METHOD(differsByTextureAndHoneycomb)
+        {
+            {
+                auto changed = given();
+                changed.texture.image = "screen";
+                Assert::IsFalse(changed == given(), L"changed.texture.image = 'screen';", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.texture.image = 'screen';", LINE_INFO());
+            }
+            for (auto face = Zero<ASizeT>(); face < LightTextureModel::FaceCount; ++face)
+            {
+                auto changed = given();
+                changed.texture.faces[face] = "screen";
+                Assert::IsFalse(changed == given(), L"changed.texture.faces[face] = 'screen';", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.texture.faces[face] = 'screen';", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.texture.mode = LightTextureMode::Filter;
+                Assert::IsFalse(changed == given(), L"changed.texture.mode = Filter;", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.texture.mode = Filter;", LINE_INFO());
+            }
+            {
+                auto changed = given();
+                changed.honeycomb += One<Float>();
+                Assert::IsFalse(changed == given(), L"changed.honeycomb += One<Float>();", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"changed.honeycomb += One<Float>();", LINE_INFO());
+            }
+        }
+
         TEST_METHOD(differsBySpot)
         {
             {

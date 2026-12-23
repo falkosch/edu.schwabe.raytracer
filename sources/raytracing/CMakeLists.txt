@@ -124,6 +124,7 @@ set(SOURCES
         src/raytracing/shading/EnvironmentPortal.cpp
         src/raytracing/shading/EnvironmentPortals.cpp
         src/raytracing/shading/LightInfo.cpp
+        src/raytracing/shading/LightSurface.cpp
         src/raytracing/shading/LightShading.cpp
         src/raytracing/shading/LightShare.cpp
         src/raytracing/shading/ObjectShader.cpp
@@ -140,11 +141,13 @@ set(SOURCES
         src/raytracing/shading/EnvironmentSampler.cpp
         src/raytracing/shading/PhotometricLightGeometry.cpp
         src/raytracing/shading/PhotometricOpening.cpp
+        src/raytracing/shading/PhotometricSolid.cpp
         src/raytracing/shading/PhotometricProfile.cpp
         src/raytracing/shading/ShapeLightGeometry.cpp
         src/raytracing/shading/ConvexEmitter.cpp
         src/raytracing/shading/TubeEmitter.cpp
         src/raytracing/shading/FacetEmitter.cpp
+        src/raytracing/shading/FacetTreeEmitter.cpp
         src/raytracing/shading/FormLightGeometry.cpp
         src/raytracing/shading/SurfaceLightView.cpp
         src/raytracing/shading/SpotGobo.cpp

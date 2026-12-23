@@ -12,9 +12,20 @@ namespace raytracer
         const auto across = vectorization::abs(width) * metresPerUnit;
         const auto along = vectorization::abs(length) * metresPerUnit;
         const auto high = vectorization::abs(height) * metresPerUnit;
-        const auto shaped = [high](const PhotometricOutline outline, const Float alongC0, const Float acrossC0)
+        // with a height a solid: a rectangle's a box, an ellipse's a cylinder along the axis, or with a negative
+        // height a sphere or a spheroid; a lying cylinder is told
+        const auto shaped = [high, height](
+                                const PhotometricOutline outline, const Float alongC0, const Float acrossC0,
+                                const PhotometricSolidKind lyingCylinder = PhotometricSolidKind::None
+                            )
         {
-            return PhotometricOpening{outline, alongC0, acrossC0, high};
+            const auto solid = !(high > Zero<Float>()) || outline == PhotometricOutline::None
+                                   ? PhotometricSolidKind::None
+                               : lyingCylinder != PhotometricSolidKind::None ? lyingCylinder
+                               : outline == PhotometricOutline::Rectangle    ? PhotometricSolidKind::Box
+                               : height < Zero<Float>()                      ? PhotometricSolidKind::Ellipsoid
+                                                                             : PhotometricSolidKind::Cylinder;
+            return PhotometricOpening{outline, alongC0, acrossC0, high, solid};
         };
         // since 2002 a negative height turns one negative extent into a lying cylinder's
         const auto lying = since2002 && height < zero;
@@ -28,7 +39,13 @@ namespace raytracer
         }
         if ((width < zero && length > zero) || (width > zero && length < zero))
         {
-            return shaped(lying ? PhotometricOutline::Rectangle : PhotometricOutline::Ellipse, along, across);
+            // lying: round across the negative extent, so along the other
+            return lying ? shaped(
+                               PhotometricOutline::Rectangle, along, across,
+                               width < zero ? PhotometricSolidKind::CylinderAlongLength
+                                            : PhotometricSolidKind::CylinderAlongWidth
+                           )
+                         : shaped(PhotometricOutline::Ellipse, along, across);
         }
         if (width < zero && length == zero && !lying)
         {
@@ -38,11 +55,11 @@ namespace raytracer
         if (!since2002 && height < zero && width == zero && length > zero)
         {
             // a lying cylinder of the height's diameter along the length
-            return shaped(PhotometricOutline::Rectangle, along, high);
+            return shaped(PhotometricOutline::Rectangle, along, high, PhotometricSolidKind::CylinderAlongLength);
         }
         if (!since2002 && height < zero && width > zero && length == zero)
         {
-            return shaped(PhotometricOutline::Rectangle, high, across);
+            return shaped(PhotometricOutline::Rectangle, high, across, PhotometricSolidKind::CylinderAlongWidth);
         }
         return shaped(PhotometricOutline::None, zero, zero);
     }

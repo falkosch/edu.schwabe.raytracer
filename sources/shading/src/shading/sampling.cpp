@@ -68,6 +68,14 @@ namespace shading
         y = convert<Float8>((UInt8_32(yyyy(offset)) + UInt8_32(R2Y) * indices) >> 8u) * scale;
     }
 
+    Float8 sequencePoints1D(const UInt_32 seed, const ASizeT firstIndex) noexcept
+    {
+        // the golden ratio's fraction in 0.32 fixed point (odd), its sums as the 2D sequence's
+        const auto indices = UInt8_32(static_cast<UInt_32>(firstIndex)) + UInt8_32(0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u);
+        return convert<Float8>((UInt8_32(hash(seed ^ ValueSpread)) + UInt8_32(ValueSpread) * indices) >> 8u)
+            * Float8(UnitScale);
+    }
+
     Float4 sequencePoint2D(const UInt_32 seed, const ASizeT index) noexcept
     {
         return sequencePoint2D(sequenceOffset2D(seed), index);

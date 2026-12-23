@@ -1,6 +1,8 @@
 #include "scenemodel/form_compilation.h"
 #include "../stdafx.h"
 
+#include "scenemodel/light_compilation.h"
+
 #include <raytracing/geometry/forms/Box.h>
 #include <raytracing/geometry/forms/CappedCone.h>
 #include <raytracing/geometry/forms/CappedTorus.h>
@@ -165,6 +167,42 @@ namespace scenemodel
             return true;
         }
 
+        // A tube along a path: a layer of capsules between its points, each the canonical one (spheres of its radius
+        // at -1 + radius and 1 - radius) scaled to the segment's half length plus the tube's radius, turned along the
+        // segment and moved to its middle
+        [[nodiscard]] std::unique_ptr<Form> compileTubePath(const FormModel& model)
+        {
+            if (model.path.size() < Two<ASizeT>() || model.path.size() > FormModel::MaxPathPoints)
+            {
+                return nullptr;
+            }
+            const auto radius = max(model.tubeRadius, MinExtent);
+            std::vector<CSGLayerOperand> operands;
+            operands.reserve(model.path.size() - One<ASizeT>());
+            for (auto index = One<ASizeT>(); index < model.path.size(); ++index)
+            {
+                const auto from = zeroW(convert<Float4>(model.path[index - One<ASizeT>()]));
+                const auto to = zeroW(convert<Float4>(model.path[index]));
+                const auto along = to - from;
+                const auto length = length3(along);
+                const auto scale = Half<Float>() * length + radius;
+                TransformInfo transform;
+                transform.scale = Float3(scale);
+                transform.translation = convert<Float3>(Half<Float4>() * (from + to));
+                // two points at one place: a sphere
+                if (length > Zero<Float>())
+                {
+                    const auto axis = along / Float4(length);
+                    const auto across = vectorization::abs(y(axis)) < static_cast<Float>(0.9) ? OneY<Float4>()
+                                                                                             : OneX<Float4>();
+                    transform.rotation = frameRotation(axis, normalize3(cross3(axis, across)));
+                }
+                const auto capsuleRadius = min(radius / scale, One<Float>());
+                operands.emplace_back(std::make_unique<RoundCone>(capsuleRadius, capsuleRadius), transform, false);
+            }
+            return std::make_unique<CSGLayer>(std::move(operands));
+        }
+
         [[nodiscard]] std::unique_ptr<Form>
         compileLayer(const FormModel& model, const MeshLookup& meshes, UInt_32& nextMaterial)
         {
@@ -257,6 +295,14 @@ namespace scenemodel
                 return (count > One<ASizeT>() ? static_cast<ASizeT>(std::bit_width(count - One<ASizeT>()))
                                               : Zero<ASizeT>()) + inner;
             }
+        case FormKind::TubePath:
+            {
+                // its segments are a layer's operands
+                const auto count = model.path.size() > One<ASizeT>() ? model.path.size() - One<ASizeT>()
+                                                                     : Zero<ASizeT>();
+                return count > One<ASizeT>() ? static_cast<ASizeT>(std::bit_width(count - One<ASizeT>()))
+                                             : Zero<ASizeT>();
+            }
         default:
             return Zero<ASizeT>();
         }
@@ -300,6 +346,7 @@ namespace scenemodel
             }
         }
         return model.kind == FormKind::CSG || model.kind == FormKind::CSGLayer || model.kind == FormKind::Lathe
+                || model.kind == FormKind::TubePath
             ? -y(scale) * y(bounds.minimum)
             : Half<Float>() * y(scale) * y(extents(bounds));
     }
@@ -424,6 +471,8 @@ namespace scenemodel
             return compileCSG(model, meshes, nextMaterial);
         case FormKind::CSGLayer:
             return compileLayer(model, meshes, nextMaterial);
+        case FormKind::TubePath:
+            return compileTubePath(model);
         case FormKind::Mesh:
             break;
         }

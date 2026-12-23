@@ -39,6 +39,28 @@
       "opening": {"shape": "rectangle", "size": [0.4, 0.4]},
       "color": {"blackbody": 6500},
       "brightness": 1.5
+    },
+    {
+      "name": "bollard",
+      "description": "A luminous cylinder standing on the floor, 0.16 m across and 0.5 m high by its file: an opening with a height, whose side glows towards where its profile sends light, to all sides, and whose top is dim",
+      "type": "photometric",
+      "position": [-0.45, -0.75, -0.9],
+      "target": [-0.45, -2, -0.9],
+      "profile": "bollard",
+      "opening": {"shape": "profile"},
+      "color": {"blackbody": 3000},
+      "brightness": 0.5
+    },
+    {
+      "name": "globe",
+      "description": "The pendant's profile from a sphere of the scene's, 0.24 m across: light down and, less, up",
+      "type": "photometric",
+      "position": [0.75, -0.35, -1],
+      "target": [0.75, -2, -1],
+      "profile": "pendant",
+      "opening": {"shape": "ellipsoid", "size": 0.24, "height": 0.24},
+      "color": {"blackbody": 2700},
+      "brightness": 0.35
     }
   ],
   "objects": [
@@ -64,6 +86,12 @@
       "name": "pendant stem",
       "form": "cylinder",
       "placement": {"scale": [0.01, 0.37, 0.01], "translation": [0, 0.93, -0.3]},
+      "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
+    },
+    {
+      "name": "globe stand",
+      "form": "cylinder",
+      "placement": {"scale": [0.012, 0.265, 0.012], "translation": [0.75, -0.735, -1]},
       "material": {"type": "matte", "color": {"linear-srgb": [0.3, 0.3, 0.3]}}
     },
     {

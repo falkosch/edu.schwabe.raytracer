@@ -687,16 +687,13 @@ namespace scenemodel::test
                 auto model = light(LightType::Form);
                 model.form = form;
                 const auto info = compileLight(model);
-                // (nor a CSG form whose operands name meshes, without the meshes, nor a layer of many holes, whose
-                // surface takes more facets than a light has)
-                const auto plane = form.kind == FormKind::Plane || form.kind == FormKind::CSGLayer
-                    || (form.kind != FormKind::Mesh && namesMesh(form));
+                // (nor a CSG form whose operands name meshes, without the meshes)
+                const auto plane =
+                    form.kind == FormKind::Plane || (form.kind != FormKind::Mesh && namesMesh(form));
                 Assert::AreEqual(!plane, info.isForm(), L"its form", LINE_INFO());
                 Assert::AreEqual(!plane, rgbLuminance(info.emittance.rgb()) > Zero<Float>(), L"its light", LINE_INFO());
-                // a layer of many holes still glows
-                const auto glows = !plane || (form.kind == FormKind::CSGLayer && !namesMesh(form));
                 Assert::AreEqual(
-                    glows, rgbLuminance(emitterRadiance(model)) > Zero<Float>(), L"its glow", LINE_INFO()
+                    !plane, rgbLuminance(emitterRadiance(model)) > Zero<Float>(), L"its glow", LINE_INFO()
                 );
                 model.scale = Zero<Float3>();
                 Assert::IsTrue(std::isfinite(emittedLuminance(model)), L"of hardly any size", LINE_INFO());
@@ -736,26 +733,32 @@ namespace scenemodel::test
 
         TEST_METHOD(aCSGLayerIsALightWhereFacetsStandForItsSurface)
         {
-            // the perforated plate: its 16 holes take more facets than a light has, 4 don't
+            // the perforated plate: its 16 holes take more facets than a light weighs one by one (a tree of them), 4
+            // don't
             auto model = light(LightType::Form);
             model.form = FormModel::of(FormKind::CSGLayer);
-            const auto tooFine = compileLight(model);
-            Assert::IsFalse(tooFine.isForm(), L"4 x 4 holes", LINE_INFO());
-            Assert::AreEqual(
-                Zero<Float>(), rgbLuminance(tooFine.emittance.rgb()), L"no light for shadow rays", LINE_INFO()
+            const auto fine = compileLight(model);
+            Assert::IsTrue(fine.isForm(), L"4 x 4 holes", LINE_INFO());
+            Assert::IsTrue(
+                std::holds_alternative<raytracer::FacetTreeEmitter>(fine.form->emitter), L"a tree", LINE_INFO()
             );
+            Assert::IsTrue(rgbLuminance(fine.emittance.rgb()) > Zero<Float>(), L"its light", LINE_INFO());
             auto& holes = model.form.cutouts.front();
             holes.count = {2, 1, 2};
             holes.spacing = Float3(One<Float>(), Zero<Float>(), One<Float>());
             holes.placement.scale = Float3(static_cast<Float>(0.3));
             const auto info = compileLight(model);
             Assert::IsTrue(info.isForm(), L"2 x 2 holes", LINE_INFO());
+            Assert::IsTrue(
+                std::holds_alternative<raytracer::FacetEmitter>(info.form->emitter), L"its facets", LINE_INFO()
+            );
             Assert::IsTrue(rgbLuminance(info.emittance.rgb()) > Zero<Float>(), L"its light", LINE_INFO());
         }
 
-        TEST_METHOD(aCSGFormTooFineForALightGlowsByItsSurfacesArea)
+        TEST_METHOD(aCSGFormThatIsNoLightGlowsByItsSurfacesArea)
         {
-            // the perforated plate of 2 x 0.3 x 2 with 16 holes: a point light's light spread over its surface
+            // what a CSG form that can't be a light's shape glows by (glowingForm; the perforated plate of 2 x 0.3 x 2
+            // with 16 holes stands for one): a point light's light spread over its surface
             auto model = light(LightType::Form);
             model.form = FormModel::of(FormKind::CSGLayer);
             const auto glowing = glowingForm(model);
@@ -765,11 +768,13 @@ namespace scenemodel::test
             Assert::IsTrue(glowing->area < static_cast<Float>(20), L"less than plate and walls", LINE_INFO());
             Assert::AreEqual(
                 Pi<Float>() * model.brightness * static_cast<Float>(4) / glowing->area,
-                rgbLuminance(emitterRadiance(model)), static_cast<Float>(1e-4), L"its radiance", LINE_INFO()
+                rgbLuminance(areaEmitterRadiance(model, glowing->area)), static_cast<Float>(1e-4), L"its radiance",
+                LINE_INFO()
             );
-            Assert::AreEqual(
-                rgbLuminance(emitterRadiance(model)), rgbLuminance(areaEmitterRadiance(model, glowing->area)),
-                static_cast<Float>(1e-5), L"by the area", LINE_INFO()
+            // as a light it shines less at itself than its surface is: brighter per area
+            Assert::IsTrue(
+                rgbLuminance(emitterRadiance(model)) > rgbLuminance(areaEmitterRadiance(model, glowing->area)),
+                L"the light's own area", LINE_INFO()
             );
 
             // twice the size: four times the area, the same light
@@ -794,7 +799,7 @@ namespace scenemodel::test
             Assert::AreEqual(Zero<Float>(), rgbLuminance(emitterRadiance(endless)), L"no glow", LINE_INFO());
         }
 
-        TEST_METHOD(meshLightsFitTheirSizeAndOnlyGlowWhereTheyAreTooFine)
+        TEST_METHOD(meshLightsFitTheirSizeAndFineOnesLightByATree)
         {
             // a prism of height 2 between two regular polygons of radius 1
             const auto prism = [](const ASizeT corners)
@@ -828,9 +833,12 @@ namespace scenemodel::test
 
             const auto fine = prism(192);
             Assert::IsTrue(fine->getFaceCount() > raytracer::FacetEmitter::MaxFacets, L"many faces", LINE_INFO());
-            const auto unlit = compileLight(model, fine.get());
-            Assert::IsFalse(unlit.isForm(), L"too many", LINE_INFO());
-            Assert::AreEqual(Zero<Float>(), rgbLuminance(unlit.emittance.rgb()), L"no shadow rays", LINE_INFO());
+            const auto lit = compileLight(model, fine.get());
+            Assert::IsTrue(lit.isForm(), L"a light too", LINE_INFO());
+            Assert::IsTrue(
+                std::holds_alternative<raytracer::FacetTreeEmitter>(lit.form->emitter), L"by a tree", LINE_INFO()
+            );
+            Assert::IsTrue(rgbLuminance(lit.emittance.rgb()) > Zero<Float>(), L"shadow rays", LINE_INFO());
             Assert::AreEqual(
                 Pi<Float>() * Two<Float>() * static_cast<Float>(4) / (OneHalf<Float>() * Pi<Float>()),
                 rgbLuminance(emitterRadiance(model, fine.get())), static_cast<Float>(1e-2), L"its light over its area",
@@ -918,6 +926,83 @@ namespace scenemodel::test
             Assert::IsFalse(compileOpening(other, panel.get()).has_value(), L"another type of light", LINE_INFO());
         }
 
+        TEST_METHOD(photometricOpeningsWithAHeightAreSolids)
+        {
+            using raytracer::PhotometricSolidKind;
+            auto model = light(LightType::Photometric);
+            model.position = Float3(Zero<Float>(), Two<Float>(), Zero<Float>());
+            model.target = Float3(Zero<Float>(), Zero<Float>(), Zero<Float>());
+            const auto point = profileOf("0 0 0", Downwards);
+            const auto tolerance = static_cast<Float>(1e-5);
+
+            // the model's: a rectangle's box, an ellipse's cylinder, an ellipsoid; flat without a height
+            model.opening.kind = PhotometricOpeningKind::Rectangle;
+            model.opening.size = Float2(static_cast<Float>(0.6), static_cast<Float>(0.3));
+            Assert::IsFalse(compileOpeningSolid(model, point.get()).has_value(), L"flat", LINE_INFO());
+            Assert::IsTrue(compileOpening(model, point.get()).has_value(), L"a shape", LINE_INFO());
+            model.opening.height = static_cast<Float>(0.2);
+            const auto box = compileOpeningSolid(model, point.get());
+            Assert::IsTrue(box && box->kind == PhotometricSolidKind::Box, L"a box", LINE_INFO());
+            Assert::IsFalse(compileOpening(model, point.get()).has_value(), L"no flat shape", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.3), x(box->halfSizes), tolerance, L"half along u", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.1), y(box->halfSizes), tolerance, L"half its height", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.15), z(box->halfSizes), tolerance, L"half along v", LINE_INFO());
+            model.opening.kind = PhotometricOpeningKind::Ellipse;
+            Assert::IsTrue(compileOpeningSolid(model, point.get())->kind == PhotometricSolidKind::Cylinder,
+                           L"a cylinder", LINE_INFO());
+            model.opening.kind = PhotometricOpeningKind::Ellipsoid;
+            Assert::IsTrue(compileOpeningSolid(model, point.get())->kind == PhotometricSolidKind::Ellipsoid,
+                           L"an ellipsoid", LINE_INFO());
+
+            // its light: the solid as a convex form around the position, the radiance the intensity per the area
+            // along the axis (aimed down: 0.6 x 0.3 of the box)
+            model.opening.kind = PhotometricOpeningKind::Rectangle;
+            const auto info = compileLight(model, nullptr, nullptr, point);
+            Assert::IsTrue(info.isPhotometric() && info.isForm() && !info.isShape(), L"a form", LINE_INFO());
+            Assert::IsTrue(info.form->convex() != nullptr, L"convex", LINE_INFO());
+            Assert::IsTrue(info.photometric->solid.has_value(), L"its solid", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.18), info.photometric->solid->referenceArea, tolerance,
+                             L"the area along the axis", LINE_INFO());
+            Assert::AreEqual(Pi<Float>() * Two<Float>() / static_cast<Float>(0.18),
+                             rgbLuminance(info.emittance.rgb()), static_cast<Float>(1e-3), L"its radiance",
+                             LINE_INFO());
+            Assert::AreEqual(
+                Pi<Float>() * Two<Float>() / static_cast<Float>(0.18),
+                rgbLuminance(raytracer::RGBS(openingSolidRadiance(model, info.photometric->solid->referenceArea)).rgb()),
+                static_cast<Float>(1e-3), L"its glowing object's", LINE_INFO()
+            );
+            // the form reaches the box's half sizes: 0.1 along the axis (y), 0.3 along u (-x for a light aimed down)
+            const auto top = info.form->distance(Float4(Zero<Float>(), One<Float>(), Zero<Float>(), Zero<Float>()),
+                                                 -OneY<Float4>());
+            Assert::AreEqual(static_cast<Float>(0.9), top, static_cast<Float>(1e-3), L"its top", LINE_INFO());
+            const auto side = info.form->distance(OneX<Float4>(), -OneX<Float4>());
+            Assert::AreEqual(static_cast<Float>(0.7), side, static_cast<Float>(1e-3), L"its side along u",
+                             LINE_INFO());
+            const auto front = info.form->distance(OneZ<Float4>(), -OneZ<Float4>());
+            Assert::AreEqual(static_cast<Float>(0.85), front, static_cast<Float>(1e-3), L"its side along v",
+                             LINE_INFO());
+
+            // a file's: a lying cylinder 1.2 long and 0.1 across at 2 units per metre, its length along u
+            model.opening = {};
+            model.opening.kind = PhotometricOpeningKind::Profile;
+            model.opening.scale = Two<Float>();
+            const auto tube = profileOf("-0.1 1.2 -0.1", Downwards);
+            const auto lying = compileOpeningSolid(model, tube.get());
+            Assert::IsTrue(lying && lying->kind == PhotometricSolidKind::CylinderAlongLength, L"lying", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(1.2), x(lying->halfSizes), tolerance, L"half its length", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.1), y(lying->halfSizes), tolerance, L"its radius", LINE_INFO());
+            const auto tubeInfo = compileLight(model, nullptr, nullptr, tube);
+            Assert::IsTrue(tubeInfo.isForm(), L"a form", LINE_INFO());
+            // its length along u (-x for a light aimed down): 1.2 to either side, 0.1 along the axis
+            Assert::AreEqual(static_cast<Float>(0.8), tubeInfo.form->distance(OneX<Float4>() * Float4(Two<Float>()),
+                                                                             -OneX<Float4>()),
+                             static_cast<Float>(1e-3), L"its end", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.9), tubeInfo.form->distance(OneY<Float4>(), -OneY<Float4>()),
+                             static_cast<Float>(1e-3), L"its side", LINE_INFO());
+            Assert::IsFalse(compileOpeningSolid(model, point.get()).has_value(), L"none without the file's",
+                            LINE_INFO());
+        }
+
         TEST_METHOD(aPhotometricOpeningsRadianceIsItsPeakIntensityOverItsArea)
         {
             const auto panel = profileOf("0.3 1.2 0", Downwards);
@@ -991,6 +1076,90 @@ namespace scenemodel::test
                     L"y along the axis", LINE_INFO()
                 );
             }
+        }
+
+        TEST_METHOD(aTubePathIsOneLight)
+        {
+            // a neon stroke: its surface's facets light, its area that of the capsules' union
+            auto model = light(LightType::Form);
+            model.form = FormModel::of(FormKind::TubePath);
+            const auto info = compileLight(model);
+            Assert::IsTrue(info.form.has_value(), L"it lights", LINE_INFO());
+            // three segments of the lengths 1.7, 2.081 and 1.7 around a radius of 0.15, and a sphere's caps; less
+            // where the tubes meet at the bends
+            const auto lengths = 1.7 + std::hypot(1.2, 1.7) + 1.7;
+            const auto whole = 2.0 * 3.14159265 * 0.15 * lengths + 4.0 * 3.14159265 * 0.15 * 0.15;
+            const auto area = static_cast<double>(info.form->emittingArea);
+            Assert::IsTrue(area < whole && area > 0.85 * whole, L"about the tubes' area", LINE_INFO());
+        }
+
+        TEST_METHOD(aLightsSurfaceIsItsImagesAndItsHoneycomb)
+        {
+            // an image of the values 0.5 and 1.5, another of 4
+            raytracer::HDRImage halves(Size2(2, 1));
+            halves[0] = zeroW(Float4(Half<Float>()));
+            halves[1] = zeroW(Float4(static_cast<Float>(1.5)));
+            raytracer::HDRImage bright(Size2(1, 1));
+            bright[0] = zeroW(Float4(static_cast<Float>(4)));
+            auto asked = std::vector<std::string>{};
+            const auto images = [&](const std::string& name) -> const raytracer::HDRImage*
+            {
+                asked.push_back(name);
+                return name == "halves" ? &halves : name == "bright" ? &bright : nullptr;
+            };
+
+            auto box = light(LightType::Box);
+            Assert::IsTrue(compileLightSurface(box, images) == nullptr, L"neither", LINE_INFO());
+            box.texture.faces[3] = "halves";
+            box.texture.faces[0] = "bright";
+            box.texture.faces[5] = "missing";
+            box.emittingFaces = LightModel::faceBit(1, true) | LightModel::faceBit(0, false)
+                | LightModel::faceBit(2, true);
+            auto surface = compileLightSurface(box, images);
+            Assert::IsTrue(surface != nullptr, L"images", LINE_INFO());
+            Assert::IsTrue(surface->getImage(3) == &halves && surface->getImage(0) == &bright, L"by face", LINE_INFO());
+            Assert::IsTrue(surface->getImage(5) == nullptr, L"an image that isn't there", LINE_INFO());
+            Assert::AreEqual(One<Float>(), surface->getScale(3), static_cast<Float>(1e-6), L"a mean of 1", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.25), surface->getScale(0), static_cast<Float>(1e-6), L"per its mean", LINE_INFO()
+            );
+            Assert::AreEqual(Zero<Float>(), surface->honeycombSlope, L"no honeycomb", LINE_INFO());
+            // a face that doesn't glow has no image
+            box.emittingFaces = LightModel::faceBit(1, true);
+            asked.clear();
+            surface = compileLightSurface(box, images);
+            Assert::IsTrue(surface->getImage(0) == nullptr, L"only the glowing face's", LINE_INFO());
+            Assert::IsTrue(asked == std::vector<std::string>{"halves"}, L"nor is it loaded", LINE_INFO());
+            // a filter: the image as it is, up to 1
+            box.texture.mode = LightTextureMode::Filter;
+            surface = compileLightSurface(box, images);
+            Assert::AreEqual(One<Float>(), surface->getScale(3), L"as it is", LINE_INFO());
+            Assert::AreEqual(One<Float>(), surface->most, L"at most 1", LINE_INFO());
+            Assert::AreEqual(One<Float>(), surface->radianceBound(), static_cast<Float>(1e-6), L"its bound", LINE_INFO());
+
+            auto disc = light(LightType::Disc);
+            disc.honeycomb = static_cast<Float>(30);
+            surface = compileLightSurface(disc, images);
+            Assert::IsTrue(surface != nullptr && surface->getImage(0) == nullptr, L"a honeycomb alone", LINE_INFO());
+            Assert::AreEqual(
+                std::sqrt(static_cast<Float>(3)), surface->honeycombSlope, static_cast<Float>(1e-5), L"1 / tan 30",
+                LINE_INFO()
+            );
+            disc.texture.image = "bright";
+            Assert::IsTrue(compileLightSurface(disc, images)->getImage(0) == &bright, L"a disc's image", LINE_INFO());
+
+            auto tube = light(LightType::Tube);
+            tube.honeycomb = static_cast<Float>(30);
+            Assert::IsTrue(compileLightSurface(tube, images) == nullptr, L"a tube has no honeycomb", LINE_INFO());
+            tube.texture.image = "halves";
+            surface = compileLightSurface(tube, images);
+            Assert::IsTrue(surface != nullptr && surface->getImage(0) == &halves, L"a tube's image", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), surface->honeycombSlope, L"still none", LINE_INFO());
+
+            auto point = light(LightType::Point);
+            point.texture.image = "halves";
+            point.honeycomb = static_cast<Float>(30);
+            Assert::IsTrue(compileLightSurface(point, images) == nullptr, L"other lights have none", LINE_INFO());
         }
 
         TEST_METHOD(honeycombSlopeIsTheCotangentOfItsCutoff)

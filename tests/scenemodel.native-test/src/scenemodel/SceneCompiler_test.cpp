@@ -2197,7 +2197,7 @@ namespace scenemodel::test
             std::filesystem::current_path(previous);
         }
 
-        TEST_METHOD(aCSGFormLightTooFineForALightGlowsWithoutShadowRays)
+        TEST_METHOD(aCSGFormLightOfManyFacetsLightsByATreeOfThem)
         {
             auto scene = makeScene();
             raytracer::Resources resources;
@@ -2215,10 +2215,15 @@ namespace scenemodel::test
             const auto& objects = scene.getSceneObjects();
             const auto& lights = scene.getLights();
             Assert::AreEqual(ASizeT{1}, objects.size(), L"its glowing object", LINE_INFO());
-            Assert::IsFalse(lights.at(0)->isForm(), L"no light's shape", LINE_INFO());
+            // more facets than a light weighs one by one
+            Assert::IsTrue(lights.at(0)->isForm(), L"a light's shape", LINE_INFO());
+            Assert::IsTrue(
+                std::holds_alternative<raytracer::FacetTreeEmitter>(lights.at(0)->form->emitter), L"a tree of its facets",
+                LINE_INFO()
+            );
             const auto* const object = objects.at(0).get();
             Assert::IsTrue(object->getForm() != nullptr, L"its form", LINE_INFO());
-            Assert::IsTrue(object->getEmittedLight() == nullptr, L"no shadow rays to it", LINE_INFO());
+            Assert::IsTrue(object->getEmittedLight() == lights.at(0).get(), L"shadow rays to it", LINE_INFO());
             const auto above = Float4(Zero<Float>(), static_cast<Float>(5), Zero<Float>(), One<Float>());
             raytracer::FacetIntersection hit{};
             Assert::AreEqual(
@@ -2227,7 +2232,7 @@ namespace scenemodel::test
             );
             Assert::IsTrue(object->emitsAt(hit), L"it glows", LINE_INFO());
 
-            // brighter and larger: in place, with a form of its own again
+            // brighter and larger: in place
             model.lights[0].brightness = Two<Float>();
             model.lights[0].scale = Float3(Two<Float>());
             compiler.apply(model);
@@ -2238,7 +2243,7 @@ namespace scenemodel::test
             );
             Assert::IsTrue(object->emitsAt(hit), L"it still glows", LINE_INFO());
 
-            // fewer holes: a light's shape, the scene anew
+            // fewer holes: few facets, weighed one by one; the scene anew
             auto& holes = model.lights[0].form.cutouts.front();
             holes.count = {2, 1, 2};
             holes.spacing = Float3(One<Float>(), Zero<Float>(), One<Float>());
@@ -2246,6 +2251,9 @@ namespace scenemodel::test
             compiler.apply(model);
             Assert::AreEqual(ASizeT{1}, objects.size(), L"one object", LINE_INFO());
             Assert::IsTrue(lights.at(0)->isForm(), L"a light", LINE_INFO());
+            Assert::IsTrue(
+                std::holds_alternative<raytracer::FacetEmitter>(lights.at(0)->form->emitter), L"its facets", LINE_INFO()
+            );
             Assert::IsTrue(
                 objects.at(0)->getEmittedLight() == lights.at(0).get(), L"with shadow rays", LINE_INFO()
             );

@@ -68,6 +68,15 @@ namespace scenemodel::test
             };
             form.smoothing = static_cast<Float>(20);
         });
+        add(FormKind::TubePath, [](FormModel& form)
+        {
+            // a thin L out of the plane
+            form.path = {
+                Float3(Zero<Float>(), One<Float>(), Zero<Float>()), Float3(Zero<Float>()),
+                Float3(Half<Float>(), Zero<Float>(), static_cast<Float>(0.25))
+            };
+            form.tubeRadius = static_cast<Float>(0.05);
+        });
         add(FormKind::CSG, [](FormModel& form)
         {
             // the union of a thin torus and the default CSG form, turned and placed by its bottom

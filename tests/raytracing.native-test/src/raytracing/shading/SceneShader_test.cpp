@@ -4,12 +4,15 @@
 #include <raytracing/common/RefractionIndices.h>
 #include <raytracing/common/StatisticsCookie.h>
 #include <raytracing/geometry/forms/Box.h>
+#include <raytracing/geometry/forms/CappedCone.h>
+#include <raytracing/geometry/forms/RoundBox.h>
 #include <raytracing/geometry/forms/Disc.h>
 #include <raytracing/geometry/forms/RoundCone.h>
 #include <raytracing/geometry/forms/Sphere.h>
 #include <raytracing/geometry/forms/Torus.h>
 #include <raytracing/scene/Resources.h>
 #include <raytracing/scene/Scene.h>
+#include <raytracing/shading/LightSurface.h>
 #include <raytracing/shading/BoxLightFaces.h>
 #include <raytracing/shading/shaders/EnvironmentShader.h>
 #include <raytracing/shading/PhotometricProfile.h>
@@ -999,6 +1002,105 @@ namespace raytracer::test {
       }
     }
 
+    // A photometric light of radiance 1 whose opening is a solid of the half sizes along u, the axis and v
+    static std::unique_ptr<LightInfo> solidPhotometricLight(
+        const std::shared_ptr<const PhotometricProfile> &profile, const Float4 &position, const Float4 &axis,
+        const PhotometricSolidKind kind, const Float4 &halfSizes
+    ) {
+      auto light = std::make_unique<LightInfo>();
+      light->position = position;
+      light->emittance = One<RGBS>();
+      PhotometricLightGeometry geometry{};
+      geometry.profile = profile;
+      geometry.axis = axis;
+      geometry.tangentU = normalize3(cross3(OneZ<Float4>(), axis));
+      geometry.tangentV = cross3(axis, geometry.tangentU);
+      geometry.solid = PhotometricSolid::of(kind, halfSizes);
+      // the form's axes in the world: its y along the axis, a lying cylinder's along its length
+      const auto u = geometry.tangentU * xxxx(halfSizes);
+      const auto along = axis * yyyy(halfSizes);
+      const auto v = geometry.tangentV * zzzz(halfSizes);
+      std::shared_ptr<const Form> form;
+      auto columns = MFloat4x4(u, along, v, OneW<Float4>());
+      if (kind == PhotometricSolidKind::Box) {
+        form = std::make_shared<RoundBox>(One<Float3>(), static_cast<Float>(0.01));
+      } else if (kind == PhotometricSolidKind::Ellipsoid) {
+        form = std::make_shared<Sphere>();
+      } else {
+        form = std::make_shared<CappedCone>(One<Float>(), One<Float>());
+        if (kind == PhotometricSolidKind::CylinderAlongLength) {
+          columns = MFloat4x4(along, u, v, OneW<Float4>());
+        } else if (kind == PhotometricSolidKind::CylinderAlongWidth) {
+          columns = MFloat4x4(u, v, along, OneW<Float4>());
+        }
+      }
+      light->photometric = geometry;
+      light->form = FormLightGeometry::of(form, transpose(columns));
+      return light;
+    }
+
+    TEST_METHOD(aSmallPhotometricSolidLightsAsItsPointLight) {
+      // a box, a cylinder, a spheroid and a lying cylinder a hundredth of their distance across, of radiance 1 along
+      // the axis: the point light of the intensity of the area they show along it, by the profile, whatever area
+      // they show towards the point
+      const auto profile = fallingProfile();
+      const auto position = Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>());
+      const auto pointLit = floorLighting(nothing(), pointLightAt(position)).diffuse;
+      const auto tilted = normalize3(Float4(One<Float>(), NegativeOne<Float>(), Zero<Float>(), Zero<Float>()));
+      const auto halfSizes =
+          Float4(static_cast<Float>(0.004), static_cast<Float>(0.003), static_cast<Float>(0.002), Zero<Float>());
+      for (const auto kind : {PhotometricSolidKind::Box, PhotometricSolidKind::Cylinder,
+                              PhotometricSolidKind::Ellipsoid, PhotometricSolidKind::CylinderAlongLength,
+                              PhotometricSolidKind::CylinderAlongWidth}) {
+        const auto area = PhotometricSolid::of(kind, halfSizes).referenceArea;
+        for (const ASizeT samples : {ASizeT{16}, ASizeT{0}}) {
+          const auto lit = [&](const Float4 &axis) {
+            const auto light = solidPhotometricLight(profile, position, axis, kind, halfSizes);
+            Assert::IsTrue(light->form.has_value() && light->form->convex() != nullptr, L"a convex form",
+                           LINE_INFO());
+            return floorLighting(nothing(), solidPhotometricLight(profile, position, axis, kind, halfSizes), samples)
+                .diffuse;
+          };
+          Assert::AreEqual(
+              area * pointLit, lit(-OneY<Float4>()), static_cast<Float>(0.02) * area * pointLit,
+              L"its peak at the floor point", LINE_INFO()
+          );
+          Assert::AreEqual(
+              static_cast<Float>(0.75) * area * pointLit, lit(tilted), static_cast<Float>(0.02) * area * pointLit,
+              L"45 degrees off its axis", LINE_INFO()
+          );
+        }
+      }
+    }
+
+    TEST_METHOD(aPhotometricSolidShadowsAndGlowsByTheDirection) {
+      // a box of 0.4 x 0.2 x 0.3 over the floor point: a sphere under it shadows it, and the glossy rays' density
+      // takes the radiance towards the hit
+      const auto position = Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>());
+      const auto halfSizes =
+          Float4(static_cast<Float>(0.2), static_cast<Float>(0.1), static_cast<Float>(0.15), Zero<Float>());
+      const auto light = [&] {
+        return solidPhotometricLight(fallingProfile(), position, -OneY<Float4>(), PhotometricSolidKind::Box, halfSizes);
+      };
+      const auto open = floorLighting(nothing(), light(), 64).diffuse;
+      Assert::IsTrue(open > Zero<Float>(), L"it lights", LINE_INFO());
+      const auto shadowed = floorLighting(sphereOccluder(static_cast<Float>(0.25)), light(), 64).diffuse;
+      Assert::IsTrue(shadowed < static_cast<Float>(0.99) * open, L"shadowed", LINE_INFO());
+      // the bound holds the radiance of every direction
+      const auto kept = light();
+      const auto &geometry = *kept->photometric;
+      for (auto step = 0; step < 64; ++step) {
+        const auto angle = static_cast<Float>(step) * static_cast<Float>(0.1);
+        const auto direction =
+            normalize3(Float4(std::cos(angle), -std::cos(static_cast<Float>(0.37) * angle), std::sin(angle), Zero<Float>()));
+        Assert::IsTrue(geometry.radianceFactor(direction) <= geometry.radianceBound() * static_cast<Float>(1.0001),
+                       L"within its bound", LINE_INFO());
+      }
+      // straight down it is 1: the peak intensity per the area along the axis
+      Assert::AreEqual(One<Float>(), geometry.radianceFactor(-OneY<Float4>()), static_cast<Float>(1e-4),
+                       L"along the axis", LINE_INFO());
+    }
+
     TEST_METHOD(aLambertianProfilesOpeningLightsAsADiscLight) {
       // the cosine as the profile (every degree): the same radiance towards every direction, a disc light's
       std::string angles;
@@ -1295,6 +1397,70 @@ namespace raytracer::test {
         const auto shadowed = floorLighting(sphereOccluder(static_cast<Float>(0.25)), light()).diffuse;
         Assert::IsTrue(shadowed < static_cast<Float>(0.9) * exact, L"shadowed", LINE_INFO());
       }
+    }
+
+    TEST_METHOD(aFineMeshLightLightsAsItsAnalyticForm) {
+      // a cylinder as a mesh of 200 sides (796 facets: a tree over them) against the cylinder itself: the floor
+      // point's irradiance, its shadow, and its highlight by the shadow rays alone and by both strategies
+      std::vector<Float2> outline;
+      for (ASizeT side = 0; side < 200; ++side) {
+        const auto turn = 2.0 * std::numbers::pi * static_cast<double>(side) / 200.0;
+        outline.emplace_back(static_cast<Float>(std::cos(turn)), static_cast<Float>(std::sin(turn)));
+      }
+      const std::shared_ptr<const Form> mesh(Mesh::buildLoftMesh(outline, outline));
+      const std::shared_ptr<const Form> cylinder = std::make_shared<CappedCone>(One<Float>(), One<Float>());
+      const auto scale = Float3(static_cast<Float>(0.4));
+      const auto above = Float4(static_cast<Float>(0.3), One<Float>(), Zero<Float>(), One<Float>());
+      Assert::IsTrue(
+          std::holds_alternative<FacetTreeEmitter>(formLight(mesh, above, scale)->form->emitter), L"a tree",
+          LINE_INFO()
+      );
+      const auto exact = floorLighting(nothing(), formLight(cylinder, above, scale), 1024).diffuse;
+      const auto lit = floorLighting(nothing(), formLight(mesh, above, scale), 1024).diffuse;
+      Assert::AreEqual(exact, lit, static_cast<Float>(0.03) * exact, L"its irradiance", LINE_INFO());
+      const auto few = floorLighting(nothing(), formLight(mesh, above, scale), 16).diffuse;
+      Assert::AreEqual(exact, few, static_cast<Float>(0.15) * exact, L"with 16 rays", LINE_INFO());
+      const auto shadowed = floorLighting(sphereOccluder(static_cast<Float>(0.25)), formLight(mesh, above, scale), 64);
+      Assert::IsTrue(shadowed.diffuse < static_cast<Float>(0.9) * exact, L"shadowed", LINE_INFO());
+
+      // in the floor point's reflection, 3 away
+      const auto reflection = normalize3(Float4(Zero<Float>(), One<Float>(), Two<Float>(), Zero<Float>()));
+      const auto floor = Float4(Zero<Float>(), NegativeOne<Float>(), Zero<Float>(), One<Float>());
+      const auto mirrored = oneW(floor + reflection * Float4(static_cast<Float>(3)));
+      const auto highlightScale = Float3(static_cast<Float>(0.6));
+      constexpr ASizeT GlossyRays = 512;
+      constexpr ASizeT ShadowRays = 1024;
+      const auto roughness = static_cast<Float>(0.4);
+      const auto meshLight = formLight(mesh, mirrored, highlightScale);
+      const auto cylinderLight = formLight(cylinder, mirrored, highlightScale);
+      const auto fromCenter = zeroW(floor - meshLight->position);
+      const auto distanceTo = [&](const Float4 &L) {
+        const auto distance = meshLight->form->distance(fromCenter, L);
+        return distance < static_cast<Float>(1e6) ? distance : NegativeOne<Float>();
+      };
+      const auto analytic = floorLighting(
+                                formEmitter(*cylinderLight, highlightScale),
+                                formLight(cylinder, mirrored, highlightScale), ShadowRays, roughness, One<Float>()
+      )
+                                .specular;
+      const auto alone = floorLighting(
+                             formEmitter(*meshLight, highlightScale), formLight(mesh, mirrored, highlightScale),
+                             ShadowRays, roughness, One<Float>()
+      )
+                             .specular;
+      Assert::AreEqual(analytic, alone, static_cast<Float>(0.05) * analytic, L"its highlight", LINE_INFO());
+      const auto shadowPart = floorLighting(
+                                  formEmitter(*meshLight, highlightScale), formLight(mesh, mirrored, highlightScale),
+                                  ShadowRays, roughness, One<Float>(), GlossyRays
+      )
+                                  .specular;
+      const auto glossy = glossyPart(*meshLight, roughness, GlossyRays, ShadowRays, distanceTo);
+      Assert::IsTrue(shadowPart < alone, L"the glossy rays take a part", LINE_INFO());
+      Assert::AreEqual(
+          static_cast<double>(alone),
+          static_cast<double>(shadowPart) + glossy * static_cast<double>(multipleScattering(y(Float4(Zero<Float>(), y(reflection), -z(reflection), Zero<Float>())), roughness)),
+          0.05 * static_cast<double>(alone), L"both strategies", LINE_INFO()
+      );
     }
 
     TEST_METHOD(aFormLightHidesItsOwnParts) {
@@ -1861,6 +2027,166 @@ namespace raytracer::test {
       );
     }
 
+    // squareLight with an image on its face (the one facing down: u along x, v along z), times the scale
+    static std::unique_ptr<LightInfo>
+    texturedSquareLight(const HDRImage &image, const Float scale, const Float halfSize, const Float height) {
+      auto light = squareLight(halfSize, height);
+      auto texture = std::make_shared<LightSurface>();
+      texture->setImage(LightInfo::faceIndex(1, false), &image, scale);
+      light->surface = std::move(texture);
+      return light;
+    }
+
+    // An image whose left half (u < 0.5) has one colour and whose right half another
+    static std::unique_ptr<HDRImage> halves(const Float4 &left, const Float4 &right) {
+      constexpr ASizeT Width = 256;
+      auto image = std::make_unique<HDRImage>(Size2(Width, 2));
+      for (ASizeT texel = 0; texel < 2 * Width; ++texel) {
+        (*image)[texel] = texel % Width < Width / 2 ? left : right;
+      }
+      return image;
+    }
+
+    TEST_METHOD(aBoxLightWithAnEvenImageLightsAsThePlainOneTimesIt) {
+      const auto grey = zeroW(Float4(static_cast<Float>(0.25)));
+      const auto held = halves(grey, grey);
+      const auto &image = *held;
+      const auto plain = floorLighting(nothing(), squareLight(One<Float>(), Two<Float>()));
+      for (const ASizeT samples : {ASizeT{16}, ASizeT{0}}) {
+        const auto dimmed =
+            floorLighting(nothing(), texturedSquareLight(image, One<Float>(), One<Float>(), Two<Float>()), samples);
+        Assert::AreEqual(
+            static_cast<Float>(0.25) * plain.diffuse, dimmed.diffuse, static_cast<Float>(1e-3) * plain.diffuse,
+            L"a filter", LINE_INFO()
+        );
+        const auto kept = floorLighting(
+            nothing(), texturedSquareLight(image, static_cast<Float>(4), One<Float>(), Two<Float>()), samples
+        );
+        Assert::AreEqual(
+            plain.diffuse, kept.diffuse, static_cast<Float>(1e-3) * plain.diffuse, L"its mean as 1", LINE_INFO()
+        );
+      }
+    }
+
+    TEST_METHOD(aBoxLightWithAHalfBlackImageLightsAsItsBrightHalf) {
+      // the half at x > 0 glows: a light of half the width there
+      const auto held = halves(Zero<Float4>(), zeroW(One<Float4>()));
+      const auto &image = *held;
+      auto half = squareLight(One<Float>(), Two<Float>());
+      half->position = Float4(Half<Float>(), Two<Float>(), Zero<Float>(), One<Float>());
+      half->halfExtents = Float4(Half<Float>(), Zero<Float>(), One<Float>(), Zero<Float>());
+      const auto expected = floorLighting(nothing(), std::move(half)).diffuse;
+      const auto lit =
+          floorLighting(nothing(), texturedSquareLight(image, One<Float>(), One<Float>(), Two<Float>()), 1024);
+      Assert::AreEqual(expected, lit.diffuse, static_cast<Float>(0.02) * expected, L"the bright half", LINE_INFO());
+      // an occluder over the bright half's side leaves the black half, which lights nothing
+      const auto hidden = floorLighting(
+          occluder(
+              std::make_unique<Box>(), Float3(static_cast<Float>(5), static_cast<Float>(0.01), static_cast<Float>(5)),
+              Float3(static_cast<Float>(5), Half<Float>(), Zero<Float>())
+          ),
+          texturedSquareLight(image, One<Float>(), One<Float>(), Two<Float>()), 1024
+      );
+      Assert::IsTrue(hidden.diffuse < static_cast<Float>(0.02) * expected, L"only the black half shows", LINE_INFO());
+    }
+
+    TEST_METHOD(aBoxLightWithAColouredImageLightsInItsColour) {
+      // a red image under white light: as a red gel on the light, the light's spectrum through red's reflectance
+      const auto red = Float4(One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>());
+      const auto held = halves(red, red);
+      const auto &image = *held;
+      auto redLight = squareLight(One<Float>(), Two<Float>());
+      redLight->gel = red;
+      const auto expected = floorLighting(nothing(), std::move(redLight)).diffuse;
+      const auto lit =
+          floorLighting(nothing(), texturedSquareLight(image, One<Float>(), One<Float>(), Two<Float>())).diffuse;
+      Assert::AreEqual(expected, lit, static_cast<Float>(0.01) * expected, L"as through a red gel", LINE_INFO());
+    }
+
+    TEST_METHOD(lightPointDensityOfATexturedBoxFaceTakesItsImagesFactor) {
+      const auto held = halves(Zero<Float4>(), zeroW(Float4(static_cast<Float>(0.5))));
+      const auto &image = *held;
+      const auto light = texturedSquareLight(image, One<Float>(), One<Float>(), Two<Float>());
+      const auto floor = floorPoint();
+      const auto bright = densityAt(*light, floor, Float4(Half<Float>(), static_cast<Float>(3), Zero<Float>(), Zero<Float>()));
+      const auto black = densityAt(*light, floor, Float4(-Half<Float>(), static_cast<Float>(3), Zero<Float>(), Zero<Float>()));
+      Assert::IsTrue(bright.density.emits && black.density.emits, L"both on the face", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), bright.radiance, static_cast<Float>(1e-3), L"the image's value", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), black.radiance, static_cast<Float>(1e-6), L"black", LINE_INFO());
+    }
+
+    TEST_METHOD(discAndTubeLightsWithAnEvenImageLightAsThePlainOnesTimesIt) {
+      const auto grey = zeroW(Float4(static_cast<Float>(0.25)));
+      const auto held = halves(grey, grey);
+      const auto &image = *held;
+      for (const auto kind : {ShapeLightKind::Disc, ShapeLightKind::Tube}) {
+        const auto shapeLight = [kind, &image](const bool textured) {
+          auto light = std::make_unique<LightInfo>();
+          light->position = Float4(static_cast<Float>(0.3), One<Float>(), Zero<Float>(), One<Float>());
+          light->emittance = One<RGBS>();
+          ShapeLightGeometry shape{};
+          shape.kind = kind;
+          shape.radius = kind == ShapeLightKind::Disc ? static_cast<Float>(0.4) : static_cast<Float>(0.05);
+          // a long tube: its caps, which glow plainly, add next to nothing
+          shape.halfLength = static_cast<Float>(0.6);
+          shape.axis = kind == ShapeLightKind::Disc ? -OneY<Float4>() : OneX<Float4>();
+          shape.tangentU = OneZ<Float4>();
+          shape.tangentV = cross3(shape.axis, shape.tangentU);
+          light->shape = shape;
+          if (textured) {
+            auto texture = std::make_shared<LightSurface>();
+            texture->setImage(0, &image, One<Float>());
+            light->surface = std::move(texture);
+          }
+          return light;
+        };
+        const auto plain = floorLighting(nothing(), shapeLight(false)).diffuse;
+        for (const ASizeT samples : {ASizeT{16}, ASizeT{0}}) {
+          const auto lit = floorLighting(nothing(), shapeLight(true), samples).diffuse;
+          Assert::AreEqual(
+              static_cast<Float>(0.25) * plain, lit, static_cast<Float>(0.01) * plain, L"a quarter", LINE_INFO()
+          );
+        }
+      }
+    }
+
+    TEST_METHOD(aDiscLightWithAHalfBlackImageLightsFromItsBrightHalf) {
+      // a disc over the floor point, its bright half at x > 0: a board over that side hides it all
+      const auto held = halves(Zero<Float4>(), zeroW(One<Float4>()));
+      const auto &image = *held;
+      const auto discLight = [&image](const bool textured) {
+        auto light = std::make_unique<LightInfo>();
+        light->position = Float4(Zero<Float>(), One<Float>(), Zero<Float>(), One<Float>());
+        light->emittance = One<RGBS>();
+        ShapeLightGeometry shape{};
+        shape.kind = ShapeLightKind::Disc;
+        shape.radius = One<Float>();
+        shape.axis = -OneY<Float4>();
+        shape.tangentU = OneX<Float4>();
+        shape.tangentV = cross3(shape.axis, shape.tangentU);
+        light->shape = shape;
+        if (textured) {
+          auto texture = std::make_shared<LightSurface>();
+          texture->setImage(0, &image, One<Float>());
+          light->surface = std::move(texture);
+        }
+        return light;
+      };
+      const auto board = [](const Float side) {
+        return occluder(
+            std::make_unique<Box>(), Float3(static_cast<Float>(5), static_cast<Float>(0.01), static_cast<Float>(5)),
+            Float3(static_cast<Float>(5) * side, Zero<Float>(), Zero<Float>())
+        );
+      };
+      const auto plain = floorLighting(nothing(), discLight(false), 1024).diffuse;
+      const auto lit = floorLighting(nothing(), discLight(true), 1024).diffuse;
+      Assert::AreEqual(Half<Float>() * plain, lit, static_cast<Float>(0.02) * plain, L"half the disc", LINE_INFO());
+      const auto hidden = floorLighting(board(One<Float>()), discLight(true), 1024).diffuse;
+      const auto shown = floorLighting(board(NegativeOne<Float>()), discLight(true), 1024).diffuse;
+      Assert::IsTrue(hidden < static_cast<Float>(0.02) * plain, L"the bright half hidden", LINE_INFO());
+      Assert::AreEqual(lit, shown, static_cast<Float>(0.02) * plain, L"the black half hidden", LINE_INFO());
+    }
+
     TEST_METHOD(boxLightCastsSoftShadows) {
       // seen from the floor point, the light of half size 1 reaches out to 18.4 degrees at its edges' centers and
       // 25.2 degrees at its corners. An occluder of radius 0.25 covers 14.5 degrees around the vertical, one of radius
@@ -2236,6 +2562,71 @@ namespace raytracer::test {
         reference *= 4.0 / (static_cast<double>(Steps) * Steps) * compensation;
         Assert::IsTrue(shadowPart < alone, L"the glossy rays take a part", LINE_INFO());
         Assert::AreEqual(reference, shadowPart + glossy * compensation, 0.03 * reference, L"both parts", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(aBoxLightWithAGradientLightsAsItsIntegral) {
+      // the light of boxLightHighlightIsTheIntegratedBRDF with an image that rises from 0 at x = -1 to 1 at x = 1: the
+      // irradiance, the highlight of the shadow rays alone, and weighed against 4 glossy rays plus their part,
+      // against the integrals over its area
+      constexpr ASizeT Width = 256;
+      HDRImage image(Size2(Width, 2));
+      for (ASizeT texel = 0; texel < 2 * Width; ++texel) {
+        image[texel] = zeroW(Float4((static_cast<Float>(texel % Width) + Half<Float>()) / static_cast<Float>(Width)));
+      }
+      const auto direction = normalize3(Float4(Zero<Float>(), NegativeOne<Float>(), Two<Float>(), Zero<Float>()));
+      const auto V = -direction;
+      const auto light = [&image] {
+        auto value = texturedSquareLight(image, One<Float>(), One<Float>(), Two<Float>());
+        value->position = Float4(Zero<Float>(), Two<Float>(), static_cast<Float>(6), One<Float>());
+        return value;
+      };
+      constexpr ASizeT GlossyRays = 4;
+      constexpr ASizeT ShadowRays = 1024;
+      for (const auto roughness : floatArray({0.1, 0.3})) {
+        const auto alone = floorLighting(nothing(), light(), ShadowRays, roughness, One<Float>());
+        const auto shadowPart =
+            floorLighting(nothing(), light(), ShadowRays, roughness, One<Float>(), GlossyRays).specular;
+        const auto lightInfo = light();
+        const auto glossy = glossyPart(*lightInfo, roughness, GlossyRays, ShadowRays, [](const Float4 &L) {
+          const auto distance = static_cast<Float>(3) / y(L);
+          const auto hit = L * distance;
+          return std::abs(x(hit)) <= One<Float>() && std::abs(z(hit) - static_cast<Float>(6)) <= One<Float>()
+                     ? distance
+                     : NegativeOne<Float>();
+        });
+
+        constexpr int Steps = 400;
+        auto irradiance = 0.0;
+        auto highlight = 0.0;
+        for (auto i = 0; i < Steps; ++i) {
+          for (auto j = 0; j < Steps; ++j) {
+            const auto toPoint = Float4(
+                NegativeOne<Float>() + (Two<Float>() * i + One<Float>()) / Steps, static_cast<Float>(3),
+                static_cast<Float>(5) + (Two<Float>() * j + One<Float>()) / Steps, Zero<Float>()
+            );
+            const auto radiance = (2.0 * i + 1.0) / (2.0 * Steps);
+            const auto distanceSquared = dot3(toPoint, toPoint);
+            const auto L = toPoint / std::sqrt(distanceSquared);
+            const auto NoL = y(L);
+            const auto formFactor = radiance * NoL * NoL / distanceSquared;
+            irradiance += formFactor;
+            highlight += static_cast<double>(brdf::evaluateGGX_DG(y(V), NoL, y(normalize3(V + L)), roughness))
+                         * formFactor;
+          }
+        }
+        const auto perStep = 4.0 / (static_cast<double>(Steps) * Steps);
+        const auto compensation = multipleScattering(y(V), roughness);
+        irradiance *= perStep;
+        highlight *= perStep * compensation;
+        // the lobe leaves none of the light to the diffuse base at F0 = 1: the irradiance from a surface without one
+        const auto diffuse = floorLighting(nothing(), light(), ShadowRays).diffuse;
+        Assert::AreEqual(irradiance, static_cast<double>(diffuse), 0.01 * irradiance, L"irradiance", LINE_INFO());
+        Assert::AreEqual(
+            highlight, static_cast<double>(alone.specular), 0.03 * highlight, L"shadow rays alone", LINE_INFO()
+        );
+        Assert::IsTrue(shadowPart < alone.specular, L"the glossy rays take a part", LINE_INFO());
+        Assert::AreEqual(highlight, shadowPart + glossy * compensation, 0.03 * highlight, L"both parts", LINE_INFO());
       }
     }
 

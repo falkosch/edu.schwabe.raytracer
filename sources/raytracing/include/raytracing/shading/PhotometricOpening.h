@@ -1,5 +1,6 @@
 #pragma once
 
+#include "raytracing/shading/PhotometricSolidKind.h"
 #include "PhotometricOutline.h"
 
 #include <vectorization.h>
@@ -19,8 +20,8 @@ namespace raytracer
     // width without a length a circle of that diameter, with a height a vertical cylinder or a sphere; a negative
     // width or length with the other an ellipse along the positive one; a negative height without a width or without
     // a length a lying cylinder of that diameter along the other), so three of 2002's forms meant other shapes: the
-    // file's version decides. A light with a size takes the outline, flat across the axis; the height's sides are
-    // left out.
+    // file's version decides. A light with a size takes the outline, flat across the axis, or with a height the
+    // solid (PhotometricSolidKind).
     struct PhotometricOpening
     {
         PhotometricOutline outline{PhotometricOutline::None};
@@ -32,6 +33,9 @@ namespace raytracer
 
         // How far the opening reaches along the axis (the magnitude of the file's height)
         Float height{};
+
+        // The solid it is with that height: none without one
+        PhotometricSolidKind solid{PhotometricSolidKind::None};
 
         // The opening of a file's width, length and height in its units (metres per unit), by the conventions since
         // LM-63-2002 or those before

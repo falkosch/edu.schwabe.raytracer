@@ -77,5 +77,9 @@ namespace scenemodel
         // The union of solids without the union of others, the cutouts, each placed in the form's space and repeated on
         // a grid: constructive solid geometry of many solids
         CSGLayer,
+
+        // A tube along a path: a polyline of points with a radius, round at its ends and its bends (capsules between
+        // the points): neon letters and signs, wires, handrails
+        TubePath,
     };
 }

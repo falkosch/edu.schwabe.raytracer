@@ -363,7 +363,23 @@
                 {"type": "number", "exclusiveMinimum": 0},
                 {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 2, "maxItems": 2}
               ]
-            }
+            },
+            "height": {"type": "number", "minimum": 0, "default": 0, "description": "Along the axis, around the light's position: a rectangle's box with luminous sides, an ellipse's cylinder; 0 for a flat opening"}
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "A sphere or a spheroid around the light's position",
+          "properties": {
+            "shape": {"const": "ellipsoid"},
+            "size": {
+              "default": 0.2,
+              "oneOf": [
+                {"type": "number", "exclusiveMinimum": 0},
+                {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 2, "maxItems": 2}
+              ]
+            },
+            "height": {"type": "number", "exclusiveMinimum": 0, "default": 0.2, "description": "Its size along the axis"}
           },
           "additionalProperties": false
         }
@@ -443,7 +459,22 @@
                 {"type": "array", "items": {"enum": ["-x", "+x", "-y", "+y", "-z", "+z"]}, "uniqueItems": true}
               ],
               "default": "all"
-            }
+            },
+            "texture": {
+              "description": "Images on its glowing faces (data/textures: .pfm, .hdr and .exr as they are, .png, .jpg and .ppm decoded from sRGB), whose colours colour the light; one per face, upright as seen from outside (the top's as seen from above with -z up, the bottom's from below with +z up; a rectangle's is its emitting face's). A face without one glows plainly",
+              "type": "object",
+              "required": ["faces"],
+              "properties": {
+                "faces": {
+                  "type": "object",
+                  "propertyNames": {"enum": ["-x", "+x", "-y", "+y", "-z", "+z"]},
+                  "additionalProperties": {"type": "string"}
+                },
+                "mode": {"$ref": "#/$defs/lightTextureMode"}
+              },
+              "additionalProperties": false
+            },
+            "honeycomb": {"$ref": "#/$defs/lightHoneycomb"}
           },
           "additionalProperties": false
         },
@@ -481,7 +512,9 @@
             "position": {"$ref": "#/$defs/vector3", "description": "Its center", "default": [0, 0, 0]},
             "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z, as objects rotate", "default": [0, 0, 0]},
             "radius": {"type": "number", "exclusiveMinimum": 0, "default": 0.1},
-            "twoSided": {"type": "boolean", "description": "Whether both sides glow", "default": false}
+            "twoSided": {"type": "boolean", "description": "Whether both sides glow", "default": false},
+            "texture": {"$ref": "#/$defs/lightTexture", "description": "An image in the disc's square (u and v along its sides as seen from its front), whose colours colour the light"},
+            "honeycomb": {"$ref": "#/$defs/lightHoneycomb"}
           },
           "additionalProperties": false
         },
@@ -493,7 +526,8 @@
             "position": {"$ref": "#/$defs/vector3", "description": "Its center", "default": [0, 0, 0]},
             "rotation": {"$ref": "#/$defs/vector3", "description": "Degrees about x, y and z, as objects rotate", "default": [0, 0, 0]},
             "radius": {"type": "number", "exclusiveMinimum": 0, "default": 0.1},
-            "length": {"type": "number", "minimum": 0, "description": "Along its axis", "default": 1}
+            "length": {"type": "number", "minimum": 0, "description": "Along its axis", "default": 1},
+            "texture": {"$ref": "#/$defs/lightTexture", "description": "An image around the tube's side (u around the axis, v along it; the caps glow plainly), whose colours colour the light"}
           },
           "additionalProperties": false
         },
@@ -611,6 +645,26 @@
         }
       ]
     },
+    "lightTexture": {
+      "type": "object",
+      "required": ["image"],
+      "properties": {
+        "image": {"type": "string", "description": "The image in data/textures (.pfm, .hdr and .exr as they are, .png, .jpg and .ppm decoded from sRGB)"},
+        "mode": {"$ref": "#/$defs/lightTextureMode"}
+      },
+      "additionalProperties": false
+    },
+    "lightTextureMode": {
+      "description": "distribute: the image spreads the light's power, its mean counts as 1 (a screen); filter: the image is a transmission of at most 1, which takes light away (a slide)",
+      "enum": ["distribute", "filter"],
+      "default": "distribute"
+    },
+    "lightHoneycomb": {
+      "description": "A honeycomb grid in front of the glowing surface (a softbox's): the angle in degrees from a face's normal, along the face's sides, beyond which no light passes; it only takes light away",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 90
+    },
     "object": {
       "type": "object",
       "additionalProperties": false,
@@ -639,7 +693,7 @@
           "enum": [
             "sphere", "box", "plane", "disc", "cylinder", "cone", "capsule", "round-cone", "round-box",
             "rounded-cylinder", "torus", "capped-torus", "link", "pyramid", "wedge", "triangular-prism", "hexagonal-prism",
-            "octahedron", "quartic-sphere", "goursat", "lathe", "csg", "csg-layer"
+            "octahedron", "quartic-sphere", "goursat", "lathe", "csg", "csg-layer", "tube-path"
           ]
         },
         {
@@ -783,6 +837,23 @@
               "default": 0.45,
               "description": "0 is the quartic sphere; hollow inside from 0.37, a hole in each face from 0.41, eight parts from 0.5"
             }
+          }
+        },
+        {
+          "description": "A tube along a path: capsules between its points, round at its ends and bends (neon letters, wires). An N by default",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "tube-path"},
+            "points": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 65,
+              "items": {"$ref": "#/$defs/vector3"},
+              "description": "The points the tube runs along, in the form's space"
+            },
+            "tubeRadius": {"type": "number", "exclusiveMinimum": 0, "default": 0.15}
           }
         },
         {

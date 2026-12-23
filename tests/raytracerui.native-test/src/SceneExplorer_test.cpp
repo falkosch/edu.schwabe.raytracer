@@ -269,7 +269,7 @@ namespace raytracerui::test
                      FormKind::RoundedCylinder, FormKind::Torus, FormKind::CappedTorus, FormKind::Link,
                      FormKind::Pyramid, FormKind::Wedge, FormKind::TriangularPrism, FormKind::HexagonalPrism,
                      FormKind::Octahedron, FormKind::QuarticSphere, FormKind::Goursat, FormKind::Lathe, FormKind::Mesh,
-                     FormKind::CSG, FormKind::CSGLayer
+                     FormKind::CSG, FormKind::CSGLayer, FormKind::TubePath
                  })
             {
                 if (kind != FormKind::Plane)
@@ -278,14 +278,6 @@ namespace raytracerui::test
                     light.type = LightType::Form;
                     light.form = FormModel::of(kind);
                     light.form.mesh = kind == FormKind::Mesh ? "box_frame" : "";
-                    if (kind == FormKind::CSGLayer)
-                    {
-                        // few holes: up to 576 facets stand for a light's surface
-                        auto& holes = light.form.cutouts.front();
-                        holes.count = {2, 1, 2};
-                        holes.spacing = Float3(One<Float>(), Zero<Float>(), One<Float>());
-                        holes.placement.scale = Float3(static_cast<Float>(0.3));
-                    }
                     session.addLight(light);
                     frames.draw(explorer, session);
                     Assert::IsTrue(

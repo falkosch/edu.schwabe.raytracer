@@ -129,14 +129,18 @@ scattering compensation (Turquin 2019), a diffuse base coupled to the specular l
 dispersion (a dielectric's index per wavelength: named glasses by their Sellmeier equations, others by an Abbe number;
 a refraction whose wavelengths spread apart by more than a pixel splits into groups of them),
 point, sphere and box lights (soft shadows; box lights by their exact form factor; their highlights on rough surfaces by
-multiple importance sampling of shadow and glossy rays), spot lights (an emitter behind a shutter in a black hull, the
+multiple importance sampling of shadow and glossy rays), images on box, disc and tube lights (a screen, a slide: each
+shadow ray carries the image's colour at its point) and a honeycomb on box and disc lights (a softbox's grid), spot
+lights (an emitter behind a shutter in a black hull, the
 beam's soft edge from their sizes, a honeycomb, a lens, barn doors, a tilted shutter, a colour gel, a (coloured) gobo, a
 mirrored hull; their opening glowing by the direction, their housing optional), disc and tube lights (by their outlines'
 exact form factor, soft shadows), form lights (any form but the plane glowing: convex ones by their outlines, rings by
 points of their tubes, flat-sided ones by their facets, Goursat's surface and lathes by facets that stand for them, CSG
-forms by their operands' facets cut to their surface), photometric lights (the intensity by the direction from an IES
+forms by their operands' facets cut to their surface, fine meshes and CSG forms of many facets by a light tree over
+their facets, a tube along a path as one light), photometric lights (the intensity by the direction from an IES
 profile of type A, B or C: a point's, or with a size that of every point of the file's luminous opening or of a
-rectangle or an ellipse of the scene's: soft shadows, the opening glowing by the direction),
+rectangle or an ellipse of the scene's, with a height a box, a cylinder or an ellipsoid whose sides glow too: soft
+shadows, the opening glowing by the direction),
 lamps of any light type (the CIE's fluorescent, high pressure and LED illuminants, the
 lines of sodium, mercury and neon, narrow bands and laser lines: spectra kept as their integral, each wavelength the
 mean over its tent, so that lines between the sampled wavelengths keep their light; the glowing objects in the lamp's
@@ -189,7 +193,9 @@ goes into `LightInfo`, `SceneObject` or the shaders. See `sources/scenemodel/CLA
 
 Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; `--scene=<file>.json` opens a scene
 file): CornellBox (default), Procedural, and the test scenes Forms, Lighting, Shading, Materials & Noise, Meshes,
-Scattering, the Showcase, Spots, Spot Optics, Spot Projections, Spot Reflectors, Light Shapes, Form Lights, Neon,
+Scattering, the Showcase, Spots, Spot Optics, Spot Projections, Spot Reflectors, Light Shapes, Light Textures (images
+and honeycombs on lights), Mesh Lights (fine meshes and a tube
+along a path as lights), Form Lights, Neon,
 Photometric, Luminaires (photometric lights with a size), the
 second showcase Halloween, Outdoors (an HDR sky with its sun), Clear Sky (a physical sky with its sun), Interior (a
 dark living room with a glass front to a forest, lit by that sky through the glass, a fire and lamps), Lamps
@@ -435,7 +441,8 @@ done, besides the three renders above:
 Meshes and textures are files of the repository (`data/meshes`, `data/textures`), kept byte for byte
 (`data/.gitattributes`: no line ending conversion; `data/.gitignore` ignores the images and logs the app writes into
 `data/`, not the two folders' files). A file above 50 MB doesn't go in: GitHub warns from there. The spot lights'
-gobos (`data/gobos/*.ppm`, small generated images), the photometric lights' profiles (`data/ies/*.ies`, generated), the
+gobos (`data/gobos/*.ppm`, small generated images), the Light Textures scene's test card
+(`data/textures/test_card.ppm`, generated), the photometric lights' profiles (`data/ies/*.ies`, generated), the
 measured spectra (`data/spectra/*.csv`: the CIE's 14 test colour samples of CIE 13.3:1995, from the CIE's dataset DOI
 10.25039/CIE.DS.wuiuu9cz under CC BY-SA 4.0, named in each file's header) and the measured emissions
 (`data/emissions/*.csv`: the CIE's daylight illuminants D50 of ISO/CIE 11664-2:2022, DOI 10.25039/CIE.DS.etgmuqt5, and

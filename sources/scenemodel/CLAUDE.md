@@ -74,9 +74,11 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   transmittance, `LightInfo::gelSpectrum`), which its glowing object shows too.
   A form light has an object's `FormModel` (any but the plane), a scale per axis and a rotation, as objects have them;
   `compileLight` builds its `FormLightGeometry`, whose form the glowing object shares. A mesh comes from the resources
-  (`SceneCompiler::lightMesh`); one of more than 576 faces only glows, with a warning in the log. A CSG form's operands
+  (`SceneCompiler::lightMesh`); one of more than 576 faces lights by a tree of its facets (the raytracer's
+  `FacetTreeEmitter`). A CSG form's operands
   take their meshes from there too (`compileLight`'s `MeshLookup`), its operands' materials are left out; one whose
-  surface takes more than 576 facets (the default layer's 16 holes) only glows, as such a mesh: `glowingForm` gives its
+  surface takes more than 576 facets (the default layer's 16 holes) lights by a tree as well. One that facets don't
+  stand for (their area differs by more than a tenth between 48 and 96 steps) only glows: `glowingForm` gives its
   form, which the compiler keeps for the glowing object (`glowForms`), and the area of its facets of 96 steps for its
   radiance; one that isn't finite, or with a mesh that isn't closed, or a layer of more than 64 operands, emits nothing
   and has no glowing object. Both with a warning in the log. The compiler takes a form light's radiance from the area
@@ -85,11 +87,24 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   lights as a point light of its brightness, less where the file's lamp dims with the tilt. It may have an opening
   (`PhotometricOpeningModel`, `PhotometricOpeningKind`: none, a point, the default; its file's luminous opening at a
   scale, the scene's units per metre; a rectangle or an ellipse of a size along its sides u, the profile's plane C = 0,
-  and v): `compileOpening` gives the raytracer's shape in the light's frame (two-sided where the profile lights behind
-  it; none where the file gives no opening or isn't there), and `compileLight`, which takes the profile, then emits
+  and v, with a `height` along the axis a box with luminous sides or a cylinder; an ellipsoid of the three sizes; a
+  file's opening has the file's height and solid, a lying cylinder among them: `compileOpeningSolid`, an
+  `OpeningSolid`, whose form `openingSolidForm` the light takes as a convex form light's and the glowing object
+  shares, its radiance the peak intensity per the area along the axis, `openingSolidRadiance`): `compileOpening`
+  gives the raytracer's shape in the light's frame (two-sided where the profile lights behind it; none where the file
+  gives no opening or isn't there), and `compileLight`, which takes the profile, then emits
   the radiance of the brightest direction's intensity over one side's area (`openingEmitterRadiance`, the glowing
   object's too): far away the light is the point light's. In a scene file `"opening": {"shape": "profile", "scale":
-  100}` or `{"shape": "rectangle", "size": [1.2, 0.3]}` (`"ellipse"`; one number for both sizes), no key for a point.
+  100}` or `{"shape": "rectangle", "size": [1.2, 0.3]}` (`"ellipse"`; one number for both sizes; `"height"` for a
+  box or a cylinder, 0 by default), `{"shape": "ellipsoid", "size": ..., "height": above 0}`, no key for a point.
+  A box, disc or tube light may have a `LightTextureModel` (`texture`: a disc's or a tube's `image`, a box's
+  `faces`, an image of `data/textures` per glowing face, and its `LightTextureMode`: `Distribute`, the default,
+  keeps the light's brightness, the image's mean 1, a screen; `Filter` takes the image as a transmission, a slide
+  that dims the light), a box or a disc light a `honeycomb` (the cut-off angle in degrees, 0 for none: a softbox's
+  grid); `compileLightSurface` gives the raytracer's `LightSurface` with the images the compiler loads
+  (`SceneCompiler::compiledLight`; an image that isn't there is an error in the log, its face plain). In a scene
+  file `"texture": {"faces": {"-y": "name"}, "mode": "filter"}` (box), `"texture": {"image": "name"}` (disc, tube),
+  `"honeycomb": degrees`.
   A spotlight has a target (it
   stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter (`SpotOutlineModel`: a disc's
   radius or a rectangle's size, `SpotOutlineShape`), the length between them, a lens's focus (optional), barn doors
@@ -118,8 +133,9 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   its order, replaced where a replacement has the name). The object's own material is that of the facets without one
 - `FormModel` -- a `FormKind` (sphere, box with its texture mapping, plane, disc, cylinder, cone, capsule, round cone,
   round box, rounded cylinder, torus, capped torus, link, pyramid, wedge, triangular and hexagonal prism, octahedron,
-  quartic sphere, Goursat's surface, lathe, mesh fitted to a size, CSG, CSG layer) with the proportions the placement's
-  scale can't give it, as whole sizes and degrees. `FormModel::of(kind)` has a kind's defaults, some of them its own:
+  quartic sphere, Goursat's surface, lathe, mesh fitted to a size, CSG, CSG layer, tube path) with the proportions the
+  placement's scale can't give it, as whole sizes and degrees. `FormModel::of(kind)` has a kind's defaults, some of them
+  its own:
   start from it instead of setting `kind` alone. `form_compilation.h` (`compileForm`) makes the raytracer's form: a
   cylinder is a `CappedCone`, a capsule a `RoundCone`, a pyramid a `TruncatedPyramid`; parameters that don't fit
   together (a rounding larger than the box) are taken as far as they do. A lathe has a profile (up to
@@ -140,7 +156,12 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   copies of a mesh, which share it); its default is a perforated plate. It compiles to a `CSGLayer`, positives first
   (none without positives or with more than `FormModel::MaxLayerOperands` = 2^20 solids in all, `layerOperandCount`).
   The operand bits of nodes and layers within each other (`operandBits`: a node takes one, a layer its index's) fit in
-  `SpanBound::OperandBits` = 32, or the form doesn't compile. `bottomLift` is how far the bottom anchor lifts a form:
+  `SpanBound::OperandBits` = 32, or the form doesn't compile. A tube path (`FormKind::TubePath`) is a tube of a radius
+  (`tubeRadius`) along a polyline (`path`, from 2 to
+  `FormModel::MaxPathPoints` = 65 points in the form's space; `samePath`), round at its ends and bends: it compiles
+  to a `CSGLayer` of capsules, one per segment, and counts as a CSG form wherever those are told apart (a form
+  light of it is one light of all its strokes: neon letters; its default an N). `bottomLift` is how far the bottom
+  anchor lifts a form:
   half its height, but a CSG form's bounds are its operands' and a lathe's its profile's, which may lie off its origin,
   so by their bottom; a CSG form with an intersection in it by the lowest point of its facets (`BottomDetail` = 48
   steps), as an intersection's bounds reach beyond it (a lens of two spheres)
@@ -183,7 +204,8 @@ deep (Boost.JSON's default is 32), as deep as CSG forms nest. A CSG layer is `{"
 operand of either may have a `"material"` as an object has. An object may have `"materials": {name: material, ...}`,
 which replace its OBJ mesh's materials of those names (`{"type": "mesh", "name": "sofa_02.obj", "fit": 2.3}`). A lathe
 is `{"type": "lathe", "profile": [[r, y], ...],
-"smoothing": degrees}`. A colour may be a lamp, `{"lamp": "F11"}` (`sodium`, `mercury`, `neon`, the CIE's names: `F1`
+"smoothing": degrees}`, a tube path `{"type": "tube-path", "points": [[x, y, z], ...], "tubeRadius": r}`. A colour
+may be a lamp, `{"lamp": "F11"}` (`sodium`, `mercury`, `neon`, the CIE's names: `F1`
 ... `F12`, `FL3.1` ... `FL3.15`, `HP1` ... `HP5`, `LED-B1` ... `LED-V2`), or a narrow band, `{"band": {"peak": nm,
 "width": nm}}` (the width 0 by default: a line), or a measured spectrum, `{"spectrum": "cie-tcs09"}` (the file
 `data/spectra/cie-tcs09.csv` from the working directory, read once per scene file: a wavelength in nm and a value per

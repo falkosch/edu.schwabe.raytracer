@@ -12,6 +12,7 @@
 #include "raytracing/geometry/forms/meshes/Mesh.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 
 namespace raytracer
@@ -185,7 +186,7 @@ namespace raytracer
         }
     }
 
-    std::optional<FacetEmitter> FacetEmitter::of(const Form& form, const MFloat4x4& model)
+    std::optional<FacetEmitter> FacetEmitter::of(const Form& form, const MFloat4x4& model, const ASizeT maxFacets)
     {
         std::vector<primitives::Facet> formFacets;
         if (dynamic_cast<const Box*>(&form) || dynamic_cast<const TruncatedPyramid*>(&form)
@@ -196,7 +197,7 @@ namespace raytracer
         }
         else if (const auto* const mesh = dynamic_cast<const Mesh*>(&form))
         {
-            if (mesh->getFaceCount() > MaxFacets)
+            if (mesh->getFaceCount() > maxFacets)
             {
                 return std::nullopt;
             }
@@ -207,7 +208,7 @@ namespace raytracer
         if (const auto* const lathe = dynamic_cast<const Lathe*>(&form))
         {
             const auto segments = max(lathe->getSegments().size(), One<ASizeT>());
-            const auto around = min(LatheMostAround, MaxFacets / (2 * segments));
+            const auto around = min(LatheMostAround, maxFacets / (2 * segments));
             if (around < LatheLeastAround)
             {
                 return std::nullopt;
@@ -230,12 +231,12 @@ namespace raytracer
             for (const auto detail : CSGDetails)
             {
                 formFacets = raytracer::formFacets(form, detail);
-                if (formFacets.size() <= MaxFacets)
+                if (formFacets.size() <= maxFacets)
                 {
                     break;
                 }
             }
-            if (formFacets.empty() || formFacets.size() > MaxFacets)
+            if (formFacets.empty() || formFacets.size() > maxFacets)
             {
                 return std::nullopt;
             }
@@ -275,25 +276,28 @@ namespace raytracer
 
         for (auto first = Zero<ASizeT>(); first < emitter.facets.size(); first += Lanes)
         {
-            Float3 corners[Lanes]{};
-            Float3 firstEdges[Lanes]{};
-            Float3 secondEdges[Lanes]{};
-            Float3 normals[Lanes]{};
-            auto areas = Zero<Float8>();
-            for (auto lane = Zero<ASizeT>(); lane < min(Lanes, emitter.facets.size() - first); ++lane)
-            {
-                const auto& [corner, firstEdge, secondEdge, normal, area] = emitter.facets[first + lane];
-                corners[lane] = convert<Float3>(corner);
-                firstEdges[lane] = convert<Float3>(firstEdge);
-                secondEdges[lane] = convert<Float3>(secondEdge);
-                normals[lane] = convert<Float3>(normal);
-                areas[lane] = area;
-            }
-            emitter.blocks.push_back({
-                Float3x8(corners), Float3x8(firstEdges), Float3x8(secondEdges), Float3x8(normals), areas
-            });
+            emitter.blocks.push_back(blockOf(&emitter.facets[first], min(Lanes, emitter.facets.size() - first)));
         }
         return emitter;
+    }
+
+    FacetEmitter::Block FacetEmitter::blockOf(const Facet* const facets, const ASizeT count) noexcept
+    {
+        Float3 corners[Lanes]{};
+        Float3 firstEdges[Lanes]{};
+        Float3 secondEdges[Lanes]{};
+        Float3 normals[Lanes]{};
+        auto areas = Zero<Float8>();
+        for (auto lane = Zero<ASizeT>(); lane < count; ++lane)
+        {
+            const auto& [corner, firstEdge, secondEdge, normal, area] = facets[lane];
+            corners[lane] = convert<Float3>(corner);
+            firstEdges[lane] = convert<Float3>(firstEdge);
+            secondEdges[lane] = convert<Float3>(secondEdge);
+            normals[lane] = convert<Float3>(normal);
+            areas[lane] = area;
+        }
+        return {Float3x8(corners), Float3x8(firstEdges), Float3x8(secondEdges), Float3x8(normals), areas};
     }
 
     Float FacetEmitter::area() const noexcept
@@ -306,59 +310,75 @@ namespace raytracer
         return areaScale * horizontalSum(areas);
     }
 
+    // The light of a block's facets (FacetEmitter::lightOf), the point and the normal also as the lanes take them: a
+    // view's loop over the blocks converts them once
+    [[nodiscard]] static Float8 blockLight(
+        const FacetEmitter::Block& block, const Float3x8& point3, const Float3& normal3, const Float4& point,
+        const Float4& normal
+    ) noexcept
+    {
+        const auto corners = block.corners - point3;
+        const auto seconds = corners + block.firstEdges;
+        const auto thirds = corners + block.secondEdges;
+        // the facets that face the point, and the heights of their corners over its horizon
+        const auto distances = -dot(corners, block.normals);
+        const auto facing = (distances > Zero<Float8>()) & (block.areas > Zero<Float8>());
+        const auto height = dot(corners, normal3);
+        const auto secondHeight = dot(seconds, normal3);
+        const auto thirdHeight = dot(thirds, normal3);
+        const auto lowest = min(height, min(secondHeight, thirdHeight));
+        const auto highest = max(height, max(secondHeight, thirdHeight));
+        const auto lit = facing & (highest > Zero<Float8>());
+        auto light = Zero<Float8>();
+        if (anyTrue(lit))
+        {
+            const auto nearLight = Half<Float8>()
+                * abs(
+                    edgeLight(corners, block.firstEdges, normal3)
+                    + edgeLight(seconds, block.secondEdges - block.firstEdges, normal3)
+                    + edgeLight(thirds, -block.secondEdges, normal3)
+                );
+            const auto center = multiplyAdd(
+                block.firstEdges + block.secondEdges, Float8(One<Float>() / static_cast<Float>(3)), corners
+            );
+            const auto distanceSquared = dot(center, center);
+            const auto farLight =
+                block.areas * distances * dot(center, normal3) / (distanceSquared * distanceSquared);
+            const auto edgeSquared =
+                max(dot(block.firstEdges, block.firstEdges), dot(block.secondEdges, block.secondEdges));
+            const auto isFar = edgeSquared < Float8(sqr(FarFieldReach)) * distanceSquared;
+            const auto aboveHorizon = lit & (lowest >= Zero<Float8>());
+            light = select(aboveHorizon, select(isFar, farLight, nearLight), Zero<Float8>());
+            // those the horizon cuts, one by one
+            for (auto cut = static_cast<UInt_32>(isNegative(lit & (lowest < Zero<Float8>())));
+                 cut != Zero<UInt_32>(); cut &= cut - One<UInt_32>())
+            {
+                const auto lane = static_cast<ASizeT>(std::countr_zero(cut));
+                const auto corner = zeroW(convert<Float4>(aos(block.corners, lane))) - zeroW(point);
+                light[lane] = clippedLight(
+                    {corner, corner + zeroW(convert<Float4>(aos(block.firstEdges, lane))),
+                     corner + zeroW(convert<Float4>(aos(block.secondEdges, lane)))},
+                    normal
+                );
+            }
+        }
+        return light;
+    }
+
+    Float8 FacetEmitter::lightOf(const Block& block, const Float4& point, const Float4& normal) noexcept
+    {
+        return blockLight(block, Float3x8(convert<Float3>(point)), convert<Float3>(normal), point, normal);
+    }
+
     FacetEmitter::View FacetEmitter::viewFrom(const Float4& point, const Float4& normal) const noexcept
     {
         View view;
         const auto point3 = Float3x8(convert<Float3>(point));
         const auto normal3 = convert<Float3>(normal);
-        Float8 light;
         auto whole = Zero<Float>();
         for (auto blockIndex = Zero<ASizeT>(); blockIndex < blocks.size(); ++blockIndex)
         {
-            const auto& block = blocks[blockIndex];
-            const auto corners = block.corners - point3;
-            const auto seconds = corners + block.firstEdges;
-            const auto thirds = corners + block.secondEdges;
-            // the facets that face the point, and the heights of their corners over its horizon
-            const auto distances = -dot(corners, block.normals);
-            const auto facing = (distances > Zero<Float8>()) & (block.areas > Zero<Float8>());
-            const auto height = dot(corners, normal3);
-            const auto secondHeight = dot(seconds, normal3);
-            const auto thirdHeight = dot(thirds, normal3);
-            const auto lowest = min(height, min(secondHeight, thirdHeight));
-            const auto highest = max(height, max(secondHeight, thirdHeight));
-            const auto lit = facing & (highest > Zero<Float8>());
-            light = Zero<Float8>();
-            if (anyTrue(lit))
-            {
-                const auto nearLight = Half<Float8>()
-                    * abs(
-                        edgeLight(corners, block.firstEdges, normal3)
-                        + edgeLight(seconds, block.secondEdges - block.firstEdges, normal3)
-                        + edgeLight(thirds, -block.secondEdges, normal3)
-                    );
-                const auto center = multiplyAdd(
-                    block.firstEdges + block.secondEdges, Float8(One<Float>() / static_cast<Float>(3)), corners
-                );
-                const auto distanceSquared = dot(center, center);
-                const auto farLight =
-                    block.areas * distances * dot(center, normal3) / (distanceSquared * distanceSquared);
-                const auto edgeSquared =
-                    max(dot(block.firstEdges, block.firstEdges), dot(block.secondEdges, block.secondEdges));
-                const auto isFar = edgeSquared < Float8(sqr(FarFieldReach)) * distanceSquared;
-                const auto aboveHorizon = lit & (lowest >= Zero<Float8>());
-                light = select(aboveHorizon, select(isFar, farLight, nearLight), Zero<Float8>());
-                // those the horizon cuts, one by one
-                for (auto cut = static_cast<UInt_32>(isNegative(lit & (lowest < Zero<Float8>())));
-                     cut != Zero<UInt_32>(); cut &= cut - One<UInt_32>())
-                {
-                    const auto lane = static_cast<ASizeT>(std::countr_zero(cut));
-                    const auto& facet = facets[blockIndex * Lanes + lane];
-                    const auto corner = facet.corner - zeroW(point);
-                    light[lane] =
-                        clippedLight({corner, corner + facet.firstEdge, corner + facet.secondEdge}, normal);
-                }
-            }
+            const auto light = blockLight(blocks[blockIndex], point3, normal3, point, normal);
             for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
             {
                 view.starts[blockIndex * Lanes + lane] = whole;

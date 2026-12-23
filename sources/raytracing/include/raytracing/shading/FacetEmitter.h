@@ -72,10 +72,19 @@ namespace raytracer
         // The form's, its points placed by the matrix (a box's, a truncated pyramid's, a slab solid's, a mesh's, a
         // Goursat surface's, a lathe's, or a finite CSG node's or layer's: the parts of its operands' facets on its
         // surface, csgFacets, of as many steps around a full turn as fit, 48 to 4), or none if it isn't one of these or
-        // has too many facets
-        [[nodiscard]] static std::optional<FacetEmitter> of(const Form& form, const MFloat4x4& model);
+        // has too many facets (more than maxFacets: MaxFacets for a light of its own, more for the facets of a
+        // FacetTreeEmitter)
+        [[nodiscard]] static std::optional<FacetEmitter>
+        of(const Form& form, const MFloat4x4& model, ASizeT maxFacets = MaxFacets);
+
+        // Up to 8 facets in the lanes of a block, the other lanes without area
+        [[nodiscard]] static Block blockOf(const Facet* facets, ASizeT count) noexcept;
 
         [[nodiscard]] Float area() const noexcept;
+
+        // The light per radiance that each of a block's facets brings to a point (relative to the light's position) of
+        // a surface of the normal: its exact form factor, clipped at the horizon
+        [[nodiscard]] static Float8 lightOf(const Block& block, const Float4& point, const Float4& normal) noexcept;
 
         // What a point (relative to the light's position) of a surface of the normal sees of the facets
         [[nodiscard]] View viewFrom(const Float4& point, const Float4& normal) const noexcept;

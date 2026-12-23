@@ -136,6 +136,44 @@ namespace shading::test {
       Assert::IsTrue(rough < smooth - static_cast<Float>(0.2), L"a rough surface spreads the reflections", LINE_INFO());
     }
 
+    TEST_METHOD(theSequenceOfOneVariableSpreadsEvenlyAndApartFromThePlanes) {
+      // 1024 points in [0, 1): every 64th of the interval has its 16 within a few, whatever the seed and wherever
+      // the blocks start; and it doesn't follow a 2D sequence's coordinates of the same indices
+      for (const UInt_32 seed : {0u, 7u, 0x9e3779b9u}) {
+        ASizeT bins[64]{};
+        const auto offset = sequenceOffset2D(seed);
+        auto withX = 0.0;
+        auto withY = 0.0;
+        for (ASizeT first = 0; first < 1024; first += 8) {
+          const auto points = sequencePoints1D(seed, first);
+          Float8 planeX, planeY;
+          sequencePoints2D(offset, first, planeX, planeY);
+          for (ASizeT lane = 0; lane < 8; ++lane) {
+            const auto point = points[lane];
+            Assert::IsTrue(point >= Zero<Float>() && point < One<Float>(), L"within [0, 1)", LINE_INFO());
+            ++bins[static_cast<ASizeT>(point * static_cast<Float>(64))];
+            withX += (static_cast<double>(point) - 0.5) * (static_cast<double>(planeX[lane]) - 0.5);
+            withY += (static_cast<double>(point) - 0.5) * (static_cast<double>(planeY[lane]) - 0.5);
+          }
+        }
+        for (const auto count : bins) {
+          Assert::IsTrue(count >= 13 && count <= 19, L"16 per 64th, within 3", LINE_INFO());
+        }
+        // the correlation of independent uniform variables: their covariance per 1 / 12
+        Assert::IsTrue(std::abs(withX / 1024 * 12) < 0.05, L"apart from the plane's x", LINE_INFO());
+        Assert::IsTrue(std::abs(withY / 1024 * 12) < 0.05, L"apart from the plane's y", LINE_INFO());
+      }
+      // the lanes continue the sequence: a block from index 3 on is the points 3 to 10
+      const auto shifted = sequencePoints1D(7u, 3);
+      const auto first = sequencePoints1D(7u, 0);
+      const auto second = sequencePoints1D(7u, 8);
+      for (ASizeT lane = 0; lane < 8; ++lane) {
+        const auto index = lane + 3;
+        const auto expected = index < 8 ? first[index] : second[index - 8];
+        Assert::AreEqual(expected, shifted[lane], static_cast<Float>(1e-6), L"the same points", LINE_INFO());
+      }
+    }
+
     TEST_METHOD(sequencePointsInLanesAreTheSequencesPoints) {
       // exactly, on every compiler (integer sums), also where the index wraps around at 2^32
       const auto offset = sequenceOffset2D(11u);

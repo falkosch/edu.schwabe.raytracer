@@ -62,6 +62,7 @@ set(SOURCES
         src/raytracing/SubSampleSpread_test.cpp
         src/raytracing/pixel_context_test.cpp
         src/raytracing/shading/BoxLightFaces_test.cpp
+        src/raytracing/shading/LightSurface_test.cpp
         src/raytracing/shading/beer_lambert_transmittance_test.cpp
         src/raytracing/shading/half_angle_sum_test.cpp
         src/raytracing/shading/ConcatenatingShader_test.cpp
@@ -77,6 +78,8 @@ set(SOURCES
         src/raytracing/shading/SphereLightCap_test.cpp
         src/raytracing/shading/EnvironmentSampler_test.cpp
         src/raytracing/shading/PhotometricProfile_test.cpp
+        src/raytracing/shading/PhotometricSolid_test.cpp
+        src/raytracing/shading/FacetTreeEmitter_test.cpp
         src/raytracing/shading/FormLightGeometry_test.cpp
         src/raytracing/shading/ShapeLightGeometry_test.cpp
         src/raytracing/shading/SpotGobo_test.cpp

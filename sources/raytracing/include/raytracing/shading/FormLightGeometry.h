@@ -2,6 +2,7 @@
 
 #include "ConvexEmitter.h"
 #include "FacetEmitter.h"
+#include "FacetTreeEmitter.h"
 #include "TubeEmitter.h"
 
 #include "../geometry/forms/Form.h"
@@ -21,8 +22,9 @@ namespace raytracer
     // the plane, scaled and rotated, glowing outwards from its whole surface (a disc from its front). The light's
     // emittance is its radiance. How it lights a point depends on the form: a convex one as its outline (ConvexEmitter,
     // SpotLightPatch), a torus, capped torus or link from the points of its tube that face the point (TubeEmitter), a
-    // flat-sided one by its facets, Goursat's surface and a lathe by facets that stand for them (FacetEmitter; all
-    // these through SurfaceLightView).
+    // flat-sided one by its facets, Goursat's surface and a lathe by facets that stand for them (FacetEmitter), a mesh
+    // or a CSG form of more facets than that weighs at every hit by a tree over them (FacetTreeEmitter; all these
+    // through SurfaceLightView).
     struct FormLightGeometry
     {
         // the form, whose surface the shadow rays end at
@@ -35,7 +37,7 @@ namespace raytracer
         MFloat4x4 inverseModel;
         MFloat4x4 transposedInverseModel;
 
-        std::variant<ConvexEmitter, TubeEmitter, FacetEmitter> emitter;
+        std::variant<ConvexEmitter, TubeEmitter, FacetEmitter, FacetTreeEmitter> emitter;
 
         // half the form's longest extent, along it in the world, and the radius of a sphere around the light's position
         // that holds the form
@@ -49,8 +51,8 @@ namespace raytracer
         // itself is in the way of, a disc's front
         Float emittingArea;
 
-        // The form as a light's shape, or none for one that can't be: a plane, a mesh of too many facets
-        // (FacetEmitter::MaxFacets)
+        // The form as a light's shape, or none for one that can't be: a plane, a CSG form that isn't finite or whose
+        // facets don't stand for its surface
         [[nodiscard]] static std::optional<FormLightGeometry>
         of(std::shared_ptr<const Form> form, const MFloat4x4& model);
 

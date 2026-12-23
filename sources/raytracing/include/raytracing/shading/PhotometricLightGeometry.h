@@ -1,8 +1,11 @@
 #pragma once
 
+#include "raytracing/shading/PhotometricSolid.h"
+
 #include <vectorization.h>
 
 #include <memory>
+#include <optional>
 
 namespace raytracer
 {
@@ -21,6 +24,10 @@ namespace raytracer
     // emittance is then the intensity in the brightest direction per the opening's area, and radianceFactors what the
     // direction makes of it. The opening glows from its front (along the axis), and from its back where the profile
     // sends light there (PhotometricProfile::lightsBehind).
+    //
+    // With a solid (an opening with a height; the light has a LightInfo::form, its convex form), the area is the
+    // solid's seen from the direction (PhotometricSolid), the emittance the peak intensity per its area seen along the
+    // axis: its sides glow too.
     struct PhotometricLightGeometry
     {
         Float4 axis;
@@ -30,6 +37,9 @@ namespace raytracer
 
         // The lamp's output by the luminaire's tilt (PhotometricProfile::tiltFactor): 1 for all of it
         Float tiltFactor;
+
+        // an opening with a height
+        std::optional<PhotometricSolid> solid;
 
         // Aimed down (-y), C = 0 along x, without a profile
         PhotometricLightGeometry() noexcept;
@@ -42,7 +52,8 @@ namespace raytracer
 
         // An opening's radiance towards 8 unit directions (out of the light), one per lane, per the peak intensity over
         // its area: the share of the peak intensity over the cosine to the axis, the cosine's magnitude at least
-        // PhotometricProfile::MinOpeningCosine (the projected area goes to 0 at grazing directions)
+        // PhotometricProfile::MinOpeningCosine (the projected area goes to 0 at grazing directions); a solid's over
+        // its area seen from the direction per that along the axis
         [[nodiscard]] Float8 radianceFactors(const Float3x8& directions) const noexcept;
 
         // That towards one direction

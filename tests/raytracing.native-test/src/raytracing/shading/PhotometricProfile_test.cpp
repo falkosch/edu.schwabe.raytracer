@@ -71,6 +71,33 @@ namespace raytracer::test {
       );
     }
 
+    TEST_METHOD(openingsWithAHeightAreSolids) {
+      static constexpr auto Since2002 = "IESNA:LM-63-2002\r\n";
+      static constexpr auto Before = "IESNA:LM-63-1995\r\n";
+      const auto solid = [](const char *const version, const char *const dimensions) {
+        return openingOf(version, dimensions).solid;
+      };
+      Assert::IsTrue(solid(Since2002, "2 0.3 0.6 0") == PhotometricSolidKind::None, L"flat", LINE_INFO());
+      Assert::IsTrue(solid(Since2002, "2 0.3 0.6 0.1") == PhotometricSolidKind::Box, L"luminous sides", LINE_INFO());
+      Assert::IsTrue(solid(Since2002, "2 -0.3 -0.3 0.1") == PhotometricSolidKind::Cylinder, L"a standing cylinder",
+                     LINE_INFO());
+      Assert::IsTrue(solid(Since2002, "2 -0.3 -0.3 -0.3") == PhotometricSolidKind::Ellipsoid, L"a sphere",
+                     LINE_INFO());
+      Assert::IsTrue(solid(Since2002, "2 -0.1 1.2 -0.1") == PhotometricSolidKind::CylinderAlongLength,
+                     L"lying along the length", LINE_INFO());
+      Assert::IsTrue(solid(Since2002, "2 1.2 -0.1 -0.1") == PhotometricSolidKind::CylinderAlongWidth,
+                     L"lying along the width", LINE_INFO());
+      Assert::IsTrue(solid(Since2002, "2 0 0 0.2") == PhotometricSolidKind::None, L"nothing across the axis",
+                     LINE_INFO());
+      Assert::IsTrue(solid(Before, "2 -0.4 0 0.2") == PhotometricSolidKind::Cylinder, L"1995's cylinder", LINE_INFO());
+      Assert::IsTrue(solid(Before, "2 -0.4 0 -0.4") == PhotometricSolidKind::Ellipsoid, L"1995's sphere",
+                     LINE_INFO());
+      Assert::IsTrue(solid(Before, "2 0 1.2 -0.1") == PhotometricSolidKind::CylinderAlongLength,
+                     L"1995's cylinder along the length", LINE_INFO());
+      Assert::IsTrue(solid(Before, "2 1.2 0 -0.1") == PhotometricSolidKind::CylinderAlongWidth,
+                     L"1995's cylinder along the width", LINE_INFO());
+    }
+
     TEST_METHOD(roundOpeningsSince2002HaveTwoNegativeExtents) {
       // LM-63-2002, table 1, by the outline across the axis; LM-63-2019 reads the same
       for (const auto *const version : {"IESNA:LM-63-2002\r\n", "IES:LM-63-2019\r\n"}) {

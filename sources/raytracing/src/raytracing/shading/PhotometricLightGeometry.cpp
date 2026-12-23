@@ -38,9 +38,13 @@ namespace raytracer
             return Zero<Float8>();
         }
         const auto along = dot(directions, convert<Float3>(axis));
-        const auto shares = profile->intensities(
-            along, dot(directions, convert<Float3>(tangentU)), dot(directions, convert<Float3>(tangentV))
-        );
+        const auto alongU = dot(directions, convert<Float3>(tangentU));
+        const auto alongV = dot(directions, convert<Float3>(tangentV));
+        const auto shares = profile->intensities(along, alongU, alongV);
+        if (solid)
+        {
+            return shares * Float8(tiltFactor * solid->referenceArea) / solid->projectedAreas(alongU, along, alongV);
+        }
         return shares * Float8(tiltFactor)
             / max(vectorization::abs(along), Float8(PhotometricProfile::MinOpeningCosine));
     }
@@ -52,6 +56,12 @@ namespace raytracer
 
     Float PhotometricLightGeometry::radianceBound() const noexcept
     {
-        return profile ? profile->openingRadianceBound() * tiltFactor : Zero<Float>();
+        if (!profile)
+        {
+            return Zero<Float>();
+        }
+        // a solid's: at most the peak intensity where it shows the least area
+        return solid ? tiltFactor * solid->referenceArea / solid->leastArea
+                     : profile->openingRadianceBound() * tiltFactor;
     }
 }

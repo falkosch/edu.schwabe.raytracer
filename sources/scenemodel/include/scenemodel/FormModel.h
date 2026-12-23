@@ -44,7 +44,8 @@ namespace scenemodel
         // Round box: the whole sides along x, y and z, with the rounding
         Float3 size{Two<Float3>()};
 
-        // Torus, capped torus and link: the tube's radius, at most 0.5 (a link's a quarter of its width)
+        // Torus, capped torus and link: the tube's radius, at most 0.5 (a link's a quarter of its width). Tube path:
+        // its radius, above 0
         Float tubeRadius{static_cast<Float>(0.25)};
 
         // Capped torus: how far around it goes, in degrees between its ends' centers
@@ -67,6 +68,9 @@ namespace scenemodel
         std::vector<Float2> profile;
         Float smoothing{};
 
+        // Tube path: the points the tube runs along, in the form's space, from 2 to MaxPathPoints
+        std::vector<Float3> path;
+
         // CSG: the operation, and its two operands (solids: not a disc; a mesh where it is closed), the first the one a
         // difference keeps; of CSG forms nested at most raytracer::CSGNode::MaxDepth deep
         raytracer::CSGOperation operation{raytracer::CSGOperation::Difference};
@@ -75,6 +79,10 @@ namespace scenemodel
         // CSG layer: its positive solids are the operands, the solids it takes away from them these (finite solids: not
         // a plane or a disc; closed meshes), each repeated on its grid; up to MaxLayerOperands in all
         std::vector<FormOperandModel> cutouts;
+
+        // A tube path's most points: its segments are the solids of a raytracer's CSG layer, and a form light's facets
+        // come from up to 64 of them
+        static constexpr ASizeT MaxPathPoints = 65;
 
         // A CSG layer's most solids, its copies on the grids counted
         static constexpr ASizeT MaxLayerOperands = ASizeT{1} << 20;
@@ -91,6 +99,9 @@ namespace scenemodel
 {
     // Whether two lathe profiles have the same points (Float2's == yields a mask per component)
     [[nodiscard]] bool sameProfile(const std::vector<Float2>& a, const std::vector<Float2>& b) noexcept;
+
+    // Whether two tube paths have the same points
+    [[nodiscard]] bool samePath(const std::vector<Float3>& a, const std::vector<Float3>& b) noexcept;
 
     // Whether two forms are the same but for what their operands' materials are (FormOperandModel::material, nested
     // ones too), which changes in place; which operands have one is the form's (the compiled form numbers them)

@@ -2,6 +2,7 @@
 
 #include "Color.h"
 #include "FormModel.h"
+#include "LightTextureModel.h"
 #include "LightType.h"
 #include "PhotometricOpeningModel.h"
 #include "SpotModel.h"
@@ -77,8 +78,8 @@ namespace scenemodel
         SpotModel spot{};
 
         // Form lights: an object's form (no plane) and its scale along its axes before the rotation; a disc glows from
-        // its front (+y). Meshes of more than raytracer::FacetEmitter::MaxFacets faces get no shadow rays: they only
-        // glow.
+        // its front (+y). Meshes and CSG forms of more than raytracer::FacetEmitter::MaxFacets facets light by a tree
+        // of them (raytracer::FacetTreeEmitter).
         FormModel form{FormModel::of(FormKind::Torus)};
         Float3 scale{One<Float3>()};
 
@@ -88,6 +89,14 @@ namespace scenemodel
         // that shows); without one it is a point
         std::string profile{};
         PhotometricOpeningModel opening{};
+
+        // Box, disc and tube lights: images on the glowing surface (none by default)
+        LightTextureModel texture{};
+
+        // Box and disc lights: a honeycomb grid in front of the glowing surface (a softbox's), which narrows the
+        // light by the direction: its cut-off angle from a face's normal along the face's sides, in degrees; 0 for
+        // none. It only takes light away
+        Float honeycomb{};
 
         static constexpr UInt_32 AllFaces = 0x3fu;
 

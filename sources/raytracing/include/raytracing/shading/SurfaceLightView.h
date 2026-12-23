@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FacetEmitter.h"
+#include "FacetTreeEmitter.h"
 #include "TubeEmitter.h"
 
 #include <vectorization.h>
@@ -17,7 +18,9 @@ namespace raytracer
     // What a point sees of a form light that isn't lit by its outline (LightInfo::form, a tube or facets): its
     // irradiance per radiance without shadows, those of its own parts included (exact for facets, for a tube the mean
     // of fixed points all along it, which the even samples make as good as exact), and the points its shadow rays go
-    // to.
+    // to. Of a tree of facets (FacetTreeEmitter) the irradiance is an estimate only (estimated): its light is the mean
+    // of its samples, each a point's cosine times its solid angle, and its samples take a third variable, which
+    // picks the facet (picks).
     struct SurfaceLightView
     {
         // Points relative to the point that sees them: their unit directions and distances, and the solid angle per
@@ -32,10 +35,20 @@ namespace raytracer
         // irradiance per radiance: the integral of the cosine to the point's normal over the solid angle
         Float projectedSolidAngle;
 
+        // whether that is an estimate only, for the cutoffs of dim lights: the samples' mean is the light then
+        bool estimated;
+
         SurfaceLightView(const LightInfo& light, const Float4& point, const Float4& pointNormal) noexcept;
 
-        // The points for 8 values of two sample variables in [0, 1)
-        [[nodiscard]] Samples sample(const Float8& xiX, const Float8& xiY) const noexcept;
+        // The points for 8 values of two sample variables in [0, 1), and of a third that picks a tree's facet; a tree
+        // gives the first count of them only (each costs a way down the tree)
+        [[nodiscard]] Samples sample(
+            const Float8& xiX, const Float8& xiY, const Float8& xiPick = Zero<Float8>(),
+            ASizeT count = Float8::SIZE
+        ) const noexcept;
+
+        // Whether the samples take the third variable
+        [[nodiscard]] bool picks() const noexcept;
 
         // The density per solid angle with which sample gives the point of the light, relative to the point
         [[nodiscard]] Float density(const Float4& toPoint) const noexcept;
@@ -52,6 +65,6 @@ namespace raytracer
 
         // the point relative to the light's position, for a tube in its form's space
         Float4 fromCenter;
-        std::variant<TubeEmitter::View, FacetEmitter::View> view;
+        std::variant<TubeEmitter::View, FacetEmitter::View, FacetTreeEmitter::View> view;
     };
 }

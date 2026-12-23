@@ -162,7 +162,7 @@ namespace scenemodel
         ) const;
 
         // compileLight with what comes from the resources: a spot's gobo, a photometric light's profile, a form light's
-        // mesh
+        // mesh, a box, disc or tube light's images
         [[nodiscard]] raytracer::LightInfo compiledLight(const LightModel& light) const;
 
         // The mesh of a form light's form, or none: for its other forms and lights, and where the file isn't there

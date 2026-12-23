@@ -178,6 +178,11 @@ namespace raytracer
             return light.isForm() && !light.form->convex();
         }
 
+        // The most that the radiance of a photometric opening's points towards a hit may differ, per the largest, for
+        // the previews' first shadow rays to decide for all (areaLightFirstRays): the light is then the mean of the
+        // first block's 8 points' radiance in place of all 16
+        constexpr auto EvenRadianceSpread = static_cast<Float>(0.25);
+
         // What a coloured gobo's colour (GoboTransmission: each channel's transmission) leaves of the light per
         // wavelength, per what its peak channel leaves, which the samples carry: a gel of that colour per the peak (the
         // upsampling isn't linear: the colour per the peak, upsampled, is another spectrum of that colour); 1 for white
@@ -1510,8 +1515,14 @@ namespace raytracer
         const auto N = intersection.smoothedNormal;
         const BoxLightFaces faces(light, intersection.vertex, N);
         const auto& radiance = spectralContext.lightEmittance[lightIndex];
-        // the diffuse reflection without shadows (Lambert: the irradiance / pi) bounds what the light adds
-        const auto radianceMax = spectral::spectralMax(radiance.data);
+        // an image on its faces: the samples carry its factor at their points, as a spot's carry its gobo's
+        const auto* const lightSurface = light.surface.get();
+        const auto coloredSurface = lightSurface && lightSurface->isColored();
+        const auto fromCenter = zeroW(intersection.vertex - light.position);
+        // the diffuse reflection without shadows (Lambert: the irradiance / pi) bounds what the light adds, with an
+        // image by the most its factor gets
+        const auto plainRadianceMax = spectral::spectralMax(radiance.data);
+        const auto radianceMax = lightSurface ? plainRadianceMax * lightSurface->radianceBound() : plainRadianceMax;
         if (faces.faceCount == Zero<ASizeT>()
             || faces.projectedSolidAngle * ReciprocalPi<Float>() * radianceMax < x(adaptedVisibilityCutoff))
         {
@@ -1559,7 +1570,11 @@ namespace raytracer
             ASizeT nearestFace;
             const auto toNearest = faces.nearestPoint(nearestFace);
             const auto nearestDistance = length3(toNearest);
-            const auto litFraction = traceTo(toNearest / nearestDistance, nearestDistance);
+            // an image's factor at that point for the whole light
+            const auto litFraction = lightSurface
+                ? traceTo(toNearest / nearestDistance, nearestDistance)
+                    * surfaceShare(light, fromCenter + toNearest, -toNearest / nearestDistance, spectralContext)
+                : traceTo(toNearest / nearestDistance, nearestDistance);
             const auto share = diffuseShare(fresnel, roughness, dot3(N, toNearest) / nearestDistance);
             lighting.diffuse +=
                 radiance * (litFraction * share * spectral::SpectralVector(faces.projectedSolidAngle));
@@ -1614,13 +1629,15 @@ namespace raytracer
         Float8 highlightWeights;
         // the lanes whose points light the surface, as bits
         auto weighted = Zero<Int_32>();
+        Float8 surfacePeaks;
+        Float3x8 surfaceColors;
         // the rays taken: all, or the first ones where they agree (firstSamples) and give no highlight, whose BRDF
-        // varies over the light's points
+        // varies over the light's points, nor an image, whose factor does
         auto agreement = ShadowAgreement();
         auto taken = samples;
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
         {
-            if (sample == firstSamples && sample > Zero<ASizeT>() && !glossy && agreement.unanimous())
+            if (sample == firstSamples && sample > Zero<ASizeT>() && !glossy && !lightSurface && agreement.unanimous())
             {
                 taken = sample;
                 break;
@@ -1643,6 +1660,13 @@ namespace raytracer
                 diffuseTerms = diffuseShareTerms(fresnel, roughness, NoLs);
                 irradianceWeights = pointNoL * faceCosines / distancesSquared;
                 weighted = static_cast<Int_32>(isNegative(irradianceWeights > Zero<Float8>()));
+                if (lightSurface)
+                {
+                    const auto factors =
+                        lightSurface->factorsAt(light, toPoints + Float3x8(convert<Float3>(fromCenter)), -directions);
+                    surfacePeaks = factors.peaks;
+                    surfaceColors = factors.colors;
+                }
                 if (glossy)
                 {
                     // the BRDF from the points' directions (without its Fresnel term and the compensation), weighed
@@ -1669,9 +1693,18 @@ namespace raytracer
             {
                 continue;
             }
+            // a point where the image is black sends nothing: no ray
+            if (lightSurface && !(surfacePeaks[lane] > Zero<Float>()))
+            {
+                weights += weight;
+                continue;
+            }
             const auto rayFraction = traceTo(convert<Float4>(aos(directions, lane)), distances[lane]);
             agreement.add(rayFraction);
-            const auto litWeight = rayFraction * spectral::SpectralVector(weight);
+            const auto litWeight = lightSurface
+                ? rayFraction * goboShare(coloredSurface, convert<Float4>(aos(surfaceColors, lane)), spectralContext)
+                    * spectral::SpectralVector(weight * surfacePeaks[lane])
+                : rayFraction * spectral::SpectralVector(weight);
             lit += litWeight;
             coupledLit += litWeight * diffuseShareOf(fresnel, diffuseTerms, lane);
             weights += weight;
@@ -1694,7 +1727,7 @@ namespace raytracer
             lighting.specular += radiance * (highlight * perSample);
         }
         if (const auto litFraction = lit * spectral::SpectralVector(One<Float>() / weights);
-            spectral::spectralMax(litFraction) * faces.projectedSolidAngle * ReciprocalPi<Float>() * radianceMax
+            spectral::spectralMax(litFraction) * faces.projectedSolidAngle * ReciprocalPi<Float>() * plainRadianceMax
             < x(adaptedVisibilityCutoff))
         {
             return;
@@ -1762,13 +1795,17 @@ namespace raytracer
         const auto* const spot = light.isSpot() ? &*light.spot : nullptr;
         // a photometric light's profile, by which its opening's radiance follows the direction; none for the others
         const auto* const photometric = light.isPhotometric() ? &*light.photometric : nullptr;
+        // a disc or tube light's image, whose factor its samples carry at the points where their rays meet it
+        const auto* const lightSurface = light.surface.get();
         const auto N = intersection.smoothedNormal;
         const SpotLightPatch patch(light, intersection.vertex, N);
         const auto fromShutter = zeroW(intersection.vertex - light.position);
         const auto& radiance = spectralContext.lightEmittance[lightIndex];
         const auto radianceMax = spectral::spectralMax(radiance.data);
         // the most the light's radiance gets: its emittance, a photometric opening's by its brightest direction
-        const auto radianceBound = photometric ? radianceMax * photometric->radianceBound() : radianceMax;
+        const auto radianceBound = photometric ? radianceMax * photometric->radianceBound()
+            : lightSurface                          ? radianceMax * lightSurface->radianceBound()
+                                               : radianceMax;
         if (!(patch.height > Zero<Float>()))
         {
             return;
@@ -1807,7 +1844,7 @@ namespace raytracer
         {
             return;
         }
-        const auto coloredGobo = spot && spot->hasColoredGobo();
+        const auto coloredGobo = (spot && spot->hasColoredGobo()) || (lightSurface && lightSurface->isColored());
 
         // the highlight of light from the direction L of a source of the spread: the lobe's value with its Fresnel and
         // the compensation of the multiple scattering between the microfacets
@@ -1935,6 +1972,10 @@ namespace raytracer
             {
                 transmission = spectral::SpectralVector(photometric->radianceFactor(-toCentroid));
             }
+            else if (lightSurface && shadow < Infinity<Float>())
+            {
+                transmission = surfaceShare(light, fromShutter + toCentroid * shadow, -toCentroid, spectralContext);
+            }
             const auto litFraction = traceTo(toCentroid, shadow) * transmission;
             const auto share = diffuseShare(fresnel, roughness, dot3(N, toCentroid));
             lighting.diffuse += radiance * (litFraction * share * exact);
@@ -2003,10 +2044,11 @@ namespace raytracer
             auto highlight = Zero<spectral::SpectralVector>();
             // the rays taken: all, or the first ones where they agree (firstSamples), where every point lights by its
             // irradiance alone: no highlight (its BRDF), gobo, honeycomb or mirror images (their transmissions and
-            // bounces), nor a photometric opening's radiance, which differ by the point
-            const auto uniform = !photometric
+            // bounces), which differ by the point. A photometric opening's radiance does too: its first rays decide
+            // where the first block's points send about the same towards the hit (EvenRadianceSpread)
+            const auto uniform = !photometric && !lightSurface
                 && (!spot || (!spot->hasGobo() && !(spot->honeycombSlope > Zero<Float>()) && !mirrored));
-            const auto firstTaken = uniform ? firstSamples : Zero<ASizeT>();
+            auto firstTaken = uniform ? firstSamples : Zero<ASizeT>();
             auto agreement = ShadowAgreement();
             auto taken = samples;
             for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
@@ -2014,6 +2056,23 @@ namespace raytracer
                 if (sample == firstTaken && sample > Zero<ASizeT>() && !glossy && agreement.unanimous())
                 {
                     taken = sample;
+                    // a photometric opening seen whole: the block's other points bring their radiance towards the
+                    // hit as if their rays had reached it too, so the mean is that of the block's points
+                    if (photometric && agreement.lit)
+                    {
+                        for (auto rest = sample; rest < min(samples, Float3x8::SIZE_SOA); ++rest)
+                        {
+                            if ((weighted & (One<Int_32>() << rest)) == Zero<Int_32>())
+                            {
+                                continue;
+                            }
+                            const auto restWeight = spectral::SpectralVector(irradianceWeights[rest]);
+                            weights += restWeight;
+                            const auto litWeight = restWeight * spectral::SpectralVector(transmissions[rest]);
+                            lit += litWeight;
+                            coupledLit += litWeight * diffuseShareOf(fresnel, diffuseTerms, rest);
+                        }
+                    }
                     break;
                 }
                 const auto lane = sample % Float3x8::SIZE_SOA;
@@ -2045,6 +2104,32 @@ namespace raytracer
                     {
                         // each point sends the profile's distribution: the radiance towards the hit per the emittance
                         passed = photometric->radianceFactors(-pointDirections);
+                        if (sample == Zero<ASizeT>() && firstSamples > Zero<ASizeT>())
+                        {
+                            // the least and the most among the points that light the hit
+                            const auto lighting8 = irradianceWeights > Zero<Float8>();
+                            const auto least8 = select(lighting8, passed, Float8(Infinity<Float>()));
+                            const auto most8 = select(lighting8, passed, Zero<Float8>());
+                            const auto least4 = min(lowerHalf(least8), upperHalf(least8));
+                            const auto most4 = max(lowerHalf(most8), upperHalf(most8));
+                            const auto least2 = min(least4, zwxy(least4));
+                            const auto most2 = max(most4, zwxy(most4));
+                            const auto least = x(min(least2, yxwz(least2)));
+                            const auto most = x(max(most2, yxwz(most2)));
+                            if (most - least <= EvenRadianceSpread * most)
+                            {
+                                firstTaken = firstSamples;
+                            }
+                        }
+                    }
+                    else if (lightSurface)
+                    {
+                        const auto factors = lightSurface->factorsAt(
+                            light, pointDirections * shutterDistances + Float3x8(convert<Float3>(fromShutter)),
+                            -pointDirections
+                        );
+                        passed = factors.peaks;
+                        goboColors = factors.colors;
                     }
                     transmissions = passed;
                     sampleBounces = pointBounces;
@@ -2177,6 +2262,9 @@ namespace raytracer
     ) const noexcept
     {
         constexpr UInt_32 SeedOffset = 0x1000u;
+        // the seeds of the variable that picks a facet of a tree of them, beyond those of the rays into the lights'
+        // middles
+        constexpr UInt_32 PickSeedOffset = 0xe000u;
 
         const auto& spectralContext = *incidentRay.spectralContext;
         const auto N = intersection.smoothedNormal;
@@ -2235,12 +2323,34 @@ namespace raytracer
 
         if (maxSamples == Zero<ASizeT>())
         {
+            // the same points of the light everywhere: a tree's facets by a variable of their own
+            const auto offset = sequenceOffset2D(Zero<UInt_32>());
+            const auto fixedPoints = [&](const ASizeT first)
+            {
+                Float8 xiX, xiY;
+                sequencePoints2D(offset, first, xiX, xiY);
+                return view.sample(
+                    xiX, xiY, view.picks() ? sequencePoints1D(Zero<UInt_32>(), first) : Zero<Float8>()
+                );
+            };
+            // the irradiance without shadows, of a tree of facets the mean of what those points bring
+            auto projectedSolidAngle = view.projectedSolidAngle;
+            if (view.estimated)
+            {
+                auto brought = Zero<Float8>();
+                for (auto first = Zero<ASizeT>(); first < SurfaceHighlightPoints; first += Float3x8::SIZE_SOA)
+                {
+                    const auto points = fixedPoints(first);
+                    brought += max(dot(points.directions, convert<Float3>(N)), Zero<Float8>()) * points.solidAngles;
+                }
+                projectedSolidAngle = horizontalSum(brought) / static_cast<Float>(SurfaceHighlightPoints);
+            }
             // one ray to the light's position, up to where it enters the form, or through a ring's hole
             const auto toCenter = zeroW(light.position - intersection.vertex);
             const auto centerDistance = length3(toCenter);
             const auto L = toCenter / centerDistance;
             const auto litFraction = traceTo(L, min(light.form->distance(-toCenter, L), centerDistance))
-                * spectral::SpectralVector(view.projectedSolidAngle);
+                * spectral::SpectralVector(projectedSolidAngle);
             lighting.diffuse += radiance * (litFraction * diffuseShare(fresnel, roughness, dot3(N, L)));
             if (!glossy)
             {
@@ -2248,15 +2358,12 @@ namespace raytracer
             }
 
             // the point nearest to the reflected direction among the same ones everywhere, and the solid angle of all
-            const auto offset = sequenceOffset2D(Zero<UInt_32>());
             auto nearestCosine = NegativeOne<Float>();
             auto nearestDirection = L;
             auto solidAngle = Zero<Float>();
             for (auto first = Zero<ASizeT>(); first < SurfaceHighlightPoints; first += Float3x8::SIZE_SOA)
             {
-                Float8 xiX, xiY;
-                sequencePoints2D(offset, first, xiX, xiY);
-                const auto points = view.sample(xiX, xiY);
+                const auto points = fixedPoints(first);
                 solidAngle += horizontalSum(points.solidAngles) / static_cast<Float>(SurfaceHighlightPoints);
                 const auto cosines = select(
                     points.solidAngles > Zero<Float8>(),
@@ -2283,6 +2390,11 @@ namespace raytracer
         const auto samples = areaLightSamples(maxSamples, incidentRay.visibilityIndex);
         const auto seed = deriveSeed(incidentRay.strataSeed, SeedOffset + static_cast<UInt_32>(lightIndex));
         const auto sequenceOffset = sequenceOffset2D(seed);
+        // only a tree of facets takes the third variable: its seed isn't hashed for the other lights
+        const auto picks = view.picks();
+        const auto pickSeed =
+            picks ? deriveSeed(incidentRay.strataSeed, PickSeedOffset + static_cast<UInt_32>(lightIndex))
+                  : Zero<UInt_32>();
 
         // the rays weighed by the irradiance from their points: the lit share of the irradiance without shadows. The
         // highlight is their mean BRDF times that irradiance (light sampling), each weighed against the glossy rays by
@@ -2292,22 +2404,31 @@ namespace raytracer
         auto weights = Zero<Float>();
         auto highlight = Zero<spectral::SpectralVector>();
         // the rays taken: all, or the first ones where they agree (firstSamples) and give no highlight, whose BRDF
-        // varies over the light's points
+        // varies over the light's points. A tree of facets, whose light is the mean of what its points bring, takes
+        // the other points as the first ones were, without their rays.
         auto agreement = ShadowAgreement();
         auto taken = samples;
+        auto agreed = false;
         for (auto sample = Zero<ASizeT>(); sample < samples; ++sample)
         {
             if (sample == firstSamples && sample > Zero<ASizeT>() && !glossy && agreement.unanimous())
             {
-                taken = sample;
-                break;
+                if (!view.estimated)
+                {
+                    taken = sample;
+                    break;
+                }
+                agreed = true;
             }
             const auto lane = sample % Float3x8::SIZE_SOA;
             if (lane == Zero<ASizeT>())
             {
                 Float8 xiX, xiY;
-                sequencePoints2D(sequenceOffset, stratifiedIndex(incidentRay.stratum, samples, sample), xiX, xiY);
-                const auto [pointDirections, pointDistances, pointSolidAngles] = view.sample(xiX, xiY);
+                const auto index = stratifiedIndex(incidentRay.stratum, samples, sample);
+                sequencePoints2D(sequenceOffset, index, xiX, xiY);
+                const auto [pointDirections, pointDistances, pointSolidAngles] = view.sample(
+                    xiX, xiY, picks ? sequencePoints1D(pickSeed, index) : Zero<Float8>(), samples - sample
+                );
                 const auto pointNoL = dot(pointDirections, convert<Float3>(N));
                 directions = pointDirections;
                 distances = pointDistances;
@@ -2339,7 +2460,9 @@ namespace raytracer
             {
                 continue;
             }
-            const auto rayFraction = traceTo(convert<Float4>(aos(directions, lane)), distances[lane]);
+            const auto rayFraction =
+                agreed ? (agreement.lit ? One<spectral::SpectralVector>() : Zero<spectral::SpectralVector>())
+                       : traceTo(convert<Float4>(aos(directions, lane)), distances[lane]);
             agreement.add(rayFraction);
             const auto litWeight = rayFraction * spectral::SpectralVector(weight);
             lit += litWeight;
@@ -2353,6 +2476,21 @@ namespace raytracer
         }
         if (!(weights > Zero<Float>()))
         {
+            return;
+        }
+        if (view.estimated)
+        {
+            // the samples' mean: what each brings is its cosine times its solid angle
+            const auto perSample = One<Float>() / static_cast<Float>(samples);
+            if (glossy)
+            {
+                lighting.specular += radiance * (highlight * spectral::SpectralVector(perSample));
+            }
+            if (!(spectral::spectralMax(lit) * perSample * ReciprocalPi<Float>() * radianceMax
+                  < x(adaptedVisibilityCutoff)))
+            {
+                lighting.diffuse += radiance * (coupledLit * spectral::SpectralVector(perSample));
+            }
             return;
         }
 
@@ -2420,6 +2558,7 @@ namespace raytracer
             return sampler;
         }
         sampler.light = &light;
+        sampler.spectralContext = incidentRay.spectralContext;
         const auto& emittance = incidentRay.spectralContext->lightEmittance[lightIndex];
         // seen from inside its object, the intersection gets no highlight (its normal faces away from the viewer)
         const auto seenFromOutside = x(intersection.smoothedNdotI) < Zero<Float>();
@@ -2544,11 +2683,18 @@ namespace raytracer
                 continue;
             }
             const auto cosine = -dot3(f.normal, toPoint) / distance;
+            // an image's factor there, as the shadow rays take it
+            const auto radiance = light.surface
+                ? sampler.radiance
+                    * surfaceShare(
+                        light, sampler.vertex + toPoint - light.position, -toPoint / distance, *sampler.spectralContext
+                    )
+                : sampler.radiance;
             if (!sampler.sampled || !(cosine > Zero<Float>()))
             {
-                return {true, Zero<Float>(), sampler.radiance};
+                return {true, Zero<Float>(), radiance};
             }
-            return {true, distanceSquared / (cosine * faces.area), sampler.radiance};
+            return {true, distanceSquared / (cosine * faces.area), radiance};
         }
         return noLight;
     }
@@ -2578,6 +2724,11 @@ namespace raytracer
         const auto radiance =
             light.isPhotometric()
                 ? sampler.radiance * spectral::SpectralVector(light.photometric->radianceFactor(-direction))
+            : light.surface
+                ? sampler.radiance
+                    * surfaceShare(
+                        light, sampler.vertex + toPoint - light.position, -direction, *sampler.spectralContext
+                    )
                 : sampler.radiance;
         // the density of the shadow rays' outline there: where the direction meets the outline's plane
         const auto cosine = -dot3(direction, patch.normal);
@@ -2635,6 +2786,15 @@ namespace raytracer
         }
         const auto area = traced ? spot.shutterArea() : patch.totalArea;
         return {true, sqr(distance) / (cosine * area), radiance};
+    }
+
+    spectral::SpectralVector SceneShader::surfaceShare(
+        const LightInfo& light, const Float4& fromCenter, const Float4& toward, const SpectralContext& spectralContext
+    ) noexcept
+    {
+        const auto& lightSurface = *light.surface;
+        const auto factor = lightSurface.factorAt(light, zeroW(fromCenter), toward);
+        return goboShare(lightSurface.isColored(), zeroW(factor), spectralContext) * spectral::SpectralVector(w(factor));
     }
 
     spectral::SpectralVector SceneShader::openingShare(

@@ -168,11 +168,13 @@ namespace scenemodel
                 const auto& light = a.lights[index];
                 const auto& other = b.lights[index];
                 // whether a form light has a glowing object depends on its mesh, or on all of its CSG form
-                const auto csg = light.form.kind == FormKind::CSG || light.form.kind == FormKind::CSGLayer;
+                const auto csg = light.form.kind == FormKind::CSG || light.form.kind == FormKind::CSGLayer
+                    || light.form.kind == FormKind::TubePath;
                 // whether a photometric light has a glowing object, and of which form, depends on its opening's kind,
                 // a profile's opening on the profile
                 const auto otherOpening = light.type == LightType::Photometric
                     && (light.opening.kind != other.opening.kind
+                        || (light.opening.height > Zero<Float>()) != (other.opening.height > Zero<Float>())
                         || (light.opening.kind == PhotometricOpeningKind::Profile && light.profile != other.profile));
                 if (light.type != other.type || light.name != other.name || otherOpening
                     || (light.type == LightType::Form
@@ -478,6 +480,20 @@ namespace scenemodel
             emitter.translate(light.position - convert<Float3>(opening.axis * Float4(behind)));
         }
 
+        // Places the form of a photometric light's opening with a height around the light's position
+        void placeOpeningSolid(
+            SceneObject& emitter, const LightModel& light, const PhotometricProfile* const profile
+        )
+        {
+            emitter.resetModelMatrix();
+            if (const auto solid = compileOpeningSolid(light, profile))
+            {
+                emitter.scale(solid->scale);
+                emitter.rotate(solid->rotation);
+            }
+            emitter.translate(light.position);
+        }
+
         void placeEmitter(SceneObject& emitter, const LightModel& light)
         {
             if (light.type == LightType::Spot)
@@ -687,7 +703,7 @@ namespace scenemodel
             const auto glowing = glowingFormOf(light, *info);
             SceneObject* emitter = nullptr;
             // a photometric light's opening glows; without one it is a point
-            const auto opening = light.type == LightType::Photometric && info->isShape();
+            const auto opening = light.type == LightType::Photometric && (info->isShape() || info->isForm());
             if (opening
                 || (hasEmitter(light) && (light.type != LightType::Form || info->form || glowing || lightMesh(light))))
             {
@@ -761,6 +777,13 @@ namespace scenemodel
         }
         if (light.type == LightType::Photometric)
         {
+            if (lights[index]->isForm())
+            {
+                // an opening with a height: the light's form is a new one
+                emitter->setForm(lights[index]->form->form.get());
+                placeOpeningSolid(*emitter, light, lights[index]->photometric->profile.get());
+                return !sameOpeningEmitter(previous, light);
+            }
             const auto& opening = lights[index]->shape;
             if (!opening || sameOpeningEmitter(previous, light))
             {
@@ -1124,8 +1147,12 @@ namespace scenemodel
         }
         else if (light.type == LightType::Photometric)
         {
-            // its opening: an ellipse a scaled disc, a rectangle a thin box
-            if (info.shape->kind == ShapeLightKind::Ellipse)
+            // its opening: one with a height the light's form, an ellipse a scaled disc, a rectangle a thin box
+            if (info.form)
+            {
+                emitter->setForm(info.form->form.get());
+            }
+            else if (info.shape->kind == ShapeLightKind::Ellipse)
             {
                 emitter->setForm(std::make_unique<Disc>());
             }
@@ -1147,7 +1174,11 @@ namespace scenemodel
         {
             setEmitterForm(*emitter, light, info, glowing);
         }
-        if (light.type == LightType::Photometric)
+        if (light.type == LightType::Photometric && info.form)
+        {
+            placeOpeningSolid(*emitter, light, info.photometric->profile.get());
+        }
+        else if (light.type == LightType::Photometric)
         {
             placeOpeningEmitter(*emitter, light, *info.shape);
         }
@@ -1172,7 +1203,10 @@ namespace scenemodel
     {
         // a form light's geometry is built already: its area, not another one's (5 to 100 ms for a CSG form)
         const auto opening = light.type == LightType::Photometric && info.isShape();
-        const auto radiance = info.form  ? areaEmitterRadiance(light, info.form->emittingArea)
+        // an opening with a height glows all around, by the direction (Raytracer::trace)
+        const auto solid = light.type == LightType::Photometric && info.form && info.photometric->solid;
+        const auto radiance = solid      ? openingSolidRadiance(light, info.photometric->solid->referenceArea)
+                              : info.form ? areaEmitterRadiance(light, info.form->emittingArea)
                               : glowing ? areaEmitterRadiance(light, glowing->area)
                               : opening ? openingEmitterRadiance(light, *info.shape)
                                         : emitterRadiance(light, lightMesh(light), meshLookup());
@@ -1261,8 +1295,8 @@ namespace scenemodel
             {
                 Log.warn([mesh = light.form.mesh, faces = mesh->getFaceCount()]
                 {
-                    return "Form light: mesh '" + mesh + "' has " + std::to_string(faces) + " faces, more than "
-                        + std::to_string(FacetEmitter::MaxFacets) + ": it glows without shadow rays";
+                    return "Form light: mesh '" + mesh + "' (" + std::to_string(faces)
+                        + " faces) can't be a light's shape: it glows without shadow rays";
                 });
             }
         }
@@ -1273,6 +1307,18 @@ namespace scenemodel
                 return "Photometric light: profile '" + name + "' not found in data/ies";
             });
         }
+        info.surface = compileLightSurface(light, [this](const std::string& name) -> const raytracer::HDRImage*
+        {
+            const auto* const image = resources->getTexture(name);
+            if (!image)
+            {
+                Log.error([name]
+                {
+                    return "Light: image '" + name + "' not found in data/textures";
+                });
+            }
+            return image;
+        });
         if (info.spot && light.spot.gobo)
         {
             info.spot->gobo = resources->getGobo(light.spot.gobo->texture);
@@ -1290,7 +1336,8 @@ namespace scenemodel
     std::optional<GlowingForm> SceneCompiler::glowingFormOf(const LightModel& light, const LightInfo& info) const
     {
         if (light.type != LightType::Form || info.form
-            || (light.form.kind != FormKind::CSG && light.form.kind != FormKind::CSGLayer))
+            || (light.form.kind != FormKind::CSG && light.form.kind != FormKind::CSGLayer
+                && light.form.kind != FormKind::TubePath))
         {
             return std::nullopt;
         }
@@ -1299,8 +1346,8 @@ namespace scenemodel
         {
             Log.warn([]
             {
-                return "Form light: its CSG form's surface takes more than " + std::to_string(FacetEmitter::MaxFacets)
-                    + " facets: it glows without shadow rays";
+                return std::string("Form light: facets don't stand for its CSG form's surface (their area changes with "
+                                   "their number): it glows without shadow rays");
             });
         }
         else

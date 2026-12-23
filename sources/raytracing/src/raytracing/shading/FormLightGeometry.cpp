@@ -98,6 +98,7 @@ namespace raytracer
             auto escaping = Zero<Float>();
             const auto offset = sequenceOffset2D(Zero<UInt_32>());
             const auto* const facets = std::get_if<FacetEmitter>(&geometry.emitter);
+            const auto* const tree = std::get_if<FacetTreeEmitter>(&geometry.emitter);
             for (auto first = Zero<ASizeT>(); first < EscapeRays; first += Float8::SIZE)
             {
                 Float8 xiX, xiY;
@@ -106,10 +107,11 @@ namespace raytracer
                 Float3 points[Float8::SIZE];
                 Float3 normals[Float8::SIZE];
                 Float8 pointAreas;
-                if (facets)
+                if (facets || tree)
                 {
-                    // the facets by xiX and the points' weights of their edges in lanes, the facets one by one
-                    const auto count = static_cast<Float>(facets->facets.size());
+                    // the facets by xiX and the points' weights of their edges in lanes, the facets one by one (a
+                    // tree's places without a facet have no area)
+                    const auto count = static_cast<Float>(facets ? facets->facets.size() : tree->facetPlaces());
                     const auto places = xiX * Float8(count);
                     const auto indices = min(floor(places), Float8(count - One<Float>()));
                     const auto roots = sqrt(clamp(places - indices, Zero<Float8>(), One<Float8>()));
@@ -117,13 +119,16 @@ namespace raytracer
                     const auto alongSecond = roots * xiY;
                     for (auto lane = Zero<ASizeT>(); lane < Float8::SIZE; ++lane)
                     {
-                        const auto& [corner, firstEdge, secondEdge, normal, area] =
-                            facets->facets[static_cast<ASizeT>(indices[lane])];
+                        const auto place = static_cast<ASizeT>(indices[lane]);
+                        const auto [corner, firstEdge, secondEdge, normal, area] =
+                            facets ? facets->facets[place] : tree->facetAt(place);
                         const auto point = corner
                             + firstEdge * Float4(alongFirst[lane])
                             + secondEdge * Float4(alongSecond[lane]);
                         points[lane] = convert<Float3>(geometry.inverseModel * point);
-                        normals[lane] = convert<Float3>(geometry.transposedModel * normal);
+                        // a place without a facet: any normal, no area
+                        normals[lane] =
+                            convert<Float3>(area > Zero<Float>() ? geometry.transposedModel * normal : OneY<Float4>());
                         pointAreas[lane] = area * count;
                     }
                 }
@@ -156,6 +161,10 @@ namespace raytracer
                     areas += pointAreas[lane];
                     escaping += meets ? Zero<Float>() : pointAreas[lane];
                 }
+            }
+            if (tree)
+            {
+                return tree->area() * escaping / areas;
             }
             return facets ? facets->area() * escaping / areas : escaping / static_cast<Float>(EscapeRays);
         }
@@ -207,6 +216,10 @@ namespace raytracer
         {
             geometry.emitter = std::move(*facets);
         }
+        else if (auto tree = FacetTreeEmitter::of(*form, model))
+        {
+            geometry.emitter = std::move(*tree);
+        }
         else
         {
             return std::nullopt;
@@ -214,10 +227,12 @@ namespace raytracer
         geometry.form = std::move(form);
         const auto* const convexEmitter = geometry.convex();
         const auto* const facets = std::get_if<FacetEmitter>(&geometry.emitter);
+        const auto* const tree = std::get_if<FacetTreeEmitter>(&geometry.emitter);
+        const auto facetDepth = facets ? facets->depth : tree ? tree->depth : Zero<Float>();
         // rays from the facets that stand for a surface would start beside it
-        geometry.emittingArea = convexEmitter                     ? convexArea(geometry, *convexEmitter)
-            : facets && facets->depth > Zero<Float>() ? shownArea(geometry)
-                                                      : escapingArea(geometry);
+        geometry.emittingArea = convexEmitter     ? convexArea(geometry, *convexEmitter)
+            : facetDepth > Zero<Float>() ? shownArea(geometry)
+                                         : escapingArea(geometry);
         return geometry;
     }
 

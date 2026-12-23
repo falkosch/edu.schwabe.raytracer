@@ -1094,6 +1094,46 @@ namespace scenemodel::test
             Assert::AreEqual(One<Float>(), cube.objects[0].form.size[2], L"one size for all sides", LINE_INFO());
         }
 
+        TEST_METHOD(lightsKeepTheirImagesAndHoneycomb)
+        {
+            const auto scene = readOk(R"({"lights": [
+                {"type": "box", "texture": {"faces": {"-y": "nemo", "+x": "sky.hdr"}}, "honeycomb": 40},
+                {"type": "box", "texture": {"faces": {"+z": "nemo"}, "mode": "filter"}},
+                {"type": "disc", "texture": {"image": "nemo"}, "honeycomb": 25.5},
+                {"type": "tube", "texture": {"image": "marble", "mode": "filter"}},
+                {"type": "box", "texture": {"faces": {}}}]})");
+            Assert::AreEqual(std::string{"nemo"}, scene.lights[0].texture.faces[2], L"the face at -y", LINE_INFO());
+            Assert::AreEqual(std::string{"sky.hdr"}, scene.lights[0].texture.faces[1], L"the one at +x", LINE_INFO());
+            Assert::IsTrue(scene.lights[0].texture.faces[0].empty(), L"none at -x", LINE_INFO());
+            Assert::IsTrue(scene.lights[0].texture.mode == LightTextureMode::Distribute, L"the default", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(40), scene.lights[0].honeycomb, L"its honeycomb", LINE_INFO());
+            Assert::IsTrue(scene.lights[1].texture.mode == LightTextureMode::Filter, L"a slide", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), scene.lights[1].honeycomb, L"no honeycomb", LINE_INFO());
+            Assert::AreEqual(std::string{"nemo"}, scene.lights[2].texture.image, L"a disc's image", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(25.5), scene.lights[2].honeycomb, L"a disc's honeycomb", LINE_INFO());
+            Assert::AreEqual(std::string{"marble"}, scene.lights[3].texture.image, L"a tube's image", LINE_INFO());
+            Assert::IsTrue(scene.lights[4].texture == LightTextureModel{}, L"no faces, no images", LINE_INFO());
+
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(readOk(text) == scene, wide(text).c_str(), LINE_INFO());
+            Assert::AreEqual(writeSceneJson(readOk(text)), text, L"the same text again", LINE_INFO());
+            Assert::IsTrue(text.find(R"("texture": {"faces": {"+x": "sky.hdr", "-y": "nemo"}})") != std::string::npos,
+                           wide(text).c_str(), LINE_INFO());
+            Assert::IsTrue(text.find(R"("texture": {"image": "marble", "mode": "filter"})") != std::string::npos,
+                           wide(text).c_str(), LINE_INFO());
+            Assert::IsTrue(text.find(R"("honeycomb": 25.5)") != std::string::npos, wide(text).c_str(), LINE_INFO());
+
+            // a model's images of another light type, or a tube's honeycomb, aren't written
+            auto point = SceneModel{};
+            point.lights.emplace_back();
+            point.lights[0].texture.image = "nemo";
+            point.lights[0].texture.faces[3] = "nemo";
+            point.lights[0].honeycomb = static_cast<Float>(30);
+            const auto plain = writeSceneJson(point);
+            Assert::IsTrue(plain.find("texture") == std::string::npos && plain.find("honeycomb") == std::string::npos,
+                           wide(plain).c_str(), LINE_INFO());
+        }
+
         TEST_METHOD(photometricLightsKeepTheirOpening)
         {
             const auto scene = readOk(R"({"lights": [
@@ -1102,7 +1142,29 @@ namespace scenemodel::test
                 {"type": "photometric", "profile": "panel", "opening": {"shape": "profile", "scale": 100}},
                 {"type": "photometric", "profile": "panel", "opening": {"shape": "rectangle", "size": [1.2, 0.3]}},
                 {"type": "photometric", "profile": "panel", "opening": {"shape": "ellipse", "size": 0.4}},
-                {"type": "photometric", "profile": "panel", "opening": {"shape": "ellipse"}}]})");
+                {"type": "photometric", "profile": "panel", "opening": {"shape": "ellipse"}},
+                {"type": "photometric", "profile": "panel",
+                 "opening": {"shape": "rectangle", "size": [1.2, 0.3], "height": 0.1}},
+                {"type": "photometric", "profile": "panel", "opening": {"shape": "ellipsoid", "size": 0.4}},
+                {"type": "photometric", "profile": "panel",
+                 "opening": {"shape": "ellipsoid", "size": 0.4, "height": 0.6}}]})");
+            Assert::AreEqual(Zero<Float>(), scene.lights[3].opening.height, L"flat without a height", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.1), scene.lights[6].opening.height, L"a box's height", LINE_INFO());
+            Assert::IsTrue(scene.lights[7].opening.kind == PhotometricOpeningKind::Ellipsoid, L"an ellipsoid",
+                           LINE_INFO());
+            Assert::AreEqual(PhotometricOpeningModel{}.size[0], scene.lights[7].opening.height,
+                             L"its default height", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.6), scene.lights[8].opening.height, L"a spheroid's", LINE_INFO());
+            assertError(
+                R"({"lights": [{"type": "photometric", "opening": {"shape": "rectangle", "height": -1}}]})",
+                "lights[0].opening.height: expected"
+            );
+            assertError(
+                R"({"lights": [{"type": "photometric", "opening": {"shape": "ellipsoid", "height": 0}}]})",
+                "lights[0].opening.height: expected"
+            );
+            assertError(R"({"lights": [{"type": "photometric", "opening": {"shape": "profile", "height": 1}}]})",
+                        "lights[0].opening: unknown key 'height'");
             Assert::IsTrue(scene.lights[0].opening == PhotometricOpeningModel{}, L"a point without one", LINE_INFO());
             Assert::IsTrue(scene.lights[1].opening.kind == PhotometricOpeningKind::Profile, L"the file's", LINE_INFO());
             Assert::AreEqual(One<Float>(), scene.lights[1].opening.scale, L"in metres", LINE_INFO());

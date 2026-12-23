@@ -52,9 +52,12 @@ set(HEADERS
         include/scenemodel/FormOperandModel.h
         include/scenemodel/GlowingForm.h
         include/scenemodel/LightModel.h
+        include/scenemodel/OpeningSolid.h
         include/scenemodel/PhotometricOpeningKind.h
         include/scenemodel/PhotometricOpeningModel.h
         include/scenemodel/LightType.h
+        include/scenemodel/LightTextureMode.h
+        include/scenemodel/LightTextureModel.h
         include/scenemodel/MaterialChannel.h
         include/scenemodel/MaterialModel.h
         include/scenemodel/MaterialType.h

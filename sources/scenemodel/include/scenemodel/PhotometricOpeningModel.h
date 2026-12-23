@@ -13,11 +13,15 @@ namespace scenemodel
     // metre; a point where the file gives none), or a rectangle or an ellipse of the size, flat across the light's
     // axis: its full size along the light's side u (the profile's plane C = 0) and along v. Each point of the opening
     // sends the profile's light, so far away the light is the same, with soft shadows and less light close to it.
+    // With a height (along the axis, around the light's position) the rectangle is a box with luminous sides, the
+    // ellipse a cylinder, and an ellipsoid has its three sizes: every point of the solid that a direction sees sends
+    // the profile's light there per the area the solid shows. A profile's opening has the height of its file.
     struct PhotometricOpeningModel
     {
         PhotometricOpeningKind kind{PhotometricOpeningKind::Point};
         Float scale{One<Float>()};
         Float2 size{static_cast<Float>(0.2)};
+        Float height{};
 
         // Compares every member (Float2's == yields a mask per component, so it can't be defaulted)
         [[nodiscard]] bool operator==(const PhotometricOpeningModel& other) const noexcept;

@@ -216,6 +216,14 @@ namespace raytracer
         [[nodiscard]] static LightPointDensity
         spotPointDensity(const LightPointSampler& sampler, const Float4& toPoint) noexcept;
 
+        // The share of its radiance that a light with a LightSurface sends from a point of its glowing surface
+        // (relative to its position) in a unit direction, per wavelength: its image's factor there, a coloured one's as
+        // a gel of its colour, times what its honeycomb lets pass
+        static spectral::SpectralVector surfaceShare(
+            const LightInfo& light, const Float4& fromCenter, const Float4& toward,
+            const SpectralContext& spectralContext
+        ) noexcept;
+
         // The share of the emitter's light that a view through a spot's opening gets, per wavelength: the view's
         // factor, a coloured gobo's colour and a mirrored hull's reflectance to its bounces
         static spectral::SpectralVector openingShare(

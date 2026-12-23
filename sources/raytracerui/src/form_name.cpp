@@ -87,6 +87,7 @@ namespace raytracerui
         case FormKind::QuarticSphere: return "quartic sphere";
         case FormKind::Goursat: return "Goursat surface";
         case FormKind::Lathe: return std::format("lathe of {} points", form.profile.size());
+        case FormKind::TubePath: return std::format("tube along {} points", form.path.size());
         case FormKind::Mesh:
             return form.fit > Zero<Float>() ? std::format("mesh {}, fitted to {:g}", form.mesh, form.fit)
                                              : "mesh " + form.mesh;

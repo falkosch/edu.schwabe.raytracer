@@ -6,6 +6,9 @@
 #include "scenemodel/orientation_of.h"
 #include "scenemodel/spectrum_compilation.h"
 
+#include <raytracing/geometry/forms/CappedCone.h>
+#include <raytracing/geometry/forms/RoundBox.h>
+#include <raytracing/geometry/forms/Sphere.h>
 #include <raytracing/geometry/forms/form_facets.h>
 #include <raytracing/shading/FormLightGeometry.h>
 #include <raytracing/shading/SpotHullWays.h>
@@ -88,7 +91,7 @@ namespace scenemodel
 
         [[nodiscard]] bool isCSG(const FormModel& form) noexcept
         {
-            return form.kind == FormKind::CSG || form.kind == FormKind::CSGLayer;
+            return form.kind == FormKind::CSG || form.kind == FormKind::CSGLayer || form.kind == FormKind::TubePath;
         }
 
         [[nodiscard]] std::optional<raytracer::FormLightGeometry>
@@ -415,10 +418,95 @@ namespace scenemodel
         return spot;
     }
 
+    std::optional<OpeningSolid>
+    compileOpeningSolid(const LightModel& light, const raytracer::PhotometricProfile* const profile) noexcept
+    {
+        using raytracer::PhotometricSolidKind;
+        if (light.type != LightType::Photometric || light.opening.kind == PhotometricOpeningKind::Point)
+        {
+            return std::nullopt;
+        }
+        auto kind = PhotometricSolidKind::None;
+        // the full sizes along u, the axis and v
+        auto sizes = Float4(x(light.opening.size), light.opening.height, y(light.opening.size), Zero<Float>());
+        if (light.opening.kind == PhotometricOpeningKind::Profile)
+        {
+            if (!profile)
+            {
+                return std::nullopt;
+            }
+            const auto& opening = profile->opening();
+            kind = opening.solid;
+            sizes = Float4(opening.length, opening.height, opening.width, Zero<Float>())
+                * Float4(std::max(light.opening.scale, MinOpeningScale));
+            if (!(opening.length > Zero<Float>()) || !(opening.width > Zero<Float>()))
+            {
+                return std::nullopt;
+            }
+        }
+        else if (light.opening.kind == PhotometricOpeningKind::Ellipsoid)
+        {
+            kind = PhotometricSolidKind::Ellipsoid;
+        }
+        else if (light.opening.height > Zero<Float>())
+        {
+            kind = light.opening.kind == PhotometricOpeningKind::Rectangle ? PhotometricSolidKind::Box
+                                                                           : PhotometricSolidKind::Cylinder;
+        }
+        if (kind == PhotometricSolidKind::None)
+        {
+            return std::nullopt;
+        }
+        OpeningSolid solid;
+        solid.kind = kind;
+        solid.halfSizes = zeroW(max(sizes, Float4(MinOpeningSize)) * Half<Float4>());
+        Float4 axis, tangentU, tangentV;
+        aimedFrame(light, axis, tangentU, tangentV);
+        // the form's x and y in the world: a box's, a standing cylinder's and a spheroid's y along the axis, a lying
+        // cylinder's along its length; its z follows (x cross y), which is v or its opposite: the solids are alike
+        // to both sides
+        switch (kind)
+        {
+        case PhotometricSolidKind::CylinderAlongLength:
+            solid.rotation = frameRotation(tangentU, axis);
+            solid.scale = convert<Float3>(swizzle<1, 0, 2, 3>(solid.halfSizes));
+            break;
+        case PhotometricSolidKind::CylinderAlongWidth:
+            solid.rotation = frameRotation(tangentV, tangentU);
+            solid.scale = convert<Float3>(swizzle<0, 2, 1, 3>(solid.halfSizes));
+            break;
+        default:
+            solid.rotation = frameRotation(axis, tangentU);
+            solid.scale = convert<Float3>(solid.halfSizes);
+            break;
+        }
+        return solid;
+    }
+
+    std::unique_ptr<raytracer::Form> openingSolidForm(const raytracer::PhotometricSolidKind kind)
+    {
+        switch (kind)
+        {
+        case raytracer::PhotometricSolidKind::Box:
+            return std::make_unique<raytracer::RoundBox>(One<Float3>(), static_cast<Float>(0.01));
+        case raytracer::PhotometricSolidKind::Ellipsoid:
+            return std::make_unique<raytracer::Sphere>();
+        default:
+            return std::make_unique<raytracer::CappedCone>(One<Float>(), One<Float>());
+        }
+    }
+
+    Float4 openingSolidRadiance(const LightModel& light, const Float referenceArea) noexcept
+    {
+        return convert<Float4>(unitLuminanceColor(light.color)) * gelTransmission(light)
+            * Float4(Pi<Float>() * std::max(light.brightness, Zero<Float>()) / referenceArea);
+    }
+
     std::optional<raytracer::ShapeLightGeometry>
     compileOpening(const LightModel& light, const raytracer::PhotometricProfile* const profile) noexcept
     {
-        if (light.type != LightType::Photometric || light.opening.kind == PhotometricOpeningKind::Point)
+        if (light.type != LightType::Photometric || light.opening.kind == PhotometricOpeningKind::Point
+            || compileOpeningSolid(light, profile))
         {
             return std::nullopt;
         }
@@ -571,9 +659,16 @@ namespace scenemodel
         }
         // a photometric light's opening: its radiance in place of the point's intensity
         const auto opening = compileOpening(light, profile.get());
+        // one with a height: the radiance per the area its solid shows along the axis
+        const auto openingSolid = compileOpeningSolid(light, profile.get());
+        const auto solid = openingSolid ? std::optional(raytracer::PhotometricSolid::of(
+                                              openingSolid->kind, openingSolid->halfSizes
+                                          ))
+                                        : std::nullopt;
         const auto emitted = light.type == LightType::Form ? formLuminance(light, geometry, mesh)
                              : opening                     ? openingLuminance(light, *opening)
-                                                           : emittedLuminance(light);
+                             : solid ? Pi<Float>() * std::max(light.brightness, Zero<Float>()) / solid->referenceArea
+                                     : emittedLuminance(light);
         switch (light.color.space)
         {
         case ColorSpace::Blackbody:
@@ -667,6 +762,15 @@ namespace scenemodel
                 raytracer::PhotometricLightGeometry photometric;
                 aimedFrame(light, photometric.axis, photometric.tangentU, photometric.tangentV);
                 photometric.setProfile(profile);
+                if (solid)
+                {
+                    // the solid lights as a convex form light does, each point by the profile
+                    photometric.solid = solid;
+                    info.form = raytracer::FormLightGeometry::of(
+                        openingSolidForm(openingSolid->kind),
+                        vectorization::scale(orientationOf(openingSolid->rotation), openingSolid->scale)
+                    );
+                }
                 info.photometric = std::move(photometric);
                 info.shape = opening;
                 break;
@@ -734,6 +838,62 @@ namespace scenemodel
             return std::nullopt;
         }
         return GlowingForm{std::move(form), area};
+    }
+
+    std::shared_ptr<const raytracer::LightSurface>
+    compileLightSurface(const LightModel& light, const LightImageLookup& images)
+    {
+        const auto box = light.type == LightType::Box;
+        const auto disc = light.type == LightType::Disc;
+        if (!box && !disc && light.type != LightType::Tube)
+        {
+            return nullptr;
+        }
+        // 1 / tan of the cut-off angle, as a spot's honeycomb
+        auto slope = Zero<Float>();
+        if ((box || disc) && light.honeycomb > Zero<Float>())
+        {
+            Float4 cutoffSines, cutoffCosines;
+            sincos(Float4(radians(std::clamp(light.honeycomb, MinCutoffAngle, MaxCutoffAngle))), cutoffSines,
+                   cutoffCosines);
+            slope = x(cutoffCosines / cutoffSines);
+        }
+        const auto filter = light.texture.mode == LightTextureMode::Filter;
+        auto surface = std::make_shared<raytracer::LightSurface>(filter ? One<Float>() : Infinity<Float>(), slope);
+        auto textured = false;
+        const auto set = [&](const ASizeT index, const std::string& name)
+        {
+            const auto* const image = !name.empty() && images ? images(name) : nullptr;
+            if (!image)
+            {
+                return;
+            }
+            // an image without light spreads none
+            const auto mean = raytracer::LightSurface::meanOf(*image, disc, surface->most);
+            const auto scale = filter ? One<Float>() : mean > Zero<Float>() ? One<Float>() / mean : Zero<Float>();
+            surface->setImage(index, image, scale);
+            textured = true;
+        };
+        if (box)
+        {
+            const auto faces = light.emittingFaces & LightModel::AllFaces;
+            for (auto face = Zero<ASizeT>(); face < LightTextureModel::FaceCount; ++face)
+            {
+                if ((faces >> face & 1u) != 0u)
+                {
+                    set(face, light.texture.faces[face]);
+                }
+            }
+        }
+        else
+        {
+            set(0, light.texture.image);
+        }
+        if (!textured && !(slope > Zero<Float>()))
+        {
+            return nullptr;
+        }
+        return surface;
     }
 
     Float4 ambientRadiance(const AmbientLightModel& ambient) noexcept

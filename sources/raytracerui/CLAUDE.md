@@ -76,9 +76,12 @@ MessageLoopBasedUI (abstract, Windows message loop)
   have an effect is hidden: the roughness without a specular lobe, the anisotropy with the profile, the absorption
   distance of a white absorption colour, the scattering tint without a scattering distance; channel overrides down to
   the factors of products, with the images of `data/textures`) and texture transform. A form light's form is any of them
-  but the plane, a CSG form's operands without materials there, a CSG layer starting as a plate with 2 x 2 holes (the
-  facets that stand for a light's surface are too few for 16). A click on a node's label selects and opens it, its arrow
-  opens and closes it; a selection made by *Add light*, *Add object* (in the middle of the view, at the camera's look-at
+  but the plane, a CSG form's operands without materials there, a tube path's points dragged, added and removed
+  with its radius; a box, disc or tube light's images (the files of `data/textures` or none: a box's per glowing
+  face, with the mode, distribute or filter) and a box or disc light's honeycomb with its cut-off angle; a
+  photometric opening's height (an ellipsoid's size along the axis). A click on a node's label selects and opens it,
+  its arrow opens and closes it; a selection made by *Add light*, *Add object* (in the middle of the view, at the
+  camera's look-at
   distance), *Duplicate* or *Delete* opens its node and scrolls there. The closed nodes of a list draw through
   `ImGuiListClipper` (the Procedural scene's 343 lights and 8000 objects stay fast), the open ones in full. Open, Reload
   (discards edits), Save, Save As. Each object keeps its own open tree nodes; the channels open where the material
@@ -195,6 +198,13 @@ any scene as one).
   pyramid (mirror images), a gold-lined loft from a disc to a square; a chrome ball mirrors the openings
 - `light-shapes` (`scenes/light-shapes.json`) -- disc and tube lights: a ceiling disc glowing down, a two-sided disc on
   edge, a lying and an upright tube; soft shadows under a sphere and a box, the shapes in a chrome ball
+- `light-textures` (`scenes/light-textures.json`) -- box, disc and tube lights with images: a screen showing a
+  test card (the image distributes the light), a stained panel (a slide that filters it), a globe on a disc, a
+  striped tube, and two ceiling softboxes, the right one with a honeycomb of 20 degrees (black from the camera,
+  beyond its cut-off; its pool on the floor is narrower); a sphere, a box and a chrome ball in their coloured light
+- `mesh-lights` (`scenes/mesh-lights.json`) -- fine meshes as lights in a dark room: a dragon of 100400 facets, a
+  skull of 15372 and a ghost of 8256, each lighting the floor, the wall and the balls beside it by a tree over its
+  facets, and a neon pulse line on the wall, a tube along a path (one light of seven strokes); 1.5 s as a preview
 - `form-lights` (`scenes/form-lights.json`) -- a cabinet of 24 niches with a form light in each, every form but the
   plane, the box frame for the meshes, in the bottom row a lathe (a vase) and CSG forms (the death star, a box with a
   hole, a CSG layer: a plate with 2 x 2 holes): its shadow of a ball on a stand on the niche's wall, its shape in a
@@ -210,7 +220,10 @@ any scene as one).
 - `luminaires` (`scenes/luminaires.json`) -- photometric lights with a size in a room: a ceiling panel of 1.2 m by
   0.3 m and a pendant disc with direct and indirect light (the openings of their files, `panel.ies` and
   `pendant.ies`) and a square of the scene's with the batwing profile, over a white sphere and a box (soft shadows),
-  a chrome sphere (the openings as a mirror sees them) and a ball of rough metal (their highlights)
+  a chrome sphere (the openings as a mirror sees them) and a ball of rough metal (their highlights); on the floor
+  a bollard, a luminous cylinder by its file (`bollard.ies`: an opening with a height, its side glowing to all
+  sides, its top dim), and a globe on a stand, a sphere of the scene's with the pendant's profile (dark from the
+  side, where the profile sends little)
 - `halloween` (`scenes/halloween.json`) -- the second showcase, a Cornell box on Halloween night: a china bunny on a
   thin pedestal, bound by two taut loops of links around its body with a padlock, chained to the walls and to an iron
   ball, picked out by narrow spots; a neon sign (one mesh light), candles and a lantern (round cones as flames), a
@@ -303,8 +316,8 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
   shadows
 - `--area-light-first-rays=<n>` -- replace `AREA_LIGHT_FIRST_RAYS`: in previews an area light whose first n shadow
   rays at a hit all reach it or all don't takes no more there (penumbrae and highlights keep all, as spots with a
-  gobo, a honeycomb or a mirrored hull and the environment do; 0 for all rays everywhere: the previews of before; a
-  Config slider). Full renders always take all
+  gobo, a honeycomb or a mirrored hull, lights with an image or a honeycomb and the environment do; 0 for all rays
+  everywhere: the previews of before; a Config slider). Full renders always take all
 - `--diffuse-samples=<n>` -- replace `DIFFUSE_SAMPLES`, the most rays a diffuse hit gathers the light of other surfaces
   with (one bounce of interreflection, in place of the ambient light; 0 for none; a Config slider)
 - `--subsurface-samples=<n>` -- replace `SUBSURFACE_SAMPLES`, the most points around a hit on a subsurface material at

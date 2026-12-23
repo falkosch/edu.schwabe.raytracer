@@ -30,8 +30,16 @@ namespace raytracer
     SurfaceLightView::SurfaceLightView(
         const LightInfo& light, const Float4& point, const Float4& pointNormal
     ) noexcept
-        : projectedSolidAngle(), geometry(&*light.form), fromCenter(zeroW(point - light.position))
+        : projectedSolidAngle(), estimated(false), geometry(&*light.form),
+          fromCenter(zeroW(point - light.position))
     {
+        if (const auto* const tree = std::get_if<FacetTreeEmitter>(&geometry->emitter))
+        {
+            const auto& seen = view.emplace<FacetTreeEmitter::View>(tree->viewFrom(fromCenter, pointNormal));
+            projectedSolidAngle = tree->irradianceEstimate(seen);
+            estimated = true;
+            return;
+        }
         if (const auto* const facets = std::get_if<FacetEmitter>(&geometry->emitter))
         {
             const auto& seen = view.emplace<FacetEmitter::View>(facets->viewFrom(fromCenter, pointNormal));
@@ -88,8 +96,26 @@ namespace raytracer
         projectedSolidAngle = min(projectedSolidAngle, Two<Float>() * Pi<Float>());
     }
 
-    SurfaceLightView::Samples SurfaceLightView::sample(const Float8& xiX, const Float8& xiY) const noexcept
+    bool SurfaceLightView::picks() const noexcept
     {
+        return estimated;
+    }
+
+    SurfaceLightView::Samples
+    SurfaceLightView::sample(
+        const Float8& xiX, const Float8& xiY, const Float8& xiPick, const ASizeT count
+    ) const noexcept
+    {
+        if (const auto* const seen = std::get_if<FacetTreeEmitter::View>(&view))
+        {
+            const auto& tree = std::get<FacetTreeEmitter>(geometry->emitter);
+            const auto [toPoints, solidAngles] = tree.sample(*seen, xiPick, xiX, xiY, count);
+            const auto distances = length(toPoints);
+            const auto directions = toPoints / max(distances, Float8(Tiny));
+            return {
+                directions, tree.depth > Zero<Float>() ? onSurface(directions, distances) : distances, solidAngles
+            };
+        }
         if (const auto* const seen = std::get_if<FacetEmitter::View>(&view))
         {
             const auto& facets = std::get<FacetEmitter>(geometry->emitter);
@@ -130,6 +156,11 @@ namespace raytracer
     Float SurfaceLightView::density(const Float4& toPoint) const noexcept
     {
         const auto distance = length3(toPoint);
+        if (const auto* const seen = std::get_if<FacetTreeEmitter::View>(&view))
+        {
+            return std::get<FacetTreeEmitter>(geometry->emitter)
+                .density(*seen, toPoint, static_cast<Float>(1e-3) * max(distance, One<Float>()));
+        }
         if (const auto* const seen = std::get_if<FacetEmitter::View>(&view))
         {
             return std::get<FacetEmitter>(geometry->emitter)

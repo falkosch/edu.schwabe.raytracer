@@ -3,13 +3,17 @@
 #include "AmbientLightModel.h"
 #include "GlowingForm.h"
 #include "LightModel.h"
+#include "OpeningSolid.h"
 #include "form_compilation.h"
 
 #include <raytracing/geometry/forms/meshes/Mesh.h>
+#include <raytracing/common/HDRImage.h>
 #include <raytracing/shading/LightInfo.h>
+#include <raytracing/shading/LightSurface.h>
 #include <raytracing/shading/PhotometricProfile.h>
 #include <raytracing/shading/SpotGobo.h>
 
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -65,13 +69,39 @@ namespace scenemodel
     // file (its length along u, its width along v) at the model's scale; glowing from its back too where the profile
     // sends light there. None for a point: a light without an opening, a profile whose file gives none (or that
     // isn't there), another type of light.
+    // An opening with a height is no such shape (compileOpeningSolid).
     [[nodiscard]] std::optional<raytracer::ShapeLightGeometry>
     compileOpening(const LightModel& light, const raytracer::PhotometricProfile* profile) noexcept;
+
+    // A photometric light's opening with a height: a rectangle's box, an ellipse's cylinder along the axis, an
+    // ellipsoid, or the solid of the profile's file at the model's scale (a lying cylinder among them), around the
+    // light's position. None for a flat opening or a point.
+    [[nodiscard]] std::optional<OpeningSolid>
+    compileOpeningSolid(const LightModel& light, const raytracer::PhotometricProfile* profile) noexcept;
+
+    // The form of such a solid from -1 to 1: a box (its edges rounded by a hundredth, so that it lights by its
+    // outline as the round forms do), a cylinder along y or a sphere
+    [[nodiscard]] std::unique_ptr<raytracer::Form> openingSolidForm(raytracer::PhotometricSolidKind kind);
+
+    // The radiance (linear sRGB, w 0) such a solid shows through its gel, per what its profile makes of it by the
+    // direction: the intensity in the brightest direction over the area the solid shows along the axis
+    Float4 openingSolidRadiance(const LightModel& light, Float referenceArea) noexcept;
 
     // The radiance (linear sRGB, w 0) a photometric light's opening shows through its gel, per what its profile makes
     // of it by the direction (PhotometricLightGeometry::radianceFactors): the intensity in the brightest direction
     // (pi times the brightness) over the area of one of its sides
     Float4 openingEmitterRadiance(const LightModel& light, const raytracer::ShapeLightGeometry& opening) noexcept;
+
+    // The image of a name in data/textures, or null where there is none: what a light's images come from
+    using LightImageLookup = std::function<const raytracer::HDRImage*(const std::string&)>;
+
+    // What a box, disc or tube light's glowing surface does to its light (LightInfo::surface): its texture's images
+    // by the lookup (a box's per emitting face, a disc's or tube's one; in the mode distribute each per its mean over
+    // the surface it covers, a disc's over its disc, so that the light keeps its power; as a filter up to 1), and a box
+    // or disc light's honeycomb (the slope 1 / tan of its cut-off angle). Null where it has neither, also for images
+    // that the lookup doesn't find
+    [[nodiscard]] std::shared_ptr<const raytracer::LightSurface>
+    compileLightSurface(const LightModel& light, const LightImageLookup& images);
 
     // How bright a spot light lights a white surface facing it on its axis at the distance 1 from the shutter, in the
     // units of its brightness: the part of the emitter seen through the shutter there, the light of a mirrored hull's

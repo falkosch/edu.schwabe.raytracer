@@ -35,6 +35,7 @@ namespace scenemodel::test
                 {L"scale", [](PhotometricOpeningModel& opening) { opening.scale += One<Float>(); }},
                 {L"size u", [](PhotometricOpeningModel& opening) { opening.size[0] += One<Float>(); }},
                 {L"size v", [](PhotometricOpeningModel& opening) { opening.size[1] += One<Float>(); }},
+                {L"height", [](PhotometricOpeningModel& opening) { opening.height += One<Float>(); }},
             };
             for (const auto& [name, change] : changes)
             {

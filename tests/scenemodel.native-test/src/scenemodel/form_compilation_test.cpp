@@ -1,5 +1,6 @@
 #include "scenemodel_tests.h"
 
+#include <raytracing/geometry/forms/form_facets.h>
 #include <raytracing/geometry/forms/CappedCone.h>
 #include <raytracing/geometry/forms/CappedTorus.h>
 #include <raytracing/geometry/forms/Goursat.h>
@@ -57,6 +58,86 @@ namespace scenemodel::test
         public
         :
         // A placement's scale and anchor count on it
+        TEST_METHOD(aTubePathIsCapsulesBetweenItsPoints)
+        {
+            // the default N: 2 high with its tube, 1.5 wide, 0.3 deep
+            const auto model = FormModel::of(FormKind::TubePath);
+            const auto form = compileForm(model);
+            Assert::IsTrue(form != nullptr && form->isSolid() && !form->isInfinite(), L"a finite solid", LINE_INFO());
+            const auto& bounds = form->getBounding();
+            const auto tolerance = static_cast<Float>(1e-4);
+            // the slanted stroke's box is its capsule's own box turned: a little wider than the tube
+            const auto loose = static_cast<Float>(0.1);
+            Assert::IsTrue(
+                x(bounds.minimum) <= static_cast<Float>(-0.75) + tolerance
+                    && x(bounds.minimum) > static_cast<Float>(-0.75) - loose,
+                L"left", LINE_INFO()
+            );
+            Assert::IsTrue(
+                x(bounds.maximum) >= static_cast<Float>(0.75) - tolerance
+                    && x(bounds.maximum) < static_cast<Float>(0.75) + loose,
+                L"right", LINE_INFO()
+            );
+            Assert::IsTrue(
+                y(bounds.minimum) <= NegativeOne<Float>() + tolerance && y(bounds.minimum) > NegativeOne<Float>() - loose,
+                L"bottom", LINE_INFO()
+            );
+            Assert::IsTrue(
+                y(bounds.maximum) >= One<Float>() - tolerance && y(bounds.maximum) < One<Float>() + loose, L"top",
+                LINE_INFO()
+            );
+            Assert::IsTrue(
+                z(bounds.minimum) <= static_cast<Float>(-0.15) + tolerance
+                    && z(bounds.minimum) > static_cast<Float>(-0.15) - loose,
+                L"back", LINE_INFO()
+            );
+            Assert::IsTrue(
+                z(bounds.maximum) >= static_cast<Float>(0.15) - tolerance
+                    && z(bounds.maximum) < static_cast<Float>(0.15) + loose,
+                L"front", LINE_INFO()
+            );
+            Assert::AreEqual(Two<ASizeT>(), operandBits(model), L"three segments", LINE_INFO());
+
+            // its surface: the facets' points lie the tube's radius from the path
+            const auto facets = raytracer::formFacets(*form, 24);
+            Assert::IsTrue(facets.size() > 100, L"facets of its surface", LINE_INFO());
+            const auto distanceFromPath = [&model](const Float4& point)
+            {
+                auto nearest = Infinity<Float>();
+                for (auto index = One<ASizeT>(); index < model.path.size(); ++index)
+                {
+                    const auto from = zeroW(convert<Float4>(model.path[index - 1]));
+                    const auto along = zeroW(convert<Float4>(model.path[index])) - from;
+                    const auto at = std::clamp(
+                        dot3(zeroW(point) - from, along) / dot3(along, along), Zero<Float>(), One<Float>()
+                    );
+                    nearest = std::min(nearest, length3(zeroW(point) - from - along * Float4(at)));
+                }
+                return nearest;
+            };
+            for (const auto& facet : facets)
+            {
+                for (const auto& corner : {facet.v0, facet.v1, facet.v2})
+                {
+                    Assert::AreEqual(
+                        model.tubeRadius, distanceFromPath(corner), static_cast<Float>(2e-3), L"on the tube",
+                        LINE_INFO()
+                    );
+                }
+            }
+
+            auto single = model;
+            single.path.resize(1);
+            Assert::IsTrue(compileForm(single) == nullptr, L"one point is no path", LINE_INFO());
+            auto point = model;
+            point.path = {Float3(Half<Float>()), Float3(Half<Float>())};
+            const auto sphere = compileForm(point);
+            Assert::IsTrue(sphere != nullptr, L"two points at one place", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.3), x(extents(sphere->getBounding())), tolerance, L"a sphere", LINE_INFO()
+            );
+        }
+
         TEST_METHOD(formsReachFromMinusOneToOneAroundTheirOrigin)
         {
             for (const auto kind : {
