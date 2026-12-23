@@ -19,8 +19,8 @@ need beyond that.
   channel would do; the models take their images' means for now.
 - **glTF files** directly, without the way through Blender.
 - **Memory:** an 8-bit image kept as four floats per texel (16 MB per 1k image), see `resources-cache-eviction.md`;
-  the facets, see `geometry-mesh-memory-footprint.md`. The Interior scene's peak is 542 MB, 246 MB before its models:
-  twelve 1k images are 200 MB, the meshes' 232000 facets the rest.
+  the facets, see `DONE/geometry-mesh-memory-footprint.md`. The Interior scene's peak is 542 MB, 246 MB before its
+  models: twelve 1k images are 200 MB, the meshes' 232000 facets the rest (41 MB less since that item).
 - **The explorer** shows a file's material that isn't replaced by its type alone, not its values.
 
 ## Not in this item
