@@ -715,7 +715,7 @@ raytracerui (44) tests.
 - Light source geometry. The emitter kind is independent of it: every light (point, sphere, box,
   directional, spot, disc, tube, photometric: `DONE/illumination-light-types.md`) takes its
   spectrum from `sampleEmitter`, so the new kinds work with all of them. Neon letters need mesh
-  lights (`illumination-emissive-surfaces.md`).
+  lights (`DONE/illumination-emissive-surfaces.md`).
 - Time-varying SPDs (flicker, lightning, candle).
 - Wavelength-dependent angular emission patterns.
 
@@ -729,5 +729,5 @@ raytracerui (44) tests.
 ## Related backlog items
 
 - `DONE/illumination-light-types.md`: the light types and the spots' gels
-- `illumination-emissive-surfaces.md`: mesh lights (neon letters)
+- `DONE/illumination-emissive-surfaces.md`: mesh lights (neon letters)
 - `DONE/rendering-preview-spectral-bias.md`: the pixel contexts' wavelengths

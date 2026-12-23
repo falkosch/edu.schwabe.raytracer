@@ -1,7 +1,8 @@
 # Emissive surfaces: textured lights, photometric lights with a size, lights of every form, mesh lights (done parts)
 
-Carved out of `.backlog/illumination-emissive-surfaces.md`. The textured lights, the lights of finer meshes and the
-photometric lights' openings with a height stay open there.
+Carved out of `.backlog/illumination-emissive-surfaces.md`. What stays open there: lights' points picked by an image's
+brightness, images on form and mesh lights, the light tree for many separate lights, a luminaire's diffuser where its
+profile sends no light, near-field photometry.
 
 ## Lights of every form
 
@@ -140,6 +141,187 @@ Measured (release, previews at 512 x 512 unless told otherwise):
   cutoff would drop: the points a quarter of a degree apart find it within 2 %.
 
 
+## The common part
+
+They need shadow rays to points of an emitting area, whose radiance depends on the point or the direction in all but
+the lights of other forms:
+
+- **Samples that carry a factor.** The spots' samples already do: the gobo's transmission by the point (`goboAlong`, a
+  coloured one's colour apart from its peak channel) and the honeycomb's by the direction, times the exact form factor
+  (`SceneShader::samplePatchLight`). Textured and photometric lights of simple shapes can take the same way.
+- **Points by the emission** where the factor varies much (a small bright spot in a dark image, a mesh's triangles): a
+  table of cells (texels or triangles) by their power, as `EnvironmentSampler` has for directions, and the plain Monte
+  Carlo estimate with the point's density.
+- **Multiple importance sampling** against the glossy rays (`SceneShader::lightPointDensity`), and for emitters close to
+  the surface against the diffuse rays too, as the environment light does (`diffuseRaysOf`): samples by area are poor
+  where a surface almost touches the light.
+- **The emitter object** shows the same radiance by the point and the direction as the shadow rays take, as the spots'
+  openings do (`openingView` in `Raytracer::trace`).
+- **Whitted renders** (no samples): a representative point with the mean radiance.
+
+## Textured box, disc and tube lights
+
+- `LightModel`: an optional image of `data/textures` with its rotation, whose colours multiply the light's (a
+  transmission, as the gobo's) and whose mean keeps the light's brightness (or dims it: see the open questions). Box
+  lights: one image per emitting face, or over the faces as `BoxFacesShader` and the box's texture mapping have them.
+- Colours go through the context's reflectance spectra, as coloured gobos do (`goboShare`).
+- HDR images (`DONE/illumination-environment-light.md`, part 2) make hot spots brighter than 1.
+- A honeycomb grid on a softbox (the light narrowed by the direction) would be the same kind of factor.
+- Points by the texels' power in a second step, where the noise asks for it.
+
+### Resolution
+
+Decided with the user: a switch per light for the brightness (the image distributes the light, the default, or filters
+it); one image per emitting face of a box; the honeycomb on softboxes in scope.
+
+- **The light's surface** (`raytracer::LightSurface`, `LightInfo::surface`): an image per glowing face of a box
+  (`LightInfo::faceIndex`), a disc's in its square, a tube's around its side (its caps plain), each with a scale, and a
+  honeycomb's slope. Upright as seen from outside: the side faces' u to the right, v up; the top's u along +x and v
+  along -z, the bottom's v along +z; a rectangle (a flat box) takes its emitting face's image. The light's rotation
+  turns the image: no rotation of its own.
+- **The brightness.** `LightTextureMode::Distribute` scales the image by 1 per its mean over the face (a disc's over its
+  circle: `LightSurface::meanOf`), so the light keeps its brightness: a screen. `Filter` takes the image as a
+  transmission, its values up to 1: a slide, which dims the light. HDR images work in both; hot spots above 1 only
+  distribute.
+- **The samples carry the factor**, as a spot's carry its gobo: `LightSurface::factorsAt` gives 8 points' peaks and
+  colours, in `sampleBoxLight` (the ratio estimator over the faces) and `samplePatchLight` (disc, tube); a coloured
+  image's colour goes through the context's reflectance spectra per its peak (`goboShare`). Black texels take no ray.
+  Without samples (Whitted) the factor at the nearest point or the outline's centroid. The cutoffs take the surface's
+  bound.
+- **The honeycomb** (`LightModel::honeycomb`, the cut-off angle in degrees; box faces and discs, not tubes): the same
+  factor by the direction against the face's normal, as the spots' (`max(0, 1 - slope |tan|)` along both sides).
+- **The glowing object** shows the image and the honeycomb by the point and the direction (`Raytracer::trace`,
+  `surfaceEmittance`, a function that isn't inlined, as `openingEmittance`), and `lightPointDensity` gives the glossy
+  rays the radiance of the point they hit (`SceneShader::surfaceShare`): both strategies estimate the same light.
+- **Previews** take all of such a light's rays (no early stop: the factors differ by the point).
+- **Scene model**: `LightTextureModel` (`image`, `faces`, `mode`), `LightModel::texture` and `honeycomb`; `"texture":
+  {"faces": {"-y": "name"}, "mode": "filter"}` (box), `"texture": {"image": "name"}` (disc, tube), `"honeycomb":
+  degrees`; the schema, the explorer's rows (an image per glowing face, the mode, the honeycomb with its angle),
+  `compileLightSurface`.
+- **The Light Textures scene** (`light-textures`): a screen with a test card (`data/textures/test_card.ppm`, generated),
+  a stained panel (a filter), a globe on a disc, a striped tube, two softboxes, one with a honeycomb of 20 degrees. 0.47
+  s as a preview (11.8 s CPU).
+- **Tests**: an even image lights as the plain light times it, a half black one as its bright half, a coloured one as
+  the light through a gel of its colour (not as an RGB light of that colour: its spectrum is another metamer), a
+  gradient's irradiance and highlight (the shadow rays alone, and with the glossy rays' part) against numeric integrals,
+  discs and tubes alike, the mapping per face, the honeycomb, the mean, the JSON's round trip and what the schema
+  rejects.
+- **Not built**: points picked by the texels' brightness (the samples are spread by the form factor alone: a small
+  bright part in a dark image is noisy), images on form and mesh lights, a honeycomb on tubes. Open in the item.
+
+## Mesh lights
+
+- Form lights take meshes of up to 576 facets, each weighed at every hit (part 3); this part is about the finer ones.
+- The light's shape is a mesh of `data/meshes`, the form light's `FormKind::Mesh` (part 3), with the light's colour and
+  brightness, the compiler making its glowing object, as for the other area lights: the power stays on resizing, and
+  lamp spectra work (neon: `DONE/illumination-non-thermal-emitters.md`). Objects with an emissive material keep
+  glowing only. The alternative, a "lights the scene" switch on such objects, needs no new light type but has no light
+  colour or brightness.
+- Triangles by their area (and power, with a texture), in world space, since a non-uniform scale changes the areas. A
+  closed mesh glows outwards only.
+- A large mesh (dragon2: 100400 faces) has most of its triangles turned away from a point: picks by power alone waste
+  them. A tree over the triangles with their bounds, power and orientation picks by an estimate of what reaches the
+  point (Conty Estevez and Kulla 2018, "Importance Sampling of Many Lights with Adaptive Tree Splitting"). The same tree
+  could pick among many separate lights, where `manyLightSamples` weighs every light one by one now (the Procedural
+  scene has 343).
+- Near triangles by solid angle (Arvo 1995, "Stratified Sampling of Spherical Triangles"), far ones by area.
+- The glossy ray that hits the light needs the density of its triangle: from the hit's facet.
+
+### Resolution
+
+Decided with the user: a tree over a mesh light's triangles; many separate lights keep `manyLightSamples` (open in the
+item).
+
+- **The tree** (`FacetTreeEmitter`, Conty Estevez and Kulla 2018, without the adaptive splitting): 8 wide over the
+  facets, each node with its box, its power (the facets' area, in world space) and the cone of their normals. A form
+  light whose mesh has more than 576 facets lights by it (`FormLightGeometry`'s emitter; up to 576 the exact form
+  factors of `FacetEmitter` weigh every facet), and so does a CSG form whose surface takes more facets (a plate with 16
+  holes, which only glowed).
+- **A sample's descent**: the children's weights as the hit sees them (the power times the bounds of the two cosines per
+  the squared distance, the box taken as a sphere), computed once per hit and node and kept in the view
+  (`SurfaceLightView`), for the lanes a sample needs alone; picked by one variable of its own and stretched again at
+  every level; in the leaf a facet by the same weights, a point evenly on it, or on a near one in its solid angle (Arvo
+  1995). The density is the whole descent's, which `lightPointDensity` gives the glossy rays from the hit's facet.
+- **The third variable** (`shading::sequencePoints1D`, the golden ratio's sequence): with a coordinate of a second 2D
+  sequence of another seed, which is the first one shifted, the picks followed the points, and the samples lay along
+  lines of the facets.
+- **An estimate, not the ratio estimator**: the irradiance without shadows isn't known for 100000 facets; the mean of
+  fixed points bounds it for the cutoffs.
+- **Measured** (the Mesh Lights scene: a dragon of 100400 facets, a skull of 15372, a ghost of 8256): the direct light
+  against a reference by diffuse rays alone per radiance 1.00 (dragon), 1.01 (skull), 0.93 (the ghost's floor: its open
+  bottom glows inside in the reference only). A preview 0.73 to 0.78 s for 0.15 s glowing only, its undenoised noise
+  between two seeds 13.4 % for 32.5 %; a full render 8.5 s for 2.9 s, 2.41 % for 5.83 %. Lights a quarter the size: 19.5
+  % for 144 % (previews), 3.8 % for 27 % (full renders), and glowing only 9 times too dark under the default glossy
+  clamp. The descent takes about 250 ns per sample (before the weights were kept per hit and the box was a sphere, three
+  times that).
+- **Limits**: an open mesh's back faces glow but don't light; a CSG form within 576 facets keeps the coarse facets. The
+  tree doesn't split adaptively and isn't used for many separate lights.
+- **Tests** (`FacetTreeEmitter_test`, `SceneShader_test`): the samples' mean is the facets' light and each sample's
+  density that of its point; a fine cylinder mesh against the cylinder: irradiance, shadow, the highlight by the shadow
+  rays alone and by both strategies; the 1D sequence spreads evenly and apart from the 2D one's coordinates.
+
+## A light of several forms: a tube along a path
+
+From the open item's part 3: "Two strokes of a neon letter are two lights. A light of several forms, or a tube along a
+path, would make letters and signs from one."
+
+### Resolution
+
+- A light of several forms is a form light of a CSG layer, whose surface's facets light (by the tree where they are
+  many).
+- **A tube along a path** (`FormKind::TubePath`, `FormModel::path` and `tubeRadius`; `{"type": "tube-path", "points":
+  [[x, y, z], ...], "tubeRadius": r}`): from 2 to 65 points, a capsule per segment, round at its ends and bends. It
+  compiles to a `CSGLayer` of capsules and counts as a CSG form wherever those are told apart: an object's form, and as
+  a form light one light of all its strokes. The explorer edits its points and radius. The Mesh Lights scene's neon
+  pulse line is one of seven strokes.
+
+## Photometric openings with a height, and the previews' early stop
+
+From the open item's part 2: openings with a height lit as their flat outline across the axis; a profile that sends most
+of its light sideways lost it to the cosine's limit; previews took all of an opening's shadow rays at every hit.
+
+### Resolution
+
+- **The solid** (`PhotometricSolidKind`, `PhotometricOpening::solid`): the file's rectangle with a height is a box with
+  luminous sides, its ellipse a cylinder along the axis or, with a negative height, a sphere or a spheroid; one negative
+  extent with a negative height a cylinder lying along the other (2002), the forms before 2002 by their own rules.
+- **Its radiance by the direction** (`PhotometricSolid`, `PhotometricLightGeometry::solid`): every point of the solid
+  that a direction sees sends the profile's intensity there per the area the solid shows there (the flat faces' areas
+  times the cosines to them plus the root of a quadratic for the round part), so far away the light is the profile's
+  whatever side faces the point. The emittance is the peak intensity per the area along the axis. One radiance per
+  direction for the whole solid, not a share of the profile per face: LM-63 doesn't tell the faces apart. No limit at
+  grazing directions: a solid always shows an area (a bollard's light comes from its side).
+- **It lights as a convex form light** (`LightInfo::form` beside `photometric`: a round box of a hundredth's rounding, a
+  capped cone, a sphere, scaled; `samplePatchLight` by its outline, the factor along each sample), its glowing object
+  the same form, glowing by the direction.
+- **Scene model**: `PhotometricOpeningModel::height` (a rectangle's box, an ellipse's cylinder; 0: flat),
+  `PhotometricOpeningKind::Ellipsoid`, a file's solid at the scale (`compileOpeningSolid`, `OpeningSolid`); `"height"`
+  in the scene file, the explorer's row.
+- **The Luminaires scene** has a bollard (`data/ies/bollard.ies`, generated: a cylinder 0.16 m across and 0.5 m high,
+  its light to the sides) and a globe (the pendant's profile from a sphere). Two more convex form lights: its preview
+  takes 1.16 s (27 s CPU) for 0.50 s (12 s).
+- **The early stop** (`EvenRadianceSpread`): where the first block's 8 points send about the same towards the hit (the
+  least within a quarter of the most) and the first rays agree, a photometric opening takes no more rays there; seen
+  whole, its light is the 8 points' mean radiance times the form factor. The Luminaires scene (its three flat openings):
+  12.97 M shadow rays to 8.97 M, about 5 % less CPU time, the image's mean +0.19 %, the undenoised noise between two
+  seeds 4.54 % for 4.50 %. (A spread of an eighth: 11.0 M rays; a sixteenth: 12.8 M.)
+- **Tests**: the solids' areas, the files' shapes, small solids of every kind as the point light of their area's
+  intensity (on the axis and 45 degrees off it, with and without samples), the shadow, the bound, the compiled form's
+  extents, the JSON and the schema.
+
+## Verification of these parts
+
+- The Cornell box, Lighting, the Showcase, Light Shapes, Form Lights, Neon, Spots and Photometric render byte-identical
+  to the state before, with the same counters.
+- CPU times against the state before in paired runs (one thread each on a P-core of its own, swapped every round;
+  medians of 6 rounds, Spots and Spot Optics of 10, Neon of 4): Cornell box 1.008, Lighting 0.990, Showcase 0.997,
+  Light Shapes 1.000, Spots 1.000, Spot Optics 1.016 (0.955 to 1.062), Photometric 1.009, Neon 1.004, Form Lights
+  1.013 (16 rounds in three runs: 1.002 to 1.029, every round above 1). The Form Lights scene's 1 to 1.5 % isn't
+  located: not the pick seed's hash for lights without a tree (now skipped: 1.014 after it), nor the facets' block
+  loop converting the hit's point per block (now once per hit: 1.013). Open in the item.
+- Tests in release and high precision: vectorization 3789, primitives 129, shading 99, raytracing 1202, scenemodel
+  264, raytracerui 61.
+
 ## Commits
 
 - `1be92db` feat: analytic forms, as objects and as lights
@@ -147,3 +329,5 @@ Measured (release, previews at 512 x 512 unless told otherwise):
   rectangle or an ellipse of the scene's) whose every point sends the profile's light; it lights as a disc light does,
   glows by the direction, and lights far away as the point light of its brightness. The profiles `panel.ies` and
   `pendant.ies` and the Luminaires scene
+- `fd76e2e0` feat: images and honeycombs on box, disc and tube lights, fine meshes as lights by a light tree, a tube along a
+  path, photometric openings with a height
