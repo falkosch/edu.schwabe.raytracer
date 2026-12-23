@@ -88,8 +88,7 @@ are noisy).
 
 ### Data
 
-Unpack `data/data.zip` into `data/`, so that it contains `meshes/` and `textures/`. See
-[data/README.md](./data/README.md).
+The scenes, meshes and textures are in `data/`, the folder the app runs in. See [data/README.md](./data/README.md).
 
 ### Build
 

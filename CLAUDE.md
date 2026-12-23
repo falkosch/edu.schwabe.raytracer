@@ -424,14 +424,16 @@ done, besides the three renders above:
 
 ## Data
 
-Mesh and texture data must be unpacked from `data/data.zip` into the `data/` folder before running. The spot lights'
+Meshes and textures are files of the repository (`data/meshes`, `data/textures`), kept byte for byte
+(`data/.gitattributes`: no line ending conversion; `data/.gitignore` ignores the images and logs the app writes into
+`data/`, not the two folders' files). A file above 50 MB doesn't go in: GitHub warns from there. The spot lights'
 gobos (`data/gobos/*.ppm`, small generated images), the photometric lights' profiles (`data/ies/*.ies`, generated), the
 measured spectra (`data/spectra/*.csv`: the CIE's 14 test colour samples of CIE 13.3:1995, from the CIE's dataset DOI
 10.25039/CIE.DS.wuiuu9cz under CC BY-SA 4.0, named in each file's header) and the measured emissions
 (`data/emissions/*.csv`: the CIE's daylight illuminants D50 of ISO/CIE 11664-2:2022, DOI 10.25039/CIE.DS.etgmuqt5, and
 D55 and D75 of CIE 015:2018, DOIs 10.25039/CIE.DS.qewfb3kp and 10.25039/CIE.DS.9fvcmrk4, all under CC BY-SA 4.0, named
-in each file's header) are in the repository. New meshes and textures go into `data.zip` (git ignores the two folders):
-all OFF and PPM files, deflated. The UI executable must be run from or with access to the `data/` directory.
+in each file's header) are in the repository too. The UI executable must be run from or with access to the `data/`
+directory.
 
 ## Naming Conventions
 

@@ -4,4 +4,5 @@ Contains the meshes and textures, which can be used in scene setups of the raytr
 
 ## How to use
 
-Unpack the `data.zip` into this folder. There should now be the two folders `meshes` and `textures`.
+The meshes are in `meshes`, the textures in `textures`. The raytracer loads them by their names from this folder, its
+working directory.
