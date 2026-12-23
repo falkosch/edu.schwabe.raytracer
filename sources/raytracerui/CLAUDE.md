@@ -223,6 +223,21 @@ any scene as one).
   sun, a directional light of the sun's size and spectrum: a spring morning at 48 degrees north (April 6, 9:45), the
   camera looking north, the sun at 39 degrees behind it on the right; brightness 1.6 (the sky gives 0.62 of 100000
   lux); the image's sky as the model gives it, the sun's light without the image's noise
+- `interior` (`scenes/interior.json`) -- a dark living room in the woods: a glass front (panes of glass along the left
+  wall and the back wall's left part) to a forest of 260 firs (one OBJ mesh of 157402 facets that they share, each on
+  a bare trunk, slender, turned and scaled; the far ones in plain paler colours in place of fog, the near ones in
+  their file's materials) under a hazy physical sky, weathered boards hanging over an open fire (emissive lathe flames
+  over a tube light), a long black bench with a television, a wall of boards and dark tiles under a grazing strip, a
+  table of polished black marble, two leather sofas, two armchairs, an ottoman, pillows, a side table, two vases and
+  a potted plant (OBJ models of Poly Haven, CC0, in their files' materials and images) on a rug, a floor lamp (a spot
+  with a brass-lined housing on a tripod) and five downlights (photometric, with openings) in a ceiling slot. 604
+  objects, 8 lights, written by `tools/make_interior_scene.py`; its textures (`wood_planks`, `wood_floor_dark`,
+  `marble_black`, `rug_grey`: `tools/make_interior_textures.py`) and models (`tools/make_interior_models.py`, in
+  Blender) are in `data/`. The test scene for portals: the sky comes in through the glass alone, and of the
+  preview's 52 M shadow rays 40 M are blocked. 3.2 s as a preview (75 s CPU), 57 s as a full render (2.5 s and 38 s
+  with round boxes as sofas and lathes as trees); its noise between two seeds is 40 % in undenoised previews and 16 %
+  denoised (Clear Sky: 1.75 % and 0.4 %), the sky's light and the flames', which only diffuse rays find, and the
+  firs' needles, finer than a pixel
 - `lamps` (`scenes/lamps.json`) -- a cabinet of twelve niches over the same eight colour patches (seven of the CIE's
   test colour samples, measured reflectances of `data/spectra`: TCS09, 13, 10, 11, 05, 12 and 08, and a flat white of
   0.9), each lit by one lamp

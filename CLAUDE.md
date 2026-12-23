@@ -190,7 +190,8 @@ Win32+OpenGL+ImGui application. Predefined scenes (dropdown, or `--scene=<id>`; 
 file): CornellBox (default), Procedural, and the test scenes Forms, Lighting, Shading, Materials & Noise, Meshes,
 Scattering, the Showcase, Spots, Spot Optics, Spot Projections, Spot Reflectors, Light Shapes, Form Lights, Neon,
 Photometric, Luminaires (photometric lights with a size), the
-second showcase Halloween, Outdoors (an HDR sky with its sun), Clear Sky (a physical sky with its sun), Lamps
+second showcase Halloween, Outdoors (an HDR sky with its sun), Clear Sky (a physical sky with its sun), Interior (a
+dark living room with a glass front to a forest, lit by that sky through the glass, a fire and lamps), Lamps
 (lamps over measured colour patches: metamerism) and Dispersion (prisms of crown and flint glass: a white slit seen
 through them as rainbows); all but
 Procedural and Meshes (built in code) are scene files in `data/scenes`. Opening a scene moves the view to its camera,
