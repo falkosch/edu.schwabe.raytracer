@@ -2,46 +2,31 @@
 
 ## Motivation
 
-The area lights glow from a shape whose radiance may vary over its area or by the direction: images on box, disc and
-tube lights, photometric lights with a size, lights of every form, fine meshes by a light tree and tubes along a path
-are done (`DONE/illumination-emissive-surfaces.md`). The points below are left.
+The area lights glow from a shape whose radiance may vary over its area or by the direction: images on box, disc,
+tube and form lights (points by an image's brightness, a rotation, honeycombs on tubes), photometric lights with a
+size (the flat opening's far field, a glow, openings with a height), lights of every form, fine meshes by a light
+tree, open meshes from both sides and tubes along a path are done (`DONE/illumination-emissive-surfaces.md`, which
+also has what was measured and not built). The points below are left.
 
 ## Open points
 
 ### Textured lights
 
-- Points by the texels' power: the samples are spread by the form factor alone, so a small bright spot in a dark image
-  is noisy. A table of cells (texels) by their power, as `EnvironmentSampler` has for directions, and the plain Monte
-  Carlo estimate with the point's density.
-- Images on form and mesh lights (triangles by their power with a texture), a rotation of the image apart from the
-  light's, a honeycomb on tube lights.
-- Multiple importance sampling against the diffuse rays for emitters close to the surface, as the environment light does
-  (`diffuseRaysOf`): samples by area are poor where a surface almost touches the light.
-
-### Photometric lights with a size
-
-- A flat opening's radiance limit: the cosine to the axis counts as at least 0.1
-  (`PhotometricProfile::MinOpeningCosine`), so beyond 84 degrees from the axis the far field gets less than the file's.
-  Of the profiles of `data/ies` the wall washer would lose 0.42 % of its light, the panel and the pendant 0.03 to 0.04
-  %, the downlight and the batwing none. (An opening with a height has no such limit.)
-- An opening is black from where its profile sends no light (the Luminaires scene's square with the batwing profile from
-  beyond 65 degrees, its globe from the side): right for the opening alone, but a luminaire's diffuser and housing still
-  show there.
-- Every point of the opening sends the same distribution, the far field's. A real luminaire's near field differs (a
-  lamp's image in a reflector, louvres): that takes near-field photometry, which LM-63 doesn't hold.
-- A solid opening lights by its outline as the convex form lights do, 5000 to 10000 cycles per hit: a box through
-  `BoxLightFaces`, a sphere through `SphereLightCap` and a cylinder as a tube would be cheaper.
-
-### Lights of every form
-
-- Caustics of small bright lights (neon in chrome or glass) are specks, as for all lights: only diffuse rays find them.
+- A form or mesh light's facets are picked by their form factors, not by the image's brightness on them (triangles by
+  their power with a texture): an image that is dark but for small bright parts is noisy on them, as it was on box,
+  disc and tube lights before their table (`LightSurface::spreadByImages`). It takes the image's mean per facet (the
+  facets' texture coordinates, or `FormLightGeometry::coordinatesAt` at points of them) as a factor of the facets'
+  light in `FacetEmitter::viewFrom` and of the tree's powers.
 
 ### Mesh lights
 
 - The tree could pick among many separate lights, where `manyLightSamples` weighs every light one by one now (the
-  Procedural scene has 343); and split adaptively (Conty Estevez and Kulla 2018), which it doesn't.
-- An open mesh's back faces glow but don't light. A CSG form whose surface fits 576 facets keeps the coarse ones (3 to
-  48 steps around a turn).
+  Procedural scene has 343). Measured there (a preview, 99 s CPU): the pass that weighs the lights for the picks, run
+  three times in place of once, takes 119 s, so it is 10 % of the render; the shadow rays of the 16 picks and of the
+  primary hits, which take every light, are the rest. A tree would save part of that 10 % for an estimate in place of
+  the exact unshadowed light the picks go by now: not built for 343 lights; it pays from thousands on.
+- The facets' tree doesn't split adaptively (Conty Estevez and Kulla 2018): a hit's samples spread over the root's
+  children by one stratified variable, which gives near nodes their share of the samples already; not measured.
 
 ## Related backlog items
 
@@ -49,6 +34,7 @@ are done (`DONE/illumination-emissive-surfaces.md`). The points below are left.
 - `DONE/geometry-analytic-forms.md`: the forms, their parameters, ray tests and costs
 - `DONE/illumination-non-thermal-emitters.md`: neon and other lamp spectra
 - `illumination-environment-light.md`: HDR images; sampling by brightness
+- `rendering-emitters-behind-glass.md`: caustics, also of small bright lights of any form (neon in chrome or glass)
 - `DONE/rendering-performance.md` (4): the area lights' shadow rays are the largest share of some renders; the
   previews' early stop (`areaLightFirstRays`) holds where the light's points light alike, not for a radiance that
   varies over the area (as a gobo's)

@@ -1,8 +1,7 @@
 # Emissive surfaces: textured lights, photometric lights with a size, lights of every form, mesh lights (done parts)
 
-Carved out of `.backlog/illumination-emissive-surfaces.md`. What stays open there: lights' points picked by an image's
-brightness, images on form and mesh lights, the light tree for many separate lights, a luminaire's diffuser where its
-profile sends no light, near-field photometry.
+Carved out of `.backlog/illumination-emissive-surfaces.md`. What stays open there: a form or mesh light's facets
+picked by an image's brightness on them, the light tree for many separate lights and its adaptive splitting.
 
 ## Lights of every form
 
@@ -328,6 +327,133 @@ of its light sideways lost it to the cosine's limit; previews took all of an ope
 - Tests in release and high precision: vectorization 3789, primitives 129, shading 99, raytracing 1202, scenemodel
   264, raytracerui 61.
 
+## Textured lights: points by the texels' power, a rotation, a honeycomb on tubes, images on form lights
+
+- Points by the texels' power: the samples are spread by the form factor alone, so a small bright spot in a dark image
+  is noisy. A table of cells (texels) by their power, as `EnvironmentSampler` has for directions, and the plain Monte
+  Carlo estimate with the point's density.
+- Images on form and mesh lights (triangles by their power with a texture), a rotation of the image apart from the
+  light's, a honeycomb on tube lights.
+- Multiple importance sampling against the diffuse rays for emitters close to the surface, as the environment light does
+  (`diffuseRaysOf`): samples by area are poor where a surface almost touches the light.
+
+### Resolution
+
+- `LightSurface::spreadByImages(light)` builds a table per light whose images have contrast: per part (a box's faces,
+  a disc, a tube's side and its two caps) the image's texels pooled to at most `MaxCells` = 256 cells per side, a
+  cell's weight the mean of the bilinear image at 4 points per texel (the largest channel, up to `most`, times the
+  face's scale) times its area; a disc's cells beyond the circle weigh nothing; plain parts are one cell. Rows and
+  columns by their cumulative sums (`intervalOf`, moved out of `EnvironmentSampler.cpp` into
+  `raytracing/common/interval_of.h`). `samplePoints` gives points with their normals and densities per area,
+  `densitiesAt` the density of any point of the surface.
+- `sampleBoxLight` and `samplePatchLight` take half of a hit's points from the table and half as before (the stretched
+  first sample variable picks the strategy), and weigh every sample by the mixture's density per solid angle: the
+  diffuse light stays the exact form factor times the weighed share that arrives (the ratio estimator, its weights the
+  irradiance per density), the highlight the samples' mean. `lightPointDensity` and `shapePointDensity` give the
+  glossy rays that density.
+- The weights from the texels' centers alone left the fringe that bilinear filtering gives a bright texel without
+  weight: 9 % off at 1024 samples; hence the 4 points per texel.
+- Only an image of contrast takes the table (`MinContrast` = 4: the mean of the squared values over the glowing area at
+  least 4 times the squared mean; honeycombs alone never): with a table for every image the Light Textures scene took
+  27 % more CPU time (11.2 to 14.3 s) and its noise between two seeds rose from 5.2 to 5.6 %, as the test card, the
+  fish and the map are even enough for the form factor's points. Of `data/textures` no image reached it (the
+  checker 2.0, the Earth at night 2.6), so `star_field.ppm` (generated: 14 stars, 63 of 5184 texels lit) was added
+  and the scene got a star panel. `SceneShader_test`: a panel with a spot of a 256th of its area lights as its
+  integral, 16 rays' deviation between seeds 0.14 of the mean for 1.00 by the form factor alone.
+- A rotation of the images (`LightTextureModel::rotation`, degrees; `"rotation"` in a texture; `LightSurface::
+  setRotation`): counterclockwise seen from outside about each face's middle, in the face's coordinates (a quarter
+  turn fits a rectangle's image to it again), black where a turned image doesn't cover its face, a tube's and a
+  form's about the axis (a shift along u). A box face's mean for the distribute mode is that of the turned image on
+  the face (`meanOnFace`); the table samples the image through the rotation.
+- A honeycomb on tube lights: the side's along its normal there, by the slopes along and around the axis, the caps'
+  as a disc's (`LightSurface::placesOf`); model, file, schema and explorer allow it.
+- Images on form lights (`"texture": {"image": ...}` on a light of type form): one image by the form's own texture
+  coordinates, repeated. `FormLightGeometry::coordinatesAt` finds them by a ray from just before the point where a
+  shadow ray ends (a ray test per sample); convex forms take the factor in `samplePatchLight`, tubes, facets and the
+  facets' tree in `sampleSurfaceLight`, the glowing object and the glossy rays through `surfaceShare`. An OBJ mesh
+  lights with its file's coordinates. Not built: the facets picked by the image's brightness (stays open).
+- Multiple importance sampling against the diffuse rays: not built. The Light Textures scene's undenoised preview
+  between two seeds: the floor right at the tube that lies on it 3.6 % of noise, the floor's middle 3.5 %, the wall
+  5 cm behind the screen under it 3.8 %: the outline's and the form factor's points aren't poor at a touching surface
+  (the wall under the star panel 10.2 %, beside it 5.7 %: the image, not the distance).
+
+## Photometric lights with a size: the flat opening's far field, a glow, near fields, solid openings
+
+- A flat opening's radiance limit: the cosine to the axis counts as at least 0.1
+  (`PhotometricProfile::MinOpeningCosine`), so beyond 84 degrees from the axis the far field gets less than the file's.
+  Of the profiles of `data/ies` the wall washer would lose 0.42 % of its light, the panel and the pendant 0.03 to 0.04
+  %, the downlight and the batwing none. (An opening with a height has no such limit.)
+- An opening is black from where its profile sends no light (the Luminaires scene's square with the batwing profile from
+  beyond 65 degrees, its globe from the side): right for the opening alone, but a luminaire's diffuser and housing still
+  show there.
+- Every point of the opening sends the same distribution, the far field's. A real luminaire's near field differs (a
+  lamp's image in a reflector, louvres): that takes near-field photometry, which LM-63 doesn't hold.
+- A solid opening lights by its outline as the convex form lights do, 5000 to 10000 cycles per hit: a box through
+  `BoxLightFaces`, a sphere through `SphereLightCap` and a cylinder as a tube would be cheaper.
+
+### Resolution
+
+- The radiance keeps its limit; what it leaves out of the profile's intensity (`PhotometricLightGeometry::
+  restFactor`: the share times 1 - |cosine| / 0.1 within that cosine) comes from the opening's middle as a point
+  light's (`sampleLighting`, through `addPointLight`, with the light's weight at the hits of diffuse rays): the far
+  field is the file's at every angle. Only for profiles that send light within the limit
+  (`PhotometricProfile::lightsEdgeOn`, set with the radiance bound, once per file) and hits that close to the
+  opening's plane (`PhotometricLightGeometry::mayHaveRest`, a squared cosine), in a function that isn't inlined
+  (`addOpeningRest`), which tests the visibility cutoff by the whole peak before the profile's lookup: checked at
+  every hit down to that lookup, the Luminaires scene, whose ceiling lies in its openings' planes, took 2 to 3 %
+  more CPU time; now 1 % (its panel, pendant and wall washer send a little there; the image is the same).
+  `SceneShader_test`: a small opening 87 and 89.5 degrees off its axis lights as its point light.
+- A `glow` (`PhotometricOpeningModel::glow`, `"glow"` in an opening, the explorer's Opening glow;
+  `PhotometricLightGeometry::glow`, `shownFactor`): the least share of its brightest direction's radiance that the
+  opening shows, where the profile sends less. What the camera and reflections see (`Raytracer::trace`'s
+  `openingEmittance`); the shadow rays' light stays the profile's. 0 by default: the scenes as before.
+- Near-field photometry: not built, and not open here: LM-63 holds one distribution per luminaire. It would take
+  another file format and measurement (a ray file), a topic of its own if such data comes up.
+- Solid openings by their own outlines: not built. The outline's search (`SpotLightPatch::formOutline`, up to 12
+  steps for 32 directions) cut to one step makes the Luminaires scene's preview 27.7 s CPU for 29.4 s: at most 6 % for
+  three more code paths; the rest is the shadow rays (27.9 million).
+
+## Mesh lights: open meshes, coarse CSG facets
+
+- An open mesh's back faces glow but don't light. A CSG form whose surface fits 576 facets keeps the coarse ones (3 to
+  48 steps around a turn).
+
+### Resolution
+
+- `FacetEmitter::of` takes an open mesh's facets twice, once turned around (`Mesh::isClosed`; twice the facets count
+  against `MaxFacets`, beyond it the tree): it lights from both sides, and its area, which the radiance is spread
+  over, counts both. `FacetTreeEmitter_test`: a plane mesh lights a point on either side alike.
+- The coarse facets stay: they are kept only where their area is within a tenth of that of 96 steps, their rays end
+  at the surface itself and their light is scaled to its area (the Forms scene's CSG forms within 2 % of a traced
+  reference), and they light by their exact form factors; the tree in their place would be an estimate with more
+  noise.
+
+## Lights of every form: caustics
+
+- Caustics of small bright lights (neon in chrome or glass) are specks, as for all lights: only diffuse rays find them.
+
+### Resolution
+
+Not a point of the lights: moved to `.backlog/rendering-emitters-behind-glass.md`, the item of the light that bent or
+reflected rays find.
+
+## Verification of the parts above (textured lights' points to caustics)
+
+- The Cornell box, Lighting, the Showcase and Luminaires render byte-identical to the state before, with the same
+  counters; the Light Textures scene was byte-identical before its scene file got the turned globe, the tube's
+  honeycomb, the star panel and the night globe. MSVC's and clang-cl's renders of the check scenes and Light
+  Textures are byte-identical.
+- CPU times against the state before in paired runs (one thread each on a P-core of its own, swapped every round;
+  medians of 8 rounds, Spots of 20, Luminaires of 12): Cornell box 1.012 (0.967 to 1.034; 1.002 in an earlier run),
+  Lighting 1.000, Showcase 0.998, Light Shapes 0.997, Form Lights 1.005, Mesh Lights 1.002, Photometric 0.993,
+  Outdoors 1.000, Spots 1.000, Light Textures with its scene file of before 1.005, Luminaires 1.011.
+- Luminaires first took 1.028. Found by builds with parts compiled out (with the table's checks and the rest light
+  off: 0.999): the rest light's check, see above, and the table's part of `samplePatchLight`, `lightPointDensity`
+  and `shapePointDensity`, which is now in functions that aren't inlined (`tablePatchPoints`, `tableDensity`,
+  `tableDirectionDensity`). What is left, 1 %, is the rest light's check at the hits near the openings' planes.
+- Tests in release, high precision and clang: shading 99, raytracing 1212, scenemodel 264, raytracerui 61
+  (vectorization 3789 and primitives 129 in release).
+
 ## Commits
 
 - `1be92db` feat: analytic forms, as objects and as lights
@@ -339,3 +465,6 @@ of its light sideways lost it to the cosine's limit; previews took all of an ope
   along a path, photometric openings with a height
 - `def10980` fix: the facet lights' view computes its blocks' light in its own loop again (the Form Lights scene's 1.3 %
   more CPU time)
+- `b0476ad4` feat: textured lights sampled by their images' brightness, an image rotation, a honeycomb on tube
+  lights, images on form lights; a flat photometric opening's light beyond its radiance limit, an opening's glow;
+  open meshes light from both sides

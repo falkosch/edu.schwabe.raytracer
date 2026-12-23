@@ -38,6 +38,8 @@ its faces reflect). Both together, as it was, count the ball's light twice: once
   away (a pane's faces are parallel, so its line holds; a ball's or a lens's doesn't), and the bent rays' emitters
   counted whole there. The diffuse rays find a small light through a lens rarely (noise, the firefly clamp, the
   irradiance records' blotches): light traced from the lamp through the glass (photons) is the other way.
+- The same holds without a lens for small bright lights of any form (neon in chrome or glass; from
+  `illumination-emissive-surfaces.md`): their caustics are specks, as only diffuse rays find them.
 
 ## Tests
 
