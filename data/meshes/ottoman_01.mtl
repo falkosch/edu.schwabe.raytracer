@@ -1,0 +1,9 @@
+# Ottoman_01 of Poly Haven (polyhaven.com/a/Ottoman_01), CC0. Written by tools/make_interior_models.py
+
+newmtl Ottoman_01
+Kd 0.8 0.8 0.8
+Ks 0.5 0.5 0.5
+Ni 1.5
+Pr 0.513
+Pm 0.005
+map_Kd Ottoman_01_diff_1k.jpg

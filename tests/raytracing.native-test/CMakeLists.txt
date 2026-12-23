@@ -41,6 +41,8 @@ set(SOURCES
         src/raytracing/geometry/forms/csg/csg_facets_test.cpp
         src/raytracing/geometry/forms/csg/merge_spans_test.cpp
         src/raytracing/geometry/forms/meshes/Mesh_test.cpp
+        src/raytracing/geometry/forms/meshes/parse_mtl_test.cpp
+        src/raytracing/geometry/forms/meshes/parse_obj_test.cpp
         src/raytracing/geometry/forms/meshes/parse_off_test.cpp
         src/raytracing/geometry/forms/form_facets_test.cpp
         src/raytracing/geometry/forms/goursat_facets_test.cpp
@@ -113,6 +115,7 @@ set(SOURCES
 set(HEADERS
         include/raytracing_tests.h
         src/raytracing/common/TempFile.h
+        src/raytracing/common/write_flat_jpeg.h
         src/raytracing/geometry/partitioning/BoxNodesTraverser.h
         src/raytracing/geometry/partitioning/CountingBoxNodesTraverser.h
         src/raytracing/shading/StubSceneShader.h

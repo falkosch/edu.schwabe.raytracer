@@ -103,7 +103,15 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   the bounces, the honeycomb and the gobo). A directional light may have an anchor, where the UI shows it (UX only: it
   doesn't compile)
 - `ObjectModel` -- `FormModel`, `PlacementModel` (scale, rotation in degrees, translation of the center or of the
-  bottom: `Anchor`), `MaterialModel`, `TextureTransformModel`
+  bottom: `Anchor`), `MaterialModel`, `TextureTransformModel`, and `meshMaterials` (`MeshMaterialModel`s: a name and a
+  `MaterialModel`), which replace materials of its mesh's file by their names. A mesh form whose name ends in `.obj`
+  is an OBJ file with materials of its own (`mesh_materials.h`: `materialOfMesh` reads a `raytracer::MeshMaterial` as
+  a `MaterialModel`: emissive with `Ke` or `map_Ke` (the colour at its largest channel as 1, that channel the
+  brightness), a clear dielectric of the index `Ni` with `d` below 1 or `illum` 4, 6, 7 or 9, a metal from `Pm` 0.5
+  with `Kd` or `map_Kd` as its F0, matte without `Ks`, `Ns` and `Pr`, else plastic with the F0 of `Ni` (1.5 where it is
+  1 or less); the roughness `Pr`, or 1 - sqrt(`Ns` / 1000), or 0.5; `map_Kd` the diffusion's image, `map_Pr` the
+  roughness's, by their file names in `data/textures`; `meshMaterials(mesh, replacements)` the file's materials in
+  its order, replaced where a replacement has the name). The object's own material is that of the facets without one
 - `FormModel` -- a `FormKind` (sphere, box with its texture mapping, plane, disc, cylinder, cone, capsule, round cone,
   round box, rounded cylinder, torus, capped torus, link, pyramid, wedge, triangular and hexagonal prism, octahedron,
   quartic sphere, Goursat's surface, lathe, mesh fitted to a size, CSG, CSG layer) with the proportions the placement's
@@ -168,7 +176,9 @@ colors as `#rrggbb`; reading what it wrote gives the same model, and writing tha
 `{"type": "csg", "operation": ..., "operands": [{"form": ..., "placement": ...}, ...]}`; the reader takes JSON 64 levels
 deep (Boost.JSON's default is 32), as deep as CSG forms nest. A CSG layer is `{"type": "csg-layer", "positives": [...],
 "cutouts": [...]}`, each operand `{"form": ..., "placement": ..., "count": [nx, ny, nz], "spacing": [dx, dy, dz]}`; an
-operand of either may have a `"material"` as an object has. A lathe is `{"type": "lathe", "profile": [[r, y], ...],
+operand of either may have a `"material"` as an object has. An object may have `"materials": {name: material, ...}`,
+which replace its OBJ mesh's materials of those names (`{"type": "mesh", "name": "sofa_02.obj", "fit": 2.3}`). A lathe
+is `{"type": "lathe", "profile": [[r, y], ...],
 "smoothing": degrees}`. A colour may be a lamp, `{"lamp": "F11"}` (`sodium`, `mercury`, `neon`, the CIE's names: `F1`
 ... `F12`, `FL3.1` ... `FL3.15`, `HP1` ... `HP5`, `LED-B1` ... `LED-V2`), or a narrow band, `{"band": {"peak": nm,
 "width": nm}}` (the width 0 by default: a line), or a measured spectrum, `{"spectrum": "cie-tcs09"}` (the file
@@ -214,7 +224,8 @@ with its tilt) or with its housing the loft from the emitter's outline (a point 
 rectangle and for a tilted shutter or barn doors: its top tilted, the flaps as slabs), black paint (0.04) glowing from
 its top cap (`TopCapShader`, the emitter's radiance: the raytracer makes it depend on the direction); a change of its
 placement or luminaire replaces its form. Otherwise, it updates lights (in place: the emitters keep pointing at them),
-placements, materials (the object's shaders recompiled, with its CSG form's operand materials:
+placements, materials (the object's shaders recompiled, with its CSG form's operand materials, or its mesh file's
+with their replacements, `numberedMaterials`: the materials a hit's number names,
 `ObjectShader::setOperandMaterials`), texture transforms, the ambient light and the background (an image only turned or
 brightened keeps its sampler, a sky only turned (north) or brightened, or with the sun below the horizon at another
 elevation, its model and sampler; a sky's sun, a directional light, is the scene's last light, after the model's, and
@@ -253,7 +264,7 @@ two indices in turn); a rebuild starts them anew. A rebuild gives each object it
 model object's index, `LightPassIndexFlag` with the light's index for a glowing object), which the render writes per
 pixel, so the UI picks the model's object or light a pixel shows. `objectInfos()` and `lightInfos()` publish what the
 scene knows of the objects and the lights' glowing objects (`CompiledObjectInfo`: faces, bounds, a mesh's KD-tree nodes
-and depth, a spot's loaded gobo), under a mutex for any thread.
+and depth, its file's materials as the file describes them, a spot's loaded gobo), under a mutex for any thread.
 
 ## Tests
 

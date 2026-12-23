@@ -182,6 +182,12 @@ namespace scenemodel::test
             teapot.material.absorptionColor =
                 Color::linearSRGB(static_cast<Float>(0.9), static_cast<Float>(0.35), static_cast<Float>(0.1));
             teapot.material.absorptionDistance = Half<Float>();
+            // (materials by name, as an OBJ file's are replaced)
+            MaterialModel brass;
+            brass.type = MaterialType::Metal;
+            brass.color = Color::linearSRGB(One<Float>(), static_cast<Float>(0.75), static_cast<Float>(0.25));
+            teapot.meshMaterials.push_back({"lid", brass});
+            teapot.meshMaterials.push_back({"dark wood", MaterialModel{}});
             scene.objects.push_back(teapot);
 
             ObjectModel box2;

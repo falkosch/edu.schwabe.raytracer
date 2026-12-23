@@ -1,0 +1,17 @@
+# pachira_aquatica_01 of Poly Haven (polyhaven.com/a/pachira_aquatica_01), CC0. Written by tools/make_interior_models.py
+
+newmtl pachira_aquatica_01_bark
+Kd 0.8 0.8 0.8
+Ks 0.5 0.5 0.5
+Ni 1.5
+Pr 0.676
+Pm 0.000
+map_Kd pachira_aquatica_01_bark_diff_1k.jpg
+
+newmtl pachira_aquatica_01_leaves
+Kd 0.8 0.8 0.8
+Ks 0.5 0.5 0.5
+Ni 1.5
+Pr 0.468
+Pm 0.000
+map_Kd pachira_aquatica_01_leaves_diff_1k.jpg

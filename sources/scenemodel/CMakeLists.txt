@@ -26,6 +26,7 @@ set(SOURCES
         src/scenemodel/pass_index.cpp
         src/scenemodel/scene_file.cpp
         src/scenemodel/scene_json.cpp
+        src/scenemodel/mesh_materials.cpp
         src/scenemodel/metal_spectra.cpp
         src/scenemodel/spectrum_compilation.cpp
         src/scenemodel/spectrum_file.cpp
@@ -56,6 +57,8 @@ set(HEADERS
         include/scenemodel/MaterialChannel.h
         include/scenemodel/MaterialModel.h
         include/scenemodel/MaterialType.h
+        include/scenemodel/MeshMaterialModel.h
+        include/scenemodel/mesh_materials.h
         include/scenemodel/NoiseKind.h
         include/scenemodel/ObjectModel.h
         include/scenemodel/PlacementModel.h

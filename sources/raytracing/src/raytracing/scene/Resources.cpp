@@ -62,6 +62,20 @@ namespace raytracer
             return nullptr;
         }
 
+        using BitmapLoader = std::unique_ptr<Bitmap> (*)(const std::string&);
+
+        // The loader of an image the system decodes, by the name's extension (display-encoded, as a .ppm is); none
+        // for other names
+        [[nodiscard]] BitmapLoader codedImageLoaderOf(const std::string& identifier)
+        {
+            const auto extension = extensionOf(identifier);
+            if (extension == ".png")
+            {
+                return &Bitmap::loadPNG;
+            }
+            return extension == ".jpg" || extension == ".jpeg" ? &Bitmap::loadJPEG : nullptr;
+        }
+
         // The name of a .ppm texture without its extension, which the cache keys it by
         [[nodiscard]] std::string ppmNameOf(const std::string& identifier)
         {
@@ -101,7 +115,8 @@ namespace raytracer
         auto found = meshes.find(identifier);
         if (found == meshes.end())
         {
-            const std::string file = "meshes/" + identifier + ".off";
+            const auto obj = extensionOf(identifier) == ".obj";
+            const std::string file = obj ? "meshes/" + identifier : "meshes/" + identifier + ".off";
             found = meshes.find(file);
 
             if (found == meshes.end())
@@ -110,8 +125,11 @@ namespace raytracer
                 // auto traverser = std::make_unique<NaiveKDTreeTraverser<FacetIntersection>>();
                 // auto traverser = std::make_unique<VoxelizationKDTreeTraverser<FacetIntersection>>();
 
-                auto newMesh = Mesh::loadFromOffFile(file, hasRevertedNormals(file), std::move(traverser),
-                                                     meshTreeBalancer());
+                auto newMesh =
+                    obj ? Mesh::loadFromObjFile(file, std::move(traverser), meshTreeBalancer())
+                        : Mesh::loadFromOffFile(
+                              file, hasRevertedNormals(file), std::move(traverser), meshTreeBalancer()
+                          );
                 auto* ptr = newMesh.get();
                 meshes[file] = std::move(newMesh);
                 return ptr;
@@ -133,13 +151,16 @@ namespace raytracer
         }
     }
 
-    HDRImage* Resources::loadPPM(const std::string& file, const std::string& cacheKey, const bool srgbColorConversion)
+    HDRImage* Resources::loadBitmap(
+        const std::string& file, const std::string& cacheKey, const bool srgbColorConversion,
+        std::unique_ptr<Bitmap> (*const loader)(const std::string&)
+    )
     {
         if (const auto found = textures.find(cacheKey); found != textures.end())
         {
             return found->second.get();
         }
-        const auto loadedBitmap = Bitmap::loadPPM(file);
+        const auto loadedBitmap = loader(file);
         if (!loadedBitmap)
         {
             // a texture named in a scene file that doesn't exist: the caller decides
@@ -178,8 +199,12 @@ namespace raytracer
         {
             return loadLinear("textures/" + identifier, loader);
         }
+        if (const auto coded = codedImageLoaderOf(identifier))
+        {
+            return loadBitmap("textures/" + identifier, identifier, true, coded);
+        }
         const auto name = ppmNameOf(identifier);
-        return loadPPM("textures/" + name + ".ppm", name, true);
+        return loadBitmap("textures/" + name + ".ppm", name, true, &Bitmap::loadPPM);
     }
 
     HDRImage* Resources::getLinearTexture(const std::string& identifier)
@@ -188,8 +213,12 @@ namespace raytracer
         {
             return loadLinear("textures/" + identifier, loader);
         }
+        if (const auto coded = codedImageLoaderOf(identifier))
+        {
+            return loadBitmap("textures/" + identifier, "linear:" + identifier, false, coded);
+        }
         const auto name = ppmNameOf(identifier);
-        return loadPPM("textures/" + name + ".ppm", "linear:" + name, false);
+        return loadBitmap("textures/" + name + ".ppm", "linear:" + name, false, &Bitmap::loadPPM);
     }
 
     std::shared_ptr<const SpotGobo> Resources::getGobo(const std::string& identifier)

@@ -5,6 +5,7 @@
 #include "../../partitioning/KDTreeBalancer.h"
 #include "../../partitioning/KDTreeTraverser.h"
 #include "MeshGeometryNode.h"
+#include "MeshMaterial.h"
 
 #include <array>
 #include <cstdint>
@@ -100,8 +101,14 @@ namespace raytracer {
     // the facets' corners in the mesh's space, counterclockwise seen from outside
     [[nodiscard]] const std::vector<Facet> &getFacets() const noexcept;
 
+    // The materials of its file (an OBJ file's material library), which its facets name from 1 in the hits
+    // (FacetIntersection::material; 0 for a facet without one: the object's own). None for the other meshes. A hit at
+    // a bound of its spans names none: CSG forms number their operands' materials.
+    [[nodiscard]] const std::vector<MeshMaterial> &getMaterials() const noexcept;
+
     // Moves the vertices to the positions in the mesh's space (one per vertex, in their order) and brings the normals
-    // and the KD-tree along; the facets and their texture coordinates stay. A tree that holds each facet in one leaf
+    // and the KD-tree along (computed normals, also where a file gave its own); the facets and their texture
+    // coordinates stay. A tree that holds each facet in one leaf
     // (ObjectSAHKDTreeBalancer) is refitted, and built anew where it got too expensive or old (RebuildCostRatio,
     // MaxRefits); one that splits facets by planes is always built anew. Returns false where it was. A facet without
     // area can't be hit until it has one again, but those that a loaded mesh had are gone.
@@ -157,6 +164,17 @@ namespace raytracer {
         std::unique_ptr<const KDTreeBalancer> balancer
     );
 
+    // The mesh of a Wavefront OBJ file (parseOBJ), centered and scaled as an OFF file's: the file's texture
+    // coordinates (the mesh's own, around its center, for the facets without), its normals (computed ones for the
+    // facets without: flat, or smoothed among the facets of their smoothing group) and its materials, by its
+    // libraries beside it (parseMTL; a material none of them describes has the defaults, with a warning). A facet
+    // whose normals point to the other side than its corners' order tells is turned around: the normals tell the
+    // outside. A file that doesn't read gives a mesh without faces.
+    [[nodiscard]] static std::unique_ptr<Mesh> loadFromObjFile(
+        const std::string &filename, std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
+        std::unique_ptr<const KDTreeBalancer> balancer
+    );
+
   protected:
     AxisAlignedBoundingBox bounding;
 
@@ -170,6 +188,9 @@ namespace raytracer {
     std::vector<Facet> texCoords;
     std::vector<Float4> flatNormals; // per facet
     std::vector<FacetNormals> smoothNormals;
+    // the material each facet names (0: none), empty where none of them names one
+    std::vector<UInt_32> facetMaterials;
+    std::vector<MeshMaterial> materials;
     // intermediate for Havel intersection test
     std::vector<FacetNormals> planeNormals;
 
@@ -199,8 +220,9 @@ namespace raytracer {
     void clear() noexcept;
 
     // The facets, normals and KD-tree of the vertices and facet indices; standardize centers and scales the vertices
-    // first (a loaded mesh's bounds), else they stay as they are
-    void setupMesh(bool standardize = true);
+    // first (a loaded mesh's bounds), else they stay as they are. keptFacets, where given, gets the places the facets
+    // had before those without area were removed.
+    void setupMesh(bool standardize = true, std::vector<std::uint32_t> *keptFacets = nullptr);
 
     // The KD-tree of the nodes, if there is a balancer
     void buildGraph();

@@ -163,6 +163,10 @@ namespace scenemodel::test
                 ObjectModel object;
                 object.name = "object";
                 object.form = form;
+                if (form.kind == FormKind::Mesh)
+                {
+                    object.meshMaterials.push_back({"lid", MaterialModel{}});
+                }
                 object.placement = {
                     Float3(Half<Float>(), NegativeOne<Float>(), Half<Float>()),
                     Float3(Zero<Float>(), static_cast<Float>(-30), Zero<Float>()),

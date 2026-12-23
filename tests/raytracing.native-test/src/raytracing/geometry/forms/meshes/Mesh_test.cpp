@@ -1458,5 +1458,217 @@ namespace raytracer::test {
           static_cast<Float>(1e-4), L"through the CSG node", LINE_INFO()
       );
     }
+
+    // A ray down the z axis onto the point (x, y) of the plane z = 0, from 5 above
+    static RayCast downAt(const double x, const double y) {
+      return RayCast{
+          Ray{Float4{static_cast<Float>(x), static_cast<Float>(y), static_cast<Float>(5), One<Float>()},
+              -OneZ<Float4>()},
+          Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)
+      };
+    }
+
+    static void writeText(const TempFile &file, const std::string &text) {
+      std::ofstream out{file.path};
+      out << text;
+    }
+
+    static void assertNear(const double expected, const Float actual, const wchar_t *const what) {
+      Assert::AreEqual(static_cast<Float>(expected), actual, static_cast<Float>(1e-4), what, LINE_INFO());
+    }
+
+    TEST_METHOD(objFileGivesTextureCoordinatesNormalsAndMaterials) {
+      // a square of two facets (it loads at half its size: -0.5 to 0.5), the second one's normals tilted towards +x
+      TempFile file{".obj"};
+      TempFile library{".mtl"};
+      writeText(
+          file, "mtllib " + library.path.filename().string()
+                    + "\nv -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nvn 0 0 1\nvn 2 0 2\n"
+                      "usemtl front\nf 1/1/1 2/2/1 3/3/1\nusemtl side\nf 1/1/2 3/3/2 4/4/2\n"
+      );
+      writeText(library, "newmtl side\nKd 1 0 0\nnewmtl front\nKd 0 1 0\nmap_Kd front.png\n");
+      const auto mesh = Mesh::loadFromObjFile(file.str(), nullptr, nullptr);
+      Assert::AreEqual(ASizeT{2}, mesh->getFaceCount(), L"both facets", LINE_INFO());
+
+      const auto &materials = mesh->getMaterials();
+      Assert::AreEqual(ASizeT{2}, materials.size(), L"its two materials", LINE_INFO());
+      Assert::AreEqual(std::string("front"), materials[0].name, L"in the order the facets name them", LINE_INFO());
+      Assert::AreEqual(std::string("front.png"), materials[0].diffuseTexture, L"as the library describes", LINE_INFO());
+      Assert::AreEqual(std::string("side"), materials[1].name, L"the second", LINE_INFO());
+      assertNear(1, x(materials[1].diffuse), L"its colour");
+      assertNear(0, y(materials[1].diffuse), L"its colour");
+
+      FacetIntersection first{};
+      assertNear(5, mesh->findNearestIntersection(downAt(0.25, -0.25), nullptr, first), L"hits the first facet");
+      Assert::AreEqual(One<UInt_32>(), first.material, L"the first facet's material", LINE_INFO());
+      assertNear(0.75, x(first.texCoords), L"u from the file");
+      assertNear(0.25, y(first.texCoords), L"v from the file");
+      assertNear(0, x(first.smoothedNormal), L"the file's normal");
+      assertNear(1, z(first.smoothedNormal), L"the file's normal");
+
+      FacetIntersection second{};
+      assertNear(5, mesh->findAnyIntersection(downAt(-0.25, 0.25), nullptr, second), L"hits the second facet");
+      Assert::AreEqual(Two<UInt_32>(), second.material, L"the second facet's material, any hit too", LINE_INFO());
+      assertNear(0.25, x(second.texCoords), L"u from the file");
+      assertNear(0.75, y(second.texCoords), L"v from the file");
+      assertNear(std::sqrt(0.5), x(second.smoothedNormal), L"the file's normal, of length 1");
+      assertNear(std::sqrt(0.5), z(second.smoothedNormal), L"the file's normal, of length 1");
+      assertNear(1, z(second.surfaceNormal), L"the facet's own normal stays");
+    }
+
+    TEST_METHOD(objFileWithoutMaterialsLeavesTheHitsMaterialAlone) {
+      TempFile file{".obj"};
+      writeText(file, "v -1 -1 0\nv 1 -1 0\nv 1 1 0\nf 1 2 3\n");
+      const auto mesh = Mesh::loadFromObjFile(file.str(), nullptr, nullptr);
+      Assert::AreEqual(ASizeT{1}, mesh->getFaceCount(), L"one facet", LINE_INFO());
+      Assert::IsTrue(mesh->getMaterials().empty(), L"no materials", LINE_INFO());
+      FacetIntersection intersection{};
+      intersection.material = 5;
+      assertNear(5, mesh->findNearestIntersection(downAt(0.25, -0.25), nullptr, intersection), L"hits the facet");
+      Assert::AreEqual(UInt_32{5}, intersection.material, L"as its object set it", LINE_INFO());
+    }
+
+    TEST_METHOD(objFileMissAfterAHitKeepsTheHitsMaterial) {
+      TempFile file{".obj"};
+      writeText(file, "v -1 -1 0\nv 1 -1 0\nv 1 1 0\nusemtl only\nf 1 2 3\n");
+      const auto mesh = Mesh::loadFromObjFile(file.str(), nullptr, nullptr);
+      FacetIntersection intersection{};
+      intersection.material = 7;
+      const auto rayCast = downAt(-0.25, 0.25);
+      Assert::AreEqual(
+          rayCast.maxDistance, mesh->findNearestIntersection(rayCast, nullptr, intersection), L"beside the facet",
+          LINE_INFO()
+      );
+      Assert::AreEqual(UInt_32{7}, intersection.material, L"a miss leaves the intersection alone", LINE_INFO());
+    }
+
+    TEST_METHOD(objFileMaterialWithoutDescriptionHasTheDefaults) {
+      // a library that isn't there, and a material the library that is there doesn't describe
+      TempFile file{".obj"};
+      TempFile library{".mtl"};
+      writeText(
+          file, "mtllib missing.mtl\nmtllib " + library.path.filename().string()
+                    + "\nv -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nusemtl unknown\nf 1 2 3\nusemtl known\nf 1 3 4\n"
+      );
+      writeText(library, "newmtl known\nKd 0 0 1\n");
+      const auto mesh = Mesh::loadFromObjFile(file.str(), nullptr, nullptr);
+      const auto &materials = mesh->getMaterials();
+      Assert::AreEqual(ASizeT{2}, materials.size(), L"both materials", LINE_INFO());
+      Assert::AreEqual(std::string("unknown"), materials[0].name, L"its name", LINE_INFO());
+      assertNear(0.8, x(materials[0].diffuse), L"the default grey");
+      assertNear(0, x(materials[1].diffuse), L"the described one");
+      assertNear(1, z(materials[1].diffuse), L"the described one");
+    }
+
+    TEST_METHOD(objFileTurnsFacetsAroundWhoseNormalsPointTheOtherWay) {
+      // the corners clockwise seen from +z, where the normals point
+      TempFile file{".obj"};
+      writeText(file, "v -1 -1 0\nv 1 -1 0\nv 1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvn 0 0 1\nf 1/1/1 3/3/1 2/2/1\n");
+      const auto mesh = Mesh::loadFromObjFile(file.str(), nullptr, nullptr);
+      FacetIntersection intersection{};
+      assertNear(5, mesh->findNearestIntersection(downAt(0.25, -0.25), nullptr, intersection), L"hits the facet");
+      assertNear(1, z(intersection.surfaceNormal), L"the facet faces where its normals point");
+      assertNear(1, z(intersection.smoothedNormal), L"the file's normal");
+      assertNear(0.75, x(intersection.texCoords), L"its texture coordinates turn with it");
+      assertNear(0.25, y(intersection.texCoords), L"its texture coordinates turn with it");
+    }
+
+    TEST_METHOD(objFileWithoutNormalsSmoothsWithinSmoothingGroups) {
+      // a ridge along y: two facets facing (1, 0, 2) and (-1, 0, 2), their normals 27 degrees from the ridge's (a
+      // vertex's normal counts within 45 degrees of its facet's, as for every mesh)
+      const std::string ridge = "v 0 -1 0\nv 0 1 0\nv 1 0 -0.5\nv -1 0 -0.5\n";
+      const auto flatX = std::sqrt(0.2);
+      const auto normalAt = [&ridge](const std::string &faces) {
+        TempFile file{".obj"};
+        writeText(file, ridge + faces);
+        const auto mesh = Mesh::loadFromObjFile(file.str(), nullptr, nullptr);
+        Assert::AreEqual(ASizeT{2}, mesh->getFaceCount(), L"both facets", LINE_INFO());
+        FacetIntersection intersection{};
+        const auto distance = mesh->findNearestIntersection(downAt(0.3, 0), nullptr, intersection);
+        Assert::IsTrue(distance < static_cast<Float>(100), L"hits the right facet", LINE_INFO());
+        return intersection;
+      };
+
+      const auto flat = normalAt("f 1 3 2\nf 1 2 4\n");
+      assertNear(flatX, x(flat.smoothedNormal), L"no group: the facet's own normal");
+      assertNear(flatX, x(flat.surfaceNormal), L"the facet's normal");
+
+      const auto smooth = normalAt("s 1\nf 1 3 2\nf 1 2 4\n");
+      Assert::IsTrue(
+          x(smooth.smoothedNormal) < static_cast<Float>(0.35) && x(smooth.smoothedNormal) > static_cast<Float>(0.02),
+          L"one group: smoothed towards the ridge's normal", LINE_INFO()
+      );
+      assertNear(flatX, x(smooth.surfaceNormal), L"the facet's normal stays");
+
+      const auto apart = normalAt("s 1\nf 1 3 2\ns 2\nf 1 2 4\n");
+      assertNear(flatX, x(apart.smoothedNormal), L"two groups: not smoothed across the ridge");
+
+      const auto off = normalAt("s 1\ns off\nf 1 3 2\nf 1 2 4\n");
+      assertNear(flatX, x(off.smoothedNormal), L"s off: flat again");
+    }
+
+    TEST_METHOD(objFileKeepsWhatItTellsPerFacetWhereFacetsWithoutAreaGo) {
+      // a facet of collinear corners first, with a material and texture coordinates of its own
+      TempFile file{".obj"};
+      writeText(
+          file, "v -1 -1 0\nv 1 -1 0\nv 1 1 0\nv 0 -1 0\nvt 0.5 0.5\nvt 0 0\nvt 1 0\nvt 1 1\n"
+                "usemtl gone\nf 1/1 4/1 2/1\nusemtl kept\nf 1/2 2/3 3/4\n"
+      );
+      const auto mesh = Mesh::loadFromObjFile(file.str(), nullptr, nullptr);
+      Assert::AreEqual(ASizeT{1}, mesh->getFaceCount(), L"the facet without area is gone", LINE_INFO());
+      Assert::AreEqual(ASizeT{2}, mesh->getMaterials().size(), L"its material is still the file's first", LINE_INFO());
+      FacetIntersection intersection{};
+      assertNear(5, mesh->findNearestIntersection(downAt(0.25, -0.25), nullptr, intersection), L"hits the facet");
+      Assert::AreEqual(Two<UInt_32>(), intersection.material, L"the remaining facet's material", LINE_INFO());
+      assertNear(0.75, x(intersection.texCoords), L"the remaining facet's texture coordinates");
+      assertNear(0.25, y(intersection.texCoords), L"the remaining facet's texture coordinates");
+    }
+
+    TEST_METHOD(objFileThroughAKDTreeNamesTheSameMaterials) {
+      // a strip of 64 squares along x, each of a material of its own (two facets)
+      TempFile file{".obj"};
+      std::string text;
+      for (auto square = 0; square <= 64; ++square) {
+        text += "v " + std::to_string(square) + " 0 0\nv " + std::to_string(square) + " 1 0\n";
+      }
+      for (auto square = 0; square < 64; ++square) {
+        const auto v = 2 * square + 1;
+        text += "usemtl m" + std::to_string(square) + "\nf " + std::to_string(v) + ' ' + std::to_string(v + 2) + ' '
+            + std::to_string(v + 3) + ' ' + std::to_string(v + 1) + '\n';
+      }
+      writeText(file, text);
+      const auto bruteForce = Mesh::loadFromObjFile(file.str(), nullptr, nullptr);
+      const auto balanced = Mesh::loadFromObjFile(
+          file.str(), std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
+          std::make_unique<ObjectSAHKDTreeBalancer>()
+      );
+      Assert::AreEqual(ASizeT{128}, balanced->getFaceCount(), L"two facets per square", LINE_INFO());
+      Assert::IsNotNull(balanced->getGraph(), L"KD-tree built", LINE_INFO());
+      // the strip is 64 by 1, loaded with its width as 1: from -32 to 32 along x
+      for (auto square = 0; square < 64; ++square) {
+        const auto rayCast = downAt(square - 32 + 0.3, 0.2);
+        FacetIntersection expected{};
+        FacetIntersection actual{};
+        assertNear(5, bruteForce->findNearestIntersection(rayCast, nullptr, expected), L"hits the strip");
+        assertNear(5, balanced->findNearestIntersection(rayCast, nullptr, actual), L"hits the strip");
+        Assert::AreEqual(static_cast<UInt_32>(square + 1), expected.material, L"the square's material", LINE_INFO());
+        Assert::AreEqual(expected.material, actual.material, L"through the tree too", LINE_INFO());
+        FacetIntersection any{};
+        assertNear(5, balanced->findAnyIntersection(rayCast, nullptr, any), L"any hit");
+        Assert::AreEqual(expected.material, any.material, L"any hit through the tree", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(objFileThatDoesntReadGivesAMeshWithoutFaces) {
+      for (const auto *const text : {"v 0 0 0\nv 1 0 0\nv 0 1 0\n", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 4\n"}) {
+        TempFile file{".obj"};
+        writeText(file, text);
+        const auto mesh = Mesh::loadFromObjFile(file.str(), nullptr, nullptr);
+        Assert::AreEqual(ASizeT{0}, mesh->getFaceCount(), L"no faces", LINE_INFO());
+        Assert::IsTrue(mesh->getVertices().empty(), L"no vertices", LINE_INFO());
+      }
+      const auto missing = Mesh::loadFromObjFile("there is no such file.obj", nullptr, nullptr);
+      Assert::AreEqual(ASizeT{0}, missing->getFaceCount(), L"no file, no faces", LINE_INFO());
+    }
   };
 }

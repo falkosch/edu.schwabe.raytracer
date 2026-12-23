@@ -68,12 +68,13 @@ are noisy).
 
 * Forms: sphere, box, plane, disc, cylinder, cone, capsule, round cone, round box, rounded cylinder, torus, capped
   torus, link, pyramid, prisms, wedge, octahedron, quartic sphere and Goursat's surface, intersected analytically, and
-  triangle meshes (OFF files), each with its texture mapping
+  triangle meshes (OFF files, and OBJ files with their texture coordinates, normals and materials), each with its
+  texture mapping
 * Constructive solid geometry: the union, intersection or difference of two solids, each placed on its own, nested
   (a lens, a death star, a box with a hole), exact like the forms: the ray's spans inside the operands merged
 * Seven material channels per object (diffusion, reflectance, specular, roughness, transmittance, refraction index,
-  emittance), each driven by a shader: constants, PPM/HDR textures, Perlin and Simplex fractal noise, surface normals,
-  and combinations of them
+  emittance), each driven by a shader: constants, PPM, PNG, JPEG and HDR textures, Perlin and Simplex fractal noise,
+  surface normals, and combinations of them
 * Environment maps in five projections: fisheye dome, all-sky fisheye, mirror ball, angular map, latitude-longitude
 
 ## Getting started
@@ -216,6 +217,11 @@ Vectorized exp/log via [sse_mathfun.h](http://gruntthepeon.free.fr/ssemath/) and
 UI overlay via [Dear ImGui](https://github.com/ocornut/imgui).
 
 The Shading scene's environment is ESO's all-sky photo of the night over Paranal.
+
+The Interior scene's furniture, plant and firs are models of [Poly Haven](https://polyhaven.com/models) (CC0):
+Sofa 02 by Kirill Sannikov, Modern Arm Chair 01 by Vibrant Nordic, Ottoman 01 by Caspian Fortune, Throw Pillows 01 by
+Serhii Khromov, Side Table 01 and Ceramic Vase 03 by James Ray Cock, Brass Vase 02 by Rico Cilliers, Pachira Aquatica
+01 and Fir Sapling by Rob Tuytel and Rico Cilliers.
 
 The analytic forms' ray intersection tests and signed distance functions follow Inigo Quilez' articles on
 [iquilezles.org](https://iquilezles.org/) ([intersectors](https://iquilezles.org/articles/intersectors/),

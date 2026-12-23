@@ -22,6 +22,7 @@ set(SOURCES
         src/scenemodel/color_conversion_test.cpp
         src/scenemodel/form_compilation_test.cpp
         src/scenemodel/light_compilation_test.cpp
+        src/scenemodel/mesh_materials_test.cpp
         src/scenemodel/scene_file_test.cpp
         src/scenemodel/scene_json_test.cpp
         src/scenemodel/scene_schema_test.cpp

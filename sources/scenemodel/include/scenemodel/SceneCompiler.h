@@ -136,9 +136,14 @@ namespace scenemodel
         // The object of its form, placed: setMaterial and setTextureTransform shade it
         [[nodiscard]] std::unique_ptr<raytracer::SceneObject> createObject(const ObjectModel& model) const;
 
-        // Compiles the object's material and its CSG form's operand materials into the shaders of the model's object of
-        // that index
+        // Compiles the object's material and its numbered materials into the shaders of the model's object of that
+        // index
         void setMaterial(ASizeT index, const ObjectModel& object);
+
+        // The materials the object's hits name from 1 (raytracer::FacetIntersection::material): its CSG form's operand
+        // materials (operandMaterials), or its mesh's materials (meshMaterials: its file's, but those the object
+        // replaces)
+        [[nodiscard]] std::vector<MaterialModel> numberedMaterials(const ObjectModel& object) const;
 
         // The material's channels; the shaders they sample without owning them go to inner
         [[nodiscard]] raytracer::ObjectShader::Material

@@ -1093,7 +1093,7 @@ namespace scenemodel
                     keys(*found, {"type", "name", "fit"});
                     if (!found->contains("name"))
                     {
-                        fail("missing key 'name' (the mesh file in data/meshes, without .off)");
+                        fail("missing key 'name' (the mesh file in data/meshes, without .off, or with .obj)");
                     }
                     field(*found, "name", [&](const auto& v) { form.mesh = string(v); });
                     field(*found, "fit", [&](const auto& v) { form.fit = positive(v); });
@@ -1277,7 +1277,9 @@ namespace scenemodel
                 {
                     return model;
                 }
-                keys(*found, {"name", "description", "form", "placement", "material", "textureTransform"});
+                keys(
+                    *found, {"name", "description", "form", "placement", "material", "materials", "textureTransform"}
+                );
                 if (!found->contains("form"))
                 {
                     fail("missing key 'form'");
@@ -1287,6 +1289,17 @@ namespace scenemodel
                 field(*found, "form", [&](const auto& v) { model.form = form(v); });
                 field(*found, "placement", [&](const auto& v) { model.placement = placement(v); });
                 field(*found, "material", [&](const auto& v) { model.material = material(v); });
+                field(*found, "materials", [&](const auto& v)
+                {
+                    if (const auto* named = object(v))
+                    {
+                        for (const auto& member : *named)
+                        {
+                            Scope scope{*this, std::string{view(member.key())}};
+                            model.meshMaterials.push_back({std::string{view(member.key())}, material(member.value())});
+                        }
+                    }
+                });
                 field(*found, "textureTransform", [&](const auto& v) { model.textureTransform = textureTransform(v); });
                 return model;
             }
@@ -2306,6 +2319,15 @@ namespace scenemodel
                 object["placement"] = std::move(placed);
             }
             object["material"] = material(model.material);
+            if (!model.meshMaterials.empty())
+            {
+                json::object named;
+                for (const auto& [name, replacement] : model.meshMaterials)
+                {
+                    named[name] = material(replacement);
+                }
+                object["materials"] = std::move(named);
+            }
             if (auto transform = textureTransform(model.textureTransform); !transform.as_object().empty())
             {
                 object["textureTransform"] = std::move(transform);

@@ -870,6 +870,62 @@ namespace raytracerui::test
             Assert::AreEqual(ASizeT{0}, session.statistics().faces, L"no mesh left in the scene", LINE_INFO());
         }
 
+        // An OBJ mesh's materials: listed by their names as the file describes them, replaced by a material of the
+        // scene's that starts from the file's, edited, and the file's again
+        TEST_METHOD(replacesAMeshFilesMaterialThroughItsWidgets)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            ObjectModel ottoman;
+            ottoman.name = "ottoman";
+            ottoman.form = FormModel::of(FormKind::Mesh);
+            ottoman.form.mesh = "ottoman_01.obj";
+            ottoman.form.fit = Half<Float>();
+            session.addObject(ottoman);
+            const auto index = session.model().objects.size() - 1;
+            const auto info = session.objectInfo(index);
+            Assert::AreEqual(One<ASizeT>(), info.meshMaterials.size(), L"the file's material", LINE_INFO());
+            Assert::AreEqual(std::string{"Ottoman_01"}, info.meshMaterials[0].name, L"by its name", LINE_INFO());
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("a mesh file's materials", [&](ImGuiTestContext* ctx)
+            {
+                const auto replacements = [&]() -> const std::vector<MeshMaterialModel>&
+                {
+                    return session.model().objects[index].meshMaterials;
+                };
+                ctx->SetRef("Scene (F5)");
+                ctx->ItemClick("**/ottoman");
+                const auto node = ctx->ItemInfo("**/ottoman").ID;
+                IM_CHECK(node != 0);
+                IM_CHECK(replacements().empty());
+
+                // as the file describes it: no editors
+                ctx->ItemOpen(ctx->GetID("File's materials/Ottoman_01", node));
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("File's materials/Ottoman_01/Roughness/##value", node),
+                                       ImGuiTestOpFlags_NoError).ID == 0);
+
+                ctx->ItemClick(ctx->GetID("File's materials/Ottoman_01/Replaced/##value", node));
+                IM_CHECK(replacements().size() == 1);
+                IM_CHECK(replacements()[0].name == "Ottoman_01");
+                IM_CHECK(replacements()[0].material == info.meshMaterials[0].material);
+                ctx->ItemInputValue(ctx->GetID("File's materials/Ottoman_01/Roughness/##value", node), 0.25f);
+                IM_CHECK(replacements()[0].material.roughness == static_cast<Float>(0.25));
+                // the file's stays what the file describes
+                IM_CHECK(session.objectInfo(index).meshMaterials[0].material == info.meshMaterials[0].material);
+
+                ctx->ItemClick(ctx->GetID("File's materials/Ottoman_01/Replaced/##value", node));
+                IM_CHECK(replacements().empty());
+                IM_CHECK(ctx->ItemInfo(ctx->GetID("File's materials/Ottoman_01/Roughness/##value", node),
+                                       ImGuiTestOpFlags_NoError).ID == 0);
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+        }
+
         // A material's editors: a dielectric's absorption, milk glass's cloudiness, the scattering distance, tint,
         // method and anisotropy, a translucent material's translucency and its channel's override; typed values stay
         // in their ranges

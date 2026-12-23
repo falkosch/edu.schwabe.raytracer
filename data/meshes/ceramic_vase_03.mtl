@@ -1,0 +1,9 @@
+# ceramic_vase_03 of Poly Haven (polyhaven.com/a/ceramic_vase_03), CC0. Written by tools/make_interior_models.py
+
+newmtl ceramic_vase_03
+Kd 0.8 0.8 0.8
+Ks 0.5 0.5 0.5
+Ni 1.5
+Pr 0.712
+Pm 0.000
+map_Kd ceramic_vase_03_diff_1k.jpg

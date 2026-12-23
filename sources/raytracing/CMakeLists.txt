@@ -29,7 +29,9 @@ set(SOURCES
         src/raytracing/common/StatisticsCookie.cpp
         src/raytracing/common/Tools.cpp
         src/raytracing/common/clamp_texels.cpp
+        src/raytracing/common/load_coded_image.cpp
         src/raytracing/common/load_exr.cpp
+        src/raytracing/common/load_jpeg.cpp
         src/raytracing/common/load_png.cpp
         src/raytracing/common/load_radiance_hdr.cpp
         src/raytracing/common/noise/PerlinNoiseGenerator.cpp
@@ -82,7 +84,11 @@ set(SOURCES
         src/raytracing/geometry/forms/meshes/Mesh.cpp
         src/raytracing/geometry/forms/meshes/MeshGeometryNode.cpp
         src/raytracing/geometry/forms/meshes/facets.cpp
+        src/raytracing/geometry/forms/meshes/next_line.cpp
+        src/raytracing/geometry/forms/meshes/parse_mtl.cpp
+        src/raytracing/geometry/forms/meshes/parse_obj.cpp
         src/raytracing/geometry/forms/meshes/parse_off.cpp
+        src/raytracing/geometry/forms/meshes/take_word.cpp
         src/raytracing/geometry/forms/meshes/textureCoordinates.cpp
         src/raytracing/geometry/forms/meshes/vertices.cpp
         src/raytracing/geometry/partitioning/DynamicKDTree.cpp
@@ -211,7 +217,9 @@ set(HEADERS
         include/raytracing/common/StatisticsCookie.h
         include/raytracing/common/Tools.h
         include/raytracing/common/clamp_texels.h
+        include/raytracing/common/load_coded_image.h
         include/raytracing/common/load_exr.h
+        include/raytracing/common/load_jpeg.h
         include/raytracing/common/load_radiance_hdr.h
         include/raytracing/common/save_exr.h
         include/raytracing/common/save_radiance_hdr.h
@@ -266,8 +274,16 @@ set(HEADERS
         include/raytracing/geometry/forms/csg/merge_spans.h
         include/raytracing/geometry/forms/meshes/Mesh.h
         include/raytracing/geometry/forms/meshes/MeshGeometryNode.h
+        include/raytracing/geometry/forms/meshes/MeshMaterial.h
+        include/raytracing/geometry/forms/meshes/ObjFacet.h
+        include/raytracing/geometry/forms/meshes/ObjModel.h
         include/raytracing/geometry/forms/meshes/facets.h
+        include/raytracing/geometry/forms/meshes/next_line.h
+        include/raytracing/geometry/forms/meshes/parse_mtl.h
+        include/raytracing/geometry/forms/meshes/parse_obj.h
         include/raytracing/geometry/forms/meshes/parse_off.h
+        include/raytracing/geometry/forms/meshes/take_number.h
+        include/raytracing/geometry/forms/meshes/take_word.h
         include/raytracing/geometry/forms/meshes/textureCoordinates.h
         include/raytracing/geometry/forms/meshes/vertices.h
         include/raytracing/geometry/partitioning/DynamicKDTree.h
@@ -389,7 +405,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE unofficial::tinyexr::tinyexr)
 target_include_directories(${PROJECT_NAME} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
 set_source_files_properties(
-        src/raytracing/common/load_png.cpp src/raytracing/common/save_png.cpp src/raytracing/PassLoad.cpp
+        src/raytracing/common/load_coded_image.cpp src/raytracing/common/save_png.cpp src/raytracing/PassLoad.cpp
         PROPERTIES SKIP_PRECOMPILE_HEADERS ON
 )
 

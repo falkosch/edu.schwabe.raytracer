@@ -25,8 +25,9 @@ namespace scenemodel
         // Box: how its faces map textures
         raytracer::BoxTextureMapping boxMapping{raytracer::BoxTextureMapping::PerFace};
 
-        // Mesh: the file in data/meshes, without .off, and the size its largest extent is scaled to (before the
-        // placement's scale); 0 keeps the mesh's own size (meshes load with their smallest extent as 1)
+        // Mesh: the file in data/meshes, without .off, or an OBJ file's name with its .obj (with texture coordinates,
+        // normals and materials of its own: ObjectModel::meshMaterials), and the size its largest extent is scaled to
+        // (before the placement's scale); 0 keeps the mesh's own size (meshes load with their smallest extent as 1)
         std::string mesh;
         Float fit{};
 

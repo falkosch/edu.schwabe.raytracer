@@ -1,0 +1,17 @@
+# fir_sapling of Poly Haven (polyhaven.com/a/fir_sapling), CC0. Written by tools/make_interior_models.py
+
+newmtl fir_sapling_branches
+Kd 0.8 0.8 0.8
+Ks 0.5 0.5 0.5
+Ni 1.5
+Pr 0.926
+Pm 0.000
+map_Kd fir_sapling_branches_diff_1k.jpg
+
+newmtl fir_sapling_twigs
+Kd 0.8 0.8 0.8
+Ks 0.5 0.5 0.5
+Ni 1.5
+Pr 0.579
+Pm 0.000
+map_Kd fir_sapling_twigs_diff_1k.jpg

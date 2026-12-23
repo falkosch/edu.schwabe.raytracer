@@ -4,6 +4,8 @@
 
 #include <limits>
 #include <memory>
+#include <string>
+#include <vector>
 #include <windows.h>
 
 namespace raytracer
@@ -31,6 +33,11 @@ namespace raytracer
     std::unique_ptr<VectorType::ValueType[]> data;
 
     void init();
+
+    // What loadPNG and loadJPEG decode with: the image as 24-bit BGR in the bitmap's layout
+    using CodedImageLoader = bool (*)(const std::string&, int&, int&, std::vector<unsigned char>&);
+
+    [[nodiscard]] static std::unique_ptr<Bitmap> loadCoded(const std::string& filename, CodedImageLoader decode);
 
   public:
     Bitmap();
@@ -93,6 +100,9 @@ namespace raytracer
 
     // Loads a PNG file of any pixel format, the alpha channel dropped; nullptr on failure
     [[nodiscard]] static std::unique_ptr<Bitmap> loadPNG(const std::string& filename);
+
+    // Loads a JPEG file; nullptr on failure
+    [[nodiscard]] static std::unique_ptr<Bitmap> loadJPEG(const std::string& filename);
 
     // Loads a binary PPM file (P6); nullptr on failure
     [[nodiscard]] static std::unique_ptr<Bitmap> loadPPM(const std::string& filename);

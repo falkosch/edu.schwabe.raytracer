@@ -3,6 +3,8 @@
 
 #include "raytracing/geometry/forms/meshes/MeshGeometryNode.h"
 #include "raytracing/geometry/forms/meshes/facets.h"
+#include "raytracing/geometry/forms/meshes/parse_mtl.h"
+#include "raytracing/geometry/forms/meshes/parse_obj.h"
 #include "raytracing/geometry/forms/meshes/parse_off.h"
 #include "raytracing/geometry/forms/meshes/textureCoordinates.h"
 #include "raytracing/geometry/forms/meshes/vertices.h"
@@ -17,6 +19,7 @@
 #include <limits>
 #include <logging.h>
 #include <string>
+#include <unordered_map>
 
 static const auto Log = logging::scope("Mesh");
 
@@ -347,10 +350,16 @@ namespace raytracer
                 nearestHitInNodes(geometryNodes, rayCast, originIntersection, planeNormals, nearestIndex);
         }
 
-        return computeFacetIntersection(
+        const auto distance = computeFacetIntersection(
             nearestIndex, nearestTexCoordsAndDistance, rayCast, texCoords, flatNormals, smoothNormals, nodes,
             intersectionOut
         );
+        // a file's facets name their materials (a miss leaves the intersection alone)
+        if (!facetMaterials.empty() && distance < rayCast.maxDistance)
+        {
+            intersectionOut.material = facetMaterials[nearestIndex];
+        }
+        return distance;
     }
 
     // Finds any intersection of a Ray within a geometry.
@@ -383,9 +392,14 @@ namespace raytracer
             hitTexCoordsAndDistance = anyHitInNodes(geometryNodes, rayCast, originIntersection, planeNormals, hitIndex);
         }
 
-        return computeFacetIntersection(
+        const auto distance = computeFacetIntersection(
             hitIndex, hitTexCoordsAndDistance, rayCast, texCoords, flatNormals, smoothNormals, nodes, intersectionOut
         );
+        if (!facetMaterials.empty() && distance < rayCast.maxDistance)
+        {
+            intersectionOut.material = facetMaterials[hitIndex];
+        }
+        return distance;
     }
 
     namespace
@@ -1275,6 +1289,196 @@ namespace raytracer
         return mesh;
     }
 
+    namespace
+    {
+        // The materials an OBJ file names, in its order, as its libraries beside it describe them: the first
+        // description of a name counts, a material without one has the defaults
+        [[nodiscard]] std::vector<MeshMaterial> loadObjMaterials(const std::string& filename, const ObjModel& model)
+        {
+            std::vector<MeshMaterial> described;
+            const auto folder = filename.substr(0, filename.find_last_of("/\\") + 1);
+            for (const auto& library : model.libraries)
+            {
+                std::string content;
+                std::string error;
+                std::vector<MeshMaterial> read;
+                if (!readMeshFileContent(folder + library, content))
+                {
+                    Log.warn([fn = filename, library] { return fn + ": its library " + library + " doesn't open"; });
+                }
+                else if (!parseMTL(content, read, error))
+                {
+                    Log.warn([library, error] { return "File " + library + " is not a material library: " + error; });
+                }
+                described.insert(
+                    described.end(), std::make_move_iterator(read.begin()), std::make_move_iterator(read.end())
+                );
+            }
+
+            std::vector<MeshMaterial> materials;
+            materials.reserve(model.materials.size());
+            for (const auto& name : model.materials)
+            {
+                const auto found = std::ranges::find(described, name, &MeshMaterial::name);
+                if (found != described.end())
+                {
+                    materials.push_back(*found);
+                    continue;
+                }
+                Log.warn([fn = filename, name] { return fn + ": no library describes its material " + name; });
+                materials.emplace_back().name = name;
+            }
+            return materials;
+        }
+    }
+
+    std::unique_ptr<Mesh> Mesh::loadFromObjFile(
+        const std::string& filename, std::unique_ptr<const KDTreeTraverser<FacetIntersection>> traverser,
+        std::unique_ptr<const KDTreeBalancer> balancer
+    )
+    {
+        auto mesh = std::make_unique<Mesh>(std::move(traverser), std::move(balancer));
+        std::string fileContent;
+        if (!readMeshFileContent(filename, fileContent))
+        {
+            Log.error([fn = filename] { return "Failed to open " + fn; });
+            return mesh;
+        }
+        Log.info([sz = fileContent.size(), fn = filename]
+        {
+            return "Loaded " + std::to_string(sz) + " bytes from file " + fn;
+        });
+
+        ObjModel model;
+        std::string error;
+        if (!parseOBJ(fileContent, model, error))
+        {
+            Log.error([fn = filename, error] { return "File " + fn + " is not a mesh's OBJ-file: " + error; });
+            return mesh;
+        }
+        fileContent = std::string();
+
+        // What the file tells per facet, as far as it does
+        const auto facetCount = model.facets.size();
+        std::vector<FacetTexCoords4> fileTexCoords(facetCount);
+        std::vector<FacetNormals> fileNormals(facetCount);
+        std::vector<bool> hasTexCoords(facetCount);
+        std::vector<bool> hasNormals(facetCount);
+
+        // The mesh's vertices: a position's one for the facets with normals of the file, one per smoothing group for
+        // those without (their normals are smoothed over the facets that share a vertex), and one per corner without
+        // either (flat)
+        std::unordered_map<std::uint64_t, UInt> sharedVertices;
+        const auto vertexOf = [&mesh, &model, &sharedVertices](const UInt position, const std::uint64_t group)
+        {
+            assert(position <= std::numeric_limits<std::uint32_t>::max());
+            const auto [entry, added] = sharedVertices.try_emplace(
+                group << 32 | static_cast<std::uint64_t>(position), static_cast<UInt>(mesh->vertices.size())
+            );
+            if (added)
+            {
+                mesh->vertices.push_back(model.positions[position]);
+            }
+            return entry->second;
+        };
+        constexpr auto None = ObjFacet::None;
+
+        mesh->facetIndices.resize(facetCount);
+        for (auto index = Zero<ASizeT>(); index < facetCount; ++index)
+        {
+            auto facet = model.facets[index];
+            auto withNormals = facet.normals[0] != None && facet.normals[1] != None && facet.normals[2] != None;
+            if (withNormals)
+            {
+                const auto& n0 = model.normals[facet.normals[0]];
+                const auto& n1 = model.normals[facet.normals[1]];
+                const auto& n2 = model.normals[facet.normals[2]];
+                // a normal without a length tells nothing
+                withNormals =
+                    allTrue(Float4{dot3(n0, n0), dot3(n1, n1), dot3(n2, n2), One<Float>()} > Zero<Float4>());
+                if (withNormals)
+                {
+                    const auto& p0 = model.positions[facet.positions[0]];
+                    const auto flat =
+                        cross3(model.positions[facet.positions[1]] - p0, model.positions[facet.positions[2]] - p0);
+                    if (dot3(flat, normalize3(n0) + normalize3(n1) + normalize3(n2)) < Zero<Float>())
+                    {
+                        std::swap(facet.positions[1], facet.positions[2]);
+                        std::swap(facet.texCoords[1], facet.texCoords[2]);
+                        std::swap(facet.normals[1], facet.normals[2]);
+                    }
+                    fileNormals[index] = FacetNormals{
+                        normalize3(model.normals[facet.normals[0]]), normalize3(model.normals[facet.normals[1]]),
+                        normalize3(model.normals[facet.normals[2]])
+                    };
+                }
+            }
+            hasNormals[index] = withNormals;
+
+            if (facet.texCoords[0] != None && facet.texCoords[1] != None && facet.texCoords[2] != None)
+            {
+                hasTexCoords[index] = true;
+                fileTexCoords[index] = FacetTexCoords4{
+                    model.texCoords[facet.texCoords[0]], model.texCoords[facet.texCoords[1]],
+                    model.texCoords[facet.texCoords[2]]
+                };
+            }
+
+            if (withNormals || facet.smoothingGroup != Zero<UInt_32>())
+            {
+                const auto group = withNormals ? std::uint64_t{0} : std::uint64_t{facet.smoothingGroup};
+                mesh->facetIndices[index] = UInt3{
+                    vertexOf(facet.positions[0], group), vertexOf(facet.positions[1], group),
+                    vertexOf(facet.positions[2], group)
+                };
+            }
+            else
+            {
+                const auto first = static_cast<UInt>(mesh->vertices.size());
+                for (const auto position : facet.positions)
+                {
+                    mesh->vertices.push_back(model.positions[position]);
+                }
+                mesh->facetIndices[index] = UInt3{first, first + One<UInt>(), first + Two<UInt>()};
+            }
+        }
+        sharedVertices = {};
+        const auto verticesCount = mesh->vertices.size();
+
+        std::vector<std::uint32_t> kept;
+        mesh->setupMesh(true, &kept);
+        computeTexCoordsSpherical(mesh->facetIndices, mesh->facets, mesh->texCoords);
+        std::vector<UInt_32> facetMaterials(kept.size());
+        auto anyMaterial = false;
+        for (auto index = Zero<ASizeT>(); index < kept.size(); ++index)
+        {
+            const auto source = static_cast<ASizeT>(kept[index]);
+            if (hasTexCoords[source])
+            {
+                mesh->texCoords[index] = fileTexCoords[source];
+            }
+            if (hasNormals[source])
+            {
+                mesh->smoothNormals[index] = fileNormals[source];
+            }
+            facetMaterials[index] = model.facets[source].material;
+            anyMaterial = anyMaterial || facetMaterials[index] != Zero<UInt_32>();
+        }
+        if (anyMaterial)
+        {
+            mesh->facetMaterials = std::move(facetMaterials);
+            mesh->materials = loadObjMaterials(filename, model);
+        }
+
+        Log.info([fn = filename, vc = verticesCount, fc = facetCount, mc = mesh->materials.size()]
+        {
+            return "loaded " + fn + ": " + std::to_string(vc) + " vertices, " + std::to_string(fc) + " faces, "
+                + std::to_string(mc) + " materials";
+        });
+
+        return mesh;
+    }
+
     void Mesh::setTreeBalancer(std::unique_ptr<const KDTreeBalancer> newBalancer)
     {
         this->balancer = std::move(newBalancer);
@@ -1296,6 +1500,11 @@ namespace raytracer
     const std::vector<Facet>& Mesh::getFacets() const noexcept
     {
         return facets;
+    }
+
+    const std::vector<MeshMaterial>& Mesh::getMaterials() const noexcept
+    {
+        return materials;
     }
 
     bool Mesh::deform(const std::span<const Float4> positions)
@@ -1410,6 +1619,8 @@ namespace raytracer
         texCoords.clear();
         flatNormals.clear();
         smoothNormals.clear();
+        facetMaterials.clear();
+        materials.clear();
         planeNormals.clear();
         leafPlaneNormalBlocks.clear();
         leafFacetIndices.clear();
@@ -1417,10 +1628,10 @@ namespace raytracer
         closed = false;
     }
 
-    void Mesh::setupMesh(const bool standardize)
+    void Mesh::setupMesh(const bool standardize, std::vector<std::uint32_t>* const keptFacets)
     {
         bounding = standardize ? computeStandardMesh(vertices) : computeBounding(vertices);
-        if (const auto removed = removeDegenerateFacets(vertices, facetIndices))
+        if (const auto removed = removeDegenerateFacets(vertices, facetIndices, keptFacets))
         {
             Log.warn([removed] { return "Removed " + std::to_string(removed) + " facets without area"; });
         }

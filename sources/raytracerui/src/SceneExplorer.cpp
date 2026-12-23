@@ -1511,13 +1511,15 @@ namespace raytracerui
             return names;
         }
 
-        // The images of data/textures by the names scenes give them: a .ppm's without the extension, a scene-linear
-        // image's (.pfm, .hdr, .exr, any case) with it; sorted
-        [[nodiscard]] std::vector<std::string> listTextures()
+        // The names of the files in the directory that have one of the extensions (any case), with it, added to the
+        // names; sorted
+        [[nodiscard]] std::vector<std::string> listWithExtensions(
+            std::vector<std::string> names, const char* directory,
+            const std::initializer_list<std::string_view> extensions
+        )
         {
-            auto names = listDirectory("textures", ".ppm");
             std::error_code error;
-            for (std::filesystem::directory_iterator entry{"textures", error}, end; !error && entry != end;
+            for (std::filesystem::directory_iterator entry{directory, error}, end; !error && entry != end;
                  entry.increment(error))
             {
                 auto extension = entry->path().extension().string();
@@ -1525,13 +1527,29 @@ namespace raytracerui
                 {
                     return static_cast<char>(std::tolower(c));
                 });
-                if (extension == ".pfm" || extension == ".hdr" || extension == ".exr")
+                if (std::ranges::find(extensions, std::string_view{extension}) != extensions.end())
                 {
                     names.push_back(entry->path().filename().string());
                 }
             }
             std::ranges::sort(names);
             return names;
+        }
+
+        // The images of data/textures by the names scenes give them: a .ppm's without the extension, a scene-linear
+        // image's (.pfm, .hdr, .exr, any case) and a .png's, .jpg's or .jpeg's with it; sorted
+        [[nodiscard]] std::vector<std::string> listTextures()
+        {
+            return listWithExtensions(
+                listDirectory("textures", ".ppm"), "textures", {".pfm", ".hdr", ".exr", ".png", ".jpg", ".jpeg"}
+            );
+        }
+
+        // The meshes of data/meshes by the names scenes give them: an OFF file's without the extension, an OBJ file's
+        // with it; sorted
+        [[nodiscard]] std::vector<std::string> listMeshes()
+        {
+            return listWithExtensions(listDirectory("meshes", ".off"), "meshes", {".obj"});
         }
     }
 
@@ -1546,7 +1564,7 @@ namespace raytracerui
             return;
         }
         listed = true;
-        meshes = listDirectory("meshes", ".off");
+        meshes = listMeshes();
         textures = listTextures();
         gobos = listDirectory("gobos", ".ppm");
         profiles = listDirectory("ies", ".ies");
@@ -2229,7 +2247,8 @@ namespace raytracerui
 
     bool SceneExplorer::drawObject(SceneSession& session, const ASizeT index) const
     {
-        auto& [name, description, form, placement, material, transform] = session.edit().objects[index];
+        auto& [name, description, form, placement, material, meshMaterials, transform] =
+            session.edit().objects[index];
         // one object's, not a copy of all (8000 in the Procedural scene, for each open node and frame). An object
         // added since the model was compiled last has none yet (not compiled, as one whose mesh is missing): only the
         // compiled layout's infos tell that an object is missing
@@ -2252,9 +2271,54 @@ namespace raytracerui
             ImGui::TreePop();
         }
 
+        // a mesh whose file has materials: those by their names, each as the file describes it or replaced
+        const auto& fileMaterials = info.meshMaterials;
+        const auto ofFile = form.kind == FormKind::Mesh && !fileMaterials.empty();
         if (groupNode("Material", nameOf(MaterialTypes, material.type), ImGuiTreeNodeFlags_DefaultOpen))
         {
+            if (ofFile)
+            {
+                noteRow("Of the facets that name none of the file's materials");
+            }
             changed |= drawMaterial(material);
+            ImGui::TreePop();
+        }
+        if (ofFile
+            && groupNode("File's materials", std::to_string(fileMaterials.size()), ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            for (const auto& fileMaterial : fileMaterials)
+            {
+                auto replaced = std::ranges::find(meshMaterials, fileMaterial.name, &MeshMaterialModel::name);
+                auto own = replaced != meshMaterials.end();
+                const auto& shown = own ? replaced->material : fileMaterial.material;
+                const auto summary = std::string(nameOf(MaterialTypes, shown.type)) + (own ? ", replaced" : "");
+                if (!groupNode(fileMaterial.name.c_str(), summary))
+                {
+                    continue;
+                }
+                if (row("Replaced",
+                        "A material of the scene in place of the file's, starting from what the file describes; else "
+                        "as the file describes it",
+                        [&] { return ImGui::Checkbox("##value", &own); }))
+                {
+                    if (own)
+                    {
+                        meshMaterials.push_back(fileMaterial);
+                        replaced = std::prev(meshMaterials.end());
+                    }
+                    else
+                    {
+                        meshMaterials.erase(replaced);
+                        replaced = meshMaterials.end();
+                    }
+                    changed = true;
+                }
+                if (replaced != meshMaterials.end())
+                {
+                    changed |= drawMaterial(replaced->material);
+                }
+                ImGui::TreePop();
+            }
             ImGui::TreePop();
         }
 

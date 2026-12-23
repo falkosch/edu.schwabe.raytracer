@@ -1,6 +1,7 @@
 #include "scenemodel_tests.h"
 
 #include <filesystem>
+#include <fstream>
 
 #include <raytracing/common/float_array.h>
 
@@ -443,6 +444,104 @@ namespace scenemodel::test
             Assert::IsTrue(hitDistance(*object, craterFloor, -OneZ<Float4>(), hit) < static_cast<Float>(100),
                            L"still the crater", LINE_INFO());
             Assert::AreEqual(Zero<UInt_32>(), hit.material, L"in the object's material", LINE_INFO());
+        }
+
+        TEST_METHOD(objMeshesTakeTheirFilesMaterialsAndTheirReplacements)
+        {
+            // a working directory with meshes/, as the app's data/: a square of two facets, each of a material
+            const auto previous = std::filesystem::current_path();
+            const auto directory = std::filesystem::temp_directory_path() / "scenemodel_obj_materials_test";
+            std::filesystem::create_directories(directory / "meshes");
+            std::filesystem::current_path(directory);
+            {
+                std::ofstream obj{"meshes/pair.obj"};
+                obj << "mtllib pair.mtl\nv -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\n"
+                       "usemtl lower\nf 1 2 3\nusemtl upper\nf 1 3 4\n";
+                std::ofstream mtl{"meshes/pair.mtl"};
+                mtl << "newmtl lower\nKd 1 0.5 0.25\nKs 0.5 0.5 0.5\nPm 1\nnewmtl upper\nKd 0.25 0.5 1\n";
+            }
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel pair;
+            pair.name = "pair";
+            pair.form = FormModel::of(FormKind::Mesh);
+            pair.form.mesh = "pair.obj";
+            pair.form.fit = Two<Float>();
+            model.objects.push_back(pair);
+            compiler.apply(model);
+            std::filesystem::current_path(previous);
+            std::error_code error;
+            std::filesystem::remove_all(directory, error);
+
+            const auto* object = scene.getSceneObjects()[0].get();
+            Assert::AreEqual(Two<ASizeT>(), object->getOperandMaterials().size(), L"the file's two", LINE_INFO());
+            const auto constantOf = [](const std::unique_ptr<const raytracer::ObjectShader::MaterialShader>& channel)
+            {
+                const auto* constant = dynamic_cast<const raytracer::Resources::ConstMaterialShader*>(channel.get());
+                Assert::IsNotNull(constant, L"a constant", LINE_INFO());
+                return constant->getConstant();
+            };
+            Assert::AreEqual(
+                Half<Float>(), y(constantOf(object->getOperandMaterials()[0].specular)), static_cast<Float>(1e-6),
+                L"the first: a metal of its colour", LINE_INFO()
+            );
+            Assert::AreEqual(
+                One<Float>(), z(constantOf(object->getOperandMaterials()[1].diffusion)), static_cast<Float>(1e-6),
+                L"the second: matte in its colour", LINE_INFO()
+            );
+            // the square is 2 across, around the origin, facing +z
+            raytracer::FacetIntersection hit;
+            const auto from = [](const double x, const double y)
+            {
+                return Float4(static_cast<Float>(x), static_cast<Float>(y), static_cast<Float>(3), One<Float>());
+            };
+            Assert::IsTrue(
+                hitDistance(*object, from(0.5, -0.5), -OneZ<Float4>(), hit) < static_cast<Float>(100), L"the lower",
+                LINE_INFO()
+            );
+            Assert::AreEqual(One<UInt_32>(), hit.material, L"in the file's first material", LINE_INFO());
+            Assert::IsTrue(
+                hitDistance(*object, from(-0.5, 0.5), -OneZ<Float4>(), hit) < static_cast<Float>(100), L"the upper",
+                LINE_INFO()
+            );
+            Assert::AreEqual(Two<UInt_32>(), hit.material, L"in the file's second material", LINE_INFO());
+
+            const auto info = compiler.objectInfo(0);
+            Assert::AreEqual(Two<ASizeT>(), info.meshMaterials.size(), L"published by their names", LINE_INFO());
+            Assert::AreEqual(std::string("lower"), info.meshMaterials[0].name, L"the first", LINE_INFO());
+            Assert::IsTrue(info.meshMaterials[0].material.type == MaterialType::Metal, L"as the file", LINE_INFO());
+            Assert::IsTrue(info.meshMaterials[1].material.type == MaterialType::Matte, L"as the file", LINE_INFO());
+
+            // a replacement by name changes in place
+            MaterialModel jade;
+            jade.type = MaterialType::Matte;
+            jade.color = Color::linearSRGB(Zero<Float>(), static_cast<Float>(0.75), Zero<Float>());
+            model.objects[0].meshMaterials.push_back({"upper", jade});
+            compiler.apply(model);
+            Assert::IsTrue(scene.getSceneObjects()[0].get() == object, L"the same object", LINE_INFO());
+            Assert::AreEqual(Two<ASizeT>(), object->getOperandMaterials().size(), L"still two", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(0.75), y(constantOf(object->getOperandMaterials()[1].diffusion)),
+                static_cast<Float>(1e-6), L"the replacement", LINE_INFO()
+            );
+            Assert::AreEqual(
+                Half<Float>(), y(constantOf(object->getOperandMaterials()[0].specular)), static_cast<Float>(1e-6),
+                L"the first as it was", LINE_INFO()
+            );
+            Assert::IsTrue(
+                compiler.objectInfo(0).meshMaterials[1].material.type == MaterialType::Matte
+                    && compiler.objectInfo(0).meshMaterials[1].material != jade,
+                L"published as the file describes it", LINE_INFO()
+            );
+
+            model.objects[0].meshMaterials.clear();
+            compiler.apply(model);
+            Assert::AreEqual(
+                One<Float>(), z(constantOf(scene.getSceneObjects()[0]->getOperandMaterials()[1].diffusion)),
+                static_cast<Float>(1e-6), L"the file's again", LINE_INFO()
+            );
         }
 
         TEST_METHOD(rebuildsWhereTheStructureChanged)

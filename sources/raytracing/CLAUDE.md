@@ -400,9 +400,13 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
 - `Camera` -- perspective projection, view/model matrices, frustum plane computation. Its header documents the
   conventions: the frustum's "top left" is image row 0, the bottom of the view; `translate(v)` moves the camera by
   -v; `rotate` takes yaw, pitch and roll
-- `Resources` -- loads OFF meshes and textures (`getTexture`, `getLinearTexture`: a name with the extension `.pfm`,
+- `Resources` -- loads meshes (`getMesh`: a name that ends in `.obj` is the OBJ file `meshes/<name>` with its
+  materials, any other name `meshes/<name>.off`; the objects that name a mesh share it) and textures (`getTexture`,
+  `getLinearTexture`: a name with the extension `.pfm`,
   `.hdr` or `.exr` is a scene-linear image of that format, its infinite channels clamped to its largest finite value,
-  NaN and negative ones to 0, `clampTexels`; any other name a `.ppm`, decoded from sRGB or as it is), gobos and IES
+  NaN and negative ones to 0, `clampTexels`; one with `.png`, `.jpg` or `.jpeg` an image the system decodes
+  (`Bitmap::loadPNG`, `loadJPEG`: by the file's content, a JPEG under a PNG's name doesn't load), any other name a
+  `.ppm`, both decoded from sRGB or as they are), gobos and IES
   profiles
 
 ### Geometry (`geometry/`)
@@ -562,7 +566,22 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
 - `Mesh` loads `.off` files, builds per-mesh KD-tree, stores vertices/facets/normals/texcoords. `parseOFF`
   (`parse_off.h`) reads the file's text, vertices and triangles, by `std::from_chars` (a stream per line took 9.5 times
   as long); a file that doesn't read (truncated, a facet naming a vertex that isn't there, a vertex that is no finite
-  number) gives a mesh without facets and its reason in the log. The facets' geometry nodes are one array
+  number) gives a mesh without facets and its reason in the log. `loadFromObjFile` loads a Wavefront OBJ file
+  (`parseOBJ`, `parse_obj.h`, into an `ObjModel` of `ObjFacet`s: `v`, `vt`, `vn`, `f` with polygons as fans and
+  negative indices, `usemtl`, `mtllib`, `s`; other statements are skipped) with what it tells per facet: the texture
+  coordinates of its `vt` (the mesh's own spherical ones where a facet has none; v up, as `HDRImage` has its rows),
+  the normals of its `vn` (computed where a facet has none: flat without a smoothing group, smoothed within one as an
+  OFF file's are, where a vertex's normal lies within 45 degrees of the facet's, so a position is one vertex per
+  group; a facet whose `vn` point to the other side than its corners' order is turned around) and the number of its material (`facetMaterials`: 0 without `usemtl`, else 1 + the index in
+  `getMaterials()`, in the order of their first use), which the mesh's hits carry (`FacetIntersection::material`, as
+  a CSG form's operands do; a mesh without materials leaves it alone, one check per ray; the spans of a closed mesh
+  as a CSG operand carry none). `removeDegenerateFacets` tells which facets it kept, so what the file tells per facet
+  stays with its facet. The materials are `MeshMaterial`s as the libraries beside the file describe them (`parseMTL`,
+  `parse_mtl.h`: `newmtl`, `Kd`, `Ks`, `Ke`, `Ns`, `Ni`, `d` / `Tr`, `illum`, `map_Kd`, `map_Ke` and the PBR
+  extension's `Pr`, `Pm`, `map_Pr`, an image's name after its options; a material no library describes has the
+  defaults); what they mean as a surface is the scene model's (`scenemodel::materialOfMesh`). The parsers share
+  `nextLine`, `takeNumber`, `takeWord` and `restOfLine`. The fir of the Interior scene (157402 facets, 18 MB) loads
+  in 0.3 s. The facets' geometry nodes are one array
   (`facetNodes`, which `nodes` points into). Its leaf loops read the plane normals in `leafGeometry` order,
   component-wise in blocks of 8 (primitives' `FacetLanes`, `FacetNormalsBlock`), and test a block at once with
   `intersectionsHavel` (`nearestIntersectionHavel`'s steps lane-wise). Its dot products are explicit FMA chains, so
@@ -1027,9 +1046,10 @@ Traversers (template on intersection type):
   `SpectralImage::colours()` converts the bins the same way (`spectral::makeBinnedXYZContext`), sRGB-linear as the
   render's image: the UI's spectral display mode
 - `Bitmap` -- LDR image (8-bit per channel), laid out as a Windows DIB: b,g,r per pixel, the bottom row first.
-  `saveAsBMP`/`loadBMP` (uncompressed 24-bit), `saveAsPNG`/`loadPNG`, `loadPPM`; `HDRImage(Bitmap)` and
+  `saveAsBMP`/`loadBMP` (uncompressed 24-bit), `saveAsPNG`/`loadPNG`, `loadJPEG`, `loadPPM`; `HDRImage(Bitmap)` and
   `Bitmap(Image)` convert between the channel orders
-- `savePNG()` (`save_png.h`), `loadPNG()` (`load_png.h`) -- PNG file output and input (WIC)
+- `savePNG()` (`save_png.h`), `loadPNG()` (`load_png.h`), `loadJPEG()` (`load_jpeg.h`) -- PNG file output, PNG and
+  JPEG input (WIC: `loadCodedImage`, `load_coded_image.h`, which takes a file only of the format asked for)
 - `PerlinNoiseGenerator`, `SimplexNoiseGenerator` -- procedural noise (Simplex follows Ken Perlin's reference, but
   with a seeded hash table; `deviation()` is the measured standard deviation of `noise3`: 0.18 Perlin, 0.11
   Simplex). `noise3` takes a cell's corners in SIMD lanes (Perlin's 8 in two groups of 4, the simplex's 4 and the 8

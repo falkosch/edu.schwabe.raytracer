@@ -1,4 +1,5 @@
 #include "raytracing/common/Bitmap.h"
+#include "raytracing/common/load_jpeg.h"
 #include "raytracing/common/load_png.h"
 #include "raytracing/common/save_png.h"
 #include "../../stdafx.h"
@@ -264,10 +265,20 @@ namespace raytracer
 
     std::unique_ptr<Bitmap> Bitmap::loadPNG(const std::string& filename)
     {
+        return loadCoded(filename, &raytracer::loadPNG);
+    }
+
+    std::unique_ptr<Bitmap> Bitmap::loadJPEG(const std::string& filename)
+    {
+        return loadCoded(filename, &raytracer::loadJPEG);
+    }
+
+    std::unique_ptr<Bitmap> Bitmap::loadCoded(const std::string& filename, const CodedImageLoader decode)
+    {
         auto width = Zero<int>();
         auto height = Zero<int>();
         std::vector<unsigned char> bgrData;
-        if (!raytracer::loadPNG(filename, width, height, bgrData))
+        if (!decode(filename, width, height, bgrData))
         {
             return nullptr;
         }

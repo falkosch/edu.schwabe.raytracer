@@ -600,7 +600,15 @@
         "description": {"type": "string"},
         "form": {"$ref": "#/$defs/form"},
         "placement": {"$ref": "#/$defs/placement"},
-        "material": {"$ref": "#/$defs/material"},
+        "material": {
+          "$ref": "#/$defs/material",
+          "description": "Of a mesh whose file has materials of its own (an OBJ file's), the material of the facets that name none"
+        },
+        "materials": {
+          "description": "A mesh's materials of its file (an OBJ file's material library) that the scene replaces, by their names there; the others are as the file describes them",
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/material"}
+        },
         "textureTransform": {"$ref": "#/$defs/textureTransform"}
       }
     },
@@ -791,7 +799,10 @@
           "required": ["type", "name"],
           "properties": {
             "type": {"const": "mesh"},
-            "name": {"type": "string", "description": "The file in data/meshes, without .off"},
+            "name": {
+              "type": "string",
+              "description": "The file in data/meshes, without .off; or a Wavefront OBJ file's name with its .obj, which has texture coordinates, normals and materials of its own (its material library beside it, their images in data/textures)"
+            },
             "fit": {
               "type": "number",
               "exclusiveMinimum": 0,

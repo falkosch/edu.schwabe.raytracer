@@ -1,0 +1,9 @@
+# brass_vase_02 of Poly Haven (polyhaven.com/a/brass_vase_02), CC0. Written by tools/make_interior_models.py
+
+newmtl brass_vase_02
+Kd 0.8 0.8 0.8
+Ks 0.5 0.5 0.5
+Ni 1.5
+Pr 0.231
+Pm 0.906
+map_Kd brass_vase_02_diff_1k.jpg

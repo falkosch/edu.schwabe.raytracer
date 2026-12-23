@@ -20,16 +20,34 @@ namespace raytracer
         }
     }
 
-    ASizeT removeDegenerateFacets(const std::vector<Float4>& vertices, std::vector<UInt3>& facetIndices) noexcept
+    ASizeT removeDegenerateFacets(
+        const std::vector<Float4>& vertices, std::vector<UInt3>& facetIndices, std::vector<std::uint32_t>* const kept
+    )
     {
         const auto count = facetIndices.size();
-        std::erase_if(facetIndices, [&vertices](const UInt3& indices)
+        if (kept)
         {
+            kept->clear();
+            kept->reserve(count);
+        }
+        auto remaining = Zero<ASizeT>();
+        for (auto place = Zero<ASizeT>(); place < count; ++place)
+        {
+            const auto indices = facetIndices[place];
             const auto& v0 = vertices[x(indices)];
             const auto edge1 = vertices[y(indices)] - v0;
             const auto edge2 = vertices[z(indices)] - v0;
-            return hasNoArea(edge1, edge2, cross3(edge1, edge2));
-        });
+            if (hasNoArea(edge1, edge2, cross3(edge1, edge2)))
+            {
+                continue;
+            }
+            if (kept)
+            {
+                kept->push_back(static_cast<std::uint32_t>(place));
+            }
+            facetIndices[remaining++] = indices;
+        }
+        facetIndices.resize(remaining);
         return count - facetIndices.size();
     }
 

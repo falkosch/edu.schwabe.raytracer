@@ -4,6 +4,7 @@
 #include "scenemodel/color_conversion.h"
 #include "scenemodel/form_compilation.h"
 #include "scenemodel/light_compilation.h"
+#include "scenemodel/mesh_materials.h"
 #include "scenemodel/metal_spectra.h"
 #include "scenemodel/orientation_of.h"
 #include "scenemodel/pass_index.h"
@@ -591,7 +592,8 @@ namespace scenemodel
                     regroup = true;
                 }
                 // the forms differ in their operands' materials alone
-                if (object.material != previous.material || object.form != previous.form)
+                if (object.material != previous.material || object.form != previous.form
+                    || object.meshMaterials != previous.meshMaterials)
                 {
                     setMaterial(index, object);
                     regroup = true;
@@ -836,7 +838,7 @@ namespace scenemodel
         hold(compiled);
         target.setMaterial(std::move(compiled));
         std::vector<ObjectShader::Material> operands;
-        for (const auto& material : operandMaterials(object.form))
+        for (const auto& material : numberedMaterials(object))
         {
             operands.push_back(compileMaterial(material, inner));
             hold(operands.back());
@@ -844,6 +846,23 @@ namespace scenemodel
         target.setOperandMaterials(std::move(operands));
         objectShaders[index] = std::move(inner);
         holdSpectra(objectSpectra[index], std::move(held));
+    }
+
+    std::vector<MaterialModel> SceneCompiler::numberedMaterials(const ObjectModel& object) const
+    {
+        if (object.form.kind != FormKind::Mesh)
+        {
+            return operandMaterials(object.form);
+        }
+        std::vector<MaterialModel> materials;
+        if (const auto* const mesh = resources->getMesh(object.form.mesh))
+        {
+            for (auto& [name, material] : meshMaterials(*mesh, object.meshMaterials))
+            {
+                materials.push_back(std::move(material));
+            }
+        }
+        return materials;
     }
 
     void SceneCompiler::holdSpectra(std::vector<UInt_32>& holder, std::vector<UInt_32> held)
@@ -1001,7 +1020,7 @@ namespace scenemodel
             {
                 continue;
             }
-            auto operands = operandMaterials(model.objects[index].form);
+            auto operands = numberedMaterials(model.objects[index]);
             for (auto operand = Zero<ASizeT>(); operand < compiledOperands.size() && operand < operands.size();
                  ++operand)
             {
@@ -1647,6 +1666,7 @@ namespace scenemodel
                         info.treeNodes = graph->nodeCount();
                         info.treeDepth = graph->depth();
                     }
+                    info.meshMaterials = meshMaterials(*mesh);
                 }
             }
             return compiled;

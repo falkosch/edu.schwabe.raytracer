@@ -1,7 +1,9 @@
 #include "raytracing_tests.h"
 
 #include "TempFile.h"
+#include "write_flat_jpeg.h"
 
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -507,6 +509,32 @@ namespace raytracer::test {
       Assert::IsTrue(patternBitmap()->saveAsBMP(temp.str()), L"saveAsBMP succeeds", LINE_INFO());
       Assert::IsNull(Bitmap::loadPNG(temp.str()).get(), L"BMP is rejected", LINE_INFO());
       Assert::IsNull(Bitmap::loadPNG("this_file_should_not_exist_xyzzy.png").get(), L"missing file", LINE_INFO());
+      writeFlatJpeg(temp.path);
+      Assert::IsNull(Bitmap::loadPNG(temp.str()).get(), L"a JPEG under a PNG's name is rejected", LINE_INFO());
+    }
+
+    TEST_METHOD(loadJPEGReadsItsPixels) {
+      TempFile temp{".jpg"};
+      writeFlatJpeg(temp.path);
+      const auto loaded = Bitmap::loadJPEG(temp.str());
+      Assert::IsNotNull(loaded.get(), L"loadJPEG succeeds", LINE_INFO());
+      Assert::AreEqual(static_cast<Size2::ValueType>(8), x(loaded->getResolution()), L"resolution x", LINE_INFO());
+      Assert::AreEqual(static_cast<Size2::ValueType>(8), y(loaded->getResolution()), L"resolution y", LINE_INFO());
+      // b, g, r per pixel, in rows of the stride; the file's colour within what its compression leaves of it
+      for (const auto offset : {ASizeT{0}, ASizeT{3 * 7}, 7 * loaded->getStride() + 3 * 7}) {
+        const auto b = static_cast<int>((*loaded)[offset]);
+        const auto g = static_cast<int>((*loaded)[offset + 1]);
+        const auto r = static_cast<int>((*loaded)[offset + 2]);
+        Assert::IsTrue(std::abs(b - 50) <= 3 && std::abs(g - 100) <= 3 && std::abs(r - 200) <= 3,
+                       L"the file's colour", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(loadJPEGRejectsOtherFiles) {
+      TempFile temp{".jpg"};
+      Assert::IsTrue(patternBitmap()->saveAsPNG(temp.str()), L"saveAsPNG succeeds", LINE_INFO());
+      Assert::IsNull(Bitmap::loadJPEG(temp.str()).get(), L"a PNG under a JPEG's name is rejected", LINE_INFO());
+      Assert::IsNull(Bitmap::loadJPEG("this_file_should_not_exist_xyzzy.jpg").get(), L"missing file", LINE_INFO());
     }
 
     TEST_METHOD(allBlackPPMRoundTrip) {

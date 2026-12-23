@@ -57,7 +57,9 @@ MessageLoopBasedUI (abstract, Windows message loop)
   (the files of `data/ies`) and opening (none, the profile's with the scene's units per metre and a note of what the
   file gives, or a rectangle's or an ellipse's size),
   color, brightness, gel and its color (any light's), radius, length, two-sided, size,
-  rotation, glowing faces; an object's name, notes, form (the mesh files of `data/meshes`, a lathe's profile (its points
+  rotation, glowing faces; an object's name, notes, form (the mesh files of `data/meshes`, OFF files by their names
+  and OBJ files with their extension, whose materials "File's materials" lists by their names: each as the file
+  describes it, or ticked "Replaced" with a material of the scene's; a lathe's profile (its points
   dragged, added and removed) and smoothing, a CSG form's operation and its operands' forms (closed meshes among them,
   the bunny to start with), placements and own materials (ticked, one starts from the material around it), a CSG layer's
   positives and cutouts, each with its form, placement, material and grid (count and spacing per axis), added and
