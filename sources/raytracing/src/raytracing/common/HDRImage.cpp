@@ -194,6 +194,12 @@ namespace raytracer
 
         // recalculate min and max in order to favor a fma-apply over the image in the last step
         max = reciprocal(max - min);
+        // A channel whose range is so wide that its scale is subnormal maps to 0 (the depth map's fourth, which is no
+        // depth: a missed ray's reach as it is, 3.4e38). Scaled as it is, every pixel's product is subnormal and takes
+        // a microcode assist: 2.3 ms for the two maps of a 512 x 512 preview on 32 threads, 0.3 ms without
+        // (.backlog/DONE/rendering-frame-output-costs.md)
+        const auto smallestNormal = VectorType(std::numeric_limits<VectorType::ValueType>::min());
+        max = select(abs(max) >= smallestNormal, max, Zero<VectorType>());
         min *= -max;
 
         // the last step, apply a scaling of the image from range [min, max] to [0, 1]

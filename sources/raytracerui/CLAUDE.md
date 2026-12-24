@@ -383,7 +383,12 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
 
 HDR output (sRGB-linear from the spectral pipeline, denoised by the raytracer where `DENOISE` asks) → exposure → AgX
 tone map (its output is already encoded for the display; colors brighter than white keep a tint up to 8 times its
-luminance, `color::agx`) → OpenGL texture (`GL_FLOAT`: `floatPixels` hands over the image's own pixels, or with
+luminance, `color::agx`; computed by the worker thread before it hands the render over, `RaytracerUI::prepareOutput`,
+on the render's own threads and into a display image of the renders before that nobody shows any more: on the UI
+thread its loop ran on a second team of threads that stood in the next render's way, and a Whitted preview's frames
+took 23 ms for 15, `.backlog/DONE/rendering-frame-output-costs.md`; the UI thread computes it itself only where the
+display mode or the exposure changed since, `showRenderedOutput`) → OpenGL texture (`GL_FLOAT`: `floatPixels` hands
+over the image's own pixels, or with
 `VECTORIZATION_HIGH_PRECISION`, whose pixels are doubles, a copy narrowed to floats).
 Display modes (`DisplayMode`, E or the Config panel's combo): the tone-mapped image, the timing heatmap, the depth
 map and the spectral image (its bins' colours, `SpectralImage::colours`: each bin constant over its 50 nm, as a spectral
@@ -397,7 +402,9 @@ A running render shows its tiles in the image view only.
 
 The Config panel's Save As saves what the display mode shows (`RaytracerUI::saveShownOutput`) at the render's own
 resolution, whatever the window's size: a fast preview's (the window's aspect ratio within `FAST_PREVIEW_SIZE`), a full
-render's. The image or a map by the extension (`saveImageFile`, `imageFileFormat`), PNG and BMP as shown (8 bits, the
+render's. The 8-bit bitmap of the shown output is built when it is asked for (`RaytracerUI::shownBitmap`: these files,
+the first image, the GDI window's paint), not per render. The image or a map by the extension (`saveImageFile`,
+`imageFileFormat`), PNG and BMP as shown (8 bits, the
 image exposed and tone-mapped), PFM, Radiance HDR and OpenEXR (half or 32-bit floats, by the filter picked) before the
 exposure and the view transform (`RaytracerUI::outputSceneLinear`: the image scene-referred, sRGB-linear; a viewer
 applies its own exposure and view transform); the spectral image as a spectral OpenEXR file only (its one filter; 32-bit
@@ -436,7 +443,9 @@ destructor): the app exits at once, also during a full render.
 
 ## Thread safety
 
-Render results are marshaled from worker to UI thread via `pendingMutex` + `WM_RENDER_COMPLETE` message. While a
+Render results are marshaled from worker to UI thread via `pendingMutex` + `WM_RENDER_COMPLETE` message, with the
+output as the window shows it (`ShownOutput`; the worker reads the display mode and the exposure, atomics, for it).
+While a
 render runs, the UI thread reads its `RenderProgress` (atomics) and, in the image the worker still writes to, only the
 pixels of tiles counted as rendered. The worker's
 `notifyUpdate` also takes the session's `compiledLayout()` (the model it rendered: it compiles the next one only

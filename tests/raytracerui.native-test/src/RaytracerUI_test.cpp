@@ -37,7 +37,7 @@ namespace raytracerui::test
 
             [[nodiscard]] bool hasBitmap() const
             {
-                return output != nullptr;
+                return shownBitmap() != nullptr;
             }
 
             [[nodiscard]] bool rendersSpectra() const

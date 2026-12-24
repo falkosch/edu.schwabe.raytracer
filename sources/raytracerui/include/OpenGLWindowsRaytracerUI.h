@@ -27,6 +27,9 @@ namespace raytracerui
 
         RaytraceConfiguration pendingConfig{};
 
+        // The pending image as the window showed it when the worker handed it over (RaytracerUI::prepareOutput)
+        std::optional<ShownOutput> pendingOutput;
+
         // The layout of the scene model the pending image shows (SceneSession::compiledLayout), for picking in it
         ASizeT pendingLayout{};
 

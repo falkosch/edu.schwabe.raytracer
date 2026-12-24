@@ -547,7 +547,7 @@ namespace raytracerui
                     viewChanged = true;
                 }
 
-                auto exposureStops = static_cast<float>(exposure);
+                auto exposureStops = static_cast<float>(exposure.load());
                 if (ImGui::SliderFloat("Exposure (stops)", &exposureStops, -6.0f, 6.0f, "%.1f"))
                 {
                     exposure = static_cast<Float>(exposureStops);
@@ -610,7 +610,7 @@ namespace raytracerui
 
                 // the render keeps all its outputs: another mode shows its own without rendering again
                 const char* displayItems[] = {"Image", "Timing Map", "Depth Map", "Spectral Image"};
-                auto displayIndex = static_cast<int>(displayMode);
+                auto displayIndex = static_cast<int>(displayMode.load());
                 if (ImGui::Combo("Display Mode", &displayIndex, displayItems, static_cast<int>(DisplayModes)))
                 {
                     setDisplayMode(static_cast<DisplayMode>(displayIndex));
@@ -645,7 +645,7 @@ namespace raytracerui
                     triggerRaytracing(false);
                 }
 
-                if (output && outputSceneLinear && ImGui::Button("Save As..."))
+                if (outputHDR && outputSceneLinear && ImGui::Button("Save As..."))
                 {
                     // what the display mode shows (saveShownOutput): the image or a map, PNG and BMP as shown, the HDR
                     // formats before the exposure and the view transform (the image scene-referred, sRGB-linear), by
@@ -801,8 +801,11 @@ namespace raytracerui
         // Store the completed configuration and marshal to the UI thread. The model compiled last is the image's: the
         // worker compiles the next one only after this.
         const auto layout = session->compiledLayout();
+        // the view transform here, on the render's threads (RaytracerUI::prepareOutput)
+        auto prepared = prepareOutput(configuration);
         {
             std::lock_guard lock(pendingMutex);
+            pendingOutput = std::move(prepared);
             pendingConfig = configuration;
             pendingLayout = layout;
             hasPendingResult = true;
@@ -818,6 +821,8 @@ namespace raytracerui
             std::lock_guard lock(pendingMutex);
             if (!hasPendingResult) return;
             config = pendingConfig;
+            preparedOutput = std::move(pendingOutput);
+            pendingOutput.reset();
             layout = pendingLayout;
             hasPendingResult = false;
         }
@@ -945,7 +950,7 @@ namespace raytracerui
 
         // the tiles rendered or refined since the last look, as the finished image will show them; one upload of
         // the rows and columns they span
-        const auto exposureScale = Float4(std::exp2(exposure));
+        const auto exposureScale = Float4(std::exp2(exposure.load()));
         auto lower = resolution;
         auto upper = Zero<Size2>();
         for (auto tile = 0; tile < tiles.count(); ++tile)

@@ -375,6 +375,20 @@ namespace raytracer::test {
       Assert::AreEqual(One<Float>(), y(image[1]), static_cast<Float>(0.001), L"max y -> 1", LINE_INFO());
     }
 
+    // A channel too wide for a normal scale (a depth map's fourth: a missed ray's reach) maps to 0, the others as ever
+    TEST_METHOD(normalizeEachChannelMapsAChannelOfASubnormalScaleToZero) {
+      HDRImage image{Size2{2, 1}};
+      const auto reach = std::numeric_limits<Float>::max();
+      image[0] = Float4{Two<Float>(), static_cast<Float>(4), static_cast<Float>(6), One<Float>()};
+      image[1] = Float4{static_cast<Float>(4), static_cast<Float>(8), static_cast<Float>(12), reach};
+      image.normalizeEachChannel();
+      Assert::AreEqual(Zero<Float>(), x(image[0]), static_cast<Float>(0.001), L"min x -> 0", LINE_INFO());
+      Assert::AreEqual(One<Float>(), x(image[1]), static_cast<Float>(0.001), L"max x -> 1", LINE_INFO());
+      Assert::AreEqual(One<Float>(), z(image[1]), static_cast<Float>(0.001), L"max z -> 1", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), w(image[0]), L"w -> 0", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), w(image[1]), L"w -> 0 at the reach", LINE_INFO());
+    }
+
     TEST_METHOD(sampleBilinearAtTexelCenter) {
       HDRImage image{Size2{2, 2}};
       image[0] = Float4{One<Float>(), Zero<Float>(), Zero<Float>(), One<Float>()};

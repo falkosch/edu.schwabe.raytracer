@@ -215,10 +215,10 @@ namespace raytracerui
 
     void WindowsRaytracerUI::display()
     {
-        if (output)
+        if (const auto* const bitmap = shownBitmap())
         {
-            const auto bitmapInfo = output->getBITMAPINFO();
-            auto [bmType, bmWidth, bmHeight, bmWidthBytes, bmPlanes, bmBitsPixel, bmBits] = output->getBITMAP();
+            const auto bitmapInfo = bitmap->getBITMAPINFO();
+            auto [bmType, bmWidth, bmHeight, bmWidthBytes, bmPlanes, bmBitsPixel, bmBits] = bitmap->getBITMAP();
 
             PAINTSTRUCT psPaint{};
             const auto hdc = BeginPaint(hWnd, &psPaint);
@@ -243,7 +243,7 @@ namespace raytracerui
 
         case 'E':
             // the render keeps all its outputs: the next mode's shows without rendering again
-            setDisplayMode(static_cast<DisplayMode>((static_cast<ASizeT>(displayMode) + One<ASizeT>()) % DisplayModes));
+            setDisplayMode(static_cast<DisplayMode>((static_cast<ASizeT>(displayMode.load()) + One<ASizeT>()) % DisplayModes));
             return;
 
         case 'R':

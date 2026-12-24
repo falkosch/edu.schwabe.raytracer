@@ -5,7 +5,9 @@
 
 #include <raytracing.h>
 
+#include <atomic>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -23,15 +25,32 @@ namespace raytracerui
 
         Size2 fastPreviewSize;
 
-        // what the window shows of the renders and Save As saves
-        DisplayMode displayMode{DisplayMode::Image};
+        // A render's output as a display mode shows it at an exposure
+        struct ShownOutput
+        {
+            DisplayMode mode{DisplayMode::Image};
+
+            Float exposure{};
+
+            // the render's image: the render it is of (kept, so that no later render's image is the same one)
+            std::shared_ptr<const HDRImage> image;
+
+            // before the exposure and the view transform, and as displayed
+            std::shared_ptr<const HDRImage> sceneLinear;
+
+            std::shared_ptr<const HDRImage> displayed;
+        };
+
+        // what the window shows of the renders and Save As saves (the worker reads it for prepareOutput)
+        std::atomic<DisplayMode> displayMode{DisplayMode::Image};
 
         bool disableFastPreview;
 
         ASizeT frameCount;
 
         // exposure of the displayed image in stops: the HDR image is scaled by 2^exposure before the view transform
-        Float exposure{};
+        // (the worker reads it for prepareOutput)
+        std::atomic<Float> exposure{};
 
         // the least super-sampling factor of a full render (Enter), against the aliasing of one sample per pixel
         ASizeT fullRenderSuperSamplingFactor{};
@@ -74,7 +93,21 @@ namespace raytracerui
         // for the spectral image, its bins' colours): what the HDR formats save
         std::shared_ptr<const HDRImage> outputSceneLinear;
 
-        std::unique_ptr<const Bitmap> output;
+        // the shown output as displayed in 8 bits, built when it is asked for (shownBitmap): the saved PNG and BMP
+        // files and the GDI window read it, the OpenGL window doesn't
+        mutable std::unique_ptr<const Bitmap> output;
+
+        // the display images of the outputs prepared before (worker thread only): prepareOutput takes one that
+        // nobody else holds any more instead of new memory, as the raytracer does for its outputs
+        mutable std::vector<std::shared_ptr<HDRImage>> displayImages;
+
+        static constexpr ASizeT MaxDisplayImages = 4;
+
+        static constexpr ASizeT MaxRecycledPixels = 1024 * 1024;
+
+        // a render's output prepared by the worker (prepareOutput), which showRenderedOutput takes where it is the
+        // last render's at the display mode and exposure of now
+        std::optional<ShownOutput> preparedOutput;
 
         // the file the first image is saved to scene-referred besides ray-traced.png (--save-hdr), empty for none
         std::string firstImageHDRFile;
@@ -91,8 +124,26 @@ namespace raytracerui
 
         virtual void reshape(const Size2& newSize);
 
-        // Makes outputHDR, outputSceneLinear and output the display mode's output of the last render
+        // Makes outputHDR and outputSceneLinear the display mode's output of the last render
         void showRenderedOutput();
+
+        // The shown output as displayed in 8 bits; null without an output
+        [[nodiscard]] const Bitmap* shownBitmap() const;
+
+        // What the display mode shows of a render's outputs at an exposure: the image and the spectra's colours
+        // exposed and view-transformed (into displayImage, where it is given and of their resolution), the maps as
+        // they are
+        [[nodiscard]] static ShownOutput shownOutputOf(
+            DisplayMode mode, Float exposure, const std::shared_ptr<const HDRImage>& image,
+            const std::shared_ptr<const HDRImage>& timingMap, const std::shared_ptr<const HDRImage>& depthMap,
+            const std::shared_ptr<const SpectralImage>& spectra, std::shared_ptr<HDRImage> displayImage = nullptr
+        );
+
+        // A finished render's output as the window shows it now, for the worker thread to compute before it hands
+        // the render to the UI thread (as preparedOutput): there the view transform runs on the render's own
+        // threads. On the UI thread it ran on a second team of threads, which then stood in the next render's way:
+        // a Whitted preview's frames took 23 ms for 17 (.backlog/DONE/rendering-frame-output-costs.md)
+        [[nodiscard]] ShownOutput prepareOutput(const RaytraceConfiguration& configuration) const;
 
         // Called when the shown output changed without a render (setDisplayMode): the window repaints
         virtual void outputChanged();

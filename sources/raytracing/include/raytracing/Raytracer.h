@@ -74,9 +74,23 @@ namespace raytracer
         // when the newest request came (under the mutex): a cancelled render logs how long it took to stop
         std::chrono::steady_clock::time_point requested;
 
+        // The output buffers of the renders before (worker thread only): a render takes a set that nobody else
+        // holds any more instead of new memory, whose pages the system hands out one by one (4 ms of a preview of
+        // 512 x 512, and 1 ms for the thread that let the old ones go:
+        // .backlog/DONE/rendering-frame-output-costs.md). Sets of the running render's resolution only, at most
+        // MaxOutputSets, and none of more than MaxRecycledPixels: a full render's are released as before
+        std::vector<RaytraceOutput> outputSets;
+
+        static constexpr ASizeT MaxOutputSets = 4;
+
+        static constexpr ASizeT MaxRecycledPixels = 1024 * 1024;
+
         std::jthread workerThread;
 
         void workerLoop(const std::stop_token& stopToken);
+
+        // Gives the running render its output buffers, zeroed: a set of outputSets that is free, or new ones
+        void takeOutputBuffers();
 
         // what the passes of a frame share
         struct Frame;

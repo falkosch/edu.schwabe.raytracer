@@ -1804,6 +1804,57 @@ namespace raytracer::test {
       Assert::AreEqual(kept, keptAgain, L"kept again", LINE_INFO());
     }
 
+    TEST_METHOD(aRenderTakesTheBuffersOfOneThatNobodyHoldsAnyMore) {
+      // the wall and the plate under ambient light, three times: the third render takes the first one's image, which
+      // the observer let go of with the second, zeroed (a pixel is the sum of its sub-samples: the same image again)
+      Scene scene{};
+      setUpEmpty(scene, Zero<RGBS>(), static_cast<Float>(0.2) * One<RGBS>());
+      scene.getSceneObjects().push_back(wall());
+      scene.getSceneObjects().push_back(plate(zeroW(One<Float4>())));
+      scene.buildSceneGraph();
+
+      constexpr auto FieldOfView = static_cast<Float>(10);
+      const auto zPlanes = Float2(static_cast<Float>(0.01), static_cast<Float>(10));
+      Camera camera{};
+      camera.setProjection(FieldOfView, Float2(static_cast<Float>(32)), zPlanes);
+      camera.translate(Float3(Zero<Float>(), Zero<Float>(), static_cast<Float>(-3.2)));
+
+      RaysObserver observer{};
+      RaytraceParameters parameters{};
+      parameters.visibilityCutoff = static_cast<Float>(1.0 / 512.0);
+      parameters.maxTraceDepth = 4;
+      parameters.sceneShader = &scene;
+      parameters.cullingOrientation = -1;
+      parameters.resolution = Size2(32, 32);
+      parameters.perspectiveZPlanes = zPlanes;
+      parameters.perspectiveFOV = FieldOfView;
+      parameters.samplingFactor = One<Float>();
+      parameters.superSamplingFactor = 1;
+      parameters.tileSize = 8;
+      parameters.observer = &observer;
+      parameters.camera = &camera;
+
+      Raytracer raytracer{};
+      const auto render = [&] {
+        std::unique_lock lock(observer.mutex);
+        const auto run = raytracer.trigger(parameters);
+        observer.rendered.wait(lock, [&] { return observer.run == run; });
+        return observer.image.get();
+      };
+      const auto* const first = render();
+      auto pixels = std::vector<Float4>(first->getData(), first->getData() + 32 * 32);
+      const auto* const second = render();
+      const auto* const third = render();
+      Assert::IsTrue(second != first, L"the first one is held: a new image", LINE_INFO());
+      Assert::IsTrue(third == first, L"the first one's image again", LINE_INFO());
+      auto differing = Zero<ASizeT>();
+      for (auto i = Zero<ASizeT>(); i < pixels.size(); ++i) {
+        differing += static_cast<ASizeT>(anyTrue(pixels[i] != (*third)[i]));
+      }
+      Assert::AreEqual(Zero<ASizeT>(), differing, L"the same image", LINE_INFO());
+      Assert::IsTrue(x(pixels[16 * 32 + 16]) > Zero<Float>(), L"lit", LINE_INFO());
+    }
+
     TEST_METHOD(aRenderWithKeptRecordsLooksLikeOneFromScratch) {
       // the wall and the plate under ambient light, rendered, then after a step of the camera to the side once with
       // the records of the render before and once anew: the kept records' image is the new one's within the

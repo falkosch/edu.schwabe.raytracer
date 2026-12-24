@@ -606,6 +606,71 @@ namespace raytracer
         return progress;
     }
 
+    void Raytracer::takeOutputBuffers()
+    {
+        const auto resolution = running.resolution;
+        const auto pixels = x(resolution) * y(resolution);
+        const auto ofResolution = [&resolution](const RaytraceOutput& set) noexcept
+        {
+            return x(set.image->getResolution()) == x(resolution) && y(set.image->getResolution()) == y(resolution);
+        };
+        // nobody but the list holds it: no observer, no progress, no render
+        const auto isFree = [](const RaytraceOutput& set) noexcept
+        {
+            return set.image.use_count() == 1 && set.depthMap.use_count() == 1 && set.timingMap.use_count() == 1
+                && set.passIndexMap.use_count() == 1 && (!set.spectralImage || set.spectralImage.use_count() == 1);
+        };
+        std::erase_if(outputSets, [&ofResolution](const RaytraceOutput& set) { return !ofResolution(set); });
+
+        if (const auto free = std::ranges::find_if(outputSets, isFree); free != outputSets.end())
+        {
+            auto& set = *free;
+            const auto spectra = running.spectralOutput && set.spectralImage ? set.spectralImage.get() : nullptr;
+            // zeros, as new buffers have them, on the render's threads
+            constexpr auto ChunkPixels = static_cast<ASizeT>(4096);
+            const auto chunks = static_cast<int>((pixels + ChunkPixels - One<ASizeT>()) / ChunkPixels);
+#pragma omp parallel for
+            for (int chunk = 0; chunk < chunks; ++chunk)
+            {
+                const auto first = static_cast<ASizeT>(chunk) * ChunkPixels;
+                const auto count = std::min(ChunkPixels, pixels - first);
+                std::fill_n(set.image->getData() + first, count, Zero<Float4>());
+                std::fill_n(set.depthMap->getData() + first, count, Zero<Float4>());
+                std::fill_n(set.timingMap->getData() + first, count, Zero<Float4>());
+                std::fill_n(&(*set.passIndexMap)[first], count, Zero<UInt_32>());
+                if (spectra)
+                {
+                    std::fill_n(spectra->pixels().data() + first, count, Zero<Float8>());
+                }
+            }
+            if (running.spectralOutput && !set.spectralImage)
+            {
+                set.spectralImage = std::make_shared<SpectralImage>(resolution);
+            }
+            running.image = set.image;
+            running.depthMap = set.depthMap;
+            running.timingMap = set.timingMap;
+            running.passIndexMap = set.passIndexMap;
+            running.spectralImage = running.spectralOutput ? set.spectralImage : nullptr;
+            return;
+        }
+
+        running.image = std::make_shared<HDRImage>(resolution);
+        running.depthMap = std::make_shared<HDRImage>(resolution);
+        running.timingMap = std::make_shared<HDRImage>(resolution);
+        running.passIndexMap = std::make_shared<PassIndexMap>(resolution);
+        running.spectralImage = running.spectralOutput ? std::make_shared<SpectralImage>(resolution) : nullptr;
+        if (pixels <= MaxRecycledPixels && outputSets.size() < MaxOutputSets)
+        {
+            auto& set = outputSets.emplace_back();
+            set.image = running.image;
+            set.depthMap = running.depthMap;
+            set.timingMap = running.timingMap;
+            set.passIndexMap = running.passIndexMap;
+            set.spectralImage = running.spectralImage;
+        }
+    }
+
     void Raytracer::workerLoop(const std::stop_token& stopToken)
     {
         while (!stopToken.stop_requested())
@@ -634,12 +699,7 @@ namespace raytracer
                 }
                 if (work) work();
             }
-            running.image = std::make_shared<HDRImage>(running.resolution);
-            running.depthMap = std::make_shared<HDRImage>(running.resolution);
-            running.timingMap = std::make_shared<HDRImage>(running.resolution);
-            running.passIndexMap = std::make_shared<PassIndexMap>(running.resolution);
-            running.spectralImage =
-                running.spectralOutput ? std::make_shared<SpectralImage>(running.resolution) : nullptr;
+            takeOutputBuffers();
             {
                 auto runProgress = std::make_shared<RenderProgress>(
                     running.runId, running.image, ImageTiles(running.resolution, running.tileSize),
@@ -996,8 +1056,12 @@ namespace raytracer
         const auto completed = !frame.cancelled();
 
         running.state = running.runId == runId.load();
-        running.timingMap->normalizeEachChannel();
-        running.depthMap->normalizeEachChannel();
+        // a render that was stopped hands its maps to nobody
+        if (completed)
+        {
+            running.timingMap->normalizeEachChannel();
+            running.depthMap->normalizeEachChannel();
+        }
         frame.progress.finish();
         traceLoad.finish();
         return completed;

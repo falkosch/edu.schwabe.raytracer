@@ -340,7 +340,13 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
 9. Output: `spectrumToXYZ` (with the context's XYZ context) `→ xyzToDisplayRGB` per pixel → HDRImage (sRGB-linear) +
    depth map + timing map + pass index map (`PassIndexMap`: the `ObjectGeometry::getPassIndex` of the
    object each pixel's middle subsample of the first round hits first, 0 for the background; `Raytrace::passIndex`
-   points into it for that primary ray only), which the UI picks objects in. Where the parameters ask for it
+   points into it for that primary ray only), which the UI picks objects in. A render takes the buffers of one
+   before that nobody holds any more (`Raytracer::outputSets`, `takeOutputBuffers`: zeroed on the render's threads;
+   sets of its resolution, up to 1024 x 1024 pixels), since new memory cost a preview of 512 x 512 4 ms per frame;
+   the timing and depth maps are scaled to [0, 1] per channel after the trace (`HDRImage::normalizeEachChannel`,
+   which maps a channel whose scale would be subnormal to 0: the depth map's fourth, a missed ray's reach, whose
+   products took microcode assists, 2.3 ms per frame; `.backlog/DONE/rendering-frame-output-costs.md`). Where the
+   parameters ask for it
    (`RaytraceParameters::spectralOutput`, off by default, on in the UI), the pixels' spectra too (`SpectralImage`,
    `Float8` per pixel, `RaytraceOutput::spectralImage`): each lane the mean of the sub-samples' wavelength of that
    lane, adaptive rounds included. A context's lane k lies in [380 + 50 k, 430 + 50 k) nm whatever its hero (the
