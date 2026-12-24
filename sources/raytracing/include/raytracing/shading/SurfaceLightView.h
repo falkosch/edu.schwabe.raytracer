@@ -30,10 +30,17 @@ namespace raytracer
             Float3x8 directions;
             Float8 distances;
             Float8 solidAngles;
+            // the weights of the points' facets (FacetEmitter::weights; 1 for the others): what the lit share's
+            // denominator takes besides the cosine and the solid angle
+            Float8 weights;
         };
 
         // irradiance per radiance: the integral of the cosine to the point's normal over the solid angle
         Float projectedSolidAngle;
+
+        // the same with weighted facets' light times their weights (the same without): what the lit share, with the
+        // samples' weights in its denominator, is a share of
+        Float weightedSolidAngle;
 
         // whether that is an estimate only, for the cutoffs of dim lights: the samples' mean is the light then
         bool estimated;

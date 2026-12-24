@@ -3,6 +3,7 @@
 #include "../common/RGBS.h"
 
 #include "PointLightLanes.h"
+#include "PointLightTree.h"
 #include "spectral/conversion.h"
 #include "spectral/RGBUpsampling.h"
 #include "spectral/spectrum.h"
@@ -91,6 +92,8 @@ namespace raytracer
         // The plain point lights among them in lanes of 8, with their emittance summed over the wavelengths: for the
         // picks among many point lights
         PointLightLanes pointLights;
+        // the tree over them, where they are many (the picks among them at the hits of diffuse rays)
+        PointLightTree pointLightTree;
 
         // A directional light's disc that shows in the background (LightInfo::showsDisc): its direction, the cosine of
         // its angular radius and its radiance, the emittance spread evenly over its cone

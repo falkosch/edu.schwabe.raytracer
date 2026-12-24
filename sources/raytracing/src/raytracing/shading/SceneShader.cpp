@@ -904,10 +904,14 @@ namespace raytracer
             }
             return Zero<UInt_32>();
         };
+        // Where the point lights are many, a tree over them picks instead (PointLightTree: no pass over all of them
+        // per hit): the lights it doesn't hold are all taken, its own after them
+        const auto& lightTree = spectralContext.pointLightTree;
+        const auto byTree = pointLightSamples > Zero<ASizeT>() && lightTree.size() > pointLightSamples;
         Float8 laneWeights;
         auto lanesLit = Zero<UInt_32>();
         auto pickStride = Zero<Float>();
-        if (pointLightSamples > Zero<ASizeT>())
+        if (pointLightSamples > Zero<ASizeT>() && !byTree)
         {
             auto pointLights = Zero<ASizeT>();
             auto weightSum = Zero<Float>();
@@ -946,7 +950,7 @@ namespace raytracer
             }
         }
         const auto pickOffset =
-            pickStride > Zero<Float>()
+            pickStride > Zero<Float>() || byTree
                 ? x(sequencePoint2D(deriveSeed(incidentRay.seed, PointLightPicksSeed), Zero<ASizeT>()))
                 : Zero<Float>();
         auto runningWeight = Zero<Float>();
@@ -977,16 +981,21 @@ namespace raytracer
         // the compensation of the multiple scattering between the microfacets, the same for every light
         const auto compensation =
             reflects ? fresnel.multipleScattering(NoV, roughness) : One<spectral::SpectralVector>();
-        for (auto lightIndex = Zero<ASizeT>(); lightIndex < lights.size(); ++lightIndex)
+        const auto lightSteps = byTree ? lightTree.others().size() : lights.size();
+        auto laneBlock = lights.size();
+        for (auto lightStep = Zero<ASizeT>(); lightStep < lightSteps; ++lightStep)
         {
+            const auto lightIndex = byTree ? static_cast<ASizeT>(lightTree.others()[lightStep]) : lightStep;
             const auto lane = lightIndex % PointLightLanes::BlockSize;
-            if (lane == Zero<ASizeT>())
+            if (lightIndex / PointLightLanes::BlockSize != laneBlock)
             {
+                laneBlock = lightIndex / PointLightLanes::BlockSize;
+                const auto firstLight = lightIndex - lane;
                 lanesLit = Zero<UInt_32>();
-                if (lightLanes.anyPlain(lightIndex))
+                if (lightLanes.anyPlain(firstLight))
                 {
-                    lightLanes.incidence(lightIndex, intersection, adaptedVisibilityCutoff, incidences);
-                    lanesLit = incidences.lit & ~ownSpotLane(lightIndex);
+                    lightLanes.incidence(firstLight, intersection, adaptedVisibilityCutoff, incidences);
+                    lanesLit = incidences.lit & ~ownSpotLane(firstLight);
                     store(incidences.directions, laneDirections);
                     if (reflects && lanesLit != Zero<UInt_32>())
                     {
@@ -1114,6 +1123,44 @@ namespace raytracer
                 inLanes ? &highlight : nullptr, compensation, weight, areaLightRays, shadowRay, shadowCache,
                 statistics, lighting
             );
+        }
+
+        // the tree's picks: at the offset and every step after it; a light takes its picks per their expected number
+        if (byTree)
+        {
+            const auto step = One<Float>() / static_cast<Float>(pointLightSamples);
+            auto picked = lightTree.pick(intersection.vertex, intersection.smoothedNormal, pickOffset * step);
+            for (auto pick = One<ASizeT>(), picks = One<ASizeT>(); pick <= pointLightSamples; ++pick)
+            {
+                const auto next =
+                    pick < pointLightSamples
+                        ? lightTree.pick(
+                              intersection.vertex, intersection.smoothedNormal,
+                              (static_cast<Float>(pick) + pickOffset) * step
+                          )
+                        : PointLightTree::Pick{lights.size(), Zero<Float>()};
+                if (next.light == picked.light)
+                {
+                    ++picks;
+                    continue;
+                }
+                if (picked.light < lights.size() && picked.share > Zero<Float>())
+                {
+                    const LightInfo& light = *lights[picked.light];
+                    if (const auto incidence = pointLightIncidence(light, intersection, adaptedVisibilityCutoff);
+                        incidence.lit)
+                    {
+                        addPointLight(
+                            incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection,
+                            picked.light, light, incidence, nullptr, compensation,
+                            static_cast<Float>(picks) * step / picked.share, areaLightRays, shadowRay, shadowCache,
+                            statistics, lighting
+                        );
+                    }
+                }
+                picked = next;
+                picks = One<ASizeT>();
+            }
         }
 
         // an environment background lights as a light too
@@ -2515,6 +2562,8 @@ namespace raytracer
         Float8 NoLs;
         brdf::SpecularFresnel::AlbedoTerms diffuseTerms;
         Float8 irradianceWeights;
+        // the lit share's denominator: those times the weights of the points' facets
+        Float8 shareWeights;
         brdf::SpecularFresnel::AngularTerms fresnelTerms;
         Float8 highlightWeights;
         // the lanes whose points light the surface, as bits
@@ -2647,7 +2696,7 @@ namespace raytracer
                 Float8 xiX, xiY;
                 const auto index = stratifiedIndex(incidentRay.stratum, samples, sample);
                 sequencePoints2D(sequenceOffset, index, xiX, xiY);
-                const auto [pointDirections, pointDistances, pointSolidAngles] = view.sample(
+                const auto [pointDirections, pointDistances, pointSolidAngles, pointWeights] = view.sample(
                     xiX, xiY, picks ? sequencePoints1D(pickSeed, index) : Zero<Float8>(), samples - sample
                 );
                 const auto pointNoL = dot(pointDirections, convert<Float3>(N));
@@ -2656,6 +2705,7 @@ namespace raytracer
                 NoLs = pointNoL;
                 diffuseTerms = diffuseShareTerms(fresnel, roughness, NoLs);
                 irradianceWeights = pointNoL * pointSolidAngles;
+                shareWeights = irradianceWeights * pointWeights;
                 weighted = static_cast<Int_32>(isNegative(irradianceWeights > Zero<Float8>()));
                 if (lightSurface)
                 {
@@ -2694,7 +2744,7 @@ namespace raytracer
             {
                 continue;
             }
-            weights += weight;
+            weights += shareWeights[lane];
             // a black texel takes no ray
             if (lightSurface && !(surfacePeaks[lane] > Zero<Float>()))
             {
@@ -2747,7 +2797,7 @@ namespace raytracer
         if (visible(spectral::spectralMax(lit) / weights))
         {
             lighting.diffuse +=
-                radiance * (coupledLit * spectral::SpectralVector(view.projectedSolidAngle / weights));
+                radiance * (coupledLit * spectral::SpectralVector(view.weightedSolidAngle / weights));
         }
     }
 

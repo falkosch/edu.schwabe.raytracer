@@ -30,13 +30,16 @@ namespace raytracer
     SurfaceLightView::SurfaceLightView(
         const LightInfo& light, const Float4& point, const Float4& pointNormal
     ) noexcept
-        : projectedSolidAngle(), estimated(false), geometry(&*light.form),
+        : projectedSolidAngle(), weightedSolidAngle(), estimated(false), geometry(&*light.form),
           fromCenter(zeroW(point - light.position))
     {
         if (const auto* const tree = std::get_if<FacetTreeEmitter>(&geometry->emitter))
         {
             const auto& seen = view.emplace<FacetTreeEmitter::View>(tree->viewFrom(fromCenter, pointNormal));
-            projectedSolidAngle = tree->irradianceEstimate(seen);
+            // (weighted facets: a weight is at least half of the mean, WeighFacets, so twice the estimate bounds)
+            projectedSolidAngle =
+                tree->placeWeights.empty() ? tree->irradianceEstimate(seen) : Two<Float>() * tree->irradianceEstimate(seen);
+            weightedSolidAngle = projectedSolidAngle;
             estimated = true;
             return;
         }
@@ -44,6 +47,7 @@ namespace raytracer
         {
             const auto& seen = view.emplace<FacetEmitter::View>(facets->viewFrom(fromCenter, pointNormal));
             projectedSolidAngle = seen.projectedSolidAngle;
+            weightedSolidAngle = seen.weightedSolidAngle;
             return;
         }
         const auto& tube = std::get<TubeEmitter>(geometry->emitter);
@@ -94,6 +98,7 @@ namespace raytracer
         }
         // a ring shows a point its near and its far side at most; a sharp end beside the point may count for too much
         projectedSolidAngle = min(projectedSolidAngle, Two<Float>() * Pi<Float>());
+        weightedSolidAngle = projectedSolidAngle;
     }
 
     bool SurfaceLightView::picks() const noexcept
@@ -113,17 +118,19 @@ namespace raytracer
             const auto distances = length(toPoints);
             const auto directions = toPoints / max(distances, Float8(Tiny));
             return {
-                directions, tree.depth > Zero<Float>() ? onSurface(directions, distances) : distances, solidAngles
+                directions, tree.depth > Zero<Float>() ? onSurface(directions, distances) : distances, solidAngles,
+                One<Float8>()
             };
         }
         if (const auto* const seen = std::get_if<FacetEmitter::View>(&view))
         {
             const auto& facets = std::get<FacetEmitter>(geometry->emitter);
-            const auto [toPoints, solidAngles] = facets.sample(*seen, fromCenter, xiX, xiY);
+            const auto [toPoints, solidAngles, facetWeights] = facets.sample(*seen, fromCenter, xiX, xiY);
             const auto distances = length(toPoints);
             const auto directions = toPoints / max(distances, Float8(Tiny));
             return {
-                directions, facets.depth > Zero<Float>() ? onSurface(directions, distances) : distances, solidAngles
+                directions, facets.depth > Zero<Float>() ? onSurface(directions, distances) : distances, solidAngles,
+                facetWeights
             };
         }
         return sampleTube(xiX, xiY, SharpEdgeWidth);
@@ -149,7 +156,7 @@ namespace raytracer
         const auto ratios = length(samples.toPoints) / distances;
         return {
             toPoints / distances, distances,
-            samples.solidAngles * Float8(geometry->volumeScale) * ratios * ratios * ratios
+            samples.solidAngles * Float8(geometry->volumeScale) * ratios * ratios * ratios, One<Float8>()
         };
     }
 

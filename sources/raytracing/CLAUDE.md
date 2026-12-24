@@ -94,7 +94,16 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    Fresnel, inverse-square falloff, shadow rays with caching). At the hits
    of diffuse rays (`Raytrace::diffuseBounce`), `manyLightSamples` (0 in the library) bounds the shadow rays to point
    lights: with more of them, systematic sampling picks that many by their unshadowed diffuse light, each picked light
-   weighed by its picks per their expected number (unbiased; exact for the diffuse light without shadows). The plain
+   weighed by its picks per their expected number (unbiased; exact for the diffuse light without shadows). That
+   weighs every light at every such hit: from `PointLightTree::MinLights` = 256 point lights on (those without a
+   spot's cone) a tree over them picks instead (`PointLightTree`, in the `SpectralContext`: 8 wide, each child its
+   lights' box as a sphere and their power, a leaf's children the lights; a pick descends by the power times the
+   best cosine per the squared distance, a light's own unshadowed diffuse light, by the same stratified variable
+   stretched at every level; a light takes its picks per their expected number; the lights the tree doesn't hold
+   are all taken). Unbiased, no longer exact without shadows. Paired runs against the pass over all lights: 64
+   lights 1.045 of the CPU time, 125 1.02, 343 0.85 (the Procedural scene 0.87), 2744 0.68 and 10648 0.62 in single
+   runs, the noise between two seeds the same (Procedural 14.2 % for 14.0 %, undenoised); the primary hits, which
+   take every light, are the rest. The plain
    point lights (no radius, no box, not directional, and spotlights with a point emitter behind a plain shutter: no
    tilt, lens or barn doors) come 8 lights at a time (`PointLightLanes`, in the `SpectralContext`: their positions
    component-wise and their emittance summed over the
@@ -758,8 +767,18 @@ Traversers (template on intersection type):
       ray ends; plain where it misses the form). Convex forms take the factor in `samplePatchLight` as disc
       lights do, the others in `sampleSurfaceLight` (the ratio estimator's lit share weighed by the factors, a
       tree's samples times them; no early stop in previews; without samples the factor where the ray to the
-      middle meets the form, or through a ring's hole at the fixed point that lights the most). The facets
-      are picked by their form factors, not by the image's brightness on them, and no honeycomb
+      middle meets the form, or through a ring's hole at the fixed point that lights the most). No honeycomb.
+      An image of contrast over the facets (`weighFacetsByImage`, `weigh_facets_by_image.h`, which the scene
+      model calls once per light: the image's mean per facet, at 64 points of a facet emitter's facets, 8 of a
+      tree's and 64 where those differ; the facets' means squared at least `MinContrast` times their mean's
+      square) picks the facets by its brightness too: a facet counts 1/2 (1 + its mean per all facets' mean)
+      times its light, half by the image and half as before, so that no lit facet goes without samples
+      (`FacetEmitter::weigh`: the picks by the weighted form factors, the ratio estimator's lit share over the
+      samples' weights, times the weighted form factors' sum, `View::weightedSolidAngle`;
+      `FacetTreeEmitter::weigh`: the leaves' weights and the nodes' areas times it). The weights are per facet:
+      an image finer than the facets gains little. A cylinder mesh with two bright stripes of an eighth of its
+      turn, 16 shadow rays (`SceneShader_test`): the squared error 0.42 of the form factors' with 400 facets,
+      0.04 with the tree of 800. Other images, and lights without one, sample as before, byte for byte
     - a directional light (`LightInfo::direction`, a distant light like the sun: its emittance is its irradiance,
       without falloff) into its cone (`setAngularRadius`, which keeps the sine and cosine the hits take; uniform in
       solid angle), lighting from its direction; its
@@ -845,13 +864,19 @@ Traversers (template on intersection type):
         - flat-sided (`FacetEmitter`, also `SurfaceLightView`): a box, a truncated pyramid, a slab solid, a mesh of up
           to `MaxFacets` = 576 facets, whose exact form factors (8 facets at a time) pick the rays' facets
         - a mesh of more facets (`FacetTreeEmitter`, Conty Estevez and Kulla 2018, "Importance Sampling of Many
-          Lights with Adaptive Tree Splitting", without the splitting): a tree 8 wide over the facets, each node
+          Lights with Adaptive Tree Splitting"): a tree 8 wide over the facets, each node
           its box, its power (the area) and the cone of its facets' normals; a sample descends by the children's
           weights as the hit sees them (the power times the cosines' bounds per the squared distance, the box a
           sphere; computed once per hit and node, kept in the view), picked by one variable of its own
           (`sequencePoints1D`) and stretched again at every level, then takes a point of the leaf's facet: evenly
           on the facet, or on a near one in its solid angle (Arvo's spherical triangles), with the density of the
-          whole descent. An estimate by importance sampling, not the ratio estimator (the irradiance without
+          whole descent. The descent starts from a cut through the tree (`View::cutWeights`: the root's children,
+          and in place of up to `MaxSplits` = 7 of them that are near for their size, their radius at least half
+          their distance, the ones that may bring the most first, their children: the paper's splitting, with
+          the hit's samples spread over the cut instead of more samples): near a mesh the samples bring 6 to 18 %
+          more evenly (the deviation of a sample per the mean 0.44 to 0.36 and 1.01 to 0.95 near a cylinder's
+          mesh), the Mesh Lights scene's noise and time stay (7.2 % between two seeds, paired 1.000). An
+          estimate by importance sampling, not the ratio estimator (the irradiance without
           shadows isn't known): the fixed points' mean is its bound for the cutoffs. A dragon of 100400 facets
           within 1 % of a reference by diffuse rays; about 250 ns per sample for the descent; a preview of the
           Mesh Lights scene 0.75 s for 0.15 s glowing only, its noise 13 % for 33 % (lights a quarter the size:

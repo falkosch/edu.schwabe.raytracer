@@ -37,6 +37,10 @@ namespace raytracer
         // The share of a facet's highest corner over the horizon that its height counts as at least
         constexpr auto HorizonShare = static_cast<Float>(0.25);
 
+        // How near a node's box is for its size, its radius per its distance squared, from where a view takes the
+        // node's children in its place
+        constexpr auto SplitNearness = static_cast<Float>(0.25);
+
         // What a range of facets takes: their box, their area, and the cone of their normals (its axis and half angle,
         // pi for all directions)
         struct Bounds
@@ -617,6 +621,70 @@ namespace raytracer
         return facetOf(blocks[place / Lanes], place % Lanes, Zero<Float4>());
     }
 
+    void FacetTreeEmitter::weigh(const std::span<const Float> perPlace)
+    {
+        placeWeights.clear();
+        if (!perPlace.empty())
+        {
+            placeWeights.assign(blocks.size(), One<Float8>());
+            for (auto place = Zero<ASizeT>(); place < min(perPlace.size(), blocks.size() * Lanes); ++place)
+            {
+                placeWeights[place / Lanes][place % Lanes] = perPlace[place];
+            }
+        }
+        // the areas of what each link leads to, weighted, as the nodes keep them of their children (Bounds)
+        struct Sums
+        {
+            Float area{Zero<Float>()};
+            Float4 along{Zero<Float4>()};
+            Float4 against{Zero<Float4>()};
+        };
+        const auto sumsOf = [this](const auto& self, const UInt_32 link) -> Sums
+        {
+            Sums sums;
+            if ((link & LeafFlag) != Zero<UInt_32>())
+            {
+                const auto index = static_cast<ASizeT>(link & ~LeafFlag);
+                const auto& block = blocks[index];
+                for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
+                {
+                    const auto area = placeWeights.empty() ? block.areas[lane] : block.areas[lane] * placeWeights[index][lane];
+                    const auto seen = convert<Float4>(aos(block.normals, lane)) * Float4(area);
+                    sums.area += area;
+                    sums.along += max(seen, Zero<Float4>());
+                    sums.against += max(-seen, Zero<Float4>());
+                }
+                return sums;
+            }
+            Float3 along[Lanes]{};
+            Float3 against[Lanes]{};
+            auto areas = Zero<Float8>();
+            for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
+            {
+                // (by index: the nodes' list doesn't change, but a reference would outlive nothing either way)
+                if (const auto child = nodes[link].links[lane]; child != NoChild)
+                {
+                    const auto childSums = self(self, child);
+                    areas[lane] = childSums.area;
+                    along[lane] = convert<Float3>(childSums.along);
+                    against[lane] = convert<Float3>(childSums.against);
+                    sums.area += childSums.area;
+                    sums.along += childSums.along;
+                    sums.against += childSums.against;
+                }
+            }
+            auto& node = nodes[link];
+            node.areas = areas;
+            node.areasAlong = Float3x8(along);
+            node.areasAgainst = Float3x8(against);
+            return sums;
+        };
+        if (!nodes.empty())
+        {
+            sumsOf(sumsOf, Zero<UInt_32>());
+        }
+    }
+
     Float8 FacetTreeEmitter::importance(const Node& node, const View& view) const noexcept
     {
         // from the point to the children's centers, component-wise
@@ -673,7 +741,53 @@ namespace raytracer
         view.point = zeroW(point);
         view.normal = normal;
         std::fill(std::begin(view.weighedLinks), std::end(view.weighedLinks), NoChild);
-        view.rootImportance = importance(nodes.front(), view);
+        std::fill(std::begin(view.cutLinks), std::end(view.cutLinks), NoChild);
+        // how near the entries' boxes are for their size: their radii per their distances, squared
+        Float8 nearness[View::CutBlocks];
+        const auto take = [&](const ASizeT block, const Node& node)
+        {
+            view.cutWeights[block] = importance(node, view);
+            std::copy(std::begin(node.links), std::end(node.links), view.cutLinks + block * Lanes);
+            const auto toCenters = node.centers - Float3x8(convert<Float3>(view.point));
+            nearness[block] = dot(node.halfSizes, node.halfSizes) / max(dot(toCenters, toCenters), Float8(Tiny));
+        };
+        take(Zero<ASizeT>(), nodes.front());
+        view.cutBlocks = One<ASizeT>();
+        while (view.cutBlocks < View::CutBlocks)
+        {
+            // the near node that may bring the most
+            auto split = View::CutBlocks * Lanes;
+            auto most = Zero<Float>();
+            for (auto block = Zero<ASizeT>(); block < view.cutBlocks; ++block)
+            {
+                for (auto nearBits = static_cast<UInt_32>(isNegative(
+                         (nearness[block] > Float8(SplitNearness)) & (view.cutWeights[block] > Zero<Float8>())
+                     ));
+                     nearBits != Zero<UInt_32>(); nearBits &= nearBits - One<UInt_32>())
+                {
+                    const auto lane = static_cast<ASizeT>(std::countr_zero(nearBits));
+                    if ((view.cutLinks[block * Lanes + lane] & LeafFlag) == Zero<UInt_32>()
+                        && view.cutWeights[block][lane] > most)
+                    {
+                        most = view.cutWeights[block][lane];
+                        split = block * Lanes + lane;
+                    }
+                }
+            }
+            if (split == View::CutBlocks * Lanes)
+            {
+                break;
+            }
+            take(view.cutBlocks++, nodes[view.cutLinks[split]]);
+            view.cutWeights[split / Lanes][split % Lanes] = Zero<Float>();
+            view.cutLinks[split] = NoChild;
+        }
+        view.cutWhole = Zero<Float>();
+        for (auto block = Zero<ASizeT>(); block < view.cutBlocks; ++block)
+        {
+            view.cutSums[block] = horizontalSum(view.cutWeights[block]);
+            view.cutWhole += view.cutSums[block];
+        }
         return view;
     }
 
@@ -686,13 +800,17 @@ namespace raytracer
             view.weighedLinks[slot] = link;
             view.weights[slot] = (link & LeafFlag) != Zero<UInt_32>() ? facetWeights(blocks[link & ~LeafFlag], view)
                                                                     : importance(nodes[link], view);
+            if ((link & LeafFlag) != Zero<UInt_32>() && !placeWeights.empty())
+            {
+                view.weights[slot] = view.weights[slot] * placeWeights[link & ~LeafFlag];
+            }
         }
         return view.weights[slot];
     }
 
     Float FacetTreeEmitter::irradianceEstimate(const View& view) const noexcept
     {
-        return min(areaScale * horizontalSum(view.rootImportance), Pi<Float>());
+        return min(areaScale * view.cutWhole, Pi<Float>());
     }
 
     FacetTreeEmitter::Samples FacetTreeEmitter::sample(
@@ -713,11 +831,29 @@ namespace raytracer
         auto anyNear = false;
         for (auto lane = Zero<ASizeT>(); lane < min(count, Lanes); ++lane)
         {
-            auto share = One<Float>();
-            auto xi = xiPick[lane];
-            auto link = Zero<UInt_32>();
-            auto weights = view.rootImportance;
-            auto picked = Pick{Lanes, Zero<Float>(), Zero<Float>()};
+            // the cut's entry first: its block by the blocks' sums, then its lane
+            if (!(view.cutWhole > Zero<Float>()) || !(view.cutWhole < Infinity<Float>()))
+            {
+                continue;
+            }
+            auto place = xiPick[lane] * view.cutWhole;
+            auto block = Zero<ASizeT>();
+            while (block + One<ASizeT>() < view.cutBlocks && !(place < view.cutSums[block]))
+            {
+                place -= view.cutSums[block++];
+            }
+            auto picked = pick(
+                view.cutWeights[block],
+                clamp(place / view.cutSums[block], Zero<Float>(), One<Float>() - Half<Float>() * Epsilon<Float>())
+            );
+            if (picked.lane == Lanes)
+            {
+                continue;
+            }
+            auto share = picked.share * view.cutSums[block] / view.cutWhole;
+            auto xi = picked.within;
+            auto link = view.cutLinks[block * Lanes + picked.lane];
+            auto weights = weightsOf(link, view);
             while (true)
             {
                 picked = pick(weights, xi);
@@ -886,12 +1022,29 @@ namespace raytracer
             return Zero<Float>();
         }
 
-        // the share of the picks that the facet gets
-        auto picks = One<Float>();
-        for (auto level = Zero<ASizeT>(); level < found.length; ++level)
+        // the share of the picks that the facet gets: that of the cut's entry on its way, then down from there
+        auto picks = Zero<Float>();
+        auto below = found.length;
+        for (auto level = Zero<ASizeT>(); level < found.length && below == found.length; ++level)
         {
-            const auto weights =
-                level == Zero<ASizeT>() ? view.rootImportance : importance(nodes[found.nodes[level]], view);
+            const auto link = nodes[found.nodes[level]].links[found.lanes[level]];
+            for (auto entry = Zero<ASizeT>(); entry < view.cutBlocks * Lanes; ++entry)
+            {
+                if (view.cutLinks[entry] == link)
+                {
+                    picks = view.cutWeights[entry / Lanes][entry % Lanes] / view.cutWhole;
+                    below = level + One<ASizeT>();
+                    break;
+                }
+            }
+        }
+        if (!(picks > Zero<Float>()))
+        {
+            return Zero<Float>();
+        }
+        for (auto level = below; level < found.length; ++level)
+        {
+            const auto weights = importance(nodes[found.nodes[level]], view);
             const auto whole = horizontalSum(weights);
             if (!(whole > Zero<Float>()))
             {
@@ -899,7 +1052,8 @@ namespace raytracer
             }
             picks *= weights[found.lanes[level]] / whole;
         }
-        const auto weights = facetWeights(blocks[foundBlock], view);
+        const auto weights = placeWeights.empty() ? facetWeights(blocks[foundBlock], view)
+                                                  : facetWeights(blocks[foundBlock], view) * placeWeights[foundBlock];
         const auto whole = horizontalSum(weights);
         if (!(whole > Zero<Float>()) || !(picks > Zero<Float>()))
         {

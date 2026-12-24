@@ -19,6 +19,7 @@
 #include <raytracing/shading/Raytrace.h>
 #include <raytracing/shading/SceneShaderContainment.h>
 #include <raytracing/shading/SphereLightCap.h>
+#include <raytracing/shading/weigh_facets_by_image.h>
 #include <raytracing/shading/SpotLightPatch.h>
 #include <raytracing/shading/SurfaceLightView.h>
 #include <raytracing/shading/brdf/apply_brdf.h>
@@ -2239,6 +2240,79 @@ namespace raytracer::test {
       );
     }
 
+    TEST_METHOD(aMeshLightWithBrightStripesPicksItsFacetsByTheImage) {
+      // a cylinder mesh standing beside the floor point, its image black but for two stripes along it, an eighth
+      // of its turn (wider than its facets: the weights are per facet): by the facets' form factors one of 8 points
+      // finds a stripe, by their weights about half do. As a light of its facets (100 sides) and as a tree of them
+      // (200): the same light, and less error with 16 shadow rays
+      constexpr ASizeT Columns = 16;
+      HDRImage image(Size2(Columns, 1));
+      for (ASizeT texel = 0; texel < Columns; ++texel) {
+        image[texel] = texel % 8 == 3 ? zeroW(Float4(static_cast<Float>(8))) : Zero<Float4>();
+      }
+      for (const ASizeT sides : {ASizeT{100}, ASizeT{200}}) {
+        std::vector<Float2> outline;
+        for (ASizeT side = 0; side < sides; ++side) {
+          const auto turn = 2.0 * std::numbers::pi * static_cast<double>(side) / static_cast<double>(sides);
+          outline.emplace_back(static_cast<Float>(std::cos(turn)), static_cast<Float>(std::sin(turn)));
+        }
+        const std::shared_ptr<const Form> mesh(Mesh::buildLoftMesh(outline, outline));
+        const auto scale = Float3(static_cast<Float>(0.4));
+        auto weightedError = 0.0;
+        auto plainError = 0.0;
+        auto mean = 0.0;
+        auto plainMean = 0.0;
+        constexpr int Places = 16;
+        for (auto place = 0; place < Places; ++place) {
+          const auto light = [&](const bool weighted) {
+            // standing on the floor's level beside the point, which sees its side
+            const auto position = Float4(
+                static_cast<Float>(0.2) * static_cast<Float>(place % 4) + One<Float>(), static_cast<Float>(-0.4),
+                static_cast<Float>(0.2) * static_cast<Float>(place / 4) - static_cast<Float>(0.3), One<Float>()
+            );
+            auto value = texturedFormLight(mesh, image, position, scale);
+            Assert::AreEqual(
+                sides > 144, std::holds_alternative<FacetTreeEmitter>(value->form->emitter), L"a tree from 576 facets on",
+                LINE_INFO()
+            );
+            if (weighted) {
+              Assert::IsTrue(weighFacetsByImage(*value, *value->surface), L"an image of contrast", LINE_INFO());
+            }
+            return value;
+          };
+          // with many shadow rays both find the same light (the facets' weights only change where the rays go)
+          const auto reference = static_cast<double>(floorLighting(nothing(), light(true), 16384).diffuse);
+          const auto byFormFactors = static_cast<double>(floorLighting(nothing(), light(false), 16384).diffuse);
+          Assert::IsTrue(reference > 0.0, L"it lights", LINE_INFO());
+          // (the form factors' points find the stripes rarely: 3 % of noise even with these many)
+          Assert::AreEqual(reference, byFormFactors, 0.08 * reference, L"the same light", LINE_INFO());
+          plainMean += byFormFactors / Places;
+          const auto weighted = static_cast<double>(floorLighting(nothing(), light(true), 16).diffuse);
+          const auto plain = static_cast<double>(floorLighting(nothing(), light(false), 16).diffuse);
+          mean += reference / Places;
+          weightedError += (weighted - reference) * (weighted - reference) / Places;
+          plainError += (plain - reference) * (plain - reference) / Places;
+        }
+        Logger::WriteMessage(
+            (std::to_string(sides) + " sides: weighted " + std::to_string(std::sqrt(weightedError) / mean) + ", plain "
+             + std::to_string(std::sqrt(plainError) / mean) + "\n")
+                .c_str()
+        );
+        Assert::AreEqual(mean, plainMean, 0.015 * mean, L"the same light over the places", LINE_INFO());
+        // (the errors' squares 0.42 of the form factors' for the facets, 0.04 for the tree)
+        Assert::IsTrue(weightedError < 0.7 * plainError, L"less error by the image's brightness", LINE_INFO());
+      }
+
+      // an even image leaves the facets without weights
+      const auto grey = zeroW(Float4(static_cast<Float>(0.25)));
+      const auto held = halves(grey, grey);
+      auto even = texturedFormLight(
+          std::shared_ptr<const Form>(Mesh::buildCubeMesh()), *held, Float4(0, 1, 0, 1), Float3(static_cast<Float>(0.4))
+      );
+      Assert::IsFalse(weighFacetsByImage(*even, *even->surface), L"no contrast", LINE_INFO());
+      Assert::IsTrue(std::get<FacetEmitter>(even->form->emitter).weights.empty(), L"no weights", LINE_INFO());
+    }
+
     TEST_METHOD(lightPointDensityOfATexturedBoxFaceTakesItsImagesFactor) {
       const auto held = halves(Zero<Float4>(), zeroW(Float4(static_cast<Float>(0.5))));
       const auto &image = *held;
@@ -3104,29 +3178,34 @@ namespace raytracer::test {
     // The lighting of floorPoint under a grid of 5 x 5 point lights of different colours and heights above it, with up
     // to pointLightSamples picks among them (0: every light), for each of the seeds of the incident ray. Returns the
     // diffuse and the specular lighting averaged over the seeds and the wavelengths.
-    static std::pair<Float, Float> manyLightsLighting(const ASizeT pointLightSamples, const UInt_32 seeds) {
+    static std::pair<Float, Float> manyLightsLighting(
+        const ASizeT pointLightSamples, const UInt_32 seeds, const int side = 5
+    ) {
+      // the lights' number, and how far one is along them
+      const auto count = side * side;
+      const auto along = static_cast<Float>(25) / static_cast<Float>(count);
       Scene scene{};
       auto aside = std::make_unique<SceneObject>("sphere aside");
       aside->setForm(std::make_unique<Sphere>());
       aside->translate(Float3(static_cast<Float>(9), Zero<Float>(), Zero<Float>()));
       scene.getSceneObjects().push_back(std::move(aside));
       scene.buildSceneGraph();
-      for (auto i = 0; i < 25; ++i) {
+      for (auto i = 0; i < count; ++i) {
         auto light = std::make_unique<LightInfo>();
-        const auto column = static_cast<Float>(i % 5 - 2);
-        const auto row = static_cast<Float>(i / 5 - 2);
-        light->position =
-            Float4(column, One<Float>() + static_cast<Float>(0.1) * static_cast<Float>(i), row, One<Float>());
+        const auto column = static_cast<Float>(i % side - side / 2);
+        const auto row = static_cast<Float>(i / side - side / 2);
+        const auto place = along * static_cast<Float>(i);
+        light->position = Float4(column, One<Float>() + static_cast<Float>(0.1) * place, row, One<Float>());
         light->emittance = RGBS(
-            static_cast<Float>(0.2) + static_cast<Float>(0.04) * static_cast<Float>(i), Half<Float>(),
-            static_cast<Float>(1.2) - static_cast<Float>(0.04) * static_cast<Float>(i)
+            static_cast<Float>(0.2) + static_cast<Float>(0.04) * place, Half<Float>(),
+            static_cast<Float>(1.2) - static_cast<Float>(0.04) * place
         );
         scene.getLights().push_back(std::move(light));
       }
 
       const auto context = scene.createSpectralContext(spectral::LAMBDA_MIN + Half<Float>() * spectral::LAMBDA_RANGE);
       const auto floor = floorPoint();
-      PerLightShadowCache::ShadowCacheType shadowCache(25);
+      PerLightShadowCache::ShadowCacheType shadowCache(static_cast<ASizeT>(count));
       StatisticsCookie statistics{};
       auto diffuse = Zero<Float>();
       auto specular = Zero<Float>();
@@ -3166,6 +3245,19 @@ namespace raytracer::test {
       const auto [oneDiffuse, oneSpecular] = manyLightsLighting(4, 1);
       Assert::IsTrue(std::abs(oneSpecular - specular) > static_cast<Float>(1e-2) * specular, L"sampled", LINE_INFO());
       Assert::AreEqual(diffuse, oneDiffuse, static_cast<Float>(1e-4) * diffuse, L"diffuse of one seed", LINE_INFO());
+    }
+
+    TEST_METHOD(pointLightPicksAmongManyLightsGoThroughTheirTree) {
+      // 16 picks among 441 lights, which have a tree (PointLightTree): unbiased, the diffuse light and the highlights;
+      // a single seed's diffuse light differs too (a node counts by a bound, not by its lights' own light)
+      const auto [diffuse, specular] = manyLightsLighting(0, 1, 21);
+      const auto [pickedDiffuse, pickedSpecular] = manyLightsLighting(16, 4096, 21);
+      Assert::IsTrue(specular > Zero<Float>(), L"highlights", LINE_INFO());
+      Assert::AreEqual(diffuse, pickedDiffuse, static_cast<Float>(0.01) * diffuse, L"diffuse", LINE_INFO());
+      Assert::AreEqual(specular, pickedSpecular, static_cast<Float>(0.03) * specular, L"specular", LINE_INFO());
+      const auto [oneDiffuse, oneSpecular] = manyLightsLighting(16, 1, 21);
+      Assert::IsTrue(std::abs(oneDiffuse - diffuse) > static_cast<Float>(1e-4) * diffuse, L"sampled", LINE_INFO());
+      Assert::AreEqual(diffuse, oneDiffuse, static_cast<Float>(0.5) * diffuse, L"diffuse of one seed", LINE_INFO());
     }
 
     TEST_METHOD(pointLightPicksTakeEveryLightWhereThereAreNoMore) {

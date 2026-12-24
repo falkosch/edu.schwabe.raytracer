@@ -5,6 +5,7 @@
 #include <vectorization.h>
 
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace raytracer
@@ -52,6 +53,8 @@ namespace raytracer
         {
             Float starts[MaxFacets + 1];
             Float projectedSolidAngle{};
+            // the same with each facet's light times its weight (weights): what the starts add up to
+            Float weightedSolidAngle{};
         };
 
         // Points of the facets relative to the point that sees them, and the solid angle per unit of the two sample
@@ -60,10 +63,17 @@ namespace raytracer
         {
             Float3x8 toPoints;
             Float8 solidAngles;
+            // the weights of the points' facets (1 without weights)
+            Float8 weights;
         };
 
         std::vector<Block> blocks;
         std::vector<Facet> facets;
+
+        // A weight per facet, in the blocks' lanes, by which the samples pick it besides its light (an image's
+        // brightness on it: weigh_facets_by_image.h); empty for none. With weights of mean 1 over the light a point
+        // sees, the weighted light is that light: a ratio estimator takes the samples' weights in its denominator
+        std::vector<Float8> weights;
 
         // How far the form's surface is from the facets that stand for it, and its area per theirs (a flat-sided form's
         // own: 0 and 1)
@@ -82,6 +92,9 @@ namespace raytracer
         [[nodiscard]] static Block blockOf(const Facet* facets, ASizeT count) noexcept;
 
         [[nodiscard]] Float area() const noexcept;
+
+        // Sets the weights, one per facet (none for an empty list)
+        void weigh(std::span<const Float> perFacet);
 
         // The light per radiance that each of a block's facets brings to a point (relative to the light's position) of
         // a surface of the normal: its exact form factor, clipped at the horizon

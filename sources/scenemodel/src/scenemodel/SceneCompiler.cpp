@@ -25,6 +25,7 @@
 #include <raytracing/shading/shaders/NoiseGeneratorMap.h>
 #include <raytracing/shading/shaders/SkyShader.h>
 #include <raytracing/shading/spectral/lamp_spectrum.h>
+#include <raytracing/shading/weigh_facets_by_image.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
 #include <logging.h>
@@ -1323,6 +1324,8 @@ namespace scenemodel
         {
             // the light is placed and sized: its points by its images' brightness
             surface->spreadByImages(info);
+            // a form light's facets by its image's brightness on them
+            raytracer::weighFacetsByImage(info, *surface);
         }
         info.surface = std::move(surface);
         if (info.spot && light.spot.gobo)

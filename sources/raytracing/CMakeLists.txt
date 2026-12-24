@@ -137,6 +137,7 @@ set(SOURCES
         src/raytracing/shading/SceneShaderContainment.cpp
         src/raytracing/shading/ShadowAgreement.cpp
         src/raytracing/shading/PointLightLanes.cpp
+        src/raytracing/shading/PointLightTree.cpp
         src/raytracing/shading/SpectralContext.cpp
         src/raytracing/shading/SphereLightCap.cpp
         src/raytracing/shading/EnvironmentSampler.cpp
@@ -151,6 +152,7 @@ set(SOURCES
         src/raytracing/shading/FacetTreeEmitter.cpp
         src/raytracing/shading/FormLightGeometry.cpp
         src/raytracing/shading/SurfaceLightView.cpp
+        src/raytracing/shading/weigh_facets_by_image.cpp
         src/raytracing/shading/SpotGobo.cpp
         src/raytracing/shading/SpotHull.cpp
         src/raytracing/shading/SpotHullWays.cpp
@@ -216,6 +218,7 @@ set(HEADERS
         include/raytracing/common/EXRPixelType.h
         include/raytracing/common/float_array.h
         include/raytracing/common/interval_of.h
+        include/raytracing/shading/weigh_facets_by_image.h
         include/raytracing/common/LaneBlocks.h
         include/raytracing/common/HDRImage.h
         include/raytracing/common/Image.h
@@ -357,6 +360,7 @@ set(HEADERS
         include/raytracing/shading/SpectralContext.h
         include/raytracing/shading/Shader.h
         include/raytracing/shading/PointLightLanes.h
+        include/raytracing/shading/PointLightTree.h
         include/raytracing/shading/SphereLightCap.h
         include/raytracing/shading/SubsurfaceMethod.h
         include/raytracing/shading/SurfaceShading.h

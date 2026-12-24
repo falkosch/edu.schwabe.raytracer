@@ -379,6 +379,20 @@ namespace raytracer
     }
 
     // The loop's body is lightOf's computation, inline here (see there for the measurement)
+    void FacetEmitter::weigh(const std::span<const Float> perFacet)
+    {
+        weights.clear();
+        if (perFacet.empty())
+        {
+            return;
+        }
+        weights.assign(blocks.size(), One<Float8>());
+        for (auto facet = Zero<ASizeT>(); facet < min(perFacet.size(), blocks.size() * Lanes); ++facet)
+        {
+            weights[facet / Lanes][facet % Lanes] = perFacet[facet];
+        }
+    }
+
     FacetEmitter::View FacetEmitter::viewFrom(const Float4& point, const Float4& normal) const noexcept
     {
         View view;
@@ -386,6 +400,9 @@ namespace raytracer
         const auto normal3 = convert<Float3>(normal);
         Float8 light;
         auto whole = Zero<Float>();
+        // the facets' weights, and their light without them
+        const auto* const blockWeights = weights.empty() ? nullptr : weights.data();
+        auto plain = Zero<Float8>();
         for (auto blockIndex = Zero<ASizeT>(); blockIndex < blocks.size(); ++blockIndex)
         {
             const auto& block = blocks[blockIndex];
@@ -432,6 +449,11 @@ namespace raytracer
                         clippedLight({corner, corner + facet.firstEdge, corner + facet.secondEdge}, normal);
                 }
             }
+            if (blockWeights)
+            {
+                plain += light;
+                light = light * blockWeights[blockIndex];
+            }
             for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
             {
                 view.starts[blockIndex * Lanes + lane] = whole;
@@ -439,7 +461,8 @@ namespace raytracer
             }
         }
         view.starts[blocks.size() * Lanes] = whole;
-        view.projectedSolidAngle = areaScale * whole;
+        view.weightedSolidAngle = areaScale * whole;
+        view.projectedSolidAngle = blockWeights ? areaScale * horizontalSum(plain) : view.weightedSolidAngle;
         return view;
     }
 
@@ -455,6 +478,7 @@ namespace raytracer
         Float3 normals[Lanes];
         // where each lane's facet begins among the places, the light it has and its area
         Float8 begins, lights, areas;
+        auto facetWeights = One<Float8>();
         for (auto lane = Zero<ASizeT>(); lane < Lanes; ++lane)
         {
             // the last facet that begins at or before the place, one of those that light
@@ -475,10 +499,14 @@ namespace raytracer
             begins[lane] = starts[index];
             lights[lane] = light;
             areas[lane] = area;
+            if (!weights.empty())
+            {
+                facetWeights[lane] = weights[index / Lanes][index % Lanes];
+            }
         }
         const auto lit = lights > Zero<Float8>();
         const auto within = select(lit, (places - begins) / lights, Zero<Float8>());
-        const auto areasPerShare = select(lit, areas * Float8(view.projectedSolidAngle) / lights, Zero<Float8>());
+        const auto areasPerShare = select(lit, areas * Float8(view.weightedSolidAngle) / lights, Zero<Float8>());
         // equal areas of a triangle by the square root of one variable
         const auto roots = sqrt(clamp(within, Zero<Float8>(), One<Float8>()));
         const auto alongSecond = roots * xiY;
@@ -490,7 +518,7 @@ namespace raytracer
         const auto facing = max(-dot(toPoints, Float3x8(normals)), Zero<Float8>());
         return {
             toPoints,
-            areasPerShare * facing / max(distancesSquared * sqrt(distancesSquared), Float8(Tiny))
+            areasPerShare * facing / max(distancesSquared * sqrt(distancesSquared), Float8(Tiny)), facetWeights
         };
     }
 
@@ -541,6 +569,6 @@ namespace raytracer
         const auto distanceSquared = dot3(onFacet, onFacet);
         const auto cosine = -dot3(facets[found].normal, onFacet);
         return light * distanceSquared * std::sqrt(distanceSquared)
-            / (view.projectedSolidAngle * facets[found].area * cosine);
+            / (view.weightedSolidAngle * facets[found].area * cosine);
     }
 }

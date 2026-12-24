@@ -7,6 +7,7 @@
 #include <vectorization.h>
 
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace raytracer
@@ -53,17 +54,31 @@ namespace raytracer
             UInt_32 links[Width];
         };
 
-        // A point that sees the facets (relative to the light's position), its normal, and what the root's children may
-        // bring it: the same for all its samples
+        // A point that sees the facets (relative to the light's position), its normal, and the cut through the tree
+        // that its samples start from, the same for all of them: the root's children, and in place of those that are
+        // near for their size (MaxSplits of them at most, the ones that may bring the most first) their children
+        // (the adaptive splitting of Conty Estevez and Kulla, as a cut: what a node's facets may bring is a rough
+        // bound while the point is in or near their box, and its children's bounds tell more), each with what it may
+        // bring
         struct View
         {
+            // the most nodes replaced by their children, and the cut's blocks of 8 entries
+            static constexpr ASizeT MaxSplits = 7;
+            static constexpr ASizeT CutBlocks = MaxSplits + 1;
+
             // The children and leaves whose weights the view keeps, by their links (NoChild: none): a hit's samples go
             // down the same nodes, the upper ones all of them
             static constexpr UInt_32 WeighedLinks = 16;
 
             Float4 point;
             Float4 normal;
-            Float8 rootImportance;
+            // the cut's entries: their weights (0 for none and for a node that its children replaced), the links to
+            // them, the blocks in use, each block's sum and the sum of all
+            Float8 cutWeights[CutBlocks];
+            UInt_32 cutLinks[CutBlocks * Width];
+            ASizeT cutBlocks;
+            Float cutSums[CutBlocks];
+            Float cutWhole;
             mutable UInt_32 weighedLinks[WeighedLinks];
             mutable Float8 weights[WeighedLinks];
         };
@@ -79,6 +94,11 @@ namespace raytracer
         // nodes[0] is the root; the leaves' facets, 8 per block
         std::vector<Node> nodes;
         std::vector<FacetEmitter::Block> blocks;
+
+        // A weight per facet, in the blocks' lanes, by which the samples pick it besides what it may bring (an
+        // image's brightness on it: weigh_facets_by_image.h); empty for none. The nodes' areas are their facets'
+        // times the weights then
+        std::vector<Float8> placeWeights;
 
         // How far the form's surface is from the facets that stand for it, and its area per theirs (FacetEmitter's)
         Float depth{Zero<Float>()};
@@ -98,11 +118,14 @@ namespace raytracer
         [[nodiscard]] ASizeT facetPlaces() const noexcept;
         [[nodiscard]] FacetEmitter::Facet facetAt(ASizeT place) const noexcept;
 
+        // Sets the weights, one per place, and the nodes' areas by them (none for an empty list: the plain areas)
+        void weigh(std::span<const Float> perPlace);
+
         // What a point (relative to the light's position) of a surface of the normal sees of the facets
         [[nodiscard]] View viewFrom(const Float4& point, const Float4& normal) const noexcept;
 
-        // An estimate of the light of all facets per radiance, without what they hide of each other: what the root's
-        // children may bring at best, a bound but for the distances within their boxes
+        // An estimate of the light of all facets per radiance, without what they hide of each other: what the cut's
+        // entries may bring at best, a bound but for the distances within their boxes
         [[nodiscard]] Float irradianceEstimate(const View& view) const noexcept;
 
         // The points for 8 values of three sample variables in [0, 1): one picks the facet, two the point of it; for

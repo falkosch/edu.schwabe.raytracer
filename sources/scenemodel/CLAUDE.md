@@ -107,9 +107,9 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   a tube's and a form's about the axis), a box, a disc or a tube light a `honeycomb` (the cut-off angle in degrees, 0
   for none: a softbox's grid); `compileLightSurface` gives the raytracer's `LightSurface` with the images the
   compiler loads (`SceneCompiler::compiledLight`, which also lets it build its table of an image's brightness,
-  `spreadByImages`; an image that isn't there is an error in the log, its face plain). In a scene
-  file `"texture": {"faces": {"-y": "name"}, "mode": "filter", "rotation": 90}` (box), `"texture": {"image":
-  "name"}` (disc, tube, form), `"honeycomb": degrees`.
+  `spreadByImages`, and weigh a form light's facets by it, `weighFacetsByImage`; an image that isn't there is an
+  error in the log, its face plain). In a scene file `"texture": {"faces": {"-y": "name"}, "mode": "filter",
+  "rotation": 90}` (box), `"texture": {"image": "name"}` (disc, tube, form), `"honeycomb": degrees`.
   A spotlight has a target (it
   stays when the light moves), a roll and a `SpotModel`: the emitter and the shutter (`SpotOutlineModel`: a disc's
   radius or a rectangle's size, `SpotOutlineShape`), the length between them, a lens's focus (optional), barn doors

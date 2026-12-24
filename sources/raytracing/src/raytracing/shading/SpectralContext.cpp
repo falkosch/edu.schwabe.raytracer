@@ -77,6 +77,7 @@ namespace raytracer
         }
         clampWeights = spectral::Spectrum{One<Float8>() / excess};
         pointLights = PointLightLanes(lights, lightEmittance);
+        pointLightTree = PointLightTree(lights, pointLights, lightEmittance);
     }
 
     spectral::Spectrum SpectralContext::emittanceOf(const LightInfo& light) const noexcept
