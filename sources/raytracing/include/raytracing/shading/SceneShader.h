@@ -347,10 +347,12 @@ namespace raytracer
         // estimator of Heitz et al. 2018; points below the horizon don't light). Rough surfaces get its highlight from
         // the same rays, the GGX BRDF towards their points with the sphere's radiance (light sampling, the intensity
         // spread over the sphere's cross section), weighed against the glossyRays by the power heuristic.
+        // compensation, here and for the lights below, is the lobe's SpecularFresnel::multipleScattering at the view
+        // direction, 1 where the highlight is a mirror's: the hit's, looked up once for all its lights.
         void sampleSphereLight(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
             const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
-            ASizeT lightIndex,
+            const spectral::SpectralVector& compensation, ASizeT lightIndex,
             const LightInfo& light, ASizeT maxSamples, ASizeT firstSamples, ASizeT glossyRays,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
         ) const noexcept;
@@ -367,7 +369,7 @@ namespace raytracer
         void sampleBoxLight(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
             const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
-            ASizeT lightIndex,
+            const spectral::SpectralVector& compensation, ASizeT lightIndex,
             const LightInfo& light, ASizeT maxSamples, ASizeT firstSamples, ASizeT glossyRays,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
         ) const noexcept;
@@ -398,7 +400,7 @@ namespace raytracer
         void samplePatchLight(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
             const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
-            ASizeT lightIndex,
+            const spectral::SpectralVector& compensation, ASizeT lightIndex,
             const LightInfo& light, ASizeT maxSamples, ASizeT firstSamples, ASizeT glossyRays,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
         ) const noexcept;
@@ -413,7 +415,7 @@ namespace raytracer
         void sampleSurfaceLight(
             const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, Float roughness,
             const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
-            ASizeT lightIndex,
+            const spectral::SpectralVector& compensation, ASizeT lightIndex,
             const LightInfo& light, ASizeT maxSamples, ASizeT firstSamples, ASizeT glossyRays,
             PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
         ) const noexcept;
@@ -426,7 +428,7 @@ namespace raytracer
         void sampleEnvironmentLight(
             const EnvironmentLight& environmentShader, const Raytrace& incidentRay, Float roughness,
             const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
-            ASizeT maxSamples,
+            const spectral::SpectralVector& compensation, ASizeT maxSamples,
             ASizeT glossyRays, ASizeT diffuseRays, PerLightShadowCache::ShadowCacheType& shadowCache,
             StatisticsCookie& statistics, LightShading& lighting
         ) const noexcept;

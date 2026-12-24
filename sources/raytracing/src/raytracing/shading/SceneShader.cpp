@@ -603,7 +603,7 @@ namespace raytracer
     void SceneShader::sampleSphereLight(
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
         const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
-        const ASizeT lightIndex,
+        const spectral::SpectralVector& compensation, const ASizeT lightIndex,
         const LightInfo& light, const ASizeT maxSamples, const ASizeT firstSamples, const ASizeT glossyRays,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
     ) const noexcept
@@ -620,9 +620,7 @@ namespace raytracer
 
         // the highlight of a rough surface; a mirror reflects the light's emissive sphere instead
         const auto glossy = fresnel.reflects() && roughness > brdf::MirrorRoughness;
-        const auto V = -incidentRay.rayCast.ray.direction;
         const auto N = intersection.smoothedNormal;
-        const auto NoV = max(dot3(N, V), Zero<Float>());
 
 #ifndef DISABLE_SHADOWING
         auto shadowRay = RayCast(
@@ -739,7 +737,7 @@ namespace raytracer
         {
             // with the multiple scattering between the microfacets compensated
             const auto radianceScale = sphereLightRadianceScale(light);
-            lighting.specular += emittance * (highlight * fresnel.multipleScattering(NoV, roughness)
+            lighting.specular += emittance * (highlight * compensation
                 * spectral::SpectralVector(radianceScale / static_cast<Float>(taken)));
         }
 
@@ -985,6 +983,9 @@ namespace raytracer
         // the compensation of the multiple scattering between the microfacets, the same for every light
         const auto compensation =
             reflects ? fresnel.multipleScattering(NoV, roughness) : One<spectral::SpectralVector>();
+        // and for the highlights of the lights that take shadow rays, which a mirror leaves to their emitters
+        const auto areaCompensation =
+            roughness > brdf::MirrorRoughness ? compensation : One<spectral::SpectralVector>();
         const auto lightSteps = byTree ? lightTree.others().size() : lights.size();
         auto laneBlock = lights.size();
         for (auto lightStep = Zero<ASizeT>(); lightStep < lightSteps; ++lightStep)
@@ -1013,7 +1014,8 @@ namespace raytracer
             if (light.isBox())
             {
                 sampleBoxLight(
-                    incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection, lightIndex,
+                    incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection,
+                    areaCompensation, lightIndex,
                     light,
                     areaLightRays, areaLightFirstRays, glossyRays, shadowCache, statistics, lighting
                 );
@@ -1031,7 +1033,8 @@ namespace raytracer
                     const auto sampleShape =
                         isSurfaceLight(light) ? &SceneShader::sampleSurfaceLight : &SceneShader::samplePatchLight;
                     (this->*sampleShape)(
-                        incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection, lightIndex,
+                        incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection,
+                    areaCompensation, lightIndex,
                     light,
                         areaLightRays, areaLightFirstRays, glossyRays, shadowCache, statistics, shapeLighting
                     );
@@ -1059,7 +1062,8 @@ namespace raytracer
                     continue;
                 }
                 samplePatchLight(
-                    incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection, lightIndex,
+                    incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection,
+                    areaCompensation, lightIndex,
                     light,
                     areaLightRays, areaLightFirstRays, glossyRays, shadowCache, statistics, lighting
                 );
@@ -1069,7 +1073,8 @@ namespace raytracer
             if (sampledArea(light))
             {
                 sampleSphereLight(
-                    incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection, lightIndex,
+                    incidentRay, adaptedVisibilityCutoff, roughness, fresnel, lobe, intersection,
+                    areaCompensation, lightIndex,
                     light,
                     areaLightRays, areaLightFirstRays, glossyRays, shadowCache, statistics, lighting
                 );
@@ -1171,8 +1176,8 @@ namespace raytracer
         if (const auto* const environmentShader = environment())
         {
             sampleEnvironmentLight(
-                *environmentShader, incidentRay, roughness, fresnel, lobe, intersection, areaLightRays, glossyRays,
-                diffuseRays, shadowCache, statistics, lighting
+                *environmentShader, incidentRay, roughness, fresnel, lobe, intersection, areaCompensation,
+                areaLightRays, glossyRays, diffuseRays, shadowCache, statistics, lighting
             );
         }
 
@@ -1224,7 +1229,7 @@ namespace raytracer
     void SceneShader::sampleEnvironmentLight(
         const EnvironmentLight& environmentShader, const Raytrace& incidentRay, const Float roughness,
         const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
-        const ASizeT maxSamples,
+        const spectral::SpectralVector& compensation, const ASizeT maxSamples,
         const ASizeT glossyRays, const ASizeT diffuseRays, PerLightShadowCache::ShadowCacheType& shadowCache,
         StatisticsCookie& statistics, LightShading& lighting
     ) const noexcept
@@ -1243,10 +1248,6 @@ namespace raytracer
         const auto& spectralContext = *incidentRay.spectralContext;
         const auto N = intersection.smoothedNormal;
         const auto glossy = fresnel.reflects() && roughness > brdf::MirrorRoughness;
-        const auto V = -incidentRay.rayCast.ray.direction;
-        const auto NoV = max(dot3(N, V), Zero<Float>());
-        const auto compensation =
-            glossy ? fresnel.multipleScattering(NoV, roughness) : One<spectral::SpectralVector>();
         // Where a few directions hold a good share of the light (a sun in the image: the sampler's peaks), they take
         // that share of the samples, at least one, and the other directions the rest: by one distribution over all,
         // how many of the samples reach the sun depends on the sample sequence, and its light with it (the Outdoors
@@ -1697,7 +1698,7 @@ namespace raytracer
     void SceneShader::sampleBoxLight(
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
         const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
-        const ASizeT lightIndex,
+        const spectral::SpectralVector& compensation, const ASizeT lightIndex,
         const LightInfo& light, const ASizeT maxSamples, const ASizeT firstSamples, const ASizeT glossyRays,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
     ) const noexcept
@@ -1726,10 +1727,6 @@ namespace raytracer
         // the compensation of the multiple scattering between the microfacets; a mirror reflects the light's emissive
         // box instead
         const auto glossy = fresnel.reflects() && roughness > brdf::MirrorRoughness;
-        const auto V = -incidentRay.rayCast.ray.direction;
-        const auto NoV = max(dot3(N, V), Zero<Float>());
-        const auto compensation =
-            glossy ? fresnel.multipleScattering(NoV, roughness) : One<spectral::SpectralVector>();
         const auto brdfFrom = [&](const Float4& L, const Float spread)
         {
             const auto from = highlightFrom(lobe, L, spread);
@@ -2015,7 +2012,7 @@ namespace raytracer
     void SceneShader::samplePatchLight(
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
         const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
-        const ASizeT lightIndex,
+        const spectral::SpectralVector& compensation, const ASizeT lightIndex,
         const LightInfo& light, const ASizeT maxSamples, const ASizeT firstSamples, const ASizeT glossyRays,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
     ) const noexcept
@@ -2082,10 +2079,6 @@ namespace raytracer
         // the highlight of light from the direction L of a source of the spread: the lobe's value with its Fresnel and
         // the compensation of the multiple scattering between the microfacets
         const auto glossy = fresnel.reflects() && roughness > brdf::MirrorRoughness;
-        const auto V = -incidentRay.rayCast.ray.direction;
-        const auto NoV = max(dot3(N, V), Zero<Float>());
-        const auto compensation =
-            glossy ? fresnel.multipleScattering(NoV, roughness) : One<spectral::SpectralVector>();
         const auto brdfFrom = [&](const Float4& L, const Float spread)
         {
             const auto from = highlightFrom(lobe, L, spread);
@@ -2518,7 +2511,7 @@ namespace raytracer
     void SceneShader::sampleSurfaceLight(
         const Raytrace& incidentRay, const Float4& adaptedVisibilityCutoff, const Float roughness,
         const brdf::SpecularFresnel& fresnel, const Lobe& lobe, const SceneIntersection& intersection,
-        const ASizeT lightIndex,
+        const spectral::SpectralVector& compensation, const ASizeT lightIndex,
         const LightInfo& light, const ASizeT maxSamples, const ASizeT firstSamples, const ASizeT glossyRays,
         PerLightShadowCache::ShadowCacheType& shadowCache, StatisticsCookie& statistics, LightShading& lighting
     ) const noexcept
@@ -2549,10 +2542,6 @@ namespace raytracer
         }
 
         const auto glossy = fresnel.reflects() && roughness > brdf::MirrorRoughness;
-        const auto V = -incidentRay.rayCast.ray.direction;
-        const auto NoV = max(dot3(N, V), Zero<Float>());
-        const auto compensation =
-            glossy ? fresnel.multipleScattering(NoV, roughness) : One<spectral::SpectralVector>();
 
 #ifndef DISABLE_SHADOWING
         auto shadowRay = RayCast(

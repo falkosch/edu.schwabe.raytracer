@@ -27,7 +27,11 @@ namespace raytracer::brdf
     ) noexcept
         : weight(min(max(weight, Zero<spectral::SpectralVector>()), One<spectral::SpectralVector>())), f0(f0),
           edge(Zero<spectral::SpectralVector>()), eta(eta), etaItoT(One<spectral::SpectralVector>()),
-          etaTtoI(One<spectral::SpectralVector>()), dielectric(dielectric), edged(false), dispersive(false)
+          etaTtoI(One<spectral::SpectralVector>()), dielectric(dielectric), edged(false), dispersive(false),
+          reflecting(
+              spectral::spectralMax(this->weight) > Zero<Float>()
+              && (dielectric ? z(eta) != w(eta) : spectral::spectralMax(f0) > Zero<Float>())
+          )
     {
     }
 
@@ -260,11 +264,7 @@ namespace raytracer::brdf
 
     bool SpecularFresnel::reflects() const noexcept
     {
-        if (!(spectral::spectralMax(weight) > Zero<Float>()))
-        {
-            return false;
-        }
-        return dielectric ? z(eta) != w(eta) : spectral::spectralMax(f0) > Zero<Float>();
+        return reflecting;
     }
 
     bool SpecularFresnel::isDielectric() const noexcept

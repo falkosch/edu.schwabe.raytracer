@@ -141,6 +141,8 @@ namespace raytracer::brdf
         bool dielectric;
         bool edged;
         bool dispersive;
+        // reflects(), set where the lobe is built: the hit's lights and each of their samples ask
+        bool reflecting;
 
         SpecularFresnel(
             const spectral::SpectralVector& weight, const spectral::SpectralVector& f0, const Float4& eta,
