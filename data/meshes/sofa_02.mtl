@@ -7,3 +7,5 @@ Ni 1.5
 Pr 0.543
 Pm 0.004
 map_Kd sofa_02_diff_1k.jpg
+map_Pr -imfchan g sofa_02_arm_1k.jpg
+norm sofa_02_nor_gl_1k.jpg

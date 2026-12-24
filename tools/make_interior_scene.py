@@ -98,7 +98,8 @@ objects.append({"name": "candle glass", "form": "cylinder", "placement": {"scale
 
 # --- furniture: models of Poly Haven (CC0; make_interior_models.py), in their files' materials
 SIZES = {"sofa_02": 1.8072, "modern_arm_chair_01": 1.0229, "ottoman_01": 0.8846, "throw_pillows_01": 0.9401, "side_table_01": 0.5507,
-         "ceramic_vase_03": 0.4144, "brass_vase_02": 0.5286, "pachira_aquatica_01": 1.902, "fir_sapling": 1.3007}   # the largest extents, metres
+         "ceramic_vase_03": 0.4144, "brass_vase_02": 0.5286, "pachira_aquatica_01": 1.902, "fir_sapling": 1.3007,
+         "potted_plant_02": 0.8412}   # the largest extents, metres
 def model(name, mesh, position, turn=0, scale=1.0, **extra):
     # stands on the position, turned around the vertical (0: its front to +z), at the scale of its real size
     o = {"name": name, "form": {"type": "mesh", "name": mesh + ".obj", "fit": round(SIZES[mesh] * scale, 4)},
@@ -117,6 +118,7 @@ model("brass vase", "brass_vase_02", (0.78, 0.62, -2.28), 0, 0.9, description="B
 objects.append({"name": "plant pot", "form": {"type": "lathe", "profile": [[0, -1], [0.72, -1], [1, 1], [0.86, 1], [0.86, 0.75], [0, 0.75]]},
                 "placement": {"scale": [0.24, 0.2, 0.24], "translation": [3.3, 0.2, -1.35]}, "material": plastic((0.03, 0.03, 0.032), 0.3)})
 model("plant", "pachira_aquatica_01", (3.3, 0.33, -1.35), 40, 0.95, description="A money tree, in the wall wash's light")
+model("potted plant", "potted_plant_02", (-1.5, 0.62, -2.3), 200, 0.6, description="Its leaves are cards, cut out by their opacity image; on the bench, before the glass")
 
 # --- floor lamp: a tripod and a black shade lined with brass
 lx, lz, ly = -3.35, -1.2, 1.55

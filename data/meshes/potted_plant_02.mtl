@@ -1,0 +1,21 @@
+# potted_plant_02 of Poly Haven (polyhaven.com/a/potted_plant_02), CC0. Written by tools/make_interior_models.py
+
+newmtl potted_plant_02_leaves
+Kd 0.8 0.8 0.8
+Ks 0.5 0.5 0.5
+Ni 1.5
+Pr 0.394
+Pm 0.000
+map_Kd potted_plant_02_leaves_diff_1k.jpg
+map_d potted_plant_02_leaves_alpha_1k.png
+norm potted_plant_02_leaves_nor_gl_1k.jpg
+
+newmtl potted_plant_02_pot
+Kd 0.8 0.8 0.8
+Ks 0.5 0.5 0.5
+Ni 1.5
+Pr 0.544
+Pm 0.000
+map_Kd potted_plant_02_pot_diff_1k.jpg
+map_Pr -imfchan g potted_plant_02_pot_rough_1k.jpg
+norm potted_plant_02_pot_nor_gl_1k.jpg

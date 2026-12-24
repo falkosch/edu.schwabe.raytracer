@@ -3505,6 +3505,38 @@
       "description": "A money tree, in the wall wash's light"
     },
     {
+      "name": "potted plant",
+      "form": {
+        "type": "mesh",
+        "name": "potted_plant_02.obj",
+        "fit": 0.5047
+      },
+      "placement": {
+        "rotation": [
+          0,
+          200,
+          0
+        ],
+        "translation": [
+          -1.5,
+          0.62,
+          -2.3
+        ],
+        "anchor": "bottom"
+      },
+      "material": {
+        "type": "matte",
+        "color": {
+          "linear-srgb": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        }
+      },
+      "description": "Its leaves are cards, cut out by their opacity image; on the bench, before the glass"
+    },
+    {
       "name": "lamp leg",
       "form": "cylinder",
       "placement": {

@@ -7,6 +7,8 @@ Ni 1.5
 Pr 0.676
 Pm 0.000
 map_Kd pachira_aquatica_01_bark_diff_1k.jpg
+map_Pr -imfchan g pachira_aquatica_01_bark_arm_1k.jpg
+norm pachira_aquatica_01_bark_nor_gl_1k.jpg
 
 newmtl pachira_aquatica_01_leaves
 Kd 0.8 0.8 0.8
@@ -15,3 +17,4 @@ Ni 1.5
 Pr 0.468
 Pm 0.000
 map_Kd pachira_aquatica_01_leaves_diff_1k.jpg
+norm pachira_aquatica_01_leaves_nor_gl_1k.jpg

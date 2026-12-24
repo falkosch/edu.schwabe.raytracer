@@ -7,3 +7,5 @@ Ni 1.5
 Pr 0.513
 Pm 0.005
 map_Kd Ottoman_01_diff_1k.jpg
+map_Pr -imfchan g Ottoman_01_arm_1k.jpg
+norm Ottoman_01_nor_gl_1k.jpg

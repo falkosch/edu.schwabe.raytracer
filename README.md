@@ -222,10 +222,10 @@ UI overlay via [Dear ImGui](https://github.com/ocornut/imgui).
 
 The Shading scene's environment is ESO's all-sky photo of the night over Paranal.
 
-The Interior scene's furniture, plant and firs are models of [Poly Haven](https://polyhaven.com/models) (CC0):
+The Interior scene's furniture, plants and firs are models of [Poly Haven](https://polyhaven.com/models) (CC0):
 Sofa 02 by Kirill Sannikov, Modern Arm Chair 01 by Vibrant Nordic, Ottoman 01 by Caspian Fortune, Throw Pillows 01 by
 Serhii Khromov, Side Table 01 and Ceramic Vase 03 by James Ray Cock, Brass Vase 02 by Rico Cilliers, Pachira Aquatica
-01 and Fir Sapling by Rob Tuytel and Rico Cilliers.
+01 and Fir Sapling by Rob Tuytel and Rico Cilliers, Potted Plant 02 by Rico Cilliers.
 
 The analytic forms' ray intersection tests and signed distance functions follow Inigo Quilez' articles on
 [iquilezles.org](https://iquilezles.org/) ([intersectors](https://iquilezles.org/articles/intersectors/),

@@ -7,6 +7,7 @@ Ni 1.5
 Pr 0.656
 Pm 0.005
 map_Kd modern_arm_chair_01_legs_diff_1k.jpg
+norm modern_arm_chair_01_legs_nor_gl_1k.jpg
 
 newmtl modern_arm_chair_01_pillow
 Kd 0.8 0.8 0.8
@@ -15,3 +16,4 @@ Ni 1.5
 Pr 0.420
 Pm 0.002
 map_Kd modern_arm_chair_01_pillow_diff_1k.jpg
+norm modern_arm_chair_01_pillow_nor_gl_1k.jpg

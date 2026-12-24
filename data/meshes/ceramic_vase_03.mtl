@@ -7,3 +7,5 @@ Ni 1.5
 Pr 0.712
 Pm 0.000
 map_Kd ceramic_vase_03_diff_1k.jpg
+map_Pr -imfchan g ceramic_vase_03_rough_1k.jpg
+norm ceramic_vase_03_nor_gl_1k.jpg

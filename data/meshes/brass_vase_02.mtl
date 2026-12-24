@@ -7,3 +7,5 @@ Ni 1.5
 Pr 0.231
 Pm 0.906
 map_Kd brass_vase_02_diff_1k.jpg
+map_Pr -imfchan g brass_vase_02_arm_1k.jpg
+norm brass_vase_02_nor_gl_1k.jpg

@@ -7,3 +7,5 @@ Ni 1.5
 Pr 0.814
 Pm 0.000
 map_Kd throw_pillows_01_diff_1k.jpg
+map_Pr -imfchan g throw_pillows_01_rough_1k.jpg
+norm throw_pillows_01_nor_gl_1k.jpg
