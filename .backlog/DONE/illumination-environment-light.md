@@ -567,3 +567,6 @@ All six test DLLs pass in `release`, `high-precision` and `clang-release`.
   the glass into the forest); a wall behind a window 74 % to 7.8 % with 16 shadow rays. Scenes without portals
   byte-identical (the Cornell box, Lighting, Showcase, with the same counters) and within 0.98 to 1.03 of the CPU time
   in paired runs
+- `d58c2094` feat: portals follow the brightness seen through them (Bitterli, Novak and Jarosz 2015): a table of the
+  environment's brightness per portal frame, portals and directions picked by it (EnvironmentPortals, PortalView); a
+  hit behind any portal's plane counts none; Light mode outlines, picks and drags the portals
