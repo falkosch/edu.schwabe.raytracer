@@ -115,7 +115,7 @@ their renders before in place of renders without diffuse rays. All six test DLLs
 
 - `DONE/illumination-environment-light.md`: the background's share along refractions (part 6)
 - `DONE/rendering-diffuse-interreflection.md`: the diffuse rays and what they skip
-- `illumination-emissive-surfaces.md`: the area lights and their emitters
+- `DONE/illumination-emissive-surfaces.md`: the area lights and their emitters
 
 ## Key files
 

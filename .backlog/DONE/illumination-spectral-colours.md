@@ -430,7 +430,7 @@ narrow bands and measured emissions as the colours of emissive materials, the am
   diffuse ray, the lines lower its weights for all rays (as banded lights do): the niches of RGB colours were up to 17
   % brighter in display values (the blackbody's 69 against 59).
 - **Previews.** Emissive objects light others only through diffuse rays, and the records limit each ray to 16 times
-  their mean (`illumination-emissive-surfaces.md`): against a reference (7 x 7 samples, no records, not adaptive, no
+  their mean (`DONE/illumination-emissive-surfaces.md`): against a reference (7 x 7 samples, no records, not adaptive, no
   clamp) the previews' walls were 0 to 43 % dark with the spectra (the laser's niche 43 %: its records' contexts kept
   apart, 32 rays each, limited against their own mean), 16 to 41 % with the RGB colours; full renders 2 to 9 % and 4
   to 8 %.

@@ -371,7 +371,7 @@ Scenes without an environment stay as they are.
 - `illumination-environment-light.md`: a sun in an image, portals; its done parts (`DONE/`): the environment's
   rotation and brightness, HDR images, a physical sky
 - `DONE/illumination-emissive-surfaces.md`: textured lights, mesh lights, lights of every form, photometric lights
-  with a size; open in `illumination-emissive-surfaces.md`: points by an image's brightness, the tree for many lights
+  with a size, facets by an image's brightness, the tree for many lights
 
 ## Commits
 

@@ -24,6 +24,29 @@ Object and Light mode.
   object's material and of one light (`QueryPerformanceCounter` around them, logged), against the preview's render
   time. The frame time of the overlay in Object mode. Without a visible cost there, close this item as not worth it.
 
+#### Resolution
+
+Measured in the Procedural scene (8000 objects, 343 lights; release build, 21 edits each, the median and the least;
+a temporary test of `raytracerui.native-test` that timed `SceneSession::commit()`, the work it handed over and
+`drawSelectionOverlay` at 1024 x 1024, not kept):
+
+| Edit                    | `commit()` on the UI thread | The work on the render thread |
+|-------------------------|-----------------------------|-------------------------------|
+| an object's roughness   | 4.3 ms (3.4)                | 7.2 ms (4.1)                  |
+| an object's translation | 3.2 ms (3.0)                | 5.5 ms (4.4)                  |
+| a light's position      | 3.2 ms (2.9)                | 3.9 ms (3.7)                  |
+| none                    | 3.8 ms (3.0)                | 5.7 ms (3.9)                  |
+
+The work with no edit at all takes what the edits take: the comparison, the infos and statistics published anew
+and the model before released, about 0.5 microseconds per object each way. The overlay's frame in Object mode
+takes 1.4 ms (1.0; 41920 vertices), 0.4 ms (0.3) of it the copy of the objects' infos; in Light mode 0.05 ms.
+
+The scene's preview takes 3.8 s (512 x 512, 32 threads): the hand-over and its work are 0.2 to 0.3 % of the render
+they come before, and the UI thread's 3 to 4 ms per edit and 1.4 ms per paint stay within a frame of 16.7 ms. No
+visible cost: closed as not worth it, as the scope says. None of the candidates below was built; they stand as
+they were, for a scene of far more objects whose preview is still fast (the costs grow with the objects, a
+preview's time with what the rays see).
+
 ### 2. Candidates
 
 - Objects and lights as `shared_ptr<const ObjectModel>` / `LightModel` in the model (copy on write per element): a

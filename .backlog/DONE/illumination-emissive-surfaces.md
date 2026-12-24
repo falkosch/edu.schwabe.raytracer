@@ -1,7 +1,4 @@
-# Emissive surfaces: textured lights, photometric lights with a size, lights of every form, mesh lights (done parts)
-
-Carved out of `.backlog/illumination-emissive-surfaces.md`. What stays open there: a form or mesh light's facets
-picked by an image's brightness on them, the light tree for many separate lights and its adaptive splitting.
+# Emissive surfaces: textured lights, photometric lights with a size, lights of every form, mesh lights
 
 ## Lights of every form
 
@@ -453,6 +450,75 @@ reflected rays find.
   `tableDirectionDensity`). What is left, 1 %, is the rest light's check at the hits near the openings' planes.
 - Tests in release, high precision and clang: shading 99, raytracing 1212, scenemodel 264, raytracerui 61
   (vectorization 3789 and primitives 129 in release).
+
+## Facets by an image's brightness, a tree for many lights, the tree's splitting
+
+The last three open points, as they stood:
+
+### Textured lights
+
+- A form or mesh light's facets are picked by their form factors, not by the image's brightness on them (triangles by
+  their power with a texture): an image that is dark but for small bright parts is noisy on them, as it was on box,
+  disc and tube lights before their table (`LightSurface::spreadByImages`). It takes the image's mean per facet (the
+  facets' texture coordinates, or `FormLightGeometry::coordinatesAt` at points of them) as a factor of the facets'
+  light in `FacetEmitter::viewFrom` and of the tree's powers.
+
+### Mesh lights
+
+- The tree could pick among many separate lights, where `manyLightSamples` weighs every light one by one now (the
+  Procedural scene has 343). Measured there (a preview, 99 s CPU): the pass that weighs the lights for the picks, run
+  three times in place of once, takes 119 s, so it is 10 % of the render; the shadow rays of the 16 picks and of the
+  primary hits, which take every light, are the rest. A tree would save part of that 10 % for an estimate in place of
+  the exact unshadowed light the picks go by now: not built for 343 lights; it pays from thousands on.
+- The facets' tree doesn't split adaptively (Conty Estevez and Kulla 2018): a hit's samples spread over the root's
+  children by one stratified variable, which gives near nodes their share of the samples already; not measured.
+
+### Resolution
+
+- **Facets by the image's brightness** (`weighFacetsByImage`, `weigh_facets_by_image.h`, called by the scene model
+  once per light after `spreadByImages`): the image's mean per facet (64 points of a facet emitter's facets; 8 of a
+  tree's, 64 where those differ by more than 5 % of their mean), and where the facets' means have the contrast of
+  `LightSurface::MinContrast` = 4, a weight per facet of 1/2 (1 + its mean per all facets' mean): half of the picks
+  by the image, half as before, so no lit facet goes without samples. `FacetEmitter::weigh`: the picks go by the
+  weighted form factors, the ratio estimator's lit share is taken over the samples' weights and scaled by the
+  weighted form factors' sum (`View::weightedSolidAngle`; the plain sum stays for the cutoffs and the path without
+  samples). `FacetTreeEmitter::weigh`: the leaves' facet weights and the nodes' areas (plain, along and against the
+  axes) times the weights; its estimate needs nothing else, its bound for the cutoffs is doubled. The same light
+  (16384 shadow rays, 16 places: the means 0.1775 and 0.1778 for a facet emitter, 0.1781 and 0.1778 for a tree).
+  A cylinder mesh whose image is black but for two stripes of an eighth of its turn, 16 shadow rays
+  (`SceneShader_test`, `aMeshLightWithBrightStripesPicksItsFacetsByTheImage`): the squared error 0.42 of the form
+  factors' with 400 facets, 0.04 with the tree of 800. The weights are per facet: stripes a 64th of the turn wide,
+  much thinner than the facets, gained little (the error 0.82 for 0.91) and with 8 points per facet the tree's
+  means were off enough to lose (1.13 for 0.61), hence the 64 points where a facet's first 8 differ. No catalog
+  scene has such a light: Light Textures' form lights' images are below the contrast and render byte-identical.
+- **A tree over many point lights** (`PointLightTree`, in the `SpectralContext`; `SceneShader::sampleLighting`):
+  from 256 point lights on (the lanes' plain ones without a spot's cone), 8 wide, each child its lights' box as a
+  sphere and their power, a leaf's children the lights themselves. A pick descends by the power times the best
+  cosine to the hit's normal per the squared distance (a light's own unshadowed diffuse light), by the picks'
+  stratified variable stretched at every level; a light takes its picks per their expected number, and the lights
+  the tree doesn't hold are all taken (the loop over the lights runs over those alone). Unbiased
+  (`pointLightPicksAmongManyLightsGoThroughTheirTree`, `PointLightTree_test`), no longer exact without shadows.
+  Measured with scenes of n^3 point lights in the Lighting scene's room (generated, not in the repository),
+  previews, CPU time against the pass over all lights: 64 lights 1.045 and 125 lights 1.02 (paired, 6 rounds: so
+  the tree starts at 256), 343 lights 0.85, the Procedural scene 0.87; 2744 lights 80 s for 117 s and 10648 lights
+  324 s for 519 s (single runs). The noise between two seeds stays (2744 lights 0.90 % both, Procedural 14.2 % for
+  14.0 %, undenoised); the images within 0.3 %. The estimate of 10 % above was too low: the pass was 13 % of
+  Procedural and a third of the larger scenes. What remains is the primary hits, which take every light: picks
+  there too would be the next step for such scenes, at the price of noise in the image itself (not built).
+- **The facet tree's splitting**: built as a cut (`FacetTreeEmitter::View::cutWeights`): the samples start from
+  the root's children, and in place of up to `MaxSplits` = 7 of them that are near for their size (the radius at
+  least half the distance, the ones that may bring the most first) from their children. The paper gives a split
+  node's children samples of their own; with a hit's fixed number of shadow rays the stratified variable spreads
+  them over the cut. Near a cylinder's mesh the deviation of a sample per the mean falls from 0.44 to 0.36 and
+  from 1.01 to 0.95 (3 splits: 0.35 and 1.25, worse at the second view, so 7); from a distance nothing splits. The
+  Mesh Lights scene's noise between two seeds stays (7.25 % to 7.23 %, undenoised), its image within 0.5 %, its
+  CPU time 1.000 (paired, 8 rounds). A small gain where a hit lies close to a fine mesh light, none in the catalog
+  scenes: the stratified variable did most of it already, as the open point supposed.
+- Verification: `cornell-box`, `lighting`, `showcase`, Form Lights, Light Textures, Neon, Forms and Luminaires
+  byte-identical with the same counters. Paired CPU times against the state before (8 rounds; Cornell box and
+  Lighting 24): Cornell box 0.994, Lighting 1.011 (runs of 1.5 s, their ratios from 0.94 to 1.08), Showcase 0.995,
+  Mesh Lights 1.000, Form Lights 1.003, Light Textures 1.002. Tests in release, high precision and clang: shading
+  99, raytracing 1217, scenemodel 264, raytracerui 61.
 
 ## Commits
 

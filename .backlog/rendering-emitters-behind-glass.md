@@ -39,7 +39,7 @@ its faces reflect). Both together, as it was, count the ball's light twice: once
   counted whole there. The diffuse rays find a small light through a lens rarely (noise, the firefly clamp, the
   irradiance records' blotches): light traced from the lamp through the glass (photons) is the other way.
 - The same holds without a lens for small bright lights of any form (neon in chrome or glass; from
-  `illumination-emissive-surfaces.md`): their caustics are specks, as only diffuse rays find them.
+  `DONE/illumination-emissive-surfaces.md`): their caustics are specks, as only diffuse rays find them.
 
 ## Tests
 
@@ -53,7 +53,7 @@ its faces reflect). Both together, as it was, count the ball's light twice: once
 - `DONE/rendering-emitters-behind-glass.md`: the emitters behind glass counted once
 - `DONE/illumination-environment-light.md`: the background's share along refractions (part 6)
 - `DONE/rendering-diffuse-interreflection.md`: the diffuse rays and what they skip
-- `illumination-emissive-surfaces.md`: the area lights and their emitters
+- `DONE/illumination-emissive-surfaces.md`: the area lights and their emitters
 
 ## Key files
 
