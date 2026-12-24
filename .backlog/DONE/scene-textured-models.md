@@ -1,7 +1,7 @@
 # Textured 3D models: OBJ files with their materials (done parts)
 
-Carved out of `.backlog/scene-textured-models.md`. Open there: cutouts (opacity maps), normal maps, roughness and
-metalness images, glTF files, the textures' and the facets' memory, a file's material in the explorer.
+Carved out of `.backlog/scene-textured-models.md`. Open there: metalness images, the larger models with cutouts,
+averaged tangents, glTF files, the textures' and the facets' memory.
 
 ## Motivation
 
@@ -87,6 +87,55 @@ Scope 1 to 6 are implemented.
   undenoised (45 %) and 16 % denoised (12 %: the firs' needles are finer than a pixel). Peak memory 542 MB for
   246 MB: twelve 1k images as four floats per texel are 200 MB, the meshes' 232000 facets the rest.
 
+## Cutouts, normal maps, roughness images, the file's material in the explorer
+
+The open points as they were:
+
+- **Cutouts** (`map_d`, glTF's alpha mask): leaves and needles as cards. Four of the fourteen models tried need them
+  (Poly Haven's `potted_plant_02`, `fern_02`, `shrub_02`, `pine_sapling_small`) and were left out; the larger trees
+  (`fir_tree_01`, 7.8 M facets) too, for their size.
+- **Normal maps** (`map_Bump`, `norm`): every one of these models comes with one; without it leather and fabric are
+  as smooth as their facets.
+- **Roughness and metalness images**: `map_Pr` reads an image of its own, glTF packs the roughness in green and the
+  metalness in blue of one image (and Blender's exporter writes no `map_Pr` for it). A channel to pick in a texture
+  channel would do; the models take their images' means for now.
+- **The explorer** shows a file's material that isn't replaced by its type alone, not its values.
+
+### Resolution
+
+- **MTL:** `parseMTL` reads `map_d`, `map_Bump` / `map_bump` / `bump` / `norm` and the options `-imfchan` (`map_Pr`,
+  `map_d`: `ImageChannel`) and `-bm` (the normal map's strength) into `MeshMaterial`.
+- **Cutouts and normal maps are the mesh's shape**, not a material's: `Mesh::setCutout` (`CutoutMask`, a byte per
+  texel, cut out below an opacity of a half between four texels) and `setNormalMap` (`NormalMap`, four bytes per
+  texel), per material of the file, by the facets' own texture coordinates, whatever replaces the material.
+  `Resources::getMesh` loads them (`loadCodedImage` with its alpha; PNG or JPEG in `data/textures`). The leaf loops
+  ask the mask of each hit nearer than the nearest so far (nearest and any hits: no shadow of what is cut out); a
+  nearest hit's smooth normal is bent with the facet's tangents (`NormalMap::bend`), an any hit's isn't.
+- **A texture channel's channel:** `ChannelModel::imageChannel` (`"channel": "red" | "green" | "blue"` in scene
+  files, "Channel" in the explorer), compiled to an `HDRImageChannelShader`; `materialOfMesh` gives `map_Pr
+  -imfchan g` to the roughness. A metalness per texel stays open.
+- **The explorer** draws a file's material that isn't replaced with its values, not editable, and notes the cutouts
+  and the normal map the mesh took from it (`CompiledObjectInfo::meshMaps`).
+- **Assets:** `tools/make_interior_models.py` writes `norm`, `map_Pr -imfchan g` where a roughness image's values
+  spread by 0.05 or more (nine of fourteen materials; the mean elsewhere) and `map_d` (the asset's alpha map: Poly
+  Haven's glTF files mask by a JPEG colour image, which has no alpha). A tenth model, `potted_plant_02` (69806
+  facets, its leaves cards), stands on the Interior scene's bench. 14 normal maps, 9 roughness images, 1 alpha map:
+  12 MB of model images for 4 MB.
+- **Tests:** the parser's statements and options, `BilinearTexels`, `CutoutMask`, `NormalMap`, the mesh's cutouts
+  and bends with and without a tree (nearest and any hits), the resources' maps (PNG, JPEG, opaque, missing),
+  `HDRImageChannelShader`, the channel in the model, the scene files, the schema and the compiler, `meshMaps`, the
+  explorer's rows. 1278, 278 and 65 tests pass in `release` and `high-precision`; `clang-release` builds.
+
+### Measured
+
+- The Cornell box, Lighting and Showcase: byte-identical, the same counters. Paired runs against the state before
+  (8 rounds, CPU time of the trace): Showcase 0.990 (median; mean 0.997), Meshes 0.976 (0.991), Cornell box 1.000
+  (0.999): a mesh without maps takes one more branch per leaf and none per hit.
+- The Interior scene, the build before against this one on the same files (the build before reads the colours and
+  roughness images, no maps): 1.015 of the CPU time (median of 6 paired rounds; 1.039 with the bend at any hits
+  too). The preview 3.3 to 3.9 s as before, 51.7 M shadow rays for 50.8 M and 10267 records for 10064 (the plant).
+  Peak private bytes 784 MB for 542 MB: see the open item's memory point.
+
 ## Commits
 
 - `3cf10972` cleanup: the meshes and textures are files of the repository, data.zip is gone: every change of the archive
@@ -118,3 +167,19 @@ Scope 1 to 6 are implemented.
   tools/make_interior_textures.py. The test scene for portals: the sky comes in through the glass alone, 40 M of a
   preview's 52 M shadow rays are blocked (3.2 s as a preview, 57 s as a full render). Its screenshot among the README's
   showcases
+- `2e6af52b` feat: cutouts, normal maps and roughness images of OBJ models: parseMTL reads map_d, map_Bump / bump / norm
+  and the options -imfchan and -bm. Cutouts and normal maps are the mesh's shape, whatever material replaces the file's:
+  Mesh::setCutout (CutoutMask, a byte per texel, cut out below an opacity of a half between four texels; the leaf loops
+  ask it of each hit nearer than the nearest so far, nearest and any hits) and setNormalMap (NormalMap, four bytes per
+  texel; a nearest hit's smooth normal bent with the facet's tangents, an any hit's not), loaded by Resources::getMesh
+  (loadCodedImage with its alpha). A texture channel takes one channel of its image (ChannelModel::imageChannel,
+  "channel" in scene files, HDRImageChannelShader): map_Pr -imfchan g, glTF's packed roughness. The explorer shows a
+  file's material that isn't replaced with its values, not editable, and the maps the mesh took from it
+  (CompiledObjectInfo::meshMaps). The Cornell box, Lighting and Showcase byte-identical with the same counters,
+  Showcase, Meshes and the Cornell box 0.99, 0.98 and 1.00 of their CPU time in paired runs
+- `d9938199` feat: the Interior scene's models with their normal maps, roughness images and cutouts:
+  make_interior_models.py writes norm, map_Pr -imfchan g where a roughness image's values spread by 0.05 or more, and
+  map_d (the asset's alpha map; Poly Haven's glTF files mask by a JPEG colour image without alpha). A potted plant with
+  leaves as cards (potted_plant_02 of Poly Haven, CC0, 69806 facets) on the bench. The scene takes 1.5 % more CPU time
+  with the maps (paired runs), its peak 784 MB of private bytes for 542 MB (the roughness images as four floats per
+  texel)
