@@ -18,6 +18,16 @@ namespace raytracer
         return findNearestIntersection(rayCast, originIntersection, intersectionOut);
     }
 
+    UInt_32 ObjectGeometry::getPassIndex() const noexcept
+    {
+        return passIndex;
+    }
+
+    void ObjectGeometry::setPassIndex(const UInt_32 value) noexcept
+    {
+        passIndex = value;
+    }
+
     void ObjectGeometry::resetModelMatrix() noexcept
     {
         transformInfo = TransformInfo();

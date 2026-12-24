@@ -17,13 +17,6 @@ namespace raytracer {
 
     [[nodiscard]] const std::string &getId() const noexcept;
 
-    // The index the pixels whose primary rays hit the object first get in the render's pass index map
-    // (RaytraceOutput::passIndexMap), as an object index pass identifies objects; 0 (the default) is none, as where
-    // rays leave the scene
-    [[nodiscard]] UInt_32 getPassIndex() const noexcept;
-
-    void setPassIndex(UInt_32 value) noexcept;
-
     [[nodiscard]] const Form *getForm() const noexcept;
 
     [[nodiscard]] Form *getForm() noexcept;
@@ -69,7 +62,6 @@ namespace raytracer {
     std::unique_ptr<const Form> ownedForm;
     const Form *form;
     std::string id;
-    UInt_32 passIndex{};
 
     // Whether the ray misses the object's bounding, or lies on one side of its plane: its form needs no test then
     [[nodiscard]] bool missesBounding(const RayCast &rayCast) const noexcept;

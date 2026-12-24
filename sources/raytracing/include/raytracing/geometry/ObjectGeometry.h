@@ -23,6 +23,14 @@ namespace raytracer
 
     void scale(const Float3& scale) noexcept;
 
+    // The index the pixels whose primary rays hit the object first get in the render's pass index map
+    // (RaytraceOutput::passIndexMap), as an object index pass identifies objects; 0 (the default) is none, as where
+    // rays leave the scene. Kept here, not with the scene's objects: the hit names its object as this
+    // (SceneIntersection::object), and a checked cast per pixel is what the render doesn't pay for
+    [[nodiscard]] UInt_32 getPassIndex() const noexcept;
+
+    void setPassIndex(UInt_32 value) noexcept;
+
     // In place of a material: the whole object
     static constexpr UInt_32 AnyMaterial = ~UInt_32{};
 
@@ -40,6 +48,8 @@ namespace raytracer
     MFloat4x4 modelMatrix, transposeInverseModelMatrix;
 
     TransformInfo transformInfo;
+
+    UInt_32 passIndex{};
 
     void updateModelMatrix() noexcept;
 

@@ -275,7 +275,9 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    A scattering group (`ObjectShader::setScatteringGroup`: touching or overlapping objects of one medium, which the
    scene model finds) shares its light: the profile's probe rays and the walks cross all its objects, and a crossing
    inside another of them is no surface (`insideAnother`: a face two pieces share, the part of one inside the
-   other). An object has a group per material: its own and those its CSG form's operands name (the hit's,
+   other). A group's members name their object and which of its materials is the group's
+   (`ObjectShader::ScatteringMember`, resolved by the scene model as it builds the group: no cast or search per
+   crossing). An object has a group per material: its own and those its CSG form's operands name (the hit's,
    `FacetIntersection::material`). Within a CSG form the medium is the part of the hit's material
    (`Form::findMaterialSpans`: what the operands of that material build, without what any operand takes away;
    `ObjectGeometry::findMaterialCrossing`, `SceneObject`'s by those spans where its operands name materials): probe
@@ -336,7 +338,7 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    measurable time; the Dispersion scene, whose flint prism spreads the lanes over 9.5 degrees (8 groups at its first
    face), 29 % more CPU time in previews and 42 % in full renders (twice the secondary rays)
 9. Output: `spectrumToXYZ` (with the context's XYZ context) `→ xyzToDisplayRGB` per pixel → HDRImage (sRGB-linear) +
-   depth map + timing map + pass index map (`PassIndexMap`: the `SceneObject::getPassIndex` of the
+   depth map + timing map + pass index map (`PassIndexMap`: the `ObjectGeometry::getPassIndex` of the
    object each pixel's middle subsample of the first round hits first, 0 for the background; `Raytrace::passIndex`
    points into it for that primary ray only), which the UI picks objects in. Where the parameters ask for it
    (`RaytraceParameters::spectralOutput`, off by default, on in the UI), the pixels' spectra too (`SpectralImage`,

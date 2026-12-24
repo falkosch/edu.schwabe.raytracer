@@ -124,6 +124,18 @@ namespace scenemodel::test
             Assert::AreEqual(std::string{"sphere light"}, objects[0]->getId(), L"emitter", LINE_INFO());
             Assert::IsTrue(objects[0]->getEmittedLight() == scene.getLights()[1].get(), L"its light", LINE_INFO());
             Assert::IsTrue(objects[1]->getEmittedLight() == scene.getLights()[2].get(), L"box emitter", LINE_INFO());
+            // each light knows its place, so that a hit on its emitter needs no search for it
+            for (auto index = Zero<ASizeT>(); index < scene.getLights().size(); ++index)
+            {
+                Assert::AreEqual(index, scene.getLights()[index]->index, L"the light's index", LINE_INFO());
+                Assert::AreEqual(index, scene.lightIndexOf(*scene.getLights()[index]), L"found by it", LINE_INFO());
+            }
+            // a stale index, and a light that isn't the scene's
+            scene.getLights()[2]->index = Zero<ASizeT>();
+            Assert::AreEqual(ASizeT{2}, scene.lightIndexOf(*scene.getLights()[2]), L"searched", LINE_INFO());
+            auto foreign = raytracer::LightInfo();
+            foreign.index = One<ASizeT>();
+            Assert::AreEqual(ASizeT{3}, scene.lightIndexOf(foreign), L"not the scene's", LINE_INFO());
             Assert::AreEqual(std::string{"floor"}, objects[2]->getId(), L"objects after", LINE_INFO());
 
             const auto infos = compiler.objectInfos();
@@ -870,9 +882,11 @@ namespace scenemodel::test
             Assert::IsNotNull(group, L"a group", LINE_INFO());
             Assert::IsTrue(objects[1]->getScatteringGroup() == group, L"the same one", LINE_INFO());
             Assert::AreEqual(ASizeT{2}, group->size(), L"both", LINE_INFO());
-            Assert::IsTrue(std::ranges::find(*group, static_cast<const raytracer::ObjectGeometry*>(objects[0].get()))
+            Assert::IsTrue(std::ranges::find(*group, static_cast<const raytracer::ObjectGeometry*>(objects[0].get()),
+                                             &raytracer::ObjectShader::ScatteringMember::object)
                            != group->end(), L"the left one", LINE_INFO());
-            Assert::IsTrue(std::ranges::find(*group, static_cast<const raytracer::ObjectGeometry*>(objects[1].get()))
+            Assert::IsTrue(std::ranges::find(*group, static_cast<const raytracer::ObjectGeometry*>(objects[1].get()),
+                                             &raytracer::ObjectShader::ScatteringMember::object)
                            != group->end(), L"the right one", LINE_INFO());
             Assert::IsNull(objects[2]->getScatteringGroup(), L"apart", LINE_INFO());
             Assert::IsNull(objects[3]->getScatteringGroup(), L"another material", LINE_INFO());
@@ -904,6 +918,13 @@ namespace scenemodel::test
             Assert::IsNotNull(group, L"a group", LINE_INFO());
             Assert::AreEqual(ASizeT{2}, group->size(), L"the box and the star", LINE_INFO());
             Assert::IsTrue(objects[1]->getScatteringGroup(1) == group, L"the crater's", LINE_INFO());
+            // what the rays cross of each member, resolved with the group
+            for (const auto& member : *group)
+            {
+                const auto star = member.object == static_cast<const raytracer::ObjectGeometry*>(objects[1].get());
+                Assert::AreEqual(star ? UInt_32{1} : UInt_32{0}, member.material, L"the member's material",
+                                 LINE_INFO());
+            }
             Assert::IsNull(objects[1]->getScatteringGroup(), L"the star's own material is matte", LINE_INFO());
             Assert::IsNull(objects[2]->getScatteringGroup(1), L"another jade", LINE_INFO());
 
@@ -984,7 +1005,8 @@ namespace scenemodel::test
             Assert::IsTrue(objects[2]->getScatteringGroup() == objects[1]->getScatteringGroup(), L"one group",
                            LINE_INFO());
             const auto& group = *objects[1]->getScatteringGroup();
-            Assert::IsTrue(std::ranges::find(group, static_cast<const raytracer::ObjectGeometry*>(objects[2].get()))
+            Assert::IsTrue(std::ranges::find(group, static_cast<const raytracer::ObjectGeometry*>(objects[2].get()),
+                                             &raytracer::ObjectShader::ScatteringMember::object)
                            != group.end(), L"the objects of this build", LINE_INFO());
         }
 

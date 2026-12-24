@@ -16,7 +16,7 @@ namespace raytracer
   {
     std::shared_ptr<HDRImage> image, timingMap, depthMap;
 
-    // The objects the pixels' primary rays hit first, by their pass indices (SceneObject::getPassIndex)
+    // The objects the pixels' primary rays hit first, by their pass indices (ObjectGeometry::getPassIndex)
     std::shared_ptr<PassIndexMap> passIndexMap;
 
     // The image's spectral radiance in 8 bins per pixel, where the parameters asked for it

@@ -701,6 +701,7 @@ namespace scenemodel
         {
             const auto& light = model.lights[index];
             auto info = std::make_unique<LightInfo>(compiledLight(light));
+            info->index = index;
             const auto glowing = glowingFormOf(light, *info);
             SceneObject* emitter = nullptr;
             // a photometric light's opening glows; without one it is a point
@@ -752,6 +753,7 @@ namespace scenemodel
     {
         // assigned in place: the emitter keeps pointing at the light
         *lights[index] = compiledLight(light);
+        lights[index]->index = index;
         auto* emitter = emitters[index];
         if (!emitter)
         {
@@ -1096,9 +1098,9 @@ namespace scenemodel
             }
             // an object once, also where two of its operands' materials are the group's
             if (const auto* const object = static_cast<const ObjectGeometry*>(objects[scattering[member].object]);
-                std::ranges::find(*group, object) == group->end())
+                std::ranges::find(*group, object, &ObjectShader::ScatteringMember::object) == group->end())
             {
-                group->push_back(object);
+                group->push_back({object, Zero<UInt_32>()});
             }
         }
         for (auto member = Zero<ASizeT>(); member < scattering.size(); ++member)
@@ -1106,6 +1108,19 @@ namespace scenemodel
             if (const auto& group = groups[root(member)]; group->size() > One<ASizeT>())
             {
                 objects[scattering[member].object]->setScatteringGroup(group, scattering[member].material);
+            }
+        }
+        // which of each member's materials is its group's, once the objects know their groups: the rays don't search
+        for (const auto& group : groups)
+        {
+            if (!group || group->size() <= One<ASizeT>())
+            {
+                continue;
+            }
+            for (auto& member : *group)
+            {
+                // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): the objects above
+                member.material = static_cast<const ObjectShader*>(member.object)->getGroupMaterial(*group);
             }
         }
     }

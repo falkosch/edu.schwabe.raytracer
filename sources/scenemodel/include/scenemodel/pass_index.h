@@ -8,7 +8,7 @@ namespace scenemodel
 {
     using namespace vectorization;
 
-    // The pass indices the compiler gives the raytracer's objects (raytracer::SceneObject::setPassIndex), which a
+    // The pass indices the compiler gives the raytracer's objects (raytracer::ObjectGeometry::setPassIndex), which a
     // render's primary rays write per pixel (raytracer::RaytraceOutput::passIndexMap), so that a pixel names the
     // model's object or light it shows: 1 plus the index of a model's object, LightPassIndexFlag with the index of a
     // light whose glowing object it is. 0 is none (the background).

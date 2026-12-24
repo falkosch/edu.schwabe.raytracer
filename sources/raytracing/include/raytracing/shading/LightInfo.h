@@ -103,6 +103,12 @@ namespace raytracer
         // radiance by the point, which the shadow rays' samples carry and its emitter object shows. Null for none
         std::shared_ptr<const LightSurface> surface;
 
+        // Its place among the scene's lights (SceneShader::getLights), set by who puts it there, so that a hit on its
+        // glowing object finds its spectrum without a search (SceneShader::lightIndexOf, which checks it and searches
+        // where it isn't set or stale); NoIndex by default
+        static constexpr ASizeT NoIndex = ~ASizeT{};
+        ASizeT index{NoIndex};
+
         static constexpr UInt_32 AllFaces = 0x3fu;
 
         // The bit of a box light's face in emittingFaces: axis 0, 1, 2 of the box, the positive or negative side

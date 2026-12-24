@@ -8,7 +8,7 @@ namespace raytracer
 {
     using namespace vectorization;
 
-    // The pass index (SceneObject::getPassIndex) of the object each pixel's primary ray hits first, laid out like the
+    // The pass index (ObjectGeometry::getPassIndex) of the object each pixel's primary ray hits first, laid out like the
     // image (the bottom row first); 0 where the ray leaves the scene. One sub-sample per pixel writes it: the middle
     // one of its first round (the center one for an odd number of sub-samples per row).
     class PassIndexMap

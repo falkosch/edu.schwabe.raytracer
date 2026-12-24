@@ -98,9 +98,18 @@ namespace raytracer
             PreparedChannels prepared;
         };
 
+        // An object of a scattering group, and which of its materials is the group's medium (0: its own, from 1: one
+        // its form's operands name), resolved as the group is built (getGroupMaterial): a probe ray or a walk crosses
+        // every member, without a cast or a search per crossing
+        struct ScatteringMember
+        {
+            const ObjectGeometry* object{};
+            UInt_32 material{};
+        };
+
         // Objects of one scattering medium (pieces of jade that touch): the light that enters one of them leaves
         // through any of them
-        using ScatteringGroup = std::vector<const ObjectGeometry*>;
+        using ScatteringGroup = std::vector<ScatteringMember>;
 
         ObjectShader() noexcept;
 
@@ -149,7 +158,8 @@ namespace raytracer
         [[nodiscard]] const ScatteringGroup* getScatteringGroup(ASizeT material = 0) const noexcept;
         void setScatteringGroup(std::shared_ptr<const ScatteringGroup> value, ASizeT material = 0);
 
-        // Which of its materials has the group: 0 its own (also where none has)
+        // Which of its materials has the group: 0 its own (also where none has). A search, for where a group is built
+        // (ScatteringMember::material), not for the rays
         [[nodiscard]] UInt_32 getGroupMaterial(const ScatteringGroup& group) const noexcept;
 
         // All of its own channels at once

@@ -313,15 +313,6 @@ namespace raytracer
         constexpr UInt_32 TranslucentSequenceSeed = 0xf000u;
         constexpr UInt_32 TranslucentLightSequenceSeed = 0xf400u;
 
-        // Which of a group's object's materials is the group's medium
-        [[nodiscard]] UInt_32 mediumMaterialOf(
-            const ObjectGeometry& member, const ObjectShader::ScatteringGroup& group
-        )
-        {
-            const auto* const shader = dynamic_cast<const ObjectShader*>(&member);
-            return shader ? shader->getGroupMaterial(group) : Zero<UInt_32>();
-        }
-
         // The nearest crossing of the ray with the bounds of the object's part of the material (the whole object's
         // with ObjectGeometry::AnyMaterial) or, where it shares its scattering medium with others
         // (ObjectShader::getScatteringGroup), with any object of the group; crossing.object is the object crossed.
@@ -340,17 +331,17 @@ namespace raytracer
             auto nearest = std::numeric_limits<Float>::max();
             SceneIntersection candidate;
             within = false;
-            for (const auto* const member : *group)
+            for (const auto& member : *group)
             {
                 auto inside = false;
-                const auto distance = member->findMaterialCrossing(
-                    rayCast, from, member == &object ? material : mediumMaterialOf(*member, *group), candidate, inside
+                const auto distance = member.object->findMaterialCrossing(
+                    rayCast, from, member.object == &object ? material : member.material, candidate, inside
                 );
                 if (!outOfReach(rayCast, distance) && distance < nearest)
                 {
                     nearest = distance;
                     crossing = candidate;
-                    crossing.object = member;
+                    crossing.object = member.object;
                     within = inside;
                 }
             }
@@ -389,15 +380,15 @@ namespace raytracer
                 std::numeric_limits<Float>::max()
             );
             SceneIntersection hit;
-            for (const auto* const member : group)
+            for (const auto& member : group)
             {
-                if (member == except)
+                if (member.object == except)
                 {
                     continue;
                 }
                 auto within = false;
                 if (const auto distance =
-                        member->findMaterialCrossing(probe, nullptr, mediumMaterialOf(*member, group), hit, within);
+                        member.object->findMaterialCrossing(probe, nullptr, member.material, hit, within);
                     !outOfReach(probe, distance) && dot3(direction, hit.surfaceNormal) > Zero<Float>())
                 {
                     return true;
@@ -416,8 +407,10 @@ namespace raytracer
         // The objects of the hit's scattering medium besides its own, or nullptr
         [[nodiscard]] const ObjectShader::ScatteringGroup* scatteringGroupOf(const SceneIntersection& intersection)
         {
-            const auto* const shader = dynamic_cast<const ObjectShader*>(intersection.object);
-            return shader ? shader->getScatteringGroup(intersection.material) : nullptr;
+            // every object that is shaded is an ObjectShader (Raytracer::trace); no checked cast per hit
+            assert(dynamic_cast<const ObjectShader*>(intersection.object));
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+            return static_cast<const ObjectShader*>(intersection.object)->getScatteringGroup(intersection.material);
         }
 
         // The lights' diffuse irradiance at a point of a surface as a hit seen along its normal from outside gets it
@@ -1552,10 +1545,7 @@ namespace raytracer
         const auto& objectShader = *static_cast<const ObjectShader*>(brdf.intersection.object);
         if (raytrace.passIndex)
         {
-            if (const auto* const sceneObject = dynamic_cast<const SceneObject*>(&objectShader))
-            {
-                *raytrace.passIndex = sceneObject->getPassIndex();
-            }
+            *raytrace.passIndex = objectShader.getPassIndex();
         }
 
         // a glossy reflection gets an area light by its highlight: the light's emissive object would add it twice,
@@ -2313,9 +2303,9 @@ namespace raytracer
         auto bounds = AxisAlignedBoundingBox{};
         if (group)
         {
-            for (const auto* const member : *group)
+            for (const auto& member : *group)
             {
-                bounds = static_cast<const GeometryNode&>(*member).includeInBounding(bounds);
+                bounds = static_cast<const GeometryNode&>(*member.object).includeInBounding(bounds);
             }
         }
         else

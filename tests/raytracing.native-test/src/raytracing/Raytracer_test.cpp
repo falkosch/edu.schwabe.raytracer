@@ -2421,7 +2421,7 @@ namespace raytracer::test {
         if (grouped) {
           auto group = std::make_shared<ObjectShader::ScatteringGroup>();
           for (const auto &object : scene.getSceneObjects()) {
-            group->push_back(object.get());
+            group->push_back({object.get(), Zero<UInt_32>()});
           }
           for (const auto &object : scene.getSceneObjects()) {
             object->setScatteringGroup(group);
