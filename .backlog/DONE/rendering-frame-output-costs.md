@@ -160,7 +160,47 @@ as much as the 7 ms the parts add up to.
   Dispersion and Lamps after 3 (limited pixels, pixel contexts), the Showcase at `--exposure=1.5`, Lighting as a
   denoised full render, Neon as a full render; MSVC and clang-cl byte-identical in these.
 
+### Resolution: the parts left of a quick frame
+
+By the frame budget of fluid rendering (a Whitted preview's 8 to 10 ms), what the parts above left was a sixth of a
+frame. Measured by lines the pass load now logs per frame (`Frame buffers`, `Frame maps`, `Frame output`, and the
+window's `Frame period: ..., shown in ...`), the medians after 8 frames of 60 camera moves, the build before and
+after alternating (Cornell box, Whitted preview, 512 x 512):
+
+| Part                              | Before  | After   |
+|-----------------------------------|---------|---------|
+| The buffers zeroed                | 0.45 ms | 0       |
+| The maps scaled                   | 0.30 ms | 0       |
+| The view transform                | 1.06 ms | 0.28 ms |
+| The UI thread's part (the upload) | 0.44 ms | 0.44 ms |
+| The frame's period                | 9.4 ms  | 8.2 ms  |
+
+- **No pass of zeros**: the first round starts each pixel's sums at 0 where it writes them next (the image, the
+  spectra, the pass index, the denoiser's guides, albedos and moments), `takeOutputBuffers` and `frameImage` hand
+  the buffers on as they are. Against the pass, by a temporary switch in one build (6 alternating runs of 80
+  moves): the period 3.86 ms with the pass, 3.46 without, the first round no slower (2.68 and 2.50 ms); default
+  previews 108 and 105 ms.
+- **The maps as measured** (`RaytraceParameters::rawMaps`, the UI's; off in the library): a display mode that shows
+  a map scales a copy (`RaytracerUI::shownOutputOf`, into a display image), which is also what Save As saves.
+- **The view transform by rows** (`color::agx(colours, displayed, count, scale)`): two pixels below white in every
+  channel, whose hue share is 0, are the transform alone and go through it in the halves of one vector, without
+  the grey's transform, the power and the second logarithm. Bit for bit the single colours' (4 million colours
+  with values around 1, zeros, negatives, infinities and no numbers; a temporary test, the best of 10 alternating
+  rounds): below white 48.4 ns per pixel before, 10.2 after (clang-cl 39.8 and 8.3, double precision 121 and 31),
+  mixed colours 46.3 and 45.5. An image brighter than white all over gains nothing.
+- Not built: the texture's pixels replaced in place (`glTexSubImage2D` for `glTexImage2D`): the UI thread's part
+  0.41 to 0.43 ms either way.
+- Tests: `view_transform_test` (`agxOfARowIsEachColoursOwn`), `RaytracerUI_test` (the map modes show and save
+  scaled copies, the render's maps stay). 1221 raytracing, 264 scenemodel and 61 UI tests pass in the release,
+  high-precision and clang-release builds.
+- `ray-traced.png`, `--save-hdr` and `--save-spectral` byte-identical against the build before, with the ray
+  counters: Cornell box, Lighting and Showcase as previews, the Cornell box after 6 camera moves (default and
+  Whitted), the Showcase after 3 at `--exposure=1.5`, Dispersion and Lamps after 3, Neon after 2 at
+  `--exposure=-2`, Lighting as a denoised full render, Neon as a full render; MSVC and clang-cl byte-identical in
+  these. Default previews' render times as before (6 alternating pairs in each order: 67.9 and 68.9 ms).
+
 ## Commits
 
 - `ff52a5c8` refactor: a frame's fixed output costs: the view transform on the render's threads (RaytracerUI::prepareOutput: the UI thread's second team stood in the next render's way), the output buffers and display images of renders before taken again (Raytracer::takeOutputBuffers), the 8-bit bitmap on demand (shownBitmap), no subnormal scale in normalizeEachChannel (the depth map's fourth channel: microcode assists), no normalization of stopped renders; a Whitted preview's frames 13 to 15 ms for 22 to 24, saved images and counters byte-identical
 - `b84654af` refactor: the denoiser's buffers kept between frames (ATrousDenoiser::Workspace, the raytracer's; the frame's guide sums alike, Raytracer::frameImages): a preview's denoising pass 21 to 22 ms for 34 to 36; color::agx with its two transforms and two logarithms in shared Float8 vectors, bit for bit, 12 % faster with MSVC and 33 % with clang-cl; images, spectra and counters byte-identical
+- `63b82b46` refactor: a quick frame's fixed parts: no pass of zeros over the reused buffers (the first round starts each pixel's sums where it writes them), the maps as measured for the UI (RaytraceParameters::rawMaps, a map mode scales a copy), color::agx by rows (two pixels below white share a vector, 10 ns for 48, bit for bit), the parts logged per frame with the pass load; a Whitted preview's frames 8.2 ms for 9.4, images, spectra and counters byte-identical
