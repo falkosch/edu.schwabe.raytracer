@@ -95,15 +95,72 @@ namespace raytracer
             return std::make_unique<ObjectSAHKDTreeBalancer>();
         })
     {
-        meshes["triangle"] = Mesh::buildTriangleMesh();
-        meshes["plane"] = Mesh::buildPlaneMesh();
-        meshes["cube"] = Mesh::buildCubeMesh();
+        meshes["triangle"] = {Mesh::buildTriangleMesh(), scene, true};
+        meshes["plane"] = {Mesh::buildPlaneMesh(), scene, true};
+        meshes["cube"] = {Mesh::buildCubeMesh(), scene, true};
 
         // revertedNormalsCheckList.push_back("meshes/cone.off");
         std::ranges::sort(revertedNormalsCheckList);
     }
 
     Resources::~Resources() = default;
+
+    Resources::Counts Resources::counts() const noexcept
+    {
+        return {meshes.size(), textures.size(), profiles.size(), gobos.size()};
+    }
+
+    void Resources::beginScene() noexcept
+    {
+        sceneBegan = true;
+    }
+
+    bool Resources::retriesLoads() const noexcept
+    {
+        const auto failed = [](const auto& entry) { return entry.second.failed; };
+        return sceneBegan
+            && (std::ranges::any_of(meshes, failed) || std::ranges::any_of(textures, failed)
+                || std::ranges::any_of(profiles, failed) || std::ranges::any_of(gobos, failed));
+    }
+
+    void Resources::startBuild()
+    {
+        if (!sceneBegan)
+        {
+            return;
+        }
+        sceneBegan = false;
+        ++scene;
+        const auto failed = [](const auto& entry) { return entry.second.failed; };
+        std::erase_if(meshes, failed);
+        std::erase_if(textures, failed);
+        std::erase_if(profiles, failed);
+        std::erase_if(gobos, failed);
+    }
+
+    void Resources::finishBuild()
+    {
+        // fetched by this scene or the one before it
+        const auto unused = [this](const auto& entry)
+        {
+            return !entry.second.builtIn && entry.second.scene + One<UInt_32>() < scene;
+        };
+        const auto before = counts();
+        std::erase_if(meshes, unused);
+        std::erase_if(textures, unused);
+        std::erase_if(profiles, unused);
+        std::erase_if(gobos, unused);
+        if (const auto after = counts(); after != before)
+        {
+            Log.info([before, after]
+            {
+                return "Released " + std::to_string(before.meshes - after.meshes) + " meshes, "
+                    + std::to_string(before.textures - after.textures) + " textures, "
+                    + std::to_string(before.profiles - after.profiles) + " profiles and "
+                    + std::to_string(before.gobos - after.gobos) + " gobos that the last two scenes don't use";
+            });
+        }
+    }
 
     bool Resources::hasRevertedNormals(const std::string& identifier) const noexcept
     {
@@ -131,22 +188,24 @@ namespace raytracer
                               file, hasRevertedNormals(file), std::move(traverser), meshTreeBalancer()
                           );
                 auto* ptr = newMesh.get();
-                meshes[file] = std::move(newMesh);
+                const auto failed = newMesh->getFaceCount() == Zero<ASizeT>();
+                meshes[file] = {std::move(newMesh), scene, false, failed};
                 return ptr;
             }
         }
-        return found->second.get();
+        found->second.scene = scene;
+        return found->second.value.get();
     }
 
     void Resources::setMeshTreeBalancer(std::function<std::unique_ptr<const KDTreeBalancer>()> balancerFactory)
     {
         meshTreeBalancer = std::move(balancerFactory);
-        for (const auto& mesh : meshes | std::views::values)
+        for (const auto& kept : meshes | std::views::values)
         {
             // a file that didn't load has no facets to build a tree over
-            if (mesh->getFaceCount() > Zero<ASizeT>())
+            if (kept.value->getFaceCount() > Zero<ASizeT>())
             {
-                mesh->setTreeBalancer(meshTreeBalancer());
+                kept.value->setTreeBalancer(meshTreeBalancer());
             }
         }
     }
@@ -158,18 +217,20 @@ namespace raytracer
     {
         if (const auto found = textures.find(cacheKey); found != textures.end())
         {
-            return found->second.get();
+            found->second.scene = scene;
+            return found->second.value.get();
         }
         const auto loadedBitmap = loader(file);
         if (!loadedBitmap)
         {
-            // a texture named in a scene file that doesn't exist: the caller decides
+            // a texture named in a scene file that doesn't exist: the caller decides; not tried again in this scene
+            textures[cacheKey] = {nullptr, scene, false, true};
             return nullptr;
         }
 
         auto image = std::make_unique<HDRImage>(*loadedBitmap, srgbColorConversion);
         auto* ptr = image.get();
-        textures[cacheKey] = std::move(image);
+        textures[cacheKey] = {std::move(image), scene};
         return ptr;
     }
 
@@ -179,17 +240,19 @@ namespace raytracer
     {
         if (const auto found = textures.find(file); found != textures.end())
         {
-            return found->second.get();
+            found->second.scene = scene;
+            return found->second.value.get();
         }
         auto image = loader(file);
         if (!image)
         {
-            // a texture named in a scene file that doesn't exist: the caller decides
+            // a texture named in a scene file that doesn't exist: the caller decides; not tried again in this scene
+            textures[file] = {nullptr, scene, false, true};
             return nullptr;
         }
         clampTexels(*image);
         auto* const loaded = image.get();
-        textures[file] = std::move(image);
+        textures[file] = {std::move(image), scene};
         return loaded;
     }
 
@@ -225,16 +288,18 @@ namespace raytracer
     {
         if (const auto found = gobos.find(identifier); found != gobos.end())
         {
-            return found->second;
+            found->second.scene = scene;
+            return found->second.value;
         }
         const auto bitmap = Bitmap::loadPPM("gobos/" + identifier + ".ppm");
         if (!bitmap)
         {
-            // named in a scene file but missing: tried again when it comes up again
+            // named in a scene file but missing: tried again with the next scene
+            gobos[identifier] = {nullptr, scene, false, true};
             return nullptr;
         }
         auto loaded = std::make_shared<const SpotGobo>(std::make_unique<const HDRImage>(*bitmap, true));
-        gobos[identifier] = loaded;
+        gobos[identifier] = {loaded, scene};
         return loaded;
     }
 
@@ -242,7 +307,8 @@ namespace raytracer
     {
         if (const auto found = profiles.find(identifier); found != profiles.end())
         {
-            return found->second;
+            found->second.scene = scene;
+            return found->second.value;
         }
         const auto read = [](const std::string& name) -> std::optional<std::string>
         {
@@ -276,7 +342,7 @@ namespace raytracer
                 loaded = std::make_shared<const PhotometricProfile>(*profile);
             }
         }
-        profiles[identifier] = loaded;
+        profiles[identifier] = {loaded, scene, false, !loaded};
         return loaded;
     }
 }

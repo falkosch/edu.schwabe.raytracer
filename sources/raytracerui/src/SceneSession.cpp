@@ -26,6 +26,8 @@ namespace raytracerui
         mutable std::mutex mutex;
         SceneStatistics statistics{};
         ASizeT layout{};
+        // the scene the resources were told of last (SceneSession::generation)
+        ASizeT generation{};
 
         Worker(Scene& sceneIn, Resources& resourcesIn)
             : scene(&sceneIn), resources(&resourcesIn), compiler(sceneIn, resourcesIn)
@@ -34,8 +36,16 @@ namespace raytracerui
 
         // On the render thread, or before rendering starts
         void run(std::shared_ptr<const scenemodel::SceneModel> model, const ASizeT modelLayout,
-                 const TreeBalancerChoice& sceneChoice, const TreeBalancerChoice& meshChoice)
+                 const ASizeT modelGeneration, const TreeBalancerChoice& sceneChoice,
+                 const TreeBalancerChoice& meshChoice)
         {
+            // another scene, or this one reloaded: the resources let go of what the scene before the last one used
+            // alone, and try the files that didn't load again
+            if (modelGeneration != generation)
+            {
+                resources->beginScene();
+                generation = modelGeneration;
+            }
             // before the model: the meshes it loads get the balancer right away
             if (meshChoice != meshBalancer)
             {
@@ -398,7 +408,8 @@ namespace raytracerui
         if (immediately)
         {
             worker->run(
-                std::make_shared<const scenemodel::SceneModel>(current), layouts, sceneTreeBalancer, meshTreeBalancer
+                std::make_shared<const scenemodel::SceneModel>(current), layouts, scenes, sceneTreeBalancer,
+                meshTreeBalancer
             );
             return;
         }
@@ -408,9 +419,10 @@ namespace raytracerui
     void SceneSession::submit()
     {
         enqueue([workerShared = worker, model = std::make_shared<const scenemodel::SceneModel>(current),
-                    modelLayout = layouts, scene = sceneTreeBalancer, mesh = meshTreeBalancer]
+                    modelLayout = layouts, modelGeneration = scenes, scene = sceneTreeBalancer,
+                    mesh = meshTreeBalancer]
         {
-            workerShared->run(model, modelLayout, scene, mesh);
+            workerShared->run(model, modelLayout, modelGeneration, scene, mesh);
         });
     }
 

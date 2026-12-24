@@ -18,6 +18,15 @@ namespace raytracer
 {
     using namespace vectorization;
 
+    // The files the scenes name, each loaded once and shared: meshes, textures, gobos and photometric profiles. It
+    // owns them and hands out plain pointers (the forms and shaders read them per ray). What no scene uses any more
+    // goes one scene later: beginScene tells that another scene is opened, and the first build after it
+    // (startBuild ... finishBuild, around everything the scene fetches: SceneCompiler's rebuild) releases what
+    // neither it nor the scene before fetched. So a reload, edits and switching between two scenes load nothing
+    // again, and a session that browses many scenes holds two scenes' files, not all. Without beginScene nothing is
+    // released. A file that didn't load is tried again by the build after the next beginScene (retriesLoads tells
+    // the compiler to build then, also where the scene's structure stayed: a reload after the file was fixed).
+    // Everything on the thread that builds the scene, while nothing renders it
     class Resources
     {
     public:
@@ -34,24 +43,45 @@ namespace raytracer
 
         virtual ~Resources();
 
-        std::map<std::string, std::unique_ptr<Mesh>> meshes;
+        // How many files it holds (the three built-in meshes too; a file that didn't load counts until it is tried
+        // again)
+        struct Counts
+        {
+            ASizeT meshes{};
+            ASizeT textures{};
+            ASizeT profiles{};
+            ASizeT gobos{};
 
-        std::map<std::string, std::unique_ptr<HDRImage>> textures;
+            [[nodiscard]] bool operator==(const Counts&) const = default;
+        };
 
-        std::map<std::string, std::shared_ptr<const PhotometricProfile>> profiles;
+        [[nodiscard]] Counts counts() const noexcept;
 
-        std::map<std::string, std::shared_ptr<const SpotGobo>> gobos;
+        // Another scene is opened or reloaded: its first build releases what the scene before the last one used alone
+        void beginScene() noexcept;
+
+        // Whether a build is due though the scene's structure stayed: a scene began and a file didn't load
+        [[nodiscard]] bool retriesLoads() const noexcept;
+
+        // Before a build fetches the scene's files, with nothing of the scene before pointing at a mesh any more:
+        // after beginScene, the files that didn't load are forgotten (tried again)
+        void startBuild();
+
+        // After the build fetched all the scene uses: releases what neither this scene nor the one before fetched
+        void finishBuild();
 
         // The mesh meshes/<identifier>.off, or the OBJ file meshes/<identifier> where the name ends in .obj (any case:
         // with its texture coordinates, normals and materials, Mesh::loadFromObjFile), loaded once with a KD-tree of
-        // the mesh balancer; a file that doesn't load gives a mesh without faces
+        // the mesh balancer; a file that doesn't load gives a mesh without faces. Valid while a scene fetches it: until
+        // the second beginScene's build after the last one that did (finishBuild)
         [[nodiscard]] Mesh* getMesh(const std::string& identifier);
 
         // The KD-tree balancer of the meshes (object SAH to start with): the meshes loaded so far rebuild their
         // trees with one of their own, those loaded later get one
         void setMeshTreeBalancer(std::function<std::unique_ptr<const KDTreeBalancer>()> balancerFactory);
 
-        // The image textures/<identifier>, loaded once; nullptr where the file doesn't load. A name with the extension
+        // The image textures/<identifier>, loaded once; nullptr where the file doesn't load (kept as that until the
+        // next scene's build, as a gobo's and a profile's). A name with the extension
         // .pfm, .hdr or .exr (any case) is a scene-linear image of that format, taken as it is by both (infinite
         // channels clamped to the image's largest finite value, NaN and negative ones to 0: clampTexels); one with
         // .png, .jpg or .jpeg an image the system decodes (its alpha channel dropped), any other a .ppm (the extension
@@ -65,10 +95,33 @@ namespace raytracer
         [[nodiscard]] std::shared_ptr<const SpotGobo> getGobo(const std::string& identifier);
 
         // The photometric profile ies/<identifier>.ies (an IES LM-63 file, the tilt file it may name beside it), read
-        // once; nullptr where it doesn't read
+        // once; nullptr where it doesn't read (kept as that until the next scene's build)
         [[nodiscard]] std::shared_ptr<const PhotometricProfile> getProfile(const std::string& identifier);
 
     private:
+        // A file with the scene that fetched it last (the count of beginScene); a built-in one stays
+        template <typename Value>
+        struct Kept
+        {
+            Value value;
+            UInt_32 scene{};
+            bool builtIn{};
+            // the file didn't load: an empty mesh, no texture, profile or gobo
+            bool failed{};
+        };
+
+        std::map<std::string, Kept<std::unique_ptr<Mesh>>> meshes;
+
+        std::map<std::string, Kept<std::unique_ptr<HDRImage>>> textures;
+
+        std::map<std::string, Kept<std::shared_ptr<const PhotometricProfile>>> profiles;
+
+        std::map<std::string, Kept<std::shared_ptr<const SpotGobo>>> gobos;
+
+        // The scenes begun, and whether one began since the last build
+        UInt_32 scene{};
+        bool sceneBegan{};
+
         std::function<std::unique_ptr<const KDTreeBalancer>()> meshTreeBalancer;
 
         // The display-encoded image file by its loader (Bitmap::loadPPM, loadPNG, loadJPEG), cached by the key

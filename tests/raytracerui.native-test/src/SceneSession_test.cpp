@@ -250,6 +250,32 @@ namespace raytracerui::test
 
         // A mesh balancer picked in the Config panel reaches the meshes loaded before (also one the scene no longer
         // shows) and those loaded later
+        // The resources keep a scene's files while it or the scene after it is open, and let them go with the
+        // scene after that
+        TEST_METHOD(theSecondSceneAfterItReleasesAScenesFiles)
+        {
+            enterDataDirectory();
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            const auto builtIn = resources.counts().meshes;
+            WorkSlot slot;
+            SceneSession session{scene, resources, slot.queue()};
+
+            session.open(sceneCatalog()[0], 0, true);
+            const auto cornellBox = resources.counts().meshes;
+            Assert::IsTrue(cornellBox > builtIn, L"the Cornell box's teapot", LINE_INFO());
+            session.open(SmallScene, 1, true);
+            Assert::AreEqual(cornellBox, resources.counts().meshes, L"kept by the scene after it", LINE_INFO());
+            // an edit that builds the scene anew is no other scene
+            session.addObject(ObjectModel{});
+            slot.run();
+            Assert::AreEqual(cornellBox, resources.counts().meshes, L"kept through its edits", LINE_INFO());
+            // another scene: a reload of the edited one, whose structure differs
+            Assert::IsTrue(session.reload(), L"reloaded", LINE_INFO());
+            slot.run();
+            Assert::AreEqual(builtIn, resources.counts().meshes, L"released", LINE_INFO());
+        }
+
         TEST_METHOD(theMeshBalancerReachesMeshesLoadedLater)
         {
             enterDataDirectory();

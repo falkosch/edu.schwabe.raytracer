@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <limits>
 #include <string>
 #include <system_error>
@@ -148,6 +149,76 @@ namespace raytracer::test {
       Assert::AreEqual(ASizeT{1}, off->getFaceCount(), L"the OFF file of the same name is another mesh", LINE_INFO());
       Assert::IsTrue(off->getMaterials().empty(), L"without materials", LINE_INFO());
       Assert::AreEqual(ASizeT{0}, resources.getMesh("missing.obj")->getFaceCount(), L"no file, no faces", LINE_INFO());
+    }
+
+    // What a scene fetched stays while that scene or the one after it is the current one: the first build of the
+    // second scene after it lets it go. Builds without another scene (edits) release nothing
+    TEST_METHOD(releasesWhatTheLastTwoScenesDontUse) {
+      const TextureDirectory directory;
+      std::filesystem::create_directories("meshes");
+      for (const auto* name : {"a", "b", "c"}) {
+        std::ofstream off(std::string{"meshes/"} + name + ".off");
+        off << "OFF\n3 1 0\n-1 -1 0\n1 -1 0\n1 1 0\n3 0 1 2\n";
+        writePPM(std::string{name} + ".ppm", 128);
+      }
+      Resources resources;
+      const auto builtIn = resources.counts();
+      // a scene's build: what it fetches between startBuild and finishBuild
+      const auto build = [&](const std::initializer_list<const char*> names, const bool anotherScene) {
+        if (anotherScene) {
+          resources.beginScene();
+        }
+        resources.startBuild();
+        for (const auto* name : names) {
+          Assert::AreEqual(ASizeT{1}, resources.getMesh(name)->getFaceCount(), L"its mesh", LINE_INFO());
+          Assert::IsNotNull(resources.getTexture(name), L"its texture", LINE_INFO());
+        }
+        resources.finishBuild();
+        return resources.counts();
+      };
+      const auto held = [&](const ASizeT files) {
+        return Resources::Counts{builtIn.meshes + files, files, 0, 0};
+      };
+      Assert::IsTrue(build({"a"}, true) == held(1), L"the first scene's", LINE_INFO());
+      const auto* const first = resources.getMesh("a");
+      Assert::IsTrue(build({"b"}, true) == held(2), L"the scene before stays", LINE_INFO());
+      Assert::IsTrue(build({"b"}, false) == held(2), L"an edit's build releases nothing", LINE_INFO());
+      Assert::IsTrue(build({"a"}, true) == held(2), L"back to the first", LINE_INFO());
+      Assert::IsTrue(first == resources.getMesh("a"), L"not loaded again", LINE_INFO());
+      Assert::IsTrue(build({"c"}, true) == held(2), L"the second scene's are gone", LINE_INFO());
+      Assert::IsTrue(build({"c"}, true) == held(1), L"a reload: the first scene's too", LINE_INFO());
+      Assert::IsTrue(build({}, true) == held(1), L"an empty scene keeps the one before", LINE_INFO());
+      Assert::IsTrue(build({}, true) == held(0), L"and then nothing but the built-in meshes", LINE_INFO());
+      Assert::IsTrue(resources.getMesh("cube")->getFaceCount() > ASizeT{0}, L"which stay", LINE_INFO());
+    }
+
+    // A mesh that didn't load stays an empty mesh for its scene, and is tried again by the build after the next
+    // scene began (a reload after the file was fixed)
+    TEST_METHOD(triesFailedLoadsAgainWithTheNextScene) {
+      const TextureDirectory directory;
+      std::filesystem::create_directories("meshes");
+      Resources resources;
+      resources.beginScene();
+      resources.startBuild();
+      Assert::AreEqual(ASizeT{0}, resources.getMesh("late")->getFaceCount(), L"no file yet", LINE_INFO());
+      Assert::IsNull(resources.getTexture("late"), L"nor its texture", LINE_INFO());
+      resources.finishBuild();
+      Assert::IsFalse(resources.retriesLoads(), L"not within its scene", LINE_INFO());
+      {
+        std::ofstream off("meshes/late.off");
+        off << "OFF\n3 1 0\n-1 -1 0\n1 -1 0\n1 1 0\n3 0 1 2\n";
+      }
+      writePPM("late.ppm", 128);
+      Assert::AreEqual(ASizeT{0}, resources.getMesh("late")->getFaceCount(), L"kept as it was", LINE_INFO());
+      Assert::IsNull(resources.getTexture("late"), L"the texture too", LINE_INFO());
+      resources.beginScene();
+      Assert::IsTrue(resources.retriesLoads(), L"a build is due", LINE_INFO());
+      resources.startBuild();
+      Assert::AreEqual(ASizeT{1}, resources.getMesh("late")->getFaceCount(), L"tried again", LINE_INFO());
+      Assert::IsNotNull(resources.getTexture("late"), L"as the texture", LINE_INFO());
+      resources.finishBuild();
+      resources.beginScene();
+      Assert::IsFalse(resources.retriesLoads(), L"nothing failed", LINE_INFO());
     }
   };
 }

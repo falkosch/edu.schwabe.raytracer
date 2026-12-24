@@ -585,7 +585,8 @@ namespace scenemodel
         assert(shared);
         // kept below: the model before it is compared with it first
         const auto& model = *shared;
-        if (!applied || !sameStructure(*applied, model))
+        // also where a file that didn't load is due to be tried again (another scene, a reload)
+        if (!applied || !sameStructure(*applied, model) || resources->retriesLoads())
         {
             rebuild(model);
         }
@@ -693,6 +694,8 @@ namespace scenemodel
         ambientSpectra.clear();
         backgroundSpectra.clear();
         scene->clearColorSpectra();
+        // nothing points at a mesh any more; from here to finishBuild the scene fetches all it uses
+        resources->startBuild();
 
         setBackground(model.background);
         setAmbientLight(model.ambient);
@@ -747,6 +750,8 @@ namespace scenemodel
 
         scene->buildSceneGraph();
         updateScatteringGroups(model);
+        // what neither this scene nor the one before it fetched
+        resources->finishBuild();
     }
 
     bool SceneCompiler::updateLight(const ASizeT index, const LightModel& previous, const LightModel& light)

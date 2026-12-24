@@ -245,7 +245,10 @@ resource as the library defines it (else clang-cl doesn't link).
 
 `SceneCompiler::apply(model)` brings the raytracer's `Scene` to the model on the worker thread (`Raytracer::
 enqueueWork`) or before rendering starts. A model whose structure differs from the last one (objects, names, forms but
-for what their operands' materials are, light types) rebuilds the scene: the glowing objects of sphere, box, spot, disc,
+for what their operands' materials are, light types) rebuilds the scene, as does another scene after a file that
+didn't load (`Resources::retriesLoads`); a rebuild fetches all its files between `Resources::startBuild` and
+`finishBuild`, which releases what the last two scenes don't use (edits in place fetch theirs as they come and
+release nothing): the glowing objects of sphere, box, spot, disc,
 tube and form lights and of photometric lights with an opening first (a disc light's a `Disc`, glowing from its front
 only unless two-sided; a tube light's a `CappedCone` of equal radii; a form light's its form, another kind or mesh of
 which rebuilds too, as any change of its CSG form; an opening's a `Disc` scaled to an ellipse's half axes or a flat

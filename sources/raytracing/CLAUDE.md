@@ -445,7 +445,16 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
   NaN and negative ones to 0, `clampTexels`; one with `.png`, `.jpg` or `.jpeg` an image the system decodes
   (`Bitmap::loadPNG`, `loadJPEG`: by the file's content, a JPEG under a PNG's name doesn't load), any other name a
   `.ppm`, both decoded from sRGB or as they are), gobos and IES
-  profiles
+  profiles. It owns them and hands out plain pointers; what no scene uses any more goes one scene later:
+  `beginScene()` tells that another scene is opened or reloaded (the UI's `SceneSession`), and the first build after
+  it (`startBuild()` ... `finishBuild()`, around all a scene fetches: `SceneCompiler::rebuild`) releases what
+  neither it nor the scene before fetched (each entry keeps the scene that fetched it last; the three built-in
+  meshes stay). A reload, edits and switching between two scenes load nothing again; without `beginScene` nothing is
+  released. A file that didn't load (an empty mesh, no texture, gobo or profile) is kept as that for its scene, so
+  it fails and is logged once, and is tried again by the next scene's build (`retriesLoads()` asks the compiler for
+  that build also where the structure stayed: a reload after the file was fixed). `counts()` tells how many it holds.
+  The catalog's 26 scenes opened in turn: 105 MB of private bytes at the end instead of 578, the most 429 instead of
+  587 (the Interior scene's own); Meshes, the Cornell box, Meshes again loads once (0.67 s, then 0.00 s)
 
 ### Geometry (`geometry/`)
 
