@@ -1,7 +1,4 @@
-# The fixed costs of a frame's outputs (done parts)
-
-Carved out of `.backlog/rendering-frame-output-costs.md`. What stays open there: the denoiser's buffers kept between
-frames, and the view transform in lanes.
+# The fixed costs of a frame's outputs
 
 ## Motivation
 
@@ -19,6 +16,15 @@ S3 and D2); none of it is measured yet but the denoiser's buffers.
   into an 8-bit `Bitmap` (`output`), which only the saved PNG / BMP and the GDI window (not the OpenGL one) read.
   Both loops run on the UI thread, one pixel at a time, per finished render and per change of the exposure.
 - Each pixel reads the cycle counter twice for the timing map (`QueryPerformanceCounter` in `tracePixels`).
+- A denoised preview builds its denoiser anew (`Raytracer::denoise`: `ATrousDenoiser(guides, albedos)`), and both
+  allocate, zero and copy their buffers on one thread while the others wait: the constructor's gradients and reaches
+  (24 bytes per pixel), `denoise`'s layers in and out (the colours 16 bytes each, the spectra 32 for the filtered
+  ones, the luminance, the limited luminances, the context guide), and with one limited pixel the excess, its spectra
+  and where it is, in and out (104 bytes more). Measured for 512 x 512 pixels with spectra (a temporary test, release,
+  15 rounds, the least and the median): the constructor 1.9 and 2.1 ms, 1.4 and 1.5 of them its buffers; `denoise`'s
+  own buffers 5.9 and 6.2 ms of a denoising of 33.4 and 36.5 (with the copy of the spectra, 8 MB, which is gone
+  since: the spectra are moved in and out); the excess's 5.6 and 6.0 ms more of 46.7 and 50.8 with a limited pixel in
+  every 30th. About a fifth to a quarter of the denoising, on one thread of 32.
 
 ## Scope
 
@@ -38,6 +44,10 @@ S3 and D2); none of it is measured yet but the denoiser's buffers.
 - Build the 8-bit `Bitmap` when it is asked for (`saveAsPNG`, the GDI paint), not per render.
 - Expose and tone-map in parallel and 8 pixels at a time (`color::agx` over `Float8` lanes), as the denoiser's
   passes are scheduled.
+- The denoiser's buffers kept between frames of one size (a workspace the `Raytracer` owns and hands to the
+  denoiser), without the zeros that every pixel overwrites (`filtered`, the luminance: `resize` of a vector zeroes
+  them); the excess's zeros written by the threads that find the limited pixels. The denoising pass's time
+  (`--pass-load`) and a test that times these parts apart, as the one above did, tell what it gains.
 
 ### 3. Constraints
 
@@ -107,8 +117,8 @@ as much as the 7 ms the parts add up to.
 - **Not built: the cycle counter for the timing map** in place of `QueryPerformanceCounter` (twice per pixel): the
   first round took 11.6 ms with either (three alternating runs of 40 frames each).
 - No subnormal numbers in the view transform (the loop with flush-to-zero and denormals-are-zero set took as long).
-- Not measured: a full window's size, and no sampling profile of a held camera key (the timers named the parts);
-  both stay with the open item.
+- Not measured: a full window's size (the app has no option for it, and renders above 1024 x 1024 pixels don't
+  take the kept buffers), and no sampling profile of a held camera key (the timers named the parts).
 - Tests: `Raytracer_test` (`aRenderTakesTheBuffersOfOneThatNobodyHoldsAnyMore`: the third render takes the first
   one's image again, the same pixels), `HDRImage_test`
   (`normalizeEachChannelMapsAChannelOfASubnormalScaleToZero`); `RaytracerUI_test` asks for the bitmap. 1219
@@ -118,6 +128,39 @@ as much as the 7 ms the parts add up to.
   Whitted: the reused buffers), the Showcase after 3, Lighting as a full render; MSVC and clang-cl byte-identical
   in these. The depth map's fourth channel, which no file and no display reads, is 0 where it was subnormal.
 
+### Resolution: the denoiser's buffers and the view transform in lanes
+
+- **The denoiser's buffers are kept** (`ATrousDenoiser::Workspace`, `createWorkspace`, the constructor's third
+  argument; `Raytracer::denoiserWorkspace`): the gradients and reaches, the layers in and out with their excess, the
+  luminances, the limited luminances, the pixel contexts, the context guide and the smoothed variance's blocks. A
+  denoiser takes them as the one before left them where the size is the same (a vector's `resize` and `assign`
+  then allocate nothing): every pass writes every pixel of the layers it filters, and what a frame doesn't write
+  is emptied first (the excess, the spectra, the guide). The reaches are zeroed by the constructor's threads.
+  Without a workspace a denoiser has its own, as before (the tests). Frames above 1024 x 1024 pixels don't take
+  the kept one. The frame's sums for the denoiser alike (`Raytracer::frameImages`, `frameImage`: the guides, the
+  albedos and the moments, zeroed on the render's threads; 1.5 ms per frame before).
+  The denoising pass of a default preview of the Cornell box (512 x 512, `--pass-load`, the medians of 35 frames
+  after camera moves, four alternating runs each): 33.8 to 35.6 ms before, 20.9 to 21.9 after, more than the
+  buffers' 6 to 8 ms on one thread measured before: the pages of new memory were also first touched by all the
+  passes' threads at once. The frame's period 121 to 133 ms before, 108 to 121 after (the first round scatters).
+  The first frame of a process gains nothing (its buffers are new).
+- **The view transform shares its vectors** (`color::agx`): the colour and the grey of its brightest channel go
+  through `agxBase` in the halves of one `Float8` (one logarithm and one polynomial for two), and the logarithms of
+  the brightest channel and of the luminance are one call. The power stays the `Float4` one (in double precision
+  it is `std::pow` per lane, not the exponential of a logarithm). Bit for bit the transform before, over 2 million
+  colours (log-uniform from 1e-8 to 1e4, zeros, negatives, greys; a temporary test with the old code as the
+  reference, the best of 10 alternating rounds): MSVC 55.2 ns per pixel before, 48.4 after, clang-cl 66.3 and
+  44.4, double precision 121.3 and 116.1. About 0.2 ms of a preview's frame; two pixels per vector isn't built
+  (the matrices and the power are per pixel).
+- Tests: `ATrousDenoiser_test` (`aWorkspaceOfTheFramesBeforeGivesTheSameImages`: a frame with a limited pixel and
+  spectra, one with pixel contexts and neither, the first again, each as with a workspace of its own). 1220
+  raytracing, 264 scenemodel and 61 UI tests pass in the release, high-precision and clang-release builds.
+- `ray-traced.png`, `--save-hdr` and `--save-spectral` byte-identical against the build before, with the ray
+  counters: Cornell box, Lighting and Showcase as previews, the Cornell box after 6 camera moves, the Showcase,
+  Dispersion and Lamps after 3 (limited pixels, pixel contexts), the Showcase at `--exposure=1.5`, Lighting as a
+  denoised full render, Neon as a full render; MSVC and clang-cl byte-identical in these.
+
 ## Commits
 
 - `ff52a5c8` refactor: a frame's fixed output costs: the view transform on the render's threads (RaytracerUI::prepareOutput: the UI thread's second team stood in the next render's way), the output buffers and display images of renders before taken again (Raytracer::takeOutputBuffers), the 8-bit bitmap on demand (shownBitmap), no subnormal scale in normalizeEachChannel (the depth map's fourth channel: microcode assists), no normalization of stopped renders; a Whitted preview's frames 13 to 15 ms for 22 to 24, saved images and counters byte-identical
+- `b84654af` refactor: the denoiser's buffers kept between frames (ATrousDenoiser::Workspace, the raytracer's; the frame's guide sums alike, Raytracer::frameImages): a preview's denoising pass 21 to 22 ms for 34 to 36; color::agx with its two transforms and two logarithms in shared Float8 vectors, bit for bit, 12 % faster with MSVC and 33 % with clang-cl; images, spectra and counters byte-identical
