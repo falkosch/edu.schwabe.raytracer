@@ -197,6 +197,33 @@ namespace raytracer
         std::vector<Float> present;
     };
 
+    // What the passes' luminance weights compare against, per pixel in blocks of 8 along the rows (a row's last
+    // block may reach beyond it): the variance smoothed by the 3 x 3 Gaussian among the pixels that see a surface,
+    // as LuminanceSigma times its root plus LuminanceEpsilon (scales), from the sums along the rows of the variances
+    // and of the weights (rowVariances, rowWeights: a row of zeros before the first and after the last)
+    struct ATrousDenoiser::Smoothing
+    {
+        using Blocks = std::vector<Float8, AlignedAllocator<Float8>>;
+
+        ASizeT blocksPerRow;
+        Blocks rowVariances;
+        Blocks rowWeights;
+        Blocks scales;
+
+        Smoothing(const int width, const int height)
+            : blocksPerRow((static_cast<ASizeT>(width) + Float8::SIZE - One<ASizeT>()) / Float8::SIZE),
+              rowVariances(blocksPerRow * (static_cast<ASizeT>(height) + Two<ASizeT>()), Zero<Float8>()),
+              rowWeights(rowVariances.size(), Zero<Float8>()), scales(blocksPerRow * static_cast<ASizeT>(height))
+        {
+        }
+
+        [[nodiscard]] Float scaleAt(const int px, const int py) const noexcept
+        {
+            const auto column = static_cast<ASizeT>(px);
+            return scales[static_cast<ASizeT>(py) * blocksPerRow + column / Float8::SIZE][column % Float8::SIZE];
+        }
+    };
+
     ATrousDenoiser::ATrousDenoiser(const HDRImage& guides, const HDRImage& albedos)
         : normalDepth(guides.getData()), albedo(albedos.getData()),
           width(static_cast<int>(x(guides.getResolution()))), height(static_cast<int>(y(guides.getResolution()))),
@@ -346,9 +373,11 @@ namespace raytracer
             guide.resize(count);
             contextGuide(luminance, contexts, guide);
         }
+        auto smoothing = Smoothing(width, height);
         for (auto pass = 0; pass < Passes; ++pass)
         {
-            filterPass(1 << pass, layers, pass == 0 && !guide.empty() ? guide : luminance, filtered);
+            smoothVariance(layers.colors, smoothing);
+            filterPass(1 << pass, layers, pass == 0 && !guide.empty() ? guide : luminance, smoothing, filtered);
             std::swap(layers, filtered);
             computeLuminance(layers.colors, luminance);
         }
@@ -509,8 +538,6 @@ namespace raytracer
         // the luminance the limited pixels keep: applied after all pixels have seen their neighbours as they came
         auto limited = std::vector<Float>(luminance.size(), NegativeOne<Float>());
         const auto window = Window(VarianceRadius, 1, width, nullptr);
-        // the window's middle tap is the pixel itself
-        constexpr auto Own = static_cast<ASizeT>((2 * VarianceRadius + 1) * (2 * VarianceRadius + 1) / 2);
         // the taps next to the pixel (the 3 x 3 around it), as bits per block: by the window's own offsets (by the
         // offsets in the pixel array, a tap at the other end of the row before or after counted in images up to 4
         // pixels wide)
@@ -534,8 +561,11 @@ namespace raytracer
                     continue;
                 }
                 gatherTaps(taps, window, px, py, nullptr, One<Float>());
-                // weight, weight * l, weight * l^2 of the neighbours
-                auto moments = Zero<Float4>();
+                const auto own = Int8(static_cast<Int8::ValueType>(p));
+                // weight, weight * l, weight * l^2 of the neighbours, in lanes
+                auto weightLanes = Zero<Float8>();
+                auto firstLanes = Zero<Float8>();
+                auto secondLanes = Zero<Float8>();
                 // the two brightest of the pixels next to it on its surface: a highlight's peak and a line one pixel
                 // wide have two neighbours near them. (By the brightest alone, two bright pixels that happen to lie
                 // next to each other stayed as they were: specks all over a slit's band behind rough glass.)
@@ -543,24 +573,31 @@ namespace raytracer
                 auto secondBeside = Zero<Float>();
                 for (auto block = Zero<ASizeT>(); block < window.blocks; ++block)
                 {
-                    for (auto lanes = taps.valid[block]; lanes != Zero<UInt_32>(); lanes &= lanes - One<UInt_32>())
+                    if (taps.valid[block] == Zero<UInt_32>())
                     {
-                        const auto lane = static_cast<ASizeT>(std::countr_zero(lanes));
-                        if (block * Float8::SIZE + lane == Own)
-                        {
-                            continue;
-                        }
-                        const auto q = static_cast<ASizeT>(taps.indices[block][lane]);
-                        const auto weight = taps.weights[block][lane];
-                        const auto l = luminance[q];
-                        if ((beside[block] >> lane & One<UInt_32>()) != Zero<UInt_32>() && weight > SameSurfaceWeight)
-                        {
-                            secondBeside = max(secondBeside, min(brightestBeside, l));
-                            brightestBeside = max(brightestBeside, l);
-                        }
-                        moments = multiplyAdd(Float4(weight), Float4(One<Float>(), l, l * l, Zero<Float>()), moments);
+                        continue;
+                    }
+                    // the pixel itself is the only tap with its index that weighs anything
+                    const auto weights = select(taps.indices[block] == own, Zero<Float8>(), taps.weights[block]);
+                    const auto values = gather(luminance.data(), taps.indices[block]);
+                    const auto weighted = weights * values;
+                    weightLanes += weights;
+                    firstLanes += weighted;
+                    secondLanes += weighted * values;
+                    const auto brightTaps = static_cast<UInt_32>(isNegative(weights > Float8(SameSurfaceWeight)))
+                                            & beside[block] & taps.valid[block];
+                    for (auto lanes = brightTaps; lanes != Zero<UInt_32>(); lanes &= lanes - One<UInt_32>())
+                    {
+                        const auto l = values[static_cast<ASizeT>(std::countr_zero(lanes))];
+                        secondBeside = max(secondBeside, min(brightestBeside, l));
+                        brightestBeside = max(brightestBeside, l);
                     }
                 }
+                const auto sums = transpose(Float4x4(
+                    lowerHalf(weightLanes) + upperHalf(weightLanes), lowerHalf(firstLanes) + upperHalf(firstLanes),
+                    lowerHalf(secondLanes) + upperHalf(secondLanes), Zero<Float4>()
+                ));
+                auto moments = (sums.soaX + sums.soaW) + (sums.soaY + sums.soaZ);
                 auto l = luminance[p];
                 if (x(moments) >= OutlierNeighbours)
                 {
@@ -706,8 +743,74 @@ namespace raytracer
         }
     }
 
+    // The 3 x 3 Gaussian is separable: along the rows first, 8 pixels at a time (the pixels before and after by
+    // gathers, none beyond the row's ends), then along the columns, whose blocks lie one below the other. A pixel
+    // that sees no surface weighs nothing, as a tap outside the image
+    void ATrousDenoiser::smoothVariance(const Pixels& colors, Smoothing& smoothing) const noexcept
+    {
+        constexpr auto Lanes = static_cast<int>(Float8::SIZE);
+        constexpr auto Components = static_cast<Int8::ValueType>(2);
+        const auto* const depths = reinterpret_cast<const Float*>(normalDepth) + 3;
+        const auto* const variances = reinterpret_cast<const Float*>(colors.data()) + 3;
+        const auto blocks = static_cast<int>(smoothing.blocksPerRow);
+        const auto lanes = Int8(0, 1, 2, 3, 4, 5, 6, 7);
+        const auto laneColumns = Float8(0, 1, 2, 3, 4, 5, 6, 7);
+        const auto last = Int8(width - 1);
+        const auto side = Float8(Gaussian[0]);
+        const auto middle = Float8(Gaussian[1]);
+#pragma omp parallel for
+        for (int py = 0; py < height; ++py)
+        {
+            const auto row = Int8(py * width);
+            // after the row of zeros
+            const auto first = (static_cast<ASizeT>(py) + One<ASizeT>()) * smoothing.blocksPerRow;
+            auto* const rowVariances = smoothing.rowVariances.data() + first;
+            auto* const rowWeights = smoothing.rowWeights.data() + first;
+            for (int block = 0; block < blocks; ++block)
+            {
+                const auto columns = lanes + Int8(block * Lanes);
+                const auto positions = laneColumns + Float8(static_cast<Float>(block * Lanes));
+                const auto here = (row + min(columns, last)) << Components;
+                const auto before = (row + max(columns - One<Int8>(), Zero<Int8>())) << Components;
+                const auto after = (row + min(columns + One<Int8>(), last)) << Components;
+                const auto seesHere = gather(depths, here) > Zero<Float8>();
+                const auto seesBefore = (positions > Zero<Float8>()) & (gather(depths, before) > Zero<Float8>());
+                const auto seesAfter = (positions < Float8(static_cast<Float>(width - 1)))
+                                       & (gather(depths, after) > Zero<Float8>());
+                rowVariances[block] = (select(seesBefore, side * gather(variances, before), Zero<Float8>())
+                                       + select(seesHere, middle * gather(variances, here), Zero<Float8>()))
+                                      + select(seesAfter, side * gather(variances, after), Zero<Float8>());
+                rowWeights[block] =
+                    (select(seesBefore, side, Zero<Float8>()) + select(seesHere, middle, Zero<Float8>()))
+                    + select(seesAfter, side, Zero<Float8>());
+            }
+        }
+        const auto sigma = Float8(LuminanceSigma);
+        const auto epsilon = Float8(LuminanceEpsilon);
+#pragma omp parallel for
+        for (int py = 0; py < height; ++py)
+        {
+            // the rows above, of and below the pixels' (the first is the row of zeros above the image)
+            const auto first = static_cast<ASizeT>(py) * smoothing.blocksPerRow;
+            const auto* const rowVariances = smoothing.rowVariances.data() + first;
+            const auto* const rowWeights = smoothing.rowWeights.data() + first;
+            auto* const scales = smoothing.scales.data() + first;
+            for (int block = 0; block < blocks; ++block)
+            {
+                const auto variance = (side * rowVariances[block] + middle * rowVariances[block + blocks])
+                                      + side * rowVariances[block + 2 * blocks];
+                // a pixel that sees no surface may have none: no number, which no pass reads
+                const auto weight =
+                    (side * rowWeights[block] + middle * rowWeights[block + blocks])
+                    + side * rowWeights[block + 2 * blocks];
+                scales[block] = sigma * vectorization::sqrt(variance / weight) + epsilon;
+            }
+        }
+    }
+
     void ATrousDenoiser::filterPass(
-        const int step, const Layers& layersIn, const std::vector<Float>& luminance, Layers& layersOut
+        const int step, const Layers& layersIn, const std::vector<Float>& luminance, const Smoothing& smoothing,
+        Layers& layersOut
     ) const noexcept
     {
         const auto& in = layersIn.colors;
@@ -718,6 +821,8 @@ namespace raytracer
         const auto spreadsExcess = !layersIn.excess.empty();
         const auto spreadsSpectra = !layersIn.spectralExcess.empty();
         const auto window = Window(2, step, width, Kernel.data());
+        constexpr auto Components = static_cast<Int8::ValueType>(2);
+        const auto* const variances = reinterpret_cast<const Float*>(in.data()) + 3;
 #pragma omp parallel for schedule(dynamic, 4)
         for (int py = 0; py < height; ++py)
         {
@@ -744,43 +849,41 @@ namespace raytracer
                     continue;
                 }
                 // the variance at p smoothed by the 3 x 3 Gaussian, for the luminance weight
-                auto smoothed = Zero<Float4>();
-                for (auto dy = -1; dy <= 1; ++dy)
-                {
-                    for (auto dx = -1; dx <= 1; ++dx)
-                    {
-                        if (inside(px + dx, py + dy) && seesSurface(indexOf(px + dx, py + dy)))
-                        {
-                            const auto weight = Gaussian[dx + 1] * Gaussian[dy + 1];
-                            smoothed +=
-                                Float4(weight, weight * w(in[indexOf(px + dx, py + dy)]), Zero<Float>(), Zero<Float>());
-                        }
-                    }
-                }
-                const auto luminanceScale =
-                    LuminanceSigma * vectorization::sqrt(y(smoothed) / x(smoothed)) + LuminanceEpsilon;
+                const auto luminanceScale = smoothing.scaleAt(px, py);
 
                 gatherTaps(taps, window, px, py, luminance.data(), luminanceScale);
                 // colour sum (x, y, z), and weight sum (x), squared weights' variance sum (y)
                 auto sum = Zero<Float4>();
-                auto weights = Zero<Float4>();
+                // The weights' and the variance's sums in lanes (one gather of the variances per block). The colours
+                // tap by tap, a sum per block: one sum over all taps is a chain of 25 FMAs, and their sums by
+                // gathers of the channels (three more per block) took a tenth longer than this loop. The spectra
+                // below keep their one sum: a sum per block gained nothing there
+                auto weightLanes = Zero<Float8>();
+                auto varianceLanes = Zero<Float8>();
                 for (auto block = Zero<ASizeT>(); block < window.blocks; ++block)
                 {
+                    if (taps.valid[block] == Zero<UInt_32>())
+                    {
+                        continue;
+                    }
+                    const auto& blockWeights = taps.weights[block];
+                    weightLanes += blockWeights;
+                    varianceLanes +=
+                        blockWeights * blockWeights * gather(variances, taps.indices[block] << Components);
+                    auto blockSum = Zero<Float4>();
                     for (auto lanes = taps.valid[block]; lanes != Zero<UInt_32>(); lanes &= lanes - One<UInt_32>())
                     {
                         const auto lane = static_cast<ASizeT>(std::countr_zero(lanes));
-                        const auto& color = in[static_cast<ASizeT>(taps.indices[block][lane])];
-                        const auto tapWeight = taps.weights[block][lane];
-                        const auto weight = Float4(tapWeight);
-                        sum = multiplyAdd(weight, color, sum);
-                        const auto varianceTerm =
-                            Float4(One<Float>(), tapWeight * w(color), Zero<Float>(), Zero<Float>());
-                        weights = multiplyAdd(weight, varianceTerm, weights);
+                        blockSum = multiplyAdd(
+                            Float4(blockWeights[lane]), in[static_cast<ASizeT>(taps.indices[block][lane])], blockSum
+                        );
                     }
+                    sum += blockSum;
                 }
                 // p itself weighs 9/64: the weight sum isn't 0
-                const auto variance = y(weights) / sqr(x(weights));
-                out[p] = blend<false, false, false, true>(sum / xxxx(weights), Float4(variance));
+                const auto weightSum = horizontalSum(weightLanes);
+                const auto variance = horizontalSum(varianceLanes) / sqr(weightSum);
+                out[p] = blend<false, false, false, true>(sum / Float4(weightSum), Float4(variance));
                 if (filtersSpectra)
                 {
                     // the same taps and weights: the spectra stay the colours'
@@ -796,7 +899,7 @@ namespace raytracer
                             );
                         }
                     }
-                    spectraOut[p] = spectralSum / Float8(x(weights));
+                    spectraOut[p] = spectralSum / Float8(weightSum);
                 }
                 if (!spreadsExcess)
                 {
@@ -821,7 +924,7 @@ namespace raytracer
                     }
                     continue;
                 }
-                const auto perWeights = One<Float>() / x(weights);
+                const auto perWeights = One<Float>() / weightSum;
                 auto excessSum = Zero<Float4>();
                 auto spectralExcessSum = Zero<Float8>();
                 for (auto block = Zero<ASizeT>(); block < window.blocks; ++block)

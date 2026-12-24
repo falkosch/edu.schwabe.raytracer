@@ -92,6 +92,13 @@ namespace raytracer
         // The image's layers as the passes filter them
         struct Layers;
 
+        // The pixels' smoothed variance as the luminance weights take it
+        struct Smoothing;
+
+        // The variance (w of colors) smoothed by the 3 x 3 Gaussian among the pixels that see a surface, as the
+        // scale of the luminance differences (smoothing.scales), for every pixel at once before a pass
+        void smoothVariance(const Pixels& colors, Smoothing& smoothing) const noexcept;
+
         // The taps of the pixel's window: those inside the image that see a surface its own leads to, each with its
         // kernel weight times the weights of its guides (max(0, cosine)^128 of the normals, the exponential of the
         // depth difference per the expected one and of the albedo difference per AlbedoSigma) and of its luminance
@@ -132,7 +139,8 @@ namespace raytracer
         // luminance's, a second exponential per 8 taps, 3 % more of a rough prism's light stayed, for twice the
         // denoiser's added time: 15 to 26 % instead of 8 to 15.)
         void filterPass(
-            int step, const Layers& layersIn, const std::vector<Float>& luminance, Layers& layersOut
+            int step, const Layers& layersIn, const std::vector<Float>& luminance, const Smoothing& smoothing,
+            Layers& layersOut
         ) const noexcept;
     };
 }
