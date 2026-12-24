@@ -8,6 +8,8 @@
 #include <cassert>
 #include <limits>
 #include <logging.h>
+#include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -222,22 +224,58 @@ namespace raytracer
             const auto column = static_cast<ASizeT>(px);
             return scales[static_cast<ASizeT>(py) * blocksPerRow + column / Float8::SIZE][column % Float8::SIZE];
         }
+
+        // whether it is one for an image of that size
+        [[nodiscard]] bool fits(const int width, const int height) const noexcept
+        {
+            const auto blocks = (static_cast<ASizeT>(width) + Float8::SIZE - One<ASizeT>()) / Float8::SIZE;
+            return blocks == blocksPerRow && scales.size() == blocksPerRow * static_cast<ASizeT>(height);
+        }
     };
 
-    ATrousDenoiser::ATrousDenoiser(const HDRImage& guides, const HDRImage& albedos)
+    struct ATrousDenoiser::Workspace
+    {
+        std::vector<Float> gradientX;
+        std::vector<Float> gradientY;
+        Pixels reaches;
+        Layers layers;
+        Layers filtered;
+        std::vector<Float> luminance;
+        // the luminance the limited pixels keep (estimateVariance), the pixels' contexts (contextGuide) and the
+        // luminance the first pass compares
+        std::vector<Float> limited;
+        std::vector<Float> pixelContexts;
+        std::vector<Float> guide;
+        std::optional<Smoothing> smoothing;
+    };
+
+    std::shared_ptr<ATrousDenoiser::Workspace> ATrousDenoiser::createWorkspace()
+    {
+        return std::make_shared<Workspace>();
+    }
+
+    ATrousDenoiser::ATrousDenoiser(
+        const HDRImage& guides, const HDRImage& albedos, std::shared_ptr<Workspace> workspaceIn
+    )
         : normalDepth(guides.getData()), albedo(albedos.getData()),
           width(static_cast<int>(x(guides.getResolution()))), height(static_cast<int>(y(guides.getResolution()))),
-          gradientX(static_cast<ASizeT>(width) * static_cast<ASizeT>(height)), gradientY(gradientX.size()),
-          reaches(gradientX.size(), Zero<Float4>())
+          workspace(workspaceIn ? std::move(workspaceIn) : createWorkspace()), gradientX(workspace->gradientX),
+          gradientY(workspace->gradientY), reaches(workspace->reaches)
     {
         assert(x(albedos.getResolution()) == x(guides.getResolution()));
         assert(y(albedos.getResolution()) == y(guides.getResolution()));
+        // of the frame before where the size is the same: every value is written below
+        const auto pixels = static_cast<ASizeT>(width) * static_cast<ASizeT>(height);
+        gradientX.resize(pixels);
+        gradientY.resize(pixels);
+        reaches.resize(pixels);
 #pragma omp parallel for
         for (int py = 0; py < height; ++py)
         {
             for (int px = 0; px < width; ++px)
             {
                 const auto index = indexOf(px, py);
+                reaches[index] = Zero<Float4>();
                 gradientX[index] = oneSidedDifference(px, py, 1, 0);
                 gradientY[index] = oneSidedDifference(px, py, 0, 1);
             }
@@ -332,8 +370,14 @@ namespace raytracer
         assert(x(image.getResolution()) * y(image.getResolution()) == count);
         assert(!moments || x(moments->getResolution()) * y(moments->getResolution()) == count);
         assert(!spectra || spectra->pixels().size() == count);
-        auto layers = Layers{};
-        layers.colors = Pixels(image.getData(), image.getData() + count);
+        // the workspace's buffers, of the frame before where the size is the same: what isn't written by every
+        // frame is emptied here
+        auto& layers = workspace->layers;
+        layers.colors.assign(image.getData(), image.getData() + count);
+        layers.spectra.clear();
+        layers.excess.clear();
+        layers.spectralExcess.clear();
+        layers.present.clear();
         if (spectra)
         {
             // taken, not copied (8 MB of a 512 x 512 preview): the filtered spectra take their place below
@@ -349,7 +393,8 @@ namespace raytracer
                 return std::to_string(unusable) + " pixels are no numbers (NaN or infinite): black for the denoiser";
             });
         }
-        auto luminance = std::vector<Float>(count);
+        auto& luminance = workspace->luminance;
+        luminance.resize(count);
 
         computeLuminance(layers.colors, luminance);
         if (moments)
@@ -360,20 +405,26 @@ namespace raytracer
         {
             estimateVariance(luminance, layers);
         }
-        auto filtered = Layers{};
+        // the passes write every pixel of the layers they filter
+        auto& filtered = workspace->filtered;
         filtered.colors.resize(count);
         filtered.spectra.resize(layers.spectra.size());
         filtered.excess.resize(layers.excess.size());
         filtered.spectralExcess.resize(layers.spectralExcess.size());
         filtered.present.resize(layers.present.size());
         // the first pass compares the luminance without the pixel contexts' dither, the later ones what it left
-        auto guide = std::vector<Float>();
+        auto& guide = workspace->guide;
+        guide.clear();
         if (contexts > One<ASizeT>())
         {
             guide.resize(count);
             contextGuide(luminance, contexts, guide);
         }
-        auto smoothing = Smoothing(width, height);
+        if (!workspace->smoothing || !workspace->smoothing->fits(width, height))
+        {
+            workspace->smoothing.emplace(width, height);
+        }
+        auto& smoothing = *workspace->smoothing;
         for (auto pass = 0; pass < Passes; ++pass)
         {
             smoothVariance(layers.colors, smoothing);
@@ -536,7 +587,8 @@ namespace raytracer
         auto& colors = layers.colors;
         auto& spectra = layers.spectra;
         // the luminance the limited pixels keep: applied after all pixels have seen their neighbours as they came
-        auto limited = std::vector<Float>(luminance.size(), NegativeOne<Float>());
+        auto& limited = workspace->limited;
+        limited.assign(luminance.size(), NegativeOne<Float>());
         const auto window = Window(VarianceRadius, 1, width, nullptr);
         // the taps next to the pixel (the 3 x 3 around it), as bits per block: by the window's own offsets (by the
         // offsets in the pixel array, a tap at the other end of the row before or after counted in images up to 4
@@ -680,7 +732,8 @@ namespace raytracer
     ) const
     {
         // the pixels' contexts, as values to gather
-        auto pixelContexts = std::vector<Float>(luminance.size());
+        auto& pixelContexts = workspace->pixelContexts;
+        pixelContexts.resize(luminance.size());
 #pragma omp parallel for
         for (int py = 0; py < height; ++py)
         {

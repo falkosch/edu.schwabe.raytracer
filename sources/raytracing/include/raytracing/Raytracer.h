@@ -2,6 +2,7 @@
 
 #include "shading/Raytrace.h"
 
+#include "ATrousDenoiser.h"
 #include "BRDFParameters.h"
 #include "IlluminatedIntersection.h"
 #include "RaytracerCache.h"
@@ -84,6 +85,17 @@ namespace raytracer
         static constexpr ASizeT MaxOutputSets = 4;
 
         static constexpr ASizeT MaxRecycledPixels = 1024 * 1024;
+
+        // The denoiser's buffers, kept between the frames of up to MaxRecycledPixels (worker thread only)
+        std::shared_ptr<ATrousDenoiser::Workspace> denoiserWorkspace{ATrousDenoiser::createWorkspace()};
+
+        // The frames' sums per pixel for the denoiser (Frame's guides, albedos and moments; worker thread only), kept
+        // as its workspace is
+        std::unique_ptr<HDRImage> frameImages[3];
+
+        // The frame image of the index for a frame of the resolution, zeroed: the one of the frame before where it
+        // has that resolution, else a new one
+        [[nodiscard]] HDRImage& frameImage(ASizeT index, const Size2& resolution);
 
         std::jthread workerThread;
 

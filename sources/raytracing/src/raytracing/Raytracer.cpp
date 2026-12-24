@@ -606,6 +606,27 @@ namespace raytracer
         return progress;
     }
 
+    HDRImage& Raytracer::frameImage(const ASizeT index, const Size2& resolution)
+    {
+        auto& image = frameImages[index];
+        if (!image || x(image->getResolution()) != x(resolution) || y(image->getResolution()) != y(resolution))
+        {
+            image = std::make_unique<HDRImage>(resolution);
+            return *image;
+        }
+        // zeros, as a new image has them, on the render's threads
+        const auto pixels = x(resolution) * y(resolution);
+        constexpr auto ChunkPixels = static_cast<ASizeT>(4096);
+        const auto chunks = static_cast<int>((pixels + ChunkPixels - One<ASizeT>()) / ChunkPixels);
+#pragma omp parallel for
+        for (int chunk = 0; chunk < chunks; ++chunk)
+        {
+            const auto first = static_cast<ASizeT>(chunk) * ChunkPixels;
+            std::fill_n(image->getData() + first, std::min(ChunkPixels, pixels - first), Zero<Float4>());
+        }
+        return *image;
+    }
+
     void Raytracer::takeOutputBuffers()
     {
         const auto resolution = running.resolution;
@@ -966,14 +987,14 @@ namespace raytracer
         // the denoiser's guides per pixel, summed over the hits of its first round's sub-samples: normal (x, y, z) and
         // depth (w), albedo (x, y, z) and the number of hits (w); and with several sub-samples, the moments of their
         // compressed luminance for the variance of the pixel's mean (count, sum, sum of squares), every round's
-        HDRImage guides;
-        HDRImage albedos;
-        HDRImage moments;
+        HDRImage& guides;
+        HDRImage& albedos;
+        HDRImage& moments;
         // the pixels' spectra in their bins, where the parameters ask for them (RaytraceParameters::spectralOutput)
         SpectralImage* spectralImage;
 
         Frame(
-            const RaytraceConfiguration& configuration, RenderProgress& progressIn,
+            Raytracer& raytracer, const RaytraceConfiguration& configuration, RenderProgress& progressIn,
             const std::atomic<ASizeT>& requestedRunId, const bool afterCancelledRun, std::stop_token stopTokenIn
         )
             : progress(progressIn), newestRunId(configuration.cancellable ? &requestedRunId : nullptr),
@@ -1003,9 +1024,11 @@ namespace raytracer
               ),
               pairedErrors(adaptiveRounds > Zero<ASizeT>() && concentratesLines(spectralContexts)),
               adaptive(adaptiveRounds > Zero<ASizeT>() ? configuration.image->getResolution() : Zero<Size2>()),
-              guides(denoising ? configuration.image->getResolution() : Zero<Size2>()),
-              albedos(denoising ? configuration.image->getResolution() : Zero<Size2>()),
-              moments(subSampleMoments ? configuration.image->getResolution() : Zero<Size2>()),
+              guides(raytracer.frameImage(0, denoising ? configuration.image->getResolution() : Zero<Size2>())),
+              albedos(raytracer.frameImage(1, denoising ? configuration.image->getResolution() : Zero<Size2>())),
+              moments(raytracer.frameImage(
+                  2, subSampleMoments ? configuration.image->getResolution() : Zero<Size2>()
+              )),
               spectralImage(configuration.spectralImage.get())
         {
         }
@@ -1043,7 +1066,7 @@ namespace raytracer
         (void)spectral::SigmoidTable::tables();
         const auto traceLoad = PassLoad("trace", running.logPassLoad);
 
-        auto frame = Frame(running, *progress, runId, previousCancelled, stopToken);
+        auto frame = Frame(*this, running, *progress, runId, previousCancelled, stopToken);
         traceIrradianceRecords(frame);
         if (!frame.cancelled())
         {
@@ -1054,6 +1077,14 @@ namespace raytracer
             denoise(frame);
         }
         const auto completed = !frame.cancelled();
+        // a large frame's sums go with the frame
+        for (auto& image : frameImages)
+        {
+            if (x(image->getResolution()) * y(image->getResolution()) > MaxRecycledPixels)
+            {
+                image = std::make_unique<HDRImage>(Zero<Size2>());
+            }
+        }
 
         running.state = running.runId == runId.load();
         // a render that was stopped hands its maps to nobody
@@ -1560,7 +1591,9 @@ namespace raytracer
             const auto index = static_cast<ASizeT>(i);
             ATrousDenoiser::meanGuides(guides[index], albedos[index]);
         }
-        ATrousDenoiser(guides, albedos)
+        // the buffers of the frame before; a large image's are released with the frame
+        const auto pixels = static_cast<ASizeT>(count);
+        ATrousDenoiser(guides, albedos, pixels <= MaxRecycledPixels ? denoiserWorkspace : nullptr)
             .denoise(
                 *running.image, frame.subSampleMoments ? &frame.moments : nullptr, frame.lineContexts,
                 frame.spectralImage

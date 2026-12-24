@@ -364,6 +364,9 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
     and their weights computed 8 at a time, one `exp` per 8 taps; the weights' and the variance's sums in lanes, the
     colours' tap by tap into a sum per block, the variance's 3 x 3 Gaussian a separable prepass per pass,
     `smoothVariance`: 7 to 11 % less time for the pass on one thread, `.backlog/DONE/rendering-denoiser-tap-sums.md`;
+    its buffers a workspace the raytracer keeps between the frames of one size, `ATrousDenoiser::Workspace`, as the
+    frame's guide sums, `Raytracer::frameImages`: new memory per frame was a third of the pass, 35 ms for 22,
+    `.backlog/DONE/rendering-frame-output-costs.md`;
     its passes over the rows scheduled dynamically, 4 rows
     at a time: the threads aren't alike, the efficiency cores and other processes', and with equal shares the pass took
     1.7 times as long). A tap counts only where the pixel's surface leads to it (`reaches`: how many pixels each

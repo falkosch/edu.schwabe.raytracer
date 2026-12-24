@@ -33,28 +33,33 @@ namespace raytracer::color
         -0.0529716355144438, -0.0980434728690828, 1.1510347523642640
     });
 
-    // The transform itself: channel by channel, so colors beyond its range lose their hue on the way to white
-    [[nodiscard]] static Float4 agxBase(const Float4& clamped) noexcept
+    // The transform itself: channel by channel, so colors beyond its range lose their hue on the way to white. Two
+    // colours at once, one per half
+    [[nodiscard]] static Float8 agxBase(const Float8& clamped) noexcept
     {
-        const auto inset = g_AgXInsetMatrix * clamped;
+        const auto inset = Float8(g_AgXInsetMatrix * lowerHalf(clamped), g_AgXInsetMatrix * upperHalf(clamped));
 
         // Vectorized log2 encoding via ln(x) * log2(e), clamped to [0,1]
-        const auto logMin = Float4{static_cast<Float>(-12.47393)};
-        const auto logMax = Float4{static_cast<Float>(4.02607)};
+        const auto logMin = Float8{static_cast<Float>(-12.47393)};
+        const auto logMax = Float8{static_cast<Float>(4.02607)};
         const auto logRange = logMax - logMin;
-        const auto logged = (log(max(inset, Float4{static_cast<Float>(1e-10)})) * LOG2_E - logMin) / logRange;
-        const auto logClamped = clamp(logged, Zero<Float4>(), One<Float4>());
+        const auto logged =
+            (log(max(inset, Float8{static_cast<Float>(1e-10)})) * Float8(LOG2_E) - logMin) / logRange;
+        const auto logClamped = clamp(logged, Zero<Float8>(), One<Float8>());
 
         // 6th-degree polynomial sigmoid (Blender AgX-Base default contrast)
         const auto x2 = sqr(logClamped);
         const auto x4 = sqr(x2);
-        const auto sigmoided = x4 * x2 * static_cast<Float>(15.5) - x4 * logClamped * static_cast<Float>(40.14)
-                               + x4 * static_cast<Float>(31.96) - x2 * logClamped * static_cast<Float>(6.868)
-                               + x2 * static_cast<Float>(0.4298) + logClamped * static_cast<Float>(0.1191)
-                               - Float4{static_cast<Float>(0.00232)};
+        const auto sigmoided = x4 * x2 * Float8(static_cast<Float>(15.5))
+                               - x4 * logClamped * Float8(static_cast<Float>(40.14))
+                               + x4 * Float8(static_cast<Float>(31.96))
+                               - x2 * logClamped * Float8(static_cast<Float>(6.868))
+                               + x2 * Float8(static_cast<Float>(0.4298))
+                               + logClamped * Float8(static_cast<Float>(0.1191))
+                               - Float8{static_cast<Float>(0.00232)};
 
-        const auto result = g_AgXOutsetMatrix * sigmoided;
-        return clamp(result, Zero<Float4>(), One<Float4>());
+        const auto result = Float8(g_AgXOutsetMatrix * lowerHalf(sigmoided), g_AgXOutsetMatrix * upperHalf(sigmoided));
+        return clamp(result, Zero<Float8>(), One<Float8>());
     }
 
     Float4 agx(const Float4& linearRGB) noexcept
@@ -70,21 +75,25 @@ namespace raytracer::color
         static constexpr auto DisplayGamma = static_cast<Float>(2.2);
 
         const auto clamped = max(linearRGB, Float4{static_cast<Float>(1e-10)});
-        const auto base = agxBase(clamped);
-
         // the color's own proportions at the brightness the transform gives a grey of its brightest channel
         const auto brightest = max(max(clamped, yzxw(clamped)), zxyw(clamped));
-        const auto kept = pow(clamped / brightest, reciprocal(DisplayGamma)) * agxBase(brightest);
-
-        const auto hue = clamp(log(brightest) * (LOG2_E / HueStops), Zero<Float4>(), One<Float4>()) * HueShare;
+        // the colour and that grey through the transform in the halves of one vector: one logarithm and one
+        // polynomial for two
+        const auto bases = agxBase(Float8(clamped, brightest));
+        const auto base = lowerHalf(bases);
+        const auto kept = pow(clamped / brightest, reciprocal(DisplayGamma)) * upperHalf(bases);
 
         // a light much brighter than white is white to a camera and to the eye: back to the transform's own, which
         // is white there, by the luminance, so that lights of one brightness and any color go white together
         const auto weights =
             Float4(static_cast<Float>(0.2126), static_cast<Float>(0.7152), static_cast<Float>(0.0722), Zero<Float>());
         const auto luminance = Float4(dot3(clamped, weights));
+        // the brightest channel's and the luminance's logarithms by one call
+        const auto logarithms = log(Float8(brightest, luminance));
+        const auto hue =
+            clamp(lowerHalf(logarithms) * (LOG2_E / HueStops), Zero<Float4>(), One<Float4>()) * HueShare;
         const auto white = clamp(
-            (log(luminance) * LOG2_E - Float4(WhiteFromStops)) / WhiteOverStops, Zero<Float4>(), One<Float4>()
+            (upperHalf(logarithms) * LOG2_E - Float4(WhiteFromStops)) / WhiteOverStops, Zero<Float4>(), One<Float4>()
         );
         return clamp(base + (kept - base) * hue * (One<Float4>() - white), Zero<Float4>(), One<Float4>());
     }

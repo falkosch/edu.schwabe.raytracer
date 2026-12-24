@@ -340,6 +340,36 @@ namespace raytracer::test {
       Assert::IsTrue(x(image[first]) < static_cast<Float>(6), L"limited", LINE_INFO());
     }
 
+    // Denoisers that share a workspace give what denoisers of their own give, whatever the frame before left in it:
+    // a frame with a limited pixel and spectra, one with pixel contexts and neither, the first again
+    TEST_METHOD(aWorkspaceOfTheFramesBeforeGivesTheSameImages) {
+      const auto frame = [](const bool speck, const std::shared_ptr<ATrousDenoiser::Workspace> &workspace) {
+        TwoSurfaces scene(
+            plane(static_cast<Float>(0.3)), plane(speck ? static_cast<Float>(0.3) : static_cast<Float>(0.7)),
+            static_cast<Float>(0.2)
+        );
+        SpectralImage spectra{Size2(Size, Size)};
+        if (speck) {
+          scene.image[static_cast<ASizeT>(20 * Size + 20)] = zeroW(Float4(static_cast<Float>(20)));
+          for (auto i = Zero<ASizeT>(); i < static_cast<ASizeT>(Size * Size); ++i) {
+            spectra[i] = Float8(scene.image[i], scene.image[i] * Two<Float4>());
+          }
+        }
+        ATrousDenoiser(scene.guides, scene.albedos, workspace)
+            .denoise(scene.image, nullptr, speck ? One<ASizeT>() : ASizeT{8}, speck ? &spectra : nullptr);
+        auto values = std::vector<Float>();
+        for (auto i = Zero<ASizeT>(); i < static_cast<ASizeT>(Size * Size); ++i) {
+          values.push_back(x(scene.image[i]));
+          values.push_back(spectra[i][5]);
+        }
+        return values;
+      };
+      const auto workspace = ATrousDenoiser::createWorkspace();
+      Assert::IsTrue(frame(true, nullptr) == frame(true, workspace), L"the first frame", LINE_INFO());
+      Assert::IsTrue(frame(false, nullptr) == frame(false, workspace), L"after a frame with more layers", LINE_INFO());
+      Assert::IsTrue(frame(true, nullptr) == frame(true, workspace), L"after a frame with fewer", LINE_INFO());
+    }
+
     TEST_METHOD(surfacesOfOtherNormalsDontBleed) {
       auto right = plane(static_cast<Float>(0.8));
       right.normal = Float4(NegativeOne<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>());

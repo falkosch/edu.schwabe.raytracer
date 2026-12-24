@@ -3,6 +3,7 @@
 #include "common/HDRImage.h"
 #include "common/SpectralImage.h"
 
+#include <memory>
 #include <vector>
 
 namespace raytracer
@@ -21,7 +22,18 @@ namespace raytracer
     class ATrousDenoiser
     {
     public:
-        ATrousDenoiser(const HDRImage& guides, const HDRImage& albedos);
+        // The buffers a denoising works in: the depth gradients and reaches, the layers in and out, the luminances
+        // and the smoothed variance. A denoiser given the workspace of the ones before it takes their memory again
+        // where the image's size is the same: allocated, zeroed and released per frame on one thread, they were a
+        // fifth of a preview's denoising (.backlog/DONE/rendering-frame-output-costs.md). One denoiser at a time
+        struct Workspace;
+
+        [[nodiscard]] static std::shared_ptr<Workspace> createWorkspace();
+
+        // workspace: the buffers to work in, or null for its own
+        ATrousDenoiser(
+            const HDRImage& guides, const HDRImage& albedos, std::shared_ptr<Workspace> workspace = nullptr
+        );
 
         // Replaces the colour (x, y, z) of the image's pixels by the filtered one; w stays. The noise's spread is the
         // variance of each pixel's mean from its sub-samples where moments has them (the count, sum and sum of
@@ -58,10 +70,13 @@ namespace raytracer
         int width;
         int height;
 
+        // its buffers: the three below and what denoise works in
+        std::shared_ptr<Workspace> workspace;
+
         // The depth gradient: the smaller one-sided depth difference to a neighbour in the same row (x) and column
         // (y) that sees a surface, for the depth difference expected along an offset
-        std::vector<Float> gradientX;
-        std::vector<Float> gradientY;
+        std::vector<Float>& gradientX;
+        std::vector<Float>& gradientY;
 
         // How many pixels each pixel's surface leads on without a jump in depth (up to MaxReach), towards the pixels
         // before it in its row (x) and after it (y), and before it in its column (z) and after it (w). A tap counts
@@ -70,7 +85,7 @@ namespace raytracer
         // surface (the Lamps scene's niches have one back wall behind the cabinet's partitions: each niche took the
         // light of the niches beside it where it was about as bright, the laser's x +0.007 and y -0.010, and the
         // strips beside the partitions kept specks of the other niche's colour)
-        Pixels reaches;
+        Pixels& reaches;
 
         [[nodiscard]] ASizeT indexOf(int px, int py) const noexcept;
         [[nodiscard]] bool inside(int px, int py) const noexcept;
