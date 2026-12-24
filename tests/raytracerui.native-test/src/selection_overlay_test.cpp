@@ -132,6 +132,67 @@ namespace raytracerui::test
                             L"no such object", LINE_INFO());
         }
 
+        // Light mode outlines a background's portals: faintly, and the hovered or selected one with the line to the
+        // side it faces. Not the portals of a colour, nor in the other modes.
+        TEST_METHOD(lightModeOutlinesThePortals)
+        {
+            enterDataDirectory();
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            std::function<void()> pending;
+            SceneSession session{scene, resources, [&](std::function<void()> work) { pending = std::move(work); }};
+            session.open(OverlayScene, 0, true);
+            raytracer::Camera camera;
+            camera.setProjection(
+                static_cast<Float>(45), Float2(static_cast<Float>(200)), Float2(static_cast<Float>(0.01), Two<Float>())
+            );
+            camera.setViewMatrix(compileCamera(session.model().camera));
+            const auto projection = ScreenProjection{camera, Size2(200, 200)};
+            const SceneSelection nothing{};
+            const SceneSelection portal{SelectionKind::Portal, 0};
+
+            const auto lights = overlayVertices(session, nothing, InteractionMode::Light, projection);
+            const auto objects = overlayVertices(session, nothing, InteractionMode::Object, projection);
+            session.edit().background.portals.emplace_back();
+            Assert::AreEqual(lights, overlayVertices(session, nothing, InteractionMode::Light, projection),
+                             L"a colour's portals don't show", LINE_INFO());
+            session.edit().background.kind = BackgroundKind::Sky;
+            const auto faint = overlayVertices(session, nothing, InteractionMode::Light, projection);
+            Assert::IsTrue(faint > lights, L"the portal's rectangle", LINE_INFO());
+            const auto hovered = overlayVertices(session, portal, InteractionMode::Light, projection);
+            Assert::IsTrue(hovered > faint, L"hovered: with the line to its side", LINE_INFO());
+            session.selection = portal;
+            Assert::AreEqual(hovered, overlayVertices(session, nothing, InteractionMode::Light, projection),
+                             L"selected: the same", LINE_INFO());
+            Assert::AreEqual(hovered, overlayVertices(session, portal, InteractionMode::Light, projection),
+                             L"hovered and selected: once", LINE_INFO());
+            Assert::AreEqual(objects, overlayVertices(session, nothing, InteractionMode::Object, projection),
+                             L"Object mode shows none", LINE_INFO());
+            Assert::AreEqual(0, overlayVertices(session, portal, InteractionMode::Camera, projection),
+                             L"Camera mode shows none", LINE_INFO());
+
+            // the corners around the middle, the rectangle facing +z unturned
+            PortalModel turned;
+            turned.position = Float3(One<Float>(), Two<Float>(), static_cast<Float>(3));
+            turned.rotation = Float3(Zero<Float>(), static_cast<Float>(90), Zero<Float>());
+            turned.size = Float2(static_cast<Float>(4), Two<Float>());
+            const auto corners = portalCorners(turned);
+            const auto facing = portalNormal(turned);
+            Assert::AreEqual(One<Float>(), x(facing), static_cast<Float>(1e-5), L"turned about y: facing +x",
+                             LINE_INFO());
+            for (const auto& corner : corners)
+            {
+                Assert::AreEqual(One<Float>(), x(corner), static_cast<Float>(1e-5), L"in its plane", LINE_INFO());
+                Assert::AreEqual(One<Float>(), std::abs(y(corner) - Two<Float>()), static_cast<Float>(1e-5),
+                                 L"half its height from the middle", LINE_INFO());
+                Assert::AreEqual(Two<Float>(), std::abs(z(corner) - static_cast<Float>(3)), static_cast<Float>(1e-5),
+                                 L"half its width from the middle", LINE_INFO());
+            }
+            // counterclockwise seen from the side it faces
+            Assert::IsTrue(dot3(cross3(corners[1] - corners[0], corners[3] - corners[0]), facing) > Zero<Float>(),
+                           L"the corners' order", LINE_INFO());
+        }
+
         // Many objects: the faint boxes stop before the draw list's 16-bit indices run out, the selection still shows
         TEST_METHOD(faintBoxesStayWithinTheDrawListsVertices)
         {

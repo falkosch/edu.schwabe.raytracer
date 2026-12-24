@@ -115,6 +115,9 @@ namespace raytracerui
         // The selected light, else the last one (what Light mode drags); nullopt without lights
         [[nodiscard]] std::optional<ASizeT> draggedLight() const noexcept;
 
+        // The selected portal (which Light mode drags in place of a light); nullopt where the selection is none
+        [[nodiscard]] std::optional<ASizeT> draggedPortal() const noexcept;
+
         // The selected object, else the last one (what Object mode drags); nullopt without objects
         [[nodiscard]] std::optional<ASizeT> draggedObject() const noexcept;
 

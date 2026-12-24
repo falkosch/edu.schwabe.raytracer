@@ -39,6 +39,10 @@ namespace raytracerui
         // all of them in front of it but outside the window on one side
         [[nodiscard]] bool mayShow(const primitives::AxisAlignedBoundingBox& box) const noexcept;
 
+        // The ray the camera casts through the window position: where it starts (the camera) and a point of it on
+        // the near plane
+        [[nodiscard]] std::pair<Float4, Float4> rayThrough(const Float2& window) const noexcept;
+
         // The width of a window pixel in the world at the depth
         [[nodiscard]] Float pixelSize(Float depth) const noexcept;
 

@@ -1470,6 +1470,63 @@ namespace raytracer::test {
       Assert::AreEqual(expected, both, static_cast<Float>(0.015) * expected, L"with diffuse rays", LINE_INFO());
     }
 
+    TEST_METHOD(aPortalFollowsTheBrightnessSeenThroughIt) {
+      // The wall behind the window, under a dim environment with a bright part of it straight behind the window (30
+      // times the rest's radiance, 11 degrees across: no peak of the sampler's, which a sun's disc would be). The
+      // portal's samples go by the brightness seen through it, most to the bright part: the wall keeps its light,
+      // with a third of the noise between the sample patterns (1.3 % per pattern for 3.8 %)
+      constexpr auto Width = 64;
+      constexpr auto Height = 32;
+      HDRImage image(Size2(Width, Height));
+      for (ASizeT index = 0; index < Width * Height; ++index) {
+        image[index] = zeroW(One<Float4>());
+      }
+      // the image's middle faces -z: the window, towards +z, lies where its left and right edges meet
+      for (const ASizeT row : {Height / 2 - 1, Height / 2}) {
+        for (const ASizeT column : {0, Width - 1}) {
+          image[row * Width + column] = zeroW(Float4(static_cast<Float>(30)));
+        }
+      }
+      constexpr auto Seeds = 8;
+      const auto render = [&image](const bool portal, Float &deviation) {
+        auto sum = Zero<Float>();
+        auto squares = Zero<Float>();
+        for (auto seed = 0; seed < Seeds; ++seed) {
+          Scene scene{};
+          scene.setBackgroundShader(
+              std::make_unique<EnvironmentShader>(image, EnvironmentProjection::LatitudeLongitude)
+          );
+          scene.setAmbientLight(Zero<RGBS>());
+          scene.getSceneObjects().push_back(wall());
+          addWindowFrame(scene);
+          if (portal) {
+            const auto window = windowPortal();
+            scene.setEnvironmentPortals(std::span(&window, 1));
+            Assert::IsTrue(scene.getEnvironmentPortals().hasTables(), L"by the brightness", LINE_INFO());
+          }
+          RaytraceParameters parameters{};
+          parameters.diffuseSamples = 0;
+          parameters.areaLightRays = 16;
+          parameters.seedOffset = static_cast<UInt_32>(seed);
+          const auto value = y(renderWallCenter(scene, parameters, 3));
+          sum += value;
+          squares += value * value;
+        }
+        const auto mean = sum / static_cast<Float>(Seeds);
+        deviation = std::sqrt(std::max(squares / static_cast<Float>(Seeds) - mean * mean, Zero<Float>()));
+        return mean;
+      };
+      Float plainDeviation{};
+      Float portalDeviation{};
+      const auto plain = render(false, plainDeviation);
+      const auto through = render(true, portalDeviation);
+      Assert::IsTrue(plain > static_cast<Float>(0.3), L"the bright part lights the wall", LINE_INFO());
+      Assert::AreEqual(plain, through, static_cast<Float>(0.03) * plain, L"the same light", LINE_INFO());
+      Assert::IsTrue(
+          portalDeviation * Two<Float>() < plainDeviation, L"half the noise at most", LINE_INFO()
+      );
+    }
+
     TEST_METHOD(aClearPaneKeepsADirectionalLightsDiscFromTheDiffuseRays) {
       // A directional light that shows its disc lights the wall by its shadow rays, which pass a pane: the wall's
       // diffuse rays skip the disc, and so do those that refract on through the pane (a disc of 30 degrees, which

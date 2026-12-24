@@ -143,6 +143,26 @@ namespace raytracerui::test
             slot.run();
             Assert::AreEqual(ASizeT{2}, session.statistics().lights, L"compiled lights", LINE_INFO());
             Assert::AreEqual(ASizeT{0}, session.statistics().objects, L"compiled objects", LINE_INFO());
+
+            // a selected portal: duplicated and removed like them, and Light mode's drag takes it; the lights and
+            // objects keep their numbers
+            PortalModel window;
+            window.name = "window";
+            session.edit().background.portals.push_back(window);
+            Assert::IsFalse(session.draggedPortal().has_value(), L"no portal selected", LINE_INFO());
+            session.selection = {SelectionKind::Portal, 0};
+            const auto layout = session.layout();
+            Assert::AreEqual(ASizeT{0}, *session.draggedPortal(), L"the selected portal", LINE_INFO());
+            Assert::IsTrue(session.duplicateSelection(), L"duplicated", LINE_INFO());
+            Assert::AreEqual(std::string{"window copy"}, session.model().background.portals[1].name, L"the copy",
+                             LINE_INFO());
+            Assert::IsTrue(session.selection == SceneSelection{SelectionKind::Portal, 1}, L"selected", LINE_INFO());
+            Assert::IsTrue(session.removeSelection(), L"removed", LINE_INFO());
+            Assert::IsTrue(session.removeSelection(), L"removed", LINE_INFO());
+            Assert::IsTrue(session.model().background.portals.empty(), L"no portals left", LINE_INFO());
+            Assert::IsTrue(session.selection == SceneSelection{}, L"nothing selected", LINE_INFO());
+            Assert::AreEqual(layout, session.layout(), L"the same layout", LINE_INFO());
+            Assert::AreEqual(ASizeT{2}, session.model().lights.size(), L"the lights stay", LINE_INFO());
         }
 
         // The layout counts the edits that number lights or objects anew; the compiled one follows with the work

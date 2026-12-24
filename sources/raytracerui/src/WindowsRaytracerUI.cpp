@@ -432,8 +432,16 @@ namespace raytracerui
         case DragTypes::Light:
             {
                 // the explorer's selected light, else the last one, moved along z with its glowing object (a
-                // directional light's anchor, where it has one: it lights from its direction everywhere)
-                if (const auto index = session->draggedLight())
+                // directional light's anchor, where it has one: it lights from its direction everywhere); a selected
+                // portal instead
+                if (const auto portal = session->draggedPortal())
+                {
+                    session->edit().background.portals[*portal].position[2] +=
+                        (x(delta) - y(delta)) * MOUSE_SENSITIVITY;
+                    session->commit();
+                    triggerRaytracing(true);
+                }
+                else if (const auto index = session->draggedLight())
                 {
                     auto& light = session->edit().lights[*index];
                     auto* const moved = light.type != scenemodel::LightType::Directional ? &light.position

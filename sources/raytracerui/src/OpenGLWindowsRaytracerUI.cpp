@@ -15,6 +15,7 @@
 #include "create_balancer.h"
 #include "float_pixels.h"
 #include "form_name.h"
+#include "selection_box.h"
 #include "selection_overlay.h"
 #include "tests/SceneCatalog.h"
 
@@ -753,6 +754,17 @@ namespace raytracerui
                 ImGui::Text("KD-Tree: %zu nodes, depth %zu", static_cast<size_t>(info.treeNodes),
                             static_cast<size_t>(info.treeDepth));
             }
+            return;
+        }
+
+        if (kind == SelectionKind::Portal && index < model.background.portals.size())
+        {
+            const auto& portal = model.background.portals[index];
+            ImGui::Text("Portal: %s", nameOf(portal.name));
+            ImGui::Text("Size:   %.3f x %.3f", x(portal.size), y(portal.size));
+            ImGui::Text("Center: %.3f  %.3f  %.3f", portal.position[0], portal.position[1], portal.position[2]);
+            const auto facing = portalNormal(portal);
+            ImGui::Text("Facing: %.3f  %.3f  %.3f", x(facing), y(facing), z(facing));
             return;
         }
 

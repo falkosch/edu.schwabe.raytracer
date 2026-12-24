@@ -301,6 +301,15 @@ namespace raytracerui
             return item;
         };
         const auto at = selection.index + One<ASizeT>();
+        if (selection.kind == SelectionKind::Portal)
+        {
+            // a portal numbers no light or object anew: the layout stays
+            auto& portals = current.background.portals;
+            portals.insert(portals.begin() + static_cast<std::ptrdiff_t>(at), copyOf(portals[selection.index]));
+            selection.index = at;
+            commit();
+            return true;
+        }
         if (selection.kind == SelectionKind::Light)
         {
             current.lights.insert(current.lights.begin() + static_cast<std::ptrdiff_t>(at),
@@ -333,6 +342,12 @@ namespace raytracerui
             }
             selection.index = std::min(selection.index, items.size() - One<ASizeT>());
         };
+        if (selection.kind == SelectionKind::Portal)
+        {
+            removeFrom(current.background.portals);
+            commit();
+            return true;
+        }
         if (selection.kind == SelectionKind::Light)
         {
             removeFrom(current.lights);
@@ -402,6 +417,16 @@ namespace raytracerui
     bool SceneSession::hasSelection() const noexcept
     {
         return (selection.kind == SelectionKind::Light && selection.index < current.lights.size())
-            || (selection.kind == SelectionKind::Object && selection.index < current.objects.size());
+            || (selection.kind == SelectionKind::Object && selection.index < current.objects.size())
+            || (selection.kind == SelectionKind::Portal && selection.index < current.background.portals.size());
+    }
+
+    std::optional<ASizeT> SceneSession::draggedPortal() const noexcept
+    {
+        if (selection.kind == SelectionKind::Portal && selection.index < current.background.portals.size())
+        {
+            return selection.index;
+        }
+        return std::nullopt;
     }
 }

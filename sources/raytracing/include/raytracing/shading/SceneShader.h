@@ -40,7 +40,7 @@ namespace raytracer
         ~SceneShader() override;
 
         [[nodiscard]] const BackgroundShader* getBackgroundShader() const noexcept;
-        void setBackgroundShader(std::unique_ptr<const BackgroundShader> value) noexcept;
+        void setBackgroundShader(std::unique_ptr<const BackgroundShader> value);
 
         // The ambient light: its RGB, which every SpectralContext upsamples as a light (SpectralContext::fromRGB), or
         // with a spectrum one of the scene's colour spectra (addColorSpectrum) times a scale, which the contexts take at
@@ -95,8 +95,9 @@ namespace raytracer
 
         // The environment's portals: rectangles in the openings of a room, through which the environment's shadow rays
         // from the hits in front of them go more often (EnvironmentPortal; the first EnvironmentPortals::MaxPortals).
-        // They change the light's noise, not its light.
-        void setEnvironmentPortals(std::span<const EnvironmentPortal> portals) noexcept;
+        // They change the light's noise, not its light. With an environment they follow its brightness (their tables,
+        // EnvironmentPortals, built here and where the background is set: about a millisecond per frame of portals).
+        void setEnvironmentPortals(std::span<const EnvironmentPortal> portals);
         [[nodiscard]] const EnvironmentPortals& getEnvironmentPortals() const noexcept;
 
         // Samples the lighting of a facet in the scene.
@@ -263,6 +264,11 @@ namespace raytracer
         // 0.5 to 2 % of a render
         const EnvironmentLight* backgroundEnvironment{};
         EnvironmentPortals environmentPortals;
+        // the portals as they were set, for their tables of another background
+        std::vector<EnvironmentPortal> portalList;
+
+        // The portals of portalList with the tables of the background's brightness
+        void buildEnvironmentPortals();
 
         RGBS ambientLight;
         std::optional<UInt_32> ambientSpectrum;

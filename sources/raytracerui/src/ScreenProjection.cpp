@@ -109,6 +109,14 @@ namespace raytracerui
         return false;
     }
 
+    std::pair<Float4, Float4> ScreenProjection::rayThrough(const Float2& window) const noexcept
+    {
+        // windowOf the other way round
+        const auto u = x(window) / windowWidth;
+        const auto v = One<Float>() - y(window) / windowHeight;
+        return {position, nearTopLeft + right * Float4(u) + bottom * Float4(v)};
+    }
+
     Float ScreenProjection::pixelSize(const Float pointDepth) const noexcept
     {
         return length3(right) / windowWidth * pointDepth / nearDepth;

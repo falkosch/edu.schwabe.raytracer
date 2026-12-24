@@ -66,25 +66,40 @@ namespace raytracerui
         }
 
         // what the image shows at the cursor, while the model numbers its lights and objects as it did for the image
-        if (!map || mapLayout != session.layout())
+        if (const auto pixel = map && mapLayout == session.layout()
+                                   ? projection.imagePixel(window, map->getResolution())
+                                   : std::nullopt)
         {
-            return {};
+            const auto passIndex = map->at(x(*pixel), y(*pixel));
+            if (const auto object = scenemodel::objectOfPassIndex(passIndex);
+                picksObjects && object && *object < model.objects.size())
+            {
+                return {SelectionKind::Object, *object};
+            }
+            if (const auto light = scenemodel::lightOfPassIndex(passIndex);
+                picksLights && light && *light < model.lights.size())
+            {
+                return {SelectionKind::Light, *light};
+            }
         }
-        const auto pixel = projection.imagePixel(window, map->getResolution());
-        if (!pixel)
+
+        // Light mode: the background's portals, which the image doesn't show, where the cursor points at no light:
+        // the first one its ray passes through
+        if (picksLights && showsPortals(model))
         {
-            return {};
-        }
-        const auto passIndex = map->at(x(*pixel), y(*pixel));
-        if (const auto object = scenemodel::objectOfPassIndex(passIndex);
-            picksObjects && object && *object < model.objects.size())
-        {
-            return {SelectionKind::Object, *object};
-        }
-        if (const auto light = scenemodel::lightOfPassIndex(passIndex);
-            picksLights && light && *light < model.lights.size())
-        {
-            return {SelectionKind::Light, *light};
+            const auto [from, through] = projection.rayThrough(window);
+            auto nearest = std::numeric_limits<Float>::max();
+            auto picked = SceneSelection{};
+            for (auto index = Zero<ASizeT>(); index < model.background.portals.size(); ++index)
+            {
+                if (const auto distance = portalCrossing(model.background.portals[index], from, through);
+                    distance && *distance < nearest)
+                {
+                    nearest = *distance;
+                    picked = {SelectionKind::Portal, index};
+                }
+            }
+            return picked;
         }
         return {};
     }

@@ -30,7 +30,10 @@ MessageLoopBasedUI (abstract, Windows message loop)
   `scenemodel/pass_index.h`, used only while the model keeps the frame's layout; sphere, box, spot, disc, tube and form
   lights and photometric lights with an opening by their glowing objects) or to the box of a point light, of a
   photometric light without an opening or of a directional light's anchor (the
-  nearest first, before the image), by the mode: Object mode objects, Light mode lights, Camera mode none.
+  nearest first, before the image), by the mode: Object mode objects, Light mode lights, Camera mode none. Light
+  mode picks a background's portals too (`SelectionKind::Portal`, the image's or the sky's; a colour's don't
+  count), which the image doesn't show: where the cursor points at no light, the first rectangle its ray passes
+  through (`ScreenProjection::rayThrough`, `portalCrossing`), from either side.
   `ScreenProjection` projects the world onto the window with the camera's frustum, as the raytracer casts its rays (the
   image stretched over the window, row 0 at the bottom), cuts edges off at the near plane and finds the image pixel
   under the cursor. `selection_box.h` gives an object's box (its compiled bounds; none for planes), a light's (its
@@ -41,7 +44,8 @@ MessageLoopBasedUI (abstract, Windows message loop)
   blue, the selection orange, a hovered or selected spotlight with its beam (the shutter in its tilted plane, the barn
   doors' opening, and at the target's distance the outlines of the field and the beam, through a lens as its focus has
   them), a directional light with its direction (an arrow of 80 pixels from where the light comes from to its anchor);
-  nothing in Camera mode
+  in Light mode the portals' rectangles too (`portalCorners`), a hovered or selected one with a line from its
+  middle to the side it faces, the room's (`portalNormal`); nothing in Camera mode
 - `SceneExplorer` -- the F5 panel: one tree in a table of two columns (the labels in a resizable column fitted to the
   longest label at a material's depth, the values filling the rest). The scene's notes, environment (camera: position,
   look-at point, field of view, *Use current view*, *Back to it*; ambient light; background color and brightness,
@@ -49,7 +53,8 @@ MessageLoopBasedUI (abstract, Windows message loop)
   tilt and north, the sun's elevation and azimuth they give, the turbidity, the ground's colour, the brightness), with
   the light it gives a white surface facing up (and a sky's illuminance in lux), and an image's or a sky's portals
   (*Portals*: each with its name, position, rotation and size and *Remove*; *Add portal* puts one at the camera's
-  look-at point)), then the lights and objects, each a
+  look-at point; a click on a portal's label selects it, *Duplicate* and *Delete* take it, and a portal picked in
+  the window opens its node)), then the lights and objects, each a
   node whose children are its properties: a light's name, notes, type, position or direction (and a directional light's
   anchor), a spot's target, emitter, shutter, roll, length, beam and field angles (editable where both outlines have one
   shape, also with a lens: they set the sizes at the length; where the shapes differ, the shutter tilts or barn doors
@@ -254,7 +259,8 @@ any scene as one).
   Blender) are in `data/`. The test scene for portals: the sky comes in through the glass alone, and the background
   has two, the left wall's glass and the back wall's left part. They lower the noise of the sky's light on the floor
   and the walls by the glass (the floor's 21 % to 16.5 % in the denoised preview) for 13 % more CPU time (their
-  shadow rays pass the glass into the forest). 3.7 s as a preview (83 s CPU), 68 s as a full render; its noise
+  shadow rays pass the glass into the forest), and 3 % more for their tables of the sky's brightness, which gain
+  nothing here (firs hide the sky). 3.7 s as a preview (83 s CPU), 68 s as a full render; its noise
   between two seeds is 38 % in undenoised previews and 16 % denoised (Clear Sky: 1.75 % and 0.4 %), the sky's light
   and the flames', which only diffuse rays find, and the firs' needles, finer than a pixel
 - `lamps` (`scenes/lamps.json`) -- a cabinet of twelve niches over the same eight colour patches (seven of the CIE's
@@ -372,14 +378,16 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
 - **G/H**: halve / double the tile size (1 to 128 pixels); **J/K**: super-sampling; **T**: toggle fast preview
 - **1/2/3**: interaction mode (Camera/Object/Light; Object mode's right-drag moves the explorer's selected object, else
   the last one, along z, its left-drag scales it; Light mode's right-drag moves the selected light, else the last one,
-  along z with its glowing object, a directional light's anchor; all three edit the scene model and commit it,
-  `SceneSession`); **Enter**: full-quality render (at least `FULL_RENDER_SUPER_SAMPLING`)
-- **Hover / left click**: Object mode outlines every object's box, Light mode every light's; the one under the cursor
+  along z with its glowing object, a directional light's anchor, or the selected portal; all three edit the scene
+  model and commit it, `SceneSession`); **Enter**: full-quality render (at least `FULL_RENDER_SUPER_SAMPLING`)
+- **Hover / left click**: Object mode outlines every object's box, Light mode every light's and every portal's
+  rectangle; the one under the cursor
   is highlighted, a click (the cursor moved at most 3 pixels, `CLICK_TOLERANCE`; further, Object mode's left-drag
   scales) selects it, or nothing, as the explorer's selection (its node opens). Camera mode neither outlines, hovers nor
   selects. Panels in front take precedence: nothing behind them is hovered or picked. The Metrics panel's Selection
   shows the selected one's form, faces, bounds and a mesh's KD-tree, or a light's type and position (a spot's target,
-  a directional light's anchor) and its glowing object's faces and bounds
+  a directional light's anchor) and its glowing object's faces and bounds, or a portal's size, middle and the
+  direction it faces
 - **F1-F5**: toggle ImGui panels (Controls, Metrics, Config, Log, Scene explorer)
 
 ## Image pipeline

@@ -619,7 +619,8 @@ namespace raytracerui
         {
             const auto& [kind, index] = session.selection;
             return (kind == SelectionKind::Light && index < session.model().lights.size())
-                || (kind == SelectionKind::Object && index < session.model().objects.size());
+                || (kind == SelectionKind::Object && index < session.model().objects.size())
+                || (kind == SelectionKind::Portal && index < session.model().background.portals.size());
         }
 
         // A new light of the type at the place: a softbox facing down for a box light, a directional light from
@@ -1658,11 +1659,21 @@ namespace raytracerui
         }
 
         // The rows of a background's portals: each one's name, middle, rotation and size, a button that removes it,
-        // and one that adds another (the added one given)
-        bool portalListRows(std::vector<PortalModel>& portals, const PortalModel& added)
+        // and one that adds another (the added one given). A click on a portal's label selects it (Light mode
+        // outlines and drags it); a selection made elsewhere (reveal) opens its node and scrolls there, and
+        // shown is the selection the explorer has shown
+        bool portalListRows(
+            std::vector<PortalModel>& portals, const PortalModel& added, SceneSelection& selection,
+            SceneSelection& shown, const bool reveal
+        )
         {
             auto changed = false;
             ImGui::PushID("Portals");
+            const auto revealed = reveal && selection.kind == SelectionKind::Portal && selection.index < portals.size();
+            if (revealed)
+            {
+                ImGui::SetNextItemOpen(true);
+            }
             if (groupNode(std::format("Portals ({})###list", portals.size()).c_str(), "", ImGuiTreeNodeFlags_None))
             {
                 std::optional<ASizeT> removed;
@@ -1671,9 +1682,35 @@ namespace raytracerui
                     auto& portal = portals[index];
                     ImGui::PushID(static_cast<int>(index));
                     const auto title = portal.name.empty() ? std::format("Portal {}", index + 1) : portal.name;
-                    if (groupNode((title + "###portal").c_str(),
-                                  std::format("{:g} x {:g}", x(portal.size), y(portal.size)),
-                                  ImGuiTreeNodeFlags_DefaultOpen))
+                    const auto item = SceneSelection{SelectionKind::Portal, index};
+                    const auto selected = selection == item;
+                    if (selected && revealed)
+                    {
+                        ImGui::SetNextItemOpen(true);
+                    }
+                    // a group node (groupNode) that a click on its label selects, as a light's or an object's
+                    ImGui::TableNextRow();
+                    ImGui::TableSetColumnIndex(0);
+                    ImGui::AlignTextToFramePadding();
+                    const auto open = ImGui::TreeNodeEx(
+                        (title + "###portal").c_str(),
+                        ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow
+                            | ImGuiTreeNodeFlags_SpanAllColumns
+                            | (selected ? ImGuiTreeNodeFlags_Selected : ImGuiTreeNodeFlags_None)
+                    );
+                    if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
+                    {
+                        selection = item;
+                        shown = item;
+                    }
+                    if (selected && revealed)
+                    {
+                        ImGui::SetScrollHereY(0.25f);
+                    }
+                    ImGui::TableSetColumnIndex(1);
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextDisabled("%s", std::format("{:g} x {:g}", x(portal.size), y(portal.size)).c_str());
+                    if (open)
                     {
                         changed |= nameRow(portal.name, "");
                         changed |= dragRow(
@@ -1705,6 +1742,19 @@ namespace raytracerui
                 {
                     portals.erase(portals.begin() + static_cast<std::ptrdiff_t>(*removed));
                     changed = true;
+                    // the selection stays with its portal, or goes with it
+                    if (selection.kind == SelectionKind::Portal)
+                    {
+                        if (selection.index == *removed)
+                        {
+                            selection = {};
+                        }
+                        else if (selection.index > *removed)
+                        {
+                            --selection.index;
+                        }
+                        shown = selection;
+                    }
                 }
                 propertyRow("", "A portal shows nothing and blocks nothing: the points in front of it send more of "
                                 "the background's shadow rays through it, which lowers the noise in a room lit "
@@ -1839,7 +1889,7 @@ namespace raytracerui
                 ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch);
 
                 notesRow(session, session.edit().description, "The scene's, shown as its name's tooltip");
-                const auto [sceneChanged, cameraChanged] = drawEnvironment(session, view);
+                const auto [sceneChanged, cameraChanged] = drawEnvironment(session, view, reveal);
                 changes.scene |= sceneChanged;
                 changes.camera |= cameraChanged;
                 changes.scene |= drawLights(session, reveal);
@@ -1933,7 +1983,7 @@ namespace raytracerui
         {
             changed |= session.duplicateSelection();
         }
-        tooltip("A copy of the selected light or object, after it");
+        tooltip("A copy of the selected light, object or portal, after it");
         sameLineIfFits(buttonWidth("Delete"));
         if (ImGui::Button("Delete"))
         {
@@ -1943,8 +1993,14 @@ namespace raytracerui
         return changed;
     }
 
-    SceneExplorer::Changes SceneExplorer::drawEnvironment(SceneSession& session, const View& view) const
+    SceneExplorer::Changes SceneExplorer::drawEnvironment(SceneSession& session, const View& view, const bool reveal)
     {
+        // a portal selected elsewhere: its nodes open down to it
+        const auto revealsPortal = reveal && session.selection.kind == SelectionKind::Portal;
+        if (revealsPortal)
+        {
+            ImGui::SetNextItemOpen(true);
+        }
         Changes changes;
         if (!groupNode("Environment", "", ImGuiTreeNodeFlags_DefaultOpen))
         {
@@ -2009,6 +2065,10 @@ namespace raytracerui
         const auto backgroundSummary = background.kind == BackgroundKind::Color         ? colorName(background.color)
                                        : background.kind == BackgroundKind::Environment ? background.texture
                                                                                         : skySummary();
+        if (revealsPortal)
+        {
+            ImGui::SetNextItemOpen(true);
+        }
         if (groupNode("Background", backgroundSummary, ImGuiTreeNodeFlags_DefaultOpen))
         {
             backgroundChanged = choiceRow("Kind", background.kind, BackgroundKinds);
@@ -2109,7 +2169,8 @@ namespace raytracerui
                 // a new portal at the camera's look-at point, facing +z
                 PortalModel added;
                 added.position = model.camera.lookAt;
-                backgroundChanged |= portalListRows(background.portals, added);
+                backgroundChanged |=
+                    portalListRows(background.portals, added, session.selection, shownSelection, reveal);
             }
             ImGui::TreePop();
         }

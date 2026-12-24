@@ -224,6 +224,49 @@ namespace raytracerui::test
             );
         }
 
+        // Light mode picks a background's portals, which the image doesn't show, by their rectangles: where the
+        // cursor points at no light, the first one its ray passes through
+        TEST_METHOD(portalsPickByTheirRectanglesAfterTheLights)
+        {
+            enterDataDirectory();
+            PickingFixture fixture;
+            const SceneSelection small{SelectionKind::Portal, 0};
+            const SceneSelection large{SelectionKind::Portal, 1};
+            PortalModel portal;
+            portal.position = Float3(static_cast<Float>(0.6), static_cast<Float>(-0.05), Zero<Float>());
+            portal.size = Float2(static_cast<Float>(0.2));
+            fixture.session.edit().background.portals.push_back(portal);
+            const auto middle = fixture.windowOf(portal.position);
+            const auto beside = middle + Float2(static_cast<Float>(-12), Zero<Float>());
+
+            // a colour background takes no portals
+            Assert::IsTrue(fixture.pick(middle, InteractionMode::Light) == Nothing, L"none of a colour", LINE_INFO());
+            fixture.session.edit().background.kind = BackgroundKind::Sky;
+            Assert::IsTrue(fixture.pick(middle, InteractionMode::Light) == small, L"the portal", LINE_INFO());
+            Assert::IsTrue(fixture.pick(beside, InteractionMode::Light) == Nothing, L"beside it", LINE_INFO());
+            Assert::IsTrue(fixture.pick(middle, InteractionMode::Object) == Nothing, L"Object mode", LINE_INFO());
+            Assert::IsTrue(fixture.pick(middle, InteractionMode::Camera) == Nothing, L"Camera mode", LINE_INFO());
+
+            // a window before everything, facing away from the camera: the lights behind it still pick,
+            // and the small portal behind it doesn't
+            PortalModel window;
+            window.position = Float3(Zero<Float>(), Zero<Float>(), One<Float>());
+            window.rotation = Float3(Zero<Float>(), static_cast<Float>(180), Zero<Float>());
+            window.size = Float2(static_cast<Float>(10));
+            fixture.session.edit().background.portals.push_back(window);
+            const auto sphereLight =
+                fixture.windowOf(Float3(static_cast<Float>(-0.6), static_cast<Float>(0.4), Zero<Float>()));
+            const auto pointLight =
+                fixture.windowOf(Float3(static_cast<Float>(0.6), static_cast<Float>(0.4), Zero<Float>()));
+            Assert::IsTrue(fixture.pick(sphereLight, InteractionMode::Light) == SphereLight, L"a light first",
+                           LINE_INFO());
+            Assert::IsTrue(fixture.pick(pointLight, InteractionMode::Light) == PointLight, L"a point light first",
+                           LINE_INFO());
+            Assert::IsTrue(fixture.pick(middle, InteractionMode::Light) == large, L"the nearer portal", LINE_INFO());
+            Assert::IsTrue(fixture.pick(Float2(static_cast<Float>(5)), InteractionMode::Light) == large,
+                           L"the window in the corner", LINE_INFO());
+        }
+
         // An image rendered before lights or objects were numbered anew names others: it picks nothing until the
         // next image, while the point lights' boxes (from the model) still pick
         TEST_METHOD(imagesOfAnotherLayoutPickNothing)

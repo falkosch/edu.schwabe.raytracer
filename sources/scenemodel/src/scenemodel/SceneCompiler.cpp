@@ -1403,6 +1403,9 @@ namespace scenemodel
 
     void SceneCompiler::setBackground(const BackgroundModel& background)
     {
+        // without the portals of the background before: their tables of its brightness are built once, with the
+        // new background's portals below, not for the old ones first
+        scene->setEnvironmentPortals({});
         auto light = Zero<Float>();
         std::vector<UInt_32> held;
         if (background.kind == BackgroundKind::Environment)

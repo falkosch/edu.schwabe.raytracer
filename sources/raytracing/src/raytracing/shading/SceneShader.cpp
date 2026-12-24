@@ -358,10 +358,14 @@ namespace raytracer
         return backgroundShader.get();
     }
 
-    void SceneShader::setBackgroundShader(std::unique_ptr<const BackgroundShader> value) noexcept
+    void SceneShader::setBackgroundShader(std::unique_ptr<const BackgroundShader> value)
     {
         backgroundShader = std::move(value);
         backgroundEnvironment = dynamic_cast<const EnvironmentLight*>(backgroundShader.get());
+        if (!portalList.empty())
+        {
+            buildEnvironmentPortals();
+        }
     }
 
     RGBS SceneShader::getAmbientLight() const noexcept
@@ -1180,9 +1184,25 @@ namespace raytracer
         return backgroundEnvironment;
     }
 
-    void SceneShader::setEnvironmentPortals(const std::span<const EnvironmentPortal> portals) noexcept
+    void SceneShader::setEnvironmentPortals(const std::span<const EnvironmentPortal> portals)
     {
-        environmentPortals = EnvironmentPortals(portals);
+        portalList.assign(portals.begin(), portals.end());
+        buildEnvironmentPortals();
+    }
+
+    void SceneShader::buildEnvironmentPortals()
+    {
+        // The brightness the portals' samples follow is the one the light's other samples of the rest do: the
+        // sampler's cells without its peaks (a sun in an image has samples of its own, and a portal's direction
+        // among the peaks counts nothing)
+        const auto* const environment = backgroundEnvironment;
+        environmentPortals =
+            environment && !environment->black()
+                ? EnvironmentPortals(
+                      portalList,
+                      [environment](const Float3x8& directions) { return environment->restDensity(directions); }
+                  )
+                : EnvironmentPortals(portalList);
     }
 
     const EnvironmentPortals& SceneShader::getEnvironmentPortals() const noexcept

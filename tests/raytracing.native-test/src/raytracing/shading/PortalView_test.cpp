@@ -181,6 +181,145 @@ namespace raytracer::test {
       );
     }
 
+    // A dim sky with a bright patch of 8 degrees around the direction up and a little along x: its brightness
+    // towards 8 directions
+    static Float8 patchySky(const Float3x8 &directions) {
+      const auto towards = normalize3(Float4(static_cast<Float>(0.25), One<Float>(), Zero<Float>(), Zero<Float>()));
+      const auto cosine = dot(directions, convert<Float3>(towards));
+      return select(
+          cosine > Float8(std::cos(static_cast<Float>(8) * Pi<Float>() / static_cast<Float>(180))),
+          Float8(static_cast<Float>(20)), Float8(static_cast<Float>(0.05))
+      );
+    }
+
+    // The samples of the view, each the sky's brightness times max(N . L, 0) per its density: their mean, the
+    // irradiance through the portals, and the deviation of one sample
+    static Float sampledIrradiance(
+        const PortalView &view, const Float4 &normal, const ASizeT samples, Float &deviation
+    ) {
+      const auto offset = sequenceOffset2D(11u);
+      auto sum = 0.0;
+      auto squares = 0.0;
+      for (auto first = Zero<ASizeT>(); first < samples; first += 8) {
+        Float8 xiX, xiY, densities;
+        sequencePoints2D(offset, first, xiX, xiY);
+        const auto directions = view.sample(xiX, xiY, densities);
+        const auto cosines = max(dot(directions, convert<Float3>(normal)), Zero<Float8>());
+        const auto values =
+            select(densities > Zero<Float8>(), patchySky(directions) * cosines / densities, Zero<Float8>());
+        sum += static_cast<double>(horizontalSum(values));
+        squares += static_cast<double>(horizontalSum(values * values));
+      }
+      const auto mean = sum / static_cast<double>(samples);
+      deviation = static_cast<Float>(std::sqrt(std::max(squares / static_cast<double>(samples) - mean * mean, 0.0)));
+      return static_cast<Float>(mean);
+    }
+
+    TEST_METHOD(withTablesTheDensityOfAllDirectionsIsOne) {
+      const auto whole = ceilingPortal(static_cast<Float>(0.3), static_cast<Float>(-0.2), One<Float>(), Half<Float>());
+      const auto beside = ceilingPortal(static_cast<Float>(2.5), One<Float>(), Half<Float>(), One<Float>());
+      const std::vector both{whole, beside};
+      const auto one = EnvironmentPortals(std::span(&whole, 1), patchySky);
+      const auto two = EnvironmentPortals(std::span(both), patchySky);
+      Assert::IsTrue(one.hasTables() && two.hasTables(), L"tables", LINE_INFO());
+      Assert::AreEqual(
+          two.tableStarts[0], two.tableStarts[1], L"portals of one frame share a table", LINE_INFO()
+      );
+      Assert::AreEqual(
+          1.0, integratedDensity(PortalView(one, OneW<Float4>(), OneY<Float4>())), 0.01, L"above the point",
+          LINE_INFO()
+      );
+      Assert::AreEqual(
+          1.0, integratedDensity(PortalView(one, OneW<Float4>(), tilted(static_cast<Float>(-80)))), 0.01,
+          L"cut by the horizon", LINE_INFO()
+      );
+      Assert::AreEqual(
+          1.0, integratedDensity(PortalView(two, OneW<Float4>(), OneY<Float4>())), 0.01, L"two portals", LINE_INFO()
+      );
+    }
+
+    TEST_METHOD(withTablesTheSamplesFollowTheBrightness) {
+      // The irradiance of a sky with a bright patch through two portals: the same by directions even in the
+      // rectified coordinates and by the tables, whose samples differ far less (each counts about the same: its
+      // brightness per its density)
+      const auto whole = ceilingPortal(static_cast<Float>(0.3), static_cast<Float>(-0.2), One<Float>(), Half<Float>());
+      const auto beside = ceilingPortal(static_cast<Float>(2.5), One<Float>(), Half<Float>(), One<Float>());
+      const std::vector both{whole, beside};
+      const auto even = EnvironmentPortals(std::span(both));
+      const auto tabled = EnvironmentPortals(std::span(both), patchySky);
+      for (const auto degrees : floatArray({0.0, 40.0, -70.0})) {
+        const auto normal = tilted(degrees);
+        Float evenDeviation{};
+        Float tabledDeviation{};
+        const auto expected =
+            sampledIrradiance(PortalView(even, OneW<Float4>(), normal), normal, 1 << 18, evenDeviation);
+        const auto sampled =
+            sampledIrradiance(PortalView(tabled, OneW<Float4>(), normal), normal, 1 << 14, tabledDeviation);
+        Assert::IsTrue(expected > static_cast<Float>(0.05), L"light through the portals", LINE_INFO());
+        Assert::AreEqual(expected, sampled, static_cast<Float>(0.02) * expected, L"the same light", LINE_INFO());
+        Assert::IsTrue(
+            tabledDeviation * static_cast<Float>(3) < evenDeviation, L"a third of the deviation at most", LINE_INFO()
+        );
+      }
+      // the samples pass their portals with the densities of their directions
+      const auto view = PortalView(tabled, OneW<Float4>(), OneY<Float4>());
+      const auto offset = sequenceOffset2D(5u);
+      for (auto first = Zero<ASizeT>(); first < 512; first += 8) {
+        Float8 xiX, xiY, densities;
+        sequencePoints2D(offset, first, xiX, xiY);
+        const auto directions = view.sample(xiX, xiY, densities);
+        for (auto lane = Zero<ASizeT>(); lane < 8; ++lane) {
+          const auto direction = convert<Float4>(aos(directions, lane));
+          Assert::IsTrue(y(direction) > Zero<Float>(), L"towards the ceiling", LINE_INFO());
+          Assert::IsTrue(densities[lane] > Zero<Float>(), L"with a density", LINE_INFO());
+          Assert::AreEqual(
+              densities[lane], view.density(direction), static_cast<Float>(1e-3) * densities[lane],
+              L"the density of one direction", LINE_INFO()
+          );
+        }
+      }
+    }
+
+    TEST_METHOD(portalsThatShowNoBrightnessCountNothing) {
+      const auto portal = ceilingPortal(Zero<Float>(), Zero<Float>(), One<Float>(), One<Float>());
+      // light from below alone: none through a portal in the ceiling
+      const auto portals = EnvironmentPortals(std::span(&portal, 1), [](const Float3x8 &directions) {
+        return select(dot(directions, convert<Float3>(OneY<Float4>())) < Zero<Float8>(), One<Float8>(), Zero<Float8>());
+      });
+      const auto view = PortalView(portals, OneW<Float4>(), OneY<Float4>());
+      Assert::AreEqual(Zero<Float>(), view.share(), L"no share", LINE_INFO());
+      Assert::AreEqual(Zero<Float>(), view.density(OneY<Float4>()), L"no density", LINE_INFO());
+    }
+
+    TEST_METHOD(aPointBehindAnyPortalSeesNone) {
+      // a window in the ceiling and one in the wall at x = -2, facing +x: the room is in front of both
+      const auto ceiling = ceilingPortal(Zero<Float>(), Zero<Float>(), One<Float>(), One<Float>());
+      const auto wall = EnvironmentPortal(
+          Float4(-Two<Float>(), One<Float>(), Zero<Float>(), One<Float>()), OneY<Float4>(), OneZ<Float4>(),
+          One<Float>(), One<Float>()
+      );
+      Assert::AreEqual(One<Float>(), x(wall.normal), static_cast<Float>(1e-6), L"facing +x", LINE_INFO());
+      const std::vector both{ceiling, wall};
+      const auto portals = EnvironmentPortals(std::span(both));
+      const auto inside = OneW<Float4>() + OneY<Float4>();
+      const auto outside = Float4(static_cast<Float>(-5), One<Float>(), Zero<Float>(), One<Float>());
+      Assert::AreEqual(
+          EnvironmentPortals::sampleShare(), PortalView(portals, inside, OneY<Float4>()).share(), L"in the room",
+          LINE_INFO()
+      );
+      // beyond the wall: below the ceiling's portal, in front of it, but outside the room
+      Assert::AreEqual(
+          Zero<Float>(), PortalView(portals, outside, OneY<Float4>()).share(), L"behind the wall's portal",
+          LINE_INFO()
+      );
+      // in a portal's own plane (a wall flush with it), the other still counts
+      const auto flush = Float4(-Two<Float>(), Half<Float>(), Zero<Float>(), One<Float>());
+      Assert::AreEqual(
+          EnvironmentPortals::sampleShare(), PortalView(portals, flush, OneY<Float4>()).share(), L"in a portal's plane",
+          LINE_INFO()
+      );
+    }
+
     TEST_METHOD(portalsBeyondTheFirstBlockCount) {
       // ten portals in a row: the last ones lie in the second block of lanes
       std::vector<EnvironmentPortal> row;

@@ -20,8 +20,19 @@ namespace raytracer
     // share of the rectangles' areas. So the density per solid angle of a direction is the sum, over the portals it
     // passes, of d^3 / ((1 + x^2) (1 + y^2)), per the sum of the areas.
     //
+    // Where the portals have tables of the environment's brightness (EnvironmentPortals::hasTables), the directions
+    // follow it instead (the paper's section 3): a portal by the brightness in its rectangle, four lookups of its
+    // summed-area table read bilinearly (which is the sum over the cells' parts in a rectangle between them); alpha
+    // by the brightness of the rectangle's columns (the table's column that holds the sample's share by bisection,
+    // then linear within it), beta by the brightness along that column. The density per alpha and beta is then the
+    // cell's brightness per the rectangles' sum, and per solid angle that times d^3 / ((1 + x^2) (1 + y^2)). A
+    // point whose portals show no brightness sees none.
+    //
     // A portal counts where the point lies in front of it (the side its normal points to), by the part of it above
-    // the point's horizon: the rectangle around that part.
+    // the point's horizon: the rectangle around that part. A point behind any of the portals sees none: the
+    // portals' fronts bound the room (the half-spaces of windows in several walls), and what lies outside it, in
+    // front of one wall's plane but beside the room, would send its samples through a window it only sees from
+    // the outside world (the Interior scene's forest).
     class PortalView
     {
     public:
@@ -48,13 +59,21 @@ namespace raytracer
         using PortalValues = LaneBlocks<EnvironmentPortals::MaxPortals>;
 
         const EnvironmentPortals* portals;
-        // 1 per the sum of the portals' areas in rectified coordinates (0: the point sees none)
+        // 1 per the sum of the portals' areas in rectified coordinates, or of their brightness (0: the point sees
+        // none)
         Float perArea;
+        // whether the directions follow the tables
+        bool byBrightness;
         // Per portal, in the blocks that hold portals: its rectangle in its plane at distance 1 (the tangents of its
         // rectified bounds; low above high for a portal that doesn't count), its low rectified bounds and its extents
         // there, its area and where it begins in the areas' sum (per that sum)
         PortalValues lowX, highX, lowY, highY;
         PortalValues lowAlpha, extentAlpha, lowBeta, extentBeta;
         PortalValues areas, starts;
+        // With tables: its rectangle in its table's cells (alpha and beta from -pi / 2 on, in cells), low and high
+        PortalValues lowU, highU, lowV, highV;
+
+        // The directions (tan alpha, tan beta, 1) of the portals with the indices in their frames, unit
+        [[nodiscard]] Float3x8 directionsOf(const Int8& at, const Float8& alpha, const Float8& beta) const noexcept;
     };
 }

@@ -57,7 +57,7 @@ namespace raytracerui
 
         bool drawFileButtons(SceneSession& session) const;
         bool drawEditButtons(SceneSession& session, const View& view) const;
-        Changes drawEnvironment(SceneSession& session, const View& view) const;
+        Changes drawEnvironment(SceneSession& session, const View& view, bool reveal);
         bool drawLights(SceneSession& session, bool reveal);
         bool drawObjects(SceneSession& session, bool reveal);
 

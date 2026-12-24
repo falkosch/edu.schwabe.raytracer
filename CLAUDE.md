@@ -151,7 +151,7 @@ through it; a light's measured emission as it is), an environment background as 
 Hosek and Wilkie 2012, spectral, with its sun as a directional light whose disc shows, placed by the latitude, the date,
 the time and the planet's axial tilt; shadow rays to its directions by its brightness, weighed against the diffuse and
 glossy rays by multiple importance sampling; portals, rectangles in a room's windows that half of those shadow rays go
-through), shadows through transmissive objects, one bounce of diffuse
+through, by the brightness seen through each), shadows through transmissive objects, one bounce of diffuse
 interreflection (cosine-weighted rays in place of the ambient light, or interpolated from an irradiance cache),
 subsurface scattering by a reflectance profile (Christensen and Burley 2015, entry points by probe rays, King et al.
 2013) or by a random walk through the object (light through thin parts; touching objects of one medium share their
@@ -215,7 +215,8 @@ without rendering, Save As saves the shown one). ImGui panels toggled via F1-F5;
 duplicated and deleted, scene files opened, reloaded and saved; its selection is what Light and Object mode drag).
 Object and Light mode outline every object's or light's box over the image, the hovered one and the selection
 highlighted; a left click selects the object or light under the cursor, by the render's pass index map (point lights and
-directional lights' anchors by a box of 20 pixels around them). Camera mode leaves objects and lights alone. The
+directional lights' anchors by a box of 20 pixels around them; Light mode the background's portals too, by their
+rectangles). Camera mode leaves objects and lights alone. The
 Metrics panel shows the selection's faces, bounds and KD-tree. Renders that take longer than half a second (by the
 average of the last ones) show their tiles while they run, over the dimmed previous image (Progressive display in
 `sources/raytracerui/CLAUDE.md`).

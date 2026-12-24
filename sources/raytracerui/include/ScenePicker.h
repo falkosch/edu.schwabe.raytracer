@@ -24,8 +24,9 @@ namespace raytracerui
 
         // The light or object at the window position that the mode picks: Object mode the model's objects, Light mode
         // its lights (sphere, box and spot lights by their glowing objects, point lights and directional lights'
-        // anchors by their boxes, the nearest box first, before anything in the image), Camera mode nothing. Nothing where the cursor points at none of these,
-        // or at a pixel of an image whose layout the model has left.
+        // anchors by their boxes, the nearest box first, before anything in the image; then the background's portals,
+        // the first whose rectangle the cursor's ray passes through), Camera mode nothing. Nothing where the cursor
+        // points at none of these; a pixel of an image whose layout the model has left picks no light or object.
         [[nodiscard]] SceneSelection pick(
             const Float2& window, InteractionMode mode, const SceneSession& session, const ScreenProjection& projection
         ) const noexcept;

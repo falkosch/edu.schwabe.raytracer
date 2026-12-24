@@ -1052,17 +1052,36 @@ Traversers (template on intersection type):
   17 % too bright (4 % with the sun up); the Outdoors and Clear Sky scenes, with their glass, are 0.1 % darker
 - Portals (`EnvironmentPortal`, `EnvironmentPortals`, `SceneShader::setEnvironmentPortals`, at most `MaxPortals` =
   32): rectangles in a room's openings that show nothing and block nothing, one-sided (each counts for the points
-  its normal points to, the room's). A hit in front of any sends a share of the environment's samples that aren't
+  its normal points to, the room's; a hit behind any portal's plane counts none: the portals' fronts bound the
+  room, and what lies outside it but in front of one wall's plane, the Interior scene's forest, sent half its
+  samples through a window it sees from outside: 16 % of noise there to 15 %, the whole image 38 % to 34 %, the
+  sky's light alone, undenoised, six seeds; rooms that aren't in front of all their portals, two buildings, take
+  their samples by the environment alone). A hit in front of them sends a share of the environment's samples that aren't
   its peaks' through them (`EnvironmentPortals::sampleShare`, half; `sampleEnvironmentLight`: the number rounded up
   or down by a hash of the hit's seed, on a sample sequence of their own, each part's indices in a row over the
   pixel's sub-samples), the others by the environment's brightness as before. `PortalView` is the portals as the
   hit sees them, in Bitterli, Novak and Jarosz's rectified coordinates (2015, "Portal-Masked Environment Map
   Sampling": in a portal's frame at the hit, a direction (x, y, 1) / d has alpha = atan x and beta = atan y, and the
   portal is a rectangle in them from any point): the rectangle around each portal's part above the hit's horizon, 8
-  portals at a time, a portal picked by its rectangle's area, a direction evenly in it, which is close to even in
-  solid angle (the density per solid angle the sum of d^3 / ((1 + x^2) (1 + y^2)) over the portals a direction
-  passes, per the areas' sum). Not by the brightness seen through them: the authors' table of the environment per
-  portal isn't built. Every sample of both parts is weighed by the density of their mixture (the share times the
+  portals at a time. With an environment the portals have the authors' tables (`EnvironmentPortals::hasTables`,
+  built where the portals or the background are set, `SceneShader::buildEnvironmentPortals`: per portal frame,
+  portals of the same axes sharing one, the environment's brightness without its peaks,
+  `EnvironmentLight::restDensity`, times the solid angle per alpha and beta, in `TableCells` = 256 cells each way
+  over the half-space behind the portal, each the mean of 2 x 2 points, as a summed-area table, summed in double;
+  1.3 ms for the Interior's two): a hit picks a portal by the brightness in its rectangle (four bilinear lookups,
+  the sum over the cells' parts), alpha by the brightness of the rectangle's columns (a bisection over the
+  table's columns, then linear in the column) and beta by the brightness along that column, 8 samples at a time,
+  the lookups gathers; the density per solid angle is the cell's brightness per the rectangles' sum times d^3 /
+  ((1 + x^2) (1 + y^2)), summed over the portals a direction passes (a branch skips the table for directions
+  that pass none: most of the environment's own samples). A portal that shows no brightness counts nothing. In
+  single precision a rectangle's sum is good to about 1e-7 of its table's whole: one that holds less than 1e-5
+  of it is a few percent off. Without tables (portals built without a brightness, the tests') a portal is picked
+  by its rectangle's area and a direction evenly in it, which is close to even in solid angle (the density per
+  solid angle the sum of d^3 / ((1 + x^2) (1 + y^2)) over the portals a direction passes, per the areas' sum).
+  A bright part of the sky behind a window (30 times the rest, 11 degrees across; `Raytracer_test`): 3.8 % of
+  noise between sample patterns without the portal, 1.3 % with it; two portals under a sky with a bright patch
+  (`PortalView_test`): a sample's deviation an eleventh of even directions', the same irradiance within 0.2 %.
+  Every sample of both parts is weighed by the density of their mixture (the share times the
   portals' plus the rest times the environment's: `EnvironmentSampler::restDensity`, `PortalView::density`), and
   the weights against the diffuse and glossy rays take it too (`LightShare::backgroundWeight`): the light stays what
   it is with a portal missing, misplaced or in the open, only the noise changes; scenes without portals render
@@ -1076,7 +1095,10 @@ Traversers (template on intersection type):
   preview the floor by the glass 21 % to 16.5 %, the image 16 % as before (the forest's, the lamps' and the fire's
   noise). What lies outside bounds the gain: a ray through the glass ends at a fir or the ground as often as not.
   3 % more shadow rays, which pass the glass into the forest: 20 % more node visits, 13 % more CPU time in previews
-  and 14 % in full renders (paired runs). Scenes without portals as before: the check scenes, Shading, Outdoors,
+  and 14 % in full renders (paired runs). The tables gain nothing in that room over even directions (the sky's
+  light alone, six seeds: the floor 76 % for 70 %, the boards 89 % for 93 %, the table 84 % for 87 %; the whole
+  scene denoised the same): firs hide the sky behind the glass. They cost 2.8 % of its preview's CPU time (six
+  alternating rounds) and 4 % of its full render's. Scenes without portals as before: the check scenes, Shading, Outdoors,
   Clear Sky and the Interior without its portals 0.98 to 1.03 of the CPU time before
 - `EnvironmentShader` maps the ray direction into its image by an `EnvironmentProjection`
   (`environment_coordinates.h`; the image center faces the start camera's view direction -z; latitude-longitude maps

@@ -266,6 +266,61 @@ namespace raytracerui
         }
     }
 
+    namespace
+    {
+        // A portal's rectangle, and where it is highlighted a line from its middle to the side it faces, a quarter
+        // of its smaller side long
+        void drawPortal(
+            ImDrawList& drawList, const scenemodel::PortalModel& portal, const ScreenProjection& projection,
+            const ImU32 color, const float thickness, const bool facing
+        )
+        {
+            const auto corners = portalCorners(portal);
+            for (auto corner = Zero<ASizeT>(); corner < corners.size(); ++corner)
+            {
+                const auto& next = corners[(corner + 1) % corners.size()];
+                drawLine(drawList, corners[corner], next, projection, color, thickness);
+            }
+            if (facing)
+            {
+                const auto middle = (corners[0] + corners[2]) * Half<Float4>();
+                const auto reach = static_cast<Float>(0.25) * std::min(x(portal.size), y(portal.size));
+                drawLine(drawList, middle, middle + portalNormal(portal) * Float4(reach), projection, color, thickness);
+            }
+        }
+
+        // The background's portals: every one faintly, the hovered one and the selection highlighted
+        void drawPortals(
+            ImDrawList& drawList, const SceneSession& session, const SceneSelection& hovered,
+            const ScreenProjection& projection
+        )
+        {
+            const auto& model = session.model();
+            if (!showsPortals(model))
+            {
+                return;
+            }
+            const auto& portals = model.background.portals;
+            for (auto index = Zero<ASizeT>(); index < portals.size(); ++index)
+            {
+                if (const auto item = SceneSelection{SelectionKind::Portal, index};
+                    item != session.selection && item != hovered && drawList.VtxBuffer.Size < FaintVertexBudget)
+                {
+                    drawPortal(drawList, portals[index], projection, FaintColor, FaintThickness, false);
+                }
+            }
+            if (hovered.kind == SelectionKind::Portal && hovered != session.selection && hovered.index < portals.size())
+            {
+                drawPortal(drawList, portals[hovered.index], projection, HoverColor, HighlightThickness, true);
+            }
+            if (const auto& selection = session.selection;
+                selection.kind == SelectionKind::Portal && selection.index < portals.size())
+            {
+                drawPortal(drawList, portals[selection.index], projection, ActiveColor, HighlightThickness, true);
+            }
+        }
+    }
+
     void drawSelectionOverlay(
         ImDrawList& drawList, const SceneSession& session, const SceneSelection& hovered, const InteractionMode mode,
         const ScreenProjection& projection
@@ -332,6 +387,10 @@ namespace raytracerui
                 drawBox(drawList, *box, projection, ActiveColor, HighlightThickness);
             }
             drawLightBeam(drawList, session, session.selection, projection, ActiveColor);
+        }
+        if (kind == SelectionKind::Light)
+        {
+            drawPortals(drawList, session, hovered, projection);
         }
     }
 }
