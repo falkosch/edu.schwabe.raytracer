@@ -1,7 +1,6 @@
-# Checked casts and searches per ray (done parts)
+# Checked casts and searches per ray
 
-Carved out of `.backlog/rendering-per-ray-lookups.md`. What stays open there: what a hit knows, looked up again per
-light (`fresnel.reflects()`, the multiple scattering's compensation).
+The whole item: its last part, the lookups per hit in `Raytracer`, was measured and closed as not worth it.
 
 ## Motivation
 
@@ -72,6 +71,41 @@ checked casts and linear searches among them; "each of these cost 1 to 5 % of a 
   Lighting 0.965 and 0.964, then 1.000 and 1.007: nothing beyond the rounds' scatter of 1 to 4 %. Full renders, 4
   rounds: Lighting 0.987 and 0.985 (every round below 1), Light Shapes 0.998 and 0.994. No sampling profile was
   taken for it.
+
+## The lookups per hit in `Raytracer` (closed: not worth it)
+
+- `Raytracer` looks the cell that `SceneShader::sampleLighting` takes the compensation from up a second, third and
+  fourth time: for the diffuse coupling (`directionalAlbedo`), the glossy reflection and the rough transmission
+  (`multipleScattering`). `SpecularAlbedo`'s header gives 14 ns for 8 cosines against 32 to 50 one by one: about
+  5 ns per lookup, against a hit's shadow and glossy rays. The lights' lookups, once per area light of a hit,
+  weren't measurable in previews and were, with `reflects()` per sample, 0.2 to 1.3 % of two full renders
+  (`DONE/rendering-per-ray-lookups.md`); these are once per hit.
+
+- One lookup for the albedo and the compensation at the view direction (`SpecularAlbedo::schlick` returns both),
+  kept with the hit (members of `BRDFParameters`). The three places take the cosine each their own way
+  (`abs(smoothedNdotI)`, the lobe's `viewCosine()` with the normal turned to the viewer, `dot3(N, V)`): one value
+  for all needs them bit for bit the same, or the images compared within rounding. Only if a profile shows the
+  lookups.
+
+### Resolution
+
+Measured, not built: counters at the three lookups in a temporary build (removed again), per render, with the
+hits (`applyBRDF`'s set-up) and the render's CPU time:
+
+| Render | Hits | Coupling | Glossy | Rough | CPU time | Lookups at 5 ns |
+|---|---|---|---|---|---|---|
+| Cornell box, preview | 3.9 M | 0.19 M | 0.51 M | 0 | 9.9 s | 0.04 % |
+| Lighting, preview | 1.0 M | 0 | 0 | 0 | 4.3 s | 0 |
+| Showcase, preview | 2.7 M | 0.73 M | 1.28 M | 0 | 10.4 s | 0.10 % |
+| Materials, preview | 2.5 M | 0.15 M | 0.55 M | 0.03 M | 5.1 s | 0.07 % |
+| Shading, preview | 0.8 M | 0.21 M | 0.27 M | 0 | 5.4 s | 0.04 % |
+| Light Shapes, preview | 1.1 M | 0 | 0 | 0 | 7.9 s | 0 |
+| Cornell box, full render | 47.1 M | 2.5 M | 6.7 M | 0 | 96.5 s | 0.05 % |
+| Showcase, full render | 46.8 M | 11.7 M | 24.8 M | 0 | 155.8 s | 0.12 % |
+
+All three lookups together are at most 0.12 % of a render at `SpecularAlbedo`'s 5 ns each (0.5 % if a call cost four
+times that), and one shared lookup would save a part of it: far below what paired runs resolve (1 to 4 % of scatter
+per round), for a change that touches the cosines of three places and the images' bytes with them. Closed.
 
 ## Commits
 
