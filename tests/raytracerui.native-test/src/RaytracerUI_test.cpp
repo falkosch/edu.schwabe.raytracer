@@ -62,7 +62,7 @@ namespace raytracerui::test
             (*configuration.image)[0] = Float4(static_cast<Float>(4), Two<Float>(), Half<Float>(), Zero<Float>());
             (*configuration.image)[1] = Float4(static_cast<Float>(0.25), One<Float>(), Two<Float>(), Zero<Float>());
             configuration.timingMap = std::make_shared<raytracer::HDRImage>(Size2{2, 1});
-            (*configuration.timingMap)[0] = Float4(One<Float>(), Zero<Float>(), Zero<Float>(), Zero<Float>());
+            (*configuration.timingMap)[0] = Float4(One<Float>(), Two<Float>(), static_cast<Float>(4), Zero<Float>());
             configuration.depthMap = std::make_shared<raytracer::HDRImage>(Size2{2, 1});
             (*configuration.depthMap)[1] = Float4(Half<Float>(), Half<Float>(), Half<Float>(), Zero<Float>());
             configuration.spectralImage = std::make_shared<raytracer::SpectralImage>(Size2{2, 1});
@@ -94,6 +94,16 @@ namespace raytracerui::test
         };
 
         // The two pixels' colours are the same (a loaded image: null where it didn't load)
+        // The map as a display mode shows and saves it: scaled to [0, 1] per channel (the renders' maps are as
+        // measured)
+        [[nodiscard]] std::unique_ptr<raytracer::HDRImage> scaled(const raytracer::HDRImage& map)
+        {
+            auto result = std::make_unique<raytracer::HDRImage>(map.getResolution());
+            std::copy_n(map.getData(), 2, result->getData());
+            result->normalizeEachChannel();
+            return result;
+        }
+
         void assertSamePixels(
             const raytracer::HDRImage& expected, const raytracer::HDRImage* const actual, const wchar_t* message
         )
@@ -126,12 +136,15 @@ namespace raytracerui::test
             Assert::IsTrue(ui.hasBitmap(), L"a bitmap", LINE_INFO());
 
             ui.setDisplayMode(DisplayMode::TimingMap);
-            Assert::IsTrue(ui.sceneLinear() == configuration.timingMap.get(), L"the timing map", LINE_INFO());
-            Assert::IsTrue(ui.displayed() == configuration.timingMap.get(), L"as it is", LINE_INFO());
+            assertSamePixels(*scaled(*configuration.timingMap), ui.sceneLinear(), L"the timing map, scaled");
+            Assert::IsTrue(x((*ui.sceneLinear())[0]) == One<Float>(), L"its largest value 1", LINE_INFO());
+            Assert::IsTrue(z((*configuration.timingMap)[0]) == static_cast<Float>(4), L"the render's own as it was",
+                           LINE_INFO());
+            Assert::IsTrue(ui.displayed() == ui.sceneLinear(), L"shown as that", LINE_INFO());
 
             ui.setDisplayMode(DisplayMode::DepthMap);
-            Assert::IsTrue(ui.sceneLinear() == configuration.depthMap.get(), L"the depth map", LINE_INFO());
-            Assert::IsTrue(ui.displayed() == configuration.depthMap.get(), L"as it is", LINE_INFO());
+            assertSamePixels(*scaled(*configuration.depthMap), ui.sceneLinear(), L"the depth map, scaled");
+            Assert::IsTrue(ui.displayed() == ui.sceneLinear(), L"shown as that", LINE_INFO());
 
             ui.setDisplayMode(DisplayMode::SpectralImage);
             assertSamePixels(*configuration.spectralImage->colours(), ui.sceneLinear(), L"the bins' colours");
@@ -163,7 +176,7 @@ namespace raytracerui::test
             const TempFile timing{"timing.pfm"};
             Assert::IsTrue(ui.saveShownOutput(timing.path.string(), raytracer::EXRPixelType::Float), L"saved",
                            LINE_INFO());
-            assertSamePixels(*configuration.timingMap, raytracer::HDRImage::loadPFM(timing.path.string()).get(),
+            assertSamePixels(*scaled(*configuration.timingMap), raytracer::HDRImage::loadPFM(timing.path.string()).get(),
                              L"the timing map");
 
             ui.setDisplayMode(DisplayMode::SpectralImage);

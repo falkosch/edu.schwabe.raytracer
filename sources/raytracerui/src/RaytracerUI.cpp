@@ -25,6 +25,8 @@ namespace raytracerui
         this->parameters.observer = this;
         // every render keeps its spectra, so that the spectral image display mode shows them without another render
         this->parameters.spectralOutput = true;
+        // the maps as measured: the one a display mode shows is scaled then (shownOutputOf)
+        this->parameters.rawMaps = true;
     }
 
     RaytracerUI::~RaytracerUI() = default;
@@ -239,17 +241,25 @@ namespace raytracerui
             return shown;
         }
 
-        // the image and the spectra's colours exposed and view-transformed, the maps as they are
-        if (mode == DisplayMode::Image || mode == DisplayMode::SpectralImage)
+        const auto resolution = shown.sceneLinear->getResolution();
+        const auto count = static_cast<int>(x(resolution) * y(resolution));
+        if (!displayImage || x(displayImage->getResolution()) != x(resolution)
+            || y(displayImage->getResolution()) != y(resolution))
+        {
+            displayImage = std::make_shared<HDRImage>(resolution);
+        }
+        // the image and the spectra's colours exposed and view-transformed, a map scaled to [0, 1] per channel (the
+        // renders' maps are as measured, RaytraceParameters::rawMaps), shown and saved as that
+        if (mode == DisplayMode::TimingMap || mode == DisplayMode::DepthMap)
+        {
+            std::copy_n(shown.sceneLinear->getData(), static_cast<size_t>(count), displayImage->getData());
+            displayImage->normalizeEachChannel();
+            shown.sceneLinear = displayImage;
+            shown.displayed = std::move(displayImage);
+        }
+        else
         {
             const auto& sceneLinear = *shown.sceneLinear;
-            const auto resolution = sceneLinear.getResolution();
-            const auto count = static_cast<int>(x(resolution) * y(resolution));
-            if (!displayImage || x(displayImage->getResolution()) != x(resolution)
-                || y(displayImage->getResolution()) != y(resolution))
-            {
-                displayImage = std::make_shared<HDRImage>(resolution);
-            }
             const auto exposureScale = Float4(std::exp2(exposure));
             // AgX already encodes for the display: no sRGB encoding on top. In chunks to the next free thread: the
             // threads aren't alike (the efficiency cores)
@@ -260,10 +270,10 @@ namespace raytracerui
             {
                 const auto first = chunk * ChunkPixels;
                 const auto last = std::min(count, first + ChunkPixels);
-                for (auto i = first; i < last; ++i)
-                {
-                    displayImage->getData()[i] = color::agx(sceneLinear[static_cast<ASizeT>(i)] * exposureScale);
-                }
+                color::agx(
+                    sceneLinear.getData() + first, displayImage->getData() + first,
+                    static_cast<ASizeT>(last - first), exposureScale
+                );
             }
             shown.displayed = std::move(displayImage);
         }
@@ -276,7 +286,7 @@ namespace raytracerui
         const auto mode = displayMode.load();
         // a display image of the renders before that nobody shows any more, or a new one in their place
         auto displayImage = std::shared_ptr<HDRImage>();
-        if (configuration.image && (mode == DisplayMode::Image || mode == DisplayMode::SpectralImage))
+        if (configuration.image)
         {
             const auto resolution = configuration.image->getResolution();
             std::erase_if(displayImages, [&resolution](const std::shared_ptr<HDRImage>& kept)

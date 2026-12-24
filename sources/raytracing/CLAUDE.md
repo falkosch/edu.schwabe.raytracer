@@ -341,9 +341,14 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
    depth map + timing map + pass index map (`PassIndexMap`: the `ObjectGeometry::getPassIndex` of the
    object each pixel's middle subsample of the first round hits first, 0 for the background; `Raytrace::passIndex`
    points into it for that primary ray only), which the UI picks objects in. A render takes the buffers of one
-   before that nobody holds any more (`Raytracer::outputSets`, `takeOutputBuffers`: zeroed on the render's threads;
-   sets of its resolution, up to 1024 x 1024 pixels), since new memory cost a preview of 512 x 512 4 ms per frame;
-   the timing and depth maps are scaled to [0, 1] per channel after the trace (`HDRImage::normalizeEachChannel`,
+   before that nobody holds any more (`Raytracer::outputSets`, `takeOutputBuffers`: as that render left them;
+   sets of its resolution, up to 1024 x 1024 pixels), since new memory cost a preview of 512 x 512 4 ms per frame.
+   The first round starts each pixel's sums at 0 where it writes them (`traceFirstRound`: the image, the spectra, the
+   pass index, the denoiser's guide sums) and writes every pixel of the maps: a pass of zeros over the buffers
+   before took 0.45 ms per frame. So a buffer holds a frame only where that frame's first round has been (a stopped
+   render's is handed to nobody; `RenderProgress` counts the tiles a reader may read);
+   the timing and depth maps are scaled to [0, 1] per channel after the trace unless the parameters say `rawMaps`
+   (the UI, which scales the one it shows: 0.3 ms per frame; `HDRImage::normalizeEachChannel`,
    which maps a channel whose scale would be subnormal to 0: the depth map's fourth, a missed ray's reach, whose
    products took microcode assists, 2.3 ms per frame; `.backlog/DONE/rendering-frame-output-costs.md`). Where the
    parameters ask for it
@@ -1192,7 +1197,9 @@ Traversers (template on intersection type):
 ### Color (`shading/color/`)
 
 - `primaries.h` -- sRGB/Rec.2020 <-> XYZ matrices, Bradford chromatic adaptation
-- `view_transform.h` -- `agx()` (Sobotka AgX, output already display-encoded; colors brighter than display white keep
+- `view_transform.h` -- `agx()` (a colour's, and a row's times an exposure: two colours below white in every
+  channel are the transform alone, without its hue terms, and share one vector, 10 ns per pixel for 48, bit for bit;
+  Sobotka AgX, output already display-encoded; colors brighter than display white keep
   a tint: over two stops from white on they go 0.4 of the way to their own proportions at the brightness a grey of
   their brightest channel gets, and from 8 times white's luminance on, over four stops, back to AgX's white, so a
   colored light's surface is a pale tint of its color unless it is very bright, as Blender's AgX shows its lamps: the

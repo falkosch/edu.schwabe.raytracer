@@ -53,6 +53,11 @@ namespace raytracer {
     // the denoiser's filtering of 8 more channels (the UI keeps it on, for its spectral display mode)
     bool spectralOutput;
 
+    // The timing and depth maps stay as the render measured them (RaytraceOutput::timingMap, depthMap), not scaled to
+    // [0, 1] per channel (HDRImage::normalizeEachChannel): whoever shows one scales it. Off by default (the UI sets
+    // it: a frame's two maps take 0.3 ms to scale, and it rarely shows one)
+    bool rawMaps;
+
     RaytraceObserver *observer;
 
     Camera *camera;

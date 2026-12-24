@@ -606,24 +606,25 @@ namespace raytracer
         return progress;
     }
 
+    void Raytracer::logFramePart(const char* const part, const std::chrono::steady_clock::time_point started) const
+    {
+        if (!running.logPassLoad)
+        {
+            return;
+        }
+        const auto milliseconds =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+        Log.info([part, milliseconds] { return std::string("Frame ") + part + ": " + std::to_string(milliseconds) + " ms"; });
+    }
+
     HDRImage& Raytracer::frameImage(const ASizeT index, const Size2& resolution)
     {
         auto& image = frameImages[index];
         if (!image || x(image->getResolution()) != x(resolution) || y(image->getResolution()) != y(resolution))
         {
             image = std::make_unique<HDRImage>(resolution);
-            return *image;
         }
-        // zeros, as a new image has them, on the render's threads
-        const auto pixels = x(resolution) * y(resolution);
-        constexpr auto ChunkPixels = static_cast<ASizeT>(4096);
-        const auto chunks = static_cast<int>((pixels + ChunkPixels - One<ASizeT>()) / ChunkPixels);
-#pragma omp parallel for
-        for (int chunk = 0; chunk < chunks; ++chunk)
-        {
-            const auto first = static_cast<ASizeT>(chunk) * ChunkPixels;
-            std::fill_n(image->getData() + first, std::min(ChunkPixels, pixels - first), Zero<Float4>());
-        }
+        // as the frame before left it: the first round starts each pixel's sums at 0 (traceFirstRound)
         return *image;
     }
 
@@ -646,24 +647,8 @@ namespace raytracer
         if (const auto free = std::ranges::find_if(outputSets, isFree); free != outputSets.end())
         {
             auto& set = *free;
-            const auto spectra = running.spectralOutput && set.spectralImage ? set.spectralImage.get() : nullptr;
-            // zeros, as new buffers have them, on the render's threads
-            constexpr auto ChunkPixels = static_cast<ASizeT>(4096);
-            const auto chunks = static_cast<int>((pixels + ChunkPixels - One<ASizeT>()) / ChunkPixels);
-#pragma omp parallel for
-            for (int chunk = 0; chunk < chunks; ++chunk)
-            {
-                const auto first = static_cast<ASizeT>(chunk) * ChunkPixels;
-                const auto count = std::min(ChunkPixels, pixels - first);
-                std::fill_n(set.image->getData() + first, count, Zero<Float4>());
-                std::fill_n(set.depthMap->getData() + first, count, Zero<Float4>());
-                std::fill_n(set.timingMap->getData() + first, count, Zero<Float4>());
-                std::fill_n(&(*set.passIndexMap)[first], count, Zero<UInt_32>());
-                if (spectra)
-                {
-                    std::fill_n(spectra->pixels().data() + first, count, Zero<Float8>());
-                }
-            }
+            // as the render before left them: the first round starts each pixel's sums at 0 (traceFirstRound) and
+            // writes every pixel of the maps
             if (running.spectralOutput && !set.spectralImage)
             {
                 set.spectralImage = std::make_shared<SpectralImage>(resolution);
@@ -720,7 +705,11 @@ namespace raytracer
                 }
                 if (work) work();
             }
-            takeOutputBuffers();
+            {
+                const auto started = std::chrono::steady_clock::now();
+                takeOutputBuffers();
+                logFramePart("buffers", started);
+            }
             {
                 auto runProgress = std::make_shared<RenderProgress>(
                     running.runId, running.image, ImageTiles(running.resolution, running.tileSize),
@@ -1088,10 +1077,12 @@ namespace raytracer
 
         running.state = running.runId == runId.load();
         // a render that was stopped hands its maps to nobody
-        if (completed)
+        if (completed && !running.rawMaps)
         {
+            const auto started = std::chrono::steady_clock::now();
             running.timingMap->normalizeEachChannel();
             running.depthMap->normalizeEachChannel();
+            logFramePart("maps", started);
         }
         frame.progress.finish();
         traceLoad.finish();
@@ -1371,6 +1362,24 @@ namespace raytracer
                 const auto farTL = rays.pixelFarTopLeft(pixelXYf);
                 const auto imageIndex = PixelRays::imageIndexOfPixel(pixel, resolution);
                 const auto outputPixel = configuration.image->getData() + imageIndex;
+                // the pixel's sums start at 0 here, where they are written next: the buffers are those of a render
+                // before (takeOutputBuffers, frameImage), and a pass of zeros over all of them took 0.5 ms of a
+                // preview's frame
+                store(Zero<Float4>(), outputPixel);
+                (*configuration.passIndexMap)[imageIndex] = Zero<UInt_32>();
+                if (frame.spectralImage)
+                {
+                    (*frame.spectralImage)[imageIndex] = Zero<Float8>();
+                }
+                if (frame.denoising)
+                {
+                    frame.guides[imageIndex] = Zero<Float4>();
+                    frame.albedos[imageIndex] = Zero<Float4>();
+                }
+                if (frame.subSampleMoments)
+                {
+                    frame.moments[imageIndex] = Zero<Float4>();
+                }
                 const auto context = pixelContext(pixel, perSubSample);
                 // the sub-samples of a pixel continue one sample sequence, the one of its first sub-sample
                 const auto strataSeed = primarySeed(imageIndex, Zero<ASizeT>(), configuration.seedOffset);

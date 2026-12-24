@@ -341,7 +341,10 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
   dragon; `.backlog/DONE/rendering-physical-material-model.md`, section 11); without it, they speckle
 - `--pass-load` -- log how busy the threads were in each pass of a render (`PassLoad`'s `Pass ...` lines: the
   threads' busy times, imbalance, tail, cores busy by CPU time), for the CPU load check of a change; also a Config
-  checkbox (Log Pass Load)
+  checkbox (Log Pass Load). With it, each frame also logs its fixed parts in milliseconds: `Frame buffers` (the
+  output buffers taken), `Frame maps` (the maps scaled, where the render does), `Frame output` (the view transform
+  on the worker) and the window's `Frame period: ... ms, shown in ... ms` (from one finished frame on the texture
+  to the next, and the UI thread's part of it): what a held camera key's frame rate is made of
 - `--regularize-paths` -- after a glossy reflection or a diffuse ray, mirrors don't show area lights' emissive
   objects either, also behind glass (less glitter and fewer caustic speckles, but that light goes missing; a Config
   checkbox)
@@ -383,7 +386,8 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
 
 HDR output (sRGB-linear from the spectral pipeline, denoised by the raytracer where `DENOISE` asks) → exposure → AgX
 tone map (its output is already encoded for the display; colors brighter than white keep a tint up to 8 times its
-luminance, `color::agx`; computed by the worker thread before it hands the render over, `RaytracerUI::prepareOutput`,
+luminance, `color::agx`, by rows, whose pixels below white go two per vector: 0.3 ms for a preview's 1.05; computed
+by the worker thread before it hands the render over, `RaytracerUI::prepareOutput`,
 on the render's own threads and into a display image of the renders before that nobody shows any more: on the UI
 thread its loop ran on a second team of threads that stood in the next render's way, and a Whitted preview's frames
 took 23 ms for 15, `.backlog/DONE/rendering-frame-output-costs.md`; the UI thread computes it itself only where the
@@ -391,7 +395,9 @@ display mode or the exposure changed since, `showRenderedOutput`) → OpenGL tex
 over the image's own pixels, or with
 `VECTORIZATION_HIGH_PRECISION`, whose pixels are doubles, a copy narrowed to floats).
 Display modes (`DisplayMode`, E or the Config panel's combo): the tone-mapped image, the timing heatmap, the depth
-map and the spectral image (its bins' colours, `SpectralImage::colours`: each bin constant over its 50 nm, as a spectral
+map (the renders' maps are as measured, `RaytraceParameters::rawMaps`: a map mode shows and saves a copy scaled to
+[0, 1] per channel, `shownOutputOf`, so the frames that show the image don't pay for it) and the spectral image (its
+bins' colours, `SpectralImage::colours`: each bin constant over its 50 nm, as a spectral
 OpenEXR reader shows the file; exposed and tone-mapped as the image). Every render keeps all four outputs
 (`RaytracerUI::renderedImage`, `renderedTimingMap`, `renderedDepthMap`, `renderedSpectra`; the UI's parameters ask for
 the spectra, `RaytraceParameters::spectralOutput`: the denoising pass takes 8 to 13 % longer, about 5 ms of a 512 x

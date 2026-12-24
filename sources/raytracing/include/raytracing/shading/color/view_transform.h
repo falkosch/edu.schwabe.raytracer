@@ -20,6 +20,10 @@ namespace raytracer::color
     // transform's
     Float4 agx(const Float4& linearRGB) noexcept;
 
+    // A row of colours, each times the scale (an exposure), through agx, bit for bit: two colours below the
+    // display's white, which the transform alone gives, share its vector
+    void agx(const Float4* linearRGB, Float4* displayed, ASizeT count, const Float4& scale) noexcept;
+
     // IEC 61966-2-1 sRGB transfer functions (piecewise: linear segment + gamma curve)
     Float4 srgbEncode(const Float4& linear) noexcept;
     Float4 srgbDecode(const Float4& encoded) noexcept;

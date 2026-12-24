@@ -46,6 +46,7 @@ namespace raytracer {
       this->centerFirst = parameters.centerFirst;
       this->keepIrradianceRecords = parameters.keepIrradianceRecords;
       this->spectralOutput = parameters.spectralOutput;
+      this->rawMaps = parameters.rawMaps;
       this->observer = parameters.observer;
       this->camera = parameters.camera;
 

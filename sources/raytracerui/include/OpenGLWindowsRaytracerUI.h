@@ -8,6 +8,7 @@
 
 #include <GL/gl.h>
 
+#include <chrono>
 #include <mutex>
 
 namespace raytracerui
@@ -34,6 +35,10 @@ namespace raytracerui
         ASizeT pendingLayout{};
 
         bool hasPendingResult{false};
+
+        // When the last finished render was on the window's texture: with the pass load logged, each render logs
+        // the time since (the frame's period, with what lies between the renders) and what this thread took for it
+        std::chrono::steady_clock::time_point lastFrameShown{};
 
         // The image a running render's finished tiles are shown in (as displayed: exposed and view-transformed), over
         // the image shown before, dimmed; the run it belongs to (0: none) and how often it took each tile so far

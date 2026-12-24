@@ -802,7 +802,14 @@ namespace raytracerui
         // worker compiles the next one only after this.
         const auto layout = session->compiledLayout();
         // the view transform here, on the render's threads (RaytracerUI::prepareOutput)
+        const auto started = std::chrono::steady_clock::now();
         auto prepared = prepareOutput(configuration);
+        if (configuration.logPassLoad)
+        {
+            const auto milliseconds =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+            Log.info([milliseconds] { return "Frame output: " + std::to_string(milliseconds) + " ms"; });
+        }
         {
             std::lock_guard lock(pendingMutex);
             pendingOutput = std::move(prepared);
@@ -827,7 +834,8 @@ namespace raytracerui
             hasPendingResult = false;
         }
 
-        // Process on UI thread: stats, image selection, bitmap conversion
+        // Process on UI thread: stats, image selection
+        const auto taken = std::chrono::steady_clock::now();
         RaytracerUI::notifyUpdate(config);
 
         // the whole image replaces the texture and what cancelled renders left: a render that still runs shows its
@@ -843,6 +851,22 @@ namespace raytracerui
         if (this->outputHDR)
         {
             uploadTexture(*outputHDR);
+        }
+        if (parameters.logPassLoad)
+        {
+            const auto shown = std::chrono::steady_clock::now();
+            const auto milliseconds = [](const std::chrono::steady_clock::duration duration)
+            {
+                return std::chrono::duration<double, std::milli>(duration).count();
+            };
+            if (lastFrameShown != std::chrono::steady_clock::time_point{})
+            {
+                Log.info([period = milliseconds(shown - lastFrameShown), own = milliseconds(shown - taken)]
+                {
+                    return "Frame period: " + std::to_string(period) + " ms, shown in " + std::to_string(own) + " ms";
+                });
+            }
+            lastFrameShown = shown;
         }
 
         InvalidateRect(hWnd, nullptr, FALSE);

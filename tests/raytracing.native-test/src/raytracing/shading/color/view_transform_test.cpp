@@ -142,6 +142,38 @@ namespace raytracer::test
             Assert::IsTrue(z(mapped) >= Zero<Float>() && z(mapped) <= One<Float>(), L"B in [0,1]", LINE_INFO());
         }
 
+        // A row's colours are the single ones' bit for bit: pairs below white (the shortcut), above it, mixed, at
+        // white itself, no numbers, and the last of an odd count
+        TEST_METHOD(agxOfARowIsEachColoursOwn)
+        {
+            const auto nan = std::numeric_limits<Float>::quiet_NaN();
+            alignas(YMM_ALIGNMENT) const Float4 colours[] = {
+                Float4(static_cast<Float>(0.2), static_cast<Float>(0.5), static_cast<Float>(0.9), Zero<Float>()),
+                Float4(static_cast<Float>(0.7), static_cast<Float>(0.01), Zero<Float>(), Zero<Float>()),
+                Float4(static_cast<Float>(3), static_cast<Float>(0.5), static_cast<Float>(0.1), Zero<Float>()),
+                Float4(static_cast<Float>(40), static_cast<Float>(50), static_cast<Float>(60), Zero<Float>()),
+                Float4(static_cast<Float>(0.3), static_cast<Float>(0.3), static_cast<Float>(0.3), Zero<Float>()),
+                Float4(static_cast<Float>(0.3), static_cast<Float>(1.5), static_cast<Float>(0.3), Zero<Float>()),
+                One<Float4>(),
+                Float4(std::nextafter(One<Float>(), Zero<Float>())),
+                Float4(nan, static_cast<Float>(0.5), static_cast<Float>(0.5), Zero<Float>()),
+                Float4(static_cast<Float>(-0.5), static_cast<Float>(0.5), static_cast<Float>(0.5), Zero<Float>()),
+                Float4(static_cast<Float>(0.4), static_cast<Float>(0.4), static_cast<Float>(0.1), Zero<Float>()),
+            };
+            constexpr auto Count = std::size(colours);
+            for (const auto stops : {Zero<Float>(), Two<Float>(), static_cast<Float>(-3)})
+            {
+                const auto scale = Float4(std::exp2(stops));
+                alignas(YMM_ALIGNMENT) Float4 row[Count];
+                agx(colours, row, Count, scale);
+                for (auto i = Zero<ASizeT>(); i < Count; ++i)
+                {
+                    const auto single = agx(colours[i] * scale);
+                    Assert::IsTrue(std::memcmp(&single, &row[i], sizeof(single)) == 0, L"bit for bit", LINE_INFO());
+                }
+            }
+        }
+
         TEST_METHOD(agxMonotone)
         {
             const auto low = zeroW(Float4(static_cast<Float>(0.1)));

@@ -93,15 +93,20 @@ namespace raytracer
         // as its workspace is
         std::unique_ptr<HDRImage> frameImages[3];
 
-        // The frame image of the index for a frame of the resolution, zeroed: the one of the frame before where it
-        // has that resolution, else a new one
+        // With the pass load logged: a line of the time since `started` for one of a frame's fixed parts (the
+        // buffers, the maps), in milliseconds: they are fractions of one
+        void logFramePart(const char* part, std::chrono::steady_clock::time_point started) const;
+
+        // The frame image of the index for a frame of the resolution: the one of the frame before, as that left it,
+        // where it has that resolution, else a new one
         [[nodiscard]] HDRImage& frameImage(ASizeT index, const Size2& resolution);
 
         std::jthread workerThread;
 
         void workerLoop(const std::stop_token& stopToken);
 
-        // Gives the running render its output buffers, zeroed: a set of outputSets that is free, or new ones
+        // Gives the running render its output buffers: a set of outputSets that is free, as its render left it (the
+        // first round writes every pixel), or new ones
         void takeOutputBuffers();
 
         // what the passes of a frame share
