@@ -48,6 +48,32 @@ checked casts and linear searches among them; "each of these cost 1 to 5 % of a 
   0.997 and 0.997, Procedural 1.003 and 1.003; the rounds scatter by 1 to 3 %. No sampling profile was taken for
   it.
 
+## What a hit knows, looked up again per light (`code-review.md`, F1)
+
+- `SceneShader::sampleLighting` computes `fresnel.reflects()` (two horizontal maxima over the wavelengths) and the
+  multiple scattering's compensation at the view direction (`fresnel.multipleScattering(NoV, roughness)`: a lookup
+  in `SpecularAlbedo`'s tables, a division), and each of the area lights' functions does so again per light of the
+  hit (`sampleEnvironmentLight` and the three others that begin with `glossy = fresnel.reflects() && ...`).
+
+### Resolution
+
+- **`reflects()`** is a flag of the lobe, set where it is built (`SpecularFresnel`'s constructor, which every
+  factory goes through; `reflecting`): the hit's lights asked, and `diffuseShareOf` for each of their samples.
+- **The compensation** is the hit's: `sampleLighting` looks it up once and hands it to `sampleSphereLight`,
+  `sampleBoxLight`, `samplePatchLight`, `sampleSurfaceLight` and `sampleEnvironmentLight` (1 for a mirror's
+  roughness, as they had it: `areaCompensation`), as `addPointLight` and `addOpeningRest` took it already. Their
+  cosine was the same one (`dot` of `Float3` is `dot3` of `Float4`), so the values are bit for bit what they were.
+- Images and counters byte-identical against the build before: Cornell box, Lighting, Showcase, Light Shapes, Form
+  Lights, Spots (previews). 1226 raytracing tests pass in the release, high-precision and clang-release builds, 99
+  shading and 264 scenemodel tests in the release build.
+- The time, in paired runs (both builds at once, one thread each on a P-core of its own, swapped every round, the
+  CPU times' ratios, median and mean). Previews, 6 to 8 rounds: Light Shapes 1.000 and 0.997, then 1.003 and 1.003,
+  Spots 1.000 and 1.006, Form Lights 1.000 and 0.997, Cornell box 0.986 and 0.992, Showcase 0.995 and 0.993,
+  Lighting 0.965 and 0.964, then 1.000 and 1.007: nothing beyond the rounds' scatter of 1 to 4 %. Full renders, 4
+  rounds: Lighting 0.987 and 0.985 (every round below 1), Light Shapes 0.998 and 0.994. No sampling profile was
+  taken for it.
+
 ## Commits
 
 - `48955895` refactor: no checked casts or searches per ray: the pass index with ObjectGeometry, a scattering group's members with their materials (ObjectShader::ScatteringMember, resolved as the scene model builds the group), a light's index with the light (LightInfo::index, checked by SceneShader::lightIndexOf, which searches where it isn't set); images and counters byte-identical, the time within the noise of paired runs
+- `85e7db3a` refactor: a hit's specular terms once for its lights: SpecularFresnel::reflects() a flag set where the lobe is built (the lights and each of their samples asked: two horizontal maxima), the multiple scattering's compensation looked up by sampleLighting and handed to the sphere, box, patch, surface and environment lights' functions (each looked it up again); images and counters byte-identical, previews within the noise of paired runs, full renders 0.2 to 1.3 % less CPU time
