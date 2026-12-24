@@ -1625,6 +1625,10 @@ namespace scenemodel
                     });
                     return std::make_unique<Resources::ConstMaterialShader>(zeroW(Half<Float4>()));
                 }
+                if (channel.imageChannel != ImageChannel::All)
+                {
+                    return std::make_unique<HDRImageChannelShader>(*image, channel.imageChannel, channel.wrap);
+                }
                 return std::make_unique<HDRImageShader>(*image, channel.wrap);
             }
 
@@ -1771,6 +1775,20 @@ namespace scenemodel
                         info.treeDepth = graph->depth();
                     }
                     info.meshMaterials = meshMaterials(*mesh);
+                    // the maps the mesh took from its file's materials (not those that didn't load)
+                    const auto& described = mesh->getMaterials();
+                    info.meshMaps.resize(described.size());
+                    for (auto material = Zero<ASizeT>(); material < described.size(); ++material)
+                    {
+                        if (mesh->getCutout(material + One<ASizeT>()))
+                        {
+                            info.meshMaps[material].cutout = meshTextureName(described[material].opacityTexture);
+                        }
+                        if (mesh->getNormalMap(material + One<ASizeT>()))
+                        {
+                            info.meshMaps[material].normalMap = meshTextureName(described[material].normalTexture);
+                        }
+                    }
                 }
             }
             return compiled;

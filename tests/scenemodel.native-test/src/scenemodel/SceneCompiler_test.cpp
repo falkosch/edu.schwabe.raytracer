@@ -557,6 +557,216 @@ namespace scenemodel::test
             );
         }
 
+        TEST_METHOD(textureChannelsOfOneImageChannelSampleItAsGrey)
+        {
+            // a working directory with textures/, as the app's data/: one texel of the red 51, green 102, blue 204
+            const auto previous = std::filesystem::current_path();
+            const auto directory = std::filesystem::temp_directory_path() / "scenemodel_image_channel_test";
+            std::filesystem::create_directories(directory / "textures");
+            std::filesystem::current_path(directory);
+            {
+                std::ofstream ppm{"textures/packed.ppm", std::ios::binary | std::ios::trunc};
+                ppm << "P6\n1 1\n255\n";
+                const unsigned char texel[]{51, 102, 204};
+                ppm.write(reinterpret_cast<const char*>(texel), sizeof(texel));
+            }
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            const auto sphereOf = [](const raytracer::ImageChannel imageChannel)
+            {
+                ObjectModel sphere;
+                sphere.form.kind = FormKind::Sphere;
+                sphere.material.type = MaterialType::Plastic;
+                auto packed = ChannelModel::image("packed");
+                packed.linear = true;
+                packed.imageChannel = imageChannel;
+                sphere.material.channelOverride(MaterialChannel::Roughness) = packed;
+                return sphere;
+            };
+            model.objects.push_back(sphereOf(raytracer::ImageChannel::Red));
+            model.objects.push_back(sphereOf(raytracer::ImageChannel::Green));
+            model.objects.push_back(sphereOf(raytracer::ImageChannel::Blue));
+            model.objects.push_back(sphereOf(raytracer::ImageChannel::All));
+            compiler.apply(model);
+
+            const auto tolerance = static_cast<Float>(1e-6);
+            const auto roughnessOf = [&](const ASizeT index)
+            {
+                const auto* const object = scene.getSceneObjects()[index].get();
+                raytracer::FacetIntersection hit{};
+                hit.texCoords = Half<Float4>();
+                return object->getRoughnessShader()->sample(*object, hit);
+            };
+            const auto assertChannel = [&](const ASizeT index, const double byte, const wchar_t* const what)
+            {
+                const auto* const shader = scene.getSceneObjects()[index]->getRoughnessShader();
+                Assert::IsNotNull(dynamic_cast<const raytracer::HDRImageChannelShader*>(shader), what, LINE_INFO());
+                const auto value = roughnessOf(index);
+                const auto expected = static_cast<Float>(byte / 255.0);
+                Assert::AreEqual(expected, x(value), tolerance, what, LINE_INFO());
+                Assert::AreEqual(expected, y(value), tolerance, L"as a grey", LINE_INFO());
+                Assert::AreEqual(expected, z(value), tolerance, L"as a grey", LINE_INFO());
+            };
+            assertChannel(0, 51, L"the red");
+            assertChannel(1, 102, L"the green");
+            assertChannel(2, 204, L"the blue");
+            const auto* const colour = scene.getSceneObjects()[3]->getRoughnessShader();
+            Assert::IsNotNull(dynamic_cast<const raytracer::HDRImageShader*>(colour), L"the image's colour", LINE_INFO());
+            Assert::IsNull(
+                dynamic_cast<const raytracer::HDRImageChannelShader*>(colour), L"not one channel", LINE_INFO()
+            );
+            const auto whole = roughnessOf(3);
+            Assert::AreEqual(static_cast<Float>(51.0 / 255.0), x(whole), tolerance, L"its red", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(204.0 / 255.0), z(whole), tolerance, L"its blue", LINE_INFO());
+
+            // another channel is an edit in place
+            const auto* const object = scene.getSceneObjects()[0].get();
+            model.objects[0].material.channelOverride(MaterialChannel::Roughness)->imageChannel =
+                raytracer::ImageChannel::Blue;
+            model.objects[3].material.channelOverride(MaterialChannel::Roughness)->imageChannel =
+                raytracer::ImageChannel::Green;
+            compiler.apply(model);
+            Assert::IsTrue(scene.getSceneObjects()[0].get() == object, L"the same object", LINE_INFO());
+            assertChannel(0, 204, L"the blue now");
+            assertChannel(3, 102, L"the green in place of the colour");
+
+            std::filesystem::current_path(previous);
+            std::error_code error;
+            std::filesystem::remove_all(directory, error);
+        }
+
+        TEST_METHOD(objMeshesPublishTheMapsTheyTookAndPackedRoughness)
+        {
+            // a working directory with meshes/ and textures/: a square of two facets, each of a material
+            const auto previous = std::filesystem::current_path();
+            const auto directory = std::filesystem::temp_directory_path() / "scenemodel_mesh_maps_test";
+            std::filesystem::create_directories(directory / "meshes");
+            std::filesystem::create_directories(directory / "textures");
+            std::filesystem::current_path(directory);
+            // images of 2 x 1 texels, each of one grey
+            const auto writePNG = [](const std::string& name, const int left, const int right)
+            {
+                raytracer::Bitmap bitmap{Size2{2, 1}};
+                for (ASizeT i = 0; i < bitmap.getStride(); ++i)
+                {
+                    bitmap[i] = static_cast<raytracer::Bitmap::VectorType::ValueType>(i < 3 ? left : i < 6 ? right : 0);
+                }
+                Assert::IsTrue(bitmap.saveAsPNG("textures/" + name), L"written", LINE_INFO());
+            };
+            writePNG("leaf_mask.png", 0, 255);
+            writePNG("leaf_normal.png", 128, 255);
+            writePNG("opaque.png", 255, 255);
+            {
+                std::ofstream ppm{"textures/orm.ppm", std::ios::binary | std::ios::trunc};
+                ppm << "P6\n1 1\n255\n";
+                const unsigned char texel[]{51, 102, 204};
+                ppm.write(reinterpret_cast<const char*>(texel), sizeof(texel));
+                std::ofstream obj{"meshes/twig.obj"};
+                obj << "mtllib twig.mtl\nv -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"
+                       "usemtl leaf\nf 1/1 2/2 3/3\nusemtl bark\nf 1/1 3/3 4/4\n";
+                std::ofstream mtl{"meshes/twig.mtl"};
+                mtl << "newmtl bark\nKd 0.5 0.25 0.125\nmap_d opaque.png\nnorm no_such_normals.png\n"
+                       "newmtl leaf\nKd 0 1 0\nKs 0.5 0.5 0.5\nmap_d maps\\leaf_mask.png\n"
+                       "norm -bm 0.5 maps/leaf_normal.png\nmap_Pr -imfchan g orm.ppm\n";
+            }
+            auto scene = makeScene();
+            raytracer::Resources resources;
+            SceneCompiler compiler{scene, resources};
+            SceneModel model;
+            ObjectModel twig;
+            twig.name = "twig";
+            twig.form = FormModel::of(FormKind::Mesh);
+            twig.form.mesh = "twig.obj";
+            twig.form.fit = Two<Float>();
+            model.objects.push_back(twig);
+            ObjectModel ball;
+            ball.form.kind = FormKind::Sphere;
+            model.objects.push_back(ball);
+            compiler.apply(model);
+
+            const auto assertMaps = [&](const wchar_t* const what)
+            {
+                const auto info = compiler.objectInfo(0);
+                Assert::AreEqual(Two<ASizeT>(), info.meshMaterials.size(), what, LINE_INFO());
+                Assert::AreEqual(Two<ASizeT>(), info.meshMaps.size(), L"one per file material", LINE_INFO());
+                Assert::AreEqual(std::string("leaf"), info.meshMaterials[0].name, L"the first", LINE_INFO());
+                Assert::AreEqual(
+                    std::string("leaf_mask.png"), info.meshMaps[0].cutout, L"its cutout, by the image's name",
+                    LINE_INFO()
+                );
+                Assert::AreEqual(
+                    std::string("leaf_normal.png"), info.meshMaps[0].normalMap, L"its normal map", LINE_INFO()
+                );
+                Assert::IsTrue(info.meshMaps[1].cutout.empty(), L"an opaque image is no cutout", LINE_INFO());
+                Assert::IsTrue(info.meshMaps[1].normalMap.empty(), L"a missing image no normal map", LINE_INFO());
+            };
+            assertMaps(L"the file's two");
+            Assert::IsTrue(compiler.objectInfo(1).meshMaps.empty(), L"none of a form", LINE_INFO());
+            Assert::IsTrue(compiler.objectInfo(1).meshMaterials.empty(), L"none of a form", LINE_INFO());
+
+            // the roughness of the file's first material: the green of its image
+            const auto* object = scene.getSceneObjects()[0].get();
+            Assert::AreEqual(Two<ASizeT>(), object->getOperandMaterials().size(), L"the file's two", LINE_INFO());
+            const auto roughness = compiler.objectInfo(0).meshMaterials[0].material.channelOverride(
+                MaterialChannel::Roughness
+            );
+            Assert::IsTrue(
+                roughness.has_value() && roughness->imageChannel == raytracer::ImageChannel::Green,
+                L"published with its channel", LINE_INFO()
+            );
+            const auto* const shader = object->getOperandMaterials()[0].roughness.get();
+            Assert::IsNotNull(
+                dynamic_cast<const raytracer::HDRImageChannelShader*>(shader), L"one channel of the image",
+                LINE_INFO()
+            );
+            raytracer::FacetIntersection sampled{};
+            sampled.texCoords = Half<Float4>();
+            Assert::AreEqual(
+                static_cast<Float>(102.0 / 255.0), x(shader->sample(*object, sampled)), static_cast<Float>(1e-6),
+                L"the green", LINE_INFO()
+            );
+
+            // the square is 2 across, around the origin, facing +z: the leaf is its lower right facet, cut out where
+            // u is below a half (x below 0)
+            raytracer::FacetIntersection hit;
+            const auto from = [](const double x, const double y)
+            {
+                return Float4(static_cast<Float>(x), static_cast<Float>(y), static_cast<Float>(3), One<Float>());
+            };
+            Assert::IsTrue(
+                hitDistance(*object, from(0.5, -0.25), -OneZ<Float4>(), hit) < static_cast<Float>(100),
+                L"the leaf where its mask is white", LINE_INFO()
+            );
+            Assert::AreEqual(One<UInt_32>(), hit.material, L"in the file's first material", LINE_INFO());
+            Assert::AreEqual(
+                static_cast<Float>(100), hitDistance(*object, from(-0.25, -0.75), -OneZ<Float4>(), hit),
+                static_cast<Float>(1e-3), L"through the leaf where its mask is black", LINE_INFO()
+            );
+            Assert::IsTrue(
+                hitDistance(*object, from(-0.75, -0.25), -OneZ<Float4>(), hit) < static_cast<Float>(100),
+                L"the bark, whole", LINE_INFO()
+            );
+            Assert::AreEqual(Two<UInt_32>(), hit.material, L"in the file's second material", LINE_INFO());
+
+            // a material that replaces the file's leaves the maps with the mesh
+            MaterialModel gold;
+            gold.type = MaterialType::Metal;
+            model.objects[0].meshMaterials.push_back({"leaf", gold});
+            compiler.apply(model);
+            assertMaps(L"still the file's two");
+            object = scene.getSceneObjects()[0].get();
+            Assert::AreEqual(
+                static_cast<Float>(100), hitDistance(*object, from(-0.25, -0.75), -OneZ<Float4>(), hit),
+                static_cast<Float>(1e-3), L"still cut out", LINE_INFO()
+            );
+
+            std::filesystem::current_path(previous);
+            std::error_code error;
+            std::filesystem::remove_all(directory, error);
+        }
+
         TEST_METHOD(rebuildsWhereTheStructureChanged)
         {
             auto scene = makeScene();

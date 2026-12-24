@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../../../common/ImageChannel.h"
+
 #include <vectorization.h>
 
 #include <optional>
@@ -45,5 +47,17 @@ namespace raytracer
         std::optional<vectorization::Float> roughness;
         std::optional<vectorization::Float> metallic;
         std::string roughnessTexture;
+        // the image's channel the roughness is in (-imfchan; All: as the image is)
+        ImageChannel roughnessChannel{ImageChannel::All};
+
+        // map_d: an image of the opacity, which cuts the facets out where it is below a half (leaves as cards), and
+        // its channel (-imfchan; All: the image's alpha where it has one that isn't 1 everywhere, else its grey)
+        std::string opacityTexture;
+        ImageChannel opacityChannel{ImageChannel::All};
+
+        // map_Bump, bump or norm: a normal map in the facets' tangent space (as Blender and glTF have them: x along
+        // u, y along v, z out of the surface), and how much it bends the normals (-bm; 1: as the image tells)
+        std::string normalTexture;
+        vectorization::Float normalStrength{vectorization::One<vectorization::Float>()};
     };
 }

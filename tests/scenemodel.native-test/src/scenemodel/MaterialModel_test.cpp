@@ -539,6 +539,13 @@ namespace scenemodel::test
                 Assert::IsTrue(changed != given(), L"override changed", LINE_INFO());
             }
             {
+                // the same image, one of its channels
+                auto changed = given();
+                changed.channelOverride(MaterialChannel::Roughness)->imageChannel = raytracer::ImageChannel::Green;
+                Assert::IsFalse(changed == given(), L"the override's image channel", LINE_INFO());
+                Assert::IsTrue(changed != given(), L"the override's image channel", LINE_INFO());
+            }
+            {
                 auto changed = given();
                 changed.channelOverride(MaterialChannel::Emittance) = ChannelModel::normals();
                 Assert::IsFalse(changed == given(), L"override added", LINE_INFO());

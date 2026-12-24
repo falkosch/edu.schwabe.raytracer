@@ -4,10 +4,12 @@
 
 #include "../../partitioning/KDTreeBalancer.h"
 #include "../../partitioning/KDTreeTraverser.h"
+#include "CutoutMask.h"
 #include "FacetSurface.h"
 #include "MeshGeometryNode.h"
 #include "MeshMaterial.h"
 #include "MeshMemory.h"
+#include "NormalMap.h"
 
 #include <array>
 #include <cstdint>
@@ -109,6 +111,21 @@ namespace raytracer {
     // a bound of its spans names none: CSG forms number their operands' materials.
     [[nodiscard]] const std::vector<MeshMaterial> &getMaterials() const noexcept;
 
+    // The cutouts of one of its file's materials (from 1, as the hits name them): where the mask doesn't cover a
+    // facet of that material, no ray hits it, neither a nearest nor an any hit (shadows, reflections, the rays of a
+    // light: the surface isn't there). By the facets' own texture coordinates, whatever an object's texture transform
+    // is and whatever material replaces the file's: cutouts are the mesh's shape. nullptr: none. The spans of a closed
+    // mesh (a CSG operand) and the facets a form light takes know no cutouts. Not while rays are traced.
+    void setCutout(ASizeT material, std::shared_ptr<const CutoutMask> mask);
+    [[nodiscard]] const CutoutMask *getCutout(ASizeT material) const noexcept;
+
+    // The normal map of one of its file's materials (from 1): the hits on that material's facets have their smooth
+    // normal bent by it (NormalMap::bend, with the facet's tangents), by the facets' own texture coordinates, as the
+    // cutouts; a nearest hit's only: an any hit (a shadow ray's occluder) keeps the facet's smooth normal. nullptr:
+    // none. Not while rays are traced.
+    void setNormalMap(ASizeT material, std::shared_ptr<const NormalMap> map);
+    [[nodiscard]] const NormalMap *getNormalMap(ASizeT material) const noexcept;
+
     // Moves the vertices to the positions in the mesh's space (one per vertex, in their order) and brings the normals
     // and the KD-tree along (computed normals, also where a file gave its own); the facets and their texture
     // coordinates stay. A tree that holds each facet in one leaf
@@ -194,6 +211,9 @@ namespace raytracer {
     // the material each facet names (0: none), empty where none of them names one
     std::vector<UInt_32> facetMaterials;
     std::vector<MeshMaterial> materials;
+    // The cutouts and the normal maps by the material's number (0: none), each empty where no material has one
+    std::vector<std::shared_ptr<const CutoutMask>> cutouts;
+    std::vector<std::shared_ptr<const NormalMap>> normalMaps;
     // The planes of the Havel intersection test per facet: the leaves' blocks are made of them. Kept only by a mesh
     // that tests its facets one by one (without a KD-tree or a traverser) and by one that was deformed; the others
     // have the planes in the blocks alone (and compute a facet's anew where they need it: facetPlanes).
@@ -250,21 +270,31 @@ namespace raytracer {
     [[nodiscard]] ASizeT facetOfEntry(ASizeT entry) const noexcept;
 
     // The hit at { u, v, distance, distance } on the facet of an entry of the leaves' blocks, if within the ray's
-    // reach: fills the intersection and returns the distance, else the ray's reach
+    // reach: fills the intersection and returns the distance, else the ray's reach. bent: with the normal map's
+    // bend (a nearest hit's; an any hit's smooth normal stays the facet's)
     [[nodiscard]] Float hitInLeaf(
-        ASizeT entry, const Float4 &uvAndDistance, const RayCast &rayCast, FacetIntersection &intersectionOut
+        ASizeT entry, const Float4 &uvAndDistance, const RayCast &rayCast, FacetIntersection &intersectionOut,
+        bool bent = true
     ) const noexcept;
 
     // The same on a facet by its index, with its own planes
     [[nodiscard]] Float hitOnFacet(
-        ASizeT facet, const Float4 &uvAndDistance, const RayCast &rayCast, FacetIntersection &intersectionOut
+        ASizeT facet, const Float4 &uvAndDistance, const RayCast &rayCast, FacetIntersection &intersectionOut,
+        bool bent = true
     ) const noexcept;
 
     // The intersection on a facet, wherever on it; planeNormal is its unnormalized flat normal
     void intersectionAt(
         ASizeT facet, const Float4 &planeNormal, const Float4 &uvAndDistance, const RayCast &rayCast,
-        FacetIntersection &intersectionOut
+        FacetIntersection &intersectionOut, bool bent = true
     ) const noexcept;
+
+    // Whether the facet is there at { u, v } of its corners (a hit's barycentric coordinates): not cut out by its
+    // material's mask
+    [[nodiscard]] bool coveredAt(ASizeT facet, const Float4 &uvAndDistance) const noexcept;
+
+    // Bends the hit's smooth normal by its material's normal map, where that has one
+    void bendNormal(ASizeT facet, FacetIntersection &intersectionOut) const noexcept;
 
     // The KD-tree of the nodes, if there is a balancer
     void buildGraph();

@@ -22,8 +22,10 @@
 #include <cmath>
 #include <fstream>
 #include <limits>
+#include <memory>
 #include <random>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -1723,6 +1725,357 @@ namespace raytracer::test {
         assertNear(5, balanced->findAnyIntersection(rayCast, nullptr, any), L"any hit");
         Assert::AreEqual(expected.material, any.material, L"any hit through the tree", LINE_INFO());
       }
+    }
+
+    // An OBJ text as a mesh: its facets tested one by one, or through a KD-tree as Resources builds it
+    static std::unique_ptr<Mesh> meshOfObj(const std::string &text, const bool withTree) {
+      TempFile file{".obj"};
+      writeText(file, text);
+      return withTree
+                 ? Mesh::loadFromObjFile(
+                       file.str(), std::make_unique<WideKDTreeTraverser<FacetIntersection>>(),
+                       std::make_unique<ObjectSAHKDTreeBalancer>()
+                   )
+                 : Mesh::loadFromObjFile(file.str(), nullptr, nullptr);
+    }
+
+    // A square of two facets in the material "leaf" (it loads from -0.5 to 0.5, u along x and v along y, both from 0
+    // to 1), and with the wall a second one in the material "wall" behind it (the leaf then at z = 0.5, the wall at
+    // z = -0.5)
+    static std::string leafSquare(const bool withWall) {
+      return std::string{"v -1 -1 1\nv 1 -1 1\nv 1 1 1\nv -1 1 1\nv -1 -1 -1\nv 1 -1 -1\nv 1 1 -1\nv -1 1 -1\n"
+                         "vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nvn 0 0 1\nusemtl leaf\nf 1/1/1 2/2/1 3/3/1 4/4/1\n"}
+             + (withWall ? "usemtl wall\nf 5/1/1 6/2/1 7/3/1 8/4/1\n" : "");
+    }
+
+    // Two texels side by side: the left half (u below 0.5) cut out
+    static std::shared_ptr<const CutoutMask> leftHalfCutOut() {
+      return std::make_shared<const CutoutMask>(2, 1, std::vector<UInt_8>{UInt_8{0}, UInt_8{255}});
+    }
+
+    // Points of the square's left and right halves, on both of its facets each
+    static constexpr std::array<std::array<double, 2>, 2> LeftPoints{{{-0.25, -0.4}, {-0.25, 0.2}}};
+    static constexpr std::array<std::array<double, 2>, 2> RightPoints{{{0.25, -0.2}, {0.25, 0.4}}};
+
+    TEST_METHOD(cutoutsLetRaysThroughWhereTheMaskDoesntCover) {
+      for (const auto withTree : {false, true}) {
+        const auto mesh = meshOfObj(leafSquare(false), withTree);
+        Assert::AreEqual(ASizeT{2}, mesh->getFaceCount(), L"the square's two facets", LINE_INFO());
+        Assert::AreEqual(withTree, mesh->getGraph() != nullptr, L"with or without a KD-tree", LINE_INFO());
+        Assert::IsNull(mesh->getCutout(1), L"no cutouts at first", LINE_INFO());
+        const auto hits = [&](const std::array<double, 2> &point, const bool any) {
+          FacetIntersection hit{};
+          const auto rayCast = downAt(point[0], point[1]);
+          const auto distance = any ? mesh->findAnyIntersection(rayCast, nullptr, hit)
+                                    : mesh->findNearestIntersection(rayCast, nullptr, hit);
+          if (distance < static_cast<Float>(100)) {
+            Assert::AreEqual(One<UInt_32>(), hit.material, L"a hit names the leaf's material", LINE_INFO());
+            assertNear(point[0] + 0.5, x(hit.texCoords), L"u at the hit");
+            assertNear(point[1] + 0.5, y(hit.texCoords), L"v at the hit");
+            return true;
+          }
+          assertNear(100, distance, L"a miss is the ray's reach");
+          return false;
+        };
+        for (const auto any : {false, true}) {
+          for (const auto &point : LeftPoints) {
+            Assert::IsTrue(hits(point, any), L"without a mask the left half is there", LINE_INFO());
+          }
+        }
+
+        const auto mask = leftHalfCutOut();
+        mesh->setCutout(1, mask);
+        Assert::IsTrue(mesh->getCutout(1) == mask.get(), L"the material's mask", LINE_INFO());
+        Assert::IsNull(mesh->getCutout(0), L"none of no material", LINE_INFO());
+        Assert::IsNull(mesh->getCutout(2), L"none of a material it doesn't have", LINE_INFO());
+        for (const auto any : {false, true}) {
+          for (const auto &point : LeftPoints) {
+            Assert::IsFalse(hits(point, any), L"through the left half", LINE_INFO());
+          }
+          for (const auto &point : RightPoints) {
+            Assert::IsTrue(hits(point, any), L"the right half is there", LINE_INFO());
+          }
+        }
+
+        mesh->setCutout(1, nullptr);
+        Assert::IsNull(mesh->getCutout(1), L"taken away", LINE_INFO());
+        for (const auto any : {false, true}) {
+          for (const auto &point : LeftPoints) {
+            Assert::IsTrue(hits(point, any), L"the left half is back", LINE_INFO());
+          }
+        }
+      }
+    }
+
+    TEST_METHOD(cutoutsShowWhatLiesBehindThem) {
+      for (const auto withTree : {false, true}) {
+        const auto mesh = meshOfObj(leafSquare(true), withTree);
+        Assert::AreEqual(ASizeT{4}, mesh->getFaceCount(), L"two squares", LINE_INFO());
+        Assert::AreEqual(ASizeT{2}, mesh->getMaterials().size(), L"of a material each", LINE_INFO());
+        // the material and the distance of the hit
+        const auto hitAt = [&](const std::array<double, 2> &point, const bool any) {
+          FacetIntersection hit{};
+          const auto rayCast = downAt(point[0], point[1]);
+          const auto distance = any ? mesh->findAnyIntersection(rayCast, nullptr, hit)
+                                    : mesh->findNearestIntersection(rayCast, nullptr, hit);
+          return std::pair{hit.material, distance};
+        };
+        const auto assertHit = [&](const std::array<double, 2> &point, const bool any, const UInt_32 material,
+                                   const double distance, const wchar_t *const what) {
+          const auto [hitMaterial, hitDistance] = hitAt(point, any);
+          Assert::AreEqual(material, hitMaterial, what, LINE_INFO());
+          assertNear(distance, hitDistance, what);
+        };
+        // the rays start at z = 5: the leaf at 4.5, the wall at 5.5
+        for (const auto &point : LeftPoints) {
+          assertHit(point, false, One<UInt_32>(), 4.5, L"the leaf in front");
+        }
+
+        mesh->setCutout(1, leftHalfCutOut());
+        Assert::IsNull(mesh->getCutout(2), L"the wall has none", LINE_INFO());
+        for (const auto &point : LeftPoints) {
+          assertHit(point, false, Two<UInt_32>(), 5.5, L"the wall through the leaf's left half");
+          assertHit(point, true, Two<UInt_32>(), 5.5, L"any hit: the wall too, not the leaf that isn't there");
+        }
+        for (const auto &point : RightPoints) {
+          assertHit(point, false, One<UInt_32>(), 4.5, L"the leaf's right half");
+          Assert::IsTrue(hitAt(point, true).second < static_cast<Float>(100), L"any hit", LINE_INFO());
+        }
+
+        // the wall's mask instead: the leaf whole, the wall's left half open
+        mesh->setCutout(1, nullptr);
+        mesh->setCutout(2, leftHalfCutOut());
+        Assert::IsNull(mesh->getCutout(1), L"the leaf has none now", LINE_INFO());
+        Assert::IsNotNull(mesh->getCutout(2), L"the wall has", LINE_INFO());
+        for (const auto &point : LeftPoints) {
+          assertHit(point, false, One<UInt_32>(), 4.5, L"the leaf whole again");
+        }
+        // from behind: the wall first
+        for (const auto &[points, material, distance] :
+             {std::tuple{LeftPoints, One<UInt_32>(), 5.5}, std::tuple{RightPoints, Two<UInt_32>(), 4.5}}) {
+          for (const auto &point : points) {
+            FacetIntersection hit{};
+            const RayCast up{
+                Ray{Float4{static_cast<Float>(point[0]), static_cast<Float>(point[1]), static_cast<Float>(-5),
+                           One<Float>()},
+                    OneZ<Float4>()},
+                Zero<Float4::VectorBoolType>(), Size2(0, 0), static_cast<Float>(100)
+            };
+            assertNear(distance, mesh->findNearestIntersection(up, nullptr, hit), L"from behind");
+            Assert::AreEqual(material, hit.material, L"the wall where it is there, else the leaf", LINE_INFO());
+          }
+        }
+      }
+    }
+
+    TEST_METHOD(cutoutsOfManyFacetsMatchTheirMaskThroughTheTree) {
+      // a strip of 64 squares along x (two facets each), each with the whole image on it
+      std::string text = "vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n";
+      for (auto square = 0; square <= 64; ++square) {
+        text += "v " + std::to_string(square) + " 0 0\nv " + std::to_string(square) + " 1 0\n";
+      }
+      text += "usemtl cards\n";
+      for (auto square = 0; square < 64; ++square) {
+        const auto v = 2 * square + 1;
+        text += "f " + std::to_string(v) + "/1 " + std::to_string(v + 2) + "/2 " + std::to_string(v + 3) + "/3 "
+            + std::to_string(v + 1) + "/4\n";
+      }
+      const auto bruteForce = meshOfObj(text, false);
+      const auto balanced = meshOfObj(text, true);
+      Assert::AreEqual(ASizeT{128}, balanced->getFaceCount(), L"two facets per square", LINE_INFO());
+      Assert::IsNotNull(balanced->getGraph(), L"KD-tree built", LINE_INFO());
+      // a checker of 2 x 2 texels: the lower left and the upper right there
+      const auto mask = std::make_shared<const CutoutMask>(
+          2, 2, std::vector<UInt_8>{UInt_8{255}, UInt_8{0}, UInt_8{0}, UInt_8{255}}
+      );
+      bruteForce->setCutout(1, mask);
+      balanced->setCutout(1, mask);
+      // points of the four texels, on both facets of a square
+      constexpr std::array<std::array<double, 2>, 6> points{
+          {{0.2, 0.3}, {0.7, 0.2}, {0.3, 0.8}, {0.8, 0.7}, {0.6, 0.9}, {0.9, 0.3}}
+      };
+      auto there = 0;
+      auto open = 0;
+      // the strip is 64 by 1, loaded with its width as 1: from -32 to 32 along x
+      for (auto square = 0; square < 64; ++square) {
+        for (const auto &point : points) {
+          const auto rayCast = downAt(square - 32 + point[0], point[1] - 0.5);
+          const auto covered = mask->covers(
+              Float4(static_cast<Float>(point[0]), static_cast<Float>(point[1]), Zero<Float>(), Zero<Float>())
+          );
+          ++(covered ? there : open);
+          const auto expected = covered ? 5.0 : 100.0;
+          FacetIntersection hit{};
+          assertNear(expected, bruteForce->findNearestIntersection(rayCast, nullptr, hit), L"facet by facet");
+          assertNear(expected, bruteForce->findAnyIntersection(rayCast, nullptr, hit), L"facet by facet, any hit");
+          assertNear(expected, balanced->findNearestIntersection(rayCast, nullptr, hit), L"through the tree");
+          if (covered) {
+            assertNear(point[0], x(hit.texCoords), L"u at the hit");
+            assertNear(point[1], y(hit.texCoords), L"v at the hit");
+          }
+          assertNear(expected, balanced->findAnyIntersection(rayCast, nullptr, hit), L"through the tree, any hit");
+        }
+      }
+      Assert::AreEqual(64 * 3, there, L"half of the points are there", LINE_INFO());
+      Assert::AreEqual(64 * 3, open, L"half are cut out", LINE_INFO());
+    }
+
+    // A square of two facets in the material "paint" with the texture coordinates of its corners (from the lower
+    // left one counter-clockwise)
+    static std::string paintedSquare(const std::string &textureCoordinates) {
+      return "v -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\n" + textureCoordinates
+             + "vn 0 0 1\nusemtl paint\nf 1/1/1 2/2/1 3/3/1 4/4/1\n";
+    }
+
+    // Two texels side by side: the left one tilted along u, the right one along v (blue, green, red, alpha each)
+    static std::shared_ptr<const NormalMap> tiltedAlongUThenV() {
+      return std::make_shared<const NormalMap>(
+          2, 1, std::vector<unsigned char>{255, 128, 255, 255, 255, 255, 128, 255}, One<Float>()
+      );
+    }
+
+    static void assertNormal(
+        const Float4 &actual, const double ex, const double ey, const double ez, const wchar_t *const what,
+        const double tolerance = 1e-4
+    ) {
+      Assert::AreEqual(static_cast<Float>(ex), x(actual), static_cast<Float>(tolerance), what, LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(ey), y(actual), static_cast<Float>(tolerance), what, LINE_INFO());
+      Assert::AreEqual(static_cast<Float>(ez), z(actual), static_cast<Float>(tolerance), what, LINE_INFO());
+    }
+
+    TEST_METHOD(normalMapsBendTheSmoothNormalAsTheMapTells) {
+      const auto diagonal = std::sqrt(0.5);
+      for (const auto withTree : {false, true}) {
+        const auto mesh = meshOfObj(paintedSquare("vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"), withTree);
+        Assert::IsNull(mesh->getNormalMap(1), L"no normal map at first", LINE_INFO());
+        FacetIntersection plain{};
+        assertNear(5, mesh->findNearestIntersection(downAt(-0.25, -0.4), nullptr, plain), L"hits the square");
+        assertNormal(plain.smoothedNormal, 0, 0, 1, L"the file's normal");
+
+        const auto map = tiltedAlongUThenV();
+        mesh->setNormalMap(1, map);
+        Assert::IsTrue(mesh->getNormalMap(1) == map.get(), L"the material's map", LINE_INFO());
+        Assert::IsNull(mesh->getNormalMap(0), L"none of no material", LINE_INFO());
+        Assert::IsNull(mesh->getNormalMap(2), L"none of a material it doesn't have", LINE_INFO());
+        // on both facets of the square, in both texels
+        for (const auto &points : {LeftPoints, RightPoints}) {
+          for (const auto &point : points) {
+            for (const auto any : {false, true}) {
+              FacetIntersection hit{};
+              const auto rayCast = downAt(point[0], point[1]);
+              assertNear(
+                  5,
+                  any ? mesh->findAnyIntersection(rayCast, nullptr, hit)
+                      : mesh->findNearestIntersection(rayCast, nullptr, hit),
+                  L"hits the square"
+              );
+              if (any) {
+                // a shadow ray's occluder: no bend
+                assertNormal(hit.smoothedNormal, 0, 0, 1, L"an any hit keeps the facet's smooth normal");
+                continue;
+              }
+              const auto expected = map->bend(
+                  OneZ<Float4>(), OneZ<Float4>(), OneX<Float4>(), OneY<Float4>(), hit.texCoords
+              );
+              assertNormal(hit.smoothedNormal, x(expected), y(expected), z(expected), L"as NormalMap::bend tells");
+              if (point[0] < 0) {
+                assertNormal(hit.smoothedNormal, diagonal, 0, diagonal, L"the left texel: towards u, +x", 0.005);
+              } else {
+                assertNormal(hit.smoothedNormal, 0, diagonal, diagonal, L"the right texel: towards v, +y", 0.005);
+              }
+              Assert::AreEqual(w(plain.smoothedNormal), w(hit.smoothedNormal), L"its w as it was", LINE_INFO());
+              assertNormal(hit.surfaceNormal, 0, 0, 1, L"the facet's own normal stays");
+              Assert::IsTrue(
+                  allTrue(hit.surfaceNormal == plain.surfaceNormal), L"the facet's own normal stays", LINE_INFO()
+              );
+            }
+          }
+        }
+
+        mesh->setNormalMap(1, nullptr);
+        Assert::IsNull(mesh->getNormalMap(1), L"taken away", LINE_INFO());
+        FacetIntersection again{};
+        assertNear(5, mesh->findNearestIntersection(downAt(-0.25, -0.4), nullptr, again), L"hits the square");
+        assertNormal(again.smoothedNormal, 0, 0, 1, L"the file's normal again");
+      }
+    }
+
+    TEST_METHOD(normalMapsFollowMirroredAndTurnedTextureCoordinates) {
+      const auto diagonal = std::sqrt(0.5);
+      const auto bentAt = [](const Mesh &mesh, const double px, const double py) {
+        FacetIntersection hit{};
+        assertNear(5, mesh.findNearestIntersection(downAt(px, py), nullptr, hit), L"hits the square");
+        return hit.smoothedNormal;
+      };
+      for (const auto withTree : {false, true}) {
+        // u from right to left: the left texel lies on the right
+        const auto mirroredU = meshOfObj(paintedSquare("vt 1 0\nvt 0 0\nvt 0 1\nvt 1 1\n"), withTree);
+        mirroredU->setNormalMap(1, tiltedAlongUThenV());
+        for (const auto &point : RightPoints) {
+          assertNormal(bentAt(*mirroredU, point[0], point[1]), -diagonal, 0, diagonal, L"towards u, -x", 0.005);
+        }
+        for (const auto &point : LeftPoints) {
+          assertNormal(bentAt(*mirroredU, point[0], point[1]), 0, diagonal, diagonal, L"towards v, still +y", 0.005);
+        }
+
+        // v from top to bottom
+        const auto mirroredV = meshOfObj(paintedSquare("vt 0 1\nvt 1 1\nvt 1 0\nvt 0 0\n"), withTree);
+        mirroredV->setNormalMap(1, tiltedAlongUThenV());
+        for (const auto &point : LeftPoints) {
+          assertNormal(bentAt(*mirroredV, point[0], point[1]), diagonal, 0, diagonal, L"towards u, still +x", 0.005);
+        }
+        for (const auto &point : RightPoints) {
+          assertNormal(bentAt(*mirroredV, point[0], point[1]), 0, -diagonal, diagonal, L"towards v, -y", 0.005);
+        }
+
+        // turned by a quarter: u up along y, v along -x; the left texel (u below 0.5) is the lower half
+        const auto turned = meshOfObj(paintedSquare("vt 0 1\nvt 0 0\nvt 1 0\nvt 1 1\n"), withTree);
+        turned->setNormalMap(1, tiltedAlongUThenV());
+        assertNormal(bentAt(*turned, 0.2, -0.25), 0, diagonal, diagonal, L"towards u, +y", 0.005);
+        assertNormal(bentAt(*turned, -0.4, -0.25), 0, diagonal, diagonal, L"on the other facet too", 0.005);
+        assertNormal(bentAt(*turned, 0.4, 0.25), -diagonal, 0, diagonal, L"towards v, -x", 0.005);
+        assertNormal(bentAt(*turned, -0.2, 0.25), -diagonal, 0, diagonal, L"on the other facet too", 0.005);
+      }
+    }
+
+    TEST_METHOD(normalMapsAndCutoutsLeaveOtherMaterialsAlone) {
+      // a square of two facets of a material each, the second one's normals tilted towards +x
+      const std::string text = "v -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nvn 0 0 1\n"
+                               "vn 2 0 2\nusemtl front\nf 1/1/1 2/2/1 3/3/1\nusemtl side\nf 1/1/2 3/3/2 4/4/2\n";
+      const auto diagonal = std::sqrt(0.5);
+      for (const auto withTree : {false, true}) {
+        const auto mesh = meshOfObj(text, withTree);
+        // tilted along v everywhere, and cut out everywhere
+        mesh->setNormalMap(
+            1, std::make_shared<const NormalMap>(1, 1, std::vector<unsigned char>{255, 255, 128, 255}, One<Float>())
+        );
+        Assert::IsNull(mesh->getNormalMap(2), L"the second has none", LINE_INFO());
+
+        FacetIntersection first{};
+        assertNear(5, mesh->findNearestIntersection(downAt(0.25, -0.25), nullptr, first), L"hits the first facet");
+        assertNormal(first.smoothedNormal, 0, diagonal, diagonal, L"the first material's is bent", 0.005);
+        FacetIntersection second{};
+        assertNear(5, mesh->findNearestIntersection(downAt(-0.25, 0.25), nullptr, second), L"hits the second facet");
+        Assert::AreEqual(Two<UInt_32>(), second.material, L"the second material", LINE_INFO());
+        assertNormal(second.smoothedNormal, diagonal, 0, diagonal, L"the file's normal as it is");
+        assertNormal(second.surfaceNormal, 0, 0, 1, L"the facet's own normal");
+
+        mesh->setCutout(1, std::make_shared<const CutoutMask>(1, 1, std::vector<UInt_8>{UInt_8{0}}));
+        FacetIntersection hit{};
+        assertNear(100, mesh->findNearestIntersection(downAt(0.25, -0.25), nullptr, hit), L"the first is cut out");
+        assertNear(100, mesh->findAnyIntersection(downAt(0.25, -0.25), nullptr, hit), L"for any hit too");
+        assertNear(5, mesh->findNearestIntersection(downAt(-0.25, 0.25), nullptr, hit), L"the second is there");
+        assertNear(5, mesh->findAnyIntersection(downAt(-0.25, 0.25), nullptr, hit), L"for any hit too");
+        assertNormal(hit.smoothedNormal, diagonal, 0, diagonal, L"with the file's normal");
+      }
+    }
+
+    TEST_METHOD(aMeshWithoutMaterialsHasNoMaps) {
+      const auto mesh = Mesh::buildCubeMesh();
+      Assert::IsNull(mesh->getCutout(0), L"no cutout", LINE_INFO());
+      Assert::IsNull(mesh->getCutout(1), L"no cutout", LINE_INFO());
+      Assert::IsNull(mesh->getNormalMap(0), L"no normal map", LINE_INFO());
+      Assert::IsNull(mesh->getNormalMap(1), L"no normal map", LINE_INFO());
     }
 
     TEST_METHOD(objFileThatDoesntReadGivesAMeshWithoutFaces) {

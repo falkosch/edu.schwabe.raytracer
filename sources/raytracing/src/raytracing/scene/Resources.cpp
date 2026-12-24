@@ -3,6 +3,7 @@
 
 #include "raytracing/common/HDRImage.h"
 #include "raytracing/common/clamp_texels.h"
+#include "raytracing/common/load_coded_image.h"
 #include "raytracing/geometry/partitioning/treebalancer/ArithmeticMeanKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treebalancer/BruteForceSAHKDTreeBalancer.h"
 #include "raytracing/geometry/partitioning/treebalancer/FixedIterationsSAHKDTreeBalancer.h"
@@ -74,6 +75,77 @@ namespace raytracer
                 return &Bitmap::loadPNG;
             }
             return extension == ".jpg" || extension == ".jpeg" ? &Bitmap::loadJPEG : nullptr;
+        }
+
+        // An image of data/textures as a mesh's file names it (the file's name without its folders), with its alpha:
+        // 4 bytes per texel, the rows from the bottom. A PNG or JPEG file; false, with an error in the log, where it
+        // doesn't load.
+        struct MeshImage
+        {
+            ASizeT width{};
+            ASizeT height{};
+            std::vector<unsigned char> bgra;
+
+            [[nodiscard]] bool load(const std::string& written, const std::string& mesh)
+            {
+                const auto name = written.substr(written.find_last_of("/\\") + 1);
+                const auto extension = extensionOf(name);
+                const auto png = extension == ".png";
+                auto w = 0;
+                auto h = 0;
+                if ((!png && extension != ".jpg" && extension != ".jpeg")
+                    || !loadCodedImage("textures/" + name, png ? "PNG" : "JPEG", w, h, bgra, true) || w <= 0 || h <= 0)
+                {
+                    Log.error([name, mesh]
+                    {
+                        return mesh + ": its image '" + name + "' doesn't load from data/textures (a PNG or JPEG file)";
+                    });
+                    return false;
+                }
+                width = static_cast<ASizeT>(w);
+                height = static_cast<ASizeT>(h);
+                return true;
+            }
+        };
+
+        // The cutouts and normal maps of an OBJ mesh's materials, as its library names them: the mesh's own, as its
+        // shape is
+        void loadMeshMaps(Mesh& mesh, const std::string& file)
+        {
+            const auto& materials = mesh.getMaterials();
+            for (auto index = Zero<ASizeT>(); index < materials.size(); ++index)
+            {
+                const auto& material = materials[index];
+                if (MeshImage image; !material.opacityTexture.empty() && image.load(material.opacityTexture, file))
+                {
+                    auto mask = std::make_shared<const CutoutMask>(
+                        CutoutMask::ofImage(image.width, image.height, image.bgra, material.opacityChannel)
+                    );
+                    // an image that is opaque everywhere takes no test
+                    if (mask->cutsAnything())
+                    {
+                        mesh.setCutout(index + One<ASizeT>(), std::move(mask));
+                        Log.info([file, name = material.name, image = material.opacityTexture]
+                        {
+                            return file + ": its material " + name + " cut out by " + image;
+                        });
+                    }
+                }
+                if (MeshImage image; !material.normalTexture.empty()
+                    && material.normalStrength != Zero<Float>() && image.load(material.normalTexture, file))
+                {
+                    mesh.setNormalMap(
+                        index + One<ASizeT>(),
+                        std::make_shared<const NormalMap>(
+                            image.width, image.height, std::move(image.bgra), material.normalStrength
+                        )
+                    );
+                    Log.info([file, name = material.name, image = material.normalTexture]
+                    {
+                        return file + ": its material " + name + " with the normals of " + image;
+                    });
+                }
+            }
         }
 
         // The name of a .ppm texture without its extension, which the cache keys it by
@@ -187,6 +259,10 @@ namespace raytracer
                         : Mesh::loadFromOffFile(
                               file, hasRevertedNormals(file), std::move(traverser), meshTreeBalancer()
                           );
+                if (obj)
+                {
+                    loadMeshMaps(*newMesh, file);
+                }
                 auto* ptr = newMesh.get();
                 const auto failed = newMesh->getFaceCount() == Zero<ASizeT>();
                 meshes[file] = {std::move(newMesh), scene, false, failed};

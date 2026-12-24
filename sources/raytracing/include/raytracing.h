@@ -38,6 +38,7 @@
 #include "raytracing/shading/shaders/EnvironmentLight.h"
 #include "raytracing/shading/shaders/EnvironmentShader.h"
 #include "raytracing/shading/shaders/SkyShader.h"
+#include "raytracing/shading/shaders/HDRImageChannelShader.h"
 #include "raytracing/shading/shaders/HDRImageShader.h"
 #include "raytracing/shading/shaders/ColorSpectrumBackgroundShader.h"
 #include "raytracing/shading/shaders/RGBBackgroundShader.h"

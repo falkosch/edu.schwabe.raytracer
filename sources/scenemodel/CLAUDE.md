@@ -134,7 +134,9 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   brightness), a clear dielectric of the index `Ni` with `d` below 1 or `illum` 4, 6, 7 or 9, a metal from `Pm` 0.5
   with `Kd` or `map_Kd` as its F0, matte without `Ks`, `Ns` and `Pr`, else plastic with the F0 of `Ni` (1.5 where it is
   1 or less); the roughness `Pr`, or 1 - sqrt(`Ns` / 1000), or 0.5; `map_Kd` the diffusion's image, `map_Pr` the
-  roughness's, by their file names in `data/textures`; `meshMaterials(mesh, replacements)` the file's materials in
+  roughness's (one of its channels with `-imfchan r`, `g` or `b`), by their file names in `data/textures`; the
+  cutouts `map_d` and the normal map are no material's but the mesh's own, `raytracer::Mesh::setCutout` and
+  `setNormalMap`: a replacement keeps them; `meshMaterials(mesh, replacements)` the file's materials in
   its order, replaced where a replacement has the name). The object's own material is that of the facets without one
 - `FormModel` -- a `FormKind` (sphere, box with its texture mapping, plane, disc, cylinder, cone, capsule, round cone,
   round box, rounded cylinder, torus, capped torus, link, pyramid, wedge, triangular and hexagonal prism, octahedron,
@@ -171,7 +173,8 @@ the vectors at the reader's and writer's boundary (`scene_json.cpp`).
   so by their bottom; a CSG form with an intersection in it by the lowest point of its facets (`BottomDetail` = 48
   steps), as an intersection's bounds reach beyond it (a lens of two spheres)
 - `MaterialModel` -- a `MaterialType` (matte, plastic, metal, dielectric, subsurface, emissive, translucent) sets the
-  channels from its parameters (`typeChannel`); `ChannelModel` overrides replace them (constant, texture, noise,
+  channels from its parameters (`typeChannel`); `ChannelModel` overrides replace them (constant, texture, as its colour or one of
+  its channels as a grey, `imageChannel`: a roughness packed in an image's green, an `HDRImageChannelShader`; noise,
   normals, product). A dielectric absorbs by a color and a distance: white light has `absorptionColor` after
   `absorptionDistance` inside (white, the default, is clear glass). `absorptionLengths()` are the lengths per linear
   sRGB channel, the distance over -ln of the channel (kept within `MinTransmission` = 1e-6 and 1 less it); the compiler
@@ -206,7 +209,8 @@ colors as `#rrggbb`; reading what it wrote gives the same model, and writing tha
 `{"type": "csg", "operation": ..., "operands": [{"form": ..., "placement": ...}, ...]}`; the reader takes JSON 64 levels
 deep (Boost.JSON's default is 32), as deep as CSG forms nest. A CSG layer is `{"type": "csg-layer", "positives": [...],
 "cutouts": [...]}`, each operand `{"form": ..., "placement": ..., "count": [nx, ny, nz], "spacing": [dx, dy, dz]}`; an
-operand of either may have a `"material"` as an object has. An object may have `"materials": {name: material, ...}`,
+operand of either may have a `"material"` as an object has. A texture channel is `{"texture": name, "linear": true, "wrap": ..., "channel": "red" | "green" | "blue"}` (the
+channel written where it isn't the colour, `"color"`). An object may have `"materials": {name: material, ...}`,
 which replace its OBJ mesh's materials of those names (`{"type": "mesh", "name": "sofa_02.obj", "fit": 2.3}`). A lathe
 is `{"type": "lathe", "profile": [[r, y], ...],
 "smoothing": degrees}`, a tube path `{"type": "tube-path", "points": [[x, y, z], ...], "tubeRadius": r}`. A colour
@@ -307,7 +311,8 @@ two indices in turn); a rebuild starts them anew. A rebuild gives each object it
 model object's index, `LightPassIndexFlag` with the light's index for a glowing object), which the render writes per
 pixel, so the UI picks the model's object or light a pixel shows. `objectInfos()` and `lightInfos()` publish what the
 scene knows of the objects and the lights' glowing objects (`CompiledObjectInfo`: faces, bounds, a mesh's KD-tree nodes
-and depth, its file's materials as the file describes them, a spot's loaded gobo), under a mutex for any thread.
+and depth, its file's materials as the file describes them and the cutouts and normal maps its mesh took from each,
+`meshMaps`, a spot's loaded gobo), under a mutex for any thread.
 
 ## Tests
 

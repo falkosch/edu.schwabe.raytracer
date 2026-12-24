@@ -61,6 +61,7 @@ set(HEADERS
         include/scenemodel/MaterialChannel.h
         include/scenemodel/MaterialModel.h
         include/scenemodel/MaterialType.h
+        include/scenemodel/MeshMapsInfo.h
         include/scenemodel/MeshMaterialModel.h
         include/scenemodel/mesh_materials.h
         include/scenemodel/NoiseKind.h

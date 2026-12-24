@@ -4,6 +4,7 @@ set(SOURCES
         src/changed_forms.cpp
         src/scenemodel/BackgroundModel_test.cpp
         src/scenemodel/CameraModel_test.cpp
+        src/scenemodel/ChannelModel_test.cpp
         src/scenemodel/Color_test.cpp
         src/scenemodel/FormModel_test.cpp
         src/scenemodel/FormOperandModel_test.cpp

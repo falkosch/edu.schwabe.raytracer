@@ -223,6 +223,7 @@ namespace scenemodel::test
             auto earth = ChannelModel::image("earth");
             earth.linear = true;
             earth.wrap = raytracer::TextureWrap::ClampV;
+            earth.imageChannel = raytracer::ImageChannel::Blue;
             box2.material.channelOverride(MaterialChannel::Specular) = earth;
             box2.material.channelOverride(MaterialChannel::Emittance) = ChannelModel::normals();
             box2.textureTransform = {
@@ -892,6 +893,84 @@ namespace scenemodel::test
             Assert::IsTrue(text.find("\"translucency\": 0.7") != std::string::npos, L"written", LINE_INFO());
             Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
             Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+        }
+
+        TEST_METHOD(textureChannelsKeepTheirImageChannel)
+        {
+            const auto scene = readOk(
+                R"({"objects": [{"form": "sphere", "material": {"type": "plastic", "channels": {
+                "roughness": {"texture": "orm", "linear": true, "channel": "green"},
+                "specular": {"texture": "orm", "channel": "blue", "wrap": "clamp"},
+                "diffusion": {"product": [{"texture": "orm", "channel": "red"}, 0.5]},
+                "emittance": {"texture": "glow", "channel": "color"},
+                "reflectance": {"texture": "marble"}}}}]})"
+            );
+            const auto& material = scene.objects[0].material;
+            const auto channel = [&](const MaterialChannel which)
+            {
+                const auto& found = material.channelOverride(which);
+                Assert::IsTrue(found.has_value(), L"the override", LINE_INFO());
+                return *found;
+            };
+            const auto roughness = channel(MaterialChannel::Roughness);
+            Assert::IsTrue(roughness.kind == ChannelKind::Texture, L"a texture", LINE_INFO());
+            Assert::AreEqual(std::string{"orm"}, roughness.texture, L"its image", LINE_INFO());
+            Assert::IsTrue(roughness.linear, L"linear", LINE_INFO());
+            Assert::IsTrue(roughness.imageChannel == raytracer::ImageChannel::Green, L"green", LINE_INFO());
+            const auto specular = channel(MaterialChannel::Specular);
+            Assert::IsTrue(specular.imageChannel == raytracer::ImageChannel::Blue, L"blue", LINE_INFO());
+            Assert::IsTrue(specular.wrap == raytracer::TextureWrap::Clamp, L"with its wrap", LINE_INFO());
+            const auto diffusion = channel(MaterialChannel::Diffusion);
+            Assert::IsTrue(diffusion.kind == ChannelKind::Product, L"a product", LINE_INFO());
+            Assert::IsTrue(
+                diffusion.factors.at(0).imageChannel == raytracer::ImageChannel::Red, L"red, of a factor",
+                LINE_INFO()
+            );
+            Assert::IsTrue(
+                channel(MaterialChannel::Emittance).imageChannel == raytracer::ImageChannel::All,
+                L"\"color\": all of them", LINE_INFO()
+            );
+            Assert::IsTrue(
+                channel(MaterialChannel::Reflectance).imageChannel == raytracer::ImageChannel::All,
+                L"all of them by default", LINE_INFO()
+            );
+
+            const auto text = writeSceneJson(scene);
+            Assert::IsTrue(text.find(R"("channel": "green")") != std::string::npos, L"green written", LINE_INFO());
+            Assert::IsTrue(text.find(R"("channel": "blue")") != std::string::npos, L"blue written", LINE_INFO());
+            Assert::IsTrue(text.find(R"("channel": "red")") != std::string::npos, L"red written", LINE_INFO());
+            Assert::IsTrue(text.find(R"("channel": "color")") == std::string::npos, L"the colour isn't written",
+                           LINE_INFO());
+            Assert::IsTrue(readOk(text) == scene, L"read back", LINE_INFO());
+            Assert::AreEqual(text, writeSceneJson(readOk(text)), L"written the same again", LINE_INFO());
+
+            // an edit of the model alone reads back too
+            auto edited = scene;
+            edited.objects[0].material.channelOverride(MaterialChannel::Roughness)->imageChannel =
+                raytracer::ImageChannel::Red;
+            Assert::IsTrue(edited != scene, L"another scene", LINE_INFO());
+            Assert::IsTrue(readOk(writeSceneJson(edited)) == edited, L"read back", LINE_INFO());
+        }
+
+        TEST_METHOD(rejectsImageChannelsItDoesntKnow)
+        {
+            assertError(
+                R"({"objects": [{"form": "sphere", "material": {"channels": {"roughness": {"texture": "orm", "channel": "alpha"}}}}]})",
+                "channel: unknown value 'alpha'"
+            );
+            assertError(
+                R"({"objects": [{"form": "sphere", "material": {"channels": {"roughness": {"texture": "orm", "channel": "Green"}}}}]})",
+                "channel: unknown value 'Green'"
+            );
+            assertError(
+                R"({"objects": [{"form": "sphere", "material": {"channels": {"roughness": {"texture": "orm", "channel": 1}}}}]})",
+                "objects[0].material.channels.roughness.channel: expected"
+            );
+            // a channel of an image alone
+            assertError(
+                R"({"objects": [{"form": "sphere", "material": {"channels": {"roughness": {"noise": "perlin", "channel": "red"}}}}]})",
+                "unknown key 'channel'"
+            );
         }
 
         TEST_METHOD(metalsKeepTheirMeasuredMetal)

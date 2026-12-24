@@ -1128,7 +1128,8 @@
           "properties": {
             "texture": {"type": "string", "description": "An image of data/textures: a .ppm without its extension (display-encoded sRGB), or a scene-linear .pfm, .hdr or .exr with it"},
             "linear": {"type": "boolean", "default": false, "description": "Not decoded from sRGB"},
-            "wrap": {"enum": ["repeat", "clamp-v", "clamp"], "default": "repeat"}
+            "wrap": {"enum": ["repeat", "clamp-v", "clamp"], "default": "repeat"},
+            "channel": {"enum": ["color", "red", "green", "blue"], "default": "color", "description": "One of the image's channels as a grey value in place of its colour: a roughness packed in green, a metalness in blue"}
           }
         },
         {

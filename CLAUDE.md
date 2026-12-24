@@ -162,7 +162,8 @@ and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-enco
 - **Forms**: Sphere, Box, Plane, Disc, CappedCone (cylinder, cone), RoundCone (capsule), RoundBox, RoundedCylinder,
   Torus, CappedTorus, Link, TruncatedPyramid, HexagonalPrism, TriangularPrism, Wedge, Octahedron, QuarticSphere, Goursat
   (quartic surfaces), Lathe (a polyline profile turned around the axis: vases, glasses), Mesh (triangle mesh with
-  KD-tree acceleration; an OBJ file's with its texture coordinates, normals and a material per facet; a loft between
+  KD-tree acceleration; an OBJ file's with its texture coordinates, normals and a material per facet, its materials' opacity images as
+  cutouts (leaves as cards) and their normal maps; a loft between
   two outlines), CSGNode (union, intersection or difference of two placed solids,
   closed meshes among them, by the spans of the ray inside them; an operand may have a material of its own), CSGLayer
   (many positive solids minus many cutouts, front to back through a KD-tree over them, up to the first hit)
@@ -450,7 +451,7 @@ measured spectra (`data/spectra/*.csv`: the CIE's 14 test colour samples of CIE 
 (`data/emissions/*.csv`: the CIE's daylight illuminants D50 of ISO/CIE 11664-2:2022, DOI 10.25039/CIE.DS.etgmuqt5, and
 D55 and D75 of CIE 015:2018, DOIs 10.25039/CIE.DS.qewfb3kp and 10.25039/CIE.DS.9fvcmrk4, all under CC BY-SA 4.0, named
 in each file's header) are in the repository too. A model is an OBJ file with its MTL file beside it in `meshes/`
-and its materials' images in `textures/` (`tools/make_interior_models.py` writes the Interior scene's from Poly
+and its materials' images in `textures/` (colour, roughness, normal map, opacity) (`tools/make_interior_models.py` writes the Interior scene's from Poly
 Haven's CC0 assets, in Blender; the README credits them). The UI executable must be run from or with access to the
 `data/` directory.
 

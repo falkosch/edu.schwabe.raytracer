@@ -107,6 +107,57 @@ namespace scenemodel::test
             Assert::AreEqual(std::string("plain.ppm"), meshTextureName("plain.ppm"), L"a name alone", LINE_INFO());
         }
 
+        TEST_METHOD(theRoughnessImageTakesTheChannelTheFileNames)
+        {
+            auto material = blenderDefault();
+            material.roughnessTexture = "textures/orm.png";
+            material.diffuseTexture = "colour.png";
+            const auto channelOf = [&](const raytracer::ImageChannel written)
+            {
+                material.roughnessChannel = written;
+                const auto model = materialOfMesh(material);
+                const auto& roughness = model.channelOverride(MaterialChannel::Roughness);
+                Assert::IsTrue(roughness.has_value(), L"map_Pr is the roughness", LINE_INFO());
+                Assert::IsTrue(roughness->kind == ChannelKind::Texture, L"an image", LINE_INFO());
+                Assert::AreEqual(std::string("orm.png"), roughness->texture, L"without its folders", LINE_INFO());
+                Assert::IsTrue(roughness->linear, L"as it is", LINE_INFO());
+                Assert::IsTrue(
+                    model.channelOverride(MaterialChannel::Diffusion)->imageChannel == raytracer::ImageChannel::All,
+                    L"the diffuse image keeps its colour", LINE_INFO()
+                );
+                return roughness->imageChannel;
+            };
+            Assert::IsTrue(channelOf(raytracer::ImageChannel::Red) == raytracer::ImageChannel::Red, L"r", LINE_INFO());
+            Assert::IsTrue(
+                channelOf(raytracer::ImageChannel::Green) == raytracer::ImageChannel::Green, L"g", LINE_INFO()
+            );
+            Assert::IsTrue(channelOf(raytracer::ImageChannel::Blue) == raytracer::ImageChannel::Blue, L"b", LINE_INFO());
+            Assert::IsTrue(
+                channelOf(raytracer::ImageChannel::All) == raytracer::ImageChannel::All, L"none named: its colour",
+                LINE_INFO()
+            );
+            // what an image of the scene doesn't keep, or what its grey is anyway
+            Assert::IsTrue(
+                channelOf(raytracer::ImageChannel::Alpha) == raytracer::ImageChannel::All, L"m: its colour",
+                LINE_INFO()
+            );
+            Assert::IsTrue(
+                channelOf(raytracer::ImageChannel::Luminance) == raytracer::ImageChannel::All, L"l: its colour",
+                LINE_INFO()
+            );
+        }
+
+        TEST_METHOD(cutoutsAndNormalMapsAreNoMaterials)
+        {
+            auto material = blenderDefault();
+            const auto plain = materialOfMesh(material);
+            material.opacityTexture = "leaf_mask.png";
+            material.opacityChannel = raytracer::ImageChannel::Alpha;
+            material.normalTexture = "leaf_normal.png";
+            material.normalStrength = Half<Float>();
+            Assert::IsTrue(materialOfMesh(material) == plain, L"the mesh's own, not the material's", LINE_INFO());
+        }
+
         TEST_METHOD(aMetallicMaterialIsMetal)
         {
             auto material = blenderDefault();

@@ -138,6 +138,12 @@ namespace scenemodel
             Named{raytracer::TextureWrap::Clamp, "clamp"},
         };
 
+        // a texture channel's one channel; "color", all of them, isn't written
+        constexpr std::array ImageChannels{
+            Named{raytracer::ImageChannel::All, "color"}, Named{raytracer::ImageChannel::Red, "red"},
+            Named{raytracer::ImageChannel::Green, "green"}, Named{raytracer::ImageChannel::Blue, "blue"},
+        };
+
         constexpr std::array Projections{
             Named{raytracer::EnvironmentProjection::FisheyeDome, "fisheye-dome"},
             Named{raytracer::EnvironmentProjection::MirrorBall, "mirror-ball"},
@@ -758,12 +764,16 @@ namespace scenemodel
                 }
                 if (found->contains("texture"))
                 {
-                    keys(*found, {"texture", "linear", "wrap"});
+                    keys(*found, {"texture", "linear", "wrap", "channel"});
                     ChannelModel channel;
                     channel.kind = ChannelKind::Texture;
                     field(*found, "texture", [&](const auto& v) { channel.texture = string(v); });
                     field(*found, "linear", [&](const auto& v) { channel.linear = boolean(v); });
                     field(*found, "wrap", [&](const auto& v) { channel.wrap = enumeration(v, TextureWraps); });
+                    field(*found, "channel", [&](const auto& v)
+                    {
+                        channel.imageChannel = enumeration(v, ImageChannels);
+                    });
                     return channel;
                 }
                 if (found->contains("noise"))
@@ -2144,6 +2154,10 @@ namespace scenemodel
                     if (channel.wrap != raytracer::TextureWrap::Repeat)
                     {
                         object["wrap"] = nameOf(TextureWraps, channel.wrap);
+                    }
+                    if (channel.imageChannel != raytracer::ImageChannel::All)
+                    {
+                        object["channel"] = nameOf(ImageChannels, channel.imageChannel);
                     }
                     return object;
                 }

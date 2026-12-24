@@ -40,7 +40,10 @@ set(SOURCES
         src/raytracing/geometry/forms/csg/CSGNode_test.cpp
         src/raytracing/geometry/forms/csg/csg_facets_test.cpp
         src/raytracing/geometry/forms/csg/merge_spans_test.cpp
+        src/raytracing/geometry/forms/meshes/BilinearTexels_test.cpp
+        src/raytracing/geometry/forms/meshes/CutoutMask_test.cpp
         src/raytracing/geometry/forms/meshes/Mesh_test.cpp
+        src/raytracing/geometry/forms/meshes/NormalMap_test.cpp
         src/raytracing/geometry/forms/meshes/parse_mtl_test.cpp
         src/raytracing/geometry/forms/meshes/parse_obj_test.cpp
         src/raytracing/geometry/forms/meshes/parse_off_test.cpp
@@ -93,6 +96,7 @@ set(SOURCES
         src/raytracing/shading/brdf/SpecularFresnel_test.cpp
         src/raytracing/shading/shaders/BoxFacesShader_test.cpp
         src/raytracing/shading/shaders/ColorSpectrumBackgroundShader_test.cpp
+        src/raytracing/shading/shaders/HDRImageChannelShader_test.cpp
         src/raytracing/shading/shaders/SkyShader_test.cpp
         src/raytracing/shading/sky/HosekWilkieSky_test.cpp
         src/raytracing/shading/shaders/TopCapShader_test.cpp

@@ -625,9 +625,26 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
   a CSG form's operands do; a mesh without materials leaves it alone, one check per ray; the spans of a closed mesh
   as a CSG operand carry none). `removeDegenerateFacets` tells which facets it kept, so what the file tells per facet
   stays with its facet. The materials are `MeshMaterial`s as the libraries beside the file describe them (`parseMTL`,
-  `parse_mtl.h`: `newmtl`, `Kd`, `Ks`, `Ke`, `Ns`, `Ni`, `d` / `Tr`, `illum`, `map_Kd`, `map_Ke` and the PBR
-  extension's `Pr`, `Pm`, `map_Pr`, an image's name after its options; a material no library describes has the
-  defaults); what they mean as a surface is the scene model's (`scenemodel::materialOfMesh`). The parsers share
+  `parse_mtl.h`: `newmtl`, `Kd`, `Ks`, `Ke`, `Ns`, `Ni`, `d` / `Tr`, `illum`, `map_Kd`, `map_Ke`, the PBR
+  extension's `Pr`, `Pm`, `map_Pr`, the opacity `map_d` and the normal map `map_Bump`, `map_bump`, `bump` or `norm`,
+  an image's name after its options, of which `-imfchan` (the `ImageChannel` of `map_Pr` and `map_d`) and `-bm` (the
+  normal map's strength) are read; a material no library describes has the
+  defaults); what they mean as a surface is the scene model's (`scenemodel::materialOfMesh`), but for the two that
+  are the mesh's shape, whatever material an object gives the facets and whatever its texture transform is:
+  a material's cutouts (`setCutout`, a `CutoutMask`: a byte of opacity per texel, a point of a facet cut out where
+  the opacity between its texels is below a half, glTF's alpha cutoff: leaves and needles as cards; the leaf loops
+  ask it of each hit nearer than the nearest so far, `coveredAt`, nearest and any hits alike, so a cut-out part
+  casts no shadow and shows what lies behind it; a mesh without cutouts takes one branch per leaf; the spans of a
+  closed mesh and a form light's facets know none) and its normal map (`setNormalMap`, a `NormalMap`: tangent-space
+  normals as glTF and Blender have them, four bytes per texel; `bendNormal` bends a nearest hit's smooth normal by it (not an any hit's, a shadow ray's occluder: with the bend
+  at every hit the Interior scene took 3.9 % more CPU time than without the maps, now 1.5 %, paired runs),
+  `NormalMap::bend`, with the facet's own tangents, the directions in which u and v grow from its edges and its
+  texture coordinates' differences, made perpendicular to the smooth normal, not a baker's averaged ones; the
+  normal stays where the texture coordinates tell no direction or the bent one would point to the facet's other
+  side; a mesh without one takes one branch per hit). Both sample between four texels as `HDRImage::sampleBilinear`
+  does (`BilinearTexels`, repeated). `Resources::getMesh` loads them for an OBJ file (`loadCodedImage` with its
+  alpha: PNG or JPEG files of `textures/`; an opacity of `-imfchan` all is the image's alpha where that isn't 1
+  everywhere, else its luminance; one that cuts nothing out sets no mask). The parsers share
   `nextLine`, `takeNumber`, `takeWord` and `restOfLine`. The fir of the Interior scene (157402 facets, 18 MB) loads
   in 0.3 s. The facets are the vertices and their indices alone (`facetCorners`; `getFacets()` builds the corners
   when asked, for the form lights and the scene model's areas). The facets' geometry nodes are one array
@@ -1042,7 +1059,8 @@ Traversers (template on intersection type):
 - `Shader<C, I, O>` -- template base for all shaders (Containment, Intersection -> Output)
 - `beerLambertTransmittance()` (`beer_lambert_transmittance.h`) -- the absorption along a path through a
   transmissive material, for transmitted rays (`traceTransmission`) and shadow rays (`transmitShadowRay`)
-- Concrete shaders: `ConstShader`, `HDRImageShader`, `EnvironmentShader`, `SkyShader`, `IntersectionNormalShader`,
+- Concrete shaders: `ConstShader`, `HDRImageShader`, `HDRImageChannelShader` (one channel of an image as a grey
+  value: a roughness packed in an image's green), `EnvironmentShader`, `SkyShader`, `IntersectionNormalShader`,
   `ColorSpectrumBackgroundShader` (one of the scene's colour spectra times a scale from every direction: a background
   picked as a measured spectrum, a lamp, a narrow band or a measured emission, times its brightness),
   `MultiplyByConstShader`, `ConcatenatingShader`, `NoiseGeneratorMap<Octaves>`, `BoxFacesShader` (one value on a box's

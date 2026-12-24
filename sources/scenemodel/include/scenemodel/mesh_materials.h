@@ -20,7 +20,9 @@ namespace scenemodel
     //   plastic     otherwise: the colour Kd, or the image map_Kd as the diffusion channel, under a coat of the F0
     //               of the index Ni
     // The roughness is Pr, or without it 1 - sqrt(Ns / 1000) (what Blender writes Ns from), or 0.5; an image map_Pr
-    // is the roughness channel (linear). An index Ni of 1 or less is taken as 1.5. An image's name is the file's name
+    // is the roughness channel (linear; one of its channels with -imfchan r, g or b). The cutouts (map_d) and the
+    // normal map (map_Bump, norm) are no material's: the mesh's own, as its shape (raytracer::Mesh::setCutout,
+    // setNormalMap, which Resources::getMesh loads). An index Ni of 1 or less is taken as 1.5. An image's name is the file's name
     // without its folders, in data/textures (.png, .jpg, .jpeg or .ppm).
     [[nodiscard]] MaterialModel materialOfMesh(const raytracer::MeshMaterial& material);
 

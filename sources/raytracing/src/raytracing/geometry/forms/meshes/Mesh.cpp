@@ -162,12 +162,25 @@ namespace raytracer
             return lanes & ~originBit;
         }
 
+        // A hit that counts wherever it lies on its facet: what the loops below ask of a mesh without cutouts
+        struct EveryHit
+        {
+            template <typename... Hit>
+            [[nodiscard]] constexpr bool operator()(const Hit&...) const noexcept
+            {
+                return true;
+            }
+        };
+
         // Nearest hit among the entries [begin, end): returns { u, v, distance } and sets nearestEntry, or returns
         // maxDistance. Hits are taken in entry order against the nearest hit so far, as in the single-facet loop.
+        // counts(entry, test, lane) tells whether a hit is one (a mesh's cutouts: asked only of the hits nearer than
+        // the nearest so far).
+        template <typename Counts>
         Float4 nearestHitInBlocks(
             const std::vector<FacetNormalsBlock>& blocks, const ASizeT begin, const ASizeT end,
             const ASizeT originEntry,
-            const RayCast& rayCast, ASizeT& nearestEntry
+            const RayCast& rayCast, ASizeT& nearestEntry, const Counts& counts
         ) noexcept
         {
             const auto ray = FacetBlockRay(rayCast.ray);
@@ -194,7 +207,9 @@ namespace raytracer
                 auto nearestLane = -1;
                 for (auto hits = test.hits; hits != 0; hits &= hits - 1)
                 {
-                    if (const auto lane = std::countr_zero(hits); distances[lane] < nearestDistance)
+                    if (const auto lane = std::countr_zero(hits);
+                        distances[lane] < nearestDistance
+                        && counts(first + static_cast<ASizeT>(lane), test, lane))
                     {
                         nearestDistance = distances[lane];
                         nearestLane = lane;
@@ -211,10 +226,11 @@ namespace raytracer
         }
 
         // Like nearestHitInBlocks, but returns the first hit in entry order.
+        template <typename Counts>
         Float4 anyHitInBlocks(
             const std::vector<FacetNormalsBlock>& blocks, const ASizeT begin, const ASizeT end,
             const ASizeT originEntry,
-            const RayCast& rayCast, ASizeT& hitEntry
+            const RayCast& rayCast, ASizeT& hitEntry, const Counts& counts
         ) noexcept
         {
             const auto ray = FacetBlockRay(rayCast.ray);
@@ -235,22 +251,26 @@ namespace raytracer
                 }
                 // the distances of the block's lanes in one division: the first hit lane whose distance in t is nearer
                 // than the distance in preserved d; u and v of that lane only
-                if (const auto nearer = static_cast<unsigned>(isNegative(test.detT / test.determinant < maxDistance)) &
-                    test.hits; nearer != 0)
+                for (auto nearer = static_cast<unsigned>(isNegative(test.detT / test.determinant < maxDistance)) &
+                         test.hits; nearer != 0; nearer &= nearer - 1)
                 {
                     const auto lane = std::countr_zero(nearer);
-                    hitEntry = first + static_cast<ASizeT>(lane);
-                    return texCoordsAndDistance(test, lane);
+                    if (counts(first + static_cast<ASizeT>(lane), test, lane))
+                    {
+                        hitEntry = first + static_cast<ASizeT>(lane);
+                        return texCoordsAndDistance(test, lane);
+                    }
                 }
             }
             return Float4(rayCast.maxDistance);
         }
 
-        // The single-facet loop over a node list that isn't a leaf of the KD-tree.
+        // The single-facet loop over a node list that isn't a leaf of the KD-tree; counts takes the facet's index.
+        template <typename Counts>
         Float4 nearestHitInNodes(
             const GeometryNodeSpan geometryNodes, const RayCast& rayCast,
             const FacetIntersection* const originIntersection,
-            const std::vector<FacetNormals>& planeNormals, ASizeT& nearestIndex
+            const std::vector<FacetNormals>& planeNormals, ASizeT& nearestIndex, const Counts& counts
         ) noexcept
         {
             // a mesh that keeps its planes in its leaves' blocks alone computes them anew here
@@ -278,7 +298,8 @@ namespace raytracer
 
                 const auto facetTexCoordsAndDistance =
                     nearestIntersectionHavel(planes, rayCast, zzzz(nearestTexCoordsAndDistance));
-                if (z(facetTexCoordsAndDistance < nearestTexCoordsAndDistance))
+                if (z(facetTexCoordsAndDistance < nearestTexCoordsAndDistance)
+                    && counts(index, facetTexCoordsAndDistance))
                 {
                     nearestTexCoordsAndDistance = facetTexCoordsAndDistance;
                     nearestIndex = index;
@@ -288,10 +309,11 @@ namespace raytracer
         }
 
         // Like nearestHitInNodes, but stops at the first hit.
+        template <typename Counts>
         Float4 anyHitInNodes(
             const GeometryNodeSpan geometryNodes, const RayCast& rayCast,
             const FacetIntersection* const originIntersection,
-            const std::vector<FacetNormals>& planeNormals, ASizeT& hitIndex
+            const std::vector<FacetNormals>& planeNormals, ASizeT& hitIndex, const Counts& counts
         ) noexcept
         {
             // a mesh that keeps its planes in its leaves' blocks alone computes them anew here
@@ -321,7 +343,7 @@ namespace raytracer
                     nearestIntersectionHavel(planes, rayCast, zzzz(maxDistance));
 
                 // check whether the distance in t is nearer than the distance in preserved d
-                if (z(facetTexCoordsAndDistance < maxDistance))
+                if (z(facetTexCoordsAndDistance < maxDistance) && counts(index, facetTexCoordsAndDistance))
                 {
                     hitIndex = index;
                     return facetTexCoordsAndDistance;
@@ -344,17 +366,33 @@ namespace raytracer
         if (const auto offset = leafOffsetOf(graph.get(), geometryNodes); offset != NoLeafOffset)
         {
             auto nearestEntry = NoEntry;
-            const auto nearestTexCoordsAndDistance = nearestHitInBlocks(
-                leafPlaneNormalBlocks, offset, offset + geometryNodes.size(),
-                originEntryOf(geometryNodes, offset, originIntersection), rayCast, nearestEntry
-            );
+            const auto originEntry = originEntryOf(geometryNodes, offset, originIntersection);
+            // a branch per leaf: few meshes have cutouts, and theirs ask the masks hit by hit
+            const auto nearestTexCoordsAndDistance =
+                cutouts.empty()
+                    ? nearestHitInBlocks(
+                          leafPlaneNormalBlocks, offset, offset + geometryNodes.size(), originEntry, rayCast,
+                          nearestEntry, EveryHit{}
+                      )
+                    : nearestHitInBlocks(
+                          leafPlaneNormalBlocks, offset, offset + geometryNodes.size(), originEntry, rayCast,
+                          nearestEntry, [this](const ASizeT entry, const auto& test, const int lane)
+                          {
+                              return coveredAt(facetOfEntry(entry), texCoordsAndDistance(test, lane));
+                          }
+                      );
             return nearestEntry != NoEntry
                        ? hitInLeaf(nearestEntry, nearestTexCoordsAndDistance, rayCast, intersectionOut)
                        : rayCast.maxDistance;
         }
         auto nearestIndex = NoEntry;
         const auto nearestTexCoordsAndDistance =
-            nearestHitInNodes(geometryNodes, rayCast, originIntersection, planeNormals, nearestIndex);
+            cutouts.empty()
+                ? nearestHitInNodes(geometryNodes, rayCast, originIntersection, planeNormals, nearestIndex, EveryHit{})
+                : nearestHitInNodes(
+                      geometryNodes, rayCast, originIntersection, planeNormals, nearestIndex,
+                      [this](const ASizeT facet, const Float4& hit) { return coveredAt(facet, hit); }
+                  );
         return nearestIndex != NoEntry
                    ? hitOnFacet(nearestIndex, nearestTexCoordsAndDistance, rayCast, intersectionOut)
                    : rayCast.maxDistance;
@@ -374,24 +412,40 @@ namespace raytracer
         if (const auto offset = leafOffsetOf(graph.get(), geometryNodes); offset != NoLeafOffset)
         {
             auto hitEntry = NoEntry;
-            const auto hitTexCoordsAndDistance = anyHitInBlocks(
-                leafPlaneNormalBlocks, offset, offset + geometryNodes.size(),
-                originEntryOf(geometryNodes, offset, originIntersection), rayCast, hitEntry
-            );
+            const auto originEntry = originEntryOf(geometryNodes, offset, originIntersection);
+            const auto hitTexCoordsAndDistance =
+                cutouts.empty()
+                    ? anyHitInBlocks(
+                          leafPlaneNormalBlocks, offset, offset + geometryNodes.size(), originEntry, rayCast,
+                          hitEntry, EveryHit{}
+                      )
+                    : anyHitInBlocks(
+                          leafPlaneNormalBlocks, offset, offset + geometryNodes.size(), originEntry, rayCast,
+                          hitEntry, [this](const ASizeT entry, const auto& test, const int lane)
+                          {
+                              return coveredAt(facetOfEntry(entry), texCoordsAndDistance(test, lane));
+                          }
+                      );
             return hitEntry != NoEntry
-                       ? hitInLeaf(hitEntry, hitTexCoordsAndDistance, rayCast, intersectionOut)
+                       ? hitInLeaf(hitEntry, hitTexCoordsAndDistance, rayCast, intersectionOut, false)
                        : rayCast.maxDistance;
         }
         auto hitIndex = NoEntry;
         const auto hitTexCoordsAndDistance =
-            anyHitInNodes(geometryNodes, rayCast, originIntersection, planeNormals, hitIndex);
+            cutouts.empty()
+                ? anyHitInNodes(geometryNodes, rayCast, originIntersection, planeNormals, hitIndex, EveryHit{})
+                : anyHitInNodes(
+                      geometryNodes, rayCast, originIntersection, planeNormals, hitIndex,
+                      [this](const ASizeT facet, const Float4& hit) { return coveredAt(facet, hit); }
+                  );
         return hitIndex != NoEntry
-                   ? hitOnFacet(hitIndex, hitTexCoordsAndDistance, rayCast, intersectionOut)
+                   ? hitOnFacet(hitIndex, hitTexCoordsAndDistance, rayCast, intersectionOut, false)
                    : rayCast.maxDistance;
     }
 
     Float Mesh::hitInLeaf(
-        const ASizeT entry, const Float4& uvAndDistance, const RayCast& rayCast, FacetIntersection& intersectionOut
+        const ASizeT entry, const Float4& uvAndDistance, const RayCast& rayCast, FacetIntersection& intersectionOut,
+        const bool bent
     ) const noexcept
     {
         if (anyTrue(outOfReach(rayCast, zzzz(uvAndDistance))))
@@ -404,13 +458,14 @@ namespace raytracer
         const auto lane = entry % BlockWidth;
         intersectionAt(
             facetOfEntry(entry), Float4(plane[0][lane], plane[1][lane], plane[2][lane], Zero<Float>()),
-            uvAndDistance, rayCast, intersectionOut
+            uvAndDistance, rayCast, intersectionOut, bent
         );
         return z(uvAndDistance);
     }
 
     Float Mesh::hitOnFacet(
-        const ASizeT facet, const Float4& uvAndDistance, const RayCast& rayCast, FacetIntersection& intersectionOut
+        const ASizeT facet, const Float4& uvAndDistance, const RayCast& rayCast, FacetIntersection& intersectionOut,
+        const bool bent
     ) const noexcept
     {
         if (anyTrue(outOfReach(rayCast, zzzz(uvAndDistance))))
@@ -419,14 +474,14 @@ namespace raytracer
         }
         intersectionAt(
             facet, zeroW(planeNormals.empty() ? facetPlanes(corners(facet)).v0 : planeNormals[facet].v0),
-            uvAndDistance, rayCast, intersectionOut
+            uvAndDistance, rayCast, intersectionOut, bent
         );
         return z(uvAndDistance);
     }
 
     void Mesh::intersectionAt(
         const ASizeT facet, const Float4& planeNormal, const Float4& uvAndDistance, const RayCast& rayCast,
-        FacetIntersection& intersectionOut
+        FacetIntersection& intersectionOut, const bool bent
     ) const noexcept
     {
         // the facet's node without a look into the list of them
@@ -435,7 +490,98 @@ namespace raytracer
         if (!facetMaterials.empty())
         {
             intersectionOut.material = facetMaterials[facet];
+            // a branch: few meshes have normal maps. Not for an any hit: a shadow ray's occluder is asked for no
+            // normal, or as glass for its facet's smooth one (the Interior scene took 3.9 % more CPU time with the
+            // bend at every hit, paired runs)
+            if (bent && !normalMaps.empty())
+            {
+                bendNormal(facet, intersectionOut);
+            }
         }
+    }
+
+    bool Mesh::coveredAt(const ASizeT facet, const Float4& uvAndDistance) const noexcept
+    {
+        const auto* const mask = cutouts[facetMaterials[facet]].get();
+        if (!mask)
+        {
+            return true;
+        }
+        // the texture coordinates as facetIntersectionAt takes them: u in the w of the normals' lanes
+        const auto& surface = surfaces[facet];
+        const auto u = xxxx(uvAndDistance);
+        const auto v = yyyy(uvAndDistance);
+        const auto normalAndU = multiplyAdd(v, surface.toThird, multiplyAdd(u, surface.toSecond, surface.first));
+        const auto& vs = surface.vAndNormalLength;
+        const auto vAt = multiplyAdd(v, zzzz(vs), multiplyAdd(u, yyyy(vs), xxxx(vs)));
+        return mask->covers(blend<true, false, false, false>(vAt, wwww(normalAndU)));
+    }
+
+    void Mesh::bendNormal(const ASizeT facet, FacetIntersection& intersectionOut) const noexcept
+    {
+        const auto* const map = normalMaps[intersectionOut.material].get();
+        if (!map)
+        {
+            return;
+        }
+        // The directions on the facet in which u and v grow: from its edges and the texture coordinates' differences
+        // along them, which the surface keeps (u in the normals' w, v's in y and z), each lane the same
+        const auto& surface = surfaces[facet];
+        const auto facetCorners = corners(facet);
+        const auto edge1 = facetCorners.v1 - facetCorners.v0;
+        const auto edge2 = facetCorners.v2 - facetCorners.v0;
+        const auto u1 = wwww(surface.toSecond);
+        const auto u2 = wwww(surface.toThird);
+        const auto v1 = yyyy(surface.vAndNormalLength);
+        const auto v2 = zzzz(surface.vAndNormalLength);
+        // by the determinant's sign alone: divided by it, a small facet's directions would lose their digits
+        const auto mirrored = u1 * v2 - u2 * v1 < Zero<Float4>();
+        const auto alongU = edge1 * v2 - edge2 * v1;
+        const auto alongV = edge2 * u1 - edge1 * u2;
+        const auto bent = map->bend(
+            intersectionOut.smoothedNormal, intersectionOut.surfaceNormal, select(mirrored, -alongU, alongU),
+            select(mirrored, -alongV, alongV), intersectionOut.texCoords
+        );
+        // the smooth normal's w as it was
+        intersectionOut.smoothedNormal = blend<false, false, false, true>(bent, intersectionOut.smoothedNormal);
+    }
+
+    void Mesh::setCutout(const ASizeT material, std::shared_ptr<const CutoutMask> mask)
+    {
+        assert(material > 0 && material <= materials.size());
+        if (cutouts.empty())
+        {
+            cutouts.resize(materials.size() + 1);
+        }
+        cutouts[material] = std::move(mask);
+        if (std::ranges::none_of(cutouts, [](const auto& set) { return set != nullptr; }))
+        {
+            cutouts.clear();
+        }
+    }
+
+    const CutoutMask* Mesh::getCutout(const ASizeT material) const noexcept
+    {
+        return material < cutouts.size() ? cutouts[material].get() : nullptr;
+    }
+
+    void Mesh::setNormalMap(const ASizeT material, std::shared_ptr<const NormalMap> map)
+    {
+        assert(material > 0 && material <= materials.size());
+        if (normalMaps.empty())
+        {
+            normalMaps.resize(materials.size() + 1);
+        }
+        normalMaps[material] = std::move(map);
+        if (std::ranges::none_of(normalMaps, [](const auto& set) { return set != nullptr; }))
+        {
+            normalMaps.clear();
+        }
+    }
+
+    const NormalMap* Mesh::getNormalMap(const ASizeT material) const noexcept
+    {
+        return material < normalMaps.size() ? normalMaps[material].get() : nullptr;
     }
 
     namespace
@@ -1711,6 +1857,8 @@ namespace raytracer
         smoothNormals.clear();
         facetMaterials.clear();
         materials.clear();
+        cutouts.clear();
+        normalMaps.clear();
         planeNormals.clear();
         leafPlaneNormalBlocks.clear();
         weightedNormals.clear();

@@ -17,7 +17,7 @@ namespace raytracer
     // Decodes with an initialized COM; the COM objects are released before the caller uninitializes it
     [[nodiscard]] bool decodeImage(
       const std::string& filename, const std::string_view format, int& width, int& height,
-      std::vector<unsigned char>& bgrData
+      std::vector<unsigned char>& bgrData, const bool withAlpha
     )
     {
       using Microsoft::WRL::ComPtr;
@@ -54,7 +54,8 @@ namespace raytracer
       ComPtr<IWICFormatConverter> converter;
       if (FAILED(decoder->GetFrame(0, &frame)) || FAILED(factory->CreateFormatConverter(&converter)) ||
         FAILED(converter->Initialize(
-          frame.Get(), GUID_WICPixelFormat24bppBGR, WICBitmapDitherTypeNone, nullptr, 0.0,
+          frame.Get(), withAlpha ? GUID_WICPixelFormat32bppBGRA : GUID_WICPixelFormat24bppBGR,
+          WICBitmapDitherTypeNone, nullptr, 0.0,
           WICBitmapPaletteTypeCustom)))
       {
         Log.error([fn = filename] { return "decoding of " + fn + " failed"; });
@@ -70,7 +71,7 @@ namespace raytracer
       }
 
       // the files store the top row first, the bitmap the bottom row first: read the rows in reverse
-      const auto stride = (3u * w + 3u) & ~3u;
+      const auto stride = withAlpha ? 4u * w : (3u * w + 3u) & ~3u;
       bgrData.assign(static_cast<std::size_t>(stride) * h, 0);
       for (UINT row = 0; row < h; ++row)
       {
@@ -90,7 +91,7 @@ namespace raytracer
 
   bool loadCodedImage(
     const std::string& filename, const std::string_view format, int& width, int& height,
-    std::vector<unsigned char>& bgrData
+    std::vector<unsigned char>& bgrData, const bool withAlpha
   )
   {
     const auto comInit = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -101,7 +102,7 @@ namespace raytracer
       return false;
     }
 
-    const auto decoded = decodeImage(filename, format, width, height, bgrData);
+    const auto decoded = decodeImage(filename, format, width, height, bgrData, withAlpha);
 
     if (comOwned) CoUninitialize();
     return decoded;

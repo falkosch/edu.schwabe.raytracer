@@ -124,6 +124,133 @@ namespace raytracer::test
             Assert::IsTrue(parsed.materials[3].diffuseTexture.empty(), L"no name: no image", LINE_INFO());
         }
 
+        TEST_METHOD(readsTheOpacityImageAndItsChannel)
+        {
+            const auto parsed = parseMtlText(
+                "newmtl leaf\nmap_d leaf_alpha.png\n"
+                "newmtl red\nmap_d -imfchan r packed.png\n"
+                "newmtl green\nmap_d -imfchan g -clamp on textures/my leaf.png\n"
+                "newmtl blue\nmap_d -s 2 2 -imfchan b packed.png\n"
+                "newmtl matte\nmap_d -imfchan m leaf.png\n"
+                "newmtl luminance\nmap_d -imfchan l leaf.jpg\n"
+                "newmtl other\nmap_d -imfchan z leaf.png\n"
+            );
+            Assert::IsTrue(parsed.read, L"opacity images", LINE_INFO());
+            Assert::AreEqual(ASizeT{7}, parsed.materials.size(), L"the materials", LINE_INFO());
+            const auto& materials = parsed.materials;
+            Assert::AreEqual(std::string("leaf_alpha.png"), materials[0].opacityTexture, L"map_d", LINE_INFO());
+            Assert::IsTrue(materials[0].opacityChannel == ImageChannel::All, L"no channel named", LINE_INFO());
+            Assert::AreEqual(std::string("packed.png"), materials[1].opacityTexture, L"after -imfchan", LINE_INFO());
+            Assert::IsTrue(materials[1].opacityChannel == ImageChannel::Red, L"r", LINE_INFO());
+            Assert::AreEqual(
+                std::string("textures/my leaf.png"), materials[2].opacityTexture,
+                L"after the options, with its folder and a blank", LINE_INFO()
+            );
+            Assert::IsTrue(materials[2].opacityChannel == ImageChannel::Green, L"g", LINE_INFO());
+            Assert::AreEqual(std::string("packed.png"), materials[3].opacityTexture, L"after -s", LINE_INFO());
+            Assert::IsTrue(materials[3].opacityChannel == ImageChannel::Blue, L"b, after another option", LINE_INFO());
+            Assert::IsTrue(materials[4].opacityChannel == ImageChannel::Alpha, L"m: the matte", LINE_INFO());
+            Assert::IsTrue(materials[5].opacityChannel == ImageChannel::Luminance, L"l", LINE_INFO());
+            Assert::AreEqual(std::string("leaf.jpg"), materials[5].opacityTexture, L"its image", LINE_INFO());
+            Assert::IsTrue(materials[6].opacityChannel == ImageChannel::All, L"a channel it doesn't know", LINE_INFO());
+            Assert::AreEqual(std::string("leaf.png"), materials[6].opacityTexture, L"the name all the same", LINE_INFO());
+            for (const auto& material : materials)
+            {
+                Assert::AreEqual(One<Float>(), material.opacity, L"d stays opaque", LINE_INFO());
+                Assert::IsTrue(material.roughnessChannel == ImageChannel::All, L"not the roughness's", LINE_INFO());
+                Assert::IsTrue(material.diffuseTexture.empty(), L"not the diffuse image", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(readsTheRoughnessImagesChannel)
+        {
+            const auto parsed = parseMtlText(
+                "newmtl packed\nmap_Pr -imfchan g orm.png\nmap_Kd -imfchan b colour.png\n"
+                "newmtl plain\nmap_Pr rough.png\n"
+                "newmtl red\nmap_Pr -imfchan r orm.png\nnewmtl blue\nmap_Pr -imfchan b orm.png\n"
+            );
+            Assert::IsTrue(parsed.read, L"roughness images", LINE_INFO());
+            const auto& materials = parsed.materials;
+            Assert::AreEqual(std::string("orm.png"), materials[0].roughnessTexture, L"after -imfchan", LINE_INFO());
+            Assert::IsTrue(materials[0].roughnessChannel == ImageChannel::Green, L"g", LINE_INFO());
+            Assert::AreEqual(
+                std::string("colour.png"), materials[0].diffuseTexture, L"map_Kd's name after the option it skips",
+                LINE_INFO()
+            );
+            Assert::IsTrue(materials[0].opacityChannel == ImageChannel::All, L"not the opacity's", LINE_INFO());
+            Assert::IsTrue(materials[1].roughnessChannel == ImageChannel::All, L"as the image is", LINE_INFO());
+            Assert::IsTrue(materials[2].roughnessChannel == ImageChannel::Red, L"r", LINE_INFO());
+            Assert::IsTrue(materials[3].roughnessChannel == ImageChannel::Blue, L"b", LINE_INFO());
+        }
+
+        TEST_METHOD(readsTheNormalMapByAnyOfItsStatements)
+        {
+            const auto parsed = parseMtlText(
+                "newmtl a\nmap_Bump -bm 0.3 bump.png\nnewmtl b\nmap_bump brick_normal.png\n"
+                "newmtl c\nbump -bm 2 -s 1 1 1 textures\\my normal.jpg\nnewmtl d\nnorm -bm 0 normal.png\n"
+                "newmtl e\nnorm -bm strong normal.png\nnewmtl f\nnorm -clamp on -bm -1.5 normal.png\n"
+            );
+            Assert::IsTrue(parsed.read, L"normal maps", LINE_INFO());
+            const auto& materials = parsed.materials;
+            Assert::AreEqual(ASizeT{6}, materials.size(), L"the materials", LINE_INFO());
+            Assert::AreEqual(std::string("bump.png"), materials[0].normalTexture, L"map_Bump", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(0.3), materials[0].normalStrength, L"-bm", LINE_INFO());
+            Assert::AreEqual(std::string("brick_normal.png"), materials[1].normalTexture, L"map_bump", LINE_INFO());
+            Assert::AreEqual(One<Float>(), materials[1].normalStrength, L"1 without -bm", LINE_INFO());
+            Assert::AreEqual(
+                std::string("textures\\my normal.jpg"), materials[2].normalTexture, L"bump, after its options",
+                LINE_INFO()
+            );
+            Assert::AreEqual(Two<Float>(), materials[2].normalStrength, L"-bm before another option", LINE_INFO());
+            Assert::AreEqual(std::string("normal.png"), materials[3].normalTexture, L"norm", LINE_INFO());
+            Assert::AreEqual(Zero<Float>(), materials[3].normalStrength, L"-bm 0", LINE_INFO());
+            Assert::AreEqual(
+                std::string("normal.png"), materials[4].normalTexture, L"after a multiplier that doesn't read",
+                LINE_INFO()
+            );
+            Assert::AreEqual(One<Float>(), materials[4].normalStrength, L"which leaves it at 1", LINE_INFO());
+            Assert::AreEqual(std::string("normal.png"), materials[5].normalTexture, L"after -clamp and -bm", LINE_INFO());
+            Assert::AreEqual(static_cast<Float>(-1.5), materials[5].normalStrength, L"a negative one", LINE_INFO());
+            for (const auto& material : materials)
+            {
+                Assert::IsTrue(material.opacityTexture.empty(), L"no opacity image", LINE_INFO());
+                Assert::IsTrue(material.diffuseTexture.empty(), L"no diffuse image", LINE_INFO());
+            }
+        }
+
+        TEST_METHOD(aMaterialWithoutMapsHasNone)
+        {
+            const auto parsed = parseMtlText("newmtl plain\nKd 1 0 0\nmap_Kd wood.png\nmap_Pr rough.png\n");
+            Assert::IsTrue(parsed.read, L"reads", LINE_INFO());
+            const auto& material = parsed.materials[0];
+            Assert::IsTrue(material.opacityTexture.empty(), L"no opacity image", LINE_INFO());
+            Assert::IsTrue(material.opacityChannel == ImageChannel::All, L"nor its channel", LINE_INFO());
+            Assert::IsTrue(material.normalTexture.empty(), L"no normal map", LINE_INFO());
+            Assert::AreEqual(One<Float>(), material.normalStrength, L"a strength of 1", LINE_INFO());
+            Assert::IsTrue(material.roughnessChannel == ImageChannel::All, L"the roughness as the image is", LINE_INFO());
+        }
+
+        TEST_METHOD(eachMaterialKeepsItsOwnMaps)
+        {
+            const auto parsed = parseMtlText(
+                "newmtl leaves\nmap_d -imfchan m leaves.png\nnorm -bm 0.5 leaves_normal.png\nmap_Pr -imfchan g orm.png\n"
+                "newmtl bark\nmap_Kd bark.png\n"
+            );
+            Assert::IsTrue(parsed.read, L"reads", LINE_INFO());
+            Assert::AreEqual(std::string("leaves.png"), parsed.materials[0].opacityTexture, L"the first's", LINE_INFO());
+            Assert::AreEqual(
+                std::string("leaves_normal.png"), parsed.materials[0].normalTexture, L"the first's", LINE_INFO()
+            );
+            Assert::AreEqual(Half<Float>(), parsed.materials[0].normalStrength, L"the first's", LINE_INFO());
+            const auto& bark = parsed.materials[1];
+            Assert::IsTrue(bark.opacityTexture.empty() && bark.normalTexture.empty(), L"none of them", LINE_INFO());
+            Assert::IsTrue(
+                bark.opacityChannel == ImageChannel::All && bark.roughnessChannel == ImageChannel::All,
+                L"nor their channels", LINE_INFO()
+            );
+            Assert::AreEqual(One<Float>(), bark.normalStrength, L"its own default", LINE_INFO());
+        }
+
         TEST_METHOD(refusesNumbersThatDontRead)
         {
             assertMtlRefused("newmtl a\nKd red\n", L"a colour that is no number");

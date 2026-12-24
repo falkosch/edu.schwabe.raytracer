@@ -4,6 +4,7 @@
 #include "Color.h"
 #include "NoiseKind.h"
 
+#include <raytracing/common/ImageChannel.h>
 #include <raytracing/common/TextureWrap.h>
 
 #include <string>
@@ -24,9 +25,12 @@ namespace scenemodel
         int octaves{4};
 
         // Texture: the image in data/textures (Resources::getTexture: a .ppm without the extension, decoded from sRGB
-        // unless linear; a scene-linear .pfm, .hdr or .exr with it), and its wrapping
+        // unless linear; a scene-linear .pfm, .hdr or .exr with it), and its wrapping; imageChannel: one of its
+        // channels as a grey value (Red, Green or Blue: an image that packs a roughness in green and a metalness in
+        // blue) in place of its colour (All)
         std::string texture;
         bool linear{};
+        raytracer::ImageChannel imageChannel{raytracer::ImageChannel::All};
         raytracer::TextureWrap wrap{raytracer::TextureWrap::Repeat};
 
         // Product: the factors

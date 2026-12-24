@@ -82,9 +82,12 @@ set(SOURCES
         src/raytracing/geometry/forms/csg/CSGOperand.cpp
         src/raytracing/geometry/forms/csg/csg_facets.cpp
         src/raytracing/geometry/forms/csg/merge_spans.cpp
+        src/raytracing/geometry/forms/meshes/BilinearTexels.cpp
+        src/raytracing/geometry/forms/meshes/CutoutMask.cpp
         src/raytracing/geometry/forms/meshes/FacetSurface.cpp
         src/raytracing/geometry/forms/meshes/Mesh.cpp
         src/raytracing/geometry/forms/meshes/MeshGeometryNode.cpp
+        src/raytracing/geometry/forms/meshes/NormalMap.cpp
         src/raytracing/geometry/forms/meshes/facets.cpp
         src/raytracing/geometry/forms/meshes/next_line.cpp
         src/raytracing/geometry/forms/meshes/parse_mtl.cpp
@@ -173,6 +176,7 @@ set(SOURCES
         src/raytracing/shading/sky/HosekWilkieSky.cpp
         src/raytracing/shading/sky/hosek_wilkie_data.cpp
         src/raytracing/shading/shaders/environment_coordinates.cpp
+        src/raytracing/shading/shaders/HDRImageChannelShader.cpp
         src/raytracing/shading/shaders/HDRImageShader.cpp
         src/raytracing/shading/shaders/IntersectionNormalShader.cpp
         src/raytracing/shading/shaders/ColorSpectrumBackgroundShader.cpp
@@ -221,6 +225,7 @@ set(HEADERS
         include/raytracing/shading/weigh_facets_by_image.h
         include/raytracing/common/LaneBlocks.h
         include/raytracing/common/HDRImage.h
+        include/raytracing/common/ImageChannel.h
         include/raytracing/common/Image.h
         include/raytracing/common/PassIndexMap.h
         include/raytracing/common/RGBS.h
@@ -285,12 +290,15 @@ set(HEADERS
         include/raytracing/geometry/forms/csg/CSGOperation.h
         include/raytracing/geometry/forms/csg/csg_facets.h
         include/raytracing/geometry/forms/csg/merge_spans.h
+        include/raytracing/geometry/forms/meshes/BilinearTexels.h
+        include/raytracing/geometry/forms/meshes/CutoutMask.h
         include/raytracing/geometry/forms/meshes/FacetSurface.h
         include/raytracing/geometry/forms/meshes/Mesh.h
         include/raytracing/geometry/forms/meshes/MeshFacetSource.h
         include/raytracing/geometry/forms/meshes/MeshGeometryNode.h
         include/raytracing/geometry/forms/meshes/MeshMaterial.h
         include/raytracing/geometry/forms/meshes/MeshMemory.h
+        include/raytracing/geometry/forms/meshes/NormalMap.h
         include/raytracing/geometry/forms/meshes/ObjFacet.h
         include/raytracing/geometry/forms/meshes/ObjModel.h
         include/raytracing/geometry/forms/meshes/facets.h
@@ -401,6 +409,7 @@ set(HEADERS
         include/raytracing/shading/sky/HosekWilkieSky.h
         include/raytracing/shading/sky/hosek_wilkie_data.h
         include/raytracing/shading/shaders/environment_coordinates.h
+        include/raytracing/shading/shaders/HDRImageChannelShader.h
         include/raytracing/shading/shaders/HDRImageShader.h
         include/raytracing/shading/shaders/IntersectionNormalShader.h
         include/raytracing/shading/shaders/MultiplyByConstShader.h

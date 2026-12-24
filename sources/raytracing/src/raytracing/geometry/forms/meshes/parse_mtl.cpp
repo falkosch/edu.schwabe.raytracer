@@ -34,13 +34,50 @@ namespace raytracer
             return true;
         }
 
-        // An image statement's file name: what follows its options (-o, -s and -t with up to three numbers, -mm with
-        // two, the others with one word)
-        [[nodiscard]] std::string mtlImageName(std::string_view line)
+        // What an image statement tells: the file's name and the options that are read
+        struct MtlImage
         {
+            std::string name;
+            // -imfchan r, g, b, m or l
+            ImageChannel channel{ImageChannel::All};
+            // -bm
+            Float strength{One<Float>()};
+        };
+
+        // An image statement's file name, what follows its options (-o, -s and -t with up to three numbers, -mm with
+        // two, the others with one word), and of the options the channel (-imfchan) and the bump multiplier (-bm)
+        [[nodiscard]] MtlImage mtlImage(std::string_view line)
+        {
+            MtlImage image;
             for (auto rest = restOfLine(line); !rest.empty() && rest.front() == '-'; rest = restOfLine(line))
             {
                 const auto option = takeWord(line);
+                if (option == "-imfchan")
+                {
+                    const auto channel = takeWord(line);
+                    image.channel = channel == "r"   ? ImageChannel::Red
+                                    : channel == "g" ? ImageChannel::Green
+                                    : channel == "b" ? ImageChannel::Blue
+                                    : channel == "m" ? ImageChannel::Alpha
+                                    : channel == "l" ? ImageChannel::Luminance
+                                                     : ImageChannel::All;
+                    continue;
+                }
+                if (option == "-bm")
+                {
+                    // a multiplier that doesn't read leaves the image as it is
+                    auto ahead = line;
+                    if (auto strength = One<Float>(); takeNumber(ahead, strength))
+                    {
+                        image.strength = strength;
+                        line = ahead;
+                    }
+                    else
+                    {
+                        static_cast<void>(takeWord(line));
+                    }
+                    continue;
+                }
                 if (option == "-o" || option == "-s" || option == "-t")
                 {
                     auto number = Zero<Float>();
@@ -66,7 +103,8 @@ namespace raytracer
                     }
                 }
             }
-            return std::string(restOfLine(line));
+            image.name = restOfLine(line);
+            return image;
         }
     }
 
@@ -130,15 +168,29 @@ namespace raytracer
             }
             else if (statement == "map_Kd")
             {
-                material.diffuseTexture = mtlImageName(line);
+                material.diffuseTexture = mtlImage(line).name;
             }
             else if (statement == "map_Ke")
             {
-                material.emissionTexture = mtlImageName(line);
+                material.emissionTexture = mtlImage(line).name;
             }
             else if (statement == "map_Pr")
             {
-                material.roughnessTexture = mtlImageName(line);
+                auto image = mtlImage(line);
+                material.roughnessTexture = std::move(image.name);
+                material.roughnessChannel = image.channel;
+            }
+            else if (statement == "map_d")
+            {
+                auto image = mtlImage(line);
+                material.opacityTexture = std::move(image.name);
+                material.opacityChannel = image.channel;
+            }
+            else if (statement == "map_Bump" || statement == "map_bump" || statement == "bump" || statement == "norm")
+            {
+                auto image = mtlImage(line);
+                material.normalTexture = std::move(image.name);
+                material.normalStrength = image.strength;
             }
         }
         return true;

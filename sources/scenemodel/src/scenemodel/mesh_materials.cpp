@@ -14,10 +14,18 @@ namespace scenemodel
             return std::max({x(color), y(color), z(color)});
         }
 
-        [[nodiscard]] ChannelModel meshImage(const std::string& written, const bool linear)
+        [[nodiscard]] ChannelModel meshImage(
+            const std::string& written, const bool linear,
+            const raytracer::ImageChannel imageChannel = raytracer::ImageChannel::All
+        )
         {
             auto channel = ChannelModel::image(meshTextureName(written));
             channel.linear = linear;
+            // a colour's channels, not the alpha an image of the scene doesn't keep
+            channel.imageChannel = imageChannel == raytracer::ImageChannel::Red
+                    || imageChannel == raytracer::ImageChannel::Green || imageChannel == raytracer::ImageChannel::Blue
+                                       ? imageChannel
+                                       : raytracer::ImageChannel::All;
             return channel;
         }
     }
@@ -42,7 +50,7 @@ namespace scenemodel
                       : Half<Float>();
         if (!material.roughnessTexture.empty())
         {
-            model.channelOverride(MaterialChannel::Roughness) = meshImage(material.roughnessTexture, true);
+            model.channelOverride(MaterialChannel::Roughness) = meshImage(material.roughnessTexture, true, material.roughnessChannel);
         }
         const auto ior = material.ior && *material.ior > One<Float>() ? *material.ior : static_cast<Float>(1.5);
         const auto emitted = largestChannel(material.emission);

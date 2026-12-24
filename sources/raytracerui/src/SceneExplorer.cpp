@@ -169,6 +169,10 @@ namespace raytracerui
             {{TextureWrap::Repeat, "Repeat"}, {TextureWrap::ClampV, "Clamp at the poles"},
              {TextureWrap::Clamp, "Clamp"}}
         };
+        constexpr std::array<Option<raytracer::ImageChannel>, 4> ImageChannels{
+            {{raytracer::ImageChannel::All, "Colour"}, {raytracer::ImageChannel::Red, "Red"},
+             {raytracer::ImageChannel::Green, "Green"}, {raytracer::ImageChannel::Blue, "Blue"}}
+        };
         constexpr std::array<Option<EnvironmentProjection>, 5> Projections{
             {{EnvironmentProjection::FisheyeDome, "Fisheye dome"}, {EnvironmentProjection::MirrorBall, "Mirror ball"},
              {EnvironmentProjection::AngularMap, "Angular map"},
@@ -544,7 +548,11 @@ namespace raytracerui
             case ChannelKind::Constant:
                 return isGrey(channel.color) ? std::format("{:g}", x(channel.color.values)) : colorName(channel.color);
             case ChannelKind::Texture:
-                return "texture " + channel.texture + (channel.linear ? " (linear)" : "")
+                return "texture " + channel.texture
+                    + (channel.imageChannel == raytracer::ImageChannel::Red ? ", red"
+                           : channel.imageChannel == raytracer::ImageChannel::Green ? ", green"
+                           : channel.imageChannel == raytracer::ImageChannel::Blue ? ", blue" : "")
+                    + (channel.linear ? " (linear)" : "")
                     + (channel.wrap == TextureWrap::ClampV ? ", clamped at the poles"
                            : channel.wrap == TextureWrap::Clamp ? ", clamped" : "");
             case ChannelKind::Noise:
@@ -2645,6 +2653,28 @@ namespace raytracerui
                 {
                     changed |= drawMaterial(replaced->material);
                 }
+                else
+                {
+                    // the file's own, as it reads: its values, which a tick at "Replaced" starts from
+                    auto described = fileMaterial.material;
+                    ImGui::BeginDisabled();
+                    static_cast<void>(drawMaterial(described));
+                    ImGui::EndDisabled();
+                }
+                // the mesh's own maps, whatever the material
+                if (const auto fileIndex = static_cast<ASizeT>(&fileMaterial - fileMaterials.data());
+                    fileIndex < info.meshMaps.size())
+                {
+                    const auto& maps = info.meshMaps[fileIndex];
+                    if (!maps.cutout.empty())
+                    {
+                        noteRow("Cut out by " + maps.cutout + " (the mesh's shape)");
+                    }
+                    if (!maps.normalMap.empty())
+                    {
+                        noteRow("Normals bent by " + maps.normalMap + " (the mesh's shape)");
+                    }
+                }
                 ImGui::TreePop();
             }
             ImGui::TreePop();
@@ -2978,6 +3008,7 @@ namespace raytracerui
             changed |= row("Linear", "The image's values as they are, not decoded from sRGB (data: roughness, normals)",
                            [&] { return ImGui::Checkbox("##value", &channel.linear); });
             changed |= choiceRow("Wrap", channel.wrap, TextureWraps);
+            changed |= choiceRow("Channel", channel.imageChannel, ImageChannels);
             break;
 
         case ChannelKind::Noise:

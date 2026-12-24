@@ -896,15 +896,22 @@ namespace raytracerui::test
                 IM_CHECK(node != 0);
                 IM_CHECK(replacements().empty());
 
-                // as the file describes it: no editors
+                // as the file describes it: its values shown, disabled
                 ctx->ItemOpen(ctx->GetID("File's materials/Ottoman_01", node));
-                IM_CHECK(ctx->ItemInfo(ctx->GetID("File's materials/Ottoman_01/Roughness/##value", node),
-                                       ImGuiTestOpFlags_NoError).ID == 0);
+                const auto roughnessDisabled = [&]
+                {
+                    const auto item = ctx->ItemInfo(
+                        ctx->GetID("File's materials/Ottoman_01/Roughness/##value", node), ImGuiTestOpFlags_NoError
+                    );
+                    return item.ID != 0 && (item.ItemFlags & ImGuiItemFlags_Disabled) != 0;
+                };
+                IM_CHECK(roughnessDisabled());
 
                 ctx->ItemClick(ctx->GetID("File's materials/Ottoman_01/Replaced/##value", node));
                 IM_CHECK(replacements().size() == 1);
                 IM_CHECK(replacements()[0].name == "Ottoman_01");
                 IM_CHECK(replacements()[0].material == info.meshMaterials[0].material);
+                IM_CHECK(!roughnessDisabled());
                 ctx->ItemInputValue(ctx->GetID("File's materials/Ottoman_01/Roughness/##value", node), 0.25f);
                 IM_CHECK(replacements()[0].material.roughness == static_cast<Float>(0.25));
                 // the file's stays what the file describes
@@ -912,8 +919,52 @@ namespace raytracerui::test
 
                 ctx->ItemClick(ctx->GetID("File's materials/Ottoman_01/Replaced/##value", node));
                 IM_CHECK(replacements().empty());
-                IM_CHECK(ctx->ItemInfo(ctx->GetID("File's materials/Ottoman_01/Roughness/##value", node),
-                                       ImGuiTestOpFlags_NoError).ID == 0);
+                IM_CHECK(roughnessDisabled());
+            });
+            Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
+        }
+
+        // A texture channel's one channel of its image: chosen in the channel's "Channel" row
+        TEST_METHOD(choosesATextureChannelsImageChannel)
+        {
+            enterDataDirectory();
+            ImGuiFrames frames;
+            SceneExplorer explorer{nullptr};
+            CountedSession counted;
+            auto& session = counted.session;
+            session.open(sceneCatalog()[0], 0, true);
+            ObjectModel ball;
+            ball.name = "packed ball";
+            ball.form.kind = FormKind::Sphere;
+            ball.material.type = MaterialType::Plastic;
+            auto marble = ChannelModel::image("marble");
+            marble.linear = true;
+            ball.material.channelOverride(MaterialChannel::Roughness) = marble;
+            session.addObject(ball);
+            const auto index = session.model().objects.size() - 1;
+            PanelDriver driver{explorer, session};
+
+            const auto failure = driver.run("a texture channel's image channel", [&](ImGuiTestContext* ctx)
+            {
+                const auto imageChannel = [&]
+                {
+                    return session.model().objects[index].material.channelOverride(MaterialChannel::Roughness)
+                        ->imageChannel;
+                };
+                ctx->SetRef("Scene (F5)");
+                ctx->ItemClick("**/packed ball");
+                const auto node = ctx->ItemInfo("**/packed ball").ID;
+                IM_CHECK(node != 0);
+                IM_CHECK(imageChannel() == raytracer::ImageChannel::All);
+                ctx->ItemOpen(ctx->GetID("Material/Channels", node));
+                ctx->ItemOpen(ctx->GetID("Material/Channels/Roughness", node));
+                ctx->ItemClick(ctx->GetID("Material/Channels/Roughness/Channel/##value", node));
+                ctx->ItemClick("//$FOCUSED/Green");
+                IM_CHECK(imageChannel() == raytracer::ImageChannel::Green);
+                IM_CHECK(session.objectInfo(index).compiled);
+                ctx->ItemClick(ctx->GetID("Material/Channels/Roughness/Channel/##value", node));
+                ctx->ItemClick("//$FOCUSED/Colour");
+                IM_CHECK(imageChannel() == raytracer::ImageChannel::All);
             });
             Assert::IsTrue(failure.empty(), failure.c_str(), LINE_INFO());
         }

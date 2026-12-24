@@ -71,7 +71,10 @@ namespace raytracer
         void finishBuild();
 
         // The mesh meshes/<identifier>.off, or the OBJ file meshes/<identifier> where the name ends in .obj (any case:
-        // with its texture coordinates, normals and materials, Mesh::loadFromObjFile), loaded once with a KD-tree of
+        // with its texture coordinates, normals and materials, Mesh::loadFromObjFile, and its materials' cutouts and
+        // normal maps, map_d and map_Bump or norm: PNG or JPEG files of textures/ by their names without folders,
+        // kept by the mesh as bytes, Mesh::setCutout and setNormalMap; an image that doesn't load is an error in the
+        // log and the mesh without it, an opacity that cuts nothing out no cutout), loaded once with a KD-tree of
         // the mesh balancer; a file that doesn't load gives a mesh without faces. Valid while a scene fetches it: until
         // the second beginScene's build after the last one that did (finishBuild)
         [[nodiscard]] Mesh* getMesh(const std::string& identifier);

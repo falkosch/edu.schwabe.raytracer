@@ -205,6 +205,7 @@ namespace scenemodel::test
             auto earth = ChannelModel::image("earth");
             earth.linear = true;
             earth.wrap = raytracer::TextureWrap::ClampV;
+            earth.imageChannel = raytracer::ImageChannel::Blue;
             material.channelOverride(MaterialChannel::Specular) = earth;
             material.channelOverride(MaterialChannel::Emittance) = ChannelModel::normals();
             material.channelOverride(MaterialChannel::Reflectance) = ChannelModel::constant(Color::grey(Half<Float>()));
@@ -303,6 +304,30 @@ namespace scenemodel::test
                 Assert::IsTrue(scene.has_value(), wide(std::string{text}).c_str(), LINE_INFO());
                 const auto found = violations(schema, jsoncons::json::parse(text));
                 Assert::IsTrue(found.empty(), wide(std::string{text} + "\n" + found).c_str(), LINE_INFO());
+            }
+        }
+
+        // A texture channel's one channel of its image
+        TEST_METHOD(acceptsATextureChannelsImageChannel)
+        {
+            const auto schema = sceneSchema();
+            for (
+                const std::string_view text : {
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"roughness": {"texture": "orm", "channel": "red"}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"roughness": {"texture": "orm", "linear": true, "channel": "green"}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"specular": {"texture": "orm", "wrap": "clamp", "channel": "blue"}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"texture": "orm", "channel": "color"}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"product": [{"texture": "orm", "channel": "red"}, 0.5]}}}}]})",
+                })
+            {
+                const auto scene = readSceneJson(text);
+                Assert::IsTrue(scene.has_value(), wide(std::string{text}).c_str(), LINE_INFO());
+                const auto found = violations(schema, jsoncons::json::parse(text));
+                Assert::IsTrue(found.empty(), wide(std::string{text} + "\n" + found).c_str(), LINE_INFO());
+                // and what the writer makes of it
+                const auto written = writeSceneJson(*scene);
+                const auto foundWritten = violations(schema, jsoncons::json::parse(written));
+                Assert::IsTrue(foundWritten.empty(), wide(written + "\n" + foundWritten).c_str(), LINE_INFO());
             }
         }
 
@@ -466,6 +491,9 @@ namespace scenemodel::test
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"diffusion": {"noise": "perlin", "octaves": 9}}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"roughness": {"noise": "perlin", "seed": 2000000000}}}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"channels": {"roughness": "noise"}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"roughness": {"texture": "orm", "channel": "alpha"}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"roughness": {"texture": "orm", "channel": 1}}}}]})",
+                    R"({"objects": [{"form": "sphere", "material": {"channels": {"roughness": {"noise": "perlin", "channel": "red"}}}}]})",
                     R"({"objects": [{"form": "disc", "material": {"type": "translucent", "translucency": 1.5}}]})",
                     R"({"objects": [{"form": "disc", "material": {"type": "translucent", "translucency": "half"}}]})",
                     R"({"objects": [{"form": "sphere", "material": {"type": "subsurface", "method": "walk"}}]})",
