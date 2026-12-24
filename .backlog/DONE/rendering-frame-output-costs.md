@@ -1,0 +1,123 @@
+# The fixed costs of a frame's outputs (done parts)
+
+Carved out of `.backlog/rendering-frame-output-costs.md`. What stays open there: the denoiser's buffers kept between
+frames, and the view transform in lanes.
+
+## Motivation
+
+A render pays for its outputs whatever it shows, and a quick preview (a Whitted preview while the camera moves: a few
+milliseconds of tracing) pays the same as a full render. Found by the code review of 2026-12-22 (`code-review.md`,
+S3 and D2); none of it is measured yet but the denoiser's buffers.
+
+- `Raytracer::workerLoop` allocates and zeroes the image, the depth map, the timing map, the pass index map and,
+  where asked, the spectral image anew for every render (16 MB at 512 x 512 in single precision with the spectra,
+  each page touched for the first time by the render), and the UI lets go of the last render's at the same rate.
+- After the trace, `normalizeEachChannel` runs over the timing map and the depth map (a pass for the range, a pass
+  to scale; the depth map a third to replace the background's infinity), also for a cancelled render whose image
+  nobody gets, and also when the display mode shows the image (the maps are only seen after E or in Save As).
+- `RaytracerUI::showRenderedOutput` exposes and tone-maps the shown output into `outputHDR` and then converts that
+  into an 8-bit `Bitmap` (`output`), which only the saved PNG / BMP and the GDI window (not the OpenGL one) read.
+  Both loops run on the UI thread, one pixel at a time, per finished render and per change of the exposure.
+- Each pixel reads the cycle counter twice for the timing map (`QueryPerformanceCounter` in `tracePixels`).
+
+## Scope
+
+### 1. Measure
+
+- The time from the last tile to the image on screen (the `Duration` line against the trace's own time, the UI
+  thread's time in `onRenderComplete` / `showRenderedOutput`) for a Whitted preview and a default preview of the
+  Cornell box, at 512 x 512 and at a full window's size. The share of page faults and `memset` in a sampling profile
+  of a held camera key.
+
+### 2. Candidates, by what the measurement shows
+
+- Keep the frame's buffers between renders of the same size: a pool of two sets (the one the UI shows and the one
+  being rendered), cleared only where a render needs zeros (the sums of sub-samples).
+- Normalize the maps when they are shown or saved (`showRenderedOutput` for the timing and depth modes,
+  `saveShownOutput`), not after every render; skip it for cancelled renders.
+- Build the 8-bit `Bitmap` when it is asked for (`saveAsPNG`, the GDI paint), not per render.
+- Expose and tone-map in parallel and 8 pixels at a time (`color::agx` over `Float8` lanes), as the denoiser's
+  passes are scheduled.
+
+### 3. Constraints
+
+- The saved images and the maps stay byte-identical (`ray-traced.png`, `--save-hdr`, `--save-spectral`, the display
+  modes); the progressive display keeps reading the running render's image (`RenderProgress`, the tiles counted as
+  rendered).
+- The UI's tests of the outputs (`RaytracerUI_test`) pass.
+
+## Key files
+
+- `sources/raytracing/src/raytracing/Raytracer.cpp` (`workerLoop`, `tracePixels`, `denoise`), `RaytraceOutput`
+- `sources/raytracing/src/raytracing/ATrousDenoiser.cpp` (the constructor, `denoise`, `estimateVariance`)
+- `sources/raytracerui/src/RaytracerUI.cpp` (`showRenderedOutput`, `saveShownOutput`),
+  `WindowsRaytracerUI.cpp` (the GDI paint), `OpenGLWindowsRaytracerUI.cpp` (`uploadTexture`)
+- `sources/raytracing/src/raytracing/common/HDRImage.cpp` (`normalizeEachChannel`), `Bitmap.cpp`
+
+### Resolution
+
+Measured with temporary timers around the parts (removed again), the Cornell box as a Whitted preview of 512 x 512
+(`--glossy-samples=0 --area-light-rays=0 --diffuse-samples=0 --subsurface-samples=0`) over 40 camera moves
+(`--camera-moves=40`), the medians of the frames after the fifth, release, 32 threads; a frame's period is the time
+between two renders' `Duration` lines:
+
+| Part                                                    | Before       | After   |
+|---------------------------------------------------------|--------------|---------|
+| The frame's period                                      | 22 to 24 ms  | 13 to 15 |
+| The trace's first round (the pixels)                    | 10 to 11     | 10 to 11 |
+| The output buffers, allocated and zeroed (`workerLoop`) | 3.8 to 4.2   | 0.5     |
+| The two maps' normalization                             | 2.1 to 2.6   | 0.35    |
+| The view transform (`color::agx` per pixel)             | 3.2 to 3.8   | 1.45    |
+| Its display image, allocated                            | in the above | 0       |
+| The 8-bit bitmap                                        | 0.25         | none    |
+| The rest of the UI thread's `notifyUpdate`              | 0.7 to 1.2   | 0.01    |
+| The texture's upload                                    | 0.4 to 0.5   | as before |
+
+A default preview's frames (the same moves, denoised): 144 to 149 ms before, 137 to 142 after; single runs scatter by
+as much as the 7 ms the parts add up to.
+
+- **The view transform on the render's threads.** The UI thread exposed and tone-mapped each finished image in a
+  parallel loop of its own: a second team of 31 threads beside the render's, which kept spinning after its loop
+  while the next render ran on the same cores. With the teams sleeping between their loops
+  (`OMP_WAIT_POLICY=PASSIVE`, an experiment) the period was 19 to 22 ms for 23, the normalization 1.45 ms for 2.1.
+  Now the worker computes what the window shows before it hands the render over (`RaytracerUI::prepareOutput`,
+  called by `OpenGLWindowsRaytracerUI::notifyUpdate`; `ShownOutput`, `shownOutputOf`): the UI thread takes it
+  where the display mode and the exposure are still the ones it was made for (`preparedOutput`,
+  `showRenderedOutput`), and computes it itself as before otherwise (a change of the mode or the exposure without
+  a render). `displayMode` and `exposure` are atomics for it. The loop goes over chunks of 1024 pixels to the next
+  free thread: with equal shares per thread it took 2.7 ms on the worker, the efficiency cores' shares last, in
+  chunks 1.5.
+- **The output buffers are kept** (`Raytracer::outputSets`, `takeOutputBuffers`): a render takes a set of the
+  renders before that nobody else holds any more (no observer, no progress, no render: the shared pointers' counts),
+  zeroed by the render's threads in one loop, or new buffers where there is none. Sets of the running render's
+  resolution only, at most four, and none above 1024 x 1024 pixels, so that a full render's memory is released as
+  before; two or three sets go round while the camera moves. Not "cleared only where a render needs zeros": all
+  five are zeroed, 0.5 ms. The UI thread no longer releases 16 to 22 MB per frame either (1 ms of its
+  `notifyUpdate`). The display images the same way (`RaytracerUI::displayImages`, the worker's; no zeros: every
+  pixel is written).
+- **The normalization's cost was subnormal numbers**, not its passes: with the background in view, the depth map's
+  fourth channel (no depth: a missed ray's reach as it is) spans 3.4e38, its scale 1 / range is subnormal, and every
+  pixel's product took a microcode assist: 2.1 to 2.6 ms for the two maps on 32 threads, 10 ms on one, 0.3 ms in the
+  first frames, before the camera had moved the background into view. `HDRImage::normalizeEachChannel` maps a
+  channel whose scale is subnormal to 0 now; the three channels that are saved and shown are scaled as before.
+  A render that was stopped doesn't normalize its maps. Normalizing only when a map is shown or saved isn't built:
+  0.35 ms per frame is left to gain.
+- **The 8-bit bitmap is built when it is asked for** (`RaytracerUI::shownBitmap`: the saved PNG and BMP files, the
+  first image, the GDI window's paint), not per render.
+- **Not built: the cycle counter for the timing map** in place of `QueryPerformanceCounter` (twice per pixel): the
+  first round took 11.6 ms with either (three alternating runs of 40 frames each).
+- No subnormal numbers in the view transform (the loop with flush-to-zero and denormals-are-zero set took as long).
+- Not measured: a full window's size, and no sampling profile of a held camera key (the timers named the parts);
+  both stay with the open item.
+- Tests: `Raytracer_test` (`aRenderTakesTheBuffersOfOneThatNobodyHoldsAnyMore`: the third render takes the first
+  one's image again, the same pixels), `HDRImage_test`
+  (`normalizeEachChannelMapsAChannelOfASubnormalScaleToZero`); `RaytracerUI_test` asks for the bitmap. 1219
+  raytracing, 264 scenemodel and 61 UI tests pass in the release, high-precision and clang-release builds.
+- `ray-traced.png`, `--save-hdr` (PFM) and `--save-spectral` byte-identical against the build before, with the ray
+  counters: Cornell box, Lighting and Showcase as previews, the Cornell box after 6 camera moves (default and
+  Whitted: the reused buffers), the Showcase after 3, Lighting as a full render; MSVC and clang-cl byte-identical
+  in these. The depth map's fourth channel, which no file and no display reads, is 0 where it was subnormal.
+
+## Commits
+
+- `ff52a5c8` refactor: a frame's fixed output costs: the view transform on the render's threads (RaytracerUI::prepareOutput: the UI thread's second team stood in the next render's way), the output buffers and display images of renders before taken again (Raytracer::takeOutputBuffers), the 8-bit bitmap on demand (shownBitmap), no subnormal scale in normalizeEachChannel (the depth map's fourth channel: microcode assists), no normalization of stopped renders; a Whitted preview's frames 13 to 15 ms for 22 to 24, saved images and counters byte-identical
