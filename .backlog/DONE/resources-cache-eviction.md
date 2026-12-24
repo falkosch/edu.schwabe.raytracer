@@ -59,3 +59,43 @@ again by each light that names it.
   `compileChannel`, the background)
 - `sources/raytracing/include/raytracing/scene/SceneObject.h` (`setForm`, owned and borrowed forms)
 - `sources/raytracing/src/raytracing/geometry/forms/csg/CSGLayerOperand.cpp`, `CSGOperand` (borrowed meshes)
+
+## Resolution
+
+Decided with the user: `Resources` stays the owner and is told by the scene's build what is used (a sweep; the forms
+and shaders keep their plain pointers), and it keeps what the scene before used until the next one is built.
+
+- Each entry of the four maps (now private) keeps the scene that fetched it last. `beginScene()` says that another
+  scene is opened or reloaded (`SceneSession`'s worker, by `generation()`); the first build after it
+  (`SceneCompiler::rebuild` between `startBuild()` and `finishBuild()`) releases what neither it nor the scene before
+  fetched, and logs how many. Edits, also those that rebuild, are no other scene and release nothing. The three
+  built-in meshes stay. Without `beginScene` (the tests' and the benchmarks' compilers) nothing is released.
+- `rebuild` clears the scene's objects before `startBuild` and fetches everything again before `finishBuild`, so no
+  form or shader points at what goes. `setMeshTreeBalancer` goes over the meshes held, as before.
+- Failed loads, one rule: the failure is kept for its scene (an empty mesh, no texture, gobo or profile: loaded and
+  logged once, where a missing texture or gobo was read again by every channel or light), forgotten by the next
+  scene's `startBuild` and tried again; `retriesLoads()` makes `SceneCompiler::apply` rebuild then also where the
+  structure stayed, so Reload picks up a fixed file.
+
+Measured (a temporary test, removed again: a `SceneCompiler` opening the catalog's 26 scenes in turn, release build,
+the process's private bytes after each; 50 MB before the first):
+
+| | before | after |
+|---|---|---|
+| after the last scene (Dispersion) | 578 MB, 61 meshes, 27 textures | 105 MB, 3 meshes, 1 texture |
+| the most (Interior) | 587 MB | 429 MB |
+| after Meshes | 261 MB | 227 MB |
+| Meshes, the Cornell box, Meshes again | 0.65 s, 0.00 s, 0.00 s | 0.67 s, 0.00 s, 0.00 s |
+| Meshes after 19 other scenes | 0.00 s (still held) | 0.67 s (loaded again) |
+
+Checks: the previews of the Cornell box, Lighting, Showcase, Meshes and Interior byte-identical with equal counters;
+1229 raytracing, 266 scenemodel and 64 raytracerui tests in release, high-precision and clang-release. Nothing per
+ray changed. Tests: `ResourcesTest::releasesWhatTheLastTwoScenesDontUse`, `triesFailedLoadsAgainWithTheNextScene`,
+`SceneSessionTest::theSecondSceneAfterItReleasesAScenesFiles`.
+
+Not done: a budget of bytes (two scenes' files are the bound); a file fixed on disk is picked up by Reload or
+another scene, not by an edit.
+
+## Commits
+
+- `32a8e84e` fix: Resources lets go of what the last two scenes don't use: each mesh, texture, gobo and profile keeps the scene that fetched it last; SceneSession tells of another scene (opened, reloaded: beginScene), and SceneCompiler::rebuild fetches all its files between startBuild and finishBuild, which releases what neither that scene nor the one before fetched (the built-in meshes stay; edits release nothing). A file that didn't load is kept as that for its scene (read and logged once) and tried again by the next scene's build, also where the structure stayed (retriesLoads): Reload picks up a fixed file. The maps are private, counts() tells how many are held. The catalog's 26 scenes opened in turn: 105 MB of private bytes at the end instead of 578; images and counters byte-identical
