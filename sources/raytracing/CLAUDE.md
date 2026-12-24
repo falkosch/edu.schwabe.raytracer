@@ -1198,9 +1198,10 @@ Traversers (template on intersection type):
   at the cosine 1/7, about 82 degrees; within 0.05 of the exact equations at every angle and wavelength, where Schlick's
   curve alone is up to 0.19 above them near grazing angles, aluminium and iron; its albedo by `SpecularAlbedo`'s E_6;
   `angularTerms` give both terms of a sample) or the indices' (transmissive surfaces, dielectric interfaces), times the
-  reflectance channel as the lobe's weight (clamped to `[0, 1]`, as OpenPBR's `specular_weight`); a dielectric interface
-  transmits what the lobe leaves. A dispersive one (`dispersiveInterface`) takes each wavelength's indices for a
-  facet's reflectance (`reflectance`; `reflectanceOf` of a sample's terms, which keep its cosine; `reflectanceAt` at
+  reflectance channel as the lobe's weight (clamped to `[0, 1]`, as OpenPBR's `specular_weight`, and so is F0: a
+  measured table above 1 would reflect more light than arrives); a dielectric interface transmits what the lobe leaves.
+  `reflects()` is a flag set where the lobe is built. A dispersive one (`dispersiveInterface`) takes each
+  wavelength's indices for a facet's reflectance (`reflectance`; `reflectanceOf` of a sample's terms, which keep its cosine; `reflectanceAt` at
   a cosine per wavelength, each refracting through a microfacet of its own), the d line's for the rest (the albedo
   tables). `multipleScattering()` compensates what the
   single-scattering lobe loses between its microfacets (Turquin 2019, a factor at the view direction: 1 + F0 (1 - E_1)

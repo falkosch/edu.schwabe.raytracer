@@ -20,7 +20,8 @@ namespace raytracer::brdf
     // at emitters. An opaque surface takes Schlick's approximation of its specular channel (F0), a measured metal's
     // less an edge term (F82-tint), a transmissive surface (a dielectric interface) the Fresnel reflectance of its
     // refraction indices (fresnelReflectance). The reflectance
-    // channel weighs the whole lobe, clamped to [0, 1] (as OpenPBR's specular_weight); a dielectric interface transmits
+    // channel weighs the whole lobe, clamped to [0, 1] (as OpenPBR's specular_weight), and so is F0 (a measured table
+    // above 1 would reflect more light than arrives: such paths are never cut); a dielectric interface transmits
     // what its lobe doesn't reflect, except where it reflects totally (no light passes there, and the weight's share is
     // lost).
     class SpecularFresnel

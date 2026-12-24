@@ -65,7 +65,8 @@ namespace scenemodel
         }
     }
 
-    std::expected<SpectrumTable, std::string> parseSpectrum(std::string_view text, std::string name)
+    std::expected<SpectrumTable, std::string>
+    parseSpectrum(std::string_view text, std::string name, const SpectrumQuantity quantity)
     {
         std::vector<double> wavelengths;
         std::vector<Float> values;
@@ -92,6 +93,17 @@ namespace scenemodel
             if (!wavelengths.empty() && !(numbers[0] > wavelengths.back()))
             {
                 return std::unexpected("line " + std::to_string(lineNumber) + ": the wavelengths must increase");
+            }
+            if (numbers[1] < Zero<double>())
+            {
+                return std::unexpected(std::format("line {}: {:g} is below 0", lineNumber, numbers[1]));
+            }
+            if (quantity == SpectrumQuantity::Fraction && numbers[1] > One<double>())
+            {
+                return std::unexpected(std::format(
+                    "line {}: {:g} is above 1 (a reflectance or transmittance is a fraction, not in percent)",
+                    lineNumber, numbers[1]
+                ));
             }
             wavelengths.push_back(numbers[0]);
             values.push_back(static_cast<Float>(numbers[1]));
@@ -128,7 +140,9 @@ namespace scenemodel
         {
             return std::unexpected(path.generic_string() + ": not found");
         }
-        auto table = parseSpectrum(*text, name);
+        auto table = parseSpectrum(
+            *text, name, directory == EmissionsDirectory ? SpectrumQuantity::Power : SpectrumQuantity::Fraction
+        );
         if (!table)
         {
             return std::unexpected(path.generic_string() + ": " + table.error());

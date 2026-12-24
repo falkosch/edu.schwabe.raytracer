@@ -25,12 +25,13 @@ namespace raytracer::brdf
         const spectral::SpectralVector& weight, const spectral::SpectralVector& f0, const Float4& eta,
         const bool dielectric
     ) noexcept
-        : weight(min(max(weight, Zero<spectral::SpectralVector>()), One<spectral::SpectralVector>())), f0(f0),
+        : weight(min(max(weight, Zero<spectral::SpectralVector>()), One<spectral::SpectralVector>())),
+          f0(min(max(f0, Zero<spectral::SpectralVector>()), One<spectral::SpectralVector>())),
           edge(Zero<spectral::SpectralVector>()), eta(eta), etaItoT(One<spectral::SpectralVector>()),
           etaTtoI(One<spectral::SpectralVector>()), dielectric(dielectric), edged(false), dispersive(false),
           reflecting(
               spectral::spectralMax(this->weight) > Zero<Float>()
-              && (dielectric ? z(eta) != w(eta) : spectral::spectralMax(f0) > Zero<Float>())
+              && (dielectric ? z(eta) != w(eta) : spectral::spectralMax(this->f0) > Zero<Float>())
           )
     {
     }
@@ -51,7 +52,7 @@ namespace raytracer::brdf
         auto lobe = opaque(weight, f0);
         // b = (Schlick's reflectance at the edge - f82) / (mu (1 - mu)^6)
         const auto schlickAtEdge = multiplyAdd(
-            One<spectral::SpectralVector>() - f0, spectral::SpectralVector(EdgeSchlickTerm), f0
+            One<spectral::SpectralVector>() - lobe.f0, spectral::SpectralVector(EdgeSchlickTerm), lobe.f0
         );
         lobe.edge = (schlickAtEdge - f82) / spectral::SpectralVector(EdgeTerm);
         lobe.edged = true;

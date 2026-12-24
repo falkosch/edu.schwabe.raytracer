@@ -215,8 +215,10 @@ may be a lamp, `{"lamp": "F11"}` (`sodium`, `mercury`, `neon`, the CIE's names: 
 "width": nm}}` (the width 0 by default: a line), or a measured spectrum, `{"spectrum": "cie-tcs09"}` (the file
 `data/spectra/cie-tcs09.csv` from the working directory, read once per scene file: a wavelength in nm and a value per
 line, by commas, semicolons or white space, `#` comments, evenly spaced; the first comment line before the values its
-name in the explorer, `spectrumLabel`) or `{"spectrum": {"start": nm, "step": nm, "values": [...]}}` (the step needed
-for two values or more), or a measured emission, `{"emission": "cie-d50"}` (a file of `data/emissions`, the same format)
+name in the explorer, `spectrumLabel`; its values fractions within 0 and 1, `SpectrumQuantity::Fraction`: a file in
+percent or with a negative value doesn't read, the error names the line and the value) or
+`{"spectrum": {"start": nm, "step": nm, "values": [...]}}` (the step needed for two values or more), or a measured emission, `{"emission": "cie-d50"}` (a file of `data/emissions`, the same format,
+its values 0 or more, `SpectrumQuantity::Power`)
 or `{"emission": {"start": nm, "step": nm, "values": [...]}}`; either may be parametric, `{"bands": [{"peak": nm,
 "width": nm, "height": 1}], "edges": [{"wavelength": nm, "width": nm, "below": 0, "above": 1}]}` (the defaults written
 as here: left out; `{}` is 1 everywhere). A light's `"gel"` is a colour (any light's; a spot's was there before). A
@@ -276,7 +278,10 @@ a seed that no shader has any more frees its generator). `compileLight` and `emi
 a `LightInfo` (spectral
 colors keep their `EmitterKind`) and the radiance its emitter shows. A material channel's measured spectra go to the
 scene's colour spectra (`SceneShader::addColorSpectrum`) once per table and use (`colorSpectrumIndex`: as a reflectance,
-the table as it is, for the diffusion, reflectance, specular and translucency; as light, D65 through it at its colour's
+the table as it is, for the diffusion, reflectance, specular and translucency, but kept within 0 and 1 with a warning in
+the log, `reflectanceSpectrum`: values written into a scene or summed bands may exceed 1, and a surface that reflects
+more light than arrives gives its paths light, which the raytracer then never cuts; a gel, a spot's reflector, a sky's
+ground, an absorption colour and a scattering tint alike; as light, D65 through it at its colour's
 luminance, for the emittance alone, as the raytracer's RGB emittances are D65 through their reflectance), and an
 emittance alone of a lamp, a narrow band or a measured emission its spectrum at luminance 1 (as light, by that colour:
 `emittedSpectrum`; a lamp in a product takes its RGB); the channel's `ChannelSpectrum` names it: a constant alone (its

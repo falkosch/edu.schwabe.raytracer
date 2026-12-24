@@ -52,6 +52,43 @@ namespace scenemodel::test
             }
         }
 
+        // A table outside 0 and 1 (values written into a scene, bands summed) reflects or transmits within them: more
+        // light than arrives would give a path light. As light, what is below 0 is no light, what is above 1 more
+        TEST_METHOD(aReflectanceStaysWithinZeroAndOne)
+        {
+            // the means' tolerance, as for the table as it is
+            constexpr auto Tolerance = static_cast<Float>(2e-3);
+            const auto values = raytracer::floatArray({-0.5, 45, 0.25, 2});
+            const SpectrumTable table{
+                {}, static_cast<Float>(400), static_cast<Float>(100), std::vector<Float>(values.begin(), values.end())
+            };
+            const auto clampedValues = raytracer::floatArray({0, 1, 0.25, 1});
+            const SpectrumTable clamped{
+                {}, table.first, table.step, std::vector<Float>(clampedValues.begin(), clampedValues.end())
+            };
+            const auto spectrum = reflectanceSpectrum(table);
+            // between the table's values (at a kink, the tent's mean is off it)
+            for (const auto hero : {385, 405, 425})
+            {
+                const auto wavelengths = raytracer::spectral::wavelengthsAt(static_cast<Float>(hero));
+                const auto means = spectrum->meanAt(wavelengths, One<Float>());
+                const auto expected = clamped.at(wavelengths);
+                for (auto lane = Zero<ASizeT>(); lane < 8; ++lane)
+                {
+                    Assert::IsTrue(means[lane] >= -Tolerance && means[lane] <= One<Float>() + Tolerance, L"within",
+                                   LINE_INFO());
+                    Assert::AreEqual(expected[lane], means[lane], Tolerance, L"the clamped values' table",
+                                     LINE_INFO());
+                }
+            }
+            Assert::AreEqual(
+                y(lightThrough(flat(Zero<Float>()))->xyz()), y(lightThrough(flat(NegativeOne<Float>()))->xyz()),
+                static_cast<Float>(1e-6), L"no negative light", LINE_INFO()
+            );
+            Assert::AreEqual(static_cast<Float>(2), y(lightThrough(flat(static_cast<Float>(2)))->xyz()),
+                             static_cast<Float>(2e-3), L"more light", LINE_INFO());
+        }
+
         // As light D65 through it, at the luminance and in the colour it has under D65; a light's colour at
         // luminance 1
         TEST_METHOD(lightThroughItHasItsColour)

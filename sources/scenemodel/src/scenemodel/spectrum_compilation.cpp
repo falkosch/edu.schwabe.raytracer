@@ -1,10 +1,13 @@
 #include "scenemodel/spectrum_compilation.h"
 #include "../stdafx.h"
 
+#include <logging.h>
 #include <raytracing/shading/spectral/illuminants.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
+#include <algorithm>
 #include <array>
+#include <format>
 #include <vector>
 
 namespace scenemodel
@@ -34,7 +37,7 @@ namespace scenemodel
                 const auto wavelengths =
                     Float8(raytracer::spectral::LAMBDA_MIN + static_cast<Float>(8 * index)) + steps;
                 const auto light = raytracer::spectral::illuminantAt(raytracer::spectral::Illuminant::D65, wavelengths);
-                const auto through = table ? light * table->at(wavelengths) : light;
+                const auto through = table ? light * max(table->at(wavelengths), Zero<Float8>()) : light;
                 store(through * scale, block.data());
                 std::ranges::copy(block, values.begin() + static_cast<std::ptrdiff_t>(8 * index));
             }
@@ -56,9 +59,29 @@ namespace scenemodel
 
     std::shared_ptr<const CumulativeSpectrum> reflectanceSpectrum(const SpectrumTable& table)
     {
-        return std::make_shared<const CumulativeSpectrum>(
-            CumulativeSpectrum::measured(table.first, table.step, table.values)
-        );
+        // once per table and use, not per hit
+        if (std::ranges::all_of(table.values, [](const Float value)
+            {
+                return value >= Zero<Float>() && value <= One<Float>();
+            }))
+        {
+            return std::make_shared<const CumulativeSpectrum>(
+                CumulativeSpectrum::measured(table.first, table.step, table.values)
+            );
+        }
+        const auto [least, most] = std::ranges::minmax(table.values);
+        logging::scope("Scene").warn([least, most]
+        {
+            return std::format(
+                "A reflectance or transmittance spectrum has values from {:g} to {:g}: kept within 0 and 1", least, most
+            );
+        });
+        auto values = table.values;
+        for (auto& value : values)
+        {
+            value = std::clamp(value, Zero<Float>(), One<Float>());
+        }
+        return std::make_shared<const CumulativeSpectrum>(CumulativeSpectrum::measured(table.first, table.step, values));
     }
 
     std::shared_ptr<const CumulativeSpectrum> lightThrough(const SpectrumTable& table)

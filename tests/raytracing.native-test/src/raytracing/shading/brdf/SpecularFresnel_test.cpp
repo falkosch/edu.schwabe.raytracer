@@ -60,6 +60,24 @@ namespace raytracer::test {
       );
     }
 
+    TEST_METHOD(f0IsClampedToOne) {
+      // an F0 above 1 (a measured table in percent) reflects no more than all, at any angle and with its albedo
+      const auto lobe = brdf::SpecularFresnel::opaque(One<spectral::SpectralVector>(), constant(static_cast<Float>(45)));
+      for (const auto cosine : floatArray({1.0, 0.5, 0.05})) {
+        Assert::AreEqual(
+            One<Float>(), x1(lobe.reflectance(Float4(cosine))), static_cast<Float>(1e-6), L"at most 1", LINE_INFO()
+        );
+      }
+      Assert::IsTrue(
+          x1(lobe.averageAlbedo(Half<Float>())) <= One<Float>() + static_cast<Float>(1e-3), L"its albedo", LINE_INFO()
+      );
+      // and one below 0 is no lobe
+      Assert::IsFalse(
+          brdf::SpecularFresnel::opaque(One<spectral::SpectralVector>(), constant(NegativeOne<Float>())).reflects(),
+          L"no lobe", LINE_INFO()
+      );
+    }
+
     TEST_METHOD(weightAndF0ArePerWavelength) {
       const auto weight = Float8{Zero<Float>(), static_cast<Float>(0.25),
                                  Half<Float>(), static_cast<Float>(0.75),

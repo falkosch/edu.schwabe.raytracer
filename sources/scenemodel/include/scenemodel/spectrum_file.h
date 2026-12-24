@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SpectrumQuantity.h"
 #include "SpectrumTable.h"
 
 #include <expected>
@@ -18,10 +19,15 @@ namespace scenemodel
 
     // A spectrum file's text: a wavelength in nm and a value per line, separated by a comma, a semicolon or white
     // space, '#' to the end of a line a comment; the wavelengths increasing and evenly spaced (within 1e-4 of the
-    // step), as measurements are. The table, named after the file, or what is wrong with the text
-    [[nodiscard]] std::expected<SpectrumTable, std::string> parseSpectrum(std::string_view text, std::string name);
+    // step), as measurements are. The values what the quantity allows: a fraction within 0 and 1 (a file in percent
+    // would reflect more light than arrives, and a path that gains light is never cut), a power 0 or more. The
+    // table, named after the file, or what is wrong with the text
+    [[nodiscard]] std::expected<SpectrumTable, std::string> parseSpectrum(
+        std::string_view text, std::string name, SpectrumQuantity quantity = SpectrumQuantity::Fraction
+    );
 
-    // Reads <directory>/<name>.csv: the table, or an error naming the file
+    // Reads <directory>/<name>.csv: the table, or an error naming the file. The files of EmissionsDirectory are
+    // powers, any other directory's fractions
     [[nodiscard]] std::expected<std::shared_ptr<const SpectrumTable>, std::string>
     loadSpectrumFile(const std::string& name, std::string_view directory = SpectraDirectory);
 

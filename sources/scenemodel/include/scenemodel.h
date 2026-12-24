@@ -27,6 +27,7 @@
 #include "scenemodel/SceneModel.h"
 #include "scenemodel/SpectralBand.h"
 #include "scenemodel/SpectralEdge.h"
+#include "scenemodel/SpectrumQuantity.h"
 #include "scenemodel/SpectrumShape.h"
 #include "scenemodel/SpectrumTable.h"
 #include "scenemodel/SpotAngles.h"

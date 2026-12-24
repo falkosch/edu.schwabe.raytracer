@@ -15,9 +15,12 @@ namespace scenemodel::test
             return {text.begin(), text.end()};
         }
 
-        void assertError(const std::string_view text, const std::string& expected)
+        void assertError(
+            const std::string_view text, const std::string& expected,
+            const SpectrumQuantity quantity = SpectrumQuantity::Fraction
+        )
         {
-            const auto table = parseSpectrum(text, "test");
+            const auto table = parseSpectrum(text, "test", quantity);
             Assert::IsFalse(table.has_value(), wide(std::string{text}).c_str(), LINE_INFO());
             Assert::IsTrue(table.error().find(expected) != std::string::npos, wide(table.error()).c_str(), LINE_INFO());
         }
@@ -58,6 +61,20 @@ namespace scenemodel::test
             assertError("400,1\n400,1\n", "line 2: the wavelengths must increase");
             assertError("410,1\n400,1\n", "line 2: the wavelengths must increase");
             assertError("400,1\n410,1\n430,1\n", "evenly spaced");
+        }
+
+        // A reflectance or transmittance is a fraction: a file in percent, which would reflect more light than
+        // arrives, is refused with its line and value, as a negative value is; an emission has no upper bound
+        TEST_METHOD(refusesValuesOutsideTheirQuantitysRange)
+        {
+            assertError("400,0.5\n410,45.2\n", "line 2: 45.2 is above 1");
+            assertError("400,0.5\n410,45.2\n", "not in percent");
+            assertError("400,-0.25\n410,0.5\n", "line 1: -0.25 is below 0");
+            assertError("400,1\n410,-1e-3\n", "line 2: -0.001 is below 0", SpectrumQuantity::Power);
+            Assert::IsTrue(parseSpectrum("400,0\n410,1\n", "bounds").has_value(), L"0 and 1 are within", LINE_INFO());
+            const auto power = parseSpectrum("400,0\n410,117.8\n", "power", SpectrumQuantity::Power);
+            Assert::IsTrue(power.has_value() && power->values[1] == static_cast<Float>(117.8), L"a power above 1",
+                           LINE_INFO());
         }
 
         // The first comment line before the values names the spectrum, trimmed; none after a value
