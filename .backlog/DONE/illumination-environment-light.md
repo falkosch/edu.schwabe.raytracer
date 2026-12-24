@@ -1,7 +1,7 @@
 # Environment light: controls, HDR images, a physical sky, portals (done parts)
 
-Carved out of `.backlog/illumination-environment-light.md`. The portals' samples by the brightness seen through them
-stay open there.
+Carved out of `.backlog/illumination-environment-light.md`. Two noted questions stay there (the ambient light by the
+environment's mean radiance, a colour background as a light); no work is planned for them.
 
 ## 1. Rotation and brightness
 
@@ -452,6 +452,92 @@ All six test DLLs pass in `release`, `high-precision` and `clang-release`.
   factor within 1.5 % and a third of the deviation or less), `PortalModel_test`, `BackgroundModel_test`,
   `scene_json_test` (`readsAndWritesASkysPortals`, the errors), `scene_schema_test`, `SceneCompiler_test`
   (`aBackgroundsPortalsBecomeTheScenes`), `SceneExplorer_test` (`editsABackgroundsPortalsThroughItsWidgets`).
+
+## 8. Portals by the brightness, rooms, and Light mode
+
+(from the open item's part 1 and its test)
+
+- Then Bitterli, Novak and Jarosz 2015, "Portal-Masked Environment Map Sampling"
+  (https://cs.dartmouth.edu/~wjarosz/publications/bitterli15portal.html): the environment re-parametrized per portal, so
+  that the part seen through it is an axis-aligned rectangle of one summed-area table; samples follow the brightness
+  within the window.
+- A hit outside a room that lies in front of a portal sends half its samples through it too: the Interior scene's
+  forest has 19.8 % of noise for 17.8 % (the sky's light alone, undenoised; 10.5 % denoised either way), a floor
+  under a white sky with a portal above it 4.5 % for 0.6 %. A portal's depth (the room behind it as a box), or the
+  share by the portals' part of the hit's hemisphere, would spare them.
+- The explorer lists the portals; Light mode's overlay doesn't outline them, and they can't be picked or dragged.
+- Test: a sun seen through a window lights the room as without the portal, and with less noise than by even
+  directions through it.
+
+### Resolution
+
+- Tables (`EnvironmentPortals`, the paper's sections 2 and 3): per portal frame (portals of the same axes share
+  one) the environment's brightness times the solid angle per alpha and beta, (1 + x^2) (1 + y^2) / d^3, in 256 x
+  256 cells over the half-space behind the portal, as a summed-area table (summed in double, kept per its whole).
+  The brightness is the one the environment's other samples follow, `EnvironmentLight::restDensity`: without the
+  sampler's peaks, whose cells a portal's sample counts nothing in (a sun in an image keeps its own samples, a
+  sky's sun is a directional light). `SceneShader` builds them where the portals or the background are set
+  (`buildEnvironmentPortals`; 1.3 ms for the Interior's two tables; the compiler clears the portals before a new
+  background, so they are built once).
+- A cell is the mean of 2 x 2 points. By its middle alone, a cell that a bright part's edge runs through counted
+  as dim, and the samples that found the part there many times their share: the estimate of a sky with a patch of
+  400 times the rest came out 1.8 % low at 16384 samples and reached its value only at 4 million.
+- `PortalView` with tables: a portal by the brightness in its rectangle (four bilinear lookups: the sum over the
+  cells' parts), alpha by the rectangle's columns (a bisection over the columns between its bounds, ended once
+  every lane has its column, then linear in it), beta by the brightness along that column, 8 samples at a time,
+  the lookups gathers. The density per solid angle is the cell's brightness per the rectangles' sum times d^3 /
+  ((1 + x^2) (1 + y^2)), summed over the portals a direction passes; directions that pass none skip the table by a
+  branch (two arc tangents and four lookups). A portal that shows no brightness counts nothing. Portals built
+  without a brightness keep the even directions (the earlier tests).
+- Rooms: a hit behind any portal's plane counts no portal. The fronts of a room's portals bound it (windows in
+  several walls); what lies in front of one wall's plane but beside the room no longer samples through a window
+  it sees from outside. No model data and no rays for it. It doesn't cover a floor in the open under a single
+  portal (in front of it: the user's to place), and hits of rooms that aren't in front of all the scene's
+  portals (two buildings) take their samples by the environment alone, as without portals: no error, no gain.
+- Light mode (`SelectionKind::Portal`): the overlay outlines the portals of an image or a sky (a hovered or
+  selected one with a line to the side it faces), the picker takes the first rectangle the cursor's ray passes
+  through where it points at no light (`ScreenProjection::rayThrough`, `portalCrossing`), a right-drag moves the
+  selected portal along z, the explorer's portal nodes select by a click and open for a pick, *Duplicate* and
+  *Delete* take a portal (the layout stays: no light or object is numbered anew), the Metrics panel shows its
+  size, middle and facing.
+
+Measured:
+
+| Case                                                              | Before        | Now             |
+|-------------------------------------------------------------------|---------------|-----------------|
+| A bright part behind a window (`Raytracer_test`), mean, deviation | 0.583, 0.0222 (no portal) | 0.592, 0.0074 |
+| Two portals, a sky with a patch (`PortalView_test`), a sample's deviation | 3.43 (even directions) | 0.30 |
+| the same, the irradiance at 262144 samples                        | 1.2007        | 1.1990          |
+
+The Interior scene, the sky's light alone (`--denoise=0 --diffuse-samples=0`, the scene's lights removed), previews
+of 512 x 512, six seeds, a pixel's deviation between the seeds per the region's mean:
+
+| Region      | Before | Now  | Now with even directions |
+|-------------|--------|------|--------------------------|
+| floor       | 70 %   | 76 % | 70 %                     |
+| boards      | 90 %   | 89 % | 93 %                     |
+| right wall  | 236 %  | 237 %| 240 %                    |
+| sofa        | 151 %  | 153 %| 151 %                    |
+| table       | 87 %   | 84 % | 87 %                     |
+| ceiling     | 202 %  | 200 %| 200 %                    |
+| forest      | 16 %   | 15 % | 15 %                     |
+| whole image | 38 %   | 34 % | 34 %                     |
+
+- The forest's and the image's gain is the rooms' rule. Inside the room the tables gain nothing over even
+  directions, as the open item expected: firs hide the sky behind the glass, and the brightness seen through a
+  portal doesn't know them. Tables with an even part mixed in (a quarter, a half) lay between the two. The means
+  are the same (the whole image 0.2302 and 0.2304).
+- The whole scene's denoised preview, six seeds: the regions' noise unchanged (the image 25 % both ways).
+- Costs, the Interior: its preview 1.028 of the CPU time before (six alternating rounds; 1.045 before the
+  bisections ended early and the densities skipped the table), 50.73 M to 50.80 M shadow rays, the full render
+  52.3 s to 54.5 s (one run). That is the tables' lookups per hit, for no gain in this scene. No sampling profile
+  was taken.
+- Scenes without portals don't run the changed code: the Cornell box, Lighting, Showcase, Outdoors, Clear Sky and
+  Shading byte-identical with the same counters.
+- In single precision a rectangle's sum is good to about 1e-7 of its table's whole, so a portal that shows less
+  than 1e-5 of its half-space's brightness is a few percent off in its density.
+
+All six test DLLs pass in `release`, `high-precision` and `clang-release`.
 
 ## Commits
 
