@@ -22,13 +22,8 @@ that.
   baker used: the same on flat parts, a facet's step apart where the texture coordinates bend over a curved surface.
   No model tried shows it.
 - **glTF files** directly, without the way through Blender.
-- **Memory:** an 8-bit image kept as four floats per texel (16 MB per 1k image), see
-  `DONE/resources-cache-eviction.md`; the facets, see `DONE/geometry-mesh-memory-footprint.md`. The Interior scene's
-  peak is 784 MB of private bytes (542 MB before the roughness images and the potted plant): the models' 23 colour and roughness
-  images at 1k are 368 MB, of which the nine roughness images, read for one channel, are 144 MB (a byte per texel
-  would be 9 MB); the 14 normal maps and the cutout mask, kept as bytes, are 57 MB. The images' mip levels
-  (`DONE/rendering-texture-minification.md`) add a third to theirs: the peak was 787 MB before them and is 938 MB with
-  them, so images as bytes would save that much more.
+- **Memory:** the images', kept as four floats per texel, is an item of its own, `rendering-packed-textures.md`; the
+  facets', see `DONE/geometry-mesh-memory-footprint.md`.
 
 ## Not in this item
 
