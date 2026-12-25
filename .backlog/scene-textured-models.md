@@ -27,5 +27,4 @@ that.
 
 ## Not in this item
 
-- Texture filtering under minification: `DONE/rendering-texture-minification.md`. Cutouts and normal maps sample between
-  four texels as the colours do: leaves far away flicker as their colours do.
+- Texture filtering under minification, the cutouts' and normal maps' too: `DONE/rendering-texture-minification.md`.

@@ -81,8 +81,8 @@ Built as `sources/raytracing/CLAUDE.md` describes it (Rendering pipeline, 11), o
 - **The switch**: `RaytraceBaseParameters::textureFiltering`, `--texture-filtering=<0|1>`, a Config checkbox. Off, the
   Cornell box, Lighting, Showcase, Forms, Materials and Shading are byte-identical to the state before.
 
-Not filtered: cutouts, normal maps, procedural noise, a transmittance where a shadow ray passes it, the images on
-lights and gobos.
+Not filtered: cutouts and normal maps (later: below), procedural noise, a transmittance where a shadow ray passes it,
+the images on lights and gobos.
 
 ### Measured
 
@@ -129,6 +129,65 @@ coordinates of the directions around a cone, a checkerboard of many squares per 
 `release` and `high-precision` pass; `clang-release` passes the raytracing tests and renders the six scenes
 byte-identical to MSVC.
 
+## Cutouts and normal maps
+
+The first part left out what an OBJ mesh's materials do to its shape (`DONE/scene-textured-models.md`): cutouts and
+normal maps took their images at the ray's point.
+
+### Measured first
+
+Two test scenes: furniture with normal maps at 5, 10, 20 and 40 m, potted plants (leaves as cards) at 2, 4, 8, 16 and
+28 m. The root mean square of the 8-bit values' differences to a render of 8 x 8 sub-samples, over the pixels that the
+maps change (7 to 11 % and 5 to 15 % of the images), and the same pixels in a render without the maps:
+
+| Pixels       | Before, preview | Now  | Without maps | Before, full render | Now | Without maps |
+|--------------|-----------------|------|--------------|---------------------|-----|--------------|
+| Normal maps  | 5.2             | 4.2  | 2.0          | 1.7                 | 1.7 | 1.4          |
+| Cutouts      | 11.7            | 6.8  | 2.2          | 2.3                 | 2.1 | 1.5          |
+| Whole images | 10.8, 14.2      | 10.7, 11.9 |        | 1.37, 1.50          | 1.37, 1.40 |       |
+
+The rest of a preview's error are the edges of the geometry (the plants' stems among them): one sample per pixel.
+
+### Normal maps
+
+- Mip levels of the mean normals, as bytes, sampled anisotropically (`FootprintLookups`, `HDRImage`'s lookups as a type
+  of their own) over half the ray's footprint. By all of it, full renders lost detail that their sub-samples resolve
+  (2.0 for 1.7); 0.7 of it: 1.9, a third: 1.8 and 4.4 in previews.
+- The variance that a mean leaves out as roughness (Toksvig 2005; Olano and Baker 2010; Kaplanyan et al. 2016) didn't
+  go in: no surface of these scenes got better, lacquered ones (roughness 0.1) worse: 3.9 for 3.2 in full renders at
+  half the footprint.
+- Not at the hits of diffuse rays: they are many, and their light is averaged anyway.
+
+### Cutouts
+
+- A ray with a width hits a card where the mask covers at least 2 % of it, is shaded by that share and goes on behind it
+  with the rest, in a loop over the hits. Only the primary rays and what smooth mirrors and glass send on of them: the
+  samples of a lobe and shadow rays take the mask at their point.
+- The width is half of the ray's, over the facet by its cosine. All of it made leaves far away too light (4.5 for 3.8
+  without filtering in full renders at 28 m, half of it 3.6).
+- Stochastic transparency (Enderton et al. 2010) and hashed alpha testing (Wyman and McGuire 2017) pick a hit by the
+  coverage at random: noise in place of the edges, which a preview's one sample per pixel can't average.
+- In an object scaled unevenly, the width scales by the root of the area across the ray, not by the lengths along it
+  (found by the test of the rendered leaves).
+
+### Costs
+
+Paired runs (the render's duration on one thread, 8 rounds of previews and 4 of full renders): the plants 2.1 and 2.6 %
+more, the furniture 1.0 and 1.6 %, the Interior scene's preview 2.6 % (4 rounds), the Showcase 1.0 and 0.7 %, Shading
+0.7 %, Lighting 0.4 %, Forms 1.0 % (6 rounds; scenes without such maps, within the runs' noise). No sampling profile was
+taken. The Cornell box, Lighting, Showcase, Forms, Materials and Shading are byte-identical to the state before, and so
+are the two test scenes with the filtering off. The levels take a third more of the maps' bytes and are built as a mesh
+is loaded: the Interior scene's peak 950 MB of private bytes for 937, its first render starts 0.2 s later (1.47 s for
+1.26).
+
+### Tests
+
+The coverage by the distance of an edge in any direction, by the share of many texels, by the threshold; the means of
+normals across and along footprints; rays with a width against rays without at a mesh with and without a tree; the
+normal through the texture's and the object's transforms; leaves smaller than a pixel rendered: their light, what lies
+behind them, their secondary rays and pass indices; the ray's width through even and uneven scales.
+`release`, `high-precision` and `clang-release` pass; the test scenes render byte-identical with MSVC and clang-cl.
+
 ## Commits
 
 - `2f1800d3` feat: textures and environments filtered over what each ray stands for, so that minified ones don't alias:
@@ -142,3 +201,13 @@ byte-identical to MSVC.
   Materials and Shading are byte-identical. Previews against a render of 8 x 8 sub-samples: Forms 11.7 to 6.3 of 255,
   Materials 11.7 to 8.5, Shading 12.9 to 5.5. Paired runs: 0 to 3.4 % more CPU time in previews (Shading, 9 % more
   rays), full renders the same within their noise; the Interior scene's peak 938 MB of private bytes for 787
+- `75a0f387` feat: cutouts and normal maps filtered over what each ray stands for, as textures are. A ray with a width
+  (RayCast::width, the primary rays and what smooth mirrors and glass send on of them) hits a cutout where its mask
+  covers at least 2 % of it, is shaded by that share (FacetIntersection::coverage) and goes on behind it with the rest
+  (Raytracer::traceThroughCutouts), so leaves smaller than a pixel don't flicker. Normal maps bend the normal by their
+  mean over half the footprint (Form::filteredNormal). Both keep mip levels as bytes (TexelLevel); HDRImage's lookups
+  along a footprint are a type of their own (FootprintLookups). Filtering off, and in scenes without such maps (the
+  Cornell box, Lighting, Showcase, Forms, Materials, Shading), images are byte-identical. Against 8 x 8 sub-samples,
+  over the pixels the maps change: cutouts 11.7 to 6.8 of 255 in previews and 2.3 to 2.1 in full renders, normal maps
+  5.2 to 4.2 and 1.7 as before. Paired runs: 1 to 3 % more render time in scenes with such maps; the Interior scene
+  starts 0.2 s later, its peak 950 MB of private bytes for 937
