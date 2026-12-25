@@ -42,6 +42,10 @@ namespace raytracer {
         FacetIntersection &intersectionOut, bool &within
     ) const noexcept override;
 
+    [[nodiscard]] SurfaceDifferentials differentialsAt(
+        const RayCast &rayCast, const FacetIntersection *originIntersection, const FacetIntersection &hit
+    ) const noexcept override;
+
     [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override {
       return form ? form->getIndividualIntersectionCosts() : One<Float>();
     }

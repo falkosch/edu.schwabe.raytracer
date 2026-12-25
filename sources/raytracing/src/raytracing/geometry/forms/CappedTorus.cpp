@@ -93,4 +93,18 @@ namespace raytracer
     {
         surfaceAt(bound.distance, rayCast, *this, intersectionOut);
     }
+
+    SurfaceDifferentials CappedTorus::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept
+    {
+        const auto outwards = outwardsAt(geometry, hit.msVertex);
+        // beyond an end the point lies ahead of the plane through it and the axis: outwards is the end's there
+        const auto along = multiplySub(xxxx(outwards), zzzz(hit.msVertex), zzzz(outwards) * xxxx(hit.msVertex));
+        const auto atEnd = x(abs(along)) > Epsilon<Float>() * static_cast<Float>(16);
+        // u from -1 / 2 to 1 / 2 over the whole way: the arc and a quarter of a turn on each end (alongCappedTorus)
+        const auto whole =
+            geometry.halfAngle * geometry.majorRadius() + Half<Float>() * Pi<Float>() * geometry.tubeRadius;
+        return tubeDifferentials(
+            hit.msSurfaceNormal, outwards, geometry.tubeRadius, geometry.majorRadius(), Half<Float>() / whole, atEnd
+        );
+    }
 }

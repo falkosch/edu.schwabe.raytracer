@@ -38,6 +38,11 @@ namespace raytracer
       // A normal of the form in the node's space
       [[nodiscard]] Float4 toNodeSpace(const Float4& normal) const noexcept;
 
+      // How the form's surface goes on around a point (Form::differentialsAt) with its unit normal there, both the
+      // form's, in the node's space
+      [[nodiscard]] SurfaceDifferentials
+      toNodeSpace(const SurfaceDifferentials& differentials, const Float4& normal) const noexcept;
+
       // The material its surface has (FacetIntersection::material), where its form's operands don't name one; 0 (the
       // default) names none
       [[nodiscard]] UInt_32 getMaterial() const noexcept;

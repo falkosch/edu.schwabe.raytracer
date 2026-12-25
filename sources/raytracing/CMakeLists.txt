@@ -44,6 +44,7 @@ set(SOURCES
         src/raytracing/geometry/ObjectGeometry.cpp
         src/raytracing/geometry/SceneGeometry.cpp
         src/raytracing/geometry/SceneIntersection.cpp
+        src/raytracing/geometry/SurfaceDifferentials.cpp
         src/raytracing/geometry/TransformInfo.cpp
         src/raytracing/geometry/transform_matrix.cpp
         src/raytracing/geometry/forms/Box.cpp
@@ -74,6 +75,8 @@ set(SOURCES
         src/raytracing/geometry/forms/form_facets.cpp
         src/raytracing/geometry/forms/goursat_facets.cpp
         src/raytracing/geometry/forms/lathe_facets.cpp
+        src/raytracing/geometry/forms/quartic_curvature.cpp
+        src/raytracing/geometry/forms/spherical_differentials.cpp
         src/raytracing/geometry/forms/tube_coordinates.cpp
         src/raytracing/geometry/forms/tube_spans.cpp
         src/raytracing/geometry/forms/csg/CSGLayer.cpp
@@ -135,6 +138,7 @@ set(SOURCES
         src/raytracing/shading/PerLightShadowCache.cpp
         src/raytracing/shading/PortalView.cpp
         src/raytracing/shading/Raytrace.cpp
+        src/raytracing/shading/RayCone.cpp
         src/raytracing/shading/RaytraceBaseParameters.cpp
         src/raytracing/shading/SceneShader.cpp
         src/raytracing/shading/SceneShaderContainment.cpp
@@ -249,6 +253,7 @@ set(HEADERS
         include/raytracing/geometry/ObjectGeometry.h
         include/raytracing/geometry/SceneGeometry.h
         include/raytracing/geometry/SceneIntersection.h
+        include/raytracing/geometry/SurfaceDifferentials.h
         include/raytracing/geometry/TransformInfo.h
         include/raytracing/geometry/transform_matrix.h
         include/raytracing/geometry/forms/Box.h
@@ -281,6 +286,8 @@ set(HEADERS
         include/raytracing/geometry/forms/cylinder_coordinates.h
         include/raytracing/geometry/forms/form_facets.h
         include/raytracing/geometry/forms/lathe_facets.h
+        include/raytracing/geometry/forms/quartic_curvature.h
+        include/raytracing/geometry/forms/spherical_differentials.h
         include/raytracing/geometry/forms/tube_coordinates.h
         include/raytracing/geometry/forms/tube_spans.h
         include/raytracing/geometry/forms/csg/CSGLayer.h
@@ -357,6 +364,7 @@ set(HEADERS
         include/raytracing/shading/PerLightShadowCache.h
         include/raytracing/shading/BackgroundQuery.h
         include/raytracing/shading/Raytrace.h
+        include/raytracing/shading/RayCone.h
         include/raytracing/shading/LightShare.h
         include/raytracing/shading/EnvironmentPortal.h
         include/raytracing/shading/EnvironmentPortals.h

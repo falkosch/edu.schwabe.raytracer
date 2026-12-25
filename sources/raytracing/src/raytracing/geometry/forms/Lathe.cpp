@@ -238,4 +238,56 @@ namespace raytracer
     {
         return MergeCosts + BlockCosts * static_cast<Float>(geometry.blocks.size());
     }
+
+    SurfaceDifferentials Lathe::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept
+    {
+        const auto radial = hit.msVertex * Across;
+        const auto radius = length3(radial);
+        const auto outwards = radial / Float4(max(radius, Epsilon<Float>()));
+        const auto place = Float2(radius, y(hit.msVertex));
+        const auto normal = Float2(dot3(hit.msSurfaceNormal, outwards), y(hit.msSurfaceNormal));
+
+        // The segment there: the nearest one with the hit's normal, or its opposite where the profile crosses itself
+        // (the hit's record doesn't name it: up to MaxPoints segments, once per hit)
+        constexpr auto SameNormal = static_cast<Float>(0.999);
+        const Segment* segment = nullptr;
+        auto share = Zero<Float>();
+        auto nearest = Infinity<Float>();
+        for (const auto& candidate : segments)
+        {
+            if (vectorization::abs(dot(candidate.normal, normal)) < SameNormal)
+            {
+                continue;
+            }
+            const auto way = candidate.to - candidate.from;
+            const auto along = clamp(
+                dot(place - candidate.from, way) / (candidate.length * candidate.length), Zero<Float>(), One<Float>()
+            );
+            const auto off = place - candidate.from - way * Float2(along);
+            if (const auto distance = dot(off, off); distance < nearest)
+            {
+                nearest = distance;
+                segment = &candidate;
+                share = along;
+            }
+        }
+        if (!segment)
+        {
+            return {};
+        }
+
+        // v along the segment, by the profile's whole length; the normal turns around the axis and along the segment
+        // by its smoothed normals, both the other way where the surface is seen as its other side
+        const auto direction = (segment->to - segment->from) / Float2(segment->length);
+        const auto smoothed = normalize(mix(segment->fromNormal, segment->toNormal, Float2(share)));
+        const auto aroundAxis = x(smoothed) / max(radius, Epsilon<Float>());
+        const auto alongProfile = dot(segment->toNormal - segment->fromNormal, direction) / segment->length;
+        const auto curvature = Half<Float>() * (aroundAxis + alongProfile);
+        const auto perProfile = Float4(One<Float>() / profileLength);
+        return {
+            aroundAxisGradient(hit.msVertex),
+            multiplyAdd(outwards, Float4(x(direction)), OneY<Float4>() * Float4(y(direction))) * perProfile,
+            dot(normal, segment->normal) < Zero<Float>() ? -curvature : curvature
+        };
+    }
 }

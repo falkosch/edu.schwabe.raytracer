@@ -234,6 +234,23 @@ namespace raytracer
     return transformIntersection(r, osIntersectionOut, intersectionOut);
   }
 
+  SurfaceDifferentials SceneObject::differentialsAt(
+    const RayCast& r, const FacetIntersection* const originIntersection, const FacetIntersection& hit
+  ) const noexcept
+  {
+    const auto* const ownOrigin = originOnObject(*this, r, originIntersection);
+    const auto onForm =
+      form->differentialsAt(transformRayCastToObjectSpace(r, ownOrigin, transposeInverseModelMatrix), hit)
+          .placed(transposeInverseModelMatrix, hit.msSurfaceNormal);
+    // the texture's transform (u', v') = textureMatrix (u, v, 0, 1), its first two rows
+    const auto& uRow = textureMatrix.row0;
+    const auto& vRow = textureMatrix.row1;
+    return {
+      multiplyAdd(yyyy(uRow), onForm.vGradient, xxxx(uRow) * onForm.uGradient),
+      multiplyAdd(yyyy(vRow), onForm.vGradient, xxxx(vRow) * onForm.uGradient), onForm.curvature
+    };
+  }
+
   Float SceneObject::findMaterialCrossing(
     const RayCast& r, const FacetIntersection* const originIntersection, const UInt_32 ofMaterial,
     FacetIntersection& intersectionOut, bool& within

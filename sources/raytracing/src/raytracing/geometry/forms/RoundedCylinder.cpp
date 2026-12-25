@@ -87,4 +87,18 @@ namespace raytracer
     {
         surfaceAt(bound.distance, rayCast, *this, intersectionOut);
     }
+
+    SurfaceDifferentials RoundedCylinder::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept
+    {
+        const auto& normal = hit.msSurfaceNormal;
+        const auto lean = vectorization::abs(y(normal));
+        // the caps are flat, the side straight up, the rims between them turn by the rounding too
+        const auto onRim = lean > Epsilon<Float>() && lean < One<Float>() - Epsilon<Float>();
+        const auto curvature = Half<Float>()
+            * (curvatureAroundAxis(hit.msVertex, normal) + (onRim ? One<Float>() / geometry.rounding : Zero<Float>()));
+        auto differentials = lean > Sin45<Float>() ? cylinderCapDifferentials(normal, geometry.radius)
+                                                   : cylinderSideDifferentials(hit.msVertex, Zero<Float>());
+        differentials.curvature = curvature;
+        return differentials;
+    }
 }

@@ -104,6 +104,11 @@ namespace raytracer {
     // smooth; rare bright paths (caustics through mirrors and glass, highlights) are left to the hits' own rays.
     bool irradianceCaching;
 
+    // Filters the textures and the environment over what each ray stands for (RayCone, HDRImage::sampleFiltered): the
+    // pixel's sub-sample, carried on by mirrors and glass, or a sample's share of a lobe. Off (the default), they are
+    // sampled at the ray's point: minified textures alias, and the noise of the rays that find them is theirs.
+    bool textureFiltering;
+
     RaytraceBaseParameters() noexcept;
   };
 }

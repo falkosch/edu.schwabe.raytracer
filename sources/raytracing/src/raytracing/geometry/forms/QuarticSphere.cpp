@@ -1,6 +1,7 @@
 #include "raytracing/geometry/forms/QuarticSphere.h"
 #include "../../../stdafx.h"
 
+#include "raytracing/geometry/forms/quartic_curvature.h"
 #include "raytracing/geometry/forms/box_face_coordinates.h"
 #include "raytracing/geometry/forms/convex_span.h"
 
@@ -79,5 +80,12 @@ namespace raytracer
     ) const noexcept
     {
         surfaceAt(bound.distance, rayCast, *this, intersectionOut);
+    }
+
+    SurfaceDifferentials QuarticSphere::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept
+    {
+        return boxFaceDifferentials(
+            getBounding(), boxFaceOf(hit.msSurfaceNormal), quarticCurvature(hit.msVertex, Zero<Float>())
+        );
     }
 }

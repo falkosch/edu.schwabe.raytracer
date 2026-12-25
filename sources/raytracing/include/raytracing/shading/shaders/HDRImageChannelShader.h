@@ -23,5 +23,7 @@ namespace raytracer {
 
     [[nodiscard]] Float4
     sample(const ObjectShader &objectShader, const FacetIntersection &intersection) const noexcept override;
+
+    [[nodiscard]] bool samplesImage() const noexcept override;
   };
 }

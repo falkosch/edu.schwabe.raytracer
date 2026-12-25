@@ -140,4 +140,14 @@ namespace raytracer
     {
         surfaceAt(Hit{bound.distance, bound.surface}, rayCast, *this, intersectionOut);
     }
+
+    SurfaceDifferentials SlabSolid::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept
+    {
+        // the face whose normal is the hit's: of the slab whose normal lies closest along it, on the side it points to
+        const auto cosines = zeroW(hit.msSurfaceNormal) * geometry.laneNormals;
+        const auto slab = argmax(abs(cosines));
+        const auto side = cosines[slab] < Zero<Float>() ? One<ASizeT>() : Zero<ASizeT>();
+        const auto& face = faces[Two<ASizeT>() * slab + side];
+        return {zeroW(face.uPlane), zeroW(face.vPlane)};
+    }
 }

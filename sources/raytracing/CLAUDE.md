@@ -422,6 +422,29 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
     the five passes spread one such pixel to a block of 125 x 125 of the image and its spectra. The denoiser takes
     the render's spectra and gives the filtered ones back (moved, not copied)
 
+11. Texture filtering (`textureFiltering`, off in the library, on in the app): textures and the environment are the
+    mean over what each ray stands for, not their value at its point, where minified textures alias (checker floors far
+    away, small objects, curved mirrors). Each ray carries a `RayCone` (`shading/RayCone.h`; Amanatides 1984,
+    Akenine-Moeller et al. 2021): its width and how much it grows per unit, from the sub-sample's part of the image
+    (`PixelRays::coneOf`); a mirror or a refraction turns it by the surface's mean curvature; a sample of a glossy,
+    diffuse or rough refraction lobe adds its share of the lobe's solid angle, 1 / (samples density) (Colbert and
+    Krivanek 2007); a diffuse ray's hits count as flat (their curvature took the Showcase 3 % more CPU time, for cones
+    that are wide already). At a hit whose material samples images (`ObjectShader::samplesImagesAt`: `Shader::samplesImage` of
+    its channels), the cone's ellipse on the surface times the texture coordinates' gradients there
+    (`SurfaceDifferentials`, `ObjectGeometry::differentialsAt`: per form in closed form, a mesh's per facet, a CSG form's
+    its operand's, all through the object's and the texture's transforms) is `FacetIntersection::textureFootprint`,
+    which the image shaders take. Cones rather than ray differentials (Igehy 1999): one curvature per hit instead of the
+    normals' derivatives, the same in all directions around the ray (what a cylinder mirrors is filtered by the mean of
+    its two curvatures). Not filtered: cutouts, normal maps, procedural noise, a transmittance where a
+    shadow ray passes it, the images on lights and gobos, and the background where a ray shares it with an environment light's shadow rays (`Raytrace::lightShare`: its weight is for the light in its direction
+    alone). A scene without any image (`SceneShader::samplesImages`, asked once per render) traces without cones, and a
+    lobe's share is worked out only where a hit asks for the cone (`RayCone::angle`)
+    Previews against a render of 8 x 8 sub-samples (the root mean square of the 8-bit values' differences): Forms 11.7
+    to 6.3, Materials 11.7 to 8.5, Shading 12.9 to 5.5, its floor at the horizon 28.2 to 5.5; full renders 1.6 to 1.5,
+    3.1 to 3.1 and 2.0 to 1.6. Paired runs: Showcase 1.5 %, Forms 2.1 %, Shading 3.4 % more CPU time in previews (a
+    floor of grey instead of black squares takes diffuse rays everywhere: 9 % more rays), full renders the same within
+    their noise
+
 ## Subsystems
 
 ### Scene (`scene/`)
@@ -512,6 +535,10 @@ Core rendering engine. Static library depending on `primitives`, `shading` and `
       center lines, a cube's grid moved onto the round box and the quartic sphere), their rims and flat faces kept,
       Goursat's and the lathe's own, a CSG form's `csgFacets`: for the form lights, and for whatever else needs a
       form as a mesh
+    - `differentialsAt` gives the texture coordinates' gradients and the surface's mean curvature at a hit, for the
+      texture filtering (`SurfaceDifferentials`; the curvature positive where the surface is convex seen from the
+      normal's side); a form that maps textures needs it, else its textures aren't filtered. The tests compare it with
+      the hits of rays beside each hit (`SurfaceDifferentials_test.cpp`)
     - Texture coordinates: u around the axis, v up the side (`cylinder_coordinates.h`, the caps mapped from above), or
       per face (`box_face_coordinates.h`), or along and around the tube
     - Spotlights' openings and housings are discs, capped cones and truncated pyramids
@@ -1129,7 +1156,9 @@ Traversers (template on intersection type):
   Clear Sky and the Interior without its portals 0.98 to 1.03 of the CPU time before
 - `EnvironmentShader` maps the ray direction into its image by an `EnvironmentProjection`
   (`environment_coordinates.h`; the image center faces the start camera's view direction -z; latitude-longitude maps
-  sample with `TextureWrap::ClampV`, the disc projections with `Clamp`). It lights the scene as a light too: its
+  sample with `TextureWrap::ClampV`, the disc projections with `Clamp`), filtered over the ray's spread
+  (`environmentFootprint`: the projection's derivatives, bounded at the poles of a map and the rim of a disc, where a
+  direction becomes a line or a circle). It lights the scene as a light too: its
   `EnvironmentSampler` (cells of equal solid angles, whatever the projection: each hemisphere in rings around the
   vertical, the k-th from the pole between the heights 1 - (k / n)^2 and 1 - ((k + 1) / n)^2 and cut into 8 k + 4
   cells of equal azimuth, 4 at the pole; n a quarter of the texels a full turn takes where the projection is finest,
@@ -1267,7 +1296,13 @@ Traversers (template on intersection type):
   render; debug builds fill such blocks with NaN)
 - `HDRImage` -- Float4-per-pixel image with bilinear sampling (texel `i`'s center at `(i + 0.5) / resolution`, row 0 at
   v = 0). `TextureWrap::Repeat` tiles (default), `ClampV` keeps the rows of images that span a sphere once apart at the
-  poles, `Clamp` keeps both axes at the edges; `HDRImageShader` takes the mode. No mipmaps: minified textures alias
+  poles, `Clamp` keeps both axes at the edges; `HDRImageShader` takes the mode. `buildMipLevels()` adds its mip levels (a
+  third more memory; `Resources` builds them for every texture), each half the size of the one before, rounded down
+  (an odd size's three texels by the share each covers, so that every level keeps the image's mean), and
+  `sampleFiltered` takes the mean over a footprint, two conjugate diameters of an ellipse in texture coordinates: its
+  axes by the eigenvalues of J J^T, trilinear lookups as wide as the shorter axis side by side along the longer one,
+  at most `MaxAnisotropy` = 16 (a longer footprint takes wider ones). A footprint within a texel, or an image without
+  levels, is `sampleBilinear`, bit for bit
 - `HDRImage::saveAsPFM()`, `loadPFM()` -- Portable Float Map file I/O (PF/Pf, either byte order on load)
 - `HDRImage::saveAsHDR()`, `loadHDR()` -- Radiance RGBE files (`save_radiance_hdr.h`, `load_radiance_hdr.h`, no
   library): 8-bit mantissas sharing an exponent, Radiance's rounding (truncated on writing, the middle of the step on

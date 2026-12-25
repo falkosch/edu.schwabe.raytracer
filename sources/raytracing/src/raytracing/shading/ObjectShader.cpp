@@ -5,6 +5,9 @@
 #include "raytracing/shading/shaders/ConstShader.h"
 #include "raytracing/shading/spectral/wavelengths.h"
 
+#include <algorithm>
+#include <array>
+
 namespace raytracer
 {
     namespace
@@ -57,6 +60,14 @@ namespace raytracer
             prepared.transmittance = transmittance
                                          ? std::optional{SpectralContext::absorptionColourOf(*transmittance)}
                                          : std::nullopt;
+            prepared.samplesImages = std::ranges::any_of(
+                std::array{
+                    material.diffusion.get(), material.reflectance.get(), material.specular.get(),
+                    material.roughness.get(), material.transmittance.get(), material.refractionEta.get(),
+                    material.emittance.get(), material.subsurface.get(), material.translucency.get()
+                },
+                [](const auto* const shader) { return shader && shader->samplesImage(); }
+            );
         }
     }
 
@@ -108,6 +119,7 @@ namespace raytracer
     void ObjectShader::setRoughnessShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
         material.roughness = std::move(value);
+        prepareChannels(material);
     }
 
     const ObjectShader::MaterialShader* ObjectShader::getTransmittanceShader() const noexcept
@@ -130,6 +142,7 @@ namespace raytracer
     void ObjectShader::setRefractionEtaShader(std::unique_ptr<const MaterialShader> value) noexcept
     {
         material.refractionEta = std::move(value);
+        prepareChannels(material);
     }
 
     const ObjectShader::MaterialShader* ObjectShader::getEmittanceShader() const noexcept
@@ -353,6 +366,17 @@ namespace raytracer
     bool ObjectShader::emitsAt(const FacetIntersection& intersection) const noexcept
     {
         return anyTrue3(materialAt(intersection).emittance->sample(*this, intersection) > Zero<Float4>());
+    }
+
+    bool ObjectShader::samplesImagesAt(const FacetIntersection& intersection) const noexcept
+    {
+        return materialAt(intersection).prepared.samplesImages;
+    }
+
+    bool ObjectShader::samplesImages() const noexcept
+    {
+        return material.prepared.samplesImages
+            || std::ranges::any_of(operandMaterials, [](const auto& named) { return named.prepared.samplesImages; });
     }
 
     Float4 ObjectShader::sampleDiffusion(const FacetIntersection& intersection) const noexcept

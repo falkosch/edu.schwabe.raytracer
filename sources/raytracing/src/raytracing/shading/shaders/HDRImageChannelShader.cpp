@@ -24,6 +24,12 @@ namespace raytracer
     Float4 HDRImageChannelShader::sample(const ObjectShader&, const FacetIntersection& intersection) const noexcept
     {
         // the same in every lane; w 0, as an image's texels have it
-        return zeroW(dot3v(image->sampleBilinear(intersection.texCoords, wrap), weights));
+        const auto texel = image->sampleFiltered(intersection.texCoords, intersection.textureFootprint, wrap);
+        return zeroW(dot3v(texel, weights));
+    }
+
+    bool HDRImageChannelShader::samplesImage() const noexcept
+    {
+        return true;
     }
 }

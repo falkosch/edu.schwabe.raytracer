@@ -63,6 +63,16 @@ namespace raytracer
             const RayCast& rayCast, const SpanBound& bound, FacetIntersection& intersectionOut
         ) const noexcept override;
 
+        // The operand's form's, brought into its space
+        [[nodiscard]] SurfaceDifferentials spanDifferentials(
+            const RayCast& rayCast, const SpanBound& bound, Float4& normalOut
+        ) const noexcept override;
+
+        // Those of the operand whose surface the ray hits, which it looks for once more: the hit's record doesn't name
+        // it
+        [[nodiscard]] SurfaceDifferentials
+        differentialsAt(const RayCast& rayCast, const FacetIntersection& hit) const noexcept override;
+
         [[nodiscard]] Float findNearestIntersection(
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
         ) const noexcept override;
@@ -83,5 +93,11 @@ namespace raytracer
         ASizeT depth;
         ASizeT operandBits;
         bool infinite;
+
+        // The first bound ahead whose face the ray's culling lets it see, within its reach: the ray that it is on (the
+        // given one, or for too many spans at once one that starts farther along it, by offsetOut) and the bound there.
+        // Returns whether there is one
+        [[nodiscard]] bool
+        findNearestBound(const RayCast& rayCast, RayCast& castOut, Float& offsetOut, SpanBound& hitOut) const noexcept;
     };
 }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../SurfaceDifferentials.h"
+
 #include <primitives.h>
 
 namespace raytracer
@@ -14,4 +16,8 @@ namespace raytracer
 
     // The face whose axis is nearest to the normal
     [[nodiscard]] ASizeT boxFaceOf(const Float4& normal) noexcept;
+
+    // The gradients of boxFaceCoordinates on the face, with the surface's curvature
+    [[nodiscard]] SurfaceDifferentials
+    boxFaceDifferentials(const AxisAlignedBoundingBox& bounding, ASizeT face, Float curvature = Zero<Float>()) noexcept;
 }

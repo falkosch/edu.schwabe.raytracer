@@ -1,11 +1,15 @@
 #pragma once
 
 #include "geometry/SceneIntersection.h"
+#include "geometry/SurfaceDifferentials.h"
 
 #include "shading/LightShading.h"
+#include "shading/RayCone.h"
 #include "shading/SurfaceShading.h"
 #include "shading/brdf/SpecularFresnel.h"
 #include "shading/spectral/wavelengths.h"
+
+#include <optional>
 
 namespace raytracer
 {
@@ -51,6 +55,12 @@ namespace raytracer
 
         // Distance from ray origin to intersection
         Float viewDistance;
+
+        // The ray's cone from the intersection on, as it arrives there, once something asked for it
+        std::optional<RayCone> cone;
+
+        // How the surface goes on around the intersection, once a footprint on it was asked for
+        std::optional<SurfaceDifferentials> differentials;
 
         BRDFParameters() noexcept;
     };

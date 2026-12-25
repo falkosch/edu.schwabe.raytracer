@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RaytraceConfiguration.h"
+#include "shading/RayCone.h"
 
 #include <primitives/Ray.h>
 #include <vector>
@@ -31,6 +32,10 @@ namespace raytracer
         Float4 ssAvg;
         // a sub-sample's column and row in its pixel's grid (x, y), by its index
         std::vector<Float4, AlignedAllocator<Float4>> sampleCoordinates;
+        // the camera's viewing direction, and the cone of a sub-sample around it (without extent where textures aren't
+        // filtered or the scene has none)
+        Float4 viewDirection;
+        RayCone viewCone;
 
         explicit PixelRays(const RaytraceConfiguration& configuration);
 
@@ -41,6 +46,9 @@ namespace raytracer
         Ray setupRayOfSampleInPixel(
             Size2::ValueType sample, const Float4& pixelNearTopLeft, const Float4& pixelFarTopLeft
         ) const noexcept;
+
+        // How wide such a ray is: a cone of the solid angle that its sub-sample's part of the image takes
+        [[nodiscard]] RayCone coneOf(const Ray& ray) const noexcept;
 
         void samplePixel(Float4* pixel, const Float4& sample) const noexcept;
 

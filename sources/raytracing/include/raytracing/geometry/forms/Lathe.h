@@ -69,6 +69,9 @@ namespace raytracer
             const RayCast& rayCast, const SpanBound& bound, FacetIntersection& intersectionOut
         ) const noexcept override;
 
+        [[nodiscard]] SurfaceDifferentials
+        differentialsAt(const RayCast& rayCast, const FacetIntersection& hit) const noexcept override;
+
         // Its pieces' test, 8 at a time, and the spans' merge
         [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override;
 

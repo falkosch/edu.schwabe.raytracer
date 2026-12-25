@@ -24,6 +24,7 @@
 #include <raytracing/shading/spectral/cmf.h>
 #include <raytracing/shading/shaders/ColorSpectrumBackgroundShader.h>
 #include <raytracing/shading/shaders/EnvironmentShader.h>
+#include <raytracing/shading/shaders/HDRImageShader.h>
 #include <raytracing/shading/shaders/RGBBackgroundShader.h>
 #include <raytracing/shading/spectral/wavelengths.h>
 
@@ -2705,6 +2706,48 @@ namespace raytracer::test {
         Assert::AreEqual(UInt_32{0}, map.at(corner, ASizeT{7}), L"nothing at the top corners", LINE_INFO());
       }
       Assert::AreEqual(UInt_32{0}, map.at(ASizeT{8}, ASizeT{0}), L"0 outside the map", LINE_INFO());
+    }
+
+    // A glowing wall whose checkerboard has many squares per pixel: filtered, each pixel shows about
+    // the squares' mean; at the rays' points, one square or the other
+    TEST_METHOD(texturesAreFilteredOverThePixels) {
+      HDRImage checker{Size2{2, 2}};
+      checker[0] = checker[3] = zeroW(One<Float4>());
+      checker[1] = checker[2] = Zero<Float4>();
+      checker.buildMipLevels();
+      const auto render = [&](const bool filtered, Float &spread) {
+        Scene scene{};
+        setUpEmpty(scene);
+        auto emitter = wall();
+        emitter->setDiffusionShader(std::make_unique<Resources::ConstMaterialShader>(Zero<Float4>()));
+        emitter->setEmittanceShader(std::make_unique<HDRImageShader>(checker));
+        // about 14 squares per sub-sample (the view is 3 cm wide), no whole number of them
+        emitter->scaleTexture(Float2(static_cast<Float>(31170), static_cast<Float>(27330)));
+        Assert::IsTrue(emitter->samplesImages(), L"the material's image", LINE_INFO());
+        scene.getSceneObjects().push_back(std::move(emitter));
+        Assert::IsTrue(scene.samplesImages(), L"the scene's image", LINE_INFO());
+        RaytraceParameters parameters{};
+        Assert::IsFalse(parameters.textureFiltering, L"off by default", LINE_INFO());
+        parameters.textureFiltering = filtered;
+        return renderPanelMean(scene, parameters, 16, 1, false, spread);
+      };
+      Float aliased{};
+      (void)render(false, aliased);
+      Assert::IsTrue(aliased > static_cast<Float>(0.2), L"at the rays' points", LINE_INFO());
+      Float even{};
+      const auto mean = render(true, even);
+      Assert::IsTrue(even < static_cast<Float>(0.02), L"filtered", LINE_INFO());
+      Assert::AreEqual(Half<Float>(), x(mean), static_cast<Float>(0.01), L"the squares' mean", LINE_INFO());
+    }
+
+    TEST_METHOD(onlyScenesWithImagesAreFiltered) {
+      Scene scene{};
+      setUpEmpty(scene);
+      scene.getSceneObjects().push_back(wall());
+      Assert::IsFalse(scene.samplesImages(), L"constant channels", LINE_INFO());
+      HDRImage image{};
+      scene.setBackgroundShader(std::make_unique<EnvironmentShader>(image));
+      Assert::IsTrue(scene.samplesImages(), L"the background's image", LINE_INFO());
     }
   };
 }

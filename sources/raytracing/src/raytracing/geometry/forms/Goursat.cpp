@@ -1,6 +1,7 @@
 #include "raytracing/geometry/forms/Goursat.h"
 #include "../../../stdafx.h"
 
+#include "raytracing/geometry/forms/quartic_curvature.h"
 #include "raytracing/geometry/forms/box_face_coordinates.h"
 #include "raytracing/geometry/forms/tube_spans.h"
 
@@ -82,5 +83,12 @@ namespace raytracer
     ) const noexcept
     {
         surfaceAt(bound.distance, rayCast, *this, intersectionOut);
+    }
+
+    SurfaceDifferentials Goursat::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept
+    {
+        return boxFaceDifferentials(
+            getBounding(), boxFaceOf(hit.msSurfaceNormal), quarticCurvature(hit.msVertex, geometry.hollowness)
+        );
     }
 }

@@ -42,6 +42,10 @@ namespace raytracer
         [[nodiscard]] const BackgroundShader* getBackgroundShader() const noexcept;
         void setBackgroundShader(std::unique_ptr<const BackgroundShader> value);
 
+        // Whether its background or any of its objects samples an image: only then do the rays take cones along to
+        // filter it over (RaytraceBaseParameters::textureFiltering). Asked once per render
+        [[nodiscard]] virtual bool samplesImages() const noexcept;
+
         // The ambient light: its RGB, which every SpectralContext upsamples as a light (SpectralContext::fromRGB), or
         // with a spectrum one of the scene's colour spectra (addColorSpectrum) times a scale, which the contexts take at
         // their wavelengths instead (a colour picked as a measured spectrum; the RGB its colour, for what takes RGB)
@@ -85,9 +89,10 @@ namespace raytracer
         [[nodiscard]] SpectralContext
         createSpectralContext(Float heroLambda, Float bandwidth = spectral::DELTA_LAMBDA) const;
 
-        // Samples the lighting of a facet in the scene.
-        spectral::Spectrum
-        sampleBackground(const Float4& rayDirection, const SpectralContext& spectralContext) const noexcept;
+        // The background's radiance in the direction, an image's filtered over the angle spread (BackgroundQuery)
+        spectral::Spectrum sampleBackground(
+            const Float4& rayDirection, const SpectralContext& spectralContext, Float spread = Zero<Float>()
+        ) const noexcept;
 
         // The environment (an image or a sky) the background shows, which lights the scene as a light too; none for a
         // colour

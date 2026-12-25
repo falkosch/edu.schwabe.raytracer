@@ -71,6 +71,12 @@ namespace raytracer
         return placed ? normalize3(transposeInverseModelMatrix * normal) : normal;
     }
 
+    SurfaceDifferentials
+    CSGOperand::toNodeSpace(const SurfaceDifferentials& differentials, const Float4& normal) const noexcept
+    {
+        return placed ? differentials.placed(transposeInverseModelMatrix, normal) : differentials;
+    }
+
     UInt_32 CSGOperand::getMaterial() const noexcept
     {
         return material;

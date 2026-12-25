@@ -546,6 +546,35 @@ namespace raytracer
         intersectionOut.smoothedNormal = blend<false, false, false, true>(bent, intersectionOut.smoothedNormal);
     }
 
+    SurfaceDifferentials Mesh::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept
+    {
+        // the debug view of the tree's voxels hits none of its facets
+        if (!hit.node)
+        {
+            return {};
+        }
+        const auto facet = static_cast<const MeshGeometryNode*>(hit.node)->index();
+        const auto& surface = surfaces[facet];
+        const auto facetCorners = corners(facet);
+        const auto edge1 = facetCorners.v1 - facetCorners.v0;
+        const auto edge2 = facetCorners.v2 - facetCorners.v0;
+
+        // The gradients of the barycentric coordinates: each across the facet's edge along which it stays the same
+        const auto planeNormal = cross3(edge1, edge2);
+        const auto squaredLength = max(dot3v(planeNormal, planeNormal), Float4(std::numeric_limits<Float>::min()));
+        const auto alongFirst = zeroW(cross3(edge2, planeNormal) / squaredLength);
+        const auto alongSecond = zeroW(cross3(planeNormal, edge1) / squaredLength);
+
+        // u and v grow with them by the corners' differences; the normal's divergence over the facet is twice the mean
+        // curvature
+        const auto& vs = surface.vAndNormalLength;
+        return {
+            multiplyAdd(alongSecond, wwww(surface.toThird), alongFirst * wwww(surface.toSecond)),
+            multiplyAdd(alongSecond, zzzz(vs), alongFirst * yyyy(vs)),
+            Half<Float>() * x(dot3v(alongFirst, surface.toSecond) + dot3v(alongSecond, surface.toThird))
+        };
+    }
+
     void Mesh::setCutout(const ASizeT material, std::shared_ptr<const CutoutMask> mask)
     {
         assert(material > 0 && material <= materials.size());

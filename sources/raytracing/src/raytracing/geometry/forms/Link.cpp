@@ -105,4 +105,16 @@ namespace raytracer
     {
         surfaceAt(bound.distance, rayCast, *this, intersectionOut);
     }
+
+    SurfaceDifferentials Link::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept
+    {
+        // u over the straight parts and the half circles (alongLink)
+        const auto length = geometry.halfLength();
+        const auto half = Two<Float>() * length + geometry.majorRadius() * Pi<Float>();
+        const auto straight = vectorization::abs(x(hit.msVertex)) < length;
+        return tubeDifferentials(
+            hit.msSurfaceNormal, outwardsAt(geometry, hit.msVertex), geometry.tubeRadius,
+            straight ? Infinity<Float>() : geometry.majorRadius(), Half<Float>() / half
+        );
+    }
 }

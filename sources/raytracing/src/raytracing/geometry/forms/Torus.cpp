@@ -91,4 +91,13 @@ namespace raytracer
     {
         surfaceAt(bound.distance, rayCast, *this, intersectionOut);
     }
+
+    SurfaceDifferentials Torus::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept
+    {
+        // u over the full turn
+        return tubeDifferentials(
+            hit.msSurfaceNormal, normalize3(hit.msVertex * Across), geometry.tubeRadius, geometry.majorRadius(),
+            Half<Float>() * ReciprocalPi<Float>() / geometry.majorRadius()
+        );
+    }
 }

@@ -103,4 +103,20 @@ namespace raytracer
     {
         surfaceAt(Hit{bound.distance, bound.surface}, rayCast, *this, intersectionOut);
     }
+
+    SurfaceDifferentials CappedCone::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept
+    {
+        // the caps' normals are the axis's exactly, no side's is
+        const auto height = y(hit.msSurfaceNormal);
+        if (vectorization::abs(height) >= One<Float>())
+        {
+            return cylinderCapDifferentials(
+                hit.msSurfaceNormal, height > Zero<Float>() ? geometry.topRadius : geometry.bottomRadius
+            );
+        }
+        // straight up the side
+        return cylinderSideDifferentials(
+            hit.msVertex, Half<Float>() * curvatureAroundAxis(hit.msVertex, hit.msSurfaceNormal)
+        );
+    }
 }

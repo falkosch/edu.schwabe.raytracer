@@ -23,6 +23,11 @@ namespace raytracer
             return concat(left->sample(containment, intersection), right->sample(containment, intersection));
         }
 
+        [[nodiscard]] bool samplesImage() const noexcept override
+        {
+            return left->samplesImage() || right->samplesImage();
+        }
+
         [[nodiscard]] const ConcatenationFunctor& getConcat() const noexcept
         {
             return concat;

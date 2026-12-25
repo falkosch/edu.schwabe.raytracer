@@ -1,6 +1,7 @@
 #include "raytracing/geometry/forms/RoundCone.h"
 #include "../../../stdafx.h"
 
+#include "raytracing/geometry/forms/cylinder_coordinates.h"
 #include "raytracing/geometry/forms/convex_span.h"
 
 namespace raytracer
@@ -107,5 +108,24 @@ namespace raytracer
     ) const noexcept
     {
         surfaceAt(bound.distance, rayCast, *this, intersectionOut);
+    }
+
+    SurfaceDifferentials RoundCone::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept
+    {
+        const auto& normal = hit.msSurfaceNormal;
+        // the sphere that touches the surface here from inside: the surface curves around the axis by its radius, and
+        // beyond the side along the meridian too, being that sphere
+        const auto fromCenter = zeroW(hit.msVertex) - OneY<Float4>() * centerAt(geometry, hit.msVertex);
+        const auto perRadius = One<Float>() / max(length3(fromCenter), Epsilon<Float>());
+        const auto height = y(hit.msVertex);
+        const auto onSide = height > x(geometry.sideHeights) && height < y(geometry.sideHeights);
+        // v along the meridian, upwards: across the normal, away from the axis where it points down
+        const auto across = normal * Across;
+        const auto sine = max(length3v(across), Epsilon<Float4>());
+        const auto upwards = OneY<Float4>() * sine - across * yyyy(normal) / sine;
+        return {
+            aroundAxisGradient(hit.msVertex), upwards / zzzz(geometry.meridian),
+            onSide ? Half<Float>() * perRadius : perRadius
+        };
     }
 }

@@ -1,6 +1,8 @@
 #include "raytracing/PixelRays.h"
 #include "../stdafx.h"
 
+#include "raytracing/shading/SceneShader.h"
+
 namespace raytracer
 {
     namespace
@@ -47,6 +49,17 @@ namespace raytracer
             multiplyAdd(Half<Float4>(), ssNearRightDir + ssNearBottomDir, configuration.camera->getVFNearTopLeft());
         farTopLeft =
             multiplyAdd(Half<Float4>(), ssFarRightDir + ssFarBottomDir, configuration.camera->getVFFarTopLeft());
+
+        // a sub-sample's square on the planes, as wide as its steps' geometric mean, and the planes' distance
+        viewDirection = normalize3(zeroW(cross3(farBottomDir, farRightDir)));
+        const auto between = dot3(farTopLeft - nearTopLeft, viewDirection);
+        viewDirection = between < Zero<Float>() ? -viewDirection : viewDirection;
+        if (configuration.textureFiltering && configuration.sceneShader->samplesImages())
+        {
+            const auto nearWidth = vectorization::sqrt(length3(ssNearRightDir) * length3(ssNearBottomDir));
+            const auto farWidth = vectorization::sqrt(length3(ssFarRightDir) * length3(ssFarBottomDir));
+            viewCone = RayCone(nearWidth, (farWidth - nearWidth) / vectorization::abs(between));
+        }
     }
 
     Float4 PixelRays::pixelNearTopLeft(const Float4& pixelCoordinates) const noexcept
@@ -80,6 +93,15 @@ namespace raytracer
                 )
             )
         );
+    }
+
+    RayCone PixelRays::coneOf(const Ray& ray) const noexcept
+    {
+        // The square lies across the viewing direction, so the ray sees it tilted by its cosine to it, and gets as far
+        // from the camera as its way along that direction
+        const auto cosine = max(dot3(ray.direction, viewDirection), Zero<Float>());
+        const auto tilted = vectorization::sqrt(cosine);
+        return {viewCone.width * tilted, viewCone.spread * cosine * tilted};
     }
 
     void PixelRays::samplePixel(Float4* const pixel, const Float4& sample) const noexcept

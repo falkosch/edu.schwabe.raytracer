@@ -28,6 +28,11 @@ namespace raytracer {
     // texture coords at intersection
     Float4 texCoords;
 
+    // The footprint of the ray there in texture coordinates, two diameters of an ellipse as HDRImage::sampleFiltered
+    // takes them (RayCone::footprint): Raytracer::trace sets it where the material samples images. 0 (the default) is
+    // the point alone
+    Float4 textureFootprint;
+
     // node of the facet
     const Intersectable<RayCast, FacetIntersection> *node;
 

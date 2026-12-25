@@ -73,6 +73,11 @@ namespace raytracer {
         const RayCast &rayCast, const SpanBound &bound, FacetIntersection &intersectionOut
     ) const noexcept override;
 
+    // Those of the hit's facet: the texture coordinates grow evenly over it, and the smooth normals from corner to
+    // corner give the curvature (a mesh of flat facets is flat). Without a normal map's bumps
+    [[nodiscard]] SurfaceDifferentials
+    differentialsAt(const RayCast &rayCast, const FacetIntersection &hit) const noexcept override;
+
     [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override {
       return static_cast<Float>(9.377283);
     }

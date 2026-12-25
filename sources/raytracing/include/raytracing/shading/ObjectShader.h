@@ -54,6 +54,8 @@ namespace raytracer
             std::optional<Float4> emittance;
             std::optional<Float4> subsurface;
             std::optional<SpectralContext::AbsorptionColour> transmittance;
+            // whether any of the channels samples an image (Shader::samplesImage)
+            bool samplesImages{};
         };
 
         // A material's channels, each set: the object's own, or one that operands of its CSG form name
@@ -216,6 +218,12 @@ namespace raytracer
 
         // Whether the intersection emits light (an emittance above 0): a light's emitter is the light only there
         [[nodiscard]] bool emitsAt(const FacetIntersection& intersection) const noexcept;
+
+        // Whether the material at the intersection samples images, which take its texture footprint
+        [[nodiscard]] bool samplesImagesAt(const FacetIntersection& intersection) const noexcept;
+
+        // Whether any of its materials does
+        [[nodiscard]] bool samplesImages() const noexcept;
 
         // The diffusion's RGB at the intersection (a measured spectrum's colour under D65), before shade() takes it to
         // a context's wavelengths: the denoiser's albedo guide, the same for every hero wavelength

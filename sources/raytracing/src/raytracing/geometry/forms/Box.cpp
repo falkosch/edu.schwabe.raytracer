@@ -1,6 +1,8 @@
 #include "raytracing/geometry/forms/Box.h"
 #include "../../../stdafx.h"
 
+#include "raytracing/geometry/forms/box_face_coordinates.h"
+#include "raytracing/geometry/forms/spherical_differentials.h"
 #include "raytracing/geometry/forms/convex_span.h"
 
 namespace raytracer {
@@ -110,5 +112,12 @@ namespace raytracer {
       const RayCast &rayCast, const SpanBound &bound, FacetIntersection &intersectionOut
   ) const noexcept {
     surfaceAt(bound.distance, rayCast, *this, intersectionOut);
+  }
+
+  SurfaceDifferentials Box::differentialsAt(const RayCast &, const FacetIntersection &hit) const noexcept {
+    // the faces' own coordinates are those of the forms in a box (box_face_coordinates.h)
+    return textureMapping == BoxTextureMapping::Spherical
+               ? sphericalDifferentials(hit.msVertex - center(bounding))
+               : boxFaceDifferentials(bounding, boxFaceOf(hit.msSurfaceNormal));
   }
 }

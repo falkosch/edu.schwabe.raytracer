@@ -305,6 +305,7 @@ namespace raytracer
         }
 
         auto image = std::make_unique<HDRImage>(*loadedBitmap, srgbColorConversion);
+        image->buildMipLevels();
         auto* ptr = image.get();
         textures[cacheKey] = {std::move(image), scene};
         return ptr;
@@ -327,6 +328,7 @@ namespace raytracer
             return nullptr;
         }
         clampTexels(*image);
+        image->buildMipLevels();
         auto* const loaded = image.get();
         textures[file] = {std::move(image), scene};
         return loaded;

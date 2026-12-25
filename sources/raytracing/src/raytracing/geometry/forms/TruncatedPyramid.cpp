@@ -95,4 +95,11 @@ namespace raytracer
     {
         surfaceAt(Hit{bound.distance, bound.surface}, rayCast, *this, intersectionOut);
     }
+
+    SurfaceDifferentials TruncatedPyramid::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept
+    {
+        // the plane whose normal is the hit's (the lanes past the planes have none)
+        const auto plane = argmax(dot(geometry.laneNormals, convert<Float3>(hit.msSurfaceNormal)));
+        return boxFaceDifferentials(getBounding(), plane);
+    }
 }

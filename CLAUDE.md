@@ -156,8 +156,9 @@ interreflection (cosine-weighted rays in place of the ambient light, or interpol
 subsurface scattering by a reflectance profile (Christensen and Burley 2015, entry points by probe rays, King et al.
 2013) or by a random walk through the object (light through thin parts; touching objects of one medium share their
 light), thin translucency (a diffuse transmission lobe: leaves, paper, lampshades), milk glass, many-light sampling at
-the hits of diffuse rays, adaptive sampling of noisy pixels, an edge-avoiding a-trous denoiser guided by normals, depths
-and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB encoding).
+the hits of diffuse rays, adaptive sampling of noisy pixels, textures and environments filtered over each ray's
+footprint (mip levels, ray cones, up to 16 lookups along a long footprint), an edge-avoiding a-trous denoiser guided by
+normals, depths and albedos. View transform: spectrum -> XYZ -> sRGB-linear -> AgX (display-encoded, no extra sRGB encoding).
 - **Scene**: Scene, SceneObject, Camera, Resources (OFF and OBJ mesh loading, HDR/PPM/PNG/JPEG textures)
 - **Forms**: Sphere, Box, Plane, Disc, CappedCone (cylinder, cone), RoundCone (capsule), RoundBox, RoundedCylinder,
   Torus, CappedTorus, Link, TruncatedPyramid, HexagonalPrism, TriangularPrism, Wedge, Octahedron, QuarticSphere, Goursat

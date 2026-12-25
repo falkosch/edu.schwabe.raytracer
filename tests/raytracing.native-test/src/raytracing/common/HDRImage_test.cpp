@@ -586,5 +586,177 @@ namespace raytracer::test {
       Assert::AreEqual(static_cast<Size2::ValueType>(32), x(res), L"width 32", LINE_INFO());
       Assert::AreEqual(static_cast<Size2::ValueType>(32), y(res), L"height 32", LINE_INFO());
     }
+
+    // Fills the image with the texels that a function gives by column and row
+    template <typename Texel>
+    static void fill(HDRImage& image, const Texel& texel) {
+      const auto width = x(image.getResolution());
+      const auto height = y(image.getResolution());
+      for (auto row = Zero<ASizeT>(); row < height; ++row) {
+        for (auto column = Zero<ASizeT>(); column < width; ++column) {
+          image[row * width + column] = texel(column, row);
+        }
+      }
+    }
+
+    static Float4 at(const double u, const double v) {
+      return Float4(static_cast<Float>(u), static_cast<Float>(v), Zero<Float>(), Zero<Float>());
+    }
+
+    static Float4 footprintOf(const double u1, const double v1, const double u2, const double v2) {
+      return Float4(static_cast<Float>(u1), static_cast<Float>(v1), static_cast<Float>(u2), static_cast<Float>(v2));
+    }
+
+    TEST_METHOD(mipLevelsAverageTheirParents) {
+      HDRImage image{Size2{8, 4}};
+      fill(image, [](const ASizeT column, const ASizeT row) {
+        return Float4(
+            static_cast<Float>(column * column), static_cast<Float>(row), static_cast<Float>(column + row), One<Float>()
+        );
+      });
+      Assert::AreEqual(Zero<ASizeT>(), image.getMipLevelCount(), L"none before", LINE_INFO());
+      image.buildMipLevels();
+      Assert::AreEqual(static_cast<ASizeT>(3), image.getMipLevelCount(), L"4 x 2, 2 x 1 and 1 x 1", LINE_INFO());
+      for (auto level = One<ASizeT>(); level <= image.getMipLevelCount(); ++level) {
+        const auto parentSize = image.getMipResolution(level - One<ASizeT>());
+        const auto size = image.getMipResolution(level);
+        Assert::AreEqual(max(x(parentSize) / Two<ASizeT>(), One<ASizeT>()), x(size), L"width", LINE_INFO());
+        Assert::AreEqual(max(y(parentSize) / Two<ASizeT>(), One<ASizeT>()), y(size), L"height", LINE_INFO());
+        const auto* const parent = image.getMipData(level - One<ASizeT>());
+        const auto* const texels = image.getMipData(level);
+        for (auto row = Zero<ASizeT>(); row < y(size); ++row) {
+          for (auto column = Zero<ASizeT>(); column < x(size); ++column) {
+            const auto below = min(Two<ASizeT>() * row + One<ASizeT>(), y(parentSize) - One<ASizeT>());
+            const auto* const upper = parent + 2 * row * x(parentSize) + 2 * column;
+            const auto* const lower = parent + below * x(parentSize) + 2 * column;
+            const auto mean = (upper[0] + upper[1] + lower[0] + lower[1]) / Float4(static_cast<Float>(4));
+            const auto off = abs(texels[row * x(size) + column] - mean);
+            Assert::IsTrue(allTrue(off < Float4(static_cast<Float>(1e-5))), L"the mean of its four", LINE_INFO());
+          }
+        }
+      }
+    }
+
+    TEST_METHOD(mipLevelsOfOddSizesKeepTheMean) {
+      for (const auto &size : {Size2{7, 5}, Size2{1, 9}, Size2{13, 1}, Size2{33, 6}}) {
+        HDRImage image{Size2{x(size), y(size)}};
+        fill(image, [](const ASizeT column, const ASizeT row) {
+          return Float4(
+              static_cast<Float>((column * 7 + row * 5) % 11), static_cast<Float>(column), static_cast<Float>(row),
+              One<Float>()
+          );
+        });
+        image.buildMipLevels();
+        const auto meanOf = [&](const ASizeT level) {
+          const auto resolution = image.getMipResolution(level);
+          const auto count = x(resolution) * y(resolution);
+          auto sum = Zero<Float4>();
+          for (auto i = Zero<ASizeT>(); i < count; ++i) {
+            sum += image.getMipData(level)[i];
+          }
+          return sum / Float4(static_cast<Float>(count));
+        };
+        const auto mean = meanOf(Zero<ASizeT>());
+        for (auto level = One<ASizeT>(); level <= image.getMipLevelCount(); ++level) {
+          Assert::IsTrue(
+              allTrue(abs(meanOf(level) - mean) < Float4(static_cast<Float>(1e-4))), L"the image's mean", LINE_INFO()
+          );
+        }
+        const auto last = image.getMipResolution(image.getMipLevelCount());
+        Assert::IsTrue(x(last) == 1 && y(last) == 1, L"down to one texel", LINE_INFO());
+      }
+    }
+
+    TEST_METHOD(aFootprintWithinATexelSamplesThePoint) {
+      const auto texel = [](const ASizeT column, const ASizeT row) {
+        return Float4(static_cast<Float>((column + row) % 2));
+      };
+      HDRImage filtered{Size2{16, 16}};
+      fill(filtered, texel);
+      const auto wide = footprintOf(0.5, 0.0, 0.0, 0.5);
+      const auto place = at(0.3, 0.7);
+      Assert::AreEqual(
+          x(filtered.sampleBilinear(place)), x(filtered.sampleFiltered(place, wide)), L"no mip levels", LINE_INFO()
+      );
+      filtered.buildMipLevels();
+      for (const auto &footprint :
+           {Zero<Float4>(), footprintOf(0.05, 0.0, 0.0, 0.06), footprintOf(0.04, 0.04, -0.04, 0.04)}) {
+        Assert::AreEqual(
+            x(filtered.sampleBilinear(place)), x(filtered.sampleFiltered(place, footprint)), L"at most a texel",
+            LINE_INFO()
+        );
+      }
+    }
+
+    // The level by the footprint's width: a checkerboard of single texels is grey from two texels on, one of four by
+    // four stays itself until its own squares are smaller than the footprint
+    TEST_METHOD(theLevelFollowsTheFootprintsWidth) {
+      HDRImage fine{Size2{64, 64}};
+      fill(fine, [](const ASizeT column, const ASizeT row) {
+        return Float4(static_cast<Float>((column + row) % 2));
+      });
+      fine.buildMipLevels();
+      HDRImage coarse{Size2{64, 64}};
+      fill(coarse, [](const ASizeT column, const ASizeT row) {
+        return Float4(static_cast<Float>((column / 4 + row / 4) % 2));
+      });
+      coarse.buildMipLevels();
+      const auto width = [](const double texels) { return footprintOf(texels / 64.0, 0.0, 0.0, texels / 64.0); };
+      // the middle of a white square, and of a white texel in it
+      const auto white = at(6.0 / 64.0, 2.0 / 64.0);
+      const auto whiteTexel = at(1.5 / 64.0, 0.5 / 64.0);
+      const auto assertAt = [&](const Float expected, const HDRImage &image, const Float4 &place, const double texels,
+                                const wchar_t *message) {
+        Assert::AreEqual(
+            expected, x(image.sampleFiltered(place, width(texels))), static_cast<Float>(1e-4), message, LINE_INFO()
+        );
+      };
+      assertAt(One<Float>(), fine, whiteTexel, 1.0, L"a texel wide");
+      assertAt(static_cast<Float>(0.75), fine, whiteTexel, std::sqrt(2.0), L"halfway between the levels");
+      assertAt(Half<Float>(), fine, whiteTexel, 2.0, L"two texels wide");
+      assertAt(One<Float>(), coarse, white, 2.0, L"half a square wide");
+      assertAt(Half<Float>(), coarse, white, 8.0, L"two squares wide");
+      assertAt(Half<Float>(), coarse, white, 1000.0, L"wider than the image");
+    }
+
+    // A long footprint blurs along itself alone: stripes along it stay, those across it go, whichever way it lies and
+    // however its two diameters are given
+    TEST_METHOD(aLongFootprintKeepsTheDetailAcrossIt) {
+      HDRImage stripes{Size2{64, 64}};
+      fill(stripes, [](const ASizeT column, const ASizeT) { return Float4(static_cast<Float>(column / 4 % 2)); });
+      stripes.buildMipLevels();
+      const auto white = at(6.0 / 64.0, 0.4);
+      const auto along = stripes.sampleFiltered(white, footprintOf(1.0 / 64.0, 0.0, 0.0, 16.0 / 64.0));
+      Assert::AreEqual(One<Float>(), x(along), static_cast<Float>(1e-4), L"along the stripes", LINE_INFO());
+      const auto across = stripes.sampleFiltered(white, footprintOf(16.0 / 64.0, 0.0, 0.0, 1.0 / 64.0));
+      Assert::AreEqual(Half<Float>(), x(across), static_cast<Float>(0.02), L"across them", LINE_INFO());
+      // the same ellipse by two conjugate diameters that aren't its axes (45 degrees on each)
+      const auto root = std::sqrt(0.5);
+      const auto conjugate =
+          stripes.sampleFiltered(white, footprintOf(root / 64.0, 16.0 * root / 64.0, -root / 64.0, 16.0 * root / 64.0));
+      Assert::AreEqual(x(along), x(conjugate), static_cast<Float>(1e-3), L"by other diameters", LINE_INFO());
+    }
+
+    // Longer than MaxAnisotropy lookups reach: still a mean of texels; coordinates or footprints that are no numbers
+    // read nothing outside the image
+    TEST_METHOD(anyFootprintStaysWithinTheImagesValues) {
+      HDRImage image{Size2{33, 17}};
+      fill(image, [](const ASizeT column, const ASizeT row) { return Float4(static_cast<Float>((column * row) % 2)); });
+      image.buildMipLevels();
+      constexpr auto nan = std::numeric_limits<double>::quiet_NaN();
+      constexpr auto infinity = std::numeric_limits<double>::infinity();
+      for (const auto wrap : {TextureWrap::Repeat, TextureWrap::ClampV, TextureWrap::Clamp}) {
+        for (const auto &footprint :
+             {footprintOf(3.0, 0.0, 0.0, 0.001), footprintOf(0.01, 5.0, 0.02, -5.0), footprintOf(1e20, 0.0, 0.0, 1e-20),
+              footprintOf(infinity, 0.0, 0.0, 1.0)}) {
+          const auto value = x(image.sampleFiltered(at(0.37, 0.61), footprint, wrap));
+          Assert::IsTrue(
+              value >= static_cast<Float>(-1e-5) && value <= static_cast<Float>(1.00001), L"a mean", LINE_INFO()
+          );
+        }
+        (void)image.sampleFiltered(at(0.37, 0.61), footprintOf(nan, nan, nan, nan), wrap);
+        (void)image.sampleFiltered(at(nan, infinity), footprintOf(0.2, 0.0, 0.0, 0.2), wrap);
+      }
+    }
   };
 }

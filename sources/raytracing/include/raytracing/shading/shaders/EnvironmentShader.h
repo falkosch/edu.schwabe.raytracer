@@ -22,8 +22,8 @@ namespace raytracer
         Float horizonRadius;
         TextureWrap wrap;
 
-        // The image's linear sRGB towards a unit direction in its own frame
-        [[nodiscard]] Float4 imageRGB(const Float4& imageDirection) const noexcept;
+        // The image's linear sRGB towards a unit direction in its own frame, filtered over the angle spread
+        [[nodiscard]] Float4 imageRGB(const Float4& imageDirection, Float spread = Zero<Float>()) const noexcept;
 
     public:
         // horizonRadius: where the horizon lies in the image (AllSkyFisheye only), half its width by default;
@@ -42,8 +42,11 @@ namespace raytracer
 
         spectral::Spectrum sample(const SceneShader& sceneShader, const BackgroundQuery& query) const noexcept override;
 
-        // The linear sRGB radiance towards a unit direction, brightened
-        [[nodiscard]] Float4 rgb(const Float4& direction) const noexcept;
+        [[nodiscard]] bool samplesImage() const noexcept override;
+
+        // The linear sRGB radiance towards a unit direction, brightened: the image's at its point, or its mean over a
+        // cone of the angle spread (radians) around the direction
+        [[nodiscard]] Float4 rgb(const Float4& direction, Float spread = Zero<Float>()) const noexcept;
 
         // Whether it shows that image in that projection (its sampler would be the same)
         [[nodiscard]] bool shows(

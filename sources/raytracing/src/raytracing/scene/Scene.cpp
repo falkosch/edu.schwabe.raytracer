@@ -36,6 +36,12 @@ namespace raytracer
         return sceneObjects;
     }
 
+    bool Scene::samplesImages() const noexcept
+    {
+        return SceneShader::samplesImages()
+            || std::ranges::any_of(sceneObjects, [](const auto& object) { return object->samplesImages(); });
+    }
+
     void Scene::setTreeBalancer(std::unique_ptr<const KDTreeBalancer> balancer)
     {
         treeBalancer = std::move(balancer);

@@ -1,6 +1,8 @@
 #include "raytracing/shading/shaders/environment_coordinates.h"
 #include "../../../stdafx.h"
 
+#include "raytracing/common/HDRImage.h"
+
 #include <limits>
 
 namespace raytracer
@@ -74,6 +76,26 @@ namespace raytracer
                 Float4(Half<Float>(), One<Float>(), Zero<Float>(), Zero<Float>())
             );
         }
+
+        // The footprint on a disc projection, whose radius (r at the direction) grows by radial per radian away from
+        // its center and which shows a radian across that by tangential
+        Float4 discFootprint(
+            const Float4& coordinates, const Float radial, const Float tangential, const Float spread
+        ) noexcept
+        {
+            const auto fromCenter = blend<false, false, true, true>(coordinates - Half<Float4>(), Zero<Float4>());
+            const auto radius = length3(fromCenter);
+            const auto outwards =
+                radius > Epsilon<Float>() ? fromCenter / Float4(radius) : OneX<Float4>();
+            // The circle around the center bends away from the straight footprint by l^2 / (8 r): by no more than half
+            // of how thick the footprint is, or a sixteenth of the spread where the disc's rim squeezes that to nothing
+            const auto thickness = max(radial, static_cast<Float>(0.125)) * spread;
+            const auto along =
+                min(tangential * spread, max(thickness, Two<Float>() * vectorization::sqrt(radius * thickness)));
+            const auto across =
+                yxwz(outwards) * Float4(NegativeOne<Float>(), One<Float>(), Zero<Float>(), Zero<Float>());
+            return xy_xy(outwards * Float4(radial * spread), across * Float4(along));
+        }
     }
 
     Float4 environmentCoordinates(
@@ -93,6 +115,53 @@ namespace raytracer
         case EnvironmentProjection::FisheyeDome:
         default:
             return fisheyeDomeCoordinates(direction);
+        }
+    }
+
+    Float4 environmentFootprint(
+        const EnvironmentProjection projection, const Float4& direction, const Float spread, const Float horizonRadius
+    ) noexcept
+    {
+        constexpr auto Least = static_cast<Float>(1e-6);
+        const auto coordinates = environmentCoordinates(projection, direction, horizonRadius);
+        switch (projection)
+        {
+        case EnvironmentProjection::MirrorBall:
+            {
+                // the radius sin(a / 2) / 2 for the angle a to -z
+                const auto halfCosine =
+                    vectorization::sqrt(max(Half<Float>() * (One<Float>() - z(direction)), Least));
+                constexpr auto Quarter = static_cast<Float>(0.25);
+                return discFootprint(coordinates, Quarter * halfCosine, Quarter / halfCosine, spread);
+            }
+        case EnvironmentProjection::AngularMap:
+        case EnvironmentProjection::AllSkyFisheye:
+            {
+                // the radius a constant times the angle to the center's direction, whose sine a radian across it takes
+                const auto toCenter = projection == EnvironmentProjection::AngularMap ? -z(direction) : y(direction);
+                const auto radial = projection == EnvironmentProjection::AngularMap
+                                        ? Half<Float>() * ReciprocalPi<Float>()
+                                        : horizonRadius * Two<Float>() * ReciprocalPi<Float>();
+                const auto cosine = clamp(toCenter, NegativeOne<Float>(), One<Float>());
+                const auto sine = vectorization::sqrt(max(One<Float>() - cosine * cosine, Least));
+                const auto angle = max(vectorization::acos(cosine), sine);
+                return discFootprint(coordinates, radial, radial * angle / sine, spread);
+            }
+        case EnvironmentProjection::LatitudeLongitude:
+            {
+                // a row is a circle of latitude, stretched to the image's width: at the poles by no more than the
+                // filter's lookups along a footprint follow
+                const auto sine = max(
+                    vectorization::sqrt(max(One<Float>() - y(direction) * y(direction), Zero<Float>())),
+                    One<Float>() / HDRImage::MaxAnisotropy
+                );
+                const auto perHalfTurn = spread * ReciprocalPi<Float>();
+                return Float4(Half<Float>() * perHalfTurn / sine, Zero<Float>(), Zero<Float>(), perHalfTurn);
+            }
+        case EnvironmentProjection::FisheyeDome:
+        default:
+            // the radius sin(a) / 2 for the angle a to the vertical
+            return discFootprint(coordinates, Half<Float>() * vectorization::abs(y(direction)), Half<Float>(), spread);
         }
     }
 }

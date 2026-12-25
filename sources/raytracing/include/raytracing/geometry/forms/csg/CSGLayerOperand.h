@@ -59,6 +59,11 @@ namespace raytracer
         // A normal of the form in the layer's space
         [[nodiscard]] Float4 toLayerSpace(const Float4& normal) const noexcept;
 
+        // How the form's surface goes on around a point (Form::differentialsAt) with its unit normal there, both the
+        // form's, in the layer's space
+        [[nodiscard]] SurfaceDifferentials
+        toLayerSpace(const SurfaceDifferentials& differentials, const Float4& normal) const noexcept;
+
         // The form's intersection, brought into the layer's space where it is placed
         void toLayerSpace(const RayCast& rayCast, Float distance, FacetIntersection& intersection) const noexcept;
 

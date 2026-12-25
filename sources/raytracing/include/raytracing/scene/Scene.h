@@ -30,6 +30,8 @@ namespace raytracer
 
         [[nodiscard]] SceneList& getSceneObjects() noexcept;
 
+        [[nodiscard]] bool samplesImages() const noexcept override;
+
         void buildSceneGraph() override;
 
         // Brings the scene graph to the finite objects that moved or changed their forms (other ones, or the same

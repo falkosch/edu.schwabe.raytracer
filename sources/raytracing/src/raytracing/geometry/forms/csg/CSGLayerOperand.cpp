@@ -158,6 +158,25 @@ namespace raytracer
         return matrices ? normalize3(matrices[1] * normal) : normal;
     }
 
+    SurfaceDifferentials
+    CSGLayerOperand::toLayerSpace(const SurfaceDifferentials& differentials, const Float4& normal) const noexcept
+    {
+        if (!placed)
+        {
+            return differentials;
+        }
+        if (matrices)
+        {
+            return differentials.placed(matrices[1], normal);
+        }
+        // moved and scaled alike along each axis: all of it is per unit of length
+        const auto reciprocalScale = wwww(offset);
+        return {
+            differentials.uGradient * reciprocalScale, differentials.vGradient * reciprocalScale,
+            differentials.curvature * x(reciprocalScale)
+        };
+    }
+
     void CSGLayerOperand::toLayerSpace(
         const RayCast& rayCast, const Float distance, FacetIntersection& intersection
     ) const noexcept

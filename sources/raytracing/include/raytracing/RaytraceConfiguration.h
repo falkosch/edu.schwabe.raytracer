@@ -35,6 +35,7 @@ namespace raytracer {
       this->adaptiveThreshold = parameters.adaptiveThreshold;
       this->denoise = parameters.denoise;
       this->irradianceCaching = parameters.irradianceCaching;
+      this->textureFiltering = parameters.textureFiltering;
 
       this->resolution = parameters.resolution;
       this->perspectiveZPlanes = parameters.perspectiveZPlanes;

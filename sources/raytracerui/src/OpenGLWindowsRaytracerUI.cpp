@@ -538,6 +538,12 @@ namespace raytracerui
                     changed = true;
                 }
 
+                // textures and the environment filtered over what each ray stands for, instead of at its point
+                if (ImGui::Checkbox("Texture Filtering", &parameters.textureFiltering))
+                {
+                    changed = true;
+                }
+
                 // the pixels per side of the image tiles the threads take
                 auto tileSize = static_cast<int>(parameters.tileSize);
                 if (ImGui::SliderInt(

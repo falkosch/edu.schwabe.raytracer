@@ -25,6 +25,11 @@ namespace raytracer
             return constant * otherShader->sample(containment, intersection);
         }
 
+        [[nodiscard]] bool samplesImage() const noexcept override
+        {
+            return otherShader->samplesImage();
+        }
+
         [[nodiscard]] const OutputType& getConstant() const noexcept
         {
             return constant;

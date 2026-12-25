@@ -1,6 +1,8 @@
 #include "raytracing/geometry/forms/Disc.h"
 #include "../../../stdafx.h"
 
+#include "raytracing/geometry/forms/cylinder_coordinates.h"
+
 namespace raytracer
 {
     Disc::Disc() noexcept = default;
@@ -59,5 +61,10 @@ namespace raytracer
         return computeFacetIntersection(
             nearestIntersection(rayCast, geometry, reinterpret_cast<ASizeT>(this)), rayCast, *this, intersectionOut
         );
+    }
+
+    SurfaceDifferentials Disc::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept
+    {
+        return cylinderCapDifferentials(hit.msSurfaceNormal, One<Float>());
     }
 }

@@ -9,6 +9,7 @@
 #include "raytracing/shading/color/view_transform.h"
 
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <logging.h>
@@ -211,17 +212,25 @@ namespace raytracer
         }
     }
 
-    void HDRImage::init()
+    HDRImage::Level::Level() noexcept : texels()
     {
-        resolutionf = convert<Float4>(resolution);
-        lastTexelf = resolutionf - One<Float4>();
-        resolutioni = xyxy(convert<Int4>(resolutionf));
-        lastTexeli = resolutioni - One<Int4>();
-        const auto size = x(resolution) * y(resolution);
-        data = std::make_unique<VectorType[]>(size);
     }
 
-    Float4 HDRImage::sampleBilinear(const Float4& texCoords, const TextureWrap wrap) const noexcept
+    HDRImage::Level::Level(const Size2& resolutionIn, const VectorType* const texelsIn) noexcept
+        : resolution(resolutionIn), resolutionf(xyxy(convert<Float4>(resolution))),
+          resolutioni(convert<Int4>(resolutionf)), lastTexelf(resolutionf - One<Float4>()),
+          lastTexeli(resolutioni - One<Int4>()), texels(texelsIn)
+    {
+    }
+
+    void HDRImage::init()
+    {
+        const auto size = x(resolution) * y(resolution);
+        data = std::make_unique<VectorType[]>(size);
+        baseLevel = Level(resolution, data.get());
+    }
+
+    Float4 HDRImage::Level::sampleBilinear(const Float4& texCoords, const TextureWrap wrap) const noexcept
     {
         using Lane = Int4::ValueType;
 
@@ -231,8 +240,8 @@ namespace raytracer
 
         // bi-linear weights between the texel centers; clamped lanes stay between the centers of the edge texels
         // (wrapping would blend v = 1 with the bottom row)
-        const Float4 texels = texCoords * resolutionf - Half<Float4>();
-        const Float4 uv = select(clampedLanes, clamp(texels, Zero<Float4>(), lastTexelf), texels % resolutionf);
+        const Float4 position = texCoords * resolutionf - Half<Float4>();
+        const Float4 uv = select(clampedLanes, clamp(position, Zero<Float4>(), lastTexelf), position % resolutionf);
         const Float4 cell = floor(uv);
         const Float4 partialArea = uv - cell;
 
@@ -250,10 +259,201 @@ namespace raytracer
         const Int4 indices = rows * xxxx(resolutioni) + columns;
 
         return mix(
-            mix(data[static_cast<ASizeT>(x(indices))], data[static_cast<ASizeT>(y(indices))], xxxx(partialArea)),
-            mix(data[static_cast<ASizeT>(z(indices))], data[static_cast<ASizeT>(w(indices))], xxxx(partialArea)),
+            mix(texels[static_cast<ASizeT>(x(indices))], texels[static_cast<ASizeT>(y(indices))], xxxx(partialArea)),
+            mix(texels[static_cast<ASizeT>(z(indices))], texels[static_cast<ASizeT>(w(indices))], xxxx(partialArea)),
             yyyy(partialArea)
         );
+    }
+
+    Float4 HDRImage::sampleBilinear(const Float4& texCoords, const TextureWrap wrap) const noexcept
+    {
+        return baseLevel.sampleBilinear(texCoords, wrap);
+    }
+
+    namespace
+    {
+        // The texels of a level along one axis that a texel of the next level covers: the first one, how many, and the
+        // share of the texel that each fills
+        struct CoveredTexels
+        {
+            ASizeT first;
+            ASizeT count;
+            Float4 shares[3];
+        };
+
+        // Of a size of 2 n texels each covers 2, of 2 n + 1 texels 2 + 1 / n: the middle one whole, those beside it in
+        // part. A size of 1 stays.
+        [[nodiscard]] std::vector<CoveredTexels> coveredTexels(const ASizeT size, const ASizeT halved)
+        {
+            auto covered = std::vector<CoveredTexels>(halved);
+            const auto perSize = One<Float>() / static_cast<Float>(size);
+            for (auto i = Zero<ASizeT>(); i < halved; ++i)
+            {
+                if (size == One<ASizeT>())
+                {
+                    covered[i] = {Zero<ASizeT>(), One<ASizeT>(), {One<Float4>()}};
+                }
+                else if (size % Two<ASizeT>() == Zero<ASizeT>())
+                {
+                    covered[i] = {Two<ASizeT>() * i, Two<ASizeT>(), {Half<Float4>(), Half<Float4>()}};
+                }
+                else
+                {
+                    covered[i] = {
+                        Two<ASizeT>() * i, 3,
+                        {
+                            Float4(static_cast<Float>(halved - i) * perSize),
+                            Float4(static_cast<Float>(halved) * perSize),
+                            Float4(static_cast<Float>(i + One<ASizeT>()) * perSize)
+                        }
+                    };
+                }
+            }
+            return covered;
+        }
+    }
+
+    void HDRImage::buildMipLevels()
+    {
+        if (!mipLevels.empty())
+        {
+            return;
+        }
+        const auto halved = [](const Size2& size)
+        {
+            return max(size / Two<Size2>(), One<Size2>());
+        };
+        const auto isLast = [](const Size2& size)
+        {
+            return x(size) * y(size) <= One<ASizeT>();
+        };
+        auto count = Zero<ASizeT>();
+        for (auto size = resolution; !isLast(size);)
+        {
+            size = halved(size);
+            count += x(size) * y(size);
+        }
+        mipTexels = std::make_unique<VectorType[]>(count);
+
+        const VectorType* source = data.get();
+        auto* target = mipTexels.get();
+        for (auto size = resolution; !isLast(size);)
+        {
+            const auto next = halved(size);
+            const auto width = x(size);
+            const auto nextWidth = x(next);
+            const auto columns = coveredTexels(width, nextWidth);
+            const auto rows = coveredTexels(y(size), y(next));
+            const auto height = static_cast<int>(y(next));
+#pragma omp parallel for
+            for (int yi = Zero<int>(); yi < height; ++yi)
+            {
+                const auto& row = rows[static_cast<ASizeT>(yi)];
+                auto* const line = target + static_cast<ASizeT>(yi) * nextWidth;
+                for (auto xi = Zero<ASizeT>(); xi < nextWidth; ++xi)
+                {
+                    const auto& column = columns[xi];
+                    auto sum = Zero<VectorType>();
+                    for (auto j = Zero<ASizeT>(); j < row.count; ++j)
+                    {
+                        const auto* const texels = source + (row.first + j) * width + column.first;
+                        auto along = Zero<VectorType>();
+                        for (auto i = Zero<ASizeT>(); i < column.count; ++i)
+                        {
+                            along = multiplyAdd(texels[i], column.shares[i], along);
+                        }
+                        sum = multiplyAdd(along, row.shares[j], sum);
+                    }
+                    line[xi] = sum;
+                }
+            }
+            mipLevels.emplace_back(next, target);
+            source = target;
+            target += nextWidth * y(next);
+            size = next;
+        }
+    }
+
+    ASizeT HDRImage::getMipLevelCount() const noexcept
+    {
+        return mipLevels.size();
+    }
+
+    Size2 HDRImage::getMipResolution(const ASizeT level) const noexcept
+    {
+        return level == Zero<ASizeT>() ? resolution : mipLevels[level - One<ASizeT>()].resolution;
+    }
+
+    const HDRImage::VectorType* HDRImage::getMipData(const ASizeT level) const noexcept
+    {
+        return level == Zero<ASizeT>() ? data.get() : mipLevels[level - One<ASizeT>()].texels;
+    }
+
+    Float4
+    HDRImage::sampleFiltered(const Float4& texCoords, const Float4& footprint, const TextureWrap wrap) const noexcept
+    {
+        // Both diameters in texels, (u1, v1, u2, v2). Farther than FarthestReach images a footprint is the whole
+        // image's mean anyway: the bound keeps the squares finite.
+        constexpr auto FarthestReach = static_cast<Float>(1e4);
+        const auto diameters =
+            clamp(footprint, Float4(-FarthestReach), Float4(FarthestReach)) * baseLevel.resolutionf;
+
+        // The ellipse's own axes: with the diameters as the columns of J, the squares of their lengths are the
+        // eigenvalues of J J^T = ((uu, uv), (uv, vv)), the mean of uu and vv plus and minus root
+        const auto squares = diameters * diameters;
+        const auto diagonal = squares + zwxy(squares);
+        const auto products = diameters * yxwz(diameters);
+        const auto uv = x(products) + z(products);
+        const auto mean = Half<Float>() * (x(diagonal) + y(diagonal));
+        const auto skew = Half<Float>() * (x(diagonal) - y(diagonal));
+        const auto root = vectorization::sqrt(skew * skew + uv * uv);
+        const auto longerSquared = mean + root;
+        // a branch, not a select: magnified and as it is, no level below the image counts (nor for no number)
+        if (mipLevels.empty() || !(longerSquared > One<Float>()))
+        {
+            return baseLevel.sampleBilinear(texCoords, wrap);
+        }
+        const auto longer = vectorization::sqrt(longerSquared);
+        const auto shorter = vectorization::sqrt(max(mean - root, Zero<Float>()));
+
+        // the width that one lookup covers, at least a texel, and how many of them fill the longer axis (one more only
+        // from a share of a lookup on, so that round footprints take one)
+        constexpr auto Share = static_cast<Float>(0.05);
+        const auto width = max(max(shorter, longer / MaxAnisotropy), One<Float>());
+        const auto lookups = max(vectorization::ceil(longer / width - Share), One<Float>());
+
+        // the step from one to the next along the longer axis, the eigenvector of the larger eigenvalue (the longer of
+        // its two forms, the other may be 0)
+        auto step = Zero<Float4>();
+        if (lookups > One<Float>())
+        {
+            const auto direction = skew >= Zero<Float>()
+                                       ? Float4(root + skew, uv, Zero<Float>(), Zero<Float>())
+                                       : Float4(uv, root - skew, Zero<Float>(), Zero<Float>());
+            step = direction * Float4(longer / (lookups * length3(direction))) / baseLevel.resolutionf;
+        }
+        auto coordinates = texCoords - step * Float4(Half<Float>() * (lookups - One<Float>()));
+
+        // the two levels around it: level k's texels are 2^k wide
+        const auto level = min(std::log2(width), static_cast<Float>(mipLevels.size()));
+        const auto finer = static_cast<ASizeT>(level);
+        const auto share = level - static_cast<Float>(finer);
+        const auto& fine = finer == Zero<ASizeT>() ? baseLevel : mipLevels[finer - One<ASizeT>()];
+        const auto* const coarse = share > Zero<Float>() ? &mipLevels[finer] : nullptr;
+        auto fineSum = Zero<Float4>();
+        auto coarseSum = Zero<Float4>();
+        const auto count = static_cast<ASizeT>(lookups);
+        for (auto i = Zero<ASizeT>(); i < count; ++i)
+        {
+            fineSum += fine.sampleBilinear(coordinates, wrap);
+            if (coarse)
+            {
+                coarseSum += coarse->sampleBilinear(coordinates, wrap);
+            }
+            coordinates += step;
+        }
+        const auto sum = coarse ? mix(fineSum, coarseSum, Float4(share)) : fineSum;
+        return sum / Float4(lookups);
     }
 
     bool HDRImage::saveAsPFM(const std::string& filename) const

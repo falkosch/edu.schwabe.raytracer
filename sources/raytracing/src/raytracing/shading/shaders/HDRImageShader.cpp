@@ -12,6 +12,11 @@ namespace raytracer
 
     Float4 HDRImageShader::sample(const ObjectShader&, const FacetIntersection& intersection) const noexcept
     {
-        return image->sampleBilinear(intersection.texCoords, wrap);
+        return image->sampleFiltered(intersection.texCoords, intersection.textureFootprint, wrap);
+    }
+
+    bool HDRImageShader::samplesImage() const noexcept
+    {
+        return true;
     }
 }

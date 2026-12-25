@@ -18,6 +18,13 @@ namespace raytracer
         return findNearestIntersection(rayCast, originIntersection, intersectionOut);
     }
 
+    SurfaceDifferentials ObjectGeometry::differentialsAt(
+        const RayCast&, const FacetIntersection* const, const FacetIntersection&
+    ) const noexcept
+    {
+        return {};
+    }
+
     UInt_32 ObjectGeometry::getPassIndex() const noexcept
     {
         return passIndex;

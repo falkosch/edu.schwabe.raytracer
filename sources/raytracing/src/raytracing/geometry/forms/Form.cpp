@@ -54,4 +54,17 @@ namespace raytracer {
     intersectionOut.vertex = intersectionOut.msVertex;
     intersectionOut.node = this;
   }
+
+  SurfaceDifferentials Form::differentialsAt(const RayCast &, const FacetIntersection &) const noexcept {
+    return {};
+  }
+
+  SurfaceDifferentials Form::spanDifferentials(
+      const RayCast &rayCast, const SpanBound &bound, Float4 &normalOut
+  ) const noexcept {
+    FacetIntersection hit;
+    spanIntersection(rayCast, bound, hit);
+    normalOut = hit.msSurfaceNormal;
+    return differentialsAt(rayCast, hit);
+  }
 }

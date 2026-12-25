@@ -113,4 +113,8 @@ namespace raytracer {
   ) const noexcept {
     surfaceAt(bound.distance, rayCast, *this, intersectionOut);
   }
+
+  SurfaceDifferentials Plane::differentialsAt(const RayCast &, const FacetIntersection &) const noexcept {
+    return {zeroW(baseVectors.edge1), zeroW(baseVectors.edge2)};
+  }
 }

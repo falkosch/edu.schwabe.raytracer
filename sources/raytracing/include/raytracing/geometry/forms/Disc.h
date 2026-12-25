@@ -31,6 +31,9 @@ namespace raytracer
             const RayCast& rayCast, const FacetIntersection* originIntersection, FacetIntersection& intersectionOut
         ) const noexcept override;
 
+        [[nodiscard]] SurfaceDifferentials
+        differentialsAt(const RayCast& rayCast, const FacetIntersection& hit) const noexcept override;
+
         [[nodiscard]] Float getIndividualIntersectionCosts() const noexcept override
         {
             return static_cast<Float>(6.9);

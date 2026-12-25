@@ -53,6 +53,7 @@ set(SOURCES
         src/raytracing/geometry/partitioning/DynamicKDTree_test.cpp
         src/raytracing/geometry/partitioning/Traverser_test.cpp
         src/raytracing/geometry/partitioning/sort_by_value_test.cpp
+        src/raytracing/geometry/SurfaceDifferentials_test.cpp
         src/raytracing/scene/Camera_test.cpp
         src/raytracing/scene/Resources_test.cpp
         src/raytracing/scene/SceneObject_test.cpp
@@ -79,6 +80,7 @@ set(SOURCES
         src/raytracing/shading/SceneShader_test.cpp
         src/raytracing/shading/SpectralContext_test.cpp
         src/raytracing/shading/PortalView_test.cpp
+        src/raytracing/shading/RayCone_test.cpp
         src/raytracing/shading/SphereLightCap_test.cpp
         src/raytracing/shading/EnvironmentSampler_test.cpp
         src/raytracing/shading/PhotometricProfile_test.cpp

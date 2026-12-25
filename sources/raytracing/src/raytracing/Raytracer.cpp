@@ -404,6 +404,66 @@ namespace raytracer
             return Nudge * (One<Float>() + length3(point));
         }
 
+        // How the surface goes on around the ray's hit, computed once per hit that a footprint asks for
+        [[nodiscard]] const SurfaceDifferentials&
+        differentialsOf(const Raytrace& raytrace, BRDFParameters& brdf) noexcept
+        {
+            if (!brdf.differentials)
+            {
+                brdf.differentials = brdf.intersection.object->differentialsAt(
+                    raytrace.rayCast, raytrace.originIntersection, brdf.intersection
+                );
+            }
+            return *brdf.differentials;
+        }
+
+        // The surface's mean curvature at the hit, seen from the side the ray comes from. A diffuse ray's hits count as
+        // flat: its cone is wide already, a rough estimate, and there are the most of them (the Showcase, whose meshes
+        // fetch their facets' corners for it, took 3 to 4 % more CPU time with theirs)
+        [[nodiscard]] Float curvatureTowards(const Raytrace& raytrace, BRDFParameters& brdf) noexcept
+        {
+            if (raytrace.diffuseBounce)
+            {
+                return Zero<Float>();
+            }
+            const auto curvature = differentialsOf(raytrace, brdf).curvature;
+            return x(brdf.intersection.smoothedNdotI) < Zero<Float>() ? curvature : -curvature;
+        }
+
+        // The ray's cone at its hit, worked out once per hit that asks for it: most diffuse rays' never do
+        [[nodiscard]] const RayCone& coneAtHit(const Raytrace& raytrace, BRDFParameters& brdf) noexcept
+        {
+            if (!brdf.cone)
+            {
+                brdf.cone = raytrace.cone.after(brdf.viewDistance);
+            }
+            return *brdf.cone;
+        }
+
+        // The cone of the ray's mirror reflection
+        [[nodiscard]] RayCone reflectedCone(const Raytrace& raytrace, BRDFParameters& brdf) noexcept
+        {
+            return raytrace.cone.hasExtent()
+                       ? coneAtHit(raytrace, brdf).reflected(
+                             curvatureTowards(raytrace, brdf), vectorization::abs(x(brdf.intersection.smoothedNdotI))
+                         )
+                       : RayCone();
+        }
+
+        // The cone of its refraction into the direction, eta the index of its side per that of the other
+        [[nodiscard]] RayCone refractedCone(
+            const Raytrace& raytrace, const Float eta, const Float4& refractedDirection, BRDFParameters& brdf
+        ) noexcept
+        {
+            return raytrace.cone.hasExtent()
+                       ? coneAtHit(raytrace, brdf).refracted(
+                             eta, curvatureTowards(raytrace, brdf),
+                             vectorization::abs(x(brdf.intersection.smoothedNdotI)),
+                             vectorization::abs(dot3(refractedDirection, brdf.intersection.smoothedNormal))
+                         )
+                       : RayCone();
+        }
+
         // The objects of the hit's scattering medium besides its own, or nullptr
         [[nodiscard]] const ObjectShader::ScatteringGroup* scatteringGroupOf(const SceneIntersection& intersection)
         {
@@ -1207,6 +1267,7 @@ namespace raytracer
                     );
                     raytrace.strataSeed = primarySeed(imageIndex, Zero<ASizeT>(), running.seedOffset);
                     raytrace.stratum = static_cast<UInt_32>(s);
+                    raytrace.cone = rays.coneOf(ray);
                     cache.recording = &slots[slot];
                     cache.recordingContexts = separateContexts ? &slotIrradiances[slot * perSubSample] : nullptr;
                     // for the record: the pixel's light isn't needed
@@ -1404,6 +1465,7 @@ namespace raytracer
                     );
                     raytrace.strataSeed = strataSeed;
                     raytrace.stratum = static_cast<UInt_32>(s);
+                    raytrace.cone = rays.coneOf(rayCast.ray);
 
                     auto features = PixelFeatures();
                     if (frame.denoising)
@@ -1553,6 +1615,7 @@ namespace raytracer
                 );
                 raytrace.strataSeed = strataSeed;
                 raytrace.stratum = static_cast<UInt_32>(subSample);
+                raytrace.cone = rays.coneOf(rayCast.ray);
 
                 const auto hit = trace(raytrace, cache);
                 cache.statistics.primaryRays += One<ASizeT>();
@@ -1624,8 +1687,12 @@ namespace raytracer
 
         if (outOfReach(raytrace.rayCast, brdf.viewDistance))
         {
+            // an image filtered over the ray's cone, but at its point for a ray that shares the background with the
+            // shadow rays of the hit it left: its weight is for the light in its direction alone, and the light of a
+            // small sun spread over the cone would count beside theirs
             auto background = cache.configuration.sceneShader->sampleBackground(
-                raytrace.rayCast.ray.direction, *raytrace.spectralContext
+                raytrace.rayCast.ray.direction, *raytrace.spectralContext,
+                raytrace.lightShare ? Zero<Float>() : vectorization::abs(raytrace.cone.angle())
             );
             // the discs of directional lights (a sky's sun), whose light glossy and diffuse rays take as the lights',
             // as do the rays that carry them on through transmissive surfaces: the lights' shadow rays pass those too
@@ -1652,6 +1719,14 @@ namespace raytracer
         if (raytrace.passIndex)
         {
             *raytrace.passIndex = objectShader.getPassIndex();
+        }
+
+        // the ray's footprint in the textures, where the hit's material samples any
+        if (raytrace.cone.hasExtent() && objectShader.samplesImagesAt(brdf.intersection))
+        {
+            brdf.intersection.textureFootprint = coneAtHit(raytrace, brdf).footprint(
+                raytrace.rayCast.ray.direction, brdf.intersection.surfaceNormal, differentialsOf(raytrace, brdf)
+            );
         }
 
         // a glossy reflection gets an area light by its highlight: the light's emissive object would add it twice,
@@ -1922,6 +1997,7 @@ namespace raytracer
         reflectedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
         reflectedRaytrace.features = features;
         reflectedRaytrace.lanes = incidentRaytrace.lanes;
+        reflectedRaytrace.cone = reflectedCone(incidentRaytrace, brdf);
         const auto reflectedHit = trace(reflectedRaytrace, cache);
 
         brdf.lighting.reflected = reflectedHit.color * brdf.reflectanceCoefficient;
@@ -1995,6 +2071,9 @@ namespace raytracer
             reflectsEmitters && seenFromOutside ? cache.configuration.areaLightRays : Zero<ASizeT>(), samples
         );
 
+        // a ray stands for its share of the lobe, besides the mirror's cone
+        const auto mirrorCone = reflectedCone(incidentRaytrace, brdf);
+
         // the light whose emitter the rays found last, as this hit sees it: most rays of a hit find the same one
         std::optional<SceneShader::LightPointSampler> emitterSampler;
         // and an emitter found through transmissive surfaces with the area lights' shadow rays, as one found straight
@@ -2051,6 +2130,7 @@ namespace raytracer
             lightShare.direction = direction;
             lightShare.rayDensity = densities[lane];
             reflectedRaytrace.lightShare = &lightShare;
+            reflectedRaytrace.cone = mirrorCone.withLobeShare(samples, densities[lane]);
             const auto reflectedHit = trace(reflectedRaytrace, cache);
 
             cache.statistics.secondaryRays += One<ASizeT>();
@@ -2589,6 +2669,8 @@ namespace raytracer
         Float8 densities;
         // the lanes whose directions go below the surface, as bits
         auto below = Zero<Int_32>();
+        // from a point elsewhere than the hit: its rays spread by their shares of the lobe
+        const auto cone = RayCone(Zero<Float>(), incidentRaytrace.cone.angle());
         // the background a ray finds is shared with an environment light's shadow rays at the origin
         auto lightShare = LightShare(
             *configuration.sceneShader, origin.vertex, origin.smoothedNormal, configuration.areaLightRays,
@@ -2633,6 +2715,7 @@ namespace raytracer
             lightShare.direction = direction;
             lightShare.rayDensity = densities[lane];
             raytrace.lightShare = &lightShare;
+            raytrace.cone = cone.withLobeShare(samples, densities[lane]);
             const auto hit = trace(raytrace, cache);
 
             cache.statistics.secondaryRays += One<ASizeT>();
@@ -2829,6 +2912,7 @@ namespace raytracer
         const auto sequenceOffset = sequenceOffset2D(deriveSeed(incidentRaytrace.strataSeed, DiffuseSequenceSeed));
         UInt8_32 diffuseSeeds;
         const auto lobe = LambertLobe(N);
+        const auto cone = incidentRaytrace.cone.hasExtent() ? coneAtHit(incidentRaytrace, brdf) : RayCone();
         // the directions 8 at a time in SIMD lanes, with their cosines to the geometric normal; the rays one by one
         Float3x8 directions;
         // the lanes whose directions go below the surface, as bits
@@ -2892,6 +2976,7 @@ namespace raytracer
             lightShare.direction = direction;
             lightShare.rayDensity = max(dot3(direction, N), Zero<Float>()) * ReciprocalPi<Float>();
             diffuseRaytrace.lightShare = &lightShare;
+            diffuseRaytrace.cone = cone.withLobeShare(samples, lightShare.rayDensity);
             const auto diffuseHit = trace(diffuseRaytrace, cache);
 
             cache.statistics.secondaryRays += One<ASizeT>();
@@ -3048,6 +3133,9 @@ namespace raytracer
         refractedRaytrace.features = features;
         refractedRaytrace.lanes = incidentRaytrace.lanes;
         refractedRaytrace.lightShare = incidentRaytrace.lightShare;
+        const auto& etas = brdf.surface.refractionEta;
+        refractedRaytrace.cone =
+            refractedCone(incidentRaytrace, leavingMaterial ? y(etas) : x(etas), transmittedDirection, brdf);
 
         const auto refractedHit = trace(refractedRaytrace, cache);
         brdf.lighting.transmitted = refractedHit.color * smoothTransmission;
@@ -3178,6 +3266,7 @@ namespace raytracer
             refractedRaytrace.features = group == guideGroup ? features : nullptr;
             refractedRaytrace.lanes = laneBits(groupFirst, groupLast);
             refractedRaytrace.lightShare = incidentRaytrace.lightShare;
+            refractedRaytrace.cone = refractedCone(incidentRaytrace, groupEta, groupDirection, brdf);
             const auto refractedHit = trace(refractedRaytrace, cache);
 
             transmitted = select(groupLanes, refractedHit.color.data * smoothTransmission, transmitted);
@@ -3266,6 +3355,7 @@ namespace raytracer
         Float3x8 directions;
         brdf::SpecularFresnel::AngularTerms fresnelTerms;
         Float8 maskings;
+        Float8 sampleDensities;
         auto transmitting = Zero<Int_32>();
 
         auto transmitted = spectral::Spectrum::zero();
@@ -3302,6 +3392,7 @@ namespace raytracer
                 transmitting = static_cast<Int_32>(isNegative((NoT > Zero<Float8>()) & crosses));
                 directions = refractedDirections;
                 maskings = lobeSamples.weights;
+                sampleDensities = lobeSamples.densities;
             }
             if ((transmitting & (One<Int_32>() << lane)) == Zero<Int_32>())
             {
@@ -3346,6 +3437,9 @@ namespace raytracer
             refractedRaytrace.diffuseBounce = incidentRaytrace.diffuseBounce;
             refractedRaytrace.lanes = incidentRaytrace.lanes;
             refractedRaytrace.lightShare = incidentRaytrace.lightShare;
+            // a ray stands for its share of the lobe, besides the smooth refraction's cone
+            refractedRaytrace.cone = refractedCone(incidentRaytrace, x(eta), refracted, brdf)
+                                         .withLobeShare(samples, sampleDensities[lane]);
             const auto refractedHit = trace(refractedRaytrace, cache);
 
             const auto absorption = leavingMaterial

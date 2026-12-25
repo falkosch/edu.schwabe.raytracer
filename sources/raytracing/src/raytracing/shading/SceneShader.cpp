@@ -353,6 +353,11 @@ namespace raytracer
 
     SceneShader::~SceneShader() = default;
 
+    bool SceneShader::samplesImages() const noexcept
+    {
+        return backgroundShader && backgroundShader->samplesImage();
+    }
+
     const SceneShader::BackgroundShader* SceneShader::getBackgroundShader() const noexcept
     {
         return backgroundShader.get();
@@ -450,10 +455,10 @@ namespace raytracer
     }
 
     spectral::Spectrum SceneShader::sampleBackground(
-        const Float4& rayDirection, const SpectralContext& spectralContext
+        const Float4& rayDirection, const SpectralContext& spectralContext, const Float spread
     ) const noexcept
     {
-        return backgroundShader->sample(*this, BackgroundQuery{rayDirection, spectralContext});
+        return backgroundShader->sample(*this, BackgroundQuery{rayDirection, spectralContext, spread});
     }
 
     // Computes the lighting of a facet in the scene.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../SurfaceDifferentials.h"
 #include "../partitioning/GeometryNode.h"
 #include "SpanList.h"
 
@@ -52,5 +53,15 @@ namespace raytracer {
     virtual void spanIntersection(
         const RayCast &rayCast, const SpanBound &bound, FacetIntersection &intersectionOut
     ) const noexcept;
+
+    // How its texture coordinates and its normal vary around a hit of the ray cast on it, in the form's space: of the
+    // hit's record its msVertex, msSurfaceNormal and node. For the hits that filter a texture or trace a ray's
+    // footprint on, once per hit, not part of the tests. Flat and one texel all over unless an override knows better.
+    [[nodiscard]] virtual SurfaceDifferentials
+    differentialsAt(const RayCast &rayCast, const FacetIntersection &hit) const noexcept;
+
+    // The same at a bound of its spans, with the unit normal there as spanIntersection gives it
+    [[nodiscard]] virtual SurfaceDifferentials
+    spanDifferentials(const RayCast &rayCast, const SpanBound &bound, Float4 &normalOut) const noexcept;
   };
 }

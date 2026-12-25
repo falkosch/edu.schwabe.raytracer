@@ -76,17 +76,30 @@ namespace raytracer
         // The image keeps RGB only: its radiance is upsampled here as the lights' is (fromRGB, a sigmoid spectrum
         // under D65), a plausible spectrum of the image's colour, not the spectrum of the light it captured. Spectral
         // effects under it (metamerism, dispersion) are the upsampling's, not the scene's
-        return query.spectralContext.fromRGB(rgb(query.direction));
+        return query.spectralContext.fromRGB(rgb(query.direction, query.spread));
     }
 
-    Float4 EnvironmentShader::imageRGB(const Float4& imageDirection) const noexcept
+    bool EnvironmentShader::samplesImage() const noexcept
     {
-        return environmentImage->sampleBilinear(environmentCoordinates(projection, imageDirection, horizonRadius), wrap);
+        return true;
     }
 
-    Float4 EnvironmentShader::rgb(const Float4& direction) const noexcept
+    Float4 EnvironmentShader::imageRGB(const Float4& imageDirection, const Float spread) const noexcept
     {
-        return imageRGB(toFrame(direction)) * Float4(getBrightness());
+        const auto coordinates = environmentCoordinates(projection, imageDirection, horizonRadius);
+        // a branch: the light sampling and the rays that share the background with it take the image at its point
+        if (!(spread > Zero<Float>()))
+        {
+            return environmentImage->sampleBilinear(coordinates, wrap);
+        }
+        return environmentImage->sampleFiltered(
+            coordinates, environmentFootprint(projection, imageDirection, spread, horizonRadius), wrap
+        );
+    }
+
+    Float4 EnvironmentShader::rgb(const Float4& direction, const Float spread) const noexcept
+    {
+        return imageRGB(toFrame(direction), spread) * Float4(getBrightness());
     }
 
     bool EnvironmentShader::shows(

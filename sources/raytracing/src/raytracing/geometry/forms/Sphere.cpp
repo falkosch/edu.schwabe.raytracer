@@ -1,6 +1,7 @@
 #include "raytracing/geometry/forms/Sphere.h"
 #include "../../../stdafx.h"
 
+#include "raytracing/geometry/forms/spherical_differentials.h"
 #include "raytracing/geometry/forms/convex_span.h"
 
 #include <cassert>
@@ -82,5 +83,11 @@ namespace raytracer {
       const RayCast &rayCast, const SpanBound &bound, FacetIntersection &intersectionOut
   ) const noexcept {
     surfaceAt(bound.distance, rayCast, *this, intersectionOut);
+  }
+
+  SurfaceDifferentials Sphere::differentialsAt(const RayCast &, const FacetIntersection &hit) const noexcept {
+    return sphericalDifferentials(
+        hit.msVertex - bounding.centerRadius, One<Float>() / w(bounding.centerRadius)
+    );
   }
 }

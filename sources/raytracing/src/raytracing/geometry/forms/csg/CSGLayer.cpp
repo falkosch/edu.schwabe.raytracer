@@ -422,8 +422,21 @@ namespace raytracer
         }
     }
 
-    Float CSGLayer::findNearestIntersection(
-        const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
+    SurfaceDifferentials CSGLayer::spanDifferentials(
+        const RayCast& rayCast, const SpanBound& bound, Float4& normalOut
+    ) const noexcept
+    {
+        const auto& operand = operands[bound.operands & ((One<UInt_32>() << indexBits) - One<UInt_32>())];
+        auto inner = bound;
+        inner.operands >>= indexBits;
+        Float4 normal;
+        const auto differentials = operand.getForm().spanDifferentials(operand.toFormSpace(rayCast), inner, normal);
+        normalOut = operand.toLayerSpace(normal);
+        return operand.toLayerSpace(differentials, normal);
+    }
+
+    bool CSGLayer::findNearestBound(
+        const RayCast& rayCast, RayCast& castOut, Float& offsetOut, SpanBound& hitOut
     ) const noexcept
     {
         const auto frontFacesCulled = frontfaceCulled(rayCast);
@@ -452,14 +465,10 @@ namespace raytracer
                 {
                     break;
                 }
-                spanIntersection(cast, hit, intersectionOut);
-                if (hit.flipped)
-                {
-                    intersectionOut.msSurfaceNormal = -intersectionOut.msSurfaceNormal;
-                    intersectionOut.surfaceNormal = -intersectionOut.surfaceNormal;
-                    intersectionOut.smoothedNormal = -intersectionOut.smoothedNormal;
-                }
-                return offset + hit.distance;
+                castOut = cast;
+                offsetOut = offset;
+                hitOut = hit;
+                return true;
             }
             if (!(known < Infinity<Float>()) || outOfReach(cast, known))
             {
@@ -473,7 +482,44 @@ namespace raytracer
                 cast.maxDistance - known
             );
         }
-        return rayCast.maxDistance;
+        return false;
+    }
+
+    SurfaceDifferentials CSGLayer::differentialsAt(const RayCast& rayCast, const FacetIntersection&) const noexcept
+    {
+        auto cast = rayCast;
+        auto offset = Zero<Float>();
+        SpanBound hit;
+        if (!findNearestBound(rayCast, cast, offset, hit))
+        {
+            return {};
+        }
+        Float4 normal;
+        auto differentials = spanDifferentials(cast, hit, normal);
+        // where the bound turns the normal around, the surface curves the other way
+        differentials.curvature = hit.flipped ? -differentials.curvature : differentials.curvature;
+        return differentials;
+    }
+
+    Float CSGLayer::findNearestIntersection(
+        const RayCast& rayCast, const FacetIntersection* const, FacetIntersection& intersectionOut
+    ) const noexcept
+    {
+        auto cast = rayCast;
+        auto offset = Zero<Float>();
+        SpanBound hit;
+        if (!findNearestBound(rayCast, cast, offset, hit))
+        {
+            return rayCast.maxDistance;
+        }
+        spanIntersection(cast, hit, intersectionOut);
+        if (hit.flipped)
+        {
+            intersectionOut.msSurfaceNormal = -intersectionOut.msSurfaceNormal;
+            intersectionOut.surfaceNormal = -intersectionOut.surfaceNormal;
+            intersectionOut.smoothedNormal = -intersectionOut.smoothedNormal;
+        }
+        return offset + hit.distance;
     }
 
     Float CSGLayer::findAnyIntersection(

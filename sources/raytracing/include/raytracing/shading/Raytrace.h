@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../geometry/SceneIntersection.h"
+#include "RayCone.h"
 
 #include <primitives.h>
 
@@ -74,6 +75,10 @@ namespace raytracer
         // surfaces (its refractions, not its reflections: the shadow rays pass those surfaces straight). nullptr for
         // other rays: all of it.
         const LightShare* lightShare;
+
+        // How wide the ray is, for the filtering of the textures and the background it finds
+        // (RaytraceBaseParameters::textureFiltering); without extent they are sampled at its point
+        RayCone cone;
 
         // Every lane of a context
         static constexpr UInt_32 AllLanes = 0xffu;

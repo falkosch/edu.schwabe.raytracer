@@ -137,6 +137,7 @@ MessageLoopBasedUI (abstract, Windows message loop)
 | `ADAPTIVE_ROUNDS`            | 3             | 3     |
 | `ADAPTIVE_THRESHOLD`         | 2/255         | 2/255 |
 | `IRRADIANCE_CACHING`         | on            | on    |
+| `TEXTURE_FILTERING`          | on            | on    |
 | `DENOISE`                    | on            | on    |
 | `FULL_RENDER_DENOISE`        | off           | off   |
 | `CULLING_ORIENTATION`        | -1 (backface) | -1    |
@@ -339,6 +340,8 @@ farther back, the means within 0.1 %). The explorer edits it, Save keeps it.
   rays to: with more, it picks that many by their light (the Procedural scene's 343; 0 for all; a Config slider)
 - `--irradiance-caching=<0|1>` -- replace `IRRADIANCE_CACHING`: diffuse hits interpolate records of the irradiance
   instead of tracing diffuse rays (faster where diffuse rays dominate and smoother; a Config checkbox)
+- `--texture-filtering=<0|1>` -- replace `TEXTURE_FILTERING`: textures and the environment are filtered over what each
+  ray stands for (mip levels, `RayCone`) instead of sampled at its point, where minified ones alias (a Config checkbox)
 - `--denoise=<0|1>`, `--full-render-denoise=<0|1>` -- replace `DENOISE` and `FULL_RENDER_DENOISE`: denoise fast
   previews and full renders, guided by the normals, depth and albedo of the pixels' surfaces (full renders would
   lose glossy detail; Config checkboxes). Whitted ray tracing isn't denoised

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Intersectable.h"
+#include "SurfaceDifferentials.h"
 #include "TransformInfo.h"
 #include "partitioning/GeometryNode.h"
 
@@ -42,6 +43,13 @@ namespace raytracer
     [[nodiscard]] virtual Float findMaterialCrossing(
         const RayCast& rayCast, const FacetIntersection* originIntersection, UInt_32 material,
         FacetIntersection& intersectionOut, bool& within
+    ) const noexcept;
+
+    // How the object's surface goes on around a hit of the ray, in the scene's space and with its texture's transform
+    // (Form::differentialsAt): for the hits that filter a texture or trace a ray's footprint on.
+    // originIntersection: as findNearestIntersection had it. One texel all over and flat unless an override knows more
+    [[nodiscard]] virtual SurfaceDifferentials differentialsAt(
+        const RayCast& rayCast, const FacetIntersection* originIntersection, const FacetIntersection& hit
     ) const noexcept;
 
   protected:

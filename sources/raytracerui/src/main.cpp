@@ -83,6 +83,10 @@ constexpr bool FULL_RENDER_DENOISE = false;
 // irradiance caching: diffuse hits interpolate records of the irradiance instead of tracing diffuse rays
 constexpr bool IRRADIANCE_CACHING = true;
 
+// texture filtering: textures and the environment are filtered over what each ray stands for (its pixel's part, or its
+// share of a lobe) instead of sampled at its point
+constexpr bool TEXTURE_FILTERING = true;
+
 // the least super-sampling factor of a full render (Enter)
 #ifdef NDEBUG
 constexpr ASizeT FULL_RENDER_SUPER_SAMPLING_FACTOR = 2;
@@ -108,8 +112,9 @@ constexpr ASizeT TILE_SIZE = 8;
 // --full-render renders the first image like Enter does (at least FULL_RENDER_SUPER_SAMPLING_FACTOR), --seed=<n> picks
 // another sample pattern of the distribution ray tracing (0 is the default), --adaptive-rounds=<n> and
 // --adaptive-threshold=<x> replace ADAPTIVE_ROUNDS and ADAPTIVE_THRESHOLD, --denoise=<0|1>,
-// --full-render-denoise=<0|1> and --irradiance-caching=<0|1> replace DENOISE, FULL_RENDER_DENOISE and
-// IRRADIANCE_CACHING, --pass-load logs the threads' load per pass, --tile-size=<n> replaces TILE_SIZE,
+// --full-render-denoise=<0|1>, --irradiance-caching=<0|1> and --texture-filtering=<0|1> replace DENOISE,
+// FULL_RENDER_DENOISE, IRRADIANCE_CACHING and TEXTURE_FILTERING, --pass-load logs the threads' load per pass,
+// --tile-size=<n> replaces TILE_SIZE,
 // --exit-after-render renders without showing the window and exits once the first image is saved as ray-traced.png,
 // --save-hdr=<file> saves the first image also scene-referred (no exposure, before the view transform) as a .pfm, .hdr
 // or .exr file (32-bit floats), --save-spectral=<file>.exr its spectra (8 bins of 50 nm, the spectral layout of Fichet
@@ -135,6 +140,7 @@ constexpr std::string_view ADAPTIVE_THRESHOLD_OPTION = "--adaptive-threshold=";
 constexpr std::string_view DENOISE_OPTION = "--denoise=";
 constexpr std::string_view FULL_RENDER_DENOISE_OPTION = "--full-render-denoise=";
 constexpr std::string_view IRRADIANCE_CACHING_OPTION = "--irradiance-caching=";
+constexpr std::string_view TEXTURE_FILTERING_OPTION = "--texture-filtering=";
 constexpr std::string_view TILE_SIZE_OPTION = "--tile-size=";
 constexpr std::string_view FULL_RENDER_OPTION = "--full-render";
 constexpr std::string_view EXIT_AFTER_RENDER_OPTION = "--exit-after-render";
@@ -249,6 +255,7 @@ namespace raytracerui
             parameters.adaptiveThreshold = tracing.adaptiveThreshold;
             parameters.denoise = tracing.denoise;
             parameters.irradianceCaching = tracing.irradianceCaching;
+            parameters.textureFiltering = tracing.textureFiltering;
             parameters.sceneShader = &scene;
             parameters.cullingOrientation = CULLING_ORIENTATION;
             parameters.perspectiveZPlanes = PERSPECTIVE_Z_PLANES;
@@ -327,6 +334,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
     tracing.adaptiveThreshold = ADAPTIVE_THRESHOLD;
     tracing.denoise = DENOISE;
     tracing.irradianceCaching = IRRADIANCE_CACHING;
+    tracing.textureFiltering = TEXTURE_FILTERING;
     auto superSampling = SUPER_SAMPLING_FACTOR;
     auto tileSize = TILE_SIZE;
     auto fullRender = false;
@@ -426,6 +434,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandLine, int)
         else if (argument.starts_with(IRRADIANCE_CACHING_OPTION))
         {
             tracing.irradianceCaching = parseCount(argument, IRRADIANCE_CACHING_OPTION) != Zero<ASizeT>();
+        }
+        else if (argument.starts_with(TEXTURE_FILTERING_OPTION))
+        {
+            tracing.textureFiltering = parseCount(argument, TEXTURE_FILTERING_OPTION) != Zero<ASizeT>();
         }
         else if (argument.starts_with(ADAPTIVE_ROUNDS_OPTION))
         {

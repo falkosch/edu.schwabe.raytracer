@@ -34,4 +34,12 @@ namespace raytracer
         const auto axis = argmax3(abs(normal));
         return faces[axis] + static_cast<ASizeT>(isNegative(normal) >> axis & 1);
     }
+
+    SurfaceDifferentials boxFaceDifferentials(
+        const AxisAlignedBoundingBox& bounding, const ASizeT face, const Float curvature
+    ) noexcept
+    {
+        const auto perExtents = zeroW(One<Float4>() / max(extents(bounding), Epsilon<Float4>()));
+        return {UPlanes[face] * perExtents, VPlanes[face] * perExtents, curvature};
+    }
 }

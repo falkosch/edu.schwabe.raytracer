@@ -84,4 +84,15 @@ namespace raytracer
     {
         surfaceAt(bound.distance, rayCast, *this, intersectionOut);
     }
+
+    SurfaceDifferentials RoundBox::differentialsAt(const RayCast&, const FacetIntersection& hit) const noexcept
+    {
+        // beyond the core along one axis on a face, two on an edge, a quarter of a cylinder, three on a corner, a part
+        // of a sphere
+        const auto beyond = static_cast<UInt_32>(isNegative(geometry.core < abs(zeroW(hit.msVertex)))) & 7u;
+        const auto axes = max(std::popcount(beyond), One<int>()) - One<int>();
+        return boxFaceDifferentials(
+            getBounding(), boxFaceOf(hit.msSurfaceNormal), Half<Float>() * static_cast<Float>(axes) / geometry.radius
+        );
+    }
 }

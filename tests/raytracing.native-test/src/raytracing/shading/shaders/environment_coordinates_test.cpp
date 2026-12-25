@@ -167,5 +167,70 @@ namespace raytracer::test {
           Half<Float>() - Two<Float>() * horizon, L"nadir as -z, twice the radius"
       );
     }
+
+    // The footprint of a cone against the coordinates of the directions around its rim: they lie on its ellipse, but
+    // where a projection pulls directions apart (shown below by the sine of the angle to there)
+    TEST_METHOD(footprintsHoldTheDirectionsAroundACone) {
+      constexpr auto spread = 0.004;
+      constexpr auto horizon = static_cast<Float>(0.43);
+      const auto vector = [](const double x, const double y, const double z) {
+        return Float4(static_cast<Float>(x), static_cast<Float>(y), static_cast<Float>(z), Zero<Float>());
+      };
+      for (const auto projection :
+           {EnvironmentProjection::FisheyeDome, EnvironmentProjection::AllSkyFisheye, EnvironmentProjection::MirrorBall,
+            EnvironmentProjection::AngularMap, EnvironmentProjection::LatitudeLongitude}) {
+        for (auto i = 0; i < 200; ++i) {
+          // even over the sphere, but near the vertical and the horizon and the back of the discs
+          const auto height = -0.95 + 1.9 * (i + 0.5) / 200.0;
+          const auto across = std::sqrt(1.0 - height * height);
+          const auto direction = vector(across * std::sin(2.4 * i), height, -across * std::cos(2.4 * i));
+          if (std::abs(height) < 0.1 || z(direction) > static_cast<Float>(0.9)) {
+            continue;
+          }
+          const auto footprint = environmentFootprint(projection, direction, static_cast<Float>(spread), horizon);
+          const auto center = environmentCoordinates(projection, direction, horizon);
+          // the point p of the plane as a + b of its diameters' halves: a^2 + b^2 = 1 on the ellipse
+          const auto u1 = 0.5 * x(footprint), v1 = 0.5 * y(footprint), u2 = 0.5 * z(footprint), v2 = 0.5 * w(footprint);
+          const auto determinant = u1 * v2 - u2 * v1;
+          const auto first = normalize3(cross3(direction, vector(0.3, 0.2, 0.9)));
+          const auto second = cross3(direction, first);
+          for (auto k = 0; k < 8; ++k) {
+            const auto turn = 0.785398 * k;
+            const auto rim = normalize3(
+                direction + first * Float4(static_cast<Float>(0.5 * spread * std::cos(turn)))
+                + second * Float4(static_cast<Float>(0.5 * spread * std::sin(turn)))
+            );
+            const auto off = environmentCoordinates(projection, rim, horizon) - center;
+            const auto du = static_cast<double>(x(off));
+            const auto dv = static_cast<double>(y(off));
+            if (std::abs(du) > 0.5) {
+              continue;  // the seam of a map
+            }
+            const auto a = (du * v2 - dv * u2) / determinant;
+            const auto b = (dv * u1 - du * v1) / determinant;
+            Assert::AreEqual(
+                1.0, std::hypot(a, b), 0.05,
+                (L"projection " + std::to_wstring(static_cast<int>(projection)) + L", direction " + std::to_wstring(i))
+                    .c_str(),
+                LINE_INFO()
+            );
+          }
+        }
+      }
+    }
+
+    // At the poles and rims the footprint stays within the image's reach
+    TEST_METHOD(footprintsStayBoundedWhereAProjectionPullsDirectionsApart) {
+      constexpr auto spread = static_cast<Float>(0.004);
+      for (const auto projection :
+           {EnvironmentProjection::FisheyeDome, EnvironmentProjection::AllSkyFisheye, EnvironmentProjection::MirrorBall,
+            EnvironmentProjection::AngularMap, EnvironmentProjection::LatitudeLongitude}) {
+        for (const auto &direction :
+             {OneX<Float4>(), -OneX<Float4>(), OneY<Float4>(), -OneY<Float4>(), OneZ<Float4>(), -OneZ<Float4>()}) {
+          const auto footprint = abs(environmentFootprint(projection, direction, spread));
+          Assert::IsTrue(allTrue(footprint < Float4(static_cast<Float>(0.1))), L"bounded", LINE_INFO());
+        }
+      }
+    }
   };
 }
